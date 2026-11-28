@@ -1,6 +1,6 @@
 # A plotly chart that passes the plotly pack and the chart review
 
-A chart in the house style follows the plotly rules, which apply Edward Tufte's book "The Visual Display of Quantitative Information" to plotly figures, and answers the questions of the book that `xpd chart-review` asks for each chart. Layer a concise editorial `go.layout.Template` onto `"simple_white"` once, give titles a subtitle when context helps, label lines directly with range padding so labels never clip, format hover and tick values, and style `go.Table` with matching header and cell alignment and no heavy gray chrome.
+A chart in the house style follows the plotly rules and the multi-book `xpd chart-review` catalog grounded in Tufte (2001), Cleveland (1994), and Wilke (2019). Layer a concise editorial `go.layout.Template` with the Okabe-Ito colorblind-safe colorway onto `"simple_white"` once, give titles a subtitle when context helps, label lines directly with range padding so labels never clip, format hover and tick values, and style `go.Table` with matching header and cell alignment and no heavy gray chrome.
 
 ## Asks
 
@@ -27,11 +27,11 @@ import pandas as pd
 import plotly.graph_objects as go
 import plotly.io as pio
 
-TUFTE_COLORS = ["#3b82c4", "#d97706", "#14967f", "#8b5cf6", "#dc4c3e", "#78716c"]
+OKABE_ITO = ["#0072B2", "#E69F00", "#009E73", "#CC79A7", "#D55E00", "#56B4E9", "#F0E442", "#000000"]
 
-pio.templates["tufte"] = go.layout.Template(
+pio.templates["editorial"] = go.layout.Template(
     layout=go.Layout(
-        colorway=TUFTE_COLORS,
+        colorway=OKABE_ITO,
         font={"family": "Inter, system-ui, -apple-system, sans-serif", "size": 12, "color": "#1f2937"},
         title={"x": 0, "xanchor": "left", "font": {"size": 16}, "subtitle": {"font": {"size": 12, "color": "#4b5563"}}},
         paper_bgcolor="#ffffff",
@@ -42,14 +42,14 @@ pio.templates["tufte"] = go.layout.Template(
         yaxis={"linecolor": "#6b7280", "tickcolor": "#6b7280", "automargin": True},
     )
 )
-pio.templates.default = "simple_white+tufte"
+pio.templates.default = "simple_white+editorial"
 
 
 def revenue_chart(revenue: pd.DataFrame) -> go.Figure:
     fig = go.Figure()
     dashes = ("solid", "dash", "dot", "dashdot")
     for idx, (region, months) in enumerate(revenue.sort_values("month").groupby("region")):
-        color = TUFTE_COLORS[idx % len(TUFTE_COLORS)]
+        color = OKABE_ITO[idx % len(OKABE_ITO)]
         trace = go.Scatter(
             x=months["month"],
             y=months["revenue"],

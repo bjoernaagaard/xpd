@@ -41,7 +41,7 @@ def figures():
 
 ```console
 $ xpd chart-review report.py --adapter report_figures.py --format json | jq -c '[.findings[] | select(.places[0].path == "report_figures.py") | {kind, evidence}]'
-[{"kind":"undeflated-money","evidence":"[revenue] Figure shows money (`revenue`) without nominal, real, or constant basis (VDQI p. 68)."},{"kind":"small-data-chart","evidence":"[revenue] Figure draws only 3 values (20 or fewer), which a table or sentence shows better (VDQI p. 33)."}]
+[{"kind":"undeflated-money","evidence":"[revenue] Figure shows money (`revenue`) without nominal, real, or constant basis (VDQI p. 68)."},{"kind":"small-data-chart","evidence":"[revenue] Figure draws only 3 values (4 or fewer), which a table or sentence shows better (VDQI p. 33)."}]
 ```
 
 With `--questions`, it prints all 10 runtime facts and all 57 Tufte principles.

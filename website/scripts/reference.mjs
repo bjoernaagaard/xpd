@@ -8,7 +8,7 @@ import { exampleRunner } from './examples.mjs';
 import { generateMcpReference } from './mcp-reference.mjs';
 import { generateCommandReference } from './command-reference.mjs';
 import { buildXpd, run as exec } from './exec.mjs';
-import { generateTufteExamples } from './tufte-examples.mjs';
+import { generateChartExamples } from './chart-examples.mjs';
 
 const website = join(dirname(fileURLToPath(import.meta.url)), '..');
 const repository = join(website, '..');
@@ -59,9 +59,9 @@ const NO_EXAMPLE = {
   discovery_gate: 'Its arguments hold a discovery record, which is 28 kB for samples/pipeline.',
 };
 
-export async function generateReference(xpd, tufteIds) {
+export async function generateReference(xpd, exampleFilter) {
   const python = serverPython();
-  const exampleIds = generateTufteExamples(xpd, python, tufteIds);
+  const exampleIds = generateChartExamples(xpd, python, exampleFilter);
   const examples = exampleRunner({ repository, xpd, python, pythonPath: join(repository, 'python') });
   const commands = JSON.parse(run(xpd, ['commands']));
   const commandFolder = join(authored, 'commands');

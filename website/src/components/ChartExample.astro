@@ -1,7 +1,27 @@
 ---
-const { id, example, table, version, csv, rules } = Astro.props;
+interface SourceCitation {
+  book: string;
+  short: string;
+  title: string;
+  page: number;
+  chapter: string;
+}
+
+const { id, example, table, version, csv, rules, tier, task, mode, sources = [], primaryBook } = Astro.props as {
+  id: string;
+  example: any;
+  table: any;
+  version: string;
+  csv: boolean;
+  rules: string[];
+  tier?: string;
+  task?: string;
+  mode?: string;
+  sources?: SourceCitation[];
+  primaryBook?: string;
+};
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
-const assets = `${base}/tufte-examples`;
+const assets = `${base}/chart-examples`;
 const variants = ['before', 'after'];
 type Cell = string | number | null;
 const grouped = table?.columns[0] === 'Topic';
@@ -12,13 +32,58 @@ for (const row of (table?.rows ?? []) as Cell[][]) {
   valueGroups.get(topic)!.push(grouped ? row.slice(1) : row);
 }
 ---
+<svg width="0" height="0" class="sr-only" aria-hidden="true">
+  <defs>
+    <filter id="cvd-deutan">
+      <feColorMatrix type="matrix" values="0.3673 0.8606 -0.2280 0 0  0.2801 0.6725 0.0474 0 0  -0.0118 0.0429 0.9689 0 0  0 0 0 1 0"/>
+    </filter>
+    <filter id="cvd-protan">
+      <feColorMatrix type="matrix" values="0.1523 1.0526 -0.2049 0 0  0.1145 0.7863 0.0992 0 0  -0.0039 -0.0481 1.0520 0 0  0 0 0 1 0"/>
+    </filter>
+    <filter id="cvd-tritan">
+      <feColorMatrix type="matrix" values="1.2555 -0.0767 -0.1788 0 0  -0.0784 0.9308 0.1476 0 0  0.0047 0.6914 0.3039 0 0  0 0 0 1 0"/>
+    </filter>
+    <filter id="cvd-gray">
+      <feColorMatrix type="matrix" values="0.2126 0.7152 0.0722 0 0  0.2126 0.7152 0.0722 0 0  0.2126 0.7152 0.0722 0 0  0 0 0 1 0"/>
+    </filter>
+  </defs>
+</svg>
+
+<div class="example-meta">
+  {tier && <span class={`tier-badge tier-${tier}`}>{tier}</span>}
+  {task && <span class="meta-badge">{task.replaceAll('-', ' ')}</span>}
+  {mode && <span class="meta-badge">{mode}</span>}
+  {sources.map((src) => <span class="meta-badge">{src.short} p. {src.page}</span>)}
+</div>
+
 <p>{example.question}</p>
 <p>{example.source}</p>
 <blockquote>
   <p>“{example.book.quote}”</p>
-  <footer>Edward Tufte, <cite>The Visual Display of Quantitative Information</cite>, second edition, p. {example.book.page}.</footer>
+  <footer>{primaryBook || 'Edward Tufte, "The Visual Display of Quantitative Information", second edition'}, p. {example.book.page}.</footer>
 </blockquote>
 
+{sources.length > 1 && (
+  <p class="cross-refs">
+    Also covered in {sources.slice(1).map((src, idx) => (
+      <>
+        {idx > 0 && ', '}
+        {src.short} ({src.chapter}, p. {src.page})
+      </>
+    ))}.
+  </p>
+)}
+
+<div class="cvd-toolbar" id="example-cvd-toggle" role="group" aria-label="Color-vision deficiency preview">
+  <span class="cvd-label">CVD preview</span>
+  <button type="button" class="cvd-chip active" data-cvd="none">Normal</button>
+  <button type="button" class="cvd-chip" data-cvd="deutan">Deutan</button>
+  <button type="button" class="cvd-chip" data-cvd="protan">Protan</button>
+  <button type="button" class="cvd-chip" data-cvd="tritan">Tritan</button>
+  <button type="button" class="cvd-chip" data-cvd="gray">Gray</button>
+</div>
+
+<div class="example-charts" id="example-charts">
 {variants.map((variant) => (
   <section>
     <h2 id={variant}>{variant === 'before' ? 'Before' : 'After'}</h2>
@@ -33,6 +98,7 @@ for (const row of (table?.rows ?? []) as Cell[][]) {
     <p><a href={`${assets}/${id}/${variant}.py`} download>Download {variant} Python code</a></p>
   </section>
 ))}
+</div>
 
 <h2 id="values">Values</h2>
 <div id="example-values">
@@ -63,6 +129,94 @@ for (const row of (table?.rows ?? []) as Cell[][]) {
 )}
 
 <style>
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+  }
+
+  .example-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    margin-block-end: 0.85rem;
+  }
+
+  .tier-badge, .meta-badge {
+    font-size: 0.75rem;
+    padding: 0.12rem 0.5rem;
+    border-radius: 999px;
+    line-height: 1.4;
+  }
+
+  .tier-badge {
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+  }
+
+  .tier-wrong { background: rgba(220, 38, 38, 0.16); color: #dc2626; }
+  .tier-bad { background: rgba(217, 119, 6, 0.16); color: #b45309; }
+  .tier-ugly { background: rgba(59, 130, 246, 0.14); color: #2563eb; }
+  :root[data-theme="dark"] .tier-wrong { color: #f87171; }
+  :root[data-theme="dark"] .tier-bad { color: #fbbf24; }
+  :root[data-theme="dark"] .tier-ugly { color: #60a5fa; }
+
+  .meta-badge {
+    border: 1px solid var(--sl-color-gray-5);
+    color: var(--sl-color-gray-2);
+    text-transform: capitalize;
+  }
+
+  .cross-refs {
+    font-size: 0.9rem;
+    color: var(--sl-color-gray-2);
+  }
+
+  .cvd-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem;
+    margin-block: 0.75rem 0.25rem;
+  }
+
+  .cvd-label {
+    font-size: 0.75rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--sl-color-gray-3);
+    margin-inline-end: 0.25rem;
+  }
+
+  .cvd-chip {
+    appearance: none;
+    border: 1px solid var(--sl-color-gray-5);
+    background: var(--sl-color-bg);
+    color: var(--sl-color-text);
+    border-radius: 999px;
+    padding: 0.15rem 0.55rem;
+    font-size: 0.8rem;
+    font-family: inherit;
+    cursor: pointer;
+  }
+
+  .cvd-chip.active {
+    border-color: var(--sl-color-accent);
+    background: var(--sl-color-accent-low);
+    color: var(--sl-color-accent-high);
+    font-weight: 600;
+  }
+
+  .example-charts[data-cvd="deutan"] .chart { filter: url(#cvd-deutan); }
+  .example-charts[data-cvd="protan"] .chart { filter: url(#cvd-protan); }
+  .example-charts[data-cvd="tritan"] .chart { filter: url(#cvd-tritan); }
+  .example-charts[data-cvd="gray"] .chart { filter: url(#cvd-gray); }
+
   figure {
     margin-inline: 0;
   }
@@ -302,4 +456,18 @@ for (const row of (table?.rows ?? []) as Cell[][]) {
   }
 
   document.querySelectorAll<HTMLElement>('[data-plotly-spec]').forEach((chart) => void draw(chart));
+
+  const chartsWrap = document.querySelector<HTMLElement>('#example-charts');
+  const cvdGroup = document.querySelector<HTMLElement>('#example-cvd-toggle');
+  cvdGroup?.querySelectorAll<HTMLButtonElement>('.cvd-chip').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      cvdGroup.querySelectorAll('.cvd-chip').forEach((chip) => chip.classList.remove('active'));
+      btn.classList.add('active');
+      const mode = btn.dataset.cvd ?? 'none';
+      if (chartsWrap) {
+        if (mode === 'none') delete chartsWrap.dataset.cvd;
+        else chartsWrap.dataset.cvd = mode;
+      }
+    });
+  });
 </script>

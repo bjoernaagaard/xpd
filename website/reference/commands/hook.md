@@ -65,7 +65,7 @@ samples/bad.py:6:5: error [pandas/chained-assignment] Chained assignment writes 
 
 ```console
 $ echo '{"cwd":"/tmp/project","hook_event_name":"UserPromptSubmit","prompt":"improve my charts"}' | xpd hook
-Chart or table task: run `xpd chart-review <paths>` on the files that draw charts or presentation tables in Python or React/TypeScript (Plotly, Dash, AG Grid, Matplotlib, Seaborn, pandas). It lists mechanical Tufte findings and a per-figure checklist across all 57 principles from Tufte's book. Add `--adapter <adapter.py or command>` to measure rendered figures, and `xpd chart-review start` to record a gated review run. The `xpd` skill holds the steps, and `xpd api xpd/recipe/plotly-chart` prints the plotly-chart playbook.
+Chart or table task: run `xpd chart-review <paths>` on the files that draw charts or presentation tables in Python or React/TypeScript (Plotly, Dash, AG Grid, Matplotlib, Seaborn, pandas). It lists tiered (`wrong`/`bad`/`ugly`) mechanical findings and a per-figure checklist grounded in Tufte (2001), Cleveland (1994), and Wilke (2019). Add `--adapter <adapter.py or command>` to measure rendered figures, and `xpd chart-review start` to record a gated review run. The `xpd` skill holds the steps, and `xpd api xpd/recipe/plotly-chart` prints the plotly-chart playbook.
 ```
 
 ```console

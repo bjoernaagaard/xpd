@@ -49,7 +49,7 @@ function reviewQuestions(rule, exampleIds) {
     '| --- | --- | --- | --- |',
     ...rule.questions.map((question) => {
       const { id } = question;
-      const link = exampleIds.has(id) ? `[${id}](../../../guides/tufte-examples/${id}/)` : id;
+      const link = exampleIds.has(id) ? `[${id}](../../../guides/chart-examples/${id}/)` : id;
       return `| ${link} | ${question.page} | ${question.principle} | ${question.text.replaceAll('|', '\\|')} |`;
     }),
     '',

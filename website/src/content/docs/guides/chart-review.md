@@ -7,7 +7,7 @@ sidebar:
 
 Run `xpd chart-review <paths>` to audit charts and presentation tables in Python (Plotly, Dash, Dash AG Grid, Matplotlib, Seaborn, pandas) and React/TypeScript (`react-plotly.js`, `plotly.js`, `ag-grid-react`, `ag-grid-community`) against all 57 principles from Edward Tufte's "The Visual Display of Quantitative Information" (second edition). Add `--adapter` to measure rendered figures and `xpd chart-review start` to run a gated review ledger.
 
-The [Tufte examples](../tufte-examples/) compare Plotly charts before and after applying each principle.
+The [chart gallery](../chart-examples/) compares Plotly charts before and after applying each principle, with book, severity tier, and live color-vision deficiency filters.
 
 ```mermaid
 flowchart LR
@@ -24,7 +24,7 @@ With the [xpd plugin](../claude-code/), any chart or presentation table prompt t
 
 ```console
 $ echo '{"cwd":"/tmp/project","hook_event_name":"UserPromptSubmit","prompt":"review the charts in my dashboard"}' | xpd hook
-Chart or table task: run `xpd chart-review <paths>` on the files that draw charts or presentation tables in Python or React/TypeScript (Plotly, Dash, AG Grid, Matplotlib, Seaborn, pandas). It lists mechanical Tufte findings and a per-figure checklist across all 57 principles from Tufte's book. Add `--adapter <adapter.py or command>` to measure rendered figures, and `xpd chart-review start` to record a gated review run. The `xpd` skill holds the steps, and `xpd api xpd/recipe/plotly-chart` prints the plotly-chart playbook.
+Chart or table task: run `xpd chart-review <paths>` on the files that draw charts or presentation tables in Python or React/TypeScript (Plotly, Dash, AG Grid, Matplotlib, Seaborn, pandas). It lists tiered (`wrong`/`bad`/`ugly`) mechanical findings and a per-figure checklist grounded in Tufte (2001), Cleveland (1994), and Wilke (2019). Add `--adapter <adapter.py or command>` to measure rendered figures, and `xpd chart-review start` to record a gated review run. The `xpd` skill holds the steps, and `xpd api xpd/recipe/plotly-chart` prints the plotly-chart playbook.
 ```
 
 1. Start a recorded review with `xpd chart-review start <paths> --check "<tests>" [--adapter "<adapter>"]`.
@@ -59,11 +59,11 @@ Figures:
   93105f40  sales.py:5  px.pie (pie in plotly, route: go.Table, or px.bar sorted by value)
   601c5b7b  sales.py:13  px.line (line in plotly, route: px.line)
 ...
-  pie-chart: 1
+  pie-chart [bad]: 1
     ac99a33d  sales.py:5  `plotly/pie-chart`: A pie chart puts no numbers along a common scale, so the reader compares angles. Tufte writes that pie charts should never be used and that a table is nearly always better. Show the shares as a sorted px.bar, or as a go.Table when they are few.
 ...
 Checklist: 63 items
-  93105f40/show-the-data  sales.py:5 (pie in plotly) (Show the data, page 13)  Does the chart show the observations themselves, so a reader sees what a summary statistic or a fitted line would hide?
+  93105f40/show-the-data  sales.py:5 (pie in plotly) (Show the data, Tufte 2001, page 13)  Does the chart show the observations themselves, avoiding cosmetic spline interpolation while overlaying any statistical trend smoother (such as LOESS or OLS) as a separate trace?
 ...
 ```
 
@@ -102,10 +102,10 @@ Figures:
   83fe2393  prices.py:7  ax.plot (line in matplotlib, route: px.line)
 Adapter `figures.py` measured 1 figure: prices
 ...
-  red-green-only: 1
+  red-green-only [bad]: 1
     8d0ad56e  figures.py  [prices] `North` and `South` differ only by red against green with no direct labels (VDQI p. 183).
 ...
-  vertical-aspect-ratio: 2
+  vertical-aspect-ratio [ugly]: 2
     ec016cc1  figures.py  [prices] Single-panel canvas 400 by 900 px is taller than wide (VDQI p. 186).
 ...
 ```
@@ -129,7 +129,7 @@ Run `xpd chart-review --questions --format json` to inspect the full catalog (`r
 
 ```console
 $ xpd chart-review --questions --format json | jq -r '.questions[] | "page \(.page), \(.id), \(.principle): \(.text)"'
-page 13, show-the-data, Show the data: Does the chart show the observations themselves, so a reader sees what a summary statistic or a fitted line would hide?
+page 13, show-the-data, Show the data: Does the chart show the observations themselves, avoiding cosmetic spline interpolation while overlaying any statistical trend smoother (such as LOESS or OLS) as a separate trace?
 ...
 page 57, lie-factor, The Lie Factor: Is the size of each mark proportional to its number? Divide the size of an effect in the chart by its size in the data; a Lie Factor outside 0.95 to 1.05 is a distortion.
 ...

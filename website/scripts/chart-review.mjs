@@ -1,7 +1,7 @@
 const runtimeKinds = {
   compare: ['free-facet-scales'],
   context: ['missing-context'],
-  'color-deficient': ['red-green-only'],
+  'color-deficient': ['red-green-only', 'cvd-collision'],
   'deflate-money': ['undeflated-money'],
   'horizontal-shape': ['vertical-aspect-ratio', 'poor-banking'],
   'labels-on-graphic': ['legend-instead-of-labels'],
@@ -20,31 +20,12 @@ const runtimeKinds = {
 
 const smallDataChartAllowed = new Set([
   'bar-erase',
-  'color-use',
-  'context',
   'craft',
-  'data-positioned-labels',
-  'deflate-money',
-  'design-variation',
-  'dimensions',
-  'duck',
   'horizontal-type',
-  'judgment',
-  'labels',
-  'lie-factor',
   'map-area',
-  'meaningful-id-order',
-  'multifunction',
-  'pie',
   'redundant-ink',
-  'repeat-cycle',
-  'scale-choice',
-  'table-semi-graphic',
   'type-case',
   'uniform-notes-to-caption',
-  'vibration',
-  'zero-and-missing',
-  'zero-baseline',
 ]);
 
 function required(facts, path, accepts) {
@@ -105,7 +86,7 @@ export function validateReview(question, variants) {
       .map(([name]) => name);
     const relevant = report.findings.filter(({ kind }) => kinds.has(kind));
     const unexpected = variant === 'after' ? unexpectedAfterFindings(question.id, report.findings) : [];
-    const colorFailure = report.findings.some(({ kind }) => kind === 'red-green-only');
+    const colorFailure = report.findings.some(({ kind }) => kind === 'red-green-only' || kind === 'cvd-collision');
     const expectedColorFailure = question.id === 'color-deficient' && variant === 'before';
     if (colorFailure !== expectedColorFailure) throw new Error(`${variant} color gate: ${JSON.stringify(report.findings)}`);
     return { failed, relevant, unexpected };

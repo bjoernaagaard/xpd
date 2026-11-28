@@ -69,9 +69,9 @@ export default defineConfig({
           items: [
             { slug: 'guides/animate' },
             {
-              label: 'Tufte gallery',
+              label: 'Chart gallery',
               collapsed: true,
-              items: [{ autogenerate: { directory: 'guides/tufte-examples' } }],
+              items: [{ autogenerate: { directory: 'guides/chart-examples' } }],
             },
           ],
         },
