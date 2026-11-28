@@ -12,24 +12,15 @@ use crate::ledger::adapter_runner::invoke_adapter;
 use crate::ledger::gix_source::Listing;
 use crate::ledger::{
     self, AdapterPolicy, ChecklistEntry, FindingPlace, LedgerFinding, QuestionCatalog,
-    SurveyOutput, Tree,
+    SurveyOutput, Tree, WorkflowId,
 };
+use crate::pack::packs_for_workflow;
 use crate::source;
 use crate::workspace::Workspace;
 
 use super::{CATALOG, Kind, static_rules};
 
 const RUNNER: &str = include_str!("../../py/series_facts.py");
-const PACKS: [&str; 8] = [
-    "arch",
-    "coreforecast",
-    "hierarchicalforecast",
-    "linearmodels",
-    "mlforecast",
-    "statsforecast",
-    "statsmodels",
-    "utilsforecast",
-];
 
 #[derive(Debug, Serialize)]
 pub(super) struct Read {
@@ -66,7 +57,11 @@ pub(super) fn survey(
         root.to_path_buf(),
         None,
         &Filters {
-            rules: PACKS.map(str::to_owned).to_vec(),
+            rules: packs_for_workflow(WorkflowId::TsReview)
+                .iter()
+                .copied()
+                .map(str::to_owned)
+                .collect(),
             severity: None,
         },
     )?;
@@ -169,7 +164,7 @@ fn check_catalog(
         .filter_map(|report| {
             let issue = report.issue();
             let rule = &issue.id;
-            if !PACKS.contains(&rule.package()) {
+            if !packs_for_workflow(WorkflowId::TsReview).contains(&rule.package()) {
                 return None;
             }
             let kind = Kind::from_str(rule.name(), false).ok()?;

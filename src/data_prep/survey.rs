@@ -12,7 +12,9 @@ use crate::graph::Graph;
 use crate::ledger::gix_source::Listing;
 use crate::ledger::{
     self, AdapterPolicy, FindingPlace, LedgerFinding, QuestionCatalog, SurveyOutput, Tree,
+    WorkflowId,
 };
+use crate::pack::packs_for_workflow;
 use crate::source;
 use crate::style::Style;
 use crate::workspace::Workspace;
@@ -39,9 +41,11 @@ pub(super) fn survey(
     let cwd = std::env::current_dir()?;
     let root = tree.top.unwrap_or(&cwd);
     let filters = Filters {
-        rules: ["pandas", "polars", "numpy", "sklearn"]
+        rules: packs_for_workflow(WorkflowId::DataPrep)
+            .iter()
+            .copied()
             .map(str::to_owned)
-            .to_vec(),
+            .collect(),
         severity: None,
     };
     let workspace = Workspace::open(root.to_path_buf(), None, &filters)
@@ -155,7 +159,7 @@ fn check_file(
             let issue = report.issue();
             let rule = &issue.id;
             let (pack, name) = (rule.package(), rule.name());
-            if !matches!(pack, "pandas" | "polars" | "numpy" | "sklearn") {
+            if !packs_for_workflow(WorkflowId::DataPrep).contains(&pack) {
                 return None;
             }
             if matches!(

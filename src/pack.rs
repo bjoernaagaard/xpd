@@ -68,6 +68,11 @@ impl RuleSource {
 /// Every pack under `rules/`, in name order.
 const SOURCES: &[PackSource] = include!(concat!(env!("OUT_DIR"), "/packs.rs"));
 
+/// Embedded library packs declaring membership in `workflow` via `pack.yml`.
+pub(crate) fn packs_for_workflow(workflow: crate::ledger::WorkflowId) -> &'static [&'static str] {
+    include!(concat!(env!("OUT_DIR"), "/pack_workflows.rs"))
+}
+
 /// The Markdown of xpd's own rules, from `rules/xpd/<id>.md`.
 const OWN_DOCS: &[DocSource] = include!(concat!(env!("OUT_DIR"), "/own_docs.rs"));
 
@@ -79,6 +84,8 @@ pub(crate) struct Manifest {
     pub(crate) default_category: Option<Category>,
     #[serde(default)]
     pub(crate) category_prefixes: Prefixes,
+    #[serde(default)]
+    pub(crate) workflows: Vec<String>,
     #[serde(default)]
     pub(crate) aliases: BTreeMap<String, String>,
     #[serde(default)]
@@ -347,6 +354,16 @@ impl Pack {
             category_prefixes: manifest.category_prefixes,
         };
         policy.validate(module)?;
+        let mut seen_workflows = BTreeSet::new();
+        for slug in &manifest.workflows {
+            let workflow: crate::ledger::WorkflowId = slug
+                .parse()
+                .with_context(|| format!("{module}: unknown workflow `{slug}` in `workflows`"))?;
+            ensure!(
+                seen_workflows.insert(workflow),
+                "{module}: duplicate workflow `{slug}` in `workflows`"
+            );
+        }
         for rule in &rules {
             for name in &rule.fix_imports {
                 ensure!(

@@ -1,4 +1,5 @@
 defaultCategory: features
+workflows: [feature-review]
 categoryPrefixes:
   category_encoders.datasets: data
 

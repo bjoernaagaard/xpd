@@ -127,6 +127,8 @@ pack_entry! {
         default_category: Option<Category>,
         #[serde(default)]
         category_prefixes: Prefixes,
+        #[serde(default)]
+        workflows: Vec<String>,
     }
 }
 
@@ -442,6 +444,7 @@ impl LocalProject {
                     also_on: entry.also_on,
                     default_category: entry.default_category,
                     category_prefixes: entry.category_prefixes,
+                    workflows: entry.workflows,
                 },
                 rules: Vec::new(),
             });

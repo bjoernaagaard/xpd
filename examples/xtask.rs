@@ -2,19 +2,40 @@
 
 #[expect(
     dead_code,
+    reason = "xtask validates library pack module names with pack_names::is_module_name"
+)]
+#[path = "../src/pack_names.rs"]
+mod pack_names;
+#[expect(
+    dead_code,
     reason = "xtask reads the workflow registry to prevent duplicate slugs"
 )]
 #[path = "../src/ledger/workflow_registry.rs"]
 mod workflow_registry;
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use anyhow::{Context, Result, bail, ensure};
 use clap::{Parser, Subcommand};
+use serde_json::Value;
 
+use pack_names::{OWN_PACK, is_module_name};
 use workflow_registry::WorkflowId;
+
+const VALID_CATEGORIES: &[&str] = &[
+    "data",
+    "numerics",
+    "statistics",
+    "features",
+    "models",
+    "evaluation",
+    "optimization",
+    "visualization",
+    "workflow",
+];
 
 /// Repository automation commands for xpd.
 #[derive(Debug, Parser)]
@@ -34,12 +55,62 @@ enum XtaskCommand {
         #[arg(long)]
         about: String,
     },
+    /// Scaffold a new library rule pack under `rules/<module>/` and `samples/<module>/`.
+    NewPack {
+        /// Lowercase Python import name for the library, such as `catboost` or `optuna`.
+        module: String,
+        /// Default module category for `pack.yml`.
+        #[arg(long, default_value = "models")]
+        category: String,
+        /// Comma-separated workflow slugs (such as `model-review,feature-review`) to wire in `pack.yml`.
+        #[arg(long, value_delimiter = ',')]
+        workflows: Vec<String>,
+        /// Starter rule slug (lowercase kebab-case). Default: `<module>-deprecated-api`.
+        #[arg(long)]
+        rule: Option<String>,
+    },
+    /// Verify a library rule pack against sample coverage, cross-pack marks, autofixes, and repo gates.
+    CheckPack {
+        /// Lowercase Python import name of the pack under `rules/<module>/`.
+        module: String,
+        /// Skip the slower Ruff conflict matrix check (`check_rule_conflicts.py`).
+        #[arg(long)]
+        skip_conflicts: bool,
+        /// Skip the discovery ranking check (`xpd find --check indexes/questions.json`).
+        #[arg(long)]
+        skip_discovery: bool,
+    },
 }
 
 fn main() -> Result<()> {
     let cli = XtaskCli::parse();
     match cli.command {
         XtaskCommand::NewWorkflow { slug, about } => scaffold_workflow(&slug, &about),
+        XtaskCommand::NewPack {
+            module,
+            category,
+            workflows,
+            rule,
+        } => scaffold_pack(&module, &category, &workflows, rule.as_deref()),
+        XtaskCommand::CheckPack {
+            module,
+            skip_conflicts,
+            skip_discovery,
+        } => check_pack(
+            &module,
+            CheckPackOptions {
+                conflicts: if skip_conflicts {
+                    GateMode::Skip
+                } else {
+                    GateMode::Run
+                },
+                discovery: if skip_discovery {
+                    GateMode::Skip
+                } else {
+                    GateMode::Run
+                },
+            },
+        ),
     }
 }
 
@@ -501,5 +572,590 @@ fn format_rust_files(files: &[&PathBuf]) -> Result<()> {
         .status()
         .context("cannot run rustfmt on scaffolded Rust files")?;
     ensure!(status.success(), "rustfmt exited with {status}");
+    Ok(())
+}
+
+fn validate_pack_module(module: &str) -> Result<()> {
+    ensure!(
+        is_module_name(module) && !module.bytes().any(|byte| byte.is_ascii_uppercase()),
+        "pack module `{module}` must be a lowercase Python module name"
+    );
+    ensure!(
+        module != OWN_PACK && module != "python",
+        "pack module `{module}` is reserved"
+    );
+    Ok(())
+}
+
+fn validate_kebab_id(slug: &str, label: &str) -> Result<()> {
+    ensure!(!slug.is_empty(), "{label} must not be empty");
+    let valid_start = slug.as_bytes()[0].is_ascii_lowercase();
+    let valid_end = slug.as_bytes()[slug.len() - 1].is_ascii_alphanumeric();
+    let valid_chars = slug
+        .bytes()
+        .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-');
+    ensure!(
+        valid_start && valid_end && valid_chars && !slug.contains("--"),
+        "{label} `{slug}` must be lowercase kebab-case ([a-z][a-z0-9-]*)"
+    );
+    Ok(())
+}
+
+fn validate_pack_workflows(raw: &[String]) -> Result<Vec<WorkflowId>> {
+    let mut seen = BTreeSet::new();
+    let mut parsed = Vec::new();
+    for slug in raw {
+        let trimmed = slug.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let id: WorkflowId = trimmed.parse().with_context(|| {
+            let valid: Vec<&str> = WorkflowId::ALL.iter().map(|w| w.as_str()).collect();
+            format!(
+                "unknown workflow `{trimmed}` (valid workflows: {})",
+                valid.join(", ")
+            )
+        })?;
+        ensure!(seen.insert(id), "duplicate workflow `{trimmed}`");
+        parsed.push(id);
+    }
+    Ok(parsed)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum GateMode {
+    Run,
+    Skip,
+}
+
+#[derive(Clone, Copy)]
+struct CheckPackOptions {
+    conflicts: GateMode,
+    discovery: GateMode,
+}
+
+fn scaffold_pack(
+    module: &str,
+    category: &str,
+    workflows: &[String],
+    rule: Option<&str>,
+) -> Result<()> {
+    validate_pack_module(module)?;
+    ensure!(
+        VALID_CATEGORIES.contains(&category),
+        "unknown category `{category}` (valid categories: {})",
+        VALID_CATEGORIES.join(", ")
+    );
+    let workflow_ids = validate_pack_workflows(workflows)?;
+    let rule_id = rule.map_or_else(
+        || format!("{}-deprecated-api", module.replace('_', "-")),
+        str::to_owned,
+    );
+    validate_kebab_id(&rule_id, "rule id")?;
+
+    let root = repo_root()?;
+    let rules_dir = root.join("rules").join(module);
+    let samples_dir = root.join("samples").join(module);
+    ensure!(
+        !rules_dir.exists(),
+        "{} already exists",
+        rules_dir.display()
+    );
+    ensure!(
+        !samples_dir.exists(),
+        "{} already exists",
+        samples_dir.display()
+    );
+
+    write_pack_templates(
+        &rules_dir,
+        &samples_dir,
+        module,
+        category,
+        &workflow_ids,
+        &rule_id,
+    )?;
+
+    println!("Scaffolded library pack `{module}`:");
+    println!("  rules/{module}/pack.yml");
+    println!("  rules/{module}/pack.md");
+    println!("  rules/{module}/{rule_id}.yml");
+    println!("  rules/{module}/{rule_id}.md");
+    println!("  samples/{module}/bad.py");
+    println!("  samples/{module}/good.py");
+    println!("Next:");
+    println!("  1. Replace the starter rule and add verified rules + samples.");
+    println!("  2. Add discovery questions to indexes/questions.json and run:");
+    println!("     cargo run --quiet -- find --write-vectors indexes/vectors.bin");
+    println!("  3. Verify the pack with:");
+    println!("     cargo xtask check-pack {module}");
+    Ok(())
+}
+
+fn write_pack_templates(
+    rules_dir: &Path,
+    samples_dir: &Path,
+    module: &str,
+    category: &str,
+    workflow_ids: &[WorkflowId],
+    rule_id: &str,
+) -> Result<()> {
+    let workflows_line = if workflow_ids.is_empty() {
+        String::new()
+    } else {
+        let joined: Vec<&str> = workflow_ids.iter().map(|id| id.as_str()).collect();
+        format!("workflows: [{}]\n", joined.join(", "))
+    };
+    let pack_yml = format!(
+        "defaultCategory: {category}\n{workflows_line}categoryPrefixes: {{}}\n\naliases: {{}}\nmembers: {{}}\npackages: []\n"
+    );
+    let pack_md = format!(
+        "# {module}\n\nThe {module} pack checks files that import `{module}`.\n\n## Rules\n\n- {rule_id}\n"
+    );
+    let rule_yml = format!(
+        r"id: {rule_id}
+language: python
+severity: warning
+message: Replace deprecated `{module}.deprecated_example` with `{module}.replacement_example`.
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        pattern: $FN
+metadata:
+  holds:
+    FN:
+      regex: '(^|\.)deprecated_example$'
+"
+    );
+    let rule_doc = format!(
+        r"Replace `{module}.deprecated_example(...)` with `{module}.replacement_example(...)`.
+
+```diff
+-{module}.deprecated_example(x)
++{module}.replacement_example(x)
+```
+
+## What the rule reports
+
+Calls to `{module}.deprecated_example` through a module import or alias.
+
+## How to fix it
+
+Call `{module}.replacement_example` instead.
+"
+    );
+    let bad_py = format!(
+        r#""""Positive samples covering every rule in the {module} pack."""
+
+import {module}
+import {module} as lib_alias
+
+
+def direct_and_aliased(x):
+    {module}.deprecated_example(x)  # xpd: {rule_id}
+    lib_alias.deprecated_example(x)  # xpd: {rule_id}
+"#
+    );
+    let good_py = format!(
+        r#""""Negative samples: valid calls, shadowed aliases, and unrelated guards."""
+
+import {module}
+
+
+def valid_call(x, scale):
+    result = {module}.replacement_example(x)
+    return result * scale
+
+
+def shadowed_binding(x):
+    def deprecated_example(value):
+        return value + 1
+
+    return deprecated_example(x)
+
+
+def unrelated_guard(x):
+    try:
+        result = {module}.replacement_example(x)
+        return result
+    except OSError:
+        return None
+"#
+    );
+
+    write_file(&rules_dir.join("pack.yml"), &pack_yml)?;
+    write_file(&rules_dir.join("pack.md"), &pack_md)?;
+    write_file(&rules_dir.join(format!("{rule_id}.yml")), &rule_yml)?;
+    write_file(&rules_dir.join(format!("{rule_id}.md")), &rule_doc)?;
+    write_file(&samples_dir.join("bad.py"), &bad_py)?;
+    write_file(&samples_dir.join("good.py"), &good_py)?;
+    Ok(())
+}
+
+struct TempDirGuard(PathBuf);
+
+impl Drop for TempDirGuard {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+fn collect_files(dir: &Path, ext: &str, out: &mut Vec<PathBuf>) -> Result<()> {
+    for entry in fs::read_dir(dir).with_context(|| format!("cannot read {}", dir.display()))? {
+        let path = entry?.path();
+        if path.is_dir() {
+            collect_files(&path, ext, out)?;
+        } else if path.extension().and_then(|s| s.to_str()) == Some(ext) {
+            out.push(path);
+        }
+    }
+    Ok(())
+}
+
+fn copy_dir_recursive(src: &Path, dst: &Path) -> Result<()> {
+    fs::create_dir_all(dst).with_context(|| format!("cannot create {}", dst.display()))?;
+    for entry in fs::read_dir(src).with_context(|| format!("cannot read {}", src.display()))? {
+        let entry = entry?;
+        let path = entry.path();
+        let target = dst.join(entry.file_name());
+        if path.is_dir() {
+            copy_dir_recursive(&path, &target)?;
+        } else {
+            fs::copy(&path, &target).with_context(|| {
+                format!("cannot copy {} to {}", path.display(), target.display())
+            })?;
+        }
+    }
+    Ok(())
+}
+
+fn build_xpd_binary(root: &Path) -> Result<()> {
+    let use_mbx = std::env::var_os("MBX_DISABLE").as_deref() != Some(std::ffi::OsStr::new("1"));
+    if use_mbx {
+        match Command::new("mbx")
+            .args(["build", "--quiet", "--bin", "xpd"])
+            .current_dir(root)
+            .output()
+        {
+            Ok(output) if output.status.success() => return Ok(()),
+            Ok(output) => {
+                let stderr = String::from_utf8_lossy(&output.stderr);
+                let stdout = String::from_utf8_lossy(&output.stdout);
+                bail!("mbx build failed ({}):\n{stdout}{stderr}", output.status);
+            }
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+            Err(err) => return Err(err).context("cannot start mbx build"),
+        }
+    }
+    run_checked_command(
+        "cargo",
+        &["build", "--quiet", "--bin", "xpd"],
+        root,
+        "cargo build",
+    )
+}
+
+fn run_checked_command(program: &str, args: &[&str], root: &Path, label: &str) -> Result<()> {
+    let output = Command::new(program)
+        .args(args)
+        .current_dir(root)
+        .output()
+        .with_context(|| format!("cannot start {label} ({program})"))?;
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        bail!("{label} failed ({}):\n{stdout}{stderr}", output.status);
+    }
+    Ok(())
+}
+
+fn run_xpd_issues(xpd_bin: &Path, target: &Path, root: &Path) -> Result<Vec<Value>> {
+    let output = Command::new(xpd_bin)
+        .arg("check")
+        .arg(target)
+        .arg("--format")
+        .arg("json")
+        .current_dir(root)
+        .output()
+        .with_context(|| format!("cannot run {}", xpd_bin.display()))?;
+    ensure!(
+        matches!(output.status.code(), Some(0 | 1)),
+        "xpd check {} exited with {}:\n{}",
+        target.display(),
+        output.status,
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let parsed: Value =
+        serde_json::from_slice(&output.stdout).context("cannot parse xpd check JSON output")?;
+    let issues = parsed
+        .get("issues")
+        .and_then(Value::as_array)
+        .cloned()
+        .context("xpd check JSON output is missing `issues`")?;
+    Ok(issues)
+}
+
+fn inspect_pack_rules(rules_dir: &Path) -> Result<(BTreeSet<String>, BTreeSet<String>)> {
+    let mut rule_ids = BTreeSet::new();
+    let mut fixable_ids = BTreeSet::new();
+    for entry in
+        fs::read_dir(rules_dir).with_context(|| format!("cannot read {}", rules_dir.display()))?
+    {
+        let path = entry?.path();
+        if path.is_dir() || path.extension().and_then(|s| s.to_str()) != Some("yml") {
+            continue;
+        }
+        let Some(name) = path.file_name().and_then(|s| s.to_str()) else {
+            continue;
+        };
+        if name == "pack.yml" {
+            continue;
+        }
+        let stem = path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .context("non-UTF-8 rule filename")?;
+        let yaml =
+            fs::read_to_string(&path).with_context(|| format!("cannot read {}", path.display()))?;
+        let docs: Vec<Value> = ast_grep_config::from_multiple(&yaml)
+            .with_context(|| format!("cannot parse {}", path.display()))?;
+        let public_id = docs
+            .first()
+            .and_then(|doc| doc.get("metadata"))
+            .and_then(|meta| meta.get("publicId"))
+            .and_then(Value::as_str)
+            .unwrap_or(stem)
+            .to_owned();
+        let has_fix = docs.iter().any(|doc| {
+            doc.get("fix").is_some_and(|val| !val.is_null())
+                || doc.get("rewriters").is_some_and(|val| !val.is_null())
+        });
+        rule_ids.insert(public_id.clone());
+        if has_fix {
+            fixable_ids.insert(public_id);
+        }
+    }
+    ensure!(
+        !rule_ids.is_empty(),
+        "{} contains no rule YAML files",
+        rules_dir.display()
+    );
+    Ok((rule_ids, fixable_ids))
+}
+
+fn sample_markers(samples_dir: &Path) -> Result<(BTreeSet<String>, usize)> {
+    let mut py_files = Vec::new();
+    collect_files(samples_dir, "py", &mut py_files)?;
+    ensure!(
+        !py_files.is_empty(),
+        "{} contains no Python sample files",
+        samples_dir.display()
+    );
+    let mut marked = BTreeSet::new();
+    let mut unmarked_code_lines = 0usize;
+    for path in &py_files {
+        let text =
+            fs::read_to_string(path).with_context(|| format!("cannot read {}", path.display()))?;
+        for line in text.lines() {
+            let trimmed = line.trim();
+            if trimmed.is_empty() || trimmed.starts_with('#') {
+                continue;
+            }
+            if let Some((_, comment)) = line.split_once("# xpd:") {
+                for rule in comment.split(',') {
+                    let name = rule.trim();
+                    if !name.is_empty() {
+                        marked.insert(name.to_owned());
+                    }
+                }
+            } else if !trimmed.starts_with("import ")
+                && !trimmed.starts_with("from ")
+                && !trimmed.starts_with("def ")
+                && !trimmed.starts_with("class ")
+                && !trimmed.starts_with("\"\"\"")
+            {
+                unmarked_code_lines += 1;
+            }
+        }
+    }
+    Ok((marked, unmarked_code_lines))
+}
+
+fn verify_autofixes_in_temp(
+    xpd_bin: &Path,
+    samples_dir: &Path,
+    module: &str,
+    root: &Path,
+) -> Result<(usize, usize)> {
+    let before = run_xpd_issues(xpd_bin, samples_dir, root)?;
+    let mut fixable_before: BTreeMap<String, usize> = BTreeMap::new();
+    for issue in &before {
+        let pkg = issue.get("package").and_then(Value::as_str).unwrap_or("");
+        let rule = issue.get("rule").and_then(Value::as_str).unwrap_or("");
+        let has_fix = issue.get("fix").is_some_and(|val| !val.is_null());
+        if pkg == module && has_fix {
+            *fixable_before.entry(rule.to_owned()).or_insert(0) += 1;
+        }
+    }
+    if fixable_before.is_empty() {
+        return Ok((0, 0));
+    }
+    let tmp_path =
+        std::env::temp_dir().join(format!("xpd-check-pack-{module}-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&tmp_path);
+    let _guard = TempDirGuard(tmp_path.clone());
+    copy_dir_recursive(samples_dir, &tmp_path)?;
+
+    let fix_out = Command::new(xpd_bin)
+        .arg("check")
+        .arg(&tmp_path)
+        .arg("--fix")
+        .arg("--unsafe-fixes")
+        .current_dir(root)
+        .output()
+        .with_context(|| format!("cannot run {} --fix", xpd_bin.display()))?;
+    ensure!(
+        matches!(fix_out.status.code(), Some(0 | 1)),
+        "xpd check --fix --unsafe-fixes failed ({}):\n{}",
+        fix_out.status,
+        String::from_utf8_lossy(&fix_out.stderr)
+    );
+
+    let mut tmp_py = Vec::new();
+    collect_files(&tmp_path, "py", &mut tmp_py)?;
+    let py_args: Vec<&str> = tmp_py
+        .iter()
+        .map(|p| p.to_str().context("non-UTF-8 temp path"))
+        .collect::<Result<_>>()?;
+    let mut compile_args = vec!["-m", "py_compile"];
+    compile_args.extend(py_args);
+    run_checked_command("python3", &compile_args, root, "python3 -m py_compile")?;
+
+    let after = run_xpd_issues(xpd_bin, &tmp_path, root)?;
+    let mut remaining_fixable: BTreeMap<String, usize> = BTreeMap::new();
+    for issue in &after {
+        let pkg = issue.get("package").and_then(Value::as_str).unwrap_or("");
+        let rule = issue.get("rule").and_then(Value::as_str).unwrap_or("");
+        let has_fix = issue.get("fix").is_some_and(|val| !val.is_null());
+        if pkg == module && has_fix {
+            *remaining_fixable.entry(rule.to_owned()).or_insert(0) += 1;
+        }
+    }
+    if !remaining_fixable.is_empty() {
+        let summary: Vec<String> = remaining_fixable
+            .iter()
+            .map(|(rule, count)| format!("{module}/{rule} ({count} still fixable after --fix)"))
+            .collect();
+        bail!(
+            "autofixes did not clear all fixable diagnostics on temp copies: {}",
+            summary.join(", ")
+        );
+    }
+    let cleared: usize = fixable_before.values().sum();
+    Ok((fixable_before.len(), cleared))
+}
+
+fn check_pack(module: &str, options: CheckPackOptions) -> Result<()> {
+    validate_pack_module(module)?;
+    let root = repo_root()?;
+    let rules_dir = root.join("rules").join(module);
+    let samples_dir = root.join("samples").join(module);
+    ensure!(rules_dir.is_dir(), "{} does not exist", rules_dir.display());
+    ensure!(
+        samples_dir.is_dir(),
+        "{} does not exist",
+        samples_dir.display()
+    );
+
+    let (rule_ids, fixable_ids) = inspect_pack_rules(&rules_dir)?;
+    let (marked, unmarked_lines) = sample_markers(&samples_dir)?;
+    let missing_marks: Vec<&String> = rule_ids.iter().filter(|id| !marked.contains(*id)).collect();
+    ensure!(
+        missing_marks.is_empty(),
+        "samples/{module}/ is missing `# xpd:` coverage for rules: {}",
+        missing_marks
+            .iter()
+            .map(|id| id.as_str())
+            .collect::<Vec<_>>()
+            .join(", ")
+    );
+    ensure!(
+        unmarked_lines > 0,
+        "samples/{module}/ has no unmarked negative sample code"
+    );
+
+    build_xpd_binary(&root)?;
+    let xpd_bin = root.join("target/debug/xpd");
+    let xpd_str = xpd_bin
+        .to_str()
+        .context("non-UTF-8 target/debug/xpd path")?;
+
+    let issues = run_xpd_issues(&xpd_bin, &samples_dir, &root)?;
+    let fired: BTreeSet<String> = issues
+        .iter()
+        .filter(|issue| issue.get("package").and_then(Value::as_str) == Some(module))
+        .filter_map(|issue| issue.get("rule").and_then(Value::as_str).map(str::to_owned))
+        .collect();
+    let silent: Vec<&String> = rule_ids.iter().filter(|id| !fired.contains(*id)).collect();
+    ensure!(
+        silent.is_empty(),
+        "rules in rules/{module}/ fired 0 diagnostics on samples/{module}/: {}",
+        silent
+            .iter()
+            .map(|id| id.as_str())
+            .collect::<Vec<_>>()
+            .join(", ")
+    );
+
+    run_checked_command(
+        "python3",
+        &[".github/scripts/check_sample_marks.py", xpd_str],
+        &root,
+        "repo-wide sample marks",
+    )?;
+
+    let (fixed_rules, cleared_diags) =
+        verify_autofixes_in_temp(&xpd_bin, &samples_dir, module, &root)?;
+
+    run_checked_command(
+        "uv",
+        &["run", "tools/comments.py", "lint"],
+        &root,
+        "comments lint",
+    )?;
+
+    if options.discovery == GateMode::Run {
+        run_checked_command(
+            xpd_str,
+            &["find", "--check", "indexes/questions.json"],
+            &root,
+            "discovery ranking",
+        )?;
+    }
+
+    if options.conflicts == GateMode::Run {
+        run_checked_command(
+            "python3",
+            &[".github/scripts/check_rule_conflicts.py", "--xpd", xpd_str],
+            &root,
+            "rule conflicts",
+        )?;
+    }
+
+    println!(
+        "PASS pack `{module}`: {} rules ({} with YAML fix), {} fixable rules cleared ({} diagnostics), repo sample marks + comments{} ok",
+        rule_ids.len(),
+        fixable_ids.len(),
+        fixed_rules,
+        cleared_diags,
+        match (options.discovery, options.conflicts) {
+            (GateMode::Run, GateMode::Run) => " + discovery + conflicts",
+            (GateMode::Run, GateMode::Skip) => " + discovery",
+            (GateMode::Skip, GateMode::Run) => " + conflicts",
+            (GateMode::Skip, GateMode::Skip) => "",
+        }
+    );
     Ok(())
 }

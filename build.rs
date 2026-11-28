@@ -87,6 +87,7 @@ fn main() -> Result<()> {
     let mut docs = BTreeMap::new();
     let mut own = None;
     let mut owners = BTreeMap::new();
+    let mut workflow_packs: BTreeMap<workflow_registry::WorkflowId, Vec<String>> = BTreeMap::new();
     for pack in sorted_entries(root)?.iter().filter(|path| path.is_dir()) {
         let module = utf8_name(pack)?;
         if module == OWN_PACK {
@@ -94,15 +95,76 @@ fn main() -> Result<()> {
             own = Some(doc_sources(&rule_markdown(pack, &ids)?));
             continue;
         }
-        let (source, pack_docs) = pack_source(pack, &mut owners)?;
+        let (source, pack_docs) = pack_source(pack, &mut owners, &mut workflow_packs)?;
         packs.push(source);
         docs.insert(module.to_owned(), pack_docs);
     }
     let own = own.with_context(|| format!("rules/{OWN_PACK} is missing"))?;
     discovery_source(&out, &docs)?;
     write(&out.join("packs.rs"), &format!("&[\n{}]", packs.concat()))?;
+    write(
+        &out.join("pack_workflows.rs"),
+        &pack_workflows_source(&workflow_packs),
+    )?;
     write(&out.join("own_docs.rs"), &format!("&[\n{own}]"))?;
     write(&out.join("skills.rs"), &skills_source(Path::new("skills"))?)
+}
+
+fn pack_workflows_source(
+    workflow_packs: &BTreeMap<workflow_registry::WorkflowId, Vec<String>>,
+) -> String {
+    let mut grouped: BTreeMap<&[String], Vec<workflow_registry::WorkflowId>> = BTreeMap::new();
+    for &id in workflow_registry::WorkflowId::ALL {
+        let packs = workflow_packs.get(&id).map_or(&[][..], Vec::as_slice);
+        grouped.entry(packs).or_default().push(id);
+    }
+    let mut out = String::from("match workflow {\n");
+    for (packs, ids) in grouped {
+        let patterns: Vec<String> = ids
+            .iter()
+            .map(|id| format!("crate::ledger::WorkflowId::{id:?}"))
+            .collect();
+        let items: Vec<String> = packs.iter().map(|pack| format!("{pack:?}")).collect();
+        let _ = writeln!(
+            out,
+            "    {} => &[{}],",
+            patterns.join(" | "),
+            items.join(", ")
+        );
+    }
+    out.push('}');
+    out
+}
+
+fn record_pack_workflows(
+    module: &str,
+    data: &Value,
+    workflow_packs: &mut BTreeMap<workflow_registry::WorkflowId, Vec<String>>,
+) -> Result<()> {
+    let Some(workflows) = data.get("workflows") else {
+        return Ok(());
+    };
+    let list = workflows.as_array().with_context(|| {
+        format!("rules/{module}/{MANIFEST}: `workflows` must be an array of workflow slugs")
+    })?;
+    let mut seen_workflows = BTreeSet::new();
+    for entry in list {
+        let slug = entry.as_str().with_context(|| {
+            format!("rules/{module}/{MANIFEST}: each `workflows` entry must be a string")
+        })?;
+        let workflow: workflow_registry::WorkflowId = slug.parse().with_context(|| {
+            format!("rules/{module}/{MANIFEST}: unknown workflow `{slug}` in `workflows`")
+        })?;
+        ensure!(
+            seen_workflows.insert(workflow),
+            "rules/{module}/{MANIFEST}: duplicate workflow `{slug}` in `workflows`"
+        );
+        workflow_packs
+            .entry(workflow)
+            .or_default()
+            .push(module.to_owned());
+    }
+    Ok(())
 }
 
 fn write(target: &Path, source: &str) -> Result<()> {
@@ -114,6 +176,7 @@ fn write(target: &Path, source: &str) -> Result<()> {
 fn pack_source<'a>(
     pack: &'a Path,
     owners: &mut BTreeMap<String, &'a str>,
+    workflow_packs: &mut BTreeMap<workflow_registry::WorkflowId, Vec<String>>,
 ) -> Result<(String, BTreeMap<String, String>)> {
     let module = utf8_name(pack)?;
     ensure!(
@@ -142,6 +205,7 @@ fn pack_source<'a>(
             manifest = format!("Some({include})");
             let data: Value =
                 ast_grep_config::from_str(&yaml).with_context(|| file.display().to_string())?;
+            record_pack_workflows(module, &data, workflow_packs)?;
             for id in data
                 .get("packages")
                 .and_then(Value::as_array)

@@ -771,11 +771,10 @@ fn chart_prompt(prompt: &str) -> bool {
         "figuren",
         "figurer",
     ];
-    const WEAK: [&str; 22] = [
+    const WEAK: [&str; 21] = [
         "plot",
         "plots",
         "plotting",
-        "plotly",
         "matplotlib",
         "pyplot",
         "seaborn",
@@ -825,10 +824,11 @@ fn chart_prompt(prompt: &str) -> bool {
             word => STRONG.contains(&word),
         }
     });
+    let chart_packs = crate::pack::packs_for_workflow(crate::ledger::WorkflowId::ChartReview);
     let weak: HashSet<&str> = words
         .iter()
         .copied()
-        .filter(|word| WEAK.contains(word))
+        .filter(|word| WEAK.contains(word) || chart_packs.contains(word))
         .collect();
     strong || weak.len() >= 2
 }
@@ -849,18 +849,14 @@ fn model_review_prompt(prompt: &str) -> bool {
         .collect();
     let phrase = |parts: &[&str]| words.windows(parts.len()).any(|window| window == parts);
     let has = |word: &str| words.contains(&word);
-    let model = [
-        "model",
-        "classifier",
-        "regressor",
-        "sklearn",
-        "xgboost",
-        "lightgbm",
-        "mapie",
-        "modellens",
-    ]
-    .into_iter()
-    .any(has);
+    let model = ["model", "classifier", "regressor", "modellens"]
+        .into_iter()
+        .chain(
+            crate::pack::packs_for_workflow(crate::ledger::WorkflowId::ModelReview)
+                .iter()
+                .copied(),
+        )
+        .any(has);
     model
         && (phrase(&["model", "validation"])
             || phrase(&["early", "stopping"])
@@ -979,19 +975,19 @@ fn data_prep_prompt(prompt: &str) -> bool {
         "target",
         "csv",
         "parquet",
-        "pandas",
-        "polars",
         "datasættet",
         "kolonnerne",
         "features",
     ];
+    let data_packs = crate::pack::packs_for_workflow(crate::ledger::WorkflowId::DataPrep);
     let split = lowered.contains("train test split")
         || lowered.contains("train-test split")
         || lowered.contains("test set");
     (preparation.iter().any(|word| words.contains(word))
         || lowered.contains("missing values")
         || lowered.contains("-999"))
-        && data.iter().any(|word| words.contains(word))
+        && (data.iter().any(|word| words.contains(word))
+            || data_packs.iter().any(|word| words.contains(word)))
         || split
             && ["imputer", "scaler", "leakage"]
                 .iter()
@@ -1860,7 +1856,7 @@ fn opt_review_prompt(prompt: &str) -> bool {
         "convergence of the pareto front",
         "pareto front convergence",
     ];
-    let packages = ["cvxpy", "skfolio", "pymoo"];
+    let packages = crate::pack::packs_for_workflow(crate::ledger::WorkflowId::OptReview);
     let details = [
         "solve",
         "solver",
@@ -1886,5 +1882,5 @@ fn opt_review_prompt(prompt: &str) -> bool {
                     .windows(expected.len())
                     .any(|window| window == expected)
             })
-            || (contains(&packages) && contains(&details)))
+            || (contains(packages) && contains(&details)))
 }

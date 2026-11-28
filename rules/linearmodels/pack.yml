@@ -1,4 +1,5 @@
 defaultCategory: models
+workflows: [ts-review]
 categoryPrefixes:
   linearmodels.datasets: data
   linearmodels.iv.covariance: statistics

@@ -1,1 +1,2 @@
 defaultCategory: evaluation
+workflows: [ts-review]
