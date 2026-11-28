@@ -4,7 +4,7 @@ The bare command lists findings, the pipeline graph, and optional facts and chec
 
 ## Adapters
 
-Pass `--adapter prep.py` when a Python file defines `columns()` returning a pandas or Polars frame, a path, or a dictionary of lists. xpd runs it in the project's Python with pandas and SciPy. A shell command adapter prints JSON with a `columns` array of measured column objects. It may supply `rows`, `target` and `model_family`. Each column object has a `column` name and may supply `min`, `skew`, `outlier_share` and `zero_share` for scaling advice.
+Pass `--adapter prep.py` when a Python file defines `columns()` returning a pandas or Polars frame, a `skrub.TableReport`, a path, or a dictionary of lists. xpd runs it in the project's Python with pandas and SciPy. A shell command adapter prints JSON with a `columns` array of measured column objects. It may supply `rows`, `target` and `model_family`. Each column object has a `column` name and may supply `min`, `skew`, `outlier_share` and `zero_share` for scaling advice.
 
 `--target <column>` overrides the adapter's target name. Otherwise xpd uses the adapter's target or infers it from a column named `y`, `target` or `label`. A survey with no named target still gets feature questions.
 

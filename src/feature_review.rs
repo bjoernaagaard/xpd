@@ -90,6 +90,18 @@ enum Kind {
     WeightColOnPipeline,
     FutureExogZeroHorizon,
     MaseWithoutTrainDf,
+    ChooseLogNonpositiveLow,
+    JoinerConflictingKeys,
+    MinhashMurmurWithMinmax,
+    MinhashOddComponentsMinmax,
+    StringEncoderHashingVocabulary,
+    UnfittedKeepSubsampling,
+    ArbitraryOutlierCapperEmpty,
+    DecisionTreeEncoderUnseenNoFill,
+    ForecastingNonpositivePeriods,
+    QuantilesCappingInvalidFold,
+    SmartCorrMissingValuesRaise,
+    SmartCorrModelPerformanceNoEstimator,
     RollingIncludesCurrent,
     RollingCrossesGroups,
     TargetEncoderBeforeOuterCv,
@@ -168,6 +180,22 @@ impl Kind {
             Self::WeightColOnPipeline => "mlforecast/weight-col-on-pipeline",
             Self::FutureExogZeroHorizon => "utilsforecast/future-exog-zero-horizon",
             Self::MaseWithoutTrainDf => "utilsforecast/mase-without-train-df",
+            Self::ChooseLogNonpositiveLow => "skrub/choose-log-nonpositive-low",
+            Self::JoinerConflictingKeys => "skrub/joiner-conflicting-keys",
+            Self::MinhashMurmurWithMinmax => "skrub/minhash-murmur-with-minmax",
+            Self::MinhashOddComponentsMinmax => "skrub/minhash-odd-components-minmax",
+            Self::StringEncoderHashingVocabulary => "skrub/string-encoder-hashing-vocabulary",
+            Self::UnfittedKeepSubsampling => "skrub/unfitted-keep-subsampling",
+            Self::ArbitraryOutlierCapperEmpty => "feature_engine/arbitrary-outlier-capper-empty",
+            Self::DecisionTreeEncoderUnseenNoFill => {
+                "feature_engine/decision-tree-encoder-unseen-no-fill"
+            }
+            Self::ForecastingNonpositivePeriods => "feature_engine/forecasting-nonpositive-periods",
+            Self::QuantilesCappingInvalidFold => "feature_engine/quantiles-capping-invalid-fold",
+            Self::SmartCorrMissingValuesRaise => "feature_engine/smart-corr-missing-values-raise",
+            Self::SmartCorrModelPerformanceNoEstimator => {
+                "feature_engine/smart-corr-model-performance-no-estimator"
+            }
             Self::RollingIncludesCurrent => "feature-review/rolling-includes-current",
             Self::RollingCrossesGroups => "feature-review/rolling-crosses-groups",
             Self::TargetEncoderBeforeOuterCv => "feature-review/target-encoder-before-outer-cv",
@@ -211,7 +239,12 @@ impl ledger::LedgerKind for Kind {
             | Self::ScorerCalledAsMetric
             | Self::UnseededRandomEstimator
             | Self::MaseWithoutTrainDf
-            | Self::WeightColOnPipeline => Group::Pipeline,
+            | Self::WeightColOnPipeline
+            | Self::ChooseLogNonpositiveLow
+            | Self::UnfittedKeepSubsampling
+            | Self::DecisionTreeEncoderUnseenNoFill
+            | Self::SmartCorrMissingValuesRaise
+            | Self::SmartCorrModelPerformanceNoEstimator => Group::Pipeline,
             Self::EncodeBeforeSplit
             | Self::SupervisedEncoderWithoutTarget
             | Self::TransformWithTestTarget
@@ -228,6 +261,7 @@ impl ledger::LedgerKind for Kind {
             | Self::NativePredictAfterEarlyStopping
             | Self::QuantileEvalWithoutTrainRef
             | Self::ReusedEarlyStoppingCallback
+            | Self::ForecastingNonpositivePeriods
             | Self::RollingIncludesCurrent
             | Self::RollingCrossesGroups
             | Self::TargetEncoderBeforeOuterCv => Group::CutoffAndFolds,
@@ -256,6 +290,12 @@ impl ledger::LedgerKind for Kind {
             | Self::TargetRobustInvalidScale
             | Self::IntervalEncoderIgnoredSpan
             | Self::FutureExogZeroHorizon
+            | Self::JoinerConflictingKeys
+            | Self::MinhashMurmurWithMinmax
+            | Self::MinhashOddComponentsMinmax
+            | Self::StringEncoderHashingVocabulary
+            | Self::ArbitraryOutlierCapperEmpty
+            | Self::QuantilesCappingInvalidFold
             | Self::DuplicateFeatureComputation => Group::Computation,
         }
     }
@@ -316,7 +356,7 @@ impl FeatureReviewArgs {
                     "No feature-review.json at the Git root, so only the pack and encoder rules ran. \
                      Commit one with the target, prediction cutoff, baseline and candidates to add \
                      the rolling and duplicate checks and the questions for each feature. \
-                     https://bjoernaagaard.github.io/xpd/reference/commands/feature-review/\n"
+                     https://bjoernaagaard.github.io/xpd/commands/feature-review/\n"
                 };
                 format!(
                     "xpd feature-review: {}, {} checklist items\n{manifest}{runtime}",

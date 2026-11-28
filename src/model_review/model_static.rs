@@ -85,6 +85,8 @@ fn scale_sensitive(name: &str) -> bool {
             | "SGDRegressor"
             | "SGDClassifier"
             | "KernelRidge"
+            | "GeneralizedLinearRegressor"
+            | "GeneralizedLinearRegressorCV"
     )
 }
 
@@ -107,6 +109,9 @@ fn scaler_call(name: &str) -> bool {
             | "TfidfVectorizer"
             | "CountVectorizer"
             | "HashingVectorizer"
+            | "SquashingScaler"
+            | "TableVectorizer"
+            | "MeanNormalizationScaler"
     )
 }
 
@@ -251,6 +256,41 @@ fn estimator(name: &str) -> bool {
     if forecast_or_panel_estimator(module, symbol) {
         return true;
     }
+    if module.starts_with("glum")
+        && matches!(
+            symbol,
+            "GeneralizedLinearRegressor" | "GeneralizedLinearRegressorCV"
+        )
+    {
+        return true;
+    }
+    if module.starts_with("quantile_forest")
+        && matches!(
+            symbol,
+            "RandomForestQuantileRegressor" | "ExtraTreesQuantileRegressor"
+        )
+    {
+        return true;
+    }
+    if module.starts_with("optuna_integration")
+        && matches!(
+            symbol,
+            "OptunaSearchCV" | "LightGBMTuner" | "LightGBMTunerCV"
+        )
+    {
+        return true;
+    }
+    if module.starts_with("skore")
+        && matches!(
+            symbol,
+            "EstimatorReport" | "CrossValidationReport" | "ComparisonReport" | "evaluate"
+        )
+    {
+        return true;
+    }
+    if module.starts_with("skrub") && symbol == "tabular_pipeline" {
+        return true;
+    }
     (module.starts_with("xgboost")
         && matches!(
             symbol,
@@ -390,6 +430,8 @@ fn quantile_fit(call: &Node<'_>) -> Option<f64> {
         {
             "quantile_alpha"
         }
+        "quantile_forest.RandomForestQuantileRegressor"
+        | "quantile_forest.ExtraTreesQuantileRegressor" => "default_quantiles",
         _ => return None,
     };
     numeric(call, key)
@@ -564,7 +606,8 @@ impl<'t> LocalReview<'_, 't> {
         let Some(target) = receiver(call) else {
             return;
         };
-        let (binding, constructor_name) = if let Some(model) = identifier(&target) {
+        let (binding, constructor_node, constructor_name) = if let Some(model) = identifier(&target)
+        {
             let Some(constructor) = self
                 .nodes
                 .iter()
@@ -578,14 +621,20 @@ impl<'t> LocalReview<'_, 't> {
             let Some(name) = constructor_key(&constructor) else {
                 return;
             };
-            (Some(qualified(call, &model)), name)
+            (Some(qualified(call, &model)), constructor, name)
         } else {
             let Some(name) = constructor_key(&target) else {
                 return;
             };
-            (None, name)
+            (None, target, name)
         };
         if !scale_sensitive(&constructor_name) {
+            return;
+        }
+        if constructor_name.starts_with("glum.")
+            && keyword_arg(&constructor_node, "scale_predictors")
+                .is_some_and(|value| value.kind() == "true")
+        {
             return;
         }
         let scope_has_scaler = self.nodes.iter().any(|node| {

@@ -446,17 +446,7 @@ fn placed(read: &[(&PathBuf, Census)], count: impl Fn(&Census) -> usize) -> Stri
 /// ledger of a codebase refactor even before a project has Python files. In Python projects, also routes a refactor, other
 /// playbooks and requests for open issues. A chart prompt gets no playbook, because the chart
 /// line names its own.
-fn user_prompt(cwd: &Path, prompt: &str) -> Result<ExitCode> {
-    if animation_prompt(prompt) {
-        print_context(
-            "For this animation, start with the offline guide: run \
-             `xpd animate guide` or call the xpd MCP tool `animate_guide`. \
-             Use the conversation and relevant project code to identify what the animation \
-             should show. Render a preview and check its intermediate frames before the final.",
-        );
-        return Ok(ExitCode::SUCCESS);
-    }
-    let cwd = project_root(cwd)?;
+fn workflow_hints(cwd: &Path, prompt: &str) -> (bool, bool, Vec<String>) {
     let mut text = Vec::new();
     let numerical_review = opt_review_prompt(prompt);
     if numerical_review {
@@ -481,7 +471,7 @@ fn user_prompt(cwd: &Path, prompt: &str) -> Result<ExitCode> {
             "Data preparation task: run `xpd data-prep <paths>` with `--adapter` to measure columns. Follow the `xpd` skill to record and gate fixes.".to_owned(),
         );
     }
-    text.extend(data_files(&cwd, prompt).iter().map(|file| {
+    text.extend(data_files(cwd, prompt).iter().map(|file| {
         format!(
             "Data file task: `xpd profile {file}` prints the type, the \
              missing values and the number of distinct values of each column of {file}, with \
@@ -512,6 +502,27 @@ fn user_prompt(cwd: &Path, prompt: &str) -> Result<ExitCode> {
                 .to_owned(),
         );
     }
+    if discover_prompt(prompt) {
+        text.push(
+            "Codebase discoverability task: run `xpd discover <paths>` to find duplicate public names, generic verb functions, vague module names, interpolated keys, and error message prefixes. Use `xpd discover start` to record a gated run; the `xpd` skill holds the steps."
+                .to_owned(),
+        );
+    }
+    (chart, feature_review, text)
+}
+
+fn user_prompt(cwd: &Path, prompt: &str) -> Result<ExitCode> {
+    if animation_prompt(prompt) {
+        print_context(
+            "For this animation, start with the offline guide: run \
+             `xpd animate guide` or call the xpd MCP tool `animate_guide`. \
+             Use the conversation and relevant project code to identify what the animation \
+             should show. Render a preview and check its intermediate frames before the final.",
+        );
+        return Ok(ExitCode::SUCCESS);
+    }
+    let cwd = project_root(cwd)?;
+    let (chart, feature_review, mut text) = workflow_hints(&cwd, prompt);
     if !chart && !project_files(&cwd, 1).is_empty() {
         if refactor_prompt(prompt) {
             text.push(
@@ -529,6 +540,11 @@ fn user_prompt(cwd: &Path, prompt: &str) -> Result<ExitCode> {
                 playbook.name.as_str(),
                 "xpd/recipe/model-review" | "xpd/recipe/opt-review"
             )
+            && !(feature_review
+                && matches!(
+                    playbook.name.as_str(),
+                    "xpd/recipe/feature-module" | "xpd/recipe/feature-representation"
+                ))
         {
             text.push(playbook_lines(&playbook));
         }
@@ -695,6 +711,30 @@ fn harden_prompt(prompt: &str) -> bool {
         ]) && (has(&["test", "tests", "except", "failure"]) || prompt.contains("run again")))
 }
 
+fn discover_prompt(prompt: &str) -> bool {
+    let lowered = prompt.to_lowercase();
+    if lowered
+        .split(|c: char| !c.is_alphanumeric() && c != '-')
+        .any(|word| word == "discover")
+        && lowered.contains("xpd")
+    {
+        return true;
+    }
+    let words: Vec<&str> = lowered
+        .split(|c: char| !c.is_alphanumeric() && c != '_')
+        .filter(|word| !word.is_empty())
+        .collect();
+    let phrase = |parts: &[&str]| words.windows(parts.len()).any(|window| window == parts);
+    phrase(&["name", "collision"])
+        || phrase(&["name", "collisions"])
+        || phrase(&["duplicate", "public", "names"])
+        || phrase(&["vague", "module", "names"])
+        || phrase(&["discoverable", "code"])
+        || phrase(&["plain", "text", "searchability"])
+        || phrase(&["interpolated", "keys"])
+        || phrase(&["error", "message", "prefix"])
+}
+
 /// Whether `prompt` asks to make code simpler, shorter or faster, in English or Danish.
 fn optimize_prompt(prompt: &str) -> bool {
     const WORDS: [&str; 22] = [
@@ -835,6 +875,24 @@ fn chart_prompt(prompt: &str) -> bool {
 
 const MODEL_REVIEW_HINT: &str = "Model selection and validation task: run `xpd model-review <paths>` to list scaling, splitter, CV-tuning, metric, grouping, and MAPIE findings plus the 10-question checklist. Use `xpd model-review start` to record the review, follow the `xpd` skill, and read `xpd api xpd/recipe/model-review`.";
 
+fn is_model_review_symbol(word: &str) -> bool {
+    matches!(
+        word,
+        "generalizedlinearregressor"
+            | "generalizedlinearregressorcv"
+            | "randomforestquantileregressor"
+            | "extratreesquantileregressor"
+            | "estimatorreport"
+            | "crossvalidationreport"
+            | "comparisonreport"
+            | "optunasearchcv"
+            | "lightgbmtuner"
+            | "lightgbmtunercv"
+            | "lightgbmpruningcallback"
+            | "xgboostpruningcallback"
+    )
+}
+
 fn model_review_prompt(prompt: &str) -> bool {
     let prompt = prompt.to_lowercase();
     if prompt
@@ -844,9 +902,12 @@ fn model_review_prompt(prompt: &str) -> bool {
         return true;
     }
     let words: Vec<_> = prompt
-        .split(|c: char| !c.is_alphanumeric())
+        .split(|c: char| !c.is_alphanumeric() && c != '_')
         .filter(|word| !word.is_empty())
         .collect();
+    if words.iter().copied().any(is_model_review_symbol) {
+        return true;
+    }
     let phrase = |parts: &[&str]| words.windows(parts.len()).any(|window| window == parts);
     let has = |word: &str| words.contains(&word);
     let model = [
@@ -857,6 +918,8 @@ fn model_review_prompt(prompt: &str) -> bool {
         "predictor",
         "predictors",
         "conformal",
+        "glm",
+        "glms",
         "modellens",
     ]
     .into_iter()
@@ -865,7 +928,9 @@ fn model_review_prompt(prompt: &str) -> bool {
             .iter()
             .copied(),
     )
-    .any(has);
+    .any(has)
+        || phrase(&["quantile", "forest"])
+        || phrase(&["optuna", "integration"]);
     model
         && (phrase(&["model", "validation"])
             || phrase(&["model", "selection"])
@@ -880,15 +945,36 @@ fn model_review_prompt(prompt: &str) -> bool {
             || phrase(&["prediction", "intervals"])
             || phrase(&["prediction", "sets"])
             || phrase(&["conformal", "prediction"])
+            || phrase(&["quantile", "intervals"])
+            || phrase(&["quantile", "forest"])
             || phrase(&["hyperparameter", "tuning"])
             || phrase(&["asymmetric", "loss"])
             || phrase(&["custom", "scorer"])
             || phrase(&["cross", "validation"])
             || (phrase(&["test", "set"]) && (has("tune") || has("tuning")))
+            || (has("glum")
+                && (has("tweedie")
+                    || has("poisson")
+                    || has("gamma")
+                    || has("offset")
+                    || has("monotonic")
+                    || has("glm")
+                    || has("fit")))
+            || (has("skore")
+                && (has("report")
+                    || has("evaluate")
+                    || has("compare")
+                    || has("cv")
+                    || has("validation")
+                    || has("metrics")))
             || (has("mapie")
                 && (has("uncertainty") || has("conformal") || phrase(&["interval", "coverage"])))
-            || (has("optuna")
-                && (has("study") || has("cv") || has("tuning") || has("hyperparameter")))
+            || ((has("optuna") || has("optuna_integration") || phrase(&["optuna", "integration"]))
+                && (has("study")
+                    || has("cv")
+                    || has("tuning")
+                    || has("pruning")
+                    || has("hyperparameter")))
             || (has("calibration")
                 && (has("classifier") || has("probabilities") || has("validation")))
             || (has("backtest")
@@ -907,7 +993,7 @@ fn feature_review_prompt(prompt: &str) -> bool {
         return true;
     }
     let words: Vec<_> = prompt
-        .split(|c: char| !c.is_alphanumeric())
+        .split(|c: char| !c.is_alphanumeric() && c != '_')
         .filter(|word| !word.is_empty())
         .collect();
     let phrase = |parts: &[&str]| words.windows(parts.len()).any(|window| window == parts);
@@ -934,6 +1020,18 @@ fn feature_review_prompt(prompt: &str) -> bool {
                 | "splinetransformer"
                 | "quantileencoder"
                 | "globalsklearntransformer"
+                | "tablevectorizer"
+                | "gapencoder"
+                | "minhashencoder"
+                | "datetimeencoder"
+                | "stringencoder"
+                | "squashingscaler"
+                | "rarelabelencoder"
+                | "smartcorrelatedselection"
+                | "lagfeatures"
+                | "windowfeatures"
+                | "expandingwindowfeatures"
+                | "cyclicalfeatures"
         )
     }) || phrase(&["sample", "weight"])
         || phrase(&["sample", "weights"])
@@ -957,6 +1055,9 @@ fn feature_review_prompt(prompt: &str) -> bool {
     if direct_representation {
         return true;
     }
+    let mentions_pack = words.iter().any(|word| feature_packs.contains(word))
+        || phrase(&["feature", "engine"])
+        || phrase(&["category", "encoders"]);
     intent
         && (phrase(&["feature", "engineering"])
             || (feature
@@ -974,7 +1075,7 @@ fn feature_review_prompt(prompt: &str) -> bool {
                 && words.iter().any(|word| {
                     matches!(*word, "scaler" | "scalers" | "transform" | "transforms")
                 })
-                && (feature || model || words.iter().any(|word| feature_packs.contains(word))))
+                && (feature || model || mentions_pack))
             || (feature && words.iter().any(|word| word.ends_with("prognose"))))
 }
 
@@ -1011,11 +1112,29 @@ fn ts_review_prompt(prompt: &str) -> bool {
 fn data_prep_prompt(prompt: &str) -> bool {
     let lowered = prompt.to_lowercase();
     let words: HashSet<&str> = lowered
-        .split(|character: char| !character.is_alphanumeric())
+        .split(|character: char| !character.is_alphanumeric() && character != '_')
         .collect();
+    if [
+        "tablereport",
+        "fuzzy_join",
+        "aggjoiner",
+        "interpolationjoiner",
+        "winsorizer",
+        "outliertrimmer",
+        "arbitraryoutliercapper",
+        "meanmedianimputer",
+        "categoricalimputer",
+    ]
+    .iter()
+    .any(|word| words.contains(word))
+        || lowered.contains("fuzzy join")
+    {
+        return true;
+    }
     let preparation = [
         "prepare",
         "clean",
+        "cleaner",
         "cleaning",
         "impute",
         "imputer",
@@ -1054,7 +1173,9 @@ fn data_prep_prompt(prompt: &str) -> bool {
         || lowered.contains("missing values")
         || lowered.contains("-999"))
         && (data.iter().any(|word| words.contains(word))
-            || data_packs.iter().any(|word| words.contains(word)))
+            || data_packs.iter().any(|word| words.contains(word))
+            || lowered.contains("feature-engine")
+            || lowered.contains("feature engine"))
         || split
             && ["imputer", "scaler", "leakage"]
                 .iter()

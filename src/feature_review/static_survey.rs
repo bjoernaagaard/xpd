@@ -679,7 +679,17 @@ fn model_input<'t>(
     }
     let model = receiver(call)?;
     let model = prior_binding(root, &model).unwrap_or(model);
-    if constructor(&model, imports, "sklearn.model_selection.GridSearchCV") {
+    if [
+        "sklearn.model_selection.GridSearchCV",
+        "sklearn.model_selection.RandomizedSearchCV",
+        "sklearn.model_selection.HalvingGridSearchCV",
+        "sklearn.model_selection.HalvingRandomSearchCV",
+        "optuna_integration.sklearn.OptunaSearchCV",
+        "optuna_integration.OptunaSearchCV",
+    ]
+    .into_iter()
+    .any(|name| constructor(&model, imports, name))
+    {
         return argument(call, 0, "X");
     }
     None
@@ -691,7 +701,15 @@ fn encoder_construction<'t>(
     imports: &HashMap<String, String>,
 ) -> bool {
     let binding = prior_binding(root, encoder).unwrap_or_else(|| encoder.clone());
-    constructor(&binding, imports, "sklearn.preprocessing.TargetEncoder")
+    [
+        "sklearn.preprocessing.TargetEncoder",
+        "feature_engine.encoding.MeanEncoder",
+        "feature_engine.encoding.WoEEncoder",
+        "feature_engine.encoding.DecisionTreeEncoder",
+        "feature_engine.encoding.OrdinalEncoder",
+    ]
+    .into_iter()
+    .any(|name| constructor(&binding, imports, name))
 }
 
 fn same_fit_rows(fit: &Node<'_>, transformed: &Node<'_>) -> bool {

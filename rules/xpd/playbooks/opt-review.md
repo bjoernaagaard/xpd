@@ -27,3 +27,14 @@ problem = cp.Problem(cp.Minimize(cp.abs(x)), [x >= 1])
 5. Record any remaining answers with `xpd opt-review plan -` and close with `xpd opt-review finish`.
 
 Use `xpd find 'walk forward portfolio cross validation' --package skfolio`, `xpd api skfolio.model_selection.WalkForward`, `xpd api pymoo.optimize.minimize`, and `xpd api cvxpy/non-dcp-problem` to check supported calls and patterns.
+
+## Rules
+
+- cvxpy/non-dcp-problem
+- cvxpy/unchecked-solver-status
+- cvxpy/constraint-unit-mismatch
+- pymoo/unseeded-run
+- pymoo/hv-reference-point
+- skfolio/skfolio-fit-on-holdout
+- skfolio/skfolio-cpcv-zero-purge
+- skfolio/skfolio-shuffled-returns-split

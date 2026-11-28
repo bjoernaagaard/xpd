@@ -28,7 +28,7 @@ Commit `feature-review.json` at the Git root. Without it the survey runs only th
 
 An optional `pipeline` block sets `owner` (the file checked when gating a design fix for `pipeline/feature-transforms`, `pipeline/target-transforms`, `pipeline/grouping` or `pipeline/weighting`, defaulting to `feature-review.json`) and `group_cols` (candidate grouping characteristics such as delivery hour or entity ID measured per fold).
 
-A `rolling` declaration has `source` (a parameter or literal column), optional `group_keys` and optional `prior_only`. The survey checks direct trailing windows, all-row target encoding before outer cross-validation, exact arithmetic duplicates across declared nodes in one Driver, monotone spline and interval encoder contracts, nested CV seeding, sample-weight routing in scikit-learn, scikit-lego and MLForecast, shrinkage arguments on grouped estimators, reversible target transforms, and local scaler and exogenous lag contracts in CoreForecast, UtilsForecast and MLForecast. Prior-only declarations should reflect what was available at publication time.
+A `rolling` declaration has `source` (a parameter or literal column), optional `group_keys` and optional `prior_only`. The survey checks direct trailing windows, all-row supervised target encoding before outer cross-validation (across scikit-learn and `feature_engine`, including `GridSearchCV`, `RandomizedSearchCV`, `HalvingGridSearchCV`, `HalvingRandomSearchCV`, and `OptunaSearchCV`), exact arithmetic duplicates across declared nodes in one Driver, `skrub` joiner/encoder/DataOp contracts, `feature_engine` capping/lagging/correlation-selection contracts, monotone spline and interval encoder contracts, nested CV seeding, sample-weight routing in scikit-learn, scikit-lego and MLForecast, shrinkage arguments on grouped estimators, reversible target transforms, and local scaler and exogenous lag contracts in CoreForecast, UtilsForecast and MLForecast. Prior-only declarations should reflect what was available at publication time.
 
 ## Runtime adapter
 
@@ -79,7 +79,7 @@ A command adapter executes at the Git root of the measured tree and prints the s
 | [approve](approve/) | Approve a fix that changes an interface. |
 | [drop](drop/) | Record a reason for abandoning a fix. |
 
-See the [feature review guide](../../guides/feature-review/) for the review sequence and `xpd api xpd/recipe/feature-representation` for runnable examples across all six libraries.
+See the [feature review guide](../../guides/feature-review/) for the review sequence and `xpd api xpd/recipe/feature-representation` for runnable examples across all bundled feature libraries.
 
 ## Exit status
 

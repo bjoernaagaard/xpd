@@ -81,39 +81,10 @@ pub(super) fn survey(
         }),
         Err(error) => return Err(error),
     };
-    let mut checklist = Vec::new();
-    if let Some(facts) = &facts {
-        let catalog = QuestionCatalog::load(CATALOG)?;
-        let owner = files.first().map_or_else(
-            || {
-                paths
-                    .first()
-                    .map_or_else(String::new, |path| tree.shown(path))
-            },
-            |path| tree.tracked(path).unwrap_or_else(|| tree.shown(path)),
-        );
-        for column in &facts.columns {
-            let is_target = facts.target.as_ref() == Some(&column.name);
-            let entity = BTreeSet::from([(column.name.clone(), owner.clone())]);
-            checklist.extend(
-                catalog
-                    .checklist(entity, "column")
-                    .into_iter()
-                    .filter(|item| match item.question.as_str() {
-                        "target-loss" | "target-rows" | "time-split" => is_target,
-                        "rare-levels" => column.categorical,
-                        "model-family" => {
-                            !is_target && matches!(facts.model_family.as_str(), "" | "unknown")
-                        }
-                        "target-leakage" => !is_target,
-                        "zero-inflation" => column.zero_share.is_some_and(|share| share > 0.5),
-                        "outlier-meaning" | "sentinel-meaning" => column.numeric != Some(false),
-                        "duplicate-keys" => column.key_like || facts.duplicate_rows() || is_target,
-                        _ => true,
-                    }),
-            );
-        }
-    }
+    let checklist = match &facts {
+        Some(facts) => build_column_checklist(facts, &files, paths, tree)?,
+        None => Vec::new(),
+    };
     Ok(SurveyOutput {
         read: Read {
             files: files.len(),
@@ -130,6 +101,56 @@ pub(super) fn survey(
         findings: ledger::named(findings),
         checklist,
     })
+}
+
+fn build_column_checklist(
+    facts: &column_adapter::Facts,
+    files: &[PathBuf],
+    paths: &[PathBuf],
+    tree: Tree<'_>,
+) -> Result<Vec<ledger::ChecklistEntry>> {
+    let catalog = QuestionCatalog::load(CATALOG)?;
+    let owner = files.first().map_or_else(
+        || {
+            paths
+                .first()
+                .map_or_else(String::new, |path| tree.shown(path))
+        },
+        |path| tree.tracked(path).unwrap_or_else(|| tree.shown(path)),
+    );
+    let time_split_col = facts.target.clone().or_else(|| {
+        facts
+            .columns
+            .iter()
+            .find(|col| col.datetime)
+            .or_else(|| facts.columns.first())
+            .map(|col| col.name.clone())
+    });
+    let mut checklist = Vec::new();
+    for column in &facts.columns {
+        let is_target = facts.target.as_ref() == Some(&column.name);
+        let is_time_split_owner = time_split_col.as_ref() == Some(&column.name);
+        let entity = BTreeSet::from([(column.name.clone(), owner.clone())]);
+        checklist.extend(
+            catalog
+                .checklist(entity, "column")
+                .into_iter()
+                .filter(|item| match item.question.as_str() {
+                    "target-loss" | "target-rows" => is_target,
+                    "time-split" => is_time_split_owner,
+                    "rare-levels" => column.categorical,
+                    "model-family" => {
+                        !is_target && matches!(facts.model_family.as_str(), "" | "unknown")
+                    }
+                    "target-leakage" => !is_target,
+                    "zero-inflation" => column.zero_share.is_some_and(|share| share > 0.5),
+                    "outlier-meaning" | "sentinel-meaning" => column.numeric != Some(false),
+                    "duplicate-keys" => column.key_like || facts.duplicate_rows() || is_target,
+                    _ => true,
+                }),
+        );
+    }
+    Ok(checklist)
 }
 
 fn check_file(

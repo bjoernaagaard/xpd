@@ -74,7 +74,13 @@ pub(super) struct Column {
     #[serde(default)]
     pub(super) categorical: bool,
     #[serde(default)]
+    pub(super) datetime: bool,
+    #[serde(default)]
     pub(super) key_like: bool,
+    #[serde(default)]
+    unique: Option<u64>,
+    #[serde(default)]
+    rarest_level_share: Option<f64>,
     #[serde(default)]
     min: Option<f64>,
     #[serde(default)]
@@ -102,8 +108,23 @@ impl Column {
                 (Some(min), Some(skew)) if min >= 0.0 && skew > 2.0 => {
                     "TransformedTargetRegressor(func=log1p, inverse_func=expm1)"
                 }
+                (Some(min), Some(skew)) if min < 0.0 && skew.abs() > 2.0 => {
+                    "TransformedTargetRegressor(transformer=PowerTransformer(method=\"yeo-johnson\"))"
+                }
                 _ => "none (no target transform)",
             };
+        }
+        if self.datetime {
+            return "skrub.DatetimeEncoder or feature_engine.datetime.DatetimeFeatures";
+        }
+        if self.categorical {
+            if self.unique.is_some_and(|count| count > 40) {
+                return "skrub.TableVectorizer (StringEncoder, GapEncoder, or MinHashEncoder)";
+            }
+            if self.rarest_level_share.is_some_and(|share| share < 0.05) {
+                return "feature_engine.encoding.RareLabelEncoder + OneHotEncoder(handle_unknown=\"ignore\")";
+            }
+            return "OneHotEncoder(handle_unknown=\"ignore\") or skrub.TableVectorizer";
         }
         if self.zero_share.is_some_and(|share| share > 0.5) {
             return "none (review the zero-inflated distribution)";
@@ -113,11 +134,11 @@ impl Column {
         };
         if outliers > 0.05 || skew.abs() > 2.0 {
             return if rows >= 1_000 {
-                "RobustScaler; alternatives: QuantileTransformer(output_distribution=\"normal\") or PowerTransformer(method=\"yeo-johnson\")"
+                "RobustScaler or skrub.SquashingScaler; alternatives: feature_engine.outliers.Winsorizer, QuantileTransformer(output_distribution=\"normal\"), or PowerTransformer(method=\"yeo-johnson\")"
             } else if rows >= 30 {
-                "RobustScaler; alternative: PowerTransformer(method=\"yeo-johnson\")"
+                "RobustScaler or skrub.SquashingScaler; alternatives: feature_engine.outliers.Winsorizer or PowerTransformer(method=\"yeo-johnson\")"
             } else {
-                "RobustScaler"
+                "RobustScaler or skrub.SquashingScaler"
             };
         }
         if skew.abs() <= 1.0 && outliers <= 0.01 {

@@ -5,12 +5,12 @@ sidebar:
   order: 11
 ---
 
-Run `xpd model-review <paths>` before trusting a reported model score. It discovers models and CV wrappers across scikit-learn, scikit-lego, MAPIE, LightGBM, XGBoost, Optuna, skfolio, Nixtla (`MLForecast`, `StatsForecast`), `statsmodels`, and `linearmodels`, measures paired development folds against baselines and candidate families, and enforces every selection, grouping, metric, and uncertainty decision in a gated ledger.
+Run `xpd model-review <paths>` before trusting a reported model score. It discovers models, evaluation reports, and CV wrappers across scikit-learn, `glum`, `quantile_forest`, `skore`, scikit-lego, MAPIE, LightGBM, XGBoost, Optuna, `optuna_integration`, skfolio, `skrub`, Nixtla (`MLForecast`, `StatsForecast`), `statsmodels`, and `linearmodels`, measures paired development folds against baselines and candidate families, and enforces every selection, grouping, metric, and uncertainty decision in a gated ledger.
 
 ```mermaid
 flowchart LR
-    Code["Model & tuning code"] --> Static["Check scaling, splitters, CV search, scoring, boosting, Optuna & MAPIE rules"]
-    Adapter["Development fold --adapter"] --> Folds["Measure candidates, estimator profile, residuals, groups, calibration & conformal coverage"]
+    Code["Model & tuning code"] --> Static["Check scaling, splitters, CV search, scoring, glum, quantile_forest, skore, Optuna & MAPIE rules"]
+    Adapter["Development fold --adapter"] --> Folds["Measure candidates, estimator profile, residuals, groups, calibration & conformal/quantile coverage"]
     Static --> Ledger["Finding ledger and 10-question per-model checklist"]
     Folds --> Ledger
     Ledger --> Loop["start -> plan -> gate -> finish"]

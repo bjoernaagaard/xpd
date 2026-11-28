@@ -13,7 +13,7 @@ flowchart LR
     Code --> Agent["Agent and media tools (xpd mcp, plugin, animate)"]
 ```
 
-`xpd` ships rule packs for pandas, Polars, NumPy, SciPy, scikit-learn, scikit-lego, MAPIE, Category Encoders, LightGBM, XGBoost, statsmodels, linearmodels, arch, CVXPY, skfolio, pymoo, Nixtla forecasting libraries, plotly, Apache Hamilton, and core Python.
+`xpd` ships rule packs and symbol indexes for pandas, Polars, NumPy, SciPy, scikit-learn, skrub, Feature-engine, scikit-lego, glum, quantile-forest, MAPIE, skore, Optuna, Optuna Integration, Category Encoders, LightGBM, XGBoost, statsmodels, linearmodels, arch, CVXPY, skfolio, pymoo, Nixtla forecasting libraries, plotly, Apache Hamilton, and core Python.
 
 ## Install
 
@@ -93,7 +93,7 @@ Run `xpd <command> -h` or read the [command reference](https://bjoernaagaard.git
 | --- | --- | --- |
 | Lint, audit, and editors | `check`, `audit`, `rules`, `hook`, `lsp` | Lint files, aggregate read-only audits with `--since` regression gating, guard agent edits, and serve editor diagnostics plus workspace structural hints |
 | Code quality ledgers | `untangle`, `optimize`, `harden`, `discover` | Audit coupling (`--map` for Python and Rust, `--move`, `--inline-facade`), measured CPU or memory waste, silent failures or flaky tests, and search-unfriendly names |
-| Data and ML ledgers | `data-prep`, `ts-review`, `feature-review`, `model-review`, `opt-review`, `chart-review` | Audit ingestion and scaling, time series diagnostics, feature lift, model validation, numerical solvers, and Tufte charts or tables |
+| Data and ML ledgers | `data-prep`, `ts-review`, `feature-review`, `model-review`, `opt-review`, `chart-review` | Audit ingestion and scaling, time series diagnostics, feature lift, model validation, numerical solvers, and Tufte/Cleveland/Wilke charts or tables |
 | Library lookup | `find`, `api`, `library`, `index` | Search bundled and project-local `[tool.xpd.libraries]` symbols, rules, and playbooks with semantic and keyword ranking |
 | Dataflow and proof | `graph`, `graph map`, `graph impact`, `profile`, `equiv`, `refit`, `gates` | Trace dataflow, plan pandas to Polars migrations, profile files, and prove refactors or model refits |
 | Authoring and media | `rules new`, `rules test`, `rules run`, `rules outline`, `animate` | Author custom ast-grep rules, map modules, and render editable Manim animations with `animate catalog` and `--profile draft` |

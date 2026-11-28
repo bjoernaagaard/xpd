@@ -35,28 +35,28 @@ facts:
 questions:
   - id: "model-family"
     text: "Why does this model family fit the data structure, and are its preprocessing and extrapolation requirements met?"
-    look: "Inspect estimator_profile (family, scale_sensitive, has_scaler_in_pipeline, feature_iqr_ratio), residual_diagnostics (target_extrapolation_share, heteroscedasticity), and candidates across linear/GLM/robust/asymmetric (Ridge, Lasso, ElasticNet, HuberRegressor, QuantileRegressor, Poisson/Gamma/Tweedie, sklego ImbalancedLinearRegression/DeadZoneRegressor/LADRegression), kernel/distance/neural (SVR/SVC, KNN, MLP, KernelRidge), trees/boosting (RandomForest, HistGradientBoosting, LightGBM, XGBoost), specialized (ZeroInflatedRegressor, OrdinalClassifier), and panel/forecasting models (MLForecast, StatsForecast, linearmodels, statsmodels). Ensure scale-sensitive models scale numeric inputs inside the Pipeline and address tree extrapolation bounds when target_extrapolation_share > 0."
+    look: "Inspect estimator_profile (family, scale_sensitive, has_scaler_in_pipeline, feature_iqr_ratio), residual_diagnostics (target_extrapolation_share, heteroscedasticity), and candidates across linear/GLM/robust/asymmetric (Ridge, Lasso, ElasticNet, HuberRegressor, QuantileRegressor, Poisson/Gamma/Tweedie, glum GeneralizedLinearRegressor and GeneralizedLinearRegressorCV with Tweedie/Poisson/Gamma/Binomial/NegativeBinomial families, offsets, monotonic_constraints, and scale_predictors=True, sklego ImbalancedLinearRegression/DeadZoneRegressor/LADRegression), kernel/distance/neural (SVR/SVC, KNN, MLP, KernelRidge), trees/boosting/quantile forests (RandomForest, HistGradientBoosting, LightGBM, XGBoost, quantile_forest RandomForestQuantileRegressor/ExtraTreesQuantileRegressor), tabular pipelines (skrub tabular_pipeline), specialized (ZeroInflatedRegressor, OrdinalClassifier), and panel/forecasting models (MLForecast, StatsForecast, linearmodels, statsmodels). Ensure scale-sensitive models scale numeric inputs inside the Pipeline (or enable glum scale_predictors=True with fit_intercept=True) and address tree extrapolation bounds when target_extrapolation_share > 0."
   - id: "grouped-predictors"
     text: "Should this problem use a global predictor, a grouped predictor, or a hierarchical shrinkage predictor?"
     look: "Inspect group_performance (per-group scores, worst_group_score, score_range, unseen_group_share) and paired candidates comparing global pooling against sklego GroupedRegressor/GroupedClassifier (set use_global_model=True for unseen-group fallback), HierarchicalRegressor/HierarchicalClassifier (shrinkage constant/relative/equal/min_n_obs, fallback_method), MLForecast/StatsForecast/HierarchicalForecast, or panel mixed-effects (linearmodels PanelOLS/RandomEffects, statsmodels MixedLM). Distinct from feature-review grouped transforms, justify the predictor architecture."
   - id: "validation-scheme"
     text: "Why does this validation splitter and purge/embargo gap match how the model is used?"
-    look: "Inspect partition_evidence (group intersections, UTC time boundaries, purge_gap), prediction-time inputs, horizon, and splitter choice across sklearn (KFold, StratifiedKFold, GroupKFold, StratifiedGroupKFold, TimeSeriesSplit(gap=...)), sklego (TimeGapSplit, GroupTimeSeriesSplit, ClusterFoldValidation), skfolio (WalkForward(purged_size=...), CombinatorialPurgedCV(purged_size=..., embargo_size=...), MultipleRandomizedCV), MLForecast/StatsForecast cross_validation, and lightgbm/xgboost cv folds."
+    look: "Inspect partition_evidence (group intersections, UTC time boundaries, purge_gap), prediction-time inputs, horizon, and splitter choice across sklearn (KFold, StratifiedKFold, GroupKFold, StratifiedGroupKFold, TimeSeriesSplit(gap=...)), sklego (TimeGapSplit, GroupTimeSeriesSplit, ClusterFoldValidation), skfolio (WalkForward(purged_size=...), CombinatorialPurgedCV(purged_size=..., embargo_size=...), MultipleRandomizedCV), skore (EstimatorReport, CrossValidationReport, evaluate), MLForecast/StatsForecast cross_validation, and lightgbm/xgboost cv folds."
   - id: "cv-optimization"
     text: "How were hyperparameters, features, thresholds, and early stopping optimized without leaking into the reported score?"
-    look: "Inspect the nested inner-vs-outer CV boundary, search budget, seed, and selection metric across sklearn (GridSearchCV, RandomizedSearchCV, HalvingGridSearchCV, HalvingRandomSearchCV, TunedThresholdClassifierCV, RidgeCV/LassoCV/ElasticNetCV), skfolio (OnlineGridSearch, OnlineRandomizedSearch), mlforecast.auto (AutoMLForecast), statsforecast Auto* models, Optuna (create_study, seeded TPESampler/CmaEsSampler/GPSampler, MedianPruner/HyperbandPruner/WilcoxonPruner), or any project-indexed CV optimizer."
+    look: "Inspect the nested inner-vs-outer CV boundary, search budget, seed, and selection metric across sklearn (GridSearchCV, RandomizedSearchCV, HalvingGridSearchCV, HalvingRandomSearchCV, TunedThresholdClassifierCV, RidgeCV/LassoCV/ElasticNetCV), glum (GeneralizedLinearRegressorCV), skfolio (OnlineGridSearch, OnlineRandomizedSearch), mlforecast.auto (AutoMLForecast), statsforecast Auto* models, Optuna (create_study, seeded TPESampler/CmaEsSampler/GPSampler, MedianPruner/HyperbandPruner/WilcoxonPruner), optuna_integration (OptunaSearchCV, LightGBMPruningCallback, XGBoostPruningCallback, LightGBMTuner, LightGBMTunerCV), or any project-indexed CV optimizer."
   - id: "baseline-comparison"
     text: "What is the naive baseline and how does each candidate model family compare on identical folds?"
-    look: "Inspect paired validation_minus_baseline and candidates deltas on the exact same folds and scorer. Verify the naive baseline is realistic at prediction time (such as seasonal naive or persistence on time series rather than only global mean DummyRegressor) and compare at least two distinct model families when applicable."
+    look: "Inspect paired validation_minus_baseline and candidates deltas (or skore ComparisonReport / skore.compare across CrossValidationReport and EstimatorReport objects) on the exact same folds and scorer. Verify the naive baseline is realistic at prediction time (such as seasonal naive or persistence on time series rather than only global mean DummyRegressor) and compare at least two distinct model families when applicable."
   - id: "metric-and-loss"
     text: "Why do the training objective, optimization scorer, asymmetry, and operating threshold fit the real decision cost?"
-    look: "Justify moving beyond default R-squared or accuracy. Inspect response type, sign, units, asymmetric or custom business loss (sklearn make_scorer with greater_is_better=False, mean_pinball_loss, Tweedie/Poisson/Gamma deviance, sklego ImbalancedLinearRegression/DeadZoneRegressor, utilsforecast linex/winkler_score/mase/rmsse/scaled_crps, LightGBM/XGBoost custom objective/feval), secondary_scorers, and threshold tuning (TunedThresholdClassifierCV, FixedThresholdClassifier)."
+    look: "Justify moving beyond default R-squared or accuracy. Inspect response type, sign, units, asymmetric or custom business loss (sklearn make_scorer with greater_is_better=False, mean_pinball_loss, Tweedie/Poisson/Gamma/Binomial/NegativeBinomial deviance and exposure offsets in glum, sklego ImbalancedLinearRegression/DeadZoneRegressor, utilsforecast linex/winkler_score/mase/rmsse/scaled_crps, LightGBM/XGBoost custom objective/feval), secondary_scorers, and threshold tuning (TunedThresholdClassifierCV, FixedThresholdClassifier)."
   - id: "probability-calibration"
     text: "Where was probability calibration fitted and how close are held-out probabilities to event rates?"
     look: "Inspect probability_calibration (Brier loss, log-loss, ECE, reliability bins and support) and calibration strategy (sklearn CalibratedClassifierCV with FrozenEstimator or internal CV using sigmoid/isotonic/temperature, MAPIE VennAbersCalibrator or TopLabelCalibrator). Answer na only for non-probabilistic regression."
   - id: "uncertainty-and-conformal"
     text: "Does the downstream decision need predictive uncertainty, and which MAPIE conformal or probabilistic method fits the data geometry?"
-    look: "Make an explicit decision: either state concretely why point predictions alone suffice for the downstream decision, or choose and measure an uncertainty method via MAPIE 1.6 (SplitConformalRegressor, CrossConformalRegressor, JackknifeAfterBootstrapRegressor, ConformalizedQuantileRegressor for heteroscedastic residuals, ConditionalSplitConformalRegressor/Classifier, TimeSeriesRegressor with enbpi/aci + adapt_conformal_inference + allow_infinite_bounds=True for time series, SplitConformalClassifier/CrossConformalClassifier predict_set, BinaryClassificationController/MultiLabelClassificationController risk control, FixedDatasetExchangeabilityTest/OnlineExchangeabilityTest) or MLForecast/StatsForecast conformal intervals. Inspect coverage_minus_target, mean_width or mean_set_size, MWI/Winkler score, and SSC."
+    look: "Make an explicit decision: either state concretely why point predictions alone suffice for the downstream decision, or choose and measure an uncertainty method via MAPIE 1.6 (SplitConformalRegressor, CrossConformalRegressor, JackknifeAfterBootstrapRegressor, ConformalizedQuantileRegressor for heteroscedastic residuals, ConditionalSplitConformalRegressor/Classifier, TimeSeriesRegressor with enbpi/aci + adapt_conformal_inference + allow_infinite_bounds=True for time series, SplitConformalClassifier/CrossConformalClassifier predict_set, BinaryClassificationController/MultiLabelClassificationController risk control, FixedDatasetExchangeabilityTest/OnlineExchangeabilityTest), quantile_forest (RandomForestQuantileRegressor, ExtraTreesQuantileRegressor for conditional quantile intervals directly or conformalized with MAPIE ConformalizedQuantileRegressor), or MLForecast/StatsForecast conformal intervals. Inspect coverage_minus_target, mean_width or mean_set_size, MWI/Winkler score, and SSC."
   - id: "first-failure"
     text: "Which failure would the owner notice first across folds, groups, or regimes, and where would you see it?"
     look: "Inspect worst folds, group_performance worst groups, residual_diagnostics (bias, heteroscedasticity, target_extrapolation_share), calibration tail bins, and difficult conformal slabs."
@@ -144,3 +144,24 @@ rules:
   skfolio/skfolio-shuffled-returns-split: split-mismatch
   mlforecast/intervals-without-calibration: conformal-configuration
   utilsforecast/mase-without-train-df: metric-response
+  glum/deprecated-alphas-param: model-configuration
+  glum/monotonic-constraints-conflict: model-configuration
+  glum/monotonic-constraints-without-formula: model-configuration
+  glum/removed-newton-cg-solver: model-configuration
+  glum/scale-predictors-without-intercept: unscaled-model
+  glum/tweedie-invalid-power: metric-loss-mismatch
+  quantile_forest/monotonic-cst-multi-samples-leaf: model-configuration
+  quantile_forest/oob-without-bootstrap: model-configuration
+  quantile_forest/quantile-out-of-range: metric-loss-mismatch
+  quantile_forest/unseeded-quantile-forest: validation-reproducibility
+  skore/comparison-report-too-few: baseline-not-observed
+  skore/confusion-matrix-data-source-both: metric-response
+  skore/deprecated-data-analyze: model-configuration
+  skore/evaluate-invalid-string-splitter: split-mismatch
+  skore/metrics-frame-verbose-flat-index: metric-response
+  optuna_integration/deprecated-integration-classes: cv-optimization
+  optuna_integration/lightgbm-tuner-cv-regression-stratified: split-mismatch
+  optuna_integration/lightgbm-tuner-deprecated-feature-args: boosting-validation
+  optuna_integration/lightgbm-tuner-missing-valid-sets: boosting-validation
+  optuna_integration/optuna-search-cv-deprecated-distributions: cv-optimization
+  optuna_integration/optuna-search-cv-nonpositive-max-iter: cv-optimization

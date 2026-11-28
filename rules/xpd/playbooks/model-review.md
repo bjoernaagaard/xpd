@@ -10,6 +10,7 @@ Use `xpd model-review` after `xpd feature-review` to choose model families, comp
 - optimize hyperparameters with nested GridSearchCV, Optuna, or AutoMLForecast without leakage
 - build a custom asymmetric loss scorer and tune classification thresholds
 - add MAPIE conformal prediction intervals, prediction sets, or ACI time-series uncertainty
+- fit regularized GLMs with glum, conditional quantile forests with quantile_forest, CV tuning with optuna_integration, and evaluation reports with skore
 
 ## Code
 
@@ -19,6 +20,7 @@ Use `xpd model-review` after `xpd feature-review` to choose model families, comp
 import numpy as np
 import optuna
 import pandas as pd
+from glum import GeneralizedLinearRegressor, GeneralizedLinearRegressorCV
 from mapie.classification import SplitConformalClassifier
 from mapie.regression import (
     ConformalizedQuantileRegressor,
@@ -26,6 +28,8 @@ from mapie.regression import (
     TimeSeriesRegressor,
 )
 from mapie.subsample import BlockBootstrap
+from optuna_integration.sklearn import OptunaSearchCV
+from quantile_forest import RandomForestQuantileRegressor
 from sklearn.calibration import CalibratedClassifierCV
 from sklearn.ensemble import HistGradientBoostingRegressor
 from sklearn.frozen import FrozenEstimator
@@ -38,6 +42,7 @@ from skfolio.model_selection import CombinatorialPurgedCV, WalkForward
 from sklego.linear_model import ImbalancedLinearRegression
 from sklego.meta import GroupedRegressor, HierarchicalRegressor
 from sklego.model_selection import TimeGapSplit
+from skore import ComparisonReport, CrossValidationReport
 
 
 def asymmetric_penalty(y_true: np.ndarray, y_pred: np.ndarray) -> float:
@@ -153,12 +158,51 @@ def calibrated_and_conformal_classifier(
         estimator=base, confidence_level=[0.8, 0.9], prefit=True
     ).conformalize(X_conf, y_conf)
     return calibrated, tuned, conformal
+
+
+def glm_quantile_forest_search_and_skore(
+    X_train: pd.DataFrame, y_train: np.ndarray
+) -> tuple[
+    GeneralizedLinearRegressor,
+    GeneralizedLinearRegressorCV,
+    RandomForestQuantileRegressor,
+    OptunaSearchCV,
+    ComparisonReport,
+]:
+    """Compare regularized glum GLMs, quantile forests, OptunaSearchCV, and skore CV reports."""
+    glm = GeneralizedLinearRegressor(
+        family="gamma",
+        alpha=0.1,
+        scale_predictors=True,
+    )
+    glm_cv = GeneralizedLinearRegressorCV(
+        family="tweedie",
+        l1_ratio=0.5,
+        scale_predictors=True,
+        cv=TimeSeriesSplit(n_splits=3, gap=12),
+    )
+    qrf = RandomForestQuantileRegressor(n_estimators=200, random_state=0)
+    search = OptunaSearchCV(
+        make_pipeline(RobustScaler(), Ridge()),
+        {"ridge__alpha": optuna.distributions.FloatDistribution(1e-3, 1e2, log=True)},
+        cv=TimeSeriesSplit(n_splits=3, gap=12),
+        n_trials=20,
+        random_state=0,
+    )
+    splitter = TimeSeriesSplit(n_splits=3, gap=12)
+    report = ComparisonReport(
+        [
+            CrossValidationReport(glm, X=X_train, y=y_train, splitter=splitter),
+            CrossValidationReport(qrf, X=X_train, y=y_train, splitter=splitter),
+        ]
+    )
+    return glm, glm_cv, qrf, search, report
 ```
 
 ## Commands
 
 1. Run `xpd model-review --questions --format json` to inspect all 10 checklist questions (`model-family`, `grouped-predictors`, `validation-scheme`, `cv-optimization`, `baseline-comparison`, `metric-and-loss`, `probability-calibration`, `uncertainty-and-conformal`, `first-failure`, `pipeline-evidence`).
-2. Run `xpd model-review <paths> --limit 0 --format json --adapter adapter.py` to measure `estimator_profile`, multi-family `candidates`, `residuals` (bias, heteroscedasticity, extrapolation), `group_performance`, `purge_gap`, Brier/log-loss/ECE calibration, and MAPIE conformal coverage (MWI and SSC). Keep the final test set out of the adapter.
+2. Run `xpd model-review <paths> --limit 0 --format json --adapter adapter.py` to measure `estimator_profile`, multi-family `candidates`, `residuals` (bias, heteroscedasticity, extrapolation), `group_performance`, `purge_gap`, Brier/log-loss/ECE calibration, and MAPIE conformal or quantile-forest coverage (MWI and SSC). Keep the final test set out of the adapter.
 3. Commit the code and adapter, run `xpd model-review start <paths> --check "git diff --check" --adapter adapter.py`, then iterate through `plan -> approve -> gate -> status -> finish`.
 
 For compatible contracts, cite the actual `discovery_gate` and `gates` report from `xpd mcp`, or `xpd refit model/contract.json` for saved-model agreement.
@@ -176,6 +220,15 @@ For compatible contracts, cite the actual `discovery_gate` and `gates` report fr
 - optuna/unseeded-sampler
 - optuna/log-distribution-nonpositive-low
 - optuna/log-with-step
+- optuna_integration/optuna-search-cv-deprecated-distributions
+- optuna_integration/lightgbm-tuner-cv-regression-stratified
+- glum/scale-predictors-without-intercept
+- glum/tweedie-invalid-power
+- glum/monotonic-constraints-without-formula
+- quantile_forest/unseeded-quantile-forest
+- quantile_forest/quantile-out-of-range
+- skore/comparison-report-too-few
+- skore/evaluate-invalid-string-splitter
 - sklego/grouped-shrinkage-arguments
 - sklego/thresholder-score
 - sklego/zero-inflated-roles

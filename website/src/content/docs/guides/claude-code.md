@@ -63,11 +63,11 @@ xpd repository (loaded as a plugin)
 | Hook event | What `xpd hook` does |
 | --- | --- |
 | `SessionStart` | Records HEAD and profile baseline, then prints a short project brief |
-| `UserPromptSubmit` | Routes chart, data preparation, time series, feature engineering, model validation, numerical optimization, data file, untangle, harden, optimize, refactor, or animation prompts to the right command or playbook |
+| `UserPromptSubmit` | Routes chart, data preparation, time series, feature engineering, model validation, numerical optimization, data file, untangle, harden, optimize, discover, refactor, or animation prompts to the right command or playbook |
 | `PostToolUse` | Lints the edited file (`Edit`, `Write`, or Codex `apply_patch`) and returns issues immediately |
 | `Stop` | Lints every Python file changed in the session and holds the turn if errors, warnings, or profile drift remain |
 
-See [`xpd hook`](../../commands/hook/#on-each-prompt) for the full prompt routing flowchart and [`xpd find`](../../commands/find/#playbooks) for the seven playbooks.
+See [`xpd hook`](../../commands/hook/#on-each-prompt) for the full prompt routing flowchart and [`xpd find`](../../commands/find/#playbooks) for the nine playbooks.
 
 ## Hold turns on house style
 

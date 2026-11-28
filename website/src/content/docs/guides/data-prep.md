@@ -5,12 +5,12 @@ sidebar:
   order: 7
 ---
 
-Run `xpd data-prep <paths>` to check Python data preparation code from raw ingestion through joins, imputation, train-test splits, and feature or target scaling. Add `--adapter` to profile the real columns and record every scaling and cleaning decision in a gated ledger.
+Run `xpd data-prep <paths>` to check Python data preparation code across pandas, Polars, NumPy, scikit-learn, `skrub` (`Cleaner`, `TableReport`, `fuzzy_join`, `Joiner`, `AggJoiner`, `InterpolationJoiner`, `DataOp`, `to_datetime`, `SquashingScaler`), and `feature_engine` (`imputation`, `outliers`, `preprocessing`) from raw ingestion through joins, imputation, train-test splits, and feature or target scaling. Add `--adapter` to profile the real columns and record every scaling and cleaning decision in a gated ledger.
 
 ```mermaid
 flowchart LR
-    Code["Preparation script"] --> Static["Check leakage, joins, dtypes, and target pairs"]
-    Adapter["Python or JSON --adapter"] --> Measure["Profile nulls, sentinels, skew, and outliers"]
+    Code["Preparation script"] --> Static["Check leakage, joins, dtypes, cappers, and target pairs"]
+    Adapter["Python, TableReport, or JSON --adapter"] --> Measure["Profile nulls, sentinels, skew, and outliers"]
     Static --> Ledger["Finding ledger and column checklist"]
     Measure --> Ledger
     Ledger --> Loop["start -> plan -> gate -> finish"]
@@ -21,10 +21,10 @@ flowchart LR
 | Group | Example finding kinds |
 | --- | --- |
 | Leakage | `fit-before-split`, `fit-on-test`, `cross-val-on-fitted-data`, `scaler-fit-before-split`, `prefit-before-cross-validation` |
-| Joins and alignment | `merge-without-validate`, `polars-join-without-validate`, `merge-asof-unsorted`, `concat-columns-unchecked`, `join-key-unvalidated` |
+| Joins and alignment | `merge-without-validate`, `polars-join-without-validate`, `merge-asof-unsorted`, `concat-columns-unchecked`, `join-key-unvalidated`, `joiner-conflicting-keys` |
 | Target transforms | `transformed-target-pair`, `scaled-target-without-inverse` |
-| Dtypes and missing values | `compare-to-missing`, `polars-null-comparison`, `nan-to-int`, `silent-dtype-coercion` |
-| Pipeline shape | `stateful-function-transformer`, `read-parquet-all-columns`, `frame-column-write`, `no-inplace` |
+| Dtypes and missing values | `compare-to-missing`, `polars-null-comparison`, `nan-to-int`, `silent-dtype-coercion`, `arbitrary-outlier-capper-empty`, `quantiles-capping-invalid-fold` |
+| Pipeline shape | `stateful-function-transformer`, `unfitted-keep-subsampling`, `read-parquet-all-columns`, `frame-column-write`, `no-inplace` |
 
 ## Write a column adapter
 
@@ -56,8 +56,10 @@ Fit every scaler and imputer on training rows or inside a scikit-learn Pipeline.
 
 | Measured distribution | Suggested transform |
 | --- | --- |
-| Heavy tails or high outlier share | `RobustScaler` |
-| Right-skewed nonnegative target | `TransformedTargetRegressor` (check loss in original units) |
+| Heavy tails or high outlier share | `RobustScaler` or `skrub.SquashingScaler` (or `feature_engine.outliers.Winsorizer` for errors) |
+| Right-skewed nonnegative target | `TransformedTargetRegressor` with `log1p`/`expm1` or `PowerTransformer(method="box-cox")` |
+| Right-skewed target with negative values | `TransformedTargetRegressor(transformer=PowerTransformer(method="yeo-johnson"))` |
+| High-cardinality or dirty text / rare categories | `skrub.TableVectorizer` or `feature_engine.encoding.RareLabelEncoder` |
 | Roughly symmetric numeric feature | `StandardScaler` |
 | Pure tree pipeline (`model_family = "tree"`) | No scaling required |
 

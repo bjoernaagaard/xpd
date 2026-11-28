@@ -64,6 +64,8 @@ SCALE_SENSITIVE_CLASSES = frozenset(
         "DeadZoneRegressor",
         "LADRegression",
         "QuantileRegression",
+        "GeneralizedLinearRegressor",
+        "GeneralizedLinearRegressorCV",
     }
 )
 SCALER_CLASSES = frozenset(
@@ -80,6 +82,9 @@ SCALER_CLASSES = frozenset(
         "TfidfVectorizer",
         "CountVectorizer",
         "HashingVectorizer",
+        "SquashingScaler",
+        "TableVectorizer",
+        "MeanNormalizationScaler",
     }
 )
 TREE_BOOSTING_CLASSES = frozenset(
@@ -92,6 +97,8 @@ TREE_BOOSTING_CLASSES = frozenset(
         "RandomForestClassifier",
         "ExtraTreesRegressor",
         "ExtraTreesClassifier",
+        "RandomForestQuantileRegressor",
+        "ExtraTreesQuantileRegressor",
         "GradientBoostingRegressor",
         "GradientBoostingClassifier",
         "HistGradientBoostingRegressor",
@@ -276,7 +283,14 @@ def child_estimators(obj: object) -> list[object]:
             for item in obj.transformers
             if isinstance(item, tuple) and len(item) >= BINARY_CLASS_COUNT
         ]
-    for attr in ("regressor", "estimator", "base_estimator", "model"):
+    for attr in (
+        "regressor",
+        "estimator",
+        "estimator_",
+        "best_estimator_",
+        "base_estimator",
+        "model",
+    ):
         inner = getattr(obj, attr, None)
         if inner is not None and inner is not obj and not isinstance(inner, str):
             return [inner]
@@ -294,7 +308,7 @@ def walk_estimator(estimator: object) -> tuple[list[str], str, bool]:
             continue
         name = type(obj).__name__
         seen_classes.append(name)
-        if name in SCALER_CLASSES:
+        if name in SCALER_CLASSES or getattr(obj, "scale_predictors", False) is True:
             has_scaler = True
         children = child_estimators(obj)
         if children:
@@ -356,11 +370,25 @@ def estimator_profile(estimator: object, features: object) -> dict[str, object]:
     }
 
 
+def average_ranks(values: np.ndarray) -> np.ndarray:
+    order = np.argsort(values, kind="mergesort")
+    sorted_vals = values[order]
+    ranks = np.empty(len(values), dtype=float)
+    start = 0
+    while start < len(sorted_vals):
+        end = start + 1
+        while end < len(sorted_vals) and sorted_vals[end] == sorted_vals[start]:
+            end += 1
+        ranks[order[start:end]] = 0.5 * (start + end - 1)
+        start = end
+    return ranks
+
+
 def spearman_corr(left: np.ndarray, right: np.ndarray) -> float | None:
     if len(left) < MIN_CORR_ROWS:
         return None
-    rank_left = np.argsort(np.argsort(left)).astype(float)
-    rank_right = np.argsort(np.argsort(right)).astype(float)
+    rank_left = average_ranks(left)
+    rank_right = average_ranks(right)
     std_left = float(np.std(rank_left))
     std_right = float(np.std(rank_right))
     if std_left == 0.0 or std_right == 0.0:
@@ -576,6 +604,18 @@ def predict_conformal_output(
     if hasattr(conformalizer, "predict_set"):
         _, predictions = conformalizer.predict_set(features)
         return "classification_sets", np.asarray(predictions, dtype=bool)
+    if type(conformalizer).__name__ in {
+        "RandomForestQuantileRegressor",
+        "ExtraTreesQuantileRegressor",
+    }:
+        quantiles = [
+            bound for level in levels for bound in ((1.0 - level) / 2.0, (1.0 + level) / 2.0)
+        ]
+        raw = np.asarray(conformalizer.predict(features, quantiles=quantiles), dtype=float)
+        if raw.ndim == 1:
+            raw = raw[:, None]
+        stacked = np.stack([raw[:, 2 * i : 2 * i + 2] for i in range(len(levels))], axis=-1)
+        return "regression_intervals", stacked
     if hasattr(conformalizer, "predict"):
         try:
             _, predictions = conformalizer.predict(
@@ -663,6 +703,9 @@ def fold_prediction_sets(
         sets = sets[:, :, None]
     if sets.shape != (len(actual), len(classes_arr), len(levels)):
         msg = "Prediction sets must have shape (validation rows, classes, levels)."
+        raise ModelAdapterError(msg)
+    if not np.isin(actual, classes_arr).all():
+        msg = "Validation labels must belong to the fitted classes."
         raise ModelAdapterError(msg)
     class_idx = np.array([int(np.flatnonzero(classes_arr == val)[0]) for val in actual])
     row_idx = np.arange(len(actual))

@@ -54,7 +54,7 @@ def load_orders(path: Path) -> pd.DataFrame:
 
 ## Commands
 
-For model preparation, use `xpd data-prep start`, list with bare `xpd data-prep`, then use its `plan`, `approve`, `gate`, `drop`, `status` and `finish` stages with the `xpd` skill.
+For model preparation (including `skrub` `Cleaner`/`TableReport`/`fuzzy_join`/`Joiner` and `feature_engine` imputers, cappers, and schema guards), use `xpd data-prep start`, list with bare `xpd data-prep`, then use its `plan`, `approve`, `gate`, `drop`, `status` and `finish` stages with the `xpd` skill.
 
 1. `xpd profile <data file>` prints the dtype, the nulls and the unique values of each column, so each step is written for the real data.
 2. `xpd graph <file> --format json` lists the steps and the columns each one reads. `pipelines[].source` is the `columns=` list for the read.

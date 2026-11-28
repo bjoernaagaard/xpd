@@ -646,5 +646,13 @@
   {
     "query": "optuna_integration LightGBMTunerCV defaults to stratified=True and fails on regression objectives",
     "expected": "optuna_integration/lightgbm-tuner-cv-regression-stratified"
+  },
+  {
+    "query": "vectorize dirty tables with skrub TableVectorizer SquashingScaler and feature_engine Winsorizer LagFeatures",
+    "expected": "xpd/recipe/feature-representation"
+  },
+  {
+    "query": "fit regularized glum GLM quantile_forest OptunaSearchCV and skore ComparisonReport",
+    "expected": "xpd/recipe/model-review"
   }
 ]

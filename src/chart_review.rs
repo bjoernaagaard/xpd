@@ -380,8 +380,8 @@ struct Read {
     facts: Option<Value>,
 }
 
-/// Review charts and presentation tables against Edward Tufte's "The Visual Display of
-/// Quantitative Information" as a Duroxide ledger.
+/// Review charts and presentation tables against Tufte (VDQI), Cleveland (The Elements of
+/// Graphing Data), and Wilke (Fundamentals of Data Visualization) as a Duroxide ledger.
 ///
 /// Inspects Python (Plotly, `go.Table`, Dash AG Grid, Matplotlib, Seaborn, pandas) and
 /// React/TypeScript (`react-plotly.js`, `plotly.js`, `ag-grid-react`, `ag-grid-community`).

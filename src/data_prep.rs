@@ -42,6 +42,7 @@ enum Kind {
     PolarsJoinAsofUnsorted,
     ConcatColumnsUnchecked,
     JoinKeyUnvalidated,
+    JoinerConflictingKeys,
     TransformedTargetPair,
     ScaledTargetWithoutInverse,
     CompareToMissing,
@@ -51,7 +52,10 @@ enum Kind {
     ApplyCast,
     AstypeThenToNumpy,
     SilentDtypeCoercion,
+    ArbitraryOutlierCapperEmpty,
+    QuantilesCappingInvalidFold,
     StatefulFunctionTransformer,
+    UnfittedKeepSubsampling,
     ReadParquetAllColumns,
     NoInplace,
     FrameColumnWrite,
@@ -87,7 +91,8 @@ impl ledger::LedgerKind for Kind {
             | Self::MergeAsofUnsorted
             | Self::PolarsJoinAsofUnsorted
             | Self::ConcatColumnsUnchecked
-            | Self::JoinKeyUnvalidated => Group::Joins,
+            | Self::JoinKeyUnvalidated
+            | Self::JoinerConflictingKeys => Group::Joins,
             Self::TransformedTargetPair | Self::ScaledTargetWithoutInverse => Group::Target,
             Self::CompareToMissing
             | Self::PolarsNullComparison
@@ -95,8 +100,11 @@ impl ledger::LedgerKind for Kind {
             | Self::NanToInt
             | Self::ApplyCast
             | Self::AstypeThenToNumpy
-            | Self::SilentDtypeCoercion => Group::Coercion,
+            | Self::SilentDtypeCoercion
+            | Self::ArbitraryOutlierCapperEmpty
+            | Self::QuantilesCappingInvalidFold => Group::Coercion,
             Self::StatefulFunctionTransformer
+            | Self::UnfittedKeepSubsampling
             | Self::ReadParquetAllColumns
             | Self::NoInplace
             | Self::FrameColumnWrite

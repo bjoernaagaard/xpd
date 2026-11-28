@@ -9,6 +9,8 @@ Choose feature transforms, target scalers, grouping tiers and training weights s
 - compare GroupedTransformer against HierarchicalRegressor with shrinkage
 - add time decay sample weights with DecayEstimator or MLForecast weight_col
 - pick categorical encoders and panel lag transforms for a model
+- vectorize dirty tables with skrub TableVectorizer, StringEncoder, DatetimeEncoder and SquashingScaler
+- cap outliers, group rare categories, select correlated features and build lags with feature_engine
 
 ## Code
 
@@ -21,6 +23,10 @@ import sklearn
 from category_encoders import CatBoostEncoder, QuantileEncoder
 from category_encoders.wrapper import NestedCVWrapper
 from coreforecast.scalers import LocalBoxCoxScaler
+from feature_engine.encoding import RareLabelEncoder
+from feature_engine.outliers import Winsorizer
+from feature_engine.selection import SmartCorrelatedSelection
+from feature_engine.timeseries.forecasting import LagFeatures, WindowFeatures
 from mlforecast import MLForecast
 from mlforecast.lag_transforms import RollingMean
 from mlforecast.target_transforms import GlobalSklearnTransformer, LocalRobustScaler
@@ -41,6 +47,7 @@ from sklego.meta import (
     HierarchicalRegressor,
 )
 from sklego.preprocessing import IntervalEncoder, MonotonicSplineTransformer
+from skrub import DatetimeEncoder, SquashingScaler, StringEncoder, TableVectorizer
 from utilsforecast.feature_engineering import fourier, future_exog_to_historic
 
 
@@ -143,13 +150,48 @@ def panel_forecast_representation(
         )
         forecaster.fit(train_df, static_features=["zone"], weight_col="sample_w")
     return forecaster, future_fourier, future_exog, local_boxcox
+
+
+def skrub_and_feature_engine_pipeline() -> tuple[Pipeline, Pipeline]:
+    """Vectorize mixed tables with skrub and cap, select, and lag features with feature_engine."""
+    dirty_table_pipe = Pipeline(
+        [
+            (
+                "vectorize",
+                TableVectorizer(
+                    high_cardinality=StringEncoder(n_components=16, random_state=0),
+                    datetime=DatetimeEncoder(periodic_encoding="spline"),
+                ),
+            ),
+            ("squash", SquashingScaler()),
+            ("model", Ridge(alpha=1.0)),
+        ]
+    )
+    engineered_pipe = Pipeline(
+        [
+            ("rare", RareLabelEncoder(tol=0.05, n_categories=5, variables=["zone"])),
+            ("cap", Winsorizer(capping_method="quantiles", tail="both", fold=0.05)),
+            ("lags", LagFeatures(variables=["load"], periods=[1, 24])),
+            ("roll", WindowFeatures(variables=["load"], window=[24], periods=1)),
+            (
+                "dedup_corr",
+                SmartCorrelatedSelection(
+                    threshold=0.95,
+                    missing_values="ignore",
+                    selection_method="variance",
+                ),
+            ),
+            ("model", Ridge(alpha=1.0)),
+        ]
+    )
+    return dirty_table_pipe, engineered_pipe
 ```
 
 ## Commands
 
 1. `xpd feature-review --questions --format json` prints all five per-feature questions and all four pipeline questions (`feature-transforms`, `target-transforms`, `grouping`, `weighting`).
 2. `xpd feature-review start <paths> --adapter adapter.py --check "<check-cmd>"` starts a recorded review that measures `baseline_stability`, `stability`, `target_profile`, `target_drift`, `group_structure` and paired `variants`.
-3. `xpd check <file> --format json` checks all six library rule packs statically before fitting.
+3. `xpd check <file> --format json` checks all bundled feature library rule packs statically before fitting.
 
 ## Rules
 
@@ -168,3 +210,8 @@ def panel_forecast_representation(
 - mlforecast/target-robust-invalid-scale
 - mlforecast/weight-col-on-pipeline
 - utilsforecast/future-exog-zero-horizon
+- skrub/string-encoder-hashing-vocabulary
+- skrub/minhash-odd-components-minmax
+- feature_engine/quantiles-capping-invalid-fold
+- feature_engine/forecasting-nonpositive-periods
+- feature_engine/smart-corr-missing-values-raise

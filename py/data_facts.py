@@ -34,6 +34,8 @@ class DataAdapterError(ValueError):
 def as_frame(value: object) -> pd.DataFrame:
     if isinstance(value, pd.DataFrame):
         return value
+    if type(value).__name__ == "TableReport" and hasattr(value, "dataframe"):
+        return as_frame(value.dataframe)
     if isinstance(value, dict):
         return pd.DataFrame(value)
     if isinstance(value, (str, Path)):
@@ -130,6 +132,7 @@ def measure(
         unique = profile["unique_count"](series)
         used = int(memory[name])
         numeric = name in numeric_frame
+        datetime = pd.api.types.is_datetime64_any_dtype(series.dtype)
         categorical = pd.api.types.is_string_dtype(series.dtype) or isinstance(
             series.dtype, pd.CategoricalDtype
         )
@@ -144,6 +147,7 @@ def measure(
             "memory_bytes": used,
             "numeric": numeric,
             "categorical": categorical,
+            "datetime": datetime,
             "key_like": key_like,
         }
         if finding := profile["category_finding"](series, unique, used):
