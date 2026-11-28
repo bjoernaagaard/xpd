@@ -478,5 +478,77 @@
   {
     "query": "IntervalEncoder ignores span with increasing or decreasing method",
     "expected": "sklego/interval-encoder-ignored-span"
+  },
+  {
+    "query": "create an Optuna hyperparameter optimization study",
+    "expected": "optuna.create_study"
+  },
+  {
+    "query": "Optuna tree-structured Parzen estimator sampler with seed",
+    "expected": "optuna.samplers.TPESampler"
+  },
+  {
+    "query": "Optuna Hyperband early stopping pruner for hyperparameter search",
+    "expected": "optuna.pruners.HyperbandPruner"
+  },
+  {
+    "query": "Optuna sampler missing seed produces non-reproducible trials",
+    "expected": "optuna/unseeded-sampler"
+  },
+  {
+    "query": "Optuna suggest_uniform and suggest_loguniform deprecated since 3.0",
+    "expected": "optuna/deprecated-suggest-api"
+  },
+  {
+    "query": "Optuna suggest_float log=True combined with step raises ValueError",
+    "expected": "optuna/log-with-step"
+  },
+  {
+    "query": "Optuna suggest_float log=True with non-positive lower bound raises ValueError",
+    "expected": "optuna/log-distribution-nonpositive-low"
+  },
+  {
+    "query": "make_scorer wrapping a loss function without greater_is_better=False maximizes error",
+    "expected": "sklearn/make-scorer-loss-direction"
+  },
+  {
+    "query": "TunedThresholdClassifierCV cv=prefit without refit=False raises ValueError",
+    "expected": "sklearn/tuned-threshold-prefit-refit"
+  },
+  {
+    "query": "Pipeline with scale-sensitive SVR or KNN estimator missing a scaler",
+    "expected": "sklearn/unscaled-pipeline-estimator"
+  },
+  {
+    "query": "lightgbm.cv defaults to stratified=True and fails on regression objectives",
+    "expected": "lightgbm/cv-regression-stratified"
+  },
+  {
+    "query": "xgboost.cv defaults to shuffle=True and leaks future rows in time series",
+    "expected": "xgboost/cv-shuffled-time-series"
+  },
+  {
+    "query": "MAPIE TimeSeriesRegressor method=aci adapt_conformal_inference needs allow_infinite_bounds=True",
+    "expected": "mapie/aci-without-infinite-bounds"
+  },
+  {
+    "query": "time series cross validation splitter with calendar train valid and gap durations",
+    "expected": "sklego.model_selection.TimeGapSplit"
+  },
+  {
+    "query": "combinatorial purged cross validation splitter with purge and embargo sizes",
+    "expected": "skfolio.model_selection.CombinatorialPurgedCV"
+  },
+  {
+    "query": "asymmetric linear regression punishing overestimation more than underestimation",
+    "expected": "sklego.linear_model.ImbalancedLinearRegression"
+  },
+  {
+    "query": "conformalized quantile regression prediction intervals for heteroscedastic data",
+    "expected": "mapie.regression.ConformalizedQuantileRegressor"
+  },
+  {
+    "query": "model selection validation asymmetric scoring Optuna and MAPIE uncertainty recipe",
+    "expected": "xpd/recipe/model-review"
   }
 ]

@@ -137,6 +137,13 @@ pub(crate) enum FeatureEvidencePolicy {
     FoldAblation,
 }
 
+/// Whether a workflow validates and invalidates model-review checklist evidence across stages.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ModelEvidencePolicy {
+    None,
+    ModelFacts,
+}
+
 /// How strictly a gate rejects benchmark slowdowns on `--bench`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum BenchmarkPolicy {
@@ -162,6 +169,7 @@ pub(crate) struct WorkflowSpec {
     pub(crate) checklist: ChecklistPolicy,
     pub(crate) head: HeadMeasurementPolicy,
     pub(crate) feature_evidence: FeatureEvidencePolicy,
+    pub(crate) model_evidence: ModelEvidencePolicy,
     pub(crate) benchmark: BenchmarkPolicy,
     pub(crate) check_determinism: CheckDeterminismPolicy,
 }
@@ -176,6 +184,7 @@ impl WorkflowSpec {
             checklist: ChecklistPolicy::ModuleQuestions,
             head: HeadMeasurementPolicy::WorkingTree,
             feature_evidence: FeatureEvidencePolicy::None,
+            model_evidence: ModelEvidencePolicy::None,
             benchmark: BenchmarkPolicy::NonOverlappingSlowdown,
             check_determinism: CheckDeterminismPolicy::SinglePass,
         }
@@ -198,6 +207,11 @@ impl WorkflowSpec {
 
     const fn with_feature_evidence(mut self, feature_evidence: FeatureEvidencePolicy) -> Self {
         self.feature_evidence = feature_evidence;
+        self
+    }
+
+    const fn with_model_evidence(mut self, model_evidence: ModelEvidencePolicy) -> Self {
+        self.model_evidence = model_evidence;
         self
     }
 
@@ -265,7 +279,8 @@ impl WorkflowId {
                 .with_checklist(ChecklistPolicy::RequiredInventory {
                     empty_error: "no models found in the selected Python files",
                 })
-                .with_head(HeadMeasurementPolicy::CommittedHead),
+                .with_head(HeadMeasurementPolicy::CommittedHead)
+                .with_model_evidence(ModelEvidencePolicy::ModelFacts),
             Self::OptReview => base
                 .with_adapter(WorkflowAdapterPolicy::CommittedPython)
                 .with_checklist(ChecklistPolicy::RequiredInventory {

@@ -1,0 +1,33 @@
+id: make-scorer-loss-direction
+language: python
+severity: warning
+message: make_scorer defaults to greater_is_better=True, so GridSearchCV and cross-validation maximize a loss or error function and select the worst parameters. Pass greater_is_better=False for loss and error functions.
+rule:
+  kind: call
+  all:
+    - has: { field: function, pattern: $MS }
+    - has:
+        field: arguments
+        all:
+          - any:
+              - has:
+                  nthChild: { position: 1, ofRule: { not: { kind: comment } } }
+                  matches: loss-callable
+              - has:
+                  kind: keyword_argument
+                  all:
+                    - has: { field: name, regex: '^score_func$' }
+                    - has: { field: value, matches: loss-callable }
+          - not:
+              has:
+                any:
+                  - kind: dictionary_splat
+                  - kind: list_splat
+                  - kind: keyword_argument
+                    has: { field: name, regex: '^greater_is_better$' }
+utils:
+  loss-callable:
+    regex: '(^|\.)(mean_absolute_error|mean_squared_error|root_mean_squared_error|mean_absolute_percentage_error|mean_squared_log_error|root_mean_squared_log_error|median_absolute_error|max_error|mean_pinball_loss|mean_poisson_deviance|mean_gamma_deviance|mean_tweedie_deviance|log_loss|brier_score_loss|hinge_loss|hamming_loss|zero_one_loss|linex|winkler_score|mase|rmsse|mqloss|quantile_loss|smape|wape|[a-z0-9_]+_(loss|error|deviance))$'
+metadata:
+  holds:
+    MS: { regex: '(^|\.)make_scorer$' }

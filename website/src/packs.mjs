@@ -12,6 +12,7 @@ export const PACKS = [
   'sklearn',
   'sklego',
   'mapie',
+  'optuna',
   'category_encoders',
   'linearmodels',
   'arch',

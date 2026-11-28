@@ -1,0 +1,69 @@
+id: log-distribution-nonpositive-low
+language: python
+severity: error
+message: suggest_float with log=True requires low > 0, and Optuna raises ValueError at runtime for non-positive low. Use a strictly positive lower bound or drop log=True.
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        kind: attribute
+        has: { field: attribute, regex: '^suggest_float$' }
+    - has:
+        field: arguments
+        all:
+          - has:
+              kind: keyword_argument
+              all:
+                - has: { field: name, regex: '^log$' }
+                - has: { field: value, kind: "true" }
+          - any:
+              - has:
+                  nthChild: { position: 2, ofRule: { not: { kind: comment } } }
+                  matches: nonpositive-number
+              - has:
+                  kind: keyword_argument
+                  all:
+                    - has: { field: name, regex: '^low$' }
+                    - has: { field: value, matches: nonpositive-number }
+utils:
+  nonpositive-number:
+    any:
+      - { kind: integer, regex: '^0+$' }
+      - { kind: float, regex: '^0+(\.0+)?([eE][+-]?\d+)?$' }
+      - { kind: unary_operator, regex: '^-' }
+---
+id: log-distribution-nonpositive-low
+language: python
+severity: error
+message: suggest_int with log=True requires low >= 1, and Optuna raises ValueError at runtime for low <= 0. Raise low to at least 1 or drop log=True.
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        kind: attribute
+        has: { field: attribute, regex: '^suggest_int$' }
+    - has:
+        field: arguments
+        all:
+          - has:
+              kind: keyword_argument
+              all:
+                - has: { field: name, regex: '^log$' }
+                - has: { field: value, kind: "true" }
+          - any:
+              - has:
+                  nthChild: { position: 2, ofRule: { not: { kind: comment } } }
+                  matches: nonpositive-number
+              - has:
+                  kind: keyword_argument
+                  all:
+                    - has: { field: name, regex: '^low$' }
+                    - has: { field: value, matches: nonpositive-number }
+utils:
+  nonpositive-number:
+    any:
+      - { kind: integer, regex: '^0+$' }
+      - { kind: float, regex: '^0+(\.0+)?([eE][+-]?\d+)?$' }
+      - { kind: unary_operator, regex: '^-' }

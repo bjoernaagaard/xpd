@@ -353,6 +353,14 @@ fn validate_model_measurements(model: &Value) -> Result<()> {
         model["spread"]["mean"].as_f64().is_some_and(f64::is_finite),
         "adapter model has an invalid validation mean"
     );
+    if let Some(profile) = model.get("estimator_profile") {
+        ensure!(
+            profile["family"].as_str().is_some()
+                && profile["scale_sensitive"].is_boolean()
+                && profile["has_scaler_in_pipeline"].is_boolean(),
+            "adapter model has an invalid estimator_profile"
+        );
+    }
     validate_probability_summary(&model["probability_calibration"])?;
     let coverage = &model["interval_coverage"];
     if measured_status(coverage)? {

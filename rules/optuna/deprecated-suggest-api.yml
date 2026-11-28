@@ -1,0 +1,29 @@
+id: deprecated-suggest-api
+language: python
+severity: warning
+message: suggest_uniform is deprecated since Optuna 3.0 and scheduled for removal in Optuna 6.0. Call suggest_float($NAME, $LOW, $HIGH) instead.
+rule:
+  pattern: $T.suggest_uniform($NAME, $LOW, $HIGH)
+fix: $T.suggest_float($NAME, $LOW, $HIGH)
+metadata:
+  fix: safe
+---
+id: deprecated-suggest-api
+language: python
+severity: warning
+message: suggest_loguniform is deprecated since Optuna 3.0 and scheduled for removal in Optuna 6.0. Call suggest_float($NAME, $LOW, $HIGH, log=True) instead.
+rule:
+  pattern: $T.suggest_loguniform($NAME, $LOW, $HIGH)
+fix: $T.suggest_float($NAME, $LOW, $HIGH, log=True)
+metadata:
+  fix: safe
+---
+id: deprecated-suggest-api
+language: python
+severity: warning
+message: suggest_discrete_uniform is deprecated since Optuna 3.0 and scheduled for removal in Optuna 6.0. Call suggest_float($NAME, $LOW, $HIGH, step=$Q) instead.
+rule:
+  pattern: $T.suggest_discrete_uniform($NAME, $LOW, $HIGH, $Q)
+fix: $T.suggest_float($NAME, $LOW, $HIGH, step=$Q)
+metadata:
+  fix: safe

@@ -12,6 +12,7 @@ use crate::git;
 
 use super::ChecklistOwners;
 use super::feature_evidence::FeatureEvidence;
+use super::model_evidence::ModelEvidence;
 use super::run_journal::{JournalBench, JournalCheck, RunJournal, Timing};
 use super::workflow_registry::{CheckDeterminismPolicy, WorkflowId};
 use super::{git_repository, walk_code_files};
@@ -19,8 +20,13 @@ use super::{git_repository, walk_code_files};
 /// How much of the output of a failed check the journal keeps.
 const OUTPUT_KEPT: usize = 1500;
 
-/// Surveyed finding IDs, checklist item owners, and optional fold-level feature evidence.
-pub(super) type SurveyedFindings = (BTreeSet<String>, ChecklistOwners, Option<FeatureEvidence>);
+/// Surveyed finding IDs, checklist item owners, and optional feature/model evidence.
+pub(super) type SurveyedFindings = (
+    BTreeSet<String>,
+    ChecklistOwners,
+    Option<FeatureEvidence>,
+    Option<ModelEvidence>,
+);
 
 /// The findings and checklist owners of a run at a commit, or of the working tree for `None`.
 pub(super) type SurveyProbe<'f> = &'f dyn Fn(&RunJournal, Option<&str>) -> Result<SurveyedFindings>;
@@ -366,6 +372,7 @@ pub(super) fn build_initial_journal(
         bench,
         adapter,
         feature_evidence: None,
+        model_evidence: None,
         was: 0,
         was_lines: lines,
         current_lines: lines,
@@ -374,9 +381,10 @@ pub(super) fn build_initial_journal(
         answered: BTreeMap::new(),
         finished: false,
     };
-    let (findings, _, evidence) = found(&journal, None)?;
+    let (findings, _, evidence, model_evidence) = found(&journal, None)?;
     journal.was = findings.len();
     journal.feature_evidence = evidence;
+    journal.model_evidence = model_evidence;
     Ok(journal)
 }
 

@@ -1,0 +1,49 @@
+id: log-with-step
+language: python
+severity: error
+message: suggest_float cannot combine log=True with step=, and Optuna raises ValueError("The parameter `step` is not supported when `log` is true."). Drop either step= or log=True.
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        kind: attribute
+        has: { field: attribute, regex: '^suggest_float$' }
+    - has:
+        field: arguments
+        all:
+          - has:
+              kind: keyword_argument
+              all:
+                - has: { field: name, regex: '^log$' }
+                - has: { field: value, kind: "true" }
+          - has:
+              kind: keyword_argument
+              all:
+                - has: { field: name, regex: '^step$' }
+                - not: { has: { field: value, kind: none } }
+---
+id: log-with-step
+language: python
+severity: error
+message: suggest_int with log=True only allows step=1, and Optuna raises ValueError for any other step. Set step=1 or drop log=True.
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        kind: attribute
+        has: { field: attribute, regex: '^suggest_int$' }
+    - has:
+        field: arguments
+        all:
+          - has:
+              kind: keyword_argument
+              all:
+                - has: { field: name, regex: '^log$' }
+                - has: { field: value, kind: "true" }
+          - has:
+              kind: keyword_argument
+              all:
+                - has: { field: name, regex: '^step$' }
+                - not: { has: { field: value, any: [{ kind: none }, { kind: integer, regex: '^1$' }] } }

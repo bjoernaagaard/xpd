@@ -1,15 +1,15 @@
-Use `xpd model-review` to review validation, selection, baseline comparisons and calibration in Python. The list inventories named scikit-learn models and pipelines, MAPIE wrappers, and LightGBM and XGBoost estimators. It forwards selected pack reports and adds local advisories about split design, baseline comparison and quantile scoring.
+Use `xpd model-review` to review model family choices, grouped or hierarchical predictors, validation splitters, CV hyperparameter optimization, asymmetric scoring, baseline comparisons, calibration, and MAPIE conformal uncertainty in Python. The list inventories named estimators and CV wrappers across scikit-learn, scikit-lego, MAPIE, LightGBM, XGBoost, Nixtla (`MLForecast`, `StatsForecast`), `statsmodels`, and `linearmodels`. It forwards selected pack reports (including `optuna`, `sklego`, `skfolio`, `mlforecast`, `utilsforecast`, `mapie`, `sklearn`, `lightgbm`, and `xgboost`) and adds local advisories about scaling, split conflicts, baseline comparisons, and quantile scoring.
 
 ## List and catalog
 
 ```console
 $ xpd model-review --questions --format json | jq -c '[.questions[].id]'
-["validation-scheme","baseline","metric-and-loss","selection","probability-calibration","interval-coverage","first-failure","pipeline-evidence"]
+["model-family","grouped-predictors","validation-scheme","cv-optimization","baseline-comparison","metric-and-loss","probability-calibration","uncertainty-and-conformal","first-failure","pipeline-evidence"]
 ```
 
-The catalog includes 15 names from the pipeline proof. Listing the catalog runs no project code.
+The catalog includes 11 measured facts, 10 checklist questions, and 15 MCP gate names. Listing the catalog runs no project code.
 
-Run `xpd model-review <paths> --limit 0 --format json` to list findings, inventory and checklist. Add `--adapter adapter.py` for runtime measurements. Repeat the recorded paths and adapter when listing during a run. `read.models` identifies each model by `file` and qualified `binding`. The stable model ID prefixes its checklist IDs. Resolved findings include a `model` ID. Unresolved findings still appear. With no adapter, `read.facts` is null. Adapter errors appear under `read.facts.error` and leave the static list available. Recorded stages require valid measurements when an adapter is configured.
+Run `xpd model-review <paths> --limit 0 --format json` to list findings, inventory, and checklist. Add `--adapter adapter.py` for runtime measurements. Repeat the recorded paths and adapter when listing during a run. `read.models` identifies each model by `file` and qualified `binding`. The stable model ID prefixes its checklist IDs. Resolved findings include a `model` ID. With no adapter, `read.facts` is null. Adapter errors appear under `read.facts.error` and leave the static list available. Recorded stages require valid measurements when an adapter is configured and enforce checklist evidence rules on `plan`, `gate`, and `finish`.
 
 ## Adapter
 
@@ -19,15 +19,19 @@ A Python adapter defines `models()` and returns an iterable of mappings.
 | --- | --- |
 | `file`, `binding` | A selected Git-root-relative Python file and a qualified binding such as `train.model`. Give factories and adapter-only models distinct bindings. |
 | `X`, `y`, `estimator` | Row-aligned development data and an unfitted estimator. Exclude any final test set. |
-| `scorer`, `splitter` | A scikit-learn scorer name and the name of the splitter used to materialize folds. Scores use the scorer's higher-is-better convention. |
-| `folds` | Mappings with a unique string `id`, integer positional `fit` and `validation` indices and optional `early_stopping` and `calibration` indices. Roles must be disjoint within each fold. |
+| `scorer`, `splitter` | A scikit-learn scorer name, callable `(estimator, X, y) -> float` (such as `make_scorer(..., greater_is_better=False)`), or `(name, callable)`, plus the splitter name used to materialize folds. Higher is always better. |
+| `secondary_scorers` | Optional mapping of additional scorer names or callables evaluated on the exact same validation rows per fold. |
+| `folds` | Mappings with a unique string `id`, integer positional `fit` and `validation` indices, and optional `early_stopping` and `calibration` indices. Roles must be disjoint within each fold. |
 | `baseline` | Optional unfitted estimator. Defaults to a prior classifier or mean regressor. Both estimators use the exact same fit and validation rows. |
-| `groups`, `times` | Optional row-aligned group IDs and UTC timestamps. The report shows group intersections, time boundaries and conflicts per fold. |
-| `positive_label` | Required to measure binary Brier loss and five reliability bins using held-out probability events. |
-| `fit_fold` | Optional callback taking the fresh clone, fit features and labels, then early-stopping features and labels or two `None` values. Return the fitted estimator. |
-| `conformalize`, `confidence_levels` | Optional callback taking the fitted estimator and calibration features and labels. Return a conformalizer with `predict_interval` producing an array shaped `(rows, 2, levels)` as its second result. Declare the levels in that order. |
+| `candidates` | Optional mapping `{name: unfitted_estimator}` (or `(estimator, fit_fold)`) fitted and scored on the exact same folds and primary scorer to compare model families and grouped/hierarchical predictors directly. |
+| `groups`, `times` | Optional row-aligned group IDs and UTC timestamps. The report shows group intersections, time boundaries, purge/embargo gaps, conflicts, and per-group validation scores (`group_performance`). |
+| `positive_label` | Required to measure binary Brier loss, log-loss, ECE, and five reliability bins. Multiclass classifiers compute top-label reliability bins, multiclass Brier, log-loss, and ECE automatically. |
+| `fit_fold` | Optional callback taking `(cloned_estimator, X_fit, y_fit, X_stop, y_stop)` and returning the fitted estimator. |
+| `conformalize` | Optional split-conformal callback `(fitted, X_cal, y_cal)` requiring a nonempty `calibration` partition. Return an object with `predict_interval`, `predict_set`, or `predict`. |
+| `conformalize_fit` | Optional cross-conformal / jackknife+ / EnbPI / ACI callback `(X_fit, y_fit)` that requires no separate `calibration` partition. Return an object with `predict_interval`, `predict_set`, or `predict`. |
+| `confidence_levels` | Distinct confidence levels in `(0, 1)`, required whenever `conformalize` or `conformalize_fit` is provided. |
 
-A shell adapter prints one JSON document with the same `models` array as the Python runner. To see the schema with concrete values, run a Python adapter and read `read.facts`. Every model includes `file`, `binding`, `scorer`, `splitter`, `baseline`, `folds`, `spread`, `probability_calibration` and `interval_coverage`. The measurements include paired scores, the train-to-validation gap, population standard deviation and range, reliability-bin support, and pooled and per-fold interval coverage. Repeated validation rows count as separate prediction events. Unavailable measurements include a reason.
+A shell adapter prints one JSON document with the same `models` array as the Python runner. Every measured model includes `file`, `binding`, `scorer`, `splitter`, `baseline`, `estimator_profile`, `folds` (with `partitions.purge_gap`, `residuals`, `group_performance`, and optional `secondary_scores` / `candidates`), `spread`, `probability_calibration` (Brier, log-loss, ECE, bins), `interval_coverage` (pooled and per-fold coverage, width/set size, Winkler/MWI score, SSC, singleton/empty set rates), and optional `candidate_summary`. Unavailable measurements include a reason.
 
 Recorded Python adapters must be committed in the repository. Recorded adapters run from the root of the selected commit on both sides of a comparison. Project Python logs go to stderr.
 
@@ -37,8 +41,8 @@ Recorded Python adapters must be committed in the repository. Recorded adapters 
 | --- | --- |
 | [`xpd model-review start`](start/) | Record the clean tracked baseline, paths, checks and optional adapter. |
 | `xpd model-review <paths>` | List current models, findings, facts and questions. |
-| [`xpd model-review plan`](plan/) | Record fixes, acceptance reasons and checklist verdicts. |
-| [`xpd model-review gate`](gate/) | Evaluate one committed fix against the last kept commit. |
+| [`xpd model-review plan`](plan/) | Record fixes, acceptance reasons and validated checklist verdicts. |
+| [`xpd model-review gate`](gate/) | Evaluate one committed fix against the last kept commit and invalidate stale answers. |
 | [`xpd model-review finish`](finish/) | Compare with the starting commit and close the run. |
 | [`xpd model-review status`](status/) | Show the run and next stage. |
 | [`xpd model-review approve`](approve/) | Approve a fix that changes an interface. |

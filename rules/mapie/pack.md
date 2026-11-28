@@ -9,6 +9,7 @@ The MAPIE pack catches removed MAPIE 0.x calls, broken conformal coverage guaran
 
 ## Coverage that does not hold
 
+- aci-without-infinite-bounds
 - alpha-as-confidence-level
 - calibrate-on-training-rows
 - coverage-on-seen-rows

@@ -19,6 +19,10 @@ use super::feature_evidence::{
     FeatureEvidence, gate_invalidation, invalidate_answers, plan_invalidation,
 };
 use super::gate_judge::{Compared, GateEvidence, judge_fix};
+use super::model_evidence::{
+    ModelEvidence, gate_invalidation as model_gate_invalidation,
+    plan_invalidation as model_plan_invalidation,
+};
 pub(super) use super::run_journal::{AnswerRecord, Answered, Goal, Timing};
 use super::workflow_registry::{FeatureEvidencePolicy, WorkflowId};
 
@@ -136,6 +140,8 @@ pub(crate) struct JournalState {
     pub(crate) finished: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) feature_evidence: Option<FeatureEvidence>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) model_evidence: Option<ModelEvidence>,
 }
 
 /// The stage that comes next, with what to do in it.
@@ -281,6 +287,8 @@ pub(crate) struct BaselineOutput {
     pub(crate) was_lines: usize,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) feature_evidence: Option<FeatureEvidence>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) model_evidence: Option<ModelEvidence>,
 }
 
 /// What `ValidatePlan` returns: the finding ids and per-figure checklist items of the working tree.
@@ -291,6 +299,8 @@ pub(crate) struct ValidatePlanOutput {
     pub(crate) checklist: BTreeMap<String, String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) feature_evidence: Option<FeatureEvidence>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) model_evidence: Option<ModelEvidence>,
 }
 
 /// What `GateFix` measures for one fix. The judgment itself stays pure, in
@@ -318,6 +328,10 @@ pub(crate) struct GateOutput {
     pub(super) feature_before: Option<FeatureEvidence>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) feature_after: Option<FeatureEvidence>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) model_before: Option<ModelEvidence>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) model_after: Option<ModelEvidence>,
 }
 
 /// What `FinishRun` surveys at the end of a run.
@@ -332,6 +346,8 @@ pub(crate) struct FinishOutput {
     pub(crate) checklist_requires_na: BTreeSet<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) feature_evidence: Option<FeatureEvidence>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) model_evidence: Option<ModelEvidence>,
 }
 
 /// One mutating command on the `commands` queue.
@@ -458,12 +474,20 @@ async fn apply_plan(
         .schedule_activity_with_retry_typed(ACT_VALIDATE_PLAN, &state.paths, transient())
         .await
         .map_err(|error| format!("the plan survey failed: {error}"))?;
-    let invalidated = plan_invalidation(
+    let mut invalidated = plan_invalidation(
         state.feature_evidence.as_ref(),
         known.feature_evidence.as_ref(),
         &answered,
     )
     .map_err(|error| error.to_string())?;
+    invalidated.extend(
+        model_plan_invalidation(
+            state.model_evidence.as_ref(),
+            known.model_evidence.as_ref(),
+            &answered,
+        )
+        .map_err(|error| error.to_string())?,
+    );
     let mut named: BTreeSet<&str> = state.fixes().map(|fix| fix.id.as_str()).collect();
     for fix in &fixes {
         if !named.insert(fix.id.as_str()) {
@@ -523,6 +547,7 @@ async fn apply_plan(
     }
     invalidate_answers(&mut state.answered, &invalidated);
     state.feature_evidence = known.feature_evidence;
+    state.model_evidence = known.model_evidence;
     for item in accepted {
         state.accepted.insert(item.finding, item.reason);
     }
@@ -577,13 +602,19 @@ async fn apply_gate(
             output.commit, head
         ));
     }
-    let invalidated = gate_invalidation(
+    let mut invalidated = gate_invalidation(
         state.feature_evidence.as_ref(),
         output.feature_before.as_ref(),
         output.feature_after.as_ref(),
         &output.changed_files,
     )
     .map_err(|error| error.to_string())?;
+    invalidated.extend(model_gate_invalidation(
+        state.model_evidence.as_ref(),
+        output.model_before.as_ref(),
+        output.model_after.as_ref(),
+        &output.changed_files,
+    ));
     let judged = {
         let fix = state.fix_mut(id)?;
         judge(workflow, fix, &output)
@@ -604,36 +635,50 @@ async fn apply_gate(
                 timing_before: output.timing.map(|(before, _)| before),
                 timing_after: output.timing.map(|(_, after)| after),
             });
-            let commit = output.commit;
-            state.current.clone_from(&commit);
-            state.current_lines = output.lines_after;
-            if output.feature_after.is_some() {
-                invalidate_answers(&mut state.answered, &invalidated);
-                state.feature_evidence = output.feature_after;
-            }
-            for item in questions
-                .into_iter()
-                .filter(|_| workflow.spec().feature_evidence != FeatureEvidencePolicy::FoldAblation)
-            {
-                state.answered.insert(
-                    item,
-                    AnswerRecord::Fixed {
-                        fix: id.to_owned(),
-                        commit: commit.clone(),
-                    },
-                );
-            }
-            if let (Some(bench), Some((_, after)), false) =
-                (&mut state.bench, output.timing, output.paired)
-            {
-                bench.current = after;
-            }
+            apply_kept_gate_state(workflow, state, id, output, questions, &invalidated);
             Ok(())
         }
         Err(reason) => {
             fix.attempts.push(reason.clone());
             Err(reason)
         }
+    }
+}
+
+fn apply_kept_gate_state(
+    workflow: WorkflowId,
+    state: &mut JournalState,
+    id: &str,
+    output: GateOutput,
+    questions: Vec<String>,
+    invalidated: &BTreeSet<String>,
+) {
+    let commit = output.commit;
+    state.current.clone_from(&commit);
+    state.current_lines = output.lines_after;
+    if output.feature_after.is_some() {
+        invalidate_answers(&mut state.answered, invalidated);
+        state.feature_evidence = output.feature_after;
+    }
+    if output.model_after.is_some() {
+        invalidate_answers(&mut state.answered, invalidated);
+        state.model_evidence = output.model_after;
+    }
+    for item in questions
+        .into_iter()
+        .filter(|_| workflow.spec().feature_evidence != FeatureEvidencePolicy::FoldAblation)
+    {
+        state.answered.insert(
+            item,
+            AnswerRecord::Fixed {
+                fix: id.to_owned(),
+                commit: commit.clone(),
+            },
+        );
+    }
+    if let (Some(bench), Some((_, after)), false) = (&mut state.bench, output.timing, output.paired)
+    {
+        bench.current = after;
     }
 }
 
@@ -655,12 +700,20 @@ async fn apply_finish(ctx: &OrchestrationContext, state: &mut JournalState) -> R
             unexplained.join(", ")
         ));
     }
-    let invalidated = plan_invalidation(
+    let mut invalidated = plan_invalidation(
         state.feature_evidence.as_ref(),
         output.feature_evidence.as_ref(),
         &[],
     )
     .map_err(|error| error.to_string())?;
+    invalidated.extend(
+        model_plan_invalidation(
+            state.model_evidence.as_ref(),
+            output.model_evidence.as_ref(),
+            &[],
+        )
+        .map_err(|error| error.to_string())?,
+    );
     let unanswered: Vec<&str> = (output.checklist_after.iter())
         .filter(|item| {
             match state
@@ -683,6 +736,7 @@ async fn apply_finish(ctx: &OrchestrationContext, state: &mut JournalState) -> R
     }
     state.current_lines = output.current_lines;
     state.feature_evidence = output.feature_evidence;
+    state.model_evidence = output.model_evidence;
     state.finished = true;
     Ok(())
 }
@@ -707,6 +761,7 @@ pub(crate) async fn ledger_run(ctx: OrchestrationContext, input: String) -> Resu
             bench: baseline.bench,
             adapter: baseline.adapter,
             feature_evidence: baseline.feature_evidence,
+            model_evidence: baseline.model_evidence,
             was: baseline.was,
             was_lines: baseline.was_lines,
             current_lines: baseline.was_lines,

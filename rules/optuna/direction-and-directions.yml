@@ -1,0 +1,24 @@
+id: direction-and-directions
+language: python
+severity: error
+message: create_study accepts either direction= for single-objective search or directions= for multi-objective search, not both. Passing both raises ValueError("Specify only one of `direction` and `directions`.").
+rule:
+  kind: call
+  all:
+    - has: { field: function, pattern: $F }
+    - has:
+        field: arguments
+        all:
+          - has:
+              kind: keyword_argument
+              all:
+                - has: { field: name, regex: '^direction$' }
+                - not: { has: { field: value, kind: none } }
+          - has:
+              kind: keyword_argument
+              all:
+                - has: { field: name, regex: '^directions$' }
+                - not: { has: { field: value, kind: none } }
+metadata:
+  holds:
+    F: { regex: '(^|\.)create_study$' }

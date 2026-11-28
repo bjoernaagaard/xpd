@@ -1,5 +1,5 @@
 defaultCategory: optimization
-workflows: [opt-review]
+workflows: [opt-review, model-review]
 categoryPrefixes:
   skfolio.attribution: evaluation
   skfolio.cluster: models

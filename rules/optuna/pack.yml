@@ -1,0 +1,23 @@
+defaultCategory: optimization
+workflows: [model-review]
+categoryPrefixes:
+  optuna.artifacts: workflow
+  optuna.cli: workflow
+  optuna.distributions: optimization
+  optuna.exceptions: workflow
+  optuna.importance: evaluation
+  optuna.integration: workflow
+  optuna.logging: workflow
+  optuna.pruners: optimization
+  optuna.samplers: optimization
+  optuna.search_space: optimization
+  optuna.storages: workflow
+  optuna.study: optimization
+  optuna.terminator: optimization
+  optuna.testing: evaluation
+  optuna.trial: optimization
+  optuna.visualization: visualization
+
+aliases: {}
+members: {}
+packages: []

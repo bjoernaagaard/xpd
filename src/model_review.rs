@@ -31,6 +31,7 @@ impl ModelCatalog {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "kebab-case")]
 enum Group {
+    ModelDesign,
     Validation,
     Comparison,
     Calibration,
@@ -41,6 +42,10 @@ enum Group {
 )]
 #[serde(rename_all = "kebab-case")]
 enum Kind {
+    UnscaledModel,
+    GroupedPredictor,
+    CvOptimization,
+    ModelConfiguration,
     SplitMismatch,
     TestSetTuning,
     BaselineNotObserved,
@@ -56,11 +61,20 @@ enum Kind {
 impl ledger::LedgerKind for Kind {
     type Group = Group;
     const WORKFLOW: WorkflowId = WorkflowId::ModelReview;
-    const GROUPS: &[Group] = &[Group::Validation, Group::Comparison, Group::Calibration];
+    const GROUPS: &[Group] = &[
+        Group::ModelDesign,
+        Group::Validation,
+        Group::Comparison,
+        Group::Calibration,
+    ];
     const GOALS: &[Goal] = &[Goal::Design];
 
     fn group(self) -> Group {
         match self {
+            Self::UnscaledModel
+            | Self::GroupedPredictor
+            | Self::CvOptimization
+            | Self::ModelConfiguration => Group::ModelDesign,
             Self::SplitMismatch
             | Self::TestSetTuning
             | Self::ValidationLeakage
@@ -75,9 +89,10 @@ impl ledger::LedgerKind for Kind {
 
     fn heading(group: Group) -> &'static str {
         match group {
+            Group::ModelDesign => "Model design, grouping and tuning",
             Group::Validation => "Validation and selection",
             Group::Comparison => "Comparisons and metrics",
-            Group::Calibration => "Calibration",
+            Group::Calibration => "Calibration and uncertainty",
         }
     }
 }

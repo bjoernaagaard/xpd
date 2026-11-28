@@ -1,5 +1,5 @@
 defaultCategory: models
-workflows: [ts-review, feature-review]
+workflows: [ts-review, feature-review, model-review]
 categoryPrefixes:
   mlforecast.callbacks: workflow
   mlforecast.compat: workflow

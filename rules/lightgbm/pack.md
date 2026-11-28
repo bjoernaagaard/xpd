@@ -9,6 +9,7 @@ can find one.
 - removed-training-keyword
 - deprecated-eval-set
 - bagging-without-frequency
+- cv-regression-stratified
 - dart-early-stopping
 - early-stop-on-test
 - boost-round-overridden

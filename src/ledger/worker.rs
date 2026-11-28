@@ -43,6 +43,7 @@ use super::durable::{
 };
 use super::feature_evidence::FeatureEvidence;
 use super::gate_judge::gate_checklist_files;
+use super::model_evidence::ModelEvidence;
 use super::orchestration::{
     ACT_FINISH_RUN, ACT_GATE_FIX, ACT_INIT_BASELINE, ACT_VALIDATE_PLAN, BaselineOutput, BenchState,
     CheckState, FinishOutput, GateOutput, RunStartInput, Snapshot, Timing, ValidatePlanOutput,
@@ -51,7 +52,9 @@ use super::run_probes::{
     SurveyedFindings, broken_checks, count_lines, diff_changed_files, host_fingerprint,
     measure_bench, shell_check_passes,
 };
-use super::workflow_registry::{FeatureEvidencePolicy, HeadMeasurementPolicy, WorkflowId};
+use super::workflow_registry::{
+    FeatureEvidencePolicy, HeadMeasurementPolicy, ModelEvidencePolicy, WorkflowId,
+};
 
 /// Serve the ledger runs of a PostgreSQL store: take their orchestration turns, and gate
 /// their fixes in detached worktrees of a clone of the repository.
@@ -485,12 +488,13 @@ impl Worker {
                 let paths: Vec<String> = decode(input)?;
                 let worktree = self.worktree(&head)?;
                 self.require_feature_head(workflow, &head, snapshot)?;
-                let (known, checklist, feature_evidence) =
+                let (known, checklist, feature_evidence, model_evidence) =
                     self.findings(&worktree, workflow, &paths, snapshot.run.adapter.as_deref())?;
                 encode(&ValidatePlanOutput {
                     known,
                     checklist: super::checklist_files(checklist),
                     feature_evidence,
+                    model_evidence,
                 })
             }
             (ACT_GATE_FIX, Some(snapshot)) => {
@@ -604,7 +608,10 @@ impl Worker {
             == FeatureEvidencePolicy::FoldAblation)
             .then(|| FeatureEvidence::from_read(&ledger["read"]))
             .transpose()?;
-        Ok((ids, checklist, feature_evidence))
+        let model_evidence = (workflow.spec().model_evidence == ModelEvidencePolicy::ModelFacts)
+            .then(|| ModelEvidence::from_read(&ledger["read"]))
+            .transpose()?;
+        Ok((ids, checklist, feature_evidence, model_evidence))
     }
 
     /// The checks, benchmark, findings and lines of the commit a run starts from.
@@ -617,7 +624,7 @@ impl Worker {
     ) -> Result<BaselineOutput> {
         let base = self.resolve(head)?;
         let worktree = self.worktree(&base)?;
-        let (checks, was, was_lines, feature_evidence) = {
+        let (checks, was, was_lines, feature_evidence, model_evidence) = {
             let _in = InFolder::enter(&worktree)?;
             let checks = (start.checks.iter())
                 .map(|command| CheckState {
@@ -625,7 +632,7 @@ impl Worker {
                     command: command.clone(),
                 })
                 .collect();
-            let (findings, checklist, feature_evidence) = self.findings(
+            let (findings, checklist, feature_evidence, model_evidence) = self.findings(
                 &worktree,
                 start.command,
                 &start.paths,
@@ -640,6 +647,7 @@ impl Worker {
                 findings.len(),
                 count_lines(&paths),
                 feature_evidence,
+                model_evidence,
             )
         };
         drop(worktree);
@@ -671,6 +679,7 @@ impl Worker {
             was,
             was_lines,
             feature_evidence,
+            model_evidence,
         })
     }
 
@@ -688,7 +697,7 @@ impl Worker {
         let commit = self.resolve(&request.head)?;
         let current = self.resolve(&request.current)?;
         let after_tree = self.worktree(&commit)?;
-        let (broken, after, lines_after, checklist_after, feature_after) = {
+        let (broken, after, lines_after, checklist_after, feature_after, model_after) = {
             let _in = InFolder::enter(&after_tree)?;
             let broken = broken_checks(
                 workflow,
@@ -696,7 +705,7 @@ impl Worker {
                     .iter()
                     .map(|check| (check.command.as_str(), check.passed)),
             );
-            let (after, checklist_after, feature_after) =
+            let (after, checklist_after, feature_after, model_after) =
                 self.findings(&after_tree, workflow, &request.paths, adapter)?;
             let paths: Vec<PathBuf> = request.paths.iter().map(PathBuf::from).collect();
             (
@@ -705,6 +714,7 @@ impl Worker {
                 count_lines(&paths),
                 checklist_after,
                 feature_after,
+                model_after,
             )
         };
         drop(after_tree);
@@ -728,7 +738,7 @@ impl Worker {
         let paired = timed.as_ref().is_some_and(|reply| reply.paired);
         let timing = timed.map(|reply| (reply.before.unwrap_or(reply.after), reply.after));
         let before_tree = self.worktree(&current)?;
-        let (before, checklist_before, feature_before) =
+        let (before, checklist_before, feature_before, model_before) =
             self.findings(&before_tree, workflow, &request.paths, adapter)?;
         let changed = diff_changed_files(&self.top, &current, &commit)?;
         Ok(GateOutput {
@@ -749,6 +759,8 @@ impl Worker {
             changed_files: changed,
             feature_before,
             feature_after,
+            model_before,
+            model_after,
         })
     }
 
@@ -780,7 +792,7 @@ impl Worker {
         self.require_feature_head(workflow, head, snapshot)?;
         let adapter = snapshot.run.adapter.as_deref();
         let head_tree = self.worktree(&self.resolve(head)?)?;
-        let (after, checklist, feature_evidence) =
+        let (after, checklist, feature_evidence, model_evidence) =
             self.findings(&head_tree, workflow, paths, adapter)?;
         let current_lines = {
             let _in = InFolder::enter(&head_tree)?;
@@ -788,7 +800,7 @@ impl Worker {
         };
         drop(head_tree);
         let base_tree = self.worktree(&self.resolve(&snapshot.run.base)?)?;
-        let (before, _, _) = self.findings(&base_tree, workflow, paths, adapter)?;
+        let (before, _, _, _) = self.findings(&base_tree, workflow, paths, adapter)?;
         Ok(FinishOutput {
             before,
             after,
@@ -800,6 +812,7 @@ impl Worker {
                 .collect(),
             checklist_after: checklist.into_keys().collect(),
             feature_evidence,
+            model_evidence,
         })
     }
 }

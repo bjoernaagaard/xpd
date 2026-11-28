@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use super::LedgerKind;
 use super::feature_evidence::FeatureEvidence;
+use super::model_evidence::ModelEvidence;
 use super::orchestration::{FixOutcome, MAX_GATE_ATTEMPTS};
 use super::workflow_registry::WorkflowId;
 
@@ -167,6 +168,8 @@ pub(super) struct RunJournal {
     pub(super) adapter: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) feature_evidence: Option<FeatureEvidence>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) model_evidence: Option<ModelEvidence>,
     /// How many findings the base had.
     pub(super) was: usize,
     /// Total lines of code in `paths` at the start commit.

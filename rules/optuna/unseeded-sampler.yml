@@ -1,0 +1,25 @@
+id: unseeded-sampler
+language: python
+severity: warning
+ignores: ["**/tests/**", "**/test_*.py", "**/*_test.py", "**/conftest.py"]
+message: $C without seed= draws different trial sequences on every run. Pass seed= (for example seed=0) so hyperparameter optimization is reproducible.
+rule:
+  pattern: $F($$$A)
+  all:
+    - has: { field: function, any: [{ kind: attribute, has: { field: attribute, pattern: $C } }, { pattern: $C }] }
+    - not:
+        has:
+          field: arguments
+          has:
+            any:
+              - kind: keyword_argument
+                has: { field: name, regex: '^seed$' }
+              - kind: dictionary_splat
+              - kind: list_splat
+constraints:
+  C: { regex: '^(TPESampler|RandomSampler|CmaEsSampler|GPSampler|QMCSampler|NSGAIISampler|NSGAIIISampler)$' }
+transform:
+  PREFIX: { replace: { source: $$$A, replace: '(?s)^(.+)$', by: '$1, ' } }
+fix: $F($PREFIXseed=0)
+metadata:
+  fix: unsafe

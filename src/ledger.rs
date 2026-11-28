@@ -29,6 +29,7 @@ mod durable_store;
 mod feature_evidence;
 mod gate_judge;
 pub(crate) mod gix_source;
+mod model_evidence;
 mod orchestration;
 pub(crate) mod python_ast;
 mod question_catalog;

@@ -1,0 +1,27 @@
+id: unscaled-pipeline-estimator
+language: python
+severity: warning
+message: This pipeline passes unscaled features into a scale-sensitive estimator (SVR, SVC, KNeighbors, MLP, SGD, or KernelRidge). Add a scaler step (such as StandardScaler or RobustScaler) before the estimator in the pipeline.
+rule:
+  kind: call
+  all:
+    - has: { field: function, pattern: $PIPE }
+    - has:
+        field: arguments
+        all:
+          - has:
+              stopBy: end
+              kind: call
+              has:
+                field: function
+                regex: '(^|\.)(SVR|SVC|NuSVR|NuSVC|LinearSVR|LinearSVC|KNeighborsRegressor|KNeighborsClassifier|RadiusNeighborsRegressor|RadiusNeighborsClassifier|MLPRegressor|MLPClassifier|SGDRegressor|SGDClassifier|KernelRidge)$'
+          - not:
+              has:
+                stopBy: end
+                kind: call
+                has:
+                  field: function
+                  regex: '(^|\.)(StandardScaler|RobustScaler|MinMaxScaler|MaxAbsScaler|QuantileTransformer|PowerTransformer|Normalizer|ColumnTransformer|make_column_transformer|GroupedTransformer|TfidfVectorizer|CountVectorizer|HashingVectorizer)$'
+metadata:
+  holds:
+    PIPE: { regex: '(^|\.)(Pipeline|make_pipeline)$' }

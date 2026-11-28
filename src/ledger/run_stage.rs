@@ -24,6 +24,7 @@ use super::gate_judge::{
     check_gate, measure_finish, measure_gate, report_finish, report_unanswered, report_unexplained,
     unanswered_checklist, unexplained_findings,
 };
+use super::model_evidence::ModelEvidence;
 use super::orchestration::{
     Command as RunCommand, FinishOutput, Receipt, ReceiptOutcome, RunStartInput, ValidatePlanOutput,
 };
@@ -32,7 +33,7 @@ use super::run_probes::{
     Renamed, RunWorkspace, SurveyProbe, SurveyedFindings, build_initial_journal,
     require_locked_feature_head, validate_start_adapter,
 };
-use super::workflow_registry::{FeatureEvidencePolicy, WorkflowId};
+use super::workflow_registry::{FeatureEvidencePolicy, ModelEvidencePolicy, WorkflowId};
 use super::{AdapterPolicy, LedgerKind, SurveyOutput, Tree, at_commit};
 
 /// A stage of a recorded ledger run.
@@ -173,10 +174,8 @@ pub(super) fn run_ledger_action<K: LedgerKind, R: Serialize>(
             ensure!(!starting || !checklist.is_empty(), "{empty_error}");
         }
         let ids = output.findings.into_iter().map(|entry| entry.id).collect();
-        let feature_evidence = (spec.feature_evidence == FeatureEvidencePolicy::FoldAblation)
-            .then(|| FeatureEvidence::from_read(&serde_json::to_value(output.read)?))
-            .transpose()?;
-        Ok((ids, checklist, feature_evidence))
+        let (feature_evidence, model_evidence) = extract_stage_evidence(spec, &output.read)?;
+        Ok((ids, checklist, feature_evidence, model_evidence))
     };
     let renamed =
         |journal: &RunJournal, commit: Option<&str>| -> Result<BTreeMap<String, String>> {
@@ -205,6 +204,25 @@ pub(super) fn run_ledger_action<K: LedgerKind, R: Serialize>(
     } else {
         ExitCode::FAILURE
     })
+}
+
+fn extract_stage_evidence<R: Serialize>(
+    spec: super::workflow_registry::WorkflowSpec,
+    read: &R,
+) -> Result<(Option<FeatureEvidence>, Option<ModelEvidence>)> {
+    let want_feature = spec.feature_evidence == FeatureEvidencePolicy::FoldAblation;
+    let want_model = spec.model_evidence == ModelEvidencePolicy::ModelFacts;
+    if !want_feature && !want_model {
+        return Ok((None, None));
+    }
+    let read_json = serde_json::to_value(read)?;
+    let feature_evidence = want_feature
+        .then(|| FeatureEvidence::from_read(&read_json))
+        .transpose()?;
+    let model_evidence = want_model
+        .then(|| ModelEvidence::from_read(&read_json))
+        .transpose()?;
+    Ok((feature_evidence, model_evidence))
 }
 
 /// Runs one stage on the run in the durable store. Returns the run and whether the stage
@@ -378,12 +396,13 @@ fn plan_run<K: LedgerKind>(
 ) -> Result<(RunJournal, bool)> {
     let plan = read_plan::<K>(&at.journal, text, at.store.workflow)?;
     require_locked_feature_head(&at.journal, at.workspace)?;
-    let (known, checklist, feature_evidence) = found(&at.journal, None)?;
+    let (known, checklist, feature_evidence, model_evidence) = found(&at.journal, None)?;
     let measurements = LocalMeasurements {
         known: Some(ValidatePlanOutput {
             known,
             checklist: crate::ledger::checklist_files(checklist),
             feature_evidence,
+            model_evidence,
         }),
         ..at.measurements()
     };
@@ -475,6 +494,7 @@ fn finish_run(at: RunHandle<'_>, found: SurveyProbe<'_>) -> Result<(RunJournal, 
             after: surveyed.after.clone(),
             current_lines: surveyed.current_lines,
             feature_evidence: surveyed.feature_evidence.clone(),
+            model_evidence: surveyed.model_evidence.clone(),
         }),
         ..at.measurements()
     };

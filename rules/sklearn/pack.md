@@ -21,8 +21,10 @@ The scikit-learn pack catches train and test leakage, split and group errors, sw
 ## Metrics and scoring
 
 - auc-from-labels
+- make-scorer-loss-direction
 - metric-arguments-swapped
 - score-on-training-rows
+- tuned-threshold-prefit-refit
 - unknown-scoring-name
 
 ## Removed and deprecated forms
@@ -42,6 +44,7 @@ The scikit-learn pack catches train and test leakage, split and group errors, sw
 - pipeline-step-form
 - transformed-target-pair
 - transformed-target-pipeline-weight
+- unscaled-pipeline-estimator
 - pandas-output-sparse
 
 ## Work done twice

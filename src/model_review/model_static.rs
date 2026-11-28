@@ -48,7 +48,10 @@ fn same_local_binding(use_site: &Node<'_>, name: &str, definition: &Node<'_>) ->
 }
 
 fn constructor_key(call: &Node<'_>) -> Option<String> {
-    if matches!(called(call)?.as_str(), "fit" | "conformalize") {
+    if matches!(
+        called(call)?.as_str(),
+        "fit" | "conformalize" | "fit_conformalize"
+    ) {
         return constructor_key(&receiver(call)?);
     }
     resolved_call(call)
@@ -61,11 +64,54 @@ fn dummy(name: &str) -> bool {
     )
 }
 
-fn estimator(name: &str) -> bool {
-    let Some((module, symbol)) = name.rsplit_once('.') else {
+fn scale_sensitive(name: &str) -> bool {
+    let Some((_, symbol)) = name.rsplit_once('.') else {
         return false;
     };
-    let sklearn_modules = [
+    matches!(
+        symbol,
+        "SVR"
+            | "SVC"
+            | "NuSVR"
+            | "NuSVC"
+            | "LinearSVR"
+            | "LinearSVC"
+            | "KNeighborsRegressor"
+            | "KNeighborsClassifier"
+            | "RadiusNeighborsRegressor"
+            | "RadiusNeighborsClassifier"
+            | "MLPRegressor"
+            | "MLPClassifier"
+            | "SGDRegressor"
+            | "SGDClassifier"
+            | "KernelRidge"
+    )
+}
+
+fn scaler_call(name: &str) -> bool {
+    let Some((_, symbol)) = name.rsplit_once('.') else {
+        return false;
+    };
+    matches!(
+        symbol,
+        "StandardScaler"
+            | "RobustScaler"
+            | "MinMaxScaler"
+            | "MaxAbsScaler"
+            | "QuantileTransformer"
+            | "PowerTransformer"
+            | "Normalizer"
+            | "ColumnTransformer"
+            | "make_column_transformer"
+            | "GroupedTransformer"
+            | "TfidfVectorizer"
+            | "CountVectorizer"
+            | "HashingVectorizer"
+    )
+}
+
+fn sklearn_estimator(part: &str, symbol: &str) -> bool {
+    const SKLEARN_MODULES: &[&str] = &[
         "calibration",
         "compose",
         "discriminant_analysis",
@@ -83,22 +129,133 @@ fn estimator(name: &str) -> bool {
         "tree",
         "dummy",
     ];
-    if let Some(part) = module.strip_prefix("sklearn.") {
-        return sklearn_modules.contains(&part)
-            && symbol.starts_with(char::is_uppercase)
-            && !matches!(symbol, "ColumnTransformer" | "ClassifierChain" if part == "compose");
+    if part == "model_selection" {
+        return matches!(
+            symbol,
+            "GridSearchCV"
+                | "RandomizedSearchCV"
+                | "HalvingGridSearchCV"
+                | "HalvingRandomSearchCV"
+                | "TunedThresholdClassifierCV"
+                | "FixedThresholdClassifier"
+        );
     }
-    (module.starts_with("mapie.")
-        && (symbol.ends_with("Classifier") || symbol.ends_with("Regressor")))
-        || (module.starts_with("xgboost")
+    SKLEARN_MODULES.contains(&part)
+        && symbol.starts_with(char::is_uppercase)
+        && !matches!(symbol, "ColumnTransformer" | "ClassifierChain" if part == "compose")
+}
+
+fn sklego_estimator(symbol: &str) -> bool {
+    matches!(
+        symbol,
+        "GroupedRegressor"
+            | "GroupedClassifier"
+            | "HierarchicalRegressor"
+            | "HierarchicalClassifier"
+            | "ZeroInflatedRegressor"
+            | "OrdinalClassifier"
+            | "Thresholder"
+            | "DecayEstimator"
+            | "OutlierClassifier"
+            | "ConfusionBalancer"
+            | "SubjectiveClassifier"
+            | "ImbalancedLinearRegression"
+            | "DeadZoneRegressor"
+            | "LADRegression"
+            | "QuantileRegression"
+            | "LowessRegression"
+            | "ProbWeightRegression"
+            | "DemographicParityClassifier"
+            | "EqualOpportunityClassifier"
+            | "GMMClassifier"
+            | "BayesianGMMClassifier"
+    )
+}
+
+fn forecast_or_panel_estimator(module: &str, symbol: &str) -> bool {
+    (module.starts_with("mlforecast")
+        && matches!(
+            symbol,
+            "MLForecast"
+                | "AutoMLForecast"
+                | "AutoModel"
+                | "AutoLightGBM"
+                | "AutoXGBoost"
+                | "AutoRidge"
+                | "AutoRandomForest"
+                | "AutoElasticNet"
+                | "AutoLasso"
+                | "AutoLinearRegression"
+                | "AutoCatboost"
+        ))
+        || (module.starts_with("statsforecast")
             && matches!(
                 symbol,
-                "XGBClassifier"
-                    | "XGBRegressor"
-                    | "XGBRanker"
-                    | "XGBRFClassifier"
-                    | "XGBRFRegressor"
+                "StatsForecast"
+                    | "AutoARIMA"
+                    | "AutoETS"
+                    | "AutoCES"
+                    | "AutoTheta"
+                    | "AutoMFLES"
+                    | "AutoTBATS"
             ))
+        || (module.starts_with("statsmodels.")
+            && matches!(
+                symbol,
+                "OLS"
+                    | "WLS"
+                    | "GLS"
+                    | "GLM"
+                    | "RLM"
+                    | "QuantReg"
+                    | "MixedLM"
+                    | "Logit"
+                    | "Probit"
+                    | "Poisson"
+                    | "NegativeBinomial"
+                    | "ARIMA"
+                    | "SARIMAX"
+                    | "ExponentialSmoothing"
+            ))
+        || (module.starts_with("linearmodels")
+            && matches!(
+                symbol,
+                "PanelOLS"
+                    | "RandomEffects"
+                    | "BetweenOLS"
+                    | "FirstDifferenceOLS"
+                    | "PooledOLS"
+                    | "FamaMacBeth"
+                    | "IV2SLS"
+                    | "IVGMM"
+                    | "AbsorbingLS"
+            ))
+}
+
+fn estimator(name: &str) -> bool {
+    let Some((module, symbol)) = name.rsplit_once('.') else {
+        return false;
+    };
+    if let Some(part) = module.strip_prefix("sklearn.") {
+        return sklearn_estimator(part, symbol);
+    }
+    if module.starts_with("mapie.") {
+        return symbol.ends_with("Classifier")
+            || symbol.ends_with("Regressor")
+            || symbol.ends_with("Calibrator")
+            || symbol.ends_with("Controller");
+    }
+    if module.starts_with("sklego.") {
+        return sklego_estimator(symbol);
+    }
+    if forecast_or_panel_estimator(module, symbol) {
+        return true;
+    }
+    (module.starts_with("xgboost")
+        && matches!(
+            symbol,
+            "XGBClassifier" | "XGBRegressor" | "XGBRanker" | "XGBRFClassifier" | "XGBRFRegressor"
+        ))
         || (module.starts_with("lightgbm")
             && matches!(symbol, "LGBMClassifier" | "LGBMRegressor" | "LGBMRanker"))
 }
@@ -194,13 +351,25 @@ fn split_conflict(call: &Node<'_>, nodes: &[Node<'_>]) -> bool {
             let Some(split_name) = split_name else {
                 return false;
             };
-            let Some(kind) = split_name.strip_prefix("sklearn.model_selection.") else {
-                return false;
-            };
-            kind == "TimeSeriesSplit"
-                || (grouped_splitter(kind)
-                    && (keyword_arg(other, "groups").or_else(|| argument.get(2).cloned()))
-                        .is_some_and(|groups| groups.kind() == "identifier"))
+            if let Some(kind) = split_name.strip_prefix("sklearn.model_selection.") {
+                return kind == "TimeSeriesSplit"
+                    || (grouped_splitter(kind)
+                        && (keyword_arg(other, "groups").or_else(|| argument.get(2).cloned()))
+                            .is_some_and(|groups| groups.kind() == "identifier"));
+            }
+            if let Some(kind) = split_name.strip_prefix("sklego.model_selection.") {
+                return matches!(
+                    kind,
+                    "TimeGapSplit" | "GroupTimeSeriesSplit" | "ClusterFoldValidation"
+                );
+            }
+            if let Some(kind) = split_name.strip_prefix("skfolio.model_selection.") {
+                return matches!(
+                    kind,
+                    "WalkForward" | "CombinatorialPurgedCV" | "MultipleRandomizedCV"
+                );
+            }
+            false
         })
 }
 
@@ -387,6 +556,56 @@ impl<'t> LocalReview<'_, 't> {
                 format!("{model} scores ({}, {}) with no local dummy comparison on the same fit rows, held-out rows and metric.", held.0, held.1));
         }
     }
+
+    fn unscaled_fit(&mut self, call: &Node<'t>) {
+        if called(call).as_deref() != Some("fit") {
+            return;
+        }
+        let Some(target) = receiver(call) else {
+            return;
+        };
+        let (binding, constructor_name) = if let Some(model) = identifier(&target) {
+            let Some(constructor) = self
+                .nodes
+                .iter()
+                .filter_map(assignments)
+                .find_map(|(l, r)| {
+                    (l.text() == model && same_local_binding(call, &model, &l)).then_some(r)
+                })
+            else {
+                return;
+            };
+            let Some(name) = constructor_key(&constructor) else {
+                return;
+            };
+            (Some(qualified(call, &model)), name)
+        } else {
+            let Some(name) = constructor_key(&target) else {
+                return;
+            };
+            (None, name)
+        };
+        if !scale_sensitive(&constructor_name) {
+            return;
+        }
+        let scope_has_scaler = self.nodes.iter().any(|node| {
+            node.kind() == "call" && resolved_call(node).is_some_and(|name| scaler_call(&name))
+        });
+        if !scope_has_scaler {
+            let short = constructor_name
+                .rsplit('.')
+                .next()
+                .unwrap_or(&constructor_name);
+            self.record(
+                call,
+                Kind::UnscaledModel,
+                binding,
+                format!(
+                    "{short} is fitted without a scaler in scope; wrap it in a Pipeline with StandardScaler or RobustScaler."
+                ),
+            );
+        }
+    }
 }
 
 pub(super) struct ModelStaticReview {
@@ -422,6 +641,7 @@ pub(super) fn inspect_models(root: &Node<'_>, file: &str) -> ModelStaticReview {
                 review.record(&item, Kind::SplitMismatch, None, "A shuffled holdout splits the same inputs as a forward or group-aware splitter in this scope.".to_owned());
             }
             review.scores(&item);
+            review.unscaled_fit(&item);
         }
         findings.extend(review.findings);
     }

@@ -1,0 +1,27 @@
+id: tuned-threshold-prefit-refit
+language: python
+severity: error
+message: TunedThresholdClassifierCV with cv="prefit" defaults to refit=True and raises ValueError("When cv='prefit', refit cannot be True.") on fit. Pass refit=False and fit on held-out calibration rows, or use cross-validation splits instead of "prefit".
+rule:
+  kind: call
+  all:
+    - has: { field: function, pattern: $TT }
+    - has:
+        field: arguments
+        all:
+          - has:
+              kind: keyword_argument
+              all:
+                - has: { field: name, regex: '^cv$' }
+                - has: { field: value, kind: string, regex: '^[''"]prefit[''"]$' }
+          - not:
+              has:
+                any:
+                  - kind: dictionary_splat
+                  - kind: keyword_argument
+                    all:
+                      - has: { field: name, regex: '^refit$' }
+                      - has: { field: value, kind: "false" }
+metadata:
+  holds:
+    TT: { regex: '(^|\.)TunedThresholdClassifierCV$' }

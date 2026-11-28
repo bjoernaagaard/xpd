@@ -1,0 +1,31 @@
+id: cv-shuffled-time-series
+language: python
+severity: warning
+message: xgboost.cv defaults to shuffle=True, mixing future rows into training folds on time-ordered data. Pass folds= from a forward time-series splitter (or shuffle=False).
+rule:
+  kind: call
+  all:
+    - has: { field: function, pattern: $CV }
+    - has:
+        field: arguments
+        all:
+          - not:
+              has:
+                any:
+                  - kind: dictionary_splat
+                  - kind: keyword_argument
+                    has: { field: name, regex: '^folds$' }
+                  - kind: keyword_argument
+                    all:
+                      - has: { field: name, regex: '^shuffle$' }
+                      - has: { field: value, kind: "false" }
+    - inside:
+        stopBy: end
+        kind: module
+        has:
+          stopBy: end
+          kind: identifier
+          regex: '^(TimeSeriesSplit|TimeGapSplit|GroupTimeSeriesSplit|WalkForward|CombinatorialPurgedCV)$'
+metadata:
+  holds:
+    CV: { regex: '(^|\.)cv$' }

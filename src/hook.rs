@@ -833,7 +833,7 @@ fn chart_prompt(prompt: &str) -> bool {
     strong || weak.len() >= 2
 }
 
-const MODEL_REVIEW_HINT: &str = "Model validation task: run `xpd model-review <paths>` to list findings and checklist questions. Use `xpd model-review start` to record the review, follow the `xpd` skill, and read `xpd api xpd/recipe/model-review`.";
+const MODEL_REVIEW_HINT: &str = "Model selection and validation task: run `xpd model-review <paths>` to list scaling, splitter, CV-tuning, metric, grouping, and MAPIE findings plus the 10-question checklist. Use `xpd model-review start` to record the review, follow the `xpd` skill, and read `xpd api xpd/recipe/model-review`.";
 
 fn model_review_prompt(prompt: &str) -> bool {
     let prompt = prompt.to_lowercase();
@@ -849,22 +849,46 @@ fn model_review_prompt(prompt: &str) -> bool {
         .collect();
     let phrase = |parts: &[&str]| words.windows(parts.len()).any(|window| window == parts);
     let has = |word: &str| words.contains(&word);
-    let model = ["model", "classifier", "regressor", "modellens"]
-        .into_iter()
-        .chain(
-            crate::pack::packs_for_workflow(crate::ledger::WorkflowId::ModelReview)
-                .iter()
-                .copied(),
-        )
-        .any(has);
+    let model = [
+        "model",
+        "models",
+        "classifier",
+        "regressor",
+        "predictor",
+        "predictors",
+        "conformal",
+        "modellens",
+    ]
+    .into_iter()
+    .chain(
+        crate::pack::packs_for_workflow(crate::ledger::WorkflowId::ModelReview)
+            .iter()
+            .copied(),
+    )
+    .any(has);
     model
         && (phrase(&["model", "validation"])
+            || phrase(&["model", "selection"])
             || phrase(&["early", "stopping"])
             || phrase(&["naive", "baseline"])
             || phrase(&["train", "versus", "validation"])
-            || (phrase(&["cross", "validation"]) && has("leakage"))
+            || phrase(&["grouped", "regressor"])
+            || phrase(&["grouped", "classifier"])
+            || phrase(&["grouped", "predictor"])
+            || phrase(&["grouped", "predictors"])
+            || phrase(&["hierarchical", "regressor"])
+            || phrase(&["prediction", "intervals"])
+            || phrase(&["prediction", "sets"])
+            || phrase(&["conformal", "prediction"])
+            || phrase(&["hyperparameter", "tuning"])
+            || phrase(&["asymmetric", "loss"])
+            || phrase(&["custom", "scorer"])
+            || phrase(&["cross", "validation"])
             || (phrase(&["test", "set"]) && (has("tune") || has("tuning")))
-            || (has("mapie") && phrase(&["interval", "coverage"]))
+            || (has("mapie")
+                && (has("uncertainty") || has("conformal") || phrase(&["interval", "coverage"])))
+            || (has("optuna")
+                && (has("study") || has("cv") || has("tuning") || has("hyperparameter")))
             || (has("calibration")
                 && (has("classifier") || has("probabilities") || has("validation")))
             || (has("backtest")

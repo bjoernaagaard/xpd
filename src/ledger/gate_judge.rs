@@ -7,6 +7,7 @@ use serde::Serialize;
 
 use super::ChecklistOwners;
 use super::feature_evidence::{FeatureEvidence, plan_invalidation};
+use super::model_evidence::{ModelEvidence, plan_invalidation as model_plan_invalidation};
 use super::run_journal::{AnswerRecord, Goal, RunJournal, Timing, format_speedup};
 use super::run_probes::{
     RunWorkspace, SurveyProbe, broken_checks, count_lines, diff_changed_files, measure_bench,
@@ -223,6 +224,10 @@ pub(super) struct MeasuredGate {
     pub(super) feature_before: Option<FeatureEvidence>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) feature_after: Option<FeatureEvidence>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) model_before: Option<ModelEvidence>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) model_after: Option<ModelEvidence>,
 }
 
 /// Measures the commit that is checked out against the commit the run stands at.
@@ -246,8 +251,9 @@ pub(super) fn measure_gate(
             .iter()
             .map(|check| (check.command.as_str(), check.passed)),
     );
-    let (before, checklist_before, feature_before) = found(journal, Some(&journal.current))?;
-    let (after, checklist_after, feature_after) = found(journal, None)?;
+    let (before, checklist_before, feature_before, model_before) =
+        found(journal, Some(&journal.current))?;
+    let (after, checklist_after, feature_after, model_after) = found(journal, None)?;
     let changed = diff_changed_files(&workspace.top, &journal.current, &commit)?;
     let lines_before = journal.current_lines;
     let lines_after = count_lines(&journal.paths);
@@ -276,6 +282,8 @@ pub(super) fn measure_gate(
         changed_files: changed,
         feature_before,
         feature_after,
+        model_before,
+        model_after,
     })
 }
 
@@ -309,6 +317,7 @@ pub(super) struct MeasuredFinish {
     /// The checklist item ids of today.
     pub(super) checklist_after: ChecklistOwners,
     pub(super) feature_evidence: Option<FeatureEvidence>,
+    pub(super) model_evidence: Option<ModelEvidence>,
     pub(super) stale: BTreeSet<String>,
 }
 
@@ -322,19 +331,25 @@ pub(super) fn measure_finish(
         bail!("the fix {} is still open", open.id);
     }
     workspace.clean()?;
-    let (before, _, _) = found(journal, Some(&journal.base))?;
-    let (after, checklist, feature_evidence) = found(journal, None)?;
-    let stale = plan_invalidation(
+    let (before, _, _, _) = found(journal, Some(&journal.base))?;
+    let (after, checklist, feature_evidence, model_evidence) = found(journal, None)?;
+    let mut stale = plan_invalidation(
         journal.feature_evidence.as_ref(),
         feature_evidence.as_ref(),
         &[],
     )?;
+    stale.extend(model_plan_invalidation(
+        journal.model_evidence.as_ref(),
+        model_evidence.as_ref(),
+        &[],
+    )?);
     Ok(MeasuredFinish {
         before,
         after,
         current_lines: count_lines(&journal.paths),
         checklist_after: checklist,
         feature_evidence,
+        model_evidence,
         stale,
     })
 }

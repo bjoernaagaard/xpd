@@ -1,0 +1,56 @@
+id: aci-without-infinite-bounds
+language: python
+severity: warning
+message: TimeSeriesRegressor(method="aci") with adapt_conformal_inference can drive the effective miscoverage rate to zero under drift, causing predict() to raise ValueError unless allow_infinite_bounds=True is passed.
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        kind: attribute
+        all:
+          - has: { field: object, kind: identifier, pattern: $M }
+          - has: { field: attribute, regex: '^predict$' }
+    - has:
+        field: arguments
+        not:
+          has:
+            any:
+              - kind: dictionary_splat
+              - kind: keyword_argument
+                all:
+                  - has: { field: name, regex: '^allow_infinite_bounds$' }
+                  - has: { field: value, kind: "true" }
+    - inside:
+        stopBy: end
+        any:
+          - kind: block
+          - kind: module
+        all:
+          - has:
+              stopBy: end
+              kind: assignment
+              all:
+                - has: { field: left, kind: identifier, pattern: $M }
+                - has:
+                    field: right
+                    stopBy: end
+                    kind: call
+                    all:
+                      - has: { field: function, regex: '(^|\.)TimeSeriesRegressor$' }
+                      - has:
+                          field: arguments
+                          has:
+                            kind: keyword_argument
+                            all:
+                              - has: { field: name, regex: '^method$' }
+                              - has: { field: value, kind: string, regex: '^[''"]aci[''"]$' }
+          - has:
+              stopBy: end
+              kind: call
+              has:
+                field: function
+                kind: attribute
+                all:
+                  - has: { field: object, kind: identifier, pattern: $M }
+                  - has: { field: attribute, regex: '^adapt_conformal_inference$' }

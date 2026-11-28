@@ -1,41 +1,185 @@
-# Review model validation and calibration
+# Model selection, validation, asymmetric scoring and MAPIE uncertainty
 
-Use `xpd model-review` to examine development folds, baseline comparisons, test-set tuning, classifier probability calibration and conformal interval coverage.
+Use `xpd model-review` after `xpd feature-review` to choose model families, compare global vs grouped or hierarchical predictors, select time-series or purged splitters, configure nested CV optimizers (including Optuna), align custom or asymmetric scorers with business costs, calibrate probabilities, and make an explicit MAPIE conformal uncertainty decision.
 
 ## Asks
 
-- review model validation and calibration
-- audit test-set tuning and early stopping
-- compare validation scores with a naive baseline
-- check model interval coverage on held-out data
+- review model selection, validation splits, baselines, and calibration
+- choose between linear, tree, boosting, and grouped or hierarchical predictors
+- pick time-series splitters beyond scikit-learn (TimeGapSplit, WalkForward, CombinatorialPurgedCV)
+- optimize hyperparameters with nested GridSearchCV, Optuna, or AutoMLForecast without leakage
+- build a custom asymmetric loss scorer and tune classification thresholds
+- add MAPIE conformal prediction intervals, prediction sets, or ACI time-series uncertainty
 
 ## Code
 
 ```python
-from sklearn.model_selection import TimeSeriesSplit
+"""Model family comparison, purged time-series splitting, asymmetric loss, Optuna and MAPIE."""
+
+import numpy as np
+import optuna
+import pandas as pd
+from mapie.classification import SplitConformalClassifier
+from mapie.regression import (
+    ConformalizedQuantileRegressor,
+    CrossConformalRegressor,
+    TimeSeriesRegressor,
+)
+from mapie.subsample import BlockBootstrap
+from sklearn.calibration import CalibratedClassifierCV
+from sklearn.ensemble import HistGradientBoostingRegressor
+from sklearn.frozen import FrozenEstimator
+from sklearn.linear_model import LogisticRegression, Ridge
+from sklearn.metrics import make_scorer
+from sklearn.model_selection import TimeSeriesSplit, TunedThresholdClassifierCV
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import RobustScaler, StandardScaler
+from skfolio.model_selection import CombinatorialPurgedCV, WalkForward
+from sklego.linear_model import ImbalancedLinearRegression
+from sklego.meta import GroupedRegressor, HierarchicalRegressor
+from sklego.model_selection import TimeGapSplit
 
 
-def development_folds(features):
-    splitter = TimeSeriesSplit(n_splits=3)
-    folds = []
-    for number, (fit, validation) in enumerate(splitter.split(features), start=1):
-        folds.append({"id": str(number), "fit": fit, "validation": validation})
-    return folds
+def asymmetric_penalty(y_true: np.ndarray, y_pred: np.ndarray) -> float:
+    """Penalize over-prediction 4x harder than under-prediction."""
+    diff = np.asarray(y_pred) - np.asarray(y_true)
+    return float(np.mean(np.where(diff > 0, 4.0 * diff, -diff)))
+
+
+asymmetric_scorer = make_scorer(asymmetric_penalty, greater_is_better=False)
+
+
+def candidate_families() -> dict[str, object]:
+    """Compare scaled linear, asymmetric linear, boosting, and grouped/hierarchical models."""
+    return {
+        "scaled_ridge": make_pipeline(RobustScaler(), Ridge(alpha=1.0)),
+        "asymmetric_linear": make_pipeline(
+            RobustScaler(),
+            ImbalancedLinearRegression(overestimation_punishment_factor=4.0),
+        ),
+        "hist_gbdt": HistGradientBoostingRegressor(loss="absolute_error", random_state=0),
+        "grouped_ridge": GroupedRegressor(
+            make_pipeline(StandardScaler(), Ridge(alpha=1.0)),
+            groups=["zone"],
+            use_global_model=True,
+        ),
+        "hierarchical_ridge": HierarchicalRegressor(
+            make_pipeline(StandardScaler(), Ridge(alpha=1.0)),
+            groups=["region", "zone"],
+            shrinkage="relative",
+            fallback_method="parent",
+        ),
+    }
+
+
+def forward_splitters(dates: pd.Series) -> dict[str, object]:
+    """Purged and calendar-duration time-series splitters beyond KFold."""
+    return {
+        "ts_gap": TimeSeriesSplit(n_splits=4, gap=24),
+        "time_gap": TimeGapSplit(
+            date_series=dates,
+            train_duration=pd.Timedelta(days=60),
+            valid_duration=pd.Timedelta(days=14),
+            gap_duration=pd.Timedelta(days=1),
+            window="expanding",
+        ),
+        "walk_forward": WalkForward(train_size=120, test_size=24, purged_size=24),
+        "cpcv": CombinatorialPurgedCV(n_folds=6, n_test_folds=2, purged_size=24, embargo_size=12),
+    }
+
+
+def nested_optuna_study(X_train: np.ndarray, y_train: np.ndarray) -> optuna.Study:
+    """Seed Optuna's sampler and run inner forward CV inside the outer training partition."""
+    inner_cv = TimeSeriesSplit(n_splits=3, gap=12)
+
+    def objective(trial: optuna.Trial) -> float:
+        alpha = trial.suggest_float("alpha", 1e-3, 1e2, log=True)
+        model = make_pipeline(RobustScaler(), Ridge(alpha=alpha))
+        scores = []
+        for fit_idx, val_idx in inner_cv.split(X_train):
+            model.fit(X_train[fit_idx], y_train[fit_idx])
+            scores.append(asymmetric_scorer(model, X_train[val_idx], y_train[val_idx]))
+        return float(np.mean(scores))
+
+    study = optuna.create_study(
+        direction="maximize",
+        sampler=optuna.samplers.TPESampler(seed=0),
+    )
+    study.optimize(objective, n_trials=20)
+    return study
+
+
+def mapie_uncertainty_options(
+    X_fit: np.ndarray, y_fit: np.ndarray, X_cal: np.ndarray, y_cal: np.ndarray
+) -> tuple[CrossConformalRegressor, ConformalizedQuantileRegressor, TimeSeriesRegressor]:
+    """Match MAPIE 1.6 conformal method to data geometry (cross, heteroscedastic CQR, ACI)."""
+    cross = CrossConformalRegressor(
+        estimator=make_pipeline(RobustScaler(), Ridge(alpha=1.0)),
+        confidence_level=[0.8, 0.9],
+        cv=5,
+        random_state=0,
+    ).fit_conformalize(X_fit, y_fit)
+    cqr = (
+        ConformalizedQuantileRegressor(
+            estimator=HistGradientBoostingRegressor(loss="quantile", random_state=0),
+            confidence_level=0.9,
+        )
+        .fit(X_fit, y_fit)
+        .conformalize(X_cal, y_cal)
+    )
+    aci = TimeSeriesRegressor(
+        estimator=make_pipeline(RobustScaler(), Ridge(alpha=1.0)),
+        method="aci",
+        cv=BlockBootstrap(n_resamplings=30, n_blocks=10, random_state=0),
+        agg_function="median",
+        random_state=0,
+    ).fit(X_fit, y_fit)
+    return cross, cqr, aci
+
+
+def calibrated_and_conformal_classifier(
+    X_fit: np.ndarray,
+    y_fit: np.ndarray,
+    X_cal: np.ndarray,
+    y_cal: np.ndarray,
+    X_conf: np.ndarray,
+    y_conf: np.ndarray,
+) -> tuple[CalibratedClassifierCV, TunedThresholdClassifierCV, SplitConformalClassifier]:
+    """Calibrate probabilities with FrozenEstimator, tune threshold, and conformalize on disjoint rows."""
+    base = make_pipeline(StandardScaler(), LogisticRegression(random_state=0)).fit(X_fit, y_fit)
+    calibrated = CalibratedClassifierCV(FrozenEstimator(base), method="sigmoid").fit(X_cal, y_cal)
+    tuned = TunedThresholdClassifierCV(base, cv="prefit", refit=False, scoring="f1").fit(X_cal, y_cal)
+    conformal = SplitConformalClassifier(
+        estimator=base, confidence_level=[0.8, 0.9], prefit=True
+    ).conformalize(X_conf, y_conf)
+    return calibrated, tuned, conformal
 ```
 
 ## Commands
 
-1. Run `xpd model-review <paths> --limit 0 --format json`. Add `--adapter adapter.py` to measure declared development folds. Keep the final test set out of those folds.
-2. Commit the code and adapter inputs. Run `xpd model-review start <paths> --check "git diff --check" --adapter adapter.py`. Repeat the original list with the adapter and read each model's findings, measurements and questions.
-3. Run `xpd model-review plan plan.json` to record fixes, accepted findings and reasoned answers. Get interface approval through `xpd model-review approve <fix>` when needed.
-4. Commit one fix and run `xpd model-review gate <fix>`. Restore abandoned work and use `xpd model-review drop <fix> --reason "<reason>"`. Use `xpd model-review status` for the next stage.
-5. Use `xpd model-review finish` when the planned fixes and current checklist are settled.
+1. Run `xpd model-review --questions --format json` to inspect all 10 checklist questions (`model-family`, `grouped-predictors`, `validation-scheme`, `cv-optimization`, `baseline-comparison`, `metric-and-loss`, `probability-calibration`, `uncertainty-and-conformal`, `first-failure`, `pipeline-evidence`).
+2. Run `xpd model-review <paths> --limit 0 --format json --adapter adapter.py` to measure `estimator_profile`, multi-family `candidates`, `residuals` (bias, heteroscedasticity, extrapolation), `group_performance`, `purge_gap`, Brier/log-loss/ECE calibration, and MAPIE conformal coverage (MWI and SSC). Keep the final test set out of the adapter.
+3. Commit the code and adapter, run `xpd model-review start <paths> --check "git diff --check" --adapter adapter.py`, then iterate through `plan -> approve -> gate -> status -> finish`.
 
-For compatible contracts, cite the actual `discovery_gate` and `gates` report from `xpd mcp`. Use `xpd refit model/contract.json` for saved-model agreement when that is the only pipeline proof needed. A high validation score cannot supply these verdicts.
+For compatible contracts, cite the actual `discovery_gate` and `gates` report from `xpd mcp`, or `xpd refit model/contract.json` for saved-model agreement.
 
 ## Rules
 
+- sklearn/unscaled-pipeline-estimator
+- sklearn/make-scorer-loss-direction
+- sklearn/tuned-threshold-prefit-refit
 - sklearn/tune-on-test
-- xgboost/early-stop-on-test
+- lightgbm/cv-regression-stratified
 - lightgbm/early-stop-on-test
+- xgboost/cv-shuffled-time-series
+- xgboost/early-stop-on-test
+- optuna/unseeded-sampler
+- optuna/log-distribution-nonpositive-low
+- optuna/log-with-step
+- sklego/grouped-shrinkage-arguments
+- sklego/thresholder-score
+- sklego/zero-inflated-roles
+- skfolio/skfolio-cpcv-zero-purge
 - mapie/calibrate-on-training-rows
+- mapie/aci-without-infinite-bounds
+- mlforecast/intervals-without-calibration
