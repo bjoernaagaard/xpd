@@ -1,0 +1,25 @@
+id: monotonic-cst-multi-samples-leaf
+language: python
+severity: error
+message: Monotonicity constraints require max_samples_leaf=1 in quantile-forest and raise ValueError when max_samples_leaf is None or > 1. Set max_samples_leaf=1 or drop monotonic_cst.
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        any:
+          - { kind: identifier, regex: '^(RandomForest|ExtraTrees)QuantileRegressor$' }
+          - { kind: attribute, has: { field: attribute, regex: '^(RandomForest|ExtraTrees)QuantileRegressor$' } }
+    - has:
+        field: arguments
+        all:
+          - has:
+              kind: keyword_argument
+              all:
+                - has: { field: name, regex: '^monotonic_cst$' }
+                - not: { has: { field: value, kind: none } }
+          - has:
+              kind: keyword_argument
+              all:
+                - has: { field: name, regex: '^max_samples_leaf$' }
+                - not: { has: { field: value, kind: integer, regex: '^1$' } }

@@ -1,0 +1,25 @@
+id: string-encoder-hashing-vocabulary
+language: python
+severity: error
+message: StringEncoder with vectorizer='hashing' does not support a custom vocabulary and raises ValueError at fit time. Use vectorizer='tfidf' or drop vocabulary=.
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        any:
+          - { kind: identifier, regex: '^StringEncoder$' }
+          - { kind: attribute, has: { field: attribute, regex: '^StringEncoder$' } }
+    - has:
+        field: arguments
+        all:
+          - has:
+              kind: keyword_argument
+              all:
+                - has: { field: name, regex: '^vectorizer$' }
+                - has: { field: value, kind: string, regex: '^[''"]hashing[''"]$' }
+          - has:
+              kind: keyword_argument
+              all:
+                - has: { field: name, regex: '^vocabulary$' }
+                - not: { has: { field: value, kind: none } }

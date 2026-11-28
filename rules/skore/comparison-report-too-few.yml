@@ -1,0 +1,34 @@
+id: comparison-report-too-few
+language: python
+severity: error
+message: ComparisonReport and skore.compare require at least 2 reports and raise ValueError when given 0 or 1 report. Pass two or more reports to compare.
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        any:
+          - { kind: identifier, regex: '^(ComparisonReport|compare)$' }
+          - { kind: attribute, has: { field: attribute, regex: '^(ComparisonReport|compare)$' } }
+    - has:
+        field: arguments
+        any:
+          - has:
+              nthChild: { position: 1, ofRule: { not: { kind: comment } } }
+              matches: fewer-than-two
+          - has:
+              kind: keyword_argument
+              all:
+                - has: { field: name, regex: '^reports$' }
+                - has: { field: value, matches: fewer-than-two }
+utils:
+  fewer-than-two:
+    any:
+      - { pattern: "[]" }
+      - all:
+          - { pattern: "[$A]" }
+          - not: { has: { kind: list_splat } }
+      - { pattern: "{}" }
+      - all:
+          - { pattern: "{$K: $V}" }
+          - not: { has: { kind: dictionary_splat } }

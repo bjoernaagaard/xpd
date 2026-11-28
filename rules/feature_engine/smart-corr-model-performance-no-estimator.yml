@@ -1,0 +1,28 @@
+id: smart-corr-model-performance-no-estimator
+language: python
+severity: error
+message: SmartCorrelatedSelection(selection_method='model_performance') requires an estimator= and raises ValueError when estimator is None. Pass an estimator= or choose another selection_method.
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        any:
+          - { kind: identifier, regex: '^SmartCorrelatedSelection$' }
+          - { kind: attribute, has: { field: attribute, regex: '^SmartCorrelatedSelection$' } }
+    - has:
+        field: arguments
+        all:
+          - has:
+              kind: keyword_argument
+              all:
+                - has: { field: name, regex: '^selection_method$' }
+                - has: { field: value, kind: string, regex: '^[''"]model_performance[''"]$' }
+          - not:
+              has:
+                any:
+                  - kind: dictionary_splat
+                  - kind: keyword_argument
+                    all:
+                      - has: { field: name, regex: '^estimator$' }
+                      - not: { has: { field: value, kind: none } }

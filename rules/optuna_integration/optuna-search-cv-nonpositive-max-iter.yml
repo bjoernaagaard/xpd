@@ -1,0 +1,23 @@
+id: optuna-search-cv-nonpositive-max-iter
+language: python
+severity: error
+message: OptunaSearchCV requires max_iter > 0 and raises ValueError for zero or negative max_iter. Pass a positive integer.
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        any:
+          - { kind: identifier, regex: '^OptunaSearchCV$' }
+          - { kind: attribute, has: { field: attribute, regex: '^OptunaSearchCV$' } }
+    - has:
+        field: arguments
+        has:
+          kind: keyword_argument
+          all:
+            - has: { field: name, regex: '^max_iter$' }
+            - has:
+                field: value
+                any:
+                  - { kind: integer, regex: '^0+$' }
+                  - { kind: unary_operator, regex: '^-' }

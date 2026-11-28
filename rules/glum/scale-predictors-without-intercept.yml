@@ -1,0 +1,25 @@
+id: scale-predictors-without-intercept
+language: python
+severity: error
+message: scale_predictors=True is not supported when fit_intercept=False and raises ValueError in glum. Set fit_intercept=True or scale_predictors=False.
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        any:
+          - { kind: identifier, regex: '^GeneralizedLinearRegressor(CV)?$' }
+          - { kind: attribute, has: { field: attribute, regex: '^GeneralizedLinearRegressor(CV)?$' } }
+    - has:
+        field: arguments
+        all:
+          - has:
+              kind: keyword_argument
+              all:
+                - has: { field: name, regex: '^scale_predictors$' }
+                - has: { field: value, kind: "true" }
+          - has:
+              kind: keyword_argument
+              all:
+                - has: { field: name, regex: '^fit_intercept$' }
+                - has: { field: value, kind: "false" }

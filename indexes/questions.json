@@ -550,5 +550,101 @@
   {
     "query": "model selection validation asymmetric scoring Optuna and MAPIE uncertainty recipe",
     "expected": "xpd/recipe/model-review"
+  },
+  {
+    "query": "skrub automatic tabular dataframe vectorizer for mixed numeric datetime and dirty categorical columns",
+    "expected": "skrub.TableVectorizer"
+  },
+  {
+    "query": "skrub fuzzy join two dataframes on imprecise string keys",
+    "expected": "skrub.fuzzy_join"
+  },
+  {
+    "query": "skrub MinHashEncoder hashing murmur combined with minmax_hash raises ValueError",
+    "expected": "skrub/minhash-murmur-with-minmax"
+  },
+  {
+    "query": "skrub choose_float or choose_int with log=True and non-positive low bound",
+    "expected": "skrub/choose-log-nonpositive-low"
+  },
+  {
+    "query": "Feature-engine Winsorizer cap extreme outlier values using IQR Gaussian or quantiles",
+    "expected": "feature_engine.outliers.Winsorizer"
+  },
+  {
+    "query": "Feature-engine create lagged forecasting features for time series dataframes",
+    "expected": "feature_engine.timeseries.forecasting.LagFeatures"
+  },
+  {
+    "query": "Feature-engine Winsorizer capping_method quantiles fold outside 0 to 0.20 raises ValueError",
+    "expected": "feature_engine/quantiles-capping-invalid-fold"
+  },
+  {
+    "query": "Feature-engine LagFeatures or WindowFeatures zero or negative periods raises ValueError",
+    "expected": "feature_engine/forecasting-nonpositive-periods"
+  },
+  {
+    "query": "glum generalized linear model regressor for Tweedie Poisson Gamma and Binomial with offsets",
+    "expected": "glum.GeneralizedLinearRegressor"
+  },
+  {
+    "query": "glum cross-validated generalized linear model selecting regularization alpha path",
+    "expected": "glum.GeneralizedLinearRegressorCV"
+  },
+  {
+    "query": "glum GeneralizedLinearRegressor scale_predictors=True with fit_intercept=False raises ValueError",
+    "expected": "glum/scale-predictors-without-intercept"
+  },
+  {
+    "query": "glum TweedieDistribution or TweedieLink power between 0 and 1 raises ValueError",
+    "expected": "glum/tweedie-invalid-power"
+  },
+  {
+    "query": "quantile-forest random forest regressor predicting conditional quantiles and prediction intervals",
+    "expected": "quantile_forest.RandomForestQuantileRegressor"
+  },
+  {
+    "query": "quantile-forest extra trees regressor predicting conditional quantiles",
+    "expected": "quantile_forest.ExtraTreesQuantileRegressor"
+  },
+  {
+    "query": "quantile-forest ExtraTreesQuantileRegressor oob_score=True without bootstrap=True raises ValueError",
+    "expected": "quantile_forest/oob-without-bootstrap"
+  },
+  {
+    "query": "quantile-forest monotonic_cst with max_samples_leaf not equal to 1 raises ValueError",
+    "expected": "quantile_forest/monotonic-cst-multi-samples-leaf"
+  },
+  {
+    "query": "skore cross-validation evaluation report summarizing metrics diagnostics and splits",
+    "expected": "skore.CrossValidationReport"
+  },
+  {
+    "query": "skore compare multiple estimator or cross-validation reports side by side",
+    "expected": "skore.ComparisonReport"
+  },
+  {
+    "query": "skore report data.analyze deprecated alias for data.summarize",
+    "expected": "skore/deprecated-data-analyze"
+  },
+  {
+    "query": "skore metrics summary frame verbose_name=True incompatible with flat_index=True",
+    "expected": "skore/metrics-frame-verbose-flat-index"
+  },
+  {
+    "query": "optuna_integration scikit-learn hyperparameter search cross-validation estimator",
+    "expected": "optuna_integration.OptunaSearchCV"
+  },
+  {
+    "query": "optuna_integration prune unpromising LightGBM boosting trials early",
+    "expected": "optuna_integration.LightGBMPruningCallback"
+  },
+  {
+    "query": "optuna_integration OptunaSearchCV rejects deprecated UniformDistribution or LogUniformDistribution",
+    "expected": "optuna_integration/optuna-search-cv-deprecated-distributions"
+  },
+  {
+    "query": "optuna_integration LightGBMTunerCV defaults to stratified=True and fails on regression objectives",
+    "expected": "optuna_integration/lightgbm-tuner-cv-regression-stratified"
   }
 ]

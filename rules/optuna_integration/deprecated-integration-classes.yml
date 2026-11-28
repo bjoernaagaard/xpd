@@ -1,0 +1,13 @@
+id: deprecated-integration-classes
+language: python
+severity: warning
+message: $C is deprecated in optuna-integration and scheduled for removal in Optuna 6.0. Migrate to the replacement integration or log trials directly.
+rule:
+  kind: call
+  has:
+    field: function
+    any:
+      - { kind: attribute, has: { field: attribute, pattern: $C } }
+      - { kind: identifier, pattern: $C }
+constraints:
+  C: { regex: '^(PyCmaSampler|MLflowCallback|WeightsAndBiasesCallback|TensorBoardCallback|CometCallback|TrackioCallback|TensorFlowPruningHook)$' }

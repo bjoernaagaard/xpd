@@ -22,13 +22,15 @@ pub(crate) fn text_hash(name: &str, summary: &str) -> u64 {
 
 pub(crate) fn tokens(text: &str) -> Vec<String> {
     let mut split = String::new();
-    let mut previous = false;
-    for ch in text.chars() {
-        if ch.is_uppercase() && previous {
+    let chars: Vec<char> = text.chars().collect();
+    for (i, &ch) in chars.iter().enumerate() {
+        let prev_lower = i > 0 && chars[i - 1].is_lowercase();
+        let prev_upper = i > 0 && chars[i - 1].is_uppercase();
+        let next_lower = chars.get(i + 1).is_some_and(|next| next.is_lowercase());
+        if ch.is_uppercase() && (prev_lower || (prev_upper && next_lower)) {
             split.push(' ');
         }
         split.extend(ch.to_lowercase());
-        previous = ch.is_lowercase();
     }
     split
         .split(|c: char| !c.is_alphanumeric())
@@ -117,7 +119,7 @@ pub(crate) fn weights(
             };
             *tf = idf * *tf * 2.2 / (*tf + 1.2 * (0.25 + 0.75 * lengths[*i] / average.max(1.0)))
                 + if documents[*i][0].contains(word) || documents[*i][2].contains(word) {
-                    3.0
+                    2.5 + idf
                 } else {
                     idf
                 }

@@ -1,0 +1,28 @@
+id: monotonic-constraints-without-formula
+language: python
+severity: error
+message: monotonic_constraints requires formula= in glum and raises ValueError otherwise. Pass formula= or use A_ineq= and b_ineq= for matrix inputs.
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        any:
+          - { kind: identifier, regex: '^GeneralizedLinearRegressor(CV)?$' }
+          - { kind: attribute, has: { field: attribute, regex: '^GeneralizedLinearRegressor(CV)?$' } }
+    - has:
+        field: arguments
+        all:
+          - has:
+              kind: keyword_argument
+              all:
+                - has: { field: name, regex: '^monotonic_constraints$' }
+                - not: { has: { field: value, kind: none } }
+          - not:
+              has:
+                any:
+                  - kind: dictionary_splat
+                  - kind: keyword_argument
+                    all:
+                      - has: { field: name, regex: '^formula$' }
+                      - not: { has: { field: value, kind: none } }

@@ -1,0 +1,7 @@
+defaultCategory: models
+workflows: [model-review]
+categoryPrefixes: {}
+
+aliases: {}
+members: {}
+packages: []

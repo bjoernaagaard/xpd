@@ -1,0 +1,30 @@
+id: quantiles-capping-invalid-fold
+language: python
+severity: error
+message: With capping_method='quantiles', Feature-engine requires fold in (0, 0.20] or 'auto' and raises ValueError otherwise. Pass a tail quantile such as fold=0.05 or fold='auto'.
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        any:
+          - { kind: identifier, regex: '^(Winsorizer|OutlierTrimmer)$' }
+          - { kind: attribute, has: { field: attribute, regex: '^(Winsorizer|OutlierTrimmer)$' } }
+    - has:
+        field: arguments
+        all:
+          - has:
+              kind: keyword_argument
+              all:
+                - has: { field: name, regex: '^capping_method$' }
+                - has: { field: value, kind: string, regex: '^[''"]quantiles[''"]$' }
+          - has:
+              kind: keyword_argument
+              all:
+                - has: { field: name, regex: '^fold$' }
+                - has:
+                    field: value
+                    any:
+                      - { kind: integer }
+                      - { kind: unary_operator, regex: '^-' }
+                      - { kind: float, regex: '^(0*\.0+|0*\.20*[1-9]\d*|0*\.[3-9]\d*|[1-9]\d*\.\d*)$' }

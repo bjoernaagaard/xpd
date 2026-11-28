@@ -1,0 +1,25 @@
+id: minhash-odd-components-minmax
+language: python
+severity: error
+message: MinHashEncoder with minmax_hash=True requires an even n_components and raises ValueError at fit time when n_components is odd. Pass an even integer or set minmax_hash=False.
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        any:
+          - { kind: identifier, regex: '^MinHashEncoder$' }
+          - { kind: attribute, has: { field: attribute, regex: '^MinHashEncoder$' } }
+    - has:
+        field: arguments
+        all:
+          - has:
+              kind: keyword_argument
+              all:
+                - has: { field: name, regex: '^minmax_hash$' }
+                - has: { field: value, kind: "true" }
+          - has:
+              kind: keyword_argument
+              all:
+                - has: { field: name, regex: '^n_components$' }
+                - has: { field: value, kind: integer, regex: '^\d*[13579]$' }

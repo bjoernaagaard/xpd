@@ -1,0 +1,30 @@
+id: lightgbm-tuner-missing-valid-sets
+language: python
+severity: error
+message: LightGBMTuner requires valid_sets= and raises ValueError("`valid_sets` is required.") when valid_sets is omitted or None. Pass valid_sets= or use LightGBMTunerCV.
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        any:
+          - { kind: identifier, regex: '^LightGBMTuner$' }
+          - { kind: attribute, has: { field: attribute, regex: '^LightGBMTuner$' } }
+    - any:
+        - has:
+            field: arguments
+            has:
+              kind: keyword_argument
+              all:
+                - has: { field: name, regex: '^valid_sets$' }
+                - has: { field: value, kind: none }
+        - not:
+            has:
+              field: arguments
+              has:
+                any:
+                  - kind: dictionary_splat
+                  - kind: list_splat
+                  - kind: keyword_argument
+                    has: { field: name, regex: '^valid_sets$' }
+                  - nthChild: { position: 4, ofRule: { not: { any: [{ kind: comment }, { kind: keyword_argument }] } } }

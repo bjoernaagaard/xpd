@@ -1,0 +1,9 @@
+id: deprecated-data-analyze
+language: python
+severity: warning
+message: data.analyze() is deprecated in skore and emits a FutureWarning. Call data.summarize() instead.
+rule:
+  pattern: $R.data.analyze($$$A)
+fix: $R.data.summarize($$$A)
+metadata:
+  fix: safe

@@ -1,0 +1,27 @@
+id: unfitted-keep-subsampling
+language: python
+severity: error
+message: keep_subsampling=True requires fitted=True on make_learner, make_grid_search, and make_randomized_search; skrub raises ValueError when fitted is False (the default). Pass fitted=True or keep_subsampling=False.
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        kind: attribute
+        has: { field: attribute, regex: '^(make_learner|make_grid_search|make_randomized_search)$' }
+    - has:
+        field: arguments
+        all:
+          - has:
+              kind: keyword_argument
+              all:
+                - has: { field: name, regex: '^keep_subsampling$' }
+                - has: { field: value, kind: "true" }
+          - not:
+              has:
+                any:
+                  - kind: dictionary_splat
+                  - kind: keyword_argument
+                    all:
+                      - has: { field: name, regex: '^fitted$' }
+                      - not: { has: { field: value, kind: "false" } }

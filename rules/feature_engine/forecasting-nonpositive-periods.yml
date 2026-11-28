@@ -1,0 +1,29 @@
+id: forecasting-nonpositive-periods
+language: python
+severity: error
+message: LagFeatures and WindowFeatures require periods >= 1 to prevent contemporaneous leakage and raise ValueError for zero or negative periods. Pass a positive integer (or list of positive integers for LagFeatures).
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        any:
+          - { kind: identifier, regex: '^(LagFeatures|WindowFeatures)$' }
+          - { kind: attribute, has: { field: attribute, regex: '^(LagFeatures|WindowFeatures)$' } }
+    - has:
+        field: arguments
+        has:
+          kind: keyword_argument
+          all:
+            - has: { field: name, regex: '^periods$' }
+            - has:
+                field: value
+                any:
+                  - matches: nonpositive-int
+                  - kind: list
+                    has: { matches: nonpositive-int }
+utils:
+  nonpositive-int:
+    any:
+      - { kind: integer, regex: '^0+$' }
+      - { kind: unary_operator, regex: '^-' }

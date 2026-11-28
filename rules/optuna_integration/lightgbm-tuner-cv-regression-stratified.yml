@@ -1,0 +1,42 @@
+id: lightgbm-tuner-cv-regression-stratified
+language: python
+severity: error
+message: LightGBMTunerCV defaults to stratified=True, which fails on regression objectives because LightGBM tries to stratify continuous targets. Pass stratified=False or an explicit folds= splitter.
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        any:
+          - { kind: identifier, regex: '^LightGBMTunerCV$' }
+          - { kind: attribute, has: { field: attribute, regex: '^LightGBMTunerCV$' } }
+    - has:
+        field: arguments
+        all:
+          - any:
+              - has:
+                  nthChild: { position: 1, ofRule: { not: { kind: comment } } }
+                  matches: reg-params
+              - has:
+                  kind: keyword_argument
+                  all:
+                    - has: { field: name, regex: '^params$' }
+                    - has: { field: value, matches: reg-params }
+          - not:
+              has:
+                any:
+                  - kind: dictionary_splat
+                  - kind: keyword_argument
+                    has: { field: name, regex: '^folds$' }
+                  - kind: keyword_argument
+                    all:
+                      - has: { field: name, regex: '^stratified$' }
+                      - has: { field: value, kind: "false" }
+utils:
+  reg-params:
+    kind: dictionary
+    has:
+      kind: pair
+      all:
+        - has: { field: key, kind: string, regex: '^[''"]objective[''"]$' }
+        - has: { field: value, kind: string, regex: '^[''"](regression|regression_l1|regression_l2|l1|l2|rmse|mae|huber|fair|poisson|quantile|mape|gamma|tweedie)[''"]$' }

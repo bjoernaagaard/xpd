@@ -1,0 +1,25 @@
+id: arbitrary-outlier-capper-empty
+language: python
+severity: error
+message: ArbitraryOutlierCapper requires at least one of max_capping_dict or min_capping_dict and raises ValueError when both are omitted or empty.
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        any:
+          - { kind: identifier, regex: '^ArbitraryOutlierCapper$' }
+          - { kind: attribute, has: { field: attribute, regex: '^ArbitraryOutlierCapper$' } }
+    - not:
+        has:
+          field: arguments
+          has:
+            any:
+              - kind: dictionary_splat
+              - kind: list_splat
+              - nthChild: { position: 1, ofRule: { not: { any: [{ kind: comment }, { kind: keyword_argument }, { kind: none }, { kind: dictionary, regex: '^\{\s*\}$' }] } } }
+              - nthChild: { position: 2, ofRule: { not: { any: [{ kind: comment }, { kind: keyword_argument }, { kind: none }, { kind: dictionary, regex: '^\{\s*\}$' }] } } }
+              - kind: keyword_argument
+                all:
+                  - has: { field: name, regex: '^(max_capping_dict|min_capping_dict)$' }
+                  - not: { has: { field: value, any: [{ kind: none }, { kind: dictionary, regex: '^\{\s*\}$' }] } }

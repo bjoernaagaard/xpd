@@ -1,0 +1,24 @@
+id: tweedie-invalid-power
+language: python
+severity: error
+message: No Tweedie distribution exists for 0 < power < 1, and glum raises ValueError. Use power <= 0 (normal is 0), power == 1 (Poisson), 1 < power < 2 (compound Poisson-Gamma), or power >= 2.
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        any:
+          - { kind: identifier, regex: '^Tweedie(Distribution|Link)$' }
+          - { kind: attribute, has: { field: attribute, regex: '^Tweedie(Distribution|Link)$' } }
+    - has:
+        field: arguments
+        any:
+          - has:
+              nthChild: { position: 1, ofRule: { not: { kind: comment } } }
+              kind: float
+              regex: '^0*\.0*[1-9]\d*$'
+          - has:
+              kind: keyword_argument
+              all:
+                - has: { field: name, regex: '^power$' }
+                - has: { field: value, kind: float, regex: '^0*\.0*[1-9]\d*$' }

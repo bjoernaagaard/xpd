@@ -1,0 +1,18 @@
+id: confusion-matrix-data-source-both
+language: python
+severity: error
+message: data_source='both' is not supported for skore confusion_matrix() and raises ValueError. Pass data_source='test' or data_source='train'.
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        kind: attribute
+        has: { field: attribute, regex: '^confusion_matrix$' }
+    - has:
+        field: arguments
+        has:
+          kind: keyword_argument
+          all:
+            - has: { field: name, regex: '^data_source$' }
+            - has: { field: value, kind: string, regex: '^[''"]both[''"]$' }

@@ -1,0 +1,28 @@
+id: decision-tree-encoder-unseen-no-fill
+language: python
+severity: error
+message: DecisionTreeEncoder(unseen='encode') requires a numeric fill_value= and raises ValueError when fill_value is None. Pass a numeric fill_value= or set unseen='ignore'.
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        any:
+          - { kind: identifier, regex: '^DecisionTreeEncoder$' }
+          - { kind: attribute, has: { field: attribute, regex: '^DecisionTreeEncoder$' } }
+    - has:
+        field: arguments
+        all:
+          - has:
+              kind: keyword_argument
+              all:
+                - has: { field: name, regex: '^unseen$' }
+                - has: { field: value, kind: string, regex: '^[''"]encode[''"]$' }
+          - not:
+              has:
+                any:
+                  - kind: dictionary_splat
+                  - kind: keyword_argument
+                    all:
+                      - has: { field: name, regex: '^fill_value$' }
+                      - not: { has: { field: value, kind: none } }

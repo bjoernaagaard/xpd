@@ -1,0 +1,10 @@
+defaultCategory: features
+workflows: [data-prep, feature-review]
+categoryPrefixes:
+  skrub.core: workflow
+  skrub.datasets: data
+  skrub.selectors: data
+
+aliases: {}
+members: {}
+packages: []

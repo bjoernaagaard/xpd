@@ -1146,7 +1146,7 @@ fn fuse_candidates(
 ) -> Vec<(Candidate, f64)> {
     let mut fused = BTreeMap::<Candidate, f64>::new();
     for (ranking, weight, bonus) in [
-        (keywords, 1.15, [0.05, 0.02, 0.02]),
+        (keywords, 1.10, [0.05, 0.02, 0.02]),
         (meaning, 1.0, [0.0; 3]),
     ] {
         let mut counts = [0_u32; 3];
@@ -1488,7 +1488,7 @@ fn meaning_ranking(meaning: &[f32], passes: impl Fn(&Stored) -> bool) -> Vec<(us
 fn fuse(keywords: &[(usize, f64)], meaning: &[(usize, f64)]) -> Vec<(usize, f64)> {
     let mut fused = BTreeMap::<usize, f64>::new();
     for (ranking, weight, bonus) in [
-        (keywords, 1.15, [0.05, 0.02, 0.02]),
+        (keywords, 1.10, [0.05, 0.02, 0.02]),
         (meaning, 1.0, [0.0; 3]),
     ] {
         let mut counts = [0_u32; 3];

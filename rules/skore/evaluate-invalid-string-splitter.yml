@@ -1,0 +1,22 @@
+id: evaluate-invalid-string-splitter
+language: python
+severity: error
+message: skore.evaluate() only accepts 'prefit' as a string splitter and raises ValueError for any other string. Pass 'prefit', an integer fold count, a float test size, or a scikit-learn splitter object.
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        any:
+          - { kind: identifier, regex: '^evaluate$' }
+          - { kind: attribute, has: { field: attribute, regex: '^evaluate$' } }
+    - has:
+        field: arguments
+        has:
+          kind: keyword_argument
+          all:
+            - has: { field: name, regex: '^splitter$' }
+            - has:
+                field: value
+                kind: string
+                not: { regex: '^[''"]prefit[''"]$' }

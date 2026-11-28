@@ -1,0 +1,19 @@
+id: lightgbm-tuner-deprecated-feature-args
+language: python
+severity: warning
+message: Passing feature_name= or categorical_feature= to LightGBMTuner or LightGBMTunerCV is deprecated because LightGBM 4.6+ removed those arguments from train() and cv(). Pass them to lightgbm.Dataset() instead.
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        any:
+          - { kind: identifier, regex: '^LightGBMTuner(CV)?$' }
+          - { kind: attribute, has: { field: attribute, regex: '^LightGBMTuner(CV)?$' } }
+    - has:
+        field: arguments
+        has:
+          kind: keyword_argument
+          all:
+            - has: { field: name, regex: '^(feature_name|categorical_feature)$' }
+            - not: { has: { field: value, kind: none } }

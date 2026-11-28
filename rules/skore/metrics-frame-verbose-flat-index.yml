@@ -1,0 +1,24 @@
+id: metrics-frame-verbose-flat-index
+language: python
+severity: error
+message: verbose_name=True is incompatible with flat_index=True in skore MetricsSummaryDisplay.frame() and raises ValueError. Set either flat_index=False or verbose_name=False.
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        kind: attribute
+        has: { field: attribute, regex: '^frame$' }
+    - has:
+        field: arguments
+        all:
+          - has:
+              kind: keyword_argument
+              all:
+                - has: { field: name, regex: '^verbose_name$' }
+                - has: { field: value, kind: "true" }
+          - has:
+              kind: keyword_argument
+              all:
+                - has: { field: name, regex: '^flat_index$' }
+                - has: { field: value, kind: "true" }

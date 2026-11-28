@@ -1,0 +1,22 @@
+id: optuna-search-cv-deprecated-distributions
+language: python
+severity: error
+message: OptunaSearchCV rejects deprecated Optuna distributions ($D) with ValueError during fit. Replace them with FloatDistribution or IntDistribution.
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        any:
+          - { kind: attribute, has: { field: attribute, pattern: $D } }
+          - { kind: identifier, pattern: $D }
+    - inside:
+        stopBy: end
+        kind: call
+        has:
+          field: function
+          any:
+            - { kind: identifier, regex: '^OptunaSearchCV$' }
+            - { kind: attribute, has: { field: attribute, regex: '^OptunaSearchCV$' } }
+constraints:
+  D: { regex: '^(UniformDistribution|LogUniformDistribution|DiscreteUniformDistribution|IntUniformDistribution|IntLogUniformDistribution)$' }

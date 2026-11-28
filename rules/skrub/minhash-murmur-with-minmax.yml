@@ -1,0 +1,25 @@
+id: minhash-murmur-with-minmax
+language: python
+severity: error
+message: MinHashEncoder does not support minmax_hash=True with hashing='murmur' and raises ValueError at fit time. Use hashing='fast' or set minmax_hash=False.
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        any:
+          - { kind: identifier, regex: '^MinHashEncoder$' }
+          - { kind: attribute, has: { field: attribute, regex: '^MinHashEncoder$' } }
+    - has:
+        field: arguments
+        all:
+          - has:
+              kind: keyword_argument
+              all:
+                - has: { field: name, regex: '^hashing$' }
+                - has: { field: value, kind: string, regex: '^[''"]murmur[''"]$' }
+          - has:
+              kind: keyword_argument
+              all:
+                - has: { field: name, regex: '^minmax_hash$' }
+                - has: { field: value, kind: "true" }

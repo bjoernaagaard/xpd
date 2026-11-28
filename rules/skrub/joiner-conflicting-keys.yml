@@ -1,0 +1,77 @@
+id: joiner-conflicting-keys
+language: python
+severity: error
+message: Passing key= alongside main_key= or aux_key= raises ValueError in skrub joiners. Pass either key= or the pair (main_key=, aux_key=).
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        any:
+          - { kind: identifier, regex: '^(Joiner|AggJoiner|InterpolationJoiner)$' }
+          - { kind: attribute, has: { field: attribute, regex: '^(Joiner|AggJoiner|InterpolationJoiner)$' } }
+    - has:
+        field: arguments
+        all:
+          - has:
+              kind: keyword_argument
+              all:
+                - has: { field: name, regex: '^key$' }
+                - not: { has: { field: value, kind: none } }
+          - has:
+              kind: keyword_argument
+              all:
+                - has: { field: name, regex: '^(main_key|aux_key)$' }
+                - not: { has: { field: value, kind: none } }
+---
+id: joiner-conflicting-keys
+language: python
+severity: error
+message: Passing keys= alongside main_keys= or aux_keys= raises ValueError in MultiAggJoiner. Pass either keys= or the pair (main_keys=, aux_keys=).
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        any:
+          - { kind: identifier, regex: '^MultiAggJoiner$' }
+          - { kind: attribute, has: { field: attribute, regex: '^MultiAggJoiner$' } }
+    - has:
+        field: arguments
+        all:
+          - has:
+              kind: keyword_argument
+              all:
+                - has: { field: name, regex: '^keys$' }
+                - not: { has: { field: value, kind: none } }
+          - has:
+              kind: keyword_argument
+              all:
+                - has: { field: name, regex: '^(main_keys|aux_keys)$' }
+                - not: { has: { field: value, kind: none } }
+---
+id: joiner-conflicting-keys
+language: python
+severity: error
+message: Passing on= alongside left_on= or right_on= raises ValueError in fuzzy_join. Pass either on= or the pair (left_on=, right_on=).
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        any:
+          - { kind: identifier, regex: '^fuzzy_join$' }
+          - { kind: attribute, has: { field: attribute, regex: '^fuzzy_join$' } }
+    - has:
+        field: arguments
+        all:
+          - has:
+              kind: keyword_argument
+              all:
+                - has: { field: name, regex: '^on$' }
+                - not: { has: { field: value, kind: none } }
+          - has:
+              kind: keyword_argument
+              all:
+                - has: { field: name, regex: '^(left_on|right_on)$' }
+                - not: { has: { field: value, kind: none } }

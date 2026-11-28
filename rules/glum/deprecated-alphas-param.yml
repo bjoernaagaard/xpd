@@ -1,0 +1,28 @@
+id: deprecated-alphas-param
+language: python
+severity: warning
+message: alphas= is deprecated on GeneralizedLinearRegressor and emits a DeprecationWarning. Pass alpha= instead.
+rule:
+  kind: keyword_argument
+  all:
+    - has: { field: name, regex: '^alphas$' }
+    - has: { field: value, pattern: $VAL }
+    - inside:
+        kind: argument_list
+        inside:
+          kind: call
+          all:
+            - has:
+                field: function
+                any:
+                  - { kind: identifier, regex: '^GeneralizedLinearRegressor$' }
+                  - { kind: attribute, has: { field: attribute, regex: '^GeneralizedLinearRegressor$' } }
+            - not:
+                has:
+                  field: arguments
+                  has:
+                    kind: keyword_argument
+                    has: { field: name, regex: '^alpha$' }
+fix: alpha=$VAL
+metadata:
+  fix: safe

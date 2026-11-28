@@ -1,0 +1,19 @@
+id: removed-newton-cg-solver
+language: python
+severity: error
+message: solver='newton-cg' is no longer supported in glum and raises ValueError during fit. Use solver='auto', 'irls-ls', 'irls-cd', or 'lbfgs'.
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        any:
+          - { kind: identifier, regex: '^GeneralizedLinearRegressor(CV)?$' }
+          - { kind: attribute, has: { field: attribute, regex: '^GeneralizedLinearRegressor(CV)?$' } }
+    - has:
+        field: arguments
+        has:
+          kind: keyword_argument
+          all:
+            - has: { field: name, regex: '^solver$' }
+            - has: { field: value, kind: string, regex: '^[''"]newton-cg[''"]$' }

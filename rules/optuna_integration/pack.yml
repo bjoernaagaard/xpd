@@ -1,0 +1,28 @@
+defaultCategory: optimization
+workflows: [model-review]
+categoryPrefixes:
+  optuna_integration.botorch: optimization
+  optuna_integration.catboost: models
+  optuna_integration.cma: optimization
+  optuna_integration.comet: workflow
+  optuna_integration.dask: workflow
+  optuna_integration.fastaiv2: models
+  optuna_integration.keras: models
+  optuna_integration.lightgbm: models
+  optuna_integration.mlflow: workflow
+  optuna_integration.pytorch_distributed: workflow
+  optuna_integration.pytorch_ignite: models
+  optuna_integration.pytorch_lightning: models
+  optuna_integration.shap: evaluation
+  optuna_integration.sklearn: models
+  optuna_integration.skorch: models
+  optuna_integration.tensorboard: visualization
+  optuna_integration.tensorflow: models
+  optuna_integration.tfkeras: models
+  optuna_integration.trackio: workflow
+  optuna_integration.wandb: workflow
+  optuna_integration.xgboost: models
+
+aliases: {}
+members: {}
+packages: []

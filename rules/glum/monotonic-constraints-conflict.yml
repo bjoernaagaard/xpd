@@ -1,0 +1,55 @@
+id: monotonic-constraints-conflict
+language: python
+severity: error
+message: monotonic_constraints cannot be combined with explicit A_ineq/b_ineq in glum and raises ValueError during fit. Use either monotonic_constraints or A_ineq/b_ineq.
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        any:
+          - { kind: identifier, regex: '^GeneralizedLinearRegressor(CV)?$' }
+          - { kind: attribute, has: { field: attribute, regex: '^GeneralizedLinearRegressor(CV)?$' } }
+    - has:
+        field: arguments
+        all:
+          - has:
+              kind: keyword_argument
+              all:
+                - has: { field: name, regex: '^monotonic_constraints$' }
+                - not: { has: { field: value, kind: none } }
+          - has:
+              kind: keyword_argument
+              all:
+                - has: { field: name, regex: '^(A_ineq|b_ineq)$' }
+                - not: { has: { field: value, kind: none } }
+---
+id: monotonic-constraints-conflict
+language: python
+severity: error
+message: L1 penalties (l1_ratio > 0) are not supported with monotonic_constraints in glum and raise ValueError during fit. Set l1_ratio=0 or remove monotonic_constraints.
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        any:
+          - { kind: identifier, regex: '^GeneralizedLinearRegressor(CV)?$' }
+          - { kind: attribute, has: { field: attribute, regex: '^GeneralizedLinearRegressor(CV)?$' } }
+    - has:
+        field: arguments
+        all:
+          - has:
+              kind: keyword_argument
+              all:
+                - has: { field: name, regex: '^monotonic_constraints$' }
+                - not: { has: { field: value, kind: none } }
+          - has:
+              kind: keyword_argument
+              all:
+                - has: { field: name, regex: '^l1_ratio$' }
+                - has:
+                    field: value
+                    any:
+                      - { kind: integer, regex: '^[1-9]\d*$' }
+                      - { kind: float, regex: '^(0*\.0*[1-9]\d*|[1-9]\d*\.\d*)$' }

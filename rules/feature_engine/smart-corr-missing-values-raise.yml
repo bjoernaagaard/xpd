@@ -1,0 +1,28 @@
+id: smart-corr-missing-values-raise
+language: python
+severity: error
+message: SmartCorrelatedSelection with selection_method='missing_values' raises ValueError when missing_values='raise'. Pass missing_values='ignore'.
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        any:
+          - { kind: identifier, regex: '^SmartCorrelatedSelection$' }
+          - { kind: attribute, has: { field: attribute, regex: '^SmartCorrelatedSelection$' } }
+    - has:
+        field: arguments
+        all:
+          - has:
+              kind: keyword_argument
+              all:
+                - has: { field: name, regex: '^missing_values$' }
+                - has: { field: value, kind: string, regex: '^[''"]raise[''"]$' }
+          - not:
+              has:
+                any:
+                  - kind: dictionary_splat
+                  - kind: keyword_argument
+                    all:
+                      - has: { field: name, regex: '^selection_method$' }
+                      - not: { has: { field: value, kind: string, regex: '^[''"]missing_values[''"]$' } }

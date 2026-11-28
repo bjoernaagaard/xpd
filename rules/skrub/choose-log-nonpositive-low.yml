@@ -1,0 +1,35 @@
+id: choose-log-nonpositive-low
+language: python
+severity: error
+message: choose_float and choose_int with log=True require low > 0 and raise ValueError for non-positive low. Use a strictly positive lower bound or drop log=True.
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        any:
+          - { kind: identifier, regex: '^choose_(float|int)$' }
+          - { kind: attribute, has: { field: attribute, regex: '^choose_(float|int)$' } }
+    - has:
+        field: arguments
+        all:
+          - has:
+              kind: keyword_argument
+              all:
+                - has: { field: name, regex: '^log$' }
+                - has: { field: value, kind: "true" }
+          - any:
+              - has:
+                  nthChild: { position: 1, ofRule: { not: { kind: comment } } }
+                  matches: nonpositive-number
+              - has:
+                  kind: keyword_argument
+                  all:
+                    - has: { field: name, regex: '^low$' }
+                    - has: { field: value, matches: nonpositive-number }
+utils:
+  nonpositive-number:
+    any:
+      - { kind: integer, regex: '^0+$' }
+      - { kind: float, regex: '^0+(\.0+)?([eE][+-]?\d+)?$' }
+      - { kind: unary_operator, regex: '^-' }

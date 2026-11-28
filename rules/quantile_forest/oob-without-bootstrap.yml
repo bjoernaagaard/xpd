@@ -1,0 +1,54 @@
+id: oob-without-bootstrap
+language: python
+severity: error
+message: Out-of-bag estimation requires bootstrap=True; RandomForestQuantileRegressor raises ValueError when bootstrap=False and oob_score is enabled. Set bootstrap=True or oob_score=False.
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        any:
+          - { kind: identifier, regex: '^RandomForestQuantileRegressor$' }
+          - { kind: attribute, has: { field: attribute, regex: '^RandomForestQuantileRegressor$' } }
+    - has:
+        field: arguments
+        all:
+          - has:
+              kind: keyword_argument
+              all:
+                - has: { field: name, regex: '^bootstrap$' }
+                - has: { field: value, kind: "false" }
+          - has:
+              kind: keyword_argument
+              all:
+                - has: { field: name, regex: '^oob_score$' }
+                - not: { has: { field: value, kind: "false" } }
+---
+id: oob-without-bootstrap
+language: python
+severity: error
+message: ExtraTreesQuantileRegressor defaults to bootstrap=False and raises ValueError when oob_score is enabled without bootstrap=True. Pass bootstrap=True or disable oob_score.
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        any:
+          - { kind: identifier, regex: '^ExtraTreesQuantileRegressor$' }
+          - { kind: attribute, has: { field: attribute, regex: '^ExtraTreesQuantileRegressor$' } }
+    - has:
+        field: arguments
+        all:
+          - has:
+              kind: keyword_argument
+              all:
+                - has: { field: name, regex: '^oob_score$' }
+                - not: { has: { field: value, kind: "false" } }
+          - not:
+              has:
+                any:
+                  - kind: dictionary_splat
+                  - kind: keyword_argument
+                    all:
+                      - has: { field: name, regex: '^bootstrap$' }
+                      - not: { has: { field: value, kind: "false" } }
