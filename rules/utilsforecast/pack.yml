@@ -1,2 +1,12 @@
 defaultCategory: evaluation
 workflows: [ts-review, feature-review]
+categoryPrefixes:
+  utilsforecast.compat: workflow
+  utilsforecast.data: data
+  utilsforecast.feature_engineering: features
+  utilsforecast.grouped_array: data
+  utilsforecast.plotting: visualization
+  utilsforecast.preprocessing: data
+  utilsforecast.processing: data
+  utilsforecast.rectify: data
+  utilsforecast.validation: data

@@ -679,9 +679,16 @@ fn scaffold_pack(
     println!("  samples/{module}/good.py");
     println!("Next:");
     println!("  1. Replace the starter rule and add verified rules + samples.");
-    println!("  2. Add discovery questions to indexes/questions.json and run:");
+    println!("  2. Generate the static API index at indexes/{module}.json:");
+    println!(
+        "     uv venv /var/tmp/xpd-source/venv && uv pip install --python /var/tmp/xpd-source/venv/bin/python --no-deps {module}"
+    );
+    println!(
+        "     uv run --no-project --with griffe==2.4.1 xpd index /var/tmp/xpd-source/venv/lib/python*/site-packages --package {module}"
+    );
+    println!("  3. Add discovery questions to indexes/questions.json and run:");
     println!("     cargo run --quiet -- find --write-vectors indexes/vectors.bin");
-    println!("  3. Verify the pack with:");
+    println!("  4. Verify the pack with:");
     println!("     cargo xtask check-pack {module}");
     Ok(())
 }
@@ -1051,6 +1058,42 @@ fn verify_autofixes_in_temp(
     Ok((fixable_before.len(), cleared))
 }
 
+fn inspect_pack_index(root: &Path, module: &str) -> Result<usize> {
+    let index_path = root.join("indexes").join(format!("{module}.json"));
+    ensure!(
+        index_path.is_file(),
+        "{} does not exist; generate it with `uv run --no-project --with griffe==2.4.1 xpd index <site-packages> --package {module}`",
+        index_path.display()
+    );
+    let raw = fs::read_to_string(&index_path)
+        .with_context(|| format!("cannot read {}", index_path.display()))?;
+    let parsed: Value = serde_json::from_str(&raw)
+        .with_context(|| format!("cannot parse {}", index_path.display()))?;
+    let package = parsed
+        .get("package")
+        .and_then(Value::as_str)
+        .with_context(|| format!("{} is missing `package`", index_path.display()))?;
+    ensure!(
+        package == module,
+        "{} has package `{package}`, expected `{module}`",
+        index_path.display()
+    );
+    let entries = parsed
+        .get("entries")
+        .and_then(Value::as_array)
+        .with_context(|| format!("{} is missing `entries`", index_path.display()))?;
+    let symbols = entries
+        .iter()
+        .filter(|entry| entry.get("kind").and_then(Value::as_str) == Some("symbol"))
+        .count();
+    ensure!(
+        symbols > 0,
+        "{} contains no public symbols",
+        index_path.display()
+    );
+    Ok(symbols)
+}
+
 fn check_pack(module: &str, options: CheckPackOptions) -> Result<()> {
     validate_pack_module(module)?;
     let root = repo_root()?;
@@ -1062,6 +1105,7 @@ fn check_pack(module: &str, options: CheckPackOptions) -> Result<()> {
         "{} does not exist",
         samples_dir.display()
     );
+    let indexed_symbols = inspect_pack_index(&root, module)?;
 
     let (rule_ids, fixable_ids) = inspect_pack_rules(&rules_dir)?;
     let (marked, unmarked_lines) = sample_markers(&samples_dir)?;
@@ -1139,7 +1183,7 @@ fn check_pack(module: &str, options: CheckPackOptions) -> Result<()> {
     }
 
     println!(
-        "PASS pack `{module}`: {} rules ({} with YAML fix), {} fixable rules cleared ({} diagnostics), repo sample marks + comments{} ok",
+        "PASS pack `{module}`: {indexed_symbols} indexed symbols, {} rules ({} with YAML fix), {} fixable rules cleared ({} diagnostics), repo sample marks + comments{} ok",
         rule_ids.len(),
         fixable_ids.len(),
         fixed_rules,

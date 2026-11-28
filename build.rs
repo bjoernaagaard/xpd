@@ -38,6 +38,8 @@ mod workflow_registry;
 const MANIFEST: &str = "pack.yml";
 /// The file in a pack folder that introduces the pack and groups its rules.
 const PACK_PAGE: &str = "pack.md";
+/// Workflow-internal packs under `rules/` that are not Python libraries and carry no API index.
+const NON_LIBRARY_PACKS: &[&str] = &["feature-review", "tsreview"];
 /// The folder in `rules/xpd/` that holds the playbooks, which are xpd's own recipes.
 const PLAYBOOKS: &str = "playbooks";
 /// Where the source of a playbook can be read.
@@ -85,6 +87,7 @@ fn main() -> Result<()> {
     println!("cargo:rerun-if-changed=indexes");
     let mut packs = Vec::new();
     let mut docs = BTreeMap::new();
+    let mut library_packs = BTreeSet::new();
     let mut own = None;
     let mut owners = BTreeMap::new();
     let mut workflow_packs: BTreeMap<workflow_registry::WorkflowId, Vec<String>> = BTreeMap::new();
@@ -95,12 +98,15 @@ fn main() -> Result<()> {
             own = Some(doc_sources(&rule_markdown(pack, &ids)?));
             continue;
         }
-        let (source, pack_docs) = pack_source(pack, &mut owners, &mut workflow_packs)?;
-        packs.push(source);
-        docs.insert(module.to_owned(), pack_docs);
+        let built = pack_source(pack, &mut owners, &mut workflow_packs)?;
+        packs.push(built.source);
+        docs.insert(module.to_owned(), built.docs);
+        if built.requires_index {
+            library_packs.insert(module.to_owned());
+        }
     }
     let own = own.with_context(|| format!("rules/{OWN_PACK} is missing"))?;
-    discovery_source(&out, &docs)?;
+    discovery_source(&out, &docs, &library_packs)?;
     write(&out.join("packs.rs"), &format!("&[\n{}]", packs.concat()))?;
     write(
         &out.join("pack_workflows.rs"),
@@ -171,13 +177,19 @@ fn write(target: &Path, source: &str) -> Result<()> {
     fs::write(target, source).with_context(|| format!("cannot write {}", target.display()))
 }
 
-/// The `PackSource` literal for one pack folder, and the Markdown of each of its rules and
-/// package checks by id.
+struct BuiltPack {
+    source: String,
+    docs: BTreeMap<String, String>,
+    requires_index: bool,
+}
+
+/// The `PackSource` literal for one pack folder, the Markdown of each of its rules and package
+/// checks by id, and whether the pack represents a Python library requiring `indexes/<module>.json`.
 fn pack_source<'a>(
     pack: &'a Path,
     owners: &mut BTreeMap<String, &'a str>,
     workflow_packs: &mut BTreeMap<workflow_registry::WorkflowId, Vec<String>>,
-) -> Result<(String, BTreeMap<String, String>)> {
+) -> Result<BuiltPack> {
     let module = utf8_name(pack)?;
     ensure!(
         module == "feature-review"
@@ -185,6 +197,7 @@ fn pack_source<'a>(
         "rules/{module}: the folder name must be a Python module name"
     );
     let mut manifest = String::from("None");
+    let mut every_file = false;
     let mut rules = Vec::new();
     let mut utils = Vec::new();
     let mut ids = Vec::new();
@@ -205,6 +218,10 @@ fn pack_source<'a>(
             manifest = format!("Some({include})");
             let data: Value =
                 ast_grep_config::from_str(&yaml).with_context(|| file.display().to_string())?;
+            every_file = data
+                .get("everyFile")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
             record_pack_workflows(module, &data, workflow_packs)?;
             for id in data
                 .get("packages")
@@ -261,7 +278,12 @@ fn pack_source<'a>(
         utils.concat(),
         doc_sources(&docs)
     );
-    Ok((source, docs))
+    let requires_index = !every_file && !NON_LIBRARY_PACKS.contains(&module);
+    Ok(BuiltPack {
+        source,
+        docs,
+        requires_index,
+    })
 }
 
 /// The text of `<id>.md` in the pack folder for each id in `ids`, trimmed at the end. Fails when
@@ -452,19 +474,39 @@ fn yaml_id(value: &Value) -> Option<&str> {
     value.get("id").and_then(Value::as_str)
 }
 
-fn discovery_source(out: &Path, docs: &BTreeMap<String, BTreeMap<String, String>>) -> Result<()> {
+fn discovery_source(
+    out: &Path,
+    docs: &BTreeMap<String, BTreeMap<String, String>>,
+    library_packs: &BTreeSet<String>,
+) -> Result<()> {
     let mut entries = Vec::<serde_json::Value>::new();
+    let mut indexed_symbols = BTreeMap::<String, usize>::new();
     for path in sorted_entries(Path::new("indexes"))? {
         if path.extension().is_none_or(|e| e != "json") || path.ends_with("questions.json") {
             continue;
         }
-        let index: serde_json::Value = serde_json::from_str(&fs::read_to_string(path)?)?;
-        entries.extend(
-            index["entries"]
-                .as_array()
-                .context("index entries")?
-                .iter()
-                .cloned(),
+        let stem = path
+            .file_stem()
+            .and_then(|stem| stem.to_str())
+            .with_context(|| format!("{} has no UTF-8 stem", path.display()))?;
+        let index: serde_json::Value = serde_json::from_str(&fs::read_to_string(&path)?)?;
+        let index_entries = index["entries"].as_array().context("index entries")?;
+        let symbols = index_entries
+            .iter()
+            .filter(|entry| entry["kind"] == "symbol")
+            .count();
+        indexed_symbols.insert(stem.to_owned(), symbols);
+        entries.extend(index_entries.iter().cloned());
+    }
+    for module in library_packs {
+        let Some(&symbols) = indexed_symbols.get(module) else {
+            bail!(
+                "rules/{module}: bundled library pack is missing indexes/{module}.json. Build it with `uv run --no-project --with griffe==2.4.1 xpd index <site-packages> --package {module}`."
+            );
+        };
+        ensure!(
+            symbols > 0,
+            "rules/{module}: indexes/{module}.json contains no public symbols"
         );
     }
     write(&out.join("rule_modules.rs"), &rule_modules(&entries)?)?;

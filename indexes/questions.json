@@ -390,5 +390,49 @@
   {
     "query": "mlforecast weight_col on scikit-learn Pipeline raises ValueError",
     "expected": "mlforecast/weight-col-on-pipeline"
+  },
+  {
+    "query": "define a convex optimization problem in cvxpy",
+    "expected": "cvxpy.Problem"
+  },
+  {
+    "query": "LightGBM early stopping callback",
+    "expected": "lightgbm.early_stopping"
+  },
+  {
+    "query": "LightGBM gradient boosting regressor",
+    "expected": "lightgbm.LGBMRegressor"
+  },
+  {
+    "query": "seasonal autoregressive integrated moving average with exogenous regressors",
+    "expected": "statsmodels.api.tsa.SARIMAX"
+  },
+  {
+    "query": "quantized data matrix for histogram tree method in xgboost",
+    "expected": "xgboost.QuantileDMatrix"
+  },
+  {
+    "query": "find seasonal period length of a time series",
+    "expected": "coreforecast.seasonal.find_season_length"
+  },
+  {
+    "query": "MinTrace hierarchical forecast reconciliation",
+    "expected": "hierarchicalforecast.methods.MinTrace"
+  },
+  {
+    "query": "machine learning time series forecasting pipeline",
+    "expected": "mlforecast.MLForecast"
+  },
+  {
+    "query": "automatic error trend seasonal forecasting model",
+    "expected": "statsforecast.models.AutoETS"
+  },
+  {
+    "query": "compute fourier seasonal terms for forecasting",
+    "expected": "utilsforecast.feature_engineering.fourier"
+  },
+  {
+    "query": "mean absolute scaled error MASE",
+    "expected": "utilsforecast.losses.mase"
   }
 ]

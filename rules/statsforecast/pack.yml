@@ -1,2 +1,8 @@
 defaultCategory: models
 workflows: [ts-review]
+categoryPrefixes:
+  statsforecast.distributed: workflow
+  statsforecast.distributions: statistics
+  statsforecast.feature_engineering: features
+  statsforecast.simulation: statistics
+  statsforecast.utils: workflow

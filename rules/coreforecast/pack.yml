@@ -1,2 +1,9 @@
 defaultCategory: data
 workflows: [ts-review, feature-review]
+categoryPrefixes:
+  coreforecast.expanding: features
+  coreforecast.exponentially_weighted: features
+  coreforecast.lag_transforms: features
+  coreforecast.rolling: features
+  coreforecast.scalers: features
+  coreforecast.seasonal: statistics

@@ -1,2 +1,15 @@
 defaultCategory: models
 workflows: [ts-review, feature-review]
+categoryPrefixes:
+  mlforecast.callbacks: workflow
+  mlforecast.compat: workflow
+  mlforecast.conformal_prediction: evaluation
+  mlforecast.data_validation: data
+  mlforecast.distributed: workflow
+  mlforecast.feature_engineering: features
+  mlforecast.flavor: workflow
+  mlforecast.grouped_array: data
+  mlforecast.lag_transforms: features
+  mlforecast.optimization: optimization
+  mlforecast.target_transforms: features
+  mlforecast.utils: workflow
