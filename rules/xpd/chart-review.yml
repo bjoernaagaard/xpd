@@ -31,6 +31,10 @@ facts:
     text: "Table row count, topical row grouping, header clarity, and alphabetical versus value-based row ordering."
   - id: color-cvd
     text: "Machado color-vision deficiency pairwise distances, discrete palette size, fill chroma saturation, and legend visual order."
+  - id: distributions
+    text: "Histogram stacking or overlap, kernel density boundary leakage into negative domains, and sparse violin sample counts."
+  - id: uncertainty
+    text: "Error bar interval labeling (SD, SE, confidence, credible) and bar-plus-error-bar dynamite plots."
 questions:
   - id: show-the-data
     tier: bad
@@ -947,6 +951,122 @@ questions:
     kinds: ["bar", "line", "scatter"]
     facts: ["colors"]
     plotly: "Draw context marks in light gray (#cbd5e1) and highlight the focus items in one Okabe-Ito accent color."
+    rules: []
+    covers: []
+    mode: "judgment"
+  - id: unlabeled-error-bars
+    tier: bad
+    task: uncertainty
+    sources:
+      - { book: wilke, page: 188, chapter: "16 Visualizing Uncertainty" }
+      - { book: cleveland, page: 212, chapter: "3.14 Statistical Variation" }
+    principle: "Always label what error bars represent"
+    text: "When error bars appear, does the chart explicitly state whether they show SD, SE, confidence intervals, or credible intervals and their level?"
+    look: "Error bars with no SD, SE, CI, or percentage level stated in the title, subtitle, axis, or annotation."
+    kinds: ["any"]
+    facts: ["uncertainty"]
+    plotly: "Name the interval and level explicitly in the title subtitle or an annotation (for example 95% confidence interval of the mean)."
+    rules: []
+    covers: []
+    mode: "mechanical"
+  - id: dynamite-plot
+    tier: bad
+    task: uncertainty
+    sources:
+      - { book: wilke, page: 193, chapter: "16 Visualizing Uncertainty" }
+      - { book: cleveland, page: 214, chapter: "3.14 Statistical Variation" }
+    principle: "Replace dynamite plots with intervals and raw data"
+    text: "Does the chart avoid attaching error bars to opaque bars, showing point estimates with labeled intervals or raw jittered observations instead?"
+    look: "Bar charts with error whiskers that conceal sample size, skewness, and outliers."
+    kinds: ["bar"]
+    facts: ["uncertainty"]
+    plotly: "Replace bar plus error_y with jittered go.Scatter observations paired with a point estimate and labeled confidence interval."
+    rules: []
+    covers: []
+    mode: "mechanical"
+  - id: graded-confidence-intervals
+    tier: bad
+    task: uncertainty
+    sources:
+      - { book: cleveland, page: 216, chapter: "3.14 Statistical Variation" }
+      - { book: wilke, page: 189, chapter: "16 Visualizing Uncertainty" }
+    principle: "Two-tiered and graded confidence intervals"
+    text: "When communicating estimate uncertainty, do multi-level intervals (such as 50% and 95% or 80%, 95%, and 99%) prevent deterministic construal of a single cutoff?"
+    look: "Single-interval error bars that readers mistake for hard min-max bounds."
+    kinds: ["scatter", "line"]
+    facts: ["uncertainty"]
+    plotly: "Overlay a thick inner 50% interval trace on a thinner outer 95% interval trace with the point estimate centered."
+    rules: []
+    covers: []
+    mode: "judgment"
+  - id: quantile-dotplot
+    tier: bad
+    task: uncertainty
+    sources:
+      - { book: wilke, page: 184, chapter: "16 Visualizing Uncertainty" }
+    principle: "Frame probabilities as discrete frequencies"
+    text: "When communicating predictive probabilities to general readers, would a discrete quantile dotplot (10 to 20 countable dots) convey likelihood more intuitively than a smooth shaded curve?"
+    look: "Continuous probability density areas where readers struggle to estimate tail probabilities."
+    kinds: ["area", "line", "histogram"]
+    facts: []
+    plotly: "Draw 10 or 20 stacked circles with go.Scatter where each circle represents an equal slice of probability."
+    rules: []
+    covers: []
+    mode: "judgment"
+  - id: stacked-or-overlapping-histogram
+    tier: bad
+    task: distributions
+    sources:
+      - { book: wilke, page: 64, chapter: "7 Visualizing Distributions: Histograms and Density Plots" }
+    principle: "Avoid stacked and overlapping histograms"
+    text: "When comparing multiple distributions, does the figure use density curves, mirrored pyramids, or small multiples instead of stacked or overlapping histogram bars?"
+    look: "Multiple go.Histogram traces with barmode stack or overlay where upper baselines shift or blended colors look like a third group."
+    kinds: ["histogram"]
+    facts: ["distributions"]
+    plotly: "Replace stacked or overlapping histograms with small-multiple facets, mirrored age pyramids, or semi-transparent density curves."
+    rules: []
+    covers: []
+    mode: "mechanical"
+  - id: kde-boundary-leak
+    tier: wrong
+    task: distributions
+    sources:
+      - { book: wilke, page: 63, chapter: "7 Visualizing Distributions: Histograms and Density Plots" }
+    principle: "Bound density estimates to valid domains"
+    text: "Does a kernel density plot stay within physically possible data bounds instead of leaking tails below zero for ages, counts, bills, or durations?"
+    look: "Density curves extending into negative values on non-negative variables."
+    kinds: ["area", "line", "histogram"]
+    facts: ["distributions"]
+    plotly: "Reflect or truncate KDE evaluation at the lower boundary (such as x >= 0) before plotting."
+    rules: []
+    covers: []
+    mode: "mechanical"
+  - id: sparse-violin
+    tier: bad
+    task: distributions
+    sources:
+      - { book: wilke, page: 84, chapter: "9 Visualizing Many Distributions at Once" }
+    principle: "Show raw points instead of sparse violins"
+    text: "Does every violin plot summarize enough observations (at least 15 per group) to justify a smooth density outline rather than plotting individual jittered dots?"
+    look: "Violin traces built from tiny sample sizes where smooth bulges imply dense data."
+    kinds: ["box", "scatter"]
+    facts: ["distributions"]
+    plotly: "Show individual jittered points with go.Scatter when a group has fewer than 15 observations."
+    rules: []
+    covers: []
+    mode: "mechanical"
+  - id: ecdf-and-qq-plots
+    tier: bad
+    task: distributions
+    sources:
+      - { book: cleveland, page: 137, chapter: "3.3 Distributions" }
+      - { book: wilke, page: 71, chapter: "8 Visualizing Distributions: Empirical Cumulative Distribution Functions and Q-Q Plots" }
+    principle: "Use parameter-free ECDFs and Q-Q plots"
+    text: "Where bin width or bandwidth choices could hide skewness, gaps, or tail behavior, would an ECDF or Q-Q plot show every observation without arbitrary smoothing?"
+    look: "Coarse histograms or density plots hiding multimodality, rounding spikes, or heavy tails."
+    kinds: ["histogram", "scatter"]
+    facts: []
+    plotly: "Plot sorted values against empirical cumulative proportions with go.Scatter(line_shape=\"hv\") or against theoretical quantiles with a y = x line."
     rules: []
     covers: []
     mode: "judgment"

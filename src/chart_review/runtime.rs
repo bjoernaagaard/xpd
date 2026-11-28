@@ -47,6 +47,23 @@ static YEAR_STR_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^(\d{4})(-\d{2}(-\d{2})?)?([ T].*)?$").expect("valid year regex")
 });
 
+static ERROR_BASIS_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"(?i)(\b(sd|se|ci|std|sem|iqr|confidence|credible|standard deviation|standard error|margin of error|percentile|quartile)\b|s\.d\.|s\.e\.|\b\d{2}%)",
+    )
+    .expect("valid error basis regex")
+});
+
+static NONNEG_DOMAIN_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"(?i)\b(age|ages|count|counts|duration|bill|bills|price|prices|income|mass|weight|height|distance|wait|latency|population|revenue)\b",
+    )
+    .expect("valid nonnegative domain regex")
+});
+
+/// Minimum observations per violin trace before smooth density estimates are justified (Wilke Ch. 9 p. 84).
+const MIN_VIOLIN_POINTS: usize = 15;
+
 /// Outcome of running an adapter and analyzing its figures.
 #[derive(Debug)]
 pub(crate) struct RuntimeResult {
@@ -369,6 +386,15 @@ fn analyze_plotly(ctx: &FigureCtx<'_>, spec: &Value, findings: &mut Vec<Finding>
     check_plotly_canvas_and_colors(ctx, layout, canvas, &acc, findings);
     let (title, axis_titles, annotations) = check_plotly_layout_axes(ctx, layout, &acc, findings);
     check_plotly_annotations(ctx, layout, &acc, findings);
+    check_plotly_distributions_and_uncertainty(
+        ctx,
+        &traces,
+        layout,
+        &title,
+        &axis_titles,
+        &annotations,
+        findings,
+    );
 
     let panel_count = acc.panels.len().max(1);
     let density = match canvas {
@@ -982,6 +1008,168 @@ fn check_plotly_layout_axes(
         );
     }
     (title, axis_titles, annotations)
+}
+
+fn has_error_bar_field(trace: &Value, key: &str) -> bool {
+    trace.get(key).is_some_and(|err| {
+        let visible = err.get("visible").and_then(Value::as_bool).unwrap_or(true);
+        let populated = err
+            .get("array")
+            .and_then(Value::as_array)
+            .is_some_and(|arr| !arr.is_empty())
+            || err.get("value").and_then(Value::as_f64).is_some();
+        visible && populated
+    })
+}
+
+fn check_plotly_distributions_and_uncertainty(
+    ctx: &FigureCtx<'_>,
+    traces: &[&Value],
+    layout: &Value,
+    title: &str,
+    axis_titles: &[String],
+    annotations: &[String],
+    findings: &mut Vec<Finding>,
+) {
+    let subtitle = plain_text(layout.pointer("/title/subtitle/text"));
+    let trace_names: Vec<String> = traces
+        .iter()
+        .filter_map(|t| t.get("name").and_then(Value::as_str))
+        .map(str::to_owned)
+        .collect();
+    let words = format!(
+        "{title} {subtitle} {} {} {}",
+        axis_titles.join(" "),
+        annotations.join(" "),
+        trace_names.join(" ")
+    );
+    check_plotly_error_bars(ctx, traces, &words, findings);
+    check_plotly_distributions(ctx, traces, layout, &words, findings);
+}
+
+fn check_plotly_error_bars(
+    ctx: &FigureCtx<'_>,
+    traces: &[&Value],
+    words: &str,
+    findings: &mut Vec<Finding>,
+) {
+    for (idx, trace) in traces.iter().enumerate() {
+        let trace_type = trace
+            .get("type")
+            .and_then(Value::as_str)
+            .unwrap_or("scatter");
+        let name = trace
+            .get("name")
+            .and_then(Value::as_str)
+            .filter(|s| !s.is_empty())
+            .map_or_else(|| format!("trace {idx}"), str::to_owned);
+        let has_err =
+            has_error_bar_field(trace, "error_y") || has_error_bar_field(trace, "error_x");
+        if !has_err {
+            continue;
+        }
+        if trace_type == "bar" {
+            ctx.push(
+                findings,
+                Kind::DynamitePlot,
+                &format!("dynamite-{name}"),
+                &format!(
+                    "Bar trace `{name}` attaches error bars, hiding distribution skew and outliers (Cleveland Fig. 3.75, Wilke Fig. 16-10). Use point estimates with graded intervals or jittered points."
+                ),
+                2,
+            );
+        }
+        if !ERROR_BASIS_RE.is_match(words) {
+            ctx.push(
+                findings,
+                Kind::UnlabeledErrorBars,
+                &format!("unlabeled-err-{name}"),
+                &format!(
+                    "Trace `{name}` draws error bars without stating whether they show SD, SE, confidence, or credible intervals (Wilke Ch. 16 p. 188, Cleveland Ch. 3.14)."
+                ),
+                3,
+            );
+        }
+    }
+}
+
+fn check_plotly_distributions(
+    ctx: &FigureCtx<'_>,
+    traces: &[&Value],
+    layout: &Value,
+    words: &str,
+    findings: &mut Vec<Finding>,
+) {
+    let mut histogram_count = 0usize;
+    for (idx, trace) in traces.iter().enumerate() {
+        let trace_type = trace
+            .get("type")
+            .and_then(Value::as_str)
+            .unwrap_or("scatter");
+        let name = trace
+            .get("name")
+            .and_then(Value::as_str)
+            .filter(|s| !s.is_empty())
+            .map_or_else(|| format!("trace {idx}"), str::to_owned);
+        if trace_type == "histogram" {
+            histogram_count += 1;
+        }
+        if trace_type == "violin" {
+            let values = trace
+                .get("y")
+                .or_else(|| trace.get("x"))
+                .and_then(Value::as_array)
+                .map_or(0, Vec::len);
+            if (1..MIN_VIOLIN_POINTS).contains(&values) {
+                ctx.push(
+                    findings,
+                    Kind::SparseViolin,
+                    &format!("sparse-violin-{name}"),
+                    &format!(
+                        "Violin trace `{name}` smooths only {values} observations (fewer than {MIN_VIOLIN_POINTS}); plot individual jittered points instead (Wilke Ch. 9 p. 84)."
+                    ),
+                    2,
+                );
+            }
+        }
+        if matches!(trace_type, "scatter" | "scattergl")
+            && trace
+                .get("fill")
+                .and_then(Value::as_str)
+                .is_some_and(|fill| matches!(fill, "tozeroy" | "toself" | "tonexty"))
+            && NONNEG_DOMAIN_RE.is_match(words)
+            && let Some(xs) = trace.get("x").and_then(Value::as_array)
+            && let Some(min_x) = xs.iter().filter_map(Value::as_f64).reduce(f64::min)
+            && min_x < 0.0
+        {
+            ctx.push(
+                findings,
+                Kind::KdeBoundaryLeak,
+                &format!("kde-leak-{name}"),
+                &format!(
+                    "Density trace `{name}` extends to {min_x:.2} on a non-negative variable (Wilke Ch. 7 p. 63). Bound or reflect the kernel density at zero."
+                ),
+                3,
+            );
+        }
+    }
+    if histogram_count >= 2 {
+        let barmode = layout
+            .get("barmode")
+            .and_then(Value::as_str)
+            .unwrap_or("overlay");
+        if matches!(barmode, "stack" | "overlay") {
+            ctx.push(
+                findings,
+                Kind::StackedOrOverlappingHistogram,
+                "multi-histogram",
+                &format!(
+                    "Figure draws {histogram_count} histograms with `barmode=\"{barmode}\"` (Wilke Ch. 7 pp. 64 to 66). Use overlapping density curves, a mirrored pyramid, or small multiples."
+                ),
+                2,
+            );
+        }
+    }
 }
 
 fn check_plotly_annotations(
@@ -1907,7 +2095,36 @@ fn check_mpl_texts(
         .and_then(Value::as_array)
         .map(|a| a.iter().filter_map(Value::as_str).collect())
         .unwrap_or_default();
-    let words = format!("{title} {}", axis_titles.join(" "));
+    let annotations: Vec<&str> = raw
+        .pointer("/texts/annotations")
+        .and_then(Value::as_array)
+        .map(|a| a.iter().filter_map(Value::as_str).collect())
+        .unwrap_or_default();
+    let words = format!(
+        "{title} {} {}",
+        axis_titles.join(" "),
+        annotations.join(" ")
+    );
+    if raw.get("has_bar_errorbars").and_then(Value::as_bool) == Some(true) {
+        ctx.push(
+            findings,
+            Kind::DynamitePlot,
+            "mpl-dynamite",
+            "Matplotlib bar container attaches error bars, hiding distribution skew and outliers (Cleveland Fig. 3.75, Wilke Fig. 16-10).",
+            2,
+        );
+    }
+    if raw.get("has_errorbars").and_then(Value::as_bool) == Some(true)
+        && !ERROR_BASIS_RE.is_match(&words)
+    {
+        ctx.push(
+            findings,
+            Kind::UnlabeledErrorBars,
+            "mpl-unlabeled-err",
+            "Matplotlib figure draws error bars without stating whether they show SD, SE, confidence, or credible intervals (Wilke Ch. 16 p. 188).",
+            3,
+        );
+    }
     if let Some(matched) = MONEY_RE.find(&words)
         && !BASIS_RE.is_match(&words)
     {

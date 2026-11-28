@@ -67,6 +67,16 @@ pub(crate) enum Kind {
     UndeflatedMoney,
     /// Two isolated points shown without surrounding trend or baseline context (VDQI p. 74).
     MissingContext,
+    /// Error bars omit whether they show SD, SE, confidence, or credible intervals (Wilke Ch. 16 p. 188, Cleveland Ch. 3.14).
+    UnlabeledErrorBars,
+    /// Bar chart with error bars hides distribution skew and outliers (Cleveland Fig. 3.75, Wilke Fig. 16-10).
+    DynamitePlot,
+    /// Stacked or overlapping histograms obscure baselines and blend colors (Wilke Ch. 7 pp. 64 to 66).
+    StackedOrOverlappingHistogram,
+    /// Kernel density estimate extends into impossible values such as negative ages (Wilke Ch. 7 p. 63).
+    KdeBoundaryLeak,
+    /// Smooth violin plot summarizes too few observations where raw jittered dots belong (Wilke Ch. 9 p. 84).
+    SparseViolin,
     /// Default chart theme keeps heavy background tint and software chrome (VDQI p. 96).
     DefaultTemplate,
     /// Full box frame or mirrored spines enclose the plotting field without carrying data (VDQI p. 96).
@@ -167,6 +177,11 @@ impl ledger::LedgerKind for Kind {
             | Self::DistortedSize
             | Self::UndeflatedMoney
             | Self::MissingContext => Group::GraphicalIntegrity,
+            Self::UnlabeledErrorBars
+            | Self::DynamitePlot
+            | Self::StackedOrOverlappingHistogram
+            | Self::KdeBoundaryLeak
+            | Self::SparseViolin => Group::DistributionsAndUncertainty,
             Self::DefaultTemplate
             | Self::BoxedFrame
             | Self::HeavyGrid
@@ -241,6 +256,7 @@ impl Kind {
             | Self::UndeflatedMoney
             | Self::MissingContext
             | Self::FreeFacetScales
+            | Self::KdeBoundaryLeak
             | Self::ZeroMissingAmbiguity
             | Self::TableMissingZeroAmbiguity => Tier::Wrong,
             Self::PieChart
@@ -249,6 +265,10 @@ impl Kind {
             | Self::CvdCollision
             | Self::TooManyColors
             | Self::SmoothedData
+            | Self::UnlabeledErrorBars
+            | Self::DynamitePlot
+            | Self::StackedOrOverlappingHistogram
+            | Self::SparseViolin
             | Self::AlphabeticalOrder
             | Self::LegendInsteadOfLabels
             | Self::LegendOrderMismatch

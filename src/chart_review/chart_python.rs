@@ -400,6 +400,38 @@ fn inspect_mpl_encoding(
             weight: 2,
         });
     }
+    if matches!(method, "bar" | "barh" | "Bar")
+        && (syntax::keyword_arg(call, "yerr").is_some()
+            || syntax::keyword_arg(call, "xerr").is_some()
+            || syntax::keyword_arg(call, "error_y").is_some()
+            || syntax::keyword_arg(call, "error_x").is_some())
+    {
+        findings.push(Finding {
+            kind: Kind::DynamitePlot,
+            key: format!("{tracked}\ndynamite\n{written}"),
+            places: vec![FindingPlace::line(shown, line)],
+            evidence: format!(
+                "`{written}` attaches error bars to bars, hiding distribution skew and outliers (Cleveland Fig. 3.75, Wilke Fig. 16-10). Use point estimates with graded intervals or jittered points."
+            ),
+            weight: 2,
+        });
+    }
+    if method == "histogram"
+        && syntax::keyword_arg(call, "color").is_some()
+        && syntax::keyword_arg(call, "barmode")
+            .and_then(|v| syntax::string_literal(&v))
+            .is_some_and(|mode| matches!(mode.as_str(), "stack" | "overlay"))
+    {
+        findings.push(Finding {
+            kind: Kind::StackedOrOverlappingHistogram,
+            key: format!("{tracked}\nmulti-histogram\n{written}"),
+            places: vec![FindingPlace::line(shown, line)],
+            evidence: format!(
+                "`{written}` stacks or overlaps multi-group histograms (Wilke Ch. 7 pp. 64 to 66). Use density curves, mirrored pyramids, or facets."
+            ),
+            weight: 2,
+        });
+    }
     if let Some(hatch) = syntax::keyword_arg(call, "hatch").and_then(|v| syntax::string_literal(&v))
         && !hatch.is_empty()
     {

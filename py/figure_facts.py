@@ -209,6 +209,10 @@ def matplotlib_entry(name: str, figure: object) -> dict:
     found = {"marks": [], "styles": [], "xs": []}
     y_ranges = []
     has_box_spines = False
+    has_errorbars = False
+    has_bar_errorbars = False
+    errorbar_type = importlib.import_module("matplotlib.container").ErrorbarContainer
+    bar_type = importlib.import_module("matplotlib.container").BarContainer
     for ax in axes:
         dated = isinstance(ax.xaxis.get_major_formatter(), date_formats)
         line_marks(ax, dated=dated, found=found)
@@ -217,6 +221,14 @@ def matplotlib_entry(name: str, figure: object) -> dict:
         y_ranges.append([float(v) for v in ax.get_ylim()])
         if all(spine.get_visible() for spine in ax.spines.values()):
             has_box_spines = True
+        for container in ax.containers:
+            if isinstance(container, errorbar_type):
+                has_errorbars = True
+            elif (
+                isinstance(container, bar_type) and getattr(container, "errorbar", None) is not None
+            ):
+                has_errorbars = True
+                has_bar_errorbars = True
     texts = matplotlib_texts(figure, axes)
     for style in found["styles"]:
         style["direct_labels"] = bool(texts["annotations"])
@@ -234,6 +246,8 @@ def matplotlib_entry(name: str, figure: object) -> dict:
             "y_ranges": y_ranges,
             "has_twin": has_twin,
             "has_box_spines": has_box_spines,
+            "has_errorbars": has_errorbars,
+            "has_bar_errorbars": has_bar_errorbars,
         },
     }
 

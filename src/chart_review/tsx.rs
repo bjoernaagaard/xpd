@@ -616,6 +616,18 @@ fn inspect_plotly_trace_fields(
             weight: 2,
         });
     }
+    if trace_type == "bar"
+        && (js_object_prop(trace, "error_y").is_some()
+            || js_object_prop(trace, "error_x").is_some())
+    {
+        findings.push(Finding {
+            kind: Kind::DynamitePlot,
+            key: format!("{tracked}\nts-plotly-dynamite"),
+            places: vec![FindingPlace::line(shown, trace_line)],
+            evidence: "Plotly bar trace attaches error bars, hiding distribution skew and outliers (Cleveland Fig. 3.75, Wilke Fig. 16-10).".to_owned(),
+            weight: 2,
+        });
+    }
     inspect_plotly_trace_style(trace, shown, tracked, trace_line, findings);
     if trace_type == "table" {
         inspect_js_plotly_table(trace, shown, tracked, trace_line, findings);
