@@ -41,6 +41,7 @@ The scikit-learn pack catches train and test leakage, split and group errors, sw
 - pipeline-fit-params
 - pipeline-step-form
 - transformed-target-pair
+- transformed-target-pipeline-weight
 - pandas-output-sparse
 
 ## Work done twice

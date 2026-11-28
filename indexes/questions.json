@@ -434,5 +434,49 @@
   {
     "query": "mean absolute scaled error MASE",
     "expected": "utilsforecast.losses.mase"
+  },
+  {
+    "query": "choose separate feature and target scalers and transforms with grouping and sample weights",
+    "expected": "xpd/recipe/feature-representation"
+  },
+  {
+    "query": "monotonic spline basis transformer in scikit-lego",
+    "expected": "sklego.preprocessing.MonotonicSplineTransformer"
+  },
+  {
+    "query": "circular repeating radial basis function transformer for cyclical features",
+    "expected": "sklego.preprocessing.RepeatingBasisFunction"
+  },
+  {
+    "query": "apply a scikit-learn transformer globally to mlforecast target series",
+    "expected": "mlforecast.target_transforms.GlobalSklearnTransformer"
+  },
+  {
+    "query": "shift future exogenous features by horizon h into historic features",
+    "expected": "utilsforecast.feature_engineering.future_exog_to_historic"
+  },
+  {
+    "query": "encode categories by target quantile instead of mean",
+    "expected": "category_encoders.QuantileEncoder"
+  },
+  {
+    "query": "mlforecast GlobalSklearnTransformer FunctionTransformer missing inverse_func",
+    "expected": "mlforecast/global-target-without-inverse"
+  },
+  {
+    "query": "TransformedTargetRegressor wrapping Pipeline raises ValueError on sample_weight",
+    "expected": "sklearn/transformed-target-pipeline-weight"
+  },
+  {
+    "query": "future_exog_to_historic default h=0 returns unchanged dataframe",
+    "expected": "utilsforecast/future-exog-zero-horizon"
+  },
+  {
+    "query": "MonotonicSplineTransformer in pipeline without positive=True on linear model",
+    "expected": "sklego/monotonic-spline-without-positive"
+  },
+  {
+    "query": "IntervalEncoder ignores span with increasing or decreasing method",
+    "expected": "sklego/interval-encoder-ignored-span"
   }
 ]

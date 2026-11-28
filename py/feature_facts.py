@@ -1,13 +1,14 @@
-"""Measure candidate features, target profile, grouping structure and pipeline variants in folds."""
+"""Measure baseline and candidate features, target drift, group structure and variants in folds."""
 
 from __future__ import annotations
 
 import hashlib
+import importlib
 import json
 import random
 import runpy
 import sys
-from contextlib import redirect_stdout
+from contextlib import AbstractContextManager, nullcontext, redirect_stdout
 from itertools import combinations
 from pathlib import Path
 from typing import Any, Protocol
@@ -22,6 +23,9 @@ MIN_SKEW_COUNT = 3
 OUTLIER_IQR_MULTIPLIER = 1.5
 SMALL_GROUP_THRESHOLD = 30
 MIN_GROUP_SPREAD_SIZE = 2
+MIN_GROUP_CORR_SIZE = 5
+MIN_HALF_SPLIT_SIZE = 4
+VARIANT_CATEGORIES = frozenset({"feature-transforms", "target-transforms", "grouping", "weighting"})
 
 
 def fingerprint(value: object) -> str:
@@ -119,7 +123,28 @@ def numeric_distribution(usable: pd.Series) -> dict[str, Any]:
     }
 
 
-def training_stability(values: pd.Series, *, categorical: bool) -> tuple[dict[str, Any], pd.Series]:
+def target_relationship(usable: pd.Series, train_y: pd.Series) -> dict[str, float | None]:
+    if not pd.api.types.is_numeric_dtype(train_y):
+        return {"pearson_r": None, "spearman_rho": None, "nonlinearity_gap": None}
+    clean_y = train_y.replace([np.inf, -np.inf], np.nan).dropna()
+    pairs = pd.concat([usable, clean_y], axis=1, join="inner")
+    if len(pairs) < MINIMUM_PAIRS or min(pairs.nunique()) < MINIMUM_SPLITS:
+        return {"pearson_r": None, "spearman_rho": None, "nonlinearity_gap": None}
+    pearson = float(np.clip(pairs.iloc[:, 0].corr(pairs.iloc[:, 1]), -1.0, 1.0))
+    ranks = pairs.rank()
+    spearman = float(np.clip(ranks.iloc[:, 0].corr(ranks.iloc[:, 1]), -1.0, 1.0))
+    if not (np.isfinite(pearson) and np.isfinite(spearman)):
+        return {"pearson_r": None, "spearman_rho": None, "nonlinearity_gap": None}
+    return {
+        "pearson_r": pearson,
+        "spearman_rho": spearman,
+        "nonlinearity_gap": float(abs(spearman) - abs(pearson)),
+    }
+
+
+def training_stability(
+    values: pd.Series, train_y: pd.Series, *, categorical: bool
+) -> tuple[dict[str, Any], pd.Series]:
     usable = values.dropna() if categorical else values.replace([np.inf, -np.inf], np.nan).dropna()
     result: dict[str, Any] = {
         "usable_count": len(usable),
@@ -135,6 +160,7 @@ def training_stability(values: pd.Series, *, categorical: bool) -> tuple[dict[st
             "reason": "No finite training values",
         }, usable
     stats = numeric_distribution(usable)
+    relation = target_relationship(usable, train_y)
     return {
         **result,
         "median": stats["median"],
@@ -143,11 +169,39 @@ def training_stability(values: pd.Series, *, categorical: bool) -> tuple[dict[st
         "skew": stats["skew"],
         "zero_share": stats["zero_share"],
         "outlier_share": stats["outlier_share"],
+        **relation,
         "reason": None,
     }, usable
 
 
-def target_profile(values: pd.Series) -> dict[str, Any]:
+def baseline_stability(tr: pd.DataFrame, baseline: list[str], train_y: pd.Series) -> dict[str, Any]:
+    profiles: dict[str, Any] = {}
+    for column in baseline:
+        if column not in tr.columns:
+            continue
+        series = tr[column]
+        categorical = not pd.api.types.is_numeric_dtype(series)
+        profiles[column], _ = training_stability(series, train_y, categorical=categorical)
+    return profiles
+
+
+def intra_fold_drift(usable: pd.Series) -> dict[str, float | None]:
+    if len(usable) < MIN_HALF_SPLIT_SIZE:
+        return {"early_vs_late_median_shift": None, "early_vs_late_iqr_ratio": None}
+    array = usable.to_numpy(dtype=float)
+    half = len(array) // 2
+    early, late = array[:half], array[half:]
+    e_q1, e_med, e_q3 = np.quantile(early, [0.25, 0.5, 0.75])
+    l_q1, l_med, l_q3 = np.quantile(late, [0.25, 0.5, 0.75])
+    early_iqr = float(e_q3 - e_q1)
+    late_iqr = float(l_q3 - l_q1)
+    return {
+        "early_vs_late_median_shift": float(l_med - e_med),
+        "early_vs_late_iqr_ratio": float(late_iqr / early_iqr) if early_iqr > 0.0 else None,
+    }
+
+
+def target_profile(train_y: pd.Series, validation_y: pd.Series) -> dict[str, Any]:
     base: dict[str, Any] = {
         "usable_count": 0,
         "missing_share": 1.0,
@@ -161,16 +215,25 @@ def target_profile(values: pd.Series) -> dict[str, Any]:
         "has_negative": False,
         "has_nonpositive": False,
         "positive_only": False,
+        "early_vs_late_median_shift": None,
+        "early_vs_late_iqr_ratio": None,
+        "val_vs_train_median_shift": None,
         "reason": None,
     }
-    if not pd.api.types.is_numeric_dtype(values):
+    if not pd.api.types.is_numeric_dtype(train_y):
         return {**base, "reason": "Non-numeric target"}
-    usable = values.replace([np.inf, -np.inf], np.nan).dropna()
-    missing_share = 1 - len(usable) / len(values)
+    usable = train_y.replace([np.inf, -np.inf], np.nan).dropna()
+    missing_share = 1 - len(usable) / len(train_y)
     if not len(usable):
         return {**base, "missing_share": missing_share, "reason": "No finite target values"}
     stats = numeric_distribution(usable)
     minimum = stats["min"]
+    val_usable = (
+        validation_y.replace([np.inf, -np.inf], np.nan).dropna()
+        if pd.api.types.is_numeric_dtype(validation_y)
+        else pd.Series(dtype=float)
+    )
+    val_shift = float(val_usable.median()) - stats["median"] if len(val_usable) else None
     return {
         "usable_count": len(usable),
         "missing_share": missing_share,
@@ -178,6 +241,8 @@ def target_profile(values: pd.Series) -> dict[str, Any]:
         "has_negative": minimum < 0.0,
         "has_nonpositive": minimum <= 0.0,
         "positive_only": minimum > 0.0,
+        **intra_fold_drift(usable),
+        "val_vs_train_median_shift": val_shift,
         "reason": None,
     }
 
@@ -196,11 +261,64 @@ def resolved_group_columns(config: dict[str, Any], manifest: dict[str, Any]) -> 
     return ordered
 
 
-def group_column_stats(
+def column_group_heterogeneity(
+    frame: pd.DataFrame, *, numeric_target: bool
+) -> tuple[float | None, float | None]:
+    spreads: list[float] = []
+    rhos: list[float] = []
+    for _, part in frame.groupby("g", sort=False):
+        if len(part) >= MIN_GROUP_SPREAD_SIZE:
+            q1, q3 = np.quantile(part["x"].to_numpy(dtype=float), [0.25, 0.75])
+            spread = float(q3 - q1)
+            if spread > 0.0:
+                spreads.append(spread)
+        if (
+            numeric_target
+            and len(part) >= MIN_GROUP_CORR_SIZE
+            and part["x"].nunique() >= MINIMUM_SPLITS
+            and part["y"].nunique() >= MINIMUM_SPLITS
+        ):
+            rho = float(np.clip(part["x"].rank().corr(part["y"].rank()), -1.0, 1.0))
+            if np.isfinite(rho):
+                rhos.append(rho)
+    scale_ratio = float(max(spreads) / min(spreads)) if len(spreads) >= MINIMUM_SPLITS else None
+    corr_range = float(max(rhos) - min(rhos)) if len(rhos) >= MINIMUM_SPLITS else None
+    return scale_ratio, corr_range
+
+
+def group_predictor_heterogeneity(
     train_groups: pd.Series,
-    validation_groups: pd.Series,
+    tr: pd.DataFrame,
     train_y: pd.Series,
+    group_col: str,
+) -> tuple[float | None, float | None]:
+    max_scale_ratio: float | None = None
+    max_corr_range: float | None = None
+    numeric_target = pd.api.types.is_numeric_dtype(train_y)
+    for column in tr.columns:
+        if column == group_col or not pd.api.types.is_numeric_dtype(tr[column]):
+            continue
+        frame = pd.DataFrame({"g": train_groups, "x": tr[column], "y": train_y})
+        frame = frame.replace([np.inf, -np.inf], np.nan).dropna()
+        if len(frame) < MINIMUM_PAIRS:
+            continue
+        ratio, corr_range = column_group_heterogeneity(frame, numeric_target=numeric_target)
+        if ratio is not None:
+            max_scale_ratio = ratio if max_scale_ratio is None else max(max_scale_ratio, ratio)
+        if corr_range is not None:
+            max_corr_range = (
+                corr_range if max_corr_range is None else max(max_corr_range, corr_range)
+            )
+    return max_scale_ratio, max_corr_range
+
+
+def group_column_stats(
+    groups: tuple[pd.Series, pd.Series],
+    tr: pd.DataFrame,
+    train_y: pd.Series,
+    group_col: str,
 ) -> dict[str, Any]:
+    train_groups, validation_groups = groups
     known = train_groups.dropna()
     counts = known.value_counts()
     group_count = len(counts)
@@ -234,6 +352,11 @@ def group_column_stats(
                             spreads.append(spread)
                 if len(spreads) >= MINIMUM_SPLITS:
                     spread_ratio = float(max(spreads) / min(spreads))
+    feature_scale_ratio, within_group_corr_range = (
+        group_predictor_heterogeneity(train_groups, tr, train_y, group_col)
+        if group_count >= MINIMUM_SPLITS
+        else (None, None)
+    )
     return {
         "group_count": group_count,
         "min_group_size": int(sizes.min()) if group_count else 0,
@@ -241,6 +364,8 @@ def group_column_stats(
         "small_groups": int(np.sum(sizes < SMALL_GROUP_THRESHOLD)) if group_count else 0,
         "target_eta_squared": eta_squared,
         "target_spread_ratio": spread_ratio,
+        "feature_scale_ratio": feature_scale_ratio,
+        "within_group_corr_range": within_group_corr_range,
         "unseen_groups": unseen_groups,
     }
 
@@ -263,7 +388,7 @@ def measure_groups(
         else:
             msg = f"declared group column {column!r} not found in development or feature matrices"
             raise ValueError(msg)
-        result[column] = group_column_stats(tr_col, va_col, train_y)
+        result[column] = group_column_stats((tr_col, va_col), tr, train_y, column)
     return result
 
 
@@ -296,6 +421,13 @@ class Fittable(Protocol):
     def fit(self, features: pd.DataFrame, target: pd.Series, **kwargs: object) -> object: ...
 
 
+def routing_context(*, enabled: bool) -> AbstractContextManager[None]:
+    if not enabled:
+        return nullcontext()
+    sklearn = importlib.import_module("sklearn")
+    return sklearn.config_context(enable_metadata_routing=True)
+
+
 def score_estimator(
     config: dict[str, Any],
     estimator: Fittable,
@@ -320,6 +452,31 @@ def score_variant(
     return score_estimator(config, estimator, columns, (train, validation))
 
 
+def parse_variant_spec(
+    name: str, spec: object, default_columns: list[str], raw_train: pd.DataFrame
+) -> tuple[list[str], Any, dict[str, Any], bool, str | None]:
+    if callable(spec):
+        return default_columns, spec, {}, False, None
+    if not isinstance(spec, dict):
+        msg = f"variant {name!r} must be a callable or a mapping"
+        raise TypeError(msg)
+    columns = list(spec.get("columns") or default_columns)
+    maker = spec["make_estimator"]
+    fit_kwargs: dict[str, Any] = {}
+    if "fit_params" in spec:
+        fit_kwargs.update(spec["fit_params"](raw_train))
+    if "sample_weight" in spec:
+        fit_kwargs["sample_weight"] = spec["sample_weight"](raw_train)
+    metadata_routing = bool(spec.get("metadata_routing", False))
+    category = spec.get("category")
+    if category is not None:
+        require(
+            category in VARIANT_CATEGORIES,
+            f"variant {name!r} has unsupported category {category!r}",
+        )
+    return columns, maker, fit_kwargs, metadata_routing, category
+
+
 def measure_variants(
     config: dict[str, Any],
     baseline: tuple[list[str], float],
@@ -335,38 +492,30 @@ def measure_variants(
     reference_cache: dict[tuple[str, ...], float] = {tuple(baseline_cols): baseline_score}
     results: dict[str, Any] = {}
     for name, spec in specs.items():
-        if callable(spec):
-            columns = default_columns
-            maker = spec
-            fit_kwargs: dict[str, Any] = {}
-        elif isinstance(spec, dict):
-            columns = list(spec.get("columns") or default_columns)
-            maker = spec["make_estimator"]
-            fit_kwargs = {}
-            if "fit_params" in spec:
-                fit_kwargs.update(spec["fit_params"](raw_train))
-            if "sample_weight" in spec:
-                fit_kwargs["sample_weight"] = spec["sample_weight"](raw_train)
-        else:
-            msg = f"variant {name!r} must be a callable or a mapping"
-            raise TypeError(msg)
+        columns, maker, fit_kwargs, routed, category = parse_variant_spec(
+            name, spec, default_columns, raw_train
+        )
         key = tuple(columns)
         if key not in reference_cache:
             reference_cache[key] = score_variant(config, columns, train, validation)
         reference_score = reference_cache[key]
         random.seed(0)
-        estimator = maker(columns)
-        score = score_estimator(
-            config, estimator, columns, (train, validation), fit_kwargs=fit_kwargs
-        )
+        with routing_context(enabled=routed):
+            estimator = maker(columns)
+            score = score_estimator(
+                config, estimator, columns, (train, validation), fit_kwargs=fit_kwargs
+            )
         improvement = (
             reference_score - score if config["direction"] == "loss" else score - reference_score
         )
-        results[name] = {
+        entry: dict[str, Any] = {
             "score": score,
             "reference_score": reference_score,
             "improvement": improvement,
         }
+        if category is not None:
+            entry["category"] = category
+        results[name] = entry
     return results
 
 
@@ -411,7 +560,9 @@ def measure_fold(
             require(
                 pd.api.types.is_numeric_dtype(raw_train), "categorical feature needs raw levels"
             )
-        stability[feature_id], usable = training_stability(raw_train, categorical=categorical)
+        stability[feature_id], usable = training_stability(
+            raw_train, train_y, categorical=categorical
+        )
         if not categorical:
             numeric[feature_id] = usable
         score = score_variant(config, [*baseline, column], (tr, train_y), (va, validation_y))
@@ -421,7 +572,8 @@ def measure_fold(
         ablation[feature_id] = {"score": score, "improvement": improvement}
     return {
         "baseline_score": baseline_score,
-        "target_profile": target_profile(train_y),
+        "baseline_stability": baseline_stability(tr, baseline, train_y),
+        "target_profile": target_profile(train_y, validation_y),
         "group_structure": measure_groups(
             config, manifest, (frame, tr, va), (train, validation), train_y
         ),

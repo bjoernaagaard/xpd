@@ -1,0 +1,60 @@
+id: interval-encoder-ignored-span
+language: python
+severity: warning
+message: IntervalEncoder ignores span when method is "increasing" or "decreasing". Drop span or use method="normal".
+rule:
+  kind: call
+  all:
+    - has: { field: function, pattern: $ENC }
+    - has:
+        field: arguments
+        all:
+          - any:
+              - has:
+                  kind: keyword_argument
+                  all:
+                    - has: { field: name, regex: '^method$' }
+                    - has: { field: value, kind: string, regex: '^["''](increasing|decreasing)["'']$' }
+              - has:
+                  nthChild: { position: 3, ofRule: { not: { kind: comment } } }
+                  kind: string
+                  regex: '^["''](increasing|decreasing)["'']$'
+          - any:
+              - has: { kind: keyword_argument, has: { field: name, regex: '^span$' } }
+              - has:
+                  nthChild: { position: 2, ofRule: { not: { kind: comment } } }
+                  not: { kind: keyword_argument }
+metadata:
+  holds:
+    ENC: { regex: '(^|\.)IntervalEncoder$' }
+---
+id: interval-encoder-ignored-span
+language: python
+severity: error
+message: IntervalEncoder requires 0 < span <= 1 and raises ValueError at fit otherwise. Pass a span in (0, 1].
+rule:
+  kind: call
+  all:
+    - has: { field: function, pattern: $ENC }
+    - has:
+        field: arguments
+        any:
+          - has:
+              kind: keyword_argument
+              all:
+                - has: { field: name, regex: '^span$' }
+                - has: { field: value, matches: invalid-span }
+          - has:
+              nthChild: { position: 2, ofRule: { not: { kind: comment } } }
+              matches: invalid-span
+utils:
+  invalid-span:
+    any:
+      - kind: unary_operator
+      - kind: integer
+        regex: '^(0|[2-9][0-9]*|1[0-9]+)$'
+      - kind: float
+        regex: '^(0(\.0+)?|[2-9][0-9]*\.[0-9]*|1\.0*[1-9][0-9]*)$'
+metadata:
+  holds:
+    ENC: { regex: '(^|\.)IntervalEncoder$' }

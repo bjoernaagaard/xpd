@@ -1,0 +1,49 @@
+id: global-target-without-inverse
+language: python
+severity: error
+message: GlobalSklearnTransformer wraps a FunctionTransformer with no inverse_func, so MLForecast.predict returns transformed target units without error. Pass inverse_func= to FunctionTransformer or use a reversible scaler.
+rule:
+  kind: call
+  all:
+    - has: { field: function, pattern: $GST }
+    - has:
+        field: arguments
+        any:
+          - has: { nthChild: { position: 1, ofRule: { not: { kind: comment } } }, matches: one-way-fn }
+          - has:
+              kind: keyword_argument
+              all:
+                - has: { field: name, regex: '^transformer$' }
+                - has: { field: value, matches: one-way-fn }
+utils:
+  one-way-fn:
+    kind: call
+    all:
+      - has: { field: function, regex: '(^|\.)FunctionTransformer$' }
+      - has:
+          field: arguments
+          all:
+            - any:
+                - has:
+                    nthChild: { position: 1, ofRule: { not: { kind: comment } } }
+                    not: { any: [{ kind: keyword_argument }, { kind: none }, { kind: list_splat }, { kind: dictionary_splat }] }
+                - has:
+                    kind: keyword_argument
+                    all:
+                      - has: { field: name, regex: '^func$' }
+                      - not: { has: { field: value, kind: none } }
+            - not:
+                has:
+                  any:
+                    - kind: list_splat
+                    - kind: dictionary_splat
+                    - all:
+                        - nthChild: { position: 2, ofRule: { not: { kind: comment } } }
+                        - not: { any: [{ kind: keyword_argument }, { kind: none }] }
+                    - kind: keyword_argument
+                      all:
+                        - has: { field: name, regex: '^inverse_func$' }
+                        - not: { has: { field: value, kind: none } }
+metadata:
+  holds:
+    GST: { regex: '(^|\.)GlobalSklearnTransformer$' }

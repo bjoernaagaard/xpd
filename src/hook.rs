@@ -468,7 +468,7 @@ fn user_prompt(cwd: &Path, prompt: &str) -> Result<ExitCode> {
     let feature_review = feature_review_prompt(prompt);
     if feature_review {
         text.push(
-            "Model feature task: run `xpd feature-review <paths>` to list cutoff, transform, grouping and weighting findings and questions. Use `xpd feature-review start` to record the review, follow the `xpd` skill, and read `xpd api xpd/recipe/feature-module`.".to_owned(),
+            "Model feature task: run `xpd feature-review <paths>` to list cutoff, transform, grouping and weighting findings and questions. Use `xpd feature-review start` to record the review, follow the `xpd` skill, and read `xpd api xpd/recipe/feature-module` or `xpd api xpd/recipe/feature-representation`.".to_owned(),
         );
     }
     if !chart && !feature_review && ts_review_prompt(prompt) {
@@ -904,6 +904,12 @@ fn feature_review_prompt(prompt: &str) -> bool {
                 | "hierarchicalregressor"
                 | "transformedtargetregressor"
                 | "decayestimator"
+                | "monotonicsplinetransformer"
+                | "intervalencoder"
+                | "repeatingbasisfunction"
+                | "splinetransformer"
+                | "quantileencoder"
+                | "globalsklearntransformer"
         )
     }) || phrase(&["sample", "weight"])
         || phrase(&["sample", "weights"])
@@ -913,6 +919,8 @@ fn feature_review_prompt(prompt: &str) -> bool {
         || phrase(&["target", "transform"])
         || phrase(&["target", "transforms"])
         || phrase(&["target", "scaler"])
+        || phrase(&["monotonic", "spline"])
+        || phrase(&["future", "exog", "to", "historic"])
         || (words
             .iter()
             .any(|word| matches!(*word, "grouped" | "hierarchical"))

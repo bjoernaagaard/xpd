@@ -1,11 +1,12 @@
 """Positive and negative samples for MLForecast pack rules."""
 
+import numpy as np
 from mlforecast import MLForecast
-from mlforecast.target_transforms import LocalRobustScaler
+from mlforecast.target_transforms import GlobalSklearnTransformer, LocalRobustScaler
 from mlforecast.utils import PredictionIntervals
 from sklearn.linear_model import Ridge
 from sklearn.pipeline import make_pipeline
-from sklearn.preprocessing import StandardScaler
+from sklearn.preprocessing import FunctionTransformer, StandardScaler
 
 
 def intervals(train):
@@ -20,7 +21,11 @@ def target_scalers():
     bad = LocalRobustScaler(scale="std")  # xpd: target-robust-invalid-scale
     good_iqr = LocalRobustScaler(scale="iqr")
     good_mad = LocalRobustScaler("mad")
-    return bad, good_iqr, good_mad
+    bad_global = GlobalSklearnTransformer(FunctionTransformer(np.log1p))  # xpd: global-target-without-inverse
+    bad_global_kw = GlobalSklearnTransformer(transformer=FunctionTransformer(func=np.log1p, inverse_func=None))  # xpd: global-target-without-inverse
+    good_global = GlobalSklearnTransformer(FunctionTransformer(np.log1p, inverse_func=np.expm1))
+    good_global_scaler = GlobalSklearnTransformer(StandardScaler())
+    return bad, good_iqr, good_mad, bad_global, bad_global_kw, good_global, good_global_scaler
 
 
 def weighted_pipeline(train):

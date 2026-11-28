@@ -1,0 +1,58 @@
+id: transformed-target-pipeline-weight
+language: python
+severity: error
+message: TransformedTargetRegressor forwards sample_weight directly to its inner regressor, which raises ValueError on a Pipeline unless metadata routing is enabled and each step declares set_fit_request(sample_weight=...).
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        all:
+          - kind: attribute
+          - has: { field: attribute, regex: '^fit$' }
+          - has:
+              field: object
+              any:
+                - kind: identifier
+                  pattern: $TTR
+                - matches: ttr-with-pipeline
+    - has:
+        field: arguments
+        has:
+          kind: keyword_argument
+          all:
+            - has: { field: name, regex: '^sample_weight$' }
+            - not: { has: { field: value, kind: none } }
+    - not: { matches: routed-file }
+utils:
+  ttr-with-pipeline:
+    kind: call
+    all:
+      - has: { field: function, regex: '(^|\.)TransformedTargetRegressor$' }
+      - has:
+          field: arguments
+          has:
+            stopBy: end
+            kind: call
+            has: { field: function, regex: '(^|\.)(Pipeline|make_pipeline)$' }
+  routed-file:
+    inside:
+      kind: module
+      stopBy: end
+      has:
+        stopBy: end
+        kind: keyword_argument
+        has: { field: name, regex: '^enable_metadata_routing$' }
+        not: { has: { field: value, regex: '^False$' } }
+metadata:
+  holds:
+    TTR:
+      kind: call
+      all:
+        - has: { field: function, regex: '(^|\.)TransformedTargetRegressor$' }
+        - has:
+            field: arguments
+            has:
+              stopBy: end
+              kind: call
+              has: { field: function, regex: '(^|\.)(Pipeline|make_pipeline)$' }

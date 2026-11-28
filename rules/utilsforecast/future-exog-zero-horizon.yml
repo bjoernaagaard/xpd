@@ -1,0 +1,25 @@
+id: future-exog-zero-horizon
+language: python
+severity: warning
+message: future_exog_to_historic defaults to h=0 and returns the frame unchanged with an empty future frame. Pass a positive forecast horizon h.
+rule:
+  kind: call
+  all:
+    - has: { field: function, pattern: $FN }
+    - has:
+        field: arguments
+        not:
+          has:
+            any:
+              - kind: list_splat
+              - kind: dictionary_splat
+              - all:
+                  - nthChild: { position: 4, ofRule: { not: { kind: comment } } }
+                  - not: { any: [{ kind: keyword_argument }, { kind: integer, regex: '^0$' }, { kind: unary_operator }] }
+              - kind: keyword_argument
+                all:
+                  - has: { field: name, regex: '^h$' }
+                  - not: { has: { field: value, any: [{ kind: integer, regex: '^0$' }, { kind: unary_operator }] } }
+metadata:
+  holds:
+    FN: { regex: '(^|\.)future_exog_to_historic$' }

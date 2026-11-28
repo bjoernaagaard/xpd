@@ -12,6 +12,8 @@ The scikit-lego pack catches silent argument mistakes, pipeline ordering traps, 
 - pca-outlier-after-scaler
 - outlier-threshold
 - grouped-shrinkage-arguments
+- interval-encoder-ignored-span
+- monotonic-spline-without-positive
 
 ## Rows and fits
 

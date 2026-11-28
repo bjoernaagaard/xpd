@@ -58,6 +58,7 @@ enum Kind {
     ScoreOnTrainingRows,
     StatefulFunctionTransformer,
     TransformedTargetPair,
+    TransformedTargetPipelineWeight,
     TuneOnTest,
     UnknownScoringName,
     AddLagsPositive,
@@ -68,6 +69,8 @@ enum Kind {
     DictMapperNotInt,
     EstimatorTransformerProba,
     GroupedShrinkageArguments,
+    IntervalEncoderIgnoredSpan,
+    MonotonicSplineWithoutPositive,
     OutlierRemoverBeforeModel,
     OutlierThreshold,
     PcaOutlierAfterScaler,
@@ -82,8 +85,11 @@ enum Kind {
     IndptrMissingZero,
     LocalRobustInvalidScale,
     BoxcoxGuerreroWithoutSeasonLength,
+    GlobalTargetWithoutInverse,
     TargetRobustInvalidScale,
     WeightColOnPipeline,
+    FutureExogZeroHorizon,
+    MaseWithoutTrainDf,
     RollingIncludesCurrent,
     RollingCrossesGroups,
     TargetEncoderBeforeOuterCv,
@@ -128,6 +134,7 @@ impl Kind {
             Self::ScoreOnTrainingRows => "sklearn/score-on-training-rows",
             Self::StatefulFunctionTransformer => "sklearn/stateful-function-transformer",
             Self::TransformedTargetPair => "sklearn/transformed-target-pair",
+            Self::TransformedTargetPipelineWeight => "sklearn/transformed-target-pipeline-weight",
             Self::TuneOnTest => "sklearn/tune-on-test",
             Self::UnknownScoringName => "sklearn/unknown-scoring-name",
             Self::AddLagsPositive => "sklego/add-lags-positive",
@@ -138,6 +145,8 @@ impl Kind {
             Self::DictMapperNotInt => "sklego/dict-mapper-not-int",
             Self::EstimatorTransformerProba => "sklego/estimator-transformer-proba",
             Self::GroupedShrinkageArguments => "sklego/grouped-shrinkage-arguments",
+            Self::IntervalEncoderIgnoredSpan => "sklego/interval-encoder-ignored-span",
+            Self::MonotonicSplineWithoutPositive => "sklego/monotonic-spline-without-positive",
             Self::OutlierRemoverBeforeModel => "sklego/outlier-remover-before-model",
             Self::OutlierThreshold => "sklego/outlier-threshold",
             Self::PcaOutlierAfterScaler => "sklego/pca-outlier-after-scaler",
@@ -154,8 +163,11 @@ impl Kind {
             Self::BoxcoxGuerreroWithoutSeasonLength => {
                 "coreforecast/boxcox-guerrero-without-season-length"
             }
+            Self::GlobalTargetWithoutInverse => "mlforecast/global-target-without-inverse",
             Self::TargetRobustInvalidScale => "mlforecast/target-robust-invalid-scale",
             Self::WeightColOnPipeline => "mlforecast/weight-col-on-pipeline",
+            Self::FutureExogZeroHorizon => "utilsforecast/future-exog-zero-horizon",
+            Self::MaseWithoutTrainDf => "utilsforecast/mase-without-train-df",
             Self::RollingIncludesCurrent => "feature-review/rolling-includes-current",
             Self::RollingCrossesGroups => "feature-review/rolling-crosses-groups",
             Self::TargetEncoderBeforeOuterCv => "feature-review/target-encoder-before-outer-cv",
@@ -191,11 +203,14 @@ impl ledger::LedgerKind for Kind {
             | Self::MetadataRouting
             | Self::MetricArgumentsSwapped
             | Self::PipelineFitParams
+            | Self::TransformedTargetPipelineWeight
             | Self::DecayWithoutSampleWeight
             | Self::EstimatorTransformerProba
             | Self::GroupedShrinkageArguments
+            | Self::MonotonicSplineWithoutPositive
             | Self::ScorerCalledAsMetric
             | Self::UnseededRandomEstimator
+            | Self::MaseWithoutTrainDf
             | Self::WeightColOnPipeline => Group::Pipeline,
             Self::EncodeBeforeSplit
             | Self::SupervisedEncoderWithoutTarget
@@ -237,7 +252,10 @@ impl ledger::LedgerKind for Kind {
             | Self::IndptrMissingZero
             | Self::LocalRobustInvalidScale
             | Self::BoxcoxGuerreroWithoutSeasonLength
+            | Self::GlobalTargetWithoutInverse
             | Self::TargetRobustInvalidScale
+            | Self::IntervalEncoderIgnoredSpan
+            | Self::FutureExogZeroHorizon
             | Self::DuplicateFeatureComputation => Group::Computation,
         }
     }

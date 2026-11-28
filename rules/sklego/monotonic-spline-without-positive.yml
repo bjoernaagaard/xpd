@@ -1,0 +1,30 @@
+id: monotonic-spline-without-positive
+language: python
+severity: warning
+message: MonotonicSplineTransformer produces monotone I-spline bases whose prediction monotonicity holds only when the linear model constrains coefficients with positive=True. Pass positive=True on the linear regressor or document why unconstrained signs are intended.
+rule:
+  pattern: $F($$$A)
+  all:
+    - has: { field: function, regex: '(^|\.)MonotonicSplineTransformer$' }
+    - inside:
+        stopBy: end
+        kind: call
+        all:
+          - has: { field: function, regex: '(^|\.)(Pipeline|make_pipeline|DebugPipeline|make_debug_pipeline)$' }
+          - has:
+              field: arguments
+              has:
+                stopBy: end
+                kind: call
+                all:
+                  - has: { field: function, regex: '(^|\.)(LinearRegression|Ridge|Lasso|LassoCV|ElasticNet|ElasticNetCV|LADRegression|QuantileRegression|ImbalancedLinearRegression)$' }
+                  - not:
+                      has:
+                        field: arguments
+                        has:
+                          any:
+                            - kind: dictionary_splat
+                            - kind: keyword_argument
+                              all:
+                                - has: { field: name, regex: '^positive$' }
+                                - has: { field: value, regex: '^True$' }

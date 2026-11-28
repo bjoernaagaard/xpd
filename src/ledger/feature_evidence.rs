@@ -132,6 +132,9 @@ impl FeatureEvidence {
                 changed.contains(owner)
             });
             let context_changed = owner_changed || self.context != current.context;
+            let features_changed = fold_field(&self.facts, "baseline_stability")
+                .ne(fold_field(&current.facts, "baseline_stability"))
+                || fold_field(&self.facts, "stability").ne(fold_field(&current.facts, "stability"));
             let target_changed = fold_field(&self.facts, "target_profile")
                 .ne(fold_field(&current.facts, "target_profile"))
                 || self.facts.get("target_drift") != current.facts.get("target_drift");
@@ -141,8 +144,11 @@ impl FeatureEvidence {
                 fold_field(&self.facts, "variants").ne(fold_field(&current.facts, "variants"));
             let baseline_changed = fold_field(&self.facts, "baseline_score")
                 .ne(fold_field(&current.facts, "baseline_score"));
+            if context_changed || features_changed || variants_changed || baseline_changed {
+                stale.insert("pipeline/feature-transforms".to_owned());
+            }
             if context_changed || target_changed || variants_changed || baseline_changed {
-                stale.insert("pipeline/transforms".to_owned());
+                stale.insert("pipeline/target-transforms".to_owned());
             }
             if context_changed || groups_changed || variants_changed {
                 stale.insert("pipeline/grouping".to_owned());
@@ -166,20 +172,7 @@ impl FeatureEvidence {
             answer.item
         );
         if id == "pipeline" {
-            ensure!(
-                !self.context.is_null()
-                    && matches!(question, "transforms" | "grouping" | "weighting"),
-                "the checklist has no pipeline item {}",
-                answer.item
-            );
-            if answer.verdict == ChecklistVerdict::NotApplicable {
-                ensure!(
-                    matches!(question, "grouping" | "weighting"),
-                    "na does not apply to {}",
-                    answer.item
-                );
-            }
-            return Ok(());
+            return self.validate_pipeline_answer(question, answer.verdict, reason, &answer.item);
         }
         let candidate = self
             .candidates
@@ -217,6 +210,94 @@ impl FeatureEvidence {
         }
         Ok(())
     }
+
+    fn validate_pipeline_answer(
+        &self,
+        question: &str,
+        verdict: ChecklistVerdict,
+        reason: &str,
+        item: &str,
+    ) -> Result<()> {
+        ensure!(
+            !self.context.is_null()
+                && matches!(
+                    question,
+                    "feature-transforms" | "target-transforms" | "grouping" | "weighting"
+                ),
+            "the checklist has no pipeline item {item}"
+        );
+        ensure!(
+            reason.len() >= 20,
+            "{item} needs concrete measured evidence or model-family justification"
+        );
+        if verdict == ChecklistVerdict::NotApplicable {
+            ensure!(
+                matches!(question, "grouping" | "weighting"),
+                "na does not apply to {item}"
+            );
+            if question == "grouping" {
+                ensure!(
+                    !has_measured_groups(&self.facts),
+                    "na does not apply to {item} when group_structure measured at least two groups"
+                );
+            }
+            return Ok(());
+        }
+        if question == "target-transforms" && verdict == ChecklistVerdict::Pass {
+            let any_negative = target_flag(&self.facts, "any_negative", "has_negative");
+            let any_nonpositive = target_flag(&self.facts, "any_nonpositive", "has_nonpositive");
+            let has_guard = DOMAIN_GUARD.is_match(reason);
+            if any_negative && NEGATIVE_UNSAFE_TRANSFORM.is_match(reason) && !has_guard {
+                anyhow::bail!(
+                    "{item} cites log/log1p/Box-Cox on a target with negative values; cite a shift, Yeo-Johnson, Guerrero, or why it was rejected"
+                );
+            }
+            if any_nonpositive && NONPOSITIVE_UNSAFE_TRANSFORM.is_match(reason) && !has_guard {
+                anyhow::bail!(
+                    "{item} cites Box-Cox/LocalBoxCox/log on a non-positive target; cite a shift, log1p, Yeo-Johnson, Guerrero, or why it was rejected"
+                );
+            }
+        }
+        Ok(())
+    }
+}
+
+static NEGATIVE_UNSAFE_TRANSFORM: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)\b(log1p|box[- ]?cox|localboxcox|np\.log)\b").expect("valid negative regex")
+});
+
+static NONPOSITIVE_UNSAFE_TRANSFORM: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)\b(box[- ]?cox|localboxcox|np\.log)\b").expect("valid nonpositive regex")
+});
+
+static DOMAIN_GUARD: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)\b(shift|offset|yeo[- ]?johnson|guerrero|reject|block|avoid|cannot|not used|skip|drop|unusable|unsafe)\b")
+        .expect("valid domain-guard regex")
+});
+
+fn has_measured_groups(facts: &Value) -> bool {
+    facts["folds"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|fold| fold.get("group_structure").and_then(Value::as_object))
+        .flat_map(|groups| groups.values())
+        .any(|stats| {
+            stats["group_count"]
+                .as_u64()
+                .is_some_and(|count| count >= 2)
+        })
+}
+
+fn target_flag(facts: &Value, drift_key: &str, fold_key: &str) -> bool {
+    if facts["target_drift"][drift_key].as_bool() == Some(true) {
+        return true;
+    }
+    facts["folds"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .any(|fold| fold["target_profile"][fold_key].as_bool() == Some(true))
 }
 
 static SOURCE_LOCATOR: LazyLock<Regex> = LazyLock::new(|| {

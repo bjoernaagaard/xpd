@@ -8,5 +8,6 @@ The MLForecast pack checks interval calibration, sample-weight routing, and loca
 
 ## Target transforms and sample weights
 
+- global-target-without-inverse
 - target-robust-invalid-scale
 - weight-col-on-pipeline

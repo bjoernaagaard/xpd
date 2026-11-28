@@ -1,10 +1,10 @@
 Use `xpd feature-review` to review the domain mechanism, publication cutoff, development-fold lift, separate feature and target transforms, grouping strategy, and sample weighting of a model pipeline.
 
-The bare command lists findings, per-feature or per-hypothesis questions, and pipeline-level representation questions (`pipeline/transforms`, `pipeline/grouping`, `pipeline/weighting`). Paths default to `.` or to those recorded by `start`. Use `--kind`, `--limit` and `--since` to compare or filter the display. `--questions` prints the catalog without a project. JSON lists `read`, `findings`, `summary` and `checklist`. Findings include their source rule and locations. `read` holds the manifest, graph and runtime facts. A static-only list has `read.facts: null`.
+The bare command lists findings, per-feature or per-hypothesis questions, and four pipeline-level representation questions (`pipeline/feature-transforms`, `pipeline/target-transforms`, `pipeline/grouping`, `pipeline/weighting`). Paths default to `.` or to those recorded by `start`. Use `--kind`, `--limit` and `--since` to compare or filter the display. `--questions` prints the catalog without a project. JSON lists `read`, `findings`, `summary` and `checklist`. Findings include their source rule and locations. `read` holds the manifest, graph and runtime facts. A static-only list has `read.facts: null`.
 
 ```console
 $ xpd feature-review --questions --format json | jq -c '[.questions[].id] | sort'
-["availability","grouping","lineage","mechanism","regimes","transforms","value","weighting"]
+["availability","feature-transforms","grouping","lineage","mechanism","regimes","target-transforms","value","weighting"]
 ```
 
 ## Manifest
@@ -26,9 +26,9 @@ Commit `feature-review.json` at the Git root. Without it the survey runs only th
 }
 ```
 
-An optional `pipeline` block sets `owner` (the file checked when gating a design fix for `pipeline/transforms`, `pipeline/grouping` or `pipeline/weighting`, defaulting to `feature-review.json`) and `group_cols` (candidate grouping characteristics such as delivery hour or entity ID measured per fold).
+An optional `pipeline` block sets `owner` (the file checked when gating a design fix for `pipeline/feature-transforms`, `pipeline/target-transforms`, `pipeline/grouping` or `pipeline/weighting`, defaulting to `feature-review.json`) and `group_cols` (candidate grouping characteristics such as delivery hour or entity ID measured per fold).
 
-A `rolling` declaration has `source` (a parameter or literal column), optional `group_keys` and optional `prior_only`. The survey checks direct trailing windows, all-row target encoding before outer cross-validation, exact arithmetic duplicates across declared nodes in one Driver, sample-weight routing in scikit-learn, scikit-lego and MLForecast, shrinkage arguments on grouped estimators, and local scaler contracts in CoreForecast and MLForecast. Prior-only declarations should reflect what was available at publication time.
+A `rolling` declaration has `source` (a parameter or literal column), optional `group_keys` and optional `prior_only`. The survey checks direct trailing windows, all-row target encoding before outer cross-validation, exact arithmetic duplicates across declared nodes in one Driver, monotone spline and interval encoder contracts, nested CV seeding, sample-weight routing in scikit-learn, scikit-lego and MLForecast, shrinkage arguments on grouped estimators, reversible target transforms, and local scaler and exogenous lag contracts in CoreForecast, UtilsForecast and MLForecast. Prior-only declarations should reflect what was available at publication time.
 
 ## Runtime adapter
 
@@ -44,7 +44,7 @@ A Python adapter defines `review()` and returns a mapping with these fields.
 | `group_columns` | Optional list of candidate grouping columns (such as `["hour", "zone"]`) to profile per fold alongside `pipeline.group_cols` and `group`. |
 | `build_features` | Callable receiving `train_X, train_y, validation_X`. Return aligned training and validation DataFrames and a dict mapping categorical feature IDs to pairs of raw training and validation Series. |
 | `make_estimator` | Callable receiving ordered column names. Return a fresh estimator with fixed settings and seeds. Put baseline preprocessing in this estimator. |
-| `variants` | Optional dict mapping representation variant names (separate feature and target scalers, grouped transforms, grouped or hierarchical models, sample weights or time decay) to callables `make_estimator(columns)` or dicts with `make_estimator`, optional `columns`, optional `sample_weight(train_df)` and optional `fit_params(train_df)`. |
+| `variants` | Optional dict mapping representation variant names to callables `make_estimator(columns)` or dicts with `make_estimator`, optional `columns`, optional `sample_weight(train_df)`, optional `fit_params(train_df)`, optional `metadata_routing: true` (isolated inside `sklearn.config_context`), and optional `category` (`feature-transforms`, `target-transforms`, `grouping`, or `weighting`). |
 | `variant_columns` | Optional default column list passed to callable entries in `variants` (defaults to `baseline`). |
 | `score`, `metric`, `direction` | Callable receiving the fitted estimator, validation features and validation target. Declare the metric name and direction (`loss` or `gain`). |
 
@@ -56,11 +56,12 @@ A command adapter executes at the Git root of the measured tree and prints the s
 | --- | --- |
 | `protocol` | `development_fingerprint`, `split_fingerprint`, `development_rows`, `mode`, `baseline`, `metric`, `direction`, and optional `justification` |
 | `folds[].boundary` | Row `overlap`, `group_overlap` when grouped, and UTC `train_latest`, `validation_cutoff`, and `train_label_latest` in time mode |
-| `folds[].target_profile` | Inner training target min, max, median, IQR, skewness, zero share, outlier share, and sign flags (`has_negative`, `has_nonpositive`, `positive_only`) |
-| `target_drift` | Across-fold target median range, median shift, IQR ratio, and sign flags for evaluating recency decay and domain safety |
-| `folds[].group_structure` | Per-group-column `group_count`, min and median group size, `small_groups` under 30 rows, `target_eta_squared`, `target_spread_ratio`, and `unseen_groups` |
-| `folds[].variants`, `variants` | Per-fold `score`, `reference_score`, signed `improvement`, and across-fold mean plus range for each declared representation variant |
-| `folds[].stability` | Usable count, missing share, numeric median, IQR, min, skewness, zero share, outlier share, or raw categorical level count |
+| `folds[].baseline_stability` | Distribution and target-relationship stats (`median`, `iqr`, `min`, `skew`, `zero_share`, `outlier_share`, `pearson_r`, `spearman_rho`, `nonlinearity_gap`, or `levels`) for every baseline predictor |
+| `folds[].target_profile` | Inner training target min, max, median, IQR, skewness, zero share, outlier share, sign flags, intra-fold `early_vs_late_median_shift` and `early_vs_late_iqr_ratio`, and `val_vs_train_median_shift` |
+| `target_drift` | Across-fold target median range, median shift, IQR ratio, max intra-fold shift and IQR ratio, max validation shift, and sign flags |
+| `folds[].group_structure` | Per-group-column `group_count`, min and median group size, `small_groups` under 30 rows, `target_eta_squared`, `target_spread_ratio`, `feature_scale_ratio`, `within_group_corr_range`, and `unseen_groups` |
+| `folds[].variants`, `variants` | Per-fold `score`, `reference_score`, signed `improvement`, optional `category`, and across-fold mean plus range for each declared representation variant |
+| `folds[].stability` | Usable count, missing share, numeric median, IQR, min, skewness, zero share, outlier share, `pearson_r`, `spearman_rho`, `nonlinearity_gap`, or raw categorical level count |
 | `folds[].unseen` | Validation unseen numerator, denominator, rate, and missing count |
 | `folds[].clusters` | Training Spearman edges with pair counts and connected components |
 | `folds[].ablation` | Baseline-plus-one score, paired improvement, and mean plus range across folds (undefined values carry a reason) |
@@ -78,7 +79,7 @@ A command adapter executes at the Git root of the measured tree and prints the s
 | [approve](approve/) | Approve a fix that changes an interface. |
 | [drop](drop/) | Record a reason for abandoning a fix. |
 
-See the [feature review guide](../../guides/feature-review/) for the review sequence.
+See the [feature review guide](../../guides/feature-review/) for the review sequence and `xpd api xpd/recipe/feature-representation` for runnable examples across all six libraries.
 
 ## Exit status
 

@@ -34,6 +34,8 @@ struct Fold {
     validation_count: u32,
     boundary: Boundary,
     baseline_score: f64,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    baseline_stability: BTreeMap<String, Stability>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     target_profile: Option<TargetProfile>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -68,6 +70,12 @@ struct TargetProfile {
     has_nonpositive: bool,
     positive_only: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    early_vs_late_median_shift: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    early_vs_late_iqr_ratio: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    val_vs_train_median_shift: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     reason: Option<String>,
 }
 
@@ -81,6 +89,10 @@ struct GroupStructure {
     target_eta_squared: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     target_spread_ratio: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    feature_scale_ratio: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    within_group_corr_range: Option<f64>,
     unseen_groups: u32,
 }
 
@@ -89,6 +101,8 @@ struct VariantAblation {
     score: f64,
     reference_score: f64,
     improvement: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    category: Option<String>,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -120,6 +134,12 @@ struct Stability {
     zero_share: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     outlier_share: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pearson_r: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    spearman_rho: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    nonlinearity_gap: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     reason: Option<String>,
 }
@@ -208,14 +228,18 @@ pub(super) fn measure(adapter: &str, root: &Path, manifest: &Manifest) -> Result
         .into_iter()
         .map(|id| {
             let improvements = facts.folds.iter().map(|fold| fold.ablation[id].improvement);
-            (id, summarize_improvements(improvements, fold_count))
+            (id, summarize_improvements(improvements, fold_count, None))
         })
         .collect();
     let variant_summary: BTreeMap<_, _> = expected_variants
         .into_iter()
         .map(|id| {
             let improvements = facts.folds.iter().map(|fold| fold.variants[id].improvement);
-            (id, summarize_improvements(improvements, fold_count))
+            let category = facts.folds[0].variants[id].category.as_deref();
+            (
+                id,
+                summarize_improvements(improvements, fold_count, category),
+            )
         })
         .collect();
     let target_drift = summarize_target_drift(&facts.folds);
@@ -231,11 +255,19 @@ pub(super) fn measure(adapter: &str, root: &Path, manifest: &Manifest) -> Result
     Ok(measured)
 }
 
-fn summarize_improvements(improvements: impl Iterator<Item = f64> + Clone, count: f64) -> Value {
+fn summarize_improvements(
+    improvements: impl Iterator<Item = f64> + Clone,
+    count: f64,
+    category: Option<&str>,
+) -> Value {
     let mean = improvements.clone().map(|lift| lift / count).sum::<f64>();
     let minimum = improvements.clone().fold(f64::INFINITY, f64::min);
     let maximum = improvements.fold(f64::NEG_INFINITY, f64::max);
-    json!({"mean": mean, "range": [minimum, maximum]})
+    let mut entry = json!({"mean": mean, "range": [minimum, maximum]});
+    if let Some(category) = category {
+        entry["category"] = json!(category);
+    }
+    entry
 }
 
 fn summarize_target_drift(folds: &[Fold]) -> Option<Value> {
@@ -256,10 +288,25 @@ fn summarize_target_drift(folds: &[Fold]) -> Option<Value> {
     let iqr_min = iqrs.iter().copied().fold(f64::INFINITY, f64::min);
     let iqr_max = iqrs.iter().copied().fold(f64::NEG_INFINITY, f64::max);
     let iqr_ratio = (iqr_min > 0.0).then_some(iqr_max / iqr_min);
+    let max_abs_intra_fold_shift = profiles
+        .iter()
+        .filter_map(|p| p.early_vs_late_median_shift.map(f64::abs))
+        .reduce(f64::max);
+    let max_intra_fold_iqr_ratio = profiles
+        .iter()
+        .filter_map(|p| p.early_vs_late_iqr_ratio)
+        .reduce(f64::max);
+    let max_abs_val_shift = profiles
+        .iter()
+        .filter_map(|p| p.val_vs_train_median_shift.map(f64::abs))
+        .reduce(f64::max);
     Some(json!({
         "median_range": [median_min, median_max],
         "median_shift": median_max - median_min,
         "iqr_ratio": iqr_ratio,
+        "max_abs_intra_fold_shift": max_abs_intra_fold_shift,
+        "max_intra_fold_iqr_ratio": max_intra_fold_iqr_ratio,
+        "max_abs_val_shift": max_abs_val_shift,
         "any_negative": profiles.iter().any(|p| p.has_negative),
         "any_nonpositive": profiles.iter().any(|p| p.has_nonpositive),
     }))
@@ -392,7 +439,12 @@ impl TargetProfile {
                 && (0.0..=1.0).contains(&outlier)
                 && self.has_negative == (min < 0.0)
                 && self.has_nonpositive == (min <= 0.0)
-                && self.positive_only == (min > 0.0),
+                && self.positive_only == (min > 0.0)
+                && self.early_vs_late_median_shift.is_none_or(f64::is_finite)
+                && self
+                    .early_vs_late_iqr_ratio
+                    .is_none_or(|ratio| ratio.is_finite() && ratio >= 0.0)
+                && self.val_vs_train_median_shift.is_none_or(f64::is_finite),
             "invalid numeric target profile evidence"
         );
         Ok(())
@@ -413,7 +465,13 @@ impl GroupStructure {
                     .is_none_or(|eta| eta.is_finite() && (0.0..=1.0).contains(&eta))
                 && self
                     .target_spread_ratio
-                    .is_none_or(|ratio| ratio.is_finite() && ratio >= 1.0 - TOLERANCE),
+                    .is_none_or(|ratio| ratio.is_finite() && ratio >= 1.0 - TOLERANCE)
+                && self
+                    .feature_scale_ratio
+                    .is_none_or(|ratio| ratio.is_finite() && ratio >= 1.0 - TOLERANCE)
+                && self.within_group_corr_range.is_none_or(
+                    |range| range.is_finite() && (0.0..=2.0 + TOLERANCE).contains(&range)
+                ),
             "invalid group structure evidence"
         );
         Ok(())
@@ -431,6 +489,9 @@ impl Fold {
         );
         self.boundary.validate(&protocol.mode)?;
         ensure!(self.baseline_score.is_finite(), "nonfinite baseline score");
+        for stats in self.baseline_stability.values() {
+            stats.validate(self.train_count)?;
+        }
         if let Some(target) = &self.target_profile {
             target.validate(self.train_count)?;
         }
@@ -446,8 +507,14 @@ impl Fold {
             ensure!(
                 variant.score.is_finite()
                     && variant.reference_score.is_finite()
-                    && close(measured, variant.improvement),
-                "invalid paired variant score for {name}"
+                    && close(measured, variant.improvement)
+                    && variant.category.as_deref().is_none_or(|cat| {
+                        matches!(
+                            cat,
+                            "feature-transforms" | "target-transforms" | "grouping" | "weighting"
+                        )
+                    }),
+                "invalid paired variant score or category for {name}"
             );
         }
         ensure!(
@@ -555,7 +622,14 @@ impl Stability {
                         .is_none_or(|share| (0.0..=1.0).contains(&share))
                     && self
                         .outlier_share
-                        .is_none_or(|share| (0.0..=1.0).contains(&share)),
+                        .is_none_or(|share| (0.0..=1.0).contains(&share))
+                    && self.pearson_r.is_none_or(
+                        |r| r.is_finite() && (-1.0 - TOLERANCE..=1.0 + TOLERANCE).contains(&r)
+                    )
+                    && self.spearman_rho.is_none_or(|rho| rho.is_finite()
+                        && (-1.0 - TOLERANCE..=1.0 + TOLERANCE).contains(&rho))
+                    && self.nonlinearity_gap.is_none_or(|gap| gap.is_finite()
+                        && (-1.0 - TOLERANCE..=1.0 + TOLERANCE).contains(&gap)),
                 "invalid numeric stability evidence"
             );
         }
@@ -639,6 +713,11 @@ pub(super) fn facts_text(facts: &Value) -> String {
         );
         if let Some(target) = fold.get("target_profile") {
             let _ = writeln!(text, "    Target: {target}");
+        }
+        if let Some(base) = fold.get("baseline_stability").and_then(Value::as_object) {
+            for (column, stats) in base {
+                let _ = writeln!(text, "    Baseline {column}: {stats}");
+            }
         }
         if let Some(groups) = fold.get("group_structure").and_then(Value::as_object) {
             for (column, stats) in groups {

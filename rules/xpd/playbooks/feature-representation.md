@@ -1,0 +1,170 @@
+# Feature transforms, target scaling, grouping and sample weighting
+
+Choose feature transforms, target scalers, grouping tiers and training weights separately and prove each choice on identical development folds with `xpd feature-review`. Keep every supervised transformer, encoder and scaler inside the outer split, pair monotone spline bases with `positive=True`, invert target transforms in original units, and route sample weights explicitly through pipelines.
+
+## Asks
+
+- choose separate feature and target scalers and transforms
+- use MonotonicSplineTransformer or IntervalEncoder in a pipeline
+- compare GroupedTransformer against HierarchicalRegressor with shrinkage
+- add time decay sample weights with DecayEstimator or MLForecast weight_col
+- pick categorical encoders and panel lag transforms for a model
+
+## Code
+
+```python
+"""Separate feature transforms, target transforms, grouping tiers and sample weights."""
+
+import numpy as np
+import pandas as pd
+import sklearn
+from category_encoders import CatBoostEncoder, QuantileEncoder
+from category_encoders.wrapper import NestedCVWrapper
+from coreforecast.scalers import LocalBoxCoxScaler
+from mlforecast import MLForecast
+from mlforecast.lag_transforms import RollingMean
+from mlforecast.target_transforms import GlobalSklearnTransformer, LocalRobustScaler
+from sklearn.compose import ColumnTransformer, TransformedTargetRegressor
+from sklearn.linear_model import Ridge
+from sklearn.pipeline import Pipeline, make_pipeline
+from sklearn.preprocessing import (
+    FunctionTransformer,
+    PowerTransformer,
+    RobustScaler,
+    SplineTransformer,
+    StandardScaler,
+)
+from sklego.meta import (
+    DecayEstimator,
+    GroupedRegressor,
+    GroupedTransformer,
+    HierarchicalRegressor,
+)
+from sklego.preprocessing import IntervalEncoder, MonotonicSplineTransformer
+from utilsforecast.feature_engineering import fourier, future_exog_to_historic
+
+
+def separate_feature_and_target_pipeline() -> TransformedTargetRegressor:
+    """Scale numeric predictors with RobustScaler, periodic splines and monotone I-splines,
+    encode skewed categories out of fold, and transform the target independently."""
+    preprocess = ColumnTransformer(
+        [
+            ("load_monotone", MonotonicSplineTransformer(n_knots=5, knots="quantile"), ["load"]),
+            ("hour_periodic", SplineTransformer(n_knots=6, extrapolation="periodic"), ["hour"]),
+            ("wind_robust", RobustScaler(), ["wind"]),
+            (
+                "zone_quantile",
+                NestedCVWrapper(QuantileEncoder(cols=["zone"], quantile=0.5), cv=5, random_state=0),
+                ["zone"],
+            ),
+        ]
+    )
+    regressor = Pipeline(
+        [
+            ("prep", preprocess),
+            ("model", Ridge(alpha=1.0, positive=True)),
+        ]
+    )
+    return TransformedTargetRegressor(
+        regressor=regressor,
+        transformer=PowerTransformer(method="yeo-johnson"),
+    )
+
+
+def supervised_monotonic_feature_pipeline() -> Pipeline:
+    """Place supervised IntervalEncoder and CatBoostEncoder inside the CV pipeline."""
+    preprocess = ColumnTransformer(
+        [
+            ("bent_load", IntervalEncoder(n_chunks=8, method="increasing"), ["load"]),
+            ("ordered_zone", CatBoostEncoder(cols=["zone"], random_state=0), ["zone"]),
+        ]
+    )
+    return Pipeline([("prep", preprocess), ("model", Ridge(alpha=1.0, positive=True))])
+
+
+def grouped_transform_vs_hierarchical() -> tuple[Pipeline, HierarchicalRegressor]:
+    """Compare Tier 2 grouped scaling against Tier 3 hierarchical shrinkage."""
+    grouped_scale = make_pipeline(
+        GroupedTransformer(StandardScaler(), groups=["hour"], use_global_model=True),
+        Ridge(alpha=1.0),
+    )
+    hierarchical = HierarchicalRegressor(
+        Ridge(alpha=1.0),
+        groups=["hour"],
+        shrinkage="relative",
+        fallback_method="parent",
+    )
+    return grouped_scale, hierarchical
+
+
+def decayed_and_routed_pipelines() -> tuple[GroupedRegressor, Pipeline]:
+    """Nest DecayEstimator inside GroupedRegressor for panels, and route sample_weight."""
+    decayed = DecayEstimator(
+        Ridge(alpha=1.0),
+        decay_func="exponential",
+        decay_kwargs={"decay_rate": 0.99},
+    )
+    grouped_decay = GroupedRegressor(decayed, groups=["zone"])
+    with sklearn.config_context(enable_metadata_routing=True):
+        routed = Pipeline(
+            [
+                ("scale", StandardScaler().set_fit_request(sample_weight=False)),
+                ("model", Ridge(alpha=1.0).set_fit_request(sample_weight=True)),
+            ]
+        )
+    return grouped_decay, routed
+
+
+def panel_forecast_representation(
+    panel_df: pd.DataFrame, horizon: int = 24
+) -> tuple[MLForecast, pd.DataFrame, pd.DataFrame, LocalBoxCoxScaler]:
+    """Build Fourier and lagged historic exogenous features with reversible panel transforms."""
+    with_fourier, future_fourier = fourier(panel_df, freq="h", season_length=24, k=3, h=horizon)
+    train_df, future_exog = future_exog_to_historic(
+        with_fourier, freq="h", features=["load"], h=horizon
+    )
+    local_boxcox = LocalBoxCoxScaler(method="guerrero", season_length=24)
+    with sklearn.config_context(enable_metadata_routing=True):
+        pipe = Pipeline(
+            [
+                ("scale", StandardScaler().set_fit_request(sample_weight=False)),
+                ("model", Ridge(alpha=1.0).set_fit_request(sample_weight=True)),
+            ]
+        )
+        forecaster = MLForecast(
+            models={"pipe": pipe},
+            freq="h",
+            lags=[1, 24],
+            lag_transforms={24: [RollingMean(window_size=7, groupby=["zone"])]},
+            target_transforms=[
+                LocalRobustScaler(scale="iqr"),
+                GlobalSklearnTransformer(FunctionTransformer(np.log1p, inverse_func=np.expm1)),
+            ],
+        )
+        forecaster.fit(train_df, static_features=["zone"], weight_col="sample_w")
+    return forecaster, future_fourier, future_exog, local_boxcox
+```
+
+## Commands
+
+1. `xpd feature-review --questions --format json` prints all five per-feature questions and all four pipeline questions (`feature-transforms`, `target-transforms`, `grouping`, `weighting`).
+2. `xpd feature-review start <paths> --adapter adapter.py --check "<check-cmd>"` starts a recorded review that measures `baseline_stability`, `stability`, `target_profile`, `target_drift`, `group_structure` and paired `variants`.
+3. `xpd check <file> --format json` checks all six library rule packs statically before fitting.
+
+## Rules
+
+- sklearn/transformed-target-pair
+- sklearn/transformed-target-pipeline-weight
+- sklearn/metadata-routing
+- sklearn/pipeline-fit-params
+- sklego/decay-without-sample-weight
+- sklego/grouped-shrinkage-arguments
+- sklego/monotonic-spline-without-positive
+- sklego/interval-encoder-ignored-span
+- category_encoders/encoder-noise-without-seed
+- coreforecast/local-robust-invalid-scale
+- coreforecast/boxcox-guerrero-without-season-length
+- mlforecast/global-target-without-inverse
+- mlforecast/target-robust-invalid-scale
+- mlforecast/weight-col-on-pipeline
+- utilsforecast/future-exog-zero-horizon
