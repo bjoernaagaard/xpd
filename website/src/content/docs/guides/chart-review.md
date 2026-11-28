@@ -102,8 +102,8 @@ Figures:
   83fe2393  prices.py:7  ax.plot (line in matplotlib, route: px.line)
 Adapter `figures.py` measured 1 figure: prices
 ...
-  red-green-only [bad]: 1
-    8d0ad56e  figures.py  [prices] `North` and `South` differ only by red against green with no direct labels (VDQI p. 183).
+  cvd-collision [bad]: 1
+    e709412c  figures.py  [prices] `North` and `South` collapse under deuteranomaly with no direct labels (Wilke Ch. 19 p. 238, VDQI p. 183).
 ...
   vertical-aspect-ratio [ugly]: 2
     ec016cc1  figures.py  [prices] Single-panel canvas 400 by 900 px is taller than wide (VDQI p. 186).

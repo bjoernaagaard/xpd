@@ -13,6 +13,7 @@ use serde_json::{Value, json};
 use crate::ledger::adapter_runner::invoke_adapter;
 use crate::ledger::{AdapterPolicy, FindingPlace};
 
+use super::color::{self, Rgb};
 use super::{Finding, Kind, is_all_caps, looks_like_identifier};
 
 /// The Python extractor embedded in xpd for `.py` adapters.
@@ -60,6 +61,7 @@ struct TraceStyle {
     dash: Option<String>,
     markers: bool,
     direct_labels: bool,
+    legend_line_end: Option<f64>,
 }
 
 /// Context passed into runtime analyzers for one named figure.
@@ -240,63 +242,12 @@ fn year_of(value: &Value) -> Option<i32> {
     None
 }
 
-fn parse_rgb(color: &str) -> Option<(f64, f64, f64)> {
-    let trimmed = color.trim().to_ascii_lowercase();
-    match trimmed.as_str() {
-        "red" | "crimson" | "firebrick" | "darkred" => return Some((0.86, 0.08, 0.08)),
-        "green" | "lime" | "forestgreen" | "darkgreen" | "seagreen" => {
-            return Some((0.08, 0.55, 0.08));
-        }
-        _ => {}
-    }
-    if let Some(hex) = trimmed.strip_prefix('#') {
-        if hex.len() == 6 {
-            let r = u8::from_str_radix(&hex[0..2], 16).ok()?;
-            let g = u8::from_str_radix(&hex[2..4], 16).ok()?;
-            let b = u8::from_str_radix(&hex[4..6], 16).ok()?;
-            return Some((
-                f64::from(r) / 255.0,
-                f64::from(g) / 255.0,
-                f64::from(b) / 255.0,
-            ));
-        }
-        if hex.len() == 3 {
-            let r = u8::from_str_radix(&hex[0..1], 16).ok()? * 17;
-            let g = u8::from_str_radix(&hex[1..2], 16).ok()? * 17;
-            let b = u8::from_str_radix(&hex[2..3], 16).ok()? * 17;
-            return Some((
-                f64::from(r) / 255.0,
-                f64::from(g) / 255.0,
-                f64::from(b) / 255.0,
-            ));
-        }
-    }
-    if let Some(inner) = trimmed
-        .strip_prefix("rgb(")
-        .or_else(|| trimmed.strip_prefix("rgba("))
-        .and_then(|s| s.strip_suffix(')'))
-    {
-        let parts: Vec<f64> = inner
-            .split(',')
-            .take(3)
-            .filter_map(|p| p.trim().parse::<f64>().ok())
-            .collect();
-        if parts.len() == 3 {
-            return Some((parts[0] / 255.0, parts[1] / 255.0, parts[2] / 255.0));
-        }
-    }
-    None
-}
-
-fn red_or_green(color: Option<&str>) -> Option<&'static str> {
-    let (r, g, b) = parse_rgb(color?)?;
-    if r >= 0.6 && g <= 0.35 && b <= 0.35 {
-        Some("red")
-    } else if g >= 0.4 && r <= 0.35 && b <= 0.35 {
-        Some("green")
-    } else {
-        None
-    }
+fn format_cvd_modes(modes: &[color::CvdKind]) -> String {
+    modes
+        .iter()
+        .map(ToString::to_string)
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 fn is_alpha_with_unsorted_values(labels: &[String], values: &[f64]) -> bool {
@@ -352,6 +303,8 @@ struct PlotlyAcc {
     max_trace_points: usize,
     two_point_year_traces: Vec<String>,
     y_bounds: BTreeMap<String, (f64, f64)>,
+    discrete_colors: BTreeSet<String>,
+    oversaturated_fills: Vec<String>,
 }
 
 /// Analyzes a Plotly `{ data, layout }` spec (both charts and `go.Table` traces).
@@ -489,25 +442,7 @@ fn collect_plotly_trace(
         acc.panels.insert((xa.to_owned(), ya.to_owned()));
     }
 
-    let color = if is_line {
-        trace.pointer("/line/color")
-    } else {
-        trace.pointer("/marker/color")
-    }
-    .and_then(Value::as_str)
-    .map(str::to_owned);
-    acc.styles.push(TraceStyle {
-        name: trace_name.clone(),
-        color,
-        dash: trace
-            .pointer("/line/dash")
-            .and_then(Value::as_str)
-            .map(str::to_owned),
-        markers: mode.contains("markers"),
-        direct_labels: mode.contains("text")
-            || trace.get("texttemplate").and_then(Value::as_str).is_some()
-            || (trace_type == "bar" && trace.get("text").is_some_and(|v| !v.is_null())),
-    });
+    record_plotly_style(ctx, trace, trace_type, &trace_name, mode, acc, findings);
 
     if let Some(lw) = trace.pointer("/line/width").and_then(Value::as_f64)
         && lw >= 4.0
@@ -520,16 +455,14 @@ fn collect_plotly_trace(
             1,
         );
     }
-    let panel_canvas = panel_dimensions(trace, layout, canvas);
-    let axis_spans = resolved_axis_spans(trace, layout);
     check_plotly_trace_data(
         ctx,
         trace,
         trace_type,
         &trace_name,
         is_line,
-        panel_canvas,
-        axis_spans,
+        panel_dimensions(trace, layout, canvas),
+        resolved_axis_spans(trace, layout),
         acc,
         findings,
     );
@@ -699,6 +632,227 @@ fn check_plotly_trace_data(
     }
 }
 
+fn record_plotly_style(
+    ctx: &FigureCtx<'_>,
+    trace: &Value,
+    trace_type: &str,
+    trace_name: &str,
+    mode: &str,
+    acc: &mut PlotlyAcc,
+    findings: &mut Vec<Finding>,
+) {
+    let is_line = trace_type == "scatter" && (mode.is_empty() || mode.contains("lines"));
+    let color_ptr = if is_line {
+        "/line/color"
+    } else {
+        "/marker/color"
+    };
+    let color = record_plotly_colors(ctx, trace, trace_type, trace_name, color_ptr, acc, findings);
+    let show_in_legend = trace
+        .get("showlegend")
+        .and_then(Value::as_bool)
+        .unwrap_or(true);
+    let legend_line_end = (is_line && show_in_legend)
+        .then(|| {
+            trace
+                .get("y")
+                .and_then(Value::as_array)
+                .and_then(|arr| arr.iter().rev().find_map(Value::as_f64))
+        })
+        .flatten();
+    acc.styles.push(TraceStyle {
+        name: trace_name.to_owned(),
+        color,
+        dash: trace
+            .pointer("/line/dash")
+            .and_then(Value::as_str)
+            .map(str::to_owned),
+        markers: mode.contains("markers"),
+        direct_labels: mode.contains("text")
+            || trace.get("texttemplate").and_then(Value::as_str).is_some()
+            || (trace_type == "bar" && trace.get("text").is_some_and(|v| !v.is_null())),
+        legend_line_end,
+    });
+}
+
+fn record_plotly_colors(
+    ctx: &FigureCtx<'_>,
+    trace: &Value,
+    trace_type: &str,
+    trace_name: &str,
+    color_ptr: &str,
+    acc: &mut PlotlyAcc,
+    findings: &mut Vec<Finding>,
+) -> Option<String> {
+    let color = trace
+        .pointer(color_ptr)
+        .and_then(Value::as_str)
+        .map(str::to_owned);
+    if let Some(ref c) = color {
+        acc.discrete_colors.insert(c.trim().to_ascii_lowercase());
+        let is_filled = matches!(trace_type, "bar" | "histogram")
+            || trace
+                .get("fill")
+                .and_then(Value::as_str)
+                .is_some_and(|fill| fill != "none");
+        if is_filled && color::parse_color(c).is_some_and(color::is_oversaturated_fill) {
+            acc.oversaturated_fills.push(trace_name.to_owned());
+        }
+    }
+    if let Some(arr) = trace.pointer("/marker/color").and_then(Value::as_array) {
+        let mut array_oversaturated = false;
+        for entry in arr {
+            if let Some(c) = entry.as_str() {
+                acc.discrete_colors.insert(c.trim().to_ascii_lowercase());
+                if matches!(trace_type, "bar" | "histogram")
+                    && color::parse_color(c).is_some_and(color::is_oversaturated_fill)
+                {
+                    array_oversaturated = true;
+                }
+            }
+        }
+        if array_oversaturated {
+            acc.oversaturated_fills.push(trace_name.to_owned());
+        }
+    }
+    check_custom_colorscale(ctx, trace, trace_name, findings);
+    color
+}
+
+fn check_custom_colorscale(
+    ctx: &FigureCtx<'_>,
+    trace: &Value,
+    trace_name: &str,
+    findings: &mut Vec<Finding>,
+) {
+    let scale = trace
+        .get("colorscale")
+        .or_else(|| trace.pointer("/marker/colorscale"))
+        .and_then(Value::as_array);
+    let Some(entries) = scale else {
+        return;
+    };
+    let stops: Vec<Rgb> = entries
+        .iter()
+        .filter_map(|item| {
+            let color_str = item
+                .as_array()
+                .and_then(|pair| pair.get(1))
+                .and_then(Value::as_str)?;
+            color::parse_color(color_str)
+        })
+        .collect();
+    if stops.len() >= 3 && !color::is_luminance_monotonic(&stops) {
+        ctx.push(
+            findings,
+            Kind::RainbowColorscale,
+            &format!("nonmonotonic-scale-{trace_name}"),
+            &format!(
+                "Trace `{trace_name}` uses a nonmonotonic continuous colorscale (Wilke Ch. 19 p. 237, VDQI p. 154). Use a perceptually ordered lightness scale."
+            ),
+            2,
+        );
+    }
+}
+
+fn has_direct_labels(layout: &Value, acc: &PlotlyAcc) -> bool {
+    let has_annotations = layout
+        .get("annotations")
+        .and_then(Value::as_array)
+        .is_some_and(|arr| arr.iter().any(|a| !plain_text(a.get("text")).is_empty()));
+    has_annotations || acc.styles.iter().any(|s| s.direct_labels)
+}
+
+fn check_plotly_color_and_legend(
+    ctx: &FigureCtx<'_>,
+    layout: &Value,
+    acc: &PlotlyAcc,
+    findings: &mut Vec<Finding>,
+) {
+    let any_direct = has_direct_labels(layout, acc);
+    for (idx, first) in acc.styles.iter().enumerate() {
+        let Some(c1) = first.color.as_deref().and_then(color::parse_color) else {
+            continue;
+        };
+        for second in &acc.styles[idx + 1..] {
+            let same_shape = first.dash == second.dash && first.markers == second.markers;
+            if !same_shape || any_direct {
+                continue;
+            }
+            let Some(c2) = second.color.as_deref().and_then(color::parse_color) else {
+                continue;
+            };
+            let modes = color::cvd_collisions(c1, c2);
+            if !modes.is_empty() {
+                ctx.push(
+                    findings,
+                    Kind::CvdCollision,
+                    &format!("cvd-{}-{}", first.name, second.name),
+                    &format!(
+                        "`{}` and `{}` collapse under {} with no direct labels or secondary style (Wilke Ch. 19 p. 238, VDQI p. 183).",
+                        first.name,
+                        second.name,
+                        format_cvd_modes(&modes)
+                    ),
+                    3,
+                );
+            }
+        }
+    }
+    if acc.discrete_colors.len() > 8 {
+        ctx.push(
+            findings,
+            Kind::TooManyColors,
+            "too-many-colors",
+            &format!(
+                "Figure encodes {} distinct discrete colors; keep categorical palettes to 8 or fewer and use direct labels or grouping (Wilke Ch. 19 p. 234).",
+                acc.discrete_colors.len()
+            ),
+            2,
+        );
+    }
+    for trace_name in &acc.oversaturated_fills {
+        ctx.push(
+            findings,
+            Kind::OversaturatedFill,
+            &format!("oversaturated-{trace_name}"),
+            &format!(
+                "Filled mark `{trace_name}` uses an overly saturated hue (Wilke Ch. 19 p. 236). Use muted or Okabe-Ito fills."
+            ),
+            1,
+        );
+    }
+    let show_legend = layout
+        .get("showlegend")
+        .and_then(Value::as_bool)
+        .unwrap_or(acc.styles.len() > 1);
+    if show_legend && !any_direct {
+        let ys: Vec<f64> = acc
+            .styles
+            .iter()
+            .filter_map(|s| s.legend_line_end)
+            .collect();
+        if ys.len() >= 3 {
+            let lo = ys.iter().copied().fold(f64::INFINITY, f64::min);
+            let hi = ys.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+            let span = hi - lo;
+            if span > 0.0 {
+                let descending = ys.windows(2).all(|w| w[0] + span * 0.02 >= w[1]);
+                let ascending = ys.windows(2).all(|w| w[0] <= w[1] + span * 0.02);
+                if !descending && !ascending {
+                    ctx.push(
+                        findings,
+                        Kind::LegendOrderMismatch,
+                        "legend-visual-order",
+                        "Legend entry order disagrees with the top-to-bottom visual order of the curves at the right edge (Wilke Ch. 20 p. 248).",
+                        2,
+                    );
+                }
+            }
+        }
+    }
+}
+
 fn check_plotly_canvas_and_colors(
     ctx: &FigureCtx<'_>,
     layout: &Value,
@@ -719,11 +873,7 @@ fn check_plotly_canvas_and_colors(
             2,
         );
     }
-    let has_annotations = layout
-        .get("annotations")
-        .and_then(Value::as_array)
-        .is_some_and(|arr| arr.iter().any(|a| !plain_text(a.get("text")).is_empty()));
-    let any_direct = has_annotations || acc.styles.iter().any(|s| s.direct_labels);
+    let any_direct = has_direct_labels(layout, acc);
     if acc.total_values > 0 && acc.total_values <= SMALL_DATA && !any_direct {
         ctx.push(
             findings,
@@ -748,32 +898,7 @@ fn check_plotly_canvas_and_colors(
             3,
         );
     }
-    for (idx, first) in acc.styles.iter().enumerate() {
-        for second in &acc.styles[idx + 1..] {
-            let same_shape = first.dash == second.dash && first.markers == second.markers;
-            let pair = (
-                red_or_green(first.color.as_deref()),
-                red_or_green(second.color.as_deref()),
-            );
-            if matches!(
-                pair,
-                (Some("red"), Some("green")) | (Some("green"), Some("red"))
-            ) && same_shape
-                && !any_direct
-            {
-                ctx.push(
-                    findings,
-                    Kind::RedGreenOnly,
-                    &format!("rg-{}-{}", first.name, second.name),
-                    &format!(
-                        "`{}` and `{}` differ only by red against green with no direct labels (VDQI p. 183).",
-                        first.name, second.name
-                    ),
-                    3,
-                );
-            }
-        }
-    }
+    check_plotly_color_and_legend(ctx, layout, acc, findings);
 }
 
 fn check_plotly_layout_axes(
@@ -1626,12 +1751,7 @@ fn check_mpl_marks_and_canvas(
     total_values
 }
 
-fn check_mpl_colors_and_axes(
-    ctx: &FigureCtx<'_>,
-    raw: &Value,
-    marks: &[Value],
-    findings: &mut Vec<Finding>,
-) -> Option<i32> {
+fn check_mpl_cvd_pairs(ctx: &FigureCtx<'_>, raw: &Value, findings: &mut Vec<Finding>) {
     let styles = raw
         .get("styles")
         .and_then(Value::as_array)
@@ -1641,34 +1761,56 @@ fn check_mpl_colors_and_axes(
         .pointer("/texts/annotations")
         .and_then(Value::as_array)
         .is_some_and(|a| !a.is_empty());
+    if annotations_nonempty {
+        return;
+    }
     for (idx, first) in styles.iter().enumerate() {
+        let Some(c1) = first
+            .get("color")
+            .and_then(Value::as_str)
+            .and_then(color::parse_color)
+        else {
+            continue;
+        };
         for second in &styles[idx + 1..] {
-            let same = first.get("dash") == second.get("dash")
-                && first.get("markers") == second.get("markers");
-            let pair = (
-                red_or_green(first.get("color").and_then(Value::as_str)),
-                red_or_green(second.get("color").and_then(Value::as_str)),
-            );
-            if matches!(
-                pair,
-                (Some("red"), Some("green")) | (Some("green"), Some("red"))
-            ) && same
-                && !annotations_nonempty
+            if first.get("dash") != second.get("dash")
+                || first.get("markers") != second.get("markers")
             {
+                continue;
+            }
+            let Some(c2) = second
+                .get("color")
+                .and_then(Value::as_str)
+                .and_then(color::parse_color)
+            else {
+                continue;
+            };
+            let modes = color::cvd_collisions(c1, c2);
+            if !modes.is_empty() {
                 let a = first.get("trace").and_then(Value::as_str).unwrap_or("a");
                 let b = second.get("trace").and_then(Value::as_str).unwrap_or("b");
                 ctx.push(
                     findings,
-                    Kind::RedGreenOnly,
-                    &format!("mpl-rg-{a}-{b}"),
+                    Kind::CvdCollision,
+                    &format!("mpl-cvd-{a}-{b}"),
                     &format!(
-                        "`{a}` and `{b}` differ only by red against green with no direct labels (VDQI p. 183)."
+                        "`{a}` and `{b}` collapse under {} with no direct labels (Wilke Ch. 19 p. 238, VDQI p. 183).",
+                        format_cvd_modes(&modes)
                     ),
                     3,
                 );
             }
         }
     }
+}
+
+fn check_mpl_colors_and_axes(
+    ctx: &FigureCtx<'_>,
+    raw: &Value,
+    marks: &[Value],
+    findings: &mut Vec<Finding>,
+) -> Option<i32> {
+    check_mpl_cvd_pairs(ctx, raw, findings);
     if raw.get("has_twin").and_then(Value::as_bool) == Some(true) {
         ctx.push(
             findings,

@@ -53,7 +53,7 @@ def make_after(data) -> go.Figure:
                 mode="lines",
                 line={
                     "width": 2,
-                    "color": ("#245a80", "#a35a00")[index],
+                    "color": ("#0072B2", "#E69F00")[index],
                     "dash": ("solid", "dash")[index],
                 },
             )

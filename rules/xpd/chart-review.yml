@@ -29,6 +29,8 @@ facts:
     text: "Numeric column formatting, decimal consistency, alignment, and zero versus missing value presentation in tables."
   - id: table-structure
     text: "Table row count, topical row grouping, header clarity, and alphabetical versus value-based row ordering."
+  - id: color-cvd
+    text: "Machado color-vision deficiency pairwise distances, discrete palette size, fill chroma saturation, and legend visual order."
 questions:
   - id: show-the-data
     tier: bad
@@ -890,4 +892,61 @@ questions:
     plotly: "Keep the exception and say why in the text."
     rules: []
     covers: [4893, 8208]
+    mode: "judgment"
+  - id: too-many-colors
+    tier: bad
+    task: color-and-encoding
+    sources:
+      - { book: wilke, page: 234, chapter: "19 Common Pitfalls of Color Use" }
+    principle: "Limit discrete categorical colors"
+    text: "Does the chart stay at 8 or fewer discrete categorical colors, using grouping, direct labels, or small multiples when there are more categories?"
+    look: "Legends or bars with 9 or more distinct colors that force repeated lookup."
+    kinds: ["any"]
+    facts: ["color-cvd"]
+    plotly: "Color by a few broad groups (3 to 5 hues) and label key items directly with add_annotation."
+    rules: []
+    covers: []
+    mode: "mechanical"
+  - id: oversaturated-fills
+    tier: ugly
+    task: color-and-encoding
+    sources:
+      - { book: wilke, page: 236, chapter: "19 Common Pitfalls of Color Use" }
+    principle: "Avoid overly saturated large fills"
+    text: "Do large bars, areas, and filled shapes use calm, muted tones rather than intense neon colors that strain the eye?"
+    look: "Pure primary red, green, blue, or magenta fills across wide bars or areas."
+    kinds: ["bar", "area", "histogram"]
+    facts: ["color-cvd"]
+    plotly: "Use muted Okabe-Ito tones (such as #0072B2 or #E69F00) or neutral grays for large filled marks."
+    rules: []
+    covers: []
+    mode: "mechanical"
+  - id: legend-visual-order
+    tier: bad
+    task: color-and-encoding
+    sources:
+      - { book: wilke, page: 248, chapter: "20 Redundant Coding" }
+    principle: "Match legend order to visual data order"
+    text: "When a legend is kept on a multi-line chart, do its entries appear in the same top-to-bottom order as the curves?"
+    look: "Alphabetical legends whose top-to-bottom order contradicts the visual stack of lines."
+    kinds: ["line", "area"]
+    facts: ["color-cvd"]
+    plotly: "Add traces in descending final-value order or replace the legend with direct end-of-line annotations."
+    rules: []
+    covers: []
+    mode: "mechanical"
+  - id: highlight-with-color
+    tier: bad
+    task: color-and-encoding
+    sources:
+      - { book: wilke, page: 33, chapter: "4 Color Scales" }
+      - { book: cleveland, page: 230, chapter: "4.3 Color Encoding" }
+    principle: "Use color to highlight focus groups"
+    text: "When one or two items carry the story among many peers, are they highlighted in one accent color while the context stays muted gray?"
+    look: "Charts that give every peer its own bright hue when only one or two series matter."
+    kinds: ["bar", "line", "scatter"]
+    facts: ["colors"]
+    plotly: "Draw context marks in light gray (#cbd5e1) and highlight the focus items in one Okabe-Ito accent color."
+    rules: []
+    covers: []
     mode: "judgment"

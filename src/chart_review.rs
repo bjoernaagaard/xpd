@@ -8,6 +8,7 @@
 //! checklist that must be fixed or answered with a reason before `finish`.
 
 mod chart_python;
+pub(crate) mod color;
 mod inventory;
 pub(crate) mod runtime;
 mod tsx;
@@ -90,10 +91,14 @@ pub(crate) enum Kind {
     AnimationInsteadOfMultiples,
     /// Facet panels use independent scales that break visual comparison (VDQI p. 170).
     FreeFacetScales,
-    /// Unordered rainbow colormap distorts quantitative order (VDQI p. 154).
+    /// Unordered or nonmonotonic colormap distorts quantitative order (VDQI p. 154, Wilke Ch. 19).
     RainbowColorscale,
-    /// Series differ only by red against green with no secondary channel (VDQI p. 183).
-    RedGreenOnly,
+    /// Series colors collapse under deuteranomaly, protanomaly, or tritanomaly without secondary cues (VDQI p. 183, Wilke Ch. 19).
+    CvdCollision,
+    /// More than 8 distinct discrete categorical colors overload visual lookup (Wilke Ch. 19 p. 234).
+    TooManyColors,
+    /// Large filled bars or areas use overly saturated neon hues (Wilke Ch. 19 p. 236).
+    OversaturatedFill,
     /// Spline or heatmap smoothing invents values not in the data (VDQI p. 13).
     SmoothedData,
     /// More axis ticks are drawn than data points (VDQI p. 120).
@@ -104,6 +109,8 @@ pub(crate) enum Kind {
     ZeroMissingAmbiguity,
     /// Legend forces eye travel where direct series labels belong (VDQI p. 183).
     LegendInsteadOfLabels,
+    /// Legend entries disagree with the top-to-bottom visual order of curves (Wilke Ch. 20 p. 248).
+    LegendOrderMismatch,
     /// Direct label or annotation sits on an axis edge without range padding or collides with another label (VDQI p. 183).
     LabelCollision,
     /// Axis or series label shows a raw column name instead of spelled-out words (VDQI p. 183).
@@ -167,18 +174,21 @@ impl ledger::LedgerKind for Kind {
             | Self::PatternFill
             | Self::DecorativeGauge
             | Self::HeavyBoxPlot
-            | Self::ThickLine => Group::DataInkAndChartjunk,
+            | Self::ThickLine
+            | Self::OversaturatedFill => Group::DataInkAndChartjunk,
             Self::PieChart
             | Self::SmallDataChart
             | Self::AnimationInsteadOfMultiples
             | Self::FreeFacetScales
             | Self::RainbowColorscale
-            | Self::RedGreenOnly
+            | Self::CvdCollision
+            | Self::TooManyColors
             | Self::SmoothedData
             | Self::ExcessTicks
             | Self::AlphabeticalOrder
             | Self::ZeroMissingAmbiguity => Group::EncodingAndForm,
             Self::LegendInsteadOfLabels
+            | Self::LegendOrderMismatch
             | Self::LabelCollision
             | Self::ColumnNameLabel
             | Self::RotatedTicks
@@ -236,10 +246,12 @@ impl Kind {
             Self::PieChart
             | Self::AnimationInsteadOfMultiples
             | Self::RainbowColorscale
-            | Self::RedGreenOnly
+            | Self::CvdCollision
+            | Self::TooManyColors
             | Self::SmoothedData
             | Self::AlphabeticalOrder
             | Self::LegendInsteadOfLabels
+            | Self::LegendOrderMismatch
             | Self::LabelCollision
             | Self::PoorBanking
             | Self::TableAlphabeticalOrder
@@ -253,6 +265,7 @@ impl Kind {
             | Self::DecorativeGauge
             | Self::HeavyBoxPlot
             | Self::ThickLine
+            | Self::OversaturatedFill
             | Self::SmallDataChart
             | Self::ExcessTicks
             | Self::ColumnNameLabel
