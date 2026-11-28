@@ -28,7 +28,7 @@ sequenceDiagram
 
 | Setup option | What the agent gets | Requires |
 | --- | --- | --- |
-| [Agent plugin](#agent-plugin) | Hook, 14-tool MCP server, and all 14 bundled skills | Claude Code or Codex, `xpd` on `PATH`, and [uv](https://docs.astral.sh/uv/) |
+| [Agent plugin](#agent-plugin) | Hook, 14-tool MCP server, and all 3 bundled skills | Claude Code or Codex, `xpd` on `PATH`, and [uv](https://docs.astral.sh/uv/) |
 | [Edit hook only](#lint-each-edit-with-the-hook) | Issues after every edit | `xpd` on `PATH` |
 | [MCP server](../mcp/) | Visual tables, coupling maps, ledger views, model gates, and animation tools | `uv` |
 | [Agent skill](#agent-skill) | Lean instructions for `xpd audit`, `xpd library`, all 10 ledgers, and Python style | Nothing |
@@ -57,7 +57,7 @@ xpd repository (loaded as a plugin)
 ├── .agents/plugins/marketplace.json    Codex marketplace listing
 ├── hooks/hooks.json                    runs xpd hook on SessionStart, UserPromptSubmit, PostToolUse, and Stop
 ├── mcp.json                            starts uvx xpd@<version> mcp
-└── skills/                             xpd, xpd-animate, xpd-chart-review, xpd-data-prep, xpd-ts-review, xpd-feature-review, xpd-model-review, xpd-opt-review, xpd-untangle, xpd-optimize, xpd-harden, xpd-discover, python-best-practices, python-review
+└── skills/                             xpd, xpd-animate, python
 ```
 
 | Hook event | What `xpd hook` does |
@@ -135,19 +135,8 @@ mkdir -p .claude/skills/xpd && xpd skill > .claude/skills/xpd/SKILL.md
 
 | Skill | Purpose |
 | --- | --- |
-| `xpd` | When to run each `xpd` command |
-| `xpd-chart-review` | Recorded chart and table review workflow against Tufte's book driven by `xpd chart-review` |
-| `xpd-data-prep` | Recorded data preparation, split, and scaling review driven by `xpd data-prep` |
-| `xpd-ts-review` | Recorded time series structure, seasonality, and grouping review driven by `xpd ts-review` |
-| `xpd-feature-review` | Recorded feature mechanism, cutoff, and fold-lift review driven by `xpd feature-review` |
-| `xpd-model-review` | Recorded model validation, baseline, calibration, and coverage review driven by `xpd model-review` |
-| `xpd-opt-review` | Recorded numerical optimization and portfolio review driven by `xpd opt-review` |
-| `xpd-untangle` | Whole-codebase decoupling workflow driven by `xpd untangle` |
-| `xpd-optimize` | Measured performance workflow driven by `xpd optimize` |
-| `xpd-harden` | Reliability review and determinism gate driven by `xpd harden` |
-| `xpd-discover` | Search-friendly names and strings, gated by `xpd discover` |
-| `xpd-animate` | Creating and revising Manim animations with `xpd animate` |
-| `python-best-practices` | Idiomatic Python rules for writing new code |
-| `python-review` | Structured Python code review with cited rules |
+| `xpd` | Everyday `xpd` CLI commands plus the shared 7-step recorded ledger router for all 10 review workflows (`chart-review`, `data-prep`, `ts-review`, `feature-review`, `model-review`, `opt-review`, `untangle`, `optimize`, `harden`, and `discover`) |
+| `xpd-animate` | Creating and revising editable Manim animations with `xpd animate` |
+| `python` | Idiomatic Python 3.10 to 3.15 engineering rules and structured read-only Python code review with cited rules |
 
 Every skill is also served as an MCP resource under `skill://`. See [MCP resources](../../mcp/resources/).

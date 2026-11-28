@@ -8,20 +8,9 @@ List the bundled skill names.
 
 ```console
 $ xpd skill --json | jq -r '.[].name'
-python-best-practices
-python-review
+python
 xpd
 xpd-animate
-xpd-chart-review
-xpd-data-prep
-xpd-discover
-xpd-feature-review
-xpd-harden
-xpd-model-review
-xpd-opt-review
-xpd-optimize
-xpd-ts-review
-xpd-untangle
 ```
 
 ## Exit status

@@ -1,6 +1,6 @@
 ---
 name: xpd-animate
-description: Render and revise an editable Manim animation with xpd when the user wants a video, diagram, chart, formula, or concept explained in motion.
+description: Render and revise an editable Manim animation with xpd when the user wants a video, diagram, chart, formula, or concept explained in motion (not static charts or live CSS/UI animations).
 ---
 
 # Animate with xpd

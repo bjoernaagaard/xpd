@@ -1,6 +1,6 @@
 # Python versions and tool coverage
 
-Read this file when selecting syntax for a specific `requires-python` version or checking which tool enforces a rule from `python-best-practices`.
+Read this file when selecting syntax for a specific `requires-python` version or checking which tool enforces a rule from the `python` skill.
 
 ## Python 3.10 to 3.15 feature table
 

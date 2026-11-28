@@ -460,7 +460,7 @@ fn user_prompt(cwd: &Path, prompt: &str) -> Result<ExitCode> {
     let mut text = Vec::new();
     let numerical_review = opt_review_prompt(prompt);
     if numerical_review {
-        text.push("Numerical optimization task: run `xpd opt-review <paths>` to list problems and questions. Use `xpd opt-review start` to record the review, follow the `xpd-opt-review` skill, and read `xpd api xpd/recipe/opt-review`.".to_owned());
+        text.push("Numerical optimization task: run `xpd opt-review <paths>` to list problems and questions. Use `xpd opt-review start` to record the review, follow the `xpd` skill, and read `xpd api xpd/recipe/opt-review`.".to_owned());
     }
     let chart = chart_prompt(prompt);
     text.extend(chart.then(|| CHART_REVIEW_HINT.to_owned()));
@@ -468,17 +468,17 @@ fn user_prompt(cwd: &Path, prompt: &str) -> Result<ExitCode> {
     let feature_review = feature_review_prompt(prompt);
     if feature_review {
         text.push(
-            "Model feature task: run `xpd feature-review <paths>` to list cutoff findings and domain questions. Use `xpd feature-review start` to record the review, follow the `xpd-feature-review` skill, and read `xpd api xpd/recipe/feature-module`.".to_owned(),
+            "Model feature task: run `xpd feature-review <paths>` to list cutoff findings and domain questions. Use `xpd feature-review start` to record the review, follow the `xpd` skill, and read `xpd api xpd/recipe/feature-module`.".to_owned(),
         );
     }
     if !chart && !feature_review && ts_review_prompt(prompt) {
         text.push(
-            "Time series task: run `xpd ts-review <paths>` with `--adapter` to measure the series, then follow the `xpd-ts-review` skill.".to_owned(),
+            "Time series task: run `xpd ts-review <paths>` with `--adapter` to measure the series, then follow the `xpd` skill.".to_owned(),
         );
     }
     if data_prep_prompt(prompt) {
         text.push(
-            "Data preparation task: run `xpd data-prep <paths>` with `--adapter` to measure columns. Follow the `xpd-data-prep` skill to record and gate fixes.".to_owned(),
+            "Data preparation task: run `xpd data-prep <paths>` with `--adapter` to measure columns. Follow the `xpd` skill to record and gate fixes.".to_owned(),
         );
     }
     text.extend(data_files(&cwd, prompt).iter().map(|file| {
@@ -498,17 +498,17 @@ fn user_prompt(cwd: &Path, prompt: &str) -> Result<ExitCode> {
              measures the refactor, and `xpd untangle --since <commit>` prints the count at \
              that commit beside the count of today. `xpd untangle start` begins a run that xpd \
              records, with a plan, a gate for each fix and `xpd untangle status` for the stage \
-             that comes next. The `xpd-untangle` skill holds the steps."
+             that comes next. The `xpd` skill holds the steps."
                 .to_owned(),
         );
     }
     if harden_prompt(prompt) {
         text.push(
-            "Reliability task: run `xpd harden start` to record checks and find silent failures, fixed waits and unreliable tests. The `xpd-harden` skill holds the steps.".to_owned(),
+            "Reliability task: run `xpd harden start` to record checks and find silent failures, fixed waits and unreliable tests. The `xpd` skill holds the steps.".to_owned(),
         );
     } else if !numerical_review && optimize_prompt(prompt) {
         text.push(
-            "Performance task: run `xpd optimize` to find repeated work and oversized intermediates. Use `xpd optimize start <paths> --check \"<tests>\" --bench \"<workload>\"` for a recorded run. The `xpd-optimize` skill holds the steps."
+            "Performance task: run `xpd optimize` to find repeated work and oversized intermediates. Use `xpd optimize start <paths> --check \"<tests>\" --bench \"<workload>\"` for a recorded run. The `xpd` skill holds the steps."
                 .to_owned(),
         );
     }
@@ -833,7 +833,7 @@ fn chart_prompt(prompt: &str) -> bool {
     strong || weak.len() >= 2
 }
 
-const MODEL_REVIEW_HINT: &str = "Model validation task: run `xpd model-review <paths>` to list findings and checklist questions. Use `xpd model-review start` to record the review, follow the `xpd-model-review` skill, and read `xpd api xpd/recipe/model-review`.";
+const MODEL_REVIEW_HINT: &str = "Model validation task: run `xpd model-review <paths>` to list findings and checklist questions. Use `xpd model-review start` to record the review, follow the `xpd` skill, and read `xpd api xpd/recipe/model-review`.";
 
 fn model_review_prompt(prompt: &str) -> bool {
     let prompt = prompt.to_lowercase();
@@ -1803,7 +1803,7 @@ const CHART_REVIEW_HINT: &str = "Chart or table task: run `xpd chart-review <pat
              AG Grid, Matplotlib, Seaborn, pandas). It lists mechanical Tufte findings and a \
              per-figure checklist across all 57 principles from Tufte's book. Add `--adapter \
              <adapter.py or command>` to measure rendered figures, and `xpd chart-review start` \
-             to record a gated review run. The `xpd-chart-review` skill holds the steps, and \
+             to record a gated review run. The `xpd` skill holds the steps, and \
              `xpd api xpd/recipe/plotly-chart` prints the plotly-chart playbook.";
 
 fn opt_review_prompt(prompt: &str) -> bool {

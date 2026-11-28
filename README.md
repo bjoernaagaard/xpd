@@ -101,7 +101,7 @@ Run `xpd <command> -h` or read the [command reference](https://bjoernaagaard.git
 
 ## Connect agents and editors
 
-Install the xpd plugin in Claude Code or Codex to enable edit hooks, 14 MCP tools, and all 14 bundled skills in one step.
+Install the xpd plugin in Claude Code or Codex to enable edit hooks, 14 MCP tools, and all 3 bundled skills in one step.
 
 ```sh
 claude plugin marketplace add bjoernaagaard/xpd

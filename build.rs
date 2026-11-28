@@ -785,6 +785,8 @@ fn verify_workflows() -> Result<()> {
         );
     }
 
+    let xpd_skill = verify_bundled_skills()?;
+
     let check_website_docs = Path::new(".git").exists() || Path::new("website").exists();
     for &id in workflow_registry::WorkflowId::ALL {
         let spec = id.spec();
@@ -822,23 +824,10 @@ fn verify_workflows() -> Result<()> {
             catalog_path.display()
         );
 
-        let skill_path = PathBuf::from(format!("skills/xpd-{slug}/SKILL.md"));
-        let skill = fs::read_to_string(&skill_path).with_context(|| {
-            format!(
-                "missing workflow skill {} for WorkflowId::{id:?}",
-                skill_path.display()
-            )
-        })?;
+        let route_token = format!("`{slug}`");
         ensure!(
-            !skill.trim().is_empty(),
-            "empty workflow skill {} for WorkflowId::{id:?}",
-            skill_path.display()
-        );
-        let expected_name = format!("name: xpd-{slug}");
-        ensure!(
-            skill.contains(&expected_name),
-            "workflow skill {} must declare `{expected_name}` for WorkflowId::{id:?}",
-            skill_path.display()
+            xpd_skill.contains(&route_token),
+            "unified skill skills/xpd/SKILL.md must route `{slug}` for WorkflowId::{id:?}",
         );
 
         if check_website_docs {
@@ -857,6 +846,40 @@ fn verify_workflows() -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// Checks that the three bundled cluster skills exist and declare their frontmatter names,
+/// returning the unified `skills/xpd/SKILL.md` contents for workflow-router checks.
+fn verify_bundled_skills() -> Result<String> {
+    let xpd_skill_path = Path::new("skills/xpd/SKILL.md");
+    let xpd_skill = fs::read_to_string(xpd_skill_path).with_context(|| {
+        format!(
+            "missing unified xpd workflow skill {}",
+            xpd_skill_path.display()
+        )
+    })?;
+    ensure!(
+        !xpd_skill.trim().is_empty(),
+        "empty unified xpd workflow skill {}",
+        xpd_skill_path.display()
+    );
+    ensure!(
+        xpd_skill.contains("name: xpd"),
+        "unified skill {} must declare `name: xpd`",
+        xpd_skill_path.display()
+    );
+    for (cluster, expected_name) in [
+        ("skills/python/SKILL.md", "name: python"),
+        ("skills/xpd-animate/SKILL.md", "name: xpd-animate"),
+    ] {
+        let text = fs::read_to_string(cluster)
+            .with_context(|| format!("missing bundled skill {cluster}"))?;
+        ensure!(
+            text.contains(expected_name),
+            "bundled skill {cluster} must declare `{expected_name}`"
+        );
+    }
+    Ok(xpd_skill)
 }
 
 /// Extracts declared variant identifiers from `enum WorkflowId { ... }` in `source`.

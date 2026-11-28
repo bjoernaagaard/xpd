@@ -44,7 +44,7 @@ flowchart TD
 | `"prepare this csv for a model"` | `xpd data-prep` hint |
 | `"improve my charts"` | `xpd chart-review` hint |
 | `"what is in sales.csv?"` | `xpd profile sales.csv` hint |
-| `"untangle this codebase"` | `xpd untangle` and `xpd-untangle` hint |
+| `"untangle this codebase"` | `xpd untangle` and `xpd` skill hint |
 | `"build a pandas pipeline for feature engineering"` | Matching [playbook](../find/#playbooks) (`xpd/recipe/pandas-pipeline`) |
 | `"what should I improve?"` | Open issue counts by pack and severity |
 | `"rename this variable"` | Nothing |
@@ -65,12 +65,12 @@ samples/bad.py:6:5: error [pandas/chained-assignment] Chained assignment writes 
 
 ```console
 $ echo '{"cwd":"/tmp/project","hook_event_name":"UserPromptSubmit","prompt":"improve my charts"}' | xpd hook
-Chart or table task: run `xpd chart-review <paths>` on the files that draw charts or presentation tables in Python or React/TypeScript (Plotly, Dash, AG Grid, Matplotlib, Seaborn, pandas). It lists mechanical Tufte findings and a per-figure checklist across all 57 principles from Tufte's book. Add `--adapter <adapter.py or command>` to measure rendered figures, and `xpd chart-review start` to record a gated review run. The `xpd-chart-review` skill holds the steps, and `xpd api xpd/recipe/plotly-chart` prints the plotly-chart playbook.
+Chart or table task: run `xpd chart-review <paths>` on the files that draw charts or presentation tables in Python or React/TypeScript (Plotly, Dash, AG Grid, Matplotlib, Seaborn, pandas). It lists mechanical Tufte findings and a per-figure checklist across all 57 principles from Tufte's book. Add `--adapter <adapter.py or command>` to measure rendered figures, and `xpd chart-review start` to record a gated review run. The `xpd` skill holds the steps, and `xpd api xpd/recipe/plotly-chart` prints the plotly-chart playbook.
 ```
 
 ```console
 $ echo '{"cwd":"/tmp/project","hook_event_name":"UserPromptSubmit","prompt":"build a pandas pipeline for feature engineering"}' | xpd hook
-Model feature task: run `xpd feature-review <paths>` to list cutoff findings and domain questions. Use `xpd feature-review start` to record the review, follow the `xpd-feature-review` skill, and read `xpd api xpd/recipe/feature-module`.
+Model feature task: run `xpd feature-review <paths>` to list cutoff findings and domain questions. Use `xpd feature-review start` to record the review, follow the `xpd` skill, and read `xpd api xpd/recipe/feature-module`.
 xpd has a playbook for this prompt: xpd/recipe/pandas-pipeline, "A pandas pipeline of step functions".
 ...
 ```

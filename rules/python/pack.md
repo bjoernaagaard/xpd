@@ -1,9 +1,9 @@
 # Python
 
 The Python rules report style choices that no formatter or type checker makes, and they run on
-every file, whatever it imports. The `python-best-practices` skill in
-[`skills/`](https://github.com/bjoernaagaard/xpd/tree/main/skills) holds the rest of the style,
-and the `python-review` skill reviews code against it.
+every file, whatever it imports. The `python` skill in
+[`skills/`](https://github.com/bjoernaagaard/xpd/tree/main/skills) holds the rest of the style
+and the read-only Python review workflow.
 
 | Group | Rules |
 | --- | --- |

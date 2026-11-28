@@ -43,7 +43,7 @@ unless you can say why the code is right. `xpd check --fix` writes the safe fixe
 - When you make, change or review a chart, in plotly or any other library, run \
 `xpd chart-review <file>` and answer each question of Tufte's book that it prints.
 - For model feature engineering, run `xpd feature-review` and follow \
-{skill_uris["xpd-feature-review"]}.
+{skill_uris["xpd"]}.
 - After you add, move or rename a step or a Hamilton node, run `xpd graph <file>`, and reuse \
 columns that exist instead of computing their formulas again.
 - Before you choose methods for a data file, run `xpd profile <file>`.
@@ -56,8 +56,8 @@ when it prints `"equivalent": true`.
 `{ToolName.GATES}` returns `passed: true`. `{ToolName.GATES}` runs the stages itself.
 {animate}- The show_ tools draw what `xpd check`, `xpd graph` and `xpd profile` find as tables \
 and charts in hosts that render apps.
-- {skill_uris["xpd"]}, {skill_uris["python-best-practices"]} and \
-{skill_uris["python-review"]} hold the style a linter cannot check."""
+- {skill_uris["xpd"]} and {skill_uris["python"]} hold the workflows and style a linter \
+cannot check."""
 
 
 def build(settings: Settings) -> FastMCP:
@@ -91,7 +91,7 @@ def build(settings: Settings) -> FastMCP:
     views.register(mcp, analysis)
     catalog.register(mcp, fallback_rules, xpd, project)
     pipeline.register(mcp, analysis)
-    prompts.register(mcp, skill_uris["python-review"])
+    prompts.register(mcp, skill_uris["python"])
     animation.register(mcp, xpd, project, local=transport == "stdio")
 
     @mcp.resource(

@@ -1,40 +1,87 @@
 ---
 name: xpd
-description: "Python library habits: run xpd to lint code for slow or wrong use of libraries such as pandas and NumPy, audit repos across workflows, index project libraries, profile data files, prove refactors equivalent, and run recorded review ledgers."
+description: >-
+  Python library habits, static audits, and recorded review ledgers with xpd: run xpd check,
+  audit, find, api, profile, graph, equiv, refit, and gates; and run recorded
+  start/plan/gate/finish ledgers for chart-review (Tufte charts/tables in Python or React
+  TypeScript), data-prep, ts-review, feature-review, model-review, opt-review
+  (CVXPY/pymoo/skfolio), untangle, optimize, harden, and discover. Prefer this over general
+  python when the task is an xpd audit or ledger.
 ---
 
 # xpd
 
-Use `xpd` whenever you write, change, or review Python code, or charts and presentation tables in Python or React TypeScript. Run `xpd <command> -h` for current flags.
-
-## Recorded review ledgers
-
-Each review command surveys mechanical findings and a per-entity checklist, then gates every fix through `start`, `plan`, `approve`, `gate`, `drop`, `status`, and `finish`. Load the matching skill before starting a run, and use MCP `show_ledger` to inspect active runs visually.
-
-| Command | Scope | Skill |
-| --- | --- | --- |
-| `xpd chart-review <paths>` | Charts and tables in Plotly, Dash, AG Grid, Matplotlib, Seaborn, pandas, and React TypeScript against Tufte's 57 principles | `xpd-chart-review` |
-| `xpd data-prep <paths>` | Raw data ingestion, joins, cleaning, imputation, splits, and feature or target scaling | `xpd-data-prep` |
-| `xpd ts-review <paths>` | Time series cadence, intermittency, seasonality, breaks, and group coherence before forecasting | `xpd-ts-review` |
-| `xpd feature-review <paths>` | Model feature domain mechanism, publication cutoff, lineage, and development-fold lift | `xpd-feature-review` |
-| `xpd opt-review <paths>` | Numerical formulations, solver diagnostics, portfolio validation, and Pareto convergence | `xpd-opt-review` |
-| `xpd model-review <paths>` | Model validation design, baseline comparisons, calibration, and conformal interval coverage | `xpd-model-review` |
-| `xpd untangle <paths>` | Structural coupling (`--map` for Python and Rust, `--move`, `--inline-facade`), copies, and dead weight | `xpd-untangle` |
-| `xpd optimize <paths>` | Measured CPU, memory, and I/O waste with `--bench` and profiler adapters | `xpd-optimize` |
-| `xpd harden <paths>` | Silent failures, fixed waits, retries, and unreliable tests with a determinism gate | `xpd-harden` |
-| `xpd discover <paths>` | Duplicate public names, bare verb names, and dynamic keys that plain-text search misses | `xpd-discover` |
+Use `xpd` whenever you lint Python library habits, profile data files, prove data refactors
+equivalent, audit repositories, or run a recorded review ledger. Run `xpd <command> -h` and
+`xpd <workflow> --questions --format json` for exact flags and checklists.
 
 ## Everyday commands
 
-- `xpd check <paths> --format json`: lint without running Python. Fix every `error`. Fix every `warning` unless you state why the pattern fits here with `# ast-grep-ignore: <pack>/<rule>` and a reason above. Use `--fix` (and `--unsafe-fixes` when reviewing diffs). Set `style = "strict"` in `[tool.xpd]` to promote house style rules to warnings.
-- `xpd audit <paths> [--since <commit>] [--workflows all] [--fail-on-regression]`: run one read-only rollup across `check`, static ledger workflows, `--since` regression deltas, and recorded ledger debt without running project code.
-- `xpd find "<task>"` and `xpd api <symbol>`: search bundled and project-local library symbols, rules, and playbooks before picking an API. Use `xpd library add <package>` (plus `list` and `remove`) to index third-party or internal packages under `[tool.xpd.libraries]`.
-- `xpd rules --format json`, `xpd rules outline <paths> --format json`, and `xpd rules run --pattern '<code>' <paths> --json`: read rule docs, map files before reading, and run syntax searches or rewrites.
-- `xpd profile <data file>`: inspect dtypes, nulls, cardinality, and memory before choosing frame methods. Needs pandas.
-- `xpd graph <files> --format json` (plus `graph impact` and `graph map`): trace step pipelines and Apache Hamilton dataflow statically without running Python.
-- `xpd equiv script.py --since HEAD` (or `old.py new.py`) and `xpd refit <contract.json>`: prove data refactors preserve `result` or refit a saved scikit-learn Pipeline against its contract.
-- `xpd gates start --contract <contract.json> --train <train.py> --predict <predict.py> --features <features.py>`: run `profile`, `check`, `graph`, `refit`, and `equiv` in a durable workflow (`retry`, `status`, `resume`).
-- `xpd doctor --format json`: compare the project against xpd's Ruff, ty, and pytest profile. Run `xpd doctor --apply` only when asked.
-- `xpd animate catalog <family>` and `xpd animate guide`: compare Manim primitives and render editable animations.
+- `xpd check <paths> --format json`: lint without running Python. Fix every `error`. Fix every
+  `warning` unless you state why the pattern fits here with `# ast-grep-ignore: <pack>/<rule>`
+  and a reason above. Use `--fix` (and `--unsafe-fixes` when reviewing diffs). Set
+  `style = "strict"` in `[tool.xpd]` to promote house style rules to warnings.
+- `xpd audit <paths> [--since <commit>] [--workflows all] [--fail-on-regression]`: run one
+  read-only rollup across `check`, static ledger workflows, `--since` regression deltas, and
+  recorded ledger debt without running project code.
+- `xpd find "<task>"` and `xpd api <symbol>`: search bundled and project-local library symbols,
+  rules, and playbooks before picking an API (such as `xpd api xpd/recipe/plotly-chart`). Use
+  `xpd library add <package>` (plus `list` and `remove`) to index third-party or internal
+  packages under `[tool.xpd.libraries]`.
+- `xpd rules --format json`, `xpd rules outline <paths> --format json`, and
+  `xpd rules run --pattern '<code>' <paths> --json`: read rule docs, map files before reading,
+  and run syntax searches or rewrites.
+- `xpd profile <data file>`: inspect dtypes, nulls, cardinality, and memory before choosing
+  frame methods. Needs pandas.
+- `xpd graph <files> --format json` (plus `graph impact` and `graph map`): trace step pipelines
+  and Apache Hamilton dataflow statically without running Python.
+- `xpd equiv script.py --since HEAD` (or `old.py new.py`) and `xpd refit <contract.json>`:
+  prove data refactors preserve `result` or refit a saved scikit-learn Pipeline against its
+  contract.
+- `xpd gates start --contract <contract.json> --train <train.py> --predict <predict.py> --features <features.py>`:
+  run `profile`, `check`, `graph`, `refit`, and `equiv` in a durable workflow (`retry`,
+  `status`, `resume`).
+- `xpd doctor --format json`: compare the project against xpd's Ruff, ty, and pytest profile.
+  Run `xpd doctor --apply` only when asked.
+- `xpd animate catalog <family>` and `xpd animate guide`: compare Manim primitives and render
+  editable animations (see the `xpd-animate` skill for the full animation workflow).
 
-The xpd MCP server holds only tools that a shell command cannot be (`discovery_gate`, `contract`, `gates`, `show_issues`, `show_dataflow`, `show_columns`, `show_map`, `show_ledger`, and `animate_*`), so run CLI commands in the shell even when MCP is connected.
+The xpd MCP server holds only tools that a shell command cannot be (`discovery_gate`,
+`contract`, `gates`, `show_issues`, `show_dataflow`, `show_columns`, `show_map`, `show_ledger`,
+and `animate_*`), so run CLI commands in the shell even when MCP is connected.
+
+## Recorded review ledgers (shared 7-step contract)
+
+Every workflow below uses the same recorded ledger lifecycle stored in Git (inspect visually
+with MCP `show_ledger`):
+
+1. **Start** from a clean commit: `xpd <workflow> start <paths> --check "<check-cmd>" [options]`
+2. **List** findings and checklist items: `xpd <workflow> <paths> [same options] --format json`
+3. **Plan**: check `xpd <workflow> plan --help` if unsure of the JSON schema. Write `plan.json`
+   with ordered `fixes` (each with `id`, `title`, `findings` IDs or `"goal": "design"` with
+   checklist `questions`, and `changes_interface`), `accepted` findings with concrete reasons,
+   and `answered` checklist verdicts using exact values `pass`, `na`, or `accepted` (never
+   `not-applicable`). Record with `xpd <workflow> plan plan.json` before editing.
+4. **Approve**: run `xpd <workflow> approve <fix-id>` after user approval for any fix with
+   `"changes_interface": true`.
+5. **Gate**: commit one fix cleanly and run `xpd <workflow> gate <fix-id>`.
+6. **Drop**: if abandoning a fix, reset to the last kept commit and run
+   `xpd <workflow> drop <fix-id> --reason "<why>"`.
+7. **Status and finish**: inspect `xpd <workflow> status --format json` after every gate to
+   confirm no open fixes or checklist items remain, run `xpd <workflow> finish`, and confirm
+   `status --format json` reports `"finished": true`.
+
+## Workflow router
+
+| Workflow | Scope and key finding kinds | Options / special rules |
+| --- | --- | --- |
+| `chart-review` | Charts & tables in Plotly, Dash, AG Grid, Matplotlib, Seaborn, pandas, React TypeScript (57 Tufte principles: pie-chart, dual-axis, all-caps-text, heavy-grid, table rules) | `--adapter figures.py` (`figures()`) or command adapter printing JSON |
+| `data-prep` | Ingestion, joins (`merge-without-validate`), leakage (`fit-before-split`), scaling, nulls, dtypes | `--adapter prep.py` (`columns()`), `--target <col>`; prove rewrites with `xpd equiv` |
+| `ts-review` | Time series cadence, intermittency, seasonality, breaks, group coherence, lags | `--adapter series.py` (`series()` returning `unique_id, ds, y`); drop periods with <2 cycles |
+| `feature-review` | Feature domain mechanism, publication cutoff, rolling leakage, fold ablation lift | `feature-review.json` manifest + development-only `--adapter adapter.py` (`review()`), never holdout |
+| `model-review` | Validation splits, naive baselines, calibration, MAPIE conformal coverage | `--adapter adapter.py` (`models()`); keep final holdout outside adapter |
+| `opt-review` | CVXPY DCP & units, solver status checks, pymoo Pareto convergence, skfolio holdout hygiene | `--adapter adapter.py` (`problems()`); `--check` verifies solution values and tolerances |
+| `untangle` | Coupling (`--map` for Python/Rust), copies, pass-through wrappers, dead/orphaned modules | `--move <from> <to>`, `--inline-facade <file>` (`--apply`), goal `shorter` or `design` |
+| `optimize` | CPU/memory/I/O waste (`repeated-call`, `repeated-mask`, `loop-invariant-call`, `linear-scan-in-loop`) | `--bench "<workload>"` and/or `--adapter perf.py` (`workloads()`), goals `faster`/`both`/`design` |
+| `harden` | Silent failures (`swallowed-exception`), fixed waits (`sleep-or-retry`), disabled/flaky tests | Determinism gate runs `--check` twice and requires identical exit code and stdout SHA-256 |
+| `discover` | Plain-text searchability (`name-collision`, `generic-verb-name`, `vague-module-name`, `interpolated-key`, `error-message-prefix`) | Renames creating a `name-collision` fail the gate |

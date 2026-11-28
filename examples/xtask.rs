@@ -14,6 +14,7 @@ mod pack_names;
 mod workflow_registry;
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -123,11 +124,10 @@ fn scaffold_workflow(slug: &str, about: &str) -> Result<()> {
 
     let module_path = root.join(format!("src/{snake}.rs"));
     let rules_path = root.join(format!("rules/xpd/{slug}.yml"));
-    let skill_path = root.join(format!("skills/xpd-{slug}/SKILL.md"));
     let doc_path = root.join(format!("website/reference/commands/{slug}.md"));
     let doc_dir = root.join(format!("website/reference/commands/{slug}"));
 
-    for existing in [&module_path, &rules_path, &skill_path, &doc_path] {
+    for existing in [&module_path, &rules_path, &doc_path] {
         ensure!(!existing.exists(), "{} already exists", existing.display());
     }
 
@@ -135,18 +135,19 @@ fn scaffold_workflow(slug: &str, about: &str) -> Result<()> {
     let worker_path = root.join("src/ledger/worker.rs");
     let lib_path = root.join("src/lib.rs");
     let cli_path = root.join("src/cli.rs");
+    let skill_path = root.join("skills/xpd/SKILL.md");
 
     update_workflow_registry(&registry_path, slug, &pascal)?;
     update_worker(&worker_path, &pascal)?;
     update_lib_rs(&lib_path, &snake)?;
     update_cli_rs(&cli_path, &pascal, &snake, &summary)?;
+    update_xpd_skill_router(&skill_path, slug, &summary)?;
 
     write_file(
         &module_path,
         &render_workflow_module(slug, &pascal, &summary),
     )?;
     write_file(&rules_path, &render_rules_yaml(slug))?;
-    write_file(&skill_path, &render_skill_md(slug, &summary))?;
     write_file(&doc_path, &render_command_doc(slug, &summary))?;
     write_subcommand_docs(&doc_dir, slug)?;
 
@@ -161,7 +162,7 @@ fn scaffold_workflow(slug: &str, about: &str) -> Result<()> {
     println!("Scaffolded workflow `{slug}` ({pascal}):");
     println!("  src/{snake}.rs");
     println!("  rules/xpd/{slug}.yml");
-    println!("  skills/xpd-{slug}/SKILL.md");
+    println!("  skills/xpd/SKILL.md (router entry added)");
     println!("  website/reference/commands/{slug}.md");
     Ok(())
 }
@@ -455,28 +456,21 @@ questions:
     )
 }
 
-fn render_skill_md(slug: &str, summary: &str) -> String {
-    format!(
-        r#"---
-name: xpd-{slug}
-description: {summary} Run xpd {slug} to inspect findings and gate fixes in a recorded ledger.
----
-
-# Review code with xpd {slug}
-
-{summary} Run `xpd {slug} --questions` to read the recorded facts and checklist questions.
-
-## Recorded run
-
-1. **Start**: run `xpd {slug} start . --check "<project-check>"` from a clean commit.
-2. **List**: run `xpd {slug} . --format json` to read finding IDs and checklist item IDs.
-3. **Plan**: write `plan.json` with ordered `fixes`, `accepted` findings, and `answered` checklist verdicts, then run `xpd {slug} plan plan.json`.
-4. **Approve**: run `xpd {slug} approve <fix-id>` after approving any interface change.
-5. **Gate**: commit one fix and run `xpd {slug} gate <fix-id>`.
-6. **Drop**: restore the current commit and run `xpd {slug} drop <fix-id> --reason "<why>"` to abandon a fix.
-7. **Status and finish**: run `xpd {slug} status` to inspect progress and `xpd {slug} finish` once every fix and checklist item is resolved.
-"#
-    )
+fn update_xpd_skill_router(path: &Path, slug: &str, summary: &str) -> Result<()> {
+    let mut source =
+        fs::read_to_string(path).with_context(|| format!("cannot read {}", path.display()))?;
+    let token = format!("`{slug}`");
+    if source.contains(&token) {
+        return Ok(());
+    }
+    if !source.ends_with('\n') {
+        source.push('\n');
+    }
+    writeln!(
+        source,
+        "| `{slug}` | {summary} | Run `xpd {slug} -h` and `xpd {slug} --questions` |"
+    )?;
+    fs::write(path, source).with_context(|| format!("cannot write {}", path.display()))
 }
 
 fn render_command_doc(slug: &str, summary: &str) -> String {

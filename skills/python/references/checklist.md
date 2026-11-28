@@ -1,6 +1,6 @@
 # Python review checklist
 
-Read this checklist during step 3 of `python-review` to map observed issues to exact `xpd` and style rules.
+Read this checklist during Mode 2 (Reviewing Python code) of the `python` skill to map observed issues to exact `xpd` and style rules.
 
 ## Correctness
 
