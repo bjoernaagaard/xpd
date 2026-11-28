@@ -137,6 +137,10 @@ pub(crate) enum Kind {
     RotatedTicks,
     /// Titles or labels are set in all capitals (VDQI p. 183).
     AllCapsText,
+    /// Explicit axis tick or title font size is too small to survive scaling down (Wilke Ch. 24 pp. 291 to 295, Cleveland Ch. 2.2 p. 53).
+    TinyAxisLabels,
+    /// Multi-panel compound figure assigns conflicting colors to the same named series across panels (Wilke Ch. 21 p. 262).
+    InconsistentCompoundColors,
     /// Single-panel chart is taller than wide (VDQI p. 186).
     VerticalAspectRatio,
     /// Line slope banking sits far from 45 degrees (VDQI p. 188).
@@ -220,6 +224,8 @@ impl ledger::LedgerKind for Kind {
             | Self::ColumnNameLabel
             | Self::RotatedTicks
             | Self::AllCapsText
+            | Self::TinyAxisLabels
+            | Self::InconsistentCompoundColors
             | Self::VerticalAspectRatio
             | Self::PoorBanking => Group::WordsAndLayout,
             Self::TableVerticalRules
@@ -289,6 +295,8 @@ impl Kind {
             | Self::LegendOrderMismatch
             | Self::LabelCollision
             | Self::DataOnAxisLine
+            | Self::TinyAxisLabels
+            | Self::InconsistentCompoundColors
             | Self::PoorBanking
             | Self::TableAlphabeticalOrder
             | Self::TableUnformattedNumbers

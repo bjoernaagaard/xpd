@@ -3,8 +3,8 @@ name: xpd
 description: >-
   Python library habits, static audits, and recorded review ledgers with xpd: run xpd check,
   audit, find, api, profile, graph, equiv, refit, and gates; and run recorded
-  start/plan/gate/finish ledgers for chart-review (Tufte charts/tables in Python or React
-  TypeScript), data-prep, ts-review, feature-review, model-review, opt-review
+  start/plan/gate/finish ledgers for chart-review (Tufte, Cleveland, and Wilke charts/tables in
+  Python or React TypeScript), data-prep, ts-review, feature-review, model-review, opt-review
   (CVXPY/pymoo/skfolio), untangle, optimize, harden, and discover. Prefer this over general
   python when the task is an xpd audit or ledger.
 ---
@@ -75,7 +75,7 @@ with MCP `show_ledger`):
 
 | Workflow | Scope and key finding kinds | Options / special rules |
 | --- | --- | --- |
-| `chart-review` | Charts & tables in Plotly, Dash, AG Grid, Matplotlib, Seaborn, pandas, React TypeScript (57 Tufte principles: pie-chart, dual-axis, all-caps-text, heavy-grid, table rules) | `--adapter figures.py` (`figures()`) or command adapter printing JSON |
+| `chart-review` | Charts & tables in Plotly, Dash, AG Grid, Matplotlib, Seaborn, pandas, React TypeScript (81 principles across Tufte, Cleveland, and Wilke with `wrong`/`bad`/`ugly` tiers: CVD color, uncertainty, distributions, log scales, geospatial, typography, tables) | `--adapter figures.py` (`figures()`) or command adapter printing JSON; filter questions with `--book` and `--tier` |
 | `data-prep` | Ingestion, joins (`merge-without-validate`), leakage (`fit-before-split`), scaling, nulls, dtypes | `--adapter prep.py` (`columns()`), `--target <col>`; prove rewrites with `xpd equiv` |
 | `ts-review` | Time series cadence, intermittency, seasonality, breaks, group coherence, lags | `--adapter series.py` (`series()` returning `unique_id, ds, y`); drop periods with <2 cycles |
 | `feature-review` | Feature domain mechanism, cutoff, rolling leakage, separate feature transforms (scalers, `MonotonicSplineTransformer`, `IntervalEncoder`, `SplineTransformer`, `category_encoders`, panel lags), separate target transforms or native losses (`TransformedTargetRegressor`, `GlobalSklearnTransformer`, `Local*Scaler`, `ZeroInflatedRegressor`), 4-tier grouping (`GroupedTransformer`, `HierarchicalRegressor`, `mlforecast` `groupby`), sample weights and decay (`DecayEstimator`, `weight_col`, metadata routing), and fold ablation lift | `feature-review.json` manifest (optional `pipeline.owner` and `pipeline.group_cols`) + development-only `--adapter adapter.py` (`review()` with optional `group_columns` and typed `variants` with isolated `metadata_routing`), never holdout; see `xpd api xpd/recipe/feature-representation` |

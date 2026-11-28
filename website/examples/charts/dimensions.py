@@ -37,7 +37,7 @@ def make_before(data) -> go.Figure:
 
 def make_after(data) -> go.Figure:
     fig = go.Figure()
-    colors = ("#245a80", "#936022", "#774b8d", "#4c787b")
+    colors = ("#0072B2", "#E69F00", "#009E73", "#CC79A7")
     for territory, color in zip(dict.fromkeys(row[0] for row in data), colors, strict=True):
         years, counts = zip(
             *((year, count) for name, year, count in data if name == territory), strict=True

@@ -52,7 +52,7 @@ def make_after(data) -> go.Figure:
         log_x=True,
         template="simple_white",
         hover_name="Country",
-        color_discrete_sequence=["#3b82c4", "#d97706", "#8b5cf6", "#14967f", "#78716c"],
+        color_discrete_sequence=["#0072B2", "#E69F00", "#009E73", "#CC79A7", "#64748b"],
     )
     fig.update_traces(
         marker={"size": 7, "opacity": 0.9},

@@ -21,7 +21,7 @@ def make_before(data) -> go.Figure:
         x="Day",
         y="Median tip (USD)",
         color="Day",
-        color_discrete_sequence=["#245a80", "#79465d", "#98732d", "#543f78"],
+        color_discrete_sequence=["#0072B2", "#E69F00", "#009E73", "#CC79A7"],
         template="simple_white",
     )
 

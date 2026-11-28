@@ -396,6 +396,7 @@ fn analyze_plotly(ctx: &FigureCtx<'_>, spec: &Value, findings: &mut Vec<Finding>
         findings,
     );
     check_plotly_scales_and_geospatial(ctx, &traces, layout, findings);
+    check_plotly_typography_and_compound(ctx, &traces, layout, canvas, &acc, findings);
 
     let panel_count = acc.panels.len().max(1);
     let density = match canvas {
@@ -1323,7 +1324,8 @@ fn check_plotly_axis_inset(
         .get("fill")
         .and_then(Value::as_str)
         .is_some_and(|fill| fill != "none");
-    if has_fill {
+    let allows_edge = trace.get("cliponaxis").and_then(Value::as_bool) == Some(false);
+    if has_fill || allows_edge {
         return;
     }
     for (short_key, prefix, coord_key) in [("xaxis", "x", "x"), ("yaxis", "y", "y")] {
@@ -1367,6 +1369,86 @@ fn check_plotly_axis_inset(
                 ),
                 2,
             );
+        }
+    }
+}
+
+fn check_plotly_typography_and_compound(
+    ctx: &FigureCtx<'_>,
+    traces: &[&Value],
+    layout: &Value,
+    canvas: (Option<f64>, Option<f64>),
+    acc: &PlotlyAcc,
+    findings: &mut Vec<Finding>,
+) {
+    let min_size = canvas.0.map_or(9.0, |w| (0.01 * w).max(9.0));
+    if let Some(layout_map) = layout.as_object() {
+        for (key, axis) in layout_map {
+            if !(key.starts_with("xaxis") || key.starts_with("yaxis")) {
+                continue;
+            }
+            for (slot, ptr) in [
+                ("tickfont", "/tickfont/size"),
+                ("title font", "/title/font/size"),
+            ] {
+                if let Some(size) = axis.pointer(ptr).and_then(Value::as_f64)
+                    && size > 0.0
+                    && size < min_size
+                {
+                    ctx.push(
+                        findings,
+                        Kind::TinyAxisLabels,
+                        &format!("tiny-font-{key}-{slot}"),
+                        &format!(
+                            "`{key}` sets {slot} size to {size:.1} px (below {min_size:.1} px minimum for legibility when scaled down, Wilke Ch. 24 pp. 291 to 295)."
+                        ),
+                        2,
+                    );
+                }
+            }
+        }
+    }
+    if acc.panels.len() < 2 {
+        return;
+    }
+    let mut series_colors: BTreeMap<String, (String, Rgb)> = BTreeMap::new();
+    let mut flagged: BTreeSet<String> = BTreeSet::new();
+    for trace in traces {
+        let Some(raw_name) = trace
+            .get("name")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        else {
+            continue;
+        };
+        let key = raw_name.to_ascii_lowercase();
+        let Some(color_str) = trace
+            .pointer("/line/color")
+            .or_else(|| trace.pointer("/marker/color"))
+            .or_else(|| trace.get("fillcolor"))
+            .and_then(Value::as_str)
+        else {
+            continue;
+        };
+        let Some(rgb) = color::parse_color(color_str) else {
+            continue;
+        };
+        if let Some((first_color, first_rgb)) = series_colors.get(&key) {
+            if !flagged.contains(&key) && color::oklab_distance(*first_rgb, rgb) >= 0.08 {
+                flagged.insert(key);
+                ctx.push(
+                    findings,
+                    Kind::InconsistentCompoundColors,
+                    &format!("compound-color-{raw_name}"),
+                    &format!(
+                        "Multi-panel figure assigns conflicting colors (`{first_color}` vs `{color_str}`) to series `{raw_name}` across panels (Wilke Ch. 21 p. 262)."
+                    ),
+                    2,
+                );
+            }
+        } else {
+            series_colors.insert(key, (color_str.to_owned(), rgb));
         }
     }
 }

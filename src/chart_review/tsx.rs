@@ -819,6 +819,21 @@ fn inspect_plotly_axis(
             weight: 1,
         });
     }
+    if let Some(tickfont) = js_object_prop(axis_obj, "tickfont")
+        && let Some(size) = js_object_prop(&tickfont, "size").and_then(|v| js_number(&v))
+        && size > 0.0
+        && size < 9.0
+    {
+        findings.push(Finding {
+            kind: Kind::TinyAxisLabels,
+            key: format!("{tracked}\nts-plotly-tiny-font\n{axis_key}"),
+            places: vec![FindingPlace::line(shown, line)],
+            evidence: format!(
+                "Plotly `{axis_key}.tickfont.size: {size}` is below 9 px and illegible when scaled down (Wilke Ch. 24 pp. 291 to 295)."
+            ),
+            weight: 2,
+        });
+    }
     if js_object_prop(axis_obj, "mirror")
         .and_then(|v| js_string(&v))
         .is_some_and(|m| m == "true" || m == "all" || m == "ticks")

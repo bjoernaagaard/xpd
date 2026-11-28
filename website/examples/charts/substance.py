@@ -80,7 +80,7 @@ def make_after(data: list[tuple[str, float, float]]) -> go.Figure:
                 y=y,
                 name=species,
                 mode="markers",
-                marker={"color": "#245a80", "symbol": symbol, "size": 8},
+                marker={"color": "#245a80", "symbol": symbol, "size": 8, "opacity": 0.6},
             )
         )
     fig.update_layout(

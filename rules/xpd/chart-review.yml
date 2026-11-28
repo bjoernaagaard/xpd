@@ -35,6 +35,8 @@ facts:
     text: "Histogram stacking or overlap, kernel density boundary leakage into negative domains, and sparse violin sample counts."
   - id: uncertainty
     text: "Error bar interval labeling (SD, SE, confidence, credible) and bar-plus-error-bar dynamite plots."
+  - id: typography
+    text: "Explicit axis tick and title font sizes relative to canvas width, and cross-panel series color consistency in compound figures."
 questions:
   - id: show-the-data
     tier: bad
@@ -1117,7 +1119,7 @@ questions:
     mode: "mechanical"
   - id: data-on-axis-line
     tier: bad
-    task: layout-and-typography
+    task: layout-and-type
     sources:
       - { book: cleveland, page: 32, chapter: "2.2 Visual Clarity" }
     principle: "Keep data markers clear of the axis frame"
@@ -1131,7 +1133,7 @@ questions:
     mode: "mechanical"
   - id: direct-curve-differences
     tier: bad
-    task: trends-and-relationships
+    task: associations
     sources:
       - { book: cleveland, page: 227, chapter: "4.2 Judging Vertical Distances" }
       - { book: cleveland, page: 131, chapter: "3.2 Residuals and Tukey Mean-Difference Plots" }
@@ -1146,7 +1148,7 @@ questions:
     mode: "judgment"
   - id: cleveland-dot-plot
     tier: bad
-    task: amounts-and-proportions
+    task: amounts
     sources:
       - { book: cleveland, page: 150, chapter: "3.4 Dot Plots" }
       - { book: wilke, page: 53, chapter: "6 Visualizing Amounts" }
@@ -1173,3 +1175,76 @@ questions:
     rules: []
     covers: []
     mode: "mechanical"
+  - id: tiny-axis-labels
+    tier: bad
+    task: layout-and-type
+    sources:
+      - { book: wilke, page: 291, chapter: "24 Use Larger Axis Labels" }
+      - { book: cleveland, page: 53, chapter: "2.2 Clear Vision" }
+    principle: "Keep axis labels legible when scaled down"
+    text: "Are axis tick labels and titles large enough (at least 9 px, and proportional to canvas width) to remain readable when shrunk into a report or slide?"
+    look: "Tiny 6 to 8 px axis ticks or titles that turn unreadable at document width."
+    kinds: ["any"]
+    facts: ["typography"]
+    plotly: "Set xaxis and yaxis tickfont size to 11 to 13 px and axis titles to 12 to 14 px."
+    rules: []
+    covers: []
+    mode: "mechanical"
+  - id: inconsistent-compound-colors
+    tier: bad
+    task: layout-and-type
+    sources:
+      - { book: wilke, page: 262, chapter: "21 Multi-Panel Figures" }
+    principle: "Keep visual language consistent across compound panels"
+    text: "In a multi-panel compound figure, does every shared category keep the exact same color, symbol, and style across all panels?"
+    look: "Subplots that swap colors for the same group between panel A and panel B."
+    kinds: ["panels"]
+    facts: ["typography", "color-cvd"]
+    plotly: "Define one shared category-to-color dict (using Okabe-Ito hues) and pass it into every subplot trace."
+    rules: []
+    covers: []
+    mode: "mechanical"
+  - id: avoid-line-drawings
+    tier: ugly
+    task: color-and-encoding
+    sources:
+      - { book: wilke, page: 297, chapter: "25 Avoid Line Drawings" }
+    principle: "Prefer solid muted fills over hollow line drawings"
+    text: "Do bars, histograms, and shaded density regions use solid calm fills rather than hollow black wireframe outlines?"
+    look: "Empty white bars or boxes drawn with dark outlines that create visual clutter."
+    kinds: ["bar", "histogram", "area", "box"]
+    facts: []
+    plotly: "Fill bars and histograms with a single muted tone (such as #0072B2) rather than transparent fill plus dark borders."
+    rules: []
+    covers: []
+    mode: "judgment"
+  - id: three-part-captions
+    tier: bad
+    task: layout-and-type
+    sources:
+      - { book: cleveland, page: 55, chapter: "2.3 Clear Understanding" }
+      - { book: wilke, page: 268, chapter: "22 Titles, Captions, and Tables" }
+    principle: "Write complete captions without repeating titles"
+    text: "Does the figure state what is graphed, call out the key pattern, and cite its data source cleanly without duplicating the title inside both the plot and surrounding caption?"
+    look: "Cryptic two-word titles missing units, time span, or data source."
+    kinds: ["any"]
+    facts: []
+    plotly: "Use one descriptive takeaway title plus a concise bottom-left paper-space annotation naming the data source."
+    rules: []
+    covers: []
+    mode: "judgment"
+  - id: paired-data-diagonal
+    tier: bad
+    task: associations
+    sources:
+      - { book: wilke, page: 127, chapter: "12 Visualizing Associations Among Two or More Quantitative Variables" }
+      - { book: wilke, page: 287, chapter: "23 Balance the Data and the Context" }
+    principle: "Plot paired measurements against a y = x diagonal"
+    text: "When comparing two matched measurements in identical units (such as before versus after), does a scatter plot with equal axis limits and a y = x line show shifts more clearly than paired bars?"
+    look: "Long grouped bar pairs hiding whether every unit rose, fell, or stayed flat."
+    kinds: ["scatter", "bar"]
+    facts: []
+    plotly: "Plot (before, after) with identical xaxis_range and yaxis_range and overlay a dashed y = x reference line."
+    rules: []
+    covers: []
+    mode: "judgment"

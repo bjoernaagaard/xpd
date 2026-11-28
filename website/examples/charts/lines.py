@@ -41,7 +41,7 @@ def make_before(data) -> go.Figure:
 
 def make_after(data) -> go.Figure:
     fig = go.Figure()
-    tickers = ("GOOG", "AAPL", "AMZN")
+    tickers = ("AMZN", "GOOG", "AAPL")
     for index, ticker in enumerate(tickers):
         dates, values = zip(
             *((date, value) for name, date, value in data if name == ticker), strict=True
