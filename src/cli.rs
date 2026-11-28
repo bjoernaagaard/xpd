@@ -897,7 +897,9 @@ fn review_questions(review: &crate::chart_review::Inventory, rule: &Value) -> Va
         .map(|question| {
             serde_json::json!({
                 "id": question.id,
-                "page": question.page,
+                "tier": question.tier,
+                "page": question.page(),
+                "sources": question.sources,
                 "principle": question.principle,
                 "text": question.text,
             })

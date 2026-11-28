@@ -20,8 +20,8 @@ const FIGURE_FACTS_PY: &str = include_str!("../../py/figure_facts.py");
 
 /// CSS pixels per inch for Plotly canvases.
 const CSS_DPI: f64 = 96.0;
-/// Maximum number of drawn values before Tufte recommends a table or sentence (VDQI p. 33).
-const SMALL_DATA: usize = 20;
+/// Maximum number of unlabeled values before a table or sentence communicates faster (VDQI p. 33).
+const SMALL_DATA: usize = 4;
 /// Maximum rows in a flat table before Tufte recommends topical row groups (VDQI p. 179).
 const UNGROUPED_TABLE_ROWS: usize = 12;
 /// Minimum rows or bars required to diagnose alphabetical sorting against unsorted values.
@@ -505,7 +505,8 @@ fn collect_plotly_trace(
             .map(str::to_owned),
         markers: mode.contains("markers"),
         direct_labels: mode.contains("text")
-            || trace.get("texttemplate").and_then(Value::as_str).is_some(),
+            || trace.get("texttemplate").and_then(Value::as_str).is_some()
+            || (trace_type == "bar" && trace.get("text").is_some_and(|v| !v.is_null())),
     });
 
     if let Some(lw) = trace.pointer("/line/width").and_then(Value::as_f64)
@@ -520,6 +521,7 @@ fn collect_plotly_trace(
         );
     }
     let panel_canvas = panel_dimensions(trace, layout, canvas);
+    let axis_spans = resolved_axis_spans(trace, layout);
     check_plotly_trace_data(
         ctx,
         trace,
@@ -527,9 +529,30 @@ fn collect_plotly_trace(
         &trace_name,
         is_line,
         panel_canvas,
+        axis_spans,
         acc,
         findings,
     );
+}
+
+fn resolved_axis_spans(trace: &Value, layout: &Value) -> (Option<f64>, Option<f64>) {
+    let span_of = |key: &str| {
+        let range = layout.get(key)?.get("range")?.as_array()?;
+        if range.len() != 2 {
+            return None;
+        }
+        let span = (range[1].as_f64()? - range[0].as_f64()?).abs();
+        (span.is_finite() && span > 0.0).then_some(span)
+    };
+    let x_key = axis_layout_key(
+        trace.get("xaxis").and_then(Value::as_str).unwrap_or("x"),
+        "x",
+    );
+    let y_key = axis_layout_key(
+        trace.get("yaxis").and_then(Value::as_str).unwrap_or("y"),
+        "y",
+    );
+    (span_of(&x_key), span_of(&y_key))
 }
 
 fn axis_layout_key(short: &str, prefix: &str) -> String {
@@ -583,6 +606,7 @@ fn check_plotly_trace_data(
     trace_name: &str,
     is_line: bool,
     canvas: (Option<f64>, Option<f64>),
+    axis_spans: (Option<f64>, Option<f64>),
     acc: &mut PlotlyAcc,
     findings: &mut Vec<Finding>,
 ) {
@@ -660,7 +684,7 @@ fn check_plotly_trace_data(
             trace.get("x").and_then(Value::as_array),
             trace.get("y").and_then(Value::as_array),
         )
-        && let Some(angle) = median_banking_angle(xs, ys, w, h)
+        && let Some(angle) = median_banking_angle(xs, ys, w, h, axis_spans)
         && !(15.0..=75.0).contains(&angle)
     {
         ctx.push(
@@ -668,7 +692,7 @@ fn check_plotly_trace_data(
             Kind::PoorBanking,
             &format!("banking-{trace_name}"),
             &format!(
-                "Line `{trace_name}` has median absolute slope angle {angle:.0} degrees (target near 45 degrees, VDQI pp. 188 to 190)."
+                "Line `{trace_name}` has median absolute slope angle {angle:.0} degrees (bank near 45 degrees, Cleveland Ch. 2.4 & 4.7, VDQI pp. 188 to 190)."
             ),
             1,
         );
@@ -695,13 +719,18 @@ fn check_plotly_canvas_and_colors(
             2,
         );
     }
-    if acc.total_values > 0 && acc.total_values <= SMALL_DATA {
+    let has_annotations = layout
+        .get("annotations")
+        .and_then(Value::as_array)
+        .is_some_and(|arr| arr.iter().any(|a| !plain_text(a.get("text")).is_empty()));
+    let any_direct = has_annotations || acc.styles.iter().any(|s| s.direct_labels);
+    if acc.total_values > 0 && acc.total_values <= SMALL_DATA && !any_direct {
         ctx.push(
             findings,
             Kind::SmallDataChart,
             "small-data",
             &format!(
-                "Chart draws only {} values ({SMALL_DATA} or fewer), which a table or sentence shows better (VDQI p. 33).",
+                "Chart draws only {} unlabeled values ({SMALL_DATA} or fewer), which a table or sentence shows better (VDQI p. 33).",
                 acc.total_values
             ),
             2,
@@ -713,17 +742,12 @@ fn check_plotly_canvas_and_colors(
             Kind::PieChart,
             "pie-slices",
             &format!(
-                "Pie draws {} slices (VDQI p. 178). Replace with a sorted bar chart or a table.",
+                "Pie draws {} slices (VDQI p. 178, Cleveland Ch. 4.10, Wilke Ch. 10). Prefer sorted bars or a table.",
                 acc.pie_slices
             ),
             3,
         );
     }
-    let has_annotations = layout
-        .get("annotations")
-        .and_then(Value::as_array)
-        .is_some_and(|arr| arr.iter().any(|a| !plain_text(a.get("text")).is_empty()));
-    let any_direct = has_annotations || acc.styles.iter().any(|s| s.direct_labels);
     for (idx, first) in acc.styles.iter().enumerate() {
         for second in &acc.styles[idx + 1..] {
             let same_shape = first.dash == second.dash && first.markers == second.markers;
@@ -1003,7 +1027,13 @@ fn plotly_trace_count(trace: &Value, trace_type: &str) -> usize {
         .map_or(0, Vec::len)
 }
 
-fn median_banking_angle(xs: &[Value], ys: &[Value], width: f64, height: f64) -> Option<f64> {
+fn median_banking_angle(
+    xs: &[Value],
+    ys: &[Value],
+    width: f64,
+    height: f64,
+    axis_spans: (Option<f64>, Option<f64>),
+) -> Option<f64> {
     let pairs: Vec<(f64, f64)> = xs
         .iter()
         .zip(ys.iter())
@@ -1025,8 +1055,8 @@ fn median_banking_angle(xs: &[Value], ys: &[Value], width: f64, height: f64) -> 
         min_y = min_y.min(y);
         max_y = max_y.max(y);
     }
-    let span_x = max_x - min_x;
-    let span_y = max_y - min_y;
+    let span_x = axis_spans.0.unwrap_or(max_x - min_x);
+    let span_y = axis_spans.1.unwrap_or(max_y - min_y);
     if span_x <= 0.0 || span_y <= 0.0 {
         return None;
     }

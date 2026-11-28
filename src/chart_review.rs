@@ -33,15 +33,17 @@ use crate::style::Style;
 use crate::syntax;
 use crate::workspace::Workspace;
 
-pub(crate) use inventory::{BOOK, Inventory, load as inventory};
+pub(crate) use inventory::{BOOK, BookId, Inventory, Tier, load as inventory};
 
 pub(crate) type Finding = ledger::LedgerFinding<Kind>;
 
-/// The five Tufte analytical pillars that group `xpd chart-review` findings.
+/// The six analytical pillars that group `xpd chart-review` findings across Tufte, Cleveland,
+/// and Wilke.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub(crate) enum Group {
     GraphicalIntegrity,
+    DistributionsAndUncertainty,
     DataInkAndChartjunk,
     EncodingAndForm,
     WordsAndLayout,
@@ -139,11 +141,16 @@ impl ledger::LedgerKind for Kind {
 
     const GROUPS: &'static [Group] = &[
         Group::GraphicalIntegrity,
+        Group::DistributionsAndUncertainty,
         Group::DataInkAndChartjunk,
         Group::EncodingAndForm,
         Group::WordsAndLayout,
         Group::TabularPresentation,
     ];
+
+    fn tier(self) -> Option<&'static str> {
+        Some(self.wilke_tier().as_str())
+    }
 
     fn group(self) -> Group {
         match self {
@@ -192,25 +199,73 @@ impl ledger::LedgerKind for Kind {
     fn heading(group: Group) -> &'static str {
         match group {
             Group::GraphicalIntegrity => {
-                "Graphical integrity: distortions of scale, baseline, dimensions, money, or context (VDQI Ch. 2 to 3)"
+                "Graphical integrity: distortions of scale, baseline, dimensions, money, or context (Tufte Ch. 2-3, Wilke Ch. 17)"
+            }
+            Group::DistributionsAndUncertainty => {
+                "Distributions and uncertainty: variation, error bars, density bounds, and overplotting (Cleveland Ch. 3, Wilke Ch. 7-9, 16, 18)"
             }
             Group::DataInkAndChartjunk => {
-                "Data-ink and chartjunk: non-data frames, grids, patterns, and software chrome (VDQI Ch. 4 to 6)"
+                "Data-ink and chartjunk: non-data frames, grids, patterns, and software chrome (Tufte Ch. 4-6, Wilke Ch. 23, 25)"
             }
             Group::EncodingAndForm => {
-                "Encoding and form: weak chart types, unordered palettes, smoothing, and ordering (VDQI Ch. 1, 7, 8)"
+                "Encoding and form: weak chart types, unordered palettes, smoothing, and ordering (Tufte Ch. 1, 7-8, Cleveland Ch. 4, Wilke Ch. 4, 10, 19)"
             }
             Group::WordsAndLayout => {
-                "Words and layout: legends, labels, typography, aspect ratio, and slope banking (VDQI Ch. 1, 7, 9)"
+                "Words and layout: legends, labels, typography, aspect ratio, and slope banking (Tufte Ch. 1, 7, 9, Cleveland Ch. 2, Wilke Ch. 20-24)"
             }
             Group::TabularPresentation => {
-                "Tabular presentation: borders, striping, alignment, formatting, grouping, and headers (VDQI pp. 33, 178 to 183)"
+                "Tabular presentation: borders, striping, alignment, formatting, grouping, and headers (Tufte pp. 33, 178-183, Wilke Ch. 22)"
             }
         }
     }
 }
 
 impl Kind {
+    /// Wilke Ch. 1 severity tier (`wrong`, `bad`, or `ugly`) for a mechanical finding kind.
+    pub(crate) const fn wilke_tier(self) -> Tier {
+        match self {
+            Self::NonZeroBaseline
+            | Self::DualAxis
+            | Self::ExtraDimensions
+            | Self::DistortedSize
+            | Self::UndeflatedMoney
+            | Self::MissingContext
+            | Self::FreeFacetScales
+            | Self::ZeroMissingAmbiguity
+            | Self::TableMissingZeroAmbiguity => Tier::Wrong,
+            Self::PieChart
+            | Self::AnimationInsteadOfMultiples
+            | Self::RainbowColorscale
+            | Self::RedGreenOnly
+            | Self::SmoothedData
+            | Self::AlphabeticalOrder
+            | Self::LegendInsteadOfLabels
+            | Self::LabelCollision
+            | Self::PoorBanking
+            | Self::TableAlphabeticalOrder
+            | Self::TableUnformattedNumbers
+            | Self::TableNumberAlignment => Tier::Bad,
+            Self::DefaultTemplate
+            | Self::BoxedFrame
+            | Self::HeavyGrid
+            | Self::RedundantColor
+            | Self::PatternFill
+            | Self::DecorativeGauge
+            | Self::HeavyBoxPlot
+            | Self::ThickLine
+            | Self::SmallDataChart
+            | Self::ExcessTicks
+            | Self::ColumnNameLabel
+            | Self::RotatedTicks
+            | Self::AllCapsText
+            | Self::VerticalAspectRatio
+            | Self::TableVerticalRules
+            | Self::TableZebraStriping
+            | Self::TableUngroupedRows
+            | Self::TableRawHeader => Tier::Ugly,
+        }
+    }
+
     /// Maps each rule in `rules/plotly/*.yml` onto its corresponding ledger finding kind.
     pub(crate) fn of_plotly_rule(rule: &str) -> Option<Self> {
         Some(match rule {
@@ -288,25 +343,27 @@ pub(crate) struct ChartReviewArgs {
     /// A Python adapter file or shell command that emits rendered figure specs for runtime checks.
     #[arg(long, value_name = "ADAPTER")]
     adapter: Option<String>,
-    /// Print the whole inventory of Tufte questions and runtime facts, with no file scan.
+    /// Print the whole inventory of chart-review questions and runtime facts, with no file scan.
     #[arg(long)]
     questions: bool,
+    /// Filter questions and checklist items to principles citing these books (comma-separated).
+    #[arg(long, value_enum, value_delimiter = ',')]
+    book: Vec<BookId>,
+    /// Filter findings and checklist items to these Wilke severity tiers (comma-separated).
+    #[arg(long, value_enum, value_delimiter = ',')]
+    tier: Vec<Tier>,
 }
 
 impl ChartReviewArgs {
     pub(crate) fn run(self, default: Format) -> Result<ExitCode> {
+        let books_filter = self.book;
+        let tiers_filter = self.tier;
         if self.questions {
-            let inv = inventory()?;
-            let catalog = json!({
-                "book": BOOK,
-                "facts": inv.facts,
-                "questions": inv.questions.iter().map(inventory::Question::to_catalog_json).collect::<Vec<_>>(),
-            });
-            match self.select.format_override().unwrap_or(default) {
-                Format::Json => println!("{catalog}"),
-                Format::Text => print!("{}", catalog_text(&inv)),
-            }
-            return Ok(ExitCode::SUCCESS);
+            return print_questions(
+                self.select.format_override().unwrap_or(default),
+                &books_filter,
+                &tiers_filter,
+            );
         }
 
         let header = |ledger: &Ledger<Kind, Read>| {
@@ -387,6 +444,8 @@ impl ChartReviewArgs {
                     &Listing::of(paths, files, top, commit)?,
                     adapter,
                     policy,
+                    &books_filter,
+                    &tiers_filter,
                 )
             },
             header,
@@ -408,26 +467,62 @@ pub(crate) fn audit_survey(
         &listing,
         None,
         AdapterPolicy::BestEffort,
+        &[],
+        &[],
     )?))
 }
 
+/// Prints `xpd chart-review --questions`, filtered by optional book and tier flags.
+fn print_questions(
+    format: Format,
+    books_filter: &[BookId],
+    tiers_filter: &[Tier],
+) -> Result<ExitCode> {
+    let inv = inventory()?;
+    let filtered: Vec<&inventory::Question> = inv
+        .questions
+        .iter()
+        .filter(|q| books_filter.is_empty() || books_filter.iter().any(|b| q.has_book(*b)))
+        .filter(|q| tiers_filter.is_empty() || tiers_filter.contains(&q.tier))
+        .collect();
+    let catalog = json!({
+        "book": BOOK,
+        "books": inv.books,
+        "facts": inv.facts,
+        "questions": filtered.iter().map(|q| q.to_catalog_json()).collect::<Vec<_>>(),
+    });
+    match format {
+        Format::Json => println!("{catalog}"),
+        Format::Text => print!("{}", catalog_text(&inv, &filtered)),
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
 /// Formats `xpd chart-review --questions --format text`.
-fn catalog_text(inv: &Inventory) -> String {
+fn catalog_text(inv: &Inventory, questions: &[&inventory::Question]) -> String {
     let mut out = String::new();
     out.push_str("Facts that --adapter measures:\n");
     for fact in &inv.facts {
         let _ = writeln!(out, "  {}: {}", fact.id, fact.text);
     }
-    let _ = writeln!(
-        out,
-        "\nQuestions from {BOOK}, {} total:",
-        inv.questions.len()
-    );
-    for q in &inv.questions {
+    let _ = writeln!(out, "\nQuestions from {BOOK}, {} total:", questions.len());
+    for q in questions {
+        let cites: Vec<String> = q
+            .sources
+            .iter()
+            .map(|src| format!("{} p. {}", src.book.short(), src.page))
+            .collect();
         let _ = writeln!(
             out,
-            "\n{} (page {}, {:?}): {}\n  {}\n  Look at: {}\n  In plotly/AG Grid: {}",
-            q.id, q.page, q.mode, q.principle, q.text, q.look, q.plotly
+            "\n{} [{}] ({}, {:?}): {}\n  {}\n  Look at: {}\n  In plotly/AG Grid: {}",
+            q.id,
+            q.tier.as_str(),
+            cites.join("; "),
+            q.mode,
+            q.principle,
+            q.text,
+            q.look,
+            q.plotly
         );
     }
     out
@@ -511,13 +606,15 @@ fn survey_one_file(
 }
 
 /// Surveys `paths` for static figures, mechanical findings, optional runtime measurements, and
-/// the per-figure Tufte checklist.
+/// the per-figure chart-review checklist.
 fn survey(
     paths: &[PathBuf],
     tree: Tree<'_>,
     listing: &Listing,
     adapter: Option<&str>,
     policy: AdapterPolicy,
+    books_filter: &[BookId],
+    tiers_filter: &[Tier],
 ) -> Result<SurveyOutput<Kind, Read>> {
     let inv = inventory()?;
     let files = &listing.files;
@@ -576,7 +673,10 @@ fn survey(
         findings.extend(res.findings);
         res.summary
     });
-    let checklist = build_checklist(&inv, &figures, coverage);
+    if !tiers_filter.is_empty() {
+        findings.retain(|finding| tiers_filter.contains(&finding.kind.wilke_tier()));
+    }
+    let checklist = build_checklist(&inv, &figures, coverage, books_filter, tiers_filter);
 
     let read = Read {
         files: python_count + ts_count,
@@ -595,16 +695,25 @@ fn survey(
     })
 }
 
-/// Builds the per-figure Tufte checklist from the inventory and detected figures.
+/// Builds the per-figure chart-review checklist from the multi-book inventory and detected figures.
 fn build_checklist(
     inv: &Inventory,
     figures: &[Figure],
     coverage: inventory::RuntimeCoverage,
+    books_filter: &[BookId],
+    tiers_filter: &[Tier],
 ) -> Vec<ChecklistEntry> {
     let mut checklist = Vec::new();
     for fig in figures {
         for q in &inv.questions {
+            if !books_filter.is_empty() && !books_filter.iter().any(|book| q.has_book(*book)) {
+                continue;
+            }
+            if !tiers_filter.is_empty() && !tiers_filter.contains(&q.tier) {
+                continue;
+            }
             if q.applies_to(fig.kind) && q.needs_checklist(coverage) {
+                let primary = q.primary_source();
                 checklist.push(ChecklistEntry {
                     requires_na: false,
                     answer: None,
@@ -616,7 +725,9 @@ fn build_checklist(
                     ),
                     kind: fig.kind.to_owned(),
                     question: q.id.clone(),
-                    page: q.page,
+                    book: Some(primary.book.short().to_owned()),
+                    tier: Some(q.tier.as_str().to_owned()),
+                    page: primary.page,
                     principle: q.principle.clone(),
                     text: q.text.clone(),
                     look: q.look.clone(),

@@ -81,6 +81,10 @@ pub(crate) trait LedgerKind:
         None
     }
 
+    fn tier(self) -> Option<&'static str> {
+        None
+    }
+
     fn group(self) -> Self::Group;
 
     /// The line that the text prints above the kinds of `group`.
@@ -164,6 +168,8 @@ pub(crate) struct LedgerEntry<K> {
     /// first id.
     pub(crate) id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) tier: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) source_rule: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) model: Option<String>,
@@ -231,6 +237,7 @@ pub(crate) fn named<K: LedgerKind>(mut findings: Vec<LedgerFinding<K>>) -> Vec<L
             *nth += 1;
             LedgerEntry {
                 id: finding_id(&finding.kind.name(), &finding.key, *nth),
+                tier: finding.kind.tier(),
                 source_rule: finding.kind.source_rule().map(str::to_owned),
                 model: None,
                 legacy_id: legacy_id(&finding.kind.name(), &finding.key, *nth),
@@ -265,6 +272,10 @@ pub(crate) struct ChecklistEntry {
     pub(crate) figure: String,
     pub(crate) kind: String,
     pub(crate) question: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) book: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) tier: Option<String>,
     pub(crate) page: u32,
     pub(crate) principle: String,
     pub(crate) text: String,
@@ -732,9 +743,13 @@ impl<K: LedgerKind, R> Ledger<K, R> {
                 if kind.count == 0 && kind.was.unwrap_or(0) == 0 {
                     continue;
                 }
+                let tier_tag = kind
+                    .kind
+                    .tier()
+                    .map_or_else(String::new, |tier| format!(" [{tier}]"));
                 let _ = writeln!(
                     text,
-                    "  {}: {}{}",
+                    "  {}{tier_tag}: {}{}",
                     kind.kind.name(),
                     kind.count,
                     was(kind.was)
@@ -777,10 +792,14 @@ impl<K: LedgerKind, R> Ledger<K, R> {
                     }
                     continue;
                 }
+                let source = match &item.book {
+                    Some(book) => format!("{book}, page {}", item.page),
+                    None => format!("page {}", item.page),
+                };
                 let _ = writeln!(
                     text,
-                    "  {}  {} ({}, page {})  {}",
-                    item.id, item.figure, item.principle, item.page, item.text
+                    "  {}  {} ({}, {source})  {}",
+                    item.id, item.figure, item.principle, item.text
                 );
             }
         }

@@ -92,6 +92,8 @@ impl QuestionCatalog {
                         figure: entity.clone(),
                         kind: kind.to_owned(),
                         question: question.id.clone(),
+                        book: None,
+                        tier: None,
                         page: 0,
                         principle: question.id.clone(),
                         text: question.text.clone(),
