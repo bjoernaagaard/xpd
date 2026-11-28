@@ -1,20 +1,6 @@
 """Show a cache miss, database lookup, cache fill, and subsequent hit."""
 
-from manim import (
-    DOWN,
-    LEFT,
-    RIGHT,
-    UP,
-    Arrow,
-    DashedLine,
-    FadeIn,
-    FadeOut,
-    GrowArrow,
-    RoundedRectangle,
-    Scene,
-    Text,
-    VGroup,
-)
+import manimgx as m
 
 CACHE_MISS_HOLD_SECONDS = 1.0
 BACKGROUND = "#0B1220"
@@ -27,23 +13,24 @@ MISS = "#FFC775"
 RETURN = "#75E4BD"
 FONT = "Noto Sans"
 
+m.config.background_color = BACKGROUND
 
-class CacheMiss(Scene):
+
+class CacheMiss(m.Scene):
     def construct(self) -> None:
-        self.camera.background_color = BACKGROUND
-        title = Text("What happens on a cache miss?", font=FONT, font_size=40, color=FOREGROUND)
-        title.to_edge(LEFT, buff=0.8).set_y(3.28)
+        title = m.Text("What happens on a cache miss?", font=FONT, font_size=40, color=FOREGROUND)
+        title.to_edge(m.LEFT, buff=0.8).set_y(3.28)
         self.add(title)
 
         participants = ((-4.5, "Client"), (0.0, "Cache"), (4.5, "Database"))
-        actors = VGroup(
-            *(self.actor(name).move_to(RIGHT * x + UP * 2.17) for x, name in participants)
+        actors = m.VGroup(
+            *(self.actor(name).move_to(m.RIGHT * x + m.UP * 2.17) for x, name in participants)
         )
-        lifelines = VGroup()
+        lifelines = m.VGroup()
         for x, _ in participants:
-            lifeline = DashedLine(
-                RIGHT * x + UP * 1.76,
-                RIGHT * x + DOWN * 2.83,
+            lifeline = m.DashedLine(
+                m.RIGHT * x + m.UP * 1.76,
+                m.RIGHT * x + m.DOWN * 2.83,
                 dash_length=0.08,
                 color=BORDER,
                 stroke_width=2,
@@ -51,7 +38,7 @@ class CacheMiss(Scene):
             lifelines.add(lifeline)
         self.add(lifelines, actors)
 
-        status_box = RoundedRectangle(
+        status_box = m.RoundedRectangle(
             width=12.6,
             height=0.63,
             corner_radius=0.15,
@@ -62,7 +49,7 @@ class CacheMiss(Scene):
         ).set_y(-3.28)
         self.add(status_box)
         status = self.status("The client asks for the user record.")
-        self.play(FadeIn(status), run_time=0.35)
+        self.play(m.FadeIn(status), run_time=0.35)
 
         self.message(-4.5, 0.0, 1.22, "GET /users/42", REQUEST)
         self.wait(0.45)
@@ -83,8 +70,8 @@ class CacheMiss(Scene):
         self.wait(1.4)
 
     @staticmethod
-    def actor(name: str) -> VGroup:
-        card = RoundedRectangle(
+    def actor(name: str) -> m.VGroup:
+        card = m.RoundedRectangle(
             width=3.12,
             height=0.65,
             corner_radius=0.16,
@@ -93,26 +80,26 @@ class CacheMiss(Scene):
             fill_color=PANEL,
             fill_opacity=1,
         )
-        label = Text(name, font=FONT, color=FOREGROUND, font_size=26)
-        return VGroup(card, label)
+        label = m.Text(name, font=FONT, color=FOREGROUND, font_size=26)
+        return m.VGroup(card, label)
 
     @staticmethod
-    def status(text: str) -> Text:
-        return Text(text, font=FONT, color=MUTED, font_size=23).set_y(-3.28)
+    def status(text: str) -> m.Text:
+        return m.Text(text, font=FONT, color=MUTED, font_size=23).set_y(-3.28)
 
-    def change_status(self, current: Text, text: str) -> Text:
+    def change_status(self, current: m.Text, text: str) -> m.Text:
         replacement = self.status(text)
-        self.play(FadeOut(current), FadeIn(replacement), run_time=0.26)
+        self.play(m.FadeOut(current), m.FadeIn(replacement), run_time=0.26)
         return replacement
 
     def message(self, start: float, end: float, y: float, text: str, color: str) -> None:
-        arrow = Arrow(
-            RIGHT * start + UP * y,
-            RIGHT * end + UP * y,
+        arrow = m.Arrow(
+            m.RIGHT * start + m.UP * y,
+            m.RIGHT * end + m.UP * y,
             buff=0.09,
             color=color,
             stroke_width=4,
             tip_length=0.18,
         )
-        label = Text(text, font=FONT, font_size=22, color=color).next_to(arrow, UP, buff=0.09)
-        self.play(GrowArrow(arrow), FadeIn(label), run_time=0.6)
+        label = m.Text(text, font=FONT, font_size=22, color=color).next_to(arrow, m.UP, buff=0.09)
+        self.play(m.GrowArrow(arrow), m.FadeIn(label), run_time=0.6)

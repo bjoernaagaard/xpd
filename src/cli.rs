@@ -314,7 +314,7 @@ enum Cmd {
         #[arg(long)]
         contract: Option<PathBuf>,
     },
-    /// Preview and render editable Manim animations.
+    /// Preview, inspect, and render editable `ManimGX` animations.
     #[command(subcommand)]
     Animate(crate::animate::Animation),
     /// Refit a saved Pipeline on raw training rows and compare its outputs and scores.

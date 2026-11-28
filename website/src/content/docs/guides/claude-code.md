@@ -136,7 +136,7 @@ mkdir -p .claude/skills/xpd && xpd skill > .claude/skills/xpd/SKILL.md
 | Skill | Purpose |
 | --- | --- |
 | `xpd` | Everyday `xpd` CLI commands plus the shared 7-step recorded ledger router for all 10 review workflows (`chart-review`, `data-prep`, `ts-review`, `feature-review`, `model-review`, `opt-review`, `untangle`, `optimize`, `harden`, and `discover`) |
-| `xpd-animate` | Creating and revising editable Manim animations with `xpd animate` |
+| `xpd-animate` | Creating, inspecting, and revising editable ManimGX animations with `xpd animate` |
 | `python` | Idiomatic Python 3.10 to 3.15 engineering rules and structured read-only Python code review with cited rules |
 
 Every skill is also served as an MCP resource under `skill://`. See [MCP resources](../../mcp/resources/).

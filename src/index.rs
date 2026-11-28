@@ -617,12 +617,12 @@ fn validate_index(index: &Index, label: &str) -> Result<()> {
     Ok(())
 }
 
-fn load_specialized_manim() -> Result<LibraryLayer> {
-    let index: Index = serde_json::from_str(include_str!("../indexes/specialized/manim.json"))?;
-    validate_index(&index, "bundled Manim index")?;
+fn load_specialized_manimgx() -> Result<LibraryLayer> {
+    let index: Index = serde_json::from_str(include_str!("../indexes/specialized/manimgx.json"))?;
+    validate_index(&index, "bundled ManimGX index")?;
     Ok(LibraryLayer::from_index(
         index,
-        Some("specialized:manim".to_owned()),
+        Some("specialized:manimgx".to_owned()),
     ))
 }
 
@@ -641,7 +641,7 @@ pub(crate) fn load(extra: Option<&Path>) -> Result<Library> {
 }
 
 /// Loads bundled libraries layered with any `[tool.xpd.libraries]` configured for `project`,
-/// an optional `--index` file, and the specialized Manim index when `package == Some("manim")`.
+/// an optional `--index` file, and the specialized `ManimGX` index when `package == Some("manimgx")`.
 pub(crate) fn load_for_project(
     project: &Path,
     extra: Option<&Path>,
@@ -658,8 +658,8 @@ pub(crate) fn load_for_project(
         let index = read_index_file(path)?;
         layers.push(LibraryLayer::from_index(index, Some(file_cache_key(path))));
     }
-    if package == Some("manim") && !layers.iter().any(|layer| layer.package == "manim") {
-        layers.push(load_specialized_manim()?);
+    if package == Some("manimgx") && !layers.iter().any(|layer| layer.package == "manimgx") {
+        layers.push(load_specialized_manimgx()?);
     }
     Ok(Library {
         include_bundled: true,
@@ -674,9 +674,13 @@ pub(crate) fn load_for(extra: Option<&Path>, package: Option<&str>) -> Result<Li
         load_for_project(&cwd, extra, package)
     } else {
         let mut library = load(extra)?;
-        if package == Some("manim") && !library.layers.iter().any(|layer| layer.package == "manim")
+        if package == Some("manimgx")
+            && !library
+                .layers
+                .iter()
+                .any(|layer| layer.package == "manimgx")
         {
-            library.layers.push(load_specialized_manim()?);
+            library.layers.push(load_specialized_manimgx()?);
         }
         Ok(library)
     }

@@ -10,6 +10,7 @@ class ToolName(StrEnum):
     ANIMATE_GUIDE = auto()
     ANIMATE_CATALOG = auto()
     ANIMATE_STATUS = auto()
+    ANIMATE_INSPECT = auto()
     ANIMATE_RENDER = auto()
     ANIMATE_ARTIFACT = auto()
     ANIMATE_SOURCE = auto()

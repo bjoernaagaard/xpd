@@ -11,13 +11,9 @@ use crate::index::{Entry, Index, Kind};
 use crate::output::Format;
 
 const RUNNER: &str = include_str!("../py/animate.py");
-const MEDIA: &str = include_str!("../py/animation_media.py");
 const WORKER: &str = include_str!("../py/animation_worker.py");
 const SEQUENCE: &str = include_str!("../skills/xpd-animate/examples/sequence.py");
-const MANIM_INDEX: &str = include_str!("../indexes/specialized/manim.json");
-const MANIM_XPD_INIT: &str = include_str!("../py/manim_xpd/__init__.py");
-const MANIM_XPD_TELEMETRY: &str = include_str!("../py/manim_xpd/telemetry.py");
-const MANIM_XPD_EDITORIAL: &str = include_str!("../py/manim_xpd/editorial.py");
+const MANIMGX_INDEX: &str = include_str!("../indexes/specialized/manimgx.json");
 
 #[derive(Clone, Copy, Debug, ValueEnum)]
 pub(crate) enum Recipe {
@@ -42,27 +38,40 @@ pub(crate) enum Profile {
 pub(crate) enum Animation {
     #[command(flatten)]
     Workflow(crate::animate_workflow::Workflow),
-    /// Show the offline animation workflow or print an editable Manim example.
+    /// Show the offline animation workflow or print an editable `ManimGX` example.
     Guide {
         #[arg(value_enum)]
         recipe: Option<Recipe>,
     },
-    /// List Manim Module Index families or compare every sibling primitive in one family side by side.
+    /// List `ManimGX` module families or compare every sibling primitive in one family side by side.
     Catalog {
-        /// Family module or suffix, such as `indication`, `creation`, `transform`, `graphing`, or `rate_functions`.
+        /// Family module or suffix, such as `motion`, `easing`, `timeline`, `shapes`, `plotting`, or `three_d`.
         family: Option<String>,
         /// Print machine-readable JSON instead of text.
         #[arg(long)]
         json: bool,
     },
-    /// Check the installed rootless Podman runtime and pinned Manim image.
+    /// Check the managed `ManimGX` Python runtime.
     Doctor {
         #[arg(long)]
         json: bool,
     },
-    /// Download and verify the pinned Manim image once.
+    /// Install and verify the pinned `ManimGX` runtime in a managed uv virtual environment.
     Setup,
-    /// Render a named Manim scene. Use "-" to read a JSON source bundle from stdin.
+    /// Inspect a `ManimGX` scene without video: timeline, annotated storyboard, and 2D layout checks.
+    Inspect {
+        file: PathBuf,
+        scene: String,
+        /// Seconds from the start or `end`; repeat or separate with commas.
+        #[arg(short, long = "time")]
+        time: Vec<String>,
+        /// Include an additional project-relative file, such as a helper, image or data file.
+        #[arg(long)]
+        asset: Vec<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Render a named `ManimGX` scene. Use "-" to read a JSON source bundle from stdin.
     Render {
         file: PathBuf,
         scene: String,
@@ -72,7 +81,7 @@ pub(crate) enum Animation {
         /// Include an additional project-relative file, such as a helper, image or data file.
         #[arg(long)]
         asset: Vec<PathBuf>,
-        /// Render again without reusing a finished artifact or cached segments.
+        /// Render again without reusing a cached artifact.
         #[arg(long)]
         no_cache: bool,
         #[arg(long)]
@@ -111,35 +120,26 @@ struct CatalogFamilyResult {
     symbols: Vec<CatalogSymbol>,
 }
 
-fn plugin_bundle_json() -> String {
-    let files = BTreeMap::from([
-        ("manim_xpd/__init__.py", MANIM_XPD_INIT),
-        ("manim_xpd/telemetry.py", MANIM_XPD_TELEMETRY),
-        ("manim_xpd/editorial.py", MANIM_XPD_EDITORIAL),
-    ]);
-    serde_json::to_string(&files).expect("bundled manim_xpd plugin files serialize as JSON")
-}
-
 pub(crate) fn runner() -> Command {
+    let sibling = if cfg!(windows) {
+        "python.exe"
+    } else {
+        "python"
+    };
+    let fallback = if cfg!(windows) { "python" } else { "python3" };
     let python = env::current_exe()
         .and_then(fs::canonicalize)
         .ok()
-        .map(|exe| exe.with_file_name("python"))
+        .map(|exe| exe.with_file_name(sibling))
         .filter(|python| python.is_file())
-        .unwrap_or_else(|| PathBuf::from("python3"));
+        .unwrap_or_else(|| PathBuf::from(fallback));
     let mut child = Command::new(python);
-    let plugins = plugin_bundle_json();
-    child.args(["-I", "-c", RUNNER, MEDIA, WORKER, &plugins]);
+    child.args(["-I", "-c", RUNNER, WORKER]);
     child
 }
 
 impl Animation {
     pub(crate) fn run(self) -> Result<ExitCode> {
-        if !matches!(self, Self::Guide { .. } | Self::Catalog { .. })
-            && !cfg!(all(target_os = "linux", target_arch = "x86_64"))
-        {
-            anyhow::bail!("xpd animate currently needs Linux x86_64 and rootless Podman");
-        }
         let mut child = runner();
         match self {
             Self::Workflow(workflow) => return workflow.run(),
@@ -175,6 +175,25 @@ impl Animation {
             }
             Self::Setup => {
                 child.arg("setup");
+            }
+            Self::Inspect {
+                file,
+                scene,
+                time,
+                asset,
+                json,
+            } => {
+                child.arg("inspect");
+                if json {
+                    child.arg("--json");
+                }
+                for spec in time {
+                    child.arg("--time").arg(spec);
+                }
+                for path in asset {
+                    child.arg("--asset").arg(path);
+                }
+                child.arg("--").arg(file).arg(scene);
             }
             Self::Render {
                 file,
@@ -261,7 +280,7 @@ fn print_catalog_overview(
         Format::Json => println!("{}", serde_json::to_string(&overview)?),
         Format::Text => {
             println!(
-                "Manim {} Module Index ({} symbols across {} modules):",
+                "ManimGX {} Module Index ({} symbols across {} modules):",
                 overview.version,
                 overview.total_symbols,
                 overview.families.len()
@@ -279,7 +298,7 @@ fn print_catalog_overview(
 
 fn run_catalog(family: Option<&str>, format: Format) -> Result<ExitCode> {
     let index: Index =
-        serde_json::from_str(MANIM_INDEX).context("cannot parse bundled Manim index")?;
+        serde_json::from_str(MANIMGX_INDEX).context("cannot parse bundled ManimGX index")?;
     let mut grouped: BTreeMap<&str, Vec<&Entry>> = BTreeMap::new();
     for entry in index
         .entries
@@ -301,11 +320,11 @@ fn run_catalog(family: Option<&str>, format: Format) -> Result<ExitCode> {
     if matched_modules.is_empty() {
         let suggestions: Vec<&str> = grouped
             .keys()
-            .filter(|module| module.starts_with("manim.animation."))
+            .filter(|module| module.starts_with("manimgx.animation."))
             .map(|module| short_family_name(module))
             .collect();
         bail!(
-            "no Manim module family matches `{query}`. Try one of: {}, or run `xpd animate catalog` to list all modules.",
+            "no ManimGX module family matches `{query}`. Try one of: {}, or run `xpd animate catalog` to list all modules.",
             suggestions.join(", ")
         );
     }
@@ -336,7 +355,7 @@ fn run_catalog(family: Option<&str>, format: Format) -> Result<ExitCode> {
         Format::Json => println!("{}", serde_json::to_string(&result)?),
         Format::Text => {
             println!(
-                "Manim {} family `{}` ({} symbols across {}):",
+                "ManimGX {} family `{}` ({} symbols across {}):",
                 result.version,
                 result.query,
                 result.symbols.len(),
@@ -364,6 +383,9 @@ fn run(mut child: Command) -> Result<ExitCode> {
 }
 
 #[cfg(not(unix))]
-fn run(_child: Command) -> Result<ExitCode> {
-    anyhow::bail!("xpd animate currently needs Linux x86_64 and rootless Podman")
+fn run(mut child: Command) -> Result<ExitCode> {
+    Ok(crate::output::child_exit_code(
+        child.status(),
+        "xpd animate needs Python 3.10 or newer on PATH",
+    ))
 }

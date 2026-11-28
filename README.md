@@ -96,7 +96,7 @@ Run `xpd <command> -h` or read the [command reference](https://bjoernaagaard.git
 | Data and ML ledgers | `data-prep`, `ts-review`, `feature-review`, `model-review`, `opt-review`, `chart-review` | Audit ingestion and scaling, time series diagnostics, feature lift, model validation, numerical solvers, and Tufte/Cleveland/Wilke charts or tables |
 | Library lookup | `find`, `api`, `library`, `index` | Search bundled and project-local `[tool.xpd.libraries]` symbols, rules, and playbooks with semantic and keyword ranking |
 | Dataflow and proof | `graph`, `graph map`, `graph impact`, `profile`, `equiv`, `refit`, `gates` | Trace dataflow, plan pandas to Polars migrations, profile files, and prove refactors or model refits |
-| Authoring and media | `rules new`, `rules test`, `rules run`, `rules outline`, `animate` | Author custom ast-grep rules, map modules, and render editable Manim animations with `animate catalog` and `--profile draft` |
+| Authoring and media | `rules new`, `rules test`, `rules run`, `rules outline`, `animate` | Author custom ast-grep rules, map modules, and inspect or render editable ManimGX animations with `animate catalog`, `animate inspect`, and `--profile draft` |
 | Integrations | `mcp`, `doctor`, `skill`, `completions` | Run the 14-tool MCP server, Ruff and ty profile doctor, bundled agent skills, and shell completions |
 
 ## Connect agents and editors
@@ -116,7 +116,7 @@ claude plugin install xpd@xpd
 | Index internal or third-party project libraries | `xpd library add <package>` | [Index project libraries](https://bjoernaagaard.github.io/xpd/guides/libraries/) |
 | Run a unified read-only repository audit | `xpd audit src/ --since main` | [Audit a repository](https://bjoernaagaard.github.io/xpd/guides/audit/) |
 | Lint, quick-fix, and view workspace hints in an editor | Configure `xpd lsp` | [Use xpd in an editor](https://bjoernaagaard.github.io/xpd/guides/editors/) |
-| Refactor coupling or render Manim animations | `xpd untangle` or `xpd animate` | [Untangle](https://bjoernaagaard.github.io/xpd/guides/untangle/) and [Animate](https://bjoernaagaard.github.io/xpd/guides/animate/) |
+| Refactor coupling or render ManimGX animations | `xpd untangle` or `xpd animate` | [Untangle](https://bjoernaagaard.github.io/xpd/guides/untangle/) and [Animate](https://bjoernaagaard.github.io/xpd/guides/animate/) |
 
 ## License
 
@@ -126,7 +126,7 @@ You may use `xpd` under MIT or Apache-2.0. Bundled recipes and dependencies keep
 | --- | --- | --- |
 | `xpd` source and playbooks | MIT or Apache-2.0 | `LICENSE-MIT`, `LICENSE-APACHE` |
 | Library recipes | Library license (MIT, BSD-3-Clause, Apache-2.0, or NCSA) | `licenses/` (`xpd api <recipe>` prints license and source) |
-| Manim Community API index | MIT | [Manim Community](licenses/manim-community-MIT), [3Blue1Brown](licenses/manim-MIT) |
+| ManimGX API index | MIT | [Academa, Inc.](licenses/manimgx-MIT) |
 | `option-ext` | MPL-2.0 | `licenses/option-ext-LICENSE.txt`, `licenses/option-ext-0.2.0-source.tar.gz` |
 | `libcst` | MIT and PSF-2.0 | `licenses/libcst-LICENSE` |
 | EmbeddingGemma (`xpd find` download) | Gemma Terms of Use (<https://ai.google.dev/gemma/terms>) | Downloaded on first `xpd find`, not shipped |

@@ -21,10 +21,11 @@ HTTP_RESTRICTED_TOOLS = frozenset({ToolName.GATES})
 def instructions(skill_uris: dict[str, str], *, local: bool) -> str:
     animate = (
         f"- When asked to animate a concept as a video, call `{ToolName.ANIMATE_GUIDE}` and "
-        f"`{ToolName.ANIMATE_CATALOG}` to compare sibling Manim primitives before coding. "
-        f"Use `{ToolName.ANIMATE_STATUS}` to check the renderer, "
+        f"`{ToolName.ANIMATE_CATALOG}` to compare sibling ManimGX primitives before coding. "
+        f"Use `{ToolName.ANIMATE_STATUS}` to check the managed runtime, "
+        f"`{ToolName.ANIMATE_INSPECT}` to check layout and storyboards without encoding video, "
         f"`{ToolName.ANIMATE_RENDER}` with `draft` or `preview` to iterate, and "
-        f"`{ToolName.ANIMATE_ARTIFACT}` to inspect the contact sheet before the final render.\n"
+        f"`{ToolName.ANIMATE_ARTIFACT}` to inspect the storyboard before the final render.\n"
         if local
         else ""
     )

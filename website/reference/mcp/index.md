@@ -1,4 +1,4 @@
-Start `xpd mcp` to expose xpd's visual views, model training gates, and Manim animation tools over the [Model Context Protocol](https://modelcontextprotocol.io) (FastMCP 4.2). Every tool delegates to the matching `xpd` binary, and agents continue to run lint and search commands in their shell. See [`xpd mcp`](../commands/mcp/) for server flags.
+Start `xpd mcp` to expose xpd's visual views, model training gates, and ManimGX animation tools over the [Model Context Protocol](https://modelcontextprotocol.io) (FastMCP 4.2). Every tool delegates to the matching `xpd` binary, and agents continue to run lint and search commands in their shell. See [`xpd mcp`](../commands/mcp/) for server flags.
 
 ```sh
 claude mcp add xpd -- uvx xpd mcp
@@ -22,4 +22,4 @@ sequenceDiagram
 
 ## Errors and background tasks
 
-Paths outside the project root and non-result binary failures return MCP tool errors with the command message. Lint issues, dataflow findings, and failing gates return as normal structured results. Clients can run `gates` and `animate_render` as background tasks with progress updates.
+Paths outside the project root and non-result binary failures return MCP tool errors with the command message. Lint issues, dataflow findings, layout issues from `animate_inspect`, and failing gates return as normal structured results. Clients can run `gates`, `animate_inspect`, and `animate_render` as background tasks with progress updates.

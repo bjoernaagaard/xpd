@@ -1,13 +1,13 @@
-Browse the bundled Manim Community 0.22.1 module catalog offline to compare sibling primitives side by side before writing scene code. Omit `family` to list every module family, or pass a family name such as `indication`, `creation`, `transform`, `movement`, `graphing`, or `rate_functions`. See [`xpd animate catalog`](../../../commands/animate/catalog/) and the [animation guide](../../../guides/animate/).
+Browse the bundled ManimGX 0.1.1 module catalog offline to compare sibling primitives side by side before writing scene code. Omit `family` to list every module family, or pass a family name such as `motion`, `easing`, `timeline`, `shapes`, `plotting`, or `three_d`. See [`xpd animate catalog`](../../../commands/animate/catalog/) and the [animation guide](../../../guides/animate/).
 
 ## Example
 
 ```json
-{"family":"indication"}
+{"family":"motion"}
 ```
 
 ```json
-{"version":"0.22.1","query":"indication","modules":["manim.animation.indication"],"symbols":["..."]}
+{"version":"0.1.1","query":"motion","modules":["manimgx.animation.motion"],"symbols":["..."]}
 ```
 
 ## Errors

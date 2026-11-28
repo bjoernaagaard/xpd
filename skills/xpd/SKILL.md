@@ -43,8 +43,8 @@ equivalent, audit repositories, or run a recorded review ledger. Run `xpd <comma
   `status`, `resume`).
 - `xpd doctor --format json`: compare the project against xpd's Ruff, ty, and pytest profile.
   Run `xpd doctor --apply` only when asked.
-- `xpd animate catalog <family>` and `xpd animate guide`: compare Manim primitives and render
-  editable animations (see the `xpd-animate` skill for the full animation workflow).
+- `xpd animate catalog <family>`, `xpd animate inspect`, and `xpd animate guide`: compare ManimGX
+  primitives, check 2D layouts, and render editable animations (see the `xpd-animate` skill).
 
 The xpd MCP server holds only tools that a shell command cannot be (`discovery_gate`,
 `contract`, `gates`, `show_issues`, `show_dataflow`, `show_columns`, `show_map`, `show_ledger`,

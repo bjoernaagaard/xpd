@@ -47,7 +47,7 @@ One rule's documentation as Markdown, the same text as its [rule page](../../rul
 
 ## skill://xpd-animate/
 
-The offline animation workflow and its editable Manim recipes.
+The offline animation workflow and its editable ManimGX recipes.
 
 ## xpd://animation/{job_id}/video.mp4
 

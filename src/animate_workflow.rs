@@ -25,7 +25,7 @@ const DECISIONS: &str = "xpd.animate.decisions";
 
 #[derive(Clone, Debug, Args, Serialize, Deserialize)]
 pub(crate) struct SceneFiles {
-    /// Project-relative Manim scene file.
+    /// Project-relative `ManimGX` scene file.
     file: PathBuf,
     /// Scene class to render.
     scene: String,
@@ -144,7 +144,8 @@ struct RenderInput {
 fn print_artifacts(report: &Value) {
     for (key, label) in [
         ("video", "Video"),
-        ("contact_sheet", "Contact sheet"),
+        ("contact_sheet", "Storyboard"),
+        ("subtitles", "Subtitles"),
         ("source", "Source"),
         ("manifest", "Manifest"),
         ("log", "Render log"),
@@ -152,6 +153,11 @@ fn print_artifacts(report: &Value) {
         if let Some(path) = report[key].as_str() {
             println!("  {label}: {path}");
         }
+    }
+    if let Some(layout) = report["layout_report"].as_str()
+        && !layout.is_empty()
+    {
+        println!("  Layout: {layout}");
     }
 }
 

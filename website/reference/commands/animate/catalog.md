@@ -1,9 +1,9 @@
-List Manim Community Module Index families or compare every sibling primitive in one family side by side without starting Python or Podman.
+List ManimGX Module Index families or compare every sibling primitive in one family side by side without starting Python.
 
 ## Examples
 
 ```console
-$ xpd animate catalog indication --json | jq -c '.symbols | length >= 8'
+$ xpd animate catalog motion --json | jq -c '.symbols | length >= 8'
 true
 ```
 
@@ -12,4 +12,4 @@ true
 | Exit code | Meaning |
 | --- | --- |
 | 0 | The catalog or matching family was printed |
-| 2 | No Manim module family matched the requested name |
+| 2 | No ManimGX module family matched the requested name |

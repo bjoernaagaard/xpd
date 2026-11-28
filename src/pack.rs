@@ -610,10 +610,10 @@ pub(crate) fn category_policies() -> Result<BTreeMap<String, Policy>> {
             }
         }
     }
-    let manim: Policy =
-        ast_grep_config::from_str(include_str!("../indexes/specialized/manim.yml"))?;
-    manim.validate("manim")?;
-    policies.insert("manim".to_owned(), manim);
+    let manimgx: Policy =
+        ast_grep_config::from_str(include_str!("../indexes/specialized/manimgx.yml"))?;
+    manimgx.validate("manimgx")?;
+    policies.insert("manimgx".to_owned(), manimgx);
     Ok(policies)
 }
 

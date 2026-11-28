@@ -1,4 +1,4 @@
-Pull and check the pinned Manim image on a supported host. Later sessions reuse the local image.
+Install and verify the pinned ManimGX package in a managed `uv` virtual environment. Later sessions reuse the installed runtime.
 
 Follow the [animation guide](../../../guides/animate/) for a complete example.
 

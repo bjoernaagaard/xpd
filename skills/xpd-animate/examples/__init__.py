@@ -1,1 +1,1 @@
-"""Editable Manim scenes served by xpd animate guide."""
+"""Editable ManimGX scenes served by xpd animate guide."""

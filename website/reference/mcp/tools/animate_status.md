@@ -1,5 +1,4 @@
-Check whether this host has the local Manim runtime and image. Use
-`xpd animate setup` on the renderer host when the status reports a missing image.
+Check whether this host has the managed ManimGX runtime. Run `xpd animate setup` when the status reports a missing runtime.
 
 ## Example
 
@@ -8,10 +7,9 @@ Check whether this host has the local Manim runtime and image. Use
 ```
 
 ```json
-{"ready":"...","version":"0.22.1","reason":"..."}
+{"ready":"...","version":"0.1.1","runtime":"...","reason":"..."}
 ```
 
 ## Errors
 
 A runtime that is unavailable normally reports `ready: false` with a reason.
-An unsupported host can return a tool error.

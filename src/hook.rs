@@ -517,7 +517,8 @@ fn user_prompt(cwd: &Path, prompt: &str) -> Result<ExitCode> {
             "For this animation, start with the offline guide: run \
              `xpd animate guide` or call the xpd MCP tool `animate_guide`. \
              Use the conversation and relevant project code to identify what the animation \
-             should show. Render a preview and check its intermediate frames before the final.",
+             should show. Run `xpd animate inspect` to check layout and storyboards, then render \
+             a preview before approving the final video.",
         );
         return Ok(ExitCode::SUCCESS);
     }
@@ -1198,7 +1199,9 @@ fn animation_prompt(prompt: &str) -> bool {
     let motion = words
         .iter()
         .any(|word| matches!(*word, "animate" | "animated" | "animation"));
-    if (motion || words.contains(&"render")) && words.contains(&"manim") {
+    if (motion || words.contains(&"render"))
+        && (words.contains(&"manim") || words.contains(&"manimgx"))
+    {
         return true;
     }
     if !motion {

@@ -1,7 +1,5 @@
-Retrieve the contact sheet, video, still, source archive, manifest, or log
-from a saved local render. Pass the `id` from `animate_render` as `job_id`.
+Retrieve the storyboard (`contact_sheet`), video, still, subtitles, source archive, manifest, or log from a saved local render or inspection. Pass the `id` from `animate_render` or `animate_inspect` as `job_id`.
 
 ## Errors
 
-An invalid job ID, missing artifact, or a file over the transfer limit
-returns a tool error.
+An invalid job ID, missing artifact, or a file over the transfer limit returns a tool error.
