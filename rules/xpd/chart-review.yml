@@ -1070,3 +1070,106 @@ questions:
     rules: []
     covers: []
     mode: "judgment"
+  - id: log-scale-bars
+    tier: wrong
+    task: scales-and-axes
+    sources:
+      - { book: wilke, page: 212, chapter: "17 The Principle of Proportional Ink" }
+      - { book: cleveland, page: 120, chapter: "3.1 Logarithms" }
+    principle: "Never draw bars on a logarithmic scale"
+    text: "Are bars kept on linear scales anchored at zero, using dots or points instead whenever a logarithmic axis is needed?"
+    look: "Bar charts placed on a logarithmic axis where equal bar lengths represent wildly different ratios."
+    kinds: ["bar"]
+    facts: ["axes"]
+    plotly: "Replace go.Bar on a log axis with a sorted horizontal dot plot (go.Scatter mode=\"markers\")."
+    rules: []
+    covers: []
+    mode: "mechanical"
+  - id: ratios-on-log-scale
+    tier: bad
+    task: scales-and-axes
+    sources:
+      - { book: cleveland, page: 120, chapter: "3.1 Logarithms" }
+      - { book: wilke, page: 17, chapter: "3 Coordinate Systems and Axes" }
+    principle: "Plot ratios and multiplicative growth on log scales"
+    text: "When values span orders of magnitude or represent multiplicative ratios (such as relative change or fold change), does a logarithmic scale make symmetric ratios appear equidistant?"
+    look: "Linear ratio plots where 0.5x sits crushed near 1x while 2x stretches far away."
+    kinds: ["line", "scatter"]
+    facts: []
+    plotly: "Use a log2 or log10 axis (update_yaxes(type=\"log\")) with a reference line at 1.0 so halving and doubling have equal distance."
+    rules: []
+    covers: []
+    mode: "judgment"
+  - id: overplotted-scatter
+    tier: bad
+    task: distributions
+    sources:
+      - { book: wilke, page: 219, chapter: "18 Handling Overlapping Points" }
+      - { book: cleveland, page: 162, chapter: "3.5 Scatterplots and Jittering" }
+    principle: "Resolve overplotting with transparency, jitter, or 2D bins"
+    text: "When many points overlap or share discrete coordinates, does the scatter plot use partial transparency, subtle jitter, open circles, or 2D density binning to reveal hidden density?"
+    look: "Solid opaque point clouds or stacked grid dots that hide how many observations share the same spot."
+    kinds: ["scatter"]
+    facts: ["distributions"]
+    plotly: "Lower marker opacity (0.25 to 0.45), add small jitter on discrete variables, or switch to go.Histogram2dContour."
+    rules: []
+    covers: []
+    mode: "mechanical"
+  - id: data-on-axis-line
+    tier: bad
+    task: layout-and-typography
+    sources:
+      - { book: cleveland, page: 32, chapter: "2.2 Visual Clarity" }
+    principle: "Keep data markers clear of the axis frame"
+    text: "Do explicit axis ranges include modest inset padding so scatter points never collide with the axis spines or tick boundaries?"
+    look: "Scatter markers cut in half by the left, bottom, right, or top axis line."
+    kinds: ["scatter"]
+    facts: ["axes"]
+    plotly: "Pad explicit xaxis_range and yaxis_range by roughly 4% to 6% beyond the minimum and maximum point coordinates."
+    rules: []
+    covers: []
+    mode: "mechanical"
+  - id: direct-curve-differences
+    tier: bad
+    task: trends-and-relationships
+    sources:
+      - { book: cleveland, page: 227, chapter: "4.2 Judging Vertical Distances" }
+      - { book: cleveland, page: 131, chapter: "3.2 Residuals and Tukey Mean-Difference Plots" }
+    principle: "Plot differences and residuals directly"
+    text: "When the question is the gap between two steep curves or the departure from a trend, does the figure plot the difference or residuals directly instead of forcing vertical subtraction by eye?"
+    look: "Two nearly parallel steep curves where readers unconsciously judge the perpendicular gap instead of the vertical difference."
+    kinds: ["line", "scatter"]
+    facts: []
+    plotly: "Plot (series_a - series_b) directly against x or show a two-panel layout with the raw curves above and their difference below."
+    rules: []
+    covers: []
+    mode: "judgment"
+  - id: cleveland-dot-plot
+    tier: bad
+    task: amounts-and-proportions
+    sources:
+      - { book: cleveland, page: 150, chapter: "3.4 Dot Plots" }
+      - { book: wilke, page: 53, chapter: "6 Visualizing Amounts" }
+    principle: "Use sorted Cleveland dot plots for narrow non-zero ranges"
+    text: "When many labeled categories cluster closely far above zero, does a sorted dot plot with subtle horizontal guide lines convey fine differences without bulky bars or truncated baselines?"
+    look: "Long dense bars whose shared baseline wastes 80% of the chart width and hides small rank differences."
+    kinds: ["bar", "scatter"]
+    facts: []
+    plotly: "Sort categories by value and draw go.Scatter(mode=\"markers\") with faint horizontal dotted guide lines to each label."
+    rules: []
+    covers: []
+    mode: "judgment"
+  - id: equal-area-choropleth
+    tier: wrong
+    task: geospatial
+    sources:
+      - { book: wilke, page: 164, chapter: "15 Visualizing Geospatial Data" }
+    principle: "Use equal-area projections for choropleth maps"
+    text: "Does every choropleth map use an equal-area projection so shaded region areas stay proportional to geographic land area?"
+    look: "Mercator or equirectangular world choropleths that inflate Greenland and Canada relative to equatorial regions."
+    kinds: ["map"]
+    facts: ["axes"]
+    plotly: "Set geo_projection_type=\"natural earth\" (or \"eckert4\" or \"albers usa\" for US maps) instead of \"mercator\"."
+    rules: []
+    covers: []
+    mode: "mechanical"

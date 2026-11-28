@@ -756,6 +756,21 @@ fn inspect_plotly_layout(
             weight: 2,
         });
     }
+    if let Some(geo_obj) = js_object_prop(layout_obj, "geo")
+        && let Some(proj_obj) = js_object_prop(&geo_obj, "projection")
+        && let Some(proj) = js_object_prop(&proj_obj, "type").and_then(|v| js_string(&v))
+        && matches!(proj.as_str(), "mercator" | "equirectangular")
+    {
+        findings.push(Finding {
+            kind: Kind::NonEqualAreaChoropleth,
+            key: format!("{tracked}\nts-plotly-non-equal-area\n{proj}"),
+            places: vec![FindingPlace::line(shown, line)],
+            evidence: format!(
+                "Plotly geo layout uses `{proj}` projection (Wilke Ch. 15 p. 164). Use an equal-area projection such as `natural earth` or `albers usa`."
+            ),
+            weight: 3,
+        });
+    }
     if trace_count >= 2
         && !has_direct_text
         && js_object_prop(layout_obj, "showlegend").is_some_and(|v| v.text().trim() == "true")

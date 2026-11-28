@@ -395,6 +395,7 @@ fn analyze_plotly(ctx: &FigureCtx<'_>, spec: &Value, findings: &mut Vec<Finding>
         &annotations,
         findings,
     );
+    check_plotly_scales_and_geospatial(ctx, &traces, layout, findings);
 
     let panel_count = acc.panels.len().max(1);
     let density = match canvas {
@@ -1165,6 +1166,204 @@ fn check_plotly_distributions(
                 "multi-histogram",
                 &format!(
                     "Figure draws {histogram_count} histograms with `barmode=\"{barmode}\"` (Wilke Ch. 7 pp. 64 to 66). Use overlapping density curves, a mirrored pyramid, or small multiples."
+                ),
+                2,
+            );
+        }
+    }
+}
+
+fn check_plotly_scales_and_geospatial(
+    ctx: &FigureCtx<'_>,
+    traces: &[&Value],
+    layout: &Value,
+    findings: &mut Vec<Finding>,
+) {
+    for (idx, trace) in traces.iter().enumerate() {
+        let trace_type = trace
+            .get("type")
+            .and_then(Value::as_str)
+            .unwrap_or("scatter");
+        let name = trace
+            .get("name")
+            .and_then(Value::as_str)
+            .filter(|s| !s.is_empty())
+            .map_or_else(|| format!("trace {idx}"), str::to_owned);
+        if trace_type == "bar" {
+            let orient = trace
+                .get("orientation")
+                .and_then(Value::as_str)
+                .unwrap_or("v");
+            let axis_key = if orient == "h" {
+                axis_layout_key(
+                    trace.get("xaxis").and_then(Value::as_str).unwrap_or("x"),
+                    "x",
+                )
+            } else {
+                axis_layout_key(
+                    trace.get("yaxis").and_then(Value::as_str).unwrap_or("y"),
+                    "y",
+                )
+            };
+            let is_log = layout
+                .get(&axis_key)
+                .and_then(|axis| axis.get("type"))
+                .and_then(Value::as_str)
+                == Some("log");
+            let ratio_base = trace
+                .get("base")
+                .and_then(Value::as_f64)
+                .is_some_and(|b| (b - 1.0).abs() < 1e-9);
+            if is_log && !ratio_base {
+                ctx.push(
+                    findings,
+                    Kind::LogScaleBars,
+                    &format!("log-bars-{name}"),
+                    &format!(
+                        "Bar trace `{name}` sits on logarithmic `{axis_key}` (Wilke Ch. 17 pp. 212 to 214, Cleveland Ch. 3.1). Use dots or points on log scales instead of bars."
+                    ),
+                    3,
+                );
+            }
+        }
+        if trace_type == "choropleth" {
+            let geo_key = trace.get("geo").and_then(Value::as_str).unwrap_or("geo");
+            if let Some(proj) = layout
+                .get(geo_key)
+                .and_then(|g| g.pointer("/projection/type"))
+                .and_then(Value::as_str)
+                && matches!(proj, "mercator" | "equirectangular")
+            {
+                ctx.push(
+                    findings,
+                    Kind::NonEqualAreaChoropleth,
+                    &format!("proj-{name}"),
+                    &format!(
+                        "Choropleth `{name}` uses `{proj}` projection, distorting high-latitude areas (Wilke Ch. 15 p. 164). Use an equal-area projection such as `natural earth`, `albers usa`, or `eckert4`."
+                    ),
+                    3,
+                );
+            }
+        }
+        if matches!(trace_type, "scatter" | "scattergl") {
+            check_plotly_overplotting(ctx, trace, &name, findings);
+            check_plotly_axis_inset(ctx, trace, layout, &name, findings);
+        }
+    }
+}
+
+fn check_plotly_overplotting(
+    ctx: &FigureCtx<'_>,
+    trace: &Value,
+    name: &str,
+    findings: &mut Vec<Finding>,
+) {
+    let mode = trace.get("mode").and_then(Value::as_str).unwrap_or("");
+    if !mode.contains("markers") || mode.contains("lines") {
+        return;
+    }
+    let opacity = trace
+        .pointer("/marker/opacity")
+        .or_else(|| trace.get("opacity"))
+        .and_then(Value::as_f64)
+        .unwrap_or(1.0);
+    if opacity < 0.9 {
+        return;
+    }
+    let (Some(xs), Some(ys)) = (
+        trace.get("x").and_then(Value::as_array),
+        trace.get("y").and_then(Value::as_array),
+    ) else {
+        return;
+    };
+    let mut total = 0usize;
+    let mut unique: BTreeSet<(u64, u64)> = BTreeSet::new();
+    for (x_val, y_val) in xs.iter().zip(ys.iter()) {
+        if let (Some(xv), Some(yv)) = (x_val.as_f64(), y_val.as_f64())
+            && xv.is_finite()
+            && yv.is_finite()
+        {
+            total += 1;
+            let qx = ((xv * 1e4).round() + 0.0).to_bits();
+            let qy = ((yv * 1e4).round() + 0.0).to_bits();
+            unique.insert((qx, qy));
+        }
+    }
+    let dup_ratio = if total > 0 {
+        usize_to_f64(total - unique.len()) / usize_to_f64(total)
+    } else {
+        0.0
+    };
+    if total >= 250 || (total >= 30 && dup_ratio >= 0.40) {
+        ctx.push(
+            findings,
+            Kind::OverplottedScatter,
+            &format!("overplot-{name}"),
+            &format!(
+                "Opaque scatter trace `{name}` plots {total} points ({} unique) without transparency, jitter, or 2D density binning (Wilke Ch. 18 pp. 219 to 225, Cleveland Ch. 3.5).",
+                unique.len()
+            ),
+            2,
+        );
+    }
+}
+
+fn check_plotly_axis_inset(
+    ctx: &FigureCtx<'_>,
+    trace: &Value,
+    layout: &Value,
+    name: &str,
+    findings: &mut Vec<Finding>,
+) {
+    let mode = trace.get("mode").and_then(Value::as_str).unwrap_or("");
+    if !mode.contains("markers") || mode.contains("lines") {
+        return;
+    }
+    let has_fill = trace
+        .get("fill")
+        .and_then(Value::as_str)
+        .is_some_and(|fill| fill != "none");
+    if has_fill {
+        return;
+    }
+    for (short_key, prefix, coord_key) in [("xaxis", "x", "x"), ("yaxis", "y", "y")] {
+        let axis_key = axis_layout_key(
+            trace
+                .get(short_key)
+                .and_then(Value::as_str)
+                .unwrap_or(prefix),
+            prefix,
+        );
+        let Some(range) = layout
+            .get(&axis_key)
+            .and_then(|axis| axis.get("range"))
+            .and_then(Value::as_array)
+            .filter(|r| r.len() == 2)
+        else {
+            continue;
+        };
+        let (Some(lo), Some(hi)) = (range[0].as_f64(), range[1].as_f64()) else {
+            continue;
+        };
+        let span = (hi - lo).abs();
+        if span <= 0.0 {
+            continue;
+        }
+        let Some(vals) = trace.get(coord_key).and_then(Value::as_array) else {
+            continue;
+        };
+        let touches = vals
+            .iter()
+            .filter_map(Value::as_f64)
+            .filter(|v| v.is_finite())
+            .any(|v| (v - lo).abs() <= span * 1e-6 || (v - hi).abs() <= span * 1e-6);
+        if touches {
+            ctx.push(
+                findings,
+                Kind::DataOnAxisLine,
+                &format!("axis-edge-{name}-{axis_key}"),
+                &format!(
+                    "Scatter trace `{name}` places points directly on the `{axis_key}` frame edge with zero inset padding (Cleveland Ch. 2.2 p. 32). Expand the axis range slightly past the data."
                 ),
                 2,
             );

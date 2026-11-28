@@ -318,6 +318,9 @@ fn inspect_call(
         inspect_dash_ag_grid(call, shown, tracked, line, findings);
         return;
     }
+    if modules.contains("plotly") && resolved.is_none_or(|name| name.starts_with("plotly.")) {
+        inspect_plotly_call(written, method, call, shown, tracked, line, findings);
+    }
     if !(modules.contains("matplotlib")
         || modules.contains("seaborn")
         || modules.contains("pandas"))
@@ -332,6 +335,77 @@ fn inspect_call(
     if is_mpl_or_pd {
         inspect_mpl_encoding(written, method, call, shown, tracked, line, findings);
         inspect_mpl_layout(written, method, call, shown, tracked, line, findings);
+    }
+}
+
+/// Checks Plotly Python calls for dynamite plots, stacked histograms, log-scale bars, and non-equal-area choropleths.
+fn inspect_plotly_call(
+    written: &str,
+    method: &str,
+    call: &Node<'_>,
+    shown: &str,
+    tracked: &str,
+    line: usize,
+    findings: &mut Vec<Finding>,
+) {
+    if matches!(method, "bar" | "Bar") {
+        if syntax::keyword_arg(call, "error_y").is_some()
+            || syntax::keyword_arg(call, "error_x").is_some()
+        {
+            findings.push(Finding {
+                kind: Kind::DynamitePlot,
+                key: format!("{tracked}\nplotly-dynamite\n{written}"),
+                places: vec![FindingPlace::line(shown, line)],
+                evidence: format!(
+                    "`{written}` attaches error bars to bars, hiding distribution skew and outliers (Cleveland Fig. 3.75, Wilke Fig. 16-10)."
+                ),
+                weight: 2,
+            });
+        }
+        let log_y = syntax::keyword_arg(call, "log_y").is_some_and(|v| v.text().trim() == "True");
+        let log_x = syntax::keyword_arg(call, "log_x").is_some_and(|v| v.text().trim() == "True");
+        if log_y || log_x {
+            findings.push(Finding {
+                kind: Kind::LogScaleBars,
+                key: format!("{tracked}\nplotly-log-bars\n{written}"),
+                places: vec![FindingPlace::line(shown, line)],
+                evidence: format!(
+                    "`{written}` plots bars on a logarithmic axis, distorting bar lengths (Wilke Ch. 17 pp. 212 to 214). Use dots or points on log scales."
+                ),
+                weight: 3,
+            });
+        }
+    }
+    if method == "histogram"
+        && syntax::keyword_arg(call, "color").is_some()
+        && syntax::keyword_arg(call, "barmode")
+            .and_then(|v| syntax::string_literal(&v))
+            .is_some_and(|mode| matches!(mode.as_str(), "stack" | "overlay"))
+    {
+        findings.push(Finding {
+            kind: Kind::StackedOrOverlappingHistogram,
+            key: format!("{tracked}\nplotly-multi-histogram\n{written}"),
+            places: vec![FindingPlace::line(shown, line)],
+            evidence: format!(
+                "`{written}` stacks or overlaps multi-group histograms (Wilke Ch. 7 pp. 64 to 66). Use density curves, mirrored pyramids, or facets."
+            ),
+            weight: 2,
+        });
+    }
+    if method == "choropleth"
+        && syntax::keyword_arg(call, "projection")
+            .and_then(|v| syntax::string_literal(&v))
+            .is_some_and(|proj| matches!(proj.as_str(), "mercator" | "equirectangular"))
+    {
+        findings.push(Finding {
+            kind: Kind::NonEqualAreaChoropleth,
+            key: format!("{tracked}\nplotly-non-equal-area\n{written}"),
+            places: vec![FindingPlace::line(shown, line)],
+            evidence: format!(
+                "`{written}` uses a non-equal-area map projection (Wilke Ch. 15 p. 164). Use `natural earth`, `albers usa`, or `eckert4`."
+            ),
+            weight: 3,
+        });
     }
 }
 

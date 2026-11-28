@@ -67,6 +67,10 @@ pub(crate) enum Kind {
     UndeflatedMoney,
     /// Two isolated points shown without surrounding trend or baseline context (VDQI p. 74).
     MissingContext,
+    /// Bar chart plotted on a logarithmic value axis distorts proportional bar lengths (Wilke Ch. 17 pp. 212 to 214, Cleveland Ch. 3.1).
+    LogScaleBars,
+    /// Choropleth map uses a non-equal-area projection such as Mercator or Equirectangular (Wilke Ch. 15 p. 164).
+    NonEqualAreaChoropleth,
     /// Error bars omit whether they show SD, SE, confidence, or credible intervals (Wilke Ch. 16 p. 188, Cleveland Ch. 3.14).
     UnlabeledErrorBars,
     /// Bar chart with error bars hides distribution skew and outliers (Cleveland Fig. 3.75, Wilke Fig. 16-10).
@@ -77,6 +81,8 @@ pub(crate) enum Kind {
     KdeBoundaryLeak,
     /// Smooth violin plot summarizes too few observations where raw jittered dots belong (Wilke Ch. 9 p. 84).
     SparseViolin,
+    /// Dense or duplicated scatter plot uses opaque markers without transparency, jitter, or 2D binning (Wilke Ch. 18 pp. 219 to 225, Cleveland Ch. 3.5).
+    OverplottedScatter,
     /// Default chart theme keeps heavy background tint and software chrome (VDQI p. 96).
     DefaultTemplate,
     /// Full box frame or mirrored spines enclose the plotting field without carrying data (VDQI p. 96).
@@ -123,6 +129,8 @@ pub(crate) enum Kind {
     LegendOrderMismatch,
     /// Direct label or annotation sits on an axis edge without range padding or collides with another label (VDQI p. 183).
     LabelCollision,
+    /// Scatter data points sit directly on an explicit axis frame edge with zero inset padding (Cleveland Ch. 2.2 p. 32).
+    DataOnAxisLine,
     /// Axis or series label shows a raw column name instead of spelled-out words (VDQI p. 183).
     ColumnNameLabel,
     /// Tick labels are rotated instead of running left to right (VDQI p. 183).
@@ -176,12 +184,15 @@ impl ledger::LedgerKind for Kind {
             | Self::ExtraDimensions
             | Self::DistortedSize
             | Self::UndeflatedMoney
-            | Self::MissingContext => Group::GraphicalIntegrity,
+            | Self::MissingContext
+            | Self::LogScaleBars
+            | Self::NonEqualAreaChoropleth => Group::GraphicalIntegrity,
             Self::UnlabeledErrorBars
             | Self::DynamitePlot
             | Self::StackedOrOverlappingHistogram
             | Self::KdeBoundaryLeak
-            | Self::SparseViolin => Group::DistributionsAndUncertainty,
+            | Self::SparseViolin
+            | Self::OverplottedScatter => Group::DistributionsAndUncertainty,
             Self::DefaultTemplate
             | Self::BoxedFrame
             | Self::HeavyGrid
@@ -205,6 +216,7 @@ impl ledger::LedgerKind for Kind {
             Self::LegendInsteadOfLabels
             | Self::LegendOrderMismatch
             | Self::LabelCollision
+            | Self::DataOnAxisLine
             | Self::ColumnNameLabel
             | Self::RotatedTicks
             | Self::AllCapsText
@@ -255,6 +267,8 @@ impl Kind {
             | Self::DistortedSize
             | Self::UndeflatedMoney
             | Self::MissingContext
+            | Self::LogScaleBars
+            | Self::NonEqualAreaChoropleth
             | Self::FreeFacetScales
             | Self::KdeBoundaryLeak
             | Self::ZeroMissingAmbiguity
@@ -269,10 +283,12 @@ impl Kind {
             | Self::DynamitePlot
             | Self::StackedOrOverlappingHistogram
             | Self::SparseViolin
+            | Self::OverplottedScatter
             | Self::AlphabeticalOrder
             | Self::LegendInsteadOfLabels
             | Self::LegendOrderMismatch
             | Self::LabelCollision
+            | Self::DataOnAxisLine
             | Self::PoorBanking
             | Self::TableAlphabeticalOrder
             | Self::TableUnformattedNumbers
