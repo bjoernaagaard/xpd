@@ -10,6 +10,7 @@ import tarfile
 from pathlib import Path
 
 SEGMENT = re.compile(r"[0-9a-f]{64}\.mp4")
+TELEMETRY_LIMIT = 256 * 1024
 
 
 def add_regular(archive: tarfile.TarFile, path: Path, name: str, limit: int) -> int:
@@ -45,13 +46,18 @@ def main() -> int:
     shutil.copyfile("/xpd-manim.cfg", configuration)
     segments = scratch / "segments"
     shutil.copytree("/seed", segments / scene)
+    telemetry = scratch / "telemetry.json"
+    env = dict(os.environ, PYTHONPATH="/xpd-plugins")
 
     rendered = subprocess.run(  # noqa: S603
         [
             sys.executable,
             "-P",
             "-m",
-            "manim",
+            "manim_xpd.telemetry",
+            "--output",
+            str(telemetry),
+            "--",
             "render",
             "--silent",
             "--config_file",
@@ -71,6 +77,7 @@ def main() -> int:
             scene,
         ],
         cwd=source,
+        env=env,
         stdin=subprocess.DEVNULL,
         stdout=sys.stderr,
         check=False,
@@ -85,6 +92,8 @@ def main() -> int:
     name = f"artifact.{media_format}"
     with tarfile.open(mode="w|", fileobj=sys.stdout.buffer, format=tarfile.USTAR_FORMAT) as archive:
         add_regular(archive, output / name, name, int(media_limit))
+        if telemetry.is_file():
+            add_regular(archive, telemetry, "telemetry.json", TELEMETRY_LIMIT)
         add_segments(archive, segments / scene, int(segment_limit), int(file_limit))
     return 0
 

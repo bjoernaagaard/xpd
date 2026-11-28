@@ -66,6 +66,7 @@ class AnimationRender(Output):
     source_dir: str
     elapsed_seconds: float
     cached: bool
+    telemetry: dict[str, Any] | None = None
 
     @computed_field
     @property

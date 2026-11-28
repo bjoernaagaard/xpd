@@ -36,12 +36,16 @@ INLINE_LIMIT = 1024 * 1024
 VIDEO_LIMIT = 64 * 1024 * 1024
 PNG_LIMIT = 8 * 1024 * 1024
 SEGMENT_LIMIT = 64 * 1024 * 1024
-EXPORT_LIMIT = VIDEO_LIMIT + SEGMENT_LIMIT + 1024 * 1024
+TELEMETRY_LIMIT = 256 * 1024
+EXPORT_LIMIT = VIDEO_LIMIT + SEGMENT_LIMIT + TELEMETRY_LIMIT + 1024 * 1024
 LOG_LIMIT = 128 * 1024
 MAX_FILES = 128
 SEGMENT = re.compile(r"[0-9a-f]{64}\.mp4")
 JOB_ID = re.compile(r"[0-9a-f]{32}")
-CACHE_SCHEMA = "4"
+CACHE_SCHEMA = "5"
+PLUGIN_DIST_INFO = "manim_xpd-0.1.0.dist-info"
+PLUGIN_METADATA = "Metadata-Version: 2.1\nName: manim-xpd\nVersion: 0.1.0\n"
+PLUGIN_ENTRY_POINTS = "[manim.plugins]\nmanim_xpd = manim_xpd\n"
 CONFIG = """[CLI]
 input_file =
 media_dir = /tmp/media
@@ -53,6 +57,7 @@ tex_dir = /tmp/media/Tex
 text_dir = /tmp/media/texts
 log_dir = /tmp/media/logs
 max_inflight_encoders = 2
+plugins = manim_xpd
 write_all = False
 dry_run = False
 preview = False
@@ -97,6 +102,7 @@ class RenderReport(MediaStats):
     cached: bool
     fingerprint: str
     artifact_hashes: dict[str, str]
+    telemetry: dict[str, object] | None
 
 
 class Scene(NamedTuple):
@@ -106,7 +112,15 @@ class Scene(NamedTuple):
 
     def fingerprint(self, profile: str, *, normalized_entry: bytes | None = None) -> str:
         digest = hashlib.sha256()
-        for metadata in (CACHE_SCHEMA, IMAGE, CONFIG, profile, str(self.entry), self.name):
+        for metadata in (
+            CACHE_SCHEMA,
+            IMAGE,
+            CONFIG,
+            sys.argv[3],
+            profile,
+            str(self.entry),
+            self.name,
+        ):
             digest.update(metadata.encode() + b"\0")
         for path, contents in sorted(self.files.items()):
             data = (
@@ -477,6 +491,8 @@ def receive_export(export: Path, output: Path, segments: Path, media_format: str
                 folder, prefix, name = member.name.rpartition("/")
                 if not prefix and name == artifact:
                     destination, limit = output / name, media_limit
+                elif not prefix and name == "telemetry.json":
+                    destination, limit = output / name, TELEMETRY_LIMIT
                 elif folder == "segments" and SEGMENT.fullmatch(name):
                     destination, limit = segments / name, remaining
                     remaining -= member.size
@@ -484,7 +500,7 @@ def receive_export(export: Path, output: Path, segments: Path, media_format: str
                     msg = f"Unexpected file in Manim export: {member.name!r}"
                     raise AnimationError(msg)
                 if (
-                    index > MAX_FILES
+                    index > MAX_FILES + 1
                     or member.type != tarfile.REGTYPE
                     or not 0 < member.size <= limit
                 ):
@@ -637,11 +653,41 @@ def unpack_result(
     }
 
 
+def stage_plugins(folder: Path, bundle_json: str) -> None:
+    folder.mkdir()
+    files = json.loads(bundle_json)
+    if not isinstance(files, dict):
+        msg = "Invalid bundled Manim plugin payload."
+        raise AnimationError(msg)
+    for rel_path, source in files.items():
+        if not isinstance(rel_path, str) or not isinstance(source, str):
+            msg = "Invalid bundled Manim plugin entry."
+            raise AnimationError(msg)
+        target = folder / positive_path(rel_path)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(source, encoding="utf-8")
+    dist_info = folder / PLUGIN_DIST_INFO
+    dist_info.mkdir(parents=True, exist_ok=True)
+    (dist_info / "METADATA").write_text(PLUGIN_METADATA, encoding="utf-8")
+    (dist_info / "entry_points.txt").write_text(PLUGIN_ENTRY_POINTS, encoding="utf-8")
+
+
+def read_telemetry(output: Path) -> dict[str, object] | None:
+    path = output / "telemetry.json"
+    if not path.is_file():
+        return None
+    raw = read_regular(path, TELEMETRY_LIMIT)
+    parsed = json.loads(raw)
+    return parsed if isinstance(parsed, dict) else None
+
+
 def run_scene(
     task: Path, scene: Scene, profile: str, log: Path, partial_cache: Path | None
-) -> tuple[MediaStats, dict[str, bytes]]:
+) -> tuple[MediaStats, dict[str, bytes], dict[str, object] | None]:
     source = task / "source"
     stage_source(scene, source)
+    plugins = task / "plugins"
+    stage_plugins(plugins, sys.argv[3])
     configuration = task / "manim.cfg"
     stage_config(scene, configuration)
     shim = task / "animation_worker.py"
@@ -660,6 +706,7 @@ def run_scene(
         *worker(
             name,
             (source, "/source", "ro"),
+            (plugins, "/xpd-plugins", "ro"),
             (configuration, "/xpd-manim.cfg", "ro"),
             (seed, "/seed", "ro"),
             (shim, "/xpd-animation-worker.py", "ro"),
@@ -679,14 +726,19 @@ def run_scene(
     export = task / "export.tar"
     capture(command, name, log, export)
     receive_export(export, output, segments, format_name)
-    result = unpack_result(task, output, str(scene.entry), profile)
+    stats, artifacts = unpack_result(task, output, str(scene.entry), profile)
+    telemetry = read_telemetry(output)
     if partial_cache is not None:
         copy_segments(segments, partial_cache)
-    return result
+    return stats, artifacts, telemetry
 
 
 def publish(
-    pending: Path, plan: Render, stats: MediaStats, artifacts: dict[str, bytes]
+    pending: Path,
+    plan: Render,
+    stats: MediaStats,
+    artifacts: dict[str, bytes],
+    telemetry: dict[str, object] | None,
 ) -> RenderReport:
     base = plan.path
     scene = plan.scene
@@ -719,6 +771,7 @@ def publish(
         "cached": False,
         "fingerprint": plan.fingerprint,
         "artifact_hashes": hashes,
+        "telemetry": telemetry,
     }
     (pending / "manifest.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     return report
@@ -757,8 +810,10 @@ def render_scene(plan: Render, *, use_cache: bool, staging: Path | None = None) 
         pending = Path(pending_name)
         log = pending / "render.log"
         try:
-            stats, artifacts = run_scene(Path(scratch), scene, plan.profile, log, partial_cache)
-            report = publish(pending, plan, stats, artifacts)
+            stats, artifacts, telemetry = run_scene(
+                Path(scratch), scene, plan.profile, log, partial_cache
+            )
+            report = publish(pending, plan, stats, artifacts, telemetry)
         except (OSError, AnimationError, subprocess.SubprocessError) as error:
             if log.exists():
                 if staging is not None:

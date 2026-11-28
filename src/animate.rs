@@ -15,6 +15,9 @@ const MEDIA: &str = include_str!("../py/animation_media.py");
 const WORKER: &str = include_str!("../py/animation_worker.py");
 const SEQUENCE: &str = include_str!("../skills/xpd-animate/examples/sequence.py");
 const MANIM_INDEX: &str = include_str!("../indexes/specialized/manim.json");
+const MANIM_XPD_INIT: &str = include_str!("../py/manim_xpd/__init__.py");
+const MANIM_XPD_TELEMETRY: &str = include_str!("../py/manim_xpd/telemetry.py");
+const MANIM_XPD_EDITORIAL: &str = include_str!("../py/manim_xpd/editorial.py");
 
 #[derive(Clone, Copy, Debug, ValueEnum)]
 pub(crate) enum Recipe {
@@ -108,6 +111,15 @@ struct CatalogFamilyResult {
     symbols: Vec<CatalogSymbol>,
 }
 
+fn plugin_bundle_json() -> String {
+    let files = BTreeMap::from([
+        ("manim_xpd/__init__.py", MANIM_XPD_INIT),
+        ("manim_xpd/telemetry.py", MANIM_XPD_TELEMETRY),
+        ("manim_xpd/editorial.py", MANIM_XPD_EDITORIAL),
+    ]);
+    serde_json::to_string(&files).expect("bundled manim_xpd plugin files serialize as JSON")
+}
+
 pub(crate) fn runner() -> Command {
     let python = env::current_exe()
         .and_then(fs::canonicalize)
@@ -116,7 +128,8 @@ pub(crate) fn runner() -> Command {
         .filter(|python| python.is_file())
         .unwrap_or_else(|| PathBuf::from("python3"));
     let mut child = Command::new(python);
-    child.args(["-I", "-c", RUNNER, MEDIA, WORKER, SEQUENCE]);
+    let plugins = plugin_bundle_json();
+    child.args(["-I", "-c", RUNNER, MEDIA, WORKER, &plugins]);
     child
 }
 
