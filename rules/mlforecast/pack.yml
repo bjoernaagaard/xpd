@@ -1,2 +1,2 @@
 defaultCategory: models
-workflows: [ts-review]
+workflows: [ts-review, feature-review]

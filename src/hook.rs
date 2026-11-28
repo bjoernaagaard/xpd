@@ -468,7 +468,7 @@ fn user_prompt(cwd: &Path, prompt: &str) -> Result<ExitCode> {
     let feature_review = feature_review_prompt(prompt);
     if feature_review {
         text.push(
-            "Model feature task: run `xpd feature-review <paths>` to list cutoff findings and domain questions. Use `xpd feature-review start` to record the review, follow the `xpd` skill, and read `xpd api xpd/recipe/feature-module`.".to_owned(),
+            "Model feature task: run `xpd feature-review <paths>` to list cutoff, transform, grouping and weighting findings and questions. Use `xpd feature-review start` to record the review, follow the `xpd` skill, and read `xpd api xpd/recipe/feature-module`.".to_owned(),
         );
     }
     if !chart && !feature_review && ts_review_prompt(prompt) {
@@ -895,6 +895,36 @@ fn feature_review_prompt(prompt: &str) -> bool {
     ]
     .iter()
     .any(|word| words.contains(word));
+    let feature_packs = crate::pack::packs_for_workflow(crate::ledger::WorkflowId::FeatureReview);
+    let direct_representation = words.iter().any(|word| {
+        matches!(
+            *word,
+            "groupedtransformer"
+                | "groupedregressor"
+                | "hierarchicalregressor"
+                | "transformedtargetregressor"
+                | "decayestimator"
+        )
+    }) || phrase(&["sample", "weight"])
+        || phrase(&["sample", "weights"])
+        || phrase(&["weight", "col"])
+        || phrase(&["time", "decay"])
+        || phrase(&["decay", "function"])
+        || phrase(&["target", "transform"])
+        || phrase(&["target", "transforms"])
+        || phrase(&["target", "scaler"])
+        || (words
+            .iter()
+            .any(|word| matches!(*word, "grouped" | "hierarchical"))
+            && words.iter().any(|word| {
+                matches!(
+                    *word,
+                    "transform" | "transforms" | "scaler" | "regressor" | "predictor"
+                )
+            }));
+    if direct_representation {
+        return true;
+    }
     intent
         && (phrase(&["feature", "engineering"])
             || (feature
@@ -908,6 +938,11 @@ fn feature_review_prompt(prompt: &str) -> bool {
                 && ["leakage", "cv", "folds"]
                     .iter()
                     .any(|word| words.contains(word)))
+            || (words.contains(&"target")
+                && words.iter().any(|word| {
+                    matches!(*word, "scaler" | "scalers" | "transform" | "transforms")
+                })
+                && (feature || model || words.iter().any(|word| feature_packs.contains(word))))
             || (feature && words.iter().any(|word| word.ends_with("prognose"))))
 }
 

@@ -104,7 +104,8 @@ impl FeatureEvidence {
         changed: &BTreeSet<String>,
     ) -> BTreeSet<String> {
         let questions = ["mechanism", "availability", "regimes", "lineage", "value"];
-        self.candidates
+        let mut stale: BTreeSet<String> = self
+            .candidates
             .keys()
             .chain(current.candidates.keys())
             .flat_map(|id| {
@@ -122,7 +123,35 @@ impl FeatureEvidence {
                     .filter(move |question| all || (*question == "value" && value))
                     .map(move |question| format!("{id}/{question}"))
             })
-            .collect()
+            .collect();
+        if !self.context.is_null() || !current.context.is_null() {
+            let owner_changed = [&self.context, &current.context].into_iter().any(|ctx| {
+                let owner = ctx["pipeline"]["owner"]
+                    .as_str()
+                    .unwrap_or("feature-review.json");
+                changed.contains(owner)
+            });
+            let context_changed = owner_changed || self.context != current.context;
+            let target_changed = fold_field(&self.facts, "target_profile")
+                .ne(fold_field(&current.facts, "target_profile"))
+                || self.facts.get("target_drift") != current.facts.get("target_drift");
+            let groups_changed = fold_field(&self.facts, "group_structure")
+                .ne(fold_field(&current.facts, "group_structure"));
+            let variants_changed =
+                fold_field(&self.facts, "variants").ne(fold_field(&current.facts, "variants"));
+            let baseline_changed = fold_field(&self.facts, "baseline_score")
+                .ne(fold_field(&current.facts, "baseline_score"));
+            if context_changed || target_changed || variants_changed || baseline_changed {
+                stale.insert("pipeline/transforms".to_owned());
+            }
+            if context_changed || groups_changed || variants_changed {
+                stale.insert("pipeline/grouping".to_owned());
+            }
+            if context_changed || target_changed || variants_changed {
+                stale.insert("pipeline/weighting".to_owned());
+            }
+        }
+        stale
     }
 
     pub(super) fn validate_answer(&self, answer: &Answered) -> Result<()> {
@@ -130,16 +159,32 @@ impl FeatureEvidence {
             .item
             .split_once('/')
             .ok_or_else(|| anyhow::anyhow!("invalid feature checklist ID {}", answer.item))?;
-        let candidate = self
-            .candidates
-            .get(id)
-            .ok_or_else(|| anyhow::anyhow!("the checklist has no candidate {id}"))?;
         let reason = answer.reason.trim();
         ensure!(
             !reason.is_empty(),
             "the answered item {} has no reason",
             answer.item
         );
+        if id == "pipeline" {
+            ensure!(
+                !self.context.is_null()
+                    && matches!(question, "transforms" | "grouping" | "weighting"),
+                "the checklist has no pipeline item {}",
+                answer.item
+            );
+            if answer.verdict == ChecklistVerdict::NotApplicable {
+                ensure!(
+                    matches!(question, "grouping" | "weighting"),
+                    "na does not apply to {}",
+                    answer.item
+                );
+            }
+            return Ok(());
+        }
+        let candidate = self
+            .candidates
+            .get(id)
+            .ok_or_else(|| anyhow::anyhow!("the checklist has no candidate {id}"))?;
         let hypothesis = candidate["kind"] == "hypothesis";
         if answer.verdict == ChecklistVerdict::NotApplicable {
             ensure!(
@@ -186,6 +231,14 @@ fn fold_scores<'a>(facts: &'a Value, id: &'a str) -> impl Iterator<Item = (&'a V
         .into_iter()
         .flatten()
         .filter_map(move |fold| Some((fold.get("baseline_score")?, fold["ablation"].get(id)?)))
+}
+
+fn fold_field<'a>(facts: &'a Value, field: &'a str) -> impl Iterator<Item = Option<&'a Value>> {
+    facts["folds"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(move |fold| fold.get(field))
 }
 
 pub(super) fn plan_invalidation(

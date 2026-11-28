@@ -34,10 +34,61 @@ struct Fold {
     validation_count: u32,
     boundary: Boundary,
     baseline_score: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    target_profile: Option<TargetProfile>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    group_structure: BTreeMap<String, GroupStructure>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    variants: BTreeMap<String, VariantAblation>,
     stability: BTreeMap<String, Stability>,
     unseen: BTreeMap<String, Unseen>,
     clusters: Clusters,
     ablation: BTreeMap<String, Ablation>,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+struct TargetProfile {
+    usable_count: u32,
+    missing_share: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    min: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    max: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    median: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    iqr: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    skew: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    zero_share: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    outlier_share: Option<f64>,
+    has_negative: bool,
+    has_nonpositive: bool,
+    positive_only: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    reason: Option<String>,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+struct GroupStructure {
+    group_count: u32,
+    min_group_size: u32,
+    median_group_size: f64,
+    small_groups: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    target_eta_squared: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    target_spread_ratio: Option<f64>,
+    unseen_groups: u32,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+struct VariantAblation {
+    score: f64,
+    reference_score: f64,
+    improvement: f64,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -61,6 +112,14 @@ struct Stability {
     levels: Option<u32>,
     median: Option<f64>,
     iqr: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    min: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    skew: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    zero_share: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    outlier_share: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     reason: Option<String>,
 }
@@ -124,12 +183,23 @@ pub(super) fn measure(adapter: &str, root: &Path, manifest: &Manifest) -> Result
         facts.folds.len() >= 2,
         "adapter needs at least two distinct inner folds"
     );
+    let expected_variants: BTreeSet<&str> =
+        facts.folds[0].variants.keys().map(String::as_str).collect();
     let mut ids = BTreeSet::new();
     for fold in &facts.folds {
         ensure!(
             (nonblank(fold.id.as_str()) || fold.id.as_u64().is_some())
                 && ids.insert(fold.id.to_string()),
             "fold IDs must be nonempty and distinct"
+        );
+        ensure!(
+            fold.variants
+                .keys()
+                .map(String::as_str)
+                .collect::<BTreeSet<_>>()
+                == expected_variants,
+            "fold {} does not cover the same pipeline variants as other folds",
+            fold.id
         );
         fold.validate(&facts.protocol, &candidates)?;
     }
@@ -138,19 +208,61 @@ pub(super) fn measure(adapter: &str, root: &Path, manifest: &Manifest) -> Result
         .into_iter()
         .map(|id| {
             let improvements = facts.folds.iter().map(|fold| fold.ablation[id].improvement);
-            let mean = improvements
-                .clone()
-                .map(|lift| lift / fold_count)
-                .sum::<f64>();
-            let minimum = improvements.clone().fold(f64::INFINITY, f64::min);
-            let maximum = improvements.fold(f64::NEG_INFINITY, f64::max);
-            (id, json!({"mean": mean, "range": [minimum, maximum]}))
+            (id, summarize_improvements(improvements, fold_count))
         })
         .collect();
-    let mut measured = serde_json::to_value(facts)?;
+    let variant_summary: BTreeMap<_, _> = expected_variants
+        .into_iter()
+        .map(|id| {
+            let improvements = facts.folds.iter().map(|fold| fold.variants[id].improvement);
+            (id, summarize_improvements(improvements, fold_count))
+        })
+        .collect();
+    let target_drift = summarize_target_drift(&facts.folds);
+    let mut measured = serde_json::to_value(&facts)?;
     measured["adapter_mode"] = json!(if python { "python" } else { "command" });
     measured["ablation"] = json!(summary);
+    if !variant_summary.is_empty() {
+        measured["variants"] = json!(variant_summary);
+    }
+    if let Some(drift) = target_drift {
+        measured["target_drift"] = drift;
+    }
     Ok(measured)
+}
+
+fn summarize_improvements(improvements: impl Iterator<Item = f64> + Clone, count: f64) -> Value {
+    let mean = improvements.clone().map(|lift| lift / count).sum::<f64>();
+    let minimum = improvements.clone().fold(f64::INFINITY, f64::min);
+    let maximum = improvements.fold(f64::NEG_INFINITY, f64::max);
+    json!({"mean": mean, "range": [minimum, maximum]})
+}
+
+fn summarize_target_drift(folds: &[Fold]) -> Option<Value> {
+    let profiles: Vec<&TargetProfile> = folds
+        .iter()
+        .filter_map(|fold| fold.target_profile.as_ref())
+        .collect();
+    if profiles.len() != folds.len() {
+        return None;
+    }
+    let medians: Vec<f64> = profiles.iter().filter_map(|p| p.median).collect();
+    let iqrs: Vec<f64> = profiles.iter().filter_map(|p| p.iqr).collect();
+    if medians.len() != folds.len() || iqrs.len() != folds.len() {
+        return None;
+    }
+    let median_min = medians.iter().copied().fold(f64::INFINITY, f64::min);
+    let median_max = medians.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    let iqr_min = iqrs.iter().copied().fold(f64::INFINITY, f64::min);
+    let iqr_max = iqrs.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    let iqr_ratio = (iqr_min > 0.0).then_some(iqr_max / iqr_min);
+    Some(json!({
+        "median_range": [median_min, median_max],
+        "median_shift": median_max - median_min,
+        "iqr_ratio": iqr_ratio,
+        "any_negative": profiles.iter().any(|p| p.has_negative),
+        "any_nonpositive": profiles.iter().any(|p| p.has_nonpositive),
+    }))
 }
 
 fn nonblank(value: Option<&str>) -> bool {
@@ -234,6 +346,80 @@ impl Boundary {
     }
 }
 
+impl TargetProfile {
+    fn validate(&self, train_count: u32) -> Result<()> {
+        ensure!(
+            self.usable_count <= train_count
+                && close(
+                    self.missing_share,
+                    1.0 - ratio(self.usable_count, train_count)
+                ),
+            "invalid target profile counts or missing share"
+        );
+        if self.usable_count == 0 {
+            ensure!(
+                self.median.is_none()
+                    && self.iqr.is_none()
+                    && self.min.is_none()
+                    && self.max.is_none()
+                    && nonblank(self.reason.as_deref()),
+                "undefined target profile needs a reason"
+            );
+            return Ok(());
+        }
+        let min = self.min.context("numeric target profile missing min")?;
+        let max = self.max.context("numeric target profile missing max")?;
+        let median = self
+            .median
+            .context("numeric target profile missing median")?;
+        let iqr = self.iqr.context("numeric target profile missing iqr")?;
+        let skew = self.skew.context("numeric target profile missing skew")?;
+        let zero = self
+            .zero_share
+            .context("numeric target profile missing zero_share")?;
+        let outlier = self
+            .outlier_share
+            .context("numeric target profile missing outlier_share")?;
+        ensure!(
+            min.is_finite()
+                && max.is_finite()
+                && min <= max
+                && median.is_finite()
+                && iqr.is_finite()
+                && iqr >= 0.0
+                && skew.is_finite()
+                && (0.0..=1.0).contains(&zero)
+                && (0.0..=1.0).contains(&outlier)
+                && self.has_negative == (min < 0.0)
+                && self.has_nonpositive == (min <= 0.0)
+                && self.positive_only == (min > 0.0),
+            "invalid numeric target profile evidence"
+        );
+        Ok(())
+    }
+}
+
+impl GroupStructure {
+    fn validate(&self, train_count: u32, validation_count: u32) -> Result<()> {
+        ensure!(
+            self.group_count <= train_count
+                && self.min_group_size <= train_count
+                && self.small_groups <= self.group_count
+                && self.median_group_size.is_finite()
+                && self.median_group_size >= 0.0
+                && self.unseen_groups <= validation_count
+                && self
+                    .target_eta_squared
+                    .is_none_or(|eta| eta.is_finite() && (0.0..=1.0).contains(&eta))
+                && self
+                    .target_spread_ratio
+                    .is_none_or(|ratio| ratio.is_finite() && ratio >= 1.0 - TOLERANCE),
+            "invalid group structure evidence"
+        );
+        Ok(())
+    }
+}
+
 impl Fold {
     fn validate(&self, protocol: &Protocol, candidates: &BTreeSet<&str>) -> Result<()> {
         ensure!(
@@ -245,6 +431,25 @@ impl Fold {
         );
         self.boundary.validate(&protocol.mode)?;
         ensure!(self.baseline_score.is_finite(), "nonfinite baseline score");
+        if let Some(target) = &self.target_profile {
+            target.validate(self.train_count)?;
+        }
+        for group in self.group_structure.values() {
+            group.validate(self.train_count, self.validation_count)?;
+        }
+        for (name, variant) in &self.variants {
+            let measured = if protocol.direction == "loss" {
+                variant.reference_score - variant.score
+            } else {
+                variant.score - variant.reference_score
+            };
+            ensure!(
+                variant.score.is_finite()
+                    && variant.reference_score.is_finite()
+                    && close(measured, variant.improvement),
+                "invalid paired variant score for {name}"
+            );
+        }
         ensure!(
             self.stability
                 .keys()
@@ -342,7 +547,15 @@ impl Stability {
         } else {
             ensure!(
                 self.median.is_some_and(f64::is_finite)
-                    && self.iqr.is_some_and(|iqr| iqr.is_finite() && iqr >= 0.0),
+                    && self.iqr.is_some_and(|iqr| iqr.is_finite() && iqr >= 0.0)
+                    && self.min.is_none_or(f64::is_finite)
+                    && self.skew.is_none_or(f64::is_finite)
+                    && self
+                        .zero_share
+                        .is_none_or(|share| (0.0..=1.0).contains(&share))
+                    && self
+                        .outlier_share
+                        .is_none_or(|share| (0.0..=1.0).contains(&share)),
                 "invalid numeric stability evidence"
             );
         }
@@ -410,12 +623,37 @@ pub(super) fn facts_text(facts: &Value) -> String {
         protocol["mode"].as_str().unwrap_or_default(),
         protocol["metric"].as_str().unwrap_or_default(),
     );
+    if !facts["target_drift"].is_null() {
+        let _ = writeln!(text, "  Target drift: {}", facts["target_drift"]);
+    }
+    if let Some(variants) = facts["variants"].as_object() {
+        for (name, summary) in variants {
+            let _ = writeln!(text, "  Variant {name}: {summary}");
+        }
+    }
     for fold in folds {
         let _ = writeln!(
             text,
             "  Fold {}: {} train, {} validation, baseline {}",
             fold["id"], fold["train_count"], fold["validation_count"], fold["baseline_score"]
         );
+        if let Some(target) = fold.get("target_profile") {
+            let _ = writeln!(text, "    Target: {target}");
+        }
+        if let Some(groups) = fold.get("group_structure").and_then(Value::as_object) {
+            for (column, stats) in groups {
+                let _ = writeln!(text, "    Group {column}: {stats}");
+            }
+        }
+        if let Some(variants) = fold.get("variants").and_then(Value::as_object) {
+            for (name, score) in variants {
+                let _ = writeln!(
+                    text,
+                    "    Variant {name}: score {}, ref {}, lift {}",
+                    score["score"], score["reference_score"], score["improvement"]
+                );
+            }
+        }
         for (id, score) in fold["ablation"].as_object().into_iter().flatten() {
             let _ = writeln!(
                 text,

@@ -29,6 +29,8 @@ struct CatalogQuestion {
     id: String,
     text: String,
     look: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    scope: Option<String>,
 }
 
 impl QuestionCatalog {
@@ -66,22 +68,35 @@ impl QuestionCatalog {
         entities: BTreeSet<(String, String)>,
         kind: &str,
     ) -> Vec<ChecklistEntry> {
+        self.checklist_for_scope(entities, kind, None)
+    }
+
+    /// Expands catalog questions matching `scope` across `(entity, owner_file)` pairs.
+    pub(crate) fn checklist_for_scope(
+        &self,
+        entities: BTreeSet<(String, String)>,
+        kind: &str,
+        scope: Option<&str>,
+    ) -> Vec<ChecklistEntry> {
         entities
             .into_iter()
             .flat_map(|(entity, file)| {
-                self.questions.iter().map(move |question| ChecklistEntry {
-                    requires_na: false,
-                    answer: None,
-                    id: format!("{entity}/{}", question.id),
-                    file: file.clone(),
-                    figure: entity.clone(),
-                    kind: kind.to_owned(),
-                    question: question.id.clone(),
-                    page: 0,
-                    principle: question.id.clone(),
-                    text: question.text.clone(),
-                    look: question.look.clone(),
-                })
+                self.questions
+                    .iter()
+                    .filter(move |question| question.scope.as_deref() == scope)
+                    .map(move |question| ChecklistEntry {
+                        requires_na: false,
+                        answer: None,
+                        id: format!("{entity}/{}", question.id),
+                        file: file.clone(),
+                        figure: entity.clone(),
+                        kind: kind.to_owned(),
+                        question: question.id.clone(),
+                        page: 0,
+                        principle: question.id.clone(),
+                        text: question.text.clone(),
+                        look: question.look.clone(),
+                    })
             })
             .collect()
     }

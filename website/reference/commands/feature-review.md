@@ -1,15 +1,15 @@
-Use `xpd feature-review` to review the domain mechanism, cutoff and development-fold value of each candidate model feature.
+Use `xpd feature-review` to review the domain mechanism, publication cutoff, development-fold lift, separate feature and target transforms, grouping strategy, and sample weighting of a model pipeline.
 
-The bare command lists findings and per-feature or per-hypothesis questions. Paths default to `.` or to those recorded by `start`. Use `--kind`, `--limit` and `--since` to compare or filter the display. `--questions` prints the catalog without a project. JSON lists `read`, `findings`, `summary` and `checklist`. Findings include their source rule and locations. `read` holds the manifest, graph and runtime facts. A static-only list has `read.facts: null`.
+The bare command lists findings, per-feature or per-hypothesis questions, and pipeline-level representation questions (`pipeline/transforms`, `pipeline/grouping`, `pipeline/weighting`). Paths default to `.` or to those recorded by `start`. Use `--kind`, `--limit` and `--since` to compare or filter the display. `--questions` prints the catalog without a project. JSON lists `read`, `findings`, `summary` and `checklist`. Findings include their source rule and locations. `read` holds the manifest, graph and runtime facts. A static-only list has `read.facts: null`.
 
 ```console
 $ xpd feature-review --questions --format json | jq -c '[.questions[].id] | sort'
-["availability","lineage","mechanism","regimes","value"]
+["availability","grouping","lineage","mechanism","regimes","transforms","value","weighting"]
 ```
 
 ## Manifest
 
-Commit `feature-review.json` at the Git root. Without it the survey runs only the pack and encoder rules, and the text output says so. The rolling and duplicate checks, the checklist and `--adapter` need it. Select every owning file. A feature needs an output `column` and can name a graph `node` that resolves once in its owner. A hypothesis can live in an existing project note. Use its original ID when implementing it.
+Commit `feature-review.json` at the Git root. Without it the survey runs only the pack and encoder rules, and the text output says so. The rolling and duplicate checks, the checklist and `--adapter` need it. Select every owning file. A feature needs an output `column` and can name a graph `node` that resolves once in its owner. A hypothesis can live in an existing project note. Use its original ID when implementing it. The ID `pipeline` is reserved for the pipeline-level checklist items.
 
 ```json title="feature-review.json"
 {
@@ -17,6 +17,7 @@ Commit `feature-review.json` at the Git root. Without it the survey runs only th
   "prediction_cutoff": "11:00 UTC on the day before delivery",
   "development": {"snapshot": "training-2025", "holdout": "delivery year 2026"},
   "baseline": ["hour"],
+  "pipeline": {"owner": "pipeline.py", "group_cols": ["hour"]},
   "inputs": {"hour": "Delivery hour", "load": "Load forecast", "wind": "Wind forecast"},
   "features": [
     {"id": "residual", "name": "Residual load", "kind": "feature",
@@ -25,7 +26,9 @@ Commit `feature-review.json` at the Git root. Without it the survey runs only th
 }
 ```
 
-A `rolling` declaration has `source` (a parameter or literal column), optional `group_keys` and optional `prior_only`. The survey checks direct trailing windows, all-row target encoding before outer cross-validation, and exact arithmetic duplicates across declared nodes in one Driver. Prior-only declarations should reflect what was available at publication time.
+An optional `pipeline` block sets `owner` (the file checked when gating a design fix for `pipeline/transforms`, `pipeline/grouping` or `pipeline/weighting`, defaulting to `feature-review.json`) and `group_cols` (candidate grouping characteristics such as delivery hour or entity ID measured per fold).
+
+A `rolling` declaration has `source` (a parameter or literal column), optional `group_keys` and optional `prior_only`. The survey checks direct trailing windows, all-row target encoding before outer cross-validation, exact arithmetic duplicates across declared nodes in one Driver, sample-weight routing in scikit-learn, scikit-lego and MLForecast, shrinkage arguments on grouped estimators, and local scaler contracts in CoreForecast and MLForecast. Prior-only declarations should reflect what was available at publication time.
 
 ## Runtime adapter
 
@@ -38,8 +41,11 @@ A Python adapter defines `review()` and returns a mapping with these fields.
 | `mode` | `time`, `group`, `both` or `iid`. |
 | `prediction_time`, `label_available_time` | Column names for time mode. Use prediction timestamps sorted by row and split. The runner checks chronology and label publication. |
 | `group`, `justification` | Group column name for group mode or a reason for IID. |
+| `group_columns` | Optional list of candidate grouping columns (such as `["hour", "zone"]`) to profile per fold alongside `pipeline.group_cols` and `group`. |
 | `build_features` | Callable receiving `train_X, train_y, validation_X`. Return aligned training and validation DataFrames and a dict mapping categorical feature IDs to pairs of raw training and validation Series. |
-| `make_estimator` | Callable receiving ordered column names. Return a fresh estimator with fixed settings and seeds. Put variant-specific preprocessing in this estimator. |
+| `make_estimator` | Callable receiving ordered column names. Return a fresh estimator with fixed settings and seeds. Put baseline preprocessing in this estimator. |
+| `variants` | Optional dict mapping representation variant names (separate feature and target scalers, grouped transforms, grouped or hierarchical models, sample weights or time decay) to callables `make_estimator(columns)` or dicts with `make_estimator`, optional `columns`, optional `sample_weight(train_df)` and optional `fit_params(train_df)`. |
+| `variant_columns` | Optional default column list passed to callable entries in `variants` (defaults to `baseline`). |
 | `score`, `metric`, `direction` | Callable receiving the fitted estimator, validation features and validation target. Declare the metric name and direction (`loss` or `gain`). |
 
 For supervised features, make training encodings out of fold under the inner time or group policy. Map validation using fitted training state. Any tuning or early stopping uses only the training partition.
@@ -50,7 +56,11 @@ A command adapter executes at the Git root of the measured tree and prints the s
 | --- | --- |
 | `protocol` | `development_fingerprint`, `split_fingerprint`, `development_rows`, `mode`, `baseline`, `metric`, `direction`, and optional `justification` |
 | `folds[].boundary` | Row `overlap`, `group_overlap` when grouped, and UTC `train_latest`, `validation_cutoff`, and `train_label_latest` in time mode |
-| `folds[].stability` | Usable count, missing share, and numeric median plus IQR or raw categorical level count |
+| `folds[].target_profile` | Inner training target min, max, median, IQR, skewness, zero share, outlier share, and sign flags (`has_negative`, `has_nonpositive`, `positive_only`) |
+| `target_drift` | Across-fold target median range, median shift, IQR ratio, and sign flags for evaluating recency decay and domain safety |
+| `folds[].group_structure` | Per-group-column `group_count`, min and median group size, `small_groups` under 30 rows, `target_eta_squared`, `target_spread_ratio`, and `unseen_groups` |
+| `folds[].variants`, `variants` | Per-fold `score`, `reference_score`, signed `improvement`, and across-fold mean plus range for each declared representation variant |
+| `folds[].stability` | Usable count, missing share, numeric median, IQR, min, skewness, zero share, outlier share, or raw categorical level count |
 | `folds[].unseen` | Validation unseen numerator, denominator, rate, and missing count |
 | `folds[].clusters` | Training Spearman edges with pair counts and connected components |
 | `folds[].ablation` | Baseline-plus-one score, paired improvement, and mean plus range across folds (undefined values carry a reason) |

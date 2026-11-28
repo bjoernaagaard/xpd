@@ -1,2 +1,2 @@
 defaultCategory: data
-workflows: [ts-review]
+workflows: [ts-review, feature-review]

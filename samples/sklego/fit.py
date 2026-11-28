@@ -22,7 +22,7 @@ from sklearn.pipeline import Pipeline, make_pipeline
 from sklearn.preprocessing import StandardScaler
 from sklego import pandas_utils
 from sklego.dummy import RandomRegressor
-from sklego.meta import DecayEstimator, ZeroInflatedRegressor
+from sklego.meta import DecayEstimator, GroupedRegressor, HierarchicalRegressor, ZeroInflatedRegressor
 from sklego.model_selection import GroupTimeSeriesSplit
 from sklego.pandas_utils import add_lags, log_step, log_step_extra
 from sklego.pipeline import DebugPipeline, make_debug_pipeline
@@ -96,9 +96,12 @@ def decayed_models():
     named = attempt(lambda: DecayEstimator(model=Pipeline([("scale", StandardScaler()), ("model", Ridge())])).fit(X, y))  # xpd: decay-without-sample-weight
     neighbours = attempt(lambda: DecayEstimator(KNeighborsRegressor()).fit(X, y))  # xpd: decay-without-sample-weight
     canonical = attempt(lambda: DecayEstimator(PLSCanonical()).fit(X, y))  # xpd: decay-without-sample-weight
+    grouped_bad = attempt(lambda: DecayEstimator(GroupedRegressor(Ridge(), groups=[0])).fit(X, y))  # xpd: decay-without-sample-weight
+    hierarchical_bad = attempt(lambda: DecayEstimator(HierarchicalRegressor(Ridge(), groups=[0])).fit(X, y))  # xpd: decay-without-sample-weight
     inside = make_pipeline(StandardScaler(), DecayEstimator(Ridge())).fit(X, y)
+    grouped_ok = GroupedRegressor(DecayEstimator(Ridge()), groups=[0]).fit(X, y)
     weighted = DecayEstimator(RandomForestRegressor(n_estimators=5, random_state=0)).fit(X, y)
-    return piped, named, neighbours, inside.predict(X), weighted.predict(X), canonical
+    return piped, named, neighbours, inside.predict(X), weighted.predict(X), canonical, grouped_bad, hierarchical_bad, grouped_ok.predict(X)
 
 
 @case

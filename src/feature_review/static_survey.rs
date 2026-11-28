@@ -121,15 +121,7 @@ pub(super) fn survey(
         (None, _) => Value::Null,
     };
     let catalog = QuestionCatalog::load(CATALOG)?;
-    let checklist = features
-        .iter()
-        .flat_map(|feature| {
-            catalog.checklist(
-                BTreeSet::from([(feature.id.clone(), feature.owner.clone())]),
-                feature.kind.name(),
-            )
-        })
-        .collect();
+    let checklist = build_checklist(&catalog, features, manifest.as_ref());
     Ok(SurveyOutput {
         read: Read {
             manifest,
@@ -139,6 +131,36 @@ pub(super) fn survey(
         findings: ledger::named(findings),
         checklist,
     })
+}
+
+fn build_checklist(
+    catalog: &QuestionCatalog,
+    features: &[Feature],
+    manifest: Option<&Manifest>,
+) -> Vec<ledger::ChecklistEntry> {
+    let mut checklist: Vec<_> = features
+        .iter()
+        .flat_map(|feature| {
+            catalog.checklist_for_scope(
+                BTreeSet::from([(feature.id.clone(), feature.owner.clone())]),
+                feature.kind.name(),
+                None,
+            )
+        })
+        .collect();
+    if let Some(manifest) = manifest {
+        let pipeline_owner = manifest
+            .pipeline
+            .as_ref()
+            .and_then(|pipeline| pipeline.owner.clone())
+            .unwrap_or_else(|| "feature-review.json".to_owned());
+        checklist.extend(catalog.checklist_for_scope(
+            BTreeSet::from([("pipeline".to_owned(), pipeline_owner)]),
+            "pipeline",
+            Some("pipeline"),
+        ));
+    }
+    checklist
 }
 
 fn feature_function<'t>(root: &Node<'t>, name: &Value) -> Option<Node<'t>> {
@@ -222,6 +244,10 @@ fn validate_manifest(manifest: &Manifest, root: &Path, paths: &[PathBuf]) -> Res
     for feature in &manifest.features {
         let id = &feature.id;
         ensure!(
+            id != "pipeline",
+            "feature ID `pipeline` is reserved for pipeline-level review questions"
+        );
+        ensure!(
             !id.trim().is_empty()
                 && !id.contains(['/', '\\'])
                 && ids.insert(id)
@@ -257,6 +283,31 @@ fn validate_manifest(manifest: &Manifest, root: &Path, paths: &[PathBuf]) -> Res
             ensure!(
                 feature.node.is_some() && !rolling.source.trim().is_empty(),
                 "rolling feature {id} needs a graph node and source"
+            );
+        }
+    }
+    if let Some(pipeline) = &manifest.pipeline {
+        if let Some(owner) = &pipeline.owner {
+            let owner_path = Path::new(owner);
+            ensure!(
+                repo_relative(owner_path),
+                "pipeline owner needs a repository-relative path"
+            );
+            let file = root
+                .join(owner_path)
+                .canonicalize()
+                .with_context(|| format!("cannot read pipeline owner {owner}"))?;
+            ensure!(
+                file.is_file()
+                    && file.starts_with(root)
+                    && selected.iter().any(|path| file.starts_with(path)),
+                "pipeline owner {owner} is outside the selected paths"
+            );
+        }
+        for column in &pipeline.group_cols {
+            ensure!(
+                !column.trim().is_empty(),
+                "pipeline group_cols contains an empty column name"
             );
         }
     }

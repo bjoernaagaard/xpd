@@ -70,7 +70,7 @@ Chart or table task: run `xpd chart-review <paths>` on the files that draw chart
 
 ```console
 $ echo '{"cwd":"/tmp/project","hook_event_name":"UserPromptSubmit","prompt":"build a pandas pipeline for feature engineering"}' | xpd hook
-Model feature task: run `xpd feature-review <paths>` to list cutoff findings and domain questions. Use `xpd feature-review start` to record the review, follow the `xpd` skill, and read `xpd api xpd/recipe/feature-module`.
+Model feature task: run `xpd feature-review <paths>` to list cutoff, transform, grouping and weighting findings and questions. Use `xpd feature-review start` to record the review, follow the `xpd` skill, and read `xpd api xpd/recipe/feature-module`.
 xpd has a playbook for this prompt: xpd/recipe/pandas-pipeline, "A pandas pipeline of step functions".
 ...
 ```

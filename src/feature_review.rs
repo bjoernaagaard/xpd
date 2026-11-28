@@ -46,10 +46,12 @@ enum Kind {
     FitOnTest,
     GroupsIgnored,
     LeaveOneOutScore,
+    MetadataRouting,
     MetricArgumentsSwapped,
     MissingGroups,
     MissingRandomState,
     PandasOutputSparse,
+    PipelineFitParams,
     PrefitBeforeCrossValidation,
     ScaledTargetWithoutInverse,
     ScalerFitBeforeSplit,
@@ -62,8 +64,10 @@ enum Kind {
     ColumnCapperFraction,
     DatasetFrameAndXy,
     DecayOnShuffledRows,
+    DecayWithoutSampleWeight,
     DictMapperNotInt,
     EstimatorTransformerProba,
+    GroupedShrinkageArguments,
     OutlierRemoverBeforeModel,
     OutlierThreshold,
     PcaOutlierAfterScaler,
@@ -75,6 +79,11 @@ enum Kind {
     QuantileEvalWithoutTrainRef,
     ReusedEarlyStoppingCallback,
     FrameColumnWrite,
+    IndptrMissingZero,
+    LocalRobustInvalidScale,
+    BoxcoxGuerreroWithoutSeasonLength,
+    TargetRobustInvalidScale,
+    WeightColOnPipeline,
     RollingIncludesCurrent,
     RollingCrossesGroups,
     TargetEncoderBeforeOuterCv,
@@ -107,10 +116,12 @@ impl Kind {
             Self::FitOnTest => "sklearn/fit-on-test",
             Self::GroupsIgnored => "sklearn/groups-ignored",
             Self::LeaveOneOutScore => "sklearn/leave-one-out-score",
+            Self::MetadataRouting => "sklearn/metadata-routing",
             Self::MetricArgumentsSwapped => "sklearn/metric-arguments-swapped",
             Self::MissingGroups => "sklearn/missing-groups",
             Self::MissingRandomState => "sklearn/missing-random-state",
             Self::PandasOutputSparse => "sklearn/pandas-output-sparse",
+            Self::PipelineFitParams => "sklearn/pipeline-fit-params",
             Self::PrefitBeforeCrossValidation => "sklearn/prefit-before-cross-validation",
             Self::ScaledTargetWithoutInverse => "sklearn/scaled-target-without-inverse",
             Self::ScalerFitBeforeSplit => "sklearn/scaler-fit-before-split",
@@ -123,8 +134,10 @@ impl Kind {
             Self::ColumnCapperFraction => "sklego/column-capper-fraction",
             Self::DatasetFrameAndXy => "sklego/dataset-frame-and-xy",
             Self::DecayOnShuffledRows => "sklego/decay-on-shuffled-rows",
+            Self::DecayWithoutSampleWeight => "sklego/decay-without-sample-weight",
             Self::DictMapperNotInt => "sklego/dict-mapper-not-int",
             Self::EstimatorTransformerProba => "sklego/estimator-transformer-proba",
+            Self::GroupedShrinkageArguments => "sklego/grouped-shrinkage-arguments",
             Self::OutlierRemoverBeforeModel => "sklego/outlier-remover-before-model",
             Self::OutlierThreshold => "sklego/outlier-threshold",
             Self::PcaOutlierAfterScaler => "sklego/pca-outlier-after-scaler",
@@ -136,6 +149,13 @@ impl Kind {
             Self::QuantileEvalWithoutTrainRef => "xgboost/quantile-eval-without-train-ref",
             Self::ReusedEarlyStoppingCallback => "xgboost/reused-early-stopping-callback",
             Self::FrameColumnWrite => "pandas/frame-column-write",
+            Self::IndptrMissingZero => "coreforecast/indptr-missing-zero",
+            Self::LocalRobustInvalidScale => "coreforecast/local-robust-invalid-scale",
+            Self::BoxcoxGuerreroWithoutSeasonLength => {
+                "coreforecast/boxcox-guerrero-without-season-length"
+            }
+            Self::TargetRobustInvalidScale => "mlforecast/target-robust-invalid-scale",
+            Self::WeightColOnPipeline => "mlforecast/weight-col-on-pipeline",
             Self::RollingIncludesCurrent => "feature-review/rolling-includes-current",
             Self::RollingCrossesGroups => "feature-review/rolling-crosses-groups",
             Self::TargetEncoderBeforeOuterCv => "feature-review/target-encoder-before-outer-cv",
@@ -168,10 +188,15 @@ impl ledger::LedgerKind for Kind {
             | Self::ZeroRegularization
             | Self::PredictDisabledShapeCheck
             | Self::LeaveOneOutScore
+            | Self::MetadataRouting
             | Self::MetricArgumentsSwapped
+            | Self::PipelineFitParams
+            | Self::DecayWithoutSampleWeight
             | Self::EstimatorTransformerProba
+            | Self::GroupedShrinkageArguments
             | Self::ScorerCalledAsMetric
-            | Self::UnseededRandomEstimator => Group::Pipeline,
+            | Self::UnseededRandomEstimator
+            | Self::WeightColOnPipeline => Group::Pipeline,
             Self::EncodeBeforeSplit
             | Self::SupervisedEncoderWithoutTarget
             | Self::TransformWithTestTarget
@@ -209,6 +234,10 @@ impl ledger::LedgerKind for Kind {
             | Self::RegressionOutlierColumnName
             | Self::SelectorWithoutFeatureNames
             | Self::FrameColumnWrite
+            | Self::IndptrMissingZero
+            | Self::LocalRobustInvalidScale
+            | Self::BoxcoxGuerreroWithoutSeasonLength
+            | Self::TargetRobustInvalidScale
             | Self::DuplicateFeatureComputation => Group::Computation,
         }
     }
@@ -288,8 +317,18 @@ struct Manifest {
     development: Value,
     baseline: Vec<String>,
     features: Vec<Feature>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pipeline: Option<PipelineSpec>,
     #[serde(flatten)]
     inputs: std::collections::BTreeMap<String, Value>,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+struct PipelineSpec {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    owner: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    group_cols: Vec<String>,
 }
 
 #[derive(Debug, Deserialize, Serialize)]

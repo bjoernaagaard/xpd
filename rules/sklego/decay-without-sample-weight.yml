@@ -71,4 +71,4 @@ utils:
     kind: call
     has: { field: function, any: [{ kind: attribute, has: { field: attribute, pattern: $M } }, { pattern: $M }] }
 constraints:
-  M: { regex: '^(ARDRegression|CCA|GaussianProcessClassifier|GaussianProcessRegressor|KNeighborsClassifier|KNeighborsRegressor|LabelPropagation|LabelSpreading|Lars|LassoLars|LassoLarsIC|LinearDiscriminantAnalysis|NearestCentroid|OrthogonalMatchingPursuit|PassiveAggressiveClassifier|PassiveAggressiveRegressor|PLSCanonical|PLSRegression|QuadraticDiscriminantAnalysis|RadiusNeighborsClassifier|RadiusNeighborsRegressor|TheilSenRegressor)$' }
+  M: { regex: '^(ARDRegression|CCA|GaussianProcessClassifier|GaussianProcessRegressor|GroupedClassifier|GroupedPredictor|GroupedRegressor|HierarchicalClassifier|HierarchicalPredictor|HierarchicalRegressor|KNeighborsClassifier|KNeighborsRegressor|LabelPropagation|LabelSpreading|Lars|LassoLars|LassoLarsIC|LinearDiscriminantAnalysis|NearestCentroid|OrthogonalMatchingPursuit|PassiveAggressiveClassifier|PassiveAggressiveRegressor|PLSCanonical|PLSRegression|QuadraticDiscriminantAnalysis|RadiusNeighborsClassifier|RadiusNeighborsRegressor|TheilSenRegressor)$' }

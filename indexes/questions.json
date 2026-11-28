@@ -374,5 +374,21 @@
   {
     "query": "duplicate-feature-computation",
     "expected": "feature-review/duplicate-feature-computation"
+  },
+  {
+    "query": "coreforecast LocalRobustScaler invalid scale argument",
+    "expected": "coreforecast/local-robust-invalid-scale"
+  },
+  {
+    "query": "coreforecast LocalBoxCoxScaler guerrero missing season_length",
+    "expected": "coreforecast/boxcox-guerrero-without-season-length"
+  },
+  {
+    "query": "mlforecast LocalRobustScaler invalid scale argument",
+    "expected": "mlforecast/target-robust-invalid-scale"
+  },
+  {
+    "query": "mlforecast weight_col on scikit-learn Pipeline raises ValueError",
+    "expected": "mlforecast/weight-col-on-pipeline"
   }
 ]

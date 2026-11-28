@@ -1,7 +1,12 @@
 # MLForecast
 
-The MLForecast pack checks prediction interval configuration on files that import [MLForecast](https://nixtlaverse.nixtla.io/mlforecast/index.html).
+The MLForecast pack checks interval calibration, sample-weight routing, and local target scalers on files that import [MLForecast](https://nixtlaverse.nixtla.io/mlforecast/index.html).
 
 ## Prediction intervals
 
 - intervals-without-calibration
+
+## Target transforms and sample weights
+
+- target-robust-invalid-scale
+- weight-col-on-pipeline

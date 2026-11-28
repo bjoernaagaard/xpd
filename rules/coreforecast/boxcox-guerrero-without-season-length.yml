@@ -1,0 +1,36 @@
+id: boxcox-guerrero-without-season-length
+language: python
+severity: error
+message: LocalBoxCoxScaler with method="guerrero" requires a positive season_length and raises ValueError without it. Pass season_length=<period> or use method="loglik" on strictly positive data.
+rule:
+  kind: call
+  all:
+    - has: { field: function, pattern: $SCALER }
+    - has:
+        field: arguments
+        all:
+          - any:
+              - has:
+                  kind: keyword_argument
+                  all:
+                    - has: { field: name, regex: '^method$' }
+                    - has: { field: value, kind: string, regex: '^["'']guerrero["'']$' }
+              - has:
+                  nthChild: { position: 1, ofRule: { not: { kind: comment } } }
+                  kind: string
+                  regex: '^["'']guerrero["'']$'
+          - not:
+              has:
+                any:
+                  - kind: list_splat
+                  - kind: dictionary_splat
+                  - all:
+                      - nthChild: { position: 2, ofRule: { not: { kind: comment } } }
+                      - not: { any: [{ kind: keyword_argument }, { kind: none }, { kind: integer, regex: '^0$' }, { kind: unary_operator }] }
+                  - kind: keyword_argument
+                    all:
+                      - has: { field: name, regex: '^season_length$' }
+                      - not: { has: { field: value, any: [{ kind: none }, { kind: integer, regex: '^0$' }, { kind: unary_operator }] } }
+metadata:
+  holds:
+    SCALER: { regex: '(^|\.)LocalBoxCoxScaler$' }

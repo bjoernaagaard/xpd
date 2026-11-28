@@ -7,10 +7,7 @@
 
 ## What the rule reports
 
-The rule reports `DecayEstimator` around a `Pipeline`, and around a scikit-learn model whose `fit`
-takes no `sample_weight`, such as `KNeighborsRegressor`, `GaussianProcessRegressor` and
-`LinearDiscriminantAnalysis`. `DecayEstimator` passes its weights as
-`fit(X, y, sample_weight=...)`.
+The rule reports `DecayEstimator` around a `Pipeline`, around scikit-lego grouped or hierarchical meta estimators (`GroupedRegressor`, `GroupedClassifier`, `GroupedPredictor`, `HierarchicalRegressor`, `HierarchicalClassifier`, `HierarchicalPredictor`), and around a scikit-learn model whose `fit` takes no `sample_weight`, such as `KNeighborsRegressor`, `GaussianProcessRegressor` and `LinearDiscriminantAnalysis`. `DecayEstimator` passes its weights as `fit(X, y, sample_weight=...)`. For grouped or hierarchical models, wrap the inner estimator inside the grouped wrapper, such as `GroupedRegressor(DecayEstimator(Ridge()), groups=["hour"])`.
 
 ## How to fix it
 

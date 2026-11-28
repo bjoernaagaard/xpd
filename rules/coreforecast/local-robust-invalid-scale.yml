@@ -1,0 +1,26 @@
+id: local-robust-invalid-scale
+language: python
+severity: warning
+message: LocalRobustScaler accepts only "iqr" or "mad" for scale. Any other string silently falls back to "mad". Pass scale="iqr" or scale="mad".
+rule:
+  kind: call
+  all:
+    - has: { field: function, pattern: $SCALER }
+    - has:
+        field: arguments
+        any:
+          - has:
+              kind: keyword_argument
+              all:
+                - has: { field: name, regex: '^scale$' }
+                - has:
+                    field: value
+                    kind: string
+                    not: { regex: '^["''](iqr|mad)["'']$' }
+          - has:
+              nthChild: { position: 1, ofRule: { not: { kind: comment } } }
+              kind: string
+              not: { regex: '^["''](iqr|mad)["'']$' }
+metadata:
+  holds:
+    SCALER: { regex: '(^|\.)LocalRobustScaler$' }
