@@ -4,14 +4,13 @@ A line that xpd reports ends with a comment that names the rule. Each function r
 code computes.
 """
 
-import scipy.stats as ss  # xpd: import-alias
 from scipy import stats
 from scipy.stats import spearmanr, ttest_ind
 
 
 def correlations(df, X, y, features):
     rho = {c: spearmanr(df[c], y).statistic for c in features}  # xpd: stats-in-column-loop
-    r = [ss.pearsonr(X[:, j], y).statistic for j in range(X.shape[1])]  # xpd: stats-in-column-loop
+    r = [stats.pearsonr(X[:, j], y).statistic for j in range(X.shape[1])]  # xpd: stats-in-column-loop
     return rho, r
 
 
