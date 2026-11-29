@@ -702,5 +702,9 @@
   {
     "query": "avoid wildcard star imports that hide symbol origins from search",
     "expected": "python/wildcard-import"
+  },
+  {
+    "query": "avoid in-place isinstance parameter coercion inside internal Python functions",
+    "expected": "python/defensive-type-coercion"
   }
 ]

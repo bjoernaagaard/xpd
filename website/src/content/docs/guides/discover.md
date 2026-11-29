@@ -24,7 +24,7 @@ xpd enhance discover src/ --since main --format json
 
 | Finding kind | What it catches |
 | --- | --- |
-| `name-collision` | Two or more modules define the same public function or class name |
+| `name-collision` | Two or more modules define the same public function, class, or top-level symbol alias |
 | `generic-verb-name` | A public function is named only with a bare verb instead of a domain phrase |
 | `vague-module-name` | A module uses a role name such as `utils`, `helpers`, or `config` |
 | `module-private-name` | A module-level definition uses a leading underscore instead of `__all__` |

@@ -86,6 +86,7 @@ impl Kind {
             | "python/symbol-alias"
             | "python/getattr-shim"
             | "python/parameter-alias"
+            | "python/defensive-type-coercion"
             | "python/import-alias"
             | "python/wildcard-import" => None,
             _ if severity == Severity::Error => Some(Self::RuleIssue),

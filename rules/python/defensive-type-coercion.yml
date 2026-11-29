@@ -1,0 +1,70 @@
+id: defensive-type-coercion
+language: python
+severity: warning
+message: Coercing parameter $PARAM in place with isinstance lets two representations leak through internal code. Normalize to one type once at the boundary and accept only that type here.
+rule:
+  all:
+    - any:
+        - pattern: $PARAM = $CTOR($PARAM) if isinstance($PARAM, $TYPE) else $PARAM
+        - pattern: $PARAM = $PARAM if not isinstance($PARAM, $TYPE) else $CTOR($PARAM)
+    - inside:
+        stopBy: { kind: function_definition }
+        kind: function_definition
+        has:
+          field: parameters
+          has: { matches: param-name }
+constraints:
+  PARAM: { kind: identifier }
+utils:
+  param-name:
+    any:
+      - { kind: identifier, pattern: $PARAM }
+      - { has: { field: name, kind: identifier, pattern: $PARAM } }
+      - kind: typed_parameter
+        has: { kind: identifier, pattern: $PARAM }
+---
+id: defensive-type-coercion
+language: python
+severity: warning
+message: Coercing parameter $PARAM in place with isinstance lets two representations leak through internal code. Normalize to one type once at the boundary and accept only that type here.
+rule:
+  all:
+    - any:
+        - pattern: $PARAM = $CTOR($PARAM)
+        - pattern: $PARAM = $CTOR(**$PARAM)
+        - pattern: $PARAM = $CTOR(*$PARAM)
+    - inside:
+        kind: expression_statement
+        inside:
+          kind: block
+          inside:
+            kind: if_statement
+            field: consequence
+            all:
+              - has:
+                  field: condition
+                  kind: call
+                  all:
+                    - has: { field: function, kind: identifier, regex: ^isinstance$ }
+                    - has:
+                        field: arguments
+                        kind: argument_list
+                        has:
+                          nthChild: { position: 1, ofRule: { kind: identifier, pattern: $PARAM } }
+              - not: { has: { kind: else_clause } }
+              - not: { has: { kind: elif_clause } }
+    - inside:
+        stopBy: { kind: function_definition }
+        kind: function_definition
+        has:
+          field: parameters
+          has: { matches: param-name }
+constraints:
+  PARAM: { kind: identifier }
+utils:
+  param-name:
+    any:
+      - { kind: identifier, pattern: $PARAM }
+      - { has: { field: name, kind: identifier, pattern: $PARAM } }
+      - kind: typed_parameter
+        has: { kind: identifier, pattern: $PARAM }

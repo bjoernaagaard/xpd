@@ -90,6 +90,10 @@ pub(crate) enum UntangleKind {
     SingleUseModule,
     /// A large module whose top-level functions split into unrelated clusters.
     MixedResponsibilities,
+    /// A module imports a symbol through a non-`__init__` module that merely re-exports it.
+    ReexportHop,
+    /// A function coerces a parameter in place with `isinstance` instead of accepting one type.
+    DefensiveCoercion,
 }
 
 impl LedgerKind for UntangleKind {
@@ -115,7 +119,8 @@ impl LedgerKind for UntangleKind {
             | Self::ImportCycle
             | Self::PrivateReach
             | Self::VagueModule
-            | Self::MixedResponsibilities => UntangleGroup::NeedlessLink,
+            | Self::MixedResponsibilities
+            | Self::ReexportHop => UntangleGroup::NeedlessLink,
             Self::DefaultArgument
             | Self::PassThrough
             | Self::SymbolAlias
@@ -126,7 +131,9 @@ impl LedgerKind for UntangleKind {
             | Self::OrphanedModule
             | Self::FacadeModule
             | Self::SingleUseModule => UntangleGroup::Surplus,
-            Self::OneValueBranch | Self::OneCallerParameter => UntangleGroup::SpecialCase,
+            Self::OneValueBranch | Self::OneCallerParameter | Self::DefensiveCoercion => {
+                UntangleGroup::SpecialCase
+            }
         }
     }
 
@@ -155,6 +162,7 @@ impl UntangleKind {
             "python/symbol-alias" => Some(Self::SymbolAlias),
             "python/getattr-shim" => Some(Self::GetattrShim),
             "python/parameter-alias" => Some(Self::ParameterAlias),
+            "python/defensive-type-coercion" => Some(Self::DefensiveCoercion),
             "python/vague-module-name" => Some(Self::VagueModule),
             _ => None,
         }
@@ -708,5 +716,7 @@ fn kind_slug(kind: UntangleKind) -> &'static str {
         UntangleKind::FacadeModule => "facade-module",
         UntangleKind::SingleUseModule => "single-use-module",
         UntangleKind::MixedResponsibilities => "mixed-responsibilities",
+        UntangleKind::ReexportHop => "reexport-hop",
+        UntangleKind::DefensiveCoercion => "defensive-coercion",
     }
 }

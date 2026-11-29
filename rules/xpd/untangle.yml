@@ -20,7 +20,7 @@ questions:
     look: "Copy and near-copy findings that name this module and the other places."
   - id: imports-stable
     text: "Does this module import only modules that change less often than it does?"
-    look: "Volatile-import, import-cycle and private-reach findings on its imports."
+    look: "Volatile-import, import-cycle, private-reach and reexport-hop findings on its imports."
   - id: no-special-case
     text: "Does this module hold a branch or a parameter that exists for one caller or one value?"
-    look: "One-value-branch and one-caller-parameter findings, and who the one caller is."
+    look: "One-value-branch, one-caller-parameter and defensive-coercion findings, and who the one caller is."

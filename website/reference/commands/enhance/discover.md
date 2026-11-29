@@ -6,7 +6,7 @@ Run `xpd enhance discover` to find the names, strings and modules that one text 
 | Strings and dead ends that a search misses | `interpolated-key`, `error-message-prefix`, `deprecated-without-decorator` |
 | Types that let a caller swap arguments | `id-without-newtype` |
 
-A `name-collision` finding is a public function or class name that two or more modules define. Test files, `__init__.py`, Hamilton modules, `main` and names that start with an underscore are left out. The other kinds come from the Python rules of the same name. The header counts how many public names one module alone defines, and a rename that makes a name collide adds a finding that fails the gate.
+A `name-collision` finding is a public function, class, or top-level symbol alias name that two or more modules define. Test files, `__init__.py`, Hamilton modules, `main` and names that start with an underscore are left out. The other kinds come from the Python rules of the same name. The header counts how many public names one module alone defines, and a rename that makes a name collide adds a finding that fails the gate.
 
 Each module with a finding gets six checklist items. Run `xpd enhance discover --questions` to read the questions and the facts that inform them.
 

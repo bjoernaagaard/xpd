@@ -44,6 +44,10 @@ pub(super) struct ModuleFacts {
     pub(super) has_dunder_all: bool,
     pub(super) has_main_guard: bool,
     pub(super) is_facade: bool,
+    /// Names defined directly by this module (`def`, `class`, and non-alias top-level bindings).
+    pub(super) owned_names: HashSet<String>,
+    /// Untyped top-level `alias = target` assignments in this module.
+    pub(super) top_level_aliases: Vec<(String, String)>,
     pub(super) imports: Vec<Import>,
     /// How often each identifier is written in the file.
     pub(super) mentions: HashMap<String, usize>,
@@ -168,6 +172,8 @@ pub(super) fn extract_module_facts(
         has_dunder_all: top_summary.has_dunder_all,
         has_main_guard: top_summary.has_main_guard,
         is_facade: top_summary.is_facade,
+        owned_names: top_summary.owned_names,
+        top_level_aliases: top_summary.aliases,
         imports: imports::imported_with(path, root, &exists),
         mentions: HashMap::new(),
         import_mentions: HashMap::new(),
@@ -256,6 +262,7 @@ pub(super) fn cross_module_findings(
     findings.extend(graph.cycles());
     findings.extend(graph.orphaned(entry_points, &project));
     findings.extend(graph.facades());
+    findings.extend(graph.reexport_hops());
     findings.extend(graph.single_use(entry_points));
     findings.extend(mixed_responsibility_findings(modules));
     findings.extend(one_value_branch_findings(modules));
@@ -277,6 +284,8 @@ struct TopSummary {
     has_dunder_all: bool,
     has_main_guard: bool,
     is_facade: bool,
+    owned_names: HashSet<String>,
+    aliases: Vec<(String, String)>,
     mentions: HashSet<String>,
 }
 
@@ -305,6 +314,8 @@ fn inspect_top_level(module: &Node<'_>) -> TopSummary {
     let mut has_main_guard = false;
     let mut has_reexport_import = false;
     let mut only_facade_items = true;
+    let mut owned_names = HashSet::new();
+    let mut aliases = Vec::new();
     let mut mentions = HashSet::new();
 
     for child in module.children() {
@@ -314,8 +325,20 @@ fn inspect_top_level(module: &Node<'_>) -> TopSummary {
             "import_statement" | "import_from_statement" => {
                 has_reexport_import = true;
             }
-            "function_definition" | "class_definition" | "decorated_definition" => {
+            "function_definition" | "class_definition" => {
                 only_facade_items = false;
+                if let Some(name) = child.field("name") {
+                    owned_names.insert(name.text().into_owned());
+                }
+            }
+            "decorated_definition" => {
+                only_facade_items = false;
+                if let Some(name) = child
+                    .field("definition")
+                    .and_then(|definition| definition.field("name"))
+                {
+                    owned_names.insert(name.text().into_owned());
+                }
             }
             "expression_statement" => {
                 collect_identifiers(&child, &mut mentions);
@@ -332,10 +355,29 @@ fn inspect_top_level(module: &Node<'_>) -> TopSummary {
                     {
                         has_dunder_all = true;
                     }
-                    _ if pure_alias_assignment(&expr).is_some() => {}
+                    _ if pure_alias_assignment(&expr).is_some() => {
+                        if let Some(pair) = pure_alias_assignment(&expr) {
+                            aliases.push(pair);
+                        }
+                    }
+                    "assignment" => {
+                        only_facade_items = false;
+                        if let Some(left) = expr
+                            .field("left")
+                            .filter(|left| left.kind() == "identifier")
+                        {
+                            owned_names.insert(left.text().into_owned());
+                        }
+                    }
                     _ => {
                         only_facade_items = false;
                     }
+                }
+            }
+            "type_alias_statement" => {
+                only_facade_items = false;
+                if let Some(left) = child.field("left") {
+                    owned_names.insert(left.text().into_owned());
                 }
             }
             "if_statement" => {
@@ -358,6 +400,8 @@ fn inspect_top_level(module: &Node<'_>) -> TopSummary {
         has_dunder_all,
         has_main_guard,
         is_facade: has_reexport_import && only_facade_items,
+        owned_names,
+        aliases,
         mentions,
     }
 }

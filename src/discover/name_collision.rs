@@ -1,6 +1,6 @@
 //! Public names that more than one module defines, which a search for the name cannot tell apart.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
 
 use serde::Serialize;
@@ -65,6 +65,66 @@ impl PublicDefinitions {
                 places.push(FindingPlace::line(shown, definition.start_pos().line() + 1));
             }
         }
+        let mut value_vars = HashSet::new();
+        for item in module.children() {
+            if item.kind() != "expression_statement" {
+                continue;
+            }
+            let Some(expr) = item.named_children().next() else {
+                continue;
+            };
+            if expr.kind() != "assignment" {
+                continue;
+            }
+            let Some(left) = expr
+                .field("left")
+                .filter(|node| node.kind() == "identifier")
+            else {
+                continue;
+            };
+            if expr
+                .field("right")
+                .is_none_or(|right| right.kind() != "identifier")
+            {
+                value_vars.insert(left.text().into_owned());
+            }
+        }
+        for item in module.children() {
+            if item.kind() != "expression_statement" {
+                continue;
+            }
+            let Some(expr) = item.named_children().next() else {
+                continue;
+            };
+            if expr.kind() != "assignment" || expr.field("type").is_some() {
+                continue;
+            }
+            let Some(left) = expr
+                .field("left")
+                .filter(|node| node.kind() == "identifier")
+            else {
+                continue;
+            };
+            let Some(right) = expr
+                .field("right")
+                .filter(|node| node.kind() == "identifier")
+            else {
+                continue;
+            };
+            let alias = left.text();
+            let target = right.text();
+            if alias.starts_with('_')
+                || alias == "main"
+                || value_vars.contains(target.as_ref())
+                || (is_all_caps(&alias) && is_all_caps(&target))
+            {
+                continue;
+            }
+            let places = self.places.entry(alias.into_owned()).or_default();
+            if places.last().is_none_or(|place| place.path != shown) {
+                places.push(FindingPlace::line(shown, expr.start_pos().line() + 1));
+            }
+        }
     }
 
     /// A finding for each name that two or more modules define, and the counts of all names.
@@ -96,4 +156,12 @@ impl PublicDefinitions {
             .collect();
         (findings, counts)
     }
+}
+
+fn is_all_caps(name: &str) -> bool {
+    !name.is_empty()
+        && name.starts_with(|ch: char| ch.is_ascii_uppercase())
+        && name
+            .chars()
+            .all(|ch| ch.is_ascii_uppercase() || ch.is_ascii_digit() || ch == '_')
 }

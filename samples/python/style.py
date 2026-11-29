@@ -596,3 +596,20 @@ def compute_with_logged_error(path: str) -> str:
     except Exception as error:
         log.warning("Failed to load orders: %s", error)
         return load_orders_tsv(path)
+
+
+def read_invoice_coerced(path: str | Path) -> str:
+    if isinstance(path, str):
+        path = Path(path)  # xpd: defensive-type-coercion
+    return path.name
+
+
+def read_invoice_ternary_coerced(path: str | Path) -> str:
+    path = Path(path) if isinstance(path, str) else path  # xpd: defensive-type-coercion
+    return path.name
+
+
+def format_value_dispatch(value: int | str) -> str:
+    if isinstance(value, int):
+        return str(value)
+    return value.strip()
