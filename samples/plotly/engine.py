@@ -93,7 +93,7 @@ def a_binding_that_is_not_an_assignment():
     plot = px.scatter(DAYS, x="day", y="tip")
     import json as plot  # xpd: import-alias
 
-    if hasattr(plot, "update_xaxes"):
+    if hasattr(plot, "update_xaxes"):  # xpd: hasattr-probe
         plot.update_xaxes(tickangle=-90)
     blank = Drawing()
     turned = (lambda blank: blank.update_xaxes(tickangle=-90))(blank)

@@ -92,7 +92,7 @@ def raises_on_7_1():
     criteria = fixed.aic, fixed.bic  # xpd: statsmodels-result-name, statsmodels-result-name
     covariance = fixed.cov_params()  # xpd: statsmodels-result-name
     likelihood = fixed.llf  # xpd: statsmodels-result-name
-    guarded = fixed.tstats if hasattr(fixed, "tstats") else fixed.tvalues
+    guarded = fixed.tstats if hasattr(fixed, "tstats") else fixed.tvalues  # xpd: hasattr-probe
     two_stage = IV2SLS(data.lwage, data[["const", "exper"]], data.educ, data[["fatheduc", "motheduc"]]).fit()
     f = two_stage.fvalue  # xpd: statsmodels-result-name
     adjusted = two_stage.rsquared_adj

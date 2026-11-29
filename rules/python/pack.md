@@ -8,7 +8,7 @@ and the read-only Python review workflow.
 | Group | Rules |
 | --- | --- |
 | Names | `module-private-name`, `vague-module-name`, `generic-verb-name`, `import-alias`, `wildcard-import` |
-| Search | `error-message-prefix`, `deprecated-without-decorator`, `interpolated-key` |
+| Search | `error-message-prefix`, `deprecated-without-decorator`, `interpolated-key`, `hasattr-probe` |
 | Shims and aliases | `pass-through-function`, `symbol-alias`, `getattr-shim`, `parameter-alias`, `defensive-type-coercion`, `import-fallback`, `dual-key-fallback`, `fallback-on-exception` |
 | Modules | `import-side-effect` |
 | Types | `typing-cast`, `dict-str-any`, `id-without-newtype`, `record-without-namedtuple`, `json-without-type`, `same-type-conversion`, `float-around-number` |
@@ -35,6 +35,7 @@ Put the words a search uses where the search lands, so a message from a log or a
 - error-message-prefix
 - deprecated-without-decorator
 - interpolated-key
+- hasattr-probe
 
 ## Shims and aliases
 

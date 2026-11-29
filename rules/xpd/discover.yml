@@ -14,7 +14,7 @@ questions:
     look: "The first line of each docstring, and the phrase a reader would type to find the code."
   - id: one-spelling
     text: "Is each concept in this module spelled one way, the same way as in the modules it imports?"
-    look: "Abbreviations and synonyms of the same thing, such as org_id and organization_id, across the module and its imports."
+    look: "Abbreviations, synonyms and hasattr-probe duck-typing checks of the same thing, such as org_id and organization_id, across the module and its imports."
   - id: one-concept
     text: "Does this module hold one concept, and does its file name name that concept?"
     look: "Vague-module-name findings, and whether one question names everything the module defines."

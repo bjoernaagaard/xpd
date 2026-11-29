@@ -39,6 +39,7 @@ pub(crate) enum Kind {
     ImportAlias,
     WildcardImport,
     InterpolatedKey,
+    HasattrProbe,
     ErrorMessagePrefix,
     DeprecatedWithoutDecorator,
     IdWithoutNewtype,
@@ -60,6 +61,7 @@ impl ledger::LedgerKind for Kind {
             Self::ImportAlias => Some("python/import-alias"),
             Self::WildcardImport => Some("python/wildcard-import"),
             Self::InterpolatedKey => Some("python/interpolated-key"),
+            Self::HasattrProbe => Some("python/hasattr-probe"),
             Self::ErrorMessagePrefix => Some("python/error-message-prefix"),
             Self::DeprecatedWithoutDecorator => Some("python/deprecated-without-decorator"),
             Self::IdWithoutNewtype => Some("python/id-without-newtype"),
@@ -74,9 +76,10 @@ impl ledger::LedgerKind for Kind {
             | Self::ModulePrivateName
             | Self::ImportAlias
             | Self::WildcardImport => Group::Names,
-            Self::InterpolatedKey | Self::ErrorMessagePrefix | Self::DeprecatedWithoutDecorator => {
-                Group::Search
-            }
+            Self::InterpolatedKey
+            | Self::HasattrProbe
+            | Self::ErrorMessagePrefix
+            | Self::DeprecatedWithoutDecorator => Group::Search,
             Self::IdWithoutNewtype => Group::Types,
         }
     }

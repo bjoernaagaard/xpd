@@ -706,5 +706,9 @@
   {
     "query": "avoid in-place isinstance parameter coercion inside internal Python functions",
     "expected": "python/defensive-type-coercion"
+  },
+  {
+    "query": "avoid runtime hasattr duck-typing probes and dual-attribute hasattr shims",
+    "expected": "python/hasattr-probe"
   }
 ]

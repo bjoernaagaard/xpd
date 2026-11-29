@@ -136,7 +136,7 @@ def external_memory_watchlist(data, batches):
 
 
 def unrelated_attribute_guard(X, settings, limit):
-    if hasattr(settings, "cache_dir"):
+    if hasattr(settings, "cache_dir"):  # xpd: hasattr-probe
         QuantileDMatrix(X, max_quantile_batches=limit)  # xpd: ineffective-max-quantile-batches
 
 

@@ -88,7 +88,8 @@ impl Kind {
             | "python/parameter-alias"
             | "python/defensive-type-coercion"
             | "python/import-alias"
-            | "python/wildcard-import" => None,
+            | "python/wildcard-import"
+            | "python/hasattr-probe" => None,
             _ if severity == Severity::Error => Some(Self::RuleIssue),
             _ => None,
         }

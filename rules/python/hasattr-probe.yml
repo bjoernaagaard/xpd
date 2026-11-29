@@ -1,0 +1,22 @@
+id: hasattr-probe
+language: python
+severity: warning
+message: Branching on hasattr($OBJ, $STR) between two attributes keeps a legacy attribute alias alive. Read one canonical attribute name.
+rule:
+  pattern: $OBJ.$A1 if hasattr($OBJ, $STR) else $OBJ.$A2
+constraints:
+  STR: { kind: string }
+---
+id: hasattr-probe
+language: python
+severity: warning
+ignores: ["**/tests/**", "**/test_*.py", "**/*_test.py", "**/conftest.py"]
+message: Probing hasattr($OBJ, $STR) hides the object contract behind string duck-typing. Accept a typed interface or typing.Protocol instead.
+rule:
+  pattern: hasattr($OBJ, $STR)
+  not:
+    inside:
+      kind: conditional_expression
+      pattern: $OBJ.$A1 if hasattr($OBJ, $STR) else $OBJ.$A2
+constraints:
+  STR: { kind: string }

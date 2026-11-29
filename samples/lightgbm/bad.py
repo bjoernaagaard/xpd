@@ -73,7 +73,7 @@ def unrelated_guards(
         lgb.train({}, train_set, verbose_eval=5)  # xpd: removed-training-keyword
     except OSError:
         return
-    if hasattr(train_set, "num_data"):
+    if hasattr(train_set, "num_data"):  # xpd: hasattr-probe
         lgb.train({}, train_set, fobj=None)  # xpd: removed-training-keyword
         model.fit(data, labels, eval_set=[(data, labels)], eval_X=None)  # xpd: deprecated-eval-set
     model.fit(data, labels, verbose=False)  # xpd: removed-training-keyword

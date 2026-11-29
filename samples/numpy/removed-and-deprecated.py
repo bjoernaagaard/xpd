@@ -295,7 +295,7 @@ def compatible(values):
         kind = np.float_
     else:
         kind = np.float64
-    if hasattr(np, "bool8"):
+    if hasattr(np, "bool8"):  # xpd: hasattr-probe
         flag = np.bool8
     warning = np.ComplexWarning if NP_LT_2 else np.exceptions.ComplexWarning
     try:  # xpd: import-fallback

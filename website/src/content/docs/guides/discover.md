@@ -31,6 +31,7 @@ xpd enhance discover src/ --since main --format json
 | `import-alias` | A symbol or module is renamed on import, hiding its defining name from search |
 | `wildcard-import` | A `from module import *` injects unknown names into the namespace |
 | `interpolated-key` | An event name, settings key, or module path is assembled with an f-string |
+| `hasattr-probe` | Runtime `hasattr` duck-typing or dual-attribute fallback hides attribute contracts from search |
 | `error-message-prefix` | An error message begins with a runtime value instead of searchable literal text |
 | `deprecated-without-decorator` | A deprecation warns at runtime instead of using `@warnings.deprecated` |
 | `id-without-newtype` | Multiple identifier parameters share plain `str` or `int` types that callers can swap |

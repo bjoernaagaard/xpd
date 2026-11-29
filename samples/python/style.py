@@ -613,3 +613,12 @@ def format_value_dispatch(value: int | str) -> str:
     if isinstance(value, int):
         return str(value)
     return value.strip()
+
+
+def read_stat_with_hasattr(result: object) -> object:
+    return result.tstats if hasattr(result, "tstats") else result.tvalues  # xpd: hasattr-probe
+
+
+def close_if_hasattr(client: object) -> None:
+    if hasattr(client, "close"):  # xpd: hasattr-probe
+        client.close()
