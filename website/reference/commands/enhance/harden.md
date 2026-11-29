@@ -2,7 +2,7 @@ Run `xpd enhance harden` to find silent failures, fixed waits, retries, and unre
 
 | Group | Finding kinds |
 | --- | --- |
-| Silent failure and reliability errors | `swallowed-exception`, `import-fallback`, `dual-key-fallback`, `rule-issue` |
+| Silent failure and reliability errors | `swallowed-exception`, `import-fallback`, `dual-key-fallback`, `fallback-on-exception`, `rule-issue` |
 | Fixed waits and retries | `sleep-or-retry` |
 | Disabled or unreliable tests | `disabled-test`, `flaky-test` |
 

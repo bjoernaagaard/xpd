@@ -1,0 +1,122 @@
+id: parameter-alias
+language: python
+severity: warning
+message: Falling back from parameter $P1 to parameter $P2 keeps a legacy parameter alias alive. Keep one canonical parameter name and update callers.
+rule:
+  all:
+    - any:
+        - pattern: $P1 = $P1 or $P2
+        - pattern: $P1 = $P1 if $P1 is not None else $P2
+        - pattern: $P1 = $P2 if $P1 is None else $P1
+        - kind: if_statement
+          all:
+            - has: { field: condition, pattern: $P1 is None }
+            - has:
+                field: consequence
+                kind: block
+                all:
+                  - has:
+                      kind: expression_statement
+                      has: { pattern: $P1 = $P2 }
+                  - not:
+                      has:
+                        not:
+                          any:
+                            - kind: expression_statement
+                            - kind: comment
+            - not: { has: { kind: else_clause } }
+            - not: { has: { kind: elif_clause } }
+    - inside:
+        stopBy: { kind: function_definition }
+        kind: function_definition
+        has:
+          field: parameters
+          all:
+            - has: { matches: param-p1 }
+            - has: { matches: param-p2 }
+    - not:
+        any:
+          - pattern: $SAME = $SAME or $SAME
+          - pattern: $SAME = $SAME if $SAME is not None else $SAME
+          - pattern: $SAME = $SAME if $SAME is None else $SAME
+constraints:
+  P1: { kind: identifier }
+  P2: { kind: identifier }
+utils:
+  param-p1:
+    any:
+      - { kind: identifier, pattern: $P1 }
+      - { has: { field: name, kind: identifier, pattern: $P1 } }
+      - kind: typed_parameter
+        has: { kind: identifier, pattern: $P1 }
+  param-p2:
+    any:
+      - { kind: identifier, pattern: $P2 }
+      - { has: { field: name, kind: identifier, pattern: $P2 } }
+      - kind: typed_parameter
+        has: { kind: identifier, pattern: $P2 }
+---
+id: parameter-alias
+language: python
+severity: warning
+message: Falling back to $KW.pop($KEY, ...) keeps a legacy keyword parameter alias alive. Keep one canonical parameter name and update callers.
+rule:
+  all:
+    - any:
+        - pattern: $P1 = $P1 or $KW.pop($KEY, $DEF)
+        - pattern: $P1 = $P1 if $P1 is not None else $KW.pop($KEY, $DEF)
+        - pattern: $P1 = $KW.pop($KEY, $DEF) if $P1 is None else $P1
+        - kind: if_statement
+          all:
+            - has: { field: condition, pattern: $P1 is None }
+            - has:
+                field: consequence
+                kind: block
+                has:
+                  kind: expression_statement
+                  has: { pattern: $P1 = $KW.pop($KEY, $DEF) }
+            - not: { has: { kind: else_clause } }
+            - not: { has: { kind: elif_clause } }
+    - inside:
+        stopBy: { kind: function_definition }
+        kind: function_definition
+        has:
+          field: parameters
+          all:
+            - has: { matches: param-p1 }
+            - has: { matches: kw-splat }
+constraints:
+  P1: { kind: identifier }
+  KW: { kind: identifier }
+  KEY: { kind: string }
+utils:
+  param-p1:
+    any:
+      - { kind: identifier, pattern: $P1 }
+      - { has: { field: name, kind: identifier, pattern: $P1 } }
+      - kind: typed_parameter
+        has: { kind: identifier, pattern: $P1 }
+  kw-splat:
+    any:
+      - kind: dictionary_splat_pattern
+        has: { kind: identifier, pattern: $KW }
+      - kind: typed_parameter
+        has:
+          kind: dictionary_splat_pattern
+          has: { kind: identifier, pattern: $KW }
+---
+id: parameter-alias
+language: python
+severity: warning
+message: Chaining $KW.pop($K1, None) or $KW.pop($K2, ...) keeps a legacy keyword alias alive and skips falsy values. Accept one canonical keyword name.
+rule:
+  any:
+    - pattern: $KW.pop($K1, None) or $KW.pop($K2)
+    - pattern: $KW.pop($K1, None) or $KW.pop($K2, $$$REST)
+  not:
+    any:
+      - pattern: $KW.pop($SAME, None) or $KW.pop($SAME)
+      - pattern: $KW.pop($SAME, None) or $KW.pop($SAME, $$$REST)
+constraints:
+  K1: { kind: string }
+  K2: { kind: string }

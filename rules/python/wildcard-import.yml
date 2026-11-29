@@ -1,0 +1,9 @@
+id: wildcard-import
+language: python
+severity: warning
+message: Star import from $MOD import * hides where names come from and breaks plain-text search. Import the specific names or import $MOD directly.
+rule:
+  kind: import_from_statement
+  all:
+    - has: { field: module_name, pattern: $MOD, not: { regex: ^numpy$ } }
+    - has: { kind: wildcard_import }

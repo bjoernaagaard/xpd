@@ -2,7 +2,7 @@ Run `xpd enhance discover` to find the names, strings and modules that one text 
 
 | Group | Finding kinds |
 | --- | --- |
-| Names that one search does not find | `name-collision`, `generic-verb-name`, `vague-module-name`, `module-private-name`, `import-alias` |
+| Names that one search does not find | `name-collision`, `generic-verb-name`, `vague-module-name`, `module-private-name`, `import-alias`, `wildcard-import` |
 | Strings and dead ends that a search misses | `interpolated-key`, `error-message-prefix`, `deprecated-without-decorator` |
 | Types that let a caller swap arguments | `id-without-newtype` |
 

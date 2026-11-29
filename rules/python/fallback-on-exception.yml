@@ -1,0 +1,38 @@
+id: fallback-on-exception
+language: python
+severity: warning
+message: Catching a broad exception without logging or re-raising and calling a fallback implementation hides failures behind a legacy code path. Fix or fail loudly on the primary path.
+rule:
+  kind: try_statement
+  all:
+    - has:
+        field: body
+        kind: block
+        all:
+          - has: { stopBy: end, kind: call }
+          - not: { has: { kind: import_statement } }
+          - not: { has: { kind: import_from_statement } }
+    - has:
+        kind: except_clause
+        all:
+          - regex: '^except\s*(:|\(?[\w\s,.]*(Exception|BaseException)\b)'
+          - not: { has: { kind: as_pattern } }
+          - has:
+              kind: block
+              all:
+                - has:
+                    any:
+                      - kind: return_statement
+                        has: { stopBy: end, kind: call }
+                      - kind: expression_statement
+                        has:
+                          kind: assignment
+                          has: { field: right, stopBy: end, kind: call }
+                - not: { has: { stopBy: end, kind: raise_statement } }
+                - not:
+                    has:
+                      stopBy: end
+                      kind: call
+                      has:
+                        field: function
+                        regex: '^(log|logger|logging)\.'

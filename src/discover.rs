@@ -37,6 +37,7 @@ pub(crate) enum Kind {
     VagueModuleName,
     ModulePrivateName,
     ImportAlias,
+    WildcardImport,
     InterpolatedKey,
     ErrorMessagePrefix,
     DeprecatedWithoutDecorator,
@@ -57,6 +58,7 @@ impl ledger::LedgerKind for Kind {
             Self::VagueModuleName => Some("python/vague-module-name"),
             Self::ModulePrivateName => Some("python/module-private-name"),
             Self::ImportAlias => Some("python/import-alias"),
+            Self::WildcardImport => Some("python/wildcard-import"),
             Self::InterpolatedKey => Some("python/interpolated-key"),
             Self::ErrorMessagePrefix => Some("python/error-message-prefix"),
             Self::DeprecatedWithoutDecorator => Some("python/deprecated-without-decorator"),
@@ -70,7 +72,8 @@ impl ledger::LedgerKind for Kind {
             | Self::GenericVerbName
             | Self::VagueModuleName
             | Self::ModulePrivateName
-            | Self::ImportAlias => Group::Names,
+            | Self::ImportAlias
+            | Self::WildcardImport => Group::Names,
             Self::InterpolatedKey | Self::ErrorMessagePrefix | Self::DeprecatedWithoutDecorator => {
                 Group::Search
             }

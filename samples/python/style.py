@@ -13,6 +13,7 @@ from collections import Counter, defaultdict, deque
 from dataclasses import dataclass
 from datetime import date, datetime
 from functools import cache
+from pathlib import *  # xpd: wildcard-import
 from typing import Any, NamedTuple, NewType, TypeVar, cast
 from unittest.mock import patch  # xpd: mock-import
 
@@ -548,3 +549,50 @@ def read_customer_attr(record: object) -> object:
 
 def read_customer_attr_or(record: object) -> object:
     return getattr(record, "customer_id", None) or getattr(record, "cust_id", None)  # xpd: dual-key-fallback
+
+
+def __getattr__(name: str) -> object:  # xpd: getattr-shim
+    if name == "LegacyOrder":
+        return OrderService
+    raise AttributeError(name)
+
+
+class ProxyClient:
+    def __init__(self, inner: OrderService) -> None:
+        self._inner = inner
+
+    def __getattr__(self, name: str) -> object:  # xpd: getattr-shim
+        return getattr(self._inner, name)
+
+
+class ValidatedClient:
+    def __getattr__(self, name: str) -> object:
+        if name.startswith("legacy_"):
+            raise AttributeError(name)
+        return name
+
+
+def load_with_alias(path: str | None = None, *, old_path: str | None = None, **kwargs: str) -> str:
+    path = path or old_path  # xpd: parameter-alias
+    path = path if path is not None else old_path  # xpd: parameter-alias
+    if path is None:  # xpd: parameter-alias
+        path = old_path
+    path = path or kwargs.pop("legacy_path", "")  # xpd: parameter-alias
+    extra = kwargs.pop("new_k", None) or kwargs.pop("old_k", "")  # xpd: parameter-alias
+    timeout = kwargs.pop("timeout", "30")
+    return f"{path}:{extra}:{timeout}"
+
+
+def compute_with_fallback(path: str) -> str:
+    try:  # xpd: fallback-on-exception
+        return load_orders(path)
+    except Exception:
+        return load_orders_tsv(path)
+
+
+def compute_with_logged_error(path: str) -> str:
+    try:
+        return load_orders(path)
+    except Exception as error:
+        log.warning("Failed to load orders: %s", error)
+        return load_orders_tsv(path)

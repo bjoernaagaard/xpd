@@ -686,5 +686,21 @@
   {
     "query": "avoid chaining dict get or nested getattr across legacy key aliases",
     "expected": "python/dual-key-fallback"
+  },
+  {
+    "query": "avoid module level __getattr__ lazy redirect shims and delegating proxy classes",
+    "expected": "python/getattr-shim"
+  },
+  {
+    "query": "avoid legacy parameter alias fallbacks and kwargs pop alias chains",
+    "expected": "python/parameter-alias"
+  },
+  {
+    "query": "avoid catching broad Exception to silently fall back to a legacy function",
+    "expected": "python/fallback-on-exception"
+  },
+  {
+    "query": "avoid wildcard star imports that hide symbol origins from search",
+    "expected": "python/wildcard-import"
   }
 ]

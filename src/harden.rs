@@ -31,6 +31,7 @@ pub(crate) enum Kind {
     SwallowedException,
     ImportFallback,
     DualKeyFallback,
+    FallbackOnException,
     RuleIssue,
     SleepOrRetry,
     DisabledTest,
@@ -53,6 +54,7 @@ impl ledger::LedgerKind for Kind {
             Self::SwallowedException
             | Self::ImportFallback
             | Self::DualKeyFallback
+            | Self::FallbackOnException
             | Self::RuleIssue => Group::SilentFailure,
             Self::SleepOrRetry => Group::WaitsAndRetries,
             Self::DisabledTest | Self::FlakyTest => Group::UnreliableTests,
@@ -73,6 +75,7 @@ impl Kind {
         match rule {
             "python/import-fallback" => Some(Self::ImportFallback),
             "python/dual-key-fallback" => Some(Self::DualKeyFallback),
+            "python/fallback-on-exception" => Some(Self::FallbackOnException),
             "python/test-skip" => Some(Self::DisabledTest),
             "python/test-sleep"
             | "python/test-rerun"
@@ -81,7 +84,10 @@ impl Kind {
             "python/pass-through-function"
             | "python/vague-module-name"
             | "python/symbol-alias"
-            | "python/import-alias" => None,
+            | "python/getattr-shim"
+            | "python/parameter-alias"
+            | "python/import-alias"
+            | "python/wildcard-import" => None,
             _ if severity == Severity::Error => Some(Self::RuleIssue),
             _ => None,
         }
@@ -191,7 +197,7 @@ fn survey(
                         format!("{named}\n{rule}\n{message}"),
                         format!("`{rule}`: {message}"),
                     ),
-                    Kind::ImportFallback | Kind::DualKeyFallback => {
+                    Kind::ImportFallback | Kind::DualKeyFallback | Kind::FallbackOnException => {
                         let code = text.lines().nth(line - 1).unwrap_or_default().trim();
                         (
                             format!("{named}\n{rule}\n{code}"),

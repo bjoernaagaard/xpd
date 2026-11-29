@@ -7,9 +7,9 @@ and the read-only Python review workflow.
 
 | Group | Rules |
 | --- | --- |
-| Names | `module-private-name`, `vague-module-name`, `generic-verb-name`, `import-alias` |
+| Names | `module-private-name`, `vague-module-name`, `generic-verb-name`, `import-alias`, `wildcard-import` |
 | Search | `error-message-prefix`, `deprecated-without-decorator`, `interpolated-key` |
-| Shims and aliases | `pass-through-function`, `symbol-alias`, `import-fallback`, `dual-key-fallback` |
+| Shims and aliases | `pass-through-function`, `symbol-alias`, `getattr-shim`, `parameter-alias`, `import-fallback`, `dual-key-fallback`, `fallback-on-exception` |
 | Modules | `import-side-effect` |
 | Types | `typing-cast`, `dict-str-any`, `id-without-newtype`, `record-without-namedtuple`, `json-without-type`, `same-type-conversion`, `float-around-number` |
 | Functions | `multi-line-call-argument` |
@@ -26,6 +26,7 @@ Name each module after what it holds, leave the underscore off module level name
 - vague-module-name
 - generic-verb-name
 - import-alias
+- wildcard-import
 
 ## Search
 
@@ -37,12 +38,15 @@ Put the words a search uses where the search lands, so a message from a log or a
 
 ## Shims and aliases
 
-Keep one name, one import path, and one key per concept. Delete pass-through wrappers, symbol aliases, fallback imports, and dual-key lookups instead of leaving compatibility shims behind.
+Keep one name, one import path, and one key per concept. Delete pass-through wrappers, symbol aliases, dynamic `__getattr__` shims, parameter aliases, fallback imports, dual-key lookups, and silent fallback handlers instead of leaving compatibility shims behind.
 
 - pass-through-function
 - symbol-alias
+- getattr-shim
+- parameter-alias
 - import-fallback
 - dual-key-fallback
+- fallback-on-exception
 
 ## Modules
 

@@ -1,0 +1,50 @@
+id: getattr-shim
+language: python
+severity: warning
+message: Module-level __getattr__ keeps lazy aliases or re-export shims alive outside static imports. Import each symbol directly from its defining module and delete __getattr__.
+rule:
+  kind: function_definition
+  inside: { kind: module }
+  has:
+    field: name
+    kind: identifier
+    regex: ^__getattr__$
+---
+id: getattr-shim
+language: python
+severity: warning
+message: This __getattr__ method only forwards attribute lookup to self.$INNER, creating a dynamic proxy shim. Expose the real object or declare explicit methods instead.
+rule:
+  kind: function_definition
+  inside:
+    kind: block
+    inside: { kind: class_definition }
+  all:
+    - has:
+        field: name
+        kind: identifier
+        regex: ^__getattr__$
+    - has:
+        field: body
+        kind: block
+        all:
+          - has:
+              kind: return_statement
+              has:
+                any:
+                  - pattern: getattr(self.$INNER, $NAME)
+                  - pattern: getattr(self.$INNER, $NAME, $DEFAULT)
+          - not:
+              has:
+                any:
+                  - kind: return_statement
+                    follows: { stopBy: end, kind: return_statement }
+                  - not:
+                      any:
+                        - kind: return_statement
+                        - kind: comment
+                        - kind: expression_statement
+                          has: { kind: string }
+constraints:
+  INNER: { kind: identifier }
+  NAME: { kind: identifier }
