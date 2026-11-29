@@ -59,7 +59,11 @@ The last frame from a local still render.
 
 ## xpd://animation/{job_id}/contact-sheet.png
 
-A set of sampled frames from a local video render.
+Annotated storyboard frames from a local video render or inspection.
+
+## xpd://animation/{job_id}/subtitles.srt
+
+Subtitles exported when a ManimGX scene uses narration or subcaptions.
 
 ## xpd://animation/{job_id}/source.zip
 
