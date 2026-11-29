@@ -55,54 +55,66 @@ jobs:
           - name: linux (x86_64)
             runner: ubuntu-24.04
             target: x86_64
+            rust_target: x86_64-unknown-linux-gnu
             args: --release --out dist --zig
             manylinux: "2014"
             artifact: wheels-linux-x86_64
+            cache_prefix: release-v2
             smoke: true
             timeout_minutes: 15
             cold_max_seconds: 840
           - name: linux (aarch64)
             runner: ubuntu-24.04-arm
             target: aarch64
+            rust_target: aarch64-unknown-linux-gnu
             args: --release --out dist --zig
             manylinux: "2014"
             artifact: wheels-linux-aarch64
+            cache_prefix: release-v2
             smoke: true
             timeout_minutes: 15
             cold_max_seconds: 840
           - name: musllinux (x86_64)
             runner: ubuntu-24.04
             target: x86_64
+            rust_target: x86_64-unknown-linux-musl
             args: --release --out dist --zig
             manylinux: musllinux_1_2
             artifact: wheels-musllinux-x86_64
+            cache_prefix: release-v2
             smoke: false
             timeout_minutes: 15
             cold_max_seconds: 840
           - name: musllinux (aarch64)
             runner: ubuntu-24.04-arm
             target: aarch64
+            rust_target: aarch64-unknown-linux-musl
             args: --release --out dist --zig
             manylinux: musllinux_1_2
             artifact: wheels-musllinux-aarch64
+            cache_prefix: release-v2
             smoke: false
             timeout_minutes: 15
             cold_max_seconds: 840
           - name: macos (aarch64)
             runner: macos-15
             target: aarch64
+            rust_target: ""
             args: --release --out dist
             manylinux: ""
             artifact: wheels-macos-aarch64
+            cache_prefix: release
             smoke: true
             timeout_minutes: 15
             cold_max_seconds: 840
           - name: windows (x64)
             runner: windows-latest
             target: x64
+            rust_target: ""
             args: --release --out dist
             manylinux: ""
             artifact: wheels-windows-x64
+            cache_prefix: release
             smoke: true
             timeout_minutes: 22
             cold_max_seconds: 1140
@@ -111,19 +123,47 @@ jobs:
         shell: bash
         run: echo "START_EPOCH=$(date +%s)" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install Rust toolchain
+        if: runner.os == 'Linux'
+        shell: bash
+        env:
+          RUST_TOOLCHAIN: ${{ needs.toolchain.outputs.rust }}
+          RUST_TARGET: ${{ matrix.rust_target }}
+        run: |
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --target "$RUST_TARGET"
+          rustup default "$RUST_TOOLCHAIN"
       - name: Cache Rust dependencies
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3 # jactionlint ignore=cache-poisoning
         with:
-          shared-key: release-${{ matrix.artifact }}-${{ needs.toolchain.outputs.rust }}
+          shared-key: ${{ matrix.cache_prefix }}-${{ matrix.artifact }}-${{ needs.toolchain.outputs.rust }}
           cache-on-failure: 'true'
       - name: Detect warm Rust cache
         shell: bash
         run: echo "CACHE_WARM=$([ -d target ] && echo true || echo false)" >> "$GITHUB_ENV"
-      - name: Clear stale cargo-zigbuild CMake build dirs
+      - name: Set up uv for Linux wheel build
+        if: runner.os == 'Linux'
+        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          enable-cache: false
+      - name: Build Linux wheel
         if: runner.os == 'Linux'
         shell: bash
-        run: rm -rf target/*/release/build/llama-cpp-sys-2-*/out/build
+        env:
+          RUST_TARGET: ${{ matrix.rust_target }}
+          MANYLINUX: ${{ matrix.manylinux }}
+          CARGO_ZIGBUILD_CACHE_DIR: /tmp/xpd-zigbuild-cache
+          CARGO_ZIGBUILD_PYTHON_PATH: /tmp/xpd-maturin-venv/bin/python
+        run: |
+          uv venv /tmp/xpd-maturin-venv --python /usr/bin/python3
+          uv pip install --python /tmp/xpd-maturin-venv/bin/python \
+            maturin==1.16.0 ziglang==0.17.1 patchelf==0.19.3.0
+          export PATH="/tmp/xpd-maturin-venv/bin:$PATH"
+          /tmp/xpd-maturin-venv/bin/maturin build \
+            --target "$RUST_TARGET" \
+            --manylinux "$MANYLINUX" \
+            --release --out dist --zig
       - name: Build wheels
+        if: runner.os != 'Linux'
         uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0 # jactionlint ignore=cache-poisoning
         env:
           MACOSX_DEPLOYMENT_TARGET: "11.0"
