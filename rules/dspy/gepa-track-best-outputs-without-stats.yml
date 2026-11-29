@@ -1,0 +1,26 @@
+id: gepa-track-best-outputs-without-stats
+language: python
+severity: error
+message: dspy.GEPA(track_best_outputs=True) requires track_stats=True and raises AssertionError when track_stats is omitted or False.
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        any:
+          - { kind: identifier, regex: '^GEPA$' }
+          - { kind: attribute, has: { field: attribute, regex: '^GEPA$' } }
+    - has:
+        field: arguments
+        all:
+          - has:
+              kind: keyword_argument
+              all:
+                - has: { field: name, regex: '^track_best_outputs$' }
+                - has: { field: value, kind: 'true' }
+          - not:
+              has:
+                kind: keyword_argument
+                all:
+                  - has: { field: name, regex: '^track_stats$' }
+                  - has: { field: value, kind: 'true' }

@@ -536,7 +536,7 @@ fn discovery_source(
             .remove("keywords");
         let start = data.len();
         encode(&output, &mut strings, &mut data)?;
-        let len = u16::try_from(data.len() - start)?;
+        let len = u32::try_from(data.len() - start)?;
         writeln!(
             records,
             "Stored {{name:{name:?},package:{package:?},kind:Kind::{kind},summary:{summary:?},text:0x{:04x}_{:04x}_{:04x}_{:04x},start:0x{:04x}_{:04x},len:{len}}},",
@@ -552,7 +552,7 @@ fn discovery_source(
     fs::write(out.join("entries.bin"), data)?;
     let mut ordered = vec![""; strings.len()];
     for (text, id) in &strings {
-        ordered[usize::from(*id)] = text;
+        ordered[usize::try_from(*id)?] = text;
     }
     write(&out.join("strings.rs"), &format!("&{ordered:?}"))?;
     write(&out.join("records.rs"), &records)?;
@@ -758,15 +758,15 @@ fn search_source(out: &Path, entries: &[serde_json::Value]) -> Result<()> {
     write(&out.join("search.rs"), &source)
 }
 
-fn intern(text: &str, strings: &mut BTreeMap<String, u16>, data: &mut Vec<u8>) -> Result<()> {
-    let next = u16::try_from(strings.len())?;
+fn intern(text: &str, strings: &mut BTreeMap<String, u32>, data: &mut Vec<u8>) -> Result<()> {
+    let next = u32::try_from(strings.len())?;
     data.extend(strings.entry(text.to_owned()).or_insert(next).to_le_bytes());
     Ok(())
 }
 
 fn encode(
     value: &serde_json::Value,
-    strings: &mut BTreeMap<String, u16>,
+    strings: &mut BTreeMap<String, u32>,
     data: &mut Vec<u8>,
 ) -> Result<()> {
     use serde_json::Value;

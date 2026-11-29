@@ -654,5 +654,21 @@
   {
     "query": "fit regularized glum GLM quantile_forest OptunaSearchCV and skore ComparisonReport",
     "expected": "xpd/recipe/model-review"
+  },
+  {
+    "query": "dspy chain of thought reasoning module predicting step by step rationale before answer",
+    "expected": "dspy.ChainOfThought"
+  },
+  {
+    "query": "dspy MIPROv2 prompt optimizer jointly tuning instructions and few-shot demonstrations",
+    "expected": "dspy.MIPROv2"
+  },
+  {
+    "query": "dspy ReActV2 deprecated alias replaced by dspy.ReAct",
+    "expected": "dspy/deprecated-react-v2"
+  },
+  {
+    "query": "dspy MIPROv2 invalid auto string raises ValueError outside light medium heavy",
+    "expected": "dspy/mipro-v2-invalid-auto"
   }
 ]

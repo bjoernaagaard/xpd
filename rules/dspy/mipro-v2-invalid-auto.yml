@@ -1,0 +1,22 @@
+id: mipro-v2-invalid-auto
+language: python
+severity: error
+message: MIPROv2(auto=...) only accepts None, 'light', 'medium', or 'heavy' and raises ValueError for any other string.
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        any:
+          - { kind: identifier, regex: '^MIPROv2$' }
+          - { kind: attribute, has: { field: attribute, regex: '^MIPROv2$' } }
+    - has:
+        field: arguments
+        has:
+          kind: keyword_argument
+          all:
+            - has: { field: name, regex: '^auto$' }
+            - has:
+                field: value
+                kind: string
+                not: { regex: '^[''"](light|medium|heavy)[''"]$' }

@@ -813,7 +813,7 @@ struct Stored {
     /// The hash of the name and the summary, which build.rs computes.
     text: u64,
     start: u32,
-    len: u16,
+    len: u32,
 }
 const DATA: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/entries.bin"));
 const STRINGS: &[&str] = include!(concat!(env!("OUT_DIR"), "/strings.rs"));
@@ -827,7 +827,7 @@ impl Stored {
 
     fn entry(&self) -> Result<Entry, serde_json::Error> {
         let start = usize::try_from(self.start).expect("entry offset fits usize");
-        let end = start + usize::from(self.len);
+        let end = start + usize::try_from(self.len).expect("entry length fits usize");
         serde_json::from_value(decode(&mut &DATA[start..end]))
     }
 }
@@ -836,8 +836,17 @@ fn integer(data: &mut &[u8]) -> usize {
     let (bytes, rest) = data.split_at(2);
     *data = rest;
     usize::from(u16::from_le_bytes(
-        bytes.try_into().expect("build writes u16 IDs"),
+        bytes.try_into().expect("build writes u16 lengths"),
     ))
+}
+
+fn string_id(data: &mut &[u8]) -> usize {
+    let (bytes, rest) = data.split_at(4);
+    *data = rest;
+    usize::try_from(u32::from_le_bytes(
+        bytes.try_into().expect("build writes u32 string IDs"),
+    ))
+    .expect("string ID fits usize")
 }
 
 fn decode(data: &mut &[u8]) -> serde_json::Value {
@@ -848,12 +857,12 @@ fn decode(data: &mut &[u8]) -> serde_json::Value {
         TAG_NULL => Value::Null,
         TAG_FALSE => Value::Bool(false),
         TAG_TRUE => Value::Bool(true),
-        TAG_STRING => Value::String(STRINGS[integer(data)].to_owned()),
+        TAG_STRING => Value::String(STRINGS[string_id(data)].to_owned()),
         TAG_ARRAY => Value::Array((0..integer(data)).map(|_| decode(data)).collect()),
         TAG_OBJECT => Value::Object(
             (0..integer(data))
                 .map(|_| {
-                    let key = STRINGS[integer(data)].to_owned();
+                    let key = STRINGS[string_id(data)].to_owned();
                     (key, decode(data))
                 })
                 .collect(),

@@ -26,6 +26,7 @@ export const PACKS = [
   'pymoo',
   'plotly',
   'hamilton',
+  'dspy',
   'python',
   'xpd',
 ];

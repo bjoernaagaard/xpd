@@ -1,0 +1,19 @@
+id: deprecated-field-args
+language: python
+severity: warning
+message: prefix, format, and parser on InputField/OutputField are deprecated and ignored in DSPy. Remove them or use desc and type annotations instead.
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        any:
+          - { kind: identifier, regex: '^(InputField|OutputField)$' }
+          - { kind: attribute, has: { field: attribute, regex: '^(InputField|OutputField)$' } }
+    - has:
+        field: arguments
+        has:
+          kind: keyword_argument
+          has:
+            field: name
+            regex: '^(prefix|format|parser)$'

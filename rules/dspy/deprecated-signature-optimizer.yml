@@ -1,0 +1,11 @@
+id: deprecated-signature-optimizer
+language: python
+severity: warning
+message: SignatureOptimizer is deprecated in DSPy and will be removed in a future release. Use dspy.COPRO instead.
+rule:
+  kind: call
+  has:
+    field: function
+    any:
+      - { kind: identifier, regex: '^SignatureOptimizer$' }
+      - { kind: attribute, has: { field: attribute, regex: '^SignatureOptimizer$' } }

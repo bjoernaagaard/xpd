@@ -1,0 +1,20 @@
+id: deprecated-react-v2
+language: python
+severity: warning
+message: dspy.ReActV2 is deprecated in DSPy 3.5 and will be removed in 3.6. Replace it with dspy.ReAct.
+rule:
+  pattern: $MOD.ReActV2($$$A)
+fix: $MOD.ReAct($$$A)
+metadata:
+  fix: safe
+---
+id: deprecated-react-v2
+language: python
+severity: warning
+message: ReActV2 is deprecated in DSPy 3.5 and will be removed in 3.6. Import and call dspy.ReAct instead.
+rule:
+  kind: call
+  has:
+    field: function
+    kind: identifier
+    regex: '^ReActV2$'

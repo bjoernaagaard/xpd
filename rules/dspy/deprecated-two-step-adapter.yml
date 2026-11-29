@@ -1,0 +1,11 @@
+id: deprecated-two-step-adapter
+language: python
+severity: warning
+message: dspy.TwoStepAdapter is deprecated in DSPy 3.5 and will be removed in 3.6. Use dspy.JSONAdapter() for structured outputs or dspy.XMLAdapter() otherwise.
+rule:
+  kind: call
+  has:
+    field: function
+    any:
+      - { kind: identifier, regex: '^TwoStepAdapter$' }
+      - { kind: attribute, has: { field: attribute, regex: '^TwoStepAdapter$' } }
