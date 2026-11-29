@@ -7,6 +7,7 @@ code computes.
 import numpy as np
 import pandas as pd
 from sklearn.base import clone
+from sklearn.ensemble import GradientBoostingRegressor
 from sklearn.inspection import permutation_importance
 from sklearn.linear_model import Lasso, LinearRegression, LogisticRegression, Ridge
 from sklearn.metrics import f1_score, mean_squared_error, r2_score
@@ -108,3 +109,16 @@ def per_group(df: pd.DataFrame, est):
     for key, part in df.groupby("g"):  # xpd: fit-per-group-loop
         models[key] = clone(est).fit(part[["x"]], part["y"])
     return models
+
+
+def factory_and_candidates(X_val, y_val, make, candidates):
+    by_depth = [make(d).fit(X, Y).score(X_val, y_val) for d in [2, 4, 8]]  # xpd: manual-param-sweep
+    by_config = []
+    for cfg in candidates:
+        by_config.append(make(**cfg).fit(X, Y).score(X_val, y_val))  # xpd: manual-param-sweep
+    by_family = [make(name).fit(X, Y).score(X_val, y_val) for name in ["ridge", "lasso"]]
+    return by_depth, by_config, by_family
+
+
+def quantiles():
+    return [GradientBoostingRegressor(loss="quantile", alpha=q, random_state=0).fit(X, Y) for q in [0.1, 0.9]]  # xpd: manual-param-sweep

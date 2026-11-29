@@ -124,6 +124,8 @@ pack_entry! {
         #[serde(default)]
         packages: Vec<PackageCheckSource>,
         also_on: Option<AlsoOnSource>,
+        #[serde(default)]
+        also_imports: Vec<String>,
         default_category: Option<Category>,
         #[serde(default)]
         category_prefixes: Prefixes,
@@ -442,6 +444,7 @@ impl LocalProject {
                     packages: entry.packages,
                     every_file: entry.every_file,
                     also_on: entry.also_on,
+                    also_imports: entry.also_imports,
                     default_category: entry.default_category,
                     category_prefixes: entry.category_prefixes,
                     workflows: entry.workflows,

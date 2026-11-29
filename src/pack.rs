@@ -97,6 +97,10 @@ pub(crate) struct Manifest {
     pub(crate) every_file: bool,
     /// A second way for a file to use the library, without importing it.
     pub(crate) also_on: Option<AlsoOnSource>,
+    /// Other modules whose import also runs the pack, as xgboost and lightgbm run the
+    /// scikit-learn pack, because their estimators follow its fit and predict API.
+    #[serde(default)]
+    pub(crate) also_imports: Vec<String>,
 }
 
 /// `alsoOn` in a manifest, as two ast-grep rules.
@@ -223,11 +227,13 @@ impl PackageCheck {
 /// Which files a pack's rules run on. A rule runs only on a file of the rule's own language.
 pub(crate) enum Gate {
     FeatureReview,
-    /// Python files that import the pack's module, and Python files with the pack's `alsoOn`
-    /// setting. The rule matches such an import.
+    /// Python files that import the pack's module or a module of its `alsoImports` setting,
+    /// and Python files with the pack's `alsoOn` setting. The rule matches such an import.
     Import {
         import: Box<RuleConfig<SupportLang>>,
         also: Option<Box<AlsoOn>>,
+        /// The pack's module and the modules of its `alsoImports` setting.
+        modules: Vec<String>,
     },
     /// Every file.
     EveryFile,
@@ -390,7 +396,10 @@ impl Pack {
                     rule.config.language
                 );
             }
-            let import = ast_grep_config::from_yaml_string(&gate_yaml(module), globals)?
+            let modules: Vec<String> = std::iter::once(module.to_owned())
+                .chain(manifest.also_imports)
+                .collect();
+            let import = ast_grep_config::from_yaml_string(&gate_yaml(module, &modules), globals)?
                 .pop()
                 .context("the import rule did not parse")?;
             let also = (manifest.also_on)
@@ -400,6 +409,7 @@ impl Pack {
             Gate::Import {
                 import: Box::new(import),
                 also,
+                modules,
             }
         };
         let package_checks = (manifest.packages.into_iter())
@@ -485,9 +495,9 @@ impl Pack {
     /// independently of the pack's module name.
     pub(crate) fn may_apply(&self, src: &str, language: SupportLang) -> bool {
         match &self.gate {
-            Gate::Import { also, .. } => {
+            Gate::Import { also, modules, .. } => {
                 language == SupportLang::Python
-                    && (also.is_some() || src.contains(self.module.as_str()))
+                    && (also.is_some() || modules.iter().any(|name| src.contains(name.as_str())))
             }
             Gate::EveryFile => self.has_rules_for(language),
             Gate::Suppressions | Gate::FeatureReview => false,
@@ -499,9 +509,11 @@ impl Pack {
     /// names such as `merge` and `inplace` that other libraries share.
     pub(crate) fn applies(&self, root: &Root, src: &str, language: SupportLang) -> bool {
         match &self.gate {
-            Gate::Import { import, .. } => {
+            Gate::Import {
+                import, modules, ..
+            } => {
                 language == SupportLang::Python
-                    && ((src.contains(self.module.as_str())
+                    && ((modules.iter().any(|name| src.contains(name.as_str()))
                         && root.root().find(&import.matcher).is_some())
                         || self.stand_in(root).is_some())
             }
@@ -635,11 +647,16 @@ pub(crate) fn installed_versions(installed: Option<&Distributions>) -> Vec<Optio
 }
 
 /// An ast-grep rule matching `import <module>`,`import <module>.sub as x` and
-/// `from <module> import x`. It checks only the imported module, so `from other import <module>`
-/// and `import os as <module>` don't match.
-fn gate_yaml(module: &str) -> String {
+/// `from <module> import x` for each of `modules`, with the id of `pack`. It checks only the
+/// imported module, so `from other import <module>` and `import os as <module>` don't match.
+fn gate_yaml(pack: &str, modules: &[String]) -> String {
+    let names = modules
+        .iter()
+        .map(|name| regex::escape(name))
+        .collect::<Vec<_>>()
+        .join("|");
     format!(
-        "id: {module}-import
+        "id: {pack}-import
 language: python
 rule:
   any:
@@ -647,15 +664,15 @@ rule:
       has:
         any:
           - kind: dotted_name
-            regex: ^{module}(\\.|$)
+            regex: ^({names})(\\.|$)
           - kind: aliased_import
             has:
               field: name
-              regex: ^{module}(\\.|$)
+              regex: ^({names})(\\.|$)
     - kind: import_from_statement
       has:
         field: module_name
-        regex: ^{module}(\\.|$)
+        regex: ^({names})(\\.|$)
 "
     )
 }

@@ -119,6 +119,7 @@ flowchart TD
 | `metadata.since` and `metadata.until` | Gates the rule by the library version in the project's virtual environment |
 | `files` and `ignores` | Restricts matching paths with globs (`**/` matches at any depth) |
 | `everyFile: true` in `pack.yml` | Runs the pack on every file without checking imports |
+| `alsoImports` in `pack.yml` | Also runs the pack on files that import one of the listed modules, as `alsoImports: [xgboost, lightgbm]` |
 | `packages` in `pack.yml` | Warns when the virtual environment has the library but lacks a companion package |
 
 ## Index a new library pack

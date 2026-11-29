@@ -822,5 +822,13 @@
   {
     "query": "scipy.stats spearmanr pearsonr ttest_ind called once per column in a loop instead of axis=0",
     "expected": "scipy/stats-in-column-loop"
+  },
+  {
+    "query": "loop over candidate config dicts building make(**cfg) and scoring each, use GridSearchCV with a list of param grids",
+    "expected": "sklearn/manual-param-sweep"
+  },
+  {
+    "query": "one XGBRegressor per quantile in a loop instead of quantile_alpha list multi-quantile",
+    "expected": "sklearn/manual-param-sweep"
   }
 ]

@@ -27,6 +27,8 @@ categoryPrefixes:
 
 # The scikit-learn pack. Every other .yml file in this folder is a rule.
 
+alsoImports: [xgboost, lightgbm, catboost]
+
 # A fix that writes `np.` applies only in a file with `import numpy as np`.
 aliases:
   np: numpy
