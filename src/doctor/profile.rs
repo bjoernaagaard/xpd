@@ -3,7 +3,7 @@
 //!
 //! ```toml
 //! [tool.xpd.profile]
-//! revision = 8
+//! revision = 9
 //! kind = "application"
 //! tools = ["ruff", "ty", "pytest"]
 //!

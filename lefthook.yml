@@ -65,4 +65,4 @@ pre-push:
     - name: deny
       run: cargo deny check
     - name: rule conflicts
-      run: cargo build --quiet && python3 .github/scripts/check_rule_conflicts.py --xpd target/debug/xpd
+      run: cargo build --quiet && python3 .github/scripts/check_rule_conflicts.py --xpd target/debug/xpd && python3 .github/scripts/check_ty_conflicts.py --xpd target/debug/xpd

@@ -83,6 +83,9 @@ pub(crate) fn analyze(root: &Path, catalog: &Catalog, checker: Checker) -> Ty {
         Ok(doc) => Ok(state(catalog, &file, prefix, doc.as_ref())),
         Err(error) => Err(error.clone()),
     };
+    if let Ok(state) = &state {
+        warn_global_unsound(root, state, &mut notes);
+    }
     if let Some(user) = user_config().filter(|path| path.is_file()) {
         notes.push(format!(
             "{} also applies on this machine; doctor judges the project's own settings",
@@ -349,4 +352,55 @@ fn installed(
         ));
     }
     Some(rules)
+}
+
+/// Notes when `[tool.ty.rules]` turns `unsound-*` rules on globally in a project that depends on
+/// `NumPy` or `SciPy`, where stubs return `Any` or `Unknown` outside typed boundary modules.
+fn warn_global_unsound(root: &Path, state: &State, notes: &mut Vec<String>) {
+    const UNSOUND: [&str; 3] = ["unsound-assignment", "unsound-return", "unsound-yield"];
+    let active: Vec<String> = UNSOUND
+        .into_iter()
+        .filter_map(|rule| {
+            let set = state.rules.get(rule)?;
+            (set.level >= Level::Warn).then(|| format!("{rule} = \"{}\"", set.level.name()))
+        })
+        .collect();
+    if active.is_empty() {
+        return;
+    }
+    let pyproject = root.join("pyproject.toml");
+    let Ok(Some(doc)) = toml::read(&pyproject) else {
+        return;
+    };
+    let project = super::pytest::Project {
+        destination: Destination {
+            file: pyproject,
+            prefix: &[],
+            doc: Some(doc),
+        },
+    };
+    let groups = project.groups();
+    let runtime = project.runtime_dependencies();
+    let numeric: Vec<&str> = ["numpy", "scipy"]
+        .into_iter()
+        .filter(|dep| {
+            runtime.as_ref().is_some_and(|list| list.has(dep))
+                || groups.iter().any(|list| list.has(dep))
+        })
+        .collect();
+    if numeric.is_empty() {
+        return;
+    }
+    let has_scipy_stubs = runtime.as_ref().is_some_and(|list| list.has("scipy-stubs"))
+        || groups.iter().any(|list| list.has("scipy-stubs"));
+    let stubs_hint = if numeric.contains(&"scipy") && !has_scipy_stubs {
+        " Untyped SciPy calls return Unknown; scipy-stubs types most of SciPy but can reject numpy.typing.ArrayLike."
+    } else {
+        ""
+    };
+    notes.push(format!(
+        "tool.ty.rules sets {} globally in a project that depends on {}. NumPy and SciPy stubs return Any or Unknown, so scope unsound-* rules to typed boundary modules with [[tool.ty.overrides]] instead of [tool.ty.rules].{stubs_hint}",
+        active.join(", "),
+        numeric.join(", "),
+    ));
 }

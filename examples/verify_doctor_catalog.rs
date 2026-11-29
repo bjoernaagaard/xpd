@@ -10,8 +10,8 @@
 //! counted once. It also prints links to no record, missing metadata, and decisions or reasons
 //! that differ from the inventories. It exits 1 when any list is not empty.
 //!
-//! The source directory is made from the pinned releases, as follows, with `ruff` 0.17.4 and
-//! `ty` 0.0.106 on `PATH`:
+//! The source directory is made from the pinned releases, as follows, with `ruff` 0.17.6 and
+//! `ty` 0.0.113 on `PATH`:
 //!
 //! ```text
 //! ruff/rules.json            ruff rule --all --output-format json
@@ -20,18 +20,18 @@
 //! ruff/defaults-preview.txt  ruff check --isolated --preview --show-settings empty.py
 //! ruff/help/<command>.txt    ruff help, and ruff <command> --help for analyze, analyze graph,
 //!                            check, clean, config, format, linter, rule, server and version
-//! ruff/ruff.schema.json      ruff.schema.json at the tag 0.17.4
-//! ruff/rule_redirects.rs     crates/ruff_linter/src/rule_redirects.rs at the tag 0.17.4
-//! ruff/editor-settings.md    docs/editors/settings.md at the tag 0.17.4
+//! ruff/ruff.schema.json      ruff.schema.json at the tag 0.17.6
+//! ruff/rule_redirects.rs     crates/ruff_linter/src/rule_redirects.rs at the tag 0.17.6
+//! ruff/editor-settings.md    docs/editors/settings.md at the tag 0.17.6
 //! ty/rules.json              ty explain rule --output-format json
 //! ty/help/<command>.txt      ty help, and ty <command> --help for check, explain,
 //!                            explain rule, server and version
 //! ty/ty.schema.json          ty.schema.json of astral-sh/ruff at b6d8e21241a2f24e11c7d9b11cd26d629a866403
 //! ty/diagnostic.rs           crates/ty_python_semantic/src/types/diagnostic.rs at that commit
 //! ty/options.rs              crates/ty_project/src/metadata/options.rs at that commit
-//! ty/rules.md                docs/reference/rules.md of astral-sh/ty at the tag 0.0.106
-//! ty/editor-settings.md      docs/reference/editor-settings.md at the tag 0.0.106
-//! ty/environment.md          docs/reference/environment.md at the tag 0.0.106
+//! ty/rules.md                docs/reference/rules.md of astral-sh/ty at the tag 0.0.113
+//! ty/editor-settings.md      docs/reference/editor-settings.md at the tag 0.0.113
+//! ty/environment.md          docs/reference/environment.md at the tag 0.0.113
 //! ```
 
 use std::collections::{BTreeMap, BTreeSet};

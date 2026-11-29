@@ -17,8 +17,8 @@ use serde::{Deserialize, Serialize};
 pub const DECISIONS: &str = include_str!("decisions.jsonl");
 
 /// The releases the decisions were reviewed for.
-pub const RUFF_RELEASE: &str = "0.17.4";
-pub const TY_RELEASE: &str = "0.0.106";
+pub const RUFF_RELEASE: &str = "0.17.6";
+pub const TY_RELEASE: &str = "0.0.113";
 pub const PYTEST_RELEASE: &str = "9.2.0";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize)]

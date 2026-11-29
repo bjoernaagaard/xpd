@@ -18,7 +18,7 @@ already. The table lists what it reports and what it leaves alone.
 
 | Call | Reported around | Left alone |
 | --- | --- | --- |
-| `float()` | `mean`, `median`, `std`, `var`, `sem`, `skew`, `kurt`, `corr` and `autocorr` without an axis, in a file that imports numpy or pandas. `np.sqrt`, `np.exp`, `np.log`, `np.hypot`, `np.mean`, `np.median`, `np.percentile`, `np.quantile`, `np.average`, `np.interp`, `np.trapezoid`, `np.linalg.norm` and the `nan` forms without an axis. A division with `/` | A call with `axis=`, and a file that imports torch, jax, tensorflow, xarray, cupy, dask, mlx, polars or sympy |
+| `float()` | `mean`, `median`, `std`, `var`, `corr` and `autocorr` without an axis, in a file that imports numpy or pandas. `np.sqrt`, `np.exp`, `np.log`, `np.hypot`, `np.mean`, `np.median`, `np.percentile`, `np.quantile`, `np.average`, `np.interp`, `np.trapezoid`, `np.linalg.norm` and the `nan` forms without an axis. A division with `/` | A call with `axis=`, `sem`/`skew`/`kurt` (which `pandas-stubs` types as `Scalar`), `return` inside a `-> float` function, an assignment annotated with `float`, and a file that imports torch, jax, tensorflow, xarray, cupy, dask, mlx, polars or sympy |
 | `int()` | `nunique()`, `.size`, `.ndim` and `.shape[0]` | `sum`, `count`, `argmax` and `np.count_nonzero`, which return `np.int64`. `len(x)` and `round(x)`, which ruff's `RUF046` reports |
 | `str()` | An f-string, and `isoformat`, `strftime`, `format`, `join`, `strip`, `lower`, `upper`, `title`, `removeprefix`, `removesuffix`, `read_text`, `decode`, `hexdigest` and `as_posix` | A plain string, which ruff's `UP018` reports |
 | `bool()` | `not x`, `x in y`, `x is y`, `isinstance`, `any`, `all`, `startswith`, `endswith`, `exists`, `is_file`, `is_dir`, `.empty` and `.is_unique` | A comparison such as `a < b`, which returns `np.bool` on NumPy values |
@@ -32,8 +32,11 @@ The safe fix writes the value without `int()`, `str()` or `bool()`. With the uns
 xpd applies the replacement with `--fix`, and the one for `float()` with `--fix --unsafe-fixes`.
 
 Each call converts a value to the type it has. The table shows what Python returned on NumPy
-2.5.5 and pandas 3.1.1, and ty 0.0.105 accepted `return x.mean()` in a function that returns
-`float`.
+2.5.5 and pandas 3.1.1, and `ty` 0.0.113 accepted `return x.mean()` in a function that returns
+`float` for `NDArray[np.float64]` and `pd.Series[float]`. Operations whose stubs return
+`np.floating[Any]` (such as `np.vdot`) or `Scalar` (such as `Series.sem()`, `Series.skew()`, and
+`Series.kurt()` in `pandas-stubs`) are not subtypes of `float` for `ty`; convert those with
+`.item()` or narrow them with `float()` in a `-> float` return or `: float` assignment.
 
 | Expression | Type | `isinstance` of the type in the name |
 | --- | --- | --- |

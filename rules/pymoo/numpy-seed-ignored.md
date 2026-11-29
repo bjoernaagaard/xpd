@@ -5,7 +5,8 @@ Since pymoo 0.6.1.6, pymoo draws from its own generator, so `np.random.seed` doe
 -    def _do(self, problem, n_samples, **kwargs):
 -        return np.random.random((n_samples, problem.n_var))
 +    def _do(self, problem, n_samples, random_state=None, **kwargs):
-+        return random_state.random((n_samples, problem.n_var))
++        rng = np.random.default_rng() if random_state is None else random_state
++        return rng.random((n_samples, problem.n_var))
  
 -np.random.seed(1)
 -res = minimize(problem, NSGA2(pop_size=100, sampling=MySampling()), ("n_gen", 200))

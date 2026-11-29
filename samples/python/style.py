@@ -317,6 +317,31 @@ def spread_for_ty(values: np.ndarray) -> float:
     return float(values.std())
 
 
+def spread_typed_assignment(values: np.ndarray) -> float:
+    width: float = float(values.std())
+    return width
+
+
+def ratio_for_ty(values: np.ndarray, denom: float) -> float:
+    return float(values[0] / denom)
+
+
+def ratio_typed_assignment(values: np.ndarray, denom: float) -> float:
+    ratio: float = float(values[0] / denom)
+    return ratio
+
+
+def ratio_untyped(values: np.ndarray, denom: float):
+    return float(values[0] / denom)  # xpd: same-type-conversion
+
+
+def series_scalar_stats(values: Any) -> tuple[float, float, float]:
+    sem_val = float(values.sem())
+    skew_val = float(values.skew())
+    kurt_val = float(values.kurt())
+    return sem_val, skew_val, kurt_val
+
+
 def by_column(values: np.ndarray) -> list[float]:
     return list(values.mean(axis=0))
 
@@ -327,6 +352,11 @@ def first_value(values: np.ndarray):
 
 def first_value_for_ty(values: np.ndarray) -> float:
     return float(values[0])
+
+
+def first_value_typed_assignment(values: np.ndarray) -> float:
+    first: float = float(values[0])
+    return first
 
 
 def parsed(fields: list[str]) -> float:

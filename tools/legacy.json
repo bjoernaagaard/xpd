@@ -378,7 +378,7 @@
   "rules/python/orjson-loads-decoded.yml": "1-10",
   "rules/python/pack.yml": "1",
   "rules/python/record-without-namedtuple.yml": "1-7",
-  "rules/python/same-type-conversion.yml": "1-7,35-38,59-61,69-73,94-95,119-122",
+  "rules/python/same-type-conversion.yml": "35-38,69-73,94-95,119-122",
   "rules/python/setdefault-without-defaultdict.yml": "1-8",
   "rules/python/slotted-base-without-slots.yml": "1-12",
   "rules/python/strptime-without-fromisoformat.yml": "1-8",

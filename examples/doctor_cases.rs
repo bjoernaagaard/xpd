@@ -3,7 +3,7 @@
 //!
 //! ```text
 //! cargo build
-//! cargo run --example doctor_cases -- target/debug/xpd --ruff <ruff 0.17.4> --ty <ty 0.0.106> \
+//! cargo run --example doctor_cases -- target/debug/xpd --ruff <ruff 0.17.6> --ty <ty 0.0.113> \
 //!     --uv <uv> [--newer-ruff <ruff 0.17.5>]
 //! ```
 //!
@@ -1455,7 +1455,7 @@ impl Runner {
                 "tools = [\"ruff\", \"ty\", \"pytest\"]",
                 "build-backend = \"uv_build\"",
                 "\"unnecessary-assign\"",
-                "\"ruff==0.17.4\"",
+                "\"ruff==0.17.6\"",
                 "\"pytest==9.2.0\"",
             ],
             &["exclude-newer", "tombi==", "lefthook==", "\"RET504\""],

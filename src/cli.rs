@@ -320,7 +320,7 @@ enum Cmd {
     /// The profile is one complete target setup that ships with xpd: the Ruff rules, ty rule
     /// levels, pytest settings and pytest plugins every project gets, and the lock files each
     /// kind of project needs. Doctor prints a unified diff of pyproject.toml with the reason for
-    /// each change, then the conditional advice for Ruff 0.17.4, ty 0.0.106 and pytest 9.2.0
+    /// each change, then the conditional advice for Ruff 0.17.6, ty 0.0.113 and pytest 9.2.0
     /// that the project's code points to. `--check` exits 1 when the project drifts from the
     /// profile, and `--apply` writes the diff, runs uv lock, and records the profile revision in
     /// [tool.xpd.profile]. A project records a deliberate exception there with its reason.

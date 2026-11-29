@@ -1,10 +1,3 @@
-# float() around a value that is a float already. mean, median, std, var, sem, skew, kurt, corr
-# and autocorr of an array or a Series return np.float64 when no axis is given, and np.float64
-# is a subclass of float: isinstance(np.arange(4.0).mean(), float) was True on NumPy 2.5.5 and
-# pandas 3.1.1, and ty 0.0.105 accepted `return x.mean()` in a function that returns float. The
-# rule runs only in a file that imports numpy or pandas, and not in one that imports a library
-# whose mean returns its own array type. The fix is unsafe, because the mean of a float32 array
-# is an np.float32, which is not a subclass of float.
 id: same-type-conversion
 language: python
 severity: warning
@@ -12,20 +5,25 @@ message: $VALUE is a float already, because np.float64 is a subclass of float. D
 rule:
   pattern: float($VALUE)
   not:
-    inside:
-      stopBy: end
-      kind: return_statement
-      inside:
-        stopBy: end
-        kind: function_definition
-        has: { field: return_type, regex: '\bfloat\b' }
+    any:
+      - inside:
+          stopBy: end
+          kind: return_statement
+          inside:
+            stopBy: end
+            kind: function_definition
+            has: { field: return_type, regex: '\bfloat\b' }
+      - inside:
+          stopBy: end
+          kind: assignment
+          has: { field: type, regex: '\bfloat\b' }
   has:
     field: arguments
     has:
       kind: call
       pattern: $VALUE
       all:
-        - has: { field: function, kind: attribute, has: { field: attribute, regex: ^(mean|median|std|var|sem|skew|kurt|corr|autocorr)$ } }
+        - has: { field: function, kind: attribute, has: { field: attribute, regex: ^(mean|median|std|var|corr|autocorr)$ } }
         - not: { has: { field: arguments, has: { stopBy: end, kind: keyword_argument, has: { field: name, regex: ^(axis|level|dtype|out|keepdims)$ } } } }
         - not: { has: { field: arguments, has: { any: [{ kind: integer }, { kind: tuple }] } } }
   inside:
@@ -51,13 +49,18 @@ message: $VALUE is a float already, because np.float64 is a subclass of float. D
 rule:
   pattern: float($VALUE)
   not:
-    inside:
-      stopBy: end
-      kind: return_statement
-      inside:
-        stopBy: end
-        kind: function_definition
-        has: { field: return_type, regex: '\bfloat\b' }
+    any:
+      - inside:
+          stopBy: end
+          kind: return_statement
+          inside:
+            stopBy: end
+            kind: function_definition
+            has: { field: return_type, regex: '\bfloat\b' }
+      - inside:
+          stopBy: end
+          kind: assignment
+          has: { field: type, regex: '\bfloat\b' }
   has:
     field: arguments
     has:
@@ -72,15 +75,25 @@ rule:
 fix: $VALUE
 metadata: { fix: unsafe }
 ---
-# float() around a true division. In Python 3, `/` on two ints or two floats returns a float,
-# and on NumPy float64 or int64 values it returned np.float64 on NumPy 2.5.5. No fix, because a
-# Decimal, a Fraction or a float32 on either side gives another type.
 id: same-type-conversion
 language: python
 severity: warning
 message: A division with / returns a float already. Drop the float() around it.
 rule:
   pattern: float($A / $B)
+  not:
+    any:
+      - inside:
+          stopBy: end
+          kind: return_statement
+          inside:
+            stopBy: end
+            kind: function_definition
+            has: { field: return_type, regex: '\bfloat\b' }
+      - inside:
+          stopBy: end
+          kind: assignment
+          has: { field: type, regex: '\bfloat\b' }
 ---
 # int() around a value that is an int already. On pandas 3.1.1 and NumPy 2.5.5, nunique(),
 # .size, .ndim and .shape[0] each returned a Python int. ruff's RUF046 reports int(len(x)) and

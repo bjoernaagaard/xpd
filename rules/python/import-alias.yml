@@ -88,6 +88,7 @@ utils:
       - all: [{ has: { field: name, regex: ^polars\.selectors$ } }, { has: { field: alias, regex: ^cs$ } }]
       - all: [{ has: { field: name, regex: ^scipy$ } }, { has: { field: alias, regex: ^sp$ } }]
       - all: [{ has: { field: name, regex: ^scipy\.special$ } }, { has: { field: alias, regex: ^sc$ } }]
+      - all: [{ has: { field: name, regex: ^matplotlib$ } }, { has: { field: alias, regex: ^mpl$ } }]
       - all: [{ has: { field: name, regex: ^matplotlib\.pyplot$ } }, { has: { field: alias, regex: ^plt$ } }]
       - all: [{ has: { field: name, regex: ^seaborn$ } }, { has: { field: alias, regex: ^sns$ } }]
       - all: [{ has: { field: name, regex: ^plotly\.express$ } }, { has: { field: alias, regex: ^px$ } }]

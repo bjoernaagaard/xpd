@@ -14,7 +14,7 @@ Every setting in the profile has a pinned release, rationale, and upstream sourc
 
 | Area | What the profile enforces |
 | --- | --- |
-| Ruff | `select = ["E4", "E7", "E9", "F", "I"]`, `required-version = "==0.17.4"` |
+| Ruff | `select = ["E4", "E7", "E9", "F", "I"]`, `required-version = "==0.17.6"` |
 | ty | `error` on blanket ignores, unused ignores, disjoint casts, and missing direct dependencies |
 | pytest | `strict = true`, `-ra --import-mode=importlib -p no:doctest`, `filterwarnings = ["error"]`, no reruns |
 | Packaging and locks | `requires-python`, pinned dev tools in `[dependency-groups]`, `exclude-newer`, and up-to-date `uv.lock` |
@@ -52,7 +52,7 @@ addopts = "--reruns 2 --strict-markers"
 
 ```console
 $ xpd doctor --format text
-Profile revision 8, kind application, suggested because [project] has no [build-system], so uv runs it without building it
+Profile revision 9, kind application, suggested because [project] has no [build-system], so uv runs it without building it
   A program that runs from its checkout or as an installed command, locked in uv.lock.
 pyproject.toml records no profile yet.
 ...
@@ -63,7 +63,7 @@ pyproject.toml records no profile yet.
 +select = ["E4", "E7", "E9", "F", "I"]
 ...
 +[tool.xpd.profile]
-+revision = 8
++revision = 9
 +kind = "application"
 ...
 Changes
@@ -95,4 +95,4 @@ Run `xpd doctor --format json` for machine-readable output containing `profile` 
 | --- | --- |
 | `0` | Report printed, `--check` matched the profile, or `--apply` succeeded |
 | `1` | `--check` found drift, an out-of-date lock, a conflict, or an invalid exception |
-| `2` | Unreadable project, unsupported layout (such as a uv workspace or duplicate pytest tables), missing Ruff 0.17.4 check, or blocked `--apply` |
+| `2` | Unreadable project, unsupported layout (such as a uv workspace or duplicate pytest tables), missing Ruff 0.17.6 check, or blocked `--apply` |

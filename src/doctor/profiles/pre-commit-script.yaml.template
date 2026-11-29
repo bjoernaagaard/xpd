@@ -5,13 +5,13 @@ repos:
       - id: ruff-check
         name: ruff-check
         language: unsupported
-        entry: uvx ruff@0.17.4 check
+        entry: uvx ruff@0.17.6 check
         types_or: [python, pyi, jupyter]
         stages: [pre-commit]
       - id: ruff-format
         name: ruff-format
         language: unsupported
-        entry: uvx ruff@0.17.4 format --check
+        entry: uvx ruff@0.17.6 format --check
         types_or: [python, pyi, jupyter]
         stages: [pre-commit]
       - id: tombi-lint

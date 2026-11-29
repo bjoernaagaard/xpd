@@ -13,13 +13,18 @@ message: A number from a float64 array or a Series is a float already, and so is
 rule:
   pattern: float($VALUE)
   not:
-    inside:
-      stopBy: end
-      kind: return_statement
-      inside:
-        stopBy: end
-        kind: function_definition
-        has: { field: return_type, regex: '\bfloat\b' }
+    any:
+      - inside:
+          stopBy: end
+          kind: return_statement
+          inside:
+            stopBy: end
+            kind: function_definition
+            has: { field: return_type, regex: '\bfloat\b' }
+      - inside:
+          stopBy: end
+          kind: assignment
+          has: { field: type, regex: '\bfloat\b' }
   has:
     field: arguments
     has:
@@ -48,13 +53,18 @@ message: A number from a float64 array or a Series is a float already, and so is
 rule:
   pattern: float($VALUE)
   not:
-    inside:
-      stopBy: end
-      kind: return_statement
-      inside:
-        stopBy: end
-        kind: function_definition
-        has: { field: return_type, regex: '\bfloat\b' }
+    any:
+      - inside:
+          stopBy: end
+          kind: return_statement
+          inside:
+            stopBy: end
+            kind: function_definition
+            has: { field: return_type, regex: '\bfloat\b' }
+      - inside:
+          stopBy: end
+          kind: assignment
+          has: { field: type, regex: '\bfloat\b' }
   has:
     field: arguments
     has:
