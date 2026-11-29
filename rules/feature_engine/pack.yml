@@ -1,5 +1,5 @@
 defaultCategory: features
-workflows: [data-prep, feature-review]
+workflows: [data-prep, feature-engineering]
 categoryPrefixes:
   feature_engine.creation: features
   feature_engine.dataframe_checks: data

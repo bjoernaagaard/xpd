@@ -57,7 +57,7 @@ pub(super) fn survey(
         root.to_path_buf(),
         None,
         &Filters {
-            rules: packs_for_workflow(WorkflowId::TsReview)
+            rules: packs_for_workflow(WorkflowId::TimeSeries)
                 .iter()
                 .copied()
                 .map(str::to_owned)
@@ -164,7 +164,7 @@ fn check_catalog(
         .filter_map(|report| {
             let issue = report.issue();
             let rule = &issue.id;
-            if !packs_for_workflow(WorkflowId::TsReview).contains(&rule.package()) {
+            if !packs_for_workflow(WorkflowId::TimeSeries).contains(&rule.package()) {
                 return None;
             }
             let kind = Kind::from_str(rule.name(), false).ok()?;

@@ -598,7 +598,7 @@ fn read_index_file(path: &Path) -> Result<Index> {
 fn validate_index(index: &Index, label: &str) -> Result<()> {
     ensure!(
         index.schema_version == INDEX_SCHEMA,
-        "{label} has index schema {}, and this xpd reads schema {INDEX_SCHEMA}. Build the index again with xpd index.",
+        "{label} has index schema {}, and this xpd reads schema {INDEX_SCHEMA}. Build the index again with xpd library index.",
         index.schema_version
     );
     for entry in &index.entries {

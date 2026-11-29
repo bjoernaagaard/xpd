@@ -102,7 +102,7 @@ The `build_pipeline` prompt instructs an agent to record its library choice in `
 | Data and profile | File path, target column, row count, dtypes, nulls | `xpd profile` and [`contract`](../../mcp/tools/contract/) |
 | Split and preprocessing | Seed, holdout share, raw columns, single `Pipeline` | `xpd graph` and `contract` |
 | Lint and leaks | Zero lint errors across all three scripts | `xpd check` |
-| Validation and refit | Fold scores, exact unrounded holdout score, raw-row refit match | `xpd refit` |
+| Validation and refit | Fold scores, exact unrounded holdout score, raw-row refit match | `xpd gates refit` |
 | Reproducibility and serving | Deterministic reruns and `predict.py` agreement with `train.py` | `xpd equiv` |
 
 See [`gates`](../../mcp/tools/gates/) for the full tool schema.

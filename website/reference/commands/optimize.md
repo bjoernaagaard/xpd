@@ -36,7 +36,7 @@ stateDiagram-v2
 
 ```console
 $ xpd optimize --questions --format json | jq -c '{facts: (.facts | length), questions: (.questions | length)}'
-{"facts":4,"questions":6}
+{"facts":9,"questions":10}
 ```
 
 ## Exit status

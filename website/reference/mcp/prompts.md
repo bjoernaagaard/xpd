@@ -16,16 +16,12 @@ Lint samples/bad.py with xpd and fix what it finds.
 
 ## review
 
-The agent reviews a path or a git range with the Python review skill and `xpd check`.
+The agent reviews a path or a git range with the xpd skill and `xpd check`.
 
 ## refactor_data_logic
 
 The agent refactors a script and proves with `xpd equiv --since HEAD` that its result did not
 change.
-
-## add_to_dataflow
-
-The agent adds or changes a step or a node, and runs `xpd graph` before and after.
 
 ## build_pipeline
 

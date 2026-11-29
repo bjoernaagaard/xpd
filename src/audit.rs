@@ -298,15 +298,17 @@ fn run_static_workflow(
     commit: &str,
 ) -> Result<AuditSurvey> {
     match workflow {
-        WorkflowId::ChartReview => crate::chart_review::audit_survey(paths, tree, top, commit),
+        WorkflowId::Charts => crate::chart_review::audit_survey(paths, tree, top, commit),
         WorkflowId::DataPrep => crate::data_prep::audit_survey(paths, tree, top, commit),
         WorkflowId::Discover => crate::discover::audit_survey(paths, tree, top, commit),
-        WorkflowId::FeatureReview => crate::feature_review::audit_survey(paths, tree, top, commit),
+        WorkflowId::FeatureEngineering => {
+            crate::feature_review::audit_survey(paths, tree, top, commit)
+        }
         WorkflowId::Harden => crate::harden::audit_survey(paths, tree, top, commit),
-        WorkflowId::ModelReview => crate::model_review::audit_survey(paths, tree, top, commit),
-        WorkflowId::OptReview => crate::opt_review::audit_survey(paths, tree, top, commit),
+        WorkflowId::Modeling => crate::model_review::audit_survey(paths, tree, top, commit),
+        WorkflowId::MathOpt => crate::opt_review::audit_survey(paths, tree, top, commit),
         WorkflowId::Optimize => crate::optimize::audit_survey(paths, tree, top, commit),
-        WorkflowId::TsReview => crate::ts_review::audit_survey(paths, tree, top, commit),
+        WorkflowId::TimeSeries => crate::ts_review::audit_survey(paths, tree, top, commit),
         WorkflowId::Untangle => crate::untangle::audit_survey(paths, tree, top, commit),
     }
 }

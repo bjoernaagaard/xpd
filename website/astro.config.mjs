@@ -58,7 +58,7 @@ export default defineConfig({
           label: 'Data and ML ledgers',
           collapsed: true,
           items: [
-            ...['data-prep', 'ts-review', 'feature-review', 'model-review', 'opt-review', 'chart-review', 'gates'].map(
+            ...['data-prep', 'time-series', 'feature-engineering', 'modeling', 'math-opt', 'charts', 'gates'].map(
               (id) => ({ slug: `guides/${id}` }),
             ),
           ],

@@ -1,5 +1,5 @@
 defaultCategory: evaluation
-workflows: [model-review]
+workflows: [modeling]
 categoryPrefixes:
   mapie.exchangeability_testing: statistics
   mapie.subsample: statistics

@@ -1,5 +1,5 @@
 defaultCategory: optimization
-workflows: [opt-review]
+workflows: [math-opt]
 categoryPrefixes:
   cvxpy.atoms: numerics
   cvxpy.constraints: models

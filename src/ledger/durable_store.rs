@@ -362,7 +362,7 @@ pub(super) fn require_applied_receipt(receipt: &Receipt) -> Result<()> {
 
 /// Opens the latest recorded `feature-review` journal for `workspace`, if one exists.
 pub(super) fn feature_journal(workspace: &RunWorkspace) -> Result<Option<RunJournal>> {
-    let store = WorktreeRunStore::open(workspace, WorkflowId::FeatureReview)?;
+    let store = WorktreeRunStore::open(workspace, WorkflowId::FeatureEngineering)?;
     let latest = store.latest()?;
     latest
         .as_ref()
@@ -375,7 +375,7 @@ pub(super) fn open_run(
     latest: Option<&LatestRun>,
     workflow: WorkflowId,
 ) -> Result<(u64, RunJournal)> {
-    let cli = workflow.as_str();
+    let cli = workflow.cli_path();
     let Some(latest) = latest else {
         bail!("no run is open. Start one with `xpd {cli} start`");
     };
@@ -448,7 +448,7 @@ pub(super) fn migrate_legacy_journal(
     if !workspace.journal.is_file() {
         return Ok(());
     }
-    let cli = store.workflow.as_str();
+    let cli = store.workflow.cli_path();
     let shown = workspace.journal.display();
     let text =
         fs::read_to_string(&workspace.journal).with_context(|| format!("cannot read {shown}"))?;

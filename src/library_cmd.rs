@@ -65,6 +65,36 @@ pub(crate) enum LibraryCommand {
         #[arg(long, value_enum)]
         format: Option<Format>,
     },
+    /// Parse library source into a versioned index file without importing or running library code.
+    Index(IndexArgs),
+}
+
+#[derive(Debug, clap::Args)]
+pub(crate) struct IndexArgs {
+    /// The library's source folder or installed package folder, such as a site-packages folder.
+    source: PathBuf,
+    /// The Python import name of the library, such as `sklego`.
+    #[arg(long)]
+    package: String,
+    /// The library version. Default: the version in the wheel metadata, so give it for a
+    /// source checkout.
+    #[arg(long)]
+    version: Option<String>,
+    /// The file to write. Default: indexes/<package>.json, in a folder that exists.
+    #[arg(long)]
+    output: Option<PathBuf>,
+    /// Documentation and gallery root to harvest with the symbol index.
+    #[arg(long, requires_all = ["source_url", "license"])]
+    examples: Option<PathBuf>,
+    /// Repository URL ending in /blob/<pinned revision> for example attribution.
+    #[arg(long, requires = "examples")]
+    source_url: Option<String>,
+    /// The source's license file, which names the license of each recipe.
+    #[arg(long, requires = "examples")]
+    license: Option<PathBuf>,
+    /// Report each public module's category and source on stderr.
+    #[arg(long)]
+    category_report: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -170,8 +200,86 @@ impl LibraryCommand {
                 },
                 format.unwrap_or(default_format),
             ),
+            Self::Index(args) => refresh_index(args).map(|()| ExitCode::SUCCESS),
         }
     }
+}
+
+/// Builds the search index of one library from its source.
+fn refresh_index(args: IndexArgs) -> Result<()> {
+    let IndexArgs {
+        source,
+        package,
+        version,
+        output,
+        examples,
+        source_url: url,
+        license,
+        category_report,
+    } = args;
+    let version = version.map_or_else(|| index::source_version(&source, &package), Ok)?;
+    let output = output.unwrap_or_else(|| PathBuf::from(format!("indexes/{package}.json")));
+    let categories = catalog::current_categories()?;
+    let mut index = index::generate(&source, &package, &version, index::GriffeFallback::None)?;
+    index.classify(&categories);
+    if let (Some(root), Some(url), Some(license)) =
+        (examples.as_deref(), url.as_deref(), license.as_deref())
+    {
+        let stats = crate::recipe::harvest(
+            &crate::recipe::Source { root, url, license },
+            &package,
+            &mut index.entries,
+        )?;
+        println!(
+            "{package} recipes: {} candidates, {} clean, {} after fixes, {} dropped, {} capped, {} shipped",
+            stats.candidates, stats.clean, stats.fixed, stats.dropped, stats.capped, stats.retained
+        );
+        index.recipes = Some(stats);
+    } else {
+        let previous = match fs::read(&output) {
+            Ok(bytes) => Some(
+                serde_json::from_slice::<Index>(&bytes)
+                    .with_context(|| format!("cannot parse existing index {}", output.display()))?,
+            ),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+            Err(error) => {
+                return Err(error)
+                    .with_context(|| format!("cannot read existing index {}", output.display()));
+            }
+        };
+        if let Some(previous) =
+            previous.filter(|previous| previous.package == package && previous.version == version)
+        {
+            index.entries.extend(
+                previous
+                    .entries
+                    .into_iter()
+                    .filter(|entry| entry.kind == index::Kind::Recipe),
+            );
+            index.recipes = previous.recipes;
+        }
+    }
+    fs::write(&output, serde_json::to_vec(&index)?)?;
+    if category_report {
+        let mut counts = std::collections::BTreeMap::new();
+        for (module, classification) in &index.categories.module_categories {
+            eprintln!("{module}: {classification}");
+            *counts.entry(classification.category).or_insert(0) += 1;
+        }
+        eprintln!(
+            "xpd: {} public modules",
+            index.categories.module_categories.len()
+        );
+        for (category, count) in counts {
+            eprintln!("  {category}: {count}");
+        }
+    }
+    println!(
+        "{package} {version}: {} entries written to {}",
+        index.entries.len(),
+        output.display()
+    );
+    Ok(())
 }
 
 fn add_library(

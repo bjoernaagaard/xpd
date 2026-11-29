@@ -1,6 +1,6 @@
 Manage local and third-party Python library indexes configured under `[tool.xpd.libraries]` in `pyproject.toml`.
 
-Indexes added with `xpd library add` layer cleanly alongside xpd's bundled libraries in `xpd find`, `xpd api`, `xpd hook`, `xpd mcp`, `xpd gates`, and `xpd untangle`.
+Indexes added with `xpd library add` layer cleanly alongside xpd's bundled libraries in `xpd find`, `xpd api`, `xpd hook`, `xpd mcp`, `xpd gates`, and `xpd enhance untangle`.
 
 ## Examples
 

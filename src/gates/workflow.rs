@@ -34,9 +34,9 @@ use crate::venv;
 use crate::workspace::Workspace;
 
 use super::{
-    CheckIssue, CheckReport, Contract, DiscoveryProof, Equivalence, Gate, GateReport, GatesCommand,
-    GraphReport, Profile, Proof, Refit, format_gates_text, inside_file, judge, read_contract,
-    read_discovery, validate_seed_rules,
+    CheckIssue, CheckReport, Contract, DiscoveryProof, Equivalence, Gate, GateReport,
+    GatesWorkflow, GraphReport, Profile, Proof, Refit, format_gates_text, inside_file, judge,
+    read_contract, read_discovery, validate_seed_rules,
 };
 
 const ORCHESTRATION: &str = "xpd.gates.workflow";
@@ -888,20 +888,20 @@ async fn wait_for_receipt(client: &Client, run: &str, receipt: &str) -> Result<G
     }
 }
 
-pub(crate) fn run(command: GatesCommand, default_format: Format) -> Result<ExitCode> {
+pub(crate) fn run(command: GatesWorkflow, default_format: Format) -> Result<ExitCode> {
     let root = env::current_dir()?.canonicalize()?;
     let format = match &command {
-        GatesCommand::Start { format, .. }
-        | GatesCommand::Retry { format, .. }
-        | GatesCommand::Status { format, .. }
-        | GatesCommand::Resume { format, .. } => format.unwrap_or(default_format),
+        GatesWorkflow::Start { format, .. }
+        | GatesWorkflow::Retry { format, .. }
+        | GatesWorkflow::Status { format, .. }
+        | GatesWorkflow::Resume { format, .. } => format.unwrap_or(default_format),
     };
-    let observing = matches!(command, GatesCommand::Status { .. });
+    let observing = matches!(command, GatesWorkflow::Status { .. });
     let run_id = match &command {
-        GatesCommand::Start { .. } => Uuid::new_v4(),
-        GatesCommand::Retry { run, .. }
-        | GatesCommand::Status { run, .. }
-        | GatesCommand::Resume { run, .. } => *run,
+        GatesWorkflow::Start { .. } => Uuid::new_v4(),
+        GatesWorkflow::Retry { run, .. }
+        | GatesWorkflow::Status { run, .. }
+        | GatesWorkflow::Resume { run, .. } => *run,
     }
     .simple()
     .to_string();
@@ -923,7 +923,7 @@ pub(crate) fn run(command: GatesCommand, default_format: Format) -> Result<ExitC
 }
 
 async fn submit_command(
-    command: GatesCommand,
+    command: GatesWorkflow,
     client: &Client,
     root: &Path,
     run_id: &str,
@@ -931,7 +931,7 @@ async fn submit_command(
     existing: Option<&GateRunState>,
 ) -> Result<()> {
     match command {
-        GatesCommand::Start {
+        GatesWorkflow::Start {
             contract,
             train,
             predict,
@@ -962,7 +962,7 @@ async fn submit_command(
                 )
                 .await?;
         }
-        GatesCommand::Retry {
+        GatesWorkflow::Retry {
             discovery,
             no_cache,
             ..
@@ -996,7 +996,7 @@ async fn submit_command(
                 )
                 .await?;
         }
-        GatesCommand::Resume { .. } => {
+        GatesWorkflow::Resume { .. } => {
             client
                 .enqueue_event_typed(
                     run_id,
@@ -1008,19 +1008,19 @@ async fn submit_command(
                 )
                 .await?;
         }
-        GatesCommand::Status { .. } => unreachable!("status returned before submit"),
+        GatesWorkflow::Status { .. } => unreachable!("status returned before submit"),
     }
     Ok(())
 }
 
-async fn execute(command: GatesCommand, root: PathBuf, run_id: &str) -> Result<GateRunState> {
-    let mode = if matches!(command, GatesCommand::Start { .. }) {
+async fn execute(command: GatesWorkflow, root: PathBuf, run_id: &str) -> Result<GateRunState> {
+    let mode = if matches!(command, GatesWorkflow::Start { .. }) {
         StoreMode::Create
     } else {
         StoreMode::Existing
     };
     let path = store_path(&root, run_id, mode)?;
-    let _writer = if matches!(command, GatesCommand::Status { .. }) {
+    let _writer = if matches!(command, GatesWorkflow::Status { .. }) {
         None
     } else {
         let file = fs::File::options()
@@ -1048,7 +1048,7 @@ async fn execute(command: GatesCommand, root: PathBuf, run_id: &str) -> Result<G
     let client = Client::new(Arc::<SqliteProvider>::clone(&provider));
     let existing = read_state(client.get_orchestration_status(run_id).await?)?;
 
-    if matches!(command, GatesCommand::Status { .. }) {
+    if matches!(command, GatesWorkflow::Status { .. }) {
         return existing.context("gates start is queued; run `xpd gates resume` to advance it");
     }
 

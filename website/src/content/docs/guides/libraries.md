@@ -3,7 +3,7 @@ title: Index project libraries
 description: Add third-party or internal Python packages to [tool.xpd.libraries] so xpd find, xpd api, MCP discovery, and untangle cover your own stack.
 ---
 
-Run `xpd library add <package>` to parse any installed third-party or internal Python package into a project-local index under `[tool.xpd.libraries]` without importing or executing that library. Once added, `xpd find`, `xpd api`, `xpd hook`, `xpd untangle`, and MCP `discovery_gate` search your project libraries alongside xpd's bundled indexes.
+Run `xpd library add <package>` to parse any installed third-party or internal Python package into a project-local index under `[tool.xpd.libraries]` without importing or executing that library. Once added, `xpd find`, `xpd api`, `xpd hook`, `xpd enhance untangle`, and MCP `discovery_gate` search your project libraries alongside xpd's bundled indexes.
 
 ```mermaid
 flowchart LR

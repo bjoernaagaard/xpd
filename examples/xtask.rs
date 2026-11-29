@@ -684,7 +684,7 @@ fn scaffold_pack(
         "     uv venv /var/tmp/xpd-source/venv && uv pip install --python /var/tmp/xpd-source/venv/bin/python --no-deps {module}"
     );
     println!(
-        "     uv run --no-project --with griffe==2.4.1 xpd index /var/tmp/xpd-source/venv/lib/python*/site-packages --package {module}"
+        "     uv run --no-project --with griffe==2.4.1 xpd library index /var/tmp/xpd-source/venv/lib/python*/site-packages --package {module}"
     );
     println!("  3. Add discovery questions to indexes/questions.json and run:");
     println!("     cargo run --quiet -- find --write-vectors indexes/vectors.bin");
@@ -1062,7 +1062,7 @@ fn inspect_pack_index(root: &Path, module: &str) -> Result<usize> {
     let index_path = root.join("indexes").join(format!("{module}.json"));
     ensure!(
         index_path.is_file(),
-        "{} does not exist; generate it with `uv run --no-project --with griffe==2.4.1 xpd index <site-packages> --package {module}`",
+        "{} does not exist; generate it with `uv run --no-project --with griffe==2.4.1 xpd library index <site-packages> --package {module}`",
         index_path.display()
     );
     let raw = fs::read_to_string(&index_path)

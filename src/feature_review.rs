@@ -12,7 +12,7 @@ use serde_json::Value;
 use crate::ledger::{self, QuestionCatalog, Select, WorkflowId};
 use crate::output::Format;
 
-const CATALOG: &str = include_str!("../rules/xpd/feature-review.yml");
+const CATALOG: &str = include_str!("../rules/xpd/feature-engineering.yml");
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "kebab-case")]
@@ -207,7 +207,7 @@ impl Kind {
 impl ledger::LedgerKind for Kind {
     type Group = Group;
     const GROUPS: &[Group] = &[Group::CutoffAndFolds, Group::Computation, Group::Pipeline];
-    const WORKFLOW: WorkflowId = WorkflowId::FeatureReview;
+    const WORKFLOW: WorkflowId = WorkflowId::FeatureEngineering;
     const GOALS: &[ledger::Goal] = &[ledger::Goal::Design];
 
     fn source_rule(self) -> Option<&'static str> {
@@ -359,7 +359,7 @@ impl FeatureReviewArgs {
                      https://bjoernaagaard.github.io/xpd/commands/feature-review/\n"
                 };
                 format!(
-                    "xpd feature-review: {}, {} checklist items\n{manifest}{runtime}",
+                    "xpd feature-engineering: {}, {} checklist items\n{manifest}{runtime}",
                     ledger.count(),
                     ledger.checklist.len()
                 )

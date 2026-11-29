@@ -8,9 +8,9 @@ List the bundled skill names.
 
 ```console
 $ xpd skill --json | jq -r '.[].name'
-python
 xpd
 xpd-animate
+xpd-quest
 ```
 
 ## Exit status

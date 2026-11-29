@@ -1,4 +1,0 @@
-interface:
-  display_name: "Python"
-  short_description: "Write, refactor, debug, and review idiomatic Python code"
-  default_prompt: "Use $python to write or review idiomatic Python code."

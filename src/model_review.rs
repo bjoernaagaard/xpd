@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use crate::ledger::{self, Goal, QuestionCatalog, Select, WorkflowId};
 use crate::output::Format;
 
-const MODEL_CATALOG: &str = include_str!("../rules/xpd/model-review.yml");
+const MODEL_CATALOG: &str = include_str!("../rules/xpd/modeling.yml");
 
 #[derive(Deserialize, Serialize)]
 struct ModelCatalog {
@@ -60,7 +60,7 @@ enum Kind {
 
 impl ledger::LedgerKind for Kind {
     type Group = Group;
-    const WORKFLOW: WorkflowId = WorkflowId::ModelReview;
+    const WORKFLOW: WorkflowId = WorkflowId::Modeling;
     const GROUPS: &[Group] = &[
         Group::ModelDesign,
         Group::Validation,
@@ -151,7 +151,7 @@ impl ModelReviewArgs {
             model_runtime::survey_models,
             |ledger| {
                 let mut text = format!(
-                    "xpd model-review: {}, {} models, {} checklist items\n",
+                    "xpd modeling: {}, {} models, {} checklist items\n",
                     ledger.count(),
                     ledger.read.models.len(),
                     ledger.checklist.len(),

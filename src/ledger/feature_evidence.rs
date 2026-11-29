@@ -381,7 +381,7 @@ impl RecordedFeatureList {
             top: top.to_path_buf(),
             journal: resolve_git_path(
                 top,
-                &format!("xpd-{}.json", WorkflowId::FeatureReview.as_str()),
+                &format!("xpd-{}.json", WorkflowId::FeatureEngineering.as_str()),
             )?,
         };
         let journal = feature_journal(&workspace)?;

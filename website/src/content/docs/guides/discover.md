@@ -1,25 +1,25 @@
 ---
 title: Keep code discoverable by text search
-description: Audit name collisions, bare verb functions, and dynamic keys that hide definitions from plain-text search with xpd discover.
+description: Audit name collisions, bare verb functions, and dynamic keys that hide definitions from plain-text search with xpd enhance discover.
 ---
 
-Run `xpd discover` to find public names defined in multiple modules, bare verb functions such as `load` or `clean`, error messages starting with interpolated values, and dynamic keys or imports that plain-text search misses.
+Run `xpd enhance discover` to find public names defined in multiple modules, bare verb functions such as `load` or `clean`, error messages starting with interpolated values, and dynamic keys or imports that plain-text search misses.
 
 ```mermaid
 flowchart LR
-    Source["Python modules"] --> Survey["xpd discover src/"]
+    Source["Python modules"] --> Survey["xpd enhance discover src/"]
     Survey --> Findings["Name collisions, generic verbs, interpolated keys"]
-    Findings --> Plan["xpd discover plan plan.json"]
-    Plan --> Gate["Commit renames and run xpd discover gate"]
+    Findings --> Plan["xpd enhance discover plan plan.json"]
+    Plan --> Gate["Commit renames and run xpd enhance discover gate"]
 ```
 
 ## Survey discoverability findings
 
-`xpd discover` inspects Python source statically and reports both mechanical findings and how many public names are uniquely defined across the scanned files.
+`xpd enhance discover` inspects Python source statically and reports both mechanical findings and how many public names are uniquely defined across the scanned files.
 
 ```sh
-xpd discover src/
-xpd discover src/ --since main --format json
+xpd enhance discover src/
+xpd enhance discover src/ --since main --format json
 ```
 
 | Finding kind | What it catches |
@@ -35,10 +35,10 @@ xpd discover src/ --since main --format json
 
 ## Run a recorded discover ledger
 
-1. Start from a clean commit with `xpd discover start src/ --check "<project-check>"`.
-2. Inspect findings and per-module checklist items with `xpd discover src/ --format json`.
-3. Submit ordered rename fixes, accepted exceptions, and checklist answers with `xpd discover plan plan.json`.
-4. Record interface approval with `xpd discover approve <fix-id>` when renaming public symbols, commit each rename, and verify with `xpd discover gate <fix-id>`.
-5. Close the run with `xpd discover finish`.
+1. Start from a clean commit with `xpd enhance discover start src/ --check "<project-check>"`.
+2. Inspect findings and per-module checklist items with `xpd enhance discover src/ --format json`.
+3. Submit ordered rename fixes, accepted exceptions, and checklist answers with `xpd enhance discover plan plan.json`.
+4. Record interface approval with `xpd enhance discover approve <fix-id>` when renaming public symbols, commit each rename, and verify with `xpd enhance discover gate <fix-id>`.
+5. Close the run with `xpd enhance discover finish`.
 
-See [`xpd discover`](../../commands/discover/) for every option and recorded stage.
+See [`xpd enhance discover`](../../commands/enhance/discover/) for every option and recorded stage.

@@ -21,7 +21,7 @@ use crate::output::Format;
 use crate::syntax::{self, Node};
 use crate::workspace::Workspace;
 
-const OPT_CATALOG: &str = include_str!("../rules/xpd/opt-review.yml");
+const OPT_CATALOG: &str = include_str!("../rules/xpd/math-opt.yml");
 const SOLVER_FACTS: &str = include_str!("../py/solver_facts.py");
 
 #[derive(Deserialize, Serialize)]
@@ -54,7 +54,7 @@ enum Kind {
 
 impl ledger::LedgerKind for Kind {
     type Group = Group;
-    const WORKFLOW: WorkflowId = WorkflowId::OptReview;
+    const WORKFLOW: WorkflowId = WorkflowId::MathOpt;
     const GROUPS: &[Group] = &[
         Group::Formulation,
         Group::Solving,
@@ -152,7 +152,7 @@ impl OptReviewArgs {
             survey_problems,
             |ledger| {
                 let mut text = format!(
-                    "xpd opt-review: {}, {} problems, {} checklist items\n",
+                    "xpd math-opt: {}, {} problems, {} checklist items\n",
                     ledger.count(),
                     ledger.read.problems.len(),
                     ledger.checklist.len(),

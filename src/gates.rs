@@ -40,6 +40,18 @@ pub(crate) const SEED_RULES: [(&str, &str); 8] = [
 /// Durable verification of a saved scikit-learn pipeline run from raw rows to predictions.
 #[derive(Debug, Subcommand)]
 pub(crate) enum GatesCommand {
+    #[command(flatten)]
+    Workflow(GatesWorkflow),
+    /// Refit a saved Pipeline on raw training rows and compare its outputs and scores.
+    Refit {
+        /// The contract JSON that the training script saved beside its model.
+        contract: PathBuf,
+    },
+}
+
+/// Durable Duroxide workflow subcommands of `xpd gates`.
+#[derive(Debug, Subcommand)]
+pub(crate) enum GatesWorkflow {
     /// Start a durable gates run and judge the pipeline contract and scripts.
     Start {
         /// The contract JSON that the training script saved beside its model.
@@ -95,7 +107,10 @@ pub(crate) enum GatesCommand {
 
 impl GatesCommand {
     pub(crate) fn run(self, default_format: Format) -> Result<ExitCode> {
-        workflow::run(self, default_format)
+        match self {
+            Self::Workflow(workflow) => workflow::run(workflow, default_format),
+            Self::Refit { contract } => Ok(crate::cli::run_py(crate::cli::REFIT_PY, &[contract])),
+        }
     }
 }
 

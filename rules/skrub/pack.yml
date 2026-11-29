@@ -1,5 +1,5 @@
 defaultCategory: features
-workflows: [data-prep, feature-review]
+workflows: [data-prep, feature-engineering]
 categoryPrefixes:
   skrub.core: workflow
   skrub.datasets: data

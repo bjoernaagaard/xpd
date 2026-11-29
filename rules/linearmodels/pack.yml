@@ -1,5 +1,5 @@
 defaultCategory: models
-workflows: [ts-review]
+workflows: [time-series]
 categoryPrefixes:
   linearmodels.datasets: data
   linearmodels.iv.covariance: statistics

@@ -1,5 +1,5 @@
 defaultCategory: models
-workflows: [data-prep, feature-review, model-review]
+workflows: [data-prep, feature-engineering, modeling]
 categoryPrefixes:
   sklearn.calibration: evaluation
   sklearn.callback: workflow

@@ -43,7 +43,7 @@ function reviewQuestions(rule, exampleIds) {
   return [
     '## Questions of the chart review',
     '',
-    'The rule reports in code what these questions of the [chart review](../../../guides/chart-review/) ask of the drawn chart. `xpd chart-review` asks them for each chart, in plotly or in any other library.',
+    'The rule reports in code what these questions of the [charts guide](../../../guides/charts/) ask of the drawn chart. `xpd charts` asks them for each chart, in plotly or in any other library.',
     '',
     '| Question | Page | Principle | What it asks |',
     '| --- | --- | --- | --- |',

@@ -181,7 +181,7 @@ impl JournalState {
 
     /// The stage that comes next for `workflow`.
     pub(crate) fn next(&self, workflow: WorkflowId) -> NextState {
-        let cli = workflow.as_str();
+        let cli = workflow.cli_path();
         if self.finished {
             return NextState {
                 stage: "finished".to_owned(),

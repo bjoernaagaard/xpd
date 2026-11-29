@@ -402,13 +402,13 @@ fn brief(project: &Path, files: &[PathBuf]) -> Result<String> {
         "xpd read {} of this project.\n\
          Rule packs that apply: {}.\n\
          {style_line}\n\
-         Pipelines of steps that `xpd graph` reads: {pipelines}.\n\
-         Hamilton nodes that `xpd graph` reads: {nodes}.\n\
+         Pipelines of steps detected: {pipelines}.\n\
+         Hamilton nodes detected: {nodes}.\n\
          Three xpd commands fit between the edits of a session.\n\
          - `xpd find \"<task>\"` ranks library symbols, rules and playbooks for a task, and it \
          comes before the choice of a library or a method.\n\
-         - `xpd graph <file>` prints the dataflow of a file, and it comes after a step or a node \
-         is added, moved or renamed.\n\
+         - `xpd enhance <paths>` triages harden, discover, untangle, and optimize and recommends \
+         which improvement workflows apply here.\n\
          - `xpd equiv <script.py> --since HEAD` compares the result of a script with the result \
          of its committed version, and a refactor of data logic is done when it prints \
          {{\"equivalent\": true}}. `xpd equiv old.py new.py` compares two scripts.",
@@ -450,7 +450,7 @@ fn workflow_hints(cwd: &Path, prompt: &str) -> (bool, bool, Vec<String>) {
     let mut text = Vec::new();
     let numerical_review = opt_review_prompt(prompt);
     if numerical_review {
-        text.push("Numerical optimization task: run `xpd opt-review <paths>` to list problems and questions. Use `xpd opt-review start` to record the review, follow the `xpd` skill, and read `xpd api xpd/recipe/opt-review`.".to_owned());
+        text.push("Numerical optimization task: run `xpd math-opt <paths>` to list problems and questions. Use `xpd math-opt start` to record the review, follow the `xpd` skill, and read `xpd api xpd/recipe/opt-review`.".to_owned());
     }
     let chart = chart_prompt(prompt);
     text.extend(chart.then(|| CHART_REVIEW_HINT.to_owned()));
@@ -458,12 +458,12 @@ fn workflow_hints(cwd: &Path, prompt: &str) -> (bool, bool, Vec<String>) {
     let feature_review = feature_review_prompt(prompt);
     if feature_review {
         text.push(
-            "Model feature task: run `xpd feature-review <paths>` to list cutoff, transform, grouping and weighting findings and questions. Use `xpd feature-review start` to record the review, follow the `xpd` skill, and read `xpd api xpd/recipe/feature-module` or `xpd api xpd/recipe/feature-representation`.".to_owned(),
+            "Model feature task: run `xpd feature-engineering <paths>` to list cutoff, transform, grouping and weighting findings and questions. Use `xpd feature-engineering start` to record the review, follow the `xpd` skill, and read `xpd api xpd/recipe/feature-module` or `xpd api xpd/recipe/feature-representation`.".to_owned(),
         );
     }
     if !chart && !feature_review && ts_review_prompt(prompt) {
         text.push(
-            "Time series task: run `xpd ts-review <paths>` with `--adapter` to measure the series, then follow the `xpd` skill.".to_owned(),
+            "Time series task: run `xpd time-series <paths>` with `--adapter` to measure the series, then follow the `xpd` skill.".to_owned(),
         );
     }
     if data_prep_prompt(prompt) {
@@ -481,30 +481,29 @@ fn workflow_hints(cwd: &Path, prompt: &str) -> (bool, bool, Vec<String>) {
     }));
     if untangle_prompt(prompt) {
         text.push(
-            "Codebase refactor task: `xpd untangle` reads the files and \
+            "Codebase refactor task: `xpd enhance untangle` reads the files and \
              the git history and lists the places where the code gets wrong which pieces change \
              together: copies, files that change in the same commits, import cycles, unused \
              definitions and special cases, each with its evidence. The count of each kind \
-             measures the refactor, and `xpd untangle --since <commit>` prints the count at \
-             that commit beside the count of today. `xpd untangle start` begins a run that xpd \
-             records, with a plan, a gate for each fix and `xpd untangle status` for the stage \
-             that comes next. The `xpd` skill holds the steps."
+             measures the refactor, and `xpd enhance untangle --since <commit>` prints the count at \
+             that commit beside the count of today. `xpd enhance untangle start` begins a run that xpd \
+             records, or run `xpd enhance start` to coordinate harden, discover, untangle, and optimize together. The `xpd` skill holds the steps."
                 .to_owned(),
         );
     }
     if harden_prompt(prompt) {
         text.push(
-            "Reliability task: run `xpd harden start` to record checks and find silent failures, fixed waits and unreliable tests. The `xpd` skill holds the steps.".to_owned(),
+            "Reliability task: run `xpd enhance harden start` (or `xpd enhance start`) to record checks and find silent failures, fixed waits and unreliable tests. The `xpd` skill holds the steps.".to_owned(),
         );
     } else if !numerical_review && optimize_prompt(prompt) {
         text.push(
-            "Performance task: run `xpd optimize` to find repeated work and oversized intermediates. Use `xpd optimize start <paths> --check \"<tests>\" --bench \"<workload>\"` for a recorded run. The `xpd` skill holds the steps."
+            "Performance task: run `xpd optimize` to find repeated work and oversized intermediates. Use `xpd optimize start <paths> --check \"<tests>\" --bench \"<workload>\"` for a recorded honest-performance run. The `xpd` skill holds the steps."
                 .to_owned(),
         );
     }
     if discover_prompt(prompt) {
         text.push(
-            "Codebase discoverability task: run `xpd discover <paths>` to find duplicate public names, generic verb functions, vague module names, interpolated keys, and error message prefixes. Use `xpd discover start` to record a gated run; the `xpd` skill holds the steps."
+            "Codebase discoverability task: run `xpd enhance discover <paths>` to find duplicate public names, generic verb functions, vague module names, interpolated keys, and error message prefixes. Use `xpd enhance discover start` (or `xpd enhance start`) to record a gated run; the `xpd` skill holds the steps."
                 .to_owned(),
         );
     }
@@ -865,7 +864,7 @@ fn chart_prompt(prompt: &str) -> bool {
             word => STRONG.contains(&word),
         }
     });
-    let chart_packs = crate::pack::packs_for_workflow(crate::ledger::WorkflowId::ChartReview);
+    let chart_packs = crate::pack::packs_for_workflow(crate::ledger::WorkflowId::Charts);
     let weak: HashSet<&str> = words
         .iter()
         .copied()
@@ -874,7 +873,7 @@ fn chart_prompt(prompt: &str) -> bool {
     strong || weak.len() >= 2
 }
 
-const MODEL_REVIEW_HINT: &str = "Model selection and validation task: run `xpd model-review <paths>` to list scaling, splitter, CV-tuning, metric, grouping, and MAPIE findings plus the 10-question checklist. Use `xpd model-review start` to record the review, follow the `xpd` skill, and read `xpd api xpd/recipe/model-review`.";
+const MODEL_REVIEW_HINT: &str = "Model selection and validation task: run `xpd modeling <paths>` to list scaling, splitter, CV-tuning, metric, grouping, and MAPIE findings plus the 10-question checklist. Use `xpd modeling start` to record the review, follow the `xpd` skill, and read `xpd api xpd/recipe/model-review`.";
 
 fn is_model_review_symbol(word: &str) -> bool {
     matches!(
@@ -898,7 +897,7 @@ fn model_review_prompt(prompt: &str) -> bool {
     let prompt = prompt.to_lowercase();
     if prompt
         .split(|c: char| !c.is_alphanumeric() && c != '-')
-        .any(|word| word == "model-review")
+        .any(|word| word == "modeling" || word == "model-review")
     {
         return true;
     }
@@ -925,7 +924,7 @@ fn model_review_prompt(prompt: &str) -> bool {
     ]
     .into_iter()
     .chain(
-        crate::pack::packs_for_workflow(crate::ledger::WorkflowId::ModelReview)
+        crate::pack::packs_for_workflow(crate::ledger::WorkflowId::Modeling)
             .iter()
             .copied(),
     )
@@ -989,7 +988,7 @@ fn feature_review_prompt(prompt: &str) -> bool {
     let prompt = prompt.to_lowercase();
     if prompt
         .split(|c: char| !c.is_alphanumeric() && c != '-')
-        .any(|word| word == "feature-review")
+        .any(|word| word == "feature-engineering" || word == "feature-review")
     {
         return true;
     }
@@ -1006,7 +1005,8 @@ fn feature_review_prompt(prompt: &str) -> bool {
     ]
     .iter()
     .any(|word| words.contains(word));
-    let feature_packs = crate::pack::packs_for_workflow(crate::ledger::WorkflowId::FeatureReview);
+    let feature_packs =
+        crate::pack::packs_for_workflow(crate::ledger::WorkflowId::FeatureEngineering);
     let direct_representation = words.iter().any(|word| {
         matches!(
             *word,
@@ -1989,12 +1989,12 @@ fn hook_workspace(project: &Path) -> Result<Workspace> {
     )
 }
 
-const CHART_REVIEW_HINT: &str = "Chart or table task: run `xpd chart-review <paths>` on the files \
+const CHART_REVIEW_HINT: &str = "Chart or table task: run `xpd charts <paths>` on the files \
              that draw charts or presentation tables in Python or React/TypeScript (Plotly, Dash, \
              AG Grid, Matplotlib, Seaborn, pandas). It lists tiered (`wrong`/`bad`/`ugly`) \
              mechanical findings and a per-figure checklist grounded in Tufte (2001), Cleveland \
              (1994), and Wilke (2019). Add `--adapter <adapter.py or command>` to measure rendered \
-             figures, and `xpd chart-review start` to record a gated review run. The `xpd` skill \
+             figures, and `xpd charts start` to record a gated run. The `xpd` skill \
              holds the steps, and `xpd api xpd/recipe/plotly-chart` prints the plotly-chart \
              playbook.";
 
@@ -2002,7 +2002,7 @@ fn opt_review_prompt(prompt: &str) -> bool {
     let prompt = prompt.to_lowercase();
     if prompt
         .split(|character: char| !(character.is_alphanumeric() || character == '-'))
-        .any(|word| word == "opt-review")
+        .any(|word| word == "math-opt" || word == "opt-review")
     {
         return true;
     }
@@ -2048,7 +2048,7 @@ fn opt_review_prompt(prompt: &str) -> bool {
         "convergence of the pareto front",
         "pareto front convergence",
     ];
-    let packages = crate::pack::packs_for_workflow(crate::ledger::WorkflowId::OptReview);
+    let packages = crate::pack::packs_for_workflow(crate::ledger::WorkflowId::MathOpt);
     let details = [
         "solve",
         "solver",

@@ -43,7 +43,7 @@ function commandsFragments(docs) {
       commands[words[1]] = `${id}/`;
     }
   }
-  const indexPage = commands.index;
+  const indexPage = 'commands/library/xpd-index/';
   return {
     ...commands,
     fixes: 'commands/check/#fix-modes',
@@ -51,14 +51,14 @@ function commandsFragments(docs) {
     'select-rules': 'commands/check/#options',
     'project-rules': 'commands/check/#project-rules',
     'suppress-an-issue': 'commands/check/#suppress-an-issue',
-    'step-code': 'commands/graph/',
-    'method-chains': 'commands/graph/',
-    'hamilton-modules': 'commands/graph/',
-    'output-and-exit-code': 'commands/graph/#exit-status',
+    'step-code': 'commands/gates/',
+    'method-chains': 'commands/gates/',
+    'hamilton-modules': 'commands/gates/',
+    'output-and-exit-code': 'commands/gates/#exit-status',
     ranking: 'commands/find/#hybrid-ranking-and-offline-cache',
-    'index-file': `${indexPage}#index-file`,
+    'index-file': indexPage,
     'public-names': indexPage,
-    recipes: `${indexPage}#recipes`,
+    recipes: indexPage,
     'discovery-questions': 'commands/find/#playbooks',
   };
 }

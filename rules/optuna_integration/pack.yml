@@ -1,5 +1,5 @@
 defaultCategory: optimization
-workflows: [model-review]
+workflows: [modeling]
 categoryPrefixes:
   optuna_integration.botorch: optimization
   optuna_integration.catboost: models

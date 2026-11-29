@@ -1,5 +1,5 @@
 defaultCategory: optimization
-workflows: [model-review]
+workflows: [modeling]
 categoryPrefixes:
   optuna.artifacts: workflow
   optuna.cli: workflow

@@ -1,5 +1,5 @@
 defaultCategory: evaluation
-workflows: [ts-review, feature-review, model-review]
+workflows: [time-series, feature-engineering, modeling]
 categoryPrefixes:
   utilsforecast.compat: workflow
   utilsforecast.data: data

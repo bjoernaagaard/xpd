@@ -26,13 +26,13 @@ Rule packs that apply: pandas (1 file), python (1 file).
 ```mermaid
 flowchart TD
     P["UserPromptSubmit prompt"] --> C{"Chart keywords?"}
-    C -->|Yes| CH["Print xpd chart-review hint"]
+    C -->|Yes| CH["Print xpd charts hint"]
     C -->|No| D{"Existing data file named?"}
     CH --> D
     D -->|Yes| PR["Print xpd profile hint"]
     D -->|No| U{"Whole-codebase untangle or optimize?"}
     PR --> U
-    U -->|Yes| UO["Print xpd untangle or xpd optimize hint"]
+    U -->|Yes| UO["Print xpd enhance untangle or xpd optimize hint"]
     U -->|No| PY{"Project has Python files?"}
     UO --> PY
     PY -->|No| END["Done"]
@@ -42,9 +42,9 @@ flowchart TD
 | Sample prompt | Output |
 | --- | --- |
 | `"prepare this csv for a model"` | `xpd data-prep` hint |
-| `"improve my charts"` | `xpd chart-review` hint |
+| `"improve my charts"` | `xpd charts` hint |
 | `"what is in sales.csv?"` | `xpd profile sales.csv` hint |
-| `"untangle this codebase"` | `xpd untangle` and `xpd` skill hint |
+| `"untangle this codebase"` | `xpd enhance untangle` and `xpd` skill hint |
 | `"build a pandas pipeline for feature engineering"` | Matching [playbook](../find/#playbooks) (`xpd/recipe/pandas-pipeline`) |
 | `"what should I improve?"` | Open issue counts by pack and severity |
 | `"rename this variable"` | Nothing |
@@ -65,12 +65,12 @@ samples/bad.py:6:5: error [pandas/chained-assignment] Chained assignment writes 
 
 ```console
 $ echo '{"cwd":"/tmp/project","hook_event_name":"UserPromptSubmit","prompt":"improve my charts"}' | xpd hook
-Chart or table task: run `xpd chart-review <paths>` on the files that draw charts or presentation tables in Python or React/TypeScript (Plotly, Dash, AG Grid, Matplotlib, Seaborn, pandas). It lists tiered (`wrong`/`bad`/`ugly`) mechanical findings and a per-figure checklist grounded in Tufte (2001), Cleveland (1994), and Wilke (2019). Add `--adapter <adapter.py or command>` to measure rendered figures, and `xpd chart-review start` to record a gated review run. The `xpd` skill holds the steps, and `xpd api xpd/recipe/plotly-chart` prints the plotly-chart playbook.
+Chart or table task: run `xpd charts <paths>` on the files that draw charts or presentation tables in Python or React/TypeScript (Plotly, Dash, AG Grid, Matplotlib, Seaborn, pandas). It lists tiered (`wrong`/`bad`/`ugly`) mechanical findings and a per-figure checklist grounded in Tufte (2001), Cleveland (1994), and Wilke (2019). Add `--adapter <adapter.py or command>` to measure rendered figures, and `xpd charts start` to record a gated run. The `xpd` skill holds the steps, and `xpd api xpd/recipe/plotly-chart` prints the plotly-chart playbook.
 ```
 
 ```console
 $ echo '{"cwd":"/tmp/project","hook_event_name":"UserPromptSubmit","prompt":"build a pandas pipeline for feature engineering"}' | xpd hook
-Model feature task: run `xpd feature-review <paths>` to list cutoff, transform, grouping and weighting findings and questions. Use `xpd feature-review start` to record the review, follow the `xpd` skill, and read `xpd api xpd/recipe/feature-module` or `xpd api xpd/recipe/feature-representation`.
+Model feature task: run `xpd feature-engineering <paths>` to list cutoff, transform, grouping and weighting findings and questions. Use `xpd feature-engineering start` to record the review, follow the `xpd` skill, and read `xpd api xpd/recipe/feature-module` or `xpd api xpd/recipe/feature-representation`.
 xpd has a playbook for this prompt: xpd/recipe/pandas-pipeline, "A pandas pipeline of step functions".
 ...
 ```

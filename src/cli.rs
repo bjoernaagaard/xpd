@@ -17,18 +17,14 @@ use crate::catalog::{self, Catalog, Filters};
 use crate::category::Category;
 use crate::check::FixMode;
 use crate::fix_safety::Applicability;
-use crate::graph::Graph;
-use crate::impact::ImpactArgs;
 use crate::index::{self, Kind};
 use crate::lsp;
 use crate::mcp;
-use crate::migration::MapArgs;
 use crate::outline::OutlineArgs;
 use crate::output::{self, Format};
 use crate::query::RunArgs;
 use crate::settings::Settings;
 use crate::skills;
-use crate::source;
 use crate::style::Style;
 use crate::venv;
 use crate::workspace::Workspace;
@@ -57,34 +53,6 @@ enum CheckFormat {
     Json,
     Sarif,
     Github,
-}
-
-#[derive(Debug, clap::Args)]
-struct IndexArgs {
-    /// The library's source folder or installed package folder, such as a site-packages folder.
-    source: PathBuf,
-    /// The Python import name of the library, such as `sklego`.
-    #[arg(long)]
-    package: String,
-    /// The library version. Default: the version in the wheel metadata, so give it for a
-    /// source checkout.
-    #[arg(long)]
-    version: Option<String>,
-    /// The file to write. Default: indexes/<package>.json, in a folder that exists.
-    #[arg(long)]
-    output: Option<PathBuf>,
-    /// Documentation and gallery root to harvest with the symbol index.
-    #[arg(long, requires_all = ["source_url", "license"])]
-    examples: Option<PathBuf>,
-    /// Repository URL ending in /blob/<pinned revision> for example attribution.
-    #[arg(long, requires = "examples")]
-    source_url: Option<String>,
-    /// The source's license file, which names the license of each recipe.
-    #[arg(long, requires = "examples")]
-    license: Option<PathBuf>,
-    /// Report each public module's category and source on stderr.
-    #[arg(long)]
-    category_report: bool,
 }
 
 /// What `xpd rules` does in place of listing the rules.
@@ -203,15 +171,6 @@ struct FixArgs {
     unsafe_fixes: bool,
 }
 
-/// What `xpd graph` does in place of printing the dataflow.
-#[derive(Debug, Subcommand)]
-enum GraphCommand {
-    /// Trace a pipeline column or transformation to outputs and callers without running Python.
-    Impact(ImpactArgs),
-    /// Plan a pandas-to-Polars or eager-to-lazy Polars rewrite without running Python.
-    Map(MapArgs),
-}
-
 /// What `xpd ledger` does.
 #[cfg(feature = "ledger-distributed")]
 #[derive(Debug, Subcommand)]
@@ -246,8 +205,6 @@ enum Cmd {
         #[arg(long)]
         index: Option<PathBuf>,
     },
-    /// Parse library source into a versioned index. Never imports or runs library code.
-    Index(IndexArgs),
     /// Manage local and third-party Python library indexes in `[tool.xpd.libraries]`.
     #[command(subcommand)]
     Library(crate::library_cmd::LibraryCommand),
@@ -317,57 +274,26 @@ enum Cmd {
     /// Preview, inspect, and render editable `ManimGX` animations.
     #[command(subcommand)]
     Animate(crate::animate::Animation),
-    /// Refit a saved Pipeline on raw training rows and compare its outputs and scores.
-    Refit {
-        /// The contract JSON that the training script saved beside its model.
-        contract: PathBuf,
-    },
+    /// Start a guided RPG-style quest that clarifies your goal and recommends xpd workflows step by step.
+    #[command(subcommand)]
+    Quest(crate::quest::QuestCommand),
     /// Verify a saved pipeline contract and scripts through a durable workflow.
     #[command(subcommand)]
     Gates(crate::gates::GatesCommand),
-    /// Print the dataflow of step code or Hamilton modules: what reads what, and what does not
-    /// connect.
-    ///
-    /// A file with a function that passes a frame through other functions, as
-    /// `frame.pipe(a).pipe(b)`, is read as step code. The other files are read as the Hamilton
-    /// modules of one Driver. Nothing is imported or run. Exit 1 when the code would raise or
-    /// Python drops a function, 2 if xpd can't run.
-    ///
-    /// `impact` and `map` read one pipeline of the same kind, to trace a change through it or
-    /// to plan its rewrite in Polars. Write `./impact` or `./map` for a path of that name.
-    #[command(
-        args_conflicts_with_subcommands = true,
-        subcommand_negates_reqs = true,
-        after_long_help = "Examples:
-  xpd graph features.py
-  xpd graph loaders.py features.py --format json
-  xpd graph impact features.py --entry features --column net_amount
-  xpd graph map features.py --entry add_features --from pandas --to polars"
-    )]
-    Graph {
-        #[command(subcommand)]
-        command: Option<GraphCommand>,
-        /// Files or directories (directories respect .gitignore).
-        #[arg(required = true)]
-        paths: Vec<PathBuf>,
-        /// Output format. Default: text on a terminal, json otherwise.
-        #[arg(long, value_enum)]
-        format: Option<Format>,
-    },
-    ChartReview(crate::chart_review::ChartReviewArgs),
+    Charts(crate::chart_review::ChartReviewArgs),
     /// Audit the preparation of features and targets, from raw data through scaling.
     DataPrep(crate::data_prep::DataPrepArgs),
-    /// Review time series, seasonalities, and groups before forecasting.
-    TsReview(crate::ts_review::TsReviewArgs),
-    /// Review domain mechanisms, cutoff safety and measured feature value.
-    FeatureReview(crate::feature_review::FeatureReviewArgs),
-    /// Review model validation, baseline comparisons and calibration.
-    ModelReview(crate::model_review::ModelReviewArgs),
-    OptReview(crate::opt_review::OptReviewArgs),
-    Untangle(crate::untangle::UntangleArgs),
+    /// Analyze time series cadence, seasonalities, breaks, and groups before forecasting.
+    TimeSeries(crate::ts_review::TsReviewArgs),
+    /// Engineer and validate features: domain mechanisms, cutoff safety, and fold lift.
+    FeatureEngineering(crate::feature_review::FeatureReviewArgs),
+    /// Select, validate, calibrate, and verify ML models with baseline comparisons.
+    Modeling(crate::model_review::ModelReviewArgs),
+    /// Formulate and verify numerical optimization problems (CVXPY, pymoo, skfolio).
+    MathOpt(crate::opt_review::OptReviewArgs),
+    /// Triage and coordinate codebase enhancement workflows (harden, discover, untangle, optimize).
+    Enhance(crate::enhance::EnhanceArgs),
     Optimize(crate::optimize::OptimizeArgs),
-    Harden(crate::harden::HardenArgs),
-    Discover(crate::discover::DiscoverArgs),
     Audit(crate::audit::AuditArgs),
     /// Serve ledger runs from a shared PostgreSQL store.
     #[cfg(feature = "ledger-distributed")]
@@ -483,31 +409,15 @@ pub fn run() -> ExitCode {
             }
             print_entries(&[entry], format, Detail::Full)
         })()),
-        Cmd::Index(args) => unit_result(refresh_index(args)),
         Cmd::Library(command) => command_result(command.run(default_format)),
         Cmd::Hook => crate::hook::run(),
-        Cmd::Graph {
-            command: Some(GraphCommand::Impact(args)),
-            ..
-        } => unit_result(args.run(default_format)),
-        Cmd::Graph {
-            command: Some(GraphCommand::Map(args)),
-            ..
-        } => command_result(args.run(default_format)),
-        Cmd::Graph {
-            command: None,
-            paths,
-            format,
-        } => command_result(graph(&paths, format.unwrap_or(default_format))),
-        Cmd::ChartReview(args) => command_result(args.run(default_format)),
+        Cmd::Charts(args) => command_result(args.run(default_format)),
         Cmd::DataPrep(args) => command_result(args.run(default_format)),
-        Cmd::TsReview(args) => command_result(args.run(default_format)),
-        Cmd::FeatureReview(args) => command_result(args.run(default_format)),
-        Cmd::ModelReview(args) => command_result(args.run(default_format)),
-        Cmd::OptReview(args) => command_result(args.run(default_format)),
-        Cmd::Untangle(args) => command_result(args.run(default_format)),
-        Cmd::Harden(args) => command_result(args.run(default_format)),
-        Cmd::Discover(args) => command_result(args.run(default_format)),
+        Cmd::TimeSeries(args) => command_result(args.run(default_format)),
+        Cmd::FeatureEngineering(args) => command_result(args.run(default_format)),
+        Cmd::Modeling(args) => command_result(args.run(default_format)),
+        Cmd::MathOpt(args) => command_result(args.run(default_format)),
+        Cmd::Enhance(args) => command_result(args.run(default_format)),
         Cmd::Optimize(args) => command_result(args.run(default_format)),
         Cmd::Audit(args) => command_result(args.run(default_format)),
         #[cfg(feature = "ledger-distributed")]
@@ -515,7 +425,6 @@ pub fn run() -> ExitCode {
             command_result(crate::ledger::worker::run_ledger_worker(args))
         }
         Cmd::Profile { file } => run_py(PROFILE_PY, &[file]),
-        Cmd::Refit { contract } => run_py(REFIT_PY, &[contract]),
         Cmd::Gates(command) => command_result(command.run(default_format)),
         Cmd::Equiv {
             scripts,
@@ -523,6 +432,7 @@ pub fn run() -> ExitCode {
             contract,
         } => command_result(equiv(&scripts, since.as_deref(), contract)),
         Cmd::Animate(command) => command_result(command.run()),
+        Cmd::Quest(command) => command_result(command.run(default_format)),
         Cmd::Rules(options) => command_result(rules(options, default_format)),
         Cmd::Doctor {
             format,
@@ -639,83 +549,6 @@ fn print_matches(mut found: index::Matches, kind: Option<Kind>, format: Format) 
             }
         }
     }
-    Ok(())
-}
-
-/// Builds the search index of one library from its source.
-fn refresh_index(args: IndexArgs) -> Result<()> {
-    let IndexArgs {
-        source,
-        package,
-        version,
-        output,
-        examples,
-        source_url: url,
-        license,
-        category_report,
-    } = args;
-    let version = version.map_or_else(|| index::source_version(&source, &package), Ok)?;
-    let output = output.unwrap_or_else(|| PathBuf::from(format!("indexes/{package}.json")));
-    let categories = catalog::current_categories()?;
-    let mut index = index::generate(&source, &package, &version, index::GriffeFallback::None)?;
-    index.classify(&categories);
-    if let (Some(root), Some(url), Some(license)) =
-        (examples.as_deref(), url.as_deref(), license.as_deref())
-    {
-        let stats = crate::recipe::harvest(
-            &crate::recipe::Source { root, url, license },
-            &package,
-            &mut index.entries,
-        )?;
-        println!(
-            "{package} recipes: {} candidates, {} clean, {} after fixes, {} dropped, {} capped, {} shipped",
-            stats.candidates, stats.clean, stats.fixed, stats.dropped, stats.capped, stats.retained
-        );
-        index.recipes = Some(stats);
-    } else {
-        let previous = match std::fs::read(&output) {
-            Ok(bytes) => Some(
-                serde_json::from_slice::<index::Index>(&bytes)
-                    .with_context(|| format!("cannot parse existing index {}", output.display()))?,
-            ),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => None,
-            Err(error) => {
-                return Err(error)
-                    .with_context(|| format!("cannot read existing index {}", output.display()));
-            }
-        };
-        if let Some(previous) =
-            previous.filter(|previous| previous.package == package && previous.version == version)
-        {
-            index.entries.extend(
-                previous
-                    .entries
-                    .into_iter()
-                    .filter(|entry| entry.kind == index::Kind::Recipe),
-            );
-            index.recipes = previous.recipes;
-        }
-    }
-    std::fs::write(&output, serde_json::to_vec(&index)?)?;
-    if category_report {
-        let mut counts = std::collections::BTreeMap::new();
-        for (module, classification) in &index.categories.module_categories {
-            eprintln!("{module}: {classification}");
-            *counts.entry(classification.category).or_insert(0) += 1;
-        }
-        eprintln!(
-            "xpd: {} public modules",
-            index.categories.module_categories.len()
-        );
-        for (category, count) in counts {
-            eprintln!("  {category}: {count}");
-        }
-    }
-    println!(
-        "{package} {version}: {} entries written to {}",
-        index.entries.len(),
-        output.display()
-    );
     Ok(())
 }
 
@@ -908,26 +741,6 @@ fn review_questions(review: &crate::chart_review::Inventory, rule: &Value) -> Va
     Value::Array(questions)
 }
 
-/// Prints the dataflow of the files under `paths`.
-fn graph(paths: &[PathBuf], format: Format) -> Result<ExitCode> {
-    let files = source::python_files(paths)?;
-    let graph = Graph::read(Path::new(""), &files);
-    match format {
-        Format::Json => println!("{}", graph.to_json()),
-        Format::Text => {
-            println!("{}", graph.to_text());
-            eprintln!("xpd: {}", graph.summary());
-        }
-    }
-    if graph.skipped() > 0 {
-        Ok(ExitCode::from(CHECK_FAILED))
-    } else if graph.has_errors() {
-        Ok(ExitCode::FAILURE)
-    } else {
-        Ok(ExitCode::SUCCESS)
-    }
-}
-
 /// Compares the `result` of two scripts, or of one script and its version in the commit
 /// `since`. That version is written beside the script for the run, so it finds the same
 /// modules and the same data files.
@@ -990,7 +803,7 @@ impl Drop for Committed {
 }
 
 /// Runs `script` with the project's Python and passes on its exit code.
-fn run_py(script: &str, args: &[PathBuf]) -> ExitCode {
+pub(crate) fn run_py(script: &str, args: &[PathBuf]) -> ExitCode {
     output::child_exit_code(
         Command::new(venv::project_python())
             .arg("-c")

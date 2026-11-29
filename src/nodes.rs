@@ -86,16 +86,6 @@ impl Origin {
             Self::Saved => "saved",
         }
     }
-
-    /// What the text report puts after a node that is not the function itself.
-    pub(crate) fn tag(self, function: &str) -> Option<String> {
-        match self {
-            Self::Function => None,
-            Self::Parameterized => Some(format!("@parameterize on {function}")),
-            Self::Extracted => Some(format!("part of {function}")),
-            Self::Saved => Some(format!("@save_to on {function}")),
-        }
-    }
 }
 
 /// What one module defines.
@@ -103,8 +93,6 @@ impl Origin {
 pub(crate) struct Module {
     pub(crate) nodes: Vec<NodeDef>,
     pub(crate) findings: Vec<Finding>,
-    /// The functions that became nodes.
-    pub(crate) functions: usize,
 }
 
 /// One decorator: its dotted name, and the call when it has arguments.
@@ -172,7 +160,6 @@ pub(crate) fn read(src: &str) -> Module {
             });
             continue;
         }
-        module.functions += 1;
         module.nodes.extend(nodes);
         module.findings.extend(findings);
     }

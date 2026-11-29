@@ -87,6 +87,6 @@ Line 6 now mutates `df` in place under pandas copy-on-write, and line 7 returns 
 | Search bundled and project-local library APIs | [Index project libraries](guides/libraries/) |
 | Claude Code, Codex, MCP Apps, and editors | [Claude Code and other agents](guides/claude-code/), [MCP](guides/mcp/), and [Editors](guides/editors/) |
 | Code quality ledgers | [Untangle](guides/untangle/), [Optimize](guides/optimize/), [Harden](guides/harden/), and [Discover](guides/discover/) |
-| Data, ML, and visualization ledgers | [Data prep](guides/data-prep/), [Time series](guides/ts-review/), [Features](guides/feature-review/), [Models](guides/model-review/), [Optimization](guides/opt-review/), [Charts](guides/chart-review/), and [Model gates](guides/gates/) |
+| Data, ML, and visualization ledgers | [Data prep](guides/data-prep/), [Time series](guides/time-series/), [Features](guides/feature-engineering/), [Models](guides/modeling/), [Optimization](guides/math-opt/), [Charts](guides/charts/), and [Model gates](guides/gates/) |
 | Concept animations and custom rules | [Animate with ManimGX](guides/animate/) and [Write a rule](guides/write-a-rule/) |
 | Complete reference | [Rules](rules/), [Commands](commands/), and [MCP server](mcp/) |

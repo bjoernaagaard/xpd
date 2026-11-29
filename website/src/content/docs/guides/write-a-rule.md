@@ -128,7 +128,7 @@ Generate `indexes/<package>.json` with Griffe 2.4.1 against an isolated library 
 ```sh
 uv venv /var/tmp/xpd-source/venv
 uv pip install --python /var/tmp/xpd-source/venv/bin/python --no-deps scikit-lego
-uv run --with griffe==2.4.1 xpd index /var/tmp/xpd-source/venv/lib/python3.15/site-packages --package sklego
+uv run --with griffe==2.4.1 xpd library index /var/tmp/xpd-source/venv/lib/python3.15/site-packages --package sklego
 cargo build
 target/debug/xpd find --write-vectors indexes/vectors.bin
 cargo run --quiet -- find --check indexes/questions.json

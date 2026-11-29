@@ -559,9 +559,10 @@ impl Worker {
         paths: &[String],
         adapter: Option<&str>,
     ) -> Result<SurveyedFindings> {
-        let cli = workflow.as_str();
+        let cli = workflow.cli_path();
         let mut cmd = Command::new(&self.xpd);
-        cmd.args([cli, "--format", "json", "--limit", "0"]);
+        cmd.args(cli.split_whitespace())
+            .args(["--format", "json", "--limit", "0"]);
         if let Some(adapter) = adapter {
             cmd.args(["--adapter", adapter]);
         }
@@ -829,15 +830,15 @@ fn validate_worker_survey(workflow: WorkflowId, ledger: &serde_json::Value) -> R
         Ok(())
     };
     match workflow {
-        WorkflowId::ChartReview
+        WorkflowId::Charts
         | WorkflowId::Discover
-        | WorkflowId::FeatureReview
+        | WorkflowId::FeatureEngineering
         | WorkflowId::Harden
-        | WorkflowId::OptReview
+        | WorkflowId::MathOpt
         | WorkflowId::Optimize
         | WorkflowId::Untangle => Ok(()),
-        WorkflowId::DataPrep | WorkflowId::TsReview => check_facts_error(),
-        WorkflowId::ModelReview => {
+        WorkflowId::DataPrep | WorkflowId::TimeSeries => check_facts_error(),
+        WorkflowId::Modeling => {
             check_facts_error()?;
             ensure!(
                 ledger["read"]["ambiguities"]

@@ -192,6 +192,8 @@ struct Read {
     lines: usize,
     workloads: Vec<runtime::Workload>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    environment: Option<runtime::Environment>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     adapter_error: Option<String>,
 }
 
@@ -242,17 +244,26 @@ impl OptimizeArgs {
                 let work_dir = tree
                     .top
                     .map_or_else(std::env::current_dir, |top| Ok(top.to_path_buf()))?;
-                let (workloads, adapter_error) = match adapter
+                let (workloads, environment, adapter_error) = match adapter
                     .map(|adapter| runtime::measure(adapter, &work_dir))
                     .transpose()
                 {
-                    Ok(workloads) => (workloads.unwrap_or_default(), None),
+                    Ok(Some(report)) => (report.workloads, report.environment, None),
+                    Ok(None) => (Vec::new(), None, None),
                     Err(error) if policy == AdapterPolicy::BestEffort => {
-                        (Vec::new(), Some(error.to_string()))
+                        (Vec::new(), None, Some(error.to_string()))
                     }
                     Err(error) => return Err(error),
                 };
-                survey(paths, tree, &listing, workloads, adapter_error, &catalog)
+                survey(
+                    paths,
+                    tree,
+                    &listing,
+                    workloads,
+                    environment,
+                    adapter_error,
+                    &catalog,
+                )
             },
             header,
         )
@@ -273,6 +284,7 @@ pub(crate) fn audit_survey(
         tree,
         &listing,
         Vec::new(),
+        None,
         None,
         &catalog,
     )?))
@@ -370,6 +382,7 @@ fn survey(
     tree: Tree<'_>,
     listing: &Listing,
     workloads: Vec<runtime::Workload>,
+    environment: Option<runtime::Environment>,
     adapter_error: Option<String>,
     catalog: &QuestionCatalog,
 ) -> Result<SurveyOutput<Kind, Read>> {
@@ -424,6 +437,7 @@ fn survey(
             python: surveyed.iter().filter(|file| file.python.is_some()).count(),
             lines: surveyed.iter().map(|file| file.lines).sum(),
             workloads,
+            environment,
             adapter_error,
         },
         findings: ledger::named(findings),

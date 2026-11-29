@@ -138,7 +138,7 @@ class Problem(Output):
 
 
 class GraphReport(Output):
-    """The dataflow that `xpd graph` read from step code and Hamilton modules."""
+    """The dataflow that `xpd gates` reads internally from step code and Hamilton modules."""
 
     pipelines: list[Pipeline]
     nodes: list[Node]
@@ -455,7 +455,7 @@ class CouplingHiddenLink(Output):
 
 
 class CouplingMapReport(Output):
-    """Structured coupling and health map returned by `xpd untangle --map --format json`."""
+    """Structured coupling and health map returned by `xpd enhance untangle --map --format json`."""
 
     focused: bool
     total_modules: int
@@ -465,15 +465,15 @@ class CouplingMapReport(Output):
 
 
 LedgerWorkflowName = Literal[
-    "chart-review",
+    "charts",
     "data-prep",
     "discover",
-    "feature-review",
+    "feature-engineering",
     "harden",
-    "model-review",
-    "opt-review",
+    "math-opt",
+    "modeling",
     "optimize",
-    "ts-review",
+    "time-series",
     "untangle",
 ]
 

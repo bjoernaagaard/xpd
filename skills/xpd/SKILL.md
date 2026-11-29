@@ -2,11 +2,10 @@
 name: xpd
 description: >-
   Python library habits, static audits, and recorded review ledgers with xpd: run xpd check,
-  audit, find, api, profile, graph, equiv, refit, and gates; and run recorded
-  start/plan/gate/finish ledgers for chart-review (Tufte, Cleveland, and Wilke charts/tables in
-  Python or React TypeScript), data-prep, ts-review, feature-review, model-review, opt-review
-  (CVXPY/pymoo/skfolio), untangle, optimize, harden, and discover. Prefer this over general
-  python when the task is an xpd audit or ledger.
+  audit, find, api, profile, equiv, and gates; and run recorded
+  start/plan/gate/finish ledgers for charts (Tufte, Cleveland, and Wilke charts/tables in
+  Python or React TypeScript), data-prep, time-series, feature-engineering, modeling, math-opt
+  (CVXPY/pymoo/skfolio), enhance (untangle, harden, discover, optimize), and quest.
 ---
 
 # xpd
@@ -31,24 +30,27 @@ equivalent, audit repositories, or run a recorded review ledger. Run `xpd <comma
 - `xpd rules --format json`, `xpd rules outline <paths> --format json`, and
   `xpd rules run --pattern '<code>' <paths> --json`: read rule docs, map files before reading,
   and run syntax searches or rewrites.
+- `xpd quest start ["<goal or notes>"] --format json`: start an RPG-style guided quest when the
+  goal is open-ended and you want `xpd` to clarify intent and sequence the right workflows
+  (`clarify`, `advance`, `status`, `resume`, `guide`; see the `xpd-quest` skill).
+- `xpd enhance <paths> --format json` and `xpd enhance start <paths>`: triage `harden`,
+  `discover`, `untangle`, and `optimize` in one view, recommend which tracks have signal, and
+  coordinate running the chosen subset or `--all` without merging their gates.
 - `xpd profile <data file>`: inspect dtypes, nulls, cardinality, and memory before choosing
   frame methods. Needs pandas.
-- `xpd graph <files> --format json` (plus `graph impact` and `graph map`): trace step pipelines
-  and Apache Hamilton dataflow statically without running Python.
-- `xpd equiv script.py --since HEAD` (or `old.py new.py`) and `xpd refit <contract.json>`:
-  prove data refactors preserve `result` or refit a saved scikit-learn Pipeline against its
-  contract.
+- `xpd equiv script.py --since HEAD` (or `old.py new.py`): prove data refactors preserve
+  `result`.
 - `xpd gates start --contract <contract.json> --train <train.py> --predict <predict.py> --features <features.py>`:
-  run `profile`, `check`, `graph`, `refit`, and `equiv` in a durable workflow (`retry`,
-  `status`, `resume`).
+  run `profile`, `check`, internal step checks, `refit` (also available as `xpd gates refit`),
+  and `equiv` in a durable workflow (`retry`, `status`, `resume`).
 - `xpd doctor --format json`: compare the project against xpd's Ruff, ty, and pytest profile.
   Run `xpd doctor --apply` only when asked.
 - `xpd animate catalog <family>`, `xpd animate inspect`, and `xpd animate guide`: compare ManimGX
   primitives, check 2D layouts, and render editable animations (see the `xpd-animate` skill).
 
 The xpd MCP server holds only tools that a shell command cannot be (`discovery_gate`,
-`contract`, `gates`, `show_issues`, `show_dataflow`, `show_columns`, `show_map`, `show_ledger`,
-and `animate_*`), so run CLI commands in the shell even when MCP is connected.
+`contract`, `gates`, `show_issues`, `show_columns`, `show_map`, `show_ledger`, and
+`animate_*`), so run CLI commands in the shell even when MCP is connected.
 
 ## Recorded review ledgers (shared 7-step contract)
 
@@ -75,13 +77,13 @@ with MCP `show_ledger`):
 
 | Workflow | Scope and key finding kinds | Options / special rules |
 | --- | --- | --- |
-| `chart-review` | Charts & tables in Plotly, Dash, AG Grid, Matplotlib, Seaborn, pandas, React TypeScript (81 principles across Tufte, Cleveland, and Wilke with `wrong`/`bad`/`ugly` tiers: CVD color, uncertainty, distributions, log scales, geospatial, typography, tables) | `--adapter figures.py` (`figures()`) or command adapter printing JSON; filter questions with `--book` and `--tier` |
+| `charts` | Charts & tables in Plotly, Dash, AG Grid, Matplotlib, Seaborn, pandas, React TypeScript (81 principles across Tufte, Cleveland, and Wilke with `wrong`/`bad`/`ugly` tiers: CVD color, uncertainty, distributions, log scales, geospatial, typography, tables) | `--adapter figures.py` (`figures()`) or command adapter printing JSON; filter questions with `--book` and `--tier` |
 | `data-prep` | Ingestion, joins (`merge-without-validate`, `skrub` `fuzzy_join`/`Joiner`/`Cleaner`/`TableReport`), leakage (`fit-before-split`), imputation/capping (`feature_engine` `MeanMedianImputer`/`Winsorizer`), scaling (`SquashingScaler`), nulls, dtypes | `--adapter prep.py` (`columns()`), `--target <col>`; prove rewrites with `xpd equiv` |
-| `ts-review` | Time series cadence, intermittency, seasonality, breaks, group coherence, lags | `--adapter series.py` (`series()` returning `unique_id, ds, y`); drop periods with <2 cycles |
-| `feature-review` | Domain mechanism, cutoff, rolling leakage, feature transforms (scalers, `skrub` `TableVectorizer`/`StringEncoder`/`GapEncoder`/`MinHashEncoder`/`DatetimeEncoder`/`SquashingScaler`/`DataOp`, `feature_engine` encoding/discretisation/creation/selection/forecasting/transforms, `MonotonicSplineTransformer`, `IntervalEncoder`, `SplineTransformer`, `category_encoders`, panel lags), separate target transforms or native losses (`TransformedTargetRegressor`, `GlobalSklearnTransformer`, `Local*Scaler`, `ZeroInflatedRegressor`), 4-tier grouping (`GroupedTransformer`, `HierarchicalRegressor`, `mlforecast`), sample weights (`DecayEstimator`, `weight_col`, metadata routing), and fold ablation lift | `feature-review.json` manifest (optional `pipeline.owner` and `pipeline.group_cols`) + development-only `--adapter adapter.py` (`review()` with `group_columns` and `variants`), never holdout; see `xpd api xpd/recipe/feature-representation` |
-| `model-review` | Model family & scaling/extrapolation (`unscaled-model`, `glum` GLMs with offsets/monotonic constraints), grouped/hierarchical predictors (`GroupedRegressor`, `HierarchicalRegressor`), time-series & purged splitters (`TimeGapSplit`, `WalkForward`, `CombinatorialPurgedCV`), nested CV optimizers (`GridSearchCV`, `Optuna`, `optuna_integration` `OptunaSearchCV`/pruning/`LightGBMTuner*`, `AutoMLForecast`), asymmetric/custom scorers, baselines & `skore` reports (`EstimatorReport`/`CrossValidationReport`/`ComparisonReport`), probability calibration (`FrozenEstimator`, `VennAbers`), and MAPIE 1.6 / `quantile_forest` (`RandomForestQuantileRegressor`, `ExtraTreesQuantileRegressor`) uncertainty | `--adapter adapter.py` (`models()` with `scorer`, `secondary_scorers`, `candidates`, `conformalize`/`conformalize_fit`); strict `ModelEvidence` enforcement; keep holdout outside adapter; see `xpd api xpd/recipe/model-review` |
-| `opt-review` | CVXPY DCP & units, solver status checks, pymoo Pareto convergence, skfolio holdout hygiene | `--adapter adapter.py` (`problems()`); `--check` verifies solution values and tolerances |
-| `untangle` | Coupling (`--map` for Python/Rust), copies, pass-through wrappers, dead/orphaned modules | `--move <from> <to>`, `--inline-facade <file>` (`--apply`), goal `shorter` or `design` |
-| `optimize` | CPU/memory/I/O waste (`repeated-call`, `repeated-mask`, `loop-invariant-call`, `linear-scan-in-loop`) | `--bench "<workload>"` and/or `--adapter perf.py` (`workloads()`), goals `faster`/`both`/`design` |
-| `harden` | Silent failures (`swallowed-exception`), fixed waits (`sleep-or-retry`), disabled/flaky tests | Determinism gate runs `--check` twice and requires identical exit code and stdout SHA-256 |
-| `discover` | Plain-text searchability (`name-collision`, `generic-verb-name`, `vague-module-name`, `interpolated-key`, `error-message-prefix`) | Renames creating a `name-collision` fail the gate |
+| `time-series` | Time series cadence, intermittency, seasonality, breaks, group coherence, lags | `--adapter series.py` (`series()` returning `unique_id, ds, y`); drop periods with <2 cycles |
+| `feature-engineering` | Domain mechanism, cutoff, rolling leakage, feature transforms (scalers, `skrub` `TableVectorizer`/`StringEncoder`/`GapEncoder`/`MinHashEncoder`/`DatetimeEncoder`/`SquashingScaler`/`DataOp`, `feature_engine` encoding/discretisation/creation/selection/forecasting/transforms, `MonotonicSplineTransformer`, `IntervalEncoder`, `SplineTransformer`, `category_encoders`, panel lags), separate target transforms or native losses (`TransformedTargetRegressor`, `GlobalSklearnTransformer`, `Local*Scaler`, `ZeroInflatedRegressor`), 4-tier grouping (`GroupedTransformer`, `HierarchicalRegressor`, `mlforecast`), sample weights (`DecayEstimator`, `weight_col`, metadata routing), and fold ablation lift | `feature-review.json` manifest (optional `pipeline.owner` and `pipeline.group_cols`) + development-only `--adapter adapter.py` (`review()` with `group_columns` and `variants`), never holdout; see `xpd api xpd/recipe/feature-representation` |
+| `modeling` | Model family & scaling/extrapolation (`unscaled-model`, `glum` GLMs with offsets/monotonic constraints), grouped/hierarchical predictors (`GroupedRegressor`, `HierarchicalRegressor`), time-series & purged splitters (`TimeGapSplit`, `WalkForward`, `CombinatorialPurgedCV`), nested CV optimizers (`GridSearchCV`, `Optuna`, `optuna_integration` `OptunaSearchCV`/pruning/`LightGBMTuner*`, `AutoMLForecast`), asymmetric/custom scorers, baselines & `skore` reports (`EstimatorReport`/`CrossValidationReport`/`ComparisonReport`), probability calibration (`FrozenEstimator`, `VennAbers`), and MAPIE 1.6 / `quantile_forest` (`RandomForestQuantileRegressor`, `ExtraTreesQuantileRegressor`) uncertainty | `--adapter adapter.py` (`models()` with `scorer`, `secondary_scorers`, `candidates`, `conformalize`/`conformalize_fit`); strict `ModelEvidence` enforcement; keep holdout outside adapter; see `xpd api xpd/recipe/model-review` |
+| `math-opt` | CVXPY DCP & units, solver status checks, pymoo Pareto convergence, skfolio holdout hygiene | `--adapter adapter.py` (`problems()`); `--check` verifies solution values and tolerances |
+| `untangle` (`xpd enhance untangle`) | Coupling (`--map` for Python/Rust), copies, pass-through wrappers, dead/orphaned modules | `--move <from> <to>`, `--inline-facade <file>` (`--apply`), goal `shorter` or `design` |
+| `optimize` | CPU/memory/I/O waste (`repeated-call`, `repeated-mask`, `loop-invariant-call`, `linear-scan-in-loop`) plus honest-performance discipline (separate baseline speedup from target adequacy, strong comparator gap, hardware ceiling/cgroup caps, `p95` tail latency, loaded-code verification, and negative/abandoned results) | `--bench "<workload>"` and/or `--adapter perf.py` (`workloads()`, optional `targets()`, optional `comparators()`), goals `faster`/`both`/`design` |
+| `harden` (`xpd enhance harden`) | Silent failures (`swallowed-exception`), fixed waits (`sleep-or-retry`), disabled/flaky tests | Determinism gate runs `--check` twice and requires identical exit code and stdout SHA-256 |
+| `discover` (`xpd enhance discover`) | Plain-text searchability (`name-collision`, `generic-verb-name`, `vague-module-name`, `interpolated-key`, `error-message-prefix`) | Renames creating a `name-collision` fail the gate |

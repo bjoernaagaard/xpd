@@ -59,10 +59,8 @@ def register(mcp: FastMCP, review_uri: str) -> None:
 3. Run `xpd check <files> --format json`. Each issue is a finding. Cite it as
    `<package>/<rule>` and link the rule's `url`, which `xpd rules --rule <package>/<rule>
    --format json` prints.
-4. If a file has a pipeline of steps or Apache Hamilton nodes, run `xpd graph <file>` and
-   add its errors and warnings as findings.
-5. Then read the code for what a linter cannot see, as the skill describes.
-6. Report the findings, worst first, each with the file and line, the rule, and the fix. Change
+4. Then read the code for what a linter cannot see, as the skill describes.
+5. Report the findings, worst first, each with the file and line, the rule, and the fix. Change
    no file unless the user asks."""
 
     @mcp.prompt(tags={"refactor"})
@@ -84,27 +82,6 @@ def register(mcp: FastMCP, review_uri: str) -> None:
    `"equivalent": true`. If it prints false, read `detail` and fix the new code, not the
    comparison.
 5. Tell the user what changed and that `xpd equiv` passed."""
-
-    @mcp.prompt(tags={"dataflow"})
-    def add_to_dataflow(path: str, change: str) -> str:
-        """Add or change a step of step code or a node of Apache Hamilton modules, and check the
-        dataflow with `xpd graph` before and after.
-
-        Args:
-            path: The module with the steps or nodes, inside the project root.
-            change: The step or node to add, move or rename, and what it computes.
-        """
-        return f"""Make this change to the dataflow in {path}: {change}
-
-1. Run `xpd graph {path} --format json` first. For Apache Hamilton, pass every module of the
-   Driver. Read `pipelines[].steps` or `nodes` to see what exists.
-2. Reuse a column or node that exists instead of computing its formula again.
-3. In step code, return `frame.assign(...)` or `frame.join(...)`, and don't write
-   `frame["x"] = ...` on the frame a step was given.
-4. Make the change, then run `xpd graph` again. Fix every `error`. Fix a `warning` unless you
-   can say why the code is right. For Hamilton, a warning about an input one edit from a node name
-   is usually a typing error.
-5. Run `xpd check {path}` and fix what it reports."""
 
     @mcp.prompt(tags={"pipeline"})
     def build_pipeline(data: str, target: str, task: str = "") -> str:

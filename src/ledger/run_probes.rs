@@ -108,8 +108,10 @@ pub(super) fn measure_bench(command: &str, runs: usize) -> Result<Timing> {
     } else {
         f64::midpoint(samples[mid - 1], samples[mid])
     };
+    let p95_idx = ((samples.len() - 1) * 95).div_ceil(100);
     Ok(Timing {
         median_ms: round_ms(median),
+        p95_ms: Some(round_ms(samples[p95_idx])),
         min_ms: round_ms(samples[0]),
         max_ms: round_ms(*samples.last().expect("runs is at least 1")),
         runs,

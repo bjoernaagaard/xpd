@@ -23,7 +23,7 @@ def greet(name: str = "world") -> str:
 
 ```console
 $ xpd library add mypkg --source . --version 0.1.0 --no-embed
-xpd: Index building needs griffe==2.4.1. Run uv run --with griffe==2.4.1 xpd index /tmp/project --package mypkg --version 0.1.0.
+xpd: Index building needs griffe==2.4.1. Run uv run --with griffe==2.4.1 xpd library index /tmp/project --package mypkg --version 0.1.0.
 ```
 
 ## Exit status

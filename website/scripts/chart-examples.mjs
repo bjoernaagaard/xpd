@@ -36,7 +36,7 @@ async function stepAsync(command, args) {
 }
 
 function readCatalog(xpd, ids) {
-  const { books, questions } = JSON.parse(step(xpd, ['chart-review', '--questions', '--format', 'json']));
+  const { books, questions } = JSON.parse(step(xpd, ['charts', '--questions', '--format', 'json']));
   const files = readdirSync(sources, { withFileTypes: true });
   const names = new Set(files.filter((file) => file.isFile()).map(({ name }) => name));
   const known = new Set(questions.map(({ id }) => id));
@@ -95,7 +95,7 @@ function checkMetadata(example, source) {
 }
 
 async function measureFigure(xpd, variant, file, payload) {
-  const report = JSON.parse(await stepAsync(xpd, ['chart-review', file, '--adapter', `cat ${shellQuote(payload)}`, '--format', 'json', '--limit', '0']));
+  const report = JSON.parse(await stepAsync(xpd, ['charts', file, '--adapter', `cat ${shellQuote(payload)}`, '--format', 'json', '--limit', '0']));
   const runtime = report.read?.facts;
   const measured = runtime?.figures?.[0];
   if (report.read?.files !== 1 || report.read?.python !== 1 || runtime?.error || runtime?.figures?.length !== 1

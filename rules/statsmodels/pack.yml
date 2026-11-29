@@ -1,5 +1,5 @@
 defaultCategory: models
-workflows: [ts-review]
+workflows: [time-series]
 categoryPrefixes:
   statsmodels.datasets: data
   statsmodels.distributions: statistics

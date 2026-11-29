@@ -10,7 +10,6 @@ from mcp.types import InputRequiredResult
 from xpd.mcp.base import rooted, run
 from xpd.mcp.binary import (
     CHECK,
-    GRAPH,
     PROFILE,
     UNTANGLE_MAP,
     Xpd,
@@ -20,7 +19,6 @@ from xpd.mcp.binary import (
 from xpd.mcp.models import (
     CheckReport,
     CouplingMapReport,
-    GraphReport,
     LedgerViewReport,
     LedgerWorkflowName,
     Profile,
@@ -41,12 +39,6 @@ class Analysis(NamedTuple):
         return await run(ctx, self.xpd, CHECK, root, root.all_inside(paths or ["."]))
 
     @rooted
-    async def graph(self, ctx: Context, paths: list[str]) -> GraphReport | InputRequiredResult:
-        """What `xpd graph` reads in the paths."""
-        root = await self.project.required_root(ctx)
-        return await run(ctx, self.xpd, GRAPH, root, root.all_inside(paths))
-
-    @rooted
     async def profile(self, ctx: Context, file: str) -> Profile | InputRequiredResult:
         """What `xpd profile` prints for the data file."""
         root = await self.project.required_root(ctx)
@@ -56,7 +48,7 @@ class Analysis(NamedTuple):
     async def coupling_map(
         self, ctx: Context, paths: list[str] | None = None
     ) -> CouplingMapReport | InputRequiredResult:
-        """What `xpd untangle --map` reads for the paths, or for the whole root."""
+        """What `xpd enhance untangle --map` reads for the paths, or for the whole root."""
         root = await self.project.required_root(ctx)
         return await run(ctx, self.xpd, UNTANGLE_MAP, root, root.all_inside(paths or ["."]))
 

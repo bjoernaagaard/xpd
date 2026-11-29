@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 use super::Kind;
 
 /// The questions, books, and runtime facts embedded in xpd.
-const INVENTORY: &str = include_str!("../../rules/xpd/chart-review.yml");
+const INVENTORY: &str = include_str!("../../rules/xpd/charts.yml");
 
 /// Summary citation string covering all three foundational chart-review books.
 pub(crate) const BOOK: &str = "Edward Tufte (VDQI, 2nd ed.), William S. Cleveland (The Elements of Graphing Data, rev. ed.), and Claus O. Wilke (Fundamentals of Data Visualization)";
@@ -229,5 +229,5 @@ pub(crate) struct Inventory {
 
 /// The inventory that ships with xpd.
 pub(crate) fn load() -> Result<Inventory> {
-    serde_saphyr::from_str(INVENTORY).context("rules/xpd/chart-review.yml does not parse")
+    serde_saphyr::from_str(INVENTORY).context("rules/xpd/charts.yml does not parse")
 }

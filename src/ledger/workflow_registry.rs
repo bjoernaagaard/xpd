@@ -22,15 +22,15 @@ impl std::error::Error for UnknownWorkflowError {}
 /// Every recorded ledger workflow shipped by xpd.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(crate) enum WorkflowId {
-    ChartReview,
+    Charts,
     DataPrep,
     Discover,
-    FeatureReview,
+    FeatureEngineering,
     Harden,
-    ModelReview,
-    OptReview,
+    MathOpt,
+    Modeling,
     Optimize,
-    TsReview,
+    TimeSeries,
     Untangle,
 }
 
@@ -229,31 +229,41 @@ impl WorkflowSpec {
 impl WorkflowId {
     /// Every registered workflow in alphabetical order.
     pub(crate) const ALL: &'static [Self] = &[
-        Self::ChartReview,
+        Self::Charts,
         Self::DataPrep,
         Self::Discover,
-        Self::FeatureReview,
+        Self::FeatureEngineering,
         Self::Harden,
-        Self::ModelReview,
-        Self::OptReview,
+        Self::MathOpt,
+        Self::Modeling,
         Self::Optimize,
-        Self::TsReview,
+        Self::TimeSeries,
         Self::Untangle,
     ];
 
     /// The exact kebab-case CLI subcommand and wire identifier for this workflow.
     pub(crate) const fn as_str(self) -> &'static str {
         match self {
-            Self::ChartReview => "chart-review",
+            Self::Charts => "charts",
             Self::DataPrep => "data-prep",
             Self::Discover => "discover",
-            Self::FeatureReview => "feature-review",
+            Self::FeatureEngineering => "feature-engineering",
             Self::Harden => "harden",
-            Self::ModelReview => "model-review",
-            Self::OptReview => "opt-review",
+            Self::MathOpt => "math-opt",
+            Self::Modeling => "modeling",
             Self::Optimize => "optimize",
-            Self::TsReview => "ts-review",
+            Self::TimeSeries => "time-series",
             Self::Untangle => "untangle",
+        }
+    }
+
+    /// Relative CLI path beneath `xpd` (`"enhance harden"` for folded tracks, else `as_str`).
+    pub(crate) const fn cli_path(self) -> &'static str {
+        match self {
+            Self::Discover => "enhance discover",
+            Self::Harden => "enhance harden",
+            Self::Untangle => "enhance untangle",
+            _ => self.as_str(),
         }
     }
 
@@ -261,12 +271,12 @@ impl WorkflowId {
     pub(crate) const fn spec(self) -> WorkflowSpec {
         let base = WorkflowSpec::standard(self);
         match self {
-            Self::ChartReview => base.with_checklist(ChecklistPolicy::FigureQuestions),
+            Self::Charts => base.with_checklist(ChecklistPolicy::FigureQuestions),
             Self::DataPrep => base
                 .with_adapter(WorkflowAdapterPolicy::DataPrepTarget)
                 .with_checklist(ChecklistPolicy::PipelineQuestions),
             Self::Discover | Self::Untangle => base,
-            Self::FeatureReview => base
+            Self::FeatureEngineering => base
                 .with_adapter(WorkflowAdapterPolicy::CommittedPython)
                 .with_checklist(ChecklistPolicy::FeatureQuestions)
                 .with_head(HeadMeasurementPolicy::LockedKeptCommit)
@@ -274,21 +284,21 @@ impl WorkflowId {
             Self::Harden => {
                 base.with_check_determinism(CheckDeterminismPolicy::RepeatFirstStdoutHash)
             }
-            Self::ModelReview => base
+            Self::Modeling => base
                 .with_adapter(WorkflowAdapterPolicy::CommittedModelFacts)
                 .with_checklist(ChecklistPolicy::RequiredInventory {
                     empty_error: "no models found in the selected Python files",
                 })
                 .with_head(HeadMeasurementPolicy::CommittedHead)
                 .with_model_evidence(ModelEvidencePolicy::ModelFacts),
-            Self::OptReview => base
+            Self::MathOpt => base
                 .with_adapter(WorkflowAdapterPolicy::CommittedPython)
                 .with_checklist(ChecklistPolicy::RequiredInventory {
                     empty_error: "no optimization problems found in the selected Python files",
                 })
                 .with_head(HeadMeasurementPolicy::CommittedHead),
             Self::Optimize => base.with_benchmark(BenchmarkPolicy::StrictSlowdown),
-            Self::TsReview => base
+            Self::TimeSeries => base
                 .with_adapter(WorkflowAdapterPolicy::FactsRequiredOnWorker)
                 .with_checklist(ChecklistPolicy::PipelineQuestions)
                 .with_head(HeadMeasurementPolicy::CleanSinceParent),

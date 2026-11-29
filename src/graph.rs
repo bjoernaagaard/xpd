@@ -58,66 +58,8 @@ pub(crate) struct Graph {
     /// Nodes that no other node reads, which are the ends of the dataflow.
     unread: Vec<String>,
     problems: Vec<Problem>,
-    files: usize,
-    functions: usize,
     /// Number of files that could not be read.
     skipped: usize,
-}
-
-/// The lines of one pipeline: its name, one line per step, the columns it reads from its
-/// source, and the steps whose order is free.
-fn pipeline_lines(placed: &PlacedPipeline) -> Vec<String> {
-    let mut lines = Vec::new();
-    let pipeline = &placed.pipeline;
-    let columns: usize = pipeline.steps.iter().map(|s| s.writes.len()).sum();
-    lines.push(format!(
-        "{}: {}: {}, {}",
-        place(&placed.file, pipeline.line),
-        pipeline.name,
-        count(pipeline.steps.len(), "step"),
-        count(columns, "column")
-    ));
-    for step in &pipeline.steps {
-        let from: Vec<&str> = pipeline
-            .links
-            .iter()
-            .filter(|link| link.to == step.name)
-            .map(|link| link.from.as_str())
-            .collect();
-        let from = if from.is_empty() {
-            "(source columns)".to_owned()
-        } else {
-            from.join(" + ")
-        };
-        let computed = if step.computed {
-            " and computed names"
-        } else {
-            ""
-        };
-        lines.push(format!(
-            "{}:   {from} -> {}  [{}{computed}]",
-            place(&placed.file, step.line),
-            step.name,
-            count(step.writes.len(), "column")
-        ));
-    }
-    if !pipeline.source.is_empty() {
-        let columns = Value::from(pipeline.source.clone());
-        let computed = if pipeline.source_is_complete() {
-            ""
-        } else {
-            " and computed names"
-        };
-        lines.push(format!(
-            "{}:   reads from its source: columns={columns}{computed}",
-            place(&placed.file, pipeline.line)
-        ));
-    }
-    let free = pipeline.free_steps();
-    if !free.is_empty() {
-        lines.push(format!("order is free for: {}", free.join(", ")));
-    }
-    lines
 }
 
 impl Graph {
@@ -127,7 +69,6 @@ impl Graph {
         let mut pipelines = Vec::new();
         let mut nodes = Vec::new();
         let mut problems = Vec::new();
-        let mut functions = 0;
         let mut skipped = 0;
         for file in files {
             let disk = root.join(file);
@@ -157,7 +98,6 @@ impl Graph {
                 continue;
             }
             let module = nodes::read(&src);
-            functions += module.functions;
             nodes.extend(module.nodes.into_iter().map(|def| Placed {
                 file: file.clone(),
                 def,
@@ -190,8 +130,6 @@ impl Graph {
             nodes,
             inputs,
             problems,
-            files: files.len() - skipped,
-            functions,
             skipped,
         }
     }
@@ -206,15 +144,8 @@ impl Graph {
         self.skipped
     }
 
-    /// Whether the code would raise, or Python drops a function.
-    pub(crate) fn has_errors(&self) -> bool {
-        self.problems.iter().any(|p| p.level == Level::Error)
-    }
-
     /// The errors and warnings about one file, one line each, for the hook: those of its step
-    /// code, and those of its Hamilton nodes when the file imports Hamilton. A problem that takes
-    /// the other modules of the Driver to see, such as a misspelled input, is left to
-    /// `xpd graph`.
+    /// code, and those of its Hamilton nodes when the file imports Hamilton.
     pub(crate) fn edit_lines(src_path: &Path, src: &str) -> Vec<String> {
         let mut found: Vec<_> = steps::read(src)
             .into_iter()
@@ -236,66 +167,6 @@ impl Graph {
                 )
             })
             .collect()
-    }
-
-    /// One line per node, then the inputs, the nodes nobody reads, and the problems.
-    pub(crate) fn to_text(&self) -> String {
-        let mut lines: Vec<String> = self.pipelines.iter().flat_map(pipeline_lines).collect();
-        for node in &self.nodes {
-            let inputs: Vec<String> = node
-                .def
-                .inputs
-                .iter()
-                .map(|input| {
-                    if input.optional {
-                        format!("{}?", input.name)
-                    } else {
-                        input.name.clone()
-                    }
-                })
-                .collect();
-            let from = if inputs.is_empty() {
-                "(no input)".to_owned()
-            } else {
-                inputs.join(" + ")
-            };
-            let origin = node
-                .def
-                .origin
-                .tag(&node.def.function)
-                .map(|tag| format!("  [{tag}]"));
-            let config = node.def.config.as_ref().map(|c| format!("  [{c}]"));
-            lines.push(format!(
-                "{}: {from} -> {}{}{}",
-                place(&node.file, node.def.line),
-                node.def.name,
-                origin.unwrap_or_default(),
-                config.unwrap_or_default()
-            ));
-        }
-        if !self.inputs.is_empty() {
-            let names: Vec<String> = self
-                .inputs
-                .iter()
-                .map(|input| {
-                    let mark = if input.optional { "?" } else { "" };
-                    format!("{}{mark}", input.name)
-                })
-                .collect();
-            lines.push(format!("inputs: {}", names.join(", ")));
-        }
-        if !self.unread.is_empty() {
-            lines.push(format!("read by no node: {}", self.unread.join(", ")));
-        }
-        for problem in &self.problems {
-            lines.push(format!(
-                "{}: {}: {}",
-                place(&problem.file, problem.line),
-                problem.level.as_str(),
-                problem.message
-            ));
-        }
-        lines.join("\n")
     }
 
     pub(crate) fn to_json(&self) -> Value {
@@ -375,41 +246,6 @@ impl Graph {
             .collect();
         json!({"pipelines": pipelines, "nodes": nodes, "inputs": inputs, "unread": self.unread, "problems": problems})
     }
-
-    /// For example `10 nodes from 8 functions in 1 file, 14 inputs, 2 errors`.
-    pub(crate) fn summary(&self) -> String {
-        let mut parts = Vec::new();
-        if !self.pipelines.is_empty() {
-            let steps: usize = self.pipelines.iter().map(|p| p.pipeline.steps.len()).sum();
-            parts.push(format!(
-                "{} with {}",
-                count(self.pipelines.len(), "pipeline"),
-                count(steps, "step")
-            ));
-        }
-        if !self.nodes.is_empty() || self.pipelines.is_empty() {
-            parts.push(format!(
-                "{} from {}",
-                count(self.nodes.len(), "node"),
-                count(self.functions, "function")
-            ));
-            parts.push(count(self.inputs.len(), "input"));
-        }
-        if let Some(first) = parts.first_mut() {
-            *first = format!("{first} in {}", count(self.files, "file"));
-        }
-        for (level, word) in [
-            (Level::Error, "error"),
-            (Level::Warning, "warning"),
-            (Level::Note, "note"),
-        ] {
-            let found = self.problems.iter().filter(|p| p.level == level).count();
-            if found > 0 {
-                parts.push(count(found, word));
-            }
-        }
-        parts.join(", ")
-    }
 }
 
 /// Whether the source imports the `hamilton` module.
@@ -424,14 +260,6 @@ fn imports_hamilton(src: &str) -> bool {
 
 fn place(file: &Path, line: usize) -> String {
     format!("{}:{line}", file.display())
-}
-
-fn count(n: usize, word: &str) -> String {
-    if n == 1 {
-        format!("1 {word}")
-    } else {
-        format!("{n} {word}s")
-    }
 }
 
 /// A node name that more than one function defines. Versions under `@config.when` share a

@@ -27,6 +27,8 @@ pub(super) struct JournalCheck {
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub(super) struct Timing {
     pub(super) median_ms: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) p95_ms: Option<f64>,
     pub(super) min_ms: f64,
     pub(super) max_ms: f64,
     pub(super) runs: usize,
@@ -217,7 +219,7 @@ impl RunJournal {
 
     /// The stage that comes next for `workflow`.
     pub(super) fn next(&self, workflow: WorkflowId) -> NextStage {
-        let cli = workflow.as_str();
+        let cli = workflow.cli_path();
         if self.finished {
             return NextStage {
                 stage: "finished",
@@ -300,7 +302,7 @@ impl RunJournal {
 
     /// Formats the journal summary and next stage in plain text.
     pub(super) fn text(&self, workflow: WorkflowId) -> String {
-        let cli = workflow.as_str();
+        let cli = workflow.cli_path();
         let mut text = String::new();
         let _ = writeln!(
             text,
@@ -439,7 +441,7 @@ pub(super) fn read_plan<K: LedgerKind>(
             open.id
         );
     }
-    let cli = workflow.as_str();
+    let cli = workflow.cli_path();
     let plan: RoundPlan = serde_json::from_str(text)
         .with_context(|| format!("the plan is not the JSON that `xpd {cli} plan --help` shows"))?;
     let allow_questions_without_design = workflow

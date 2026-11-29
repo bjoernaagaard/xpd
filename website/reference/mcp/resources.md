@@ -13,17 +13,17 @@ It lists the project's own rules as well, and reads them again after the project
 
 The resource holds the installed xpd version and nothing else.
 
-## skill://python/
-
-The unified Python skill, combining idiomatic Python engineering rules with the read-only Python review workflow, checklist, and report template.
-
 ## skill://xpd/
 
-The unified skill that `xpd skill` prints, covering everyday CLI commands and routing all 10 recorded review ledgers. Each skill's `_manifest` lists its files with their size and SHA-256 hash, and clients that support the Skills extension list the skills.
+The unified skill that `xpd skill` prints, covering everyday CLI commands, `xpd enhance`, `xpd quest`, and all recorded workflows. Each skill's `_manifest` lists its files with their size and SHA-256 hash, and clients that support the Skills extension list the skills.
+
+## skill://xpd-quest/
+
+The RPG-style quest handbook for `xpd quest`, guiding agents through goal intake, clarifying questions, sequenced workflow recommendations, and durable step tracking.
 
 ## ui://
 
-The page that draws the views of the `show_issues`, `show_dataflow` and `show_columns` tools in
+The page that draws the views of the `show_issues`, `show_columns`, `show_map`, and `show_ledger` tools in
 hosts that render MCP Apps. Its address holds a hash of the renderer, so it changes when the
 renderer changes. It loads its scripts from `cdn.jsdelivr.net`.
 

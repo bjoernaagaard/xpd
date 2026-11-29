@@ -31,10 +31,9 @@ def instructions(skill_uris: dict[str, str], *, local: bool) -> str:
     )
     return f"""\
 xpd lints Python for slow or wrong habits with pandas, NumPy, SciPy, scikit-learn, scikit-lego, \
-MAPIE, Category Encoders, linearmodels, arch, pymoo, plotly and Apache Hamilton, reads the \
-dataflow of step code and Hamilton modules, profiles data files, and checks that a refactor keeps \
-its result. Its commands run in your shell, and this server adds what a command cannot do. \
-Every path is relative to the project root.
+MAPIE, Category Encoders, linearmodels, arch, pymoo, plotly and Apache Hamilton, profiles data \
+files, and checks that a refactor keeps its result. Its commands run in your shell, and this \
+server adds what a command cannot do. Every path is relative to the project root.
 
 - Before choosing a library, run `xpd find "<task>"`, then `xpd api <name>` with a returned \
 name. `xpd api Class.method` prints a method's parameters with their defaults.
@@ -42,23 +41,21 @@ name. `xpd api Class.method` prints a method's parameters with their defaults.
 unless you can say why the code is right. `xpd check --fix` writes the safe fixes, and \
 `xpd api <pack>/<rule>` explains a rule.
 - When you make, change or review a chart, in plotly or any other library, run \
-`xpd chart-review <file>` and answer each question of Tufte's book that it prints.
-- For model feature engineering, run `xpd feature-review` and follow \
+`xpd charts <file>` and answer each question of Tufte's book that it prints.
+- For model feature engineering, run `xpd feature-engineering` and follow \
 {skill_uris["xpd"]}.
-- After you add, move or rename a step or a Hamilton node, run `xpd graph <file>`, and reuse \
-columns that exist instead of computing their formulas again.
 - Before you choose methods for a data file, run `xpd profile <file>`.
 - After you refactor data logic, run `xpd equiv <script.py> --since HEAD`. The refactor is done \
 when it prints `"equivalent": true`.
-- Before and after a refactor of a codebase, run `xpd untangle` (or call `show_map` and \
-`show_ledger` for visual coupling and workflow summaries).
+- Before and after a refactor of a codebase, run `xpd enhance` (or `xpd enhance untangle`, \
+`show_map`, and `show_ledger` for visual coupling and workflow summaries).
+- For open-ended goals when you are unsure which workflow fits, run `xpd quest start`.
 - To build a model from a data file, follow the `build_pipeline` prompt. Call \
 `{ToolName.DISCOVERY_GATE}` on the files once the library is chosen, and the run is done when \
 `{ToolName.GATES}` returns `passed: true`. `{ToolName.GATES}` runs the stages itself.
-{animate}- The show_ tools draw what `xpd check`, `xpd graph` and `xpd profile` find as tables \
-and charts in hosts that render apps.
-- {skill_uris["xpd"]} and {skill_uris["python"]} hold the workflows and style a linter \
-cannot check."""
+{animate}- The show_ tools draw what `xpd check`, `xpd profile`, and recorded ledgers find as \
+tables and charts in hosts that render apps.
+- {skill_uris["xpd"]} holds the workflows and style a linter cannot check."""
 
 
 def build(settings: Settings) -> FastMCP:
@@ -92,7 +89,7 @@ def build(settings: Settings) -> FastMCP:
     views.register(mcp, analysis)
     catalog.register(mcp, fallback_rules, xpd, project)
     pipeline.register(mcp, analysis)
-    prompts.register(mcp, skill_uris["python"])
+    prompts.register(mcp, skill_uris["xpd"])
     animation.register(mcp, xpd, project, local=transport == "stdio")
 
     @mcp.resource(

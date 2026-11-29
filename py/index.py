@@ -27,7 +27,7 @@ def require_griffe() -> None:
         source, package, version = sys.argv[1:]
         sys.exit(
             f"Index building needs griffe=={GRIFFE_VERSION}. Run "
-            f"uv run --with griffe=={GRIFFE_VERSION} xpd index "
+            f"uv run --with griffe=={GRIFFE_VERSION} xpd library index "
             f"{source} --package {package} --version {version}."
         )
 

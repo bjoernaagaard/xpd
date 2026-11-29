@@ -501,7 +501,7 @@ fn discovery_source(
     for module in library_packs {
         let Some(&symbols) = indexed_symbols.get(module) else {
             bail!(
-                "rules/{module}: bundled library pack is missing indexes/{module}.json. Build it with `uv run --no-project --with griffe==2.4.1 xpd index <site-packages> --package {module}`."
+                "rules/{module}: bundled library pack is missing indexes/{module}.json. Build it with `uv run --no-project --with griffe==2.4.1 xpd library index <site-packages> --package {module}`."
             );
         };
         ensure!(
@@ -873,7 +873,8 @@ fn verify_workflows() -> Result<()> {
         );
 
         if check_website_docs {
-            let doc_path = command_docs.join(format!("{slug}.md"));
+            let doc_slug = id.cli_path().replace(' ', "/");
+            let doc_path = command_docs.join(format!("{doc_slug}.md"));
             let doc = fs::read_to_string(&doc_path).with_context(|| {
                 format!(
                     "missing command documentation {} for WorkflowId::{id:?}",
@@ -890,7 +891,7 @@ fn verify_workflows() -> Result<()> {
     Ok(())
 }
 
-/// Checks that the three bundled cluster skills exist and declare their frontmatter names,
+/// Checks that the bundled skills exist and declare their frontmatter names,
 /// returning the unified `skills/xpd/SKILL.md` contents for workflow-router checks.
 fn verify_bundled_skills() -> Result<String> {
     let xpd_skill_path = Path::new("skills/xpd/SKILL.md");
@@ -911,8 +912,8 @@ fn verify_bundled_skills() -> Result<String> {
         xpd_skill_path.display()
     );
     for (cluster, expected_name) in [
-        ("skills/python/SKILL.md", "name: python"),
         ("skills/xpd-animate/SKILL.md", "name: xpd-animate"),
+        ("skills/xpd-quest/SKILL.md", "name: xpd-quest"),
     ] {
         let text = fs::read_to_string(cluster)
             .with_context(|| format!("missing bundled skill {cluster}"))?;

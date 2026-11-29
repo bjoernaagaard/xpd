@@ -4,7 +4,7 @@ import { dirname, join, relative } from 'node:path';
 import { editUrl, page, sectionsText, yaml } from '../src/markdown.mjs';
 import { cell, code, readAuthored, reflow, text, validateNames } from './reference-common.mjs';
 
-const pagePath = (slug) => (slug === 'index' ? 'xpd-index' : slug);
+const pagePath = (slug) => slug.replace(/(^|\/)index$/, '$1xpd-index');
 
 function syntax(arg) {
   const names = arg.value_names?.length ? arg.value_names : [arg.id.toUpperCase()];

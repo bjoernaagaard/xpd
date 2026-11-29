@@ -166,7 +166,7 @@ pub(crate) enum Kind {
 impl ledger::LedgerKind for Kind {
     type Group = Group;
 
-    const WORKFLOW: ledger::WorkflowId = ledger::WorkflowId::ChartReview;
+    const WORKFLOW: ledger::WorkflowId = ledger::WorkflowId::Charts;
 
     const GROUPS: &'static [Group] = &[
         Group::GraphicalIntegrity,
@@ -390,10 +390,10 @@ struct Read {
 /// questions form a checklist that must be fixed or answered with a reason before `finish`.
 #[derive(Debug, clap::Args)]
 #[command(after_long_help = "Examples:
-  xpd chart-review src/
-  xpd chart-review report.py --adapter figures.py --format json
-  xpd chart-review start src/ --check \"pytest\" --adapter figures.py
-  xpd chart-review --questions --format json")]
+  xpd charts src/
+  xpd charts report.py --adapter figures.py --format json
+  xpd charts start src/ --check \"pytest\" --adapter figures.py
+  xpd charts --questions --format json")]
 pub(crate) struct ChartReviewArgs {
     #[command(flatten)]
     select: Select<Kind>,
@@ -447,7 +447,7 @@ impl ChartReviewArgs {
             };
             let _ = writeln!(
                 out,
-                "xpd chart-review: {} in {files} {file_word} ({python} Python, {typescript} JS/TS), {} {fig_word}, {} checklist {item_word}",
+                "xpd charts: {} in {files} {file_word} ({python} Python, {typescript} JS/TS), {} {fig_word}, {} checklist {item_word}",
                 ledger.count(),
                 figures.len(),
                 ledger.checklist.len(),

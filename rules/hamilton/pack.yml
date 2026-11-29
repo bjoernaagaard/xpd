@@ -1,5 +1,5 @@
 defaultCategory: workflow
-workflows: [feature-review]
+workflows: [feature-engineering]
 categoryPrefixes:
   hamilton.data_quality: evaluation
   hamilton.io: data

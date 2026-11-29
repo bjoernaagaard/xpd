@@ -10,7 +10,7 @@ use serde::Serialize;
 use crate::ledger::{self, QuestionCatalog, Select, WorkflowId};
 use crate::output::Format;
 
-const CATALOG: &str = include_str!("../rules/xpd/ts-review.yml");
+const CATALOG: &str = include_str!("../rules/xpd/time-series.yml");
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "kebab-case")]
@@ -60,7 +60,7 @@ enum Kind {
 impl ledger::LedgerKind for Kind {
     type Group = Group;
     const GROUPS: &[Group] = &[Group::Evaluation, Group::Lags, Group::Identity];
-    const WORKFLOW: WorkflowId = WorkflowId::TsReview;
+    const WORKFLOW: WorkflowId = WorkflowId::TimeSeries;
     const GOALS: &[ledger::Goal] = &[ledger::Goal::Design];
 
     fn group(self) -> Group {
@@ -147,7 +147,7 @@ impl TsReviewArgs {
         self.select
             .print_with(default, self.adapter.as_deref(), survey::survey, |ledger| {
                 let mut heading = format!(
-                    "xpd ts-review: {} in {} Python files, {} checklist items\n",
+                    "xpd time-series: {} in {} Python files, {} checklist items\n",
                     ledger.count(),
                     ledger.read.files,
                     ledger.checklist.len()

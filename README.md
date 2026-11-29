@@ -8,8 +8,8 @@ Read the full documentation at <https://bjoernaagaard.github.io/xpd/>.
 flowchart LR
     Code["Python, TSX, and Rust files"] --> Lint["Lint and audit (xpd check, audit, hook, lsp)"]
     Code --> Search["Search bundled and project APIs (xpd find, api, library)"]
-    Code --> Ledgers["10 recorded review ledgers (code quality, data, ML, charts)"]
-    Code --> Proof["Dataflow and proof (xpd graph, profile, equiv, refit, gates)"]
+    Code --> Ledgers["Recorded workflows (quest, enhance, optimize, data, ML, charts)"]
+    Code --> Proof["Data profiling and proof (xpd profile, equiv, gates)"]
     Code --> Agent["Agent and media tools (xpd mcp, plugin, animate)"]
 ```
 
@@ -91,17 +91,18 @@ Run `xpd <command> -h` or read the [command reference](https://bjoernaagaard.git
 
 | Area | Commands | What they do |
 | --- | --- | --- |
+| Guided meta-workflows | `quest`, `enhance` | Clarify an open-ended goal and sequence workflows step by step (`quest`), or triage and coordinate `harden`, `discover`, `untangle`, and `optimize` (`enhance`) |
 | Lint, audit, and editors | `check`, `audit`, `rules`, `hook`, `lsp` | Lint files, aggregate read-only audits with `--since` regression gating, guard agent edits, and serve editor diagnostics plus workspace structural hints |
-| Code quality ledgers | `untangle`, `optimize`, `harden`, `discover` | Audit coupling (`--map` for Python and Rust, `--move`, `--inline-facade`), measured CPU or memory waste, silent failures or flaky tests, and search-unfriendly names |
-| Data and ML ledgers | `data-prep`, `ts-review`, `feature-review`, `model-review`, `opt-review`, `chart-review` | Audit ingestion and scaling, time series diagnostics, feature lift, model validation, numerical solvers, and Tufte/Cleveland/Wilke charts or tables |
-| Library lookup | `find`, `api`, `library`, `index` | Search bundled and project-local `[tool.xpd.libraries]` symbols, rules, and playbooks with semantic and keyword ranking |
-| Dataflow and proof | `graph`, `graph map`, `graph impact`, `profile`, `equiv`, `refit`, `gates` | Trace dataflow, plan pandas to Polars migrations, profile files, and prove refactors or model refits |
+| Code quality ledgers | `enhance untangle`, `enhance harden`, `enhance discover`, `optimize` | Audit coupling (`--map` for Python and Rust, `--move`, `--inline-facade`), silent failures or flaky tests, search-unfriendly names, and honest-performance CPU or memory waste |
+| Data, ML, and visual workflows | `data-prep`, `time-series`, `feature-engineering`, `modeling`, `math-opt`, `charts` | Guide and verify ingestion and scaling, time series diagnostics, feature engineering lift, model selection and calibration, numerical solvers, and Tufte, Cleveland, and Wilke charts or tables |
+| Library lookup | `find`, `api`, `library` | Search bundled and project-local `[tool.xpd.libraries]` symbols, rules, and playbooks with semantic and keyword ranking, or build indexes with `library index` |
+| Data profiling and proof | `profile`, `equiv`, `gates` | Profile data files, prove refactors preserve `result`, and verify saved model contracts (including `gates refit`) in a durable workflow |
 | Authoring and media | `rules new`, `rules test`, `rules run`, `rules outline`, `animate` | Author custom ast-grep rules, map modules, and inspect or render editable ManimGX animations with `animate catalog`, `animate inspect`, and `--profile draft` |
 | Integrations | `mcp`, `doctor`, `skill`, `completions` | Run the 14-tool MCP server, Ruff and ty profile doctor, bundled agent skills, and shell completions |
 
 ## Connect agents and editors
 
-Install the xpd plugin in Claude Code or Codex to enable edit hooks, 14 MCP tools, and all 3 bundled skills in one step.
+Install the xpd plugin in Claude Code or Codex to enable edit hooks, 14 MCP tools, and all 3 bundled skills (`xpd`, `xpd-animate`, `xpd-quest`) in one step.
 
 ```sh
 claude plugin marketplace add bjoernaagaard/xpd
@@ -116,7 +117,7 @@ claude plugin install xpd@xpd
 | Index internal or third-party project libraries | `xpd library add <package>` | [Index project libraries](https://bjoernaagaard.github.io/xpd/guides/libraries/) |
 | Run a unified read-only repository audit | `xpd audit src/ --since main` | [Audit a repository](https://bjoernaagaard.github.io/xpd/guides/audit/) |
 | Lint, quick-fix, and view workspace hints in an editor | Configure `xpd lsp` | [Use xpd in an editor](https://bjoernaagaard.github.io/xpd/guides/editors/) |
-| Refactor coupling or render ManimGX animations | `xpd untangle` or `xpd animate` | [Untangle](https://bjoernaagaard.github.io/xpd/guides/untangle/) and [Animate](https://bjoernaagaard.github.io/xpd/guides/animate/) |
+| Refactor coupling or render ManimGX animations | `xpd enhance` or `xpd animate` | [Untangle](https://bjoernaagaard.github.io/xpd/guides/untangle/) and [Animate](https://bjoernaagaard.github.io/xpd/guides/animate/) |
 
 ## License
 

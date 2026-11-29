@@ -1,5 +1,5 @@
 defaultCategory: statistics
-workflows: [ts-review]
+workflows: [time-series]
 categoryPrefixes:
   arch.bootstrap.multiple_comparison: evaluation
   arch.data: data

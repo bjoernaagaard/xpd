@@ -1,5 +1,5 @@
 defaultCategory: models
-workflows: [feature-review, model-review]
+workflows: [feature-engineering, modeling]
 categoryPrefixes:
   sklego.datasets: data
   sklego.decomposition: features

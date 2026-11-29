@@ -1,5 +1,5 @@
 defaultCategory: evaluation
-workflows: [model-review]
+workflows: [modeling]
 categoryPrefixes: {}
 
 aliases: {}

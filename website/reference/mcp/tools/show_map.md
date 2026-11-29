@@ -1,4 +1,4 @@
-Use `show_map` to render the module coupling and health map of [`xpd untangle`](../../../commands/untangle/) as an interactive Mermaid diagram and sortable hotspot table in hosts that render [MCP Apps](https://modelcontextprotocol.io/docs/extensions/apps). Hosts that do not render apps receive the structured JSON graph as text.
+Use `show_map` to render the module coupling and health map of [`xpd enhance untangle`](../../../commands/enhance/untangle/) as an interactive Mermaid diagram and sortable hotspot table in hosts that render [MCP Apps](https://modelcontextprotocol.io/docs/extensions/apps). Hosts that do not render apps receive the structured JSON graph as text.
 
 ## Example
 
@@ -12,4 +12,4 @@ Use `show_map` to render the module coupling and health map of [`xpd untangle`](
 
 ## Errors
 
-Paths outside the project root and failing `xpd untangle --map` invocations return MCP tool errors with the command message.
+Paths outside the project root and failing `xpd enhance untangle --map` invocations return MCP tool errors with the command message.

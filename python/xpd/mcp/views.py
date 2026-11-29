@@ -1,10 +1,9 @@
-"""App tools: the results of check, graph and profile as UIs that a host renders with Prefab.
+"""App tools: the results of check, profile, and ledgers as UIs that a host renders with Prefab.
 
 An app tool's structured content is the UI. A view's text content is the same JSON that the
 command prints, for a host that renders no UI and for the model."""
 
 from collections import Counter
-from itertools import count
 from typing import get_args
 
 from fastmcp import Context, FastMCP
@@ -25,11 +24,9 @@ from prefab_ui.components import (
 from xpd.mcp.base import READS
 from xpd.mcp.models import (
     CouplingMapReport,
-    GraphReport,
     Issue,
     LedgerWorkflowName,
     Output,
-    Problem,
     Severity,
 )
 from xpd.mcp.tools import Analysis
@@ -56,36 +53,6 @@ def label(text: str) -> str:
     return '"' + text.replace('"', "#quot;") + '"'
 
 
-def dataflow_chart(report: GraphReport) -> str:
-    """A Mermaid flowchart with one box per step or node and one arrow per read. A box's id is
-    its place in the chart, such as s0 or n3, since a step of a chain is named like
-    `.assign(gross)` and a name such as `end` is a Mermaid keyword. Steps are named within
-    their pipeline, and Apache Hamilton nodes and inputs within the whole report."""
-    ids = count()
-
-    def box(names: dict[str, str], prefix: str, name: str) -> str:
-        if name not in names:
-            names[name] = f"{prefix}{next(ids)}"
-        return names[name]
-
-    lines = ["flowchart LR"]
-    for pipeline in report.pipelines:
-        steps: dict[str, str] = {}
-        for step in pipeline.steps:
-            shown = f"{step.name}()" if step.kind == "function" else step.name
-            lines.append(f"  {box(steps, 's', step.name)}[{label(shown)}]")
-        for link in pipeline.links:
-            source, to = box(steps, "s", link.source), box(steps, "s", link.to)
-            lines.append(f"  {source} -->|{label(', '.join(link.columns))}| {to}")
-    nodes: dict[str, str] = {}
-    lines.extend(f"  {box(nodes, 'n', name.name)}([{label(name.name)}])" for name in report.inputs)
-    for node in report.nodes:
-        to = box(nodes, "n", node.name)
-        lines.append(f"  {to}[{label(node.name)}]")
-        lines.extend(f"  {box(nodes, 'n', source.name)} --> {to}" for source in node.inputs)
-    return "\n".join(lines)
-
-
 def issue_row(issue: Issue) -> dict[str, object]:
     return {
         "place": f"{issue.file}:{issue.line}" if issue.line else issue.file,
@@ -93,14 +60,6 @@ def issue_row(issue: Issue) -> dict[str, object]:
         "rule": f"{issue.package}/{issue.rule}",
         "fix": issue.fix or "",
         "message": issue.message,
-    }
-
-
-def problem_row(problem: Problem) -> dict[str, object]:
-    return {
-        "place": f"{problem.file}:{problem.line}",
-        "severity": Badge(problem.severity, variant=SEVERITY_BADGES[problem.severity]),
-        "message": problem.message,
     }
 
 
@@ -220,29 +179,6 @@ def register(mcp: FastMCP, analysis: Analysis) -> None:
             )
         return shown(app, report)
 
-    @mcp.tool(app=True, tags={"dataflow", "app"}, annotations=READS)
-    async def show_dataflow(ctx: Context, paths: list[str]) -> ToolResult | InputRequiredResult:
-        """Show what `graph` reads as a flowchart of steps or nodes and a table of its problems,
-        in hosts that render MCP Apps. Run `xpd graph` when you need the data.
-
-        Args:
-            paths: Files or folders inside the project root.
-        """
-        report = await analysis.graph(ctx, paths)
-        if isinstance(report, InputRequiredResult):
-            return report
-        rows = [problem_row(problem) for problem in report.problems]
-        with PrefabApp() as app, Column(gap=4, css_class="p-6"):
-            Heading(content="Dataflow")
-            Mermaid(chart=dataflow_chart(report))
-            DataTable(
-                columns=columns(
-                    ("place", "Place"), ("severity", "Severity"), ("message", "Message")
-                ),
-                rows=rows,
-            )
-        return shown(app, report)
-
     @mcp.tool(app=True, tags={"data", "app"}, annotations=READS)
     async def show_columns(ctx: Context, file: str) -> ToolResult | InputRequiredResult:
         """Show what `profile` reads as a table of columns, in hosts that render MCP Apps. Use
@@ -281,8 +217,8 @@ def register_ledger_views(mcp: FastMCP, analysis: Analysis) -> None:
     async def show_map(
         ctx: Context, paths: list[str] | None = None
     ) -> ToolResult | InputRequiredResult:
-        """Show the module coupling and health map (`xpd untangle --map`) as a Mermaid diagram
-        and sortable hotspot table, in hosts that render MCP Apps.
+        """Show the module coupling and health map (`xpd enhance untangle --map`) as a Mermaid
+        diagram and sortable hotspot table, in hosts that render MCP Apps.
 
         Args:
             paths: Files or folders inside the project root. Default: the whole root.
@@ -330,8 +266,8 @@ def register_ledger_views(mcp: FastMCP, analysis: Analysis) -> None:
         paths: list[str] | None = None,
     ) -> ToolResult | InputRequiredResult:
         """Show live Duroxide run progress or a read-only survey for any registered xpd ledger
-        workflow (`untangle`, `optimize`, `harden`, `discover`, `data-prep`, `ts-review`,
-        `feature-review`, `model-review`, `opt-review`, or `chart-review`).
+        workflow (`untangle`, `optimize`, `harden`, `discover`, `data-prep`, `time-series`,
+        `feature-engineering`, `modeling`, `math-opt`, or `charts`).
 
         Args:
             workflow: Registered xpd workflow CLI name.

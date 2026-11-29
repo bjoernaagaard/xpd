@@ -1,4 +1,4 @@
 defaultCategory: models
-workflows: [ts-review]
+workflows: [time-series]
 categoryPrefixes:
   hierarchicalforecast.evaluation: evaluation

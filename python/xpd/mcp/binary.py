@@ -20,7 +20,6 @@ from xpd.mcp.models import (
     CouplingMapReport,
     DiscoveryEntry,
     GateReport,
-    GraphReport,
     LedgerWorkflowName,
     Profile,
     Rule,
@@ -42,7 +41,6 @@ class Command[T](NamedTuple):
 
 API = Command(("api", "--format", "json"), TypeAdapter(list[DiscoveryEntry]).validate_json, SUCCESS)
 CHECK = Command(("check", "--format", "json"), TypeAdapter(CheckReport).validate_json, FINDINGS)
-GRAPH = Command(("graph", "--format", "json"), TypeAdapter(GraphReport).validate_json, FINDINGS)
 PROFILE = Command(("profile",), TypeAdapter(Profile).validate_json, SUCCESS)
 GATES_START = Command(
     ("gates", "start", "--format", "json"), TypeAdapter(GateReport).validate_json, FINDINGS
@@ -54,18 +52,26 @@ RULES = Command(("rules", "--format", "json"), TypeAdapter(list[Rule]).validate_
 BUILTIN_RULES = Command(("rules", "--builtin", "--format", "json"), RULES.decode, SUCCESS)
 SKILLS = Command(("skill", "--json"), TypeAdapter(list[SkillSource]).validate_json, SUCCESS)
 UNTANGLE_MAP = Command(
-    ("untangle", "--map", "--format", "json"),
+    ("enhance", "untangle", "--map", "--format", "json"),
     TypeAdapter(CouplingMapReport).validate_json,
     FINDINGS,
 )
 
+ENHANCE_TRACKS = frozenset({"untangle", "harden", "discover"})
+
+
+def workflow_prefix(workflow: LedgerWorkflowName) -> tuple[str, ...]:
+    if workflow in ENHANCE_TRACKS:
+        return ("enhance", workflow)
+    return (workflow,)
+
 
 def ledger_status_command(workflow: LedgerWorkflowName) -> Command[dict[str, object]]:
-    return Command((workflow, "status", "--format", "json"), json.loads, FINDINGS)
+    return Command((*workflow_prefix(workflow), "status", "--format", "json"), json.loads, FINDINGS)
 
 
 def ledger_survey_command(workflow: LedgerWorkflowName) -> Command[dict[str, object]]:
-    return Command((workflow, "--format", "json"), json.loads, FINDINGS)
+    return Command((*workflow_prefix(workflow), "--format", "json"), json.loads, FINDINGS)
 
 
 def json_error(stdout: bytes) -> bytes | None:

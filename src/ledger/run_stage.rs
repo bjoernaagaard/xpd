@@ -328,7 +328,7 @@ fn start_run(
     started: StartedArgs<'_>,
     found: SurveyProbe<'_>,
 ) -> Result<(RunJournal, bool)> {
-    let cli = store.workflow.as_str();
+    let cli = store.workflow.cli_path();
     let open = latest.and_then(|latest| {
         matches!(latest.standing, RunStanding::Running(_)).then_some(latest.generation)
     });
@@ -466,7 +466,7 @@ fn finish_run(at: RunHandle<'_>, found: SurveyProbe<'_>) -> Result<(RunJournal, 
     ensure!(
         !at.journal.finished,
         "the run is finished. `xpd {} start` starts another.",
-        at.store.workflow.as_str()
+        at.store.workflow.cli_path()
     );
     if at
         .store

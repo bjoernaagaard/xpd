@@ -1,5 +1,5 @@
 defaultCategory: visualization
-workflows: [chart-review]
+workflows: [charts]
 categoryPrefixes:
   plotly.callbacks: workflow
   plotly.data: data

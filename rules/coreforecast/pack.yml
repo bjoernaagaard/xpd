@@ -1,5 +1,5 @@
 defaultCategory: data
-workflows: [ts-review, feature-review]
+workflows: [time-series, feature-engineering]
 categoryPrefixes:
   coreforecast.expanding: features
   coreforecast.exponentially_weighted: features

@@ -1,5 +1,5 @@
 defaultCategory: models
-workflows: [ts-review]
+workflows: [time-series]
 categoryPrefixes:
   statsforecast.distributed: workflow
   statsforecast.distributions: statistics

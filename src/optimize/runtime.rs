@@ -9,10 +9,47 @@ use crate::venv;
 const PERF_FACTS_PY: &str = include_str!("../../py/perf_facts.py");
 
 #[derive(Debug, Deserialize, Serialize)]
+pub(super) struct Environment {
+    cpu_count: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    cgroup_cpu_quota_cores: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    cgroup_memory_max_bytes: Option<u64>,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+pub(super) struct ComparatorCost {
+    name: String,
+    median_ms: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    p95_ms: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    loaded_from: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    ratio_vs_candidate: Option<f64>,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
 pub(super) struct Workload {
     name: String,
     median_ms: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    p95_ms: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    min_ms: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    max_ms: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    runs: Option<usize>,
     peak_bytes: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    loaded_from: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    target_ms: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    meets_target: Option<bool>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    comparators: Vec<ComparatorCost>,
     pub(super) functions: Vec<FunctionCost>,
 }
 
@@ -27,14 +64,22 @@ pub(super) struct FunctionCost {
     calls: u64,
 }
 
+#[derive(Debug)]
+pub(super) struct MeasurementReport {
+    pub(super) workloads: Vec<Workload>,
+    pub(super) environment: Option<Environment>,
+}
+
 #[derive(Deserialize)]
 struct Measurements {
     #[serde(default)]
     workloads: Vec<Workload>,
+    #[serde(default)]
+    environment: Option<Environment>,
     error: Option<String>,
 }
 
-pub(super) fn measure(adapter: &str, work_dir: &Path) -> Result<Vec<Workload>> {
+pub(super) fn measure(adapter: &str, work_dir: &Path) -> Result<MeasurementReport> {
     let candidate = work_dir.join(adapter);
     let mut command = if candidate.is_file() && candidate.extension().is_some_and(|ext| ext == "py")
     {
@@ -80,5 +125,8 @@ pub(super) fn measure(adapter: &str, work_dir: &Path) -> Result<Vec<Workload>> {
         !data.workloads.is_empty(),
         "performance adapter `{adapter}` returned no workloads"
     );
-    Ok(data.workloads)
+    Ok(MeasurementReport {
+        workloads: data.workloads,
+        environment: data.environment,
+    })
 }

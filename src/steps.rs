@@ -91,22 +91,10 @@ pub(crate) struct Step {
     pub(crate) reads: Vec<String>,
     /// The columns the step adds by name.
     pub(crate) writes: Vec<String>,
-    pub(crate) column_writes: Vec<ColumnWrite>,
     /// The step also reads or adds columns whose names the file computes.
     pub(crate) computed: bool,
-    pub(crate) mutates_input: bool,
     /// Names read as `frame.name`, which are columns when another step adds them.
     attributes: Vec<String>,
-}
-
-/// The expression inputs and source line of a named column write.
-#[derive(Debug)]
-pub(crate) struct ColumnWrite {
-    pub(crate) offset: usize,
-    pub(crate) name: String,
-    pub(crate) line: usize,
-    pub(crate) reads: BTreeSet<String>,
-    pub(crate) reads_current_frame: bool,
 }
 
 impl Step {
@@ -201,7 +189,6 @@ enum Kind {
 struct Found {
     reads: BTreeSet<String>,
     writes: Vec<Write>,
-    column_writes: Vec<ColumnWrite>,
     formulas: Vec<Formula>,
     findings: Vec<Finding>,
     /// The step reads or adds columns whose names the file computes.
@@ -307,36 +294,6 @@ pub(crate) fn read(src: &str) -> Vec<Pipeline> {
         }
     }
     pipelines
-}
-
-pub(crate) fn read_entry(root: &syntax::Root, entry: &str) -> Option<Pipeline> {
-    let outline::Module {
-        functions,
-        assignments,
-    } = outline::python_module(root);
-    let functions: BTreeMap<_, _> = functions.into_iter().map(|f| (f.name.clone(), f)).collect();
-    let function = functions.get(entry)?;
-    let constants = assignments.into_iter().collect();
-    let body = function.definition.field("body")?;
-    let mut order = step_order(&body, Some(entry), &functions, 1);
-    if order.iter().all(|step| matches!(step, StepRef::Link(_)))
-        && (order.len() <= 1
-            || body.dfs().any(|node| {
-                node.kind() == "assignment"
-                    && node
-                        .field("left")
-                        .is_some_and(|left| left.kind() == "subscript")
-            }))
-    {
-        order = vec![StepRef::Function(entry.to_owned(), 0)];
-    }
-    Some(pipeline(
-        entry,
-        Reader::line(&function.definition),
-        &order,
-        &functions,
-        &constants,
-    ))
 }
 
 /// `name = value` as a statement of its own.
@@ -967,9 +924,7 @@ impl<'r, 'a> Reader<'r, 'a> {
                 line,
                 reads: found.reads.into_iter().collect(),
                 writes: names,
-                column_writes: found.column_writes,
                 computed: found.computed,
-                mutates_input: found.writes.iter().any(|write| write.way == Way::InPlace),
                 attributes: self.attributes(),
             },
             writes: found.writes,
@@ -1016,7 +971,7 @@ impl<'r, 'a> Reader<'r, 'a> {
             found
                 .formulas
                 .push(self.formula(&name, &expression, Kind::Column));
-            self.record_write(name, Self::line(&value), &value, Way::Replace, &mut found);
+            Self::record_write(name, Self::line(&value), Way::Replace, &mut found);
         }
         // assign(**columns) adds columns whose names the file computes.
         found.computed |= call
@@ -1031,10 +986,8 @@ impl<'r, 'a> Reader<'r, 'a> {
                 line,
                 reads: found.reads.into_iter().collect(),
                 writes: found.writes.iter().map(|w| w.name.clone()).collect(),
-                column_writes: found.column_writes,
                 computed: found.computed,
                 attributes: Vec::new(),
-                mutates_input: false,
             },
             writes: found.writes,
             formulas: found.formulas,
@@ -1121,12 +1074,12 @@ impl<'r, 'a> Reader<'r, 'a> {
             for name in names {
                 if assignment.kind() == "augmented_assignment" {
                     found.reads.insert(name.clone());
-                    self.record_write(name, Self::line(&assignment), &assignment, way, found);
+                    Self::record_write(name, Self::line(&assignment), way, found);
                 } else if let Some(value) = assignment.field("right") {
                     found
                         .formulas
                         .push(self.formula(&name, &value, Kind::Column));
-                    self.record_write(name, Self::line(&assignment), &value, way, found);
+                    Self::record_write(name, Self::line(&assignment), way, found);
                 }
             }
         }
@@ -1387,54 +1340,11 @@ impl<'r, 'a> Reader<'r, 'a> {
             found
                 .formulas
                 .push(self.formula(&name, &lambda_body(&value), Kind::Column));
-            self.record_write(name, Self::line(&value), &value, way, found);
+            Self::record_write(name, Self::line(&value), way, found);
         }
     }
 
-    fn record_write(
-        &self,
-        name: String,
-        line: usize,
-        value: &Syntax<'r>,
-        way: Way,
-        found: &mut Found,
-    ) {
-        let mut expressions = vec![value.clone()];
-        let mut followed = BTreeSet::new();
-        let mut inputs = Found::default();
-        while let Some(expression) = expressions.pop() {
-            self.column_reads(&expression, &BTreeSet::new(), &mut inputs);
-            expressions.extend(
-                expression
-                    .dfs()
-                    .filter(|node| node.kind() == "identifier")
-                    .filter(|node| {
-                        !node.parent().is_some_and(|parent| {
-                            ["attribute", "name"].iter().any(|field| {
-                                parent
-                                    .field(field)
-                                    .is_some_and(|part| part.range() == node.range())
-                            })
-                        })
-                    })
-                    .filter_map(|node| self.locals.get_key_value(node.text().as_ref()))
-                    .filter(|(name, _)| followed.insert(*name))
-                    .map(|(_, value)| value.clone()),
-            );
-        }
-        found.column_writes.push(ColumnWrite {
-            offset: value.range().start,
-            name: name.clone(),
-            line,
-            reads: inputs.reads,
-            reads_current_frame: value.kind() == "lambda"
-                || value.dfs().any(|node| is_col_call(&node))
-                || (followed.is_empty()
-                    && (value.kind() == "augmented_assignment"
-                        || value
-                            .parent()
-                            .is_some_and(|parent| parent.kind() == "assignment"))),
-        });
+    fn record_write(name: String, line: usize, way: Way, found: &mut Found) {
         found.writes.push(Write { name, line, way });
     }
 
