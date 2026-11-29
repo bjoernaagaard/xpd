@@ -124,16 +124,14 @@ async function generateExample(worker, question, booksMeta, paths, xpd, version,
     mkdirSync(assets);
     const { example, table } = await worker.call({ id, source, work, assets });
     checkMetadata(example, source);
-    const [beforeReport, afterReport] = await Promise.all(
-      variants.map(async (variant) => {
-        try {
-          return await measureFigure(xpd, variant, join(work, `${variant}.py`), join(work, `${variant}.adapter.json`));
-        } catch (error) {
-          throw new Error(`${variant}: ${error.message}`, { cause: error });
-        }
-      }),
-    );
-    const reports = { before: beforeReport, after: afterReport };
+    const reports = {};
+    for (const variant of variants) {
+      try {
+        reports[variant] = await measureFigure(xpd, variant, join(work, `${variant}.py`), join(work, `${variant}.adapter.json`));
+      } catch (error) {
+        throw new Error(`${variant}: ${error.message}`, { cause: error });
+      }
+    }
     const extraLogs = [];
     for (const variant of variants) {
       copyFileSync(join(work, `${variant}.py`), join(assets, `${variant}.py`));
@@ -208,7 +206,7 @@ export async function generateChartExamples(xpd, python, ids) {
     Object.values(paths).forEach((folder) => mkdirSync(folder));
     const version = step(python, [pythonHelper, 'bundle', paths.assets]).trim();
     console.log('Principle | Before findings | Before failed facts | After findings | After failed facts');
-    const workerCount = Math.max(1, Math.min(availableParallelism(), 8, questions.length));
+    const workerCount = Math.max(1, Math.min(availableParallelism(), 4, questions.length));
     const workers = Array.from({ length: workerCount }, () => startPythonWorker(python));
     const results = new Array(questions.length);
     let cursor = 0;

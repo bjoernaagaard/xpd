@@ -47,6 +47,10 @@ def check_workflow_budgets() -> list[str]:
         text = path.read_text(encoding="utf-8")
         if f"check_ci_budget.py --enforce --workflow {wf_name}" not in text:
             errors.append(f"{rel}: missing check_ci_budget.py --enforce --workflow {wf_name}")
+        if wf_name in {"ci", "docs"} and not re.search(r"clean:\s*false\b", text):
+            errors.append(
+                f"{rel}: actions/checkout must set clean: false to preserve self-hosted caches"
+            )
         for match in re.finditer(r"timeout-minutes:\s*(\d+)", text):
             minutes = int(match.group(1))
             if minutes > limits["timeout_minutes"]:

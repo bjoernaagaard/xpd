@@ -20,12 +20,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          clean: false
       - if: runner.environment != 'self-hosted'
         uses: ./.github/actions/build-setup
         with:
           save-cache: 'true'
       - if: runner.environment == 'self-hosted'
         run: |
+          git clean -fd
           mise trust --quiet
           mise install --yes
           mise bin-paths >> "$GITHUB_PATH"
