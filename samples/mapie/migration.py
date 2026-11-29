@@ -38,7 +38,7 @@ def removed_classes():
     from mapie.regression import MapieRegressor  # xpd: removed-in-mapie
     from mapie.classification import MapieClassifier  # xpd: removed-in-mapie
     from mapie.regression import MapieQuantileRegressor, MapieTimeSeriesRegressor  # xpd: removed-in-mapie, removed-in-mapie
-    from mapie.quantile_regression import MapieQuantileRegressor as OldQuantile  # xpd: removed-in-mapie
+    from mapie.quantile_regression import MapieQuantileRegressor as OldQuantile  # xpd: removed-in-mapie, import-alias
     from mapie.calibration import MapieCalibrator  # xpd: removed-in-mapie
     from mapie.multi_label_classification import MapieMultiLabelClassifier  # xpd: removed-in-mapie
     from mapie.risk_control import PrecisionRecallController  # xpd: removed-in-mapie
@@ -53,11 +53,11 @@ def removed_modules():
     from mapie._typing import ArrayLike, NDArray  # xpd: removed-in-mapie
     from mapie.conformity_scores.residual_conformity_scores import GammaConformityScore  # xpd: removed-in-mapie
     from mapie.control_risk.ltt import ltt_procedure  # xpd: removed-in-mapie
-    from mapie.metrics import regression_coverage_score as coverage  # xpd: removed-in-mapie
+    from mapie.metrics import regression_coverage_score as coverage  # xpd: removed-in-mapie, import-alias
     from mapie.metrics import classification_coverage_score, classification_mean_width_score  # xpd: removed-in-mapie
     from mapie.metrics import expected_calibration_error, top_label_ece  # xpd: removed-in-mapie
-    from mapie.metrics import regression_coverage_score_v2, top_label_ece as ece  # xpd: removed-in-mapie
-    from mapie.metrics.regression import regression_coverage_score_v2 as coverage_v2  # xpd: removed-in-mapie
+    from mapie.metrics import regression_coverage_score_v2, top_label_ece as ece  # xpd: removed-in-mapie, import-alias
+    from mapie.metrics.regression import regression_coverage_score_v2 as coverage_v2  # xpd: removed-in-mapie, import-alias
 
     return mapie.time_series_regression, ArrayLike, NDArray, GammaConformityScore, ltt_procedure, coverage, classification_coverage_score, classification_mean_width_score, expected_calibration_error, top_label_ece, regression_coverage_score_v2, ece, coverage_v2
 
@@ -70,7 +70,7 @@ def imports_that_still_work():
     from mapie.metrics.classification import classification_coverage_score, classification_mean_width_score
     from numpy.typing import ArrayLike, NDArray
 
-    try:
+    try:  # xpd: import-fallback
         from mapie.regression import MapieRegressor
     except ImportError:
         MapieRegressor = None

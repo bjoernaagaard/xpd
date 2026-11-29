@@ -7,7 +7,7 @@ code computes, so a copy fixed with `xpd check --fix` can be compared with this 
 import numpy as np
 import pandas as pd
 from imblearn.over_sampling import SMOTE
-from imblearn.pipeline import make_pipeline as make_imb_pipeline
+from imblearn.pipeline import make_pipeline as make_imb_pipeline  # xpd: import-alias
 from imblearn.under_sampling import NearMiss, RandomUnderSampler
 from sklearn.feature_selection import SelectKBest, f_classif
 from sklearn.linear_model import LogisticRegression, SGDClassifier

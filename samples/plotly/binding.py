@@ -5,9 +5,9 @@ and a method only on a variable that holds a plotly figure at that line. A line 
 reports ends with a comment that names the rule. Each case returns what the code builds.
 """
 
-import plotly.express as express
+import plotly.express as express  # xpd: import-alias
 import plotly.io
-from plotly import graph_objects as graph
+from plotly import graph_objects as graph  # xpd: import-alias
 from plotly.subplots import make_subplots
 
 plotly.io.templates.default = "simple_white"

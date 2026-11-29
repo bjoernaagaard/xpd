@@ -29,6 +29,8 @@ pub(crate) enum Group {
 #[serde(rename_all = "kebab-case")]
 pub(crate) enum Kind {
     SwallowedException,
+    ImportFallback,
+    DualKeyFallback,
     RuleIssue,
     SleepOrRetry,
     DisabledTest,
@@ -48,7 +50,10 @@ impl ledger::LedgerKind for Kind {
 
     fn group(self) -> Group {
         match self {
-            Self::SwallowedException | Self::RuleIssue => Group::SilentFailure,
+            Self::SwallowedException
+            | Self::ImportFallback
+            | Self::DualKeyFallback
+            | Self::RuleIssue => Group::SilentFailure,
             Self::SleepOrRetry => Group::WaitsAndRetries,
             Self::DisabledTest | Self::FlakyTest => Group::UnreliableTests,
         }
@@ -66,12 +71,17 @@ impl ledger::LedgerKind for Kind {
 impl Kind {
     fn of_rule(rule: &str, severity: Severity) -> Option<Self> {
         match rule {
+            "python/import-fallback" => Some(Self::ImportFallback),
+            "python/dual-key-fallback" => Some(Self::DualKeyFallback),
             "python/test-skip" => Some(Self::DisabledTest),
             "python/test-sleep"
             | "python/test-rerun"
             | "python/test-suppressed-health-check"
             | "python/mock-import" => Some(Self::FlakyTest),
-            "python/pass-through-function" | "python/vague-module-name" => None,
+            "python/pass-through-function"
+            | "python/vague-module-name"
+            | "python/symbol-alias"
+            | "python/import-alias" => None,
             _ if severity == Severity::Error => Some(Self::RuleIssue),
             _ => None,
         }
@@ -181,6 +191,13 @@ fn survey(
                         format!("{named}\n{rule}\n{message}"),
                         format!("`{rule}`: {message}"),
                     ),
+                    Kind::ImportFallback | Kind::DualKeyFallback => {
+                        let code = text.lines().nth(line - 1).unwrap_or_default().trim();
+                        (
+                            format!("{named}\n{rule}\n{code}"),
+                            format!("`{rule}`: {message}"),
+                        )
+                    }
                     Kind::FlakyTest => (format!("{named}\n{rule}"), format!("`{rule}`: {message}")),
                     _ => (format!("{named}\n{message}"), message),
                 };

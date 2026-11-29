@@ -1,8 +1,8 @@
 """CVXPY operators and atoms with explicit alternatives."""
 
-import cvxpy as cvx
+import cvxpy as cvx  # xpd: import-alias
 import numpy as np
-from cvxpy import vec as vectorize
+from cvxpy import vec as vectorize  # xpd: import-alias
 from cvxpy import Variable, reshape, vec
 
 

@@ -1,0 +1,120 @@
+id: import-alias
+language: python
+severity: warning
+message: Renaming $NAME to $ALIAS on import gives one symbol two names and breaks plain-text search. Import $NAME under its real name or qualify it with its module.
+rule:
+  kind: aliased_import
+  inside: { kind: import_from_statement }
+  all:
+    - has: { field: name, pattern: $NAME }
+    - has: { field: alias, pattern: $ALIAS }
+    - not:
+        pattern: { context: 'from _ import $SAME as $SAME', selector: aliased_import }
+    - not: { matches: standard-from-alias }
+utils:
+  standard-from-alias:
+    any:
+      - all:
+          - inside: { kind: import_from_statement, has: { field: module_name, regex: ^matplotlib$ } }
+          - has: { field: name, regex: ^pyplot$ }
+          - has: { field: alias, regex: ^plt$ }
+      - all:
+          - inside: { kind: import_from_statement, has: { field: module_name, regex: ^plotly$ } }
+          - has: { field: name, regex: ^express$ }
+          - has: { field: alias, regex: ^px$ }
+      - all:
+          - inside: { kind: import_from_statement, has: { field: module_name, regex: ^plotly$ } }
+          - has: { field: name, regex: ^graph_objects$ }
+          - has: { field: alias, regex: ^go$ }
+      - all:
+          - inside: { kind: import_from_statement, has: { field: module_name, regex: ^plotly$ } }
+          - has: { field: name, regex: ^io$ }
+          - has: { field: alias, regex: ^pio$ }
+      - all:
+          - inside: { kind: import_from_statement, has: { field: module_name, regex: ^hypothesis$ } }
+          - has: { field: name, regex: ^strategies$ }
+          - has: { field: alias, regex: ^st$ }
+      - all:
+          - inside: { kind: import_from_statement, has: { field: module_name, regex: ^scipy$ } }
+          - has: { field: name, regex: ^special$ }
+          - has: { field: alias, regex: ^sc$ }
+      - all:
+          - inside: { kind: import_from_statement, has: { field: module_name, regex: ^xml\.etree$ } }
+          - has: { field: name, regex: ^ElementTree$ }
+          - has: { field: alias, regex: ^ET$ }
+      - all:
+          - inside: { kind: import_from_statement, has: { field: module_name, regex: ^torch\.nn$ } }
+          - has: { field: name, regex: ^functional$ }
+          - has: { field: alias, regex: ^F$ }
+      - all:
+          - inside: { kind: import_from_statement, has: { field: module_name, regex: ^jax$ } }
+          - has: { field: name, regex: ^numpy$ }
+          - has: { field: alias, regex: ^jnp$ }
+      - all:
+          - inside: { kind: import_from_statement, has: { field: module_name, regex: ^statsmodels$ } }
+          - has: { field: name, regex: ^api$ }
+          - has: { field: alias, regex: ^sm$ }
+      - all:
+          - inside: { kind: import_from_statement, has: { field: module_name, regex: ^statsmodels\.formula$ } }
+          - has: { field: name, regex: ^api$ }
+          - has: { field: alias, regex: ^smf$ }
+      - all:
+          - inside: { kind: import_from_statement, has: { field: module_name, regex: ^polars$ } }
+          - has: { field: name, regex: ^selectors$ }
+          - has: { field: alias, regex: ^cs$ }
+      - all:
+          - inside: { kind: import_from_statement, has: { field: module_name, regex: ^array_api_compat$ } }
+          - has: { field: name, regex: ^numpy$ }
+          - has: { field: alias, regex: ^xp$ }
+---
+id: import-alias
+language: python
+severity: warning
+message: Aliasing $NAME as $ALIAS uses a non-standard module alias. Import $NAME without an alias so every file uses the same module name.
+rule:
+  kind: aliased_import
+  inside: { kind: import_statement }
+  all:
+    - has: { field: name, pattern: $NAME, not: { regex: ^numpy$ } }
+    - has: { field: alias, pattern: $ALIAS }
+    - not:
+        pattern: { context: 'from _ import $SAME as $SAME', selector: aliased_import }
+    - not: { matches: standard-module-alias }
+utils:
+  standard-module-alias:
+    any:
+      - all: [{ has: { field: name, regex: ^pandas$ } }, { has: { field: alias, regex: ^pd$ } }]
+      - all: [{ has: { field: name, regex: ^polars$ } }, { has: { field: alias, regex: ^pl$ } }]
+      - all: [{ has: { field: name, regex: ^polars\.selectors$ } }, { has: { field: alias, regex: ^cs$ } }]
+      - all: [{ has: { field: name, regex: ^scipy$ } }, { has: { field: alias, regex: ^sp$ } }]
+      - all: [{ has: { field: name, regex: ^scipy\.special$ } }, { has: { field: alias, regex: ^sc$ } }]
+      - all: [{ has: { field: name, regex: ^matplotlib\.pyplot$ } }, { has: { field: alias, regex: ^plt$ } }]
+      - all: [{ has: { field: name, regex: ^seaborn$ } }, { has: { field: alias, regex: ^sns$ } }]
+      - all: [{ has: { field: name, regex: ^plotly\.express$ } }, { has: { field: alias, regex: ^px$ } }]
+      - all: [{ has: { field: name, regex: ^plotly\.graph_objects$ } }, { has: { field: alias, regex: ^go$ } }]
+      - all: [{ has: { field: name, regex: ^plotly\.io$ } }, { has: { field: alias, regex: ^pio$ } }]
+      - all: [{ has: { field: name, regex: ^cvxpy$ } }, { has: { field: alias, regex: ^cp$ } }]
+      - all: [{ has: { field: name, regex: ^lightgbm$ } }, { has: { field: alias, regex: ^lgb$ } }]
+      - all: [{ has: { field: name, regex: ^xgboost$ } }, { has: { field: alias, regex: ^xgb$ } }]
+      - all: [{ has: { field: name, regex: ^statsmodels\.api$ } }, { has: { field: alias, regex: ^sm$ } }]
+      - all: [{ has: { field: name, regex: ^statsmodels\.formula\.api$ } }, { has: { field: alias, regex: ^smf$ } }]
+      - all: [{ has: { field: name, regex: ^category_encoders$ } }, { has: { field: alias, regex: ^ce$ } }]
+      - all: [{ has: { field: name, regex: ^hypothesis\.strategies$ } }, { has: { field: alias, regex: ^st$ } }]
+      - all: [{ has: { field: name, regex: ^networkx$ } }, { has: { field: alias, regex: ^nx$ } }]
+      - all: [{ has: { field: name, regex: ^sqlalchemy$ } }, { has: { field: alias, regex: ^sa$ } }]
+      - all: [{ has: { field: name, regex: ^datetime$ } }, { has: { field: alias, regex: ^dt$ } }]
+      - all: [{ has: { field: name, regex: ^xml\.etree\.ElementTree$ } }, { has: { field: alias, regex: ^ET$ } }]
+      - all: [{ has: { field: name, regex: ^tensorflow$ } }, { has: { field: alias, regex: ^tf$ } }]
+      - all: [{ has: { field: name, regex: ^torch\.nn$ } }, { has: { field: alias, regex: ^nn$ } }]
+      - all: [{ has: { field: name, regex: ^torch\.nn\.functional$ } }, { has: { field: alias, regex: ^F$ } }]
+      - all: [{ has: { field: name, regex: ^jax\.numpy$ } }, { has: { field: alias, regex: ^jnp$ } }]
+---
+id: import-alias
+language: python
+severity: warning
+ignores: ["**/__init__.py"]
+message: Redundant re-export alias $SAME as $SAME outside __init__.py creates a second import path. Import $SAME from its defining module directly.
+rule:
+  any:
+    - pattern: from $MOD import $$$BEFORE, $SAME as $SAME
+    - pattern: import $$$BEFORE, $SAME as $SAME

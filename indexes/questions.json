@@ -670,5 +670,21 @@
   {
     "query": "dspy MIPROv2 invalid auto string raises ValueError outside light medium heavy",
     "expected": "dspy/mipro-v2-invalid-auto"
+  },
+  {
+    "query": "avoid aliasing a Python class function type or property under a second name",
+    "expected": "python/symbol-alias"
+  },
+  {
+    "query": "avoid renaming Python imports with as aliases that break plain-text search",
+    "expected": "python/import-alias"
+  },
+  {
+    "query": "avoid try except ImportError compatibility import shims",
+    "expected": "python/import-fallback"
+  },
+  {
+    "query": "avoid chaining dict get or nested getattr across legacy key aliases",
+    "expected": "python/dual-key-fallback"
   }
 ]

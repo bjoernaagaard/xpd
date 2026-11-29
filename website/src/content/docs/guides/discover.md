@@ -28,6 +28,7 @@ xpd enhance discover src/ --since main --format json
 | `generic-verb-name` | A public function is named only with a bare verb instead of a domain phrase |
 | `vague-module-name` | A module uses a role name such as `utils`, `helpers`, or `config` |
 | `module-private-name` | A module-level definition uses a leading underscore instead of `__all__` |
+| `import-alias` | A symbol or module is renamed on import, hiding its defining name from search |
 | `interpolated-key` | An event name, settings key, or module path is assembled with an f-string |
 | `error-message-prefix` | An error message begins with a runtime value instead of searchable literal text |
 | `deprecated-without-decorator` | A deprecation warns at runtime instead of using `@warnings.deprecated` |

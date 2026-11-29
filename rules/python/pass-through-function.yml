@@ -1,15 +1,21 @@
-# A function that only hands its own parameters to one call gives that call a second name, and a
-# reader has to open the function to learn that it does nothing else. Call the other function
-# directly. A function that computes something, such as a formula, is left alone, and so is a
-# method, a decorated function and a function that returns a chain of two or more pipe calls. The rule has no fix, because the calls of the function are
-# in other places and other files.
 id: pass-through-function
 language: python
 severity: warning
 message: This function only passes its parameters to one call. Call that function where this one is called, and delete this one.
 rule:
   kind: function_definition
-  inside: { kind: module }
+  any:
+    - inside: { kind: module }
+    - inside:
+        kind: decorated_definition
+        inside: { kind: module }
+        has:
+          kind: decorator
+          regex: ^@(warnings\.|typing_extensions\.)?deprecated\b
+        not:
+          has:
+            kind: decorator
+            not: { regex: ^@(warnings\.|typing_extensions\.)?deprecated\b }
   has:
     field: body
     all:
@@ -17,11 +23,9 @@ rule:
           kind: return_statement
           has:
             any:
-              - matches: only-names
+              - matches: only-forwarded-nonempty
               - pattern: $WRAPPER($INNER)
-                has: { field: arguments, has: { matches: only-names } }
-          # A chain of two or more pipe calls names the steps of a pipeline in the order they
-          # run, which is what xpd graph reads, so the function does more than rename one call.
+                has: { field: arguments, has: { matches: only-forwarded-nonempty } }
           not: { has: { pattern: $FRAME.pipe($$$FIRST).pipe($$$NEXT) } }
       - not:
           has:
@@ -35,12 +39,12 @@ rule:
                     - kind: expression_statement
                       has: { kind: string }
 utils:
-  only-names:
+  only-forwarded-nonempty:
     kind: call
     has:
       field: arguments
       kind: argument_list
-      has: { kind: identifier }
+      has: { matches: forwarded-arg }
     not:
       has:
         field: arguments
@@ -48,11 +52,117 @@ utils:
         has:
           not:
             any:
-              - matches: parameter-name
-              - regex: ^[(),]$
+              - matches: forwarded-arg
+              - kind: comment
+              - regex: '^[(),]$'
+  forwarded-arg:
+    any:
+      - matches: parameter-name
+      - kind: list_splat
+        has: { matches: parameter-name }
+      - kind: dictionary_splat
+        has: { matches: parameter-name }
+      - kind: keyword_argument
+        has: { field: value, matches: parameter-name }
   parameter-name:
     kind: identifier
     pattern: $ARG
+    inside:
+      stopBy: { kind: function_definition }
+      kind: function_definition
+      has:
+        field: parameters
+        has:
+          any:
+            - { kind: identifier, pattern: $ARG }
+            - { has: { field: name, pattern: $ARG } }
+            - kind: typed_parameter
+              has:
+                any:
+                  - { kind: identifier, pattern: $ARG }
+                  - { matches: splat-parameter }
+            - matches: splat-parameter
+  splat-parameter:
+    any: [{ kind: list_splat_pattern }, { kind: dictionary_splat_pattern }]
+    has: { kind: identifier, pattern: $ARG }
+---
+id: pass-through-function
+language: python
+severity: warning
+message: This method only forwards its parameters to another method on the same class. Call that method directly, and delete this one.
+rule:
+  kind: function_definition
+  any:
+    - inside:
+        kind: block
+        inside: { kind: class_definition }
+    - inside:
+        kind: decorated_definition
+        inside:
+          kind: block
+          inside: { kind: class_definition }
+        has:
+          kind: decorator
+          regex: ^@(warnings\.|typing_extensions\.)?deprecated\b
+        not:
+          has:
+            kind: decorator
+            not: { regex: ^@(warnings\.|typing_extensions\.)?deprecated\b }
+  all:
+    - has:
+        field: name
+        kind: identifier
+        pattern: $METHOD
+        not: { regex: ^__.*__$ }
+    - has:
+        field: body
+        all:
+          - has:
+              kind: return_statement
+              has:
+                kind: call
+                all:
+                  - has:
+                      field: function
+                      kind: attribute
+                      all:
+                        - has: { field: object, kind: identifier, regex: ^(self|cls)$ }
+                        - has: { field: attribute, kind: identifier, not: { pattern: $METHOD } }
+                  - not:
+                      has:
+                        field: arguments
+                        kind: argument_list
+                        has:
+                          not:
+                            any:
+                              - matches: forwarded-arg
+                              - kind: comment
+                              - regex: '^[(),]$'
+          - not:
+              has:
+                any:
+                  - kind: return_statement
+                    follows: { stopBy: end, kind: return_statement }
+                  - not:
+                      any:
+                        - kind: return_statement
+                        - kind: comment
+                        - kind: expression_statement
+                          has: { kind: string }
+utils:
+  forwarded-arg:
+    any:
+      - matches: parameter-name
+      - kind: list_splat
+        has: { matches: parameter-name }
+      - kind: dictionary_splat
+        has: { matches: parameter-name }
+      - kind: keyword_argument
+        has: { field: value, matches: parameter-name }
+  parameter-name:
+    kind: identifier
+    pattern: $ARG
+    not: { regex: ^(self|cls)$ }
     inside:
       stopBy: { kind: function_definition }
       kind: function_definition

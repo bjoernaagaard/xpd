@@ -533,15 +533,33 @@ fn extract_facade_reexports(
             }
             "expression_statement" | "comment" | "future_import_statement" => {
                 if stmt.kind() == "expression_statement" {
-                    let is_allowed = stmt.child(0).is_some_and(|inner| {
-                        inner.kind() == "string"
-                            || (inner.kind() == "assignment"
-                                && inner
-                                    .field("left")
-                                    .is_some_and(|lhs| lhs.text() == "__all__"))
-                    });
-                    ensure!(
-                        is_allowed,
+                    let Some(inner) = stmt.named_children().next() else {
+                        bail!(
+                            "{} defines logic beyond re-exports and __all__; refusing to inline",
+                            facade_abs.display()
+                        );
+                    };
+                    if inner.kind() == "string"
+                        || (inner.kind() == "assignment"
+                            && inner
+                                .field("left")
+                                .is_some_and(|lhs| lhs.text() == "__all__"))
+                    {
+                        continue;
+                    }
+                    if let Some((alias, target)) =
+                        super::python_facts::pure_alias_assignment(&inner)
+                    {
+                        let Some(resolved) = map.get(&target).cloned() else {
+                            bail!(
+                                "{}: alias `{alias} = {target}` does not reference an imported symbol; refusing to inline",
+                                facade_abs.display()
+                            );
+                        };
+                        map.insert(alias, resolved);
+                        continue;
+                    }
+                    bail!(
                         "{} defines logic beyond re-exports and __all__; refusing to inline",
                         facade_abs.display()
                     );

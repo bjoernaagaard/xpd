@@ -11,7 +11,7 @@ import numpy as np
 from numpy import exceptions, isin
 from numpy.lib import NumpyVersion, stride_tricks
 from numpy.linalg import solve
-import numpy.lib.recfunctions as rfn
+import numpy.lib.recfunctions as rfn  # xpd: import-alias
 from numpy.testing import assert_array_equal
 
 CASES = {}
@@ -25,14 +25,14 @@ def case(fn):
 def imports():
     from numpy import float_, isin  # xpd: removed-in-numpy-2
     from numpy import isin, float_  # xpd: removed-in-numpy-2
-    from numpy import AxisError as AxisProblem  # xpd: removed-in-numpy-2
+    from numpy import AxisError as AxisProblem  # xpd: removed-in-numpy-2, import-alias
     from numpy import RankWarning  # xpd: removed-in-numpy-2
     from numpy import trapz  # xpd: removed-in-numpy-2
     from numpy.lib import pad, median  # xpd: removed-in-numpy-2
     from numpy.lib import pad, NumpyVersion  # xpd: removed-in-numpy-2
     from numpy.linalg.linalg import norm  # xpd: removed-in-numpy-2
     import numpy.distutils  # xpd: removed-in-numpy-2
-    import numpy.lib.function_base as fb  # xpd: removed-in-numpy-2
+    import numpy.lib.function_base as fb  # xpd: removed-in-numpy-2, import-alias
     from numpy.testing import dec  # xpd: removed-in-numpy-2
     np.float_ = np.float64
 
@@ -173,7 +173,7 @@ def deprecated_imports():
     from numpy.core.numeric import normalize_axis_tuple  # xpd: deprecated-in-numpy-2
     from numpy.core import records  # xpd: deprecated-in-numpy-2
     from numpy.core import zeros  # xpd: deprecated-in-numpy-2
-    import numpy.core.multiarray as multiarray  # xpd: deprecated-in-numpy-2
+    import numpy.core.multiarray as multiarray  # xpd: deprecated-in-numpy-2, import-alias
     from numpy import core  # xpd: deprecated-in-numpy-2
     from numpy import isin, core  # xpd: deprecated-in-numpy-2
     from numpy.core.multiarray import _reconstruct
@@ -298,11 +298,11 @@ def compatible(values):
     if hasattr(np, "bool8"):
         flag = np.bool8
     warning = np.ComplexWarning if NP_LT_2 else np.exceptions.ComplexWarning
-    try:
+    try:  # xpd: import-fallback
         from numpy import AxisError
     except ImportError:
         from numpy.exceptions import AxisError
-    try:
+    try:  # xpd: import-fallback
         from numpy.lib.array_utils import normalize_axis_tuple
     except ModuleNotFoundError:
         from numpy.core.numeric import normalize_axis_tuple

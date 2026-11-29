@@ -449,3 +449,102 @@ def loader_of(module: object, kind: str) -> object:
 
 def column_of(zone: str) -> str:
     return f"{zone}_mw"
+
+
+def fetch_orders(*args: object, **kwargs: object) -> str:  # xpd: pass-through-function
+    return load_orders(*args, **kwargs)
+
+
+def load_orders_for(file_path: str) -> str:  # xpd: pass-through-function
+    return load_orders(path=file_path)
+
+
+@warnings.deprecated("Use load_orders")
+def old_load_orders(path: str) -> str:  # xpd: pass-through-function
+    return load_orders(path)
+
+
+def load_tab_orders(path: str) -> str:
+    return load_orders(path, sep="\t")
+
+
+class OrderService:
+    def __init__(self, rate: float) -> None:
+        self.rate = rate
+        self._secret = rate
+
+    def fetch_rate(self) -> float:
+        return self.rate
+
+    def get_rate(self) -> float:  # xpd: pass-through-function
+        return self.fetch_rate()
+
+    def __len__(self) -> int:
+        return int(self.rate)
+
+    @property  # xpd: symbol-alias
+    def price_rate(self) -> float:
+        return self.rate
+
+    @property
+    def secret_rate(self) -> float:
+        return self._secret
+
+
+def default_service() -> OrderService:
+    return OrderService(1.0)
+
+
+MAX_LIMIT = LIMIT
+LegacyService = OrderService  # xpd: symbol-alias
+fetch_orders_alias = load_orders  # xpd: symbol-alias
+type OldService = OrderService  # xpd: symbol-alias
+type ServicePair = tuple[OrderService, OrderService]
+
+
+class LegacyOrderService(OrderService):  # xpd: symbol-alias
+    pass
+
+
+class OrderMissingError(Exception):
+    pass
+
+
+def alias_import_examples() -> tuple[object, object, object]:
+    from pathlib import Path as FilePath  # xpd: import-alias
+    from pathlib import PurePath as PurePath  # xpd: import-alias
+    import json as json_lib  # xpd: import-alias
+
+    return FilePath, PurePath, json_lib
+
+
+def fallback_import_bad() -> object:
+    try:  # xpd: import-fallback
+        import tomllib as reader_mod  # xpd: import-alias
+    except ImportError:
+        import tomli as reader_mod  # xpd: import-alias
+    return reader_mod
+
+
+def fallback_import_guard() -> object:
+    try:
+        import tomllib
+    except ImportError as error:
+        raise ImportError("Install Python 3.11+ for tomllib") from error
+    return tomllib
+
+
+def read_customer_key(payload: dict[str, str]) -> str | None:
+    return payload.get("customer_id") or payload.get("cust_id")  # xpd: dual-key-fallback
+
+
+def read_layered_host(overrides: dict[str, str], defaults: dict[str, str]) -> str | None:
+    return overrides.get("host") or defaults.get("host")
+
+
+def read_customer_attr(record: object) -> object:
+    return getattr(record, "customer_id", getattr(record, "cust_id", None))  # xpd: dual-key-fallback
+
+
+def read_customer_attr_or(record: object) -> object:
+    return getattr(record, "customer_id", None) or getattr(record, "cust_id", None)  # xpd: dual-key-fallback

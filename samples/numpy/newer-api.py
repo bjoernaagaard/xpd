@@ -8,9 +8,9 @@ import random
 import time
 
 import numpy as np
-import numpy.testing as npt
+import numpy.testing as npt  # xpd: import-alias
 from numpy.random import default_rng
-from numpy.random import SeedSequence, rand as legacy_rand  # xpd: legacy-random
+from numpy.random import SeedSequence, rand as legacy_rand  # xpd: legacy-random, import-alias
 from numpy.testing import (
     assert_,
     assert_allclose,
@@ -207,7 +207,7 @@ def strided_views():
 def other_aliases():
     import numpy as nmp  # xpd: numpy-import-alias
     import numpy as xp
-    from numpy import linalg as la
+    from numpy import linalg as la  # xpd: import-alias
 
     return nmp, xp, la
 

@@ -157,12 +157,12 @@ def superseded():
 
 def removed_names():
     from sklego.preprocessing import PatsyTransformer  # xpd: removed-in-sklego
-    from sklego.preprocessing.patsytransformer import PatsyTransformer as Patsy  # xpd: removed-in-sklego, removed-in-sklego
+    from sklego.preprocessing.patsytransformer import PatsyTransformer as Patsy  # xpd: removed-in-sklego, removed-in-sklego, import-alias
     from sklego.linear_model import FairClassifier  # xpd: removed-in-sklego
     from sklego.meta import GroupedEstimator  # xpd: removed-in-sklego
     from sklego.meta import OutlierRemover  # xpd: removed-in-sklego
-    from sklego.meta import Thresholder, OutlierRemover as Remover  # xpd: removed-in-sklego
-    from sklego.meta.outlier_remover import OutlierRemover as Old  # xpd: removed-in-sklego
+    from sklego.meta import Thresholder, OutlierRemover as Remover  # xpd: removed-in-sklego, import-alias
+    from sklego.meta.outlier_remover import OutlierRemover as Old  # xpd: removed-in-sklego, import-alias
     import sklego.meta.grouped_estimator  # xpd: removed-in-sklego
     fair = FairClassifier(covariance_threshold=0.5, sensitive_cols=[0])  # xpd: removed-in-sklego
     grouped = GroupedEstimator(LinearRegression(), groups=["g"])  # xpd: removed-in-sklego
@@ -180,12 +180,12 @@ def removed_keywords(X, y):
 
 
 def compat_paths():
-    try:
-        from sklego.preprocessing import FormulaicTransformer as Formula
+    try:  # xpd: import-fallback
+        from sklego.preprocessing import FormulaicTransformer as Formula  # xpd: import-alias
     except ImportError:
-        from sklego.preprocessing import PatsyTransformer as Formula
-    try:
+        from sklego.preprocessing import PatsyTransformer as Formula  # xpd: import-alias
+    try:  # xpd: import-fallback
         from sklego.meta import GroupedPredictor
     except ImportError:
-        from sklego.meta import GroupedEstimator as GroupedPredictor
+        from sklego.meta import GroupedEstimator as GroupedPredictor  # xpd: import-alias
     return Formula, GroupedPredictor

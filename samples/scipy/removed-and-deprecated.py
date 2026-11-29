@@ -9,7 +9,7 @@ research/scipy-rules/removed/gen_sample.py from the module table.
 import numpy as np
 import scipy
 import scipy as sp
-import scipy.integrate as si
+import scipy.integrate as si  # xpd: import-alias
 import scipy.misc  # xpd: removed-in-scipy
 import scipy.odr  # xpd: deprecated-in-scipy
 import scipy.signal
@@ -17,66 +17,66 @@ import scipy.spatial
 import scipy.stats
 from scipy import integrate, interpolate, linalg, signal, sparse, spatial, special, stats
 from scipy import misc  # xpd: removed-in-scipy
-from scipy import odr as old_odr  # xpd: deprecated-in-scipy
+from scipy import odr as old_odr  # xpd: deprecated-in-scipy, import-alias
 from scipy.integrate import trapezoid
 from scipy.spatial import Delaunay
 import scipy.constants.codata  # xpd: deprecated-in-scipy
-from scipy.constants.codata import physical_constants as physical_constants_constants_codata  # xpd: deprecated-in-scipy
-from scipy.constants import physical_constants as physical_constants_constants_codata_now
+from scipy.constants.codata import physical_constants as physical_constants_constants_codata  # xpd: deprecated-in-scipy, import-alias
+from scipy.constants import physical_constants as physical_constants_constants_codata_now  # xpd: import-alias
 import scipy.fftpack.basic  # xpd: deprecated-in-scipy, legacy-fftpack
-from scipy.fftpack.basic import fft as fft_fftpack_basic  # xpd: deprecated-in-scipy, legacy-fftpack
-from scipy.fftpack import fft as fft_fftpack_basic_now  # xpd: legacy-fftpack
+from scipy.fftpack.basic import fft as fft_fftpack_basic  # xpd: deprecated-in-scipy, legacy-fftpack, import-alias
+from scipy.fftpack import fft as fft_fftpack_basic_now  # xpd: legacy-fftpack, import-alias
 import scipy.integrate.odepack  # xpd: deprecated-in-scipy
-from scipy.integrate.odepack import odeint as odeint_integrate_odepack  # xpd: deprecated-in-scipy
-from scipy.integrate import odeint as odeint_integrate_odepack_now
+from scipy.integrate.odepack import odeint as odeint_integrate_odepack  # xpd: deprecated-in-scipy, import-alias
+from scipy.integrate import odeint as odeint_integrate_odepack_now  # xpd: import-alias
 import scipy.interpolate.fitpack  # xpd: deprecated-in-scipy
-from scipy.interpolate.fitpack import BSpline as BSpline_interpolate_fitpack  # xpd: deprecated-in-scipy
-from scipy.interpolate import BSpline as BSpline_interpolate_fitpack_now
+from scipy.interpolate.fitpack import BSpline as BSpline_interpolate_fitpack  # xpd: deprecated-in-scipy, import-alias
+from scipy.interpolate import BSpline as BSpline_interpolate_fitpack_now  # xpd: import-alias
 import scipy.io.arff.arffread  # xpd: deprecated-in-scipy
-from scipy.io.arff.arffread import MetaData as MetaData_io_arff_arffread  # xpd: deprecated-in-scipy
-from scipy.io.arff import MetaData as MetaData_io_arff_arffread_now
+from scipy.io.arff.arffread import MetaData as MetaData_io_arff_arffread  # xpd: deprecated-in-scipy, import-alias
+from scipy.io.arff import MetaData as MetaData_io_arff_arffread_now  # xpd: import-alias
 import scipy.io.matlab.mio  # xpd: deprecated-in-scipy
-from scipy.io.matlab.mio import loadmat as loadmat_io_matlab_mio  # xpd: deprecated-in-scipy
-from scipy.io.matlab import loadmat as loadmat_io_matlab_mio_now
+from scipy.io.matlab.mio import loadmat as loadmat_io_matlab_mio  # xpd: deprecated-in-scipy, import-alias
+from scipy.io.matlab import loadmat as loadmat_io_matlab_mio_now  # xpd: import-alias
 import scipy.io.harwell_boeing  # xpd: deprecated-in-scipy
-from scipy.io.harwell_boeing import hb_read as hb_read_io_harwell_boeing  # xpd: deprecated-in-scipy
-from scipy.io import hb_read as hb_read_io_harwell_boeing_now
+from scipy.io.harwell_boeing import hb_read as hb_read_io_harwell_boeing  # xpd: deprecated-in-scipy, import-alias
+from scipy.io import hb_read as hb_read_io_harwell_boeing_now  # xpd: import-alias
 import scipy.linalg.basic  # xpd: deprecated-in-scipy
-from scipy.linalg.basic import solve as solve_linalg_basic  # xpd: deprecated-in-scipy
-from scipy.linalg import solve as solve_linalg_basic_now
+from scipy.linalg.basic import solve as solve_linalg_basic  # xpd: deprecated-in-scipy, import-alias
+from scipy.linalg import solve as solve_linalg_basic_now  # xpd: import-alias
 import scipy.ndimage.filters  # xpd: deprecated-in-scipy
-from scipy.ndimage.filters import correlate1d as correlate1d_ndimage_filters  # xpd: deprecated-in-scipy
-from scipy.ndimage import correlate1d as correlate1d_ndimage_filters_now
+from scipy.ndimage.filters import correlate1d as correlate1d_ndimage_filters  # xpd: deprecated-in-scipy, import-alias
+from scipy.ndimage import correlate1d as correlate1d_ndimage_filters_now  # xpd: import-alias
 import scipy.optimize.cobyla  # xpd: deprecated-in-scipy
-from scipy.optimize.cobyla import OptimizeResult as OptimizeResult_optimize_cobyla  # xpd: deprecated-in-scipy
-from scipy.optimize import OptimizeResult as OptimizeResult_optimize_cobyla_now
+from scipy.optimize.cobyla import OptimizeResult as OptimizeResult_optimize_cobyla  # xpd: deprecated-in-scipy, import-alias
+from scipy.optimize import OptimizeResult as OptimizeResult_optimize_cobyla_now  # xpd: import-alias
 import scipy.signal.windows.windows  # xpd: deprecated-in-scipy
-from scipy.signal.windows.windows import boxcar as boxcar_signal_windows_windows  # xpd: deprecated-in-scipy
-from scipy.signal.windows import boxcar as boxcar_signal_windows_windows_now
+from scipy.signal.windows.windows import boxcar as boxcar_signal_windows_windows  # xpd: deprecated-in-scipy, import-alias
+from scipy.signal.windows import boxcar as boxcar_signal_windows_windows_now  # xpd: import-alias
 import scipy.signal.bsplines  # xpd: deprecated-in-scipy
-from scipy.signal.bsplines import spline_filter as spline_filter_signal_bsplines  # xpd: deprecated-in-scipy
-from scipy.signal import spline_filter as spline_filter_signal_bsplines_now
+from scipy.signal.bsplines import spline_filter as spline_filter_signal_bsplines  # xpd: deprecated-in-scipy, import-alias
+from scipy.signal import spline_filter as spline_filter_signal_bsplines_now  # xpd: import-alias
 import scipy.sparse.linalg.dsolve  # xpd: deprecated-in-scipy
-from scipy.sparse.linalg.dsolve import MatrixRankWarning as MatrixRankWarning_sparse_linalg_dsolve  # xpd: deprecated-in-scipy
-from scipy.sparse.linalg import MatrixRankWarning as MatrixRankWarning_sparse_linalg_dsolve_now
+from scipy.sparse.linalg.dsolve import MatrixRankWarning as MatrixRankWarning_sparse_linalg_dsolve  # xpd: deprecated-in-scipy, import-alias
+from scipy.sparse.linalg import MatrixRankWarning as MatrixRankWarning_sparse_linalg_dsolve_now  # xpd: import-alias
 import scipy.sparse.base  # xpd: deprecated-in-scipy
-from scipy.sparse.base import SparseEfficiencyWarning as SparseEfficiencyWarning_sparse_base  # xpd: deprecated-in-scipy
-from scipy.sparse import SparseEfficiencyWarning as SparseEfficiencyWarning_sparse_base_now
+from scipy.sparse.base import SparseEfficiencyWarning as SparseEfficiencyWarning_sparse_base  # xpd: deprecated-in-scipy, import-alias
+from scipy.sparse import SparseEfficiencyWarning as SparseEfficiencyWarning_sparse_base_now  # xpd: import-alias
 import scipy.spatial.transform.rotation  # xpd: deprecated-in-scipy
-from scipy.spatial.transform.rotation import Rotation as Rotation_spatial_transform_rotation  # xpd: deprecated-in-scipy
-from scipy.spatial.transform import Rotation as Rotation_spatial_transform_rotation_now
+from scipy.spatial.transform.rotation import Rotation as Rotation_spatial_transform_rotation  # xpd: deprecated-in-scipy, import-alias
+from scipy.spatial.transform import Rotation as Rotation_spatial_transform_rotation_now  # xpd: import-alias
 import scipy.spatial.ckdtree  # xpd: deprecated-in-scipy
-from scipy.spatial.ckdtree import cKDTree as cKDTree_spatial_ckdtree  # xpd: deprecated-in-scipy
-from scipy.spatial import cKDTree as cKDTree_spatial_ckdtree_now
+from scipy.spatial.ckdtree import cKDTree as cKDTree_spatial_ckdtree  # xpd: deprecated-in-scipy, import-alias
+from scipy.spatial import cKDTree as cKDTree_spatial_ckdtree_now  # xpd: import-alias
 import scipy.special.basic  # xpd: deprecated-in-scipy
-from scipy.special.basic import ai_zeros as ai_zeros_special_basic  # xpd: deprecated-in-scipy
-from scipy.special import ai_zeros as ai_zeros_special_basic_now
+from scipy.special.basic import ai_zeros as ai_zeros_special_basic  # xpd: deprecated-in-scipy, import-alias
+from scipy.special import ai_zeros as ai_zeros_special_basic_now  # xpd: import-alias
 import scipy.stats.kde  # xpd: deprecated-in-scipy
-from scipy.stats.kde import gaussian_kde as gaussian_kde_stats_kde  # xpd: deprecated-in-scipy
-from scipy.stats import gaussian_kde as gaussian_kde_stats_kde_now
+from scipy.stats.kde import gaussian_kde as gaussian_kde_stats_kde  # xpd: deprecated-in-scipy, import-alias
+from scipy.stats import gaussian_kde as gaussian_kde_stats_kde_now  # xpd: import-alias
 import scipy.stats.mstats_basic  # xpd: deprecated-in-scipy
-from scipy.stats.mstats_basic import argstoarray as argstoarray_stats_mstats_basic  # xpd: deprecated-in-scipy
-from scipy.stats.mstats import argstoarray as argstoarray_stats_mstats_basic_now
+from scipy.stats.mstats_basic import argstoarray as argstoarray_stats_mstats_basic  # xpd: deprecated-in-scipy, import-alias
+from scipy.stats.mstats import argstoarray as argstoarray_stats_mstats_basic_now  # xpd: import-alias
 
 CASES = {}
 
@@ -92,7 +92,7 @@ def removed_integration_names(y):
     c = scipy.integrate.simps(y)  # xpd: removed-in-scipy
     d = sp.integrate.quadrature(np.sin, 0, 1)  # xpd: removed-in-scipy
     from scipy.integrate import trapz  # xpd: removed-in-scipy
-    from scipy.integrate import cumtrapz as ctz  # xpd: removed-in-scipy
+    from scipy.integrate import cumtrapz as ctz  # xpd: removed-in-scipy, import-alias
     from scipy.integrate import romberg  # xpd: removed-in-scipy
     return a, b, c, d, trapz, ctz, romberg
 
@@ -110,7 +110,7 @@ def removed_and_moved_names(x):
     gen = stats.NumericalInverseHermite(stats.norm())  # xpd: removed-in-scipy
     rep = stats.find_repeats(x)  # xpd: removed-in-scipy
     p = linalg.pinv2(x)  # xpd: removed-in-scipy
-    from scipy.linalg import pinv2 as pv  # xpd: removed-in-scipy
+    from scipy.linalg import pinv2 as pv  # xpd: removed-in-scipy, import-alias
     e = sparse.speye(3)  # xpd: removed-in-scipy
     m = stats.median_absolute_deviation(x)  # xpd: removed-in-scipy
     return w, k, tukey, gen, rep, p, pv, e, m
@@ -143,15 +143,15 @@ def removed_without_one_to_one(x):
 def removed_with_a_replacement(x):
     a = signal.impulse2(([1.0], [1.0, 2.0]))  # xpd: removed-in-scipy
     from scipy.signal import step2  # xpd: removed-in-scipy
-    from scipy.signal import lsim2 as simulate  # xpd: removed-in-scipy
+    from scipy.signal import lsim2 as simulate  # xpd: removed-in-scipy, import-alias
     b = special.btdtr(2.0, 3.0, 0.4)  # xpd: removed-in-scipy
     from scipy.special import btdtri  # xpd: removed-in-scipy
-    from scipy.special import btdtr as beta_cdf  # xpd: removed-in-scipy
+    from scipy.special import btdtr as beta_cdf  # xpd: removed-in-scipy, import-alias
     c = stats.chisqprob(3.2, 2)  # xpd: removed-in-scipy
     d = scipy.stats.betai(2.0, 3.0, 0.4)  # xpd: removed-in-scipy
     e = linalg.expm2(x)  # xpd: removed-in-scipy
     from scipy.linalg import expm3  # xpd: removed-in-scipy
-    from scipy.linalg import expm2 as matrix_exp  # xpd: removed-in-scipy
+    from scipy.linalg import expm2 as matrix_exp  # xpd: removed-in-scipy, import-alias
     return a, step2, simulate, b, btdtri, beta_cdf, c, d, e, expm3, matrix_exp
 
 
@@ -203,7 +203,7 @@ def deprecated_calls(x, tri, pts):
     g = spatial.tsearch(tri, xi=pts)  # xpd: deprecated-in-scipy
     from scipy.spatial import tsearch  # xpd: deprecated-in-scipy
     from scipy.cluster.vq import py_vq  # xpd: deprecated-in-scipy
-    from scipy.cluster.vq import py_vq as quantize  # xpd: deprecated-in-scipy
+    from scipy.cluster.vq import py_vq as quantize  # xpd: deprecated-in-scipy, import-alias
     h = old_odr.Model(np.sin)
     return a, b, minkowski_distance_p, c, d, e, f, g, tsearch, py_vq, quantize, h
 
@@ -223,7 +223,7 @@ def tsearch_on_a_triangulation():
 
 @case
 def deprecated_name_on_a_rebound_alias():
-    import scipy.signal as sgl
+    import scipy.signal as sgl  # xpd: import-alias
 
     def spline_of(sgl):
         return sgl.bsplines.cspline1d(np.array([1.0, 2.0, 3.0]))

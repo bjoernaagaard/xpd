@@ -6,10 +6,10 @@ code computes, so a copy fixed with `xpd check --fix` can be compared with this 
 
 import numpy as np
 import scipy
-import scipy.sparse as sp
+import scipy.sparse as sp  # xpd: import-alias
 from scipy import sparse
 from scipy.sparse import csc_array, csr_matrix, eye
-from scipy.sparse import linalg as spla
+from scipy.sparse import linalg as spla  # xpd: import-alias
 from scipy.sparse.linalg import inv, spsolve
 
 CASES = {}

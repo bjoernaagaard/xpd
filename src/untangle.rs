@@ -64,8 +64,10 @@ pub(crate) enum UntangleKind {
     PrivateReach,
     /// A module named `utils`, `helpers`, `config` or another role holds code with no single purpose.
     VagueModule,
-    /// A function only passes its parameters to one call.
+    /// A function or method only passes its parameters to one call.
     PassThrough,
+    /// A class, function, type, or public attribute is aliased under a second name.
+    SymbolAlias,
     /// No file mentions a function or class apart from its definition.
     Unreferenced,
     /// Every call gives a parameter the same value.
@@ -112,6 +114,7 @@ impl LedgerKind for UntangleKind {
             | Self::MixedResponsibilities => UntangleGroup::NeedlessLink,
             Self::DefaultArgument
             | Self::PassThrough
+            | Self::SymbolAlias
             | Self::Unreferenced
             | Self::ConstantParameter
             | Self::OrphanedModule
@@ -143,6 +146,7 @@ impl UntangleKind {
     fn of_rule(rule: &str) -> Option<Self> {
         match rule {
             "python/pass-through-function" => Some(Self::PassThrough),
+            "python/symbol-alias" => Some(Self::SymbolAlias),
             "python/vague-module-name" => Some(Self::VagueModule),
             _ => None,
         }
@@ -683,6 +687,7 @@ fn kind_slug(kind: UntangleKind) -> &'static str {
         UntangleKind::PrivateReach => "private-reach",
         UntangleKind::VagueModule => "vague-module",
         UntangleKind::PassThrough => "pass-through",
+        UntangleKind::SymbolAlias => "symbol-alias",
         UntangleKind::Unreferenced => "unreferenced",
         UntangleKind::ConstantParameter => "constant-parameter",
         UntangleKind::OneValueBranch => "one-value-branch",

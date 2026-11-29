@@ -13,7 +13,7 @@ from sklearn.model_selection import GroupKFold, cross_val_score, cross_validate
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 from imblearn.over_sampling import SMOTE
-from imblearn.pipeline import make_pipeline as resampling_pipeline
+from imblearn.pipeline import make_pipeline as resampling_pipeline  # xpd: import-alias
 
 CASES = {}
 

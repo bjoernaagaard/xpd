@@ -91,7 +91,7 @@ def a_binding_that_is_not_an_assignment():
     for chart in [chart, Drawing()]:
         chart.update_xaxes(tickangle=-90)
     plot = px.scatter(DAYS, x="day", y="tip")
-    import json as plot
+    import json as plot  # xpd: import-alias
 
     if hasattr(plot, "update_xaxes"):
         plot.update_xaxes(tickangle=-90)

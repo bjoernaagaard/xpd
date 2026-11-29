@@ -7,11 +7,12 @@ and the read-only Python review workflow.
 
 | Group | Rules |
 | --- | --- |
-| Names | `module-private-name`, `vague-module-name`, `generic-verb-name` |
+| Names | `module-private-name`, `vague-module-name`, `generic-verb-name`, `import-alias` |
 | Search | `error-message-prefix`, `deprecated-without-decorator`, `interpolated-key` |
+| Shims and aliases | `pass-through-function`, `symbol-alias`, `import-fallback`, `dual-key-fallback` |
 | Modules | `import-side-effect` |
 | Types | `typing-cast`, `dict-str-any`, `id-without-newtype`, `record-without-namedtuple`, `json-without-type`, `same-type-conversion`, `float-around-number` |
-| Functions | `pass-through-function`, `multi-line-call-argument` |
+| Functions | `multi-line-call-argument` |
 | Tests | `mock-import`, `test-skip`, `test-rerun`, `test-sleep`, `test-suppressed-health-check` |
 | Comprehensions | `comprehension-merges-dicts`, `unpacked-comprehension`, `comprehension-two-fors`, `comprehension-multi-line`, `comprehension-among-arguments` |
 | Standard library | `setdefault-without-defaultdict`, `counting-loop-without-counter`, `strptime-without-fromisoformat`, `elapsed-without-perf-counter`, `toml-without-tomllib` |
@@ -19,11 +20,12 @@ and the read-only Python review workflow.
 
 ## Names
 
-Name each module after what it holds, leave the underscore off module level names, and give each verb its object.
+Name each module after what it holds, leave the underscore off module level names, give each verb its object, and import each symbol under its real name.
 
 - module-private-name
 - vague-module-name
 - generic-verb-name
+- import-alias
 
 ## Search
 
@@ -32,6 +34,15 @@ Put the words a search uses where the search lands, so a message from a log or a
 - error-message-prefix
 - deprecated-without-decorator
 - interpolated-key
+
+## Shims and aliases
+
+Keep one name, one import path, and one key per concept. Delete pass-through wrappers, symbol aliases, fallback imports, and dual-key lookups instead of leaving compatibility shims behind.
+
+- pass-through-function
+- symbol-alias
+- import-fallback
+- dual-key-fallback
 
 ## Modules
 
@@ -53,9 +64,8 @@ State the real type in a signature, so the type checker can check the keys and t
 
 ## Functions
 
-Call a function directly when a second function would only pass its parameters on.
+Keep multi-line expressions out of call argument lists so each step has a name.
 
-- pass-through-function
 - multi-line-call-argument
 
 ## Tests

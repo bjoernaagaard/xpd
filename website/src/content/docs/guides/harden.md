@@ -18,7 +18,7 @@ flowchart LR
 
 | Group | Finding kinds | What it catches |
 | --- | --- | --- |
-| Silent failure and reliability errors | `swallowed-exception`, `rule-issue` | Bare or empty exception handlers and error-severity lint findings |
+| Silent failure and reliability errors | `swallowed-exception`, `import-fallback`, `dual-key-fallback`, `rule-issue` | Bare or empty exception handlers, compatibility import shims, dual-key fallbacks, and error-severity lint findings |
 | Fixed waits and retries | `sleep-or-retry` | `time.sleep`, `asyncio.sleep`, and retry wrappers hiding timing bugs |
 | Disabled or unreliable tests | `disabled-test`, `flaky-test` | Skipped tests, test sleeps, reruns, suppressed health checks, and mock imports |
 

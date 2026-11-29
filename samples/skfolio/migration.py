@@ -1,7 +1,7 @@
 """Removed and deprecated skfolio forms alongside supported replacements."""
 
 import numpy as np
-import skfolio.optimization as opt
+import skfolio.optimization as opt  # xpd: import-alias
 from skfolio.cluster import HierarchicalClustering
 from skfolio.model_selection import WalkForward
 from skfolio.moments import EWCovariance, EWMu, ImpliedCovariance
@@ -46,7 +46,7 @@ def deprecated(returns, weights, fitness):
     isinstance(model, BaseHierarchicalOptimization)  # xpd: skfolio-base-hierarchical-check
     issubclass(SchurComplementary, BaseHierarchicalOptimization)  # xpd: skfolio-base-hierarchical-check
 
-    class CustomOptimizer(BaseHierarchicalOptimization):  # xpd: skfolio-base-hierarchical-check
+    class CustomOptimizer(BaseHierarchicalOptimization):  # xpd: skfolio-base-hierarchical-check, symbol-alias
         pass
 
 

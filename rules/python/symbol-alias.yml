@@ -1,0 +1,149 @@
+id: symbol-alias
+language: python
+severity: warning
+message: $LEFT aliases $RIGHT under a second name. Use $RIGHT directly, update callers, and delete this alias.
+rule:
+  kind: assignment
+  inside:
+    kind: expression_statement
+    any:
+      - inside: { kind: module }
+      - inside:
+          kind: block
+          inside: { kind: class_definition }
+  all:
+    - not: { has: { field: type, kind: type } }
+    - has:
+        field: left
+        kind: identifier
+        pattern: $LEFT
+        not: { regex: ^(_|__.*__)$ }
+    - has:
+        field: right
+        kind: identifier
+        pattern: $RIGHT
+    - not:
+        all:
+          - has: { field: left, regex: '^[A-Z][A-Z0-9_]*$' }
+          - has: { field: right, regex: '^[A-Z][A-Z0-9_]*$' }
+    - not:
+        inside:
+          stopBy: end
+          kind: module
+          has:
+            kind: expression_statement
+            has:
+              kind: assignment
+              all:
+                - has: { field: left, kind: identifier, pattern: $RIGHT }
+                - not: { has: { field: right, kind: identifier } }
+---
+id: symbol-alias
+language: python
+severity: warning
+message: This type alias renames $RIGHT without composing a compound type. Use $RIGHT directly, or wrap it in typing.NewType if it is a distinct domain type.
+rule:
+  kind: type_alias_statement
+  has:
+    field: right
+    kind: type
+    all:
+      - has: { kind: identifier, pattern: $RIGHT }
+      - not: { has: { not: { kind: identifier } } }
+---
+id: symbol-alias
+language: python
+severity: warning
+message: $NAME subclasses $BASE with an empty body, creating a class alias without behavior. Use $BASE directly, and delete $NAME.
+rule:
+  kind: class_definition
+  not: { inside: { kind: decorated_definition } }
+  all:
+    - has:
+        field: name
+        kind: identifier
+        pattern: $NAME
+        not: { regex: (Error|Exception|Warning|Protocol|ABC|Mixin)$ }
+    - has:
+        field: superclasses
+        kind: argument_list
+        all:
+          - has:
+              kind: identifier
+              pattern: $BASE
+              not: { regex: ^(Exception|BaseException|Warning|Protocol|ABC|BaseModel|TypedDict|Enum|IntEnum|StrEnum|Flag|IntFlag)$|(Error|Exception|Warning|Protocol|ABC|Mixin)$ }
+          - not:
+              has:
+                kind: identifier
+                follows: { stopBy: end, kind: identifier }
+          - not:
+              has:
+                not:
+                  any:
+                    - kind: identifier
+                    - kind: comment
+                    - regex: '^[(),]$'
+    - has:
+        field: body
+        kind: block
+        not:
+          has:
+            not:
+              any:
+                - kind: pass_statement
+                - kind: comment
+                - kind: expression_statement
+                  has:
+                    any:
+                      - kind: ellipsis
+                      - kind: string
+---
+id: symbol-alias
+language: python
+severity: warning
+message: This property only aliases self.$ATTR under a second name. Read self.$ATTR directly, and delete this property.
+rule:
+  kind: decorated_definition
+  inside:
+    kind: block
+    inside: { kind: class_definition }
+  all:
+    - has:
+        kind: decorator
+        all:
+          - has: { kind: identifier, regex: ^property$ }
+          - not:
+              has:
+                not:
+                  any:
+                    - kind: identifier
+                    - kind: comment
+                    - regex: ^@$
+    - not:
+        has:
+          kind: decorator
+          not: { has: { kind: identifier, regex: ^property$ } }
+    - has:
+        field: definition
+        kind: function_definition
+        has:
+          field: body
+          all:
+            - has:
+                kind: return_statement
+                has:
+                  kind: attribute
+                  all:
+                    - has: { field: object, kind: identifier, regex: ^self$ }
+                    - has: { field: attribute, kind: identifier, pattern: $ATTR, not: { regex: ^_ } }
+            - not:
+                has:
+                  any:
+                    - kind: return_statement
+                      follows: { stopBy: end, kind: return_statement }
+                    - not:
+                        any:
+                          - kind: return_statement
+                          - kind: comment
+                          - kind: expression_statement
+                            has: { kind: string }

@@ -297,6 +297,15 @@ pub(crate) fn imports_match(
                         (parent.kind() == "attribute" && field_is(&parent, "attribute", node))
                             || (parent.kind() == "keyword_argument"
                                 && field_is(&parent, "name", node))
+                            || (parent.kind() == "dotted_name"
+                                && parent.parent().is_some_and(|grand| {
+                                    matches!(
+                                        &*grand.kind(),
+                                        "aliased_import"
+                                            | "import_statement"
+                                            | "import_from_statement"
+                                    )
+                                }))
                     })
             })
             .all(|usage| imported_at(&usage, alias))

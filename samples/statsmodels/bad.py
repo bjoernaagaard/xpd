@@ -1,6 +1,6 @@
 """Calls that exercise the statsmodels diagnostics."""
 
-from math import log, log as natural_log
+from math import log, log as natural_log  # xpd: import-alias
 
 import numpy
 import numpy as np

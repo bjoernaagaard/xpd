@@ -4,8 +4,8 @@ from types import ModuleType
 
 import cvxpy as cp
 import numpy as np
-from cvxpy import sum as vec
-from numpy import reshape as array_reshape
+from cvxpy import sum as vec  # xpd: import-alias
+from numpy import reshape as array_reshape  # xpd: import-alias
 from scipy.optimize import OptimizeResult
 
 
@@ -22,13 +22,13 @@ def numpy_vector() -> np.ndarray:
 
 
 def locally_imported_reshape() -> tuple[cp.Expression, cp.Expression, np.ndarray]:
-    from cvxpy import reshape as array_reshape
+    from cvxpy import reshape as array_reshape  # xpd: import-alias
 
     def inherited_reshape() -> cp.Expression:
         return array_reshape(cp.Variable((2, 3)), (6,))  # xpd: implicit-reshape-order
 
     def shadowed_reshape() -> np.ndarray:
-        from numpy import reshape as array_reshape
+        from numpy import reshape as array_reshape  # xpd: import-alias
 
         return array_reshape(np.ones((2, 3)), (6,))
 
@@ -40,7 +40,7 @@ def locally_imported_reshape() -> tuple[cp.Expression, cp.Expression, np.ndarray
 
 
 def locally_imported_module() -> cp.Expression:
-    import cvxpy as np
+    import cvxpy as np  # xpd: import-alias
 
     return np.reshape(np.Variable((2, 3)), (6,))  # xpd: implicit-reshape-order
 
@@ -50,7 +50,7 @@ def unrelated_solve(problem: OptimizeResult) -> bool:
 
 
 def parameter_named_variable() -> cp.Expression:
-    from cvxpy import Parameter as Variable
+    from cvxpy import Parameter as Variable  # xpd: import-alias
 
     x = Variable(2)
     return cp.quad_form(x, np.eye(2))

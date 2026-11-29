@@ -160,7 +160,7 @@ class CurrentKeywords(ElementwiseProblem):
         out["F"] = x[0] ** 2 + x[1] ** 2 + x[2] ** 2
 
 
-def settings(elementwise_evaluation=True, type_var=int, n_constr=0):
+def settings(elementwise_evaluation=True, type_var=int, n_constr=0):  # xpd: pass-through-function
     return dict(elementwise_evaluation=elementwise_evaluation, type_var=type_var, n_constr=n_constr)
 
 

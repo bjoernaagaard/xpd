@@ -72,7 +72,7 @@ def wald_test():
 def removed():
     from linearmodels import DROP_MISSING  # xpd: deprecated-in-linearmodels
     from linearmodels.__future__ import ordering  # xpd: deprecated-in-linearmodels
-    from linearmodels.utility import AttrDict, MissingValueWarning as OldWarning  # xpd: removed-in-linearmodels
+    from linearmodels.utility import AttrDict, MissingValueWarning as OldWarning  # xpd: removed-in-linearmodels, import-alias
     import linearmodels.utility  # xpd: removed-in-linearmodels
 
     data = table()
@@ -80,7 +80,7 @@ def removed():
     test = result.test_linear_constraint(np.eye(2), np.zeros(2))  # xpd: removed-in-linearmodels
     chained = OLS(data.y, data[["x"]]).fit().test_linear_constraint(np.eye(1), np.zeros(1))  # xpd: removed-in-linearmodels
     try:
-        from linearmodels.utility import WaldTestStatistic as Old
+        from linearmodels.utility import WaldTestStatistic as Old  # xpd: import-alias
     except ImportError:
         Old = WaldTestStatistic
     return DROP_MISSING, AttrDict, OldWarning, test, chained, Old

@@ -5,13 +5,13 @@ linearmodels 7.1 sits in a function that is not a case and that nothing calls. E
 what the code computes.
 """
 
-import linearmodels.panel as lmp
+import linearmodels.panel as lmp  # xpd: import-alias
 import numpy as np
 import pandas as pd
 import statsmodels.api as sm
 from linearmodels import IV2SLS, PanelOLS, PooledOLS, RandomEffects
 from linearmodels.datasets import mroz, wage_panel
-from linearmodels.iv import compare as compare_iv
+from linearmodels.iv import compare as compare_iv  # xpd: import-alias
 from linearmodels.panel import compare
 
 CASES = {}

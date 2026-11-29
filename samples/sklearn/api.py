@@ -223,7 +223,7 @@ def externals_joblib():
         return hash([1, 2])
 
     def aliased():
-        import sklearn.externals.joblib as jl  # xpd: removed-in-sklearn
+        import sklearn.externals.joblib as jl  # xpd: removed-in-sklearn, import-alias
         return jl.hash([1, 2])
 
     import joblib
@@ -402,7 +402,7 @@ def plot_confusion_matrix_of(model, X, y):
 
 
 def compat_paths():
-    try:
+    try:  # xpd: import-fallback
         from sklearn.model_selection import train_test_split
     except ImportError:
         from sklearn.cross_validation import train_test_split

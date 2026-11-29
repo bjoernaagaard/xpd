@@ -9,8 +9,8 @@ import io
 
 import numpy as np
 import scipy
-import scipy.sparse as sparse
-import scipy.sparse.linalg as spla
+import scipy.sparse as sparse  # xpd: import-alias
+import scipy.sparse.linalg as spla  # xpd: import-alias
 from scipy import integrate, interpolate, linalg, ndimage, optimize, signal, stats
 from scipy.cluster.vq import kmeans2
 from scipy.integrate import odeint
@@ -19,7 +19,7 @@ from scipy.optimize import minimize
 from scipy.spatial import cKDTree
 from scipy.spatial.distance import cdist, directed_hausdorff
 from scipy.spatial.transform import Rotation
-from scipy.sparse import random as sparse_random
+from scipy.sparse import random as sparse_random  # xpd: import-alias
 from scipy.sparse.linalg import gmres
 from scipy.stats import qmc
 
@@ -164,7 +164,7 @@ def defaults_passed_through_a_mapping():
 
 @case
 def sum_on_a_rebound_name():
-    import scipy.ndimage as ndi
+    import scipy.ndimage as ndi  # xpd: import-alias
 
     def total(ndi, image):
         return ndi.sum(image)

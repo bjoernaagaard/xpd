@@ -27,7 +27,7 @@ def factory_functions():
     from pymoo.factory import get_problem  # xpd: removed-in-pymoo
     from pymoo.factory import get_termination  # xpd: removed-in-pymoo
     from pymoo.factory import get_reference_directions  # xpd: removed-in-pymoo
-    from pymoo.factory import get_problem as problem_by_name, get_termination as termination_by_name  # xpd: removed-in-pymoo, removed-in-pymoo
+    from pymoo.factory import get_problem as problem_by_name, get_termination as termination_by_name  # xpd: removed-in-pymoo, removed-in-pymoo, import-alias, import-alias
     from pymoo.factory import get_sampling, get_crossover, get_mutation  # xpd: removed-in-pymoo, removed-in-pymoo, removed-in-pymoo
     from pymoo.factory import get_selection, get_algorithm  # xpd: removed-in-pymoo, removed-in-pymoo
     from pymoo.factory import get_performance_indicator, get_decision_making  # xpd: removed-in-pymoo, removed-in-pymoo
@@ -41,7 +41,7 @@ def factory_functions():
 def removed_modules():
     from pymoo.model.problem import Problem  # xpd: removed-in-pymoo
     from pymoo.model.callback import Callback  # xpd: removed-in-pymoo
-    from pymoo.algorithms.nsga2 import NSGA2 as OldNSGA2  # xpd: removed-in-pymoo
+    from pymoo.algorithms.nsga2 import NSGA2 as OldNSGA2  # xpd: removed-in-pymoo, import-alias
     from pymoo.algorithms.so_genetic_algorithm import GA  # xpd: removed-in-pymoo
     from pymoo.operators.crossover.simulated_binary_crossover import SimulatedBinaryCrossover  # xpd: removed-in-pymoo
     from pymoo.performance_indicator.hv import Hypervolume  # xpd: removed-in-pymoo
@@ -69,20 +69,20 @@ def removed_modules_without_a_new_home():
 
 def removed_names():
     from pymoo.util.display import Display  # xpd: removed-in-pymoo
-    from pymoo.core.problem import ElementwiseProblem as Elementwise, starmap_parallelized_eval  # xpd: removed-in-pymoo
+    from pymoo.core.problem import ElementwiseProblem as Elementwise, starmap_parallelized_eval  # xpd: removed-in-pymoo, import-alias
     from pymoo.operators.mutation.bitflip import BinaryBitflipMutation  # xpd: removed-in-pymoo
     from pymoo.core.problem import DaskParallelization  # xpd: removed-in-pymoo
     from pymoo.algorithms.moo.nsga2 import calc_crowding_distance  # xpd: removed-in-pymoo
     from pymoo.algorithms.soo.nonconvex.de import DES  # xpd: removed-in-pymoo
     from pymoo.algorithms.soo.nonconvex.pso import PSOAnimation  # xpd: removed-in-pymoo
     from pymoo.core.problem import JoblibParallelization  # xpd: removed-in-pymoo
-    from pymoo.core.problem import RayParallelization as Ray  # xpd: removed-in-pymoo
+    from pymoo.core.problem import RayParallelization as Ray  # xpd: removed-in-pymoo, import-alias
     from pymoo.optimize import default_termination  # xpd: removed-in-pymoo
-    from pymoo.util.display import Output, pareto_front_if_possible as front  # xpd: removed-in-pymoo
+    from pymoo.util.display import Output, pareto_front_if_possible as front  # xpd: removed-in-pymoo, import-alias
     from pymoo.util.misc import euclidean_distance  # xpd: removed-in-pymoo
     from pymoo.util.misc import calc_perpendicular_distance  # xpd: removed-in-pymoo
     from pymoo.core.problem import (
-        JoblibParallelization as Joblib,  # xpd: removed-in-pymoo
+        JoblibParallelization as Joblib,  # xpd: removed-in-pymoo, import-alias
     )
 
     return (
@@ -123,7 +123,7 @@ def calc_on_an_indicator():
 
 def starmap_from_the_old_module():
     from pymoo.core.problem import StarmapParallelization  # xpd: deprecated-in-pymoo
-    from pymoo.core.problem import Problem, StarmapParallelization as Starmap  # xpd: deprecated-in-pymoo
+    from pymoo.core.problem import Problem, StarmapParallelization as Starmap  # xpd: deprecated-in-pymoo, import-alias
 
     return StarmapParallelization, Problem, Starmap
 
@@ -140,7 +140,7 @@ def imports_that_still_work():
     from pymoo.util.display.output import Output
     from pymoo.util.ref_dirs import get_reference_directions
 
-    try:
+    try:  # xpd: import-fallback
         from pymoo.factory import get_sampling
     except ImportError:
         get_sampling = None

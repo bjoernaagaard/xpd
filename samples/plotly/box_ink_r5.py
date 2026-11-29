@@ -3,8 +3,8 @@
 import plotly.express as px
 import plotly.graph_objects as go
 import plotly.io as pio
-from plotly import express as express
-from plotly import graph_objects as graphs
+from plotly import express as express  # xpd: import-alias
+from plotly import graph_objects as graphs  # xpd: import-alias
 
 pio.templates.default = "simple_white"
 CASES = {}

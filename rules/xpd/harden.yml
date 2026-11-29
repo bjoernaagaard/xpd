@@ -8,7 +8,7 @@ facts:
 questions:
   - id: fails-loudly
     text: "Does every failure in this module raise or log with the cause, and is nothing caught and dropped?"
-    look: "Except blocks, suppress calls and bare returns on error in the module."
+    look: "Except blocks, suppress calls, import-fallback shims, dual-key-fallback lookups and bare returns on error in the module."
   - id: no-fixed-wait
     text: "Does this module wait for a result itself instead of waiting a fixed time or trying again blindly?"
     look: "Sleep, retry and backoff calls, and what each one could wait on instead."

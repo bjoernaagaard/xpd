@@ -2,7 +2,7 @@ import os
 
 import polars as pl
 import polars.selectors as cs
-from polars import read_csv as load_csv
+from polars import read_csv as load_csv  # xpd: import-alias
 
 df = pl.DataFrame({"x": [1, 2], "y": [3, 4]})
 other = pl.DataFrame({"x": [2, 1], "z": [5, 6]})
@@ -42,7 +42,7 @@ df.group_by("x").count()  # xpd: removed-in-polars
 pl.count()  # xpd: removed-in-polars
 pl.Enum(["a"]) | pl.Enum(["b"])  # xpd: removed-in-polars
 import polars.interchange.dataframe  # xpd: removed-in-polars
-from polars.interchange.protocol import DataFrame as InterchangeFrame  # xpd: removed-in-polars
+from polars.interchange.protocol import DataFrame as InterchangeFrame  # xpd: removed-in-polars, import-alias
 os.environ["POLARS_AUTO_STRUCTIFY"] = "1"  # xpd: removed-in-polars
 os.environ["POLARS_STREAMING_CHUNK_SIZE"] = "1"  # xpd: removed-in-polars
 pl.read_csv("data.csv", dtypes={"x": pl.Int64})  # xpd: polars-removed-parameter

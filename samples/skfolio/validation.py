@@ -1,6 +1,6 @@
 """Financial split and validation cases."""
 
-from sklearn.model_selection import GridSearchCV, KFold, ShuffleSplit, cross_val_predict as sklearn_predict, train_test_split
+from sklearn.model_selection import GridSearchCV, KFold, ShuffleSplit, cross_val_predict as sklearn_predict, train_test_split  # xpd: import-alias
 from sklearn.pipeline import make_pipeline
 from skfolio.datasets import load_sp500_dataset
 from skfolio.model_selection import CombinatorialPurgedCV, WalkForward, cross_val_predict, online_predict

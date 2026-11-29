@@ -280,6 +280,24 @@ struct TopSummary {
     mentions: HashSet<String>,
 }
 
+/// Returns `(alias, target)` when `expr` is an untyped `alias = target` identifier assignment
+/// excluding `_` and dunder names such as `__all__`.
+pub(super) fn pure_alias_assignment(expr: &Node<'_>) -> Option<(String, String)> {
+    if expr.kind() != "assignment" || expr.field("type").is_some() {
+        return None;
+    }
+    let left = expr.field("left")?;
+    let right = expr.field("right")?;
+    if left.kind() != "identifier" || right.kind() != "identifier" {
+        return None;
+    }
+    let alias = left.text();
+    if alias == "_" || (alias.starts_with("__") && alias.ends_with("__")) {
+        return None;
+    }
+    Some((alias.into_owned(), right.text().into_owned()))
+}
+
 /// Inspects top-level statements for `__all__`, `__main__` guards, facade shape, and references
 /// outside top-level function and class definitions.
 fn inspect_top_level(module: &Node<'_>) -> TopSummary {
@@ -314,6 +332,7 @@ fn inspect_top_level(module: &Node<'_>) -> TopSummary {
                     {
                         has_dunder_all = true;
                     }
+                    _ if pure_alias_assignment(&expr).is_some() => {}
                     _ => {
                         only_facade_items = false;
                     }

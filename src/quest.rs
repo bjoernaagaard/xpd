@@ -473,7 +473,7 @@ const PERF_TERMS: &[&str] = &[
 ];
 const ENHANCE_TERMS: &[&str] = &[
     "clean up", "cleanup", "refactor", "untangle", "harden", "discover", "enhance", "improve",
-    "audit", "messy", "reliable", "flaky",
+    "audit", "messy", "reliable", "flaky", "shim", "shims", "alias", "aliases",
 ];
 
 fn append_specialist_objectives(intent: &str, steps: &mut Vec<QuestObjective>) {

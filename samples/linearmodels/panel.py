@@ -5,7 +5,7 @@ linearmodels 7.1 sits in a function that is not a case and that nothing calls. E
 what the code computes.
 """
 
-import linearmodels as lm
+import linearmodels as lm  # xpd: import-alias
 import statsmodels.api as sm
 from linearmodels.datasets import wage_panel
 from linearmodels.panel import PanelOLS, PooledOLS

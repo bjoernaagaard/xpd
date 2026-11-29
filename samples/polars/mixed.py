@@ -1,7 +1,7 @@
 import pandas as pd
 import polars as pl
-from pandas import DataFrame as PandasFrame
-from polars import DataFrame as PolarsFrame
+from pandas import DataFrame as PandasFrame  # xpd: import-alias
+from polars import DataFrame as PolarsFrame  # xpd: import-alias
 
 
 def compare_libraries():

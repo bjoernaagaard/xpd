@@ -1,11 +1,11 @@
 """Canonical CVXPY symbols reached through renamed imports."""
 
 import cvxpy as cp
-from cvxpy import Parameter as Coefficients
-from cvxpy import Problem as Model
-from cvxpy import Variable as Decision
-from cvxpy import quad_form as quadratic
-from numpy import eye, identity as dense_identity
+from cvxpy import Parameter as Coefficients  # xpd: import-alias
+from cvxpy import Problem as Model  # xpd: import-alias
+from cvxpy import Variable as Decision  # xpd: import-alias
+from cvxpy import quad_form as quadratic  # xpd: import-alias
+from numpy import eye, identity as dense_identity  # xpd: import-alias
 
 
 def discarded_edits() -> Model:
@@ -115,6 +115,6 @@ def shadowed_eye(eye) -> cp.Expression:
 
 
 def shadowed_constructor() -> cp.Expression:
-    from cvxpy import Parameter as Decision
+    from cvxpy import Parameter as Decision  # xpd: import-alias
 
     return quadratic(Decision(2), eye(2))
