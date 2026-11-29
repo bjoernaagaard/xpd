@@ -49,7 +49,7 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
     strategy:
-      fail-fast: true
+      fail-fast: false
       matrix:
         include:
           - name: linux (x86_64)
@@ -103,7 +103,10 @@ jobs:
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3 # jactionlint ignore=cache-poisoning
         with:
           shared-key: release-${{ matrix.artifact }}-${{ needs.toolchain.outputs.rust }}
-          cache-on-failure: 'false'
+          cache-on-failure: 'true'
+      - name: Detect warm Rust cache
+        shell: bash
+        run: echo "CACHE_WARM=$([ -d target ] && echo true || echo false)" >> "$GITHUB_ENV"
       - name: Build wheels
         uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0 # jactionlint ignore=cache-poisoning
         env:
@@ -125,7 +128,9 @@ jobs:
         run: |
           python3 .github/scripts/check_ci_budget.py --enforce --workflow release \
             --start-epoch "$START_EPOCH" \
-            --hosted-max-seconds 480
+            --hosted-max-seconds 480 \
+            --cold-hosted-max-seconds 840 \
+            --cache-warm "$CACHE_WARM"
 
   sdist:
     runs-on: ubuntu-latest

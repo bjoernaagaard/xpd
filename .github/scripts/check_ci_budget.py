@@ -18,9 +18,9 @@ WORKFLOWS = ROOT / ".github" / "workflows"
 ACTIONS = ROOT / ".github" / "actions"
 
 MAX_LIMITS = {
-    "ci": {"self_hosted": 120, "hosted": 240, "timeout_minutes": 10},
-    "docs": {"self_hosted": 150, "hosted": 300, "timeout_minutes": 12},
-    "release": {"self_hosted": 480, "hosted": 480, "timeout_minutes": 15},
+    "ci": {"self_hosted": 120, "hosted": 240, "cold_hosted": 240, "timeout_minutes": 10},
+    "docs": {"self_hosted": 150, "hosted": 300, "cold_hosted": 300, "timeout_minutes": 12},
+    "release": {"self_hosted": 480, "hosted": 480, "cold_hosted": 840, "timeout_minutes": 15},
 }
 
 
@@ -36,6 +36,23 @@ def check_banned_patterns() -> list[str]:
             errors.append(f"{rel}: mr-boxington-action is banned on hosted runners (6 GB cache)")
         if re.search(r"^ {4}cache-mode\s*:", text, re.MULTILINE):
             errors.append(f"{rel}: job-level cache-mode is ignored by GitHub Actions; remove it")
+    return errors
+
+
+def _check_budget_flags(wf_name: str, rel: str, text: str, limits: dict[str, int]) -> list[str]:
+    errors: list[str] = []
+    flag_specs = (
+        ("--self-hosted-max-seconds", "self_hosted", wf_name != "release"),
+        ("--hosted-max-seconds", "hosted", True),
+        ("--cold-hosted-max-seconds", "cold_hosted", False),
+    )
+    for flag, key, required in flag_specs:
+        m = re.search(rf"{re.escape(flag)}\s+(\d+)", text)
+        if m is None:
+            if required:
+                errors.append(f"{rel}: missing {flag} in budget gate")
+        elif int(m.group(1)) > limits[key]:
+            errors.append(f"{rel}: {flag} {m.group(1)}s exceeds cap {limits[key]}s")
     return errors
 
 
@@ -55,16 +72,7 @@ def check_workflow_budgets() -> list[str]:
             minutes = int(match.group(1))
             if minutes > limits["timeout_minutes"]:
                 errors.append(f"{rel}: timeout-minutes {minutes} > cap {limits['timeout_minutes']}")
-        for flag, key in (
-            ("--self-hosted-max-seconds", "self_hosted"),
-            ("--hosted-max-seconds", "hosted"),
-        ):
-            m = re.search(rf"{re.escape(flag)}\s+(\d+)", text)
-            if m is None:
-                if wf_name != "release" or flag == "--hosted-max-seconds":
-                    errors.append(f"{rel}: missing {flag} in budget gate")
-            elif int(m.group(1)) > limits[key]:
-                errors.append(f"{rel}: {flag} {m.group(1)}s exceeds cap {limits[key]}s")
+        errors.extend(_check_budget_flags(wf_name, rel, text, limits))
     return errors
 
 
@@ -143,12 +151,21 @@ def run_enforce(args: argparse.Namespace) -> int:
     elapsed = max(0, now - args.start_epoch)
     runner_env = os.environ.get("RUNNER_ENVIRONMENT", "github-hosted")
     is_self_hosted = runner_env == "self-hosted"
-    budget = args.self_hosted_max_seconds if is_self_hosted else args.hosted_max_seconds
+    is_cold_hosted = (
+        not is_self_hosted and args.cache_warm == "false" and args.cold_hosted_max_seconds > 0
+    )
+    if is_self_hosted:
+        budget = args.self_hosted_max_seconds
+    elif is_cold_hosted:
+        budget = args.cold_hosted_max_seconds
+    else:
+        budget = args.hosted_max_seconds
+    mode_label = f"{runner_env} (cold)" if is_cold_hosted else runner_env
     failures: list[str] = []
 
     if elapsed > budget:
         failures.append(
-            f"{args.workflow} exceeded {runner_env} wall-time budget: {elapsed}s > {budget}s"
+            f"{args.workflow} exceeded {mode_label} wall-time budget: {elapsed}s > {budget}s"
         )
 
     target_mib = directory_size_mib(ROOT / "target") if args.max_target_mib else 0.0
@@ -163,7 +180,7 @@ def run_enforce(args: argparse.Namespace) -> int:
             failures.append(f"{args.workflow} missing required cached file: {expanded}")
 
     print(
-        f"ci-budget [{args.workflow} / {runner_env}]: "
+        f"ci-budget [{args.workflow} / {mode_label}]: "
         f"elapsed={elapsed}s budget={budget}s"
         + (f" target={target_mib:.0f}MiB/{args.max_target_mib}MiB" if args.max_target_mib else "")
     )
@@ -185,6 +202,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--start-epoch", type=int)
     parser.add_argument("--self-hosted-max-seconds", type=int, default=480)
     parser.add_argument("--hosted-max-seconds", type=int, default=480)
+    parser.add_argument("--cold-hosted-max-seconds", type=int, default=0)
+    parser.add_argument("--cache-warm", choices=("true", "false"), default="true")
     parser.add_argument("--max-target-mib", type=int, default=0)
     parser.add_argument("--require-file", action="append", default=[])
     return parser.parse_args()
