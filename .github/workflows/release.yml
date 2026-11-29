@@ -119,6 +119,10 @@ jobs:
       - name: Detect warm Rust cache
         shell: bash
         run: echo "CACHE_WARM=$([ -d target ] && echo true || echo false)" >> "$GITHUB_ENV"
+      - name: Clear stale cargo-zigbuild CMake build dirs
+        if: runner.os == 'Linux'
+        shell: bash
+        run: rm -rf target/*/release/build/llama-cpp-sys-2-*/out/build
       - name: Build wheels
         uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0 # jactionlint ignore=cache-poisoning
         env:
