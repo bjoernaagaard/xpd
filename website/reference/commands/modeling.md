@@ -1,13 +1,13 @@
-Use `xpd modeling` to review model family choices, grouped or hierarchical predictors, validation splitters, CV hyperparameter optimization, asymmetric scoring, baseline comparisons, calibration, and MAPIE conformal or quantile-forest uncertainty in Python. The list inventories named estimators, evaluation reports, and CV wrappers across scikit-learn, `glum`, `quantile_forest`, `skore`, scikit-lego, MAPIE, LightGBM, XGBoost, `optuna_integration`, `skrub`, Nixtla (`MLForecast`, `StatsForecast`), `statsmodels`, and `linearmodels`. It forwards selected pack reports (including `glum`, `quantile_forest`, `skore`, `optuna`, `optuna_integration`, `sklego`, `skfolio`, `mlforecast`, `utilsforecast`, `mapie`, `sklearn`, `lightgbm`, and `xgboost`) and adds local advisories about scaling, split conflicts, baseline comparisons, and quantile scoring.
+Use `xpd modeling` to review model family choices, grouped or hierarchical predictors, validation splitters, CV hyperparameter optimization, asymmetric scoring, baseline comparisons, calibration, MAPIE conformal or quantile-forest uncertainty, and post-fit explanations (`shap`, `fippy`, `effector`) in Python. The list inventories named estimators, evaluation reports, and CV wrappers across scikit-learn, `glum`, `quantile_forest`, `skore`, scikit-lego, MAPIE, LightGBM, XGBoost, `optuna_integration`, `skrub`, Nixtla (`MLForecast`, `StatsForecast`), `statsmodels`, and `linearmodels`. It forwards selected pack reports (including `glum`, `quantile_forest`, `skore`, `shap`, `fippy`, `effector`, `optuna`, `optuna_integration`, `sklego`, `skfolio`, `mlforecast`, `utilsforecast`, `mapie`, `sklearn`, `lightgbm`, and `xgboost`) and adds local advisories about scaling, split conflicts, baseline comparisons, and quantile scoring.
 
 ## List and catalog
 
 ```console
 $ xpd modeling --questions --format json | jq -c '[.questions[].id]'
-["model-family","grouped-predictors","validation-scheme","cv-optimization","baseline-comparison","metric-and-loss","probability-calibration","uncertainty-and-conformal","first-failure","pipeline-evidence"]
+["model-family","grouped-predictors","validation-scheme","cv-optimization","baseline-comparison","metric-and-loss","probability-calibration","uncertainty-and-conformal","first-failure","model-explanation","pipeline-evidence"]
 ```
 
-The catalog includes 11 measured facts, 10 checklist questions, and 15 MCP gate names. Listing the catalog runs no project code.
+The catalog includes 11 measured facts, 11 checklist questions, and 15 MCP gate names. Listing the catalog runs no project code.
 
 Run `xpd modeling <paths> --limit 0 --format json` to list findings, inventory, and checklist. Add `--adapter adapter.py` for runtime measurements. Repeat the recorded paths and adapter when listing during a run. `read.models` identifies each model by `file` and qualified `binding`. The stable model ID prefixes its checklist IDs. Resolved findings include a `model` ID. With no adapter, `read.facts` is null. Adapter errors appear under `read.facts.error` and leave the static list available. Recorded stages require valid measurements when an adapter is configured and enforce checklist evidence rules on `plan`, `gate`, and `finish`.
 

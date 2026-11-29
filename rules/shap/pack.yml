@@ -1,0 +1,9 @@
+defaultCategory: evaluation
+workflows: [modeling]
+categoryPrefixes:
+  shap.plots: visualization
+  shap.datasets: data
+
+aliases: {}
+members: {}
+packages: []

@@ -1,0 +1,28 @@
+id: explainer-background-from-test
+language: python
+severity: warning
+message: Passing holdout or test rows as the SHAP background dataset leaks test distribution statistics into expected_value. Pass training or development background rows (such as shap.sample(X_train, 100)) instead.
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        any:
+          - { kind: identifier, regex: '^(TreeExplainer|Explainer|KernelExplainer|LinearExplainer|PermutationExplainer)$' }
+          - { kind: attribute, has: { field: attribute, regex: '^(TreeExplainer|Explainer|KernelExplainer|LinearExplainer|PermutationExplainer)$' } }
+    - has:
+        field: arguments
+        any:
+          - has:
+              nthChild: { position: 2, ofRule: { not: { any: [{ kind: comment }, { kind: keyword_argument }] } } }
+              pattern: $BG
+          - has:
+              kind: keyword_argument
+              all:
+                - has: { field: name, regex: '^(data|masker)$' }
+                - has: { field: value, pattern: $BG }
+constraints:
+  BG:
+    kind: identifier
+    regex: '(?i)(^|_)(test|holdout)($|_)|(?i)^x_?test'
+    not: { regex: '(?i)train|trn|fit|val|dev|bg|background' }

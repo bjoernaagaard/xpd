@@ -1,0 +1,54 @@
+id: ale-non-fixed-binning
+language: python
+severity: error
+message: effector.ALE.fit() only supports binning_method='fixed' or axis_partitioning.Fixed() and raises ValueError for adaptive binners. Use binning_method='fixed' with ALE or switch to effector.RHALE for 'dp', 'agglomerative', or 'quantile' binning.
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        all:
+          - kind: attribute
+          - has: { field: attribute, regex: '^fit$' }
+          - has:
+              field: object
+              any:
+                - matches: ale-ctor
+                - pattern: $A
+                  kind: identifier
+                  inside:
+                    kind: expression_statement
+                    stopBy: end
+                    follows:
+                      stopBy: end
+                      kind: expression_statement
+                      has:
+                        kind: assignment
+                        all:
+                          - has: { field: left, pattern: $A }
+                          - has: { field: right, matches: ale-ctor }
+    - has:
+        field: arguments
+        has:
+          kind: keyword_argument
+          all:
+            - has: { field: name, regex: '^binning_method$' }
+            - has:
+                field: value
+                any:
+                  - kind: string
+                    not: { regex: '^[''"]fixed[''"]$' }
+                  - kind: call
+                    has:
+                      field: function
+                      any:
+                        - { kind: identifier, regex: '^(DynamicProgramming|Agglomerative|Quantile|Greedy)$' }
+                        - { kind: attribute, has: { field: attribute, regex: '^(DynamicProgramming|Agglomerative|Quantile|Greedy)$' } }
+utils:
+  ale-ctor:
+    kind: call
+    has:
+      field: function
+      any:
+        - { kind: identifier, regex: '^ALE$' }
+        - { kind: attribute, has: { field: attribute, regex: '^ALE$' } }

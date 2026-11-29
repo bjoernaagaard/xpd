@@ -20,9 +20,9 @@ flowchart LR
 
 | Group | Example finding kinds |
 | --- | --- |
-| Cutoff and folds | `encode-before-split`, `fit-before-split`, `scaler-fit-before-split`, `scaled-target-without-inverse`, `transformed-target-pair`, `target-encoder-before-outer-cv`, `rolling-includes-current`, `rolling-crosses-groups`, `forecasting-nonpositive-periods`, `transform-with-test-target` |
+| Cutoff and folds | `encode-before-split`, `fit-before-split`, `scaler-fit-before-split`, `scaled-target-without-inverse`, `transformed-target-pair`, `target-encoder-before-outer-cv`, `rolling-includes-current`, `rolling-crosses-groups`, `forecasting-nonpositive-periods`, `transform-with-test-target`, `fippy-importance-on-training-rows` |
 | Computation | `duplicate-feature-computation`, `node-mutates-input`, `frame-column-write`, `decay-on-shuffled-rows`, `interval-encoder-ignored-span`, `minhash-murmur-with-minmax`, `minhash-odd-components-minmax`, `string-encoder-hashing-vocabulary`, `quantiles-capping-invalid-fold`, `local-robust-invalid-scale`, `boxcox-guerrero-without-season-length`, `global-target-without-inverse`, `target-robust-invalid-scale`, `future-exog-zero-horizon` |
-| Pipeline | `metadata-routing`, `pipeline-fit-params`, `transformed-target-pipeline-weight`, `decay-without-sample-weight`, `grouped-shrinkage-arguments`, `monotonic-spline-without-positive`, `encoder-noise-without-seed`, `choose-log-nonpositive-low`, `unfitted-keep-subsampling`, `decision-tree-encoder-unseen-no-fill`, `smart-corr-missing-values-raise`, `smart-corr-model-performance-no-estimator`, `weight-col-on-pipeline`, `mase-without-train-df` |
+| Pipeline | `metadata-routing`, `pipeline-fit-params`, `transformed-target-pipeline-weight`, `decay-without-sample-weight`, `grouped-shrinkage-arguments`, `monotonic-spline-without-positive`, `encoder-noise-without-seed`, `choose-log-nonpositive-low`, `unfitted-keep-subsampling`, `decision-tree-encoder-unseen-no-fill`, `smart-corr-missing-values-raise`, `smart-corr-model-performance-no-estimator`, `fippy-scalar-loss-function`, `fippy-conditional-without-sampler`, `fippy-loco-missing-set-y-train`, `weight-col-on-pipeline`, `mase-without-train-df` |
 
 ## Declare features and pipeline scope in a manifest
 

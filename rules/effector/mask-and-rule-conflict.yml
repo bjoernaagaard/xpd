@@ -1,0 +1,24 @@
+id: mask-and-rule-conflict
+language: python
+severity: error
+message: effector queries raise ValueError('pass either `mask` or `rule`, not both') when both mask= and rule= are supplied. Pass only one of mask= or rule=.
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        kind: attribute
+        has: { field: attribute, regex: '^(eval|eval_heter|heter_score|importance|importances|plot|payload)$' }
+    - has:
+        field: arguments
+        all:
+          - has:
+              kind: keyword_argument
+              all:
+                - has: { field: name, regex: '^mask$' }
+                - not: { has: { field: value, kind: none } }
+          - has:
+              kind: keyword_argument
+              all:
+                - has: { field: name, regex: '^rule$' }
+                - not: { has: { field: value, kind: none } }

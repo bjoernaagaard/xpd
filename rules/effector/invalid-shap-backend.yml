@@ -1,0 +1,22 @@
+id: invalid-shap-backend
+language: python
+severity: error
+message: effector.ShapDP only accepts backend='shap' or backend='shapiq' and raises ValueError for any other backend string.
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        any:
+          - { kind: identifier, regex: '^ShapDP$' }
+          - { kind: attribute, has: { field: attribute, regex: '^ShapDP$' } }
+    - has:
+        field: arguments
+        has:
+          kind: keyword_argument
+          all:
+            - has: { field: name, regex: '^backend$' }
+            - has:
+                field: value
+                kind: string
+                not: { regex: '^[''"](shap|shapiq)[''"]$' }

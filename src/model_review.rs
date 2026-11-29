@@ -56,6 +56,7 @@ enum Kind {
     ValidationReproducibility,
     ConformalConfiguration,
     BoostingValidation,
+    ModelExplanation,
 }
 
 impl ledger::LedgerKind for Kind {
@@ -80,9 +81,10 @@ impl ledger::LedgerKind for Kind {
             | Self::ValidationLeakage
             | Self::ValidationReproducibility
             | Self::BoostingValidation => Group::Validation,
-            Self::BaselineNotObserved | Self::MetricLossMismatch | Self::MetricResponse => {
-                Group::Comparison
-            }
+            Self::BaselineNotObserved
+            | Self::MetricLossMismatch
+            | Self::MetricResponse
+            | Self::ModelExplanation => Group::Comparison,
             Self::ConformalLeakage | Self::ConformalConfiguration => Group::Calibration,
         }
     }

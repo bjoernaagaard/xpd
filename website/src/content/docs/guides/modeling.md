@@ -5,13 +5,13 @@ sidebar:
   order: 11
 ---
 
-Run `xpd modeling <paths>` before trusting a reported model score. It discovers models, evaluation reports, and CV wrappers across scikit-learn, `glum`, `quantile_forest`, `skore`, scikit-lego, MAPIE, LightGBM, XGBoost, Optuna, `optuna_integration`, skfolio, `skrub`, Nixtla (`MLForecast`, `StatsForecast`), `statsmodels`, and `linearmodels`, measures paired development folds against baselines and candidate families, and enforces every selection, grouping, metric, and uncertainty decision in a gated ledger.
+Run `xpd modeling <paths>` before trusting a reported model score. It discovers models, evaluation reports, and CV wrappers across scikit-learn, `glum`, `quantile_forest`, `skore`, scikit-lego, MAPIE, LightGBM, XGBoost, Optuna, `optuna_integration`, skfolio, `skrub`, Nixtla (`MLForecast`, `StatsForecast`), `statsmodels`, and `linearmodels`, checks post-fit explanation code across `shap`, `fippy`, and `effector`, measures paired development folds against baselines and candidate families, and enforces every selection, grouping, metric, uncertainty, and explanation decision in a gated ledger.
 
 ```mermaid
 flowchart LR
-    Code["Model & tuning code"] --> Static["Check scaling, splitters, CV search, scoring, glum, quantile_forest, skore, Optuna & MAPIE rules"]
+    Code["Model, tuning & explanation code"] --> Static["Check scaling, splitters, CV search, scoring, glum, quantile_forest, skore, shap, fippy, effector, Optuna & MAPIE rules"]
     Adapter["Development fold --adapter"] --> Folds["Measure candidates, estimator profile, residuals, groups, calibration & conformal/quantile coverage"]
-    Static --> Ledger["Finding ledger and 10-question per-model checklist"]
+    Static --> Ledger["Finding ledger and 11-question per-model checklist"]
     Folds --> Ledger
     Ledger --> Loop["start -> plan -> gate -> finish"]
 ```
@@ -22,14 +22,14 @@ flowchart LR
 | --- | --- |
 | Model design, grouping and tuning | `unscaled-model`, `grouped-predictor`, `cv-optimization`, `model-configuration` |
 | Validation and selection | `split-mismatch`, `test-set-tuning`, `validation-leakage`, `validation-reproducibility`, `boosting-validation` |
-| Comparisons and metrics | `baseline-not-observed`, `metric-loss-mismatch`, `metric-response` |
+| Comparisons and metrics | `baseline-not-observed`, `metric-loss-mismatch`, `metric-response`, `model-explanation` |
 | Calibration and uncertainty | `conformal-leakage`, `conformal-configuration` |
 
-Inspect the ten-question catalog at any time:
+Inspect the eleven-question catalog at any time:
 
 ```console
 $ xpd modeling --questions --format json | jq -c '[.questions[].id]'
-["model-family","grouped-predictors","validation-scheme","cv-optimization","baseline-comparison","metric-and-loss","probability-calibration","uncertainty-and-conformal","first-failure","pipeline-evidence"]
+["model-family","grouped-predictors","validation-scheme","cv-optimization","baseline-comparison","metric-and-loss","probability-calibration","uncertainty-and-conformal","first-failure","model-explanation","pipeline-evidence"]
 ```
 
 ## Run a recorded review
@@ -42,6 +42,6 @@ $ xpd modeling --questions --format json | jq -c '[.questions[].id]'
 
 ## Related proofs
 
-Use `xpd data-prep` for raw hygiene, `xpd time-series` for series structure, `xpd feature-engineering` for features, separate feature/target transforms, grouped transforms, and sample weights, and `xpd api xpd/recipe/model-review` for the full runnable model-selection recipe. For a compatible saved pipeline, run [the MCP gates](../gates/) at the reviewed commit and cite the verdicts under `pipeline-evidence`, or use `xpd gates refit model/contract.json` when only saved-model agreement applies.
+Use `xpd data-prep` for raw hygiene, `xpd time-series` for series structure, `xpd feature-engineering` for features, separate feature/target transforms, grouped transforms, and sample weights, `xpd api xpd/recipe/model-review` for the full runnable model-selection recipe, and `xpd api xpd/recipe/model-explanation` for TreeSHAP (`shap`), held-out LOCO/CFI/SAGE (`fippy`), and ALE/RHALE region curves (`effector`). For a compatible saved pipeline, run [the MCP gates](../gates/) at the reviewed commit and cite the verdicts under `pipeline-evidence`, or use `xpd gates refit model/contract.json` when only saved-model agreement applies.
 
 See the [command reference](../../commands/modeling/) for the full adapter contract, recorded walkthrough, and exit codes.

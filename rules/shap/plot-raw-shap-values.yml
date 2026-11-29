@@ -1,0 +1,39 @@
+id: plot-raw-shap-values
+language: python
+severity: error
+message: shap.plots.waterfall() and shap.plots.beeswarm() require a shap.Explanation object and raise TypeError when passed a raw array from explainer.shap_values(). Call explainer(X) to obtain an Explanation object (and slice explanation[i] for waterfall).
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        any:
+          - { kind: identifier, regex: '^(waterfall|beeswarm|waterfall_plot)$' }
+          - { kind: attribute, has: { field: attribute, regex: '^(waterfall|beeswarm|waterfall_plot)$' } }
+    - has:
+        field: arguments
+        any:
+          - has:
+              nthChild: { position: 1, ofRule: { not: { any: [{ kind: comment }, { kind: keyword_argument }] } } }
+              matches: raw-shap-values-call
+          - has:
+              kind: keyword_argument
+              all:
+                - has: { field: name, regex: '^shap_values$' }
+                - has: { field: value, matches: raw-shap-values-call }
+utils:
+  raw-shap-values-call:
+    any:
+      - kind: call
+        has:
+          field: function
+          kind: attribute
+          has: { field: attribute, regex: '^shap_values$' }
+      - kind: subscript
+        has:
+          field: value
+          kind: call
+          has:
+            field: function
+            kind: attribute
+            has: { field: attribute, regex: '^shap_values$' }

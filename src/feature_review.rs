@@ -102,6 +102,10 @@ enum Kind {
     QuantilesCappingInvalidFold,
     SmartCorrMissingValuesRaise,
     SmartCorrModelPerformanceNoEstimator,
+    FippyImportanceOnTrainingRows,
+    FippyScalarLossFunction,
+    FippyConditionalWithoutSampler,
+    FippyLocoMissingSetYTrain,
     RollingIncludesCurrent,
     RollingCrossesGroups,
     TargetEncoderBeforeOuterCv,
@@ -196,6 +200,10 @@ impl Kind {
             Self::SmartCorrModelPerformanceNoEstimator => {
                 "feature_engine/smart-corr-model-performance-no-estimator"
             }
+            Self::FippyImportanceOnTrainingRows => "fippy/importance-on-training-rows",
+            Self::FippyScalarLossFunction => "fippy/scalar-loss-function",
+            Self::FippyConditionalWithoutSampler => "fippy/conditional-without-sampler",
+            Self::FippyLocoMissingSetYTrain => "fippy/loco-missing-set-y-train",
             Self::RollingIncludesCurrent => "feature-review/rolling-includes-current",
             Self::RollingCrossesGroups => "feature-review/rolling-crosses-groups",
             Self::TargetEncoderBeforeOuterCv => "feature-review/target-encoder-before-outer-cv",
@@ -244,7 +252,10 @@ impl ledger::LedgerKind for Kind {
             | Self::UnfittedKeepSubsampling
             | Self::DecisionTreeEncoderUnseenNoFill
             | Self::SmartCorrMissingValuesRaise
-            | Self::SmartCorrModelPerformanceNoEstimator => Group::Pipeline,
+            | Self::SmartCorrModelPerformanceNoEstimator
+            | Self::FippyScalarLossFunction
+            | Self::FippyConditionalWithoutSampler
+            | Self::FippyLocoMissingSetYTrain => Group::Pipeline,
             Self::EncodeBeforeSplit
             | Self::SupervisedEncoderWithoutTarget
             | Self::TransformWithTestTarget
@@ -256,6 +267,7 @@ impl ledger::LedgerKind for Kind {
             | Self::ScaledTargetWithoutInverse
             | Self::ScalerFitBeforeSplit
             | Self::ScoreOnTrainingRows
+            | Self::FippyImportanceOnTrainingRows
             | Self::TransformedTargetPair
             | Self::TuneOnTest
             | Self::NativePredictAfterEarlyStopping

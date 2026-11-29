@@ -1,0 +1,18 @@
+id: kernel-explainer-l1-reg-auto
+language: python
+severity: warning
+message: l1_reg='auto' in KernelExplainer.shap_values() is deprecated and emits a DeprecationWarning. Pass 'num_features(10)', 'aic', 'bic', or a float regularization value instead.
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        kind: attribute
+        has: { field: attribute, regex: '^shap_values$' }
+    - has:
+        field: arguments
+        has:
+          kind: keyword_argument
+          all:
+            - has: { field: name, regex: '^l1_reg$' }
+            - has: { field: value, kind: string, regex: '^[''"]auto[''"]$' }

@@ -1,0 +1,39 @@
+id: find-regions-feature-conflict
+language: python
+severity: error
+message: effector find_regions() requires exactly one of feature= (single Partition) or features= (dict of Partitions) and raises ValueError when both or neither are passed.
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        kind: attribute
+        has: { field: attribute, regex: '^find_regions$' }
+    - has:
+        field: arguments
+        any:
+          - all:
+              - has:
+                  kind: keyword_argument
+                  all:
+                    - has: { field: name, regex: '^features$' }
+                    - not: { has: { field: value, kind: none } }
+              - any:
+                  - has:
+                      kind: keyword_argument
+                      all:
+                        - has: { field: name, regex: '^feature$' }
+                        - not: { has: { field: value, kind: none } }
+                  - has:
+                      nthChild: { position: 1, ofRule: { not: { any: [{ kind: comment }, { kind: keyword_argument }] } } }
+                      not: { kind: none }
+          - not:
+              has:
+                any:
+                  - kind: list_splat
+                  - kind: dictionary_splat
+                  - kind: keyword_argument
+                    all:
+                      - has: { field: name, regex: '^features?$' }
+                      - not: { has: { field: value, kind: none } }
+                  - nthChild: { position: 1, ofRule: { not: { any: [{ kind: comment }, { kind: keyword_argument }] } } }

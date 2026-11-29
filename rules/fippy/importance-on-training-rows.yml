@@ -1,0 +1,27 @@
+id: importance-on-training-rows
+language: python
+severity: warning
+message: Computing fippy feature importance on training rows ($X) measures in-sample training loss change rather than held-out predictive value. Evaluate importance on held-out validation or future delivery rows instead.
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        kind: attribute
+        has: { field: attribute, regex: '^(loco|pfi|cfi|rfi|sage|loo|shapley)$' }
+    - has:
+        field: arguments
+        any:
+          - has:
+              nthChild: { position: 1, ofRule: { not: { any: [{ kind: comment }, { kind: keyword_argument }] } } }
+              pattern: $X
+          - has:
+              kind: keyword_argument
+              all:
+                - has: { field: name, regex: '^X$' }
+                - has: { field: value, pattern: $X }
+constraints:
+  X:
+    kind: identifier
+    regex: '(?i)(^|[^a-z])(train|trn|tr|fit)([^a-z]|$)|(?i)training'
+    not: { regex: '(?i)val|hold|test|eval|out' }

@@ -1,0 +1,19 @@
+id: unseeded-random-state
+language: python
+severity: warning
+message: Passing random_state=None disables effector's reproducible default seed (21) and makes instance subsampling and region search non-deterministic. Pass an integer seed or omit random_state.
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        any:
+          - { kind: identifier, regex: '^(ALE|RHALE|PDP|DerPDP|ShapDP|FeatureEffect|explain)$' }
+          - { kind: attribute, has: { field: attribute, regex: '^(ALE|RHALE|PDP|DerPDP|ShapDP|FeatureEffect|explain)$' } }
+    - has:
+        field: arguments
+        has:
+          kind: keyword_argument
+          all:
+            - has: { field: name, regex: '^random_state$' }
+            - has: { field: value, kind: none }

@@ -1,0 +1,17 @@
+id: linear-explainer-removed-feature-dependence
+language: python
+severity: error
+message: feature_dependence= was removed from shap.LinearExplainer and raises ValueError. Pass shap.maskers.Independent(data) or shap.maskers.Impute(data) as the masker instead.
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        any:
+          - { kind: identifier, regex: '^LinearExplainer$' }
+          - { kind: attribute, has: { field: attribute, regex: '^LinearExplainer$' } }
+    - has:
+        field: arguments
+        has:
+          kind: keyword_argument
+          has: { field: name, regex: '^feature_dependence$' }

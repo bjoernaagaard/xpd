@@ -65,6 +65,7 @@ impl ModelEvidence {
             "probability-calibration",
             "uncertainty-and-conformal",
             "first-failure",
+            "model-explanation",
             "pipeline-evidence",
         ];
         let mut stale = BTreeSet::new();
@@ -145,6 +146,7 @@ impl ModelEvidence {
                         | "cv-optimization"
                         | "probability-calibration"
                         | "uncertainty-and-conformal"
+                        | "model-explanation"
                         | "pipeline-evidence"
                 ),
                 "na does not apply to {}",

@@ -1,0 +1,24 @@
+id: deprecated-get-feature-types
+language: python
+severity: warning
+message: effector.utils.get_feature_types() is deprecated and emits a DeprecationWarning. Use effector.ingestion.infer_feature_types() instead.
+rule:
+  pattern: effector.utils.get_feature_types($$$A)
+fix: effector.ingestion.infer_feature_types($$$A)
+metadata:
+  fix: safe
+---
+id: deprecated-get-feature-types
+language: python
+severity: warning
+message: effector.utils.get_feature_types() is deprecated and emits a DeprecationWarning. Use effector.ingestion.infer_feature_types() instead.
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        any:
+          - { kind: identifier, regex: '^get_feature_types$' }
+          - { kind: attribute, has: { field: attribute, regex: '^get_feature_types$' } }
+    - not:
+        pattern: effector.utils.get_feature_types($$$A)

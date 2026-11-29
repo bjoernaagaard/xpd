@@ -540,6 +540,8 @@ fn user_prompt(cwd: &Path, prompt: &str) -> Result<ExitCode> {
                 playbook.name.as_str(),
                 "xpd/recipe/model-review" | "xpd/recipe/opt-review"
             )
+            && !(text.iter().any(|line| line == MODEL_REVIEW_HINT)
+                && playbook.name == "xpd/recipe/model-explanation")
             && !(feature_review
                 && matches!(
                     playbook.name.as_str(),
@@ -873,7 +875,7 @@ fn chart_prompt(prompt: &str) -> bool {
     strong || weak.len() >= 2
 }
 
-const MODEL_REVIEW_HINT: &str = "Model selection and validation task: run `xpd modeling <paths>` to list scaling, splitter, CV-tuning, metric, grouping, and MAPIE findings plus the 10-question checklist. Use `xpd modeling start` to record the review, follow the `xpd` skill, and read `xpd api xpd/recipe/model-review`.";
+const MODEL_REVIEW_HINT: &str = "Model selection, validation, and explanation task: run `xpd modeling <paths>` to list scaling, splitter, CV-tuning, metric, grouping, MAPIE, and explanation (`shap`, `fippy`, `effector`) findings plus the 11-question checklist. Use `xpd modeling start` to record the review, follow the `xpd` skill, and read `xpd api xpd/recipe/model-review` or `xpd api xpd/recipe/model-explanation`.";
 
 fn is_model_review_symbol(word: &str) -> bool {
     matches!(
@@ -890,7 +892,54 @@ fn is_model_review_symbol(word: &str) -> bool {
             | "lightgbmtunercv"
             | "lightgbmpruningcallback"
             | "xgboostpruningcallback"
+            | "treeexplainer"
+            | "kernelexplainer"
+            | "linearexplainer"
+            | "permutationexplainer"
+            | "beeswarm"
+            | "featuregroup"
+            | "gaussiansampler"
+            | "rhale"
+            | "derpdp"
+            | "shapdp"
+            | "featureeffect"
+            | "find_regions"
+            | "select_regions"
     )
+}
+
+fn is_explanation_prompt(words: &[&str]) -> bool {
+    let has = |word: &str| words.contains(&word);
+    let phrase = |parts: &[&str]| words.windows(parts.len()).any(|window| window == parts);
+    ((has("shap") || has("treeshap"))
+        && (has("waterfall")
+            || has("beeswarm")
+            || has("explain")
+            || has("explanation")
+            || has("contribution")
+            || has("contributions")
+            || has("tree")
+            || has("values")))
+        || (has("fippy")
+            && (has("loco")
+                || has("sage")
+                || has("cfi")
+                || has("pfi")
+                || has("rfi")
+                || has("importance")
+                || has("explainer")))
+        || (has("effector")
+            && (has("ale")
+                || has("rhale")
+                || has("pdp")
+                || has("regions")
+                || has("response")
+                || has("effect")
+                || has("effects")))
+        || phrase(&["feature", "importance"])
+        || phrase(&["feature", "response"])
+        || phrase(&["accumulated", "local", "effects"])
+        || phrase(&["model", "explanation"])
 }
 
 fn model_review_prompt(prompt: &str) -> bool {
@@ -969,6 +1018,7 @@ fn model_review_prompt(prompt: &str) -> bool {
                     || has("metrics")))
             || (has("mapie")
                 && (has("uncertainty") || has("conformal") || phrase(&["interval", "coverage"])))
+            || is_explanation_prompt(&words)
             || ((has("optuna") || has("optuna_integration") || phrase(&["optuna", "integration"]))
                 && (has("study")
                     || has("cv")

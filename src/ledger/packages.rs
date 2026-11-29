@@ -171,6 +171,16 @@ const FEATURE_ENGINEERING_PACKAGES: &[RecommendedPackage] = &[
         import: "formulaic",
         purpose: "formula-based interaction and basis matrices",
     },
+    RecommendedPackage {
+        package: "fippy",
+        import: "fippy",
+        purpose: "held-out feature and feature-group predictive importance (LOCO, CFI, SAGE)",
+    },
+    RecommendedPackage {
+        package: "effector",
+        import: "effector",
+        purpose: "ALE/RHALE feature-response curves and heterogeneous operating-regime discovery",
+    },
 ];
 
 const MATH_OPT_PACKAGES: &[RecommendedPackage] = &[
@@ -291,6 +301,21 @@ const MODELING_PACKAGES: &[RecommendedPackage] = &[
         package: "utilsforecast",
         import: "utilsforecast",
         purpose: "forecasting metrics (MASE, RMSSE, linex, Winkler, CRPS)",
+    },
+    RecommendedPackage {
+        package: "shap",
+        import: "shap",
+        purpose: "TreeSHAP signed per-prediction waterfall and beeswarm explanations",
+    },
+    RecommendedPackage {
+        package: "fippy",
+        import: "fippy",
+        purpose: "held-out predictive feature and group importance via LOCO, CFI, and SAGE",
+    },
+    RecommendedPackage {
+        package: "effector",
+        import: "effector",
+        purpose: "ALE/RHALE/PDP feature-response curves and find_regions() regime discovery",
     },
 ];
 

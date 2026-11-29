@@ -59,7 +59,10 @@ questions:
     look: "Make an explicit decision: either state concretely why point predictions alone suffice for the downstream decision, or choose and measure an uncertainty method via MAPIE 1.6 (SplitConformalRegressor, CrossConformalRegressor, JackknifeAfterBootstrapRegressor, ConformalizedQuantileRegressor for heteroscedastic residuals, ConditionalSplitConformalRegressor/Classifier, TimeSeriesRegressor with enbpi/aci + adapt_conformal_inference + allow_infinite_bounds=True for time series, SplitConformalClassifier/CrossConformalClassifier predict_set, BinaryClassificationController/MultiLabelClassificationController risk control, FixedDatasetExchangeabilityTest/OnlineExchangeabilityTest), quantile_forest (RandomForestQuantileRegressor, ExtraTreesQuantileRegressor for conditional quantile intervals directly or conformalized with MAPIE ConformalizedQuantileRegressor), or MLForecast/StatsForecast conformal intervals. Inspect coverage_minus_target, mean_width or mean_set_size, MWI/Winkler score, and SSC."
   - id: "first-failure"
     text: "Which failure would the owner notice first across folds, groups, or regimes, and where would you see it?"
-    look: "Inspect worst folds, group_performance worst groups, residual_diagnostics (bias, heteroscedasticity, target_extrapolation_share), calibration tail bins, and difficult conformal slabs."
+    look: "Inspect worst folds, group_performance worst groups, residual_diagnostics (bias, heteroscedasticity, target_extrapolation_share), calibration tail bins, difficult conformal slabs, and heterogeneous response regions from effector.ALE/RHALE find_regions()."
+  - id: "model-explanation"
+    text: "Which individual predictions, feature groups, or feature-response curves need explanation, and how were they checked?"
+    look: "Decide whether stakeholders or model debugging need post-fit explanations, or answer na when explanation is not required. Separate three jobs: (1) local per-prediction contributions with shap.TreeExplainer(model, shap.sample(X_train, 100)) (Explanation -> shap.plots.waterfall(sv[i]) and shap.plots.beeswarm(sv), keeping holdout rows out of the background); (2) held-out predictive feature or feature-group importance with fippy.Explainer(model.predict, X_train, loss=fippy.losses.absolute_error) using FeatureGroup, set_y_train(y_train), loco(), cfi() with GaussianSampler, or sage() on validation rows; and (3) feature-response curves and heterogeneous operating regimes with effector.ALE, effector.RHALE, FeatureEffect, and find_regions(). See xpd api xpd/recipe/model-explanation."
   - id: "pipeline-evidence"
     text: "Which existing pipeline proofs apply and what did they report at this commit?"
     look: "Inspect the contract and MCP report (discovery_gate, gates, or xpd refit) or state why the contract does not apply."
@@ -168,3 +171,28 @@ rules:
   optuna_integration/lightgbm-tuner-missing-valid-sets: boosting-validation
   optuna_integration/optuna-search-cv-deprecated-distributions: cv-optimization
   optuna_integration/optuna-search-cv-nonpositive-max-iter: cv-optimization
+  shap/tree-explainer-path-dependent-model-output: model-explanation
+  shap/tree-explainer-interventional-without-data: model-explanation
+  shap/tree-explainer-deprecated-approximate: model-explanation
+  shap/linear-explainer-removed-feature-dependence: model-explanation
+  shap/linear-explainer-deprecated-perturbation: model-explanation
+  shap/kernel-explainer-l1-reg-auto: model-explanation
+  shap/explainer-background-from-test: validation-leakage
+  shap/beeswarm-ax-with-plot-size: model-explanation
+  shap/plot-raw-shap-values: model-explanation
+  shap/legacy-bar-plot: model-explanation
+  fippy/shapley-parallel-n-jobs: model-explanation
+  fippy/scalar-loss-function: metric-loss-mismatch
+  fippy/refit-incompatible-args: model-explanation
+  fippy/marginalize-missing-n-samples: model-explanation
+  fippy/conditional-without-sampler: model-explanation
+  fippy/loco-missing-set-y-train: model-explanation
+  fippy/importance-on-training-rows: validation-leakage
+  effector/ale-non-fixed-binning: model-explanation
+  effector/mask-and-rule-conflict: model-explanation
+  effector/find-regions-feature-conflict: model-explanation
+  effector/deprecated-greedy-binning: model-explanation
+  effector/deprecated-get-feature-types: model-explanation
+  effector/feature-effect-uncentered-plot: model-explanation
+  effector/invalid-shap-backend: model-explanation
+  effector/unseeded-random-state: validation-reproducibility

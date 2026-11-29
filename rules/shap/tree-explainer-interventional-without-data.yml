@@ -1,0 +1,34 @@
+id: tree-explainer-interventional-without-data
+language: python
+severity: warning
+message: TreeExplainer with feature_perturbation='interventional' requires a background dataset and emits a FutureWarning while falling back to tree_path_dependent when data is omitted or None. Pass a background dataset such as shap.sample(X_train, 100) or use feature_perturbation='tree_path_dependent'.
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        any:
+          - { kind: identifier, regex: '^TreeExplainer$' }
+          - { kind: attribute, has: { field: attribute, regex: '^TreeExplainer$' } }
+    - has:
+        field: arguments
+        all:
+          - has:
+              kind: keyword_argument
+              all:
+                - has: { field: name, regex: '^feature_perturbation$' }
+                - has: { field: value, kind: string, regex: '^[''"]interventional[''"]$' }
+          - any:
+              - has:
+                  kind: keyword_argument
+                  all:
+                    - has: { field: name, regex: '^data$' }
+                    - has: { field: value, kind: none }
+              - not:
+                  has:
+                    any:
+                      - kind: list_splat
+                      - kind: dictionary_splat
+                      - kind: keyword_argument
+                        has: { field: name, regex: '^data$' }
+                      - nthChild: { position: 2, ofRule: { not: { any: [{ kind: comment }, { kind: keyword_argument }] } } }

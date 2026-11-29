@@ -1,0 +1,11 @@
+id: legacy-bar-plot
+language: python
+severity: warning
+message: shap.bar_plot() is the deprecated legacy bar plot and emits a DeprecationWarning. Compute an Explanation with explainer(X) and call shap.plots.bar(explanation) instead.
+rule:
+  kind: call
+  has:
+    field: function
+    any:
+      - { kind: identifier, regex: '^bar_plot$' }
+      - { kind: attribute, has: { field: attribute, regex: '^bar_plot$' } }

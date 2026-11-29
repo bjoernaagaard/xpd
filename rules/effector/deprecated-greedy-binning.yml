@@ -1,0 +1,24 @@
+id: deprecated-greedy-binning
+language: python
+severity: warning
+message: binning_method='greedy' is a deprecated alias in effector. Use binning_method='agglomerative' instead.
+rule:
+  kind: keyword_argument
+  all:
+    - has: { field: name, regex: '^binning_method$' }
+    - has: { field: value, kind: string, regex: '^[''"]greedy[''"]$' }
+fix: binning_method="agglomerative"
+metadata:
+  fix: safe
+---
+id: deprecated-greedy-binning
+language: python
+severity: warning
+message: effector.axis_partitioning.Greedy is a deprecated alias for Agglomerative. Use Agglomerative instead.
+rule:
+  kind: call
+  has:
+    field: function
+    any:
+      - { kind: identifier, regex: '^Greedy$' }
+      - { kind: attribute, has: { field: attribute, regex: '^Greedy$' } }

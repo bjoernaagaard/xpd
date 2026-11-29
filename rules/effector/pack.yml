@@ -1,0 +1,11 @@
+defaultCategory: evaluation
+workflows: [modeling]
+categoryPrefixes:
+  effector.visualization: visualization
+  effector.theme: visualization
+  effector.datasets: data
+  effector.ingestion: data
+
+aliases: {}
+members: {}
+packages: []

@@ -1,0 +1,7 @@
+defaultCategory: evaluation
+workflows: [modeling, feature-engineering]
+categoryPrefixes: {}
+
+aliases: {}
+members: {}
+packages: []

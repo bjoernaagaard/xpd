@@ -1,0 +1,19 @@
+id: linear-explainer-deprecated-perturbation
+language: python
+severity: warning
+message: feature_perturbation= on shap.LinearExplainer is deprecated and emits a FutureWarning. Pass shap.maskers.Independent(data) or shap.maskers.Impute(data) as the masker instead.
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        any:
+          - { kind: identifier, regex: '^LinearExplainer$' }
+          - { kind: attribute, has: { field: attribute, regex: '^LinearExplainer$' } }
+    - has:
+        field: arguments
+        has:
+          kind: keyword_argument
+          all:
+            - has: { field: name, regex: '^feature_perturbation$' }
+            - not: { has: { field: value, kind: none } }

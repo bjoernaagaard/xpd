@@ -1,0 +1,61 @@
+id: loco-missing-set-y-train
+language: python
+severity: error
+message: fippy LOCO and restriction='refit' read self._y_train and raise AttributeError unless explainer.set_y_train(y_train) was called first. Call explainer.set_y_train(y_train) before loco() or refit().
+rule:
+  kind: call
+  all:
+    - any:
+        - has:
+            field: function
+            all:
+              - kind: attribute
+              - has: { field: object, pattern: $E, kind: identifier }
+              - has: { field: attribute, regex: '^loco$' }
+        - all:
+            - has:
+                field: function
+                all:
+                  - kind: attribute
+                  - has: { field: object, pattern: $E, kind: identifier }
+                  - has: { field: attribute, regex: '^(loo|shapley)$' }
+            - has:
+                field: arguments
+                any:
+                  - has:
+                      nthChild: { position: 3, ofRule: { not: { any: [{ kind: comment }, { kind: keyword_argument }] } } }
+                      kind: string
+                      regex: '^[''"]refit[''"]$'
+                  - has:
+                      kind: keyword_argument
+                      all:
+                        - has: { field: name, regex: '^restriction$' }
+                        - has: { field: value, kind: string, regex: '^[''"]refit[''"]$' }
+    - inside:
+        kind: expression_statement
+        stopBy: end
+        follows:
+          stopBy: end
+          kind: expression_statement
+          has:
+            kind: assignment
+            all:
+              - has: { field: left, pattern: $E }
+              - has:
+                  field: right
+                  kind: call
+                  has:
+                    field: function
+                    any:
+                      - { kind: identifier, regex: '^Explainer$' }
+                      - { kind: attribute, has: { field: attribute, regex: '^Explainer$' } }
+    - not:
+        inside:
+          kind: expression_statement
+          stopBy: end
+          follows:
+            stopBy: end
+            kind: expression_statement
+            has:
+              stopBy: end
+              pattern: $E.set_y_train($$$A)

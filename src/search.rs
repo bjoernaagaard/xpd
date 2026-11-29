@@ -73,6 +73,11 @@ pub(crate) fn tokens(text: &str) -> Vec<String> {
                 .filter(|stem| stem.len() > 4 && (stem.ends_with("ss") || stem.ends_with("ct")))
             {
                 stem.to_owned()
+            } else if let Some(stem) = s
+                .strip_suffix("er")
+                .filter(|stem| stem.len() > 4 && (stem.ends_with("ld") || stem.ends_with("rm")))
+            {
+                stem.to_owned()
             } else {
                 s.to_owned()
             }
@@ -85,6 +90,10 @@ pub(crate) fn weights(
 ) -> std::collections::BTreeMap<String, Vec<(usize, f64)>> {
     use std::collections::BTreeMap;
     let n = f64::from(u32::try_from(documents.len()).unwrap_or(u32::MAX)).max(1.0);
+    let simple_names: Vec<bool> = documents
+        .iter()
+        .map(|fields| !fields[0].contains('_'))
+        .collect();
     let documents: Vec<_> = documents
         .iter()
         .map(|fields| fields.each_ref().map(|text| tokens(text)))
@@ -112,7 +121,11 @@ pub(crate) fn weights(
         let df = f64::from(u32::try_from(postings.len()).unwrap_or(u32::MAX));
         let idf = ((n - df + 0.5) / (df + 0.5) + 1.0).ln();
         for (i, tf) in postings {
-            let name_score = if documents[*i][0].contains(word) || documents[*i][1].contains(word) {
+            let exact_symbol =
+                simple_names[*i] && documents[*i][0].len() == 1 && documents[*i][0][0] == *word;
+            let name_score = if exact_symbol {
+                3.5 * idf
+            } else if documents[*i][0].contains(word) || documents[*i][1].contains(word) {
                 2.0 * idf
             } else {
                 0.0

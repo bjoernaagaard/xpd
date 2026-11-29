@@ -1,0 +1,17 @@
+id: tree-explainer-deprecated-approximate
+language: python
+severity: warning
+message: The approximate= constructor argument on shap.TreeExplainer is deprecated and emits a DeprecationWarning. Pass approximate= to explainer(X, approximate=...) or explainer.shap_values(X, approximate=...) instead.
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        any:
+          - { kind: identifier, regex: '^TreeExplainer$' }
+          - { kind: attribute, has: { field: attribute, regex: '^TreeExplainer$' } }
+    - has:
+        field: arguments
+        has:
+          kind: keyword_argument
+          has: { field: name, regex: '^approximate$' }

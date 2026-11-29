@@ -1,0 +1,28 @@
+id: beeswarm-ax-with-plot-size
+language: python
+severity: error
+message: shap.plots.beeswarm() raises ValueError when ax= is passed without plot_size=None because plot_size defaults to 'auto'. Pass plot_size=None and set the size on the matplotlib Figure instead.
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        any:
+          - { kind: identifier, regex: '^beeswarm$' }
+          - { kind: attribute, has: { field: attribute, regex: '^beeswarm$' } }
+    - has:
+        field: arguments
+        all:
+          - has:
+              kind: keyword_argument
+              all:
+                - has: { field: name, regex: '^ax$' }
+                - not: { has: { field: value, kind: none } }
+          - not:
+              has:
+                any:
+                  - kind: dictionary_splat
+                  - kind: keyword_argument
+                    all:
+                      - has: { field: name, regex: '^plot_size$' }
+                      - has: { field: value, kind: none }

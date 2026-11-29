@@ -1,0 +1,28 @@
+id: scalar-loss-function
+language: python
+severity: error
+message: fippy.Explainer requires an observation-wise loss returning shape (n_obs,), not an aggregate scalar metric. Use fippy.losses.absolute_error, fippy.losses.squared_error, or a per-observation loss function.
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        any:
+          - { kind: identifier, regex: '^Explainer$' }
+          - { kind: attribute, has: { field: attribute, regex: '^Explainer$' } }
+    - has:
+        field: arguments
+        any:
+          - has:
+              nthChild: { position: 3, ofRule: { not: { any: [{ kind: comment }, { kind: keyword_argument }] } } }
+              matches: scalar-metric
+          - has:
+              kind: keyword_argument
+              all:
+                - has: { field: name, regex: '^loss$' }
+                - has: { field: value, matches: scalar-metric }
+utils:
+  scalar-metric:
+    any:
+      - { kind: identifier, regex: '^(mean_squared_error|mean_absolute_error|root_mean_squared_error|mean_absolute_percentage_error|r2_score|log_loss|accuracy_score|f1_score|roc_auc_score|mean_pinball_loss)$' }
+      - { kind: attribute, has: { field: attribute, regex: '^(mean_squared_error|mean_absolute_error|root_mean_squared_error|mean_absolute_percentage_error|r2_score|log_loss|accuracy_score|f1_score|roc_auc_score|mean_pinball_loss)$' } }

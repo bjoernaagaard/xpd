@@ -1,0 +1,121 @@
+id: conditional-without-sampler
+language: python
+severity: error
+message: fippy conditional importance (cfi, rfi, or distribution='conditional') raises ValueError unless a conditional sampler such as fippy.samplers.GaussianSampler(X_train) was passed to Explainer(..., sampler=...).
+rule:
+  kind: call
+  all:
+    - any:
+        - has:
+            field: function
+            all:
+              - kind: attribute
+              - has: { field: object, pattern: $E, kind: identifier }
+              - has: { field: attribute, regex: '^(cfi|rfi)$' }
+        - all:
+            - has:
+                field: function
+                all:
+                  - kind: attribute
+                  - has: { field: object, pattern: $E, kind: identifier }
+                  - has: { field: attribute, regex: '^(loo|shapley|sage)$' }
+            - has:
+                field: arguments
+                has:
+                  kind: keyword_argument
+                  all:
+                    - has: { field: name, regex: '^distribution$' }
+                    - has: { field: value, kind: string, regex: '^[''"]conditional[''"]$' }
+    - inside:
+        kind: expression_statement
+        stopBy: end
+        follows:
+          stopBy: end
+          kind: expression_statement
+          has:
+            kind: assignment
+            all:
+              - has: { field: left, pattern: $E }
+              - has: { field: right, matches: explainer-without-sampler }
+    - not:
+        inside:
+          kind: expression_statement
+          stopBy: end
+          follows:
+            stopBy: end
+            kind: expression_statement
+            has:
+              kind: assignment
+              all:
+                - has: { field: left, pattern: $E }
+                - has: { field: right, matches: explainer-with-sampler }
+utils:
+  explainer-without-sampler:
+    kind: call
+    all:
+      - has:
+          field: function
+          any:
+            - { kind: identifier, regex: '^Explainer$' }
+            - { kind: attribute, has: { field: attribute, regex: '^Explainer$' } }
+      - any:
+          - has:
+              field: arguments
+              has:
+                kind: keyword_argument
+                all:
+                  - has: { field: name, regex: '^sampler$' }
+                  - has: { field: value, kind: none }
+          - not:
+              has:
+                field: arguments
+                has:
+                  any:
+                    - kind: list_splat
+                    - kind: dictionary_splat
+                    - kind: keyword_argument
+                      has: { field: name, regex: '^sampler$' }
+                    - nthChild: { position: 4, ofRule: { not: { any: [{ kind: comment }, { kind: keyword_argument }] } } }
+  explainer-with-sampler:
+    kind: call
+    all:
+      - has:
+          field: function
+          any:
+            - { kind: identifier, regex: '^Explainer$' }
+            - { kind: attribute, has: { field: attribute, regex: '^Explainer$' } }
+      - has:
+          field: arguments
+          any:
+            - has:
+                kind: keyword_argument
+                all:
+                  - has: { field: name, regex: '^sampler$' }
+                  - not: { has: { field: value, kind: none } }
+            - has:
+                nthChild: { position: 4, ofRule: { not: { any: [{ kind: comment }, { kind: keyword_argument }] } } }
+---
+id: conditional-without-sampler
+language: python
+severity: error
+message: fippy conditioning set G= is only supported when distribution='conditional' and raises ValueError with distribution='marginal'. Pass distribution='conditional' with a sampler or omit G=.
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        kind: attribute
+        has: { field: attribute, regex: '^loo$' }
+    - has:
+        field: arguments
+        all:
+          - has:
+              kind: keyword_argument
+              all:
+                - has: { field: name, regex: '^G$' }
+                - not: { has: { field: value, kind: none } }
+          - has:
+              kind: keyword_argument
+              all:
+                - has: { field: name, regex: '^distribution$' }
+                - has: { field: value, kind: string, regex: '^[''"]marginal[''"]$' }

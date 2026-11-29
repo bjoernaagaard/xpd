@@ -1,0 +1,42 @@
+id: tree-explainer-path-dependent-model-output
+language: python
+severity: error
+message: TreeExplainer only supports model_output='raw' with feature_perturbation='tree_path_dependent' (or when no background data is provided) and raises ValueError otherwise. Pass a background dataset with feature_perturbation='interventional' or use model_output='raw'.
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        any:
+          - { kind: identifier, regex: '^TreeExplainer$' }
+          - { kind: attribute, has: { field: attribute, regex: '^TreeExplainer$' } }
+    - has:
+        field: arguments
+        all:
+          - has:
+              kind: keyword_argument
+              all:
+                - has: { field: name, regex: '^model_output$' }
+                - has:
+                    field: value
+                    kind: string
+                    not: { regex: '^[''"]raw[''"]$' }
+          - any:
+              - has:
+                  kind: keyword_argument
+                  all:
+                    - has: { field: name, regex: '^feature_perturbation$' }
+                    - has: { field: value, kind: string, regex: '^[''"]tree_path_dependent[''"]$' }
+              - has:
+                  kind: keyword_argument
+                  all:
+                    - has: { field: name, regex: '^data$' }
+                    - has: { field: value, kind: none }
+              - not:
+                  has:
+                    any:
+                      - kind: list_splat
+                      - kind: dictionary_splat
+                      - kind: keyword_argument
+                        has: { field: name, regex: '^data$' }
+                      - nthChild: { position: 2, ofRule: { not: { any: [{ kind: comment }, { kind: keyword_argument }] } } }

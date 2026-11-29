@@ -67,7 +67,7 @@ xpd repository (loaded as a plugin)
 | `PostToolUse` | Lints the edited file (`Edit`, `Write`, or Codex `apply_patch`) and returns issues immediately |
 | `Stop` | Lints every Python file changed in the session and holds the turn if errors, warnings, or profile drift remain |
 
-See [`xpd hook`](../../commands/hook/#on-each-prompt) for the full prompt routing flowchart and [`xpd find`](../../commands/find/#playbooks) for the nine playbooks.
+See [`xpd hook`](../../commands/hook/#on-each-prompt) for the full prompt routing flowchart and [`xpd find`](../../commands/find/#playbooks) for the ten playbooks.
 
 ## Hold turns on house style
 

@@ -291,6 +291,9 @@ fn survey_workspace(root: &Path) -> WorkspaceSnapshot {
             || lower.contains("xgboost")
             || lower.contains("mapie")
             || lower.contains("optuna")
+            || lower.contains("shap")
+            || lower.contains("fippy")
+            || lower.contains("effector")
         {
             domains.insert("modeling".to_owned());
         }

@@ -1,0 +1,44 @@
+id: feature-effect-uncentered-plot
+language: python
+severity: warning
+message: FeatureEffect.plot(..., centering=False) emits a warning and overrides centering to 'zero_integral' because comparing methods without centering is not meaningful. Pass centering='zero_integral' or centering='zero_start'.
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        all:
+          - kind: attribute
+          - has: { field: attribute, regex: '^plot$' }
+          - has:
+              field: object
+              any:
+                - matches: fe-ctor
+                - pattern: $FE
+                  kind: identifier
+                  inside:
+                    kind: expression_statement
+                    stopBy: end
+                    follows:
+                      stopBy: end
+                      kind: expression_statement
+                      has:
+                        kind: assignment
+                        all:
+                          - has: { field: left, pattern: $FE }
+                          - has: { field: right, matches: fe-ctor }
+    - has:
+        field: arguments
+        has:
+          kind: keyword_argument
+          all:
+            - has: { field: name, regex: '^centering$' }
+            - has: { field: value, kind: "false" }
+utils:
+  fe-ctor:
+    kind: call
+    has:
+      field: function
+      any:
+        - { kind: identifier, regex: '^FeatureEffect$' }
+        - { kind: attribute, has: { field: attribute, regex: '^FeatureEffect$' } }

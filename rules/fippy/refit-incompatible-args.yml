@@ -1,0 +1,46 @@
+id: refit-incompatible-args
+language: python
+severity: error
+message: fippy restriction='refit' requires learner= and forbids distribution= and n_samples=, raising ValueError otherwise. Pass learner= without distribution= or n_samples=, or call explainer.loco().
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        kind: attribute
+        has: { field: attribute, regex: '^(loo|shapley)$' }
+    - has:
+        field: arguments
+        all:
+          - any:
+              - has:
+                  nthChild: { position: 3, ofRule: { not: { any: [{ kind: comment }, { kind: keyword_argument }] } } }
+                  kind: string
+                  regex: '^[''"]refit[''"]$'
+              - has:
+                  kind: keyword_argument
+                  all:
+                    - has: { field: name, regex: '^restriction$' }
+                    - has: { field: value, kind: string, regex: '^[''"]refit[''"]$' }
+          - any:
+              - has:
+                  kind: keyword_argument
+                  all:
+                    - has: { field: name, regex: '^distribution$' }
+                    - not: { has: { field: value, kind: none } }
+              - has:
+                  kind: keyword_argument
+                  all:
+                    - has: { field: name, regex: '^n_samples$' }
+                    - not: { has: { field: value, kind: none } }
+              - has:
+                  kind: keyword_argument
+                  all:
+                    - has: { field: name, regex: '^learner$' }
+                    - has: { field: value, kind: none }
+              - not:
+                  has:
+                    any:
+                      - kind: dictionary_splat
+                      - kind: keyword_argument
+                        has: { field: name, regex: '^learner$' }

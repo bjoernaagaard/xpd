@@ -1,0 +1,66 @@
+id: marginalize-missing-n-samples
+language: python
+severity: error
+message: fippy restriction='marginalize' requires n_samples= and raises ValueError when omitted or None. Pass n_samples= (for example n_samples=50).
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        kind: attribute
+        has: { field: attribute, regex: '^(loo|shapley)$' }
+    - has:
+        field: arguments
+        all:
+          - any:
+              - has:
+                  nthChild: { position: 3, ofRule: { not: { any: [{ kind: comment }, { kind: keyword_argument }] } } }
+                  kind: string
+                  regex: '^[''"]marginalize[''"]$'
+              - has:
+                  kind: keyword_argument
+                  all:
+                    - has: { field: name, regex: '^restriction$' }
+                    - has: { field: value, kind: string, regex: '^[''"]marginalize[''"]$' }
+          - any:
+              - has:
+                  kind: keyword_argument
+                  all:
+                    - has: { field: name, regex: '^n_samples$' }
+                    - has: { field: value, kind: none }
+              - not:
+                  has:
+                    any:
+                      - kind: dictionary_splat
+                      - kind: keyword_argument
+                        has: { field: name, regex: '^n_samples$' }
+---
+id: marginalize-missing-n-samples
+language: python
+severity: error
+message: fippy restriction='resample' forbids n_samples= and raises ValueError when n_samples is provided. Remove n_samples= or switch to restriction='marginalize'.
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        kind: attribute
+        has: { field: attribute, regex: '^(loo|shapley)$' }
+    - has:
+        field: arguments
+        all:
+          - any:
+              - has:
+                  nthChild: { position: 3, ofRule: { not: { any: [{ kind: comment }, { kind: keyword_argument }] } } }
+                  kind: string
+                  regex: '^[''"]resample[''"]$'
+              - has:
+                  kind: keyword_argument
+                  all:
+                    - has: { field: name, regex: '^restriction$' }
+                    - has: { field: value, kind: string, regex: '^[''"]resample[''"]$' }
+          - has:
+              kind: keyword_argument
+              all:
+                - has: { field: name, regex: '^n_samples$' }
+                - not: { has: { field: value, kind: none } }

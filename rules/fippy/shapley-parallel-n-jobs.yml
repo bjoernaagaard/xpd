@@ -1,0 +1,20 @@
+id: shapley-parallel-n-jobs
+language: python
+severity: error
+message: fippy Explainer.shapley() raises ValueError when n_jobs != 1. Omit n_jobs or pass n_jobs=1.
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        kind: attribute
+        has: { field: attribute, regex: '^shapley$' }
+    - has:
+        field: arguments
+        has:
+          kind: keyword_argument
+          all:
+            - has: { field: name, regex: '^n_jobs$' }
+            - has:
+                field: value
+                not: { regex: '^1$' }

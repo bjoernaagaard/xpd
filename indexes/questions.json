@@ -730,5 +730,65 @@
   {
     "query": "Polars row-counted shift or rolling_mean across time gaps without upsample or rolling_mean_by",
     "expected": "polars/polars-row-lag-on-time-series"
+  },
+  {
+    "query": "TreeSHAP signed feature contributions for tree model predictions in shap",
+    "expected": "shap.TreeExplainer"
+  },
+  {
+    "query": "shap waterfall plot explaining a single prediction",
+    "expected": "shap.plots.waterfall"
+  },
+  {
+    "query": "shap beeswarm plot showing SHAP contribution spread across forecasts",
+    "expected": "shap.plots.beeswarm"
+  },
+  {
+    "query": "shap TreeExplainer model_output probability with tree_path_dependent raises ValueError",
+    "expected": "shap/tree-explainer-path-dependent-model-output"
+  },
+  {
+    "query": "shap plots beeswarm with ax without plot_size None raises ValueError",
+    "expected": "shap/beeswarm-ax-with-plot-size"
+  },
+  {
+    "query": "model-agnostic predictive feature importance LOCO SAGE and conditional permutation in fippy",
+    "expected": "fippy.Explainer"
+  },
+  {
+    "query": "group related feature columns together for LOCO or SAGE importance in fippy",
+    "expected": "fippy.FeatureGroup"
+  },
+  {
+    "query": "fippy observation-wise absolute error loss function",
+    "expected": "fippy.losses.absolute_error"
+  },
+  {
+    "query": "fippy conditional Gaussian sampler for CFI and conditional SAGE",
+    "expected": "fippy.samplers.GaussianSampler"
+  },
+  {
+    "query": "fippy Explainer passing scalar sklearn metric instead of observation-wise loss",
+    "expected": "fippy/scalar-loss-function"
+  },
+  {
+    "query": "accumulated local effects ALE curve for feature response in effector",
+    "expected": "effector.ALE"
+  },
+  {
+    "query": "regional heterogeneous accumulated local effects RHALE with adaptive binning in effector",
+    "expected": "effector.RHALE"
+  },
+  {
+    "query": "compare global feature effect methods side by side on one figure in effector",
+    "expected": "effector.FeatureEffect"
+  },
+  {
+    "query": "effector ALE fit with non-fixed binning_method dp raises ValueError",
+    "expected": "effector/ale-non-fixed-binning"
+  },
+  {
+    "query": "explain predictions with shap TreeSHAP, measure held-out LOCO SAGE importance with fippy, and plot ALE regions with effector",
+    "expected": "xpd/recipe/model-explanation"
   }
 ]
