@@ -8,7 +8,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::output::Format;
 
-use super::{ChecklistEntry, LedgerFinding, LedgerKind, SurveyOutput, named};
+use super::workflow_registry::WorkflowId;
+use super::{ChecklistEntry, LedgerFinding, LedgerKind, SurveyOutput, WorkflowPackages, named};
 
 /// Facts and review questions loaded from a `rules/xpd/<workflow>.yml` catalog.
 #[derive(Debug, Deserialize, Serialize)]
@@ -52,6 +53,44 @@ impl QuestionCatalog {
                 for question in &self.questions {
                     println!("  {}  {} {}", question.id, question.text, question.look);
                 }
+            }
+        }
+        Ok(ExitCode::SUCCESS)
+    }
+
+    /// Prints catalog facts, questions, and installed versus missing recommended packages for `workflow`.
+    pub(crate) fn print_for_workflow(
+        &self,
+        workflow: WorkflowId,
+        format: Format,
+    ) -> Result<ExitCode> {
+        let cwd = std::env::current_dir().unwrap_or_default();
+        let packages = WorkflowPackages::probe(workflow, &cwd);
+        let Some(packages) = packages else {
+            return self.print(format);
+        };
+        match format {
+            Format::Json => {
+                #[derive(Serialize)]
+                struct CatalogWithPackages<'a> {
+                    facts: &'a [CatalogFact],
+                    questions: &'a [CatalogQuestion],
+                    packages: WorkflowPackages,
+                }
+                println!(
+                    "{}",
+                    serde_json::to_string(&CatalogWithPackages {
+                        facts: &self.facts,
+                        questions: &self.questions,
+                        packages,
+                    })?
+                );
+            }
+            Format::Text => {
+                let _ = self.print(Format::Text)?;
+                let mut text = String::new();
+                packages.write_text(&mut text);
+                print!("{text}");
             }
         }
         Ok(ExitCode::SUCCESS)

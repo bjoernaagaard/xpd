@@ -1,0 +1,150 @@
+id: manual-cv-loop
+language: python
+severity: warning
+message: Hand-rolled cross-validation loop over $SPLITTER.split() calling .fit() per fold. Use cross_validate, cross_val_score, or RandomizedSearchCV / GridSearchCV so scikit-learn clones estimators per fold, routes groups and weights, and supports parallel execution.
+rule:
+  all:
+    - any:
+        - pattern: |
+            for $TR, $TE in $SPLITTER.split($$$ARGS):
+                $$$BODY
+        - pattern: |
+            for ($TR, $TE) in $SPLITTER.split($$$ARGS):
+                $$$BODY
+        - pattern: |
+            for $_, ($TR, $TE) in enumerate($SPLITTER.split($$$ARGS)):
+                $$$BODY
+    - has:
+        field: body
+        all:
+          - has:
+              stopBy: end
+              kind: call
+              has: { field: function, kind: attribute, has: { field: attribute, regex: '^(fit|fit_transform)$' } }
+          - has:
+              stopBy: end
+              kind: subscript
+              has: { field: subscript, stopBy: end, kind: identifier, pattern: $TR }
+          - not:
+              has:
+                stopBy: end
+                kind: call
+                has: { field: function, kind: attribute, has: { field: attribute, regex: '^(report|should_prune|partial_fit|conformalize|fit_conformalize)$' } }
+    - not:
+        has:
+          field: right
+          has:
+            stopBy: end
+            kind: call
+            all:
+              - has: { field: function, regex: '(^|\.)WalkForward$' }
+              - has: { field: arguments, has: { kind: keyword_argument, all: [{ has: { field: name, regex: '^expand_train$' } }, { has: { field: value, regex: '^True$' } }] } }
+constraints:
+  TR: { kind: identifier }
+  TE: { kind: identifier }
+---
+id: manual-cv-loop
+language: python
+severity: warning
+message: Hand-rolled walk-forward loop splitting on $CUTOFF and calling .fit() and .predict() per cutoff. Use TimeSeriesSplit(gap=...), sklego TimeGapSplit, or skfolio WalkForward with cross_validate so cloning, purging, and parallel scoring are handled cleanly.
+rule:
+  all:
+    - pattern: |
+        for $CUTOFF in $CUTOFFS:
+            $$$BODY
+    - has:
+        field: body
+        all:
+          - any:
+              - has: { stopBy: end, pattern: '$LHS < $CUTOFF' }
+              - has: { stopBy: end, pattern: '$LHS <= $CUTOFF' }
+          - any:
+              - has: { stopBy: end, pattern: '$RHS >= $CUTOFF' }
+              - has: { stopBy: end, pattern: '$RHS > $CUTOFF' }
+          - has:
+              stopBy: end
+              kind: call
+              has: { field: function, kind: attribute, has: { field: attribute, regex: '^(fit|fit_transform)$' } }
+          - has:
+              stopBy: end
+              kind: call
+              has: { field: function, kind: attribute, has: { field: attribute, regex: '^(predict|predict_proba|decision_function|score)$' } }
+          - not:
+              has:
+                stopBy: end
+                kind: call
+                has: { field: function, kind: attribute, has: { field: attribute, regex: '^(report|should_prune|partial_fit|conformalize|fit_conformalize)$' } }
+constraints:
+  CUTOFF: { kind: identifier }
+---
+id: manual-cv-loop
+language: python
+severity: warning
+message: Hand-rolled expanding-window loop slicing up to $IDX and evaluating after $IDX. Use TimeSeriesSplit(gap=...) or skfolio WalkForward with cross_validate instead of manual index slicing.
+rule:
+  all:
+    - pattern: |
+        for $IDX in range($$$ARGS):
+            $$$BODY
+    - has:
+        field: body
+        all:
+          - any:
+              - has: { stopBy: end, pattern: '$ARR[:$IDX]' }
+              - has: { stopBy: end, pattern: '$ARR[$START:$IDX]' }
+          - any:
+              - has: { stopBy: end, pattern: '$VAL[$IDX:]' }
+              - has: { stopBy: end, pattern: '$VAL[$IDX:$END]' }
+              - has: { stopBy: end, pattern: '$VAL[$IDX]' }
+          - has:
+              stopBy: end
+              kind: call
+              has: { field: function, kind: attribute, has: { field: attribute, regex: '^(fit|fit_transform)$' } }
+          - has:
+              stopBy: end
+              kind: call
+              has: { field: function, kind: attribute, has: { field: attribute, regex: '^(predict|predict_proba|decision_function|score)$' } }
+          - not:
+              has:
+                stopBy: end
+                kind: call
+                has: { field: function, kind: attribute, has: { field: attribute, regex: '^(report|should_prune|partial_fit|conformalize|fit_conformalize)$' } }
+constraints:
+  IDX: { kind: identifier }
+---
+id: manual-cv-loop
+language: python
+severity: warning
+message: Hand-rolled hyperparameter sweep over $PARAM calling cross_val_score or cross_validate in a loop. Use GridSearchCV, RandomizedSearchCV, HalvingGridSearchCV, or OptunaSearchCV so inner CV, refitting, and parallelism stay structured.
+rule:
+  all:
+    - pattern: |
+        for $PARAM in $GRID:
+            $$$BODY
+    - has:
+        field: body
+        all:
+          - has:
+              stopBy: end
+              kind: call
+              has: { field: function, regex: '(^|\.)(cross_val_score|cross_validate)$' }
+          - any:
+              - has:
+                  stopBy: end
+                  kind: keyword_argument
+                  all:
+                    - has: { field: value, stopBy: end, kind: identifier, pattern: $PARAM }
+                    - not: { has: { field: name, regex: '^(cv|scoring|n_jobs|groups|verbose|return_train_score|return_estimator|error_score|pre_dispatch|params)$' } }
+              - has:
+                  stopBy: end
+                  kind: call
+                  all:
+                    - has: { field: function, kind: attribute, has: { field: attribute, regex: '^set_params$' } }
+                    - has: { field: arguments, stopBy: end, kind: identifier, pattern: $PARAM }
+          - not:
+              has:
+                stopBy: end
+                kind: call
+                has: { field: function, kind: attribute, has: { field: attribute, regex: '^(report|should_prune|partial_fit|conformalize|fit_conformalize)$' } }
+constraints:
+  PARAM: { kind: identifier }

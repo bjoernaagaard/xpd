@@ -1,6 +1,6 @@
 # Review numerical optimization and portfolio solves
 
-Use `xpd opt-review` to audit the objective, constraints, solver evidence, and portfolio evaluation of a numerical optimization problem.
+Use `xpd opt-review` to audit the objective, constraints, solver evidence, and portfolio evaluation of a numerical optimization problem. Check the `packages` inventory it prints (`cvxpy`, `pymoo`, `skfolio`, `scipy`); if a fitting package is missing, ask the user whether to install it before falling back to manual code.
 
 ## Asks
 

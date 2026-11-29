@@ -47,7 +47,7 @@ questions:
     look: "The seasonality fact for this entity: top periods, strength and phase, plus the ds range. Name the driver (weekday, month, tidal, billing cycle) or answer na when the period is a sampling artifact; a period with strength above 0.3 and no named driver blocks a pass."
   - id: is-it-time
     text: "Is this entity a time series at all, and is ds a time or only an ordering or identifier?"
-    look: "The cadence and not-a-series facts. Answer na with the reason when ds is an id or an unordered category, and the series then leaves every other question."
+    look: "The cadence and not-a-series facts, plus missing-stamp gap counts. Answer na with the reason when ds is an id or an unordered category, and the series then leaves every other question. When missing stamps exist, confirm lags and rolling windows regularize the calendar grid (pandas asfreq/resample or freq=/time-offset windows, or Polars upsample/rolling_*_by) rather than counting raw rows."
   - id: break-cause
     text: "What caused each candidate break in this entity, and should the model train before it, after it, or with a break term?"
     look: "The breaks fact stamps and the code or calendar at those stamps. Pass only when each candidate break over the threshold has a named cause or is marked accepted as unexplained with its training window stated."

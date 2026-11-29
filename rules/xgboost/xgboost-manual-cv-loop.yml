@@ -1,0 +1,41 @@
+id: xgboost-manual-cv-loop
+language: python
+severity: warning
+message: Hand-rolled cross-validation loop over $SPLITTER.split() calling xgboost.train() per fold. Use xgboost.cv(..., folds=list(splitter.split(...))) so fold iteration, early stopping, and metric aggregation stay consistent across folds.
+rule:
+  all:
+    - any:
+        - pattern: |
+            for $TR, $TE in $SPLITTER.split($$$ARGS):
+                $$$BODY
+        - pattern: |
+            for ($TR, $TE) in $SPLITTER.split($$$ARGS):
+                $$$BODY
+        - pattern: |
+            for $_, ($TR, $TE) in enumerate($SPLITTER.split($$$ARGS)):
+                $$$BODY
+    - has:
+        field: body
+        all:
+          - has:
+              stopBy: end
+              kind: call
+              has: { field: function, pattern: $TRAIN, regex: '(^|\.)train$' }
+          - has:
+              stopBy: end
+              kind: subscript
+              has: { field: subscript, stopBy: end, kind: identifier, pattern: $TR }
+          - not:
+              has:
+                stopBy: end
+                any:
+                  - kind: call
+                    has: { field: function, kind: attribute, has: { field: attribute, regex: '^(report|should_prune)$' } }
+                  - kind: call
+                    has: { field: function, regex: '(^|\.)XGBoostPruningCallback$' }
+constraints:
+  TR: { kind: identifier }
+  TE: { kind: identifier }
+metadata:
+  holds:
+    TRAIN: { regex: '(^|\.)train$' }

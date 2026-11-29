@@ -28,7 +28,10 @@ use serde_json::{Value, json};
 
 use crate::catalog::Filters;
 use crate::ledger::gix_source::Listing;
-use crate::ledger::{self, AdapterPolicy, ChecklistEntry, Ledger, Select, SurveyOutput, Tree};
+use crate::ledger::{
+    self, AdapterPolicy, ChecklistEntry, Ledger, Select, SurveyOutput, Tree, WorkflowId,
+    WorkflowPackages,
+};
 use crate::output::Format;
 use crate::style::Style;
 use crate::syntax;
@@ -542,15 +545,24 @@ fn print_questions(
         .filter(|q| books_filter.is_empty() || books_filter.iter().any(|b| q.has_book(*b)))
         .filter(|q| tiers_filter.is_empty() || tiers_filter.contains(&q.tier))
         .collect();
+    let cwd = std::env::current_dir().unwrap_or_default();
+    let packages = WorkflowPackages::probe(WorkflowId::Charts, &cwd);
     let catalog = json!({
         "book": BOOK,
         "books": inv.books,
         "facts": inv.facts,
         "questions": filtered.iter().map(|q| q.to_catalog_json()).collect::<Vec<_>>(),
+        "packages": packages,
     });
     match format {
         Format::Json => println!("{catalog}"),
-        Format::Text => print!("{}", catalog_text(&inv, &filtered)),
+        Format::Text => {
+            let mut text = catalog_text(&inv, &filtered);
+            if let Some(packages) = packages {
+                packages.write_text(&mut text);
+            }
+            print!("{text}");
+        }
     }
     Ok(ExitCode::SUCCESS)
 }

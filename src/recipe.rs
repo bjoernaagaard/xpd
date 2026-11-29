@@ -608,6 +608,8 @@ pub(crate) fn harvest(
                 rules: Vec::new(),
                 categories: BTreeSet::new(),
                 recipe: Some(recipe),
+                installed: None,
+                installed_version: None,
             });
         }
     }

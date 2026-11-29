@@ -655,6 +655,139 @@ impl<'t> LocalReview<'_, 't> {
             );
         }
     }
+
+    fn manual_cv_loop(&mut self, stmt: &Node<'t>) {
+        if stmt.kind() != "for_statement" {
+            return;
+        }
+        let (Some(left), Some(right), Some(body)) =
+            (stmt.field("left"), stmt.field("right"), stmt.field("body"))
+        else {
+            return;
+        };
+        let (has_fit, has_eval, has_exempt) = loop_call_flags(&body);
+        if !has_fit || has_exempt {
+            return;
+        }
+        if let Some((split_call, train_var)) = split_loop_target(&left, &right) {
+            let expanding_walk_forward = is_expanding_walk_forward(&split_call);
+            let indexes_train = body.dfs().any(|node| {
+                node.kind() == "subscript"
+                    && node.field("subscript").is_some_and(|sub| {
+                        sub.dfs()
+                            .any(|n| n.kind() == "identifier" && n.text() == train_var)
+                    })
+            });
+            if indexes_train && !expanding_walk_forward {
+                self.record(
+                    stmt,
+                    Kind::CvOptimization,
+                    None,
+                    "Hand-rolled cross-validation loop over .split() calling .fit() per fold. Use cross_validate, cross_val_score, or a library CV helper instead.".to_owned(),
+                );
+                return;
+            }
+        }
+        if has_eval
+            && let Some(cutoff) = identifier(&left)
+            && has_cutoff_split(&body, &cutoff)
+        {
+            self.record(
+                stmt,
+                Kind::CvOptimization,
+                None,
+                format!(
+                    "Hand-rolled walk-forward loop splitting on {cutoff} and fitting per cutoff. Use TimeSeriesSplit(gap=...), TimeGapSplit, or WalkForward with cross_validate."
+                ),
+            );
+        }
+    }
+}
+
+fn loop_call_flags(body: &Node<'_>) -> (bool, bool, bool) {
+    let mut has_fit = false;
+    let mut has_eval = false;
+    let mut has_exempt = false;
+    for node in body.dfs() {
+        if node.kind() != "call" {
+            continue;
+        }
+        match called(&node).as_deref() {
+            Some("fit" | "fit_transform") => has_fit = true,
+            Some("predict" | "predict_proba" | "decision_function" | "score") => {
+                has_eval = true;
+            }
+            Some(
+                "report" | "should_prune" | "partial_fit" | "conformalize" | "fit_conformalize",
+            ) => {
+                has_exempt = true;
+            }
+            _ => {}
+        }
+    }
+    (has_fit, has_eval, has_exempt)
+}
+
+fn split_loop_target<'t>(left: &Node<'t>, right: &Node<'t>) -> Option<(Node<'t>, String)> {
+    if called(right).as_deref() == Some("split") {
+        let names: Vec<_> = left.named_children().collect();
+        let train = (names.len() == 2)
+            .then(|| identifier(&names[0]))
+            .flatten()?;
+        return Some((right.clone(), train));
+    }
+    if right.kind() == "call"
+        && right
+            .field("function")
+            .and_then(|f| identifier(&f))
+            .as_deref()
+            == Some("enumerate")
+        && let Some(inner) = args(right).into_iter().next()
+        && called(&inner).as_deref() == Some("split")
+    {
+        let outer: Vec<_> = left.named_children().collect();
+        let train = outer
+            .get(1)
+            .filter(|pair| matches!(pair.kind().as_ref(), "tuple_pattern" | "pattern_list"))
+            .and_then(|pair| pair.named_children().next())
+            .and_then(|node| identifier(&node))?;
+        return Some((inner, train));
+    }
+    None
+}
+
+fn is_expanding_walk_forward(split_call: &Node<'_>) -> bool {
+    receiver(split_call).is_some_and(|recv| {
+        recv.kind() == "call"
+            && recv.field("function").is_some_and(|f| {
+                f.text().as_ref() == "WalkForward" || f.text().as_ref().ends_with(".WalkForward")
+            })
+            && keyword_arg(&recv, "expand_train").is_some_and(|value| value.kind() == "true")
+    })
+}
+
+fn has_cutoff_split(body: &Node<'_>, cutoff: &str) -> bool {
+    let mut has_past = false;
+    let mut has_future = false;
+    for node in body.dfs() {
+        if node.kind() != "comparison_operator" {
+            continue;
+        }
+        let mentions_cutoff = node
+            .dfs()
+            .any(|n| n.kind() == "identifier" && n.text() == cutoff);
+        if !mentions_cutoff {
+            continue;
+        }
+        let text = node.text();
+        if text.contains("<=") || text.contains('<') {
+            has_past = true;
+        }
+        if text.contains(">=") || text.contains('>') {
+            has_future = true;
+        }
+    }
+    has_past && has_future
 }
 
 pub(super) struct ModelStaticReview {
@@ -680,6 +813,10 @@ pub(super) fn inspect_models(root: &Node<'_>, file: &str) -> ModelStaticReview {
                     .entry(qualified(&item, &name))
                     .or_default()
                     .push(item.start_pos().line() + 1);
+            }
+            if item.kind() == "for_statement" {
+                review.manual_cv_loop(&item);
+                continue;
             }
             if item.kind() != "call" {
                 continue;

@@ -14,7 +14,7 @@ The rule reports `rolling` with an integer window and `on=`. A window given as a
 | `rolling(3, on="day").sum()` | 14.0 | three rows that reach back 8 days |
 | `rolling("3D", on="day").sum()` | 8.0 | the one row of the last 3 days |
 
-The rule misses a row window on a frame with the times in its index, because xpd can't see what the index holds.
+For integer `.shift()`, `.rolling()`, `.diff()`, and `.pct_change()` calls on a `DatetimeIndex` without calendar reindexing or `freq=`, see `pandas/integer-lag-on-datetime-index`.
 
 ## How to fix it
 

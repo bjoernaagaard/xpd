@@ -160,8 +160,10 @@ pub(crate) fn audit_survey(
 impl DataPrepArgs {
     pub(crate) fn run(self, default: Format) -> Result<ExitCode> {
         if self.questions {
-            return QuestionCatalog::load(CATALOG)?
-                .print(self.select.format_override().unwrap_or(default));
+            return QuestionCatalog::load(CATALOG)?.print_for_workflow(
+                Kind::WORKFLOW,
+                self.select.format_override().unwrap_or(default),
+            );
         }
         let adapter = record_target(self.adapter, self.target)?;
         self.select

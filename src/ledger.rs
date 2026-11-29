@@ -31,6 +31,8 @@ mod gate_judge;
 pub(crate) mod gix_source;
 mod model_evidence;
 mod orchestration;
+mod packages;
+pub(crate) use packages::{MISSING_PACKAGE_POLICY, WorkflowPackages};
 pub(crate) mod python_ast;
 mod question_catalog;
 mod run_journal;
@@ -636,10 +638,19 @@ impl<K: LedgerKind> Select<K> {
             kinds: &self.kind,
             limit: self.limit,
         };
+        let probe_root = top.as_deref().unwrap_or_else(|| {
+            if self.paths[0].is_dir() {
+                &self.paths[0]
+            } else {
+                self.paths[0].parent().unwrap_or_else(|| Path::new("."))
+            }
+        });
+        let packages = packages::WorkflowPackages::probe(K::WORKFLOW, probe_root);
         let ledger = Ledger::new(
             output.read,
             output.findings,
             output.checklist,
+            packages,
             before,
             listed,
         );
@@ -668,6 +679,9 @@ pub(crate) struct Ledger<K: LedgerKind, R> {
     /// Remaining judgment questions scoped per figure, omitted for commands without a checklist.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(crate) checklist: Vec<ChecklistEntry>,
+    /// Installed versus missing recommended packages for workflows that suggest Python libraries.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) packages: Option<packages::WorkflowPackages>,
 }
 
 impl<K: LedgerKind, R> Ledger<K, R> {
@@ -677,6 +691,7 @@ impl<K: LedgerKind, R> Ledger<K, R> {
         read: R,
         mut findings: Vec<LedgerEntry<K>>,
         checklist: Vec<ChecklistEntry>,
+        packages: Option<packages::WorkflowPackages>,
         since: Option<(String, Vec<LedgerEntry<K>>)>,
         listed: Listed<'_, K>,
     ) -> Self {
@@ -710,6 +725,7 @@ impl<K: LedgerKind, R> Ledger<K, R> {
             findings: listed.of(findings),
             fixed: fixed.map(|fixed| listed.of(fixed)),
             checklist,
+            packages,
         }
     }
 
@@ -803,6 +819,9 @@ impl<K: LedgerKind, R> Ledger<K, R> {
                     item.id, item.figure, item.principle, item.text
                 );
             }
+        }
+        if let Some(packages) = &self.packages {
+            packages.write_text(&mut text);
         }
         text
     }

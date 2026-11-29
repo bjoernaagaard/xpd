@@ -2,7 +2,7 @@
 
 Use a chronological holdout to score a forecast hierarchy. Backtest the statistical baseline on earlier windows, check that the machine learning model has future features for each date, and pass fitted base forecasts to MinTrace before scoring the reconciled forecasts. The example uses two made-up store series and their total.
 
-Before fitting, use `xpd ts-review start` and the bare `xpd ts-review` list to inspect the series. Record decisions with `xpd ts-review plan`, use `approve`, `gate` or `drop` for fixes, and use `status` and `finish` to close the review.
+Before fitting, use `xpd ts-review start` and the bare `xpd ts-review` list to inspect the series. Check the `packages` inventory it prints (`statsmodels`, `arch`, `statsforecast`, `mlforecast`, `hierarchicalforecast`, `utilsforecast`); if a fitting package is missing, ask the user whether to install it before falling back to manual code. Record decisions with `xpd ts-review plan`, use `approve`, `gate` or `drop` for fixes, and use `status` and `finish` to close the review.
 
 ## Asks
 

@@ -1,0 +1,195 @@
+id: integer-lag-on-datetime-index
+language: python
+severity: warning
+message: Integer .shift() on a time-ordered frame counts rows, not calendar time, so missing timestamps silently shift across gaps. Reindex to a complete calendar grid with .asfreq(...) or .resample(...) first, or pass freq= (for example .shift(1, freq="h")).
+rule:
+  kind: call
+  all:
+    - has: { field: function, kind: attribute, has: { field: attribute, regex: ^shift$ } }
+    - not: { has: { field: arguments, has: { kind: keyword_argument, has: { field: name, regex: ^freq$ } } } }
+    - not:
+        has:
+          field: arguments
+          has:
+            nthChild: { position: 2, ofRule: { not: { any: [{ kind: comment }, { kind: line_continuation }] } } }
+            not: { kind: keyword_argument }
+    - any:
+        - has: { field: arguments, regex: '^\(\s*\)$' }
+        - has: { field: arguments, has: { nthChild: { position: 1, ofRule: { not: { any: [{ kind: comment }, { kind: line_continuation }] } } }, any: [{ kind: integer }, { kind: unary_operator, has: { kind: integer } }] } }
+        - has: { field: arguments, has: { kind: keyword_argument, all: [{ has: { field: name, regex: ^periods$ } }, { has: { field: value, any: [{ kind: integer }, { kind: unary_operator, has: { kind: integer } }] } }] } }
+    - matches: unregularized-datetime-index
+utils:
+  datetime-index-evidence:
+    any:
+      - regex: '\bDatetimeIndex\b'
+      - regex: '\.(tz_localize|tz_convert)\s*\('
+      - all:
+          - regex: '\bparse_dates\s*='
+          - regex: '\bindex_col\s*='
+      - all:
+          - regex: '\.set_index\s*\('
+          - regex: '(to_datetime|date_range|bdate_range|DatetimeIndex|parse_dates|tz_localize|tz_convert|Timestamp|Timedelta|\.set_index\s*\(\s*["''](date|ds|day|time|timestamp|datetime|ts|dt|period)["''])'
+      - all:
+          - regex: '\.sort_values\s*\([^)]*["''](date|ds|day|time|timestamp|datetime|ts|dt)["'']'
+          - regex: '(to_datetime|date_range|bdate_range|DatetimeIndex|parse_dates|tz_localize|tz_convert|Timestamp|Timedelta)'
+  regularized:
+    regex: '\.(asfreq|resample|reindex)\s*\('
+  unregularized-datetime-index:
+    any:
+      - inside:
+          stopBy: end
+          kind: function_definition
+          all:
+            - matches: datetime-index-evidence
+            - not: { matches: regularized }
+      - all:
+          - not: { inside: { stopBy: end, kind: function_definition } }
+          - inside:
+              stopBy: end
+              kind: module
+              all:
+                - matches: datetime-index-evidence
+                - not: { matches: regularized }
+---
+id: integer-lag-on-datetime-index
+language: python
+severity: warning
+message: Integer .rolling() on a time-ordered frame counts rows, not calendar time, so missing timestamps stretch the window across gaps. Reindex to a complete calendar grid with .asfreq(...) or .resample(...) first, or pass a time offset (for example .rolling("24h")).
+rule:
+  kind: call
+  all:
+    - has: { field: function, kind: attribute, has: { field: attribute, regex: ^rolling$ } }
+    - not: { has: { field: arguments, has: { kind: keyword_argument, has: { field: name, regex: ^on$ } } } }
+    - has:
+        field: arguments
+        has:
+          nthChild: { position: 1, ofRule: { not: { any: [{ kind: comment }, { kind: line_continuation }] } } }
+          any:
+            - kind: integer
+            - kind: keyword_argument
+              all:
+                - has: { field: name, regex: ^window$ }
+                - has: { field: value, kind: integer }
+    - matches: unregularized-datetime-index
+utils:
+  datetime-index-evidence:
+    any:
+      - regex: '\bDatetimeIndex\b'
+      - regex: '\.(tz_localize|tz_convert)\s*\('
+      - all:
+          - regex: '\bparse_dates\s*='
+          - regex: '\bindex_col\s*='
+      - all:
+          - regex: '\.set_index\s*\('
+          - regex: '(to_datetime|date_range|bdate_range|DatetimeIndex|parse_dates|tz_localize|tz_convert|Timestamp|Timedelta|\.set_index\s*\(\s*["''](date|ds|day|time|timestamp|datetime|ts|dt|period)["''])'
+      - all:
+          - regex: '\.sort_values\s*\([^)]*["''](date|ds|day|time|timestamp|datetime|ts|dt)["'']'
+          - regex: '(to_datetime|date_range|bdate_range|DatetimeIndex|parse_dates|tz_localize|tz_convert|Timestamp|Timedelta)'
+  regularized:
+    regex: '\.(asfreq|resample|reindex)\s*\('
+  unregularized-datetime-index:
+    any:
+      - inside:
+          stopBy: end
+          kind: function_definition
+          all:
+            - matches: datetime-index-evidence
+            - not: { matches: regularized }
+      - all:
+          - not: { inside: { stopBy: end, kind: function_definition } }
+          - inside:
+              stopBy: end
+              kind: module
+              all:
+                - matches: datetime-index-evidence
+                - not: { matches: regularized }
+---
+id: integer-lag-on-datetime-index
+language: python
+severity: warning
+message: Integer .diff() or .pct_change() on a time-ordered frame counts rows, not calendar time, so missing timestamps silently compute changes across gaps. Reindex to a complete calendar grid with .asfreq(...) or .resample(...) first, or pass freq= to .pct_change().
+rule:
+  kind: call
+  all:
+    - has: { field: function, kind: attribute, has: { field: attribute, regex: ^(diff|pct_change)$ } }
+    - not: { has: { field: arguments, has: { kind: keyword_argument, has: { field: name, regex: ^freq$ } } } }
+    - any:
+        - has: { field: arguments, regex: '^\(\s*\)$' }
+        - has: { field: arguments, has: { nthChild: { position: 1, ofRule: { not: { any: [{ kind: comment }, { kind: line_continuation }] } } }, any: [{ kind: integer }, { kind: unary_operator, has: { kind: integer } }] } }
+        - has: { field: arguments, has: { kind: keyword_argument, all: [{ has: { field: name, regex: ^periods$ } }, { has: { field: value, any: [{ kind: integer }, { kind: unary_operator, has: { kind: integer } }] } }] } }
+    - matches: unregularized-datetime-index
+utils:
+  datetime-index-evidence:
+    any:
+      - regex: '\bDatetimeIndex\b'
+      - regex: '\.(tz_localize|tz_convert)\s*\('
+      - all:
+          - regex: '\bparse_dates\s*='
+          - regex: '\bindex_col\s*='
+      - all:
+          - regex: '\.set_index\s*\('
+          - regex: '(to_datetime|date_range|bdate_range|DatetimeIndex|parse_dates|tz_localize|tz_convert|Timestamp|Timedelta|\.set_index\s*\(\s*["''](date|ds|day|time|timestamp|datetime|ts|dt|period)["''])'
+      - all:
+          - regex: '\.sort_values\s*\([^)]*["''](date|ds|day|time|timestamp|datetime|ts|dt)["'']'
+          - regex: '(to_datetime|date_range|bdate_range|DatetimeIndex|parse_dates|tz_localize|tz_convert|Timestamp|Timedelta)'
+  regularized:
+    regex: '\.(asfreq|resample|reindex)\s*\('
+  unregularized-datetime-index:
+    any:
+      - inside:
+          stopBy: end
+          kind: function_definition
+          all:
+            - matches: datetime-index-evidence
+            - not: { matches: regularized }
+      - all:
+          - not: { inside: { stopBy: end, kind: function_definition } }
+          - inside:
+              stopBy: end
+              kind: module
+              all:
+                - matches: datetime-index-evidence
+                - not: { matches: regularized }
+---
+id: integer-lag-on-datetime-index
+language: python
+severity: warning
+message: .ewm() without times= on a time-ordered frame decays weights by row count, not elapsed calendar time, so gaps distort the smoothing decay. Reindex with .asfreq(...) or .resample(...) first, or pass halflife=<offset> with times=.
+rule:
+  kind: call
+  all:
+    - has: { field: function, kind: attribute, has: { field: attribute, regex: ^ewm$ } }
+    - not: { has: { field: arguments, has: { kind: keyword_argument, has: { field: name, regex: ^times$ } } } }
+    - matches: unregularized-datetime-index
+utils:
+  datetime-index-evidence:
+    any:
+      - regex: '\bDatetimeIndex\b'
+      - regex: '\.(tz_localize|tz_convert)\s*\('
+      - all:
+          - regex: '\bparse_dates\s*='
+          - regex: '\bindex_col\s*='
+      - all:
+          - regex: '\.set_index\s*\('
+          - regex: '(to_datetime|date_range|bdate_range|DatetimeIndex|parse_dates|tz_localize|tz_convert|Timestamp|Timedelta|\.set_index\s*\(\s*["''](date|ds|day|time|timestamp|datetime|ts|dt|period)["''])'
+      - all:
+          - regex: '\.sort_values\s*\([^)]*["''](date|ds|day|time|timestamp|datetime|ts|dt)["'']'
+          - regex: '(to_datetime|date_range|bdate_range|DatetimeIndex|parse_dates|tz_localize|tz_convert|Timestamp|Timedelta)'
+  regularized:
+    regex: '\.(asfreq|resample|reindex)\s*\('
+  unregularized-datetime-index:
+    any:
+      - inside:
+          stopBy: end
+          kind: function_definition
+          all:
+            - matches: datetime-index-evidence
+            - not: { matches: regularized }
+      - all:
+          - not: { inside: { stopBy: end, kind: function_definition } }
+          - inside:
+              stopBy: end
+              kind: module
+              all:
+                - matches: datetime-index-evidence
+                - not: { matches: regularized }

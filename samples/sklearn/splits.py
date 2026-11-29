@@ -150,3 +150,58 @@ def leave_one_out_by_row():
     d = cross_val_score(LinearRegression(), X, y, cv=LeaveOneOut(), scoring="neg_mean_squared_error")
     search = GridSearchCV(Ridge(), {"alpha": [0.1, 1.0]}, cv=LeaveOneOut(), scoring="neg_mean_squared_error").fit(X, y)
     return a, b, d, search.best_estimator_
+
+
+@case
+def manual_cv_loop():
+    X, y, _ = visits()
+    splitter = KFold(3, shuffle=True, random_state=0)
+    model = LogisticRegression()
+    scores = []
+    for tr, te in splitter.split(X, y):  # xpd: manual-cv-loop
+        model.fit(X[tr], y[tr])
+        scores.append(model.score(X[te], y[te]))
+    enumerated = []
+    for _, (train_idx, test_idx) in enumerate(KFold(3).split(X)):  # xpd: manual-cv-loop
+        model.fit(X[train_idx], y[train_idx])
+        enumerated.append(model.score(X[test_idx], y[test_idx]))
+    return scores, enumerated
+
+
+def manual_cv_loop_allowed(trial):
+    X, y, _ = visits()
+    splitter = KFold(3, shuffle=True, random_state=0)
+    model = LogisticRegression()
+    scores = []
+    for step, (tr, te) in enumerate(splitter.split(X, y)):
+        model.fit(X[tr], y[tr])
+        score = model.score(X[te], y[te])
+        trial.report(score, step)
+        if trial.should_prune():
+            return scores
+        scores.append(score)
+    return scores
+
+
+def manual_walkforward_and_sweep(df, X, y):
+    model = Ridge()
+    preds = []
+    for cutoff in [10, 20]:  # xpd: manual-cv-loop
+        tr = df[df["t"] < cutoff]
+        va = df[df["t"] >= cutoff]
+        model.fit(tr[["x"]], tr["y"])
+        preds.append(model.predict(va[["x"]]))
+    rolling = []
+    for i in range(5, len(X)):  # xpd: manual-cv-loop
+        model.fit(X[:i], y[:i])
+        rolling.append(model.predict(X[i : i + 5]))
+    swept = []
+    for alpha in [0.1, 1.0, 10.0]:  # xpd: manual-cv-loop
+        swept.append(cross_val_score(Ridge(alpha=alpha), X, y, cv=3))
+    by_family = {}
+    for name, est in [("ridge", Ridge()), ("ols", LinearRegression())]:
+        by_family[name] = cross_val_score(est, X, y, cv=3)
+    by_metric = {}
+    for metric in ["neg_mean_squared_error", "neg_mean_absolute_error"]:
+        by_metric[metric] = cross_val_score(Ridge(), X, y, cv=3, scoring=metric)
+    return preds, rolling, swept, by_family, by_metric

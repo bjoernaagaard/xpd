@@ -87,6 +87,7 @@ rules:
   sklearn/groups-ignored: split-mismatch
   sklearn/leave-one-out-score: metric-response
   sklearn/make-scorer-loss-direction: metric-loss-mismatch
+  sklearn/manual-cv-loop: cv-optimization
   sklearn/metadata-routing: split-mismatch
   sklearn/metric-arguments-swapped: metric-response
   sklearn/missing-groups: split-mismatch
@@ -118,8 +119,10 @@ rules:
   lightgbm/dart-early-stopping: boosting-validation
   lightgbm/deprecated-eval-set: boosting-validation
   lightgbm/early-stop-on-test: test-set-tuning
+  lightgbm/lightgbm-manual-cv-loop: cv-optimization
   xgboost/cv-shuffled-time-series: split-mismatch
   xgboost/early-stop-on-test: test-set-tuning
+  xgboost/xgboost-manual-cv-loop: cv-optimization
   xgboost/native-predict-after-early-stopping: boosting-validation
   xgboost/quantile-eval-without-train-ref: boosting-validation
   xgboost/removed-fit-keywords: boosting-validation

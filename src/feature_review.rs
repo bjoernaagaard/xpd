@@ -341,8 +341,10 @@ pub(crate) fn audit_survey(
 impl FeatureReviewArgs {
     pub(crate) fn run(self, default: Format) -> Result<ExitCode> {
         if self.questions {
-            return QuestionCatalog::load(CATALOG)?
-                .print(self.select.format_override().unwrap_or(default));
+            return QuestionCatalog::load(CATALOG)?.print_for_workflow(
+                WorkflowId::FeatureEngineering,
+                self.select.format_override().unwrap_or(default),
+            );
         }
         self.select.print_with(
             default,

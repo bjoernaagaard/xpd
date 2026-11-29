@@ -42,6 +42,7 @@ The Polars pack catches removed Polars 2.0 APIs, expression and null bugs, eager
 - polars-pandas-api-name
 - polars-pandas-round-trip
 - polars-builtin-on-expr-or-series
+- polars-row-lag-on-time-series
 
 ## Joins, categories, SQL and testing
 

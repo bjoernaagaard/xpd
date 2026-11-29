@@ -13,6 +13,7 @@ can find one.
 - dart-early-stopping
 - early-stop-on-test
 - boost-round-overridden
+- lightgbm-manual-cv-loop
 
 ## Prediction
 

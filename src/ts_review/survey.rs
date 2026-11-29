@@ -74,6 +74,13 @@ pub(super) fn survey(
     } else {
         static_rules::Demand::Unclassified
     };
+    let runtime_gaps = if facts.as_ref().is_some_and(|facts| {
+        rows(facts, "series").any(|series| series["gaps"].as_u64().is_some_and(|gaps| gaps > 0))
+    }) {
+        static_rules::Gaps::Present
+    } else {
+        static_rules::Gaps::Absent
+    };
     let mut findings = Vec::new();
     let mut cv_windows = Vec::new();
     let mut files = Vec::new();
@@ -88,7 +95,12 @@ pub(super) fn survey(
         let tracked = tree.tracked(&absolute).unwrap_or_else(|| shown.clone());
         findings.extend(check_catalog(&workspace, path, &text, &shown, &tracked));
         findings.extend(static_rules::findings(
-            &configs, &text, &shown, &tracked, demand,
+            &configs,
+            &text,
+            &shown,
+            &tracked,
+            demand,
+            runtime_gaps,
         ));
         cv_windows.extend(static_rules::cv_windows(&text).into_iter().map(|mut call| {
             call["file"] = json!(shown);

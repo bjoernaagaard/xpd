@@ -9,7 +9,7 @@ use anyhow::Result;
 use clap::ValueEnum;
 use serde::{Deserialize, Serialize};
 
-use crate::ledger::{self, Goal, QuestionCatalog, Select, WorkflowId};
+use crate::ledger::{self, Goal, QuestionCatalog, Select, WorkflowId, WorkflowPackages};
 use crate::output::Format;
 
 const MODEL_CATALOG: &str = include_str!("../rules/xpd/modeling.yml");
@@ -133,14 +133,34 @@ impl ModelReviewArgs {
     pub(crate) fn run(self, default: Format) -> Result<ExitCode> {
         if self.questions {
             let catalog = ModelCatalog::load()?;
+            let cwd = std::env::current_dir().unwrap_or_default();
+            let packages = WorkflowPackages::probe(WorkflowId::Modeling, &cwd);
             return match self.select.format_override().unwrap_or(default) {
                 Format::Json => {
-                    println!("{}", serde_json::to_string(&catalog)?);
+                    #[derive(Serialize)]
+                    struct ModelCatalogOutput<'a> {
+                        #[serde(flatten)]
+                        catalog: &'a ModelCatalog,
+                        #[serde(skip_serializing_if = "Option::is_none")]
+                        packages: Option<WorkflowPackages>,
+                    }
+                    println!(
+                        "{}",
+                        serde_json::to_string(&ModelCatalogOutput {
+                            catalog: &catalog,
+                            packages,
+                        })?
+                    );
                     Ok(ExitCode::SUCCESS)
                 }
                 Format::Text => {
                     let _ = catalog.checklist.print(Format::Text)?;
                     println!("MCP gates\n  {}", catalog.mcp_gates.join("\n  "));
+                    if let Some(packages) = packages {
+                        let mut text = String::new();
+                        packages.write_text(&mut text);
+                        print!("{text}");
+                    }
                     Ok(ExitCode::SUCCESS)
                 }
             };

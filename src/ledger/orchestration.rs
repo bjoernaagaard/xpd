@@ -189,11 +189,18 @@ impl JournalState {
             };
         }
         let Some(fix) = self.open() else {
+            let pkg_note = if super::packages::recommended(workflow).is_empty() {
+                ""
+            } else {
+                " Check `packages` (installed vs missing) before choosing an implementation, \
+                 and ask the user before falling back to manual code when a missing recommended \
+                 package fits the task."
+            };
             return NextState {
                 stage: "plan".to_owned(),
                 text: format!(
                     "Read the ledger with `xpd {cli} --format json` and judge each \
-                     finding against the code. Write the plan as JSON and run \
+                     finding against the code.{pkg_note} Write the plan as JSON and run \
                      `xpd {cli} plan <file>`. When no finding is worth a fix, run \
                      `xpd {cli} finish`."
                 ),

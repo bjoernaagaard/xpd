@@ -1,0 +1,12 @@
+id: gap-unsafe-lag
+language: python
+severity: warning
+message: Regularize the calendar grid with asfreq, resample, or upsample first, or use calendar freq=, time-offset rolling, rolling_*_by, or ewm(times=...) so missing timestamps do not shift across gaps.
+rule:
+  kind: call
+  has:
+    field: function
+    kind: attribute
+    has:
+      field: attribute
+      regex: '^(shift|rolling|diff|pct_change|ewm|rolling_(mean|sum|std|var|min|max|median|quantile|skew))$'

@@ -15,7 +15,7 @@ use crate::catalog::Filters;
 use crate::ledger::gix_source::Listing;
 use crate::ledger::{
     self, AdapterPolicy, FindingPlace, Goal, LedgerFinding, QuestionCatalog, Select, SurveyOutput,
-    Tree, WorkflowId,
+    Tree, WorkflowId, WorkflowPackages,
 };
 use crate::output::Format;
 use crate::syntax::{self, Node};
@@ -130,8 +130,23 @@ impl OptReviewArgs {
         if self.questions {
             let catalog: OptCatalog = serde_saphyr::from_str(OPT_CATALOG)?;
             let format = self.select.format_override().unwrap_or(default);
+            let cwd = std::env::current_dir().unwrap_or_default();
+            let packages = WorkflowPackages::probe(WorkflowId::MathOpt, &cwd);
             if matches!(format, Format::Json) {
-                println!("{}", serde_json::to_string(&catalog)?);
+                #[derive(Serialize)]
+                struct OptCatalogOutput<'a> {
+                    #[serde(flatten)]
+                    catalog: &'a OptCatalog,
+                    #[serde(skip_serializing_if = "Option::is_none")]
+                    packages: Option<WorkflowPackages>,
+                }
+                println!(
+                    "{}",
+                    serde_json::to_string(&OptCatalogOutput {
+                        catalog: &catalog,
+                        packages,
+                    })?
+                );
                 return Ok(ExitCode::SUCCESS);
             }
             let _ = catalog.checklist.print(format)?;
@@ -144,6 +159,11 @@ impl OptReviewArgs {
                     .collect::<Vec<_>>()
                     .join("\n  ")
             );
+            if let Some(packages) = packages {
+                let mut text = String::new();
+                packages.write_text(&mut text);
+                print!("{text}");
+            }
             return Ok(ExitCode::SUCCESS);
         }
         self.select.print_with(

@@ -6,5 +6,6 @@ Rules evaluated by `xpd ts-review` against temporal and panel context.
 
 - random-time-split
 - ungrouped-lag
+- gap-unsafe-lag
 - missing-future-exog
 - mape-on-intermittent

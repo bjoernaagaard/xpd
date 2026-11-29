@@ -44,6 +44,7 @@ enum Kind {
     MintraceWithoutInsample,
     IndptrMissingZero,
     UngroupedLag,
+    GapUnsafeLag,
     MissingFutureExog,
     RemovedTsaArguments,
     DeprecatedVarSeed,
@@ -86,6 +87,7 @@ impl ledger::LedgerKind for Kind {
             | Self::MintraceWithoutInsample
             | Self::IndptrMissingZero
             | Self::UngroupedLag
+            | Self::GapUnsafeLag
             | Self::MissingFutureExog => Group::Lags,
             Self::RemovedTsaArguments
             | Self::DeprecatedVarSeed
@@ -141,8 +143,10 @@ pub(crate) fn audit_survey(
 impl TsReviewArgs {
     pub(crate) fn run(self, default: Format) -> Result<ExitCode> {
         if self.questions {
-            return QuestionCatalog::load(CATALOG)?
-                .print(self.select.format_override().unwrap_or(default));
+            return QuestionCatalog::load(CATALOG)?.print_for_workflow(
+                WorkflowId::TimeSeries,
+                self.select.format_override().unwrap_or(default),
+            );
         }
         self.select
             .print_with(default, self.adapter.as_deref(), survey::survey, |ledger| {

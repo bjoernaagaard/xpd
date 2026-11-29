@@ -523,6 +523,31 @@ fn command_result(result: Result<ExitCode>) -> ExitCode {
     })
 }
 
+fn annotate_installed_packages(found: &mut index::Matches) {
+    let Some(venv) = venv::Venv::find() else {
+        return;
+    };
+    let distributions = venv.distributions();
+    let mut any_missing = false;
+    for group in [&mut found.symbols, &mut found.rules, &mut found.recipes] {
+        for entry in group {
+            if matches!(entry.package.as_str(), "" | "xpd" | "python" | "local") {
+                continue;
+            }
+            if let Some(version) = distributions.version(&entry.package) {
+                entry.installed = Some(true);
+                entry.installed_version = Some(version.to_string());
+            } else {
+                entry.installed = Some(false);
+                any_missing = true;
+            }
+        }
+    }
+    if any_missing {
+        found.package_policy = Some(crate::ledger::MISSING_PACKAGE_POLICY);
+    }
+}
+
 /// Prints what `find` found, each entry with the first paragraph of its summary and the names
 /// of its parameters. `api` prints the members and the parameters as the source writes them.
 fn print_matches(mut found: index::Matches, kind: Option<Kind>, format: Format) -> Result<()> {
@@ -534,6 +559,7 @@ fn print_matches(mut found: index::Matches, kind: Option<Kind>, format: Format) 
             entry.summary = first_paragraph(&entry.summary);
         }
     }
+    annotate_installed_packages(&mut found);
     match format {
         Format::Json => println!("{}", serde_json::to_string(&found)?),
         Format::Text => {
@@ -546,6 +572,9 @@ fn print_matches(mut found: index::Matches, kind: Option<Kind>, format: Format) 
                     println!("{heading}");
                     print_entries(group, format, Detail::Summary)?;
                 }
+            }
+            if let Some(policy) = found.package_policy {
+                println!("Note: {policy}");
             }
         }
     }
@@ -862,8 +891,14 @@ fn print_entries(entries: &[index::Entry], format: Format, detail: Detail) -> Re
                     };
                     format!("({params})")
                 };
+                let install_tag = match (entry.installed, &entry.installed_version) {
+                    (Some(true), Some(version)) => format!(" [installed {version}]"),
+                    (Some(true), None) => " [installed]".to_owned(),
+                    (Some(false), _) => " [not installed]".to_owned(),
+                    (None, _) => String::new(),
+                };
                 println!(
-                    "{}{signature} [{}]\n{}",
+                    "{}{signature} [{}]{install_tag}\n{}",
                     entry.name,
                     entry.callable.map_or(
                         if entry.kind == Kind::Recipe {

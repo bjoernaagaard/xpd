@@ -100,6 +100,10 @@ pub(crate) struct Entry {
         skip_serializing_if = "BTreeSet::is_empty"
     )]
     pub(crate) categories: BTreeSet<Category>,
+    #[serde(default, skip_deserializing, skip_serializing_if = "Option::is_none")]
+    pub(crate) installed: Option<bool>,
+    #[serde(default, skip_deserializing, skip_serializing_if = "Option::is_none")]
+    pub(crate) installed_version: Option<String>,
 }
 
 /// The version of an index file. Version 2 records which members of a class are properties, so
@@ -330,6 +334,8 @@ pub(crate) fn generate(
             rules: entry.rules,
             recipe: None,
             categories: BTreeSet::new(),
+            installed: None,
+            installed_version: None,
         });
     }
     let mut index = Index {
@@ -729,6 +735,8 @@ impl Entry {
             rules: Vec::new(),
             recipe: None,
             categories: BTreeSet::new(),
+            installed: None,
+            installed_version: None,
         })
     }
 }
@@ -885,6 +893,8 @@ pub(crate) struct Matches {
     pub(crate) symbols: Vec<Entry>,
     pub(crate) rules: Vec<Entry>,
     pub(crate) recipes: Vec<Entry>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) package_policy: Option<&'static str>,
 }
 
 impl Matches {

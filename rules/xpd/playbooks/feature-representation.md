@@ -2,6 +2,8 @@
 
 Choose feature transforms, target scalers, grouping tiers and training weights separately and prove each choice on identical development folds with `xpd feature-review`. Keep every supervised transformer, encoder and scaler inside the outer split, pair monotone spline bases with `positive=True`, invert target transforms in original units, and route sample weights explicitly through pipelines.
 
+Check the `packages` inventory printed by `xpd feature-engineering` before choosing an optional library (`skrub`, `feature_engine`, `sklego`, `category_encoders`, `utilsforecast`, `coreforecast`, `mlforecast`, `formulaic`); if a fitting package is missing, ask the user whether to install it before falling back to manual code.
+
 ## Asks
 
 - choose separate feature and target scalers and transforms

@@ -234,7 +234,7 @@ def grow_one_forest():
         forest.fit(X[:150], y[:150])
         scores.append(forest.score(X[150:], y[150:]))
     cross_validated = []
-    for n in [5, 10]:
+    for n in [5, 10]:  # xpd: manual-cv-loop
         candidate = RandomForestClassifier(n_estimators=n, random_state=0)
         cross_validated.append(cross_val_score(candidate, X, y, cv=3))
     deeper = []

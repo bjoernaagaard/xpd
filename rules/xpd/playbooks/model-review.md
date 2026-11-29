@@ -35,7 +35,7 @@ from sklearn.ensemble import HistGradientBoostingRegressor
 from sklearn.frozen import FrozenEstimator
 from sklearn.linear_model import LogisticRegression, Ridge
 from sklearn.metrics import make_scorer
-from sklearn.model_selection import TimeSeriesSplit, TunedThresholdClassifierCV
+from sklearn.model_selection import TimeSeriesSplit, TunedThresholdClassifierCV, cross_val_score
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import RobustScaler, StandardScaler
 from skfolio.model_selection import CombinatorialPurgedCV, WalkForward
@@ -100,10 +100,7 @@ def nested_optuna_study(X_train: np.ndarray, y_train: np.ndarray) -> optuna.Stud
     def objective(trial: optuna.Trial) -> float:
         alpha = trial.suggest_float("alpha", 1e-3, 1e2, log=True)
         model = make_pipeline(RobustScaler(), Ridge(alpha=alpha))
-        scores = []
-        for fit_idx, val_idx in inner_cv.split(X_train):
-            model.fit(X_train[fit_idx], y_train[fit_idx])
-            scores.append(asymmetric_scorer(model, X_train[val_idx], y_train[val_idx]))
+        scores = cross_val_score(model, X_train, y_train, cv=inner_cv, scoring=asymmetric_scorer)
         return float(np.mean(scores))
 
     study = optuna.create_study(
@@ -202,21 +199,24 @@ def glm_quantile_forest_search_and_skore(
 ## Commands
 
 1. Run `xpd model-review --questions --format json` to inspect all 10 checklist questions (`model-family`, `grouped-predictors`, `validation-scheme`, `cv-optimization`, `baseline-comparison`, `metric-and-loss`, `probability-calibration`, `uncertainty-and-conformal`, `first-failure`, `pipeline-evidence`).
-2. Run `xpd model-review <paths> --limit 0 --format json --adapter adapter.py` to measure `estimator_profile`, multi-family `candidates`, `residuals` (bias, heteroscedasticity, extrapolation), `group_performance`, `purge_gap`, Brier/log-loss/ECE calibration, and MAPIE conformal or quantile-forest coverage (MWI and SSC). Keep the final test set out of the adapter.
-3. Commit the code and adapter, run `xpd model-review start <paths> --check "git diff --check" --adapter adapter.py`, then iterate through `plan -> approve -> gate -> status -> finish`.
+2. Run `xpd modeling <paths> --limit 0 --format json --adapter adapter.py` to measure `estimator_profile`, multi-family `candidates`, `residuals` (bias, heteroscedasticity, extrapolation), `group_performance`, `purge_gap`, Brier/log-loss/ECE calibration, and MAPIE conformal or quantile-forest coverage (MWI and SSC). Inspect `packages.installed` and `packages.missing` in the ledger output first; when a missing recommended package (`glum`, `skore`, `optuna-integration`, `mapie`, `quantile-forest`, `venn-abers`, etc.) fits the task, ask the user whether to add it (for example `uv add <package>`) before falling back to hand-rolled manual code. Keep the final test set out of the adapter.
+3. Commit the code and adapter, run `xpd modeling start <paths> --check "git diff --check" --adapter adapter.py`, then iterate through `plan -> approve -> gate -> status -> finish`.
 
 For compatible contracts, cite the actual `discovery_gate` and `gates` report from `xpd mcp`, or `xpd refit model/contract.json` for saved-model agreement.
 
 ## Rules
 
+- sklearn/manual-cv-loop
 - sklearn/unscaled-pipeline-estimator
 - sklearn/make-scorer-loss-direction
 - sklearn/tuned-threshold-prefit-refit
 - sklearn/tune-on-test
 - lightgbm/cv-regression-stratified
 - lightgbm/early-stop-on-test
+- lightgbm/lightgbm-manual-cv-loop
 - xgboost/cv-shuffled-time-series
 - xgboost/early-stop-on-test
+- xgboost/xgboost-manual-cv-loop
 - optuna/unseeded-sampler
 - optuna/log-distribution-nonpositive-low
 - optuna/log-with-step

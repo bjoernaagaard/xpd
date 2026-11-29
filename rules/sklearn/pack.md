@@ -17,6 +17,7 @@ The scikit-learn pack catches train and test leakage, split and group errors, sw
 - groups-ignored
 - missing-groups
 - leave-one-out-score
+- manual-cv-loop
 
 ## Metrics and scoring
 

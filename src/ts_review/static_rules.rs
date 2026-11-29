@@ -8,9 +8,10 @@ use crate::syntax::{self, Node};
 
 use super::Kind;
 
-const RULES: [&str; 4] = [
+const RULES: [&str; 5] = [
     include_str!("../../rules/tsreview/random-time-split.yml"),
     include_str!("../../rules/tsreview/ungrouped-lag.yml"),
+    include_str!("../../rules/tsreview/gap-unsafe-lag.yml"),
     include_str!("../../rules/tsreview/missing-future-exog.yml"),
     include_str!("../../rules/tsreview/mape-on-intermittent.yml"),
 ];
@@ -344,6 +345,151 @@ pub(super) enum Demand {
     Unclassified,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Gaps {
+    Present,
+    Absent,
+}
+
+fn is_integer_arg(node: &Node<'_>) -> bool {
+    node.kind() == "integer"
+        || (node.kind() == "unary_operator"
+            && node.named_children().any(|child| child.kind() == "integer"))
+}
+
+fn positional_args<'tree>(call: &Node<'tree>) -> Vec<Node<'tree>> {
+    call.field("arguments")
+        .map(|args| {
+            args.named_children()
+                .filter(|node| !matches!(node.kind().as_ref(), "keyword_argument" | "comment"))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn is_row_counted_lag(call: &Node<'_>) -> bool {
+    let Some(method) = called(call) else {
+        return false;
+    };
+    let pos = positional_args(call);
+    match method.text().as_ref() {
+        "shift" => {
+            if syntax::keyword_arg(call, "freq").is_some() || pos.len() >= 2 {
+                return false;
+            }
+            if let Some(first) = pos.first() {
+                is_integer_arg(first)
+            } else if let Some(periods) =
+                syntax::keyword_arg(call, "periods").or_else(|| syntax::keyword_arg(call, "n"))
+            {
+                is_integer_arg(&periods)
+            } else {
+                true
+            }
+        }
+        "rolling" => {
+            if let Some(first) = pos.first() {
+                is_integer_arg(first)
+            } else {
+                syntax::keyword_arg(call, "window").is_some_and(|w| is_integer_arg(&w))
+            }
+        }
+        "diff" | "pct_change" => {
+            if syntax::keyword_arg(call, "freq").is_some() {
+                return false;
+            }
+            if let Some(first) = pos.first() {
+                is_integer_arg(first)
+            } else if let Some(periods) =
+                syntax::keyword_arg(call, "periods").or_else(|| syntax::keyword_arg(call, "n"))
+            {
+                is_integer_arg(&periods)
+            } else {
+                true
+            }
+        }
+        "ewm" => syntax::keyword_arg(call, "times").is_none(),
+        name if name.starts_with("rolling_") && !name.ends_with("_by") => {
+            if let Some(first) = pos.first() {
+                is_integer_arg(first)
+            } else {
+                syntax::keyword_arg(call, "window_size").is_some_and(|w| is_integer_arg(&w))
+            }
+        }
+        _ => false,
+    }
+}
+
+fn gap_unsafe_lag<'a>(source: &Node<'a>, call: &Node<'a>, gaps: Gaps) -> bool {
+    if !is_row_counted_lag(call) {
+        return false;
+    }
+    let scope = call
+        .ancestors()
+        .find(|node| node.kind() == "function_definition")
+        .unwrap_or_else(|| source.clone());
+    let regularized = scope.dfs().any(|node| {
+        node.kind() == "call"
+            && called(&node).is_some_and(|name| {
+                matches!(
+                    name.text().as_ref(),
+                    "asfreq"
+                        | "resample"
+                        | "reindex"
+                        | "upsample"
+                        | "group_by_dynamic"
+                        | "join_asof"
+                )
+            })
+    });
+    if regularized {
+        return false;
+    }
+    if gaps == Gaps::Present {
+        return true;
+    }
+    let text = scope.text();
+    let has_calendar_signal = [
+        "DatetimeIndex",
+        "tz_localize",
+        "tz_convert",
+        "to_datetime",
+        "date_range",
+        "bdate_range",
+        "datetime_range",
+        "parse_dates",
+        "Timestamp",
+        "Timedelta",
+        "pl.Datetime",
+        "pl.Date",
+    ]
+    .iter()
+    .any(|needle| text.contains(needle));
+    if !has_calendar_signal {
+        return false;
+    }
+    scope.dfs().any(|node| {
+        node.kind() == "call"
+            && called(&node).is_some_and(|name| {
+                matches!(
+                    name.text().as_ref(),
+                    "DatetimeIndex"
+                        | "tz_localize"
+                        | "tz_convert"
+                        | "set_index"
+                        | "sort_values"
+                        | "sort"
+                        | "date_range"
+                        | "bdate_range"
+                        | "datetime_range"
+                        | "to_datetime"
+                        | "to_date"
+                        | "strptime"
+                )
+            })
+    }) || text.contains("parse_dates")
+}
+
 fn mape_on_intermittent(source: &Node<'_>, call: &Node<'_>, demand: Demand) -> bool {
     let mape = is_call(call, "mape")
         || call.field("arguments").is_some_and(|arguments| {
@@ -378,6 +524,7 @@ pub(super) fn findings(
     shown: &str,
     tracked: &str,
     demand: Demand,
+    gaps: Gaps,
 ) -> Vec<LedgerFinding<Kind>> {
     let tree = syntax::parse(text);
     let root = tree.root();
@@ -391,6 +538,7 @@ pub(super) fn findings(
             let violates = match kind {
                 Kind::RandomTimeSplit => time_split(&root, call),
                 Kind::UngroupedLag => ungrouped_lag(&root, call),
+                Kind::GapUnsafeLag => gap_unsafe_lag(&root, call, gaps),
                 Kind::MissingFutureExog => missing_future_exog(&root, call),
                 Kind::MapeOnIntermittent => mape_on_intermittent(&root, call, demand),
                 _ => false,

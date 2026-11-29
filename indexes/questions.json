@@ -710,5 +710,25 @@
   {
     "query": "avoid runtime hasattr duck-typing probes and dual-attribute hasattr shims",
     "expected": "python/hasattr-probe"
+  },
+  {
+    "query": "replace hand-rolled cross-validation for splitter split fit loop with cross_validate or RandomizedSearchCV",
+    "expected": "sklearn/manual-cv-loop"
+  },
+  {
+    "query": "replace hand-rolled LightGBM fold loop calling lightgbm.train with lightgbm.cv folds",
+    "expected": "lightgbm/lightgbm-manual-cv-loop"
+  },
+  {
+    "query": "replace hand-rolled XGBoost fold loop calling xgboost.train with xgboost.cv folds",
+    "expected": "xgboost/xgboost-manual-cv-loop"
+  },
+  {
+    "query": "integer shift or rolling window on DatetimeIndex counts rows across timestamp gaps without asfreq or freq",
+    "expected": "pandas/integer-lag-on-datetime-index"
+  },
+  {
+    "query": "Polars row-counted shift or rolling_mean across time gaps without upsample or rolling_mean_by",
+    "expected": "polars/polars-row-lag-on-time-series"
   }
 ]

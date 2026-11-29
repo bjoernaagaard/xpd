@@ -58,7 +58,12 @@ Every workflow below uses the same recorded ledger lifecycle stored in Git (insp
 with MCP `show_ledger`):
 
 1. **Start** from a clean commit: `xpd <workflow> start <paths> --check "<check-cmd>" [options]`
-2. **List** findings and checklist items: `xpd <workflow> <paths> [same options] --format json`
+2. **List** findings, checklist items, and environment packages:
+   `xpd <workflow> <paths> [same options] --format json`. For workflows that recommend optional
+   libraries (`charts`, `data-prep`, `time-series`, `feature-engineering`, `modeling`,
+   `math-opt`), inspect `packages.installed` vs `packages.missing`; if a missing recommended
+   package fits the task, ask the user whether to install it (for example `uv add <package>`)
+   before falling back to hand-rolled manual code.
 3. **Plan**: check `xpd <workflow> plan --help` if unsure of the JSON schema. Write `plan.json`
    with ordered `fixes` (each with `id`, `title`, `findings` IDs or `"goal": "design"` with
    checklist `questions`, and `changes_interface`), `accepted` findings with concrete reasons,

@@ -2,6 +2,8 @@
 
 A chart in the house style follows the plotly rules and the multi-book `xpd chart-review` catalog grounded in Tufte (2001), Cleveland (1994), and Wilke (2019). Layer a concise editorial `go.layout.Template` with the Okabe-Ito colorblind-safe colorway onto `"simple_white"` once, give titles a subtitle when context helps, label lines directly with range padding so labels never clip, format hover and tick values, and style `go.Table` with matching header and cell alignment and no heavy gray chrome.
 
+Check the `packages` inventory printed by `xpd charts` (`plotly`, `great-tables`, `dash`, `dash-ag-grid`, `matplotlib`, `seaborn`); if a fitting package is missing, ask the user whether to install it before falling back to manual code.
+
 ## Asks
 
 - improve the charts I am generating

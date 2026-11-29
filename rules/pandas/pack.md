@@ -131,6 +131,7 @@ The pandas pack catches broken pandas 3 copy-on-write code, slow Python row loop
 - divide-by-shift
 - date-part-key
 - row-window-on-uneven-times
+- integer-lag-on-datetime-index
 
 ## Stated intent
 
