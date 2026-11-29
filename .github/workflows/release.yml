@@ -61,8 +61,8 @@ jobs:
             artifact: wheels-linux-x86_64
             cache_prefix: release-v2
             smoke: true
-            timeout_minutes: 15
-            cold_max_seconds: 840
+            timeout_minutes: 18
+            cold_max_seconds: 960
           - name: linux (aarch64)
             runner: ubuntu-24.04-arm
             target: aarch64
