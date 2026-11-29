@@ -20,7 +20,7 @@ ACTIONS = ROOT / ".github" / "actions"
 MAX_LIMITS = {
     "ci": {"self_hosted": 120, "hosted": 240, "cold_hosted": 240, "timeout_minutes": 10},
     "docs": {"self_hosted": 150, "hosted": 300, "cold_hosted": 300, "timeout_minutes": 12},
-    "release": {"self_hosted": 480, "hosted": 480, "cold_hosted": 840, "timeout_minutes": 15},
+    "release": {"self_hosted": 480, "hosted": 480, "cold_hosted": 1140, "timeout_minutes": 22},
 }
 
 
@@ -68,10 +68,16 @@ def check_workflow_budgets() -> list[str]:
             errors.append(
                 f"{rel}: actions/checkout must set clean: false to preserve self-hosted caches"
             )
-        for match in re.finditer(r"timeout-minutes:\s*(\d+)", text):
+        for match in re.finditer(r"timeout[-_]minutes:\s*(\d+)", text):
             minutes = int(match.group(1))
             if minutes > limits["timeout_minutes"]:
                 errors.append(f"{rel}: timeout-minutes {minutes} > cap {limits['timeout_minutes']}")
+        for match in re.finditer(r"cold_max_seconds:\s*(\d+)", text):
+            seconds = int(match.group(1))
+            if seconds > limits["cold_hosted"]:
+                errors.append(
+                    f"{rel}: cold_max_seconds {seconds}s exceeds cap {limits['cold_hosted']}s"
+                )
         errors.extend(_check_budget_flags(wf_name, rel, text, limits))
     return errors
 

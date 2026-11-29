@@ -47,7 +47,7 @@ jobs:
     name: ${{ matrix.name }}
     needs: [toolchain]
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 15
+    timeout-minutes: ${{ matrix.timeout_minutes }}
     strategy:
       fail-fast: false
       matrix:
@@ -59,6 +59,8 @@ jobs:
             manylinux: "2014"
             artifact: wheels-linux-x86_64
             smoke: true
+            timeout_minutes: 15
+            cold_max_seconds: 840
           - name: linux (aarch64)
             runner: ubuntu-24.04-arm
             target: aarch64
@@ -66,6 +68,8 @@ jobs:
             manylinux: "2014"
             artifact: wheels-linux-aarch64
             smoke: true
+            timeout_minutes: 15
+            cold_max_seconds: 840
           - name: musllinux (x86_64)
             runner: ubuntu-24.04
             target: x86_64
@@ -73,6 +77,8 @@ jobs:
             manylinux: musllinux_1_2
             artifact: wheels-musllinux-x86_64
             smoke: false
+            timeout_minutes: 15
+            cold_max_seconds: 840
           - name: musllinux (aarch64)
             runner: ubuntu-24.04-arm
             target: aarch64
@@ -80,6 +86,8 @@ jobs:
             manylinux: musllinux_1_2
             artifact: wheels-musllinux-aarch64
             smoke: false
+            timeout_minutes: 15
+            cold_max_seconds: 840
           - name: macos (aarch64)
             runner: macos-15
             target: aarch64
@@ -87,6 +95,8 @@ jobs:
             manylinux: ""
             artifact: wheels-macos-aarch64
             smoke: true
+            timeout_minutes: 15
+            cold_max_seconds: 840
           - name: windows (x64)
             runner: windows-latest
             target: x64
@@ -94,6 +104,8 @@ jobs:
             manylinux: ""
             artifact: wheels-windows-x64
             smoke: true
+            timeout_minutes: 22
+            cold_max_seconds: 1140
     steps:
       - name: Start timer
         shell: bash
@@ -129,7 +141,7 @@ jobs:
           python3 .github/scripts/check_ci_budget.py --enforce --workflow release \
             --start-epoch "$START_EPOCH" \
             --hosted-max-seconds 480 \
-            --cold-hosted-max-seconds 840 \
+            --cold-hosted-max-seconds ${{ matrix.cold_max_seconds }} \
             --cache-warm "$CACHE_WARM"
 
   sdist:

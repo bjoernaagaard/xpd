@@ -30,6 +30,7 @@ jobs:
           git clean -fd
           if [ -L target ]; then rm target; fi
           mkdir -p target
+          echo "MBX_DISABLE=1" >> "$GITHUB_ENV"
           mise trust --quiet
           mise install --yes
           mise bin-paths >> "$GITHUB_PATH"
