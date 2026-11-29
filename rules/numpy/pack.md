@@ -32,6 +32,7 @@ The NumPy pack catches silent bugs, NumPy 2.5 deprecations and removals, slow Py
 ## Python work per value on arrays
 
 - element-loop
+- axis-reduce-loop
 - growth-in-loop
 - per-value-comprehension
 - builtin-on-array

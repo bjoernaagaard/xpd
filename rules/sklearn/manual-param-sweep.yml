@@ -1,0 +1,190 @@
+id: manual-param-sweep
+language: python
+severity: warning
+message: This refits $EST once per value of $K=$P. Choose the penalty in one estimator with its CV form, RidgeCV(alphas=...), RidgeClassifierCV(alphas=...), LassoCV(alphas=...), ElasticNetCV(l1_ratio=[...]), LassoLarsCV or LogisticRegressionCV(Cs=...), and use lasso_path or enet_path when you need the coefficients at every alpha.
+rule:
+  kind: call
+  all:
+    - has: { field: function, pattern: $EST, regex: '(^|\.)(Ridge|RidgeClassifier|Lasso|ElasticNet|LassoLars|LogisticRegression)$' }
+    - matches: sweep-loop
+    - matches: sweeps-keyword
+constraints:
+  K: { regex: '^(alpha|C|l1_ratio)$' }
+utils:
+  sweep-loop:
+    inside:
+      stopBy: { kind: function_definition }
+      any:
+        - kind: for_statement
+          all:
+            - has: { field: left, any: [{ kind: identifier, pattern: $P }, { has: { stopBy: end, kind: identifier, pattern: $P } }] }
+            - has: { field: body, all: [{ matches: fits }, { matches: evaluates }, { not: { matches: searches } }] }
+        - any: [{ kind: list_comprehension }, { kind: dictionary_comprehension }, { kind: generator_expression }]
+          all:
+            - has: { kind: for_in_clause, has: { field: left, any: [{ kind: identifier, pattern: $P }, { has: { stopBy: end, kind: identifier, pattern: $P } }] } }
+            - matches: fits
+            - matches: evaluates
+            - not: { matches: searches }
+  fits:
+    has: { stopBy: end, kind: call, has: { field: function, kind: attribute, has: { field: attribute, regex: '^fit$' } } }
+  evaluates:
+    has:
+      stopBy: end
+      kind: call
+      has:
+        field: function
+        any:
+          - { kind: attribute, has: { field: attribute, regex: '^score$' } }
+          - regex: '(^|\.)(\w+_score|\w+_error|\w+_loss|matthews_corrcoef|confusion_matrix)$'
+  searches:
+    any:
+      - has:
+          stopBy: end
+          kind: call
+          has:
+            field: function
+            any:
+              - regex: '(^|\.)(cross_val_score|cross_validate|cross_val_predict|validation_curve|GridSearchCV|RandomizedSearchCV|HalvingGridSearchCV|HalvingRandomSearchCV)$'
+              - { kind: attribute, has: { field: attribute, regex: '^(report|should_prune|partial_fit|suggest_\w+)$' } }
+      - has: { stopBy: end, kind: identifier, regex: '(?i)^(x|y)_?test' }
+  sweeps-keyword:
+    has:
+      field: arguments
+      has:
+        kind: keyword_argument
+        all:
+          - has: { field: name, pattern: $K }
+          - has: { field: value, any: [{ pattern: $P }, { has: { stopBy: end, kind: identifier, pattern: $P } }] }
+
+---
+id: manual-param-sweep
+language: python
+severity: warning
+message: This builds and fits $EST once per value of $K=$P and scores each fit by hand. validation_curve($EST(), X, y, param_name="$K", param_range=..., cv=..., n_jobs=-1) scores every value in one call, and GridSearchCV or HalvingGridSearchCV over a param_grid for "$K" also refits the best one. Pass a fixed validation split as cv=PredefinedSplit(...).
+rule:
+  kind: call
+  all:
+    - has: { field: function, pattern: $EST, regex: '(^|\.)[A-Z]\w*(Classifier|Regressor|Regression|SVC|SVR|NB|Forest|Boost\w*|Ridge|Lasso|ElasticNet|Neighbors\w*|KNN\w*|Tree\w*)$' }
+    - not: { has: { field: function, regex: '(^|\.)(Ridge|RidgeClassifier|Lasso|ElasticNet|LassoLars|LogisticRegression)$' } }
+    - matches: sweep-loop
+    - matches: sweeps-keyword
+    - not: { has: { field: arguments, has: { kind: keyword_argument, all: [{ has: { field: name, regex: '^(objective|loss)$' } }, { has: { field: value, regex: 'quantile' } }] } } }
+constraints:
+  K: { not: { regex: '^(n_estimators|random_state|random_seed|seed|n_jobs|verbose|verbosity|n_clusters|n_components|quantile|class_weight|sample_weight|warm_start|early_stopping_rounds|callbacks|eval_set|device|tree_method)$' } }
+utils:
+  sweep-loop:
+    inside:
+      stopBy: { kind: function_definition }
+      any:
+        - kind: for_statement
+          all:
+            - has: { field: left, any: [{ kind: identifier, pattern: $P }, { has: { stopBy: end, kind: identifier, pattern: $P } }] }
+            - has: { field: body, all: [{ matches: fits }, { matches: evaluates }, { not: { matches: searches } }] }
+        - any: [{ kind: list_comprehension }, { kind: dictionary_comprehension }, { kind: generator_expression }]
+          all:
+            - has: { kind: for_in_clause, has: { field: left, any: [{ kind: identifier, pattern: $P }, { has: { stopBy: end, kind: identifier, pattern: $P } }] } }
+            - matches: fits
+            - matches: evaluates
+            - not: { matches: searches }
+  fits:
+    has: { stopBy: end, kind: call, has: { field: function, kind: attribute, has: { field: attribute, regex: '^fit$' } } }
+  evaluates:
+    has:
+      stopBy: end
+      kind: call
+      has:
+        field: function
+        any:
+          - { kind: attribute, has: { field: attribute, regex: '^score$' } }
+          - regex: '(^|\.)(\w+_score|\w+_error|\w+_loss|matthews_corrcoef|confusion_matrix)$'
+  searches:
+    any:
+      - has:
+          stopBy: end
+          kind: call
+          has:
+            field: function
+            any:
+              - regex: '(^|\.)(cross_val_score|cross_validate|cross_val_predict|validation_curve|GridSearchCV|RandomizedSearchCV|HalvingGridSearchCV|HalvingRandomSearchCV)$'
+              - { kind: attribute, has: { field: attribute, regex: '^(report|should_prune|partial_fit|suggest_\w+)$' } }
+      - has: { stopBy: end, kind: identifier, regex: '(?i)^(x|y)_?test' }
+  sweeps-keyword:
+    has:
+      field: arguments
+      has:
+        kind: keyword_argument
+        all:
+          - has: { field: name, pattern: $K }
+          - has: { field: value, any: [{ pattern: $P }, { has: { stopBy: end, kind: identifier, pattern: $P } }] }
+---
+id: manual-param-sweep
+language: python
+severity: warning
+message: This refits $EST once per value of alpha=$P to collect coef_. lasso_path(X, y, alphas=...) or enet_path(X, y, l1_ratio=..., alphas=...) returns the coefficients at every alpha in one call, warm-starting each solve from the previous one.
+rule:
+  kind: call
+  all:
+    - has: { field: function, pattern: $EST, regex: '(^|\.)(Lasso|ElasticNet)$' }
+    - matches: path-loop
+    - matches: sweeps-keyword
+    - not: { matches: sweep-loop }
+constraints:
+  K: { regex: '^alpha$' }
+utils:
+  path-loop:
+    inside:
+      stopBy: { kind: function_definition }
+      any:
+        - kind: for_statement
+          all:
+            - has: { field: left, kind: identifier, pattern: $P }
+            - has: { field: body, has: { stopBy: end, kind: attribute, has: { field: attribute, regex: '^coef_$' } } }
+        - any: [{ kind: list_comprehension }, { kind: generator_expression }]
+          all:
+            - has: { kind: for_in_clause, has: { field: left, kind: identifier, pattern: $P } }
+            - has: { stopBy: end, kind: attribute, has: { field: attribute, regex: '^coef_$' } }
+  sweep-loop:
+    inside:
+      stopBy: { kind: function_definition }
+      any:
+        - kind: for_statement
+          all:
+            - has: { field: left, any: [{ kind: identifier, pattern: $P }, { has: { stopBy: end, kind: identifier, pattern: $P } }] }
+            - has: { field: body, all: [{ matches: fits }, { matches: evaluates }, { not: { matches: searches } }] }
+        - any: [{ kind: list_comprehension }, { kind: dictionary_comprehension }, { kind: generator_expression }]
+          all:
+            - has: { kind: for_in_clause, has: { field: left, any: [{ kind: identifier, pattern: $P }, { has: { stopBy: end, kind: identifier, pattern: $P } }] } }
+            - matches: fits
+            - matches: evaluates
+            - not: { matches: searches }
+  fits:
+    has: { stopBy: end, kind: call, has: { field: function, kind: attribute, has: { field: attribute, regex: '^fit$' } } }
+  evaluates:
+    has:
+      stopBy: end
+      kind: call
+      has:
+        field: function
+        any:
+          - { kind: attribute, has: { field: attribute, regex: '^score$' } }
+          - regex: '(^|\.)(\w+_score|\w+_error|\w+_loss|matthews_corrcoef|confusion_matrix)$'
+  searches:
+    any:
+      - has:
+          stopBy: end
+          kind: call
+          has:
+            field: function
+            any:
+              - regex: '(^|\.)(cross_val_score|cross_validate|cross_val_predict|validation_curve|GridSearchCV|RandomizedSearchCV|HalvingGridSearchCV|HalvingRandomSearchCV)$'
+              - { kind: attribute, has: { field: attribute, regex: '^(report|should_prune|partial_fit|suggest_\w+)$' } }
+      - has: { stopBy: end, kind: identifier, regex: '(?i)^(x|y)_?test' }
+  sweeps-keyword:
+    has:
+      field: arguments
+      has:
+        kind: keyword_argument
+        all:
+          - has: { field: name, pattern: $K }
+          - has: { field: value, any: [{ pattern: $P }, { has: { stopBy: end, kind: identifier, pattern: $P } }] }
+

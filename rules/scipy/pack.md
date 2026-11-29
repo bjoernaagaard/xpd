@@ -68,6 +68,7 @@ values unless the rule names another size.
 - distance-per-pair
 - callable-metric
 - per-value-scipy-call
+- stats-in-column-loop
 - query-per-point
 - solve-in-loop
 - sparse-inv-then-multiply

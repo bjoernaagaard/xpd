@@ -148,3 +148,76 @@ rule:
                 has: { field: function, kind: attribute, has: { field: attribute, regex: '^(report|should_prune|partial_fit|conformalize|fit_conformalize)$' } }
 constraints:
   PARAM: { kind: identifier }
+---
+id: manual-cv-loop
+language: python
+severity: warning
+message: Hand-rolled fold loop over $FOLDS that fits on rows $TR and predicts or scores on rows $TE. Pass the folds as cv=$FOLDS. cross_validate(est, X, y, cv=$FOLDS, scoring=..., n_jobs=-1) returns the per-fold scores, and cross_val_predict(est, X, y, cv=$FOLDS) returns out-of-fold predictions when the folds partition the rows. cross_val_predict raises on walk-forward folds, so there use cross_validate(..., return_indices=True, return_estimator=True).
+rule:
+  all:
+    - any:
+        - pattern: |
+            for $_, ($TR, $TE) in enumerate($FOLDS):
+                $$$BODY
+        - pattern: |
+            for $TR, $TE in $FOLDS:
+                $$$BODY
+        - pattern: |
+            for ($TR, $TE) in $FOLDS:
+                $$$BODY
+    - not: { has: { field: right, any: [{ pattern: $S.split($$$) }, { pattern: enumerate($S.split($$$)) }, { pattern: zip($$$) }, { pattern: $D.items() }] } }
+    - has:
+        field: body
+        all:
+          - has:
+              stopBy: end
+              kind: call
+              all:
+                - has: { field: function, kind: attribute, has: { field: attribute, regex: '^(fit|fit_transform)$' } }
+                - has: { field: arguments, has: { stopBy: end, kind: subscript, has: { field: subscript, stopBy: end, kind: identifier, pattern: $TR } } }
+          - has:
+              stopBy: end
+              kind: call
+              all:
+                - any:
+                    - has: { field: function, kind: attribute, has: { field: attribute, regex: '^(predict|predict_proba|predict_log_proba|decision_function|score)$' } }
+                    - has: { field: function, regex: '(^|\.)permutation_importance$' }
+                - has: { field: arguments, has: { stopBy: end, kind: subscript, has: { field: subscript, stopBy: end, kind: identifier, pattern: $TE } } }
+          - not:
+              has:
+                stopBy: end
+                kind: call
+                has: { field: function, kind: attribute, has: { field: attribute, regex: '^(report|should_prune|partial_fit|conformalize|fit_conformalize)$' } }
+constraints:
+  TR: { kind: identifier }
+  TE: { kind: identifier }
+---
+id: manual-cv-loop
+language: python
+severity: warning
+message: Hand-rolled walk-forward loop that slices training rows with .loc[:$V] and fits and predicts per window. Express the windows as a splitter, such as sklego TimeGapSplit, skfolio WalkForward, or TimeSeriesSplit(gap=..., max_train_size=...), and pass it to cross_validate, so each window gets a fresh clone, the same scorer, and n_jobs.
+rule:
+  any: [{ kind: for_statement }, { kind: while_statement }]
+  all:
+    - not: { has: { field: right, pattern: range($$$) } }
+    - has:
+        field: body
+        all:
+          - any:
+              - has: { stopBy: end, pattern: '$DF.loc[:$V]' }
+              - has: { stopBy: end, pattern: '$DF.loc[$S:$V]' }
+          - has:
+              stopBy: end
+              kind: call
+              has: { field: function, kind: attribute, has: { field: attribute, regex: '^(fit|fit_transform)$' } }
+          - has:
+              stopBy: end
+              kind: call
+              has: { field: function, kind: attribute, has: { field: attribute, regex: '^(predict|predict_proba|decision_function|score)$' } }
+          - not:
+              has:
+                stopBy: end
+                kind: call
+                has: { field: function, kind: attribute, has: { field: attribute, regex: '^(report|should_prune|partial_fit|conformalize|fit_conformalize)$' } }
+constraints:
+  V: { kind: identifier }

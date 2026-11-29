@@ -1,0 +1,72 @@
+id: manual-importance-loop
+language: python
+severity: warning
+message: This shuffles a column of $X by hand and scores the model on it, which is permutation importance. sklearn.inspection.permutation_importance(est, X, y, scoring=..., n_repeats=..., n_jobs=-1) shuffles every column with repeats in parallel, and fippy Explainer(predict, X_train, loss=fippy.losses.squared_error).pfi(X, y) gives the same with an observation-wise loss, or .cfi(X, y) with sampler=GaussianSampler(X_train) for conditional importance.
+rule:
+  any:
+    - kind: assignment
+      all:
+        - has: { field: left, kind: subscript, has: { field: value, pattern: $X } }
+        - has: { field: right, kind: call, has: { field: function, regex: '(^|\.)(permutation|shuffle|sample)$' } }
+    - kind: call
+      all:
+        - has: { field: function, kind: attribute, has: { field: attribute, regex: '^shuffle$' } }
+        - has: { field: arguments, has: { nthChild: 1, kind: subscript, has: { field: value, pattern: $X } } }
+  inside:
+    stopBy: { kind: function_definition }
+    kind: for_statement
+    has:
+      field: body
+      has:
+        stopBy: end
+        kind: call
+        all:
+          - has: { field: function, kind: attribute, has: { field: attribute, regex: '^(predict|predict_proba|decision_function|score)$' } }
+          - has: { field: arguments, has: { nthChild: 1, pattern: $X } }
+constraints:
+  X: { kind: identifier }
+---
+id: manual-importance-loop
+language: python
+severity: warning
+message: This sets a column of $X to each grid value $V and predicts, which is partial dependence. sklearn.inspection.partial_dependence(est, X, [feature], custom_values=...) or PartialDependenceDisplay computes the curve in one call, and effector.PDP, effector.ALE or effector.RHALE add heterogeneity and handle correlated features.
+rule:
+  kind: assignment
+  all:
+    - has: { field: left, kind: subscript, has: { field: value, pattern: $X } }
+    - has: { field: right, kind: identifier, pattern: $V }
+    - inside:
+        stopBy: { kind: function_definition }
+        kind: for_statement
+        all:
+          - has: { field: left, kind: identifier, pattern: $V }
+          - has:
+              field: body
+              has:
+                stopBy: end
+                kind: call
+                all:
+                  - has: { field: function, kind: attribute, has: { field: attribute, regex: '^(predict|predict_proba|decision_function)$' } }
+                  - has: { field: arguments, has: { nthChild: 1, pattern: $X } }
+constraints:
+  X: { kind: identifier }
+---
+id: manual-importance-loop
+language: python
+severity: info
+message: This drops $G from the features and refits once per pass, which is leave-one-covariate-out importance. fippy Explainer(predict, X_train, loss=fippy.losses.squared_error) with set_y_train(y_train) and then .loco(X, y, learner=est) runs it with repeats, and SequentialFeatureSelector(est, direction="backward", cv=...) or RFECV(est, cv=...) select features by the same refits with cross-validation.
+rule:
+  kind: for_statement
+  all:
+    - has: { field: left, kind: identifier, pattern: $G }
+    - has:
+        field: body
+        all:
+          - any:
+              - has: { stopBy: end, kind: list_comprehension, all: [{ has: { kind: if_clause, any: [{ has: { stopBy: end, pattern: '$C not in $G' } }, { has: { stopBy: end, pattern: '$C != $G' } }] } }] }
+              - has: { stopBy: end, pattern: '$D.drop(columns=$G)' }
+              - has: { stopBy: end, pattern: '$D.drop(columns=[$G])' }
+              - has: { stopBy: end, pattern: '$D.drop($G, axis=1)' }
+              - has: { stopBy: end, pattern: '$D.drop([$G], axis=1)' }
+          - has: { stopBy: end, kind: call, has: { field: function, kind: attribute, has: { field: attribute, regex: '^fit$' } } }
+          - not: { has: { stopBy: end, any: [{ pattern: '$A[$G]' }, { pattern: '$A[$M, $G]' }] } }

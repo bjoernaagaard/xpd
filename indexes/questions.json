@@ -790,5 +790,37 @@
   {
     "query": "explain predictions with shap TreeSHAP, measure held-out LOCO SAGE importance with fippy, and plot ALE regions with effector",
     "expected": "xpd/recipe/model-explanation"
+  },
+  {
+    "query": "replace a loop over precomputed folds that fits and predicts per fold with cross_validate or cross_val_predict cv=folds",
+    "expected": "sklearn/manual-cv-loop"
+  },
+  {
+    "query": "hand-rolled hyperparameter sweep loop building an estimator per value and scoring it, use validation_curve or GridSearchCV",
+    "expected": "sklearn/manual-param-sweep"
+  },
+  {
+    "query": "loop over decision thresholds computing f1_score per threshold instead of precision_recall_curve or TunedThresholdClassifierCV",
+    "expected": "sklearn/manual-threshold-loop"
+  },
+  {
+    "query": "manual permutation importance or partial dependence loop shuffling a column and predicting",
+    "expected": "sklearn/manual-importance-loop"
+  },
+  {
+    "query": "bootstrap loop that refits an estimator on resampled rows each pass, use BaggingRegressor",
+    "expected": "sklearn/manual-bootstrap-loop"
+  },
+  {
+    "query": "loop over df.groupby groups fitting one model per group, use sklego GroupedPredictor",
+    "expected": "sklearn/fit-per-group-loop"
+  },
+  {
+    "query": "numpy reduction of one column X[:, j] per loop pass instead of axis=0",
+    "expected": "numpy/axis-reduce-loop"
+  },
+  {
+    "query": "scipy.stats spearmanr pearsonr ttest_ind called once per column in a loop instead of axis=0",
+    "expected": "scipy/stats-in-column-loop"
   }
 ]

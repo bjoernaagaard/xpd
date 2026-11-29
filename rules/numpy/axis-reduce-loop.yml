@@ -1,0 +1,92 @@
+id: axis-reduce-loop
+language: python
+severity: warning
+message: This reduces one column $J of $A per pass. Reduce every column in one call with axis=0, as in np.$F($A, axis=0) or np.abs($A).mean(axis=0), which returns one value per column.
+rule:
+  kind: call
+  all:
+    - any:
+        - has: { field: function, kind: attribute, all: [{ has: { field: object, regex: '^(np|numpy)$' } }, { has: { field: attribute, pattern: $F } }] }
+        - has: { field: function, kind: attribute, all: [{ has: { field: object, kind: subscript } }, { has: { field: attribute, pattern: $F } }] }
+    - has:
+        stopBy: end
+        kind: subscript
+        regex: '\[\s*:\s*,\s*[A-Za-z_]\w*\s*\]$'
+        pattern: '$A[:, $J]'
+    - not: { has: { stopBy: end, kind: keyword_argument, has: { field: name, regex: '^axis$' } } }
+    - not: { inside: { stopBy: { kind: block }, any: [{ kind: comparison_operator }, { kind: boolean_operator }, { kind: not_operator }] } }
+    - not:
+        inside:
+          stopBy: { kind: function_definition }
+          kind: call
+          all:
+            - has: { field: function, kind: attribute, has: { field: attribute, regex: '^(mean|nanmean|median|nanmedian|std|nanstd|var|nanvar|sum|nansum|min|max|nanmin|nanmax|amin|amax|ptp|quantile|nanquantile|percentile|nanpercentile|average|count_nonzero|any|all|argmax|argmin|nanargmax|nanargmin|prod|nanprod)$' } }
+            - has: { stopBy: end, pattern: '$A[:, $J]' }
+    - inside:
+        stopBy: { kind: function_definition }
+        any:
+          - kind: for_statement
+            has: { field: left, any: [{ pattern: $J }, { has: { stopBy: end, kind: identifier, pattern: $J } }] }
+          - any: [{ kind: list_comprehension }, { kind: dictionary_comprehension }, { kind: generator_expression }]
+            has: { kind: for_in_clause, has: { field: left, any: [{ pattern: $J }, { has: { stopBy: end, kind: identifier, pattern: $J } }] } }
+constraints:
+  F: { regex: '^(mean|nanmean|median|nanmedian|std|nanstd|var|nanvar|sum|nansum|min|max|nanmin|nanmax|amin|amax|ptp|quantile|nanquantile|percentile|nanpercentile|average|count_nonzero|any|all|argmax|argmin|nanargmax|nanargmin|prod|nanprod)$' }
+---
+id: axis-reduce-loop
+language: python
+severity: warning
+message: This sums the columns $J of $A once per group. Build an indicator matrix G of shape (n_columns, n_groups) once, with G[j, g] = 1 when column j is in group g, and take $A @ G, which gives every group sum in one product, as in np.abs($A @ G).mean(axis=0).
+rule:
+  kind: call
+  all:
+    - any:
+        - pattern: '$A[:, $J].sum(axis=1)'
+        - pattern: '$NP.sum($A[:, $J], axis=1)'
+    - inside:
+        stopBy: { kind: function_definition }
+        any:
+          - kind: for_statement
+            has: { field: left, any: [{ pattern: $J }, { has: { stopBy: end, kind: identifier, pattern: $J } }] }
+          - any: [{ kind: list_comprehension }, { kind: dictionary_comprehension }, { kind: generator_expression }]
+            has: { kind: for_in_clause, has: { field: left, any: [{ pattern: $J }, { has: { stopBy: end, kind: identifier, pattern: $J } }] } }
+constraints:
+  J: { kind: identifier }
+  NP: { regex: '^(np|numpy)$' }
+---
+id: axis-reduce-loop
+language: python
+severity: warning
+message: This correlates one column $J of $A per pass. np.corrcoef($A, $Y, rowvar=False)[-1, :-1] returns the correlation of every column with $Y in one call.
+rule:
+  kind: call
+  all:
+    - pattern: '$NP.corrcoef($A[:, $J], $Y)'
+    - inside:
+        stopBy: { kind: function_definition }
+        any:
+          - kind: for_statement
+            has: { field: left, any: [{ pattern: $J }, { has: { stopBy: end, kind: identifier, pattern: $J } }] }
+          - any: [{ kind: list_comprehension }, { kind: dictionary_comprehension }, { kind: generator_expression }]
+            has: { kind: for_in_clause, has: { field: left, any: [{ pattern: $J }, { has: { stopBy: end, kind: identifier, pattern: $J } }] } }
+constraints:
+  J: { kind: identifier }
+  NP: { regex: '^(np|numpy)$' }
+---
+id: axis-reduce-loop
+language: python
+severity: warning
+message: This takes the norm of one row $I of $A per pass. np.linalg.norm($A - c, axis=1) returns the norm of every row in one call, with c broadcast across the rows.
+rule:
+  kind: call
+  all:
+    - has: { field: function, regex: '^(np|numpy)\.linalg\.norm$' }
+    - has: { field: arguments, has: { nthChild: 1, any: [{ pattern: '$A[$I]' }, { has: { stopBy: end, pattern: '$A[$I]' } }] } }
+    - not: { has: { field: arguments, has: { kind: keyword_argument, has: { field: name, regex: '^axis$' } } } }
+    - inside:
+        stopBy: { kind: function_definition }
+        kind: for_statement
+        all:
+          - has: { field: left, kind: identifier, pattern: $I }
+          - has: { field: right, pattern: range($$$) }
+constraints:
+  I: { kind: identifier }

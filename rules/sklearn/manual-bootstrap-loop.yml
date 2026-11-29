@@ -1,0 +1,51 @@
+id: manual-bootstrap-loop
+language: python
+severity: info
+message: This refits on one bootstrap sample of rows $IDX per pass. BaggingRegressor or BaggingClassifier(est, n_estimators=n_boot, bootstrap=True, n_jobs=-1) fits the same resampled clones in parallel, with the rows of each in estimators_samples_, and scipy.stats.bootstrap(data, statistic, vectorized=True) gives a confidence interval of a statistic without the loop.
+rule:
+  kind: for_statement
+  all:
+    - has: { field: right, pattern: range($$$) }
+    - has:
+        field: body
+        all:
+          - has:
+              stopBy: end
+              kind: assignment
+              all:
+                - has: { field: left, kind: identifier, pattern: $IDX }
+                - has: { field: right, kind: call, has: { field: function, regex: '(^|\.)(choice|integers|randint|resample)$' } }
+          - has:
+              stopBy: end
+              kind: call
+              all:
+                - has: { field: function, kind: attribute, has: { field: attribute, regex: '^fit$' } }
+                - has: { field: arguments, has: { stopBy: end, kind: subscript, has: { field: subscript, stopBy: end, pattern: $IDX } } }
+---
+id: manual-bootstrap-loop
+language: python
+severity: info
+message: This refits on one bootstrap sample $IDX per pass. BaggingRegressor or BaggingClassifier(est, n_estimators=n_boot, bootstrap=True, n_jobs=-1) fits the same resampled clones in parallel, and scipy.stats.bootstrap(data, statistic, vectorized=True) gives a confidence interval of a statistic without the loop.
+rule:
+  kind: for_statement
+  all:
+    - has: { field: right, pattern: range($$$) }
+    - has:
+        field: body
+        all:
+          - has:
+              stopBy: end
+              kind: assignment
+              all:
+                - has: { field: left, any: [{ kind: identifier, pattern: $IDX }, { has: { nthChild: 1, kind: identifier, pattern: $IDX } }] }
+                - has:
+                    field: right
+                    any:
+                      - { kind: call, has: { field: function, regex: '(^|\.)resample$' } }
+                      - { kind: call, all: [{ has: { field: function, regex: '\.sample$' } }, { has: { field: arguments, has: { kind: keyword_argument, all: [{ has: { field: name, regex: '^replace$' } }, { has: { field: value, regex: '^True$' } }] } } }] }
+          - has:
+              stopBy: end
+              kind: call
+              all:
+                - has: { field: function, kind: attribute, has: { field: attribute, regex: '^fit$' } }
+                - has: { field: arguments, has: { stopBy: end, pattern: $IDX } }

@@ -69,3 +69,9 @@ def unregularized_ewm_and_sorted_column():
 def regularized_datetime_index():
     ts = days().set_index("day").sort_index().asfreq("D")
     return ts["sold"].shift(1), ts["sold"].rolling(3).sum(), ts["sold"].diff(1), ts["sold"].ewm(span=3).mean()
+
+
+def lag_each_column(df, cols):
+    for col in cols:  # xpd: column-loop
+        df[f"{col}_lag1"] = df[col].shift(1)
+    return df

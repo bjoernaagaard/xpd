@@ -1,0 +1,149 @@
+id: stats-in-column-loop
+language: python
+severity: warning
+message: This calls $F once per pass of the loop over $C, on one column at a time. Correlate every column in one call. df.corrwith(y, method="pearson", "spearman" or "kendall") returns the coefficients, and for p-values pass the 2-D array once with the target broadcast, as in pearsonr(X, y[:, None], axis=0), or take spearmanr(X, y).statistic[-1, :-1].
+rule:
+  kind: call
+  all:
+    - has: { field: function, matches: stats-callee, regex: '(^|\.)(pearsonr|spearmanr|kendalltau|pointbiserialr|chatterjeexi|weightedtau)$', pattern: $F }
+    - matches: column-argument
+    - matches: column-loop
+utils:
+  column-loop:
+    inside:
+      stopBy: { kind: function_definition }
+      any:
+        - kind: for_statement
+          matches: binds-column
+        - any: [{ kind: list_comprehension }, { kind: dictionary_comprehension }, { kind: generator_expression }]
+          has: { kind: for_in_clause, matches: binds-column }
+  column-names:
+    any:
+      - regex: '\.columns\b'
+      - regex: '(?i)(col|feat|var|name|predictor)'
+  binds-column:
+    any:
+      - has: { field: left, kind: identifier, pattern: $C }
+      - all:
+          - has: { field: left, has: { stopBy: end, kind: identifier, pattern: $C } }
+          - has: { field: right, pattern: enumerate($$$) }
+  column-argument:
+    has:
+      field: arguments
+      has:
+        stopBy: end
+        kind: subscript
+        any:
+          - all:
+              - has: { field: subscript, kind: identifier, pattern: $C }
+              - inside:
+                  stopBy: { kind: function_definition }
+                  any:
+                    - { kind: for_statement, all: [{ has: { field: left, kind: identifier, pattern: $C } }, { has: { field: right, matches: column-names } }] }
+                    - any: [{ kind: list_comprehension }, { kind: dictionary_comprehension }, { kind: generator_expression }]
+                      has: { kind: for_in_clause, all: [{ has: { field: left, kind: identifier, pattern: $C } }, { has: { field: right, matches: column-names } }] }
+          - { pattern: '$V[:, $C]', regex: '\[\s*:\s*,\s*[A-Za-z_]\w*\s*\]$' }
+  stats-callee:
+    any:
+      - { kind: attribute, has: { field: object, matches: stats-module } }
+      - matches: stats-name
+  stats-module:
+    any:
+      - { kind: attribute, regex: '^scipy\.stats$' }
+      - all:
+          - { kind: attribute, pattern: $SCIPY_.stats }
+          - inside: { stopBy: end, kind: module, has: { kind: import_statement, has: { kind: aliased_import, all: [{ has: { field: name, regex: '^scipy$' } }, { has: { field: alias, pattern: $SCIPY_ } }] } } }
+      - all:
+          - { kind: identifier, pattern: $MOD_ }
+          - inside:
+              stopBy: end
+              kind: module
+              has:
+                any:
+                  - kind: import_statement
+                    has: { kind: aliased_import, all: [{ has: { field: name, regex: '^scipy\.stats$' } }, { has: { field: alias, pattern: $MOD_ } }] }
+                  - kind: import_from_statement
+                    all:
+                      - has: { field: module_name, regex: '^scipy$' }
+                      - any:
+                          - has: { kind: dotted_name, pattern: $MOD_, regex: '^stats$' }
+                          - has: { kind: aliased_import, all: [{ has: { field: name, regex: '^stats$' } }, { has: { field: alias, pattern: $MOD_ } }] }
+  stats-name:
+    all:
+      - { kind: identifier, pattern: $NAME_ }
+      - inside: { stopBy: end, kind: module, has: { kind: import_from_statement, all: [{ has: { field: module_name, regex: '^scipy\.stats$' } }, { has: { kind: dotted_name, pattern: $NAME_ } }] } }
+---
+id: stats-in-column-loop
+language: python
+severity: warning
+message: This calls $F once per pass of the loop over $C, on one column at a time. $F takes axis=, so pass the 2-D arrays once, as in $F(A, B, axis=0, nan_policy="omit"), which returns one statistic and p-value per column.
+rule:
+  kind: call
+  all:
+    - has: { field: function, matches: stats-callee, regex: '(^|\.)(ttest_ind|ttest_rel|ttest_1samp|mannwhitneyu|wilcoxon|ks_2samp|kstest|kruskal|f_oneway|levene|bartlett|fligner|brunnermunzel|ansari|mood|cramervonmises_2samp|shapiro|normaltest|skewtest|kurtosistest|jarque_bera|skew|kurtosis|describe|sem|iqr|median_abs_deviation|entropy|mode|trim_mean|variation|gmean|hmean|moment)$', pattern: $F }
+    - matches: column-argument
+    - matches: column-loop
+utils:
+  column-loop:
+    inside:
+      stopBy: { kind: function_definition }
+      any:
+        - kind: for_statement
+          matches: binds-column
+        - any: [{ kind: list_comprehension }, { kind: dictionary_comprehension }, { kind: generator_expression }]
+          has: { kind: for_in_clause, matches: binds-column }
+  column-names:
+    any:
+      - regex: '\.columns\b'
+      - regex: '(?i)(col|feat|var|name|predictor)'
+  binds-column:
+    any:
+      - has: { field: left, kind: identifier, pattern: $C }
+      - all:
+          - has: { field: left, has: { stopBy: end, kind: identifier, pattern: $C } }
+          - has: { field: right, pattern: enumerate($$$) }
+  column-argument:
+    has:
+      field: arguments
+      has:
+        stopBy: end
+        kind: subscript
+        any:
+          - all:
+              - has: { field: subscript, kind: identifier, pattern: $C }
+              - inside:
+                  stopBy: { kind: function_definition }
+                  any:
+                    - { kind: for_statement, all: [{ has: { field: left, kind: identifier, pattern: $C } }, { has: { field: right, matches: column-names } }] }
+                    - any: [{ kind: list_comprehension }, { kind: dictionary_comprehension }, { kind: generator_expression }]
+                      has: { kind: for_in_clause, all: [{ has: { field: left, kind: identifier, pattern: $C } }, { has: { field: right, matches: column-names } }] }
+          - { pattern: '$V[:, $C]', regex: '\[\s*:\s*,\s*[A-Za-z_]\w*\s*\]$' }
+  stats-callee:
+    any:
+      - { kind: attribute, has: { field: object, matches: stats-module } }
+      - matches: stats-name
+  stats-module:
+    any:
+      - { kind: attribute, regex: '^scipy\.stats$' }
+      - all:
+          - { kind: attribute, pattern: $SCIPY_.stats }
+          - inside: { stopBy: end, kind: module, has: { kind: import_statement, has: { kind: aliased_import, all: [{ has: { field: name, regex: '^scipy$' } }, { has: { field: alias, pattern: $SCIPY_ } }] } } }
+      - all:
+          - { kind: identifier, pattern: $MOD_ }
+          - inside:
+              stopBy: end
+              kind: module
+              has:
+                any:
+                  - kind: import_statement
+                    has: { kind: aliased_import, all: [{ has: { field: name, regex: '^scipy\.stats$' } }, { has: { field: alias, pattern: $MOD_ } }] }
+                  - kind: import_from_statement
+                    all:
+                      - has: { field: module_name, regex: '^scipy$' }
+                      - any:
+                          - has: { kind: dotted_name, pattern: $MOD_, regex: '^stats$' }
+                          - has: { kind: aliased_import, all: [{ has: { field: name, regex: '^stats$' } }, { has: { field: alias, pattern: $MOD_ } }] }
+  stats-name:
+    all:
+      - { kind: identifier, pattern: $NAME_ }
+      - inside: { stopBy: end, kind: module, has: { kind: import_from_statement, all: [{ has: { field: module_name, regex: '^scipy\.stats$' } }, { has: { kind: dotted_name, pattern: $NAME_ } }] } }

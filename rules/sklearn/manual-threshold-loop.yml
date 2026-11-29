@@ -1,0 +1,27 @@
+id: manual-threshold-loop
+language: python
+severity: warning
+message: This scores one threshold $T per pass. precision_recall_curve(y, scores) or roc_curve(y, scores) returns the metric at every threshold in one sorted pass, with F1 as 2 * p * r / (p + r), and TunedThresholdClassifierCV(est, scoring=...) chooses the threshold by cross-validation and applies it in predict.
+rule:
+  any:
+    - kind: for_statement
+      all:
+        - has: { field: left, kind: identifier, pattern: $T }
+        - has: { field: body, all: [{ matches: thresholds }, { matches: scores }] }
+    - any: [{ kind: list_comprehension }, { kind: dictionary_comprehension }, { kind: generator_expression }]
+      all:
+        - has: { kind: for_in_clause, has: { field: left, kind: identifier, pattern: $T } }
+        - matches: thresholds
+        - matches: scores
+utils:
+  thresholds:
+    has:
+      stopBy: end
+      any:
+        - pattern: '$S >= $T'
+        - pattern: '$S > $T'
+  scores:
+    has:
+      stopBy: end
+      kind: call
+      has: { field: function, regex: '(^|\.)(f1_score|fbeta_score|precision_score|recall_score|accuracy_score|balanced_accuracy_score|jaccard_score|matthews_corrcoef|cohen_kappa_score|confusion_matrix|classification_report|precision_recall_fscore_support)$' }

@@ -91,6 +91,11 @@ rules:
   sklearn/leave-one-out-score: metric-response
   sklearn/make-scorer-loss-direction: metric-loss-mismatch
   sklearn/manual-cv-loop: cv-optimization
+  sklearn/manual-param-sweep: cv-optimization
+  sklearn/manual-threshold-loop: cv-optimization
+  sklearn/manual-bootstrap-loop: cv-optimization
+  sklearn/fit-per-group-loop: grouped-predictor
+  sklearn/manual-importance-loop: model-explanation
   sklearn/metadata-routing: split-mismatch
   sklearn/metric-arguments-swapped: metric-response
   sklearn/missing-groups: split-mismatch

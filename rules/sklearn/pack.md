@@ -18,6 +18,10 @@ The scikit-learn pack catches train and test leakage, split and group errors, sw
 - missing-groups
 - leave-one-out-score
 - manual-cv-loop
+- manual-param-sweep
+- manual-threshold-loop
+- manual-bootstrap-loop
+- fit-per-group-loop
 
 ## Metrics and scoring
 
@@ -56,6 +60,7 @@ The scikit-learn pack catches train and test leakage, split and group errors, sw
 - cross-val-score-per-metric
 - vectorizer-fit-then-transform
 - refit-per-n-estimators
+- manual-importance-loop
 - tsne-exact
 
 ## Reproducible results

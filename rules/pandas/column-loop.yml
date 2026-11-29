@@ -67,3 +67,46 @@ rule:
                 has: { kind: interpolation, has: { kind: identifier, pattern: $NAME } }
             # A method is called on the column, which a dict entry or a schema field does not have.
             - inside: { kind: attribute, field: object, inside: { kind: call, field: function } }
+---
+id: column-loop
+language: python
+severity: warning
+message: This applies .$M to one column of $FRAME per pass. Select the columns at once and transform them in one call, as in $FRAME[names].$M(...), and join new columns with .add_suffix("_lag1") or pd.concat.
+rule:
+  kind: for_statement
+  all:
+    - has: { field: left, kind: identifier, pattern: $NAME }
+    - has:
+        field: body
+        all:
+          - has:
+              stopBy: end
+              kind: assignment
+              all:
+                - has: { field: left, kind: subscript, has: { field: value, pattern: $FRAME } }
+                - has:
+                    field: right
+                    kind: call
+                    all:
+                      - has: { field: function, kind: attribute, has: { field: attribute, pattern: $M } }
+                      - has: { field: function, has: { field: object, pattern: '$FRAME[$NAME]' } }
+          - not: { has: { stopBy: end, matches: reduced-column } }
+constraints:
+  M: { regex: '^(shift|diff|pct_change|clip|rank|cumsum|cumprod|cummax|cummin|round|interpolate|ffill|bfill)$' }
+utils:
+  reduced-column:
+    any:
+      - kind: call
+        all:
+          - has: { field: function, kind: attribute, has: { field: attribute, regex: ^(mean|median|sum|std|var|min|max|count|nunique|abs|isna|any|all|fillna)$ } }
+          - has:
+              field: function
+              has:
+                field: object
+                any:
+                  - pattern: $FRAME[$NAME]
+                  - has: { stopBy: end, kind: subscript, pattern: '$FRAME[$NAME]' }
+      - kind: binary_operator
+        all:
+          - has: { kind: subscript, pattern: '$FRAME[$NAME]' }
+          - has: { kind: subscript, pattern: '$FRAME[$OTHER]', has: { field: subscript, kind: string } }
