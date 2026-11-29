@@ -1,17 +1,26 @@
 pre-commit:
   parallel: true
   jobs:
+    - name: ci budget
+      run: python3 .github/scripts/check_ci_budget.py --static
     - name: comments
       run: uv run tools/comments.py lint
     - name: cargo fmt
       glob: "*.rs"
       run: cargo fmt
       stage_fixed: true
-    - name: clippy
-      glob: "*.rs"
-      run: cargo clippy --all-targets --all-features -- -D warnings
-    # Rules are parsed when xpd starts, so a rule file that does not parse only shows in a run.
-    - name: rules load
+    - name: ruff format
+      glob: &python_sources ["py/*.py", "python/**/*.py"]
+      run: ruff format {staged_files}
+      stage_fixed: true
+    - name: ruff check
+      glob: *python_sources
+      run: ruff check --fix {staged_files}
+      stage_fixed: true
+    - name: jactionlint
+      glob: ".github/**/*.yml"
+      run: jactionlint {staged_files}
+    - name: rust checks
       glob: &build_inputs
         - "*.rs"
         - "src/**/*"
@@ -29,32 +38,26 @@ pre-commit:
         - mcp.json
         - Cargo.toml
         - Cargo.lock
-      run: cargo run --quiet -- check samples/good.py --format text
-    - name: discovery ranking
-      glob: *build_inputs
-      run: cargo run --quiet -- find --check indexes/questions.json
-    - name: sample marks
-      glob:
-        - "*.rs"
-        - "src/**/*"
-        - "rules/**/*"
         - "samples/**/*"
         - ".github/scripts/check_sample_marks.py"
-        - Cargo.toml
-        - Cargo.lock
-      run: python3 .github/scripts/check_sample_marks.py
-    - name: ruff format
-      glob: &python_sources ["py/*.py", "python/**/*.py"]
-      run: ruff format {staged_files}
-      stage_fixed: true
-    - name: ruff check
-      glob: *python_sources
-      run: ruff check --fix {staged_files}
-      stage_fixed: true
-    - name: jactionlint
-      glob: ".github/**/*.yml"
-      # Without paths, jactionlint also lints workflows in ignored folders, such as research/.
-      run: jactionlint {staged_files}
+      group:
+        piped: true
+        jobs:
+          - name: build
+            run: cargo build --quiet
+          - name: verify binary
+            group:
+              parallel: true
+              jobs:
+                - name: rules load
+                  run: ./target/debug/xpd check samples/good.py --format text
+                - name: discovery ranking
+                  run: ./target/debug/xpd find --check indexes/questions.json
+                - name: sample marks
+                  run: python3 .github/scripts/check_sample_marks.py ./target/debug/xpd
+                - name: clippy
+                  glob: "*.rs"
+                  run: cargo clippy --all-targets --all-features -- -D warnings
 
 pre-push:
   parallel: true

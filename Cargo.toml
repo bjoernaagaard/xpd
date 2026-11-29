@@ -131,5 +131,9 @@ lto = "thin"
 codegen-units = 16
 strip = true
 
+[profile.dev]
+debug = 0
+
 [profile.dev.package."*"]
 opt-level = 2
+debug = 0

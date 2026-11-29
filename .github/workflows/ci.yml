@@ -12,15 +12,32 @@ concurrency:
   cancel-in-progress: true
 jobs:
   lefthook:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted", "homelab"]') || 'ubuntu-latest' }}
+    timeout-minutes: 10
     steps:
+      - name: Start timer
+        run: echo "START_EPOCH=$(date +%s)" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - uses: ./.github/actions/build-setup
+      - if: runner.environment != 'self-hosted'
+        uses: ./.github/actions/build-setup
+        with:
+          save-cache: 'true'
+      - if: runner.environment == 'self-hosted'
+        run: |
+          mise trust --quiet
+          mise install --yes
+          mise bin-paths >> "$GITHUB_PATH"
+          mise env --dotenv >> "$GITHUB_ENV"
       - run: lefthook run pre-commit --all-files --force --no-auto-install
-      - run: node examples/verify_stop_ownership.mjs
+      - run: node examples/verify_stop_ownership.mjs target/debug/xpd
       # The formatters fix and stage files, so any change from HEAD means a file was not formatted.
       - run: git diff --exit-code HEAD
       - run: lefthook run pre-push --force --no-auto-install
+      - name: Enforce CI performance budget
+        run: |
+          python3 .github/scripts/check_ci_budget.py --enforce --workflow ci \
+            --start-epoch "$START_EPOCH" \
+            --self-hosted-max-seconds 120 \
+            --hosted-max-seconds 240

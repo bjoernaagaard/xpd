@@ -47,7 +47,7 @@ jobs:
     name: ${{ matrix.name }}
     needs: [toolchain]
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 20
+    timeout-minutes: 15
     strategy:
       fail-fast: true
       matrix:
@@ -95,7 +95,15 @@ jobs:
             artifact: wheels-windows-x64
             smoke: true
     steps:
+      - name: Start timer
+        shell: bash
+        run: echo "START_EPOCH=$(date +%s)" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3 # jactionlint ignore=cache-poisoning
+        with:
+          shared-key: release-${{ matrix.artifact }}-${{ needs.toolchain.outputs.rust }}
+          cache-on-failure: 'false'
       - name: Build wheels
         uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0 # jactionlint ignore=cache-poisoning
         env:
@@ -104,7 +112,6 @@ jobs:
           target: ${{ matrix.target }}
           rust-toolchain: ${{ needs.toolchain.outputs.rust }}
           args: ${{ matrix.args }}
-          sccache: 'true'
           manylinux: ${{ matrix.manylinux }}
       - uses: ./.github/actions/smoke
         if: matrix.smoke
@@ -113,6 +120,12 @@ jobs:
         with:
           name: ${{ matrix.artifact }}
           path: dist
+      - name: Enforce Release wheel budget
+        shell: bash
+        run: |
+          python3 .github/scripts/check_ci_budget.py --enforce --workflow release \
+            --start-epoch "$START_EPOCH" \
+            --hosted-max-seconds 480
 
   sdist:
     runs-on: ubuntu-latest

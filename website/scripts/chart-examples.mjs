@@ -1,24 +1,39 @@
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { execFile, spawn } from 'node:child_process';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { availableParallelism } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
+import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
-import { parseArgs } from 'node:util';
+import { parseArgs, promisify } from 'node:util';
 import { editUrl, page, yaml } from '../src/markdown.mjs';
-import { run } from './exec.mjs';
+import { MAX_BUFFER, run } from './exec.mjs';
 import { proseIssues } from './prose-lint.mjs';
 import { validateReview } from './chart-review.mjs';
 
+const execFileAsync = promisify(execFile);
 const script = fileURLToPath(import.meta.url);
 const website = resolve(dirname(script), '..');
 const repository = dirname(website);
 const sources = join(website, 'examples', 'charts');
 const astro = join(website, '.astro');
 const pythonHelper = join(website, 'scripts', 'chart-example.py');
+const extractor = join(repository, 'py', 'figure_facts.py');
 const variants = ['before', 'after'];
 const gallery = 'guides/chart-examples';
 const bookOrder = { tufte: 0, cleveland: 1, wilke: 2 };
 const shellQuote = (value) => "'" + value.replaceAll("'", "'\\''") + "'";
 const step = (command, args) => run(command, args, { cwd: repository, timeout: 60_000 });
 const text = (value) => typeof value === 'string' && value.trim().length > 0;
+
+async function stepAsync(command, args) {
+  const { stdout } = await execFileAsync(command, args, {
+    cwd: repository,
+    encoding: 'utf8',
+    maxBuffer: MAX_BUFFER,
+    timeout: 60_000,
+  });
+  return stdout;
+}
 
 function readCatalog(xpd, ids) {
   const { books, questions } = JSON.parse(step(xpd, ['chart-review', '--questions', '--format', 'json']));
@@ -38,13 +53,38 @@ function readCatalog(xpd, ids) {
   };
 }
 
-function readMetadata(python, sections, work, assets, source) {
-  const preamble = join(work, 'preamble.py');
-  const metadata = join(work, 'metadata.py');
-  writeFileSync(preamble, sections[0]);
-  writeFileSync(metadata, sections[3]);
-  const result = JSON.parse(step(python, [pythonHelper, 'metadata', preamble, metadata, assets]));
-  const { example } = result;
+function startPythonWorker(python) {
+  const child = spawn(python, [pythonHelper, 'worker', extractor], {
+    cwd: repository,
+    stdio: ['pipe', 'pipe', 'pipe'],
+  });
+  const stderrChunks = [];
+  child.stderr.on('data', (chunk) => {
+    if (stderrChunks.length < 32) stderrChunks.push(chunk.toString('utf8'));
+  });
+  const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
+  const exited = new Promise((resolveExit) => child.once('exit', (code, signal) => resolveExit({ code, signal })));
+  return {
+    async call(payload) {
+      child.stdin.write(`${JSON.stringify(payload)}\n`);
+      const next = await lines.next();
+      if (next.done) {
+        const { code, signal } = await exited;
+        const err = stderrChunks.join('').trim();
+        throw new Error(`chart-example.py worker exited (code ${code}, signal ${signal})${err ? `\n${err}` : ''}`);
+      }
+      const parsed = JSON.parse(next.value);
+      if (!parsed.ok) throw new Error(parsed.error || 'chart-example.py worker failed');
+      return parsed;
+    },
+    async close() {
+      child.stdin.end();
+      await exited;
+    },
+  };
+}
+
+function checkMetadata(example, source) {
   const strings = [example?.source, example?.question, example?.book?.quote,
     ...variants.flatMap((variant) => [example?.[variant]?.caption, example?.[variant]?.summary])];
   if (!strings.every(text) || !Number.isSafeInteger(example.book?.page) || example.book.page <= 0) {
@@ -52,12 +92,10 @@ function readMetadata(python, sections, work, assets, source) {
   }
   const issues = proseIssues(`Source. ${strings.join('\n\n')}`, source);
   if (issues.length) throw new Error(issues.join('\n'));
-  return result;
 }
 
-function measureFigure(xpd, python, variant, file, figure, payload) {
-  writeFileSync(payload, step(python, [pythonHelper, 'adapter', figure, join(repository, 'py', 'figure_facts.py'), variant]));
-  const report = JSON.parse(step(xpd, ['chart-review', file, '--adapter', `cat ${shellQuote(payload)}`, '--format', 'json', '--limit', '0']));
+async function measureFigure(xpd, variant, file, payload) {
+  const report = JSON.parse(await stepAsync(xpd, ['chart-review', file, '--adapter', `cat ${shellQuote(payload)}`, '--format', 'json', '--limit', '0']));
   const runtime = report.read?.facts;
   const measured = runtime?.figures?.[0];
   if (report.read?.files !== 1 || report.read?.python !== 1 || runtime?.error || runtime?.figures?.length !== 1
@@ -68,38 +106,6 @@ function measureFigure(xpd, python, variant, file, figure, payload) {
   return report;
 }
 
-function reviewVariant({ xpd, python, variant, sections, work }) {
-  const file = join(work, `${variant}.py`);
-  const figure = join(work, `${variant}.json`);
-  const payload = join(work, `${variant}.adapter.json`);
-  const section = sections[variants.indexOf(variant) + 1];
-  writeFileSync(file, `${sections[0].trimEnd()}\n\n\n${section.trim()}\n\n\nif __name__ == "__main__":\n    print(make_${variant}(load_data()).to_json())\n`);
-  writeFileSync(figure, step(python, [file]));
-  return measureFigure(xpd, python, variant, file, figure, payload);
-}
-
-function publishFigure({ id, variant, work, assets, xpd, python }) {
-  const name = `${variant}.json`;
-  const figure = join(work, name);
-  const published = join(assets, name);
-  if (id !== 'color-deficient' || variant !== 'before') {
-    copyFileSync(figure, published);
-    return;
-  }
-
-  const spec = JSON.parse(readFileSync(figure, 'utf8'));
-  const apple = spec.data.find(({ name: traceName }) => traceName === 'AAPL');
-  apple.line.dash = 'dash';
-  writeFileSync(published, JSON.stringify(spec));
-  const report = measureFigure(
-    xpd, python, variant, join(work, 'before.py'), published, join(work, 'public-before.adapter.json'),
-  );
-  if (report.findings.some(({ kind }) => kind === 'red-green-only' || kind === 'cvd-collision')) {
-    throw new Error(`public before color gate: ${JSON.stringify(report.findings)}`);
-  }
-  console.log('color-deficient public before | color gate passed');
-}
-
 function compareQuestions(a, b) {
   const bookDiff = (bookOrder[a.book] ?? 9) - (bookOrder[b.book] ?? 9);
   if (bookDiff !== 0) return bookDiff;
@@ -108,27 +114,38 @@ function compareQuestions(a, b) {
   return a.id.localeCompare(b.id);
 }
 
-function generateExample(question, booksMeta, paths, xpd, python, version, order) {
+async function generateExample(worker, question, booksMeta, paths, xpd, version, order) {
   const { id } = question;
   const source = join(sources, `${id}.py`);
   try {
-    const sections = JSON.parse(step(python, [pythonHelper, 'split', source]));
     const work = join(paths.work, id);
     const assets = join(paths.assets, id);
     mkdirSync(work);
     mkdirSync(assets);
-    const { example, table } = readMetadata(python, sections, work, assets, source);
-    const reports = Object.fromEntries(variants.map((variant) => {
-      try {
-        return [variant, reviewVariant({ xpd, python, variant, sections, work })];
-      } catch (error) {
-        throw new Error(`${variant}: ${error.message}`, { cause: error });
-      }
-    }));
-    validateReview(question, reports);
+    const { example, table } = await worker.call({ id, source, work, assets });
+    checkMetadata(example, source);
+    const [beforeReport, afterReport] = await Promise.all(
+      variants.map(async (variant) => {
+        try {
+          return await measureFigure(xpd, variant, join(work, `${variant}.py`), join(work, `${variant}.adapter.json`));
+        } catch (error) {
+          throw new Error(`${variant}: ${error.message}`, { cause: error });
+        }
+      }),
+    );
+    const reports = { before: beforeReport, after: afterReport };
+    const extraLogs = [];
     for (const variant of variants) {
       copyFileSync(join(work, `${variant}.py`), join(assets, `${variant}.py`));
-      publishFigure({ id, variant, work, assets, xpd, python });
+      if (id === 'color-deficient' && variant === 'before') {
+        const publicReport = await measureFigure(xpd, variant, join(work, 'before.py'), join(work, 'public-before.adapter.json'));
+        if (publicReport.findings.some(({ kind }) => kind === 'red-green-only' || kind === 'cvd-collision')) {
+          throw new Error(`public before color gate: ${JSON.stringify(publicReport.findings)}`);
+        }
+        extraLogs.push('color-deficient public before | color gate passed');
+      } else {
+        copyFileSync(join(work, `${variant}.json`), join(assets, `${variant}.json`));
+      }
     }
     const citationList = (question.sources ?? []).map((src) => ({
       book: src.book,
@@ -157,24 +174,29 @@ function generateExample(question, booksMeta, paths, xpd, python, version, order
       sidebar: { order },
     }, `import ChartExample from '../../../../components/ChartExample.astro';\n\n<ChartExample {...${JSON.stringify(props)}} />`));
     return {
-      id,
-      principle: question.principle,
-      page: example.book.page,
-      book: question.book,
-      tier: question.tier,
-      task: question.task,
-      mode: question.mode,
-      sources: citationList.map(({ book, short, page: p }) => ({ book, short, page: p })),
-      question: example.question,
-      beforeCaption: example.before.caption,
-      afterCaption: example.after.caption,
+      question,
+      reports,
+      extraLogs,
+      item: {
+        id,
+        principle: question.principle,
+        page: example.book.page,
+        book: question.book,
+        tier: question.tier,
+        task: question.task,
+        mode: question.mode,
+        sources: citationList.map(({ book, short, page: p }) => ({ book, short, page: p })),
+        question: example.question,
+        beforeCaption: example.before.caption,
+        afterCaption: example.after.caption,
+      },
     };
   } catch (error) {
     throw new Error(`${id} (${source}): ${error.message}`, { cause: error });
   }
 }
 
-export function generateChartExamples(xpd, python, ids) {
+export async function generateChartExamples(xpd, python, ids) {
   const { books, questions: rawQuestions } = readCatalog(xpd, ids);
   const questions = [...rawQuestions].sort(compareQuestions);
   const exampleIds = new Set(questions.map(({ id }) => id));
@@ -186,7 +208,28 @@ export function generateChartExamples(xpd, python, ids) {
     Object.values(paths).forEach((folder) => mkdirSync(folder));
     const version = step(python, [pythonHelper, 'bundle', paths.assets]).trim();
     console.log('Principle | Before findings | Before failed facts | After findings | After failed facts');
-    const items = questions.map((question, index) => generateExample(question, books, paths, xpd, python, version, index + 1));
+    const workerCount = Math.max(1, Math.min(availableParallelism(), 8, questions.length));
+    const workers = Array.from({ length: workerCount }, () => startPythonWorker(python));
+    const results = new Array(questions.length);
+    let cursor = 0;
+    try {
+      await Promise.all(
+        workers.map(async (worker) => {
+          while (cursor < questions.length) {
+            const index = cursor;
+            cursor += 1;
+            results[index] = await generateExample(worker, questions[index], books, paths, xpd, version, index + 1);
+          }
+        }),
+      );
+    } finally {
+      await Promise.all(workers.map((worker) => worker.close()));
+    }
+    const items = results.map(({ question, reports, extraLogs, item }) => {
+      validateReview(question, reports);
+      for (const line of extraLogs) console.log(line);
+      return item;
+    });
     writeFileSync(join(paths.pages, 'index.mdx'), page({
       title: yaml('Chart gallery'),
       description: yaml(`Compare before and after Plotly displays for all ${items.length} principles across Tufte, Cleveland, and Wilke.`),
@@ -211,5 +254,5 @@ export function generateChartExamples(xpd, python, ids) {
 if (process.argv[1] && resolve(process.argv[1]) === script) {
   const { values } = parseArgs({ options: { id: { type: 'string', multiple: true }, xpd: { type: 'string' }, python: { type: 'string' } } });
   if (!values.xpd || !values.python) throw new Error('usage: chart-examples.mjs [--id <id>] --xpd <binary> --python <interpreter>');
-  generateChartExamples(resolve(values.xpd), resolve(values.python), values.id);
+  await generateChartExamples(resolve(values.xpd), resolve(values.python), values.id);
 }

@@ -62,7 +62,7 @@ const NO_EXAMPLE = {
 
 export async function generateReference(xpd, exampleFilter) {
   const python = serverPython();
-  const exampleIds = generateChartExamples(xpd, python, exampleFilter);
+  const exampleIds = await generateChartExamples(xpd, python, exampleFilter);
   const examples = exampleRunner({ repository, xpd, python, pythonPath: join(repository, 'python') });
   const commands = JSON.parse(run(xpd, ['commands']));
   const commandFolder = join(authored, 'commands');

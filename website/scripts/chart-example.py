@@ -1,15 +1,18 @@
+# ruff: noqa: INP001
+
 import ast
 import csv
 import json
 import runpy
 import sys
+from collections.abc import Callable
 from pathlib import Path
-
-from plotly.offline import get_plotlyjs, get_plotlyjs_version
+from typing import Any
 
 MAX_TABLE_ROWS = 50
 METADATA_ASSIGNMENT_ERROR = "The metadata section must assign one literal EXAMPLE"
 SPLIT_ERROR = "An example needs one top-level make_before, make_after and EXAMPLE, and a preamble"
+VARIANTS = ("before", "after")
 
 
 def _section_name(node: ast.stmt) -> str:
@@ -22,7 +25,7 @@ def _section_name(node: ast.stmt) -> str:
             return "preamble"
 
 
-def split_example(source: Path) -> None:
+def split_sections(source: Path) -> list[str]:
     lines = source.read_text(encoding="utf-8").splitlines(keepends=True)
     sections: dict[str, list[str]] = {"preamble": [], "before": [], "after": [], "metadata": []}
     counts = dict.fromkeys(sections, 0)
@@ -36,10 +39,18 @@ def split_example(source: Path) -> None:
     ):
         raise ValueError(SPLIT_ERROR)
     order = ("preamble", "before", "after", "metadata")
-    sys.stdout.write(json.dumps(["\n\n".join(sections[name]) for name in order]))
+    return ["\n\n".join(sections[name]) for name in order]
 
 
-def inspect_example(preamble: Path, metadata: Path, folder: Path) -> None:
+def split_example(source: Path) -> None:
+    sys.stdout.write(json.dumps(split_sections(source)))
+
+
+def _build_metadata(
+    preamble: Path,
+    metadata: Path,
+    folder: Path,
+) -> tuple[dict[str, Any], dict[str, Any]]:
     statements = ast.parse(metadata.read_text(encoding="utf-8").strip()).body
     match statements:
         case [ast.Assign(targets=[ast.Name(id="EXAMPLE")], value=value)]:
@@ -75,18 +86,100 @@ def inspect_example(preamble: Path, metadata: Path, folder: Path) -> None:
                 writer.writerow(columns)
                 writer.writerows(rows)
             table = None
-    sys.stdout.write(json.dumps({"example": example, "table": table}, allow_nan=False))
+    return {"example": example, "table": table}, functions
+
+
+def inspect_example(preamble: Path, metadata: Path, folder: Path) -> None:
+    payload, _ = _build_metadata(preamble, metadata, folder)
+    sys.stdout.write(json.dumps(payload, allow_nan=False))
+
+
+def _make_adapter_payload(
+    decode_bdata: Callable[[dict[str, Any]], dict[str, Any]],
+    spec_raw: dict[str, Any],
+    variant: str,
+) -> str:
+    spec = decode_bdata(spec_raw)
+    if not spec.get("data"):
+        msg = "Plotly figure must have at least one trace"
+        raise ValueError(msg)
+    return json.dumps({"figures": [{"name": variant, "library": "plotly", "spec": spec}]})
 
 
 def adapter_payload(figure: Path, extractor: Path, variant: str) -> None:
     decode_bdata = runpy.run_path(str(extractor))["decode_bdata"]
-    spec = decode_bdata(json.loads(figure.read_text(encoding="utf-8")))
-    if not spec.get("data"):
-        msg = "Plotly figure must have at least one trace"
-        raise ValueError(msg)
     sys.stdout.write(
-        json.dumps({"figures": [{"name": variant, "library": "plotly", "spec": spec}]})
+        _make_adapter_payload(decode_bdata, json.loads(figure.read_text(encoding="utf-8")), variant)
     )
+
+
+def process_chart(
+    decode_bdata: Callable[[dict[str, Any]], dict[str, Any]],
+    chart_id: str,
+    source: Path,
+    work: Path,
+    assets: Path,
+) -> dict[str, Any]:
+    sections = split_sections(source)
+    preamble = work / "preamble.py"
+    metadata = work / "metadata.py"
+    preamble.write_text(sections[0], encoding="utf-8")
+    metadata.write_text(sections[3], encoding="utf-8")
+    result, _ = _build_metadata(preamble, metadata, assets)
+
+    for index, variant in enumerate(VARIANTS):
+        file = work / f"{variant}.py"
+        figure_path = work / f"{variant}.json"
+        payload_path = work / f"{variant}.adapter.json"
+        section = sections[index + 1]
+        code = (
+            f"{sections[0].rstrip()}\n\n\n{section.strip()}\n\n\n"
+            f'if __name__ == "__main__":\n'
+            f"    print(make_{variant}(load_data()).to_json())\n"
+        )
+        file.write_text(code, encoding="utf-8")
+        namespace: dict[str, Any] = {
+            "__name__": f"_chart_{chart_id}_{variant}",
+            "__file__": str(file),
+        }
+        exec(compile(code, str(file), "exec"), namespace)  # noqa: S102
+        figure_json = namespace[f"make_{variant}"](namespace["load_data"]()).to_json()
+        figure_path.write_text(figure_json + "\n", encoding="utf-8")
+        raw_spec = json.loads(figure_json)
+        payload_path.write_text(
+            _make_adapter_payload(decode_bdata, raw_spec, variant), encoding="utf-8"
+        )
+        if chart_id == "color-deficient" and variant == "before":
+            apple = next(trace for trace in raw_spec["data"] if trace.get("name") == "AAPL")
+            apple["line"]["dash"] = "dash"
+            public_path = assets / "before.json"
+            public_path.write_text(json.dumps(raw_spec), encoding="utf-8")
+            (work / "public-before.adapter.json").write_text(
+                _make_adapter_payload(decode_bdata, raw_spec, variant), encoding="utf-8"
+            )
+    return result
+
+
+def run_worker(extractor: Path) -> None:
+    decode_bdata = runpy.run_path(str(extractor))["decode_bdata"]
+    for raw_line in sys.stdin:
+        text = raw_line.strip()
+        if not text:
+            continue
+        job = json.loads(text)
+        try:
+            result = process_chart(
+                decode_bdata,
+                job["id"],
+                Path(job["source"]),
+                Path(job["work"]),
+                Path(job["assets"]),
+            )
+            response: dict[str, Any] = {"ok": True, **result}
+        except Exception as error:  # noqa: BLE001
+            response = {"ok": False, "error": str(error)}
+        sys.stdout.write(json.dumps(response, allow_nan=False) + "\n")
+        sys.stdout.flush()
 
 
 def main() -> None:
@@ -97,7 +190,11 @@ def main() -> None:
         inspect_example(*map(Path, args))
     elif mode == "adapter":
         adapter_payload(Path(args[0]), Path(args[1]), args[2])
+    elif mode == "worker":
+        run_worker(Path(args[0]))
     elif mode == "bundle":
+        from plotly.offline import get_plotlyjs, get_plotlyjs_version  # noqa: PLC0415
+
         version = get_plotlyjs_version()
         (Path(args[0]) / f"plotly-{version}.min.js").write_text(get_plotlyjs(), encoding="utf-8")
         sys.stdout.write(version)

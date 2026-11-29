@@ -30,6 +30,7 @@ on:
       - LICENSE-*
       - .github/actions/build-setup/**
       - .github/workflows/docs.yml
+      - .github/scripts/check_ci_budget.py
   push:
     branches: [main]
     paths: *inputs
@@ -41,20 +42,37 @@ jobs:
   build:
     permissions:
       contents: read
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    cache-mode: read
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted", "homelab"]') || 'ubuntu-latest' }}
+    timeout-minutes: 12
     # A new push to the same pull request cancels its older build.
     concurrency:
       group: docs-build-${{ github.event.pull_request.number || github.ref }}
       cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     steps:
+      - name: Start timer
+        run: echo "START_EPOCH=$(date +%s)" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./.github/actions/build-setup
+      - if: runner.environment != 'self-hosted'
+        uses: ./.github/actions/build-setup
+        with:
+          save-cache: 'false'
+      - if: runner.environment == 'self-hosted'
+        run: |
+          mise trust --quiet
+          mise install --yes
+          mise bin-paths >> "$GITHUB_PATH"
+          mise env --dotenv >> "$GITHUB_ENV"
       - run: mise run docs
         env:
           MISE_TASK_RUN_AUTO_INSTALL: "false"
           XPD_NEWEST_LIBRARIES: ${{ github.event_name == 'schedule' && '1' || '' }}
+      - name: Enforce Docs performance budget
+        run: |
+          python3 .github/scripts/check_ci_budget.py --enforce --workflow docs \
+            --start-epoch "$START_EPOCH" \
+            --self-hosted-max-seconds 150 \
+            --hosted-max-seconds 300 \
+            --require-file ~/.cache/xpd/models/embeddinggemma-300M-Q8_0.gguf
       - if: github.event_name != 'pull_request'
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       - if: github.event_name != 'pull_request'
