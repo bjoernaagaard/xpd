@@ -4,7 +4,7 @@ The bare command lists findings, per-feature or per-hypothesis questions, and pi
 
 ```console
 $ xpd feature-engineering --questions --format json | jq -c '[.questions[].id] | sort'
-["availability","feature-transforms","grouping","lineage","mechanism","regimes","target-transforms","value","weighting"]
+["ablation-scorer","availability","feature-exclusions","feature-transforms","grouping","lineage","mechanism","regimes","target-transforms","value","weighting"]
 ```
 
 ## Manifest

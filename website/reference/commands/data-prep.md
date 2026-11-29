@@ -25,7 +25,7 @@ xpd stores runs under `.git/xpd-data-prep.json`, or in the shared `.git/xpd-ledg
 
 ```console
 $ xpd data-prep --questions --format json | jq -c '{facts: (.facts | length), questions: (.questions | length)}'
-{"facts":14,"questions":13}
+{"facts":14,"questions":14}
 ```
 
 ## Exit status

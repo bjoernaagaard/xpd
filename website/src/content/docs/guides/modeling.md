@@ -25,11 +25,11 @@ flowchart LR
 | Comparisons and metrics | `baseline-not-observed`, `metric-loss-mismatch`, `metric-response`, `model-explanation` |
 | Calibration and uncertainty | `conformal-leakage`, `conformal-configuration` |
 
-Inspect the eleven-question catalog at any time:
+Inspect the checklist questions in the catalog:
 
 ```console
 $ xpd modeling --questions --format json | jq -c '[.questions[].id]'
-["model-family","grouped-predictors","validation-scheme","cv-optimization","baseline-comparison","metric-and-loss","probability-calibration","uncertainty-and-conformal","first-failure","model-explanation","pipeline-evidence"]
+["model-family","grouped-predictors","validation-scheme","cv-optimization","baseline-comparison","metric-and-loss","feature-exclusions","probability-calibration","uncertainty-and-conformal","first-failure","model-explanation","pipeline-evidence"]
 ```
 
 ## Run a recorded review
