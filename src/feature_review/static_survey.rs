@@ -121,7 +121,12 @@ pub(super) fn survey(
         (None, _) => Value::Null,
     };
     let catalog = QuestionCatalog::load(CATALOG)?;
-    let checklist = build_checklist(&catalog, features, manifest.as_ref());
+    let checklist = build_checklist(
+        &catalog,
+        features,
+        manifest.as_ref(),
+        python.keys().next().map(String::as_str),
+    );
     Ok(SurveyOutput {
         read: Read {
             manifest,
@@ -137,6 +142,7 @@ fn build_checklist(
     catalog: &QuestionCatalog,
     features: &[Feature],
     manifest: Option<&Manifest>,
+    first_python_file: Option<&str>,
 ) -> Vec<ledger::ChecklistEntry> {
     let mut checklist: Vec<_> = features
         .iter()
@@ -148,17 +154,28 @@ fn build_checklist(
             )
         })
         .collect();
-    if let Some(manifest) = manifest {
-        let pipeline_owner = manifest
-            .pipeline
-            .as_ref()
-            .and_then(|pipeline| pipeline.owner.clone())
-            .unwrap_or_else(|| "feature-review.json".to_owned());
-        checklist.extend(catalog.checklist_for_scope(
-            BTreeSet::from([("pipeline".to_owned(), pipeline_owner)]),
+    let pipeline_owner = manifest
+        .map(|manifest| {
+            manifest
+                .pipeline
+                .as_ref()
+                .and_then(|pipeline| pipeline.owner.clone())
+                .unwrap_or_else(|| "feature-review.json".to_owned())
+        })
+        .or_else(|| first_python_file.map(str::to_owned));
+    if let Some(owner) = pipeline_owner {
+        let pipeline_items = catalog.checklist_for_scope(
+            BTreeSet::from([("pipeline".to_owned(), owner)]),
             "pipeline",
             Some("pipeline"),
-        ));
+        );
+        checklist.extend(pipeline_items.into_iter().filter(|item| {
+            manifest.is_some()
+                || matches!(
+                    item.question.as_str(),
+                    "ablation-scorer" | "feature-exclusions"
+                )
+        }));
     }
     checklist
 }

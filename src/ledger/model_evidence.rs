@@ -62,6 +62,7 @@ impl ModelEvidence {
             "cv-optimization",
             "baseline-comparison",
             "metric-and-loss",
+            "feature-exclusions",
             "probability-calibration",
             "uncertainty-and-conformal",
             "first-failure",
@@ -107,6 +108,7 @@ impl ModelEvidence {
                     "cv-optimization",
                     "baseline-comparison",
                     "metric-and-loss",
+                    "feature-exclusions",
                     "grouped-predictors",
                     "first-failure",
                 ] {

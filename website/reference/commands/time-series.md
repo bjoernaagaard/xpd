@@ -1,4 +1,4 @@
-Use `xpd time-series` to examine time series and decide how to group them before fitting a model. The bare command lists findings and, when an adapter is supplied, a checklist for each measured series and group. Use `--format json` for finding IDs and measurements, or `--since <commit>` to compare finding counts. With `--since HEAD` and no tracked edits, the comparison uses the parent of HEAD so the most recent fix is visible.
+Use `xpd time-series` to examine time series and decide how to group them before fitting a model. The bare command lists findings and a checklist for each measured series and group. Without measured series, the checklist asks about the scorer and exogenous drivers for the pipeline. Use `--format json` for finding IDs and measurements, or `--since <commit>` to compare finding counts. With `--since HEAD` and no tracked edits, the comparison uses the parent of HEAD so the most recent fix is visible.
 
 ## Adapters
 

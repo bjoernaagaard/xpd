@@ -4,10 +4,10 @@ Use `xpd modeling` to review model family choices, grouped or hierarchical predi
 
 ```console
 $ xpd modeling --questions --format json | jq -c '[.questions[].id]'
-["model-family","grouped-predictors","validation-scheme","cv-optimization","baseline-comparison","metric-and-loss","probability-calibration","uncertainty-and-conformal","first-failure","model-explanation","pipeline-evidence"]
+["model-family","grouped-predictors","validation-scheme","cv-optimization","baseline-comparison","metric-and-loss","feature-exclusions","probability-calibration","uncertainty-and-conformal","first-failure","model-explanation","pipeline-evidence"]
 ```
 
-The catalog includes 11 measured facts, 11 checklist questions, and 15 MCP gate names. Listing the catalog runs no project code.
+The catalog includes measured facts, checklist questions, and MCP gate names. Listing the catalog runs no project code.
 
 Run `xpd modeling <paths> --limit 0 --format json` to list findings, inventory, and checklist. Add `--adapter adapter.py` for runtime measurements. Repeat the recorded paths and adapter when listing during a run. `read.models` identifies each model by `file` and qualified `binding`. The stable model ID prefixes its checklist IDs. Resolved findings include a `model` ID. With no adapter, `read.facts` is null. Adapter errors appear under `read.facts.error` and leave the static list available. Recorded stages require valid measurements when an adapter is configured and enforce checklist evidence rules on `plan`, `gate`, and `finish`.
 

@@ -62,7 +62,7 @@ questions:
     look: "The heteroscedasticity fact. Pass when the plan names a variance model (arch GARCH family), a log or Box-Cox transform, or weighted fit, or na when het_arch p is at least 0.05 and the half variance ratio is under 1.5."
   - id: exogenous-future
     text: "Which exogenous drivers does this entity need, and are their future values known or must they be forecast?"
-    look: "The static missing-future-exog findings, the metadata columns, and calendar features in the code. Pass only when every driver is known ahead (calendar, price, planned promotion) or itself forecast in the plan."
+    look: "The static missing-future-exog findings, the metadata columns, and calendar features in the code. Pass only when every retained driver is known ahead (calendar, price, planned promotion) or itself forecast in the plan. For discarded drivers, record what signal could be lost and why the exclusion makes sense."
   - id: group-membership
     text: "Is this entity in the right group, and does it share period and phase with the rest of the group?"
     look: "The series profile, hidden cluster id and group-seasonality-match fact. Pass when the entity sits in its cluster or metadata group with matching phase, or accepted when it is modelled alone despite the mismatch."
@@ -71,7 +71,7 @@ questions:
     look: "The group-coherence fact, hierarchy fact, series length and intermittency class. Independent when the group is incoherent or the series is long and idiosyncratic; pooled when the group is coherent and series are short; hierarchical only when a summing hierarchy exists and coherence passes. The answer names one of the three words. For reconciliation, verify that forecast and holdout keys match one to one and parents equal their leaf sums at each date. For backtests, review the recorded cross-validation windows, cutoffs, step size and horizon."
   - id: metric-fit
     text: "Does the scoring metric fit this entity, and is it computed on a chronological holdout with its training frame?"
-    look: "The evaluation findings (random-time-split, mape-on-intermittent, mase-without-train-df) and the intermittency class. Pass when the metric is MASE, MAE, RMSSE or pinball on a time-ordered holdout; MAPE on an intermittent entity cannot pass."
+    look: "Before comparing forecasts, consider a suitable built-in metric and a custom scorer that reflects the cost by horizon, entity or error direction. Record the chosen scorer and why the custom option was chosen or set aside, or cite the applicable modeling decision. Use chronological evaluation with its training frame where required. If the review does not compare or plan to compare forecasts, record why the scoring decision does not apply."
   - id: length-and-history
     text: "Is this entity long enough for the periods claimed, with at least two full cycles of the longest period?"
     look: "The cadence fact n and the longest detected period. Pass when n covers two cycles, or the plan drops the long period claim; a 365 day period on 182 stamps cannot pass."

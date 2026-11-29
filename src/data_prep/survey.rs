@@ -81,10 +81,7 @@ pub(super) fn survey(
         }),
         Err(error) => return Err(error),
     };
-    let checklist = match &facts {
-        Some(facts) => build_column_checklist(facts, &files, paths, tree)?,
-        None => Vec::new(),
-    };
+    let checklist = build_checklist(facts.as_ref(), &files, paths, tree)?;
     Ok(SurveyOutput {
         read: Read {
             files: files.len(),
@@ -103,8 +100,8 @@ pub(super) fn survey(
     })
 }
 
-fn build_column_checklist(
-    facts: &column_adapter::Facts,
+fn build_checklist(
+    facts: Option<&column_adapter::Facts>,
     files: &[PathBuf],
     paths: &[PathBuf],
     tree: Tree<'_>,
@@ -118,6 +115,14 @@ fn build_column_checklist(
         },
         |path| tree.tracked(path).unwrap_or_else(|| tree.shown(path)),
     );
+    let mut checklist = catalog.checklist_for_scope(
+        BTreeSet::from([("pipeline".to_owned(), owner.clone())]),
+        "pipeline",
+        Some("pipeline"),
+    );
+    let Some(facts) = facts else {
+        return Ok(checklist);
+    };
     let time_split_col = facts.target.clone().or_else(|| {
         facts
             .columns
@@ -126,7 +131,6 @@ fn build_column_checklist(
             .or_else(|| facts.columns.first())
             .map(|col| col.name.clone())
     });
-    let mut checklist = Vec::new();
     for column in &facts.columns {
         let is_target = facts.target.as_ref() == Some(&column.name);
         let is_time_split_owner = time_split_col.as_ref() == Some(&column.name);

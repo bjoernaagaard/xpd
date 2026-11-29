@@ -42,6 +42,10 @@ facts:
     text: "Check that no exact duplicate row sits on both sides of the split."
     how: "Adapter reports full-row duplicate share (L25). Above 0, the checklist duplicate question must be answered pass only with deduplication or a group-aware split named in the reason."
 questions:
+  - id: "feature-exclusions"
+    scope: "pipeline"
+    text: "Which source columns did data preparation exclude from the modeling inputs, and what signal could be lost?"
+    look: "Compare the raw input schema with the retained features. For each dropped column or related group, record its role or domain signal, what could be lost and why removal is sensible. Check whether keys still serve joins, grouping or splits, and distinguish leakage from a usable pre-cutoff proxy. Record explicitly when no columns were excluded."
   - id: "outlier-meaning"
     text: "Is each outlier in this column an error or a real extreme, and should it be clipped, kept or dropped?"
     look: "The adapter outlier share, the 10 largest values and whether they recur. Clip or drop only errors inside the Pipeline (feature_engine.outliers Winsorizer, OutlierTrimmer, ArbitraryOutlierCapper); keep real extremes and prefer RobustScaler, skrub.SquashingScaler, or QuantileTransformer."

@@ -1,6 +1,6 @@
 Use `xpd data-prep` to check Python preparation code from raw data through imputation, splitting, and scaling the features and target. The [data preparation guide](../../guides/data-prep/) shows how to record the work.
 
-The bare command lists findings, the pipeline graph, and optional facts and checklist items for the columns. Findings are grouped by leakage, joins, target transforms, coercion, and pipeline shape. Use `--format json` to get their stable IDs, and `--questions` to list the catalog without scanning files.
+The bare command lists findings, the pipeline graph, a checklist question about excluded source columns, and optional column facts and questions. Findings are grouped by leakage, joins, target transforms, coercion, and pipeline shape. Use `--format json` to get their stable IDs, and `--questions` to list the catalog without scanning files.
 
 ## Adapters
 

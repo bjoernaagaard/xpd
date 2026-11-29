@@ -57,7 +57,10 @@ The xpd MCP server holds only tools that a shell command cannot be (`discovery_g
 Every workflow below uses the same recorded ledger lifecycle stored in Git (inspect visually
 with MCP `show_ledger`):
 
-1. **Start** from a clean commit: `xpd <workflow> start <paths> --check "<check-cmd>" [options]`
+1. **Start** from a clean commit: `xpd <workflow> start <paths> --check "<check-cmd>" [options]`.
+   Before scoring models, forecasts or feature ablations, discuss a built-in metric and a custom
+   scorer with the user. Before excluding inputs, discuss what signal may be lost and why the
+   exclusion makes sense. Record the decisions with the relevant checklist answers.
 2. **List** findings, checklist items, and environment packages:
    `xpd <workflow> <paths> [same options] --format json`. For workflows that recommend optional
    libraries (`charts`, `data-prep`, `time-series`, `feature-engineering`, `modeling`,

@@ -11,7 +11,7 @@ Run `xpd modeling <paths>` before trusting a reported model score. It discovers 
 flowchart LR
     Code["Model, tuning & explanation code"] --> Static["Check scaling, splitters, CV search, scoring, glum, quantile_forest, skore, shap, fippy, effector, Optuna & MAPIE rules"]
     Adapter["Development fold --adapter"] --> Folds["Measure candidates, estimator profile, residuals, groups, calibration & conformal/quantile coverage"]
-    Static --> Ledger["Finding ledger and 11-question per-model checklist"]
+    Static --> Ledger["Finding ledger and per-model checklist"]
     Folds --> Ledger
     Ledger --> Loop["start -> plan -> gate -> finish"]
 ```

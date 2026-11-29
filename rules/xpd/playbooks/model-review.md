@@ -198,7 +198,7 @@ def glm_quantile_forest_search_and_skore(
 
 ## Commands
 
-1. Run `xpd modeling --questions --format json` to inspect all 11 checklist questions (`model-family`, `grouped-predictors`, `validation-scheme`, `cv-optimization`, `baseline-comparison`, `metric-and-loss`, `probability-calibration`, `uncertainty-and-conformal`, `first-failure`, `model-explanation`, `pipeline-evidence`).
+1. Run `xpd modeling --questions --format json` to inspect the checklist, including the scoring and feature exclusion questions.
 2. Run `xpd modeling <paths> --limit 0 --format json --adapter adapter.py` to measure `estimator_profile`, multi-family `candidates`, `residuals` (bias, heteroscedasticity, extrapolation), `group_performance`, `purge_gap`, Brier/log-loss/ECE calibration, and MAPIE conformal or quantile-forest coverage (MWI and SSC). Inspect `packages.installed` and `packages.missing` in the ledger output first; when a missing recommended package (`glum`, `skore`, `optuna-integration`, `mapie`, `quantile-forest`, `venn-abers`, `shap`, `fippy`, `effector`, etc.) fits the task, ask the user whether to add it (for example `uv add <package>`) before falling back to hand-rolled manual code. For local prediction attribution, held-out predictive feature importance, and feature-response curves, see `xpd api xpd/recipe/model-explanation`. Keep the final test set out of the adapter.
 3. Commit the code and adapter, run `xpd modeling start <paths> --check "git diff --check" --adapter adapter.py`, then iterate through `plan -> approve -> gate -> status -> finish`.
 

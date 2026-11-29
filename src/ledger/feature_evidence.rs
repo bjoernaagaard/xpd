@@ -144,8 +144,19 @@ impl FeatureEvidence {
                 fold_field(&self.facts, "variants").ne(fold_field(&current.facts, "variants"));
             let baseline_changed = fold_field(&self.facts, "baseline_score")
                 .ne(fold_field(&current.facts, "baseline_score"));
+            if context_changed || self.facts["protocol"] != current.facts["protocol"] {
+                stale.insert("pipeline/ablation-scorer".to_owned());
+            }
             if context_changed || features_changed || variants_changed || baseline_changed {
                 stale.insert("pipeline/feature-transforms".to_owned());
+            }
+            if context_changed
+                || self.candidates != current.candidates
+                || features_changed
+                || stale.iter().any(|item| item.ends_with("/value"))
+                || variants_changed
+            {
+                stale.insert("pipeline/feature-exclusions".to_owned());
             }
             if context_changed || target_changed || variants_changed || baseline_changed {
                 stale.insert("pipeline/target-transforms".to_owned());
@@ -156,6 +167,9 @@ impl FeatureEvidence {
             if context_changed || target_changed || variants_changed {
                 stale.insert("pipeline/weighting".to_owned());
             }
+        } else if !changed.is_empty() {
+            stale.insert("pipeline/ablation-scorer".to_owned());
+            stale.insert("pipeline/feature-exclusions".to_owned());
         }
         stale
     }
@@ -219,11 +233,12 @@ impl FeatureEvidence {
         item: &str,
     ) -> Result<()> {
         ensure!(
-            !self.context.is_null()
-                && matches!(
-                    question,
-                    "feature-transforms" | "target-transforms" | "grouping" | "weighting"
-                ),
+            matches!(question, "ablation-scorer" | "feature-exclusions")
+                || (!self.context.is_null()
+                    && matches!(
+                        question,
+                        "feature-transforms" | "target-transforms" | "grouping" | "weighting"
+                    )),
             "the checklist has no pipeline item {item}"
         );
         ensure!(
@@ -232,7 +247,9 @@ impl FeatureEvidence {
         );
         if verdict == ChecklistVerdict::NotApplicable {
             ensure!(
-                matches!(question, "grouping" | "weighting"),
+                matches!(question, "grouping" | "weighting")
+                    || (question == "ablation-scorer"
+                        && self.facts["protocol"]["metric"].is_null()),
                 "na does not apply to {item}"
             );
             if question == "grouping" {

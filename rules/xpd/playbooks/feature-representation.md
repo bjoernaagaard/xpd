@@ -191,7 +191,7 @@ def skrub_and_feature_engine_pipeline() -> tuple[Pipeline, Pipeline]:
 
 ## Commands
 
-1. `xpd feature-review --questions --format json` prints all five per-feature questions and all four pipeline questions (`feature-transforms`, `target-transforms`, `grouping`, `weighting`).
+1. `xpd feature-engineering --questions --format json` lists the feature and pipeline questions, including the ablation scorer and feature exclusions.
 2. `xpd feature-review start <paths> --adapter adapter.py --check "<check-cmd>"` starts a recorded review that measures `baseline_stability`, `stability`, `target_profile`, `target_drift`, `group_structure` and paired `variants`.
 3. `xpd check <file> --format json` checks all bundled feature library rule packs statically before fitting.
 

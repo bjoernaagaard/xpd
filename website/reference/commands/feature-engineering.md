@@ -1,6 +1,6 @@
 Use `xpd feature-engineering` to review the domain mechanism, publication cutoff, development-fold lift, separate feature and target transforms, grouping strategy, and sample weighting of a model pipeline.
 
-The bare command lists findings, per-feature or per-hypothesis questions, and four pipeline-level representation questions (`pipeline/feature-transforms`, `pipeline/target-transforms`, `pipeline/grouping`, `pipeline/weighting`). Paths default to `.` or to those recorded by `start`. Use `--kind`, `--limit` and `--since` to compare or filter the display. `--questions` prints the catalog without a project. JSON lists `read`, `findings`, `summary` and `checklist`. Findings include their source rule and locations. `read` holds the manifest, graph and runtime facts. A static-only list has `read.facts: null`.
+The bare command lists findings, per-feature or per-hypothesis questions, and pipeline questions about the ablation scorer, feature exclusions, transforms, grouping, and weighting. Paths default to `.` or to those recorded by `start`. Use `--kind`, `--limit` and `--since` to compare or filter the display. `--questions` prints the catalog without a project. JSON lists `read`, `findings`, `summary` and `checklist`. Findings include their source rule and locations. `read` holds the manifest, graph and runtime facts. A static-only list has `read.facts: null`.
 
 ```console
 $ xpd feature-engineering --questions --format json | jq -c '[.questions[].id] | sort'
@@ -9,7 +9,7 @@ $ xpd feature-engineering --questions --format json | jq -c '[.questions[].id] |
 
 ## Manifest
 
-Commit `feature-review.json` at the Git root. Without it the survey runs only the pack and encoder rules, and the text output says so. The rolling and duplicate checks, the checklist and `--adapter` need it. Select every owning file. A feature needs an output `column` and can name a graph `node` that resolves once in its owner. A hypothesis can live in an existing project note. Use its original ID when implementing it. The ID `pipeline` is reserved for the pipeline-level checklist items.
+Commit `feature-review.json` at the Git root. Without it the survey runs the pack and encoder rules and asks about scoring and exclusions for the pipeline. The rolling and duplicate checks, per-feature and representation questions, and `--adapter` need the manifest. Select every owning file. A feature needs an output `column` and can name a graph `node` that resolves once in its owner. A hypothesis can live in an existing project note. Use its original ID when implementing it. The ID `pipeline` is reserved for the pipeline-level checklist items.
 
 ```json title="feature-review.json"
 {
@@ -26,7 +26,7 @@ Commit `feature-review.json` at the Git root. Without it the survey runs only th
 }
 ```
 
-An optional `pipeline` block sets `owner` (the file checked when gating a design fix for `pipeline/feature-transforms`, `pipeline/target-transforms`, `pipeline/grouping` or `pipeline/weighting`, defaulting to `feature-review.json`) and `group_cols` (candidate grouping characteristics such as delivery hour or entity ID measured per fold).
+An optional `pipeline` block sets `owner` (the file checked when gating a design fix for a pipeline question, defaulting to `feature-review.json`) and `group_cols` (candidate grouping characteristics such as delivery hour or entity ID measured per fold).
 
 A `rolling` declaration has `source` (a parameter or literal column), optional `group_keys` and optional `prior_only`. The survey checks direct trailing windows, all-row supervised target encoding before outer cross-validation (across scikit-learn and `feature_engine`, including `GridSearchCV`, `RandomizedSearchCV`, `HalvingGridSearchCV`, `HalvingRandomSearchCV`, and `OptunaSearchCV`), exact arithmetic duplicates across declared nodes in one Driver, `skrub` joiner/encoder/DataOp contracts, `feature_engine` capping/lagging/correlation-selection contracts, `fippy` held-out predictive feature importance contracts (observation-wise losses, `set_y_train`, conditional samplers, and training-row evaluation), monotone spline and interval encoder contracts, nested CV seeding, sample-weight routing in scikit-learn, scikit-lego and MLForecast, shrinkage arguments on grouped estimators, reversible target transforms, and local scaler and exogenous lag contracts in CoreForecast, UtilsForecast and MLForecast. Prior-only declarations should reflect what was available at publication time.
 

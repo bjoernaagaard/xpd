@@ -52,11 +52,11 @@ Commit `feature-review.json` at the repository root to declare the target, predi
 5. Record fixes, accepted findings, and checklist verdicts with `xpd feature-engineering plan plan.json`. Approve interface changes with `xpd feature-engineering approve <fix>`, commit one fix, and verify it with `xpd feature-engineering gate <fix>`. A kept gate reopens checklist answers whose measured evidence changed.
 6. Restore an abandoned edit before `xpd feature-engineering drop <fix> --reason "<reason>"`, resume with `xpd feature-engineering status`, and close the ledger with `xpd feature-engineering finish`.
 
-Inspect the built-in nine-question catalog (five per-feature questions plus four pipeline-level questions) at any time:
+Use the catalog to review the feature and pipeline questions:
 
 ```console
 $ xpd feature-engineering --questions --format json | jq -c '[.questions[].id] | sort'
-["availability","feature-transforms","grouping","lineage","mechanism","regimes","target-transforms","value","weighting"]
+["ablation-scorer","availability","feature-exclusions","feature-transforms","grouping","lineage","mechanism","regimes","target-transforms","value","weighting"]
 ```
 
 See the [command reference](../../commands/feature-engineering/) for the full manifest and adapter contracts.

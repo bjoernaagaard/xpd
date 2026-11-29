@@ -875,7 +875,7 @@ fn chart_prompt(prompt: &str) -> bool {
     strong || weak.len() >= 2
 }
 
-const MODEL_REVIEW_HINT: &str = "Model selection, validation, and explanation task: run `xpd modeling <paths>` to list scaling, splitter, CV-tuning, metric, grouping, MAPIE, and explanation (`shap`, `fippy`, `effector`) findings plus the 11-question checklist. Use `xpd modeling start` to record the review, follow the `xpd` skill, and read `xpd api xpd/recipe/model-review` or `xpd api xpd/recipe/model-explanation`.";
+const MODEL_REVIEW_HINT: &str = "Model selection, validation, and explanation task: run `xpd modeling <paths>` to list scaling, splitter, CV-tuning, grouping, MAPIE, and explanation findings and the checklist for custom scoring and feature exclusions. Use `xpd modeling start` to record the review, follow the `xpd` skill, and read `xpd api xpd/recipe/model-review` or `xpd api xpd/recipe/model-explanation`.";
 
 fn is_model_review_symbol(word: &str) -> bool {
     matches!(

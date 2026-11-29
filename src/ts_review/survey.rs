@@ -114,13 +114,12 @@ pub(super) fn survey(
             .map_or_else(|| ".".to_owned(), |path| tree.shown(path));
         (shown.clone(), shown)
     });
-    let checklist = if let Some(facts) = &facts {
-        let catalog = QuestionCatalog::load(CATALOG)?;
+    if let Some(facts) = &facts {
         add_runtime_findings(facts, &shown, &tracked, &mut findings);
-        build_series_checklist(facts, &catalog, &tracked)
-    } else {
-        Vec::new()
-    };
+    }
+    let catalog = QuestionCatalog::load(CATALOG)?;
+    let checklist =
+        build_series_checklist(facts.as_ref().unwrap_or(&Value::Null), &catalog, &tracked);
     Ok(SurveyOutput {
         read: Read {
             files: files.len(),
@@ -244,7 +243,18 @@ fn build_series_checklist(
     catalog: &QuestionCatalog,
     owner: &str,
 ) -> Vec<ChecklistEntry> {
-    let mut checklist = Vec::new();
+    let mut checklist = if rows(facts, "series").next().is_none() {
+        catalog
+            .checklist(
+                BTreeSet::from([("pipeline".to_owned(), owner.to_owned())]),
+                "pipeline",
+            )
+            .into_iter()
+            .filter(|item| matches!(item.question.as_str(), "metric-fit" | "exogenous-future"))
+            .collect()
+    } else {
+        Vec::new()
+    };
     for series in rows(facts, "series") {
         let Some(id) = series["unique_id"].as_str() else {
             continue;
@@ -256,8 +266,8 @@ fn build_series_checklist(
             }
             match item.question.as_str() {
                 "break-cause" if rows(&series["breaks"], "candidates").count() == 0 => return None,
-                "metric-fit" if !is_intermittent(series) => {
-                    "Check the chronological holdout, availability of the training frame and whether the error measure matches the cost of mistakes.".clone_into(&mut item.look);
+                "metric-fit" if is_intermittent(series) => {
+                    item.look.push_str(" Check the intermittency class and the evaluation findings (random-time-split, mape-on-intermittent, mase-without-train-df). Consider MASE, MAE, RMSSE or pinball. MAPE on an intermittent entity cannot pass.");
                 }
                 "length-and-history" => {
                     let unsupported = rows(series, "unsupported_periods").any(|_| true);
