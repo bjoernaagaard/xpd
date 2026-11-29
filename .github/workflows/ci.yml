@@ -28,6 +28,8 @@ jobs:
       - if: runner.environment == 'self-hosted'
         run: |
           git clean -fd
+          if [ -L target ]; then rm target; fi
+          mkdir -p target
           mise trust --quiet
           mise install --yes
           mise bin-paths >> "$GITHUB_PATH"

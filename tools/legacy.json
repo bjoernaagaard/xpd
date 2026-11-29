@@ -544,7 +544,7 @@
   "src/workspace.rs": "79",
   "website/astro.config.mjs": "50,55-56,80",
   "website/ec.config.mjs": "4-5",
-  "website/scripts/examples.mjs": "1-21,40,57,73,76,88,105,109,114,123-124,135",
+  "website/scripts/examples.mjs": "40,57,73,76,88",
   "website/scripts/exec.mjs": "1",
   "website/scripts/generate.mjs": "1",
   "website/scripts/mcp_listing.py": "43",

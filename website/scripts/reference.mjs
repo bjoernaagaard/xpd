@@ -1,5 +1,6 @@
 
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { availableParallelism } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -126,6 +127,7 @@ export async function generateReference(xpd, exampleFilter) {
   }
 
   const flagProblems = [];
+  const exampleTasks = [];
   const mcp = mcpListing(xpd, python);
   const checkFlags = (source, markdown, name) => {
     const file = relative(repository, source);
@@ -139,7 +141,7 @@ export async function generateReference(xpd, exampleFilter) {
     version: run(xpd, ['--version']).trim().replace(/^xpd /, ''),
     checkExample: async (source, markdown, name) => {
       checkFlags(source, markdown, name);
-      await runExamples(source, name);
+      exampleTasks.push(() => runExamples(source, name));
     },
   });
 
@@ -150,7 +152,7 @@ export async function generateReference(xpd, exampleFilter) {
     mcpOut: join(docs, 'mcp'),
     checkExample: async (source, markdown, name) => {
       checkFlags(source, markdown, null);
-      await runExamples(source, name, { tool: name });
+      exampleTasks.push(() => runExamples(source, name, { tool: name }));
     },
   });
 
@@ -167,8 +169,20 @@ export async function generateReference(xpd, exampleFilter) {
   for (const source of otherPages) {
     const file = relative(repository, source);
     flagProblems.push(...unknownFlags(readFileSync(source, 'utf8'), null).map((problem) => `${file}: ${problem}`));
-    await examples.check(file);
+    exampleTasks.push(() => examples.check(file));
   }
+
+  const concurrency = process.env.XPD_EXAMPLES === 'write' ? 1 : Math.max(1, Math.min(availableParallelism(), 4, exampleTasks.length));
+  let taskCursor = 0;
+  await Promise.all(
+    Array.from({ length: concurrency }, async () => {
+      while (taskCursor < exampleTasks.length) {
+        const index = taskCursor;
+        taskCursor += 1;
+        await exampleTasks[index]();
+      }
+    }),
+  );
 
   if (flagProblems.length) {
     throw new Error(`Pages name flags that their command does not take:\n${flagProblems.join('\n')}`);
