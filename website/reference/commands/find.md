@@ -5,11 +5,11 @@ Run `xpd find "<task>"` before choosing a library function to search xpd's bundl
 ```console
 $ xpd find "rounded bars" --kind recipe
 Recipes
-plotly/recipe/rounded-bars [recipe]
+plotly/recipe/rounded-bars [recipe] [installed 7.1]
 Rounded Bars
-pandas/recipe/round-each-value-in-the-index-to-the [recipe]
+pandas/recipe/round-each-value-in-the-index-to-the [recipe] [installed 3.1.1]
 Round each value in the Index to the given number of decimals.
-numpy/recipe/round-to-nearest-integer-towards-zero [recipe]
+numpy/recipe/round-to-nearest-integer-towards-zero [recipe] [installed 2.5.5]
 Round to nearest integer towards zero.
 ```
 
