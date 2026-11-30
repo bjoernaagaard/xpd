@@ -105,6 +105,22 @@ impl Listing {
         }
     }
 
+    /// Reads a file outside the selected paths from the surveyed tree or commit.
+    pub(crate) fn text_at_absolute_path(&self, path: &Path) -> Option<String> {
+        match &self.origin {
+            Origin::Disk { .. } => fs::read_to_string(path).ok(),
+            Origin::Commit {
+                source,
+                commit,
+                copy,
+                ..
+            } => {
+                let relative = path.strip_prefix(copy).ok()?.to_str()?;
+                source.read_file_at(commit, relative)
+            }
+        }
+    }
+
     /// The absolute path of the file at `path`, which the tree of the survey names below its
     /// top. A file of a commit keeps the path it has in the copy of the commit.
     pub(crate) fn absolute(&self, path: &Path) -> Option<PathBuf> {

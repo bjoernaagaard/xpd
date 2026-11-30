@@ -6,6 +6,8 @@ Run `xpd enhance harden` to find silent failures, fixed waits, retries, and unre
 | Fixed waits and retries | `sleep-or-retry` |
 | Disabled or unreliable tests | `disabled-test`, `flaky-test` |
 
+Go and Rust source can surface empty error branches, fixed waits, and skipped tests.
+
 Each module with a finding, including test files, gets six checklist items. Run `xpd enhance harden --questions` to read the questions and the facts that inform them. Set `goal` to `design` for a checklist fix.
 
 At each gate, xpd repeats the first check after the checks pass. The exit status and the SHA-256 digest of stdout must agree with the first execution.

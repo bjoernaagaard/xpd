@@ -1,13 +1,13 @@
 ---
 title: Untangle codebase structure
-description: Map Python and Rust module coupling, preview mechanical --move and --inline-facade refactors, and clean up structural debt in a recorded xpd enhance untangle ledger.
+description: Map Python, Go, Rust, JavaScript, and TypeScript module coupling, preview mechanical --move and --inline-facade refactors, and clean up structural debt in a recorded xpd enhance untangle ledger.
 ---
 
 Run `xpd enhance untangle` to find code that changes together in separate files, needless module links, and dead weight using source files and Git history without running project code.
 
 ```mermaid
 flowchart LR
-    Repo["Source files and Git history"] --> Map["xpd enhance untangle --map (Python or Rust)"]
+    Repo["Source files and Git history"] --> Map["xpd enhance untangle --map"]
     Repo --> Survey["xpd enhance untangle --format json"]
     Survey --> Refactor["Mechanical --move and --inline-facade or manual edit"]
     Refactor --> Gate["xpd enhance untangle gate <fix-id>"]
@@ -16,7 +16,7 @@ flowchart LR
 
 ## Map module coupling and health
 
-Print a Mermaid coupling map for any Python package or Rust crate directory, or pass `--format json` to inspect nodes, directed edges, import cycles, orphans, and hidden co-change links.
+Print a Mermaid coupling map for Python packages, Go packages, Rust crates, and JavaScript or TypeScript modules, including mixed selections, or pass `--format json` to inspect nodes, directed edges, import cycles, orphans, and hidden co-change links.
 
 ```sh
 xpd enhance untangle src/ --map

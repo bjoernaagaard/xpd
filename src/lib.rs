@@ -37,6 +37,7 @@ mod lsp;
 mod mcp;
 mod model_review;
 mod names;
+mod native_code;
 mod nodes;
 mod opt_review;
 mod optimize;

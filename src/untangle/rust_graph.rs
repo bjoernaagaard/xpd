@@ -1,7 +1,6 @@
 //! Rust `mod` and `use` dependency graph extraction for `xpd untangle` and `--map`.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::fs;
 use std::path::{Path, PathBuf};
 
 use ast_grep_language::SupportLang;
@@ -19,6 +18,7 @@ pub(super) struct RustModule {
     pub(super) shown: String,
     pub(super) file: PathBuf,
     pub(super) module_path: String,
+    target_dir: PathBuf,
     pub(super) loc: usize,
     pub(super) is_root: bool,
     pub(super) declared_mods: Vec<DeclaredMod>,
@@ -51,6 +51,19 @@ pub(super) struct RustGraph {
     pub(super) orphan_nodes: BTreeSet<usize>,
 }
 
+impl RustGraph {
+    pub(super) fn tracked_import_pairs<'a>(
+        &'a self,
+        tracked: &'a HashMap<String, String>,
+    ) -> impl Iterator<Item = (&'a str, &'a str)> + 'a {
+        self.edges.iter().filter_map(|edge| {
+            let from = tracked.get(&self.modules[edge.from].shown)?;
+            let to = tracked.get(&self.modules[edge.to].shown)?;
+            Some((from.as_str(), to.as_str()))
+        })
+    }
+}
+
 /// Extracts a Rust `mod` and `use` graph from all `.rs` files in `listing`.
 pub(super) fn build_rust_graph(tree: Tree<'_>, listing: &Listing) -> RustGraph {
     let rs_files: Vec<&PathBuf> = listing
@@ -70,19 +83,23 @@ pub(super) fn build_rust_graph(tree: Tree<'_>, listing: &Listing) -> RustGraph {
     }
 
     let modules = parse_rust_modules(tree, listing, &rs_files);
-    let by_module: HashMap<&str, usize> = modules
-        .iter()
-        .enumerate()
-        .map(|(idx, module)| (module.module_path.as_str(), idx))
-        .collect();
+    let mut target_modules = HashMap::<&Path, HashMap<&str, usize>>::new();
+    for (idx, module) in modules.iter().enumerate() {
+        target_modules
+            .entry(&module.target_dir)
+            .or_default()
+            .entry(&module.module_path)
+            .or_insert(idx);
+    }
     let by_file: HashMap<PathBuf, usize> = modules
         .iter()
         .enumerate()
-        .filter_map(|(idx, module)| Some((canonical_key(&module.file)?, idx)))
+        .map(|(idx, module)| (module.file.clone(), idx))
         .collect();
 
-    let (raw_edges, incoming) = resolve_graph_edges(&modules, &by_module, &by_file);
-    let externally_declared = collect_external_parent_declarations(&modules, &by_module, &by_file);
+    let (raw_edges, incoming) = resolve_graph_edges(&modules, &target_modules, &by_file);
+    let externally_declared =
+        collect_external_parent_declarations(&modules, &target_modules, &by_file, listing);
 
     let cycle_sccs = dependency_cycles(modules.len(), &raw_edges);
     let cycle_nodes: BTreeSet<usize> = cycle_sccs
@@ -154,12 +171,24 @@ pub(super) fn rust_findings(graph: &RustGraph) -> Vec<Finding> {
 
 fn parse_rust_modules(tree: Tree<'_>, listing: &Listing, rs_files: &[&PathBuf]) -> Vec<RustModule> {
     let mut modules = Vec::with_capacity(rs_files.len());
+    let mut target_dirs = HashMap::new();
     for path in rs_files {
         let Some(text) = listing.text(path) else {
             continue;
         };
         let shown = tree.shown(path);
-        let (module_path, is_root) = rust_module_path(&shown);
+        let Some(file) = listing.absolute(path) else {
+            continue;
+        };
+        let Some(directory) = file.parent() else {
+            continue;
+        };
+        let target_dir = target_dirs
+            .entry(directory.to_path_buf())
+            .or_insert_with(|| rust_target_dir(directory, tree, listing))
+            .clone();
+        let relative = file.strip_prefix(&target_dir).unwrap_or(&file);
+        let (module_path, is_root) = rust_module_path(&relative.to_string_lossy());
         let parsed = syntax::parse_as(&text, SupportLang::Rust);
         let mut declared_mods = Vec::new();
         let mut used_paths = Vec::new();
@@ -169,11 +198,11 @@ fn parse_rust_modules(tree: Tree<'_>, listing: &Listing, rs_files: &[&PathBuf]) 
             &mut declared_mods,
             &mut used_paths,
         );
-        let file = listing.absolute(path).unwrap_or_else(|| (*path).clone());
         modules.push(RustModule {
             shown,
             file,
             module_path,
+            target_dir,
             loc: text.lines().count(),
             is_root,
             declared_mods,
@@ -185,13 +214,14 @@ fn parse_rust_modules(tree: Tree<'_>, listing: &Listing, rs_files: &[&PathBuf]) 
 
 fn resolve_graph_edges(
     modules: &[RustModule],
-    by_module: &HashMap<&str, usize>,
+    target_modules: &HashMap<&Path, HashMap<&str, usize>>,
     by_file: &HashMap<PathBuf, usize>,
 ) -> (BTreeSet<(usize, usize)>, Vec<usize>) {
     let mut raw_edges: BTreeSet<(usize, usize)> = BTreeSet::new();
     let mut incoming: Vec<usize> = vec![0; modules.len()];
 
     for (from_idx, module) in modules.iter().enumerate() {
+        let by_module = &target_modules[module.target_dir.as_path()];
         for declared in &module.declared_mods {
             let target_idx =
                 resolve_declared_mod_target(&module.file, declared, by_module, by_file);
@@ -223,11 +253,7 @@ fn resolve_declared_mod_target(
     if let Some(explicit) = &declared.explicit_path {
         let base_dir = owner_file.parent().unwrap_or_else(|| Path::new("."));
         let candidate = base_dir.join(explicit);
-        if let Some(key) = canonical_key(&candidate)
-            && let Some(&idx) = by_file.get(&key)
-        {
-            return Some(idx);
-        }
+        return by_file.get(&normalize_source_path(&candidate)).copied();
     }
     let target = if declared.scope_path == "crate" {
         format!("crate::{}", declared.name)
@@ -241,10 +267,11 @@ fn resolve_declared_mod_target(
 /// surveying `src/untangle/`) so submodules declared by their parent are not falsely marked orphan.
 fn collect_external_parent_declarations(
     modules: &[RustModule],
-    by_module: &HashMap<&str, usize>,
+    target_modules: &HashMap<&Path, HashMap<&str, usize>>,
     by_file: &HashMap<PathBuf, usize>,
+    listing: &Listing,
 ) -> BTreeSet<usize> {
-    let mut external_files: BTreeMap<PathBuf, String> = BTreeMap::new();
+    let mut external_files = BTreeMap::new();
     for module in modules {
         if module.is_root {
             continue;
@@ -252,30 +279,29 @@ fn collect_external_parent_declarations(
         let Some((parent_mod, _)) = module.module_path.rsplit_once("::") else {
             continue;
         };
+        let by_module = &target_modules[module.target_dir.as_path()];
         if by_module.contains_key(parent_mod) {
             continue;
         }
         for candidate in candidate_parent_files(&module.file) {
-            if candidate.is_file()
-                && let Some(key) = canonical_key(&candidate)
-                && !by_file.contains_key(&key)
-            {
+            if candidate.starts_with(&module.target_dir) && !by_file.contains_key(&candidate) {
                 external_files
-                    .entry(key)
-                    .or_insert_with(|| parent_mod.to_owned());
+                    .entry(candidate)
+                    .or_insert((module.target_dir.as_path(), parent_mod));
             }
         }
     }
 
     let mut declared_indices = BTreeSet::new();
-    for (parent_file, parent_mod) in external_files {
-        let Ok(text) = fs::read_to_string(&parent_file) else {
+    for (parent_file, (target_dir, parent_mod)) in external_files {
+        let Some(text) = listing.text_at_absolute_path(&parent_file) else {
             continue;
         };
+        let by_module = &target_modules[target_dir];
         let parsed = syntax::parse_as(&text, SupportLang::Rust);
         let mut mods = Vec::new();
         let mut uses = Vec::new();
-        collect_items(&parsed.root(), &parent_mod, &mut mods, &mut uses);
+        collect_items(&parsed.root(), parent_mod, &mut mods, &mut uses);
         for declared in &mods {
             if let Some(idx) =
                 resolve_declared_mod_target(&parent_file, declared, by_module, by_file)
@@ -284,7 +310,7 @@ fn collect_external_parent_declarations(
             }
         }
         for used in &uses {
-            if let Some(idx) = resolve_use_target(&parent_mod, used, by_module) {
+            if let Some(idx) = resolve_use_target(parent_mod, used, by_module) {
                 declared_indices.insert(idx);
             }
         }
@@ -310,18 +336,53 @@ fn candidate_parent_files(child_file: &Path) -> Vec<PathBuf> {
     candidates
 }
 
-fn canonical_key(path: &Path) -> Option<PathBuf> {
-    fs::canonicalize(path)
-        .or_else(|_| std::path::absolute(path))
-        .ok()
+fn rust_target_dir(directory: &Path, tree: Tree<'_>, listing: &Listing) -> PathBuf {
+    let crate_dir = directory
+        .ancestors()
+        .take_while(|dir| tree.top.is_none_or(|top| dir.starts_with(top)))
+        .find(|dir| listing.exists(&dir.join("Cargo.toml")))
+        .or_else(|| {
+            directory
+                .ancestors()
+                .take_while(|dir| {
+                    tree.top
+                        .is_some_and(|top| *dir != top && dir.starts_with(top))
+                })
+                .find(|dir| dir.file_name().is_some_and(|name| name == "src"))
+                .and_then(Path::parent)
+        })
+        .or(tree.top)
+        .unwrap_or(directory);
+    for target_group in ["src/bin", "examples", "tests", "benches"] {
+        let group = crate_dir.join(target_group);
+        if let Ok(below) = directory.strip_prefix(&group)
+            && let Some(target_name) = below.components().next()
+        {
+            let target = group.join(target_name);
+            if listing.exists(&target.join("main.rs")) {
+                return target;
+            }
+        }
+    }
+    crate_dir.to_path_buf()
+}
+
+fn normalize_source_path(path: &Path) -> PathBuf {
+    let mut normalized = PathBuf::new();
+    for part in path.components() {
+        match part {
+            std::path::Component::ParentDir => {
+                normalized.pop();
+            }
+            part => normalized.push(part),
+        }
+    }
+    normalized
 }
 
 fn rust_module_path(shown: &str) -> (String, bool) {
     let normalized = shown.replace('\\', "/");
-    let stripped = normalized
-        .strip_prefix("src/")
-        .or_else(|| normalized.split_once("/src/").map(|(_, rest)| rest))
-        .unwrap_or(&normalized);
+    let stripped = normalized.strip_prefix("src/").unwrap_or(&normalized);
     if matches!(stripped, "lib.rs" | "main.rs" | "build.rs") {
         let name = Path::new(stripped)
             .file_stem()
@@ -341,12 +402,14 @@ fn rust_module_path(shown: &str) -> (String, bool) {
             .unwrap_or("bin");
         return (format!("bin::{stem}"), true);
     }
-    if normalized.starts_with("examples/") || normalized.starts_with("tests/") {
-        let stem = Path::new(&normalized)
+    if let Some((group @ ("examples" | "tests" | "benches"), filename)) = normalized.split_once('/')
+        && !filename.contains('/')
+    {
+        let stem = Path::new(filename)
             .file_stem()
             .and_then(|s| s.to_str())
-            .unwrap_or(&normalized);
-        return (format!("example::{stem}"), true);
+            .unwrap_or(filename);
+        return (format!("{group}::{stem}"), true);
     }
     let without_ext = stripped
         .strip_suffix("/mod.rs")

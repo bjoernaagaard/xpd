@@ -6,6 +6,8 @@ Run `xpd optimize` to find CPU, memory, and I/O work that the result does not ne
 | Repeated work | `repeated-call`, `repeated-mask`, `loop-invariant-call` |
 | Oversized intermediates and scans | `matrix-reduced`, `materialized-for-one`, `linear-scan-in-loop` |
 
+Go and Rust source can surface repeated scans in loops and collections built to read one item.
+
 A function with a finding or at least 5 percent of a workload's CPU time gets six checklist items. Run `xpd optimize --questions` to read the questions and the facts that inform them. The supported fix goals are `faster`, `both`, and `design`.
 
 Pass a representative workload with `xpd optimize start --bench` to time the whole command. Use `--adapter perf.py` on a list or start to measure individual workloads. The adapter defines `workloads()`, which returns a mapping from names to zero-argument callables. A shell adapter emits a JSON object with a `workloads` array where each workload holds `name`, `median_ms`, `peak_bytes`, and `functions` (`file`, `name`, `line`, `cpu_ms`, `cumulative_cpu_ms`, `cpu_share`, and `calls`, using project-relative paths and fractional shares).

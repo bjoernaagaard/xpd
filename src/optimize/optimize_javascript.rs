@@ -3,17 +3,9 @@
 use crate::javascript::{JsBindings, is_function};
 use crate::syntax::{Node, Root};
 
-use super::Kind;
+use super::{Kind, SourceFinding};
 
-pub(super) struct Finding {
-    pub(super) kind: Kind,
-    pub(super) line: usize,
-    pub(super) function: Option<String>,
-    pub(super) expression: String,
-    pub(super) evidence: &'static str,
-}
-
-pub(super) fn findings(root: &Root) -> Vec<Finding> {
+pub(super) fn findings(root: &Root) -> Vec<SourceFinding> {
     let module = root.root();
     let bindings = JsBindings::read(&module);
     module
@@ -30,7 +22,7 @@ pub(super) fn findings(root: &Root) -> Vec<Finding> {
                 ),
                 _ => return None,
             };
-            Some(Finding {
+            Some(SourceFinding {
                 kind,
                 line: node.start_pos().line() + 1,
                 function: node

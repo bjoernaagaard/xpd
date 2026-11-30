@@ -1,4 +1,5 @@
 mod optimize_javascript;
+mod optimize_native;
 mod optimize_python;
 mod runtime;
 
@@ -12,7 +13,7 @@ use clap::ValueEnum;
 use rayon::prelude::*;
 use serde::Serialize;
 
-use crate::javascript;
+use crate::catalog::LocalRuleLanguages;
 use crate::ledger::gix_source::Listing;
 use crate::ledger::{
     self, AdapterPolicy, FindingPlace, Ledger, QuestionCatalog, Select, SurveyOutput, Tree,
@@ -22,6 +23,7 @@ use crate::output::Format;
 use crate::source;
 use crate::syntax;
 use crate::workspace::Workspace;
+use crate::{javascript, native_code};
 
 type Finding = ledger::LedgerFinding<Kind>;
 const PERFORMANCE_RULES: &[&str] = &[
@@ -292,6 +294,15 @@ pub(crate) fn audit_survey(
     )?))
 }
 
+/// A source finding from a native syntax survey.
+struct SourceFinding {
+    kind: Kind,
+    line: usize,
+    function: Option<String>,
+    expression: String,
+    evidence: &'static str,
+}
+
 /// What one file gives the ledger.
 struct Surveyed {
     shown: String,
@@ -300,7 +311,7 @@ struct Surveyed {
     named: String,
     lines: usize,
     python: Option<optimize_python::Facts>,
-    javascript: Vec<optimize_javascript::Finding>,
+    source_findings: Vec<SourceFinding>,
     rules: Vec<(usize, String, String)>,
 }
 
@@ -337,8 +348,10 @@ fn read(
         shown,
         lines: summary.lines,
         python: (language == SupportLang::Python).then(|| optimize_python::facts(path, &root)),
-        javascript: if javascript::is_js_ts(language) {
+        source_findings: if javascript::is_js_ts(language) {
             optimize_javascript::findings(&root)
+        } else if native_code::is_go_rust(language) {
+            optimize_native::findings(&root, language)
         } else {
             Vec::new()
         },
@@ -403,7 +416,7 @@ fn survey(
     let surveyed: Vec<Surveyed> = (files.par_iter())
         .filter_map(|(path, language)| {
             let ws = workspace.as_ref().filter(|ws| {
-                !javascript::is_js_ts(*language)
+                LocalRuleLanguages::Ledger.allows(*language)
                     && (*language == SupportLang::Python || ws.catalog.project.is_some())
             });
             read(path, *language, tree, listing, ws)
@@ -417,7 +430,7 @@ fn survey(
         .collect();
     let mut entities = BTreeSet::new();
     for file in &surveyed {
-        for local in &file.javascript {
+        for local in &file.source_findings {
             let function = local.function.as_deref().unwrap_or("<module>");
             let entity = format!("{}:{function}", file.named);
             entities.insert((entity.clone(), file.named.clone()));

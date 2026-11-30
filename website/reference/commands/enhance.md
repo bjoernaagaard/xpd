@@ -1,6 +1,15 @@
 Survey `harden`, `discover`, `untangle`, and `optimize` together, recommend which improvement tracks have signal, and coordinate running any subset or all four without merging their gates.
 
-JavaScript and TypeScript files feed all four tracks. Discover counts local exports, harden reports silent failures and disabled tests, untangle maps relative module dependencies and detects copies and cycles, and optimize reports unnecessary array work. The ledgers bypass the xpd rule engine for JavaScript and TypeScript. Each selected track accepts optional project checks when you start its recorded ledger.
+All four tracks survey Python, Go, Rust, JavaScript, and TypeScript. The ledgers use native source analysis for Go, Rust, JavaScript, and TypeScript. Python also uses xpd rules.
+
+| Track | Examples of Go and Rust evidence |
+| --- | --- |
+| Harden | Empty error branches, fixed waits and skipped tests |
+| Discover | Public names defined in multiple modules |
+| Untangle | Local dependency maps, cycles and copies |
+| Optimize | Repeated scans in loops and collections built to read one item |
+
+Individual ledgers accept project checks at start. Optimize can also time a workload command.
 
 ## Examples
 

@@ -1,4 +1,5 @@
 mod harden_javascript;
+mod harden_native;
 mod harden_python;
 
 use std::collections::{HashMap, HashSet};
@@ -10,13 +11,14 @@ use ast_grep_language::SupportLang;
 use clap::ValueEnum;
 use serde::Serialize;
 
+use crate::catalog::LocalRuleLanguages;
 use crate::ledger::gix_source::Listing;
 use crate::ledger::{
     self, FindingPlace, Ledger, QuestionCatalog, Select, SurveyOutput, Tree, WorkflowId,
 };
 use crate::output::Format;
 use crate::severity::Severity;
-use crate::{javascript, source, syntax};
+use crate::{javascript, native_code, source, syntax};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "kebab-case")]
@@ -158,7 +160,7 @@ fn survey(
     let workspace = listing
         .files
         .iter()
-        .any(|(_, language)| !javascript::is_js_ts(*language))
+        .any(|(_, language)| LocalRuleLanguages::Ledger.allows(*language))
         .then(|| ledger::analysis_rules_workspace(paths, tree, &crate::catalog::Filters::default()))
         .transpose()?;
     let mut findings = Vec::new();
@@ -172,17 +174,16 @@ fn survey(
             .absolute(path)
             .and_then(|path| tree.tracked(&path))
             .unwrap_or_else(|| shown.clone());
-        if javascript::is_js_ts(*language) {
-            let root = syntax::parse_as(&text, *language);
-            for (kind, line, evidence) in harden_javascript::findings(&root, path) {
-                findings.push(ledger::LedgerFinding {
+        if let Some(evidence) = source_evidence(path, *language, &text) {
+            findings.extend(evidence.into_iter().map(|(kind, line, evidence)| {
+                ledger::LedgerFinding {
                     kind,
                     key: format!("{named}\n{evidence}"),
                     places: vec![FindingPlace::line(&shown, line)],
                     evidence,
                     weight: 1,
-                });
-            }
+                }
+            }));
             tracked.insert(shown, named);
             continue;
         }
@@ -205,6 +206,7 @@ fn survey(
             }
         };
         if let Some(workspace) = &workspace
+            && LocalRuleLanguages::Ledger.allows(*language)
             && (*language == SupportLang::Python || workspace.catalog.project.is_some())
         {
             let linted = workspace.analyze(source::File::on_disk(path), &text);
@@ -252,4 +254,25 @@ fn survey(
         findings,
         |path| tracked.get(path).cloned(),
     ))
+}
+
+fn source_evidence(
+    path: &std::path::Path,
+    language: SupportLang,
+    text: &str,
+) -> Option<Vec<(Kind, usize, String)>> {
+    if javascript::is_js_ts(language) {
+        Some(harden_javascript::findings(
+            &syntax::parse_as(text, language),
+            path,
+        ))
+    } else if native_code::is_go_rust(language) {
+        Some(harden_native::findings(
+            &syntax::parse_as(text, language),
+            path,
+            language,
+        ))
+    } else {
+        None
+    }
 }

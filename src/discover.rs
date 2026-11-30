@@ -2,6 +2,7 @@
 
 mod javascript_exports;
 mod name_collision;
+mod native_exports;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -18,7 +19,7 @@ use crate::ledger::{
     self, FindingPlace, Ledger, QuestionCatalog, Select, SurveyOutput, Tree, WorkflowId,
 };
 use crate::output::Format;
-use crate::source;
+use crate::{native_code, source, syntax};
 
 use name_collision::{NameCounts, PublicDefinitions};
 
@@ -184,8 +185,13 @@ fn survey(
     let mut tracked = HashMap::new();
     let mut definitions = PublicDefinitions::default();
     let mut js_definitions = PublicDefinitions::default();
+    let mut go_definitions = PublicDefinitions::default();
+    let mut rust_definitions = PublicDefinitions::default();
     for (path, language) in &listing.files {
-        if *language != SupportLang::Python && !javascript::is_js_ts(*language) {
+        if *language != SupportLang::Python
+            && !javascript::is_js_ts(*language)
+            && !native_code::is_go_rust(*language)
+        {
             continue;
         }
         let Some(text) = listing.text(path) else {
@@ -201,6 +207,21 @@ fn survey(
                 let root = crate::syntax::parse_as(&text, *language);
                 javascript_exports::public_definitions(&root.root(), |name, line| {
                     js_definitions.record(name, &shown, line);
+                });
+            }
+            tracked.insert(shown, named);
+            continue;
+        }
+        if native_code::is_go_rust(*language) {
+            let definitions = if *language == SupportLang::Go {
+                &mut go_definitions
+            } else {
+                &mut rust_definitions
+            };
+            if !native_exports::is_test_file(listing, path, *language) {
+                let root = syntax::parse_as(&text, *language);
+                native_exports::public_definitions(&root, *language, |name, line| {
+                    definitions.record(name, &shown, line);
                 });
             }
             tracked.insert(shown, named);
@@ -230,11 +251,17 @@ fn survey(
         tracked.insert(shown, named);
     }
     let (collisions, mut names) = definitions.collisions("");
-    let (js_collisions, js_names) = js_definitions.collisions("javascript\n");
     findings.extend(collisions);
-    findings.extend(js_collisions);
-    names.public_names += js_names.public_names;
-    names.defined_once += js_names.defined_once;
+    for (definitions, prefix) in [
+        (js_definitions, "javascript\n"),
+        (go_definitions, "go\n"),
+        (rust_definitions, "rust\n"),
+    ] {
+        let (collisions, counts) = definitions.collisions(prefix);
+        findings.extend(collisions);
+        names.public_names += counts.public_names;
+        names.defined_once += counts.defined_once;
+    }
     Ok(catalog.modules(
         Read {
             files: tracked.len(),

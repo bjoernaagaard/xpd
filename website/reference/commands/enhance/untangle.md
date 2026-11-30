@@ -7,7 +7,7 @@ Run `xpd enhance untangle` to find pieces that change together in separate modul
 | Surplus | `pass-through`, `symbol-alias`, `getattr-shim`, `parameter-alias`, `default-argument`, `unreferenced`, `constant-parameter`, `orphaned-module`, `facade-module`, `single-use-module` |
 | Special cases | `one-value-branch`, `one-caller-parameter`, `defensive-coercion` |
 
-A module with a finding gets six structural checklist items. Run `xpd enhance untangle --questions` to read the questions and the facts that inform them, or `xpd enhance untangle <paths> --map` to print a Mermaid module coupling and health map for Python or Rust trees (add `--format json` for structured nodes, edges, and hidden links). The supported fix goals are `shorter` and `design`.
+A module with a finding gets six structural checklist items. Run `xpd enhance untangle --questions` to read the questions and the facts that inform them, or `xpd enhance untangle <paths> --map` to print a Mermaid module coupling and health map for Python, Go, Rust, JavaScript, and TypeScript trees, including mixed selections (add `--format json` for structured nodes, edges, and hidden links). The supported fix goals are `shorter` and `design`.
 
 For mechanical Python cleanups, preview diffs with `xpd enhance untangle --move <from> <to>` or `xpd enhance untangle --inline-facade <file>` and pass `--apply` to write the validated changes.
 

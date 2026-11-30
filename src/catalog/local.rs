@@ -27,7 +27,6 @@ use serde::Deserialize;
 
 use super::LocalRuleLanguages;
 use crate::category::{Category, Policy, Prefixes};
-use crate::javascript;
 use crate::pack::{self, AlsoOnSource, Manifest, Pack, PackageCheckSource};
 use crate::pack_names::is_module_name;
 use crate::project::{self, RuleFolders, SGCONFIG, TestFolder, XPD_CONFIG, pack_entry};
@@ -663,10 +662,9 @@ fn supported_yaml(
             .and_then(serde_json::Value::as_str)
             .is_some_and(|language| {
                 custom.contains(language)
-                    || languages == LocalRuleLanguages::WithoutJsTs
-                        && language
-                            .parse::<SupportLang>()
-                            .is_ok_and(javascript::is_js_ts)
+                    || language
+                        .parse::<SupportLang>()
+                        .is_ok_and(|language| !languages.allows(language))
             })
         {
             continue;

@@ -96,12 +96,8 @@ struct MapModule<'m> {
     production: bool,
 }
 
-/// Prints surveyed dependencies in Mermaid or JSON, including mixed Python and JS/TS selections.
-pub(super) fn print_coupling_map(
-    collected: &Collected,
-    rust: Option<&RustGraph>,
-    format: Format,
-) -> anyhow::Result<()> {
+/// Prints surveyed dependencies in Mermaid or JSON, including mixed-language selections.
+pub(super) fn print_coupling_map(collected: &Collected, format: Format) -> anyhow::Result<()> {
     let mut modules: Vec<_> = collected
         .modules
         .iter()
@@ -131,7 +127,19 @@ pub(super) fn print_coupling_map(
                 eager: edge.eager,
             }),
     );
-    if let Some(rust) = rust {
+    let go_offset = modules.len();
+    modules.extend(collected.go.iter().map(|file| MapModule {
+        shown: &file.shown,
+        key: file.key(),
+        loc: file.lines,
+        production: file.production,
+    }));
+    edges.extend(collected.go_edges.iter().map(|edge| ModuleImportEdge {
+        from: edge.from + go_offset,
+        to: edge.to + go_offset,
+        eager: edge.eager,
+    }));
+    if let Some(rust) = &collected.rust {
         let offset = modules.len();
         modules.extend(rust.modules.iter().map(|module| MapModule {
             shown: &module.shown,

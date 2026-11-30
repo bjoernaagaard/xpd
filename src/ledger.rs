@@ -988,13 +988,13 @@ pub(crate) fn rules_workspace(paths: &[PathBuf], tree: Tree<'_>) -> Result<Works
     open_rules_workspace(paths, tree, &Filters::default(), LocalRuleLanguages::All)
 }
 
-/// Opens local rules for a code quality or chart survey, leaving JS/TS rules uncompiled.
+/// Opens local rules for a code-quality or chart survey using the ledger language policy.
 pub(crate) fn analysis_rules_workspace(
     paths: &[PathBuf],
     tree: Tree<'_>,
     filters: &Filters,
 ) -> Result<Workspace> {
-    open_rules_workspace(paths, tree, filters, LocalRuleLanguages::WithoutJsTs)
+    open_rules_workspace(paths, tree, filters, LocalRuleLanguages::Ledger)
 }
 
 fn open_rules_workspace(

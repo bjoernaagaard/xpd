@@ -7,7 +7,7 @@ Run `xpd enhance discover` to find public names defined in multiple modules, bar
 
 ```mermaid
 flowchart LR
-    Source["Python modules"] --> Survey["xpd enhance discover src/"]
+    Source["Source modules"] --> Survey["xpd enhance discover src/"]
     Survey --> Findings["Name collisions, generic verbs, interpolated keys"]
     Findings --> Plan["xpd enhance discover plan plan.json"]
     Plan --> Gate["Commit renames and run xpd enhance discover gate"]
@@ -15,7 +15,7 @@ flowchart LR
 
 ## Survey discoverability findings
 
-`xpd enhance discover` inspects Python source statically and reports both mechanical findings and how many public names are uniquely defined across the scanned files.
+`xpd enhance discover` inspects Python, Go, Rust, JavaScript, and TypeScript source. It counts public names that are uniquely defined and reports collisions. JavaScript and TypeScript share a count. Python also contributes the rule findings listed below.
 
 ```sh
 xpd enhance discover src/
@@ -24,7 +24,7 @@ xpd enhance discover src/ --since main --format json
 
 | Finding kind | What it catches |
 | --- | --- |
-| `name-collision` | Two or more modules define the same public function, class, or top-level symbol alias |
+| `name-collision` | Two or more modules define the same public name |
 | `generic-verb-name` | A public function is named only with a bare verb instead of a domain phrase |
 | `vague-module-name` | A module uses a role name such as `utils`, `helpers`, or `config` |
 | `module-private-name` | A module-level definition uses a leading underscore instead of `__all__` |

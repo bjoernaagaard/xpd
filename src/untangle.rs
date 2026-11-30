@@ -1,6 +1,7 @@
 pub(crate) mod copies;
 mod coupling_map;
 mod dependency_cycles;
+mod go_graph;
 mod history;
 mod javascript_graph;
 mod module_graph;
@@ -187,7 +188,7 @@ struct Read {
 ///
 /// It reads the files and the git history, and runs no code. Copies of code and files that
 /// change in the same commits are found in every programming language ast-grep parses.
-/// Imports are surveyed in Python, Rust, JavaScript and TypeScript. Python also contributes
+/// Imports are surveyed in Python, Go, Rust, JavaScript and TypeScript. Python also contributes
 /// parameter and special-case findings. The JSON has `read`, `summary` with the
 /// count of each kind, and `findings`, each with `kind`, `places` and `evidence`. The count is
 /// the measure of a refactor: `--since` shows it at an earlier commit beside the count of today.
@@ -205,7 +206,7 @@ pub(crate) struct UntangleArgs {
     select: Select<UntangleKind>,
     #[arg(long)]
     questions: bool,
-    /// Print a Mermaid (or JSON with --format json) module coupling and health map for Python, Rust, JavaScript, or TypeScript.
+    /// Print a Mermaid (or JSON with --format json) module coupling and health map for Python, Go, Rust, JavaScript, or TypeScript.
     #[arg(long)]
     map: bool,
     /// Mechanically move a Python module (`FROM TO`) and rewrite project imports (dry-run unless `--apply`).
@@ -261,19 +262,12 @@ impl UntangleArgs {
             let collected = collect(files, &listing, &history)?;
             if collected.modules.is_empty()
                 && collected.javascript.is_empty()
-                && listing
-                    .files
-                    .iter()
-                    .any(|(_, lang)| *lang == SupportLang::Rust)
+                && collected.go.is_empty()
+                && let Some(rust) = &collected.rust
             {
-                let rust_map = rust_graph::build_rust_graph(files, &listing);
-                coupling_map::print_rust_coupling_map(&rust_map, chosen_format)?;
+                coupling_map::print_rust_coupling_map(rust, chosen_format)?;
             } else {
-                let rust_map = collected
-                    .modules
-                    .is_empty()
-                    .then(|| rust_graph::build_rust_graph(files, &listing));
-                coupling_map::print_coupling_map(&collected, rust_map.as_ref(), chosen_format)?;
+                coupling_map::print_coupling_map(&collected, chosen_format)?;
             }
             return Ok(ExitCode::SUCCESS);
         }
@@ -323,6 +317,7 @@ struct Surveyed {
     defaults: Option<redundancy::DefaultArgFacts>,
     python: Option<(PathBuf, python_facts::ModuleFacts)>,
     javascript: Option<javascript_graph::Module>,
+    go: Option<go_graph::GoFile>,
     /// The findings that rules of `xpd check` report.
     ruled: Vec<python_facts::LocalUntangleFinding>,
 }
@@ -360,11 +355,22 @@ fn read(
         javascript_graph::Module::read(
             shown.clone(),
             tracked.clone(),
-            absolute,
+            absolute.clone(),
             text.lines().count(),
             &root,
         )
     });
+    let go = (language == SupportLang::Go)
+        .then(|| {
+            go_graph::GoFile::read(
+                shown.clone(),
+                tracked.clone(),
+                &absolute,
+                text.lines().count(),
+                &root,
+            )
+        })
+        .flatten();
     Some(Surveyed {
         shown,
         tracked,
@@ -374,6 +380,7 @@ fn read(
             .then(|| redundancy::extract_default_arg_facts(&root)),
         python,
         javascript,
+        go,
         ruled,
     })
 }
@@ -476,6 +483,9 @@ struct Collected {
     modules: Vec<python_facts::SurveyedModule>,
     javascript: Vec<javascript_graph::Module>,
     javascript_edges: Vec<module_graph::ModuleImportEdge>,
+    go: Vec<go_graph::GoFile>,
+    go_edges: Vec<module_graph::ModuleImportEdge>,
+    rust: Option<rust_graph::RustGraph>,
 }
 
 /// Surveys `listing` and `history`, returning the modules and unindexed findings.
@@ -536,6 +546,55 @@ fn collect(tree: Tree<'_>, listing: &Listing, history: &History) -> Result<Colle
         &javascript,
         &javascript_edges,
     ));
+    let go: Vec<_> = surveyed
+        .iter_mut()
+        .filter_map(|file| file.go.take())
+        .collect();
+    let (go_edges, go_findings) = go_graph::package_graph(&go, tree, listing);
+    findings.extend(go_findings);
+    let modules = collect_python_modules(surveyed, listing, history, &mut findings);
+    let rust = files
+        .iter()
+        .any(|(_, language)| *language == SupportLang::Rust)
+        .then(|| rust_graph::build_rust_graph(tree, listing));
+    findings.extend(rust.iter().flat_map(rust_graph::rust_findings));
+    let mut imports = module_graph::tracked_import_pairs(&modules);
+    imports.extend(javascript_edges.iter().filter_map(|edge| {
+        Some((
+            javascript[edge.from].tracked.as_deref()?,
+            javascript[edge.to].tracked.as_deref()?,
+        ))
+    }));
+    imports.extend(go_edges.iter().filter_map(|edge| {
+        Some((
+            go[edge.from].tracked.as_deref()?,
+            go[edge.to].tracked.as_deref()?,
+        ))
+    }));
+    imports.extend(
+        rust.iter()
+            .flat_map(|graph| graph.tracked_import_pairs(&tracked)),
+    );
+    findings.extend(changed_together(history, &shown_as, &imports));
+    Ok(Collected {
+        read,
+        findings,
+        tracked,
+        modules,
+        javascript,
+        javascript_edges,
+        go,
+        go_edges,
+        rust,
+    })
+}
+
+fn collect_python_modules(
+    surveyed: Vec<Surveyed>,
+    listing: &Listing,
+    history: &History,
+    findings: &mut Vec<Finding>,
+) -> Vec<python_facts::SurveyedModule> {
     let modules: Vec<python_facts::SurveyedModule> = (surveyed.into_iter())
         .filter_map(|file| {
             let (absolute, facts) = file.python?;
@@ -557,29 +616,7 @@ fn collect(tree: Tree<'_>, listing: &Listing, history: &History) -> Result<Colle
         &history.changes(),
         &entry_points,
     ));
-    if files
-        .iter()
-        .any(|(_, language)| *language == SupportLang::Rust)
-    {
-        let rust_map = rust_graph::build_rust_graph(tree, listing);
-        findings.extend(rust_graph::rust_findings(&rust_map));
-    }
-    let mut imports = module_graph::tracked_import_pairs(&modules);
-    imports.extend(javascript_edges.iter().filter_map(|edge| {
-        Some((
-            javascript[edge.from].tracked.as_deref()?,
-            javascript[edge.to].tracked.as_deref()?,
-        ))
-    }));
-    findings.extend(changed_together(history, &shown_as, &imports));
-    Ok(Collected {
-        read,
-        findings,
-        tracked,
-        modules,
-        javascript,
-        javascript_edges,
-    })
+    modules
 }
 
 /// What was read and every finding of the files that `listing` lists, by group, kind and

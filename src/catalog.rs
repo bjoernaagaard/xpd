@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 
 use crate::severity::Severity;
 use anyhow::{Context, Result, bail};
+use ast_grep_language::SupportLang;
 use serde_json::{Value, json};
 
 pub(crate) use self::local::LocalProject;
@@ -83,7 +84,16 @@ fn names(selector: &str, package: &str, id: &str) -> bool {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum LocalRuleLanguages {
     All,
-    WithoutJsTs,
+    Ledger,
+}
+
+impl LocalRuleLanguages {
+    /// Whether local rules may be compiled and run for this source language.
+    pub(crate) fn allows(self, language: SupportLang) -> bool {
+        self == Self::All
+            || !(crate::javascript::is_js_ts(language)
+                || matches!(language, SupportLang::Go | SupportLang::Rust))
+    }
 }
 
 impl Catalog {
