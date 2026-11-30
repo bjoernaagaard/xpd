@@ -39,7 +39,8 @@ def imports(tree: ast.Module) -> dict[str, str]:
 def keyword_problems(node: ast.Call, entry: DiscoveryEntry, place: str) -> list[str]:
     failures = []
     positional_only = set()
-    if "/" in entry.parameters_written:
+    accepts_keywords = any(part.startswith("**") for part in entry.parameters_written)
+    if "/" in entry.parameters_written and not accepts_keywords:
         end = entry.parameters_written.index("/")
         positional_only.update(entry.parameters[:end])
     for keyword in node.keywords:
@@ -125,8 +126,8 @@ def register(mcp: FastMCP, xpd: Xpd, project: Project) -> None:
 
         Resolve import aliases and ask the binary's api for each direct call's dotted name.
         Require every chosen symbol to be called and every literal keyword to occur in the
-        index's parameter list. Fail on unknown names, indexed positional-only keywords
-        and ** arguments. Run before equiv.
+        index's parameter list. Fail on unknown names and ** arguments. Reject a keyword
+        matching a positional-only parameter if the signature has no **kwargs. Run before equiv.
         This is a source spelling check, not Python name or type resolution. It cannot see
         instance methods, runtime aliases, shadowing, argument values, positional binding,
         required arguments, or dependency availability. The index may omit valid APIs and
