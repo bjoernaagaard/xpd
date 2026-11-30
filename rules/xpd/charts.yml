@@ -148,7 +148,7 @@ questions:
     covers: [62, 116, 7124, 7892, 7895, 7897, 7901]
     mode: "judgment"
   - id: map-area
-    tier: wrong
+    tier: bad
     task: geospatial
     sources:
       - { book: tufte, page: 20, line: 427, chapter: "1 Graphical Excellence" }
@@ -190,7 +190,7 @@ questions:
     covers: [287, 766, 798, 850, 1007, 1354, 3270]
     mode: "judgment"
   - id: zero-baseline
-    tier: wrong
+    tier: bad
     task: amounts
     sources:
       - { book: tufte, page: 54, line: 1391, chapter: "2 Graphical Integrity" }
@@ -261,7 +261,7 @@ questions:
     covers: [2603, 2635]
     mode: "hybrid"
   - id: dimensions
-    tier: wrong
+    tier: bad
     task: color-and-encoding
     sources:
       - { book: tufte, page: 71, line: 2816, chapter: "2 Graphical Integrity" }
@@ -1027,7 +1027,7 @@ questions:
     covers: []
     mode: "judgment"
   - id: log-scale-bars
-    tier: wrong
+    tier: bad
     task: scales-and-axes
     sources:
       - { book: wilke, page: 212, chapter: "17 The Principle of Proportional Ink" }
@@ -1376,3 +1376,23 @@ findings:
   - id: table-missing-zero-ambiguity
     questions: [zero-and-missing]
     group: tabular-presentation
+conflicts:
+  - question: grid
+    positions:
+      tufte: "the grid should usually be muted or completely suppressed"
+      wilke: "the background grid in Figure 23-2 both anchors the points in space"
+    chosen: "Keep only faint major gridlines perpendicular to the value axis, and only when the reader looks up values; remove heavy, dark or two-way grids."
+  - question: range-frame
+    positions:
+      tufte: "the range-frame should replace the non-data-bearing frame"
+      cleveland: "there are four scale lines that form a rectangle, the tick marks are outside of the rectangle"
+    chosen: "Prefer a range-frame or open axes, and report a full box frame as ugly; Cleveland's rectangle with outward ticks and data kept off the frame is acceptable when it carries scales on all four sides."
+  - question: pie
+    positions:
+      tufte: "pie charts should never be used"
+      wilke: "pie charts work well when the goal is to emphasize simple fractions"
+    chosen: "Prefer sorted bars or a table; allow a single pie only for two or three simple part-to-whole fractions, and report every other pie as bad."
+  - question: table-rules-and-borders
+    positions:
+      wilke: "alternating lighter and darker shading of rows tends to work well"
+    chosen: "Report alternating row fills, because Wilke's own dark alternation (Figure 22-7b) is his ugly example; very light shading that a reader asked for can be accepted with a reason."
