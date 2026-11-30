@@ -2183,6 +2183,443 @@ questions:
     facts: []
     plotly: "Use clear titles, units, labels, and layout hierarchy with update_layout and add_annotation."
     mode: "judgment"
+  - id: arrange-table-for-lookup
+    tier: bad
+    task: tables
+    sources:
+      - { book: tufte1997, page: 110, chapter: "6 Multiples in Space and Time", quote: "another row is opened, a clumsy way to" }
+      - { book: few, page: 53, chapter: "4 FUNDAMENTAL VARIATIONS OF TABLES", quote: "structured to suit the nature of the information" }
+      - { book: few, page: 60, chapter: "4 FUNDAMENTAL VARIATIONS OF TABLES", quote: "Yes. This structure saves structure is preferable space." }
+      - { book: few, page: 166, chapter: "8 TABLE DESIGN", quote: "time-series items should be arranged across the columns" }
+      - { book: jenkinson, page: 7, chapter: "Introduction", quote: "Content determines inclusion and relative placement of data;" }
+      - { book: jenkinson, page: 28, chapter: "2 The Formal Table: Structural Parts and Types", quote: "Tracer numbers are assigned to each entry line" }
+      - { book: jenkinson, page: 28, chapter: "2 The Formal Table: Structural Parts and Types", quote: "the stub is repeated at the right-hand side" }
+      - { book: munzner, page: 35, chapter: "2 What: Data Abstraction", quote: "store the key attribute in the first column, for understandability" }
+      - { book: miller, page: 92, chapter: "5 Creating Effective Tables", quote: "One way to show a three-way relationship is" }
+      - { book: miller, page: 99, chapter: "5 Creating Effective Tables", quote: "Avoid mixing these different objectives within one table." }
+      - { book: miller, page: 106, chapter: "5 Creating Effective Tables", quote: "accommo- date the number of rows and columns" }
+    principle: "Arrange tables for reader lookup"
+    text: "Do the stub and column layout put lookup keys and related entries where readers can find and compare them?"
+    look: "Check the assignment of variables to rows and columns, adjacency of inputs and derived values, alignment across models, and whether row labels precede their values."
+    kinds: ["table"]
+    facts: []
+    plotly: "Structure go.Table or AG Grid headers, units, alignment, totals, and notes so readers scan values cleanly."
+    mode: "judgment"
+  - id: complete-shared-table-labels
+    tier: bad
+    task: tables
+    sources:
+      - { book: jenkinson, page: 122, chapter: "9 The Stub: Heads and Captions", quote: "Insertion of a colon at the joining point;" }
+      - { book: jenkinson, page: 124, chapter: "9 The Stub: Heads and Captions", quote: "the dash should be changed to a colon" }
+      - { book: jenkinson, page: 120, chapter: "9 The Stub: Heads and Captions", quote: "it always “reads in” smoothly to each such subentry." }
+    principle: "Make Shared Table Labels Read Completely"
+    text: "Does every table label that starts with a shared lead-in form a clear, accurate caption when read with that lead-in?"
+    look: "Read the shared lead-in with each subordinate label separately, including residual groups and nested lead-ins. Verify that each combination identifies the intended measure, category or unit without making the reader borrow words from another row."
+    kinds: ["table"]
+    facts: []
+    plotly: "Structure go.Table or AG Grid headers, units, alignment, totals, and notes so readers scan values cleanly."
+    mode: "judgment"
+  - id: contextualize-model-estimates
+    tier: bad
+    task: tables
+    sources:
+      - { book: wilke, page: 348, chapter: "29 Telling a Story and Making a Point", quote: "figure that is as close as possible to showing the raw data" }
+      - { book: miller, page: 187, chapter: "8 Basic Types of Quantitative Comparisons", quote: "also report the unstandardized values for those cases" }
+      - { book: miller, page: 317, chapter: "15 Writing about Multivariate Models", quote: "key independent variable and potential confounders or mediators" }
+      - { book: miller, page: 187, chapter: "8 Basic Types of Quantitative Comparisons", quote: "Report the mean and standard deviation of the distribution" }
+    principle: "Show observed context for estimates"
+    text: "Can readers relate adjusted, standardized or otherwise derived results to relevant observed or unadjusted quantities?"
+    look: "Look for raw or original-unit summaries, reference distribution parameters and companion unadjusted estimates, and check whether these appear before or beside derived results when useful."
+    kinds: ["table"]
+    facts: []
+    plotly: "Structure go.Table or AG Grid headers, units, alignment, totals, and notes so readers scan values cleanly."
+    mode: "judgment"
+  - id: continued-table-context
+    tier: bad
+    task: tables
+    sources:
+      - { book: few, page: 182, chapter: "8 TABLE DESIGN", quote: "unless you repeat the column headers on each." }
+      - { book: few, page: 183, chapter: "8 TABLE DESIGN", quote: "Repeating the current row header at the beginning" }
+      - { book: few, page: 168, chapter: "8 TABLE DESIGN", quote: "start each group on a new page." }
+      - { book: jenkinson, page: 20, chapter: "2 The Formal Table: Structural Parts and Types", quote: "Offset practice usually repeats box on every page" }
+      - { book: jenkinson, page: 26, chapter: "2 The Formal Table: Structural Parts and Types", quote: "Both box and stub must be doubled up" }
+      - { book: jenkinson, page: 26, chapter: "2 The Formal Table: Structural Parts and Types", quote: "a 1-page stub repeated on each continued page." }
+      - { book: miller, page: 84, chapter: "5 Creating Effective Tables", quote: "repeat the table number and column headings on each page" }
+    principle: "Preserve context across table breaks"
+    text: "Where a table continues, do repeated headings and break positions keep each portion independently readable?"
+    look: "Check where pages or blocks break, whether headers and active groups recur, and whether directly compared rows stay together."
+    kinds: ["table"]
+    facts: []
+    plotly: "Structure go.Table or AG Grid headers, units, alignment, totals, and notes so readers scan values cleanly."
+    mode: "judgment"
+  - id: display-value-format
+    tier: bad
+    task: tables
+    sources:
+      - { book: knaflic, page: 132, chapter: "5 think like a designer", quote: "we don't need the level of precision or granularity" }
+      - { book: knaflic, page: 90, chapter: "3 clutter is your enemy!", quote: "trailing zeros on y-axis labels: they carry no informative value" }
+      - { book: knaflic, page: 88, chapter: "3 clutter is your enemy!", quote: "and commas in large numbers." }
+      - { book: few, page: 174, chapter: "8 TABLE DESIGN", quote: "to the left of every three whole-number digits" }
+      - { book: few, page: 176, chapter: "8 TABLE DESIGN", quote: "rounding to the nearest whole number works fine" }
+      - { book: few, page: 176, chapter: "8 TABLE DESIGN", quote: "would not differentiate the relative contributions or rank" }
+      - { book: jenkinson, page: 50, chapter: "3 The Table Title", quote: "depart from the normal expectation of the user" }
+      - { book: jenkinson, page: 50, chapter: "3 The Table Title", quote: "restricted to cases where only two or, under" }
+      - { book: jenkinson, page: 50, chapter: "3 The Table Title", quote: "the title listing should be backward in time" }
+      - { book: miller, page: 72, chapter: "4 Five More Technical Principles", quote: "if several values presented are less than 0.10" }
+      - { book: miller, page: 72, chapter: "4 Five More Technical Principles", quote: "no more than six (ideally fewer) in tables" }
+      - { book: miller, page: 72, chapter: "4 Five More Technical Principles", quote: "Report fewer digits for general background statis- tics" }
+    principle: "Use task-appropriate value formats"
+    text: "Do displayed dates and numbers use unambiguous conventions and enough precision to support the task without implying unsupported detail?"
+    look: "Check date component order, decimal rounding, significant digits, digit grouping, signs, units and any distinctions that rounding could erase."
+    kinds: ["table"]
+    facts: []
+    plotly: "Structure go.Table or AG Grid headers, units, alignment, totals, and notes so readers scan values cleanly."
+    mode: "judgment"
+  - id: document-model-specification
+    tier: bad
+    task: tables
+    sources:
+      - { book: miller, page: 83, chapter: "5 Creating Effective Tables", quote: "explain it in a footnote to the table" }
+      - { book: miller, page: 96, chapter: "5 Creating Effective Tables", quote: "this label doesn't iden- tify the reference category." }
+      - { book: miller, page: 96, chapter: "5 Creating Effective Tables", quote: "naming the included category of a binary variable," }
+    principle: "Identify displayed model specifications"
+    text: "Does the results display identify what each model estimates and how its displayed variables, reference levels and controls are defined?"
+    look: "Check model identifiers and methods, outcome and predictor roles, units, adjustment variables, omitted levels and coding against the specification and discussion."
+    kinds: ["table"]
+    facts: []
+    plotly: "Structure go.Table or AG Grid headers, units, alignment, totals, and notes so readers scan values cleanly."
+    mode: "judgment"
+  - id: meaningful-effect-contrast
+    tier: bad
+    task: tables
+    sources:
+      - { book: miller, page: 402, chapter: "18 Writing about Hierarchical Linear Models", quote: "applying it to a contrast of specified size" }
+      - { book: miller, page: 96, chapter: "5 Creating Effective Tables", quote: "yields an effect size consistent with others" }
+      - { book: miller, page: 196, chapter: "9 Quantitative Comparisons for Multivariate Models", quote: "remind readers of the interpretation of a one-unit increase" }
+    principle: "Use meaningful effect increments"
+    text: "Do displayed effect comparisons use interpretable predictor changes of comparable size, with any difference in the size of the changes made clear?"
+    look: "Check the increments, units and reference values against the observed range and confirm readers can tell whether comparisons use the same increments."
+    kinds: ["table"]
+    facts: []
+    plotly: "Structure go.Table or AG Grid headers, units, alignment, totals, and notes so readers scan values cleanly."
+    mode: "judgment"
+  - id: present-model-inference
+    tier: bad
+    task: uncertainty
+    sources:
+      - { book: miller, page: 240, chapter: "11 Choosing How to Present Statistical Test Results", quote: "it is difficult to perform tests other than" }
+      - { book: miller, page: 242, chapter: "11 Choosing How to Present Statistical Test Results", quote: "then define the convention in a foot- note." }
+      - { book: miller, page: 242, chapter: "11 Choosing How to Present Statistical Test Results", quote: "Typographic characters such as an asterisk or dagger" }
+    principle: "Pair estimates with inferential evidence"
+    text: "Does the results display put each estimate with the inferential quantities and fit information readers need to interpret it?"
+    look: "Check which estimates, tests or intervals correspond, whether test or interval notation is defined, and whether needed model fit and degrees of freedom are identifiable."
+    kinds: ["table"]
+    facts: []
+    plotly: "Structure go.Table or AG Grid headers, units, alignment, totals, and notes so readers scan values cleanly."
+    mode: "judgment"
+  - id: show-interpretable-model-effects
+    tier: bad
+    task: tables
+    sources:
+      - { book: miller, page: 464, chapter: "Appendix A Implementing \"Generalization, Example, Exception\"", quote: "coefficients on the main effect and interaction terms," }
+      - { book: miller, page: 113, chapter: "6 Creating Effective Charts", quote: "Illustrating net effects for patterns that involve" }
+      - { book: miller, page: 209, chapter: "9 Quantitative Comparisons for Multivariate Models", quote: "then supplement with a chart illustrating the net effect." }
+    principle: "Show modeled effects in context"
+    text: "When coefficients alone obscure an effect, does the display show an interpretable result at meaningful combinations of inputs?"
+    look: "Check for predicted outcomes, combined nonlinear or interaction effects and quantities on a readable scale that make direction and magnitude visible."
+    kinds: ["table"]
+    facts: []
+    plotly: "Structure go.Table or AG Grid headers, units, alignment, totals, and notes so readers scan values cleanly."
+    mode: "judgment"
+  - id: show-shared-table-cells
+    tier: bad
+    task: tables
+    sources:
+      - { book: jenkinson, page: 246, chapter: "14 The Field", quote: "always placed at the left of the entries" }
+      - { book: jenkinson, page: 254, chapter: "14 The Field", quote: "at the right of the intervening column rule" }
+      - { book: jenkinson, page: 254, chapter: "14 The Field", quote: "Wrong (braces on wrong side of column rule):" }
+    principle: "Make shared table values unambiguous"
+    text: "Does the table show exactly which rows or columns a single reported value covers when separate cell values are unavailable?"
+    look: "Trace each combined value to the rows or columns it covers. Check that a brace, merged cell or clear cross-reference marks the full span, that displaced cells cannot be mistaken for missing data and that the table shows where separate reporting resumes."
+    kinds: ["table"]
+    facts: []
+    plotly: "Structure go.Table or AG Grid headers, units, alignment, totals, and notes so readers scan values cleanly."
+    mode: "judgment"
+  - id: table-heading-hierarchy
+    tier: bad
+    task: tables
+    sources:
+      - { book: wilke, page: 274, chapter: "22 Titles, Captions, and Tables", quote: "Columns containing single characters should be centered" }
+      - { book: wilke, page: 274, chapter: "22 Titles, Captions, and Tables", quote: "The header fields should be aligned with their data" }
+      - { book: few, page: 167, chapter: "8 TABLE DESIGN", quote: "basing the groups on a combination of categories" }
+      - { book: few, page: 173, chapter: "8 TABLE DESIGN", quote: "the headers are aligned with the associated data." }
+      - { book: few, page: 173, chapter: "8 TABLE DESIGN", quote: "centering it across those columns often helps" }
+      - { book: jenkinson, page: 6, chapter: "1 Classes of Tabular Presentation", quote: "to make clear the exact relationship between them." }
+      - { book: jenkinson, page: 96, chapter: "7 Allocation to Stub and Boxhead", quote: "are located directly above the affected column heads." }
+      - { book: jenkinson, page: 98, chapter: "8 The Stub: General and Definitions", quote: "be used which will operate against this requirement" }
+      - { book: miller, page: 82, chapter: "5 Creating Effective Tables", quote: "Row labels that are indented farther indicate subgroups" }
+      - { book: miller, page: 86, chapter: "5 Creating Effective Tables", quote: "use col- umn spanners to group the columns" }
+      - { book: miller, page: 97, chapter: "5 Creating Effective Tables", quote: "A major row header coupled with indented categories" }
+      - { book: aigner, page: 252, chapter: "Appendix A Survey of Visualization Techniques", quote: "reflected by indentation in the task list" }
+    principle: "Make table heading scope clear"
+    text: "Do stubs, headers, spanners and indents make the table's row and column hierarchy unmistakable?"
+    look: "Check that each heading covers the intended rows or columns, subordinate categories are apparent and heads align with the entries they govern."
+    kinds: ["table"]
+    facts: []
+    plotly: "Structure go.Table or AG Grid headers, units, alignment, totals, and notes so readers scan values cleanly."
+    mode: "judgment"
+  - id: table-headnote-for-reading-context
+    tier: bad
+    task: tables
+    sources:
+      - { book: jenkinson, page: 40, chapter: "3 The Table Title", quote: "this universe qualification is identical for all tables." }
+      - { book: jenkinson, page: 66, chapter: "5 The Headnote", quote: "additional title information crowded out of the title" }
+      - { book: jenkinson, page: 66, chapter: "5 The Headnote", quote: "Formal footnotes to titles (reference symbol in title" }
+    principle: "Place table qualifications by scope in headnotes and footnotes"
+    text: "Does the table place essential table-wide reading context, definitions, and qualifications up front in a headnote before the data, while keeping local qualifications keyed to the affected entries?"
+    look: "Check that an upfront note provides necessary shared context without overloading the title, names any major section it alone qualifies, and leaves qualifications for individual cells, rows, or columns with the affected entries."
+    kinds: ["table"]
+    facts: []
+    plotly: "Structure go.Table or AG Grid headers, units, alignment, totals, and notes so readers scan values cleanly."
+    mode: "judgment"
+  - id: table-note-navigation
+    tier: bad
+    task: tables
+    sources:
+      - { book: jenkinson, page: 12, chapter: "2 The Formal Table: Structural Parts and Types", quote: "The use of the reference symbol makes clear" }
+      - { book: jenkinson, page: 12, chapter: "2 The Formal Table: Structural Parts and Types", quote: "preceded by \"Note:\" instead of a reference symbol" }
+      - { book: jenkinson, page: 68, chapter: "5 The Headnote", quote: "are properly explained in footnotes; never in headnotes." }
+      - { book: miller, page: 87, chapter: "5 Creating Effective Tables", quote: "label them with different symbols or letters rather than numbers" }
+      - { book: miller, page: 87, chapter: "5 Creating Effective Tables", quote: "list the notes in that order at the bottom of the table" }
+    principle: "Make table notes traceable"
+    text: "Can readers tell which entries have keyed notes and locate the notes in reading order?"
+    look: "Check that reference markers are distinct from values or exponents and match notes in the order readers first encounter the markers."
+    kinds: ["table"]
+    facts: []
+    plotly: "Structure go.Table or AG Grid headers, units, alignment, totals, and notes so readers scan values cleanly."
+    mode: "judgment"
+  - id: table-number-and-cross-reference
+    tier: bad
+    task: tables
+    sources:
+      - { book: jenkinson, page: 58, chapter: "4 The Table Number", quote: "indicate relationship between and within tables and series" }
+      - { book: jenkinson, page: 58, chapter: "4 The Table Number", quote: "Roman numerals should be avoided in numbering schemes." }
+      - { book: jenkinson, page: 60, chapter: "4 The Table Number", quote: "when text tables and detailed tables, taken together," }
+    principle: "Make tables and columns easy to cite and cross-reference"
+    text: "Does the table use stable, unambiguous table and column identifiers and clear cross-references so readers can cite and locate every referenced display or detail?"
+    look: "Check that text and table references identify the intended display, numbering follows a predictable sequence, and prefixes or suffixes clarify series or parent relationships."
+    kinds: ["table"]
+    facts: []
+    plotly: "Structure go.Table or AG Grid headers, units, alignment, totals, and notes so readers scan values cleanly."
+    mode: "judgment"
+  - id: table-spacing-and-fit
+    tier: bad
+    task: tables
+    sources:
+      - { book: knaflic, page: 147, chapter: "5 think like a designer", quote: "white space between the columns of data is too narrow" }
+      - { book: few, page: 159, chapter: "8 TABLE DESIGN", quote: "Decrease the horizontal white space between the columns" }
+      - { book: few, page: 159, chapter: "8 TABLE DESIGN", quote: "increase the vertical white space between the rows." }
+      - { book: few, page: 160, chapter: "8 TABLE DESIGN", quote: "make the white space between the columns greater" }
+      - { book: jenkinson, page: 124, chapter: "9 The Stub: Heads and Captions", quote: "may increase or decrease stub depth or width." }
+      - { book: jenkinson, page: 136, chapter: "9 The Stub: Heads and Captions", quote: "Carry them over entirely or not at all." }
+      - { book: jenkinson, page: 140, chapter: "10 The Stub: Construction Aids to Clarity", quote: "the number of over-runs for subentries is decreased" }
+      - { book: miller, page: 109, chapter: "5 Creating Effective Tables", quote: "wide enough to accommodate a short, intelligible phrase" }
+      - { book: miller, page: 110, chapter: "5 Creating Effective Tables", quote: "or other characters that will widen your column?" }
+      - { book: miller, page: 110, chapter: "5 Creating Effective Tables", quote: "maximum number of digits you will need" }
+    principle: "Space table entries for scanning"
+    text: "Do column widths and row and column gaps make table entries and headings easy to scan at final size?"
+    look: "Inspect the longest labels, signs and note markers, the space around spanners and the gaps needed to follow a wide row or dense column."
+    kinds: ["table"]
+    facts: []
+    plotly: "Structure go.Table or AG Grid headers, units, alignment, totals, and notes so readers scan values cleanly."
+    mode: "judgment"
+  - id: table-subtotals-and-totals
+    tier: bad
+    task: tables
+    sources:
+      - { book: few, page: 180, chapter: "8 TABLE DESIGN", quote: "group column summaries that are not visually distinct" }
+      - { book: few, page: 181, chapter: "8 TABLE DESIGN", quote: "flip to the last page of the report" }
+      - { book: few, page: 181, chapter: "8 TABLE DESIGN", quote: "you may put the summaries there as well." }
+      - { book: jenkinson, page: 128, chapter: "9 The Stub: Heads and Captions", quote: "Major totals, in most instances, are virtually essential" }
+      - { book: jenkinson, page: 128, chapter: "9 The Stub: Heads and Captions", quote: "the use of boldface type for group totals" }
+      - { book: jenkinson, page: 132, chapter: "9 The Stub: Heads and Captions", quote: "to indicate the result of summation of subentries." }
+      - { book: miller, page: 104, chapter: "5 Creating Effective Tables", quote: "Consult your publisher's instructions to decide" }
+    principle: "Make table totals easy to find"
+    text: "Are the needed totals and subtotals visible at predictable locations beside the groups they summarize?"
+    look: "Check whether summaries appear at the useful levels, whether their roles are labeled and whether placement and styling distinguish summaries from individual records."
+    kinds: ["table"]
+    facts: []
+    plotly: "Structure go.Table or AG Grid headers, units, alignment, totals, and notes so readers scan values cleanly."
+    mode: "judgment"
+  - id: coherent-uncertainty-scale
+    tier: wrong
+    task: uncertainty
+    sources:
+      - { book: miller, page: 243, chapter: "11 Choosing How to Present Statistical Test Results", quote: "Accompany odds ratios with a confidence interval converted" }
+      - { book: miller, page: 234, chapter: "11 Choosing How to Present Statistical Test Results", quote: "presenting statistical significance that matches those units." }
+      - { book: miller, page: 243, chapter: "11 Choosing How to Present Statistical Test Results", quote: "Accompany log-odds either with their standard errors" }
+    principle: "Match uncertainty to estimate scales"
+    text: "Are estimates and their uncertainty reported on compatible scales, with any scale-independent quantity identified?"
+    look: "Compare units and transformations for each estimate and its bounds or standard error. Check that scale-independent test statistics are identifiable."
+    kinds: ["histogram", "box", "scatter"]
+    facts: []
+    plotly: "Show the distribution or labeled uncertainty bounds explicitly with px.strip, go.Histogram, or error_y."
+    mode: "judgment"
+  - id: distinguish-uncertainty-from-spread
+    tier: bad
+    task: uncertainty
+    sources:
+      - { book: wilke, page: 82, chapter: "9 Visualizing Many Distributions at Once", quote: "error bars are conventionally used to visualize the uncertainty" }
+    principle: "Separate uncertainty and observation spread"
+    text: "Can readers distinguish uncertainty in an estimate from the spread of the observations?"
+    look: "Compare the underlying quantities with the marks, headings and labels used for each, especially when both kinds of variation are shown together."
+    kinds: ["histogram", "box", "scatter"]
+    facts: []
+    plotly: "Show the distribution or labeled uncertainty bounds explicitly with px.strip, go.Histogram, or error_y."
+    mode: "judgment"
+  - id: distribution-form-by-reading-task
+    tier: bad
+    task: distributions
+    sources:
+      - { book: tufte, page: 124, chapter: "6 Data-Ink Maximization and Graphical Design", quote: "special emphasis should be given to the middle half" }
+      - { book: cleveland, page: 135, chapter: "3 Graphical Methods", quote: "histogram is the better display to use." }
+      - { book: cleveland, page: 139, chapter: "3 Graphical Methods", quote: "show just a summary of the data." }
+      - { book: cleveland, page: 135, chapter: "3 Graphical Methods", quote: "A one-dimensional scatterplot is a reasonable display when the number of observations" }
+      - { book: wilke, page: 83, chapter: "9 Visualizing Many Distributions at Once", quote: "A boxplot divides the data into quartiles and" }
+      - { book: wilke, page: 91, chapter: "9 Visualizing Many Distributions at Once", quote: "drawing two differently colored distributions at each time" }
+      - { book: wilke, page: 102, chapter: "10 Visualizing Proportions", quote: "changes so drastically with age that the age distributions" }
+      - { book: few, page: 222, chapter: "10 COMPONENT-LEVEL GRAPH DESIGN", quote: "Combining boxes and lines to display distributions through" }
+      - { book: few, page: 254, chapter: "10 COMPONENT-LEVEL GRAPH DESIGN", quote: "Use boxes and lines for distributions through time." }
+      - { book: few, page: 310, chapter: "Appendix A Table and Graph Design at a Glance", quote: "to feature the overall shape of the distribution" }
+      - { book: munzner, page: 309, chapter: "13 Reduce Items and Attributes", quote: "Standard boxplots are designed to handle unimodal data" }
+      - { book: munzner, page: 309, chapter: "13 Reduce Items and Attributes", quote: "require more screen space along the secondary axis" }
+      - { book: munzner, page: 309, chapter: "13 Reduce Items and Attributes", quote: "allowing a visual check if the distribution is instead multimodal" }
+      - { book: miller, page: 64, chapter: "4 Five More Technical Principles", quote: "reported in tabular form or a box-and-whisker chart" }
+      - { book: miller, page: 119, chapter: "6 Creating Effective Charts", quote: "Use them to present distribution of an" }
+      - { book: miller, page: 119, chapter: "6 Creating Effective Charts", quote: "For a ratio variable or interval variable" }
+      - { book: aigner, page: 290, chapter: "Appendix A Survey of Visualization Techniques", quote: "In order to faithfully represent aggregated information" }
+    principle: "Choose distribution summaries by task"
+    text: "Does the display expose the distribution features readers need to see, such as individual observations, modes, center, spread or tails?"
+    look: "Check whether the selected summaries, empirical plots or shape views reveal the intended features and allow comparisons across groups or periods."
+    kinds: ["histogram", "box", "scatter"]
+    facts: []
+    plotly: "Show the distribution or labeled uncertainty bounds explicitly with px.strip, go.Histogram, or error_y."
+    mode: "judgment"
+  - id: histogram-bin-design
+    tier: bad
+    task: distributions
+    sources:
+      - { book: cleveland, page: 135, chapter: "3 Graphical Methods", quote: "It should be remembered that a histogram reduces the information in the" }
+      - { book: wilke, page: 60, chapter: "7 Visualizing Distributions: Histograms and Density Plots", quote: "critical to always try different bin widths to verify" }
+      - { book: wilke, page: 60, chapter: "7 Visualizing Distributions: Histograms and Density Plots", quote: "all bins must have the same width for the visualization" }
+      - { book: few, page: 18, chapter: "2 SIMPLE STATISTICS TO GET YOU STARTED", quote: "a series of sequential, equally sized intervals." }
+      - { book: few, page: 104, chapter: "6 FUNDAMENTAL VARIATIONS OF GRAPHS", quote: "break the entire range of salaries into smaller ranges" }
+      - { book: few, page: 118, chapter: "6 FUNDAMENTAL VARIATIONS OF GRAPHS", quote: "do not conventionally have spaces between" }
+      - { book: munzner, page: 306, chapter: "13 Reduce Items and Attributes", quote: "compute the number of bins based on dataset characteristics" }
+      - { book: munzner, page: 306, chapter: "13 Reduce Items and Attributes", quote: "shown without space between the bars to visually imply continuity" }
+      - { book: miller, page: 119, chapter: "6 Creating Effective Charts", quote: "don't leave horizontal space between bars for" }
+      - { book: miller, page: 120, chapter: "6 Creating Effective Charts", quote: "A histogram can be used to display" }
+    principle: "Choose readable histogram bins"
+    text: "Do the histogram's bin boundaries, widths and visible gaps make the observed distribution readable?"
+    look: "Check boundary placement, bin widths and sensitivity to alternatives. Verify that adjoining nonempty continuous bins are represented as adjoining intervals."
+    kinds: ["histogram", "box", "scatter"]
+    facts: []
+    plotly: "Show the distribution or labeled uncertainty bounds explicitly with px.strip, go.Histogram, or error_y."
+    mode: "judgment"
+  - id: histogram-density-mass
+    tier: wrong
+    task: distributions
+    sources:
+      - { book: wilke, page: 62, chapter: "7 Visualizing Distributions: Histograms and Density Plots", quote: "area under the curve equals 1. The density" }
+      - { book: miller, page: 119, chapter: "6 Creating Effective Charts", quote: "create a bar to show the" }
+    principle: "Make density area meaningful"
+    text: "Do histogram areas or probability density curves represent the stated frequency or probability mass correctly?"
+    look: "Check axis semantics, the product of bin height and width for unequal bins, and total area over the full domain for a probability density."
+    kinds: ["histogram", "box", "scatter"]
+    facts: []
+    plotly: "Show the distribution or labeled uncertainty bounds explicitly with px.strip, go.Histogram, or error_y."
+    mode: "judgment"
+  - id: inference-matches-displayed-contrast
+    tier: bad
+    task: uncertainty
+    sources:
+      - { book: miller, page: 241, chapter: "11 Choosing How to Present Statistical Test Results", quote: "either present the confidence intervals, or conduct the tests yourself" }
+      - { book: miller, page: 238, chapter: "11 Choosing How to Present Statistical Test Results", quote: "you also report covariance in- formation to test significance of differences" }
+      - { book: miller, page: 240, chapter: "11 Choosing How to Present Statistical Test Results", quote: "unless those CI take into account the covariance between the coefficients" }
+    principle: "Show inference for the contrast"
+    text: "Does the display provide inferential evidence for the specific comparison readers are asked to make?"
+    look: "Check whether a claimed difference has its own interval, test or quantities needed to derive it appropriately."
+    kinds: ["histogram", "box", "scatter"]
+    facts: []
+    plotly: "Show the distribution or labeled uncertainty bounds explicitly with px.strip, go.Histogram, or error_y."
+    mode: "judgment"
+  - id: matched-quantile-coordinates
+    tier: wrong
+    task: distributions
+    sources:
+      - { book: cleveland, page: 144, chapter: "3 Graphical Methods", quote: "typically must be computed by interpolation. Thus" }
+    principle: "Match paired quantile probabilities"
+    text: "Does each point in a quantile comparison pair values at the same probability in the two distributions?"
+    look: "Check the plotting positions and interpolation, notably when sample sizes differ."
+    kinds: ["histogram", "box", "scatter"]
+    facts: []
+    plotly: "Show the distribution or labeled uncertainty bounds explicitly with px.strip, go.Histogram, or error_y."
+    mode: "judgment"
+  - id: show-material-uncertainty
+    tier: bad
+    task: uncertainty
+    sources:
+      - { book: cleveland, page: 217, chapter: "3 Graphical Methods", quote: "The standard error by itself conveys little." }
+      - { book: cleveland, page: 219, chapter: "3 Graphical Methods", quote: "plus and minus one standard error has no useful, easy interpretation." }
+      - { book: knaflic, page: 44, chapter: "2 choosing an effective visual", quote: "you can do that on the graph by also visualizing this range." }
+      - { book: few, page: 340, chapter: "Appendix H ANSWERS TO PRACTICE IN GRAPH DESIGN", quote: "monthly maximum, minimum, and mean values is not suitable for visualizing" }
+      - { book: miller, page: 249, chapter: "11 Choosing How to Present Statistical Test Results", quote: "present confidence intervals graphically, with a reference line" }
+      - { book: miller, page: 113, chapter: "6 Creating Effective Charts", quote: "Facilitating visual hypothesis-testing with the addition of" }
+      - { book: miller, page: 238, chapter: "11 Choosing How to Present Statistical Test Results", quote: "present the confidence interval around the estimate." }
+      - { book: aigner, page: 218, chapter: "8 Conclusion", quote: "integrating data quality and related uncertainties into the visualization" }
+      - { book: aigner, page: 96, chapter: "4 Crafting Visualizations of Time-Oriented Data", quote: "uncertainty as an aspect of data quality that might also" }
+      - { book: aigner, page: 243, chapter: "Appendix A Survey of Visualization Techniques", quote: "decreasing opacity for increasing distances from the points of measurement" }
+    principle: "Show uncertainty where it matters"
+    text: "Does the display show uncertainty or variation that could change the reader's interpretation of the result?"
+    look: "Check estimates, comparisons and gaps where the evidence is incomplete, and look for associated intervals, spread summaries or visible uncertainty cues."
+    kinds: ["histogram", "box", "scatter"]
+    facts: []
+    plotly: "Show the distribution or labeled uncertainty bounds explicitly with px.strip, go.Histogram, or error_y."
+    mode: "judgment"
+  - id: show-relevant-sample-bases
+    tier: bad
+    task: uncertainty
+    sources:
+      - { book: jenkinson, page: 246, chapter: "14 The Field", quote: "a lower limit specified in the headnote" }
+      - { book: jenkinson, page: 246, chapter: "14 The Field", quote: "a lower limit specified in a headnote" }
+      - { book: jenkinson, page: 70, chapter: "5 The Headnote", quote: "derived data are not shown where less than a specified value" }
+      - { book: miller, page: 383, chapter: "17 Writing about Event History Analysis", quote: "Total number of spells, which can be zero" }
+      - { book: miller, page: 384, chapter: "17 Writing about Event History Analysis", quote: "The percentage of spells that end in censoring" }
+      - { book: miller, page: 113, chapter: "6 Creating Effective Charts", quote: "Displaying sample composition in terms of the key variables" }
+    principle: "Show the evidence base"
+    text: "Can readers see how many cases, events or units of exposure support the displayed comparisons and where reporting limits apply?"
+    look: "Check group counts, at-risk counts, exclusions and exposure, and identify any estimate suppressed by a stated minimum sample requirement."
+    kinds: ["histogram", "box", "scatter"]
+    facts: []
+    plotly: "Show the distribution or labeled uncertainty bounds explicitly with px.strip, go.Histogram, or error_y."
+    mode: "judgment"
+  - id: uncertainty-mark-choice
+    tier: bad
+    task: uncertainty
+    sources:
+      - { book: wilke, page: 43, chapter: "5 Directory of Visualizations", quote: "and ridgelines, respectively), and thus show both precise" }
+      - { book: wilke, page: 44, chapter: "5 Directory of Visualizations", quote: "We can also show individual fitted draws in" }
+      - { book: wilke, page: 196, chapter: "16 Visualizing Uncertainty", quote: "all commonly used to visualize Bayesian posterior distributions." }
+      - { book: miller, page: 238, chapter: "11 Choosing How to Present Statistical Test Results", quote: "Standard errors are a poor choice for communicating" }
+      - { book: miller, page: 241, chapter: "11 Choosing How to Present Statistical Test Results", quote: "without requiring much work on the reader's part" }
+      - { book: miller, page: 429, chapter: "19 Speaking about Multivariate Analyses", quote: "replace them with symbols for p < 0.05" }
+    principle: "Choose readable uncertainty marks"
+    text: "Does the uncertainty mark fit the structure of the estimate and make its bounds readable for the intended audience?"
+    look: "Check whether discrete estimates have identifiable endpoints and continuous estimates have a readable band or equivalent, with visibly interpretable bounds."
+    kinds: ["histogram", "box", "scatter"]
+    facts: []
+    plotly: "Show the distribution or labeled uncertainty bounds explicitly with px.strip, go.Histogram, or error_y."
+    mode: "judgment"
 findings:
   - id: non-zero-baseline
     questions: [zero-baseline, lie-factor]

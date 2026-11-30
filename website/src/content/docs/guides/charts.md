@@ -53,7 +53,7 @@ def price_line(years, prices):
 
 ```console
 $ xpd charts sales.py --format text
-xpd charts: 4 findings in 1 file (1 Python, 0 JS/TS), 2 figures, 74 checklist items
+xpd charts: 4 findings in 1 file (1 Python, 0 JS/TS), 2 figures, 110 checklist items
 Libraries: plotly
 Figures:
   93105f40  sales.py:5  px.pie (pie in plotly, route: go.Table, or px.bar sorted by value)
@@ -62,7 +62,7 @@ Figures:
   pie-chart [bad]: 1
     ac99a33d  sales.py:5  `plotly/pie-chart`: A pie chart puts no numbers along a common scale, so the reader compares angles. Tufte writes that pie charts should never be used and that a table is nearly always better. Show the shares as a sorted px.bar, or as a go.Table when they are few (Tufte 2001 p. 178).
 ...
-Checklist: 74 items
+Checklist: 110 items
   93105f40/show-the-data  sales.py:5 (pie in plotly) (Show the data, Tufte 2001, page 13)  Does the chart show the observations themselves, avoiding cosmetic spline interpolation while overlaying any statistical trend smoother (such as LOESS or OLS) as a separate trace?
 ...
 ```
@@ -95,7 +95,7 @@ def figures():
 
 ```console
 $ xpd charts prices.py --adapter figures.py --format text
-xpd charts: 9 findings in 1 file (1 Python, 0 JS/TS), 2 figures, 78 checklist items
+xpd charts: 9 findings in 1 file (1 Python, 0 JS/TS), 2 figures, 114 checklist items
 Libraries: matplotlib
 Figures:
   7be371d4  prices.py:6  ax.plot (line in matplotlib, route: px.line)
@@ -140,4 +140,5 @@ page 57, lie-factor, The Lie Factor: Is the size of each mark proportional to it
 page 191, judgment, Judgment: Where the chart breaks one of these principles, does the exception show the data better?
 ...
 page 129, paired-data-diagonal, Plot paired measurements against a y = x diagonal: When comparing two matched measurements in identical units (such as before versus after), does a scatter plot with equal axis limits and a y = x line show shifts more clearly than paired bars?
+...
 ```

@@ -24,7 +24,7 @@ def revenue(frame):
 
 ```console
 $ xpd charts report.py --format json | jq -c '{libraries: .read.libraries, figures: [.read.figures[] | {call, kind, library, line}], checklist: (.checklist | length)}'
-{"libraries":["matplotlib","seaborn"],"figures":[{"call":"sns.barplot","kind":"bar","library":"seaborn","line":7}],"checklist":44}
+{"libraries":["matplotlib","seaborn"],"figures":[{"call":"sns.barplot","kind":"bar","library":"seaborn","line":7}],"checklist":62}
 ```
 
 `--adapter <adapter.py or command>` adds runtime measurements of rendered figures and tables. A Python adapter defines `figures()`, which returns a dict of name to figure (`go.Figure`, Matplotlib `Figure`, Dash `AgGrid`, or normalized spec dict), and runs in the project's Python. A shell command adapter prints `{"figures": [...]}` JSON on stdout for JavaScript and TypeScript Plotly or AG Grid specs.
@@ -51,7 +51,7 @@ With `--questions`, it prints all 14 runtime facts and all 81 principles (filter
 $ xpd charts --questions --format json | jq '{facts: (.facts | length), questions: (.questions | length)}'
 {
   "facts": 14,
-  "questions": 81
+  "questions": 125
 }
 ```
 
