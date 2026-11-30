@@ -14,6 +14,41 @@ books:
     title: "Claus O. Wilke, \"Fundamentals of Data Visualization\""
     path: "~/library/docs/statistics/wilke2019fundamentals/wilke2019fundamentals.md"
     sha256: "ed8286c65b14d29add32c84d1ec3e5506c677f6a7da7c77be953764c3e27ef0d"
+  knaflic:
+    short: "Knaflic 2015"
+    title: "Cole Nussbaumer Knaflic, \"Storytelling with Data\""
+    path: "~/library/docs/statistics/knaflic2015storytelling/knaflic2015storytelling.md"
+    sha256: "f1ced25d108cbe0bf5c6fa33afa7b71eeb5e4d27af6b06b1f2e220e29ace773c"
+  tufte1997:
+    short: "Tufte 1997"
+    title: "Edward Tufte, \"Visual Explanations\""
+    path: "~/library/docs/statistics/tufte1997visual/tufte1997visual.md"
+    sha256: "028f6b7a8b84d96c7cf9f153a3ddf9af8b18a0dc7f1900bb7752e6f8b97c7f3a"
+  few:
+    short: "Few 2012"
+    title: "Stephen Few, \"Show Me the Numbers\", second edition"
+    path: "~/library/docs/statistics/few2012show/few2012show.md"
+    sha256: "dfbf4f8c6a506023d0ed73df9130cc772e0fe3f9bcd9b0cb39334eaf22de1477"
+  jenkinson:
+    short: "Jenkinson 1949"
+    title: "Bruce L. Jenkinson, \"Bureau of the Census Manual of Tabular Presentation\""
+    path: "~/library/docs/statistics/jenkinson1949bureau/jenkinson1949bureau.md"
+    sha256: "022a5088c1bada1b897b670ace4542d7462c9bf1e2780d5096ce1903b847a4ac"
+  munzner:
+    short: "Munzner 2014"
+    title: "Tamara Munzner, \"Visualization Analysis and Design\""
+    path: "~/library/docs/statistics/munzner2014visualization/munzner2014visualization.md"
+    sha256: "1f464c2c1a0006eb672f094033df834e71c60e502bb6c15247cff89e13c8784e"
+  miller:
+    short: "Miller 2013"
+    title: "Jane E. Miller, \"The Chicago Guide to Writing about Multivariate Analysis\", second edition"
+    path: "~/library/docs/statistics/miller2013chicago/miller2013chicago.md"
+    sha256: "5e8e2ccb341503b80e998867a15b3bc946bd6722f37d4bb56ad4ac25b511ddb8"
+  aigner:
+    short: "Aigner 2023"
+    title: "Wolfgang Aigner, Silvia Miksch, Heidrun Schumann, and Christian Tominski, \"Visualization of Time-Oriented Data\", second edition"
+    path: "~/library/docs/statistics/aigner2023visualization/aigner2023visualization.md"
+    sha256: "39ef75bac7a216e7f0fb8f39a1bdc9d097a3248e88f0a4077a663c3bd742d198"
 groups:
   - id: graphical-integrity
     heading: "Graphical integrity: distortions of scale, baseline, dimensions, money, or context"
@@ -64,6 +99,21 @@ questions:
       - { book: tufte, page: 13, chapter: "1 Graphical Excellence", quote: "Graphics reveal data. Indeed graphics can be more precise and revealing" }
       - { book: cleveland, page: 168, chapter: "3.7 Loess", quote: "In Figure 3.44 a smooth curve has been added to the hamster" }
       - { book: wilke, page: 145, chapter: "14 Visualizing Trends", quote: "the trend on top of or instead of the actual data points" }
+      - { book: tufte1997, page: 16, chapter: "1 Images and Quantities", quote: "it comes as near as possible to its true position" }
+      - { book: tufte1997, page: 112, chapter: "6 Multiples in Space and Time", quote: "Supplementing the redrawn letters are quantitative measures of stroke- thickness" }
+      - { book: tufte1997, page: 35, chapter: "2 Visual and Statistical Thinking: Displays of Evidence for Making Decisions", quote: "dot maps aid in the identification and analysis of individual cases" }
+      - { book: few, page: 220, chapter: "10 COMPONENT-LEVEL GRAPH DESIGN", quote: "it would be difficult to know precisely where" }
+      - { book: few, page: 226, chapter: "10 COMPONENT-LEVEL GRAPH DESIGN", quote: "Trend lines should always stand out as different" }
+      - { book: few, page: 226, chapter: "10 COMPONENT-LEVEL GRAPH DESIGN", quote: "use dashes for a trend line although this" }
+      - { book: munzner, page: 7, chapter: "1 What's Vis, and Why Do It?", quote: "seeing the dataset structure in detail is better" }
+      - { book: munzner, page: 130, chapter: "6 Rules of Thumb", quote: "Point-based displays were found to outperform information landscapes" }
+      - { book: munzner, page: 9, chapter: "1 What's Vis, and Why Do It?", quote: "a single summary is often an oversimplification" }
+      - { book: miller, page: 31, chapter: "2 Seven Basic Principles", quote: "include sentences that incorporate examples from the chart" }
+      - { book: miller, page: 133, chapter: "6 Creating Effective Charts", quote: "A point is plotted for each x/y combination" }
+      - { book: miller, page: 458, chapter: "20 Writing for Applied Audiences", quote: "describe and interpret a sample number or two" }
+      - { book: aigner, page: 336, chapter: "Appendix A Survey of Visualization Techniques", quote: "view the raw data as line plots" }
+      - { book: aigner, page: 231, chapter: "Appendix A Survey of Visualization Techniques", quote: "particularly suited for emphasizing individual values" }
+      - { book: aigner, page: 292, chapter: "Appendix A Survey of Visualization Techniques", quote: "raw data points with exact values" }
     principle: "Show the data"
     text: "Does the chart show the observations themselves, avoiding cosmetic spline interpolation while overlaying any statistical trend smoother (such as LOESS or OLS) as a separate trace?"
     look: "Whether points or values are drawn or only an aggregate, and whether a fitted line runs through the middle of the points as its own trace."
@@ -78,6 +128,24 @@ questions:
     sources:
       - { book: tufte, page: 13, chapter: "1 Graphical Excellence", quote: "- • induce the viewer to think about the substance rather than" }
       - { book: cleveland, page: 25, chapter: "2.2 Clear Vision", quote: "are the reason for the existence of the graph" }
+      - { book: knaflic, page: 189, chapter: "8 pulling it all together", quote: "We can improve this with the following changes:" }
+      - { book: knaflic, page: 3, chapter: "Introduction", quote: "some really bad directions: 3D, meaningless color, pie charts." }
+      - { book: knaflic, page: 52, chapter: "2 choosing an effective visual", quote: "especially given the varied default color schemes" }
+      - { book: tufte1997, page: 141, chapter: "7 Visual Confections: Juxtapositions from the Ocean of the Streams of Story", quote: "can tendentiously select evidence to make a point," }
+      - { book: tufte1997, page: 82, chapter: "5 Parallelism: Repetition and Change, Comparison and Surprise", quote: "goodform is clear but not a spectacle" }
+      - { book: tufte1997, page: 141, chapter: "7 Visual Confections: Juxtapositions from the Ocean of the Streams of Story", quote: "poverty of annotating text, and heavy-handed arrangement of structure." }
+      - { book: few, page: 251, chapter: "10 COMPONENT-LEVEL GRAPH DESIGN", quote: "visually prominent, not by energizing the background with" }
+      - { book: few, page: 296, chapter: "13 TELLING COMPELLING STORIES WITH NUMBERS", quote: "silly eye-catching displays that dazzle while saying little" }
+      - { book: few, page: 2, chapter: "1 Introduction", quote: "Notice the attempt at artistic flair in" }
+      - { book: jenkinson, page: 7, chapter: "Introduction", quote: "forcing statistics into a rigid physical pattern" }
+      - { book: jenkinson, page: 7, chapter: "Introduction", quote: "to help in making clear to the reader the significance" }
+      - { book: jenkinson, page: 7, chapter: "Introduction", quote: "solve them in a fashion which aids in, rather than" }
+      - { book: munzner, page: 140, chapter: "6 Rules of Thumb", quote: "refine the form to make it more beautiful" }
+      - { book: munzner, page: 12, chapter: "1 What's Vis, and Why Do It?", quote: "a vis designer does not typically have artistic license." }
+      - { book: munzner, page: 11, chapter: "1 What's Vis, and Why Do It?", quote: "correctness, accuracy, and truth playing a very central role in vis." }
+      - { book: miller, page: 104, chapter: "5 Creating Effective Tables", quote: "a poor prototype of a table for publication:" }
+      - { book: miller, page: 114, chapter: "6 Creating Effective Charts", quote: "Create charts that emphasize the evidence related" }
+      - { book: miller, page: 127, chapter: "6 Creating Effective Charts", quote: "don't include charts of patterns for control" }
     principle: "Substance over method"
     text: "Does the design send the reader to the substance of the data rather than to the method, the graphic design or the software, and would someone who knows the subject and the statistics stand behind it?"
     look: "Decoration and software defaults that draw the eye, and patterns that could be noise or an artifact of how the data were collected."
@@ -92,6 +160,27 @@ questions:
       - { book: tufte, page: 13, chapter: "1 Graphical Excellence", quote: "- • encourage the eye to compare different pieces of data" }
       - { book: cleveland, page: 259, chapter: "4.9 Graphing Along a Common Scale", quote: "assembly of values on a single panel is far more efficient." }
       - { book: wilke, page: 259, chapter: "21 Multipanel Figures", quote: "Placing all the panels onto the same y axis reveals" }
+      - { book: knaflic, page: 224, chapter: "9 case studies", quote: "alignment to a consistent baseline at the left" }
+      - { book: knaflic, page: 156, chapter: "6 dissecting model visuals", quote: "closest to the x-axis, making change over time easy" }
+      - { book: knaflic, page: 223, chapter: "9 case studies", quote: "they aren't aligned along a common baseline" }
+      - { book: tufte1997, page: 47, chapter: "2 Visual and Statistical Thinking: Displays of Evidence for Making Decisions", quote: "making it difficult to compare and link images." }
+      - { book: tufte1997, page: 80, chapter: "5 Parallelism: Repetition and Change, Comparison and Surprise", quote: "multiple images that appear simultaneously within our eyespan" }
+      - { book: tufte1997, page: 41, chapter: "2 Visual and Statistical Thinking: Displays of Evidence for Making Decisions", quote: "two drawings (below right) make an effective visual comparison" }
+      - { book: few, page: 165, chapter: "8 TABLE DESIGN", quote: "arrange more of the quantitative values closer together" }
+      - { book: few, page: 166, chapter: "8 TABLE DESIGN", quote: "when you can fit one or more sets" }
+      - { book: few, page: 222, chapter: "10 COMPONENT-LEVEL GRAPH DESIGN", quote: "keep boxes fairly close to one another so" }
+      - { book: jenkinson, page: 96, chapter: "7 Allocation to Stub and Boxhead", quote: "emphasize relationships among data, particularly those in adjoining columns." }
+      - { book: jenkinson, page: 28, chapter: "2 The Formal Table: Structural Parts and Types", quote: "presentation of corresponding figures for related universes on facing pages." }
+      - { book: jenkinson, page: 94, chapter: "7 Allocation to Stub and Boxhead", quote: "both A and B should appear on the same axis," }
+      - { book: munzner, page: 112, chapter: "5 Marks and Channels", quote: "difficult to make with unaligned and unframed bars." }
+      - { book: munzner, page: 113, chapter: "5 Marks and Channels", quote: "Aligning the bars also makes the judgement easy." }
+      - { book: munzner, page: 126, chapter: "6 Rules of Thumb", quote: "allow direct comparison and show more fine-grained patterns." }
+      - { book: miller, page: 94, chapter: "5 Creating Effective Tables", quote: "results of several models for the same sample," }
+      - { book: miller, page: 337, chapter: "15 Writing about Multivariate Models", quote: "Report results to be compared in one table" }
+      - { book: miller, page: 88, chapter: "5 Creating Effective Tables", quote: "compare composition of a sample and tar- get population" }
+      - { book: aigner, page: 149, chapter: "5 Involving the Human via Interaction", quote: "A and B are arranged side by side." }
+      - { book: aigner, page: 150, chapter: "5 Involving the Human via Interaction", quote: "similarities and differences are potentially easier to see" }
+      - { book: aigner, page: 257, chapter: "Appendix A Survey of Visualization Techniques", quote: "If multiple intervals share a common time axis" }
     principle: "Encourage comparison"
     text: "Are the values the reader must compare placed side by side in one view, with marks of the same shape on a common scale?"
     look: "Comparisons split over separate charts, tabs or pages, and different shapes or scales for the things compared."
@@ -105,6 +194,24 @@ questions:
     sources:
       - { book: tufte, page: 13, chapter: "1 Graphical Excellence", quote: "- • reveal the data at several levels of detail, from a" }
       - { book: cleveland, page: 110, chapter: "2.6 General Strategy", quote: "a large amount of quantitative information being shown on a graph" }
+      - { book: knaflic, page: 224, chapter: "9 case studies", quote: "compress all of these views into a single, comprehensive visual" }
+      - { book: knaflic, page: 129, chapter: "5 think like a designer", quote: "When detail isn't needed, summarize." }
+      - { book: knaflic, page: 129, chapter: "5 think like a designer", quote: "Consider whether summarizing is appropriate." }
+      - { book: tufte1997, page: 37, chapter: "2 Visual and Statistical Thinking: Displays of Evidence for Making Decisions", quote: "many aggregations are perfectly sensible, reducing the tedious redundancy" }
+      - { book: tufte1997, page: 92, chapter: "5 Parallelism: Repetition and Change, Comparison and Surprise", quote: "it would reveal the entire flight program" }
+      - { book: tufte1997, page: 112, chapter: "6 Multiples in Space and Time", quote: "many slices of information are displayed within the eyespan," }
+      - { book: few, page: 4, chapter: "1 Introduction", quote: "It gave me the overview that I needed" }
+      - { book: few, page: 195, chapter: "9 GENERAL GRAPH DESIGN", quote: "Two graphs are needed to tell all aspects" }
+      - { book: few, page: 143, chapter: "7 GENERAL DESIGN FOR COMMUNICATION", quote: "summarize when detail isn't necessary and to trim away" }
+      - { book: jenkinson, page: 60, chapter: "4 The Table Number", quote: "insertion of additional tables for features peculiar to a given area." }
+      - { book: munzner, page: 137, chapter: "6 Rules of Thumb", quote: "permanently visible side by side with the overview." }
+      - { book: munzner, page: 126, chapter: "6 Rules of Thumb", quote: "derived aggregate curves and the calendar allow direct comparison" }
+      - { book: munzner, page: 136, chapter: "6 Rules of Thumb", quote: "show all items in the dataset simultaneously, without any" }
+      - { book: miller, page: 104, chapter: "5 Creating Effective Tables", quote: "leave out numbers that represent intermedi- ate steps" }
+      - { book: miller, page: 104, chapter: "5 Creating Effective Tables", quote: "omit the raw data for each case:" }
+      - { book: aigner, page: 137, chapter: "5 Involving the Human via Interaction", quote: "necessary to present the data at different levels" }
+      - { book: aigner, page: 137, chapter: "5 Involving the Human via Interaction", quote: "the focus is embedded into a less-detailed display" }
+      - { book: aigner, page: 252, chapter: "Appendix A Survey of Visualization Techniques", quote: "Summary lines are used to maintain an overview" }
     principle: "Several levels of detail"
     text: "Can a reader see the overall pattern at a glance and the fine structure up close, in one coherent display of a complex data set?"
     look: "Whether the whole data set is shown and organized, or only a slice or an aggregate that loses the detail."
@@ -119,6 +226,27 @@ questions:
     sources:
       - { book: tufte, page: 13, chapter: "1 Graphical Excellence", quote: "- • serve a reasonably clear purpose: description, exploration, tabulation, or decoration" }
       - { book: wilke, page: 333, chapter: "29 Telling a Story and Making a Point", quote: "Most data visualization is done for the purpose of communication" }
+      - { book: knaflic, page: 58, chapter: "2 choosing an effective visual", quote: "choose a graph type that will enable you" }
+      - { book: knaflic, page: 159, chapter: "6 dissecting model visuals", quote: "Stacked bars make sense here given the nature" }
+      - { book: knaflic, page: 253, chapter: "10 final thoughts", quote: "thoughtfully designed to impart information and incite action." }
+      - { book: tufte1997, page: 49, chapter: "2 Visual and Statistical Thinking: Displays of Evidence for Making Decisions", quote: "Is there a temperature trend in O-ring damage?" }
+      - { book: tufte1997, page: 49, chapter: "2 Visual and Statistical Thinking: Displays of Evidence for Making Decisions", quote: "Information displays should serve the analytic purpose at hand;" }
+      - { book: tufte1997, page: 45, chapter: "2 Visual and Statistical Thinking: Displays of Evidence for Making Decisions", quote: "discrepancy between the intellectual tasks at hand and the images" }
+      - { book: few, page: 3, chapter: "1 Introduction", quote: "This table is simple and easy to read" }
+      - { book: few, page: 11, chapter: "1 Introduction", quote: "which involves high-bandwidth, simultaneous input of more data," }
+      - { book: few, page: 43, chapter: "3 DIFFERING ROLES OF TABLES AND GRAPHS", quote: "in a way that is simple and clear." }
+      - { book: jenkinson, page: 6, chapter: "1 Classes of Tabular Presentation", quote: "function and purpose, is paramount in tabular presentation." }
+      - { book: jenkinson, page: 6, chapter: "Introduction", quote: "its usefulness increases with multiplicity of classification." }
+      - { book: jenkinson, page: 8, chapter: "1 Classes of Tabular Presentation", quote: "particularly useful in presenting large masses of related statistics." }
+      - { book: munzner, page: 3, chapter: "1 What's Vis, and Why Do It?", quote: "when your goal is to augment human capabilities," }
+      - { book: munzner, page: 12, chapter: "1 What's Vis, and Why Do It?", quote: "it's a bad match with the intended task." }
+      - { book: munzner, page: 30, chapter: "2 What: Data Abstraction", quote: "particularly when shape understanding is the primary task." }
+      - { book: miller, page: 18, chapter: "2 Seven Basic Principles", quote: "Your choice of tools depends on several things" }
+      - { book: miller, page: 18, chapter: "2 Seven Basic Principles", quote: "a table or chart is efficient and effective." }
+      - { book: miller, page: 18, chapter: "2 Seven Basic Principles", quote: "When a presentation or memo must be brief" }
+      - { book: aigner, page: 3, chapter: "1 Introduction", quote: "the analysis task at hand, the application background" }
+      - { book: aigner, page: 88, chapter: "4 Crafting Visualizations of Time-Oriented Data", quote: "serve as a guideline when designing visual representations" }
+      - { book: aigner, page: 120, chapter: "4 Crafting Visualizations of Time-Oriented Data", quote: "even omitted. However, this is an intricate problem," }
     principle: "A clear purpose"
     text: "What is the chart for, description, exploration, tabulation or decoration, and is a chart the right format for it, or would a sentence, a table or a combination serve better?"
     look: "The question the reader brings, and whether the chart answers it or only decorates the page."
@@ -134,6 +262,20 @@ questions:
       - { book: tufte, page: 13, chapter: "1 Graphical Excellence", quote: "- • be closely integrated with the statistical and verbal descriptions of" }
       - { book: cleveland, page: 56, chapter: "2.3 Clear Understanding", quote: "a viewer is usually well served by a caption" }
       - { book: wilke, page: 268, chapter: "22 Titles, Captions, and Tables", quote: "I consistently show figures without integrated titles and with separate captions" }
+      - { book: knaflic, page: 38, chapter: "2 choosing an effective visual", quote: "the full table in the appendix and a link" }
+      - { book: knaflic, page: 130, chapter: "5 think like a designer", quote: "include it without diluting your main message." }
+      - { book: knaflic, page: 98, chapter: "4 focus your audience's attention", quote: "By combining the visual and verbal" }
+      - { book: tufte1997, page: 110, chapter: "6 Multiples in Space and Time", quote: "blending quantitative multiples, narrative text, and images-may prove useful" }
+      - { book: tufte1997, page: 34, chapter: "2 Visual and Statistical Thinking: Displays of Evidence for Making Decisions", quote: "as image, word, and number combine to present the evidence" }
+      - { book: few, page: 148, chapter: "7 GENERAL DESIGN FOR COMMUNICATION", quote: "working together intimately to communicate quantitative information. Each" }
+      - { book: few, page: 149, chapter: "7 GENERAL DESIGN FOR COMMUNICATION", quote: "provided right where they're needed to clarify something" }
+      - { book: few, page: 151, chapter: "7 GENERAL DESIGN FOR COMMUNICATION", quote: "reproduce the table or graph in multiple locations" }
+      - { book: jenkinson, page: 6, chapter: "Introduction", quote: "examples on each point, run within the text," }
+      - { book: jenkinson, page: 4, chapter: "1 Classes of Tabular Presentation", quote: "it cannot be shifted away from its introductory statement" }
+      - { book: miller, page: 84, chapter: "5 Creating Effective Tables", quote: "Refer to each panel in your written description" }
+      - { book: miller, page: 316, chapter: "15 Writing about Multivariate Models", quote: "Refer to each table or chart by name" }
+      - { book: miller, page: 450, chapter: "20 Writing for Applied Audiences", quote: "Use a \"chartbook layout\" such as figure 19.2" }
+      - { book: aigner, page: 234, chapter: "Appendix A Survey of Visualization Techniques", quote: "intended to be integrated into text" }
     principle: "Graphics integrated with text"
     text: "Is the chart run into the text that discusses it, in the same typeface, without ruled lines that wall it off, repeated near later references, and with Figure spelled out?"
     look: "The report, notebook or dashboard text around the chart, and the caption."
@@ -147,6 +289,8 @@ questions:
     sources:
       - { book: tufte, page: 20, chapter: "1 Graphical Excellence", quote: "The maps repay careful study. Notice how quickly and naturally our attention" }
       - { book: wilke, page: 174, chapter: "15 Visualizing Geospatial Data", quote: "Choropleths work best when the coloring represents a density" }
+      - { book: tufte1997, page: 35, chapter: "2 Visual and Statistical Thinking: Displays of Evidence for Making Decisions", quote: "an area of the map may be free of cases" }
+      - { book: tufte1997, page: 35, chapter: "2 Visual and Statistical Thinking: Displays of Evidence for Making Decisions", quote: "the cholera data should be displayed on both a dot" }
     principle: "Area on maps"
     text: "On a shaded map, does land area stand for importance where the quantity is people or counts, and could collection practice explain the pattern?"
     look: "Large sparsely populated regions that dominate the map."
@@ -159,6 +303,13 @@ questions:
     task: tables
     sources:
       - { book: tufte, page: 33, chapter: "1 Graphical Excellence", quote: "He was right: small, noncomparative, highly labeled data sets usually belong in" }
+      - { book: knaflic, page: 235, chapter: "9 case studies", quote: "communicating with just one or two numbers directly" }
+      - { book: knaflic, page: 235, chapter: "9 case studies", quote: "### Alternative #1: show the numbers directly" }
+      - { book: knaflic, page: 35, chapter: "2 choosing an effective visual", quote: "When you have just a number or two to share" }
+      - { book: few, page: 3, chapter: "1 Introduction", quote: "greater accuracy than you could discern from this graph," }
+      - { book: few, page: 54, chapter: "4 FUNDAMENTAL VARIATIONS OF TABLES", quote: "function as simple lists used for look-up." }
+      - { book: few, page: 323, chapter: "Appendix F ANSWERS TO PRACTICE IN SELECTING TABLES AND GRAPHS", quote: "this message can be communicated more efficiently using a table." }
+      - { book: miller, page: 18, chapter: "2 Seven Basic Principles", quote: "a table or chart would probably be overkill" }
     principle: "Tables for small data sets"
     text: "Does the chart draw 4 or fewer unlabeled numbers (or a small lookup set of exact values) where a table or sentence communicates faster?"
     look: "Very small charts with 4 or fewer values lacking direct value labels, or tables forced into bars."
@@ -173,6 +324,23 @@ questions:
       - { book: tufte, page: 51, chapter: "1 Graphical Excellence", quote: "Graphical excellence is nearly always multivariate." }
       - { book: cleveland, page: 193, chapter: "3.9 Scatterplot Matrices", quote: "The upper left triangle of the scatterplot matrix has all of the" }
       - { book: wilke, page: 117, chapter: "12 Visualizing Associations Among Two or More Quantitative Variables", quote: "we may be interested in how these variables relate to each other" }
+      - { book: knaflic, page: 134, chapter: "5 think like a designer", quote: "A scatterplot could be useful to visualize" }
+      - { book: knaflic, page: 41, chapter: "2 choosing an effective visual", quote: "showing the relationship between two things" }
+      - { book: tufte1997, page: 45, chapter: "2 Visual and Statistical Thinking: Displays of Evidence for Making Decisions", quote: "but not both in relation to each other." }
+      - { book: tufte1997, page: 49, chapter: "2 Visual and Statistical Thinking: Displays of Evidence for Making Decisions", quote: "only a simple scatterplot or an ordered table" }
+      - { book: tufte1997, page: 29, chapter: "2 Visual and Statistical Thinking: Displays of Evidence for Making Decisions", quote: "the passage of time is a poor explanatory variable" }
+      - { book: few, page: 130, chapter: "6 FUNDAMENTAL VARIATIONS OF GRAPHS", quote: "Points (in the form of a scatter plot)" }
+      - { book: few, page: 135, chapter: "6 FUNDAMENTAL VARIATIONS OF GRAPHS", quote: "in the form of a table | Avoid" }
+      - { book: few, page: 50, chapter: "3 DIFFERING ROLES OF TABLES AND GRAPHS", quote: "scatter plots, which can make the relationships among thousands" }
+      - { book: munzner, page: 187, chapter: "8 Arrange Spatial Data", quote: "only the basic three materials can be distinguished" }
+      - { book: munzner, page: 188, chapter: "8 Arrange Spatial Data", quote: "The full 2D derived space allows material boundaries" }
+      - { book: munzner, page: 348, chapter: "15 Analysis Case Studies", quote: "supports the abstract task of comparison across items" }
+      - { book: miller, page: 113, chapter: "6 Creating Effective Charts", quote: "Portraying bivariate or three-way associations among your" }
+      - { book: miller, page: 131, chapter: "6 Creating Effective Charts", quote: "create a three-dimensional line chart, sometimes called" }
+      - { book: miller, page: 133, chapter: "6 Creating Effective Charts", quote: "Use scatter charts to depict the relationship" }
+      - { book: aigner, page: 97, chapter: "4 Crafting Visualizations of Time-Oriented Data", quote: "require a visualization design that is quite different" }
+      - { book: aigner, page: 1, chapter: "1 Introduction", quote: "in the context of where (space) and when (time)" }
+      - { book: aigner, page: 4, chapter: "1 Introduction", quote: "all three aspects need to be taken into account." }
     principle: "Graphical excellence is nearly always multivariate"
     text: "Does the chart show the variables that explain the pattern, a scatter for a relationship between two variables and added explanatory or spatial variables for a time series, rather than one variable alone?"
     look: "Bivariate data forced into bars, and a time series shown as chronology with no explanatory variable."
@@ -187,6 +355,15 @@ questions:
       - { book: tufte, page: 54, chapter: "2 Graphical Integrity", quote: "Here are several graphics that fail to tell the truth. First, the" }
       - { book: wilke, page: 208, chapter: "17 The Principle of Proportional Ink", quote: "This figure is misleading, because the y-axis scale starts at" }
       - { book: cleveland, page: 92, chapter: "2.5 Scales", quote: "the data are magnitudes, it is helpful to have zero included in" }
+      - { book: knaflic, page: 158, chapter: "6 dissecting model visuals", quote: "The negative direction of the \"Attrition\" series reinforces" }
+      - { book: knaflic, page: 49, chapter: "2 choosing an effective visual", quote: "bar charts always have a zero baseline" }
+      - { book: knaflic, page: 50, chapter: "2 choosing an effective visual", quote: "graph the bars with a zero baseline" }
+      - { book: few, page: 197, chapter: "9 GENERAL GRAPH DESIGN", quote: "correctly sets zero as the base of its" }
+      - { book: few, page: 217, chapter: "10 COMPONENT-LEVEL GRAPH DESIGN", quote: "Bars should begin at zero and extend from" }
+      - { book: few, page: 217, chapter: "10 COMPONENT-LEVEL GRAPH DESIGN", quote: "they should start at zero. Otherwise, their lengths" }
+      - { book: aigner, page: 186, chapter: "6 Computational Analysis Support", quote: "that connects the baseline with the year's PC1 coordinate" }
+      - { book: aigner, page: 233, chapter: "Appendix A Survey of Visualization Techniques", quote: "the value scale also has to start with zero" }
+      - { book: aigner, page: 233, chapter: "Appendix A Survey of Visualization Techniques", quote: "only variables with a ratio scale (having a natural zero)" }
     principle: "Bars start at zero"
     text: "Do the bars and filled areas start at zero, so a negative value or a difference is not disguised, and is a removed zero shown as removed?"
     look: "The value axis range, where the bars begin, and negative values."
@@ -201,6 +378,23 @@ questions:
       - { book: tufte, page: 56, chapter: "2 Graphical Integrity", quote: "Clear, detailed, and thorough labeling should be used to defeat graphical distortion" }
       - { book: cleveland, page: 55, chapter: "2.3 Clear Understanding", quote: "explanation of the data that are graphed and of the inferences drawn" }
       - { book: wilke, page: 270, chapter: "22 Titles, Captions, and Tables", quote: "axes and legends need titles as well" }
+      - { book: knaflic, page: 142, chapter: "5 think like a designer", quote: "by adding a call to action and annotation." }
+      - { book: knaflic, page: 143, chapter: "5 think like a designer", quote: "what they should pay attention to and why." }
+      - { book: knaflic, page: 243, chapter: "10 final thoughts", quote: "point-I typically do that via a text box" }
+      - { book: tufte1997, page: 68, chapter: "3 Explaining Magic: Pictorial Instructions and Disinformation Design", quote: "finally reinforce it all with a second particular," }
+      - { book: tufte1997, page: 109, chapter: "6 Multiples in Space and Time", quote: "land multiples depicting motion omit any explicit time-scale." }
+      - { book: tufte1997, page: 107, chapter: "6 Multiples in Space and Time", quote: "of the astronomers who published these views." }
+      - { book: few, page: 125, chapter: "6 FUNDAMENTAL VARIATIONS OF GRAPHS", quote: "for many purposes, the simpler version would suffice." }
+      - { book: few, page: 147, chapter: "7 GENERAL DESIGN FOR COMMUNICATION", quote: "Pointers are not subtle, especially arrows, so you" }
+      - { book: few, page: 149, chapter: "7 GENERAL DESIGN FOR COMMUNICATION", quote: "that a successful promotional campaign beginning in late" }
+      - { book: jenkinson, page: 68, chapter: "5 The Headnote", quote: "Indicate the tabular source upon the chart" }
+      - { book: munzner, page: 165, chapter: "7 Arrange Tables", quote: "the patterns they see, which must thus be taught explicitly." }
+      - { book: miller, page: 57, chapter: "4 Five More Technical Principles", quote: "readers need to know which measure is reported" }
+      - { book: miller, page: 57, chapter: "4 Five More Technical Principles", quote: "of the 146 million registered voters, 63% participated" }
+      - { book: miller, page: 131, chapter: "6 Creating Effective Charts", quote: "Label each axis with the name and units" }
+      - { book: aigner, page: 99, chapter: "4 Crafting Visualizations of Time-Oriented Data", quote: "extra annotations for important events in the data." }
+      - { book: aigner, page: 106, chapter: "4 Crafting Visualizations of Time-Oriented Data", quote: "this usually results in odd and difficult-to-interpret labels." }
+      - { book: aigner, page: 247, chapter: "Appendix A Survey of Visualization Techniques", quote: "Additional visual cues support physicians in detecting anomalies" }
     principle: "Clear, detailed labeling"
     text: "Are the scales, units, sources and important events labeled on the chart, so no reading is ambiguous, and does an exploratory chart say how to read it?"
     look: "Axis titles with units, a source note, annotations at events and outliers, and the words that explain the design."
@@ -214,6 +408,19 @@ questions:
     sources:
       - { book: tufte, page: 57, chapter: "2 Graphical Integrity", quote: "Lie Factors greater than 1.05 or less than .95 indicate substantial distortion" }
       - { book: wilke, page: 207, chapter: "17 The Principle of Proportional Ink", quote: "region should be directly proportional to the corresponding value" }
+      - { book: knaflic, page: 51, chapter: "2 choosing an effective visual", quote: "Misleading in this manner by inaccurately visualizing data" }
+      - { book: tufte1997, page: 70, chapter: "3 Explaining Magic: Pictorial Instructions and Disinformation Design", quote: "Is the representation accurate?" }
+      - { book: few, page: 193, chapter: "9 GENERAL GRAPH DESIGN", quote: "should match the actual quantity that it represents." }
+      - { book: few, page: 198, chapter: "9 GENERAL GRAPH DESIGN", quote: "look like a flat series of consistent values." }
+      - { book: few, page: 91, chapter: "6 FUNDAMENTAL VARIATIONS OF GRAPHS", quote: "making sure that they are all of equal thickness" }
+      - { book: munzner, page: 98, chapter: "5 Marks and Channels", quote: "would destroy the meaning of the visual encoding." }
+      - { book: munzner, page: 98, chapter: "5 Marks and Channels", quote: "can't be co-opted by a second attribute." }
+      - { book: munzner, page: 98, chapter: "5 Marks and Channels", quote: "made wider in a uniform way to be more visible." }
+      - { book: miller, page: 118, chapter: "6 Creating Effective Charts", quote: "with twice the area of the latter" }
+      - { book: miller, page: 463, chapter: "Appendix A Implementing \"Generalization, Example, Exception\"", quote: "is drawn to scale, and is labeled well enough" }
+      - { book: aigner, page: 284, chapter: "Appendix A Survey of Visualization Techniques", quote: "whose area is proportional to the data value" }
+      - { book: aigner, page: 354, chapter: "Appendix A Survey of Visualization Techniques", quote: "proportionally filled to represent the total number of tweets" }
+      - { book: aigner, page: 312, chapter: "Appendix A Survey of Visualization Techniques", quote: "is proportional to the flow quantity" }
     principle: "The Lie Factor"
     text: "Is the size of each mark proportional to its number? Divide the size of an effect in the chart by its size in the data; a Lie Factor outside 0.95 to 1.05 is a distortion."
     look: "Bubble and icon sizes, bar lengths, areas, cut axes, and type or arrows that stretch one value; printed numbers do not excuse a lying mark."
@@ -226,6 +433,21 @@ questions:
     task: time-series
     sources:
       - { book: tufte, page: 61, chapter: "2 Graphical Integrity", quote: "to continue its march to the very end in a consistent fashion" }
+      - { book: knaflic, page: 45, chapter: "2 choosing an effective visual", quote: "the data plotted must be in consistent intervals" }
+      - { book: knaflic, page: 59, chapter: "2 choosing an effective visual", quote: "pie charts, donut charts, 3D, and secondary y-axes" }
+      - { book: knaflic, page: 251, chapter: "10 final thoughts", quote: "secondary y-axes due to difficulty of visual interpretation." }
+      - { book: tufte1997, page: 49, chapter: "2 Visual and Statistical Thinking: Displays of Evidence for Making Decisions", quote: "being spaced apart in proportion to their temperature." }
+      - { book: tufte1997, page: 112, chapter: "6 Multiples in Space and Time", quote: "thereby creating two distinct -and meaningless -visual clusters" }
+      - { book: tufte1997, page: 112, chapter: "6 Multiples in Space and Time", quote: "visual clusters (which vanish in the redrawing)." }
+      - { book: few, page: 216, chapter: "10 COMPONENT-LEVEL GRAPH DESIGN", quote: "never vary anything-color, size, position, angle, etc.-unless the" }
+      - { book: few, page: 79, chapter: "5 VISUAL PERCEPTION AND GRAPHICAL COMMUNICATION", quote: "only include visual differences that are meaningful." }
+      - { book: few, page: 194, chapter: "9 GENERAL GRAPH DESIGN", quote: "Never place a gap in the values, such as" }
+      - { book: jenkinson, page: 7, chapter: "Introduction", quote: "If \"differences\" which have no meaning are scrupulously avoided" }
+      - { book: miller, page: 155, chapter: "6 Creating Effective Charts", quote: "(a) Incorrect x scale, (b) Correct x scale." }
+      - { book: miller, page: 120, chapter: "6 Creating Effective Charts", quote: "unless there are intervening x values for" }
+      - { book: aigner, page: 3, chapter: "1 Introduction", quote: "showing exactly the information contained in the data" }
+      - { book: aigner, page: 293, chapter: "Appendix A Survey of Visualization Techniques", quote: "first layout shows each document change equally spaced" }
+      - { book: aigner, page: 110, chapter: "4 Crafting Visualizations of Time-Oriented Data", quote: "a straightforward overlay could be visually misleading." }
     principle: "Show data variation, not design variation"
     text: "Do scales, time intervals, periods and design stay constant across the chart, so every visible change is a change in the data?"
     look: "Uneven intervals on a time axis, partial periods next to full ones, a second y axis, and connector slopes set by spacing."
@@ -238,6 +460,10 @@ questions:
     task: time-series
     sources:
       - { book: tufte, page: 68, chapter: "2 Graphical Integrity", quote: "Computing expenditures in constant (real) dollars per capita reveals a quite" }
+      - { book: tufte1997, page: 70, chapter: "3 Explaining Magic: Pictorial Instructions and Disinformation Design", quote: "should show inflation-adjusted (constant) monetary units." }
+      - { book: few, page: 36, chapter: "2 SIMPLE STATISTICS TO GET YOU STARTED", quote: "We can accurately compare money over time only if" }
+      - { book: few, page: 36, chapter: "2 SIMPLE STATISTICS TO GET YOU STARTED", quote: "That assertion would be true only if the value of" }
+      - { book: few, page: 313, chapter: "Appendix C ADJUSTING FOR INFLATION", quote: "you must express both using an equal measure of value." }
     principle: "Deflated money"
     text: "If the chart shows money over time, is it in deflated and standardized units, such as constant euro per person, and does a label say whether it is nominal or real?"
     look: "A currency in the axis title or data, the years plotted, and the word nominal, real or constant with a base year."
@@ -251,6 +477,18 @@ questions:
     sources:
       - { book: tufte, page: 71, chapter: "2 Graphical Integrity", quote: "varying both dimensions simultaneously in response to changes in one-dimensional data" }
       - { book: wilke, page: 306, chapter: "26 Don't Go 3D", quote: "is rare that I see a 3D plot that couldn't be improved" }
+      - { book: knaflic, page: 59, chapter: "2 choosing an effective visual", quote: "pie charts, donut charts, 3D, and secondary y-axes" }
+      - { book: knaflic, page: 61, chapter: "2 choosing an effective visual", quote: "rule: don't use 3D! It does nothing good" }
+      - { book: knaflic, page: 64, chapter: "2 choosing an effective visual", quote: "never use 3D to plot a single dimension" }
+      - { book: few, page: 2, chapter: "1 Introduction", quote: "the use of color, 3D, and shading of" }
+      - { book: few, page: 199, chapter: "9 GENERAL GRAPH DESIGN", quote: "3-D effects are sometimes used to tell lies." }
+      - { book: few, page: 201, chapter: "9 GENERAL GRAPH DESIGN", quote: "describe what makes this graph difficult to read." }
+      - { book: munzner, page: 116, chapter: "5 Marks and Channels", quote: "The Disparity of Depth - Occlusion Hides Information" }
+      - { book: munzner, page: 121, chapter: "6 Rules of Thumb", quote: "vis designers should always consider whether the benefits" }
+      - { book: munzner, page: 122, chapter: "6 Rules of Thumb", quote: "Foreshortening makes direct comparison of bar heights difficult." }
+      - { book: aigner, page: 201, chapter: "7 Guiding the Selection of Visualization Techniques", quote: "Two-dimensional visual representations are often preferred over three-dimensional ones" }
+      - { book: aigner, page: 95, chapter: "4 Crafting Visualizations of Time-Oriented Data", quote: "the third dimension introduces unnecessary difficulties" }
+      - { book: aigner, page: 203, chapter: "7 Guiding the Selection of Visualization Techniques", quote: "printed visualizations in a report are preferably kept in 2D" }
     principle: "No more dimensions than the data"
     text: "Does the chart depict more varying dimensions than the data have, through 3D, perspective, areas or volumes for one-dimensional numbers?"
     look: "3D traces, perspective, icons scaled in two dimensions, and marks that hide others."
@@ -263,6 +501,19 @@ questions:
     task: time-series
     sources:
       - { book: tufte, page: 74, chapter: "2 Graphical Integrity", quote: "graphics must bear on the question at the heart of quantitative thinking" }
+      - { book: knaflic, page: 26, chapter: "1 the importance of context", quote: "Beyond being misleading by painting a one- story," }
+      - { book: knaflic, page: 27, chapter: "1 the importance of context", quote: "conducted before and after the pilot program." }
+      - { book: knaflic, page: 37, chapter: "2 choosing an effective visual", quote: "think about what context may be lost" }
+      - { book: tufte1997, page: 44, chapter: "2 Visual and Statistical Thinking: Displays of Evidence for Making Decisions", quote: "The flights without damage provide the statistical leverage" }
+      - { book: tufte1997, page: 30, chapter: "2 Visual and Statistical Thinking: Displays of Evidence for Making Decisions", quote: "simultaneous comparison with other local water sources" }
+      - { book: tufte1997, page: 33, chapter: "2 Visual and Statistical Thinking: Displays of Evidence for Making Decisions", quote: "the epidemic was already in rapid decline" }
+      - { book: few, page: 225, chapter: "10 COMPONENT-LEVEL GRAPH DESIGN", quote: "downward simply because the month of December, 2010" }
+      - { book: few, page: 300, chapter: "13 TELLING COMPELLING STORIES WITH NUMBERS", quote: "You should validate the story with relevant evidence." }
+      - { book: few, page: 301, chapter: "13 TELLING COMPELLING STORIES WITH NUMBERS", quote: "What does that mean? Let's add some context:" }
+      - { book: miller, page: 25, chapter: "2 Seven Basic Principles", quote: "provide the relevant data and explain the comparisons." }
+      - { book: miller, page: 64, chapter: "4 Five More Technical Principles", quote: "Comparison against a standard is a useful way" }
+      - { book: miller, page: 74, chapter: "4 Five More Technical Principles", quote: "Consider standard cutoffs, distributions, or historic records." }
+      - { book: aigner, page: 240, chapter: "Appendix A Survey of Visualization Techniques", quote: "Smaller Growth matrices might be added to allow for comparisons" }
     principle: "Context is essential"
     text: "Does the chart show enough data around its point, the years before and after a change and comparison series, to answer compared with what?"
     look: "The number of time points, whether the change is shown against the trend before it, and comparison groups."
@@ -275,6 +526,18 @@ questions:
     task: layout-and-type
     sources:
       - { book: tufte, page: 80, chapter: "3 Sources of Graphical Integrity and Sophistication", quote: "If the statistics are boring, then you’ve got the wrong numbers. Finding" }
+      - { book: knaflic, page: 27, chapter: "1 the importance of context", quote: "Illustrate success with data collected through the survey" }
+      - { book: knaflic, page: 82, chapter: "3 clutter is your enemy!", quote: "only add data with a thoughtful and specific purpose" }
+      - { book: knaflic, page: 184, chapter: "8 pulling it all together", quote: "determine the data we'll use to illustrate our case" }
+      - { book: tufte1997, page: 46, chapter: "2 Visual and Statistical Thinking: Displays of Evidence for Making Decisions", quote: "is not directly relevant to evaluating the dangers" }
+      - { book: few, page: 26, chapter: "2 SIMPLE STATISTICS TO GET YOU STARTED", quote: "If you did, you would be wrong." }
+      - { book: few, page: 21, chapter: "2 SIMPLE STATISTICS TO GET YOU STARTED", quote: "your quantitative message is best communicated by reducing large sets" }
+      - { book: few, page: 24, chapter: "2 SIMPLE STATISTICS TO GET YOU STARTED", quote: "It is often useful to present more than the center" }
+      - { book: jenkinson, page: 6, chapter: "1 Classes of Tabular Presentation", quote: "Selection of material is limited strictly to that which bears" }
+      - { book: jenkinson, page: 194, chapter: "12 The Boxhead", quote: "reduce first the number of nonprime columns other than basic totals." }
+      - { book: miller, page: 105, chapter: "5 Creating Effective Tables", quote: "and report only those numbers in your table." }
+      - { book: miller, page: 104, chapter: "5 Creating Effective Tables", quote: "needed to make the table's substantive points," }
+      - { book: miller, page: 105, chapter: "5 Creating Effective Tables", quote: "far more information than you need" }
     principle: "The right numbers"
     text: "Are these the right numbers for the question: a sound model, enough data, and a statistic worth showing, rather than a thin or simple series dressed up?"
     look: "A simple linear change that one or two numbers would summarize, a puny data set, a model the chart is asked to rescue."
@@ -289,6 +552,21 @@ questions:
       - { book: tufte, page: 96, chapter: "4 Data-Ink and Graphical Redesign", quote: "Maximize the data-ink ratio, within reason." }
       - { book: cleveland, page: 27, chapter: "2.2 Clear Vision", quote: "arrows for picking up and setting down are superfluous" }
       - { book: wilke, page: 278, chapter: "23 Balance the Data and the Context", quote: "overly minimizing the plot elements that provide them can result in figures" }
+      - { book: knaflic, page: 16, chapter: "Introduction", quote: "taking up brain power unnecessarily and remove them" }
+      - { book: knaflic, page: 105, chapter: "4 focus your audience's attention", quote: "push necessary but non-message-impacting components to the background" }
+      - { book: knaflic, page: 110, chapter: "4 focus your audience's attention", quote: "bolder and bigger than axis lines and labels." }
+      - { book: tufte1997, page: 64, chapter: "3 Explaining Magic: Pictorial Instructions and Disinformation Design", quote: "to unveil and explain complex data clearly, accurately, unmistakably." }
+      - { book: tufte1997, page: 119, chapter: "6 Multiples in Space and Time", quote: "the edge of each picture defines itself well enough" }
+      - { book: tufte1997, page: 65, chapter: "3 Explaining Magic: Pictorial Instructions and Disinformation Design", quote: "dominate the information space, scrambling finely detailed but relevant content." }
+      - { book: few, page: 74, chapter: "5 VISUAL PERCEPTION AND GRAPHICAL COMMUNICATION", quote: "we shouldn't use a gradient of fill color" }
+      - { book: few, page: 83, chapter: "5 VISUAL PERCEPTION AND GRAPHICAL COMMUNICATION", quote: "single set of subtle X and Y axes" }
+      - { book: few, page: 142, chapter: "7 GENERAL DESIGN FOR COMMUNICATION", quote: "reducing the visual prominence of non-data ink components." }
+      - { book: munzner, page: 123, chapter: "6 Rules of Thumb", quote: "they create visual clutter that distracts the viewer's attention" }
+      - { book: munzner, page: 111, chapter: "5 Marks and Channels", quote: "does not add additional clutter in the form of extra link marks." }
+      - { book: miller, page: 424, chapter: "19 Speaking about Multivariate Analyses", quote: "difficult for viewers to find (let alone read)" }
+      - { book: miller, page: 429, chapter: "19 Speaking about Multivariate Analyses", quote: "omit any features such as symbols, reference lines" }
+      - { book: miller, page: 108, chapter: "5 Creating Effective Tables", quote: "aspects of the design that distract readers" }
+      - { book: aigner, page: 100, chapter: "4 Crafting Visualizations of Time-Oriented Data", quote: "just the borders of regions are visible." }
     principle: "Maximize the data-ink ratio"
     text: "Which ink shows no data? Could the background tint, frame, ticks, debris or uniform notes be erased or moved to the caption without loss, after a revision that compares versions?"
     look: "Background fills, boxes, tick marks, heavy axes, and notes that apply to every mark."
@@ -302,6 +580,10 @@ questions:
     sources:
       - { book: tufte, page: 98, chapter: "4 Data-Ink and Graphical Redesign", quote: "Redundancy, upon occasion, has its uses: giving a context and order to" }
       - { book: cleveland, page: 185, chapter: "3.8 Time Series", quote: "Figure 3.58 shows a cycle plot, a graphical method that was invented" }
+      - { book: few, page: 343, chapter: "Appendix H ANSWERS TO PRACTICE IN GRAPH DESIGN", quote: "assigning each of the years to the same set of 12 months" }
+      - { book: aigner, page: 267, chapter: "Appendix A Survey of Visualization Techniques", quote: "Connecting the mean values as a line plot" }
+      - { book: aigner, page: 64, chapter: "3 Time & Time-Oriented Data", quote: "utilizes two time granularities to represent cycles and trends." }
+      - { book: aigner, page: 98, chapter: "4 Crafting Visualizations of Time-Oriented Data", quote: "a cycle length of 28 days, which immediately reveals" }
     principle: "Repeat a cycle"
     text: "For a cyclical series such as hours, seasons or longitude, does the chart repeat part of the cycle or overlay its phases, so the eye can follow across the seam?"
     look: "Where the series wraps, and whether both phases of an annual cycle are shown."
@@ -315,6 +597,25 @@ questions:
     sources:
       - { book: tufte, page: 100, chapter: "4 Data-Ink and Graphical Redesign", quote: "Redundant data-ink depicts the same number over and over" }
       - { book: wilke, page: 235, chapter: "19 Common Pitfalls of Color Use", quote: "coloring for the sake of coloring, without having a clear purpose" }
+      - { book: knaflic, page: 90, chapter: "3 clutter is your enemy!", quote: "use them on purpose and with a purpose" }
+      - { book: knaflic, page: 132, chapter: "5 think like a designer", quote: "showing it separately was redundant without adding value." }
+      - { book: knaflic, page: 51, chapter: "2 choosing an effective visual", quote: "it's usually best to omit the axis" }
+      - { book: tufte1997, page: 93, chapter: "5 Parallelism: Repetition and Change, Comparison and Surprise", quote: "\"witless ploys that did not help much.\"" }
+      - { book: tufte1997, page: 92, chapter: "5 Parallelism: Repetition and Change, Comparison and Surprise", quote: "These tediously redundant counting" }
+      - { book: few, page: 215, chapter: "10 COMPONENT-LEVEL GRAPH DESIGN", quote: "use only one fill color per set of" }
+      - { book: few, page: 215, chapter: "10 COMPONENT-LEVEL GRAPH DESIGN", quote: "sameness of the color causes color and those" }
+      - { book: few, page: 216, chapter: "10 COMPONENT-LEVEL GRAPH DESIGN", quote: "Differences in color discourage us somewhat from comparing" }
+      - { book: jenkinson, page: 208, chapter: "12 The Boxhead", quote: "do not repeat it for the second panel." }
+      - { book: jenkinson, page: 208, chapter: "12 The Boxhead", quote: "repetition of the total column is undesirable in such cases" }
+      - { book: jenkinson, page: 156, chapter: "10 The Stub: Construction Aids to Clarity", quote: "if a minus sign is used in the cell, the italic" }
+      - { book: munzner, page: 196, chapter: "8 Arrange Spatial Data", quote: "with the orientation attributes also used for coloring." }
+      - { book: munzner, page: 168, chapter: "7 Arrange Tables", quote: "redundantly encode each mark with color for easier legibility" }
+      - { book: munzner, page: 208, chapter: "9 Arrange Networks and Trees", quote: "only half of the matrix needs to be shown" }
+      - { book: miller, page: 105, chapter: "5 Creating Effective Tables", quote: "report the number of cases only for the margins" }
+      - { book: miller, page: 116, chapter: "6 Creating Effective Charts", quote: "use data labels sparingly. Again, the main" }
+      - { book: miller, page: 117, chapter: "6 Creating Effective Charts", quote: "Reserve data labels for reference points or" }
+      - { book: aigner, page: 291, chapter: "Appendix A Survey of Visualization Techniques", quote: "optional mirror plots duplicate the plots of neighbor variables" }
+      - { book: aigner, page: 90, chapter: "4 Crafting Visualizations of Time-Oriented Data", quote: "the same data variable is mapped to two or more" }
     principle: "Erase redundant data-ink"
     text: "Does any number appear more than once, as a bar with its label and its own color, or as two symmetric halves, without a reason such as context or easier comparison?"
     look: "Color that repeats an axis, labels that repeat a scale, mirrored halves."
@@ -328,6 +629,13 @@ questions:
     sources:
       - { book: tufte, page: 101, chapter: "4 Data-Ink and Graphical Redesign", quote: "Vigorous pruning improves the graphic immensely, while still retaining all the data" }
       - { book: cleveland, page: 47, chapter: "2.2 Clear Vision", quote: "notes can go in the text or the caption" }
+      - { book: few, page: 230, chapter: "10 COMPONENT-LEVEL GRAPH DESIGN", quote: "usually don't need to appear in the data region" }
+      - { book: few, page: 260, chapter: "11 DISPLAYING MANY VARIABLES AT ONCE", quote: "the legend that labels billings and bookings only appears" }
+      - { book: few, page: 270, chapter: "11 DISPLAYING MANY VARIABLES AT ONCE", quote: "text used for labels, titles, or legends" }
+      - { book: jenkinson, page: 68, chapter: "5 The Headnote", quote: "Properly restricted to cases of constant recurrence;" }
+      - { book: jenkinson, page: 70, chapter: "5 The Headnote", quote: "in order to avoid the multiple recurrence of a standardized" }
+      - { book: miller, page: 99, chapter: "5 Creating Effective Tables", quote: "reported just once in a table foot- note" }
+      - { book: miller, page: 331, chapter: "15 Writing about Multivariate Models", quote: "Statistical significance is summarized up front" }
     principle: "Move uniform notes to the caption"
     text: "Are repeated bar outlines, repeated panel frames, and uniform annotations such as identical significance markers moved to the caption?"
     look: "Identical notes, asterisks, or legends repeated across every bar or panel."
@@ -342,6 +650,14 @@ questions:
       - { book: tufte, page: 103, chapter: "4 Data-Ink and Graphical Redesign", quote: "The grid ticks compete with the essential information of the graphic, the" }
       - { book: cleveland, page: 39, chapter: "2.2 Clear Vision", quote: "Any superfluous aspects, such as unneeded tick marks, should be eliminated" }
       - { book: wilke, page: 287, chapter: "23 Balance the Data and the Context", quote: "I prefer to draw a diagonal line rather than a grid" }
+      - { book: knaflic, page: 152, chapter: "6 dissecting model visuals", quote: "pushed to the background by use of a thin line;" }
+      - { book: tufte1997, page: 15, chapter: "1 Images and Quantities", quote: "the data are distributed in relation to a putatively true value." }
+      - { book: few, page: 7, chapter: "1 Introduction", quote: "represents SlicersDicers' sales in each of the graphs" }
+      - { book: few, page: 27, chapter: "2 SIMPLE STATISTICS TO GET YOU STARTED", quote: "compared to the mean value of 4.25 days." }
+      - { book: few, page: 35, chapter: "2 SIMPLE STATISTICS TO GET YOU STARTED", quote: "which appear as the gray line at 100%." }
+      - { book: miller, page: 67, chapter: "4 Five More Technical Principles", quote: "chapter 6) or analogies (chapter 7) to illustrate" }
+      - { book: miller, page: 137, chapter: "6 Creating Effective Charts", quote: "call attention to one or more important values" }
+      - { book: miller, page: 137, chapter: "6 Creating Effective Charts", quote: "a horizontal reference line iden- tifies a value" }
     principle: "Keep organizing reference curves"
     text: "Where a theoretical curve or benchmark organizes the observations, is it drawn lightly behind the data while non-data interior grid marks are erased?"
     look: "Reference curves, target lines, and theoretical baselines compared with grid clutter."
@@ -354,6 +670,9 @@ questions:
     task: color-and-encoding
     sources:
       - { book: tufte, page: 108, chapter: "5 Chartjunk: Vibrations, Grids, and Ducks", quote: "But statistical graphics are also often drawn up so as to shimmer." }
+      - { book: few, page: 100, chapter: "6 FUNDAMENTAL VARIATIONS OF GRAPHS", quote: "Only use fill patterns as a" }
+      - { book: few, page: 100, chapter: "6 FUNDAMENTAL VARIATIONS OF GRAPHS", quote: "muting the patterns and selecting ones" }
+      - { book: few, page: 100, chapter: "6 FUNDAMENTAL VARIATIONS OF GRAPHS", quote: "hard on the eyes and therefore" }
     principle: "Moire vibration"
     text: "Do hatching, stripes, patterned fills, fields of ticks or doubled lines shimmer? Use flat gray tints or labels in words."
     look: "Pattern fills, dense ticks and doubled grid lines."
@@ -368,6 +687,13 @@ questions:
       - { book: tufte, page: 112, chapter: "5 Chartjunk: Vibrations, Grids, and Ducks", quote: "One of the more sedate graphical elements, the grid should usually be" }
       - { book: wilke, page: 282, chapter: "23 Balance the Data and the Context", quote: "a grid with major and minor lines can be too dense" }
       - { book: cleveland, page: 166, chapter: "3.6 Visual Reference Grids", quote: "a visual reference grid, the vertical and horizontal lines in gray" }
+      - { book: knaflic, page: 89, chapter: "3 clutter is your enemy!", quote: "make them thin and use a light color" }
+      - { book: knaflic, page: 190, chapter: "8 pulling it all together", quote: "Remove chart border and gridlines, which take up space" }
+      - { book: knaflic, page: 89, chapter: "3 clutter is your enemy!", quote: "get rid of them altogether" }
+      - { book: tufte1997, page: 74, chapter: "4 The Smallest Effective Difference", quote: "Calming the grid down clarifies the imprisoned data," }
+      - { book: few, page: 220, chapter: "10 COMPONENT-LEVEL GRAPH DESIGN", quote: "include light vertical grid lines in the graph" }
+      - { book: few, page: 241, chapter: "10 COMPONENT-LEVEL GRAPH DESIGN", quote: "grid lines should always be visually subdued. Thin," }
+      - { book: few, page: 241, chapter: "10 COMPONENT-LEVEL GRAPH DESIGN", quote: "Thin, light lines (e.g., light gray) usually work" }
     principle: "Mute the grid"
     text: "Are heavy or dual-direction grids removed, keeping only faint directional major gridlines perpendicular to the primary value axis when value lookup matters?"
     look: "Grid color and weight against the data, and whether the grid hides peaks."
@@ -380,6 +706,14 @@ questions:
     task: color-and-encoding
     sources:
       - { book: tufte, page: 116, chapter: "5 Chartjunk: Vibrations, Grids, and Ducks", quote: "When a graphic is taken over by decorative forms or computer debris," }
+      - { book: knaflic, page: 59, chapter: "2 choosing an effective visual", quote: "garish, oversized numbers and cartoonish graphics." }
+      - { book: tufte1997, page: 48, chapter: "2 Visual and Statistical Thinking: Displays of Evidence for Making Decisions", quote: "clutter generated by the outlines of the 48 little rockets" }
+      - { book: tufte1997, page: 49, chapter: "2 Visual and Statistical Thinking: Displays of Evidence for Making Decisions", quote: "forget about designs involving such icons and symbols-in this case" }
+      - { book: tufte1997, page: 65, chapter: "3 Explaining Magic: Pictorial Instructions and Disinformation Design", quote: "the triumph of decoration over information, similar to the mishmash" }
+      - { book: few, page: 252, chapter: "10 COMPONENT-LEVEL GRAPH DESIGN", quote: "decorate you graphs with photographs or clip art." }
+      - { book: few, page: 281, chapter: "12 SILLY GRAPHS THAT ARE BEST FORSAKEN", quote: "to populate information dashboards with silly gauges and meters," }
+      - { book: few, page: 338, chapter: "Appendix H ANSWERS TO PRACTICE IN GRAPH DESIGN", quote: "making this data display look like two network switches," }
+      - { book: munzner, page: 123, chapter: "6 Rules of Thumb", quote: "could be mistaken by the viewer for true marks" }
     principle: "The duck"
     text: "Has decoration taken over the chart, so that its structure is a style rather than data?"
     look: "Gauges, icons, pictures, ornamental shapes and effects that carry no number."
@@ -406,6 +740,10 @@ questions:
     sources:
       - { book: tufte, page: 129, chapter: "6 Data-Ink Maximization and Graphical Design", quote: "no frame, no vertical axis, no ticks, and the white grid" }
       - { book: wilke, page: 286, chapter: "23 Balance the Data and the Context", quote: "I encourage you to vary these parameters until you have a figure" }
+      - { book: knaflic, page: 76, chapter: "3 clutter is your enemy!", quote: "removed the vertical y-axis line from the graph" }
+      - { book: few, page: 249, chapter: "10 COMPONENT-LEVEL GRAPH DESIGN", quote: "An axis may be left off without adverse" }
+      - { book: few, page: 249, chapter: "10 COMPONENT-LEVEL GRAPH DESIGN", quote: "vertical bars appear to float in space, as" }
+      - { book: few, page: 316, chapter: "Appendix D Constructing Table Lens Displays in Excel", quote: "select Line and set Color to No Line." }
     principle: "Redesign the bar chart"
     text: "Could the bar chart drop its box, its vertical axis line and its ticks, with white grid lines cut through the bars and a thin baseline?"
     look: "The frame, axis line, ticks and baseline around the bars."
@@ -418,6 +756,7 @@ questions:
     task: associations
     sources:
       - { book: tufte, page: 130, chapter: "6 Data-Ink Maximization and Graphical Design", quote: "A useful fact, brought to notice by the maximization and erasing principles," }
+      - { book: miller, page: 115, chapter: "6 Creating Effective Charts", quote: "make those dates the limits of the" }
     principle: "The range-frame"
     text: "Could the axis lines end at the data's minimum and maximum, labeled with those values, so the frame itself reports the range?"
     look: "Axis lines that run to round numbers beyond the data."
@@ -443,6 +782,15 @@ questions:
     task: layout-and-type
     sources:
       - { book: tufte, page: 139, chapter: "7 Multifunctioning Graphical Elements", quote: "Mobilize every graphical element, perhaps several times over, to show the data." }
+      - { book: few, page: 337, chapter: "Appendix H ANSWERS TO PRACTICE IN GRAPH DESIGN", quote: "Reduce the number of tick marks and labels" }
+      - { book: few, page: 343, chapter: "Appendix H ANSWERS TO PRACTICE IN GRAPH DESIGN", quote: "Reference lines mark the last month of each quarter," }
+      - { book: few, page: 336, chapter: "Appendix H ANSWERS TO PRACTICE IN GRAPH DESIGN", quote: "too many tick marks and labels along the vertical axis." }
+      - { book: jenkinson, page: 62, chapter: "4 The Table Number", quote: "represents an identity of universe or area." }
+      - { book: jenkinson, page: 62, chapter: "4 The Table Number", quote: "should always be for the same major group or area," }
+      - { book: jenkinson, page: 62, chapter: "4 The Table Number", quote: "always present the same subgroups classified in the same way," }
+      - { book: miller, page: 115, chapter: "6 Creating Effective Charts", quote: "label 10-year increments to match the data" }
+      - { book: miller, page: 115, chapter: "6 Creating Effective Charts", quote: "aiming for 5 to 10 value" }
+      - { book: aigner, page: 234, chapter: "Appendix A Survey of Visualization Techniques", quote: "ticks extending up and down a horizontal baseline" }
     principle: "Multifunctioning graphical elements"
     text: "Could a label, a tick, a grid line or an identifier also carry data, such as exact values as ticks, grid lines at events, identifiers in a meaningful order, or digits as marks?"
     look: "Round-number ticks, arbitrary grid spacing, alphabetical identifiers."
@@ -457,6 +805,17 @@ questions:
       - { book: tufte, page: 139, chapter: "7 Multifunctioning Graphical Elements", quote: "The danger of multifunctioning elements is that they tend to generate graphical" }
       - { book: cleveland, page: 46, chapter: "2.2 Clear Vision", quote: "slightly harder because we must look back and forth between the key" }
       - { book: wilke, page: 234, chapter: "19 Common Pitfalls of Color Use", quote: "should use color to enhance figures and make them easier to read" }
+      - { book: knaflic, page: 132, chapter: "5 think like a designer", quote: "(rather than seeing the years in a legend" }
+      - { book: knaflic, page: 70, chapter: "3 clutter is your enemy!", quote: "think about minimizing the perceived cognitive load" }
+      - { book: knaflic, page: 85, chapter: "3 clutter is your enemy!", quote: "back and forth between the legend at the bottom" }
+      - { book: tufte1997, page: 46, chapter: "2 Visual and Statistical Thinking: Displays of Evidence for Making Decisions", quote: "Such codes can hinder visual understanding." }
+      - { book: tufte1997, page: 48, chapter: "2 Visual and Statistical Thinking: Displays of Evidence for Making Decisions", quote: "anomalies are depicted by little marks - scattered and opaquely encoded-" }
+      - { book: few, page: 67, chapter: "5 VISUAL PERCEPTION AND GRAPHICAL COMMUNICATION", quote: "work within the limits of working memory" }
+      - { book: few, page: 75, chapter: "5 VISUAL PERCEPTION AND GRAPHICAL COMMUNICATION", quote: "no more than four distinct values at a time" }
+      - { book: few, page: 67, chapter: "5 VISUAL PERCEPTION AND GRAPHICAL COMMUNICATION", quote: "includes a legend with a different color or symbol shape" }
+      - { book: munzner, page: 226, chapter: "10 Map Color and Other Channels", quote: "Easily nameable colors are desirable, both for memorability" }
+      - { book: munzner, page: 6, chapter: "1 What's Vis, and Why Do It?", quote: "by grouping all the relevant information about one item" }
+      - { book: munzner, page: 112, chapter: "5 Marks and Channels", quote: "do not automatically form globally selectable groups," }
     principle: "Graphical puzzles"
     text: "Can the reader see the pattern directly, without translating color codes, symbols or abbreviations into words through a key?"
     look: "Legends with many codes, shading or symbol keys, abbreviations."
@@ -469,6 +828,18 @@ questions:
     task: tables
     sources:
       - { book: tufte, page: 145, chapter: "7 Multifunctioning Graphical Elements", quote: "Very occasionally the grid can report directly on the data. This grid" }
+      - { book: tufte1997, page: 47, chapter: "2 Visual and Statistical Thinking: Displays of Evidence for Making Decisions", quote: "their O-ring history is unknown" }
+      - { book: few, page: 310, chapter: "Appendix A Table and Graph Design at a Glance", quote: "when you don't have a value" }
+      - { book: few, page: 310, chapter: "Appendix A Table and Graph Design at a Glance", quote: "when you don't have a value for every interval of time" }
+      - { book: jenkinson, page: 246, chapter: "14 The Field", quote: "each cell should contain an entry of some kind" }
+      - { book: jenkinson, page: 246, chapter: "14 The Field", quote: "whether the cell was deliberately left blank" }
+      - { book: jenkinson, page: 246, chapter: "14 The Field", quote: "such as to make an entry illogical" }
+      - { book: miller, page: 52, chapter: "4 Five More Technical Principles", quote: "an \"unknown\" or \"missing\" category is used" }
+      - { book: miller, page: 87, chapter: "5 Creating Effective Tables", quote: "type a symbol in place of the numeric estimate" }
+      - { book: miller, page: 83, chapter: "5 Creating Effective Tables", quote: "Report an effect estimate of 0.00" }
+      - { book: aigner, page: 269, chapter: "Appendix A Survey of Visualization Techniques", quote: "marking missing values as such in the display" }
+      - { book: aigner, page: 359, chapter: "Appendix A Survey of Visualization Techniques", quote: "missing data are shown by using gray bars" }
+      - { book: aigner, page: 232, chapter: "Appendix A Survey of Visualization Techniques", quote: "made visible to the viewer, for instance by using dotted lines" }
     principle: "Zero and missing"
     text: "Are zero values and missing values drawn differently, so an absent bar or a blank cell is not read as zero?"
     look: "Blank cells, absent bars and gaps in a series."
@@ -482,6 +853,9 @@ questions:
     sources:
       - { book: tufte, page: 149, chapter: "7 Multifunctioning Graphical Elements", quote: "Numbers also double-function when used both to name things (like an identification" }
       - { book: cleveland, page: 247, chapter: "4.6 Order on Dot Plots", quote: "degrades our visual decoding of the distribution of the values along the" }
+      - { book: jenkinson, page: 64, chapter: "4 The Table Number", quote: "arrange them in order of analytical or reference convenience" }
+      - { book: jenkinson, page: 64, chapter: "4 The Table Number", quote: "assigning prefix A to the tables for the first subarea;" }
+      - { book: jenkinson, page: 168, chapter: "11 The Stub: Standard Listings and Inter-Stub Clarification", quote: "arrange according to whichever comes first in the area designation." }
     principle: "Meaningful identifier order"
     text: "When items carry identification codes or labels, are those identifiers assigned in a meaningful order such as chronological or size order rather than alphabetically?"
     look: "Numbered codes, cohort IDs, or category labels used as identifiers."
@@ -494,6 +868,11 @@ questions:
     task: amounts
     sources:
       - { book: tufte, page: 150, chapter: "7 Multifunctioning Graphical Elements", quote: "In most graphics, the coordinate labels are far from the data measures." }
+      - { book: knaflic, page: 154, chapter: "6 dissecting model visuals", quote: "it is the last point of actual data" }
+      - { book: knaflic, page: 160, chapter: "6 dissecting model visuals", quote: "the specific values are important enough to label." }
+      - { book: knaflic, page: 60, chapter: "2 choosing an effective visual", quote: "add the numbers to the pie segments," }
+      - { book: tufte1997, page: 110, chapter: "6 Multiples in Space and Time", quote: "the most recent reading is shown both numerically and graphically" }
+      - { book: few, page: 8, chapter: "1 Introduction", quote: "and that our market share is precisely 13.46%." }
     principle: "Data-positioned value labels"
     text: "For small sets of about 30 observations or fewer where exact values matter, do coordinate ticks or direct labels sit at the observed values themselves?"
     look: "Round-number axis ticks on small datasets where exact observed values would inform the reader."
@@ -508,6 +887,21 @@ questions:
       - { book: tufte, page: 154, chapter: "7 Multifunctioning Graphical Elements", quote: "Color often generates graphical puzzles. Despite our experiences with the spectrum in" }
       - { book: cleveland, page: 232, chapter: "4.3 Color Encoding", quote: "lightness changes or saturation changes. Thus we can use changing" }
       - { book: wilke, page: 29, chapter: "4 Color Scales", quote: "use a sequential color scale. Such a scale" }
+      - { book: knaflic, page: 115, chapter: "4 focus your audience's attention", quote: "use varying color saturation of a single color" }
+      - { book: knaflic, page: 116, chapter: "4 focus your audience's attention", quote: "varying saturation of a single color is used" }
+      - { book: knaflic, page: 159, chapter: "6 dissecting model visuals", quote: "an even lighter shade of the same color)." }
+      - { book: tufte1997, page: 70, chapter: "3 Explaining Magic: Pictorial Instructions and Disinformation Design", quote: "rainbow color-coding of quantitative data confounds what happens in" }
+      - { book: tufte1997, page: 76, chapter: "4 The Smallest Effective Difference", quote: "in 21 color gradations-with \"the deeper or the higher," }
+      - { book: tufte1997, page: 77, chapter: "4 The Smallest Effective Difference", quote: "a rainbow encodes depth" }
+      - { book: few, page: 324, chapter: "Appendix F ANSWERS TO PRACTICE IN SELECTING TABLES AND GRAPHS", quote: "could vary in color intensity for each month" }
+      - { book: few, page: 71, chapter: "5 VISUAL PERCEPTION AND GRAPHICAL COMMUNICATION", quote: "we perceive color intensity quantitatively, from low to high" }
+      - { book: few, page: 134, chapter: "6 FUNDAMENTAL VARIATIONS OF GRAPHS", quote: "Points or areas of varying color intensity" }
+      - { book: munzner, page: 208, chapter: "9 Arrange Networks and Trees", quote: "an ordered channel such as luminance or size" }
+      - { book: munzner, page: 224, chapter: "10 Map Color and Other Channels", quote: "automatically interpreted as ordered by our perceptual system" }
+      - { book: munzner, page: 224, chapter: "10 Map Color and Other Channels", quote: "hue does not have an implicit perceptual ordering" }
+      - { book: aigner, page: 268, chapter: "Appendix A Survey of Visualization Techniques", quote: "visualized by varying the lightness of individual tiles" }
+      - { book: aigner, page: 90, chapter: "4 Crafting Visualizations of Time-Oriented Data", quote: "the applied color scale be capable of communicating order1." }
+      - { book: aigner, page: 156, chapter: "5 Involving the Human via Interaction", quote: "Alpha-blending can be applied to fade out past events." }
     principle: "Color with a natural order"
     text: "Does color show quantity with an ordered lightness scale and a natural metaphor, in light or transparent tones that keep labels readable?"
     look: "Spectrum colorscales, garish tones, and colors that hide type beneath them."
@@ -521,6 +915,24 @@ questions:
     sources:
       - { book: tufte, page: 155, chapter: "7 Multifunctioning Graphical Elements", quote: "Different visual angles for different aspects of the data also organize graphical" }
       - { book: wilke, page: 264, chapter: "21 Multipanel Figures", quote: "and other graphical elements of the individual panels should all be aligned" }
+      - { book: knaflic, page: 83, chapter: "3 clutter is your enemy!", quote: "Margins should remain free of text and visuals." }
+      - { book: knaflic, page: 94, chapter: "3 clutter is your enemy!", quote: "Leverage alignment of elements and maintain white space" }
+      - { book: knaflic, page: 94, chapter: "3 clutter is your enemy!", quote: "maintain white space to help make the interpretation" }
+      - { book: tufte1997, page: 82, chapter: "5 Parallelism: Repetition and Change, Comparison and Surprise", quote: "made by common centering, by short explanatory notes" }
+      - { book: tufte1997, page: 85, chapter: "5 Parallelism: Repetition and Change, Comparison and Surprise", quote: "space of the data matrix matches the negative space" }
+      - { book: tufte1997, page: 85, chapter: "5 Parallelism: Repetition and Change, Comparison and Surprise", quote: "All the pairwise parallelism connects and makes coherent the matrices and legends" }
+      - { book: few, page: 141, chapter: "7 GENERAL DESIGN FOR COMMUNICATION", quote: "We organize information to lead readers through it" }
+      - { book: few, page: 145, chapter: "7 GENERAL DESIGN FOR COMMUNICATION", quote: "by separating the topic groups by white space," }
+      - { book: few, page: 145, chapter: "7 GENERAL DESIGN FOR COMMUNICATION", quote: "separated by enough white space to render it" }
+      - { book: jenkinson, page: 114, chapter: "9 The Stub: Heads and Captions", quote: "subtle distinctions in type size, boldness, and face" }
+      - { book: jenkinson, page: 114, chapter: "9 The Stub: Heads and Captions", quote: "carry that impression from one page to another" }
+      - { book: jenkinson, page: 134, chapter: "9 The Stub: Heads and Captions", quote: "no open space precedes or follows the leaders" }
+      - { book: munzner, page: 171, chapter: "7 Arrange Tables", quote: "layouts outperformed radial layouts: perception speed was faster," }
+      - { book: munzner, page: 174, chapter: "7 Arrange Tables", quote: "including readability, emphasis, relative importance, and visual balance." }
+      - { book: munzner, page: 285, chapter: "12 Facet into Multiple Views", quote: "in the lower right corner of each view" }
+      - { book: aigner, page: 338, chapter: "Appendix A Survey of Visualization Techniques", quote: "multiple views along a common horizontal time axis" }
+      - { book: aigner, page: 150, chapter: "5 Involving the Human via Interaction", quote: "the eyes have to switch between both sides frequently." }
+      - { book: aigner, page: 252, chapter: "Appendix A Survey of Visualization Techniques", quote: "at the corresponding vertical position of the task list" }
     principle: "Lines of sight"
     text: "Is the display ordered so the eye reads it in a clear hierarchy, with steady horizontal or vertical lines of sight and aligned values?"
     look: "Panels and labels that make the eye jump, values out of alignment."
@@ -533,6 +945,18 @@ questions:
     task: associations
     sources:
       - { book: tufte, page: 168, chapter: "8 Data Density and Small Multiples", quote: "Data graphics should often be based on large rather than small data" }
+      - { book: knaflic, page: 83, chapter: "3 clutter is your enemy!", quote: "appropriately size your visuals to their content." }
+      - { book: tufte1997, page: 35, chapter: "2 Visual and Statistical Thinking: Displays of Evidence for Making Decisions", quote: "such maps may become cluttered with excessive detail" }
+      - { book: few, page: 160, chapter: "8 TABLE DESIGN", quote: "too much space is wasted, reducing data density" }
+      - { book: few, page: 209, chapter: "10 COMPONENT-LEVEL GRAPH DESIGN", quote: "enlarging the graph, decreasing the size of the" }
+      - { book: few, page: 253, chapter: "10 COMPONENT-LEVEL GRAPH DESIGN", quote: "Enlarging the graph and/or reducing the size of" }
+      - { book: munzner, page: 159, chapter: "7 Arrange Tables", quote: "several pixels on a side for easy distinguishability" }
+      - { book: munzner, page: 309, chapter: "13 Reduce Items and Attributes", quote: "only a very small amount of screen space" }
+      - { book: munzner, page: 16, chapter: "1 What's Vis, and Why Do It?", quote: "the user is overwhelmed by visual clutter." }
+      - { book: miller, page: 424, chapter: "19 Speaking about Multivariate Analyses", quote: "Poor: Figure 19.14." }
+      - { book: aigner, page: 3, chapter: "1 Introduction", quote: "the display space needed to show the data" }
+      - { book: aigner, page: 234, chapter: "Appendix A Survey of Visualization Techniques", quote: "the first and last values can be emphasized" }
+      - { book: aigner, page: 306, chapter: "Appendix A Survey of Visualization Techniques", quote: "cluttered visual representations that are difficult to decipher" }
     principle: "Data density and the shrink principle"
     text: "How many numbers does the chart show for its area, and could it show more data, or the same data in less space, while it stays legible?"
     look: "The count of values drawn against the canvas area, and crowding that averaging, smaller dots or thinner lines would fix."
@@ -547,6 +971,18 @@ questions:
       - { book: tufte, page: 169, chapter: "8 Data Density and Small Multiples", quote: "Courbes trop pointues, réduire l'échelle des Q; la sensibilité angulaire s'inscrit dans" }
       - { book: cleveland, page: 66, chapter: "2.4 Banking to 45°", quote: "about rate of change, bank the segments to 45°" }
       - { book: wilke, page: 15, chapter: "3 Coordinate Systems and Axes", quote: "that ensures that any important differences in position are noticeable" }
+      - { book: knaflic, page: 51, chapter: "2 choosing an effective visual", quote: "make it clear to your audience" }
+      - { book: tufte1997, page: 25, chapter: "1 Images and Quantities", quote: "the slopes of selected line segments on 45 °" }
+      - { book: tufte1997, page: 25, chapter: "1 Images and Quantities", quote: "appropriate re-expressions or transforms of scales are among the most powerful" }
+      - { book: few, page: 192, chapter: "9 GENERAL GRAPH DESIGN", quote: "look like an increase of more than 200%." }
+      - { book: few, page: 192, chapter: "9 GENERAL GRAPH DESIGN", quote: "thus making minor changes in sales appear extreme." }
+      - { book: few, page: 196, chapter: "9 GENERAL GRAPH DESIGN", quote: "wanted to examine that increase in great detail" }
+      - { book: munzner, page: 157, chapter: "7 Arrange Tables", quote: "automatically finds a set of informative aspect ratios" }
+      - { book: munzner, page: 156, chapter: "7 Arrange Tables", quote: "in many cases this default choice hides dataset structure" }
+      - { book: munzner, page: 158, chapter: "7 Arrange Tables", quote: "An aspect ratio close to 4 emphasizes low-frequency structure." }
+      - { book: aigner, page: 11, chapter: "1 Introduction", quote: "more vertical space is devoted to the chart" }
+      - { book: aigner, page: 110, chapter: "4 Crafting Visualizations of Time-Oriented Data", quote: "the whole range of data values is easily identifiable." }
+      - { book: aigner, page: 110, chapter: "4 Crafting Visualizations of Time-Oriented Data", quote: "the average orientation of line segments equals 45 degrees" }
     principle: "Scales for time series"
     text: "Is the vertical scale chosen for what the curve must show, neither so steep nor so flat that change is hidden, with zero removed only where the reader sees it removed and a log scale for relative change?"
     look: "The steepness of the curve, the start of the value axis, and the span of the values."
@@ -561,6 +997,24 @@ questions:
       - { book: tufte, page: 170, chapter: "8 Data Density and Small Multiples", quote: "Small multiples resemble the frames of a movie: a series of graphics," }
       - { book: wilke, page: 257, chapter: "21 Multipanel Figures", quote: "is important that each panel uses the same axis ranges and scaling" }
       - { book: cleveland, page: 198, chapter: "3.10 Coplots of Scattered Data", quote: "of the given panel proceed from left to right and from bottom" }
+      - { book: knaflic, page: 229, chapter: "9 case studies", quote: "pulling the lines apart either vertically or horizontally" }
+      - { book: knaflic, page: 230, chapter: "9 case studies", quote: "the same x-axis (year, shown at the top)" }
+      - { book: knaflic, page: 68, chapter: "2 choosing an effective visual", quote: "puts more focus on the overarching trends." }
+      - { book: tufte1997, page: 116, chapter: "6 Multiples in Space and Time", quote: "pattern, repetition, and redundancy, multiples evoke the character" }
+      - { book: tufte1997, page: 109, chapter: "6 Multiples in Space and Time", quote: "The adjacency of images helps us to assess change" }
+      - { book: tufte1997, page: 110, chapter: "6 Multiples in Space and Time", quote: "A common horizontal time- scale, strongly emphasizing recent events," }
+      - { book: few, page: 261, chapter: "11 DISPLAYING MANY VARIABLES AT ONCE", quote: "the problem that results when quantitative scales vary" }
+      - { book: few, page: 261, chapter: "11 DISPLAYING MANY VARIABLES AT ONCE", quote: "appear smaller because of the variations in scale." }
+      - { book: few, page: 268, chapter: "11 DISPLAYING MANY VARIABLES AT ONCE", quote: "all share the same categorical and quantitative scales." }
+      - { book: munzner, page: 133, chapter: "6 Rules of Thumb", quote: "The action also should be segmented into meaningful chunks," }
+      - { book: munzner, page: 273, chapter: "12 Facet into Multiple Views", quote: "the views have a common reference frame" }
+      - { book: munzner, page: 347, chapter: "15 Analysis Case Studies", quote: "Comparing between the patterns in different views" }
+      - { book: miller, page: 135, chapter: "6 Creating Effective Charts", quote: "Use panels or combine formats to include additional variables." }
+      - { book: miller, page: 136, chapter: "6 Creating Effective Charts", quote: "uniform axis scale and chart size for" }
+      - { book: miller, page: 153, chapter: "6 Creating Effective Charts", quote: "ensure that the panels are printed in" }
+      - { book: aigner, page: 11, chapter: "1 Introduction", quote: "places views of medical tests directly above views" }
+      - { book: aigner, page: 94, chapter: "4 Crafting Visualizations of Time-Oriented Data", quote: "Repetition in space leads to static multiple-view representations" }
+      - { book: aigner, page: 113, chapter: "4 Crafting Visualizations of Time-Oriented Data", quote: "The simplest solution is again to use juxtaposition" }
     principle: "Small multiples"
     text: "For a series of charts indexed by time or a category, are the panels side by side with the same design and the same scales, in a meaningful order?"
     look: "Animation frames, tabs or separate figures for the index, and free scales across panels."
@@ -574,6 +1028,13 @@ questions:
     sources:
       - { book: tufte, page: 177, chapter: "9 Aesthetics and Technique in Data Graphical Design", quote: "- • are drawn in a professional manner, with the technical details" }
       - { book: cleveland, page: 53, chapter: "2.2 Clear Vision", quote: "these processes, if not done with care, can interfere with visual clarity" }
+      - { book: knaflic, page: 125, chapter: "5 think like a designer", quote: "Avoid using different fonts as a highlighting technique," }
+      - { book: knaflic, page: 137, chapter: "5 think like a designer", quote: "use a consistent, easy-to-read font" }
+      - { book: tufte1997, page: 48, chapter: "2 Visual and Statistical Thinking: Displays of Evidence for Making Decisions", quote: "numbers brush up against line-art" }
+      - { book: few, page: 239, chapter: "10 COMPONENT-LEVEL GRAPH DESIGN", quote: "tick marks that are incor- F IG URE" }
+      - { book: few, page: 177, chapter: "8 TABLE DESIGN", quote: "The same font should be used throughout." }
+      - { book: few, page: 184, chapter: "8 TABLE DESIGN", quote: "use the same font throughout the table." }
+      - { book: miller, page: 110, chapter: "5 Creating Effective Tables", quote: "as you showed it on your rough draft." }
     principle: "Careful production"
     text: "Is the chart drawn with care in its technical details: no repeated or mistyped scale values, no clipped or overlapping text, one typeface?"
     look: "Tick labels, overlapping annotations, clipped margins, mixed fonts."
@@ -586,6 +1047,8 @@ questions:
     task: tables
     sources:
       - { book: tufte, page: 178, chapter: "9 Aesthetics and Technique in Data Graphical Design", quote: "The conventional sentence is a poor way to show more than two" }
+      - { book: few, page: 39, chapter: "3 DIFFERING ROLES OF TABLES AND GRAPHS", quote: "structure this message in simple tabular form" }
+      - { book: miller, page: 69, chapter: "4 Five More Technical Principles", quote: "with a simple table reporting the tallies" }
     principle: "Aligned text-table for small comparisons"
     text: "When presenting a handful of numbers for direct comparison, are they arranged in a clean aligned table rather than buried inside prose or boxed widgets?"
     look: "Small comparison tables, KPI strips, and inline summary metrics."
@@ -599,6 +1062,13 @@ questions:
     sources:
       - { book: tufte, page: 178, chapter: "9 Aesthetics and Technique in Data Graphical Design", quote: "Arrange the type to facilitate comparisons, as in this text-table:" }
       - { book: wilke, page: 274, chapter: "22 Titles, Captions, and Tables", quote: "Text columns should be left aligned" }
+      - { book: few, page: 28, chapter: "2 SIMPLE STATISTICS TO GET YOU STARTED", quote: "We can round this figure off to 2.59." }
+      - { book: few, page: 172, chapter: "8 TABLE DESIGN", quote: "including the preferable left alignment highlighted in gray." }
+      - { book: few, page: 177, chapter: "8 TABLE DESIGN", quote: "they will not line up properly in tables," }
+      - { book: jenkinson, page: 82, chapter: "6 The Footnote", quote: "This insures the vertical line-up of all final digits." }
+      - { book: miller, page: 19, chapter: "2 Seven Basic Principles", quote: "those coefficients to a couple of decimal places" }
+      - { book: miller, page: 105, chapter: "5 Creating Effective Tables", quote: "Number of digits and decimal places that inform" }
+      - { book: miller, page: 241, chapter: "11 Choosing How to Present Statistical Test Results", quote: "Report exact p-values to two decimal places unless" }
     principle: "Table numeric alignment and consistent precision"
     text: "Are numeric columns right-aligned (or decimal-aligned) with consistent rounding, and text labels left-aligned, with no raw unformatted floating-point strings?"
     look: "Column alignment, decimal places, and valueFormatter or cells.format settings."
@@ -613,6 +1083,27 @@ questions:
       - { book: tufte, page: 178, chapter: "9 Aesthetics and Technique in Data Graphical Design", quote: "There are nearly always better sequences than alphabetical—for example, ordering by content" }
       - { book: cleveland, page: 246, chapter: "4.6 Order on Dot Plots", quote: "The data on this dot plot are ordered from smallest to largest" }
       - { book: wilke, page: 48, chapter: "6 Visualizing Amounts", quote: "figures where bars are arranged in order of their size" }
+      - { book: knaflic, page: 62, chapter: "2 choosing an effective visual", quote: "organized from greatest to least or vice versa" }
+      - { book: knaflic, page: 156, chapter: "6 dissecting model visuals", quote: "this ordering is leveraged from bottom to top" }
+      - { book: knaflic, page: 226, chapter: "9 case studies", quote: "you should keep those categories in numerical order." }
+      - { book: tufte1997, page: 48, chapter: "2 Visual and Statistical Thinking: Displays of Evidence for Making Decisions", quote: "sequential order conceals the possible link between temperature" }
+      - { book: tufte1997, page: 115, chapter: "6 Multiples in Space and Time", quote: "organize multiple images by the empirical frequency of occurrence" }
+      - { book: tufte1997, page: 44, chapter: "2 Visual and Statistical Thinking: Displays of Evidence for Making Decisions", quote: "Entries are ordered by the possible cause, temperature, from coolest" }
+      - { book: few, page: 17, chapter: "2 SIMPLE STATISTICS TO GET YOU STARTED", quote: "are arranged in order from smallest to largest." }
+      - { book: few, page: 18, chapter: "2 SIMPLE STATISTICS TO GET YOU STARTED", quote: "months usually make sense only when arranged chronologically." }
+      - { book: few, page: 166, chapter: "8 TABLE DESIGN", quote: "arrange the items vertically, from top to bottom," }
+      - { book: jenkinson, page: 52, chapter: "3 The Table Title", quote: "with historical emphasis, this style (direct method) frequently" }
+      - { book: jenkinson, page: 158, chapter: "11 The Stub: Standard Listings and Inter-Stub Clarification", quote: "The list is arranged according to geographic progression." }
+      - { book: jenkinson, page: 160, chapter: "11 The Stub: Standard Listings and Inter-Stub Clarification", quote: "The standard order of listing is as follows:" }
+      - { book: munzner, page: 246, chapter: "11 Manipulate View", quote: "reordering does not make sense for ordered attributes" }
+      - { book: munzner, page: 282, chapter: "12 Facet into Multiple Views", quote: "The value of main-effects ordering is that outliers" }
+      - { book: munzner, page: 283, chapter: "12 Facet into Multiple Views", quote: "both general trends and outliers can be spotted" }
+      - { book: miller, page: 102, chapter: "5 Creating Effective Tables", quote: "put them at the top of your table." }
+      - { book: miller, page: 466, chapter: "Appendix A Implementing \"Generalization, Example, Exception\"", quote: "were arranged in the rows in descending order" }
+      - { book: miller, page: 101, chapter: "5 Creating Effective Tables", quote: "use theoretical or empirical criteria to determine the order" }
+      - { book: aigner, page: 196, chapter: "7 Guiding the Selection of Visualization Techniques", quote: "we would lose the semantic relationships of techniques" }
+      - { book: aigner, page: 186, chapter: "6 Computational Analysis Support", quote: "the principal components are ranked according to their significance" }
+      - { book: aigner, page: 252, chapter: "Appendix A Survey of Visualization Techniques", quote: "tasks are mostly ordered chronologically, typically leads" }
     principle: "Order by content"
     text: "Are categories ordered by content or by value rather than alphabetically?"
     look: "The order of bars, rows, slices and panels."
@@ -627,6 +1118,18 @@ questions:
       - { book: tufte, page: 178, chapter: "9 Aesthetics and Technique in Data Graphical Design", quote: "Tables are clearly the best way to show exact numerical values, although" }
       - { book: cleveland, page: 262, chapter: "4.10 Pop Charts", quote: "The pie chart falls in the category of a pop chart" }
       - { book: wilke, page: 96, chapter: "10 Visualizing Proportions", quote: "pie charts work well when the goal is to emphasize simple fractions" }
+      - { book: knaflic, page: 59, chapter: "2 choosing an effective visual", quote: "pie charts, donut charts, 3D, and secondary y-axes" }
+      - { book: knaflic, page: 61, chapter: "2 choosing an effective visual", quote: "rule: don't use 3D! It does nothing good" }
+      - { book: knaflic, page: 63, chapter: "2 choosing an effective visual", quote: "another \"dessert visual\" to avoid: the donut chart." }
+      - { book: few, page: 7, chapter: "1 Introduction", quote: "an ineffective style of graph: a pie chart" }
+      - { book: few, page: 272, chapter: "12 SILLY GRAPHS THAT ARE BEST FORSAKEN", quote: "with the difficult task of comparing the areas" }
+      - { book: few, page: 338, chapter: "Appendix H ANSWERS TO PRACTICE IN GRAPH DESIGN", quote: "difficult to compare when displayed as pie charts." }
+      - { book: munzner, page: 168, chapter: "7 Arrange Tables", quote: "the high-accuracy position along a common scale channel" }
+      - { book: munzner, page: 169, chapter: "7 Arrange Tables", quote: "with the more accurate channel of length judgements." }
+      - { book: munzner, page: 168, chapter: "7 Arrange Tables", quote: "pie charts are clearly problematic when considered according to" }
+      - { book: miller, page: 118, chapter: "6 Creating Effective Charts", quote: "Use pie charts to present composition or distribution-how" }
+      - { book: miller, page: 118, chapter: "6 Creating Effective Charts", quote: "Avoid pies with many skinny slices. Consider" }
+      - { book: miller, page: 118, chapter: "6 Creating Effective Charts", quote: "Display only one variable per pie" }
     principle: "Pie charts"
     text: "Is this a pie chart? Prefer sorted bars or a table for comparing values, reserving a single pie at most for 2 to 3 simple part-to-whole fractions."
     look: "Pie, donut and sunburst marks and how many slices they hold."
@@ -639,6 +1142,16 @@ questions:
     task: tables
     sources:
       - { book: tufte, page: 179, chapter: "9 Aesthetics and Technique in Data Graphical Design", quote: "Tables also work well when the data presentation requires many localized comparisons." }
+      - { book: knaflic, page: 133, chapter: "5 think like a designer", quote: "organize clearly label the demographic breakdowns into groups" }
+      - { book: few, page: 167, chapter: "8 TABLE DESIGN", quote: "break sets of data into smaller groups." }
+      - { book: few, page: 167, chapter: "8 TABLE DESIGN", quote: "can't fit everything horizontally across the page or screen." }
+      - { book: few, page: 167, chapter: "8 TABLE DESIGN", quote: "create group breaks so we can display summary values" }
+      - { book: jenkinson, page: 148, chapter: "10 The Stub: Construction Aids to Clarity", quote: "failure of the table-designer to provide analytical breaks" }
+      - { book: jenkinson, page: 150, chapter: "10 The Stub: Construction Aids to Clarity", quote: "where they might lead to faulty analytical groupings." }
+      - { book: jenkinson, page: 160, chapter: "11 The Stub: Standard Listings and Inter-Stub Clarification", quote: "division subheads must also appear at appropriate points" }
+      - { book: miller, page: 84, chapter: "5 Creating Effective Tables", quote: "organize the inde- pendent variables into conceptually related blocks" }
+      - { book: miller, page: 97, chapter: "5 Creating Effective Tables", quote: "clarify that they are measures of attitudes" }
+      - { book: miller, page: 102, chapter: "5 Creating Effective Tables", quote: "organize your variables into conceptually similar groups" }
     principle: "Supertable topical row grouping"
     text: "For dense tables with many rows or many localized comparisons, are rows organized into topical clusters of 3 to 7 rows with subtle horizontal dividers instead of a flat wall of rows or dozens of tiny bar charts?"
     look: "Row count, rowGroup or topical separators, and whether one supertable beats many small bar charts."
@@ -652,6 +1165,18 @@ questions:
     sources:
       - { book: tufte, page: 179, chapter: "9 Aesthetics and Technique in Data Graphical Design", quote: "The horizontal rules divide the data into topical paragraphs" }
       - { book: wilke, page: 274, chapter: "22 Titles, Captions, and Tables", quote: "Do not use vertical lines" }
+      - { book: knaflic, page: 38, chapter: "2 choosing an effective visual", quote: "the data stands out more than the structural components" }
+      - { book: knaflic, page: 73, chapter: "3 clutter is your enemy!", quote: "eliminates the need for additional elements such as borders" }
+      - { book: knaflic, page: 38, chapter: "2 choosing an effective visual", quote: "light borders or simply white space to set apart elements" }
+      - { book: few, page: 160, chapter: "8 TABLE DESIGN", quote: "they excessively fragment the data and introduce clutter." }
+      - { book: few, page: 326, chapter: "Appendix G ANSWERS TO PRACTICE IN TABLE DESIGN", quote: "Eliminate the grid entirely, using only white space" }
+      - { book: few, page: 43, chapter: "3 DIFFERING ROLES OF TABLES AND GRAPHS", quote: "grid lines must be used with care" }
+      - { book: jenkinson, page: 98, chapter: "8 The Stub: General and Definitions", quote: "they do not normally extend through the stub" }
+      - { book: jenkinson, page: 134, chapter: "9 The Stub: Heads and Captions", quote: "Do not carry the horizontal rule or underscore" }
+      - { book: jenkinson, page: 218, chapter: "13 Horizontal and Vertical Rules", quote: "Avoid hand-drafted horizontal parallel rules in offset work" }
+      - { book: miller, page: 108, chapter: "5 Creating Effective Tables", quote: "most of those lines are no longer needed" }
+      - { book: miller, page: 111, chapter: "5 Creating Effective Tables", quote: "omit many cell borders for a cleaner look." }
+      - { book: miller, page: 108, chapter: "5 Creating Effective Tables", quote: "borders between panels, and lines to designate" }
     principle: "Horizontal dividers only, no vertical cages or zebra stripes"
     text: "Does the table avoid vertical gridlines, full cell boxes, and alternating zebra striping, using thin horizontal rules only to separate headers, totals, and topical groups?"
     look: "Column borders, cell borders, alternating odd-row background fills, and outer frames."
@@ -665,6 +1190,15 @@ questions:
     sources:
       - { book: tufte, page: 179, chapter: "9 Aesthetics and Technique in Data Graphical Design", quote: "Based on 12,782 interviews with voters at their polling places. Shown is" }
       - { book: wilke, page: 275, chapter: "22 Titles, Captions, and Tables", quote: "for tables it is customary to place it above" }
+      - { book: few, page: 331, chapter: "Appendix G ANSWERS TO PRACTICE IN TABLE DESIGN", quote: "title clearly states the period of time covered" }
+      - { book: few, page: 326, chapter: "Appendix G ANSWERS TO PRACTICE IN TABLE DESIGN", quote: "Format the summary values in the columns containing dollars" }
+      - { book: few, page: 152, chapter: "7 GENERAL DESIGN FOR COMMUNICATION", quote: "if it isn't clearly labeled in the table or graph" }
+      - { book: jenkinson, page: 2, chapter: "1 Classes of Tabular Presentation", quote: "it must be introduced by an explanatory statement." }
+      - { book: jenkinson, page: 4, chapter: "1 Classes of Tabular Presentation", quote: "by the omission of the title and number" }
+      - { book: jenkinson, page: 42, chapter: "3 The Table Title", quote: "may leave the reader in doubt as to" }
+      - { book: miller, page: 79, chapter: "5 Creating Effective Tables", quote: "State the units of measurement, level of aggregation" }
+      - { book: miller, page: 87, chapter: "5 Creating Effective Tables", quote: "state use of sampling weights, and provide citations" }
+      - { book: miller, page: 92, chapter: "5 Creating Effective Tables", quote: "the dependent variable and its units or coding," }
     principle: "Table scope, units, and source note"
     text: "Does the table state its title, units, sample or scope, and data source clearly beside or inside the display so the numbers stand on their own?"
     look: "Table title, subtitle, column units, footnotes, and source attribution."
@@ -677,6 +1211,12 @@ questions:
     task: tables
     sources:
       - { book: tufte, page: 180, chapter: "9 Aesthetics and Technique in Data Graphical Design", quote: "For sets of highly labeled numbers, a wordy data graphic—coming close to" }
+      - { book: knaflic, page: 39, chapter: "2 choosing an effective visual", quote: "mixing the detail you can include in a table" }
+      - { book: few, page: 315, chapter: "Appendix D Constructing Table Lens Displays in Excel", quote: "view potential correlations between several quantitative variables simultaneously." }
+      - { book: few, page: 315, chapter: "Appendix D Constructing Table Lens Displays in Excel", quote: "people who are not familiar with scatter plots" }
+      - { book: few, page: 310, chapter: "Appendix A Table and Graph Design at a Glance", quote: "especially when your audience is not familiar" }
+      - { book: aigner, page: 187, chapter: "6 Computational Analysis Support", quote: "which clearly shows the left-to-right ranking of the principal components" }
+      - { book: aigner, page: 234, chapter: "Appendix A Survey of Visualization Techniques", quote: "can be laid out as tables" }
     principle: "Semi-graphical table for heavily labeled numbers"
     text: "Where heavily labeled rows benefit from visual comparison alongside exact figures, would inline sparklines, subtle bars, or a semi-graphical layout clarify the pattern?"
     look: "Multi-metric comparison tables where inline micro-charts could pair with exact numbers."
@@ -690,6 +1230,11 @@ questions:
     sources:
       - { book: tufte, page: 183, chapter: "9 Aesthetics and Technique in Data Graphical Design", quote: "words are spelled out, mysterious and elaborate encoding avoided" }
       - { book: wilke, page: 270, chapter: "22 Titles, Captions, and Tables", quote: "relevant titles not only state the variables shown but also the units" }
+      - { book: knaflic, page: 138, chapter: "5 think like a designer", quote: "familiar, and spell out acronyms" }
+      - { book: jenkinson, page: 136, chapter: "9 The Stub: Heads and Captions", quote: "is not normally used by the Bureau of the Census." }
+      - { book: miller, page: 474, chapter: "Appendix B Translating Statistical Output into Table and Text", quote: "several of which are fairly cryptic because the software" }
+      - { book: miller, page: 115, chapter: "6 Creating Effective Charts", quote: "short phrases or single words instead" }
+      - { book: miller, page: 475, chapter: "Appendix B Translating Statistical Output into Table and Text", quote: "translate each variable label into a longer, more descriptive phrase" }
     principle: "Words spelled out"
     text: "Are words spelled out on the chart, with no column names, codes or abbreviations?"
     look: "Axis titles, legends and labels that are column names or abbreviations."
@@ -703,6 +1248,15 @@ questions:
     sources:
       - { book: tufte, page: 183, chapter: "9 Aesthetics and Technique in Data Graphical Design", quote: "abbreviations abound, requiring the viewer to sort through text to decode abbreviations" }
       - { book: wilke, page: 270, chapter: "22 Titles, Captions, and Tables", quote: "also the units in which the variables are measured" }
+      - { book: few, page: 149, chapter: "7 GENERAL DESIGN FOR COMMUNICATION", quote: "to label what the columns and rows contain." }
+      - { book: few, page: 175, chapter: "8 TABLE DESIGN", quote: "always be careful to clearly state this in the title or header" }
+      - { book: jenkinson, page: 186, chapter: "12 The Boxhead", quote: "must necessarily make clear the nature of the data" }
+      - { book: jenkinson, page: 188, chapter: "12 The Boxhead", quote: "a misplaced punctuation mark coupled with the extreme condensation" }
+      - { book: jenkinson, page: 190, chapter: "12 The Boxhead", quote: "Consistent abbreviation decreases depth, but diminishes clarity" }
+      - { book: munzner, page: 22, chapter: "2 What: Data Abstraction", quote: "I give it with the column titles." }
+      - { book: miller, page: 78, chapter: "5 Creating Effective Tables", quote: "The location of specific variables within the table" }
+      - { book: miller, page: 79, chapter: "5 Creating Effective Tables", quote: "will be labeled in the rows or columns;" }
+      - { book: miller, page: 81, chapter: "5 Creating Effective Tables", quote: "Name the concept for each row and column" }
     principle: "Spelled-out table headers with units"
     text: "Are all table column headers spelled out in sentence case with units rather than raw database field names, snake_case identifiers, or all-caps labels?"
     look: "AG Grid columnDefs headerName versus field, and go.Table header.values."
@@ -716,6 +1270,17 @@ questions:
     sources:
       - { book: tufte, page: 183, chapter: "9 Aesthetics and Technique in Data Graphical Design", quote: "words run from left to right, the usual direction for reading occidental" }
       - { book: wilke, page: 46, chapter: "6 Visualizing Amounts", quote: "I am not a big proponent of rotated labels" }
+      - { book: knaflic, page: 55, chapter: "2 choosing an effective visual", quote: "especially useful if your category names are long," }
+      - { book: knaflic, page: 55, chapter: "2 choosing an effective visual", quote: "it would be the horizontal bar chart," }
+      - { book: knaflic, page: 81, chapter: "3 clutter is your enemy!", quote: "changed to horizontal orientation in the makeover" }
+      - { book: tufte1997, page: 48, chapter: "2 Visual and Statistical Thinking: Displays of Evidence for Making Decisions", quote: "Turning the temperature numbers sideways obscures the causal variable" }
+      - { book: tufte1997, page: 46, chapter: "2 Visual and Statistical Thinking: Displays of Evidence for Making Decisions", quote: "annotated with temperature readings turned sideways." }
+      - { book: few, page: 170, chapter: "8 TABLE DESIGN", quote: "Any other orientation is more difficult to read," }
+      - { book: few, page: 210, chapter: "10 COMPONENT-LEVEL GRAPH DESIGN", quote: "Horizontal bars are the best choice when it" }
+      - { book: few, page: 210, chapter: "10 COMPONENT-LEVEL GRAPH DESIGN", quote: "results in an awkwardly wide FIGURE 10.9 This" }
+      - { book: jenkinson, page: 28, chapter: "2 The Formal Table: Structural Parts and Types", quote: "The broad table should be avoided where possible" }
+      - { book: jenkinson, page: 188, chapter: "12 The Boxhead", quote: "Run captions \"up\" only as a last resort." }
+      - { book: jenkinson, page: 188, chapter: "12 The Boxhead", quote: "Never run captions up in a broad table." }
     principle: "Words run left to right"
     text: "Do all words, tick labels and the y axis title read from left to right?"
     look: "Rotated tick labels and a vertical y axis title."
@@ -730,6 +1295,21 @@ questions:
       - { book: tufte, page: 183, chapter: "9 Aesthetics and Technique in Data Graphical Design", quote: "elaborately encoded shadings, cross-hatching, and colors are avoided; instead, labels are placed" }
       - { book: wilke, page: 251, chapter: "20 Redundant Coding", quote: "figures so they don't need a separate legend." }
       - { book: cleveland, page: 45, chapter: "2.2 Clear Vision", quote: "Four data labels inside the scale-line rectangle convey the data set names" }
+      - { book: knaflic, page: 87, chapter: "3 clutter is your enemy!", quote: "this design doesn't immediately allow for that." }
+      - { book: knaflic, page: 90, chapter: "3 clutter is your enemy!", quote: "put the data labels right next to the data" }
+      - { book: knaflic, page: 151, chapter: "6 dissecting model visuals", quote: "The various lines in the graph are labeled directly," }
+      - { book: tufte1997, page: 76, chapter: "4 The Smallest Effective Difference", quote: "the contour lines are labeled by numbers, a design" }
+      - { book: tufte1997, page: 77, chapter: "4 The Smallest Effective Difference", quote: "labeled with numbers, the fine distinctions in blue remain clear" }
+      - { book: few, page: 244, chapter: "10 COMPONENT-LEVEL GRAPH DESIGN", quote: "replaced by labeling the lines directly as you've" }
+      - { book: few, page: 244, chapter: "10 COMPONENT-LEVEL GRAPH DESIGN", quote: "categorical items are labeled directly, next to the" }
+      - { book: few, page: 245, chapter: "10 COMPONENT-LEVEL GRAPH DESIGN", quote: "place a label right next to each set.\"" }
+      - { book: munzner, page: 174, chapter: "7 Arrange Tables", quote: "large enough to show a label embedded within it" }
+      - { book: munzner, page: 317, chapter: "13 Reduce Items and Attributes", quote: "adding text labels to the verified clusters." }
+      - { book: miller, page: 118, chapter: "6 Creating Effective Charts", quote: "in a value label adjacent to each slice" }
+      - { book: miller, page: 117, chapter: "6 Creating Effective Charts", quote: "Identify each slice either" }
+      - { book: aigner, page: 99, chapter: "4 Crafting Visualizations of Time-Oriented Data", quote: "labels in the individual currents, or extra annotations" }
+      - { book: aigner, page: 250, chapter: "Appendix A Survey of Visualization Techniques", quote: "Additional labels can be used to identify nodes" }
+      - { book: aigner, page: 333, chapter: "Appendix A Survey of Visualization Techniques", quote: "textual labels might be used to display further details" }
     principle: "Labels on the graphic"
     text: "Are series and areas labeled on the chart itself, so no legend is needed?"
     look: "A legend that the reader must match to lines or areas by color."
@@ -743,6 +1323,19 @@ questions:
     sources:
       - { book: tufte, page: 183, chapter: "9 Aesthetics and Technique in Data Graphical Design", quote: "colors, if used, are chosen so that the color-deficient and color-blind (5" }
       - { book: wilke, page: 238, chapter: "19 Common Pitfalls of Color Use", quote: "keep in mind that a good proportion of our readers" }
+      - { book: knaflic, page: 114, chapter: "4 focus your audience's attention", quote: "you avoid issues of colorblindness that we'll discuss momentarily," }
+      - { book: knaflic, page: 118, chapter: "4 focus your audience's attention", quote: "use blue to signal positive and orange for negative." }
+      - { book: knaflic, page: 236, chapter: "9 case studies", quote: "by having Before and After as the primary classification," }
+      - { book: few, page: 219, chapter: "10 COMPONENT-LEVEL GRAPH DESIGN", quote: "different color intensities used to make lines distinct." }
+      - { book: few, page: 219, chapter: "10 COMPONENT-LEVEL GRAPH DESIGN", quote: "use black lines with one of the inferior" }
+      - { book: few, page: 79, chapter: "5 VISUAL PERCEPTION AND GRAPHICAL COMMUNICATION", quote: "vary their intensities sufficiently so that they appear different" }
+      - { book: munzner, page: 235, chapter: "10 Map Color and Other Channels", quote: "by ensuring luminance differences between reds and greens" }
+      - { book: munzner, page: 240, chapter: "10 Map Color and Other Channels", quote: "create patterns that are distinguishable from each other" }
+      - { book: munzner, page: 116, chapter: "5 Marks and Channels", quote: "Get It Right in Black and White" }
+      - { book: miller, page: 156, chapter: "6 Creating Effective Charts", quote: "Is the chart readable in black and" }
+      - { book: miller, page: 447, chapter: "20 Writing for Applied Audiences", quote: "so they can be interpreted in black and white" }
+      - { book: miller, page: 428, chapter: "19 Speaking about Multivariate Analyses", quote: "review them in black and white on-screen or in print" }
+      - { book: aigner, page: 181, chapter: "6 Computational Analysis Support", quote: "where each plot uses a unique color." }
     principle: "Color-deficient readers"
     text: "Do all categorical series stay distinguishable under deuteranomaly, protanomaly, tritanomaly, and grayscale through a CVD-safe palette (such as Okabe-Ito) plus direct labels or secondary channels?"
     look: "Series told apart only by red and green, and colors that carry an essential contrast."
@@ -757,6 +1350,19 @@ questions:
       - { book: tufte, page: 183, chapter: "9 Aesthetics and Technique in Data Graphical Design", quote: "type is upper-and-lower case, with serifs" }
       - { book: wilke, page: 291, chapter: "24 Use Larger Axis Labels", quote: "Chances are they are too small" }
       - { book: cleveland, page: 54, chapter: "2.2 Clear Vision", quote: "lettering must be heavy enough and symbols must be large enough" }
+      - { book: knaflic, page: 194, chapter: "8 pulling it all together", quote: "capitalize only the first word to make it easier" }
+      - { book: knaflic, page: 248, chapter: "10 final thoughts", quote: "almost always in plain old Arial font" }
+      - { book: knaflic, page: 137, chapter: "5 think like a designer", quote: "use a consistent, easy-to-read font" }
+      - { book: tufte1997, page: 35, chapter: "2 Visual and Statistical Thinking: Displays of Evidence for Making Decisions", quote: "the cholera symbols become murky and the type too small" }
+      - { book: few, page: 177, chapter: "8 TABLE DESIGN", quote: "The font should be as legible as possible." }
+      - { book: few, page: 177, chapter: "8 TABLE DESIGN", quote: "Sans-serif fonts have a slight advantage in legibility" }
+      - { book: few, page: 177, chapter: "8 TABLE DESIGN", quote: "assign different widths to characters based on character shape." }
+      - { book: jenkinson, page: 128, chapter: "9 The Stub: Heads and Captions", quote: "Line captions are normally set in lower case" }
+      - { book: jenkinson, page: 134, chapter: "9 The Stub: Heads and Captions", quote: "Wrong: Number of Stations..... Undesirable: NUMBER OF STATIONS" }
+      - { book: jenkinson, page: 72, chapter: "5 The Headnote", quote: "The smallness of type and great length of line" }
+      - { book: miller, page: 424, chapter: "19 Speaking about Multivariate Analyses", quote: "is far too small for a slide." }
+      - { book: miller, page: 429, chapter: "19 Speaking about Multivariate Analyses", quote: "at least 18 point type-and avoid fussy calligraphic fonts." }
+      - { book: miller, page: 437, chapter: "19 Speaking about Multivariate Analyses", quote: "including table contents and chart labels; smaller for footnotes." }
     principle: "Type"
     text: "Is typography set in legible sentence case (never all capitals) and large enough to stay readable when the figure is scaled down?"
     look: "Titles and labels in capitals, heavy or crowded type."
@@ -770,6 +1376,17 @@ questions:
     sources:
       - { book: tufte, page: 185, chapter: "9 Aesthetics and Technique in Data Graphical Design", quote: "Lines in data graphics should be thin. One reason eighteenth- and nineteenth-century" }
       - { book: cleveland, page: 30, chapter: "2.2 Clear Vision", quote: "symbols should be prominent enough to prevent being obscured by the lines" }
+      - { book: knaflic, page: 151, chapter: "6 dissecting model visuals", quote: "color, thickness of line, presence of data marker" }
+      - { book: knaflic, page: 77, chapter: "3 clutter is your enemy!", quote: "through thickness and darkness of lines" }
+      - { book: knaflic, page: 152, chapter: "6 dissecting model visuals", quote: "through the use of a thinner line and lighter blue" }
+      - { book: tufte1997, page: 112, chapter: "6 Multiples in Space and Time", quote: "the construction lines are calmed down and differentiated" }
+      - { book: tufte1997, page: 112, chapter: "6 Multiples in Space and Time", quote: "the grids and the outlines of the letters are at the" }
+      - { book: few, page: 220, chapter: "10 COMPONENT-LEVEL GRAPH DESIGN", quote: "works best to keep them small to avoid" }
+      - { book: few, page: 230, chapter: "10 COMPONENT-LEVEL GRAPH DESIGN", quote: "relatively thin and light gray. If you used" }
+      - { book: few, page: 142, chapter: "7 GENERAL DESIGN FOR COMMUNICATION", quote: "thin lines and soft, neutral colors (e.g., light gray)." }
+      - { book: munzner, page: 290, chapter: "12 Facet into Multiple Views", quote: "the only mark is a thin line that is mostly disjoint" }
+      - { book: aigner, page: 57, chapter: "3 Time & Time-Oriented Data", quote: "filling the area below the plotted line in order" }
+      - { book: aigner, page: 280, chapter: "Appendix A Survey of Visualization Techniques", quote: "enhance perception at wide aspect ratios of long time series" }
     principle: "Thin lines"
     text: "Are lines thin, thinner as the data get dense, with the data line the heaviest where lines meet, and would calm shading under a series show its departures better?"
     look: "Line widths, marker sizes in dense data, and reference lines heavier than data."
@@ -784,6 +1401,11 @@ questions:
       - { book: tufte, page: 186, chapter: "9 Aesthetics and Technique in Data Graphical Design", quote: "Graphics should tend toward the horizontal, greater in length than height:" }
       - { book: cleveland, page: 66, chapter: "2.4 Banking to 45°", quote: "about rate of change, bank the segments to 45°" }
       - { book: wilke, page: 15, chapter: "3 Coordinate Systems and Axes", quote: "choose an aspect ratio that ensures that any important differences" }
+      - { book: few, page: 193, chapter: "9 GENERAL GRAPH DESIGN", quote: "the graph is taller than it is wide." }
+      - { book: few, page: 222, chapter: "10 COMPONENT-LEVEL GRAPH DESIGN", quote: "wider than it is tall to feature the" }
+      - { book: few, page: 249, chapter: "10 COMPONENT-LEVEL GRAPH DESIGN", quote: "greatly influences perception of the data." }
+      - { book: munzner, page: 90, chapter: "4 Analysis: Four Levels for Validation", quote: "differing drops in estimation accuracy across the compared chart types" }
+      - { book: aigner, page: 255, chapter: "Appendix A Survey of Visualization Techniques", quote: "the image becomes very wide and exhibits an aspect ratio" }
     principle: "Proportion and shape"
     text: "Is the chart wider than tall, about half again as wide as tall when the data do not suggest another shape, and wider still for a wiggly curve?"
     look: "Width and height of the canvas and the number of panels."
@@ -798,6 +1420,15 @@ questions:
     sources:
       - { book: tufte, page: 191, chapter: "Epilogue: Designs for the Display of Information", quote: "Design is choice. The theory of the visual display of quantitative information" }
       - { book: wilke, page: 290, chapter: "23 Balance the Data and the Context", quote: "there is no one choice that is preferable in all contexts" }
+      - { book: knaflic, page: 18, chapter: "Introduction", quote: "using your artistic license to make the information easier" }
+      - { book: knaflic, page: 248, chapter: "10 final thoughts", quote: "your approach and stylistic elements are making the information easiernot" }
+      - { book: tufte1997, page: 24, chapter: "1 Images and Quantities", quote: "Large vertical multiples appropriately show mountainous relief in maps" }
+      - { book: tufte1997, page: 70, chapter: "3 Explaining Magic: Pictorial Instructions and Disinformation Design", quote: "Do the methods ofdisplay avoid spurious readings ofthe data?" }
+      - { book: few, page: 308, chapter: "14 THE INTERPLAY OF STANDARDS AND INNOVATION", quote: "should never inhibit creativity that actually improves communication." }
+      - { book: jenkinson, page: 6, chapter: "Introduction", quote: "the reasons assigned and the merits of the individual case." }
+      - { book: jenkinson, page: 7, chapter: "Introduction", quote: "unless there is a sound analytical or mechanical reason to the contrary." }
+      - { book: munzner, page: 127, chapter: "6 Rules of Thumb", quote: "its use is justifiable even for abstract data." }
+      - { book: aigner, page: 221, chapter: "8 Conclusion", quote: "has to be conducted in terms of the three criteria" }
     principle: "Judgment"
     text: "Where the chart breaks one of these principles, does the exception show the data better?"
     look: "Each place where a question above was answered no on purpose."
@@ -810,6 +1441,13 @@ questions:
     task: color-and-encoding
     sources:
       - { book: wilke, page: 234, chapter: "19 Common Pitfalls of Color Use", quote: "color scales work best when there are three to five different categories" }
+      - { book: knaflic, page: 97, chapter: "4 focus your audience's attention", quote: "ten different data series that are ten different colors" }
+      - { book: few, page: 246, chapter: "10 COMPONENT-LEVEL GRAPH DESIGN", quote: "Too many visually distinct categorical items cannot be" }
+      - { book: few, page: 247, chapter: "10 COMPONENT-LEVEL GRAPH DESIGN", quote: "impossible to keep the meaning of each color" }
+      - { book: few, page: 75, chapter: "5 VISUAL PERCEPTION AND GRAPHICAL COMMUNICATION", quote: "no more than about eight different hues" }
+      - { book: munzner, page: 226, chapter: "10 Map Color and Other Channels", quote: "include background color and any default object colors" }
+      - { book: munzner, page: 228, chapter: "10 Map Color and Other Channels", quote: "an attempt to use categorical color that is ineffective" }
+      - { book: munzner, page: 229, chapter: "10 Map Color and Other Channels", quote: "only around 12 bins of color can be distinguished" }
     principle: "Limit discrete categorical colors"
     text: "Does the chart stay at 8 or fewer discrete categorical colors, using grouping, direct labels, or small multiples when there are more categories?"
     look: "Legends or bars with 9 or more distinct colors that force repeated lookup."
@@ -822,6 +1460,11 @@ questions:
     task: color-and-encoding
     sources:
       - { book: wilke, page: 236, chapter: "19 Common Pitfalls of Color Use", quote: "compare the endpoints of the bars to the" }
+      - { book: knaflic, page: 155, chapter: "6 dissecting model visuals", quote: "primary red tends to be too loud for me," }
+      - { book: few, page: 344, chapter: "Appendix I USEFUL COLOR PALETTES", quote: "The light palette was used for large data-encoding objects," }
+      - { book: munzner, page: 227, chapter: "10 Map Color and Other Channels", quote: "large regions such as areas should have low saturation." }
+      - { book: munzner, page: 224, chapter: "10 Map Color and Other Channels", quote: "use low-saturation colors; that is, pastels" }
+      - { book: munzner, page: 227, chapter: "10 Map Color and Other Channels", quote: "map works well with large areas" }
     principle: "Avoid overly saturated large fills"
     text: "Do large bars, areas, and filled shapes use calm, muted tones rather than intense neon colors that strain the eye?"
     look: "Pure primary red, green, blue, or magenta fills across wide bars or areas."
@@ -846,6 +1489,22 @@ questions:
     task: color-and-encoding
     sources:
       - { book: wilke, page: 33, chapter: "4 Color Scales", quote: "color these figure elements in a color or set of colors" }
+      - { book: knaflic, page: 108, chapter: "4 focus your audience's attention", quote: "it can actually make other harder to see." }
+      - { book: knaflic, page: 128, chapter: "5 think like a designer", quote: "Changing the use of color in this visual" }
+      - { book: knaflic, page: 155, chapter: "6 dissecting model visuals", quote: "red is used as the single attention-grabbing color" }
+      - { book: tufte1997, page: 110, chapter: "6 Multiples in Space and Time", quote: "most recent reading is shown both numerically and graphically (in red)." }
+      - { book: few, page: 144, chapter: "7 GENERAL DESIGN FOR COMMUNICATION", quote: "dark or bright stand out more than those" }
+      - { book: few, page: 147, chapter: "7 GENERAL DESIGN FOR COMMUNICATION", quote: "Fill color in a graphs behind particular values" }
+      - { book: few, page: 215, chapter: "10 COMPONENT-LEVEL GRAPH DESIGN", quote: "using an intense fill color, in this case" }
+      - { book: munzner, page: 28, chapter: "2 What: Data Abstraction", quote: "to use color coding to highlight suspected tumors." }
+      - { book: munzner, page: 315, chapter: "13 Reduce Items and Attributes", quote: "gray boxplot in the background, and the local statistics" }
+      - { book: munzner, page: 109, chapter: "5 Marks and Channels", quote: "spotting a red object from a sea of blue ones," }
+      - { book: miller, page: 242, chapter: "11 Choosing How to Present Statistical Test Results", quote: "a contrasting color for statistically sig- nificant findings." }
+      - { book: miller, page: 249, chapter: "11 Choosing How to Present Statistical Test Results", quote: "use color to highlight statistically significant findings." }
+      - { book: miller, page: 437, chapter: "19 Speaking about Multivariate Analyses", quote: "Consider using color to emphasize selected points or terms" }
+      - { book: aigner, page: 105, chapter: "4 Crafting Visualizations of Time-Oriented Data", quote: "can be easily accentuated using a highlighting color." }
+      - { book: aigner, page: 243, chapter: "Appendix A Survey of Visualization Techniques", quote: "values above or below user-defined regions of interest" }
+      - { book: aigner, page: 249, chapter: "Appendix A Survey of Visualization Techniques", quote: "lines among gray lines attracts the attention" }
     principle: "Use color to highlight focus groups"
     text: "When one or two items carry the story among many peers, are they highlighted in one accent color while the context stays muted gray?"
     look: "Charts that give every peer its own bright hue when only one or two series matter."
@@ -859,6 +1518,7 @@ questions:
     sources:
       - { book: wilke, page: 189, chapter: "16 Visualizing Uncertainty", quote: "you must specify what quantity and/or confidence level the error bars represent" }
       - { book: cleveland, page: 214, chapter: "3.14 Statistical Variation", quote: "bars to show the mean plus and minus one sample standard deviation" }
+      - { book: miller, page: 133, chapter: "6 Creating Effective Charts", quote: "Identify the meaning of the vertical bars" }
     principle: "Always label what error bars represent"
     text: "When error bars appear, does the chart explicitly state whether they show SD, SE, confidence intervals, or credible intervals and their level?"
     look: "Error bars with no SD, SE, CI, or percentage level stated in the title, subtitle, axis, or annotation."
@@ -872,6 +1532,7 @@ questions:
     sources:
       - { book: wilke, page: 193, chapter: "16 Visualizing Uncertainty", quote: "they represent neither the variation within each category nor the uncertainty" }
       - { book: cleveland, page: 214, chapter: "3.14 Statistical Variation", quote: "does a poor job of conveying the variation in the data" }
+      - { book: miller, page: 131, chapter: "6 Creating Effective Charts", quote: "Use a high/low/close chart to show er- ror bars" }
     principle: "Replace dynamite plots with intervals and raw data"
     text: "Does the chart avoid attaching error bars to opaque bars, showing point estimates with labeled intervals or raw jittered observations instead?"
     look: "Bar charts with error whiskers that conceal sample size, skewness, and outliers."
@@ -885,6 +1546,7 @@ questions:
     sources:
       - { book: cleveland, page: 219, chapter: "3.14 Statistical Variation", quote: "Figure 3.78 uses two-tiered error bars to convey the sample-to-sample variation" }
       - { book: wilke, page: 190, chapter: "16 Visualizing Uncertainty", quote: "are convenient because they allow us to show" }
+      - { book: aigner, page: 286, chapter: "Appendix A Survey of Visualization Techniques", quote: "light gray indicates the range between the minimum and maximum" }
     principle: "Two-tiered and graded confidence intervals"
     text: "When communicating estimate uncertainty, do multi-level intervals (such as 50% and 95% or 80%, 95%, and 99%) prevent deterministic construal of a single cutoff?"
     look: "Single-interval error bars that readers mistake for hard min-max bounds."
@@ -909,6 +1571,7 @@ questions:
     task: distributions
     sources:
       - { book: wilke, page: 64, chapter: "7 Visualizing Distributions: Histograms and Density Plots", quote: "density estimates have an inherent advantage over histograms as soon as" }
+      - { book: few, page: 135, chapter: "6 FUNDAMENTAL VARIATIONS OF GRAPHS", quote: "few lines | Avoid | Known as a box plot" }
     principle: "Avoid stacked and overlapping histograms"
     text: "When comparing multiple distributions, does the figure use density curves, mirrored pyramids, or small multiples instead of stacked or overlapping histogram bars?"
     look: "Multiple go.Histogram traces with barmode stack or overlay where upper baselines shift or blended colors look like a third group."
@@ -958,6 +1621,7 @@ questions:
     task: scales-and-axes
     sources:
       - { book: wilke, page: 213, chapter: "17 The Principle of Proportional Ink", quote: "the arbitrary value of 0.3 billion USD." }
+      - { book: few, page: 235, chapter: "10 COMPONENT-LEVEL GRAPH DESIGN", quote: "using the lengths of bars to represent logarithmic rather than linear values" }
     principle: "Never draw bars on a logarithmic scale"
     text: "Are bars kept on linear scales anchored at zero, using dots or points instead whenever a logarithmic axis is needed?"
     look: "Bar charts placed on a logarithmic axis where equal bar lengths represent wildly different ratios."
@@ -971,6 +1635,11 @@ questions:
     sources:
       - { book: cleveland, page: 121, chapter: "3.1 Logarithms", quote: "expect attenuation of the solar radiation, if" }
       - { book: wilke, page: 18, chapter: "3 Coordinate Systems and Axes", quote: "ratios should generally be shown on a log scale" }
+      - { book: few, page: 234, chapter: "10 COMPONENT-LEVEL GRAPH DESIGN", quote: "A log scale is a handy alternative on" }
+      - { book: few, page: 234, chapter: "10 COMPONENT-LEVEL GRAPH DESIGN", quote: "difficult to read because they are extremely small" }
+      - { book: few, page: 234, chapter: "10 COMPONENT-LEVEL GRAPH DESIGN", quote: "Log scales can provide an easy solution to" }
+      - { book: aigner, page: 112, chapter: "4 Crafting Visualizations of Time-Oriented Data", quote: "equal percentual changes are represented by equal slopes." }
+      - { book: aigner, page: 111, chapter: "4 Crafting Visualizations of Time-Oriented Data", quote: "the same percentual changes are represented via lines of different slopes." }
     principle: "Plot ratios and multiplicative growth on log scales"
     text: "When values span orders of magnitude or represent multiplicative ratios (such as relative change or fold change), does a logarithmic scale make symmetric ratios appear equidistant?"
     look: "Linear ratio plots where 0.5x sits crushed near 1x while 2x stretches far away."
@@ -984,6 +1653,12 @@ questions:
     sources:
       - { book: wilke, page: 220, chapter: "18 Handling Overlapping Points", quote: "One way to ameliorate this problem is to use partial transparency" }
       - { book: cleveland, page: 159, chapter: "3.5 Scatterplots and Jittering", quote: "Squares, rectangles, and triangles do not share this property and degrade more" }
+      - { book: few, page: 209, chapter: "10 COMPONENT-LEVEL GRAPH DESIGN", quote: "When points are hidden or overlapped by other" }
+      - { book: few, page: 209, chapter: "10 COMPONENT-LEVEL GRAPH DESIGN", quote: "filled with color, reduces their discrete visibility where" }
+      - { book: few, page: 210, chapter: "10 COMPONENT-LEVEL GRAPH DESIGN", quote: "reduced by removing the fill color 6% from" }
+      - { book: munzner, page: 307, chapter: "13 Reduce Items and Attributes", quote: "plotting an aggregate value at each pixel" }
+      - { book: munzner, page: 307, chapter: "13 Reduce Items and Attributes", quote: "solving the problem of occlusion from overplotting" }
+      - { book: munzner, page: 148, chapter: "7 Arrange Tables", quote: "limited by the need to distinguish points from each other" }
     principle: "Resolve overplotting with transparency, jitter, or 2D bins"
     text: "When many points overlap or share discrete coordinates, does the scatter plot use partial transparency, subtle jitter, open circles, or 2D density binning to reveal hidden density?"
     look: "Solid opaque point clouds or stacked grid dots that hide how many observations share the same spot."
@@ -996,6 +1671,7 @@ questions:
     task: layout-and-type
     sources:
       - { book: cleveland, page: 31, chapter: "2.2 Visual Clarity", quote: "Data are frequently obscured by graphing them on top of scale lines" }
+      - { book: few, page: 193, chapter: "9 GENERAL GRAPH DESIGN", quote: "the appearance of extending right off the top" }
     principle: "Keep data markers clear of the axis frame"
     text: "Do explicit axis ranges include modest inset padding so scatter points never collide with the axis spines or tick boundaries?"
     look: "Scatter markers cut in half by the left, bottom, right, or top axis line."
@@ -1009,6 +1685,14 @@ questions:
     sources:
       - { book: cleveland, page: 230, chapter: "4.2 Judging Vertical Distances", quote: "to superpose them on one panel and graph differences on another" }
       - { book: cleveland, page: 129, chapter: "3.2 Residuals and Tukey Mean-Difference Plots", quote: "Judging the vertical deviations of the points from the curve is difficult" }
+      - { book: few, page: 276, chapter: "12 SILLY GRAPHS THAT ARE BEST FORSAKEN", quote: "the vertical distance between the bottom and top" }
+      - { book: few, page: 20, chapter: "2 SIMPLE STATISTICS TO GET YOU STARTED", quote: "it is often useful to note how it changes" }
+      - { book: few, page: 27, chapter: "2 SIMPLE STATISTICS TO GET YOU STARTED", quote: "this graph makes it a little easier to visualize:" }
+      - { book: munzner, page: 272, chapter: "12 Facet into Multiple Views", quote: "does not support visual queries about value change or fold change" }
+      - { book: miller, page: 113, chapter: "6 Creating Effective Charts", quote: "plots of residuals Showing the sensitivity" }
+      - { book: aigner, page: 364, chapter: "Appendix A Survey of Visualization Techniques", quote: "show the variable's deviation from the data's mean" }
+      - { book: aigner, page: 150, chapter: "5 Involving the Human via Interaction", quote: "determining which trend is steeper might not be so easy" }
+      - { book: aigner, page: 299, chapter: "Appendix A Survey of Visualization Techniques", quote: "helps to identify critical values" }
     principle: "Plot differences and residuals directly"
     text: "When the question is the gap between two steep curves or the departure from a trend, does the figure plot the difference or residuals directly instead of forcing vertical subtraction by eye?"
     look: "Two nearly parallel steep curves where readers unconsciously judge the perpendicular gap instead of the vertical difference."
@@ -1022,6 +1706,9 @@ questions:
     sources:
       - { book: cleveland, page: 150, chapter: "3.4 Dot Plots", quote: "The dot plot is a far more effective display than a number" }
       - { book: wilke, page: 54, chapter: "6 Visualizing Amounts", quote: "we can indicate amounts by placing dots at the appropriate locations" }
+      - { book: few, page: 135, chapter: "6 FUNDAMENTAL VARIATIONS OF GRAPHS", quote: "because the quantitative scale does not begin at zero" }
+      - { book: few, page: 106, chapter: "6 FUNDAMENTAL VARIATIONS OF GRAPHS", quote: "can usually replace the bars with" }
+      - { book: few, page: 107, chapter: "6 FUNDAMENTAL VARIATIONS OF GRAPHS", quote: "don't require a zero-based scale as" }
     principle: "Use sorted Cleveland dot plots for narrow non-zero ranges"
     text: "When many labeled categories cluster closely far above zero, does a sorted dot plot with subtle horizontal guide lines convey fine differences without bulky bars or truncated baselines?"
     look: "Long dense bars whose shared baseline wastes 80% of the chart width and hides small rank differences."
@@ -1047,6 +1734,7 @@ questions:
     sources:
       - { book: wilke, page: 292, chapter: "24 Use Larger Axis Labels", quote: "to your axis labels, axis tick labels, and other assorted plot annotations" }
       - { book: cleveland, page: 54, chapter: "2.2 Clear Vision", quote: "Lines, curves, and lettering must be heavy enough and symbols" }
+      - { book: knaflic, page: 158, chapter: "6 dissecting model visuals", quote: "is slightly larger to ease the reading of the rotated text." }
     principle: "Keep axis labels legible when scaled down"
     text: "Are axis tick labels and titles large enough (at least 9 px, and proportional to canvas width) to remain readable when shrunk into a report or slide?"
     look: "Tiny 6 to 8 px axis ticks or titles that turn unreadable at document width."
@@ -1059,6 +1747,21 @@ questions:
     task: layout-and-type
     sources:
       - { book: wilke, page: 261, chapter: "21 Multi-Panel Figures", quote: "we need to employ a consistent visual language" }
+      - { book: knaflic, page: 117, chapter: "4 focus your audience's attention", quote: "but never simply for the sake of novelty." }
+      - { book: knaflic, page: 117, chapter: "4 focus your audience's attention", quote: "leverage that same schematic throughout the communication." }
+      - { book: knaflic, page: 220, chapter: "9 case studies", quote: "familiar with the data only to completely rearrange it." }
+      - { book: few, page: 143, chapter: "7 GENERAL DESIGN FOR COMMUNICATION", quote: "should look precisely the same everywhere they appear." }
+      - { book: few, page: 145, chapter: "7 GENERAL DESIGN FOR COMMUNICATION", quote: "tie the separate instances of each together visually." }
+      - { book: few, page: 183, chapter: "8 TABLE DESIGN", quote: "Keep table structure consistent from group to group." }
+      - { book: munzner, page: 127, chapter: "6 Rules of Thumb", quote: "The views are linked with shared color coding." }
+      - { book: munzner, page: 151, chapter: "7 Arrange Tables", quote: "they would not be distiguishable without different coloring" }
+      - { book: munzner, page: 267, chapter: "12 Facet into Multiple Views", quote: "different spatial layouts but the same color coding" }
+      - { book: miller, page: 153, chapter: "6 Creating Effective Charts", quote: "Make English-speakers the same color in every panel" }
+      - { book: miller, page: 108, chapter: "5 Creating Effective Tables", quote: "be consistent as you format your tables" }
+      - { book: miller, page: 153, chapter: "6 Creating Effective Charts", quote: "make sure it is represented with a dotted line" }
+      - { book: aigner, page: 379, chapter: "Appendix A Survey of Visualization Techniques", quote: "The color-coding is consistent across all views." }
+      - { book: aigner, page: 380, chapter: "Appendix A Survey of Visualization Techniques", quote: "linked by using the same color hues." }
+      - { book: aigner, page: 251, chapter: "Appendix A Survey of Visualization Techniques", quote: "This makes it difficult to follow words when studying a sequence" }
     principle: "Keep visual language consistent across compound panels"
     text: "In a multi-panel compound figure, does every shared category keep the exact same color, symbol, and style across all panels?"
     look: "Subplots that swap colors for the same group between panel A and panel B."
@@ -1071,6 +1774,7 @@ questions:
     task: color-and-encoding
     sources:
       - { book: wilke, page: 298, chapter: "25 Avoid Line Drawings", quote: "your data with solid, colored shapes rather than with lines that outline" }
+      - { book: munzner, page: 151, chapter: "7 Arrange Tables", quote: "comparing subcomponents across different bars would be considerably more difficult" }
     principle: "Prefer solid muted fills over hollow line drawings"
     text: "Do bars, histograms, and shaded density regions use solid calm fills rather than hollow black wireframe outlines?"
     look: "Empty white bars or boxes drawn with dark outlines that create visual clutter."
@@ -1084,6 +1788,18 @@ questions:
     sources:
       - { book: cleveland, page: 55, chapter: "2.3 Clear Understanding", quote: "Describe everything that is graphed." }
       - { book: wilke, page: 268, chapter: "22 Titles, Captions, and Tables", quote: "Every figure needs a title" }
+      - { book: knaflic, page: 178, chapter: "7 lessons in storytelling", quote: "The words reinforce the visual and vice versa" }
+      - { book: knaflic, page: 218, chapter: "9 case studies", quote: "the story-the \"so what\"-of this visual is missing." }
+      - { book: knaflic, page: 138, chapter: "5 think like a designer", quote: "Assume that every chart needs a title" }
+      - { book: tufte1997, page: 135, chapter: "7 Visual Confections: Juxtapositions from the Ocean of the Streams of Story", quote: "may only mystify those viewers from out of town." }
+      - { book: tufte1997, page: 141, chapter: "7 Visual Confections: Juxtapositions from the Ocean of the Streams of Story", quote: "flimsy logic, poverty of annotating text, and heavy-handed arrangement" }
+      - { book: few, page: 3, chapter: "1 Introduction", quote: "what day, what quarter, or even what year" }
+      - { book: few, page: 149, chapter: "7 GENERAL DESIGN FOR COMMUNICATION", quote: "then present it again in a few well-chosen" }
+      - { book: few, page: 150, chapter: "7 GENERAL DESIGN FOR COMMUNICATION", quote: "Don't say everything in multiple ways or you'll" }
+      - { book: munzner, page: 79, chapter: "4 Analysis: Four Levels for Validation", quote: "an explicit discussion pointing out the desirable properties in the results," }
+      - { book: miller, page: 29, chapter: "2 Seven Basic Principles", quote: "Paint the big picture, rather than reiterating all" }
+      - { book: miller, page: 29, chapter: "2 Seven Basic Principles", quote: "Summarize broad patterns with a few simple statements" }
+      - { book: miller, page: 32, chapter: "2 Seven Basic Principles", quote: "an exception can occur in terms of magnitude" }
     principle: "Write complete captions without repeating titles"
     text: "Does the figure state what is graphed, call out the key pattern, and cite its data source cleanly without duplicating the title inside both the plot and surrounding caption?"
     look: "Cryptic two-word titles missing units, time span, or data source."
@@ -1294,18 +2010,76 @@ conflicts:
     positions:
       tufte: "the grid should usually be muted or completely suppressed"
       wilke: "the background grid in Figure 23-2 both anchors the points in space"
+      cleveland: "a visual reference grid, the vertical and horizontal lines in gray."
+      few: "replace them with light vertical grid lines or"
     chosen: "Keep only faint major gridlines perpendicular to the value axis, and only when the reader looks up values; remove heavy, dark or two-way grids."
   - question: range-frame
     positions:
       tufte: "the range-frame should replace the non-data-bearing frame"
       cleveland: "there are four scale lines that form a rectangle, the tick marks are outside of the rectangle"
+      few: "form a complete border around the data region"
     chosen: "Prefer a range-frame or open axes, and report a full box frame as ugly; Cleveland's rectangle with outward ticks and data kept off the frame is acceptable when it carries scales on all four sides."
   - question: pie
     positions:
       tufte: "pie charts should never be used"
+      knaflic: "My hatred of pie charts is well documented."
       wilke: "pie charts work well when the goal is to emphasize simple fractions"
+      munzner: "with a maximum of around a dozen categories."
+      miller: "Create one pie to illustrate each"
     chosen: "Report every pie as bad and prefer sorted bars or a table; a single pie of two or three simple part-to-whole fractions is Wilke's exception, which a reviewer may accept with a reason."
   - question: table-rules-and-borders
     positions:
       wilke: "alternating lighter and darker shading of rows tends to work well"
-    chosen: "Report alternating row fills, because Wilke's own dark alternation (Figure 22-7b) is his ugly example; very light shading that a reader asked for can be accepted with a reason."
+      few: "Border around tables, rows, columns, or particular values"
+      jenkinson: "set off by single lightface (hairline) column rules"
+    chosen: "Report vertical column rules and alternating row fills, keeping thin horizontal rules for headers, totals, and topical groups; very light row shading or hairline column rules in dense reference tables can be accepted with a reason."
+  - question: order
+    positions:
+      few: "Alphabetical order is useful in tables for items"
+      jenkinson: "Alphabetically under State heads.—States are usually arranged alphabetically."
+      munzner: "benefit of making lookup by name easy"
+      miller: "use alphabetical order or another widely known principle"
+    chosen: "Order categories by value or natural content by default; alphabetical order is an explicit exception for reference or appendix tables whose primary task is lookup by name."
+  - question: color-use
+    positions:
+      munzner: "as in this rainbow colormap, emphasizes mid-scale structure"
+    chosen: "Require an ordered lightness sequential or diverging scale by default and report rainbow scales as bad; segmented multi-hue scales for explicit mid-scale bands require a deliberate reason."
+  - question: zero-baseline
+    positions:
+      munzner: "the deviation of each layer from the baseline"
+      aigner: "This visual representation is quite useful to get an overview"
+    chosen: "Anchor bar lengths and standard filled areas at zero; centered streamgraph silhouettes are an overview-only exception where individual layer magnitudes are not read from a shared baseline."
+  - question: design-variation
+    positions:
+      tufte1997: "strongly emphasizing recent events, orders the flow of data."
+      miller: "so reserve them for relatively savvy audiences"
+      aigner: "less relevant data take up less display space"
+    chosen: "Keep scales, time intervals, and axes uniform by default; dual y-axes for closely related measures or magnified recent-time bands require explicit visual markers and a stated reason."
+  - question: small-multiples
+    positions:
+      cleveland: "heights of the bars on the right"
+      aigner: "on a synchronized time scale."
+    chosen: "Share both x and y scales across small multiples by default; when series ranges differ by orders of magnitude, synchronize the x axis and add an explicit visual scale indicator on each panel."
+  - question: labels-on-graphic
+    positions:
+      few: "must use a legend to label the South"
+      knaflic: "based on the order in which they appear"
+      miller: "in a legend (figures 6.2a and b)"
+    chosen: "Label lines and focal areas directly on the graphic; keep a compact, visually ordered legend when series are dispersed across grouped bars or serve as secondary context."
+  - question: type-case
+    positions:
+      knaflic: "are written all in caps for easy scanning."
+      jenkinson: "full caps are used for the title proper;"
+    chosen: "Set titles and labels in sentence case and report all-caps titles as ugly; short scannable kicker labels or legacy print styles may be accepted with a reason."
+  - question: table-header-clarity
+    positions:
+      jenkinson: "even though it means heavy use of abbreviations"
+    chosen: "Spell out column headers with units by default; standard domain abbreviations are acceptable only when required to keep boxheads horizontal and shallow in dense reference tables."
+  - question: horizontal-type
+    positions:
+      few: "upward-sloping angle of 45° or less rather than"
+    chosen: "Keep all labels horizontal by default (preferring horizontal bars when category names are long); upward-sloping labels at 45 degrees or less are a fallback only when vertical orientation is forced."
+  - question: graded-confidence-intervals
+    positions:
+      miller: "Also, to avoid confusion, stick to one confidence level"
+    chosen: "Use graded multi-level intervals when readers risk treating a single bar as a hard bound; when displaying many models or estimates side by side, a single clearly labeled confidence level reduces clutter."
