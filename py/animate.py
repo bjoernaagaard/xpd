@@ -118,7 +118,7 @@ class Scene(NamedTuple):
         for metadata in (
             CACHE_SCHEMA,
             PACKAGE,
-            sys.argv[1],
+            Path(sys.argv[1]).read_text(encoding="utf-8"),
             profile,
             self.entry.as_posix(),
             self.name,
@@ -400,7 +400,7 @@ def stage_source(scene: Scene, folder: Path) -> None:
 
 def run_worker(args: list[str], log: Path) -> None:
     python = runtime_python()
-    command = [str(python), "-I", "-c", sys.argv[1], *args]
+    command = [str(python), "-I", sys.argv[1], *args]
     try:
         completed = subprocess.run(  # noqa: S603
             command,

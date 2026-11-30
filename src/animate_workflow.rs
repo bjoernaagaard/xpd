@@ -344,7 +344,7 @@ impl SceneFiles {
             self.file != Path::new("-"),
             "a revisable animation needs a project-relative scene file"
         );
-        let mut command = runner();
+        let mut command = runner()?;
         command.arg("snapshot");
         for asset in &self.assets {
             command.arg("--asset").arg(asset);
@@ -358,15 +358,15 @@ impl SceneFiles {
     }
 }
 
-fn render_command(input: &RenderInput) -> Command {
-    let mut command = runner();
+fn render_command(input: &RenderInput) -> Result<Command> {
+    let mut command = runner()?;
     command.args([
         "render-snapshot",
         &input.snapshot,
         &input.job_id,
         &input.profile,
     ]);
-    command
+    Ok(command)
 }
 
 async fn with_history(provider: &SqliteProvider, mut state: AnimationRun) -> Result<AnimationRun> {
@@ -422,7 +422,8 @@ async fn worker(provider: Arc<SqliteProvider>) -> Arc<Runtime> {
         .try_init();
     let activities = ActivityRegistry::builder()
         .register_typed(RENDER, |_, input: RenderInput| async move {
-            let output = tokio::process::Command::from(render_command(&input))
+            let command = render_command(&input).map_err(|e| e.to_string())?;
+            let output = tokio::process::Command::from(command)
                 .kill_on_drop(true)
                 .output()
                 .await

@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::fmt::Write as _;
 use std::path::PathBuf;
 use std::process::{Command, ExitCode};
 use std::{env, fs};
@@ -6,6 +7,7 @@ use std::{env, fs};
 use anyhow::{Context, Result, bail};
 use clap::{Subcommand, ValueEnum};
 use serde::Serialize;
+use sha2::{Digest, Sha256};
 
 use crate::index::{Entry, Index, Kind};
 use crate::output::Format;
@@ -120,7 +122,33 @@ struct CatalogFamilyResult {
     symbols: Vec<CatalogSymbol>,
 }
 
-pub(crate) fn runner() -> Command {
+fn materialize_script(name: &str, contents: &str) -> Result<PathBuf> {
+    let digest = Sha256::digest(contents.as_bytes());
+    let mut hash = String::with_capacity(16);
+    for byte in &digest[..8] {
+        let _ = write!(hash, "{byte:02x}");
+    }
+    let dir = crate::embed::cache_folder()
+        .unwrap_or_else(|_| env::temp_dir().join("xpd"))
+        .join("animate-scripts");
+    fs::create_dir_all(&dir).with_context(|| format!("cannot create {}", dir.display()))?;
+    let path = dir.join(format!("{name}-{hash}.py"));
+    if path.is_file() {
+        return Ok(path);
+    }
+    let temp = dir.join(format!("{name}-{hash}.{}.tmp", std::process::id()));
+    fs::write(&temp, contents).with_context(|| format!("cannot write {}", temp.display()))?;
+    if let Err(error) = fs::rename(&temp, &path) {
+        let _ = fs::remove_file(&temp);
+        if !path.is_file() {
+            return Err(error)
+                .with_context(|| format!("cannot move {} to {}", temp.display(), path.display()));
+        }
+    }
+    Ok(path)
+}
+
+pub(crate) fn runner() -> Result<Command> {
     let sibling = if cfg!(windows) {
         "python.exe"
     } else {
@@ -133,15 +161,16 @@ pub(crate) fn runner() -> Command {
         .map(|exe| exe.with_file_name(sibling))
         .filter(|python| python.is_file())
         .unwrap_or_else(|| PathBuf::from(fallback));
+    let runner_path = materialize_script("animate", RUNNER)?;
+    let worker_path = materialize_script("animation_worker", WORKER)?;
     let mut child = Command::new(python);
-    child.args(["-I", "-c", RUNNER, WORKER]);
-    child
+    child.arg("-I").arg(runner_path).arg(worker_path);
+    Ok(child)
 }
 
 impl Animation {
     pub(crate) fn run(self) -> Result<ExitCode> {
-        let mut child = runner();
-        match self {
+        let child = match self {
             Self::Workflow(workflow) => return workflow.run(),
             Self::Catalog { family, json } => {
                 return run_catalog(
@@ -168,13 +197,17 @@ impl Animation {
                 return Ok(crate::output::print_out(text));
             }
             Self::Doctor { json } => {
+                let mut child = runner()?;
                 child.arg("doctor");
                 if json {
                     child.arg("--json");
                 }
+                child
             }
             Self::Setup => {
+                let mut child = runner()?;
                 child.arg("setup");
+                child
             }
             Self::Inspect {
                 file,
@@ -183,6 +216,7 @@ impl Animation {
                 asset,
                 json,
             } => {
+                let mut child = runner()?;
                 child.arg("inspect");
                 if json {
                     child.arg("--json");
@@ -194,6 +228,7 @@ impl Animation {
                     child.arg("--asset").arg(path);
                 }
                 child.arg("--").arg(file).arg(scene);
+                child
             }
             Self::Render {
                 file,
@@ -203,6 +238,7 @@ impl Animation {
                 no_cache,
                 json,
             } => {
+                let mut child = runner()?;
                 let profile = match profile {
                     Profile::Draft => "draft",
                     Profile::Preview => "preview",
@@ -220,8 +256,9 @@ impl Animation {
                     child.arg("--asset").arg(path);
                 }
                 child.arg("--").arg(file).arg(scene);
+                child
             }
-        }
+        };
         run(child)
     }
 }
