@@ -1,0 +1,83 @@
+id: venn-abers-on-training-rows
+language: python
+severity: error
+message: Fitting Venn-Abers calibration on training-set probabilities ($P) learns isotonic calibration from overconfident in-sample predictions and breaks finite-sample validity. Fit the base classifier on a proper training split and calibrate VennAbers on disjoint held-out calibration probabilities (p_cal, y_cal).
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        kind: attribute
+        all:
+          - has: { field: attribute, regex: '^fit$' }
+          - has:
+              field: object
+              any:
+                - matches: venn-abers-ctor
+                - pattern: $VA
+                  kind: identifier
+                  inside:
+                    kind: module
+                    stopBy: end
+                    has:
+                      stopBy: end
+                      kind: assignment
+                      all:
+                        - has: { field: left, pattern: $VA }
+                        - has: { field: right, matches: venn-abers-ctor }
+    - has:
+        field: arguments
+        any:
+          - has:
+              nthChild: { position: 1, ofRule: { not: { any: [{ kind: comment }, { kind: keyword_argument }] } } }
+              pattern: $P
+          - has:
+              kind: keyword_argument
+              all:
+                - has: { field: name, regex: '^p_cal$' }
+                - has: { field: value, pattern: $P }
+constraints:
+  P:
+    kind: identifier
+    regex: '(?i)(^|[^a-z])(train|trn|tr|fit)([^a-z]|$)|(?i)training'
+    not: { regex: '(?i)cal|calib|val|hold|test|oof' }
+utils:
+  venn-abers-ctor:
+    kind: call
+    has: { field: function, regex: '(^|\.)VennAbers$' }
+---
+id: venn-abers-on-training-rows
+language: python
+severity: error
+message: Passing training-set probabilities ($P) as p_cal into Venn-Abers calibration leaks in-sample overconfidence into isotonic bounds and breaks calibration validity. Pass probabilities predicted on a disjoint calibration split instead.
+rule:
+  kind: call
+  all:
+    - any:
+        - has:
+            field: function
+            kind: attribute
+            has: { field: attribute, regex: '^(predict_proba|predict)$' }
+        - has:
+            field: function
+            regex: '(^|\.)calc_p0p1$'
+    - has:
+        field: arguments
+        any:
+          - has:
+              kind: keyword_argument
+              all:
+                - has: { field: name, regex: '^p_cal$' }
+                - has: { field: value, pattern: $P }
+          - all:
+              - inside:
+                  kind: call
+                  has: { field: function, regex: '(^|\.)calc_p0p1$' }
+              - has:
+                  nthChild: { position: 1, ofRule: { not: { any: [{ kind: comment }, { kind: keyword_argument }] } } }
+                  pattern: $P
+constraints:
+  P:
+    kind: identifier
+    regex: '(?i)(^|[^a-z])(train|trn|tr|fit)([^a-z]|$)|(?i)training'
+    not: { regex: '(?i)cal|calib|val|hold|test|oof' }

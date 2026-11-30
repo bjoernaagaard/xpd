@@ -1,0 +1,47 @@
+id: invalid-bin-size
+language: python
+severity: error
+message: optbinning $PARAM=$VAL is out of range and raises ValueError at fit time. Express min_bin_size and min_prebin_size as fractions in (0, 0.5] (for example 0.05 for 5%).
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        regex: '(^|\.)(OptimalBinning|ContinuousOptimalBinning|MulticlassOptimalBinning|BinningProcess|BinningProcessSketch|OptimalPWBinning|ContinuousOptimalPWBinning|SBOptimalBinning)$'
+    - has:
+        field: arguments
+        has:
+          kind: keyword_argument
+          all:
+            - has: { field: name, pattern: $PARAM, regex: '^(min_bin_size|min_prebin_size)$' }
+            - has:
+                field: value
+                pattern: $VAL
+                any:
+                  - { kind: integer, regex: '^(0+|[1-9]\d*)$' }
+                  - { kind: float, regex: '^(0+\.0+|0*\.50*[1-9]\d*|0*\.[6-9]\d*|[1-9]\d*\.\d*)$' }
+                  - { kind: unary_operator, regex: '^-' }
+---
+id: invalid-bin-size
+language: python
+severity: error
+message: optbinning max_bin_size=$VAL is out of range and raises ValueError at fit time. Express max_bin_size as a fraction in (0, 1.0].
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        regex: '(^|\.)(OptimalBinning|ContinuousOptimalBinning|MulticlassOptimalBinning|BinningProcess|BinningProcessSketch|OptimalPWBinning|ContinuousOptimalPWBinning|SBOptimalBinning)$'
+    - has:
+        field: arguments
+        has:
+          kind: keyword_argument
+          all:
+            - has: { field: name, regex: '^max_bin_size$' }
+            - has:
+                field: value
+                pattern: $VAL
+                any:
+                  - { kind: integer, regex: '^(0+|[2-9]\d*|1\d+)$' }
+                  - { kind: float, regex: '^(0+\.0+|1\.0*[1-9]\d*|[2-9]\d*\.\d*|1\d+\.\d*)$' }
+                  - { kind: unary_operator, regex: '^-' }

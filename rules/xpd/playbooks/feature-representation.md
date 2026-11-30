@@ -2,7 +2,7 @@
 
 Choose feature transforms, target scalers, grouping tiers and training weights separately and prove each choice on identical development folds with `xpd feature-engineering`. Keep every supervised transformer, encoder and scaler inside the outer split, pair monotone spline bases with `positive=True`, invert target transforms in original units, and route sample weights explicitly through pipelines.
 
-Check the `packages` inventory printed by `xpd feature-engineering` before choosing an optional library (`skrub`, `feature_engine`, `sklego`, `category_encoders`, `utilsforecast`, `coreforecast`, `mlforecast`, `formulaic`); if a fitting package is missing, ask the user whether to install it before falling back to manual code.
+Check the `packages` inventory printed by `xpd feature-engineering` before choosing an optional library (`skrub`, `feature_engine`, `sklego`, `optbinning`, `interpret`, `category_encoders`, `utilsforecast`, `coreforecast`, `mlforecast`, `formulaic`, `fippy`, `effector`); if a fitting package is missing, ask the user whether to install it before falling back to manual code.
 
 Search for the task with `xpd find --category features "<task>"`. Read the candidate's fit, transform, missing-value, and output contracts with `xpd api`. Verify that a target-dependent transform only learns from training rows. When an estimator's predictions become features, build them out of fold for downstream training and use the fitted training estimator for validation.
 
@@ -22,6 +22,8 @@ For positional training weights, compare the `DecayEstimator` choices `exponenti
 - pick categorical encoders and panel lag transforms for a model
 - vectorize dirty tables with skrub TableVectorizer, StringEncoder, DatetimeEncoder and SquashingScaler
 - cap outliers, group rare categories, select correlated features and build lags with feature_engine
+- fit constrained monotonic optimal binning or WoE encoding with optbinning OptimalBinning, ContinuousOptimalBinning, or BinningProcess
+- bin and inspect nonlinear feature shape functions with interpret EBMPreprocessor or ExplainableBoostingRegressor
 
 ## Code
 
@@ -38,9 +40,11 @@ from feature_engine.encoding import RareLabelEncoder
 from feature_engine.outliers import Winsorizer
 from feature_engine.selection import SmartCorrelatedSelection
 from feature_engine.timeseries.forecasting import LagFeatures, WindowFeatures
+from interpret.utils import EBMPreprocessor
 from mlforecast import MLForecast
 from mlforecast.lag_transforms import RollingMean
 from mlforecast.target_transforms import GlobalSklearnTransformer, LocalRobustScaler
+from optbinning import BinningProcess, ContinuousOptimalBinning, OptimalBinning
 from sklearn.compose import ColumnTransformer, TransformedTargetRegressor
 from sklearn.linear_model import Ridge
 from sklearn.pipeline import Pipeline, make_pipeline
@@ -196,6 +200,31 @@ def skrub_and_feature_engine_pipeline() -> tuple[Pipeline, Pipeline]:
         ]
     )
     return dirty_table_pipe, engineered_pipe
+
+
+def monotonic_binning_and_ebm_preprocessing() -> (
+    tuple[Pipeline, OptimalBinning, ContinuousOptimalBinning, EBMPreprocessor]
+):
+    """Fit constrained monotonic WoE/mean binning inside a CV pipeline and configure EBM binning."""
+    binning_process = BinningProcess(
+        variable_names=["income", "utilization", "segment"],
+        categorical_variables=["segment"],
+        min_bin_size=0.05,
+        binning_fit_params={
+            "income": {"monotonic_trend": "descending"},
+            "utilization": {"monotonic_trend": "ascending"},
+        },
+    )
+    monotone_woe_pipe = Pipeline(
+        [
+            ("binning", binning_process),
+            ("model", Ridge(alpha=1.0)),
+        ]
+    )
+    binary_binner = OptimalBinning(name="utilization", monotonic_trend="ascending", min_bin_size=0.05)
+    cont_binner = ContinuousOptimalBinning(name="load", monotonic_trend="auto_asc_desc", min_bin_size=0.05)
+    ebm_prep = EBMPreprocessor(max_bins=256, binning="quantile", min_samples_bin=5)
+    return monotone_woe_pipe, binary_binner, cont_binner, ebm_prep
 ```
 
 ## Commands
@@ -226,3 +255,11 @@ def skrub_and_feature_engine_pipeline() -> tuple[Pipeline, Pipeline]:
 - feature_engine/quantiles-capping-invalid-fold
 - feature_engine/forecasting-nonpositive-periods
 - feature_engine/smart-corr-missing-values-raise
+- optbinning/binning-before-split
+- optbinning/invalid-monotonic-trend
+- optbinning/user-splits-fixed-without-user-splits
+- optbinning/invalid-bin-size
+- optbinning/continuous-binning-woe-metric
+- interpret/ebm-monotonize-with-interactions
+- interpret/ebm-invalid-monotonize-args
+- interpret/ebm-unseeded-random-state

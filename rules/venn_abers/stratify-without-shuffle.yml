@@ -1,0 +1,48 @@
+id: stratify-without-shuffle
+language: python
+severity: error
+message: Passing stratify with shuffle=False raises ValueError ("Stratified train/test split is not implemented for shuffle=False") inside train_test_split. Set shuffle=True with a fixed random_state or omit stratify.
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        regex: '(^|\.)(VennAbersCalibrator|VennAbersMultiClass|VennAbersCV)$'
+    - has:
+        field: arguments
+        all:
+          - has:
+              kind: keyword_argument
+              all:
+                - has: { field: name, regex: '^stratify$' }
+                - has: { field: value, not: { kind: none } }
+          - has:
+              kind: keyword_argument
+              all:
+                - has: { field: name, regex: '^shuffle$' }
+                - has: { field: value, kind: "false" }
+---
+id: stratify-without-shuffle
+language: python
+severity: error
+message: VennAbersCV and VennAbersMultiClass default to shuffle=False, so passing stratify without shuffle=True raises ValueError inside train_test_split. Pass shuffle=True and an integer random_state, or omit stratify.
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        regex: '(^|\.)(VennAbersMultiClass|VennAbersCV)$'
+    - has:
+        field: arguments
+        all:
+          - has:
+              kind: keyword_argument
+              all:
+                - has: { field: name, regex: '^stratify$' }
+                - has: { field: value, not: { kind: none } }
+          - not:
+              has:
+                any:
+                  - kind: dictionary_splat
+                  - kind: keyword_argument
+                    has: { field: name, regex: '^shuffle$' }

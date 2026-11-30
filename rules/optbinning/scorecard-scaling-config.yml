@@ -1,0 +1,69 @@
+id: scorecard-scaling-config
+language: python
+severity: error
+message: Scorecard(scaling_method=$METHOD) raises ValueError. Allowed scaling_method values are "pdo_odds" (note the "o") and "min_max".
+rule:
+  kind: call
+  all:
+    - has: { field: function, regex: '(^|\.)Scorecard$' }
+    - has:
+        field: arguments
+        has:
+          kind: keyword_argument
+          all:
+            - has: { field: name, regex: '^scaling_method$' }
+            - has:
+                field: value
+                pattern: $METHOD
+                kind: string
+                not: { regex: '^["''](pdo_odds|min_max)["'']$' }
+---
+id: scorecard-scaling-config
+language: python
+severity: error
+message: Scorecard with scaling_method requires scaling_method_params (a dict with pdo/odds/scorecard_points for "pdo_odds", or min/max for "min_max"); omitting it raises ValueError at fit time.
+rule:
+  kind: call
+  all:
+    - has: { field: function, regex: '(^|\.)Scorecard$' }
+    - has:
+        field: arguments
+        all:
+          - has:
+              kind: keyword_argument
+              all:
+                - has: { field: name, regex: '^scaling_method$' }
+                - has: { field: value, not: { kind: none } }
+          - not:
+              has:
+                any:
+                  - kind: dictionary_splat
+                  - kind: keyword_argument
+                    all:
+                      - has: { field: name, regex: '^scaling_method_params$' }
+                      - has: { field: value, not: { kind: none } }
+---
+id: scorecard-scaling-config
+language: python
+severity: error
+message: Scorecard(rounding=True) raises ValueError unless scaling_method is also set ("pdo_odds" or "min_max").
+rule:
+  kind: call
+  all:
+    - has: { field: function, regex: '(^|\.)Scorecard$' }
+    - has:
+        field: arguments
+        all:
+          - has:
+              kind: keyword_argument
+              all:
+                - has: { field: name, regex: '^rounding$' }
+                - has: { field: value, kind: "true" }
+          - not:
+              has:
+                any:
+                  - kind: dictionary_splat
+                  - kind: keyword_argument
+                    all:
+                      - has: { field: name, regex: '^scaling_method$' }
+                      - has: { field: value, not: { kind: none } }

@@ -1,0 +1,36 @@
+id: inductive-missing-cal-size
+language: python
+severity: error
+message: Inductive Venn-Abers (inductive=True) requires cal_size or train_proper_size when wrapping an unfitted estimator and raises Exception at fit time if both are None. Pass cal_size (for example cal_size=0.2) or train_proper_size.
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        regex: '(^|\.)(VennAbersCalibrator|VennAbersMultiClass|VennAbersRegressor)$'
+    - has:
+        field: arguments
+        all:
+          - any:
+              - has:
+                  kind: keyword_argument
+                  all:
+                    - has: { field: name, regex: '^estimator$' }
+                    - has: { field: value, not: { kind: none } }
+              - has:
+                  nthChild: { position: 1, ofRule: { not: { any: [{ kind: comment }, { kind: keyword_argument }] } } }
+                  not: { kind: none }
+          - not:
+              has:
+                any:
+                  - kind: dictionary_splat
+                  - kind: keyword_argument
+                    all:
+                      - has: { field: name, regex: '^inductive$' }
+                      - has: { field: value, kind: "false" }
+                  - kind: keyword_argument
+                    has: { field: name, regex: '^cv$' }
+                  - kind: keyword_argument
+                    all:
+                      - has: { field: name, regex: '^(cal_size|train_proper_size)$' }
+                      - has: { field: value, not: { kind: none } }

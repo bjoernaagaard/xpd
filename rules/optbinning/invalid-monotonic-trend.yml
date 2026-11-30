@@ -1,0 +1,26 @@
+id: invalid-monotonic-trend
+language: python
+severity: error
+message: Invalid optbinning monotonic_trend=$TREND raises ValueError at fit time. Use one of "auto", "auto_heuristic", "auto_asc_desc", "ascending", "descending", "concave", "convex", "peak", "valley", "peak_heuristic", "valley_heuristic", or None.
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        regex: '(^|\.)(OptimalBinning|ContinuousOptimalBinning|MulticlassOptimalBinning|OptimalPWBinning|ContinuousOptimalPWBinning|OptimalBinningSketch|SBOptimalBinning)$'
+    - has:
+        field: arguments
+        has:
+          kind: keyword_argument
+          all:
+            - has: { field: name, regex: '^monotonic_trend$' }
+            - has:
+                field: value
+                pattern: $TREND
+                any:
+                  - kind: string
+                    not: { regex: '^["''](auto|auto_heuristic|auto_asc_desc|ascending|descending|concave|convex|peak|valley|peak_heuristic|valley_heuristic)["'']$' }
+                  - kind: integer
+                  - kind: unary_operator
+                  - kind: "true"
+                  - kind: "false"

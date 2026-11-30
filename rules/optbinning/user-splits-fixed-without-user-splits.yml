@@ -1,0 +1,26 @@
+id: user-splits-fixed-without-user-splits
+language: python
+severity: error
+message: Passing user_splits_fixed without user_splits raises ValueError ("user_splits must be provided") at fit time. Supply user_splits of the same length or omit user_splits_fixed.
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        regex: '(^|\.)(OptimalBinning|ContinuousOptimalBinning|MulticlassOptimalBinning|OptimalPWBinning|ContinuousOptimalPWBinning|SBOptimalBinning)$'
+    - has:
+        field: arguments
+        all:
+          - has:
+              kind: keyword_argument
+              all:
+                - has: { field: name, regex: '^user_splits_fixed$' }
+                - has: { field: value, not: { kind: none } }
+          - not:
+              has:
+                any:
+                  - kind: dictionary_splat
+                  - kind: keyword_argument
+                    all:
+                      - has: { field: name, regex: '^user_splits$' }
+                      - has: { field: value, not: { kind: none } }

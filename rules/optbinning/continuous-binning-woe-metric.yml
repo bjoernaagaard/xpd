@@ -1,0 +1,51 @@
+id: continuous-binning-woe-metric
+language: python
+severity: error
+message: ContinuousOptimalBinning does not support metric="woe" (Weight of Evidence is for binary targets only) and raises ValueError. Pass metric="mean", "indices", or "bins".
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        kind: attribute
+        all:
+          - has: { field: attribute, regex: '^(transform|fit_transform)$' }
+          - has:
+              field: object
+              any:
+                - matches: continuous-binner-ctor
+                - pattern: $OBJ
+                  kind: identifier
+                  inside:
+                    kind: module
+                    stopBy: end
+                    has:
+                      stopBy: end
+                      kind: assignment
+                      all:
+                        - has: { field: left, pattern: $OBJ }
+                        - has: { field: right, matches: continuous-binner-ctor }
+    - has:
+        field: arguments
+        has:
+          kind: keyword_argument
+          all:
+            - has: { field: name, regex: '^metric$' }
+            - has: { field: value, kind: string, regex: '^["''](woe|event_rate|mean_woe)["'']$' }
+utils:
+  continuous-binner-ctor:
+    any:
+      - kind: call
+        has:
+          field: function
+          regex: '(^|\.)(ContinuousOptimalBinning|ContinuousOptimalPWBinning|ContinuousOptimalBinning2D)$'
+      - kind: call
+        has:
+          field: function
+          kind: attribute
+          has:
+            field: object
+            kind: call
+            has:
+              field: function
+              regex: '(^|\.)(ContinuousOptimalBinning|ContinuousOptimalPWBinning|ContinuousOptimalBinning2D)$'

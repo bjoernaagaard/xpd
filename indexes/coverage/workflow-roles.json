@@ -705,6 +705,99 @@
         }
       }
     },
+    "interpret": {
+      "version": "0.7.8",
+      "symbols": {
+        "interpret.blackbox.LimeTabular": {
+          "role": "explanation",
+          "callable": "class"
+        },
+        "interpret.blackbox.MorrisSensitivity": {
+          "role": "explanation",
+          "callable": "class"
+        },
+        "interpret.blackbox.PartialDependence": {
+          "role": "explanation",
+          "callable": "class"
+        },
+        "interpret.blackbox.ShapKernel": {
+          "role": "explanation",
+          "callable": "class"
+        },
+        "interpret.glassbox.APLRClassifier": {
+          "role": "classification",
+          "callable": "class"
+        },
+        "interpret.glassbox.APLRRegressor": {
+          "role": "regression",
+          "callable": "class"
+        },
+        "interpret.glassbox.ClassificationTree": {
+          "role": "classification",
+          "callable": "class"
+        },
+        "interpret.glassbox.DecisionListClassifier": {
+          "role": "classification",
+          "callable": "class"
+        },
+        "interpret.glassbox.ExplainableBoostingClassifier": {
+          "role": "classification",
+          "callable": "class"
+        },
+        "interpret.glassbox.ExplainableBoostingRegressor": {
+          "role": "regression",
+          "callable": "class"
+        },
+        "interpret.glassbox.LinearRegression": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "interpret.glassbox.LogisticRegression": {
+          "role": "classification",
+          "callable": "class"
+        },
+        "interpret.glassbox.RegressionTree": {
+          "role": "regression",
+          "callable": "class"
+        },
+        "interpret.glassbox.merge_ebms": {
+          "role": "explanation",
+          "callable": "function"
+        },
+        "interpret.greybox.ShapTree": {
+          "role": "explanation",
+          "callable": "class"
+        },
+        "interpret.greybox.TreeInterpreter": {
+          "role": "explanation",
+          "callable": "class"
+        },
+        "interpret.perf.PR": {
+          "role": "evaluation",
+          "callable": "class"
+        },
+        "interpret.perf.ROC": {
+          "role": "evaluation",
+          "callable": "class"
+        },
+        "interpret.perf.RegressionPerf": {
+          "role": "evaluation",
+          "callable": "class"
+        },
+        "interpret.utils.EBMPreprocessor": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "interpret.utils.measure_interactions": {
+          "role": "explanation",
+          "callable": "function"
+        },
+        "interpret.utils.purify": {
+          "role": "explanation",
+          "callable": "function"
+        }
+      }
+    },
     "lightgbm": {
       "version": "4.7.0",
       "symbols": {
@@ -1241,6 +1334,79 @@
         },
         "mlforecast.utils.TransferConformal": {
           "role": "forecasting",
+          "callable": "class"
+        }
+      }
+    },
+    "optbinning": {
+      "version": "1.1.0",
+      "symbols": {
+        "optbinning.BinningProcess": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "optbinning.BinningProcessSketch": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "optbinning.ContinuousOptimalBinning": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "optbinning.ContinuousOptimalBinning2D": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "optbinning.ContinuousOptimalPWBinning": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "optbinning.MDLP": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "optbinning.MulticlassOptimalBinning": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "optbinning.OptimalBinning": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "optbinning.OptimalBinning2D": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "optbinning.OptimalBinningSketch": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "optbinning.OptimalPWBinning": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "optbinning.SBOptimalBinning": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "optbinning.Scorecard": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "optbinning.metrics.classification.gini": {
+          "role": "evaluation",
+          "callable": "function"
+        },
+        "optbinning.metrics.classification.ks": {
+          "role": "evaluation",
+          "callable": "function"
+        },
+        "optbinning.scorecard.Counterfactual": {
+          "role": "explanation",
+          "callable": "class"
+        },
+        "optbinning.scorecard.ScorecardMonitoring": {
+          "role": "evaluation",
           "callable": "class"
         }
       }
@@ -3473,6 +3639,39 @@
         },
         "utilsforecast.processing.backtest_splits": {
           "role": "splitters",
+          "callable": "function"
+        }
+      }
+    },
+    "venn_abers": {
+      "version": "1.5.4",
+      "symbols": {
+        "venn_abers.VennAbers": {
+          "role": "calibration",
+          "callable": "class"
+        },
+        "venn_abers.VennAbersCV": {
+          "role": "calibration",
+          "callable": "class"
+        },
+        "venn_abers.VennAbersCalibrator": {
+          "role": "calibration",
+          "callable": "class"
+        },
+        "venn_abers.VennAbersMultiClass": {
+          "role": "calibration",
+          "callable": "class"
+        },
+        "venn_abers.VennAbersRegressor": {
+          "role": "calibration",
+          "callable": "class"
+        },
+        "venn_abers.calc_p0p1": {
+          "role": "calibration",
+          "callable": "function"
+        },
+        "venn_abers.calc_probs": {
+          "role": "calibration",
           "callable": "function"
         }
       }

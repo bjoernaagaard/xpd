@@ -1,0 +1,24 @@
+id: ebm-invalid-interactions
+language: python
+severity: error
+message: Passing interactions=$VAL to an ExplainableBoosting estimator raises ValueError. Use a non-negative int count (such as 0 or 10), a float fraction in (0, 1.0), a multiplier string ending in "x" (such as "3x"), or a sequence of feature pairs.
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        regex: '(^|\.)(ExplainableBoostingClassifier|ExplainableBoostingRegressor)$'
+    - has:
+        field: arguments
+        has:
+          kind: keyword_argument
+          all:
+            - has: { field: name, regex: '^interactions$' }
+            - has:
+                field: value
+                pattern: $VAL
+                any:
+                  - { kind: unary_operator, regex: '^-' }
+                  - { kind: float, regex: '^[1-9]\d*\.\d*$' }
+                  - kind: string
+                    not: { regex: '^["'']\s*\d+(\.\d+)?[xX]\s*["'']$' }

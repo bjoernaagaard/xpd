@@ -5,11 +5,11 @@ sidebar:
   order: 10
 ---
 
-Run `xpd feature-engineering <paths>` to verify how each candidate model feature relates to the target, prove it is available at the prediction cutoff, evaluate separate feature and target transforms, grouping tiers, and sample weighting across scikit-learn, `skrub`, `feature_engine`, scikit-lego, Category Encoders, CoreForecast, UtilsForecast, and MLForecast, and measure paired ablation lift across development folds without touching the holdout set.
+Run `xpd feature-engineering <paths>` to verify how each candidate model feature relates to the target, prove it is available at the prediction cutoff, evaluate separate feature and target transforms, grouping tiers, and sample weighting across scikit-learn, `skrub`, `feature_engine`, scikit-lego, `optbinning`, `interpret`, Category Encoders, CoreForecast, UtilsForecast, and MLForecast, and measure paired ablation lift across development folds without touching the holdout set.
 
 ```mermaid
 flowchart LR
-    Manifest["feature-review.json + code"] --> Static["Check cutoff, rolling windows, splines, encoders, skrub, feature_engine, target inverses, grouping, and weights"]
+    Manifest["feature-review.json + code"] --> Static["Check cutoff, rolling windows, splines, optbinning, interpret, encoders, skrub, feature_engine, target inverses, grouping, and weights"]
     Adapter["Development-only --adapter"] --> Folds["Measure baseline and candidate nonlinearity, target drift, group slope heterogeneity, and variants"]
     Static --> Ledger["Finding ledger, per-feature and pipeline checklists"]
     Folds --> Ledger
@@ -20,9 +20,9 @@ flowchart LR
 
 | Group | Example finding kinds |
 | --- | --- |
-| Cutoff and folds | `encode-before-split`, `fit-before-split`, `scaler-fit-before-split`, `scaled-target-without-inverse`, `transformed-target-pair`, `target-encoder-before-outer-cv`, `rolling-includes-current`, `rolling-crosses-groups`, `forecasting-nonpositive-periods`, `transform-with-test-target`, `fippy-importance-on-training-rows` |
-| Computation | `duplicate-feature-computation`, `node-mutates-input`, `frame-column-write`, `decay-on-shuffled-rows`, `interval-encoder-ignored-span`, `minhash-murmur-with-minmax`, `minhash-odd-components-minmax`, `string-encoder-hashing-vocabulary`, `quantiles-capping-invalid-fold`, `local-robust-invalid-scale`, `boxcox-guerrero-without-season-length`, `global-target-without-inverse`, `target-robust-invalid-scale`, `future-exog-zero-horizon` |
-| Pipeline | `metadata-routing`, `pipeline-fit-params`, `transformed-target-pipeline-weight`, `decay-without-sample-weight`, `grouped-shrinkage-arguments`, `monotonic-spline-without-positive`, `encoder-noise-without-seed`, `choose-log-nonpositive-low`, `unfitted-keep-subsampling`, `decision-tree-encoder-unseen-no-fill`, `smart-corr-missing-values-raise`, `smart-corr-model-performance-no-estimator`, `fippy-scalar-loss-function`, `fippy-conditional-without-sampler`, `fippy-loco-missing-set-y-train`, `weight-col-on-pipeline`, `mase-without-train-df` |
+| Cutoff and folds | `encode-before-split`, `fit-before-split`, `scaler-fit-before-split`, `scaled-target-without-inverse`, `transformed-target-pair`, `target-encoder-before-outer-cv`, `rolling-includes-current`, `rolling-crosses-groups`, `forecasting-nonpositive-periods`, `transform-with-test-target`, `fippy-importance-on-training-rows`, `optbinning-binning-before-split` |
+| Computation | `duplicate-feature-computation`, `node-mutates-input`, `frame-column-write`, `decay-on-shuffled-rows`, `interval-encoder-ignored-span`, `minhash-murmur-with-minmax`, `minhash-odd-components-minmax`, `string-encoder-hashing-vocabulary`, `quantiles-capping-invalid-fold`, `local-robust-invalid-scale`, `boxcox-guerrero-without-season-length`, `global-target-without-inverse`, `target-robust-invalid-scale`, `future-exog-zero-horizon`, `optbinning-invalid-bin-size`, `optbinning-continuous-binning-woe-metric` |
+| Pipeline | `metadata-routing`, `pipeline-fit-params`, `transformed-target-pipeline-weight`, `decay-without-sample-weight`, `grouped-shrinkage-arguments`, `monotonic-spline-without-positive`, `encoder-noise-without-seed`, `choose-log-nonpositive-low`, `unfitted-keep-subsampling`, `decision-tree-encoder-unseen-no-fill`, `smart-corr-missing-values-raise`, `smart-corr-model-performance-no-estimator`, `fippy-scalar-loss-function`, `fippy-conditional-without-sampler`, `fippy-loco-missing-set-y-train`, `optbinning-invalid-monotonic-trend`, `optbinning-user-splits-fixed-without-user-splits`, `interpret-ebm-monotonize-with-interactions`, `interpret-ebm-invalid-monotonize-args`, `interpret-ebm-unseeded-random-state`, `weight-col-on-pipeline`, `mase-without-train-df` |
 
 ## Declare features and pipeline scope in a manifest
 

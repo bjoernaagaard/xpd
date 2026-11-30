@@ -106,6 +106,14 @@ enum Kind {
     FippyScalarLossFunction,
     FippyConditionalWithoutSampler,
     FippyLocoMissingSetYTrain,
+    OptbinningBinningBeforeSplit,
+    OptbinningInvalidMonotonicTrend,
+    OptbinningUserSplitsFixedWithoutUserSplits,
+    OptbinningInvalidBinSize,
+    OptbinningContinuousBinningWoeMetric,
+    InterpretEbmMonotonizeWithInteractions,
+    InterpretEbmInvalidMonotonizeArgs,
+    InterpretEbmUnseededRandomState,
     RollingIncludesCurrent,
     RollingCrossesGroups,
     TargetEncoderBeforeOuterCv,
@@ -114,7 +122,12 @@ enum Kind {
 
 impl Kind {
     fn source_rule(self) -> &'static str {
-        match self {
+        self.core_source_rule()
+            .unwrap_or_else(|| self.extended_source_rule())
+    }
+
+    fn core_source_rule(self) -> Option<&'static str> {
+        Some(match self {
             Self::ColsLeftToDtype => "category_encoders/cols-left-to-dtype",
             Self::EncodeBeforeSplit => "category_encoders/encode-before-split",
             Self::EncoderNoiseWithoutSeed => "category_encoders/encoder-noise-without-seed",
@@ -174,6 +187,12 @@ impl Kind {
             Self::QuantileEvalWithoutTrainRef => "xgboost/quantile-eval-without-train-ref",
             Self::ReusedEarlyStoppingCallback => "xgboost/reused-early-stopping-callback",
             Self::FrameColumnWrite => "pandas/frame-column-write",
+            _ => return None,
+        })
+    }
+
+    fn extended_source_rule(self) -> &'static str {
+        match self {
             Self::IndptrMissingZero => "coreforecast/indptr-missing-zero",
             Self::LocalRobustInvalidScale => "coreforecast/local-robust-invalid-scale",
             Self::BoxcoxGuerreroWithoutSeasonLength => {
@@ -204,10 +223,27 @@ impl Kind {
             Self::FippyScalarLossFunction => "fippy/scalar-loss-function",
             Self::FippyConditionalWithoutSampler => "fippy/conditional-without-sampler",
             Self::FippyLocoMissingSetYTrain => "fippy/loco-missing-set-y-train",
+            Self::OptbinningBinningBeforeSplit => "optbinning/binning-before-split",
+            Self::OptbinningInvalidMonotonicTrend => "optbinning/invalid-monotonic-trend",
+            Self::OptbinningUserSplitsFixedWithoutUserSplits => {
+                "optbinning/user-splits-fixed-without-user-splits"
+            }
+            Self::OptbinningInvalidBinSize => "optbinning/invalid-bin-size",
+            Self::OptbinningContinuousBinningWoeMetric => {
+                "optbinning/continuous-binning-woe-metric"
+            }
+            Self::InterpretEbmMonotonizeWithInteractions => {
+                "interpret/ebm-monotonize-with-interactions"
+            }
+            Self::InterpretEbmInvalidMonotonizeArgs => "interpret/ebm-invalid-monotonize-args",
+            Self::InterpretEbmUnseededRandomState => "interpret/ebm-unseeded-random-state",
             Self::RollingIncludesCurrent => "feature-review/rolling-includes-current",
             Self::RollingCrossesGroups => "feature-review/rolling-crosses-groups",
             Self::TargetEncoderBeforeOuterCv => "feature-review/target-encoder-before-outer-cv",
             Self::DuplicateFeatureComputation => "feature-review/duplicate-feature-computation",
+            _ => unreachable!(
+                "every Kind variant is handled in core_source_rule or extended_source_rule"
+            ),
         }
     }
 }
@@ -255,7 +291,12 @@ impl ledger::LedgerKind for Kind {
             | Self::SmartCorrModelPerformanceNoEstimator
             | Self::FippyScalarLossFunction
             | Self::FippyConditionalWithoutSampler
-            | Self::FippyLocoMissingSetYTrain => Group::Pipeline,
+            | Self::FippyLocoMissingSetYTrain
+            | Self::OptbinningInvalidMonotonicTrend
+            | Self::OptbinningUserSplitsFixedWithoutUserSplits
+            | Self::InterpretEbmMonotonizeWithInteractions
+            | Self::InterpretEbmInvalidMonotonizeArgs
+            | Self::InterpretEbmUnseededRandomState => Group::Pipeline,
             Self::EncodeBeforeSplit
             | Self::SupervisedEncoderWithoutTarget
             | Self::TransformWithTestTarget
@@ -268,6 +309,7 @@ impl ledger::LedgerKind for Kind {
             | Self::ScalerFitBeforeSplit
             | Self::ScoreOnTrainingRows
             | Self::FippyImportanceOnTrainingRows
+            | Self::OptbinningBinningBeforeSplit
             | Self::TransformedTargetPair
             | Self::TuneOnTest
             | Self::NativePredictAfterEarlyStopping
@@ -308,6 +350,8 @@ impl ledger::LedgerKind for Kind {
             | Self::StringEncoderHashingVocabulary
             | Self::ArbitraryOutlierCapperEmpty
             | Self::QuantilesCappingInvalidFold
+            | Self::OptbinningInvalidBinSize
+            | Self::OptbinningContinuousBinningWoeMetric
             | Self::DuplicateFeatureComputation => Group::Computation,
         }
     }

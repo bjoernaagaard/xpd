@@ -1,6 +1,12 @@
 [
-  {"query": "audit numerical optimization and portfolio solves", "expected": "xpd/recipe/opt-review"},
-  {"query": "walk forward portfolio cross validation", "expected": "skfolio.model_selection.WalkForward"},
+  {
+    "query": "audit numerical optimization and portfolio solves",
+    "expected": "xpd/recipe/opt-review"
+  },
+  {
+    "query": "walk forward portfolio cross validation",
+    "expected": "skfolio.model_selection.WalkForward"
+  },
   {
     "query": "review model validation and calibration",
     "expected": "xpd/recipe/model-review"
@@ -939,5 +945,49 @@
   {
     "query": "dspy disable cache inside dspy.Module prevents evaluation reuse",
     "expected": "dspy/cache-disabled-in-module"
+  },
+  {
+    "query": "optbinning constrained monotonic optimal binning and Weight of Evidence encoding",
+    "expected": "optbinning.OptimalBinning"
+  },
+  {
+    "query": "optbinning continuous target monotonic binning",
+    "expected": "optbinning.ContinuousOptimalBinning"
+  },
+  {
+    "query": "optbinning BinningProcess across multiple variables with selection criteria",
+    "expected": "optbinning.BinningProcess"
+  },
+  {
+    "query": "optbinning credit Scorecard with pdo_odds scaling",
+    "expected": "optbinning.Scorecard"
+  },
+  {
+    "query": "optbinning invalid monotonic_trend increasing instead of ascending",
+    "expected": "optbinning/invalid-monotonic-trend"
+  },
+  {
+    "query": "InterpretML ExplainableBoostingClassifier glassbox GAM with monotonic constraints",
+    "expected": "interpret.glassbox.ExplainableBoostingClassifier"
+  },
+  {
+    "query": "InterpretML ExplainableBoostingRegressor additive shape functions",
+    "expected": "interpret.glassbox.ExplainableBoostingRegressor"
+  },
+  {
+    "query": "EBM monotonize leaves pairwise interactions unmodified",
+    "expected": "interpret/ebm-monotonize-with-interactions"
+  },
+  {
+    "query": "standalone venn_abers inductive and cross Venn-Abers probability calibrator",
+    "expected": "venn_abers.VennAbersCalibrator"
+  },
+  {
+    "query": "venn_abers cross calibration inductive False missing n_splits",
+    "expected": "venn_abers/cross-missing-n-splits"
+  },
+  {
+    "query": "venn_abers fitting calibration on training probabilities instead of held-out calibration split",
+    "expected": "venn_abers/venn-abers-on-training-rows"
   }
 ]

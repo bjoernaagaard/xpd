@@ -1,8 +1,8 @@
 # Model explanation, predictive feature importance, and feature-response curves
 
-Separate three explanation jobs on held-out validation rows after `xpd modeling`: use `shap.TreeExplainer` to break one prediction into signed feature contributions, `fippy.Explainer` (`loco`, `cfi`, `sage`) to measure what a feature or feature group adds to held-out accuracy, and `effector.ALE`, `effector.RHALE`, and `find_regions` to trace how the model responds as a feature moves across operating regimes.
+Separate explanation jobs on held-out validation rows after `xpd modeling`: use glassbox models (`interpret.glassbox.ExplainableBoostingRegressor` / `ExplainableBoostingClassifier` `explain_global()` and `explain_local()`, or `optbinning.scorecard.Counterfactual` for scorecard recourse) when intrinsic additive transparency fits, `shap.TreeExplainer` to break one tree prediction into signed feature contributions, `fippy.Explainer` (`loco`, `cfi`, `sage`) to measure what a feature or feature group adds to held-out accuracy, and `effector.ALE`, `effector.RHALE`, and `find_regions` (or `interpret.blackbox.LimeTabular` / `PartialDependence` seeded with training background rows) to trace how the model responds as a feature moves across operating regimes.
 
-Check `packages.installed` and `packages.missing` from `xpd modeling` first; if `shap`, `fippy`, or `effector` is missing, ask the user whether to install it (for example `uv add shap fippy effector`) before falling back to manual perturbation code.
+Check `packages.installed` and `packages.missing` from `xpd modeling` first; if `interpret`, `optbinning`, `shap`, `fippy`, or `effector` is missing, ask the user whether to install it (for example `uv add interpret optbinning shap fippy effector`) before falling back to manual perturbation code.
 
 ## Asks
 
@@ -10,6 +10,8 @@ Check `packages.installed` and `packages.missing` from `xpd modeling` first; if 
 - measure held-out predictive feature or feature-group importance with fippy loco, cfi, and sage
 - plot accumulated local effects (ALE or RHALE) and find heterogeneous interaction regions with effector
 - check whether a model responds differently to a predictor across operating regimes
+- inspect glassbox EBM global shape functions and local contributions with interpret
+- generate counterfactual recourse explanations for a fitted optbinning Scorecard
 
 ## Code
 
@@ -27,6 +29,9 @@ import shap
 from fippy import FeatureGroup
 from fippy.losses import absolute_error
 from fippy.samplers import GaussianSampler
+from interpret.blackbox import LimeTabular
+from interpret.glassbox import ExplainableBoostingRegressor
+from optbinning.scorecard import Counterfactual, Scorecard
 from sklearn.base import RegressorMixin
 
 
@@ -101,6 +106,27 @@ def inspect_feature_response_curves(
 
     regions = ale.find_regions(feature=feature_name)
     return ale, rhale, regions
+
+
+def explain_glassbox_ebm_and_counterfactual(
+    X_train: pd.DataFrame,
+    y_train: np.ndarray,
+    X_val: pd.DataFrame,
+    y_val: np.ndarray,
+    fitted_model: Any,
+    fitted_scorecard: Scorecard,
+) -> tuple[Any, Any, Any, Counterfactual]:
+    """Inspect intrinsic EBM global/local explanations, training-background LIME, and scorecard counterfactuals."""
+    ebm = ExplainableBoostingRegressor(interactions=0, random_state=0).fit(X_train, y_train)
+    ebm.monotonize(0, increasing=True)
+    global_exp = ebm.explain_global()
+    local_exp = ebm.explain_local(X_val.iloc[:5], y_val[:5])
+
+    lime = LimeTabular(fitted_model, X_train)
+    lime_local = lime.explain_local(X_val.iloc[:5], y_val[:5])
+
+    cf = Counterfactual(scorecard=fitted_scorecard)
+    return global_exp, local_exp, lime_local, cf
 ```
 
 ## Commands
@@ -124,3 +150,7 @@ def inspect_feature_response_curves(
 - effector/mask-and-rule-conflict
 - effector/find-regions-feature-conflict
 - effector/unseeded-random-state
+- interpret/ebm-monotonize-with-interactions
+- interpret/ebm-invalid-monotonize-args
+- interpret/ebm-unseeded-random-state
+- interpret/blackbox-background-from-test

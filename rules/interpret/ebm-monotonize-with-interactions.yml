@@ -1,0 +1,61 @@
+id: ebm-monotonize-with-interactions
+language: python
+severity: warning
+message: Calling $M.monotonize(...) only adjusts univariate shape terms and leaves pairwise EBM interaction terms unmodified (default interactions="5x"), which silently breaks global monotonicity. Set interactions=0 (or exclude pairwise interactions involving the constrained feature) or pass monotone_constraints at fit time.
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        kind: attribute
+        all:
+          - has: { field: attribute, regex: '^monotonize$' }
+          - has:
+              field: object
+              pattern: $M
+              kind: identifier
+              inside:
+                kind: module
+                stopBy: end
+                has:
+                  stopBy: end
+                  kind: assignment
+                  all:
+                    - has: { field: left, pattern: $M }
+                    - has:
+                        field: right
+                        any:
+                          - matches: ebm-ctor-with-interactions
+                          - kind: call
+                            has:
+                              field: function
+                              kind: attribute
+                              has:
+                                field: object
+                                matches: ebm-ctor-with-interactions
+utils:
+  ebm-ctor-with-interactions:
+    kind: call
+    all:
+      - has:
+          field: function
+          regex: '(^|\.)(ExplainableBoostingClassifier|ExplainableBoostingRegressor)$'
+      - not:
+          has:
+            field: arguments
+            has:
+              any:
+                - kind: dictionary_splat
+                - kind: keyword_argument
+                  all:
+                    - has: { field: name, regex: '^interactions$' }
+                    - has:
+                        field: value
+                        any:
+                          - { kind: integer, regex: '^0$' }
+                          - { kind: float, regex: '^0\.0+$' }
+                          - { kind: none }
+                          - { kind: list, regex: '^\[\s*\]$' }
+                          - { kind: string, regex: '^["'']0(\.0+)?[xX]["'']$' }
+                - kind: keyword_argument
+                  has: { field: name, regex: '^exclude$' }

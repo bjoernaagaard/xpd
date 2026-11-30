@@ -1,0 +1,26 @@
+id: cross-missing-n-splits
+language: python
+severity: error
+message: Cross Venn-Abers (inductive=False) defaults n_splits=None and raises Exception("For Cross Venn-ABERS please provide n_splits") at fit time. Pass an integer n_splits >= 2 (for example n_splits=5).
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        regex: '(^|\.)(VennAbersCalibrator|VennAbersMultiClass|VennAbersCV|VennAbersRegressor)$'
+    - has:
+        field: arguments
+        all:
+          - has:
+              kind: keyword_argument
+              all:
+                - has: { field: name, regex: '^inductive$' }
+                - has: { field: value, kind: "false" }
+          - not:
+              has:
+                any:
+                  - kind: dictionary_splat
+                  - kind: keyword_argument
+                    all:
+                      - has: { field: name, regex: '^n_splits$' }
+                      - has: { field: value, not: { kind: none } }

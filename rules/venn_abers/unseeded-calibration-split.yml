@@ -1,0 +1,63 @@
+id: unseeded-calibration-split
+language: python
+severity: warning
+message: Shuffled Venn-Abers calibration without an integer random_state makes the proper-training/calibration split or cross-calibration folds non-reproducible. Pass random_state=0 (or another fixed integer seed) or set shuffle=False for chronological splits.
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        regex: '(^|\.)(VennAbersCalibrator|VennAbersRegressor)$'
+    - has:
+        field: arguments
+        all:
+          - any:
+              - has:
+                  kind: keyword_argument
+                  all:
+                    - has: { field: name, regex: '^estimator$' }
+                    - has: { field: value, not: { kind: none } }
+              - has:
+                  nthChild: { position: 1, ofRule: { not: { any: [{ kind: comment }, { kind: keyword_argument }] } } }
+                  not: { kind: none }
+          - not:
+              has:
+                any:
+                  - kind: dictionary_splat
+                  - kind: keyword_argument
+                    has: { field: name, regex: '^cv$' }
+                  - kind: keyword_argument
+                    all:
+                      - has: { field: name, regex: '^shuffle$' }
+                      - has: { field: value, kind: "false" }
+                  - kind: keyword_argument
+                    all:
+                      - has: { field: name, regex: '^random_state$' }
+                      - has: { field: value, not: { kind: none } }
+---
+id: unseeded-calibration-split
+language: python
+severity: warning
+message: Shuffled VennAbersCV or VennAbersMultiClass without an integer random_state makes calibration splits non-reproducible. Pass an integer random_state.
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        regex: '(^|\.)(VennAbersMultiClass|VennAbersCV)$'
+    - has:
+        field: arguments
+        all:
+          - has:
+              kind: keyword_argument
+              all:
+                - has: { field: name, regex: '^shuffle$' }
+                - has: { field: value, kind: "true" }
+          - not:
+              has:
+                any:
+                  - kind: dictionary_splat
+                  - kind: keyword_argument
+                    all:
+                      - has: { field: name, regex: '^random_state$' }
+                      - has: { field: value, not: { kind: none } }

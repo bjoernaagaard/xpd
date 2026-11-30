@@ -1,0 +1,89 @@
+id: binning-before-split
+language: python
+severity: error
+message: Supervised optbinning ($B) learns cutpoints and WoE/mean encodings from the target on every row before train_test_split, leaking holdout label distributions into bin edges. Split first, fit on training rows only, and call transform on validation or test rows.
+rule:
+  any:
+    - pattern: $B.fit($X, $Y, $$$A)
+    - pattern: $B.fit($X, $Y)
+    - pattern: $B.fit_transform($X, $Y, $$$A)
+    - pattern: $B.fit_transform($X, $Y)
+  all:
+    - matches: is-optbinning-binner
+    - inside:
+        stopBy: end
+        kind: expression_statement
+        precedes:
+          stopBy: end
+          has:
+            stopBy: end
+            pattern: train_test_split($$$S)
+constraints:
+  Y: { not: { any: [{ kind: none }, { kind: keyword_argument }] } }
+utils:
+  optbinning-ctor:
+    kind: call
+    has:
+      field: function
+      regex: '(^|\.)(OptimalBinning|ContinuousOptimalBinning|MulticlassOptimalBinning|OptimalPWBinning|ContinuousOptimalPWBinning|BinningProcess|MDLP|SBOptimalBinning|OptimalBinning2D|ContinuousOptimalBinning2D)$'
+  is-optbinning-binner:
+    has:
+      field: function
+      has:
+        field: object
+        any:
+          - matches: optbinning-ctor
+          - pattern: $OBJ
+            kind: identifier
+            inside:
+              kind: module
+              stopBy: end
+              has:
+                stopBy: end
+                kind: assignment
+                all:
+                  - has: { field: left, pattern: $OBJ }
+                  - has: { field: right, matches: optbinning-ctor }
+---
+id: binning-before-split
+language: python
+severity: error
+message: Fitting optbinning ($B) on test or holdout rows ($X) leaks evaluation labels into bin edges and WoE/mean encodings. Fit on training rows and call transform on $X instead.
+rule:
+  any:
+    - pattern: $B.fit($X, $Y, $$$A)
+    - pattern: $B.fit($X, $Y)
+    - pattern: $B.fit_transform($X, $Y, $$$A)
+    - pattern: $B.fit_transform($X, $Y)
+  all:
+    - matches: is-optbinning-binner
+constraints:
+  X:
+    kind: identifier
+    regex: '(?i)(^|_)(test|holdout)($|_)|(?i)^x_?test'
+    not: { regex: '(?i)train|trn|fit|val|dev' }
+  Y: { not: { any: [{ kind: none }, { kind: keyword_argument }] } }
+utils:
+  optbinning-ctor:
+    kind: call
+    has:
+      field: function
+      regex: '(^|\.)(OptimalBinning|ContinuousOptimalBinning|MulticlassOptimalBinning|OptimalPWBinning|ContinuousOptimalPWBinning|BinningProcess|MDLP|SBOptimalBinning|OptimalBinning2D|ContinuousOptimalBinning2D)$'
+  is-optbinning-binner:
+    has:
+      field: function
+      has:
+        field: object
+        any:
+          - matches: optbinning-ctor
+          - pattern: $OBJ
+            kind: identifier
+            inside:
+              kind: module
+              stopBy: end
+              has:
+                stopBy: end
+                kind: assignment
+                all:
+                  - has: { field: left, pattern: $OBJ }
+                  - has: { field: right, matches: optbinning-ctor }

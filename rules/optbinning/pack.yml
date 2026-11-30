@@ -1,0 +1,16 @@
+defaultCategory: features
+workflows: [feature-engineering, modeling]
+categoryPrefixes:
+  optbinning.Scorecard: models
+  optbinning.scorecard: models
+  optbinning.scorecard.monitoring: evaluation
+  optbinning.scorecard.ScorecardMonitoring: evaluation
+  optbinning.scorecard.plots: visualization
+  optbinning.scorecard.plot_auc_roc: visualization
+  optbinning.scorecard.plot_cap: visualization
+  optbinning.scorecard.plot_ks: visualization
+  optbinning.metrics: evaluation
+
+aliases: {}
+members: {}
+packages: []

@@ -1,0 +1,26 @@
+id: blackbox-background-from-test
+language: python
+severity: warning
+message: Passing test or holdout rows ($BG) as the InterpretML blackbox explainer background dataset leaks holdout distribution statistics into perturbations and baselines. Pass training background rows instead.
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        regex: '(^|\.)(LimeTabular|ShapKernel|MorrisSensitivity|PartialDependence)$'
+    - has:
+        field: arguments
+        any:
+          - has:
+              nthChild: { position: 2, ofRule: { not: { any: [{ kind: comment }, { kind: keyword_argument }] } } }
+              pattern: $BG
+          - has:
+              kind: keyword_argument
+              all:
+                - has: { field: name, regex: '^data$' }
+                - has: { field: value, pattern: $BG }
+constraints:
+  BG:
+    kind: identifier
+    regex: '(?i)(^|_)(test|holdout)($|_)|(?i)^x_?test'
+    not: { regex: '(?i)train|trn|fit|val|dev|bg|background' }

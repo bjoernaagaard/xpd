@@ -11,6 +11,8 @@ Use `xpd modeling` after `xpd feature-engineering` to choose model families, com
 - build a custom asymmetric loss scorer and tune classification thresholds
 - add MAPIE conformal prediction intervals, prediction sets, or ACI time-series uncertainty
 - fit regularized GLMs with glum, conditional quantile forests with quantile_forest, CV tuning with optuna_integration, and evaluation reports with skore
+- fit monotonic glassbox models with interpret ExplainableBoostingClassifier/Regressor or optbinning Scorecard
+- calibrate binary, multiclass, or regression predictions with standalone venn_abers VennAbersCalibrator and VennAbers
 
 ## Code
 
@@ -21,6 +23,7 @@ import numpy as np
 import optuna
 import pandas as pd
 from glum import GeneralizedLinearRegressor, GeneralizedLinearRegressorCV
+from interpret.glassbox import ExplainableBoostingClassifier, ExplainableBoostingRegressor
 from mapie.classification import SplitConformalClassifier
 from mapie.regression import (
     ConformalizedQuantileRegressor,
@@ -28,6 +31,7 @@ from mapie.regression import (
     TimeSeriesRegressor,
 )
 from mapie.subsample import BlockBootstrap
+from optbinning import BinningProcess, Scorecard
 from optuna_integration.sklearn import OptunaSearchCV
 from quantile_forest import RandomForestQuantileRegressor
 from sklearn.calibration import CalibratedClassifierCV
@@ -43,6 +47,7 @@ from sklego.linear_model import ImbalancedLinearRegression
 from sklego.meta import GroupedRegressor, HierarchicalRegressor
 from sklego.model_selection import TimeGapSplit
 from skore import ComparisonReport, CrossValidationReport
+from venn_abers import VennAbers, VennAbersCalibrator
 
 
 def asymmetric_penalty(y_true: np.ndarray, y_pred: np.ndarray) -> float:
@@ -194,12 +199,53 @@ def glm_quantile_forest_search_and_skore(
         ]
     )
     return glm, glm_cv, qrf, search, report
+
+
+def glassbox_scorecard_and_venn_abers(
+    X_fit: pd.DataFrame,
+    y_fit: np.ndarray,
+    p_cal: np.ndarray,
+    y_cal: np.ndarray,
+    p_test: np.ndarray,
+) -> tuple[
+    ExplainableBoostingRegressor,
+    ExplainableBoostingClassifier,
+    Scorecard,
+    VennAbersCalibrator,
+    np.ndarray,
+]:
+    """Build monotone glassbox EBM, optbinning Scorecard, and standalone Venn-Abers calibrators."""
+    ebm_reg = ExplainableBoostingRegressor(
+        monotone_constraints=[1, 0, -1],
+        interactions="3x",
+        random_state=0,
+    )
+    ebm_clf = ExplainableBoostingClassifier(interactions=0, random_state=0).fit(X_fit, y_fit)
+    ebm_clf.monotonize(0, increasing=True)
+
+    bp = BinningProcess(variable_names=list(X_fit.columns), min_bin_size=0.05)
+    scorecard = Scorecard(
+        binning_process=bp,
+        estimator=LogisticRegression(random_state=0),
+        scaling_method="pdo_odds",
+        scaling_method_params={"pdo": 20, "odds": 50, "scorecard_points": 600},
+        rounding=True,
+    )
+    cvap = VennAbersCalibrator(
+        estimator=LogisticRegression(random_state=0),
+        inductive=False,
+        n_splits=5,
+        random_state=0,
+    )
+    va = VennAbers().fit(p_cal, y_cal)
+    p_calibrated, _ = va.predict_proba(p_test)
+    return ebm_reg, ebm_clf, scorecard, cvap, p_calibrated
 ```
 
 ## Commands
 
 1. Run `xpd modeling --questions --format json` to inspect the checklist, including the scoring and feature exclusion questions.
-2. Run `xpd modeling <paths> --limit 0 --format json --adapter adapter.py` to measure `estimator_profile`, multi-family `candidates`, `residuals` (bias, heteroscedasticity, extrapolation), `group_performance`, `purge_gap`, Brier/log-loss/ECE calibration, and MAPIE conformal or quantile-forest coverage (MWI and SSC). Inspect `packages.installed` and `packages.missing` in the ledger output first; when a missing recommended package (`glum`, `skore`, `optuna-integration`, `mapie`, `quantile-forest`, `venn-abers`, `shap`, `fippy`, `effector`, etc.) fits the task, ask the user whether to add it (for example `uv add <package>`) before falling back to hand-rolled manual code. For local prediction attribution, held-out predictive feature importance, and feature-response curves, see `xpd api xpd/recipe/model-explanation`. Keep the final test set out of the adapter.
+2. Run `xpd modeling <paths> --limit 0 --format json --adapter adapter.py` to measure `estimator_profile`, multi-family `candidates`, `residuals` (bias, heteroscedasticity, extrapolation), `group_performance`, `purge_gap`, Brier/log-loss/ECE calibration, and MAPIE conformal or quantile-forest coverage (MWI and SSC). Inspect `packages.installed` and `packages.missing` in the ledger output first; when a missing recommended package (`glum`, `interpret`, `optbinning`, `skore`, `optuna-integration`, `mapie`, `quantile-forest`, `venn-abers`, `shap`, `fippy`, `effector`, etc.) fits the task, ask the user whether to add it (for example `uv add <package>`) before falling back to hand-rolled manual code. For local prediction attribution, held-out predictive feature importance, and feature-response curves, see `xpd api xpd/recipe/model-explanation`. Keep the final test set out of the adapter.
 3. Commit the code and adapter, run `xpd modeling start <paths> --check "git diff --check" --adapter adapter.py`, then iterate through `plan -> approve -> gate -> status -> finish`.
 
 For compatible contracts, cite the actual `discovery_gate` and `gates` report from `xpd mcp`, or `xpd refit model/contract.json` for saved-model agreement.
@@ -236,3 +282,14 @@ For compatible contracts, cite the actual `discovery_gate` and `gates` report fr
 - mapie/calibrate-on-training-rows
 - mapie/aci-without-infinite-bounds
 - mlforecast/intervals-without-calibration
+- optbinning/binning-before-split
+- optbinning/invalid-monotonic-trend
+- optbinning/scorecard-scaling-config
+- interpret/ebm-monotonize-with-interactions
+- interpret/ebm-invalid-interactions
+- interpret/ebm-unseeded-random-state
+- venn_abers/venn-abers-on-training-rows
+- venn_abers/cross-missing-n-splits
+- venn_abers/inductive-missing-cal-size
+- venn_abers/stratify-without-shuffle
+- venn_abers/unseeded-calibration-split

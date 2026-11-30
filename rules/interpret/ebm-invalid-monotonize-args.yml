@@ -1,0 +1,51 @@
+id: ebm-invalid-monotonize-args
+language: python
+severity: error
+message: Invalid EBM monotonize() increasing=$VAL raises ValueError. Pass increasing="auto", True, False, or None.
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        kind: attribute
+        has: { field: attribute, regex: '^monotonize$' }
+    - has:
+        field: arguments
+        has:
+          kind: keyword_argument
+          all:
+            - has: { field: name, regex: '^increasing$' }
+            - has:
+                field: value
+                pattern: $VAL
+                any:
+                  - kind: string
+                    not: { regex: '^["'']auto["'']$' }
+                  - kind: unary_operator
+                  - kind: integer
+                    not: { regex: '^[01]$' }
+---
+id: ebm-invalid-monotonize-args
+language: python
+severity: error
+message: EBM monotonize() passthrough=$VAL is outside [0.0, 1.0] and raises ValueError. Pass a float between 0.0 and 1.0 inclusive.
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        kind: attribute
+        has: { field: attribute, regex: '^monotonize$' }
+    - has:
+        field: arguments
+        has:
+          kind: keyword_argument
+          all:
+            - has: { field: name, regex: '^passthrough$' }
+            - has:
+                field: value
+                pattern: $VAL
+                any:
+                  - { kind: unary_operator, regex: '^-' }
+                  - { kind: integer, regex: '^([2-9]\d*|1\d+)$' }
+                  - { kind: float, regex: '^(1\.0*[1-9]\d*|[2-9]\d*\.\d*|1\d+\.\d*)$' }

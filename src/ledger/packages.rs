@@ -147,6 +147,16 @@ const FEATURE_ENGINEERING_PACKAGES: &[RecommendedPackage] = &[
         purpose: "MonotonicSplineTransformer, IntervalEncoder, GroupedTransformer, DecayEstimator",
     },
     RecommendedPackage {
+        package: "optbinning",
+        import: "optbinning",
+        purpose: "OptimalBinning, ContinuousOptimalBinning, and BinningProcess for constrained monotonic binning and WoE/mean linearization",
+    },
+    RecommendedPackage {
+        package: "interpret",
+        import: "interpret",
+        purpose: "EBMPreprocessor and glassbox EBM shape curves and interaction screening",
+    },
+    RecommendedPackage {
         package: "category-encoders",
         import: "category_encoders",
         purpose: "CatBoostEncoder, GLMMEncoder, QuantileEncoder, and NestedCVWrapper",
@@ -216,6 +226,16 @@ const MODELING_PACKAGES: &[RecommendedPackage] = &[
         package: "glum",
         import: "glum",
         purpose: "regularized GLMs (Tweedie/Poisson/Gamma) with offsets and monotonic constraints",
+    },
+    RecommendedPackage {
+        package: "interpret",
+        import: "interpret",
+        purpose: "ExplainableBoostingClassifier/Regressor, APLR*, and glassbox/blackbox explainers with monotonic constraints",
+    },
+    RecommendedPackage {
+        package: "optbinning",
+        import: "optbinning",
+        purpose: "monotonic BinningProcess, Scorecard, ScorecardMonitoring, and Counterfactual recourse",
     },
     RecommendedPackage {
         package: "scikit-lego",

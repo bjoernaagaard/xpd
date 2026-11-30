@@ -930,6 +930,18 @@ fn is_model_review_symbol(word: &str) -> bool {
             | "featureeffect"
             | "find_regions"
             | "select_regions"
+            | "explainableboostingclassifier"
+            | "explainableboostingregressor"
+            | "aplrclassifier"
+            | "aplrregressor"
+            | "monotonize"
+            | "optimalbinning"
+            | "continuousoptimalbinning"
+            | "binningprocess"
+            | "scorecard"
+            | "vennabers"
+            | "vennaberscalibrator"
+            | "vennabersregressor"
     )
 }
 

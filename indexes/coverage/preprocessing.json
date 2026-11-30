@@ -927,6 +927,61 @@
     "wheel": "https://files.pythonhosted.org/packages/b7/8e/b34aa3f35fce390b6cbd96faa74b48af99c1d432566bdcdaa53d4d99c6e6/hierarchicalforecast-1.5.3-cp314-cp314-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl",
     "wheel_sha256": "cdfe0556f8942c107a63375c603fac2feaa5bc7b9bd03d52ce4721d520fe22b7"
   },
+  "interpret": {
+    "distribution": "interpret-core",
+    "evidence": "Wheel interpret_core-0.7.8-py3-none-any.whl (actual package behind the interpret metapackage): interpret/utils/_preprocessor.py, interpret/glassbox/_ebm/_ebm.py, and interpret/blackbox/. Runtime probes in Python 3.13 verified EBM interactions validation, monotonize() univariate-only behavior with pairwise interactions, and increasing/passthrough bounds.",
+    "excluded": {
+      "interpret.blackbox.LimeTabular": {
+        "evidence": [
+          "interpret/blackbox/_lime.py",
+          "interpret/blackbox/__init__.py"
+        ],
+        "outside_features": true,
+        "reason": "Post-fit local tabular surrogate explainer rather than a feature preprocessor."
+      },
+      "interpret.blackbox.PartialDependence": {
+        "evidence": [
+          "interpret/blackbox/_partialdependence.py",
+          "interpret/blackbox/__init__.py"
+        ],
+        "outside_features": true,
+        "reason": "Post-fit partial dependence explainer rather than a feature preprocessor."
+      },
+      "interpret.glassbox.ExplainableBoostingClassifier": {
+        "evidence": [
+          "interpret/glassbox/_ebm/_ebm.py",
+          "interpret/glassbox/__init__.py"
+        ],
+        "outside_features": true,
+        "reason": "Glassbox GAM classifier with additive shape functions and optional pairwise interactions."
+      },
+      "interpret.glassbox.ExplainableBoostingRegressor": {
+        "evidence": [
+          "interpret/glassbox/_ebm/_ebm.py",
+          "interpret/glassbox/__init__.py"
+        ],
+        "outside_features": true,
+        "reason": "Glassbox GAM regressor with additive shape functions and optional pairwise interactions."
+      }
+    },
+    "source": "https://github.com/interpretml/interpret/tree/v0.7.8",
+    "symbols": {
+      "interpret.utils.EBMPreprocessor": {
+        "callable": "class",
+        "category": "features",
+        "parameters": [
+          "max_bins",
+          "binning",
+          "min_samples_bin"
+        ],
+        "query": "EBMPreprocessor quantile binning",
+        "role": "quantile, uniform, or rounded feature binning transformer used by InterpretML EBMs"
+      }
+    },
+    "version": "0.7.8",
+    "wheel": "https://files.pythonhosted.org/packages/1b/ba/3075daaf19b8873f207a94e524f52f9a236836729828a64ee0281c723e00/interpret_core-0.7.8-py3-none-any.whl",
+    "wheel_sha256": "6644f1498b8d247c5004fe691a9815ff0efc74af243f249f295a5e9f3202b483"
+  },
   "lightgbm": {
     "distribution": "lightgbm",
     "evidence": "Wheel lightgbm/basic.py and sklearn.py, tagged docs/Python-API.rst, examples and tests/python_package_test. Dataset carries labels and observation weights into training.",
@@ -1248,6 +1303,163 @@
     "version": "2.5.5",
     "wheel": "https://files.pythonhosted.org/packages/12/7f/f2369b42edb1a32a7f048c2126e6ab5b8bc527308ce9eb6e680ad9c3d2e7/numpy-2.5.5-cp314-cp314-macosx_14_0_x86_64.whl",
     "wheel_sha256": "1c24be6a82f5f257afc4dbefde4c3b56dee02146dfed2be2811940e79576b237"
+  },
+  "optbinning": {
+    "distribution": "optbinning",
+    "evidence": "Wheel optbinning-1.1.0-py3-none-any.whl optbinning/__init__.py, binning/{binning,continuous_binning,multiclass_binning,binning_process,mdlp}.py, and scorecard/scorecard.py. Runtime probes in Python 3.13 verified monotonic_trend validation, min_bin_size/max_bin_size bounds, user_splits_fixed requirement, ContinuousOptimalBinning metric validation, and Scorecard scaling_method/rounding constraints.",
+    "excluded": {
+      "optbinning.Scorecard": {
+        "evidence": [
+          "optbinning/scorecard/scorecard.py",
+          "optbinning/__init__.py"
+        ],
+        "reason": "Credit scorecard estimator built on top of a BinningProcess and linear/logistic estimator, not an input preprocessor."
+      },
+      "optbinning.scorecard.Counterfactual": {
+        "evidence": [
+          "optbinning/scorecard/counterfactual/counterfactual.py",
+          "optbinning/scorecard/__init__.py"
+        ],
+        "outside_features": true,
+        "reason": "Generates counterfactual recourse explanations for a fitted Scorecard."
+      },
+      "optbinning.scorecard.ScorecardMonitoring": {
+        "evidence": [
+          "optbinning/scorecard/monitoring.py",
+          "optbinning/scorecard/__init__.py"
+        ],
+        "outside_features": true,
+        "reason": "Computes PSI and post-deployment drift diagnostics for a fitted Scorecard."
+      }
+    },
+    "source": "https://github.com/guillermo-navas-palencia/optbinning/tree/v1.1.0",
+    "symbols": {
+      "optbinning.BinningProcess": {
+        "aliases": [
+          "optbinning.binning.binning_process.BinningProcess"
+        ],
+        "callable": "class",
+        "category": "features",
+        "parameters": [
+          "variable_names",
+          "min_bin_size",
+          "max_bin_size",
+          "selection_criteria",
+          "categorical_variables"
+        ],
+        "query": "BinningProcess multiple variables optimal binning",
+        "role": "orchestrate supervised optimal binning and WoE/mean transformation across multiple variables"
+      },
+      "optbinning.BinningProcessSketch": {
+        "aliases": [
+          "optbinning.binning.distributed.binning_process_sketch.BinningProcessSketch"
+        ],
+        "callable": "class",
+        "category": "features",
+        "role": "streaming/distributed multi-variable optimal binning sketch"
+      },
+      "optbinning.ContinuousOptimalBinning": {
+        "aliases": [
+          "optbinning.binning.continuous_binning.ContinuousOptimalBinning"
+        ],
+        "callable": "class",
+        "category": "features",
+        "parameters": [
+          "monotonic_trend",
+          "min_bin_size",
+          "max_bin_size"
+        ],
+        "query": "continuous target monotonic optimal binning",
+        "role": "supervised monotonic optimal binning for continuous regression targets"
+      },
+      "optbinning.ContinuousOptimalBinning2D": {
+        "aliases": [
+          "optbinning.binning.multidimensional.continuous_binning_2d.ContinuousOptimalBinning2D"
+        ],
+        "callable": "class",
+        "category": "features",
+        "role": "two-dimensional supervised optimal binning for continuous targets"
+      },
+      "optbinning.ContinuousOptimalPWBinning": {
+        "aliases": [
+          "optbinning.binning.piecewise.continuous_binning.ContinuousOptimalPWBinning"
+        ],
+        "callable": "class",
+        "category": "features",
+        "role": "piecewise polynomial monotonic optimal binning for continuous targets"
+      },
+      "optbinning.MDLP": {
+        "aliases": [
+          "optbinning.binning.mdlp.MDLP"
+        ],
+        "callable": "class",
+        "category": "features",
+        "role": "minimum description length principle supervised discretizer"
+      },
+      "optbinning.MulticlassOptimalBinning": {
+        "aliases": [
+          "optbinning.binning.multiclass_binning.MulticlassOptimalBinning"
+        ],
+        "callable": "class",
+        "category": "features",
+        "parameters": [
+          "monotonic_trend",
+          "min_bin_size"
+        ],
+        "role": "supervised monotonic optimal binning for multiclass targets"
+      },
+      "optbinning.OptimalBinning": {
+        "aliases": [
+          "optbinning.binning.binning.OptimalBinning"
+        ],
+        "callable": "class",
+        "category": "features",
+        "parameters": [
+          "monotonic_trend",
+          "min_bin_size",
+          "max_bin_size",
+          "user_splits",
+          "user_splits_fixed"
+        ],
+        "query": "OptimalBinning monotonic WoE binning",
+        "role": "supervised constrained monotonic optimal binning and Weight-of-Evidence encoding for binary targets"
+      },
+      "optbinning.OptimalBinning2D": {
+        "aliases": [
+          "optbinning.binning.multidimensional.binning_2d.OptimalBinning2D"
+        ],
+        "callable": "class",
+        "category": "features",
+        "role": "two-dimensional supervised optimal binning for binary targets"
+      },
+      "optbinning.OptimalBinningSketch": {
+        "aliases": [
+          "optbinning.binning.distributed.binning_sketch.OptimalBinningSketch"
+        ],
+        "callable": "class",
+        "category": "features",
+        "role": "streaming/distributed single-variable optimal binning sketch"
+      },
+      "optbinning.OptimalPWBinning": {
+        "aliases": [
+          "optbinning.binning.piecewise.binning.OptimalPWBinning"
+        ],
+        "callable": "class",
+        "category": "features",
+        "role": "piecewise polynomial monotonic optimal binning for binary targets"
+      },
+      "optbinning.SBOptimalBinning": {
+        "aliases": [
+          "optbinning.binning.uncertainty.binning_scenarios.SBOptimalBinning"
+        ],
+        "callable": "class",
+        "category": "features",
+        "role": "scenario-based optimal binning under target uncertainty"
+      }
+    },
+    "version": "1.1.0",
+    "wheel": "https://files.pythonhosted.org/packages/10/3c/3cd97d3f88d012ce823c389c77bc0fc6c1684b2902ae800a6dbbb8aa122d/optbinning-1.1.0-py3-none-any.whl",
+    "wheel_sha256": "be45db09c3af16eb1ab7ac2b6bed234bec0dd0c5c8cb6d9911c36c7a984be849"
   },
   "optuna": {
     "distribution": "optuna",
@@ -3721,6 +3933,41 @@
     "version": "0.2.17",
     "wheel": "https://files.pythonhosted.org/packages/d2/f8/3c209103cb971d10268dd553095ab8e218372d77fbe1e311a9c059183128/utilsforecast-0.2.17-py3-none-any.whl",
     "wheel_sha256": "4bdc005676329cf76d3ef8586da8100f1831ab412bd33f888cd4ed62c7ba1290"
+  },
+  "venn_abers": {
+    "distribution": "venn-abers",
+    "evidence": "PyPI sdist venn_abers-1.5.4.tar.gz (sdist-only release with no wheels on PyPI): venn_abers/__init__.py and venn_abers/venn_abers.py. Runtime probes in Python 3.13 verified inductive cal_size/train_proper_size, cross n_splits, and stratify/shuffle validation errors.",
+    "excluded": {
+      "venn_abers.VennAbers": {
+        "evidence": [
+          "venn_abers/venn_abers.py",
+          "venn_abers/__init__.py"
+        ],
+        "outside_features": true,
+        "reason": "Binary Venn-Abers multiprobability calibrator operating on held-out predicted probabilities."
+      },
+      "venn_abers.VennAbersCalibrator": {
+        "evidence": [
+          "venn_abers/venn_abers.py",
+          "venn_abers/__init__.py"
+        ],
+        "outside_features": true,
+        "reason": "Inductive, cross, and manual Venn-Abers probability calibrator for classifiers."
+      },
+      "venn_abers.VennAbersRegressor": {
+        "evidence": [
+          "venn_abers/venn_abers.py",
+          "venn_abers/__init__.py"
+        ],
+        "outside_features": true,
+        "reason": "Inductive and cross Venn-Abers calibrated prediction intervals for regression."
+      }
+    },
+    "source": "https://github.com/ip200/venn-abers/tree/v1_5_4",
+    "symbols": {},
+    "version": "1.5.4",
+    "wheel": "https://files.pythonhosted.org/packages/cb/30/3988e57974170121201bf1e21815c9ee30e605d0661369a9fad7aa732165/venn_abers-1.5.4.tar.gz",
+    "wheel_sha256": "a6bf5383e618ce42d0ecb2335bba0d6b104ecbe979041f10019b57572364bc69"
   },
   "xgboost": {
     "distribution": "xgboost",

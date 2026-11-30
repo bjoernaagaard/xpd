@@ -1,0 +1,21 @@
+defaultCategory: models
+workflows: [modeling, feature-engineering]
+categoryPrefixes:
+  interpret.glassbox: models
+  interpret.blackbox: evaluation
+  interpret.greybox: evaluation
+  interpret.perf: evaluation
+  interpret.data: data
+  interpret.utils.EBMPreprocessor: features
+  interpret.utils.measure_interactions: evaluation
+  interpret.utils.purify: evaluation
+  interpret.utils.make_synthetic: data
+  interpret.visual: visualization
+  interpret.provider: visualization
+  interpret.show: visualization
+  interpret.show_link: visualization
+  interpret.preserve: visualization
+
+aliases: {}
+members: {}
+packages: []

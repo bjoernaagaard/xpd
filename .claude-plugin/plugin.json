@@ -1,7 +1,7 @@
 {
   "name": "xpd",
   "version": "2.7.0",
-  "description": "Static linter, 35-pack library index, unified repo audit, 10 recorded review ledgers, and ManimGX animation tools for Python (pandas, Polars, NumPy, SciPy, scikit-learn, skrub, Feature-engine, scikit-lego, glum, quantile-forest, MAPIE, skore, SHAP, fippy, effector, Optuna, LightGBM, XGBoost, statsmodels, CVXPY, skfolio, pymoo, Nixtla, plotly, Hamilton, DSPy) over hooks, LSP, and 15 MCP tools.",
+  "description": "Static linter, 38-pack library index, unified repo audit, 10 recorded review ledgers, and ManimGX animation tools for Python (pandas, Polars, NumPy, SciPy, scikit-learn, skrub, Feature-engine, scikit-lego, optbinning, glum, InterpretML, quantile-forest, MAPIE, venn-abers, skore, SHAP, fippy, effector, Optuna, LightGBM, XGBoost, statsmodels, CVXPY, skfolio, pymoo, Nixtla, plotly, Hamilton, DSPy) over hooks, LSP, and 15 MCP tools.",
   "author": {
     "name": "Bjørn Aagaard",
     "url": "https://github.com/bjoernaagaard"
@@ -22,9 +22,12 @@
     "skrub",
     "feature-engine",
     "scikit-lego",
+    "optbinning",
     "glum",
+    "interpret",
     "quantile-forest",
     "mapie",
+    "venn-abers",
     "skore",
     "shap",
     "fippy",

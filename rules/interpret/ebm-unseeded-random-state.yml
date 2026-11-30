@@ -1,0 +1,17 @@
+id: ebm-unseeded-random-state
+language: python
+severity: warning
+message: Passing random_state=None disables EBM's deterministic default seed (42) and makes outer bagging and internal validation splits non-reproducible. Pass an integer seed or omit random_state.
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        regex: '(^|\.)(ExplainableBoostingClassifier|ExplainableBoostingRegressor)$'
+    - has:
+        field: arguments
+        has:
+          kind: keyword_argument
+          all:
+            - has: { field: name, regex: '^random_state$' }
+            - has: { field: value, kind: none }

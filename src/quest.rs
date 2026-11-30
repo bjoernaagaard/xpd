@@ -294,6 +294,9 @@ fn survey_workspace(root: &Path) -> WorkspaceSnapshot {
             || lower.contains("shap")
             || lower.contains("fippy")
             || lower.contains("effector")
+            || lower.contains("optbinning")
+            || lower.contains("interpret")
+            || lower.contains("venn_abers")
         {
             domains.insert("modeling".to_owned());
         }
