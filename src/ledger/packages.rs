@@ -197,7 +197,7 @@ const MATH_OPT_PACKAGES: &[RecommendedPackage] = &[
     RecommendedPackage {
         package: "skfolio",
         import: "skfolio",
-        purpose: "portfolio optimization, WalkForward, and CombinatorialPurgedCV",
+        purpose: "portfolio optimization, purged cross-validation, and online search",
     },
     RecommendedPackage {
         package: "scipy",
@@ -210,7 +210,7 @@ const MODELING_PACKAGES: &[RecommendedPackage] = &[
     RecommendedPackage {
         package: "scikit-learn",
         import: "sklearn",
-        purpose: "cross_validate, GridSearchCV, RandomizedSearchCV, CalibratedClassifierCV, TunedThresholdClassifierCV",
+        purpose: "cross-validation splitters, grid and randomized search, successive halving, calibration, and threshold tuning",
     },
     RecommendedPackage {
         package: "glum",
@@ -230,7 +230,7 @@ const MODELING_PACKAGES: &[RecommendedPackage] = &[
     RecommendedPackage {
         package: "skrub",
         import: "skrub",
-        purpose: "tabular_pipeline baselines for mixed-type tables",
+        purpose: "tabular_pipeline baselines and DataOp grid, randomized, and Optuna search",
     },
     RecommendedPackage {
         package: "skore",
@@ -245,7 +245,7 @@ const MODELING_PACKAGES: &[RecommendedPackage] = &[
     RecommendedPackage {
         package: "optuna-integration",
         import: "optuna_integration",
-        purpose: "OptunaSearchCV, LightGBMPruningCallback, XGBoostPruningCallback, and LightGBMTuner",
+        purpose: "OptunaSearchCV, LightGBM tuners, and LightGBM, XGBoost, and CatBoost pruning callbacks",
     },
     RecommendedPackage {
         package: "mapie",
@@ -260,7 +260,7 @@ const MODELING_PACKAGES: &[RecommendedPackage] = &[
     RecommendedPackage {
         package: "skfolio",
         import: "skfolio",
-        purpose: "WalkForward, CombinatorialPurgedCV, and MultipleRandomizedCV",
+        purpose: "WalkForward, CombinatorialPurgedCV, MultipleRandomizedCV, and online search",
     },
     RecommendedPackage {
         package: "lightgbm",

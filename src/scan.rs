@@ -13,6 +13,7 @@ use ast_grep_core::{Language, NodeMatch};
 use ast_grep_language::SupportLang;
 
 use crate::fix_safety::Applicability;
+use crate::ledger::python_ast::{is_optuna_integration_symbol, is_optuna_search_cv, resolved_call};
 use crate::pack::Pack;
 use crate::pack_names::OWN_PACK;
 use crate::package_check::Calls;
@@ -444,6 +445,18 @@ impl Edits {
     }
 }
 
+fn optuna_integration_rule_applies(rule_name: &str, call: &Node<'_>) -> bool {
+    match rule_name {
+        "optuna-search-cv-missing-groups" => {
+            crate::model_review::optuna_search_cv_missing_groups(call)
+        }
+        "optuna-search-cv-deprecated-distributions" => call
+            .ancestors()
+            .any(|node| resolved_call(&node).is_some_and(|name| is_optuna_search_cv(&name))),
+        _ => resolved_call(call).is_some_and(|name| is_optuna_integration_symbol(&name)),
+    }
+}
+
 pub(crate) fn analyze(file: File<'_>, src: &str, packs: &[Pack], edits: Edits) -> Linted {
     let language = language_of(file.path);
     if !packs.iter().any(|pack| pack.may_apply(src, language)) {
@@ -485,6 +498,11 @@ pub(crate) fn analyze(file: File<'_>, src: &str, packs: &[Pack], edits: Edits) -
         for m in matches {
             let detector = crate::opt_review::opt_rule_detector(rule.id.package(), rule.id.name());
             if detector.is_some_and(|detect| detect(&m).is_none()) {
+                continue;
+            }
+            if rule.id.package() == "optuna_integration"
+                && !optuna_integration_rule_applies(rule.id.name(), &m)
+            {
                 continue;
             }
             let message = if rule.id.name() == "early-stop-on-test"

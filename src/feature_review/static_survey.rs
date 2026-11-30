@@ -10,7 +10,7 @@ use serde_json::Value;
 use crate::catalog::Filters;
 use crate::graph::Graph;
 use crate::ledger::gix_source::Listing;
-use crate::ledger::python_ast::{called_method_name, imports_of};
+use crate::ledger::python_ast::{called_method_name, imports_of, is_cv_search_estimator};
 use crate::ledger::{
     self, AdapterPolicy, FindingPlace, LedgerFinding, QuestionCatalog, SurveyOutput, Tree,
 };
@@ -696,20 +696,10 @@ fn model_input<'t>(
     }
     let model = receiver(call)?;
     let model = prior_binding(root, &model).unwrap_or(model);
-    if [
-        "sklearn.model_selection.GridSearchCV",
-        "sklearn.model_selection.RandomizedSearchCV",
-        "sklearn.model_selection.HalvingGridSearchCV",
-        "sklearn.model_selection.HalvingRandomSearchCV",
-        "optuna_integration.sklearn.OptunaSearchCV",
-        "optuna_integration.OptunaSearchCV",
-    ]
-    .into_iter()
-    .any(|name| constructor(&model, imports, name))
-    {
-        return argument(call, 0, "X");
-    }
-    None
+    let function = model.field("function")?;
+    is_cv_search_estimator(&imported_name(&function, imports)?)
+        .then(|| argument(call, 0, "X"))
+        .flatten()
 }
 
 fn encoder_construction<'t>(

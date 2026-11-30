@@ -497,8 +497,30 @@ def path_rank(path: str) -> tuple[int, int, str]:
     return (path.count("."), len(path), path)
 
 
+PUBLIC_CALLABLE_PATHS = {
+    "optuna_integration": {
+        "optuna_integration.lightgbm.train": "lightgbm._lightgbm_tuner._train.train",
+    },
+    "sklearn": {
+        "sklearn.model_selection.LeaveOneOut": "model_selection._split.LeaveOneOut",
+        "sklearn.model_selection.check_cv": "model_selection._split.check_cv",
+        "sklearn.model_selection.cross_val_predict": (
+            "model_selection._validation.cross_val_predict"
+        ),
+    },
+    "skrub": {
+        "skrub.DataOp.skb.make_grid_search": (
+            "_data_ops._skrub_namespace.SkrubNamespace.make_grid_search"
+        ),
+        "skrub.DataOp.skb.make_randomized_search": (
+            "_data_ops._skrub_namespace.SkrubNamespace.make_randomized_search"
+        ),
+    },
+}
+
+
 def entries(module: griffe.Module, callables: Callables) -> list[Entry]:
-    """Name each definition once for each public name, by the path with the fewest parts."""
+    """Name each callable once, with overrides for documented public paths discovery misses."""
     names: dict[tuple[str, str], tuple[str, griffe.Object]] = {}
     package = module.name
     for path, target in public_paths(module, package, callables.imports, frozenset({module.path})):
@@ -506,14 +528,19 @@ def entries(module: griffe.Module, callables: Callables) -> list[Entry]:
         best = names.get(key)
         if best is None or path_rank(path) < path_rank(best[0]):
             names[key] = (path, target)
+    for path, source in PUBLIC_CALLABLE_PATHS.get(package, {}).items():
+        try:
+            target = module.get_member(source)
+        except (KeyError, *Unresolved):
+            continue
+        names[(target.path, path.rsplit(".", 1)[1])] = (path, target)
     found = []
     for path, target in sorted(names.values(), key=lambda item: item[0]):
-        defining_module = target.path.rsplit(".", 1)[0] if "." in target.path else package
         entry = Entry(
             kind="symbol",
             package=package,
             name=path,
-            defined_in=defining_module,
+            defined_in=target.module.path,
             callable="class" if target.is_class else "function",
             definitions=callables.definitions(target),
             summary=summary(target),

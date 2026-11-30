@@ -1,6 +1,6 @@
 # Optuna Integration
 
-The Optuna Integration pack checks `OptunaSearchCV`, `LightGBMTuner`, `LightGBMTunerCV`, and deprecated integration classes against [optuna-integration 5.1](https://optuna-integration.readthedocs.io/) on files that import `optuna_integration`.
+The Optuna Integration pack checks `OptunaSearchCV`, `LightGBMTuner`, `LightGBMTunerCV`, and deprecated integration classes in files that use `optuna_integration` or `optuna.integration`. [Optuna Integration 5.1](https://optuna-integration.readthedocs.io/)
 
 ## Deprecated integrations
 
@@ -15,4 +15,5 @@ The Optuna Integration pack checks `OptunaSearchCV`, `LightGBMTuner`, `LightGBMT
 ## scikit-learn search
 
 - optuna-search-cv-deprecated-distributions
+- optuna-search-cv-missing-groups
 - optuna-search-cv-nonpositive-max-iter

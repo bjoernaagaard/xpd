@@ -2,6 +2,7 @@
 
 import optuna
 import optuna_integration
+from optuna import integration
 from optuna_integration import (
     LightGBMTuner,
     LightGBMTunerCV,
@@ -10,6 +11,7 @@ from optuna_integration import (
     PyCmaSampler,
     XGBoostPruningCallback,
 )
+from sklearn.model_selection import GroupKFold
 
 
 def integrations(est, dtrain, dval, trial):
@@ -46,3 +48,22 @@ def integrations(est, dtrain, dval, trial):
         good_tuner_cv,
         good_search,
     )
+
+
+def grouped_search(est, X, y, groups):
+    distributions = {"alpha": optuna.distributions.FloatDistribution(0.1, 10.0)}
+    splitter = GroupKFold(3)
+    missing = integration.OptunaSearchCV(est, distributions, cv=splitter)
+    missing.fit(X, y)  # xpd: optuna-search-cv-missing-groups
+
+    search = OptunaSearchCV(est, distributions, cv=splitter)
+    return search.fit(X, y, groups=groups)
+
+
+def changed_splitter(est, X, y):
+    distributions = {"alpha": optuna.distributions.FloatDistribution(0.1, 10.0)}
+    search = OptunaSearchCV(est, distributions, cv=GroupKFold(3))
+    search.set_params(cv=3)
+    search.fit(X, y)
+    search.set_params(cv=GroupKFold(3))
+    return search.fit(X, y)  # xpd: optuna-search-cv-missing-groups

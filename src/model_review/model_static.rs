@@ -2,7 +2,8 @@ use std::collections::BTreeMap;
 
 use crate::ledger::python_ast::{
     assignments, call_receiver as receiver, called_method_name as called, enclosing_scope as owner,
-    identifier, is_python_scope as scope, local_nodes, positional_call_args as args, resolved_call,
+    identifier, is_cv_search_estimator, is_optuna_integration_symbol, is_optuna_search_cv,
+    is_python_scope as scope, local_nodes, positional_call_args as args, resolved_call,
     scope_qualified_name as qualified,
 };
 use crate::ledger::{FindingPlace, LedgerFinding};
@@ -137,12 +138,7 @@ fn sklearn_estimator(part: &str, symbol: &str) -> bool {
     if part == "model_selection" {
         return matches!(
             symbol,
-            "GridSearchCV"
-                | "RandomizedSearchCV"
-                | "HalvingGridSearchCV"
-                | "HalvingRandomSearchCV"
-                | "TunedThresholdClassifierCV"
-                | "FixedThresholdClassifier"
+            "TunedThresholdClassifierCV" | "FixedThresholdClassifier"
         );
     }
     SKLEARN_MODULES.contains(&part)
@@ -238,6 +234,9 @@ fn forecast_or_panel_estimator(module: &str, symbol: &str) -> bool {
 }
 
 fn estimator(name: &str) -> bool {
+    if is_cv_search_estimator(name) {
+        return true;
+    }
     let Some((module, symbol)) = name.rsplit_once('.') else {
         return false;
     };
@@ -272,12 +271,7 @@ fn estimator(name: &str) -> bool {
     {
         return true;
     }
-    if module.starts_with("optuna_integration")
-        && matches!(
-            symbol,
-            "OptunaSearchCV" | "LightGBMTuner" | "LightGBMTunerCV"
-        )
-    {
+    if is_optuna_integration_symbol(name) && matches!(symbol, "LightGBMTuner" | "LightGBMTunerCV") {
         return true;
     }
     if module.starts_with("skore")
@@ -351,6 +345,154 @@ fn grouped_splitter(name: &str) -> bool {
             | "LeaveOneGroupOut"
             | "LeavePGroupsOut"
     )
+}
+
+fn local_assignment_value<'t>(node: &Node<'t>) -> Option<Node<'t>> {
+    let name = identifier(node)?;
+    local_nodes(&owner(node)?)
+        .filter_map(|item| assignments(&item))
+        .find_map(|(left, right)| {
+            (left.text() == name && same_local_binding(node, &name, &left)).then_some(right)
+        })
+}
+
+fn has_argument_unpacking(call: &Node<'_>) -> bool {
+    call.field("arguments").is_some_and(|arguments| {
+        arguments
+            .named_children()
+            .any(|arg| matches!(arg.kind().as_ref(), "dictionary_splat" | "list_splat"))
+    })
+}
+
+fn statement_block(node: &Node<'_>) -> Option<usize> {
+    node.ancestors()
+        .find(|parent| matches!(parent.kind().as_ref(), "block" | "module"))
+        .map(|parent| parent.node_id())
+}
+
+enum CvParameterUpdate<'t> {
+    Unchanged,
+    Known(Node<'t>),
+    Unknown,
+}
+
+impl<'t> CvParameterUpdate<'t> {
+    fn apply(self, previous: Option<Node<'t>>) -> Option<Node<'t>> {
+        match self {
+            Self::Unchanged => previous,
+            Self::Known(cv) => Some(cv),
+            Self::Unknown => None,
+        }
+    }
+}
+
+fn cv_parameter_update<'t>(call: &Node<'t>) -> CvParameterUpdate<'t> {
+    if let Some(cv) = keyword_arg(call, "cv") {
+        CvParameterUpdate::Known(cv)
+    } else if has_argument_unpacking(call) {
+        CvParameterUpdate::Unknown
+    } else {
+        CvParameterUpdate::Unchanged
+    }
+}
+
+fn cv_parameter_write<'t>(node: &Node<'t>, search_name: &str) -> CvParameterUpdate<'t> {
+    if let Some((target, value)) = assignments(node)
+        && target.kind() == "attribute"
+        && target
+            .field("attribute")
+            .is_some_and(|field| field.text() == "cv")
+        && target
+            .field("object")
+            .and_then(|object| identifier(&object))
+            .as_deref()
+            == Some(search_name)
+    {
+        return CvParameterUpdate::Known(value);
+    }
+    if called(node).as_deref() == Some("set_params")
+        && receiver(node)
+            .and_then(|object| identifier(&object))
+            .as_deref()
+            == Some(search_name)
+    {
+        return cv_parameter_update(node);
+    }
+    CvParameterUpdate::Unchanged
+}
+
+fn standalone_cv_update_before_fit(update: &Node<'_>, fit: &Node<'_>) -> bool {
+    update
+        .parent()
+        .is_some_and(|parent| parent.kind() == "expression_statement")
+        && statement_block(update)
+            .is_some_and(|block| fit.ancestors().any(|parent| parent.node_id() == block))
+}
+
+fn cv_parameter_chain(mut call: Node<'_>) -> Option<(Node<'_>, CvParameterUpdate<'_>)> {
+    let mut update = CvParameterUpdate::Unchanged;
+    while called(&call).as_deref() == Some("set_params") {
+        if matches!(update, CvParameterUpdate::Unchanged) {
+            update = cv_parameter_update(&call);
+        }
+        call = receiver(&call)?;
+    }
+    Some((call, update))
+}
+
+fn optuna_search_cv_splitter<'t>(fit: &Node<'t>, search: &Node<'t>) -> Option<Node<'t>> {
+    let (search, fit_update) = cv_parameter_chain(search.clone())?;
+    let search_value = local_assignment_value(&search).unwrap_or_else(|| search.clone());
+    let (constructor, initializer_update) = cv_parameter_chain(search_value)?;
+    if !resolved_call(&constructor).is_some_and(|name| is_optuna_search_cv(&name)) {
+        return None;
+    }
+    let mut cv = initializer_update.apply(keyword_arg(&constructor, "cv"));
+    if matches!(fit_update, CvParameterUpdate::Unchanged)
+        && let Some(name) = identifier(&search)
+    {
+        for update in local_nodes(&owner(fit)?).filter(|node| {
+            let start = node.range().start;
+            start > constructor.range().start
+                && start < fit.range().start
+                && matches!(node.kind().as_ref(), "call" | "assignment")
+        }) {
+            match cv_parameter_write(&update, &name) {
+                CvParameterUpdate::Unchanged => {}
+                CvParameterUpdate::Known(value)
+                    if standalone_cv_update_before_fit(&update, fit) =>
+                {
+                    cv = Some(value);
+                }
+                _ => cv = None,
+            }
+        }
+    }
+    let cv = fit_update.apply(cv)?;
+    Some(local_assignment_value(&cv).unwrap_or(cv))
+}
+
+/// Checks whether OptunaSearchCV.fit omits the group labels required by its splitter.
+pub(crate) fn optuna_search_cv_missing_groups(fit: &Node<'_>) -> bool {
+    if args(fit)
+        .get(2)
+        .is_some_and(|groups| groups.kind() != "none")
+        || keyword_arg(fit, "groups").is_some_and(|groups| groups.kind() != "none")
+        || has_argument_unpacking(fit)
+    {
+        return false;
+    }
+    let Some(search) = receiver(fit) else {
+        return false;
+    };
+    optuna_search_cv_splitter(fit, &search)
+        .and_then(|cv| resolved_call(&cv))
+        .is_some_and(|name| {
+            name == "sklego.model_selection.GroupTimeSeriesSplit"
+                || name
+                    .strip_prefix("sklearn.model_selection.")
+                    .is_some_and(grouped_splitter)
+        })
 }
 
 fn split_conflict(call: &Node<'_>, nodes: &[Node<'_>]) -> bool {

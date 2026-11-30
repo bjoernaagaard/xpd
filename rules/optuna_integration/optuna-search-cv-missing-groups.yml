@@ -1,0 +1,11 @@
+id: optuna-search-cv-missing-groups
+language: python
+severity: error
+message: OptunaSearchCV.fit omits the group labels its CV splitter needs. Pass groups= with the group of each row.
+rule:
+  kind: call
+  inside: { stopBy: end, kind: module, regex: '(^|\W)OptunaSearchCV(\W|$)' }
+  has:
+    field: function
+    kind: attribute
+    has: { field: attribute, regex: '^fit$' }

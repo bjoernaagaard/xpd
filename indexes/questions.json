@@ -636,6 +636,22 @@
     "expected": "optuna_integration.OptunaSearchCV"
   },
   {
+    "query": "sklearn.model_selection.LeaveOneOut cross-validation splitter",
+    "expected": "sklearn.model_selection.LeaveOneOut"
+  },
+  {
+    "query": "sklearn.model_selection.HalvingRandomSearchCV successive halving randomized parameter search",
+    "expected": "sklearn.model_selection.HalvingRandomSearchCV"
+  },
+  {
+    "query": "skrub.DataOp.skb.make_randomized_search with the Optuna backend",
+    "expected": "skrub.DataOp.skb.make_randomized_search"
+  },
+  {
+    "query": "optuna_integration.lightgbm.train wrapper to tune LightGBM parameters",
+    "expected": "optuna_integration.lightgbm.train"
+  },
+  {
     "query": "optuna_integration prune unpromising LightGBM boosting trials early",
     "expected": "optuna_integration.LightGBMPruningCallback"
   },

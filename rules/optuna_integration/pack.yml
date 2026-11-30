@@ -1,5 +1,6 @@
 defaultCategory: optimization
 workflows: [modeling]
+alsoImports: [optuna]
 categoryPrefixes:
   optuna_integration.botorch: optimization
   optuna_integration.catboost: models

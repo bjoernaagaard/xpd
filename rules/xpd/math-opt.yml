@@ -74,7 +74,12 @@ questions:
     source: "CVXPY Solver Features, Solver stats and Solver options, https://www.cvxpy.org/tutorial/solvers/"
   - id: "portfolio-validation"
     text: "Could information from the evaluation period reach any portfolio fit?"
-    look: "Inspect fold times, fit and transformation inputs, labels and availability, purge or embargo and whether a fit is for deployment only."
+    look: >-
+      Inspect fold times, fit and transformation inputs, labels and availability, and
+      whether a fit is for deployment only. Review WalkForward, CombinatorialPurgedCV and
+      MultipleRandomizedCV against the portfolio's decision times and purge or embargo.
+      For OnlineGridSearch and OnlineRandomizedSearch, verify an expanding WalkForward split,
+      an incrementally updatable estimator and evaluation on later, unused data.
     source: "skfolio Model Selection, Walk-Forward Cross-Validation and Combinatorial Purged Cross-Validation, https://skfolio.org/user_guide/model_selection.html"
   - id: "portfolio-implementation"
     text: "Do portfolio costs and limits represent the intended trades?"

@@ -1,6 +1,6 @@
 //! Shared Python syntax tree query helpers for ledger surveys.
 
-use crate::names::{is_bound, is_parameter_name};
+use crate::names::{import_binding, is_bound, is_parameter_name};
 use crate::syntax::Node;
 
 /// The name at the left end of `node`, as `frame` in `frame.loc[rows].sum`.
@@ -160,7 +160,9 @@ fn enclosing_import(node: &Node<'_>, name: &str) -> Option<String> {
             })
             .filter(|(_, (bound, _))| bound == name);
         let imported = imports.next();
-        if imports.next().is_some() {
+        if let Some((_, (_, full))) = &imported
+            && imports.any(|(_, (_, other))| &other != full)
+        {
             return None;
         }
         let rebound = local_nodes(&scope).any(|item| {
@@ -174,11 +176,9 @@ fn enclosing_import(node: &Node<'_>, name: &str) -> Option<String> {
                 || (item.kind() == "identifier"
                     && item.text() == name
                     && (is_bound(&item) || is_parameter_name(&item))
-                    && imported.as_ref().is_none_or(|(statement, _)| {
-                        !item
-                            .ancestors()
-                            .any(|ancestor| ancestor.node_id() == statement.node_id())
-                    }))
+                    && imported
+                        .as_ref()
+                        .is_none_or(|(_, (_, full))| import_binding(&item).as_ref() != Some(full)))
         });
         if rebound {
             return None;
@@ -193,6 +193,36 @@ fn enclosing_import(node: &Node<'_>, name: &str) -> Option<String> {
 /// Resolves the imported target of a `call` node's function expression.
 pub(crate) fn resolved_call(node: &Node<'_>) -> Option<String> {
     resolved_name(&node.field("function")?)
+}
+
+/// Recognizes the supported import paths for Optuna's scikit-learn CV search.
+pub(crate) fn is_optuna_search_cv(name: &str) -> bool {
+    matches!(
+        name,
+        "optuna_integration.OptunaSearchCV"
+            | "optuna_integration.sklearn.OptunaSearchCV"
+            | "optuna.integration.OptunaSearchCV"
+            | "optuna.integration.sklearn.OptunaSearchCV"
+    )
+}
+
+/// Whether a resolved Python name belongs to the Optuna integration package or its compatibility module.
+pub(crate) fn is_optuna_integration_symbol(name: &str) -> bool {
+    name.starts_with("optuna_integration.") || name.starts_with("optuna.integration.")
+}
+
+/// Recognizes CV search estimators whose fit receives the model input as X.
+pub(crate) fn is_cv_search_estimator(name: &str) -> bool {
+    is_optuna_search_cv(name)
+        || matches!(
+            name,
+            "sklearn.model_selection.GridSearchCV"
+                | "sklearn.model_selection.RandomizedSearchCV"
+                | "sklearn.model_selection.HalvingGridSearchCV"
+                | "sklearn.model_selection.HalvingRandomSearchCV"
+                | "skfolio.model_selection.OnlineGridSearch"
+                | "skfolio.model_selection.OnlineRandomizedSearch"
+        )
 }
 
 /// Resolves an identifier or dotted attribute expression against enclosing imports.

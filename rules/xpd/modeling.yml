@@ -41,10 +41,36 @@ questions:
     look: "Inspect group_performance (per-group scores, worst_group_score, score_range, unseen_group_share) and paired candidates comparing global pooling against sklego GroupedRegressor/GroupedClassifier (set use_global_model=True for unseen-group fallback), HierarchicalRegressor/HierarchicalClassifier (shrinkage constant/relative/equal/min_n_obs, fallback_method), MLForecast/StatsForecast/HierarchicalForecast, or panel mixed-effects (linearmodels PanelOLS/RandomEffects, statsmodels MixedLM). Distinct from feature-review grouped transforms, justify the predictor architecture."
   - id: "validation-scheme"
     text: "Why does this validation splitter and purge/embargo gap match how the model is used?"
-    look: "Inspect partition_evidence (group intersections, UTC time boundaries, purge_gap), prediction-time inputs, horizon, and splitter choice across sklearn (KFold, StratifiedKFold, GroupKFold, StratifiedGroupKFold, TimeSeriesSplit(gap=...)), sklego (TimeGapSplit, GroupTimeSeriesSplit, ClusterFoldValidation), skfolio (WalkForward(purged_size=...), CombinatorialPurgedCV(purged_size=..., embargo_size=...), MultipleRandomizedCV), skore (EstimatorReport, CrossValidationReport, evaluate), MLForecast/StatsForecast cross_validation, and lightgbm/xgboost cv folds."
+    look: >-
+      Inspect partition_evidence (group intersections, UTC time boundaries, purge_gap),
+      prediction-time inputs and horizon. For independent rows consider KFold, StratifiedKFold,
+      RepeatedKFold, RepeatedStratifiedKFold, ShuffleSplit, StratifiedShuffleSplit, LeaveOneOut
+      and LeavePOut. For disjoint groups consider GroupKFold, StratifiedGroupKFold,
+      GroupShuffleSplit, LeaveOneGroupOut and LeavePGroupsOut, and verify group routing.
+      For ordered data consider TimeSeriesSplit(gap=...), sklego TimeGapSplit and
+      GroupTimeSeriesSplit, or skfolio WalkForward and CombinatorialPurgedCV with purge or
+      embargo where needed. Inspect the group assumptions for ClusterFoldValidation and the
+      window assumptions for MultipleRandomizedCV. Verify PredefinedSplit, explicit fold
+      iterables, MLForecast/StatsForecast backtest windows and lightgbm/xgboost cv folds
+      against the same boundaries. Use skore reports to compare on the chosen splits.
   - id: "cv-optimization"
     text: "How were hyperparameters, features, thresholds, and early stopping optimized without leaking into the reported score?"
-    look: "Inspect the nested inner-vs-outer CV boundary, search budget, seed, and selection metric across sklearn (GridSearchCV, RandomizedSearchCV, HalvingGridSearchCV, HalvingRandomSearchCV, TunedThresholdClassifierCV, RidgeCV/LassoCV/ElasticNetCV), glum (GeneralizedLinearRegressorCV), skfolio (OnlineGridSearch, OnlineRandomizedSearch), mlforecast.auto (AutoMLForecast), statsforecast Auto* models, Optuna (create_study, seeded TPESampler/CmaEsSampler/GPSampler, MedianPruner/HyperbandPruner/WilcoxonPruner), optuna_integration (OptunaSearchCV, LightGBMPruningCallback, XGBoostPruningCallback, LightGBMTuner, LightGBMTunerCV), or any project-indexed CV optimizer."
+    look: >-
+      Inspect the inner and outer fold boundary, search budget, seed, scorer and refit policy.
+      Review sklearn GridSearchCV, RandomizedSearchCV, HalvingGridSearchCV and
+      HalvingRandomSearchCV. For halving, verify that every call to split yields the same
+      folds and that the resource is appropriate. Review estimator-owned CV (such as
+      RidgeCV, LassoCV, ElasticNetCV, LogisticRegressionCV and GeneralizedLinearRegressorCV),
+      TunedThresholdClassifierCV, skfolio OnlineGridSearch and OnlineRandomizedSearch,
+      skrub DataOp.skb.make_grid_search and make_randomized_search (including the Optuna
+      backend), AutoMLForecast, StatsForecast Auto models and project-indexed searchers.
+      For Optuna, record the study direction, sampler, pruner and trial budget. Verify group
+      labels for grouped OptunaSearchCV folds and partial_fit support when enabling pruning. For LightGBMTuner,
+      LightGBMTunerCV and optuna_integration.lightgbm.train, inspect validation sets or folds.
+      For LightGBMPruningCallback, XGBoostPruningCallback, CatBoostPruningCallback and
+      framework-specific callbacks for Keras, TensorFlow, PyTorch and skorch, verify the
+      intermediate validation metric and pruning behavior. CatBoost pruning requires a
+      CPU fit and a check_pruned() call after training.
   - id: "baseline-comparison"
     text: "What is the naive baseline and how does each candidate model family compare on identical folds?"
     look: "Inspect paired validation_minus_baseline and candidates deltas (or skore ComparisonReport / skore.compare across CrossValidationReport and EstimatorReport objects) on the exact same folds and scorer. Verify the naive baseline is realistic at prediction time (such as seasonal naive or persistence on time series rather than only global mean DummyRegressor) and compare at least two distinct model families when applicable."
@@ -178,6 +204,7 @@ rules:
   optuna_integration/lightgbm-tuner-deprecated-feature-args: boosting-validation
   optuna_integration/lightgbm-tuner-missing-valid-sets: boosting-validation
   optuna_integration/optuna-search-cv-deprecated-distributions: cv-optimization
+  optuna_integration/optuna-search-cv-missing-groups: split-mismatch
   optuna_integration/optuna-search-cv-nonpositive-max-iter: cv-optimization
   shap/tree-explainer-path-dependent-model-output: model-explanation
   shap/tree-explainer-interventional-without-data: model-explanation

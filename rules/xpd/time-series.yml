@@ -68,7 +68,15 @@ questions:
     look: "The series profile, hidden cluster id and group-seasonality-match fact. Pass when the entity sits in its cluster or metadata group with matching phase, or accepted when it is modelled alone despite the mismatch."
   - id: strategy
     text: "Should this entity be modelled independently, pooled with its group, or reconciled in a hierarchy?"
-    look: "The group-coherence fact, hierarchy fact, series length and intermittency class. Independent when the group is incoherent or the series is long and idiosyncratic; pooled when the group is coherent and series are short; hierarchical only when a summing hierarchy exists and coherence passes. The answer names one of the three words. For reconciliation, verify that forecast and holdout keys match one to one and parents equal their leaf sums at each date. For backtests, review the recorded cross-validation windows, cutoffs, step size and horizon."
+    look: >-
+      The group-coherence fact, hierarchy fact, series length and intermittency class.
+      Independent when the group is incoherent or the series is long and idiosyncratic.
+      Pooled when the group is coherent and series are short. Hierarchical when a summing
+      hierarchy exists and coherence passes. For reconciliation, verify that forecast and
+      holdout keys match one to one and parents equal their leaf sums at each date.
+      For MLForecast and StatsForecast cross_validation and AutoMLForecast.fit, review the
+      evaluation windows, cutoffs, step size and horizon. Keep any window used to choose
+      AutoMLForecast settings inside development and evaluate the chosen forecast on a later holdout.
   - id: metric-fit
     text: "Does the scoring metric fit this entity, and is it computed on a chronological holdout with its training frame?"
     look: "Before comparing forecasts, consider a suitable built-in metric and a custom scorer that reflects the cost by horizon, entity or error direction. Record the chosen scorer and why the custom option was chosen or set aside, or cite the applicable modeling decision. Use chronological evaluation with its training frame where required. If the review does not compare or plan to compare forecasts, record why the scoring decision does not apply."
