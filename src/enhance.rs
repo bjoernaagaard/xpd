@@ -471,7 +471,7 @@ fn compute_next_command(state: &EnhanceRun) -> Option<String> {
             .selected
             .iter()
             .find(|item| item.status == TrackStatus::Active)
-            .map(|item| format!("{} start {paths} --check \"<check-cmd>\"", item.command)),
+            .map(|item| format!("{} start {paths}", item.command)),
         EnhanceStage::Scanning | EnhanceStage::Complete | EnhanceStage::Error => None,
     }
 }

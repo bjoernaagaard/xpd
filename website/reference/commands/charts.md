@@ -1,4 +1,4 @@
-Use `xpd charts` when you make, change, or review a chart or presentation table in Python (Plotly, Dash, Dash AG Grid, Matplotlib, Seaborn, pandas) or React/TypeScript (`react-plotly.js`, `plotly.js`, `ag-grid-react`, `ag-grid-community`). It produces a tiered (`wrong`, `bad`, `ugly`) mechanical finding ledger grouped across six pillars from Edward Tufte's "The Visual Display of Quantitative Information" (second edition), William S. Cleveland's "The Elements of Graphing Data" (revised edition), and Claus O. Wilke's "Fundamentals of Data Visualization", plus a per-figure checklist across all 81 principles. The [chart review guide](../../guides/charts/) shows how to run static audits, runtime adapters, and recorded review loops.
+Use `xpd charts` when you make, change, or review a chart or presentation table in Python (Plotly, Dash, Dash AG Grid, Matplotlib, Seaborn, pandas) or JavaScript and TypeScript (`react-plotly.js`, `plotly.js`, `ag-grid-react`, `ag-grid-community`). It produces a tiered (`wrong`, `bad`, `ugly`) mechanical finding ledger grouped across six pillars from Edward Tufte's "The Visual Display of Quantitative Information" (second edition), William S. Cleveland's "The Elements of Graphing Data" (revised edition), and Claus O. Wilke's "Fundamentals of Data Visualization", plus a per-figure checklist across all 81 principles. The [chart review guide](../../guides/charts/) shows how to run static audits, runtime adapters, and recorded review loops.
 
 | Group | What it measures | Example kinds |
 | --- | --- | --- |
@@ -27,7 +27,7 @@ $ xpd charts report.py --format json | jq -c '{libraries: .read.libraries, figur
 {"libraries":["matplotlib","seaborn"],"figures":[{"call":"sns.barplot","kind":"bar","library":"seaborn","line":7}],"checklist":44}
 ```
 
-`--adapter <adapter.py or command>` adds runtime measurements of rendered figures and tables. A Python adapter defines `figures()`, which returns a dict of name to figure (`go.Figure`, Matplotlib `Figure`, Dash `AgGrid`, or normalized spec dict), and runs in the project's Python. A shell command adapter prints `{"figures": [...]}` JSON on stdout for React/TypeScript Plotly or AG Grid specs.
+`--adapter <adapter.py or command>` adds runtime measurements of rendered figures and tables. A Python adapter defines `figures()`, which returns a dict of name to figure (`go.Figure`, Matplotlib `Figure`, Dash `AgGrid`, or normalized spec dict), and runs in the project's Python. A shell command adapter prints `{"figures": [...]}` JSON on stdout for JavaScript and TypeScript Plotly or AG Grid specs.
 
 ```python title="report_figures.py"
 import pandas as pd

@@ -8,11 +8,10 @@ use serde::Serialize;
 
 use crate::output::Format;
 
-use super::module_graph::ModuleImportEdge;
-use super::python_facts::SurveyedModule;
+use super::module_graph::{self, ModuleImportEdge};
 use super::rust_graph::RustGraph;
 use super::zones::Zone;
-use super::{Finding, UntangleKind};
+use super::{Collected, Finding, UntangleKind};
 
 /// Maximum modules drawn in full before focusing on modules with findings and their neighbors.
 const FULL_MAP_LIMIT: usize = 60;
@@ -90,14 +89,63 @@ struct CouplingMap {
     hidden_links: Vec<HiddenLink>,
 }
 
-/// Prints the coupling map of `modules` in Mermaid (`Format::Text`) or JSON (`Format::Json`).
+struct MapModule<'m> {
+    shown: &'m str,
+    key: &'m str,
+    loc: usize,
+    production: bool,
+}
+
+/// Prints surveyed dependencies in Mermaid or JSON, including mixed Python and JS/TS selections.
 pub(super) fn print_coupling_map(
-    modules: &[SurveyedModule],
-    edges: &[ModuleImportEdge],
-    findings: &[Finding],
+    collected: &Collected,
+    rust: Option<&RustGraph>,
     format: Format,
 ) -> anyhow::Result<()> {
-    let map = build(modules, edges, findings);
+    let mut modules: Vec<_> = collected
+        .modules
+        .iter()
+        .map(|module| MapModule {
+            shown: &module.shown,
+            key: module.key(),
+            loc: module.facts.loc(),
+            production: module.facts.zone() != Zone::Test
+                && !module.facts.zone().is_generated_or_vendor(),
+        })
+        .collect();
+    let mut edges = module_graph::resolve_module_edges(&collected.modules);
+    let js_offset = modules.len();
+    modules.extend(collected.javascript.iter().map(|module| MapModule {
+        shown: &module.shown,
+        key: module.key(),
+        loc: module.lines,
+        production: !crate::javascript::is_test_file(Path::new(&module.shown)),
+    }));
+    edges.extend(
+        collected
+            .javascript_edges
+            .iter()
+            .map(|edge| ModuleImportEdge {
+                from: edge.from + js_offset,
+                to: edge.to + js_offset,
+                eager: edge.eager,
+            }),
+    );
+    if let Some(rust) = rust {
+        let offset = modules.len();
+        modules.extend(rust.modules.iter().map(|module| MapModule {
+            shown: &module.shown,
+            key: &module.shown,
+            loc: module.loc,
+            production: true,
+        }));
+        edges.extend(rust.edges.iter().map(|edge| ModuleImportEdge {
+            from: edge.from + offset,
+            to: edge.to + offset,
+            eager: true,
+        }));
+    }
+    let map = build(&modules, &edges, &collected.findings);
     match format {
         Format::Json => println!("{}", serde_json::to_string_pretty(&map)?),
         Format::Text => print!("{}", render_mermaid(&map)),
@@ -185,7 +233,7 @@ pub(super) fn print_rust_coupling_map(graph: &RustGraph, format: Format) -> anyh
 }
 
 fn build(
-    modules: &[SurveyedModule],
+    modules: &[MapModule<'_>],
     edges: &[ModuleImportEdge],
     findings: &[Finding],
 ) -> CouplingMap {
@@ -208,9 +256,9 @@ fn build(
             let module = &modules[idx];
             MapNode {
                 id: id_of[&idx].clone(),
-                path: module.shown.clone(),
-                package: package_dir(&module.shown),
-                loc: module.facts.loc(),
+                path: module.shown.to_owned(),
+                package: package_dir(module.shown),
+                loc: module.loc,
                 role: roles[idx],
             }
         })
@@ -251,7 +299,7 @@ fn build(
 }
 
 fn select_nodes(
-    modules: &[SurveyedModule],
+    modules: &[MapModule<'_>],
     edges: &[ModuleImportEdge],
     roles: &[Role],
     volatile_pairs: &HashSet<(usize, usize)>,
@@ -260,10 +308,7 @@ fn select_nodes(
     let non_test: Vec<usize> = modules
         .iter()
         .enumerate()
-        .filter(|(_, module)| {
-            let zone = module.facts.zone();
-            zone != Zone::Test && !zone.is_generated_or_vendor()
-        })
+        .filter(|(_, module)| module.production)
         .map(|(idx, _)| idx)
         .collect();
     let candidates = if non_test.is_empty() {
@@ -322,11 +367,11 @@ fn short_name(shown: &str) -> String {
         .to_owned()
 }
 
-fn node_roles(modules: &[SurveyedModule], findings: &[Finding]) -> Vec<Role> {
+fn node_roles(modules: &[MapModule<'_>], findings: &[Finding]) -> Vec<Role> {
     let by_shown: HashMap<&str, usize> = modules
         .iter()
         .enumerate()
-        .map(|(idx, module)| (module.shown.as_str(), idx))
+        .map(|(idx, module)| (module.shown, idx))
         .collect();
     let mut roles = vec![Role::Normal; modules.len()];
     let mut set_role = |path: &str, role: Role| {
@@ -369,11 +414,11 @@ fn node_roles(modules: &[SurveyedModule], findings: &[Finding]) -> Vec<Role> {
     roles
 }
 
-fn cycle_edge_pairs(modules: &[SurveyedModule], findings: &[Finding]) -> HashSet<(usize, usize)> {
+fn cycle_edge_pairs(modules: &[MapModule<'_>], findings: &[Finding]) -> HashSet<(usize, usize)> {
     let by_shown: HashMap<&str, usize> = modules
         .iter()
         .enumerate()
-        .map(|(idx, module)| (module.shown.as_str(), idx))
+        .map(|(idx, module)| (module.shown, idx))
         .collect();
     let mut pairs = HashSet::new();
     for finding in findings {
@@ -396,14 +441,11 @@ fn cycle_edge_pairs(modules: &[SurveyedModule], findings: &[Finding]) -> HashSet
     pairs
 }
 
-fn volatile_edge_pairs(
-    modules: &[SurveyedModule],
-    findings: &[Finding],
-) -> HashSet<(usize, usize)> {
+fn volatile_edge_pairs(modules: &[MapModule<'_>], findings: &[Finding]) -> HashSet<(usize, usize)> {
     let by_key: HashMap<&str, usize> = modules
         .iter()
         .enumerate()
-        .map(|(idx, module)| (module.key(), idx))
+        .map(|(idx, module)| (module.key, idx))
         .collect();
     let mut pairs = HashSet::new();
     for finding in findings {
@@ -419,11 +461,11 @@ fn volatile_edge_pairs(
     pairs
 }
 
-fn hidden_link_pairs(modules: &[SurveyedModule], findings: &[Finding]) -> BTreeSet<(usize, usize)> {
+fn hidden_link_pairs(modules: &[MapModule<'_>], findings: &[Finding]) -> BTreeSet<(usize, usize)> {
     let by_key: HashMap<&str, usize> = modules
         .iter()
         .enumerate()
-        .map(|(idx, module)| (module.key(), idx))
+        .map(|(idx, module)| (module.key, idx))
         .collect();
     let mut pairs = BTreeSet::new();
     for finding in findings {

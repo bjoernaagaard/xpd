@@ -1,3 +1,4 @@
+mod optimize_javascript;
 mod optimize_python;
 mod runtime;
 
@@ -11,6 +12,7 @@ use clap::ValueEnum;
 use rayon::prelude::*;
 use serde::Serialize;
 
+use crate::javascript;
 use crate::ledger::gix_source::Listing;
 use crate::ledger::{
     self, AdapterPolicy, FindingPlace, Ledger, QuestionCatalog, Select, SurveyOutput, Tree,
@@ -298,6 +300,7 @@ struct Surveyed {
     named: String,
     lines: usize,
     python: Option<optimize_python::Facts>,
+    javascript: Vec<optimize_javascript::Finding>,
     rules: Vec<(usize, String, String)>,
 }
 
@@ -334,6 +337,11 @@ fn read(
         shown,
         lines: summary.lines,
         python: (language == SupportLang::Python).then(|| optimize_python::facts(path, &root)),
+        javascript: if javascript::is_js_ts(language) {
+            optimize_javascript::findings(&root)
+        } else {
+            Vec::new()
+        },
         rules,
     })
 }
@@ -390,13 +398,14 @@ fn survey(
     let workspace = (files
         .iter()
         .any(|(_, language)| *language == SupportLang::Python))
-    .then(|| ledger::rules_workspace(paths, tree))
+    .then(|| ledger::analysis_rules_workspace(paths, tree, &crate::catalog::Filters::default()))
     .transpose()?;
     let surveyed: Vec<Surveyed> = (files.par_iter())
         .filter_map(|(path, language)| {
-            let ws = workspace
-                .as_ref()
-                .filter(|ws| *language == SupportLang::Python || ws.catalog.project.is_some());
+            let ws = workspace.as_ref().filter(|ws| {
+                !javascript::is_js_ts(*language)
+                    && (*language == SupportLang::Python || ws.catalog.project.is_some())
+            });
             read(path, *language, tree, listing, ws)
         })
         .collect();
@@ -407,6 +416,20 @@ fn survey(
         .map(|file| (file.shown.as_str(), file))
         .collect();
     let mut entities = BTreeSet::new();
+    for file in &surveyed {
+        for local in &file.javascript {
+            let function = local.function.as_deref().unwrap_or("<module>");
+            let entity = format!("{}:{function}", file.named);
+            entities.insert((entity.clone(), file.named.clone()));
+            findings.push(Finding {
+                kind: local.kind,
+                key: format!("{entity}\n{}", local.expression),
+                places: vec![FindingPlace::line(&file.shown, local.line)],
+                evidence: local.evidence.to_owned(),
+                weight: 1,
+            });
+        }
+    }
     for place in findings.iter().flat_map(|finding| &finding.places) {
         let Some(file) = by_path.get(place.path.as_str()) else {
             continue;

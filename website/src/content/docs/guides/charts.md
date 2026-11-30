@@ -1,11 +1,11 @@
 ---
 title: Review charts and tables against Tufte, Cleveland, and Wilke
-description: Audit charts and presentation tables in Python and React/TypeScript against 81 principles from Tufte, Cleveland, and Wilke with tiered mechanical findings and a recorded ledger.
+description: Audit charts and presentation tables in Python and JavaScript and TypeScript against 81 principles from Tufte, Cleveland, and Wilke with tiered mechanical findings and a recorded ledger.
 sidebar:
   order: 6
 ---
 
-Run `xpd charts <paths>` to audit charts and presentation tables in Python (Plotly, Dash, Dash AG Grid, Matplotlib, Seaborn, pandas) and React/TypeScript (`react-plotly.js`, `plotly.js`, `ag-grid-react`, `ag-grid-community`) against 81 principles synthesized from Edward Tufte's "The Visual Display of Quantitative Information" (second edition), William S. Cleveland's "The Elements of Graphing Data" (revised edition), and Claus O. Wilke's "Fundamentals of Data Visualization". Add `--adapter` to measure rendered figures and `xpd charts start` to run a gated review ledger.
+Run `xpd charts <paths>` to audit charts and presentation tables in Python (Plotly, Dash, Dash AG Grid, Matplotlib, Seaborn, pandas) and JavaScript and TypeScript (`react-plotly.js`, `plotly.js`, `ag-grid-react`, `ag-grid-community`) against 81 principles synthesized from Edward Tufte's "The Visual Display of Quantitative Information" (second edition), William S. Cleveland's "The Elements of Graphing Data" (revised edition), and Claus O. Wilke's "Fundamentals of Data Visualization". Add `--adapter` to measure rendered figures and `xpd charts start` to run a gated review ledger.
 
 The [chart gallery](../chart-examples/) compares Plotly charts before and after applying each principle, with book, severity tier, and live color-vision deficiency filters.
 
@@ -24,10 +24,10 @@ With the [xpd plugin](../claude-code/), any chart or presentation table prompt t
 
 ```console
 $ echo '{"cwd":"/tmp/project","hook_event_name":"UserPromptSubmit","prompt":"review the charts in my dashboard"}' | xpd hook
-Chart or table task: run `xpd charts <paths>` on the files that draw charts or presentation tables in Python or React/TypeScript (Plotly, Dash, AG Grid, Matplotlib, Seaborn, pandas). It lists tiered (`wrong`/`bad`/`ugly`) mechanical findings and a per-figure checklist grounded in Tufte (2001), Cleveland (1994), and Wilke (2019). Add `--adapter <adapter.py or command>` to measure rendered figures, and `xpd charts start` to record a gated run. The `xpd` skill holds the steps, and `xpd api xpd/recipe/plotly-chart` prints the plotly-chart playbook.
+Chart or table task: run `xpd charts <paths>` on the files that draw charts or presentation tables in Python, JavaScript, or TypeScript (Plotly, Dash, AG Grid, Matplotlib, Seaborn, pandas). It lists tiered (`wrong`/`bad`/`ugly`) mechanical findings and a per-figure checklist grounded in Tufte (2001), Cleveland (1994), and Wilke (2019). Add `--adapter <adapter.py or command>` to measure rendered figures, and `xpd charts start` to record a gated run. The `xpd` skill holds the steps, and `xpd api xpd/recipe/plotly-chart` prints the plotly-chart playbook.
 ```
 
-1. Start a recorded review with `xpd charts start <paths> --check "<tests>" [--adapter "<adapter>"]`.
+1. Start with `xpd charts start <paths>`. Add `--check "<tests>"` to run your tests or `--adapter "<adapter>"` to measure figures.
 2. Inspect mechanical findings and remaining per-figure checklist items with `xpd charts <paths> [--adapter "<adapter>"] --format json`.
 3. Plan ordered fixes (mechanical finding IDs or `"goal": "design"` with `"questions"`), `"accepted"` exceptions, and `"answered"` checklist verdicts with `xpd charts plan plan.json`.
 4. Commit one fix at a time and verify each commit with `xpd charts gate <fix-id>`.
@@ -69,7 +69,7 @@ Checklist: 78 items
 
 ## Measure rendered figures with `--adapter`
 
-Create a Python adapter exposing `figures() -> dict[str, object]` (or a shell command printing `{"figures": [...]}` JSON for React/TypeScript Plotly and AG Grid components) and pass `--adapter`. `xpd` extracts specs for Plotly, AG Grid, and Matplotlib and runs all 14 runtime fact analyzers in Rust.
+Create a Python adapter exposing `figures() -> dict[str, object]` (or a shell command printing `{"figures": [...]}` JSON for JavaScript and TypeScript Plotly and AG Grid components) and pass `--adapter`. `xpd` extracts specs for Plotly, AG Grid, and Matplotlib and runs all 14 runtime fact analyzers in Rust.
 
 ```python title="prices.py"
 import matplotlib.pyplot as plt

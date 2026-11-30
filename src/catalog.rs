@@ -79,6 +79,13 @@ fn names(selector: &str, package: &str, id: &str) -> bool {
     }
 }
 
+/// Which local rule languages a workflow is allowed to compile.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum LocalRuleLanguages {
+    All,
+    WithoutJsTs,
+}
+
 impl Catalog {
     pub(crate) fn config(root: &Path, given: Option<&Path>) -> Result<Option<PathBuf>> {
         given.map_or_else(
@@ -94,6 +101,25 @@ impl Catalog {
     ) -> Result<Self> {
         match config {
             Some(config) => Self::load_config(config, installed, style),
+            None => Self::embedded(installed, style),
+        }
+    }
+
+    /// Loads the project catalog without compiling excluded local rule languages.
+    pub(crate) fn load_with_local_languages(
+        config: Option<&Path>,
+        installed: Option<&Distributions>,
+        style: Style,
+        languages: LocalRuleLanguages,
+    ) -> Result<Self> {
+        if languages == LocalRuleLanguages::All {
+            return Self::load(config, installed, style);
+        }
+        match config {
+            Some(config) => {
+                let (project, packs) = LocalProject::read_with_languages(config, languages)?;
+                Self::assemble(packs, Some(project), installed, style)
+            }
             None => Self::embedded(installed, style),
         }
     }

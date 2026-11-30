@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use anyhow::Result;
 
-use crate::catalog::{Catalog, Filters, LocalProject};
+use crate::catalog::{Catalog, Filters, LocalProject, LocalRuleLanguages};
 use crate::fix_safety::Applicability;
 use crate::pack;
 use crate::package_check::{self, Calls};
@@ -26,9 +26,19 @@ pub(crate) struct Workspace {
 
 impl Workspace {
     pub(crate) fn open(root: PathBuf, config: Option<&Path>, filters: &Filters) -> Result<Self> {
+        Self::open_with_local_languages(root, config, filters, LocalRuleLanguages::All)
+    }
+
+    /// Opens a rule workspace without compiling excluded local rule languages.
+    pub(crate) fn open_with_local_languages(
+        root: PathBuf,
+        config: Option<&Path>,
+        filters: &Filters,
+        languages: LocalRuleLanguages,
+    ) -> Result<Self> {
         let settings = Settings::find(&root)?;
         let venv = Venv::find_from(&root);
-        Self::load(root, config, settings, venv, filters)
+        Self::load_with_local_languages(root, config, settings, venv, filters, languages)
     }
 
     pub(crate) fn load(
@@ -38,12 +48,31 @@ impl Workspace {
         venv: Option<Venv>,
         filters: &Filters,
     ) -> Result<Self> {
+        Self::load_with_local_languages(
+            root,
+            config,
+            settings,
+            venv,
+            filters,
+            LocalRuleLanguages::All,
+        )
+    }
+
+    fn load_with_local_languages(
+        root: PathBuf,
+        config: Option<&Path>,
+        settings: Settings,
+        venv: Option<Venv>,
+        filters: &Filters,
+        languages: LocalRuleLanguages,
+    ) -> Result<Self> {
         let environment = inventory(venv);
         let config = Catalog::config(&root, config)?;
-        let mut catalog = Catalog::load(
+        let mut catalog = Catalog::load_with_local_languages(
             config.as_deref(),
             distributions(&environment),
             settings.style,
+            languages,
         )?;
         catalog.select(filters)?;
         Ok(Self {

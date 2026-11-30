@@ -1,6 +1,6 @@
 //! `xpd chart-review`: the Duroxide ledger of Edward Tufte's "The Visual Display of Quantitative
 //! Information" across charts and presentation tables in Python (Plotly, `go.Table`, Dash AG Grid,
-//! Matplotlib, Seaborn, pandas) and React/TypeScript (`react-plotly.js`, `plotly.js`,
+//! Matplotlib, Seaborn, pandas) and JavaScript and TypeScript (`react-plotly.js`, `plotly.js`,
 //! `ag-grid-react`, `ag-grid-community`).
 //!
 //! Mechanical findings (static AST rules plus optional `--adapter` runtime figure measurements)
@@ -13,9 +13,10 @@ mod inventory;
 pub(crate) mod runtime;
 mod tsx;
 
+use crate::javascript::is_js_ts;
+
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
-use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -33,7 +34,6 @@ use crate::ledger::{
     WorkflowPackages,
 };
 use crate::output::Format;
-use crate::style::Style;
 use crate::syntax;
 use crate::workspace::Workspace;
 
@@ -387,7 +387,7 @@ struct Read {
 /// Graphing Data), and Wilke (Fundamentals of Data Visualization) as a Duroxide ledger.
 ///
 /// Inspects Python (Plotly, `go.Table`, Dash AG Grid, Matplotlib, Seaborn, pandas) and
-/// React/TypeScript (`react-plotly.js`, `plotly.js`, `ag-grid-react`, `ag-grid-community`).
+/// JavaScript and TypeScript (`react-plotly.js`, `plotly.js`, `ag-grid-react`, `ag-grid-community`).
 /// Mechanical findings (static rules plus optional `--adapter` runtime measurements) carry
 /// deterministic IDs and gate objectively on removal, while remaining per-figure judgment
 /// questions form a checklist that must be fixed or answered with a reason before `finish`.
@@ -494,7 +494,7 @@ impl ChartReviewArgs {
         };
 
         let adapter = self.adapter;
-        (self.select).print_with(
+        self.select.print_with_package_probe(
             default,
             adapter.as_deref(),
             |paths, files, top, commit, adapter, policy| {
@@ -509,6 +509,7 @@ impl ChartReviewArgs {
                 )
             },
             header,
+            |read| read.python > 0 || read.typescript == 0,
         )
     }
 }
@@ -597,34 +598,13 @@ fn catalog_text(inv: &Inventory, questions: &[&inventory::Question]) -> String {
     out
 }
 
-/// Whether `lang` is a JavaScript or TypeScript language parsed by `tsx`.
-fn is_js_ts(lang: SupportLang) -> bool {
-    matches!(
-        lang,
-        SupportLang::TypeScript | SupportLang::Tsx | SupportLang::JavaScript
-    )
-}
-
 /// Opens a plotly-only rule workspace for Python files.
 fn plotly_workspace(paths: &[PathBuf], tree: Tree<'_>) -> Result<Workspace> {
-    let root = tree
-        .top
-        .map(Path::to_path_buf)
-        .or_else(|| {
-            let first = paths.first()?;
-            let absolute = fs::canonicalize(first).ok()?;
-            Some(if absolute.is_dir() {
-                absolute
-            } else {
-                absolute.parent().unwrap_or(&absolute).to_path_buf()
-            })
-        })
-        .unwrap_or_else(|| PathBuf::from("."));
     let filters = Filters {
         rules: vec!["plotly".to_owned()],
         severity: None,
     };
-    Workspace::open(root, None, &filters).or_else(|_| Workspace::bundled(Style::Default))
+    ledger::analysis_rules_workspace(paths, tree, &filters)
 }
 
 /// Per-file static extraction result collected across parallel workers.

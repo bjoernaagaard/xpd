@@ -1,3 +1,4 @@
+mod harden_javascript;
 mod harden_python;
 
 use std::collections::{HashMap, HashSet};
@@ -15,7 +16,7 @@ use crate::ledger::{
 };
 use crate::output::Format;
 use crate::severity::Severity;
-use crate::{source, syntax};
+use crate::{javascript, source, syntax};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "kebab-case")]
@@ -154,7 +155,12 @@ fn survey(
     listing: &Listing,
     catalog: &QuestionCatalog,
 ) -> Result<SurveyOutput<Kind, Read>> {
-    let workspace = ledger::rules_workspace(paths, tree)?;
+    let workspace = listing
+        .files
+        .iter()
+        .any(|(_, language)| !javascript::is_js_ts(*language))
+        .then(|| ledger::analysis_rules_workspace(paths, tree, &crate::catalog::Filters::default()))
+        .transpose()?;
     let mut findings = Vec::new();
     let mut tracked = HashMap::new();
     for (path, language) in &listing.files {
@@ -166,6 +172,20 @@ fn survey(
             .absolute(path)
             .and_then(|path| tree.tracked(&path))
             .unwrap_or_else(|| shown.clone());
+        if javascript::is_js_ts(*language) {
+            let root = syntax::parse_as(&text, *language);
+            for (kind, line, evidence) in harden_javascript::findings(&root, path) {
+                findings.push(ledger::LedgerFinding {
+                    kind,
+                    key: format!("{named}\n{evidence}"),
+                    places: vec![FindingPlace::line(&shown, line)],
+                    evidence,
+                    weight: 1,
+                });
+            }
+            tracked.insert(shown, named);
+            continue;
+        }
         let root = (*language == SupportLang::Python).then(|| syntax::parse(&text));
         let in_test = source::is_test(path);
         let mut seen = HashSet::new();
@@ -184,7 +204,9 @@ fn survey(
                 });
             }
         };
-        if *language == SupportLang::Python || workspace.catalog.project.is_some() {
+        if let Some(workspace) = &workspace
+            && (*language == SupportLang::Python || workspace.catalog.project.is_some())
+        {
             let linted = workspace.analyze(source::File::on_disk(path), &text);
             for found in &linted.found {
                 let issue = found.issue();

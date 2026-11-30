@@ -1,5 +1,6 @@
 //! `xpd discover`: the names, strings and modules that one text search does not find.
 
+mod javascript_exports;
 mod name_collision;
 
 use std::collections::HashMap;
@@ -11,6 +12,7 @@ use ast_grep_language::SupportLang;
 use clap::ValueEnum;
 use serde::Serialize;
 
+use crate::javascript;
 use crate::ledger::gix_source::Listing;
 use crate::ledger::{
     self, FindingPlace, Ledger, QuestionCatalog, Select, SurveyOutput, Tree, WorkflowId,
@@ -172,12 +174,18 @@ fn survey(
     listing: &Listing,
     catalog: &QuestionCatalog,
 ) -> Result<SurveyOutput<Kind, Read>> {
-    let workspace = ledger::rules_workspace(paths, tree)?;
+    let workspace = listing
+        .files
+        .iter()
+        .any(|(_, language)| *language == SupportLang::Python)
+        .then(|| ledger::analysis_rules_workspace(paths, tree, &crate::catalog::Filters::default()))
+        .transpose()?;
     let mut findings = Vec::new();
     let mut tracked = HashMap::new();
     let mut definitions = PublicDefinitions::default();
+    let mut js_definitions = PublicDefinitions::default();
     for (path, language) in &listing.files {
-        if *language != SupportLang::Python {
+        if *language != SupportLang::Python && !javascript::is_js_ts(*language) {
             continue;
         }
         let Some(text) = listing.text(path) else {
@@ -188,6 +196,19 @@ fn survey(
             .absolute(path)
             .and_then(|path| tree.tracked(&path))
             .unwrap_or_else(|| shown.clone());
+        if javascript::is_js_ts(*language) {
+            if !javascript::is_test_file(path) {
+                let root = crate::syntax::parse_as(&text, *language);
+                javascript_exports::public_definitions(&root.root(), |name, line| {
+                    js_definitions.record(name, &shown, line);
+                });
+            }
+            tracked.insert(shown, named);
+            continue;
+        }
+        let Some(workspace) = &workspace else {
+            continue;
+        };
         let linted = workspace.analyze(source::File::on_disk(path), &text);
         for found in &linted.found {
             let issue = found.issue();
@@ -208,8 +229,12 @@ fn survey(
         definitions.read(&shown, path, &text);
         tracked.insert(shown, named);
     }
-    let (collisions, names) = definitions.collisions();
+    let (collisions, mut names) = definitions.collisions("");
+    let (js_collisions, js_names) = js_definitions.collisions("javascript\n");
     findings.extend(collisions);
+    findings.extend(js_collisions);
+    names.public_names += js_names.public_names;
+    names.defined_once += js_names.defined_once;
     Ok(catalog.modules(
         Read {
             files: tracked.len(),

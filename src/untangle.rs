@@ -1,6 +1,8 @@
 pub(crate) mod copies;
 mod coupling_map;
+mod dependency_cycles;
 mod history;
+mod javascript_graph;
 mod module_graph;
 mod python_facts;
 mod redundancy;
@@ -21,6 +23,7 @@ use clap::ValueEnum;
 use rayon::prelude::*;
 use serde::Serialize;
 
+use crate::javascript;
 use crate::ledger::{
     self, FindingPlace, Ledger, LedgerFinding, LedgerKind, QuestionCatalog, Select, SurveyOutput,
     Tree, WorkflowId, twins,
@@ -183,8 +186,9 @@ struct Read {
 /// List the places where the code gets wrong which pieces change together.
 ///
 /// It reads the files and the git history, and runs no code. Copies of code and files that
-/// change in the same commits are found in every programming language ast-grep parses. Imports,
-/// parameters and special cases are read from Python. The JSON has `read`, `summary` with the
+/// change in the same commits are found in every programming language ast-grep parses.
+/// Imports are surveyed in Python, Rust, JavaScript and TypeScript. Python also contributes
+/// parameter and special-case findings. The JSON has `read`, `summary` with the
 /// count of each kind, and `findings`, each with `kind`, `places` and `evidence`. The count is
 /// the measure of a refactor: `--since` shows it at an earlier commit beside the count of today.
 #[derive(Debug, clap::Args)]
@@ -201,7 +205,7 @@ pub(crate) struct UntangleArgs {
     select: Select<UntangleKind>,
     #[arg(long)]
     questions: bool,
-    /// Print a Mermaid (or JSON with --format json) module coupling and health map for Python or Rust.
+    /// Print a Mermaid (or JSON with --format json) module coupling and health map for Python, Rust, JavaScript, or TypeScript.
     #[arg(long)]
     map: bool,
     /// Mechanically move a Python module (`FROM TO`) and rewrite project imports (dry-run unless `--apply`).
@@ -256,6 +260,7 @@ impl UntangleArgs {
             let listing = Listing::of(paths, files, top.as_deref(), "HEAD")?;
             let collected = collect(files, &listing, &history)?;
             if collected.modules.is_empty()
+                && collected.javascript.is_empty()
                 && listing
                     .files
                     .iter()
@@ -264,13 +269,11 @@ impl UntangleArgs {
                 let rust_map = rust_graph::build_rust_graph(files, &listing);
                 coupling_map::print_rust_coupling_map(&rust_map, chosen_format)?;
             } else {
-                let edges = module_graph::resolve_module_edges(&collected.modules);
-                coupling_map::print_coupling_map(
-                    &collected.modules,
-                    &edges,
-                    &collected.findings,
-                    chosen_format,
-                )?;
+                let rust_map = collected
+                    .modules
+                    .is_empty()
+                    .then(|| rust_graph::build_rust_graph(files, &listing));
+                coupling_map::print_coupling_map(&collected, rust_map.as_ref(), chosen_format)?;
             }
             return Ok(ExitCode::SUCCESS);
         }
@@ -319,6 +322,7 @@ struct Surveyed {
     shapes: twins::Shapes,
     defaults: Option<redundancy::DefaultArgFacts>,
     python: Option<(PathBuf, python_facts::ModuleFacts)>,
+    javascript: Option<javascript_graph::Module>,
     /// The findings that rules of `xpd check` report.
     ruled: Vec<python_facts::LocalUntangleFinding>,
 }
@@ -348,10 +352,19 @@ fn read(
         let facts = python_facts::extract_module_facts(&absolute, &root, &text, |candidate| {
             listing.exists(candidate)
         });
-        (absolute, facts)
+        (absolute.clone(), facts)
     });
     let shown = tree.shown(path);
     let summary = crate::ledger::salsa_db::cached_untangle_facts(&shown, &text, language);
+    let javascript = javascript::is_js_ts(language).then(|| {
+        javascript_graph::Module::read(
+            shown.clone(),
+            tracked.clone(),
+            absolute,
+            text.lines().count(),
+            &root,
+        )
+    });
     Some(Surveyed {
         shown,
         tracked,
@@ -360,6 +373,7 @@ fn read(
         defaults: (language == SupportLang::Python)
             .then(|| redundancy::extract_default_arg_facts(&root)),
         python,
+        javascript,
         ruled,
     })
 }
@@ -460,6 +474,8 @@ struct Collected {
     findings: Vec<Finding>,
     tracked: HashMap<String, String>,
     modules: Vec<python_facts::SurveyedModule>,
+    javascript: Vec<javascript_graph::Module>,
+    javascript_edges: Vec<module_graph::ModuleImportEdge>,
 }
 
 /// Surveys `listing` and `history`, returning the modules and unindexed findings.
@@ -511,6 +527,15 @@ fn collect(tree: Tree<'_>, listing: &Listing, history: &History) -> Result<Colle
     let shown_as: HashMap<String, String> = (surveyed.iter())
         .filter_map(|file| Some((file.tracked.clone()?, file.shown.clone())))
         .collect();
+    let javascript: Vec<_> = surveyed
+        .iter_mut()
+        .filter_map(|file| file.javascript.take())
+        .collect();
+    let javascript_edges = javascript_graph::module_edges(&javascript);
+    findings.extend(javascript_graph::cycle_findings(
+        &javascript,
+        &javascript_edges,
+    ));
     let modules: Vec<python_facts::SurveyedModule> = (surveyed.into_iter())
         .filter_map(|file| {
             let (absolute, facts) = file.python?;
@@ -539,16 +564,21 @@ fn collect(tree: Tree<'_>, listing: &Listing, history: &History) -> Result<Colle
         let rust_map = rust_graph::build_rust_graph(tree, listing);
         findings.extend(rust_graph::rust_findings(&rust_map));
     }
-    findings.extend(changed_together(
-        history,
-        &shown_as,
-        &module_graph::tracked_import_pairs(&modules),
-    ));
+    let mut imports = module_graph::tracked_import_pairs(&modules);
+    imports.extend(javascript_edges.iter().filter_map(|edge| {
+        Some((
+            javascript[edge.from].tracked.as_deref()?,
+            javascript[edge.to].tracked.as_deref()?,
+        ))
+    }));
+    findings.extend(changed_together(history, &shown_as, &imports));
     Ok(Collected {
         read,
         findings,
         tracked,
         modules,
+        javascript,
+        javascript_edges,
     })
 }
 

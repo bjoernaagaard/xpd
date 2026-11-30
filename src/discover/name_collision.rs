@@ -11,7 +11,7 @@ use crate::{source, syntax};
 
 use super::Kind;
 
-/// Every public function and class at the top of a module, by name, with the places that
+/// Every public name at the top of a module, with the places that
 /// define it, one place per module.
 #[derive(Debug, Default)]
 pub(super) struct PublicDefinitions {
@@ -26,6 +26,16 @@ pub(super) struct NameCounts {
 }
 
 impl PublicDefinitions {
+    pub(super) fn record(&mut self, name: &str, shown: &str, line: usize) {
+        if name.starts_with('_') || matches!(name, "main" | "default") {
+            return;
+        }
+        let places = self.places.entry(name.to_owned()).or_default();
+        if places.last().is_none_or(|place| place.path != shown) {
+            places.push(FindingPlace::line(shown, line));
+        }
+    }
+
     /// Record the public names of the Python file at `path`, shown as `shown`. A test file, an
     /// `__init__.py` and a module that imports hamilton, which names a column after its function,
     /// are left out, and so are `main` and names that start with an underscore.
@@ -128,7 +138,7 @@ impl PublicDefinitions {
     }
 
     /// A finding for each name that two or more modules define, and the counts of all names.
-    pub(super) fn collisions(self) -> (Vec<LedgerFinding<Kind>>, NameCounts) {
+    pub(super) fn collisions(self, key_prefix: &str) -> (Vec<LedgerFinding<Kind>>, NameCounts) {
         let counts = NameCounts {
             public_names: self.places.len(),
             defined_once: self
@@ -148,7 +158,7 @@ impl PublicDefinitions {
                     evidence: format!(
                         "The name {name} is defined in {modules} modules, so a search for it finds {modules} definitions."
                     ),
-                    key: name,
+                    key: format!("{key_prefix}{name}"),
                     weight: modules,
                     places,
                 }

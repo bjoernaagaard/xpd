@@ -3,12 +3,11 @@
 
 use std::collections::{BTreeSet, HashMap};
 
+use crate::javascript::{self, JsBindings, string_literal as js_string};
 use crate::ledger::{self, FindingPlace};
 use crate::syntax::{Node, Root};
 
-use super::{
-    Figure, Finding, Kind, is_all_caps, is_rainbow_scale, looks_like_identifier, route_for,
-};
+use super::{Figure, Finding, Kind, is_all_caps, is_rainbow_scale, looks_like_identifier};
 
 /// What static JS/TS/JSX/TSX inspection extracts from one file.
 #[derive(Debug, Default)]
@@ -20,28 +19,43 @@ pub(crate) struct TsxSurvey {
 
 /// Surveys one JS/TS/JSX/TSX file for Plotly and AG Grid figures and static Tufte findings.
 pub(crate) fn survey_file(shown: &str, tracked: &str, root: &Root) -> TsxSurvey {
-    let imports = imported_sources(root);
-    let has_plotly = imports
-        .iter()
-        .any(|src| src == "react-plotly.js" || src.starts_with("plotly.js") || src == "plotly");
-    let has_ag_grid = imports
-        .iter()
-        .any(|src| src.starts_with("ag-grid-") || src == "@ag-grid-community/react");
-    if !has_plotly && !has_ag_grid {
-        return TsxSurvey::default();
-    }
-
-    let bindings = const_bindings(root);
+    let bindings = JsBindings::read(&root.root());
+    let mut imports = HashMap::new();
+    let mut libraries = BTreeSet::new();
+    javascript::import_bindings(&root.root(), |source, local, export, call| {
+        if !call.is_some_and(|call| bindings.is_local_require(call))
+            && let Some(library) = chart_library(source)
+        {
+            libraries.extend(library.name());
+            imports.insert(local.range().start, (library, export.to_owned()));
+        }
+    });
     let mut state = TsxState {
         shown,
         tracked,
-        has_plotly,
-        has_ag_grid,
+        imports,
         bindings,
         figures: Vec::new(),
         findings: Vec::new(),
         symbol_ordinals: HashMap::new(),
+        libraries,
     };
+    let factory_components: Vec<_> = state
+        .bindings
+        .declarations()
+        .filter_map(|binding| {
+            let value = binding.const_initializer()?;
+            let function = unwrap_expr(value).field("function")?;
+            let (library, export) = state.imported_member(&function)?;
+            (library == ChartLibrary::PlotlyFactory && matches!(export.as_str(), "default" | "*"))
+                .then_some(binding.name.range().start)
+        })
+        .collect();
+    state.imports.extend(
+        factory_components
+            .into_iter()
+            .map(|id| (id, (ChartLibrary::ReactPlotly, "default".to_owned()))),
+    );
 
     for node in root.root().dfs() {
         match node.kind().as_ref() {
@@ -51,15 +65,8 @@ pub(crate) fn survey_file(shown: &str, tracked: &str, root: &Root) -> TsxSurvey 
         }
     }
 
-    let mut libraries = Vec::new();
-    if has_ag_grid {
-        libraries.push("ag-grid");
-    }
-    if has_plotly {
-        libraries.push("plotly");
-    }
     TsxSurvey {
-        libraries,
+        libraries: state.libraries.into_iter().collect(),
         figures: state.figures,
         findings: state.findings,
     }
@@ -68,76 +75,129 @@ pub(crate) fn survey_file(shown: &str, tracked: &str, root: &Root) -> TsxSurvey 
 struct TsxState<'t> {
     shown: &'t str,
     tracked: &'t str,
-    has_plotly: bool,
-    has_ag_grid: bool,
-    bindings: HashMap<String, Node<'t>>,
+    imports: HashMap<usize, (ChartLibrary, String)>,
+    bindings: JsBindings<'t>,
     figures: Vec<Figure>,
     findings: Vec<Finding>,
     symbol_ordinals: HashMap<(String, &'static str), usize>,
+    libraries: BTreeSet<&'static str>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ChartLibrary {
+    Plotly,
+    ReactPlotly,
+    PlotlyFactory,
+    AgGrid,
+    ReactGrid,
+    React,
+}
+
+impl ChartLibrary {
+    fn name(self) -> Option<&'static str> {
+        match self {
+            Self::Plotly | Self::ReactPlotly | Self::PlotlyFactory => Some("plotly"),
+            Self::AgGrid | Self::ReactGrid => Some("ag-grid"),
+            Self::React => None,
+        }
+    }
+}
+
+fn chart_library(source: &str) -> Option<ChartLibrary> {
+    if matches!(
+        source,
+        "react-plotly.js/factory" | "react-plotly.js/factory.js"
+    ) {
+        return Some(ChartLibrary::PlotlyFactory);
+    }
+    let package = source.split('/').next()?;
+    match package {
+        "react" => Some(ChartLibrary::React),
+        "react-plotly.js" => Some(ChartLibrary::ReactPlotly),
+        "ag-grid-react" => Some(ChartLibrary::ReactGrid),
+        "plotly" => Some(ChartLibrary::Plotly),
+        _ if package.starts_with("plotly.js") => Some(ChartLibrary::Plotly),
+        _ if source == "@ag-grid-community/react" => Some(ChartLibrary::ReactGrid),
+        _ if package.starts_with("ag-grid-") || package == "@ag-grid-community" => {
+            Some(ChartLibrary::AgGrid)
+        }
+        _ => None,
+    }
 }
 
 impl<'t> TsxState<'t> {
+    fn imported_member(&self, node: &Node<'t>) -> Option<(ChartLibrary, String)> {
+        if let (Some(object), Some(member)) = (node.field("object"), node.field("property")) {
+            let library = self.module_namespace(&object)?;
+            return Some((library, member.text().into_owned()));
+        }
+        if let Some((library, export)) = self.import_binding(node) {
+            return Some((*library, export.clone()));
+        }
+        let source = javascript::module_call_source(node, &self.bindings)?;
+        Some((chart_library(&source)?, "*".to_owned()))
+    }
+
+    fn module_namespace(&self, node: &Node<'t>) -> Option<ChartLibrary> {
+        if let Some((library, export)) = self.import_binding(node) {
+            return matches!(export.as_str(), "*" | "default").then_some(*library);
+        }
+        let source = javascript::module_call_source(node, &self.bindings)?;
+        chart_library(&source)
+    }
+
+    fn import_binding(&self, node: &Node<'t>) -> Option<&(ChartLibrary, String)> {
+        let mut reference = node.clone();
+        loop {
+            let binding = self.bindings.lookup(&reference)?;
+            if let Some(import) = self.imports.get(&binding.name.range().start) {
+                return Some(import);
+            }
+            let alias = unwrap_expr(binding.const_initializer()?);
+            if alias.kind() != "identifier" || alias.range().start >= reference.range().start {
+                return None;
+            }
+            reference = alias;
+        }
+    }
+
     fn visit_jsx(&mut self, node: &Node<'t>) {
-        let Some(name_node) = node.field("name") else {
+        if let Some(name) = node.field("name") {
+            self.visit_component(node, &name, &format!("<{}>", name.text()), |key| {
+                jsx_attr_expr(node, key)
+            });
+        }
+    }
+
+    fn visit_component(
+        &mut self,
+        node: &Node<'t>,
+        component: &Node<'t>,
+        call: &str,
+        prop: impl Fn(&str) -> Option<Node<'t>>,
+    ) {
+        let Some((library, export)) = self.imported_member(component) else {
             return;
         };
-        let tag = name_node.text().to_string();
-        let line = node.start_pos().line() + 1;
-        let symbol = enclosing_symbol(node);
-
-        if self.has_plotly && (tag == "Plot" || tag.ends_with(".Plot")) {
-            let data_expr =
-                jsx_attr_expr(node, "data").map(|expr| resolve_binding(expr, &self.bindings));
-            let layout_expr =
-                jsx_attr_expr(node, "layout").map(|expr| resolve_binding(expr, &self.bindings));
-            for kind in plotly_data_kinds(data_expr.as_ref()) {
-                push_figure(
-                    &mut self.figures,
-                    &mut self.symbol_ordinals,
-                    self.shown,
-                    self.tracked,
-                    line,
-                    &symbol,
-                    &format!("<{tag}>"),
-                    kind,
-                    "plotly",
+        match (library, export.as_str()) {
+            (ChartLibrary::ReactPlotly, "default" | "*" | "Plot") => {
+                let data = prop("data").map(|expr| resolve_binding(expr, &self.bindings));
+                let layout = prop("layout").map(|expr| resolve_binding(expr, &self.bindings));
+                self.record_plotly(node, call, data.as_ref(), layout.as_ref());
+            }
+            (ChartLibrary::ReactGrid, "default" | "AgGridReact") => {
+                let columns = prop("columnDefs").map(|expr| resolve_binding(expr, &self.bindings));
+                let options = prop("gridOptions").map(|expr| resolve_binding(expr, &self.bindings));
+                let theme = prop("theme").map(|expr| resolve_binding(expr, &self.bindings));
+                self.record_grid(
+                    node,
+                    call,
+                    columns.as_ref(),
+                    options.as_ref(),
+                    theme.as_ref(),
                 );
             }
-            inspect_plotly_spec(
-                data_expr.as_ref(),
-                layout_expr.as_ref(),
-                self.shown,
-                self.tracked,
-                line,
-                &mut self.findings,
-            );
-        } else if self.has_ag_grid && (tag == "AgGridReact" || tag.ends_with(".AgGridReact")) {
-            push_figure(
-                &mut self.figures,
-                &mut self.symbol_ordinals,
-                self.shown,
-                self.tracked,
-                line,
-                &symbol,
-                &format!("<{tag}>"),
-                "table",
-                "ag-grid",
-            );
-            let cols =
-                jsx_attr_expr(node, "columnDefs").map(|expr| resolve_binding(expr, &self.bindings));
-            let grid_opts = jsx_attr_expr(node, "gridOptions")
-                .map(|expr| resolve_binding(expr, &self.bindings));
-            let theme_expr =
-                jsx_attr_expr(node, "theme").map(|expr| resolve_binding(expr, &self.bindings));
-            inspect_ag_grid_props(
-                cols.as_ref(),
-                grid_opts.as_ref(),
-                theme_expr.as_ref(),
-                self.shown,
-                self.tracked,
-                line,
-                &mut self.findings,
-            );
+            _ => {}
         }
     }
 
@@ -145,172 +205,186 @@ impl<'t> TsxState<'t> {
         let Some(func) = node.field("function") else {
             return;
         };
-        let written: String = func
-            .text()
-            .chars()
-            .filter(|ch| !ch.is_whitespace())
-            .collect();
-        let line = node.start_pos().line() + 1;
-        let symbol = enclosing_symbol(node);
-
-        if self.has_plotly
+        let written = func.text();
+        if let Some((library, export)) = self.imported_member(&func) {
+            match (library, export.as_str()) {
+                (ChartLibrary::Plotly, "newPlot" | "react") => {
+                    let mut args = javascript::call_arguments(node).skip(1);
+                    let spec = args.next().map(|arg| resolve_binding(arg, &self.bindings));
+                    let (data, layout) = match spec {
+                        Some(ref spec) if spec.kind() == "object" => (
+                            js_object_prop(spec, "data")
+                                .map(|arg| resolve_binding(arg, &self.bindings)),
+                            js_object_prop(spec, "layout")
+                                .map(|arg| resolve_binding(arg, &self.bindings)),
+                        ),
+                        _ => (
+                            spec,
+                            args.next().map(|arg| resolve_binding(arg, &self.bindings)),
+                        ),
+                    };
+                    self.record_plotly(node, &written, data.as_ref(), layout.as_ref());
+                    return;
+                }
+                (ChartLibrary::AgGrid, "createGrid") => {
+                    let options = javascript::call_arguments(node)
+                        .nth(1)
+                        .map(|arg| resolve_binding(arg, &self.bindings));
+                    let prop = |key| {
+                        options
+                            .as_ref()
+                            .and_then(|obj| js_object_prop(obj, key))
+                            .map(|arg| resolve_binding(arg, &self.bindings))
+                    };
+                    let columns = prop("columnDefs");
+                    let theme = prop("theme");
+                    self.record_grid(
+                        node,
+                        &written,
+                        columns.as_ref(),
+                        options.as_ref(),
+                        theme.as_ref(),
+                    );
+                    return;
+                }
+                (ChartLibrary::React, "createElement") => {
+                    let mut args = javascript::call_arguments(node);
+                    if let Some(component) = args.next() {
+                        let props = args.next().map(|arg| resolve_binding(arg, &self.bindings));
+                        self.visit_component(node, &component, &written, |key| {
+                            props.as_ref().and_then(|obj| js_object_prop(obj, key))
+                        });
+                    }
+                    return;
+                }
+                _ => {}
+            }
+        }
+        if func
+            .field("property")
+            .is_some_and(|name| name.text() == "withParams")
+            && let Some(theme) = func.field("object")
             && matches!(
-                written.as_str(),
-                "Plotly.newPlot" | "Plotly.react" | "newPlot" | "react"
+                self.imported_member(&theme),
+                Some((ChartLibrary::AgGrid, _))
             )
+            && let Some(params) = javascript::call_arguments(node).next()
         {
-            let args = call_args(node);
-            let data_expr = args
-                .get(1)
-                .cloned()
-                .map(|expr| resolve_binding(expr, &self.bindings));
-            let layout_expr = args
-                .get(2)
-                .cloned()
-                .map(|expr| resolve_binding(expr, &self.bindings));
-            for kind in plotly_data_kinds(data_expr.as_ref()) {
-                push_figure(
-                    &mut self.figures,
-                    &mut self.symbol_ordinals,
-                    self.shown,
-                    self.tracked,
-                    line,
-                    &symbol,
-                    &written,
-                    kind,
-                    "plotly",
-                );
-            }
-            inspect_plotly_spec(
-                data_expr.as_ref(),
-                layout_expr.as_ref(),
+            inspect_ag_grid_theme_params(
+                &params,
                 self.shown,
                 self.tracked,
-                line,
+                node.start_pos().line() + 1,
                 &mut self.findings,
             );
-        } else if self.has_ag_grid && (written == "createGrid" || written.ends_with(".createGrid"))
-        {
-            push_figure(
-                &mut self.figures,
-                &mut self.symbol_ordinals,
-                self.shown,
-                self.tracked,
-                line,
-                &symbol,
-                &written,
-                "table",
-                "ag-grid",
-            );
-            let args = call_args(node);
-            let opts = args
-                .get(1)
-                .cloned()
-                .map(|expr| resolve_binding(expr, &self.bindings));
-            let cols = opts
-                .as_ref()
-                .and_then(|o| js_object_prop(o, "columnDefs"))
-                .map(|expr| resolve_binding(expr, &self.bindings));
-            let theme_expr = opts
-                .as_ref()
-                .and_then(|o| js_object_prop(o, "theme"))
-                .map(|expr| resolve_binding(expr, &self.bindings));
-            inspect_ag_grid_props(
-                cols.as_ref(),
-                opts.as_ref(),
-                theme_expr.as_ref(),
-                self.shown,
-                self.tracked,
-                line,
-                &mut self.findings,
-            );
-        } else if self.has_ag_grid && written.ends_with(".withParams") {
-            let args = call_args(node);
-            if let Some(params) = args.first() {
-                inspect_ag_grid_theme_params(
-                    params,
-                    self.shown,
-                    self.tracked,
-                    line,
-                    &mut self.findings,
-                );
-            }
         }
+    }
+
+    fn record_plotly(
+        &mut self,
+        node: &Node<'t>,
+        call: &str,
+        data: Option<&Node<'t>>,
+        layout: Option<&Node<'t>>,
+    ) {
+        for kind in plotly_data_kinds(data) {
+            self.add_figure(node, call, kind, "plotly");
+        }
+        inspect_plotly_spec(
+            data,
+            layout,
+            self.shown,
+            self.tracked,
+            node.start_pos().line() + 1,
+            &mut self.findings,
+        );
+    }
+
+    fn record_grid(
+        &mut self,
+        node: &Node<'t>,
+        call: &str,
+        columns: Option<&Node<'t>>,
+        options: Option<&Node<'t>>,
+        theme: Option<&Node<'t>>,
+    ) {
+        self.add_figure(node, call, "table", "ag-grid");
+        inspect_ag_grid_props(
+            columns,
+            options,
+            theme,
+            self.shown,
+            self.tracked,
+            node.start_pos().line() + 1,
+            &mut self.findings,
+        );
+    }
+
+    fn add_figure(
+        &mut self,
+        node: &Node<'t>,
+        call: &str,
+        kind: &'static str,
+        library: &'static str,
+    ) {
+        let symbol = enclosing_symbol(node);
+        let nth = self
+            .symbol_ordinals
+            .entry((symbol.clone(), kind))
+            .or_default();
+        *nth += 1;
+        let key = format!("{}\n{symbol}\n{kind}", self.tracked);
+        self.libraries.insert(library);
+        self.figures.push(Figure {
+            id: ledger::finding_id("figure", &key, *nth),
+            file: self.shown.to_owned(),
+            tracked: self.tracked.to_owned(),
+            line: node.start_pos().line() + 1,
+            symbol,
+            call: call.to_owned(),
+            kind,
+            library,
+            route: javascript_chart_route(kind, library),
+        });
     }
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "builder helper avoiding duplicate figure construction across JSX and call sites"
-)]
-fn push_figure(
-    figures: &mut Vec<Figure>,
-    symbol_ordinals: &mut HashMap<(String, &'static str), usize>,
-    shown: &str,
-    tracked: &str,
-    line: usize,
-    symbol: &str,
-    call: &str,
-    kind: &'static str,
-    library: &'static str,
-) {
-    let nth = symbol_ordinals
-        .entry((symbol.to_owned(), kind))
-        .and_modify(|count| *count += 1)
-        .or_insert(1);
-    let fig_key = format!("{tracked}\n{symbol}\n{kind}");
-    let id = ledger::finding_id("figure", &fig_key, *nth);
-    figures.push(Figure {
-        id,
-        file: shown.to_owned(),
-        tracked: tracked.to_owned(),
-        line,
-        symbol: symbol.to_owned(),
-        call: call.to_owned(),
-        kind,
-        library,
-        route: route_for(kind),
-    });
-}
-
-/// Module specifiers from ES `import ... from "..."` statements.
-fn imported_sources(root: &Root) -> Vec<String> {
-    let mut sources = Vec::new();
-    for node in root.root().dfs() {
-        if node.kind() == "import_statement"
-            && let Some(source) = node.field("source")
-            && let Some(text) = js_string(&source)
-        {
-            sources.push(text);
-        }
+fn javascript_chart_route(kind: &str, library: &str) -> &'static str {
+    match (kind, library) {
+        ("table", "ag-grid") => "AG Grid columnDefs and rowData",
+        ("table", _) => "Plotly table trace",
+        ("pie", _) => "Plotly bar trace sorted by value, or a table",
+        ("bar", _) => "Plotly bar trace",
+        ("histogram", _) => "Plotly histogram trace",
+        ("line", _) => "Plotly scatter trace with mode: lines",
+        ("scatter", _) => "Plotly scatter trace with mode: markers",
+        ("box", _) => "Plotly box trace",
+        ("heatmap", _) => "Plotly heatmap trace",
+        ("map", _) => "Plotly choropleth or scattermap trace",
+        _ => "Plotly trace",
     }
-    sources
-}
-
-/// Map of variable name to its initializer AST node for resolving JSX/call references in-file.
-fn const_bindings(root: &Root) -> HashMap<String, Node<'_>> {
-    let mut map = HashMap::new();
-    for node in root.root().dfs() {
-        if node.kind() == "variable_declarator"
-            && let (Some(name), Some(value)) = (node.field("name"), node.field("value"))
-            && name.kind() == "identifier"
-        {
-            map.insert(name.text().to_string(), value);
-        }
-    }
-    map
 }
 
 /// Unwraps TypeScript `as` / `satisfies` / parenthesized expressions and resolves simple
-/// same-file identifier bindings one hop.
-fn resolve_binding<'t>(node: Node<'t>, bindings: &HashMap<String, Node<'t>>) -> Node<'t> {
-    let unwrapped = unwrap_expr(node);
-    if unwrapped.kind() == "identifier"
-        && let Some(target) = bindings.get(unwrapped.text().as_ref())
-    {
-        return unwrap_expr(target.clone());
+/// chains of same-file identifier bindings.
+fn resolve_binding<'t>(node: Node<'t>, bindings: &JsBindings<'t>) -> Node<'t> {
+    let mut value = unwrap_expr(node);
+    while matches!(
+        value.kind().as_ref(),
+        "identifier" | "shorthand_property_identifier"
+    ) {
+        let Some(binding) = bindings.lookup(&value) else {
+            break;
+        };
+        let Some(target) = binding.const_initializer() else {
+            break;
+        };
+        if target.range().start >= value.range().start {
+            break;
+        }
+        value = unwrap_expr(target);
     }
-    unwrapped
+    value
 }
 
 fn unwrap_expr(mut node: Node<'_>) -> Node<'_> {
@@ -320,8 +394,11 @@ fn unwrap_expr(mut node: Node<'_>) -> Node<'_> {
             | "as_expression"
             | "satisfies_expression"
             | "type_assertion"
+            | "non_null_expression"
             | "jsx_expression" => {
-                let next = node.named_children().next();
+                let next = node
+                    .named_children()
+                    .find(|child| !matches!(child.kind().as_ref(), "comment" | "type_arguments"));
                 if let Some(inner) = next {
                     node = inner;
                     continue;
@@ -377,19 +454,15 @@ fn jsx_attr_expr<'t>(element: &Node<'t>, attr_name: &str) -> Option<Node<'t>> {
     None
 }
 
-/// Positional argument nodes of a JS/TS `call_expression`.
-fn call_args<'t>(call: &Node<'t>) -> Vec<Node<'t>> {
-    call.field("arguments")
-        .map(|args| args.named_children().collect())
-        .unwrap_or_default()
-}
-
 /// Extracts property `key` from a JS/TS `object` literal.
 fn js_object_prop<'t>(obj: &Node<'t>, key: &str) -> Option<Node<'t>> {
     if obj.kind() != "object" {
         return None;
     }
     for prop in obj.named_children() {
+        if prop.kind() == "shorthand_property_identifier" && prop.text() == key {
+            return Some(prop);
+        }
         if prop.kind() != "pair" {
             continue;
         }
@@ -402,30 +475,6 @@ fn js_object_prop<'t>(obj: &Node<'t>, key: &str) -> Option<Node<'t>> {
         }
     }
     None
-}
-
-/// Extracts a JS/TS string literal's inner text.
-fn js_string(node: &Node<'_>) -> Option<String> {
-    match node.kind().as_ref() {
-        "string" => {
-            let raw = node.text();
-            let trimmed = raw
-                .strip_prefix('"')
-                .and_then(|s| s.strip_suffix('"'))
-                .or_else(|| raw.strip_prefix('\'').and_then(|s| s.strip_suffix('\'')))?;
-            Some(trimmed.to_owned())
-        }
-        "template_string" => {
-            let raw = node.text();
-            if raw.contains("${") {
-                return None;
-            }
-            raw.strip_prefix('`')
-                .and_then(|s| s.strip_suffix('`'))
-                .map(str::to_owned)
-        }
-        _ => None,
-    }
 }
 
 fn js_number(node: &Node<'_>) -> Option<f64> {
@@ -447,6 +496,9 @@ fn plotly_data_kinds(data: Option<&Node<'_>>) -> Vec<&'static str> {
     if let Some(array) = data.filter(|node| node.kind() == "array") {
         for trace in array.named_children() {
             let trace = unwrap_expr(trace);
+            if trace.kind() != "object" {
+                continue;
+            }
             let kind = js_object_prop(&trace, "type")
                 .and_then(|v| js_string(&v))
                 .map(|t| t.to_ascii_lowercase());
@@ -477,7 +529,7 @@ fn plotly_data_kinds(data: Option<&Node<'_>>) -> Vec<&'static str> {
         }
     }
     if kinds.is_empty() {
-        vec!["line"]
+        vec!["unknown"]
     } else {
         kinds.into_iter().collect()
     }

@@ -29,6 +29,7 @@ mod harden;
 mod hook;
 mod imports;
 mod index;
+mod javascript;
 mod ledger;
 mod library_cache;
 mod library_cmd;

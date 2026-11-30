@@ -18,7 +18,7 @@ use clap::ValueEnum;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use siphasher::sip::SipHasher13;
 
-use crate::catalog::Filters;
+use crate::catalog::{Filters, LocalRuleLanguages};
 use crate::git;
 use crate::style::Style;
 use crate::workspace::Workspace;
@@ -565,6 +565,25 @@ impl<K: LedgerKind> Select<K> {
         ) -> Result<SurveyOutput<K, R>>,
         header: impl FnOnce(&Ledger<K, R>) -> String,
     ) -> Result<ExitCode> {
+        self.print_with_package_probe(default, adapter, survey, header, |_| true)
+    }
+
+    /// Prints a ledger with Python package suggestions only when the survey needs them.
+    pub(crate) fn print_with_package_probe<R: Serialize>(
+        self,
+        default: Format,
+        adapter: Option<&str>,
+        survey: impl Fn(
+            &[PathBuf],
+            Tree<'_>,
+            Option<&Path>,
+            &str,
+            Option<&str>,
+            AdapterPolicy,
+        ) -> Result<SurveyOutput<K, R>>,
+        header: impl FnOnce(&Ledger<K, R>) -> String,
+        needs_python_packages: impl FnOnce(&R) -> bool,
+    ) -> Result<ExitCode> {
         if let Some(action) = self.action {
             return run_stage::run_ledger_action(action, self.format.unwrap_or(default), survey);
         }
@@ -645,7 +664,9 @@ impl<K: LedgerKind> Select<K> {
                 self.paths[0].parent().unwrap_or_else(|| Path::new("."))
             }
         });
-        let packages = packages::WorkflowPackages::probe(K::WORKFLOW, probe_root);
+        let packages = needs_python_packages(&output.read)
+            .then(|| packages::WorkflowPackages::probe(K::WORKFLOW, probe_root))
+            .flatten();
         let ledger = Ledger::new(
             output.read,
             output.findings,
@@ -964,6 +985,24 @@ pub(crate) fn walk_code_files(paths: &[PathBuf]) -> Vec<(PathBuf, SupportLang)> 
     files
 }
 pub(crate) fn rules_workspace(paths: &[PathBuf], tree: Tree<'_>) -> Result<Workspace> {
+    open_rules_workspace(paths, tree, &Filters::default(), LocalRuleLanguages::All)
+}
+
+/// Opens local rules for a code quality or chart survey, leaving JS/TS rules uncompiled.
+pub(crate) fn analysis_rules_workspace(
+    paths: &[PathBuf],
+    tree: Tree<'_>,
+    filters: &Filters,
+) -> Result<Workspace> {
+    open_rules_workspace(paths, tree, filters, LocalRuleLanguages::WithoutJsTs)
+}
+
+fn open_rules_workspace(
+    paths: &[PathBuf],
+    tree: Tree<'_>,
+    filters: &Filters,
+    languages: LocalRuleLanguages,
+) -> Result<Workspace> {
     let root = tree
         .top
         .map(Path::to_path_buf)
@@ -977,9 +1016,6 @@ pub(crate) fn rules_workspace(paths: &[PathBuf], tree: Tree<'_>) -> Result<Works
             })
         })
         .unwrap_or_else(|| PathBuf::from("."));
-    let filters = Filters {
-        rules: Vec::new(),
-        severity: None,
-    };
-    Workspace::open(root, None, &filters).or_else(|_| Workspace::bundled(Style::Default))
+    Workspace::open_with_local_languages(root, None, filters, languages)
+        .or_else(|_| Workspace::bundled(Style::Default))
 }
