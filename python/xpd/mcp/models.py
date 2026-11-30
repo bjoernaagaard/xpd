@@ -260,7 +260,7 @@ class DiscoveryEntry(Output):
     kind: str
     package: str
     name: str
-    callable: Literal["class", "function", "method", "property"] | None
+    callable: Literal["class", "function", "ufunc", "method", "property"] | None
     parameters: list[str]
     parameters_written: list[str] = Field(default_factory=list, description=PARAMETERS_WRITTEN)
     summary: str

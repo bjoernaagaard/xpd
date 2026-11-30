@@ -24,7 +24,7 @@ def require_griffe() -> None:
     except importlib.metadata.PackageNotFoundError:
         installed = None
     if installed != GRIFFE_VERSION:
-        source, package, version = sys.argv[1:]
+        source, package, version = sys.argv[1:4]
         sys.exit(
             f"Index building needs griffe=={GRIFFE_VERSION}. Run "
             f"uv run --with griffe=={GRIFFE_VERSION} xpd library index "
@@ -89,6 +89,13 @@ class Entry(TypedDict):
     keywords: list[str]
     members: list[Member]
     rules: list[str]
+
+
+class NativeUfunc(TypedDict):
+    target: str
+    annotation: str
+    inputs: list[str]
+    summary: str
 
 
 class Callables(griffe.Extension):
@@ -490,7 +497,7 @@ def public_paths(
                 yield from public_paths(
                     target, f"{path}.{name}", imports, ancestors | {target.path}
                 )
-            elif target.is_class or target.is_function:
+            elif target.is_class or target.is_function or target.is_attribute:
                 yield f"{path}.{name}", target
         except Unresolved:
             continue
@@ -555,12 +562,41 @@ DISCOVERY_SUMMARIES = {
 }
 
 
-def entries(module: griffe.Module, callables: Callables) -> list[Entry]:
+def native_ufunc_definition(name: str, ufunc: NativeUfunc) -> Built:
+    """Record the NumPy call contract for a reviewed non-generalized, single-output ufunc."""
+    parameters = [
+        *(Parameter(name=arg, written=arg) for arg in ufunc["inputs"]),
+        Parameter(name=None, written="/"),
+        Parameter(name="out", written="out=None"),
+        Parameter(name=None, written="*"),
+        Parameter(name="where", written="where=True"),
+        Parameter(name="casting", written="casting='same_kind'"),
+        Parameter(name="order", written="order='K'"),
+        Parameter(name="dtype", written="dtype=None"),
+        Parameter(name="subok", written="subok=True"),
+        Parameter(name="signature", written="signature=None"),
+    ]
+    return Built(name=name, parameters=parameters, receiver=False)
+
+
+def matches_native_ufunc(target: griffe.Attribute, ufunc: NativeUfunc | None) -> bool:
+    return (
+        ufunc is not None
+        and target.path == ufunc["target"]
+        and str(target.annotation) == ufunc["annotation"]
+    )
+
+
+def entries(
+    module: griffe.Module, callables: Callables, native_ufuncs: dict[str, NativeUfunc]
+) -> list[Entry]:
     """Name each callable once, with overrides for documented public paths discovery misses."""
     names: dict[tuple[str, str], tuple[str, griffe.Object]] = {}
     aliases: dict[str, str] = {}
     package = module.name
     for path, target in public_paths(module, package, callables.imports, frozenset({module.path})):
+        if target.is_attribute and not matches_native_ufunc(target, native_ufuncs.get(path)):
+            continue
         key = (target.path, path.rsplit(".", 1)[1])
         best = names.get(key)
         if best is None or path_rank(path) < path_rank(best[0]):
@@ -576,15 +612,24 @@ def entries(module: griffe.Module, callables: Callables) -> list[Entry]:
         names[key] = (path, target)
     found = []
     for path, target in sorted(names.values(), key=lambda item: item[0]):
+        ufunc = native_ufuncs[path] if target.is_attribute else None
         entry = Entry(
             kind="symbol",
             package=package,
             name=path,
             defined_in=target.module.path,
-            callable="class" if target.is_class else "function",
-            definitions=callables.definitions(target),
-            summary=DISCOVERY_SUMMARIES.get(path) or summary(target),
-            keywords=[" ".join(documentation(target).split("\nExamples\n", 1)[0].split())],
+            callable="ufunc" if ufunc else ("class" if target.is_class else "function"),
+            definitions=(
+                [native_ufunc_definition(target.name, ufunc)]
+                if ufunc
+                else callables.definitions(target)
+            ),
+            summary=ufunc["summary"] if ufunc else DISCOVERY_SUMMARIES.get(path) or summary(target),
+            keywords=(
+                []
+                if ufunc
+                else [" ".join(documentation(target).split("\nExamples\n", 1)[0].split())]
+            ),
             members=members(target, callables) if target.is_class else [],
             rules=[],
         )
@@ -622,7 +667,7 @@ def looping_link(root: Path) -> Path | None:
 
 
 def main() -> None:
-    source, package, version = sys.argv[1:]
+    source, package, version, native_inventory = sys.argv[1:]
     logging.getLogger("griffe").setLevel(logging.ERROR)
     root = Path(source).resolve()
     if (root / package).is_dir():
@@ -638,11 +683,14 @@ def main() -> None:
     loader = Loader(callables, search_paths=[root.parent], allow_inspection=False)
     module = loader.load(root)
     loader.resolve_aliases(external=False)
+    native = json.loads(native_inventory).get(package, {})
     json.dump(
         {
             "package": package,
             "version": version,
-            "entries": entries(module, callables),
+            "entries": entries(
+                module, callables, native["symbols"] if native.get("version") == version else {}
+            ),
         },
         sys.stdout,
     )

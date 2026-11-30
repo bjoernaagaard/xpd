@@ -23,6 +23,7 @@ use crate::{pack, venv};
 pub(crate) enum CallableKind {
     Class,
     Function,
+    Ufunc,
     Method,
     Property,
 }
@@ -32,6 +33,7 @@ impl CallableKind {
         match self {
             Self::Class => "class",
             Self::Function => "function",
+            Self::Ufunc => "ufunc",
             Self::Method => "method",
             Self::Property => "property",
         }
@@ -271,6 +273,7 @@ pub(crate) fn generate(
     version: &str,
     fallback: GriffeFallback,
 ) -> Result<Index> {
+    let native_inventory = include_str!("../indexes/coverage/native-callables.json");
     let mut output = std::process::Command::new(venv::project_python())
         .arg("-I")
         .arg("-c")
@@ -278,6 +281,7 @@ pub(crate) fn generate(
         .arg(source)
         .arg(package)
         .arg(version)
+        .arg(native_inventory)
         .output()
         .context("could not start Python for Griffe")?;
     if fallback == GriffeFallback::UvRun
@@ -297,6 +301,7 @@ pub(crate) fn generate(
             .arg(source)
             .arg(package)
             .arg(version)
+            .arg(native_inventory)
             .output()
     {
         output = uv_output;

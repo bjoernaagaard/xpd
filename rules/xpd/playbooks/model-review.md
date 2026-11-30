@@ -1,6 +1,6 @@
 # Model selection, validation, asymmetric scoring and MAPIE uncertainty
 
-Use `xpd model-review` after `xpd feature-review` to choose model families, compare global vs grouped or hierarchical predictors, select time-series or purged splitters, configure nested CV optimizers (including Optuna), align custom or asymmetric scorers with business costs, calibrate probabilities, and make an explicit MAPIE conformal uncertainty decision.
+Use `xpd modeling` after `xpd feature-engineering` to choose model families, compare global vs grouped or hierarchical predictors, select time-series or purged splitters, configure nested CV optimizers (including Optuna), align custom or asymmetric scorers with business costs, calibrate probabilities, and make an explicit MAPIE conformal uncertainty decision.
 
 ## Asks
 

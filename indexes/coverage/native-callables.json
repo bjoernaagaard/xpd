@@ -1,0 +1,32 @@
+{
+  "numpy": {
+    "version": "2.5.5",
+    "symbols": {
+      "numpy.add": {
+        "target": "numpy.add",
+        "stub": "numpy/__init__.pyi",
+        "annotation": "_UFunc_Nin2_Nout1[L['add'], L[22], L[0]]",
+        "export": "numpy/__init__.py",
+        "import_from": "._core",
+        "inputs": ["x1", "x2"],
+        "summary": "Add two arrays element-wise, broadcasting compatible shapes. Use an initialized out array with where to preserve masked positions.",
+        "source": "https://github.com/numpy/numpy/blob/v2.5.5/numpy/_core/code_generators/ufunc_docstrings.py"
+      }
+    }
+  },
+  "scipy": {
+    "version": "1.18.1",
+    "symbols": {
+      "scipy.special.expit": {
+        "target": "scipy.special._ufuncs.expit",
+        "stub": "scipy/special/_ufuncs.pyi",
+        "annotation": "np.ufunc",
+        "export": "scipy/special/__init__.py",
+        "import_from": "._ufuncs",
+        "inputs": ["x"],
+        "summary": "Compute the logistic sigmoid of an array element-wise. The default NumPy ufunc accepts out; SciPy's experimental Array API dispatch can substitute a backend wrapper.",
+        "source": "https://github.com/scipy/scipy/blob/v1.18.1/scipy/special/_special_ufuncs.cpp"
+      }
+    }
+  }
+}

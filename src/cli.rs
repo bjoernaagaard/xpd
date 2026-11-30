@@ -182,12 +182,12 @@ enum LedgerCommand {
 enum Cmd {
     /// Find libraries and rules for a task, without importing Python.
     Find(FindArgs),
-    /// Show a public symbol's parameters as the source writes them, with its summary, members
-    /// and guarding rules.
+    /// Show a public symbol's call signature, summary, members and guarding rules.
     ///
     /// A parameter keeps its type annotation and its default. A stub file writes `...` for a
-    /// default, which says only that the parameter is optional. The name is a class or a
-    /// function that `find` returns, a method or property of a class, a rule or a recipe.
+    /// default, which says only that the parameter is optional. Reviewed native ufuncs show
+    /// their default `NumPy` call signature. Pass a name returned by `find`, a class member,
+    /// a rule or a recipe.
     #[command(after_long_help = "Examples:
   xpd api sklego.model_selection.TimeGapSplit
   xpd api mapie.regression.TimeSeriesRegressor.update

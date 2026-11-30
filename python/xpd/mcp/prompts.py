@@ -115,7 +115,8 @@ Never install silently, and do not treat successful discovery as proof of instal
    - Split once with `train_test_split` and a `random_state`, before anything is fitted.
    - Build one `sklearn.pipeline.Pipeline` that holds every step. Put
      `FunctionTransformer` on the function of features.py first, so the model takes the raw
-     columns of {data}.
+     columns of {data}. Put fitted preprocessing such as `ColumnTransformer` after that
+     step and before the estimator, so cross-validation fits it inside each training fold.
    - Score it with cross-validation on the training rows, with a seeded splitter.
      Record its class and literal arguments under `validation.splitter`. Save scores without
      rounding. Then fit it on the training rows and score the held out rows once.

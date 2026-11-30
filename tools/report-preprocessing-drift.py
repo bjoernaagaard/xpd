@@ -20,6 +20,7 @@ PREPROCESSING_MODULE = re.compile(
     r"feature_(?:engineering|extraction|selection)|(?:pre_|column_)?select(?:ion|ors)|"
     r"target_transforms?|lag_transforms?)$"
 )
+NATIVE_CALLABLES = Path(__file__).resolve().parents[1] / "indexes/coverage/native-callables.json"
 
 
 def read_url(url):
@@ -188,21 +189,64 @@ def compare_exports(before, after):
     return messages
 
 
+def native_declaration(wheel, path, symbol):
+    """Read the stub annotation and the public import for a reviewed native callable."""
+    leaf = path.rsplit(".", 1)[1]
+    try:
+        stub = ast.parse(wheel.read(symbol["stub"]))
+        export = ast.parse(wheel.read(symbol["export"]))
+    except KeyError:
+        return None, False
+    annotation = next(
+        (
+            ast.unparse(node.annotation)
+            for node in stub.body
+            if isinstance(node, ast.AnnAssign)
+            and isinstance(node.target, ast.Name)
+            and node.target.id == leaf
+        ),
+        None,
+    )
+    public_import = any(
+        "." * node.level + (node.module or "") == symbol["import_from"]
+        and any((item.asname or item.name) in {leaf, "*"} for item in node.names)
+        for node in ast.walk(export)
+        if isinstance(node, ast.ImportFrom)
+    )
+    return annotation, public_import
+
+
+def compare_native_declarations(before, after, symbols):
+    messages = []
+    for path, symbol in symbols.items():
+        expected = (ast.unparse(ast.parse(symbol["annotation"], mode="eval").body), True)
+        pinned = native_declaration(before, path, symbol)
+        if pinned != expected:
+            messages.append(f"pinned native callable declaration needs review: {path}")
+        if after is not None and pinned != native_declaration(after, path, symbol):
+            messages.append(f"native callable declaration or re-export changed: {path}")
+    return messages
+
+
 def report_library(item):
-    package, library = item
+    package, library, native = item
     try:
         pinned = library["version"]
+        if native and native["version"] != pinned:
+            raise ValueError("reviewed native callables do not match the pinned wheel version")
         latest, release = latest_wheel(library["distribution"], library["wheel"])
-        if pinned == latest:
+        if pinned == latest and not native:
             return package, f"{pinned} is current", [], False
         reviewed = library.get("symbols", {})
-        with (
-            wheel_source(library["wheel"], library["wheel_sha256"]) as before,
-            wheel_source(release["url"], release["digests"]["sha256"]) as after,
-        ):
-            changes = compare_exports(
-                wheel_exports(before, package, reviewed), wheel_exports(after, package, reviewed)
-            )
+        with wheel_source(library["wheel"], library["wheel_sha256"]) as before:
+            if pinned == latest:
+                changes = compare_native_declarations(before, None, native["symbols"])
+                return package, f"{pinned} is current", changes, False
+            with wheel_source(release["url"], release["digests"]["sha256"]) as after:
+                changes = compare_exports(
+                    wheel_exports(before, package, reviewed), wheel_exports(after, package, reviewed)
+                )
+                changes.extend(compare_native_declarations(before, after, native.get("symbols", {})))
         return package, f"{pinned} -> {latest}", changes, False
     except (OSError, ValueError, zipfile.BadZipFile) as error:
         return package, f"unavailable: {error}", [], True
@@ -216,15 +260,19 @@ def main():
     parser.add_argument("--package", action="append", help="Report only this import name")
     args = parser.parse_args()
     inventory = json.loads(args.inventory.read_text())
+    native = json.loads(NATIVE_CALLABLES.read_text())
     packages = args.package or sorted(inventory)
     if unknown := set(packages) - set(inventory):
         parser.error(f"unknown package: {', '.join(sorted(unknown))}")
     lines = ["## Upstream preprocessing source changes", ""]
     lines.append(
-        "Changes are wheel-source candidates for review. The report reads explicit class members and infers moves from bindings."
+        "Changes are wheel-source candidates for review. The report reads explicit class members, "
+        "infers moves from bindings, and checks reviewed native callable declarations and re-exports."
     )
     with ThreadPoolExecutor(max_workers=6) as pool:
-        results = list(pool.map(report_library, ((name, inventory[name]) for name in packages)))
+        results = list(
+            pool.map(report_library, ((name, inventory[name], native.get(name, {})) for name in packages))
+        )
     for name, versions, changes, failed in results:
         status = "source comparison failed" if failed else f"{len(changes)} candidates"
         lines.extend([f"- **{name}** {versions} · {status}", *[f"  - {line}" for line in changes]])

@@ -1,10 +1,12 @@
 # Feature transforms, target scaling, grouping and sample weighting
 
-Choose feature transforms, target scalers, grouping tiers and training weights separately and prove each choice on identical development folds with `xpd feature-review`. Keep every supervised transformer, encoder and scaler inside the outer split, pair monotone spline bases with `positive=True`, invert target transforms in original units, and route sample weights explicitly through pipelines.
+Choose feature transforms, target scalers, grouping tiers and training weights separately and prove each choice on identical development folds with `xpd feature-engineering`. Keep every supervised transformer, encoder and scaler inside the outer split, pair monotone spline bases with `positive=True`, invert target transforms in original units, and route sample weights explicitly through pipelines.
 
 Check the `packages` inventory printed by `xpd feature-engineering` before choosing an optional library (`skrub`, `feature_engine`, `sklego`, `category_encoders`, `utilsforecast`, `coreforecast`, `mlforecast`, `formulaic`); if a fitting package is missing, ask the user whether to install it before falling back to manual code.
 
 Search for the task with `xpd find --category features "<task>"`. Read the candidate's fit, transform, missing-value, and output contracts with `xpd api`. Verify that a target-dependent transform only learns from training rows. When an estimator's predictions become features, build them out of fold for downstream training and use the fitted training estimator for validation.
+
+To apply different transformers to columns, use `sklearn.compose.ColumnTransformer` with `(name, transformer, columns)` triples, for example `ColumnTransformer([("scale", StandardScaler(), ["amount"]), ("keep", "passthrough", ["count"])])`. Unlisted columns are dropped by default. Fit the transformer inside the pipeline on each training fold and reuse it to transform validation rows. For a standalone transform, call `fit_transform(X_train)` and then `transform(X_val)` on the same instance.
 
 Use `sklego.pandas_utils.add_lags` with negative offsets for past rows after ordering by time. For genuinely irregular timestamps, complete the time grid or use time-based features before comparing lag variants.
 
@@ -12,6 +14,7 @@ For positional training weights, compare the `DecayEstimator` choices `exponenti
 
 ## Asks
 
+- apply different transformers to columns
 - choose separate feature and target scalers and transforms
 - use MonotonicSplineTransformer, IntervalEncoder, LinearEmbedder, or EstimatorTransformer in a pipeline
 - compare GroupedTransformer against HierarchicalRegressor with shrinkage
@@ -198,7 +201,7 @@ def skrub_and_feature_engine_pipeline() -> tuple[Pipeline, Pipeline]:
 ## Commands
 
 1. `xpd feature-engineering --questions --format json` lists the feature and pipeline questions, including the ablation scorer and feature exclusions.
-2. `xpd feature-review start <paths> --adapter adapter.py --check "<check-cmd>"` starts a recorded review that measures `baseline_stability`, `stability`, `target_profile`, `target_drift`, `group_structure` and paired `variants`.
+2. `xpd feature-engineering start <paths> --adapter adapter.py --check "<check-cmd>"` starts a recorded review that measures `baseline_stability`, `stability`, `target_profile`, `target_drift`, `group_structure` and paired `variants`.
 3. `xpd check <file> --format json` checks all bundled feature library rule packs statically before fitting.
 
 ## Rules

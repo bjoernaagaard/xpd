@@ -3,6 +3,8 @@ symbol, method, rule or recipe in full from xpd's bundled indexes or project lib
 in `[tool.xpd.libraries]` via [`xpd library`](../library/), with each parameter as the source
 writes it, the first paragraph of the docstring, the public methods and the rules that may apply
 to it. The name is one that [`xpd find`](../find/) returns, or a method or property of a class.
+Reviewed native ufuncs show the default NumPy call signature. For example, the `/` in
+`xpd api scipy.special.expit` marks its input as positional-only.
 
 ## Examples
 

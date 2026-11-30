@@ -71,6 +71,14 @@
     "expected": "scipy.spatial.distance.pdist"
   },
   {
+    "query": "add two arrays element-wise",
+    "expected": "numpy.add"
+  },
+  {
+    "query": "compute the logistic sigmoid of an array",
+    "expected": "scipy.special.expit"
+  },
+  {
     "query": "split time ordered data into train and test folds",
     "expected": "sklearn.model_selection.TimeSeriesSplit"
   },
@@ -89,6 +97,10 @@
   {
     "query": "apply different transformers to columns",
     "expected": "sklearn.compose.ColumnTransformer"
+  },
+  {
+    "query": "apply different transformers to columns",
+    "expected": "xpd/recipe/feature-representation"
   },
   {
     "query": "transform features separately for each group",
