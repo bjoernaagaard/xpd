@@ -573,6 +573,7 @@ fn build_checklist(
     tiers_filter: &[Tier],
 ) -> Vec<ChecklistEntry> {
     let mut checklist = Vec::new();
+    let mut page_questions_asked: BTreeSet<(&str, &str)> = BTreeSet::new();
     for fig in figures {
         for q in &inv.questions {
             if !books_filter.is_empty() && !books_filter.iter().any(|book| q.has_book(book)) {
@@ -581,27 +582,33 @@ fn build_checklist(
             if !tiers_filter.is_empty() && !tiers_filter.contains(&q.tier) {
                 continue;
             }
-            if q.applies_to(fig.kind) && q.needs_checklist(coverage, inv) {
-                let primary = q.primary_source();
-                checklist.push(ChecklistEntry {
-                    requires_na: false,
-                    answer: None,
-                    id: format!("{}/{}", fig.id, q.id),
-                    file: fig.tracked.clone(),
-                    figure: format!(
-                        "{}:{} ({} in {})",
-                        fig.file, fig.line, fig.kind, fig.library
-                    ),
-                    kind: fig.kind.to_owned(),
-                    question: q.id.clone(),
-                    book: Some(inv.book_short(&primary.book).to_owned()),
-                    tier: Some(q.tier.as_str().to_owned()),
-                    page: primary.page,
-                    principle: q.principle.clone(),
-                    text: q.text.clone(),
-                    look: q.look.clone(),
-                });
+            if !q.applies_to(fig.kind) || !q.needs_checklist(coverage, inv) {
+                continue;
             }
+            if q.scope == inventory::Scope::Page
+                && !page_questions_asked.insert((fig.file.as_str(), q.id.as_str()))
+            {
+                continue;
+            }
+            let primary = q.primary_source();
+            checklist.push(ChecklistEntry {
+                requires_na: false,
+                answer: None,
+                id: format!("{}/{}", fig.id, q.id),
+                file: fig.tracked.clone(),
+                figure: format!(
+                    "{}:{} ({} in {})",
+                    fig.file, fig.line, fig.kind, fig.library
+                ),
+                kind: fig.kind.to_owned(),
+                question: q.id.clone(),
+                book: Some(inv.book_short(&primary.book).to_owned()),
+                tier: Some(q.tier.as_str().to_owned()),
+                page: primary.page,
+                principle: q.principle.clone(),
+                text: q.text.clone(),
+                look: q.look.clone(),
+            });
         }
     }
     checklist
