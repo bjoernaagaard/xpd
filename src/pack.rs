@@ -637,6 +637,14 @@ pub(crate) fn embedded() -> Result<Vec<Pack>> {
         .collect()
 }
 
+pub(crate) fn embedded_pack(module: &str) -> Result<Pack> {
+    let source = SOURCES
+        .iter()
+        .find(|source| source.module == module)
+        .with_context(|| format!("no embedded rule pack named {module}"))?;
+    Pack::try_from(source).with_context(|| format!("rules/{module}"))
+}
+
 /// The `installed` version of each embedded pack's library, in the order of the packs. Two
 /// venvs with the same answer get the same embedded rules.
 pub(crate) fn installed_versions(installed: Option<&Distributions>) -> Vec<Option<Version>> {

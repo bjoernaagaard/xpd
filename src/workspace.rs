@@ -41,6 +41,33 @@ impl Workspace {
         Self::load_with_local_languages(root, config, settings, venv, filters, languages)
     }
 
+    pub(crate) fn open_ledger_pack(root: PathBuf, module: &str) -> Result<Self> {
+        let config = Catalog::config(&root, None)?;
+        let settings = Settings::find(&root)?;
+        let venv = Venv::find_from(&root);
+        if let Some(config) = config {
+            return Self::load_with_local_languages(
+                root,
+                Some(&config),
+                settings,
+                venv,
+                &Filters {
+                    rules: vec![module.to_owned()],
+                    severity: None,
+                },
+                LocalRuleLanguages::Ledger,
+            );
+        }
+        let environment = inventory(venv);
+        let catalog = Catalog::embedded_pack(module, distributions(&environment), settings.style)?;
+        Ok(Self {
+            root,
+            settings,
+            catalog: Arc::new(catalog),
+            environment,
+        })
+    }
+
     pub(crate) fn load(
         root: PathBuf,
         config: Option<&Path>,

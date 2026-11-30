@@ -3,16 +3,36 @@
 import ast
 import csv
 import json
+import os
 import runpy
 import sys
+import zlib
 from collections.abc import Callable
+from hashlib import sha256
+from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Any
+from zipfile import BadZipFile, ZipFile
 
 MAX_TABLE_ROWS = 50
 METADATA_ASSIGNMENT_ERROR = "The metadata section must assign one literal EXAMPLE"
 SPLIT_ERROR = "An example needs one top-level make_before, make_after and EXAMPLE, and a preamble"
 VARIANTS = ("before", "after")
+CHART_RENDER_LIBRARIES = (
+    "matplotlib",
+    "narwhals",
+    "numpy",
+    "pandas",
+    "plotly",
+    "pyarrow",
+    "seaborn",
+)
+CHART_WORK_FILES = (
+    "preamble.py",
+    "metadata.py",
+    *(f"{variant}.{ext}" for variant in VARIANTS for ext in ("py", "json", "adapter.json")),
+)
 
 
 def _section_name(node: ast.stmt) -> str:
@@ -160,7 +180,68 @@ def process_chart(
     return result
 
 
+def chart_render_fingerprint(extractor: Path) -> bytes:
+    libraries = {}
+    for package in CHART_RENDER_LIBRARIES:
+        try:
+            libraries[package] = version(package)
+        except PackageNotFoundError:
+            libraries[package] = None
+    return sha256(
+        sha256(Path(__file__).read_bytes()).digest()
+        + sha256(extractor.read_bytes()).digest()
+        + json.dumps([sys.version, libraries]).encode()
+    ).digest()
+
+
+def chart_render_files(chart_id: str, work: Path, assets: Path) -> dict[str, Path]:
+    files = {f"work/{name}": work / name for name in CHART_WORK_FILES}
+    if chart_id == "color-deficient":
+        files["work/public-before.adapter.json"] = work / "public-before.adapter.json"
+        files["assets/before.json"] = assets / "before.json"
+    return files
+
+
+def restore_chart_render(
+    cache_file: Path, files: dict[str, Path], csv_path: Path
+) -> dict[str, Any] | None:
+    try:
+        with ZipFile(cache_file) as archive:
+            result = json.loads(archive.read("result.json"))
+            if not isinstance(result, dict) or set(result) != {"example", "table"}:
+                return None
+            outputs = {path: archive.read(name) for name, path in files.items()}
+            if "assets/values.csv" in archive.namelist():
+                outputs[csv_path] = archive.read("assets/values.csv")
+    except (BadZipFile, KeyError, OSError, RuntimeError, ValueError, zlib.error):
+        return None
+    for path, content in outputs.items():
+        path.write_bytes(content)
+    return result
+
+
+def save_chart_render(
+    cache_file: Path, files: dict[str, Path], csv_path: Path, result: dict[str, Any]
+) -> None:
+    try:
+        cache_file.parent.mkdir(parents=True, exist_ok=True)
+        with TemporaryDirectory(dir=cache_file.parent) as folder:
+            pending = Path(folder) / cache_file.name
+            with ZipFile(pending, "w") as archive:
+                archive.writestr("result.json", json.dumps(result, allow_nan=False))
+                for name, path in files.items():
+                    archive.write(path, name)
+                if csv_path.exists():
+                    archive.write(csv_path, "assets/values.csv")
+            pending.replace(cache_file)
+    except OSError:
+        return
+
+
 def run_worker(extractor: Path) -> None:
+    fingerprint = chart_render_fingerprint(extractor)
+    cache_root = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache")
+    chart_cache = cache_root / "xpd" / "chart-gallery"
     decode_bdata = runpy.run_path(str(extractor))["decode_bdata"]
     for raw_line in sys.stdin:
         text = raw_line.strip()
@@ -168,14 +249,18 @@ def run_worker(extractor: Path) -> None:
             continue
         job = json.loads(text)
         try:
-            result = process_chart(
-                decode_bdata,
-                job["id"],
-                Path(job["source"]),
-                Path(job["work"]),
-                Path(job["assets"]),
-            )
-            response: dict[str, Any] = {"ok": True, **result}
+            chart_id = job["id"]
+            source, work, assets = (Path(job[key]) for key in ("source", "work", "assets"))
+            key = sha256(fingerprint + chart_id.encode() + b"\0" + source.read_bytes()).hexdigest()
+            cache_file = chart_cache / key
+            files = chart_render_files(chart_id, work, assets)
+            csv_path = assets / "values.csv"
+            result = restore_chart_render(cache_file, files, csv_path)
+            cached = result is not None
+            if result is None:
+                result = process_chart(decode_bdata, chart_id, source, work, assets)
+                save_chart_render(cache_file, files, csv_path, result)
+            response: dict[str, Any] = {"ok": True, "cached": cached, **result}
         except Exception as error:  # noqa: BLE001
             response = {"ok": False, "error": str(error)}
         sys.stdout.write(json.dumps(response, allow_nan=False) + "\n")

@@ -997,14 +997,32 @@ pub(crate) fn analysis_rules_workspace(
     open_rules_workspace(paths, tree, filters, LocalRuleLanguages::Ledger)
 }
 
+pub(crate) fn analysis_pack_workspace(
+    paths: &[PathBuf],
+    tree: Tree<'_>,
+    module: &str,
+) -> Result<Workspace> {
+    Workspace::open_ledger_pack(rules_workspace_root(paths, tree), module)
+        .or_else(|_| Workspace::bundled(Style::Default))
+}
+
 fn open_rules_workspace(
     paths: &[PathBuf],
     tree: Tree<'_>,
     filters: &Filters,
     languages: LocalRuleLanguages,
 ) -> Result<Workspace> {
-    let root = tree
-        .top
+    Workspace::open_with_local_languages(
+        rules_workspace_root(paths, tree),
+        None,
+        filters,
+        languages,
+    )
+    .or_else(|_| Workspace::bundled(Style::Default))
+}
+
+fn rules_workspace_root(paths: &[PathBuf], tree: Tree<'_>) -> PathBuf {
+    tree.top
         .map(Path::to_path_buf)
         .or_else(|| {
             let first = paths.first()?;
@@ -1015,7 +1033,5 @@ fn open_rules_workspace(
                 absolute.parent().unwrap_or(&absolute).to_path_buf()
             })
         })
-        .unwrap_or_else(|| PathBuf::from("."));
-    Workspace::open_with_local_languages(root, None, filters, languages)
-        .or_else(|_| Workspace::bundled(Style::Default))
+        .unwrap_or_else(|| PathBuf::from("."))
 }

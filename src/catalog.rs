@@ -149,6 +149,20 @@ impl Catalog {
         Self::assemble(Vec::new(), None, installed, style)
     }
 
+    pub(crate) fn embedded_pack(
+        module: &str,
+        installed: Option<&Distributions>,
+        style: Style,
+    ) -> Result<Self> {
+        let mut pack = pack::embedded_pack(module)?;
+        pack.keep_rules_for(installed);
+        pack.style = style;
+        Ok(Self {
+            packs: vec![pack],
+            project: None,
+        })
+    }
+
     fn assemble(
         local: Vec<Pack>,
         project: Option<LocalProject>,

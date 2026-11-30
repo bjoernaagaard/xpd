@@ -124,7 +124,7 @@ async function generateExample(worker, question, booksMeta, paths, xpd, version,
     const assets = join(paths.assets, id);
     mkdirSync(work);
     mkdirSync(assets);
-    const { example, table } = await worker.call({ id, source, work, assets });
+    const { cached, example, table } = await worker.call({ id, source, work, assets });
     checkMetadata(example, source);
     const reports = {};
     for (const variant of variants) {
@@ -175,6 +175,7 @@ async function generateExample(worker, question, booksMeta, paths, xpd, version,
     }, `import ChartExample from '../../../../components/ChartExample.astro';\n\n<ChartExample {...${JSON.stringify(props)}} />`));
     return {
       question,
+      cached,
       reports,
       extraLogs,
       item: {
@@ -225,6 +226,8 @@ export async function generateChartExamples(xpd, python, ids) {
     } finally {
       await Promise.all(workers.map((worker) => worker.close()));
     }
+    const rendered = results.filter(({ cached }) => !cached).map(({ question }) => question.id);
+    console.log(`Chart gallery cache: ${results.length - rendered.length} hits, ${rendered.length} renders${rendered.length === 1 ? ` (${rendered[0]})` : ''}`);
     const items = results.map(({ question, reports, extraLogs, item }) => {
       validateReview(question, reports);
       for (const line of extraLogs) console.log(line);

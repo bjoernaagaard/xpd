@@ -27,7 +27,6 @@ use rayon::prelude::*;
 use serde::Serialize;
 use serde_json::{Value, json};
 
-use crate::catalog::Filters;
 use crate::ledger::gix_source::Listing;
 use crate::ledger::{
     self, AdapterPolicy, ChecklistEntry, Ledger, Select, SurveyOutput, Tree, WorkflowId,
@@ -415,15 +414,6 @@ fn catalog_text(inv: &Inventory, questions: &[&inventory::Question]) -> String {
     out
 }
 
-/// Opens a plotly-only rule workspace for Python files.
-fn plotly_workspace(paths: &[PathBuf], tree: Tree<'_>) -> Result<Workspace> {
-    let filters = Filters {
-        rules: vec!["plotly".to_owned()],
-        severity: None,
-    };
-    ledger::analysis_rules_workspace(paths, tree, &filters)
-}
-
 /// Per-file static extraction result collected across parallel workers.
 struct FileResult {
     is_python: bool,
@@ -487,7 +477,7 @@ fn survey(
     let workspace = files
         .iter()
         .any(|(_, lang)| *lang == SupportLang::Python)
-        .then(|| plotly_workspace(paths, tree))
+        .then(|| ledger::analysis_pack_workspace(paths, tree, "plotly"))
         .transpose()?;
 
     let per_file: Vec<FileResult> = (files.par_iter())
