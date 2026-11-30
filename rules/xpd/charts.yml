@@ -2620,6 +2620,801 @@ questions:
     facts: []
     plotly: "Show the distribution or labeled uncertainty bounds explicitly with px.strip, go.Histogram, or error_y."
     mode: "judgment"
+  - id: additive-part-to-whole
+    tier: wrong
+    task: proportions
+    sources:
+      - { book: wilke, page: 38, chapter: "5 Directory of Visualizations", quote: "to show amounts, we can group or stack" }
+      - { book: wilke, page: 107, chapter: "11 Visualizing Nested Proportions", quote: "does not clearly indicate the overlap among different groups" }
+      - { book: wilke, page: 52, chapter: "6 Visualizing Amounts", quote: "Stacking is useful when the sum of the amounts represented" }
+      - { book: few, page: 338, chapter: "Appendix H ANSWERS TO PRACTICE IN GRAPH DESIGN", quote: "percentages in the 2Q of 2003 don't add up" }
+      - { book: few, page: 338, chapter: "Appendix H ANSWERS TO PRACTICE IN GRAPH DESIGN", quote: "Correct the percentages in Q2 2003 to add up to 100%." }
+      - { book: jenkinson, page: 130, chapter: "9 The Stub: Heads and Captions", quote: "Footnote the total line (or the appropriate entry)" }
+      - { book: jenkinson, page: 164, chapter: "11 The Stub: Standard Listings and Inter-Stub Clarification", quote: "Each must be specifically included, and shown separately," }
+      - { book: jenkinson, page: 166, chapter: "11 The Stub: Standard Listings and Inter-Stub Clarification", quote: "followed by the statistics for the given part." }
+      - { book: munzner, page: 169, chapter: "7 Arrange Tables", quote: "the parts must add up to 100%." }
+      - { book: miller, page: 125, chapter: "6 Creating Effective Charts", quote: "used only for variables with mutually exclusive categories," }
+      - { book: miller, page: 139, chapter: "6 Creating Effective Charts", quote: "a separate chart of that type must" }
+      - { book: miller, page: 82, chapter: "5 Creating Effective Tables", quote: "a footnote explains that Hispanics can be of any race," }
+      - { book: aigner, page: 288, chapter: "Appendix A Survey of Visualization Techniques", quote: "time series that share the same unit and can be summed" }
+      - { book: aigner, page: 308, chapter: "Appendix A Survey of Visualization Techniques", quote: "well suited for representing multiple time series that can be stacked" }
+    principle: "Verify parts form the whole"
+    text: "Do the components of each stated whole use compatible units, account for the intended population and avoid double counting?"
+    look: "Check whether parts are mutually exclusive when presented as a partition, reconcile their sum with the total within rounding and separately show overlaps where they matter."
+    kinds: ["any"]
+    facts: []
+    plotly: "Check axis scales, baselines, units, and proportions against the underlying numbers in Plotly layout settings."
+    mode: "judgment"
+  - id: aggregation-preserves-pattern
+    tier: bad
+    task: scales-and-axes
+    sources:
+      - { book: tufte1997, page: 41, chapter: "2 Visual and Statistical Thinking: Displays of Evidence for Making Decisions", quote: "An overall index summarizing the damage is needed." }
+      - { book: tufte1997, page: 37, chapter: "2 Visual and Statistical Thinking: Displays of Evidence for Making Decisions", quote: "A change of merely two days in weekly intervals" }
+      - { book: tufte1997, page: 35, chapter: "2 Visual and Statistical Thinking: Displays of Evidence for Making Decisions", quote: "the intense cluster around the Broad Street pump entirely vanishes" }
+      - { book: munzner, page: 299, chapter: "13 Reduce Items and Attributes", quote: "consider the tradeoffs between these two alternatives explicitly" }
+      - { book: munzner, page: 313, chapter: "13 Reduce Items and Attributes", quote: "changing the scale of the units also" }
+      - { book: munzner, page: 357, chapter: "15 Analysis Case Studies", quote: "highly scalable because it summarizes an arbitrarily large number" }
+      - { book: aigner, page: 346, chapter: "Appendix A Survey of Visualization Techniques", quote: "limited in terms of scalability and interaction support" }
+      - { book: aigner, page: 311, chapter: "Appendix A Survey of Visualization Techniques", quote: "too complex on the level of individual time series" }
+      - { book: aigner, page: 364, chapter: "Appendix A Survey of Visualization Techniques", quote: "small fluctuations are disregarded and major trends become visible" }
+    principle: "Check patterns against aggregation"
+    text: "Does aggregation retain the variation needed for the display's task, with materially sensitive patterns identified?"
+    look: "Check the observation, spatial or task grouping, which within-group variation disappears and whether credible alternative boundaries change the pattern."
+    kinds: ["any"]
+    facts: []
+    plotly: "Check axis scales, baselines, units, and proportions against the underlying numbers in Plotly layout settings."
+    mode: "judgment"
+  - id: comparable-measure-basis
+    tier: wrong
+    task: scales-and-axes
+    sources:
+      - { book: cleveland, page: 134, chapter: "3 Graphical Methods", quote: "using the percent of counts in each interval rather than the counts" }
+      - { book: wilke, page: 67, chapter: "7 Visualizing Distributions: Histograms and Density Plots", quote: "density curves were scaled such that the area" }
+      - { book: wilke, page: 103, chapter: "10 Visualizing Proportions", quote: "we can use the same type of display but show relative proportions" }
+      - { book: few, page: 35, chapter: "2 SIMPLE STATISTICS TO GET YOU STARTED", quote: "to 1 (expressed as a rate) or 100%" }
+      - { book: few, page: 36, chapter: "2 SIMPLE STATISTICS TO GET YOU STARTED", quote: "you must convert them into a single currency." }
+      - { book: few, page: 37, chapter: "2 SIMPLE STATISTICS TO GET YOU STARTED", quote: "you must first convert them all into a common currency." }
+      - { book: jenkinson, page: 64, chapter: "4 The Table Number", quote: "these added suffix tables should be treated as standard tables" }
+      - { book: jenkinson, page: 60, chapter: "4 The Table Number", quote: "a characteristic or classification presented for any one group or area" }
+      - { book: miller, page: 59, chapter: "4 Five More Technical Principles", quote: "are specified and are consistent with one another" }
+      - { book: miller, page: 57, chapter: "4 Five More Technical Principles", quote: "the two measures cannot be directly compared" }
+      - { book: miller, page: 72, chapter: "4 Five More Technical Principles", quote: "use a consistent scale and number of decimal places" }
+      - { book: aigner, page: 114, chapter: "4 Crafting Visualizations of Time-Oriented Data", quote: "The heterogeneous time series are converted into homogeneous data" }
+    principle: "Use comparable measurement bases"
+    text: "Are values compared or combined on a compatible basis for the question being asked?"
+    look: "Check denominators, eligible populations, currencies, units, index references and whether coefficients or group frequencies have comparable interpretations."
+    kinds: ["any"]
+    facts: []
+    plotly: "Check axis scales, baselines, units, and proportions against the underlying numbers in Plotly layout settings."
+    mode: "judgment"
+  - id: display-sensitivity
+    tier: bad
+    task: scales-and-axes
+    sources:
+      - { book: miller, page: 113, chapter: "6 Creating Effective Charts", quote: "Showing the sensitivity of results to alternative" }
+      - { book: miller, page: 166, chapter: "7 Choosing Effective Examples and Analogies", quote: "report the different assumptions for each variant" }
+      - { book: miller, page: 166, chapter: "7 Choosing Effective Examples and Analogies", quote: "give a brief description in your document" }
+      - { book: aigner, page: 218, chapter: "8 Conclusion", quote: "relevant data aspects that should also be considered" }
+      - { book: aigner, page: 178, chapter: "6 Computational Analysis Support", quote: "combined visualization of parametrizations and segmentation results can facilitate understanding" }
+    principle: "Show sensitivity to assumptions"
+    text: "Where a finding materially depends on assumptions or settings, does the display identify those choices and show the corresponding alternatives?"
+    look: "Compare how conclusions change across plausible specifications, geographic definitions or scenarios, and identify the assumptions behind each case."
+    kinds: ["any"]
+    facts: []
+    plotly: "Check axis scales, baselines, units, and proportions against the underlying numbers in Plotly layout settings."
+    mode: "judgment"
+  - id: distinguish-observed-and-derived
+    tier: bad
+    task: scales-and-axes
+    sources:
+      - { book: wilke, page: 133, chapter: "13 Visualizing Time Series and Other Functions of an Independent Variable", quote: "resolve this dilemma by pointing it out in the figure caption" }
+      - { book: knaflic, page: 153, chapter: "6 dissecting model visuals", quote: "a thinner dotted line (which carries some connotation" }
+      - { book: munzner, page: 28, chapter: "2 What: Data Abstraction", quote: "how to show values in between the sampled points" }
+      - { book: aigner, page: 286, chapter: "Appendix A Survey of Visualization Techniques", quote: "red indicates the forecast, brown shows the median" }
+      - { book: aigner, page: 232, chapter: "Appendix A Survey of Visualization Techniques", quote: "any kind of connection between data points reflects only an approximation" }
+    principle: "Distinguish observed and derived values"
+    text: "Can readers tell which displayed values are observed and which are interpolated, reconstructed or forecast?"
+    look: "Look for consistent symbols, strokes, shading or a key at the transition between sources, and check the plotted values against their declared status."
+    kinds: ["any"]
+    facts: []
+    plotly: "Check axis scales, baselines, units, and proportions against the underlying numbers in Plotly layout settings."
+    mode: "judgment"
+  - id: equal-geometric-axis-units
+    tier: wrong
+    task: scales-and-axes
+    sources:
+      - { book: wilke, page: 15, chapter: "3 Coordinate Systems and Axes", quote: "the grid spacings for the two axes should be equal" }
+    principle: "Preserve equal geometric units"
+    text: "When readers must interpret geometric angles, slopes or distances in common units, do both axes devote the same physical length to a unit?"
+    look: "Compare the rendered length of identical unit increments on each axis, including rescaling from plot aspect ratio."
+    kinds: ["any"]
+    facts: []
+    plotly: "Check axis scales, baselines, units, and proportions against the underlying numbers in Plotly layout settings."
+    mode: "judgment"
+  - id: evidence-for-causal-mechanism
+    tier: bad
+    task: scales-and-axes
+    sources:
+      - { book: tufte1997, page: 10, chapter: "Introduction", quote: "the representation of mechanism and motion, of process and dynamics, of causes and effects" }
+    principle: "Show evidence for causal mechanisms"
+    text: "When a display claims a causal pathway, does it show evidence for the process linking the proposed cause and outcome?"
+    look: "Find any claimed causal links and the corresponding measured intermediate steps or magnitudes, as far as the claim relies on them."
+    kinds: ["any"]
+    facts: []
+    plotly: "Check axis scales, baselines, units, and proportions against the underlying numbers in Plotly layout settings."
+    mode: "judgment"
+  - id: fit-shape-and-support
+    tier: bad
+    task: scales-and-axes
+    sources:
+      - { book: tufte1997, page: 45, chapter: "2 Visual and Statistical Thinking: Displays of Evidence for Making Decisions", quote: "visually expressing the stupendous extrapolation beyond all previous experience" }
+      - { book: tufte1997, page: 49, chapter: "2 Visual and Statistical Thinking: Displays of Evidence for Making Decisions", quote: "include a symbolic pair of rockets way over at 29" }
+      - { book: few, page: 254, chapter: "10 COMPONENT-LEVEL GRAPH DESIGN", quote: "use moving averages rather than straight lines" }
+      - { book: few, page: 254, chapter: "10 COMPONENT-LEVEL GRAPH DESIGN", quote: "to show the overall nature of change through time." }
+      - { book: few, page: 227, chapter: "10 COMPONENT-LEVEL GRAPH DESIGN", quote: "a trend line should summarize the overall shape of the data." }
+      - { book: miller, page: 168, chapter: "7 Choosing Effective Examples and Analogies", quote: "displays patterns only for values of the independent variable" }
+      - { book: miller, page: 400, chapter: "18 Writing about Hierarchical Linear Models", quote: "binations of neighborhood disadvantage and segregation observed in the data" }
+    principle: "Respect observed shape and support"
+    text: "Does a fitted trace reflect the observed structure relevant to the task and distinguish extrapolations or proposals outside the observed support?"
+    look: "Compare fitted and observed shapes. Check where the fitted trace crosses the observed predictor range or leaves supported combinations, and how predictions there are marked."
+    kinds: ["any"]
+    facts: []
+    plotly: "Check axis scales, baselines, units, and proportions against the underlying numbers in Plotly layout settings."
+    mode: "judgment"
+  - id: positional-scale-extent
+    tier: bad
+    task: scales-and-axes
+    sources:
+      - { book: tufte, page: 169, chapter: "8 Data Density and Small Multiples", quote: "employer les colonnes remplies (5)." }
+      - { book: cleveland, page: 81, chapter: "2 Principles of Graph Construction", quote: "choose the scales so that the data rectangle fills up as much" }
+      - { book: wilke, page: 167, chapter: "15 Visualizing Geospatial Data", quote: "It would be preferable to zoom in further, so that the lower" }
+      - { book: few, page: 221, chapter: "10 COMPONENT-LEVEL GRAPH DESIGN", quote: "boxes don't require that the quantitative scale begin at zero." }
+      - { book: few, page: 221, chapter: "10 COMPONENT-LEVEL GRAPH DESIGN", quote: "boxes are different because they don't each display a single value" }
+      - { book: few, page: 319, chapter: "Appendix E CONSTRUCTING BOX PLOTS IN EXCEL", quote: "begin a little below the lowest value and end a little" }
+      - { book: miller, page: 156, chapter: "6 Creating Effective Charts", quote: "does it encompass the plausible range of values" }
+      - { book: miller, page: 134, chapter: "6 Creating Effective Charts", quote: "both axis scales start at 0 to" }
+    principle: "Frame the relevant data extent"
+    text: "Do position scales and viewports make the task-relevant range visible while retaining important reference points and context?"
+    look: "Check unused extent, small changes masked by much larger ones, relevant zeros or benchmarks and padding around marks in charts and thematic maps."
+    kinds: ["any"]
+    facts: []
+    plotly: "Check axis scales, baselines, units, and proportions against the underlying numbers in Plotly layout settings."
+    mode: "judgment"
+  - id: scale-discontinuities
+    tier: bad
+    task: scales-and-axes
+    sources:
+      - { book: cleveland, page: 104, chapter: "2 Principles of Graph Construction", quote: "Full scale breaks should be used only when necessary." }
+    principle: "Show scale discontinuities explicitly"
+    text: "Where a position axis needs a break, is the scale change unmistakable in both the axis and any affected marks?"
+    look: "Check for a continuous alternative, a visible break on the axis and interruption of any line or shape crossing it."
+    kinds: ["any"]
+    facts: []
+    plotly: "Check axis scales, baselines, units, and proportions against the underlying numbers in Plotly layout settings."
+    mode: "judgment"
+  - id: secondary-unit-axis
+    tier: wrong
+    task: scales-and-axes
+    sources:
+      - { book: cleveland, page: 83, chapter: "2 Principles of Graph Construction", quote: "to use the pair of scale lines for a variable to show" }
+    principle: "Match secondary axes to units"
+    text: "Does a secondary axis used for a unit conversion locate equivalent values at the same positions on both scales?"
+    look: "Check that both axes describe the same quantity, name their units and align ticks with the stated conversion or transformation."
+    kinds: ["any"]
+    facts: []
+    plotly: "Check axis scales, baselines, units, and proportions against the underlying numbers in Plotly layout settings."
+    mode: "judgment"
+  - id: spatial-layout-fidelity
+    tier: wrong
+    task: geospatial
+    sources:
+      - { book: few, page: 134, chapter: "6 FUNDAMENTAL VARIATIONS OF GRAPHS", quote: "Lines of varying thickness or color intensity" }
+      - { book: few, page: 130, chapter: "6 FUNDAMENTAL VARIATIONS OF GRAPHS", quote: "we must rely on size, color" }
+      - { book: few, page: 131, chapter: "6 FUNDAMENTAL VARIATIONS OF GRAPHS", quote: "Points can be used to place" }
+      - { book: munzner, page: 261, chapter: "11 Manipulate View", quote: "whether distorting angles or areas is less problematic" }
+      - { book: munzner, page: 320, chapter: "13 Reduce Items and Attributes", quote: "The absolute position of clusters is not meaningful;" }
+      - { book: munzner, page: 85, chapter: "4 Analysis: Four Levels for Validation", quote: "while maintaining left-right and up-down ordering relationships." }
+      - { book: miller, page: 134, chapter: "6 Creating Effective Charts", quote: "Maps are superior to tables or other" }
+      - { book: miller, page: 135, chapter: "6 Creating Effective Charts", quote: "much more difficult to visualize from other types of charts" }
+      - { book: aigner, page: 186, chapter: "6 Computational Analysis Support", quote: "we certainly lose reference to the two variables" }
+      - { book: aigner, page: 186, chapter: "6 Computational Analysis Support", quote: "at least the principal components up to PC5" }
+      - { book: aigner, page: 182, chapter: "6 Computational Analysis Support", quote: "focus on fewer principal components than we have variables" }
+    principle: "Preserve meaningful spatial relationships"
+    text: "Does the layout preserve the positions, extents and relationships the spatial comparison relies on, and explain any intentional distortions?"
+    look: "Check site and path placement, regional extent and adjacency, and what distance means in schematic or projected views."
+    kinds: ["any"]
+    facts: []
+    plotly: "Check axis scales, baselines, units, and proportions against the underlying numbers in Plotly layout settings."
+    mode: "judgment"
+  - id: active-visual-emphasis
+    tier: bad
+    task: color-and-encoding
+    sources:
+      - { book: tufte, page: 182, chapter: "9 Aesthetics and Technique in Data Graphical Design", quote: "and not what to read in terms of content." }
+      - { book: knaflic, page: 42, chapter: "2 choosing an effective visual", quote: "designed to draw our eye there more quickly" }
+      - { book: knaflic, page: 84, chapter: "3 clutter is your enemy!", quote: "So many things are competing for our attention" }
+      - { book: knaflic, page: 108, chapter: "4 focus your audience's attention", quote: "you mostly avoid the use of preattentive attributes" }
+      - { book: tufte1997, page: 75, chapter: "4 The Smallest Effective Difference", quote: "will depend on the context, priority of particular visual elements" }
+      - { book: tufte1997, page: 77, chapter: "4 The Smallest Effective Difference", quote: "the appropriate size of small contrasts will depend on the context," }
+      - { book: few, page: 79, chapter: "5 VISUAL PERCEPTION AND GRAPHICAL COMMUNICATION", quote: "your message will become buried in visual clutter" }
+      - { book: few, page: 144, chapter: "7 GENERAL DESIGN FOR COMMUNICATION", quote: "Bigger objects, words, and numbers stand out more" }
+      - { book: few, page: 146, chapter: "7 GENERAL DESIGN FOR COMMUNICATION", quote: "you should make that information stand out clearly" }
+      - { book: jenkinson, page: 36, chapter: "3 The Table Title", quote: "The difficulty increases with classification complexity; or when" }
+      - { book: jenkinson, page: 40, chapter: "3 The Table Title", quote: "the data for the current census are stressed" }
+      - { book: jenkinson, page: 56, chapter: "3 The Table Title", quote: "the first title stresses the class being distributed" }
+      - { book: munzner, page: 109, chapter: "5 Marks and Channels", quote: "spotting one circle from a sea of squares." }
+      - { book: munzner, page: 111, chapter: "5 Marks and Channels", quote: "tilt, size, shape, proximity, and even shadow direction." }
+      - { book: munzner, page: 109, chapter: "5 Marks and Channels", quote: "how different the target item is from its surroundings." }
+      - { book: aigner, page: 5, chapter: "1 Introduction", quote: "Omitting or highlighting information indiscriminately can lead to misinterpretation" }
+      - { book: aigner, page: 156, chapter: "5 Involving the Human via Interaction", quote: "Emphasize interesting data among the rest of the data." }
+      - { book: aigner, page: 299, chapter: "Appendix A Survey of Visualization Techniques", quote: "highlighting the slope of a value helps" }
+    principle: "Emphasize the focal evidence"
+    text: "Do differences in mark weight, size, placement or styling guide attention to the intended evidence while leaving context visible?"
+    look: "Check which marks or annotations stand out first, how easily the focus can be found and whether competing or equally important elements receive appropriate weight."
+    kinds: ["any"]
+    facts: []
+    plotly: "Choose marks and channels that match the variable types and comparison task in Plotly."
+    mode: "judgment"
+  - id: categorical-amount-form
+    tier: bad
+    task: color-and-encoding
+    sources:
+      - { book: wilke, page: 37, chapter: "5 Directory of Visualizations", quote: "of using bars, we can also place dots" }
+      - { book: knaflic, page: 48, chapter: "2 choosing an effective visual", quote: "my goto graph type for plotting categorical data," }
+      - { book: knaflic, page: 52, chapter: "2 choosing an effective visual", quote: "use multiple series bar charts with caution." }
+      - { book: knaflic, page: 251, chapter: "10 final thoughts", quote: "Bar charts work great for categorical data" }
+      - { book: few, page: 135, chapter: "6 FUNDAMENTAL VARIATIONS OF GRAPHS", quote: "with a time series | but always vertical" }
+      - { book: few, page: 282, chapter: "12 SILLY GRAPHS THAT ARE BEST FORSAKEN", quote: "frequently misused as an alternative to pie charts" }
+      - { book: few, page: 106, chapter: "6 FUNDAMENTAL VARIATIONS OF GRAPHS", quote: "horizontal bars would work just as well." }
+      - { book: munzner, page: 97, chapter: "5 Marks and Channels", quote: "the height of the bar conveys a quantitative value" }
+      - { book: munzner, page: 157, chapter: "7 Arrange Tables", quote: "encourage discrete comparisons, while line graphs encourage trend assessments." }
+      - { book: munzner, page: 146, chapter: "7 Arrange Tables", quote: "An idiom could show one key and one value attribute" }
+      - { book: miller, page: 125, chapter: "6 Creating Effective Charts", quote: "For multiple-response items, use a clustered bar chart." }
+      - { book: miller, page: 120, chapter: "6 Creating Effective Charts", quote: "Most dimensions of quantitative compar- ison-value, difference," }
+      - { book: miller, page: 120, chapter: "6 Creating Effective Charts", quote: "Use a clustered bar chart to introduce" }
+    principle: "Choose marks for categorical amounts"
+    text: "Are discrete amounts shown with separate comparable marks, grouped when readers need to compare related amounts within each category?"
+    look: "Check for bars or points on an appropriate shared scale, visible groups and no interval-like continuity where the variable is discrete."
+    kinds: ["any"]
+    facts: []
+    plotly: "Choose marks and channels that match the variable types and comparison task in Plotly."
+    mode: "judgment"
+  - id: channel-data-type
+    tier: bad
+    task: color-and-encoding
+    sources:
+      - { book: cleveland, page: 51, chapter: "2 Principles of Graph Construction", quote: "Superposed data sets must be readily visually assembled." }
+      - { book: cleveland, page: 5, chapter: "Front matter", quote: "different categories of graphical elements in different" }
+      - { book: cleveland, page: 160, chapter: "3 Graphical Methods", quote: "letters encoding the four categories do not" }
+      - { book: wilke, page: 8, chapter: "2 Visualizing Data: Mapping Data onto Aesthetics", quote: "shape and line type can usually only represent discrete data" }
+      - { book: wilke, page: 27, chapter: "4 Color Scales", quote: "no one color should stand out relative to the others" }
+      - { book: wilke, page: 27, chapter: "4 Color Scales", quote: "the colors should not create the impression of an order" }
+      - { book: tufte1997, page: 46, chapter: "2 Visual and Statistical Thinking: Displays of Evidence for Making Decisions", quote: "a visual pattern unrelated to the substantive order of the measured scale." }
+      - { book: few, page: 146, chapter: "7 GENERAL DESIGN FOR COMMUNICATION", quote: "You could, however, select different hues for each." }
+      - { book: few, page: 146, chapter: "7 GENERAL DESIGN FOR COMMUNICATION", quote: "principles of similarity (e.g., common hues or shapes)" }
+      - { book: few, page: 208, chapter: "10 COMPONENT-LEVEL GRAPH DESIGN", quote: "demonstrates that sets of points can 7% be" }
+      - { book: jenkinson, page: 156, chapter: "10 The Stub: Construction Aids to Clarity", quote: "Italic is useful to set off such isolated lines." }
+      - { book: jenkinson, page: 156, chapter: "10 The Stub: Construction Aids to Clarity", quote: "the stub caption is usually roman" }
+      - { book: jenkinson, page: 156, chapter: "10 The Stub: Construction Aids to Clarity", quote: "Example A. Right: Colusa County....." }
+      - { book: munzner, page: 111, chapter: "5 Marks and Channels", quote: "similarity with the other categorical channels of hue" }
+      - { book: munzner, page: 224, chapter: "10 Map Color and Other Channels", quote: "extremely effective for categorical data and showing groupings" }
+      - { book: munzner, page: 94, chapter: "4 Analysis: Four Levels for Validation", quote: "Magnitude Channels: Ordered Attributes | Identity Channels: Categorical Attributes" }
+      - { book: miller, page: 134, chapter: "6 Creating Effective Charts", quote: "using different symbols to plot points from" }
+      - { book: miller, page: 450, chapter: "20 Writing for Applied Audiences", quote: "color to differentiate among groups in charts" }
+      - { book: aigner, page: 90, chapter: "4 Crafting Visualizations of Time-Oriented Data", quote: "For categorical variables, color-coding is a good alternative." }
+      - { book: aigner, page: 71, chapter: "3 Time & Time-Oriented Data", quote: "consider the characteristics of the data scale to design appropriate" }
+    principle: "Match channels to measurement type"
+    text: "Do visual channels convey identity, order, direction or cyclic position according to the underlying variable?"
+    look: "Check whether unordered categories are assigned unordered styles, ordered values have perceptible order and angular encodings reflect real cyclic or diverging structure."
+    kinds: ["any"]
+    facts: []
+    plotly: "Choose marks and channels that match the variable types and comparison task in Plotly."
+    mode: "judgment"
+  - id: channel-discriminability
+    tier: bad
+    task: color-and-encoding
+    sources:
+      - { book: tufte, page: 142, chapter: "7 Multifunctioning Graphical Elements", quote: "which reduce well, maintaining legibility even with individual areas" }
+      - { book: cleveland, page: 1, chapter: "Preface", quote: "a visualization fails if the decoding fails." }
+      - { book: cleveland, page: 233, chapter: "4 Graphical Perception", quote: "number of colors that can be used" }
+      - { book: cleveland, page: 212, chapter: "3 Graphical Methods", quote: "two desiderata is difficult because they play against one another;" }
+      - { book: wilke, page: 10, chapter: "2 Visualizing Data: Mapping Data onto Aesthetics", quote: "we need to show sufficiently large colored areas" }
+      - { book: wilke, page: 301, chapter: "25 Avoid Line Drawings", quote: "The different point styles, all black-and-white line-drawn symbols," }
+      - { book: wilke, page: 10, chapter: "2 Visualizing Data: Mapping Data onto Aesthetics", quote: "a scale must be one-to-one, such that for each specific data value" }
+      - { book: knaflic, page: 154, chapter: "6 dissecting model visuals", quote: "white with blue outline there looked overly cluttered" }
+      - { book: knaflic, page: 248, chapter: "10 final thoughts", quote: "graph background and far too many shades of orange." }
+      - { book: few, page: 77, chapter: "5 VISUAL PERCEPTION AND GRAPHICAL COMMUNICATION", quote: "you can use this set over and over" }
+      - { book: few, page: 78, chapter: "5 VISUAL PERCEPTION AND GRAPHICAL COMMUNICATION", quote: "harder to distinguish when used for small objects" }
+      - { book: few, page: 81, chapter: "5 VISUAL PERCEPTION AND GRAPHICAL COMMUNICATION", quote: "so that we can clearly distinguish the groups." }
+      - { book: munzner, page: 72, chapter: "4 Analysis: Four Levels for Validation", quote: "especially in terms of visual perception and memory." }
+      - { book: munzner, page: 107, chapter: "5 Marks and Channels", quote: "Linewidth has a limited number of discriminable bins." }
+      - { book: munzner, page: 152, chapter: "7 Arrange Tables", quote: "with an upper limit of around one dozen" }
+      - { book: aigner, page: 109, chapter: "4 Crafting Visualizations of Time-Oriented Data", quote: "too many or too few distinct value ranges." }
+      - { book: aigner, page: 3, chapter: "1 Introduction", quote: "addresses the cognitive capabilities of the human visual system" }
+      - { book: aigner, page: 104, chapter: "4 Crafting Visualizations of Time-Oriented Data", quote: "color scales to reduce physiological color contrasts" }
+    principle: "Make channel levels distinguishable"
+    text: "Can readers distinguish the visual levels used to encode different values or categories at the rendered size?"
+    look: "Check the number and spacing of levels for shape, width, orientation, size and shade, along with any unintended collisions between levels."
+    kinds: ["any"]
+    facts: []
+    plotly: "Choose marks and channels that match the variable types and comparison task in Plotly."
+    mode: "judgment"
+  - id: comparable-color-surrounds
+    tier: bad
+    task: color-and-encoding
+    sources:
+      - { book: few, page: 74, chapter: "5 VISUAL PERCEPTION AND GRAPHICAL COMMUNICATION", quote: "prevent context from causing a misperception of the message" }
+      - { book: munzner, page: 124, chapter: "6 Rules of Thumb", quote: "shifted toward blue, would conflict with color encoding." }
+      - { book: munzner, page: 113, chapter: "5 Marks and Channels", quote: "our perception of color and luminance is completely contextual," }
+      - { book: munzner, page: 123, chapter: "6 Rules of Thumb", quote: "highlights can change the hue or saturation, and shadows change" }
+    principle: "Keep mark surroundings comparable"
+    text: "Do comparable marks remain perceptually comparable against their surrounding colors and treatments?"
+    look: "Compare equal-value marks on different backgrounds or near contrasting neighbors. Check whether the surroundings change apparent lightness, color or other visible magnitude."
+    kinds: ["any"]
+    facts: []
+    plotly: "Choose marks and channels that match the variable types and comparison task in Plotly."
+    mode: "judgment"
+  - id: consolidate-categories-by-meaning
+    tier: bad
+    task: color-and-encoding
+    sources:
+      - { book: jenkinson, page: 180, chapter: "11 The Stub: Standard Listings and Inter-Stub Clarification", quote: "depending upon the degree of race detail shown separately" }
+      - { book: jenkinson, page: 180, chapter: "11 The Stub: Standard Listings and Inter-Stub Clarification", quote: "However, for preferred treatment of example C-1," }
+      - { book: jenkinson, page: 7, chapter: "Introduction", quote: "the amount to be presented, never in terms of the meaning" }
+      - { book: miller, page: 52, chapter: "4 Five More Technical Principles", quote: "there needn't be dozens of tiny categories" }
+      - { book: miller, page: 298, chapter: "14 Writing about Distributions and Associations", quote: "consider whether two or more small categories might be" }
+      - { book: miller, page: 298, chapter: "14 Writing about Distributions and Associations", quote: "these combinations are based on conceptual similarity. For example," }
+    principle: "Consolidate categories without hiding distinctions"
+    text: "When categories are combined, do the groups retain the distinctions needed for the comparison?"
+    look: "Inspect the grouping definition, what belongs to any remainder category and whether important small categories remain findable."
+    kinds: ["any"]
+    facts: []
+    plotly: "Choose marks and channels that match the variable types and comparison task in Plotly."
+    mode: "judgment"
+  - id: explanatory-axis-roles
+    tier: bad
+    task: color-and-encoding
+    sources:
+      - { book: cleveland, page: 41, chapter: "2 Principles of Graph Construction", quote: "is now on the horizontal scale with earlier times on the left" }
+      - { book: few, page: 107, chapter: "6 FUNDAMENTAL VARIATIONS OF GRAPHS", quote: "always use the horizontal axis for the time scale" }
+      - { book: few, page: 253, chapter: "10 COMPONENT-LEVEL GRAPH DESIGN", quote: "Never use horizontal bars for time-series values." }
+      - { book: few, page: 107, chapter: "6 FUNDAMENTAL VARIATIONS OF GRAPHS", quote: "horizontally, from left to right along" }
+      - { book: miller, page: 125, chapter: "6 Creating Effective Charts", quote: "put the modifier variable in the legend" }
+      - { book: miller, page: 127, chapter: "6 Creating Effective Charts", quote: "put the variable that is first in" }
+      - { book: miller, page: 127, chapter: "6 Creating Effective Charts", quote: "typically the independent variable is shown on" }
+      - { book: aigner, page: 324, chapter: "Appendix A Survey of Visualization Techniques", quote: "leads to clutter as well as a loss" }
+      - { book: aigner, page: 84, chapter: "4 Crafting Visualizations of Time-Oriented Data", quote: "direct visual connection between multiple variables and the time axis" }
+      - { book: aigner, page: 185, chapter: "6 Computational Analysis Support", quote: "In order to restore the temporal context, the bar graph" }
+    principle: "Put predictors on horizontal axes"
+    text: "When the plot shows a response across a predictor, is the predictor on the horizontal axis and the response on the vertical, unless the comparison calls for another orientation?"
+    look: "Inspect axis assignments and whether time or the main predictor runs along the axis and any modifying variable appears in separate traces or panels."
+    kinds: ["any"]
+    facts: []
+    plotly: "Choose marks and channels that match the variable types and comparison task in Plotly."
+    mode: "judgment"
+  - id: facet-for-comparison
+    tier: bad
+    task: multipanel
+    sources:
+      - { book: cleveland, page: 200, chapter: "3 Graphical Methods", quote: "Coplot intervals must be chosen to compromise between two competing criteria" }
+      - { book: cleveland, page: 201, chapter: "3 Graphical Methods", quote: "result of using the equal-count" }
+      - { book: wilke, page: 346, chapter: "29 Telling a Story and Making a Point", quote: "all the subfigures use the same type of visualization" }
+      - { book: few, page: 263, chapter: "11 DISPLAYING MANY VARIABLES AT ONCE", quote: "you can arrange them as a matrix." }
+      - { book: few, page: 268, chapter: "11 DISPLAYING MANY VARIABLES AT ONCE", quote: "assign one variable to the columns and the other to the rows." }
+      - { book: munzner, page: 146, chapter: "7 Arrange Tables", quote: "define a region of space for each item" }
+      - { book: munzner, page: 266, chapter: "12 Facet into Multiple Views", quote: "the order of partitioning, has a profound effect" }
+      - { book: munzner, page: 149, chapter: "7 Arrange Tables", quote: "in a one-dimensional list alignment, either horizontal or vertical" }
+    principle: "Choose facets for the comparison"
+    text: "Do facet variables, partitions and panel forms expose the intended comparisons while preserving enough structure within panels?"
+    look: "Check the variables used to divide observations, whether the intervals conceal or expose differences, and whether analytically distinct panels use suitable forms."
+    kinds: ["any"]
+    facts: []
+    plotly: "Choose marks and channels that match the variable types and comparison task in Plotly."
+    mode: "judgment"
+  - id: flow-and-path-encoding
+    tier: bad
+    task: color-and-encoding
+    sources:
+      - { book: tufte, page: 101, chapter: "4 Data-Ink and Graphical Redesign", quote: "The horizontals indicate the paired comparisons and would change" }
+      - { book: knaflic, page: 54, chapter: "2 choosing an effective visual", quote: "pull apart the pieces of a stacked bar chart" }
+      - { book: knaflic, page: 77, chapter: "3 clutter is your enemy!", quote: "stronger associative value than similar color, size, or shape" }
+      - { book: knaflic, page: 54, chapter: "2 choosing an effective visual", quote: "a starting point, increases and decreases, and the resulting ending point." }
+      - { book: few, page: 85, chapter: "5 VISUAL PERCEPTION AND GRAPHICAL COMMUNICATION", quote: "are much harder for our eyes to connect." }
+      - { book: few, page: 146, chapter: "7 GENERAL DESIGN FOR COMMUNICATION", quote: "the use of a line to connect points)" }
+      - { book: few, page: 85, chapter: "5 VISUAL PERCEPTION AND GRAPHICAL COMMUNICATION", quote: "the power of lines to reveal connectedness." }
+      - { book: munzner, page: 99, chapter: "5 Marks and Channels", quote: "A connection mark shows a pairwise relationship" }
+      - { book: munzner, page: 111, chapter: "5 Marks and Channels", quote: "use of link marks, as shown in Figure 5.5," }
+      - { book: munzner, page: 99, chapter: "5 Marks and Channels", quote: "Links cannot be represented by points," }
+      - { book: miller, page: 373, chapter: "17 Writing about Event History Analysis", quote: "include \"no event\" as one possible state" }
+      - { book: miller, page: 373, chapter: "17 Writing about Event History Analysis", quote: "used a tree diagram to illustrate the competing risks-death, rehospital-" }
+      - { book: aigner, page: 252, chapter: "Appendix A Survey of Visualization Techniques", quote: "arrows that connect tasks (e.g., an arrow" }
+      - { book: aigner, page: 262, chapter: "Appendix A Survey of Visualization Techniques", quote: "aims to visualize both of these aspects." }
+      - { book: aigner, page: 312, chapter: "Appendix A Survey of Visualization Techniques", quote: "used to represent flows of data such as money" }
+    principle: "Make connected paths readable"
+    text: "Do the marks show which stages, events or locations are connected and make relevant flow direction and magnitude readable?"
+    look: "Trace a path from source to destination. Verify that branching, signed contributions, direction, magnitude or dependencies are visible where they carry meaning."
+    kinds: ["any"]
+    facts: []
+    plotly: "Choose marks and channels that match the variable types and comparison task in Plotly."
+    mode: "judgment"
+  - id: hierarchy-display-form
+    tier: bad
+    task: color-and-encoding
+    sources:
+      - { book: wilke, page: 108, chapter: "11 Visualizing Nested Proportions", quote: "In a treemap, just as is the case" }
+      - { book: wilke, page: 40, chapter: "5 Directory of Visualizations", quote: "Parallel sets work better than either mosaic plots or treemaps when" }
+      - { book: wilke, page: 109, chapter: "11 Visualizing Nested Proportions", quote: "treemaps tend to work well when the proportions cannot meaningfully be described" }
+      - { book: munzner, page: 99, chapter: "5 Marks and Channels", quote: "A containment mark shows hierarchical relationships using areas," }
+      - { book: munzner, page: 161, chapter: "7 Arrange Tables", quote: "multidimensional tables with three keys is recursive subdivision" }
+      - { book: munzner, page: 359, chapter: "15 Analysis Case Studies", quote: "several dozen levels, whereas hundreds would be overwhelming" }
+    principle: "Expose hierarchy and useful depth"
+    text: "Does the hierarchy view reveal the levels, memberships and comparisons that matter?"
+    look: "Check tree or nested boundaries for clear depth, actual containment and accessible leaf comparisons, and whether shared subdivisions are shown as such."
+    kinds: ["any"]
+    facts: []
+    plotly: "Choose marks and channels that match the variable types and comparison task in Plotly."
+    mode: "judgment"
+  - id: icon-array-reading-task
+    tier: bad
+    task: color-and-encoding
+    sources:
+      - { book: wilke, page: 183, chapter: "16 Visualizing Uncertainty", quote: "frequency. There are 100 squares in each grid," }
+      - { book: few, page: 279, chapter: "12 SILLY GRAPHS THAT ARE BEST FORSAKEN", quote: "adults-people who don't usually need to practice counting." }
+      - { book: few, page: 279, chapter: "12 SILLY GRAPHS THAT ARE BEST FORSAKEN", quote: "A redesign of Figure 12.14 as a bar graph." }
+      - { book: few, page: 280, chapter: "12 SILLY GRAPHS THAT ARE BEST FORSAKEN", quote: "the values cannot be discerned without counting the icons" }
+    principle: "Arrange unit marks for reading"
+    text: "Does the arrangement of units support the intended reading of counts, proportions or uncertainty about individual outcomes?"
+    look: "Inspect grouping, fill order, alignment across arrays and whether a clustered or dispersed arrangement fits the task without requiring individual counting."
+    kinds: ["any"]
+    facts: []
+    plotly: "Choose marks and channels that match the variable types and comparison task in Plotly."
+    mode: "judgment"
+  - id: local-field-legibility
+    tier: bad
+    task: color-and-encoding
+    sources:
+      - { book: munzner, page: 281, chapter: "12 Facet into Multiple Views", quote: "noticeable boundaries will emerge where attribute values change" }
+      - { book: munzner, page: 190, chapter: "8 Arrange Spatial Data", quote: "the two local glyph idioms using arrows fared worst." }
+      - { book: aigner, page: 101, chapter: "4 Crafting Visualizations of Time-Oriented Data", quote: "The performance of glyphs for time-oriented data depends on tasks" }
+      - { book: aigner, page: 101, chapter: "4 Crafting Visualizations of Time-Oriented Data", quote: "having an overlap-free layout is generally a good starting point." }
+    principle: "Reveal patterns in spatial fields"
+    text: "Do contour, streamline or glyph choices make the relevant field structure visible at the displayed resolution?"
+    look: "Inspect contour spacing, streamline placement and glyph density for lost boundaries, ambiguous local direction or occluded features."
+    kinds: ["any"]
+    facts: []
+    plotly: "Choose marks and channels that match the variable types and comparison task in Plotly."
+    mode: "judgment"
+  - id: matrix-form-for-pairwise-data
+    tier: bad
+    task: color-and-encoding
+    sources:
+      - { book: cleveland, page: 195, chapter: "3 Graphical Methods", quote: "The labels of the variables are inside the boxes along the" }
+      - { book: wilke, page: 38, chapter: "5 Directory of Visualizations", quote: "and show amounts by color, via a heatmap" }
+      - { book: wilke, page: 117, chapter: "12 Visualizing Associations Among Two or More Quantitative Variables", quote: "matrix, or a correlogram. Finally, for very high-dimensional" }
+      - { book: wilke, page: 56, chapter: "6 Visualizing Amounts", quote: "an alternative to mapping data values onto positions via bars" }
+      - { book: munzner, page: 146, chapter: "7 Arrange Tables", quote: "An idiom could show two keys and one value" }
+      - { book: munzner, page: 160, chapter: "7 Arrange Tables", quote: "shows all possible pairwise combinations of attributes" }
+      - { book: munzner, page: 161, chapter: "7 Arrange Tables", quote: "tasks of finding correlations, trends, and outliers" }
+    principle: "Make pairwise patterns locatable"
+    text: "When many pairs must be inspected, does the display make each pair easy to locate without losing the patterns among pairs?"
+    look: "Inspect whether a scatterplot or color-encoded matrix provides systematic labeled coordinates and enough detail to inspect relevant pairwise patterns."
+    kinds: ["any"]
+    facts: []
+    plotly: "Choose marks and channels that match the variable types and comparison task in Plotly."
+    mode: "judgment"
+  - id: network-form-by-task
+    tier: bad
+    task: color-and-encoding
+    sources:
+      - { book: munzner, page: 208, chapter: "9 Arrange Networks and Trees", quote: "Explore topology, locate paths and clusters. Nodes: 1000-10,000." }
+      - { book: munzner, page: 212, chapter: "9 Arrange Networks and Trees", quote: "found by counting the number of filled-in cells" }
+      - { book: munzner, page: 358, chapter: "15 Analysis Case Studies", quote: "a task that is easy with node-link views" }
+    principle: "Choose network form by task"
+    text: "Does the network representation support the intended route, adjacency or link-value reading at the displayed density?"
+    look: "Compare whether a node-link view makes routes traceable or a matrix makes dense links and relevant cell values easier to look up."
+    kinds: ["any"]
+    facts: []
+    plotly: "Choose marks and channels that match the variable types and comparison task in Plotly."
+    mode: "judgment"
+  - id: preserve-matrix-key-semantics
+    tier: wrong
+    task: color-and-encoding
+    sources:
+      - { book: munzner, page: 157, chapter: "7 Arrange Tables", quote: "arranged in a two-dimensional matrix alignment where one key" }
+      - { book: munzner, page: 208, chapter: "9 Arrange Networks and Trees", quote: "the full square matrix has meaning, because links can be asymmetric" }
+    principle: "Preserve both matrix keys"
+    text: "Does the matrix dedicate one dimension to each key and correctly preserve the meaning of ordered pairs?"
+    look: "Check row and column keys against the source and verify that reverse-direction values are retained where they differ."
+    kinds: ["any"]
+    facts: []
+    plotly: "Choose marks and channels that match the variable types and comparison task in Plotly."
+    mode: "judgment"
+  - id: profiles-across-many-attributes
+    tier: bad
+    task: color-and-encoding
+    sources:
+      - { book: munzner, page: 165, chapter: "7 Arrange Tables", quote: "Effective use with 13 items and 7 attributes." }
+      - { book: munzner, page: 165, chapter: "7 Arrange Tables", quote: "how to determine the order of the axes" }
+      - { book: munzner, page: 162, chapter: "7 Arrange Tables", quote: "visualizing many quantitative attributes at once using spatial position" }
+    principle: "Keep multivariable profiles traceable"
+    text: "When readers need to follow individual profiles across many attributes, can they trace cases and compare the attributes that belong together?"
+    look: "In a many-axis display, check adjacent axis assignments, spacing, scale length and path density. Follow unusual and typical cases across the axes."
+    kinds: ["any"]
+    facts: []
+    plotly: "Choose marks and channels that match the variable types and comparison task in Plotly."
+    mode: "judgment"
+  - id: quantitative-channel-priority
+    tier: bad
+    task: color-and-encoding
+    sources:
+      - { book: wilke, page: 121, chapter: "12 Visualizing Associations Among Two or More Quantitative Variables", quote: "better at judging position than symbol size, correlations" }
+      - { book: wilke, page: 120, chapter: "12 Visualizing Associations Among Two or More Quantitative Variables", quote: "encoded as bubble size are harder to perceive than differences" }
+      - { book: knaflic, page: 101, chapter: "4 focus your audience's attention", quote: "line length, spatial position, or to a more limited extent" }
+      - { book: few, page: 72, chapter: "5 VISUAL PERCEPTION AND GRAPHICAL COMMUNICATION", quote: "The most effective of these is 2-D position." }
+      - { book: few, page: 191, chapter: "9 GENERAL GRAPH DESIGN", quote: "length and 2-D position. Quantitative values in graphs" }
+      - { book: few, page: 73, chapter: "5 VISUAL PERCEPTION AND GRAPHICAL COMMUNICATION", quote: "it is best to avoid color intensity" }
+      - { book: munzner, page: 238, chapter: "10 Map Color and Other Channels", quote: "it is in an equivalence class with volume" }
+      - { book: munzner, page: 101, chapter: "5 Marks and Channels", quote: "The final two channels, curvature and volume" }
+      - { book: munzner, page: 112, chapter: "5 Marks and Channels", quote: "Placing a common frame around the bars provides another" }
+      - { book: aigner, page: 186, chapter: "6 Computational Analysis Support", quote: "frequencies of score values are mapped onto color" }
+      - { book: aigner, page: 103, chapter: "4 Crafting Visualizations of Time-Oriented Data", quote: "an adequate specification of tasks is required." }
+      - { book: aigner, page: 90, chapter: "4 Crafting Visualizations of Time-Oriented Data", quote: "using position or length is more effective than using color" }
+    principle: "Use precise channels for comparisons"
+    text: "Does the intended comparison use the most readily judged suitable channel, with aligned position or length where precision matters?"
+    look: "Find which marks encode the key quantities and compare their ease of judgment with less precise options such as area, curvature or intensity."
+    kinds: ["any"]
+    facts: []
+    plotly: "Choose marks and channels that match the variable types and comparison task in Plotly."
+    mode: "judgment"
+  - id: quantitative-palette-design
+    tier: bad
+    task: color-and-encoding
+    sources:
+      - { book: cleveland, page: 233, chapter: "4 Graphical Perception", quote: "From the middle to the extremes, the" }
+      - { book: cleveland, page: 212, chapter: "3 Graphical Methods", quote: "There are two hues, cyan and magenta; as we move from the" }
+      - { book: wilke, page: 30, chapter: "4 Color Scales", quote: "Diverging scales need to be balanced, so that the progression" }
+      - { book: wilke, page: 32, chapter: "4 Color Scales", quote: "a diverging scale is justified here, because 50% is a meaningful midpoint" }
+      - { book: wilke, page: 175, chapter: "15 Visualizing Geospatial Data", quote: "it is often appropriate to bin the data values into discrete groups" }
+      - { book: munzner, page: 221, chapter: "10 Map Color and Other Channels", quote: "is the best match with what we see" }
+      - { book: munzner, page: 233, chapter: "10 Map Color and Other Channels", quote: "with a clear segmentation at the zero point" }
+      - { book: munzner, page: 233, chapter: "10 Map Color and Other Channels", quote: "The zero point matches with sea level" }
+      - { book: aigner, page: 104, chapter: "4 Crafting Visualizations of Time-Oriented Data", quote: "Yellow encodes a match of some selection criteria" }
+      - { book: aigner, page: 107, chapter: "4 Crafting Visualizations of Time-Oriented Data", quote: "represented by only a narrow range of colors." }
+      - { book: aigner, page: 107, chapter: "4 Crafting Visualizations of Time-Oriented Data", quote: "determined by the cumulative frequencies of the bins." }
+    principle: "Calibrate the quantitative color scale"
+    text: "Does the quantitative scale convey the intended changes without creating spurious boundaries or hiding important differences?"
+    look: "Check perceptual step sizes, any explicit bins, diverging center, outlier behavior and how the scale resolves changes of interest."
+    kinds: ["any"]
+    facts: []
+    plotly: "Choose marks and channels that match the variable types and comparison task in Plotly."
+    mode: "judgment"
+  - id: scale-transformation-by-task
+    tier: bad
+    task: color-and-encoding
+    sources:
+      - { book: cleveland, page: 37, chapter: "2 Principles of Graph Construction", quote: "accuracy might be conveyed more readily on" }
+      - { book: wilke, page: 155, chapter: "14 Visualizing Trends", quote: "y axis is logarithmic and the x axis" }
+      - { book: wilke, page: 20, chapter: "3 Coordinate Systems and Axes", quote: "the recommendation is sometimes to use a square-root scale" }
+      - { book: wilke, page: 21, chapter: "3 Coordinate Systems and Axes", quote: "the natural scale for data that comes in squares" }
+      - { book: munzner, page: 147, chapter: "7 Arrange Tables", quote: "Additional transformations can also be used to shed more light" }
+    principle: "Choose scales for the relationship"
+    text: "Does any axis transformation make the intended relationship or comparison easier to read while preserving meaningful features such as zero where needed?"
+    look: "Check whether the transformation helps expose the functional pattern or retain relevant count or area relationships, and whether the axis makes the transformed spacing evident."
+    kinds: ["any"]
+    facts: []
+    plotly: "Choose marks and channels that match the variable types and comparison task in Plotly."
+    mode: "judgment"
+  - id: separable-mark-channels
+    tier: bad
+    task: color-and-encoding
+    sources:
+      - { book: wilke, page: 41, chapter: "5 Directory of Visualizations", quote: "want to show one quantitative variable relative to" }
+      - { book: wilke, page: 171, chapter: "15 Visualizing Geospatial Data", quote: "dimensions via aesthetics such as color or shape." }
+      - { book: munzner, page: 106, chapter: "5 Marks and Channels", quote: "You must consider a continuum of potential interactions" }
+      - { book: munzner, page: 107, chapter: "5 Marks and Channels", quote: "Size interacts with many visual channels, including shape." }
+      - { book: munzner, page: 109, chapter: "5 Marks and Channels", quote: "it's wise to keep this consideration in mind" }
+      - { book: aigner, page: 245, chapter: "Appendix A Survey of Visualization Techniques", quote: "colored to encode additional information, such as the time of day" }
+    principle: "Keep simultaneous encodings separable"
+    text: "Can readers recover each independent attribute encoded on the same mark without interference from the others?"
+    look: "Inspect bivariate colors and combinations of size, width, height, position or other channels for any unintended composite reading."
+    kinds: ["any"]
+    facts: []
+    plotly: "Choose marks and channels that match the variable types and comparison task in Plotly."
+    mode: "judgment"
+  - id: show-composition-and-totals
+    tier: bad
+    task: proportions
+    sources:
+      - { book: wilke, page: 40, chapter: "5 Directory of Visualizations", quote: "Stacked bars look awkward for a single set of proportions" }
+      - { book: wilke, page: 157, chapter: "14 Visualizing Trends", quote: "we can also separate a time series into multiple distinct components" }
+      - { book: wilke, page: 99, chapter: "10 Visualizing Proportions", quote: "the problem of shifting internal bars disappears if there are only two" }
+      - { book: knaflic, page: 54, chapter: "2 choosing an effective visual", quote: "include the absolute numbers for each category total" }
+      - { book: knaflic, page: 63, chapter: "2 choosing an effective visual", quote: "by showing that the pieces sum to 100%." }
+      - { book: knaflic, page: 52, chapter: "2 choosing an effective visual", quote: "compare totals across categories and also see the subcomponent pieces" }
+      - { book: few, page: 284, chapter: "12 SILLY GRAPHS THAT ARE BEST FORSAKEN", quote: "for the primary purpose of comparing the totals" }
+      - { book: few, page: 332, chapter: "Appendix G ANSWERS TO PRACTICE IN TABLE DESIGN", quote: "Adding per-product percentage of the whole revenue measures" }
+      - { book: few, page: 20, chapter: "2 SIMPLE STATISTICS TO GET YOU STARTED", quote: "values that have been expressed as percentages." }
+      - { book: munzner, page: 154, chapter: "7 Arrange Tables", quote: "Streamgraphs scale to a larger number of categories" }
+      - { book: munzner, page: 151, chapter: "7 Arrange Tables", quote: "They support the task of lookup according to either" }
+      - { book: munzner, page: 152, chapter: "7 Arrange Tables", quote: "can be shown with a normalized stacked bar chart" }
+      - { book: miller, page: 125, chapter: "6 Creating Effective Charts", quote: "Create a stacked bar chart to show" }
+      - { book: miller, page: 125, chapter: "6 Creating Effective Charts", quote: "To emphasize differences in level while also" }
+      - { book: miller, page: 125, chapter: "6 Creating Effective Charts", quote: "it is virtually impossible to assess the relative contribution" }
+      - { book: aigner, page: 285, chapter: "Appendix A Survey of Visualization Techniques", quote: "is a suitable approach to visualizing multiple time-dependent variables" }
+      - { book: aigner, page: 288, chapter: "Appendix A Survey of Visualization Techniques", quote: "it is sensitive to the order of the layers" }
+      - { book: aigner, page: 288, chapter: "Appendix A Survey of Visualization Techniques", quote: "emphasize the total sum of values while providing information" }
+    principle: "Expose components and totals"
+    text: "Does a part-to-whole display make the needed totals and component comparisons directly readable?"
+    look: "Check absolute totals versus normalized shares, the ordering and baseline available to each component, and any companion view needed for precise comparisons."
+    kinds: ["any"]
+    facts: []
+    plotly: "Choose marks and channels that match the variable types and comparison task in Plotly."
+    mode: "judgment"
+  - id: split-overloaded-views
+    tier: bad
+    task: color-and-encoding
+    sources:
+      - { book: few, page: 195, chapter: "9 GENERAL GRAPH DESIGN", quote: "what can be more effectively presented in several." }
+      - { book: few, page: 202, chapter: "9 GENERAL GRAPH DESIGN", quote: "use multiple related graphs in a series," }
+      - { book: few, page: 336, chapter: "Appendix H ANSWERS TO PRACTICE IN GRAPH DESIGN", quote: "It is difficult to display 12 products by four quarters" }
+      - { book: jenkinson, page: 64, chapter: "4 The Table Number", quote: "the master or totality table may not appear." }
+      - { book: jenkinson, page: 114, chapter: "9 The Stub: Heads and Captions", quote: "the possibility of splitting the table" }
+      - { book: munzner, page: 261, chapter: "11 Manipulate View", quote: "a view for each possible combination of dimensions." }
+      - { book: munzner, page: 289, chapter: "12 Facet into Multiple Views", quote: "heavyweight divisions according to attribute types and semantics" }
+      - { book: munzner, page: 268, chapter: "12 Facet into Multiple Views", quote: "they can each show only a subset of the attributes" }
+      - { book: miller, page: 430, chapter: "19 Speaking about Multivariate Analyses", quote: "By dividing the analytic points across several slides" }
+      - { book: miller, page: 456, chapter: "20 Writing for Applied Audiences", quote: "each addressing one aspect of the topic." }
+      - { book: miller, page: 107, chapter: "5 Creating Effective Tables", quote: "Redesign it into several tables, each of which encom- passes" }
+      - { book: aigner, page: 130, chapter: "5 Involving the Human via Interaction", quote: "by focusing on relevant data aspects and particular tasks" }
+      - { book: aigner, page: 130, chapter: "5 Involving the Human via Interaction", quote: "a confusing and overloaded display that users can hardly interpret." }
+      - { book: aigner, page: 206, chapter: "7 Guiding the Selection of Visualization Techniques", quote: "a combination of different visualization techniques in a multiple-views approach" }
+    principle: "Separate overloaded comparisons into views"
+    text: "When one display cannot keep different comparisons readable, do focused views show each comparison clearly?"
+    look: "Inspect competing encodings, labels and overlays, and check whether a separate task-oriented view clarifies the comparison that otherwise gets lost."
+    kinds: ["any"]
+    facts: []
+    plotly: "Choose marks and channels that match the variable types and comparison task in Plotly."
+    mode: "judgment"
+  - id: temporal-mark-choice
+    tier: bad
+    task: time-series
+    sources:
+      - { book: tufte, page: 169, chapter: "8 Data Density and Small Multiples", quote: "ne pas commencer par un trop petit cercle" }
+      - { book: tufte, page: 169, chapter: "8 Data Density and Small Multiples", quote: "elle est moins efficace que la construction orthogonale" }
+      - { book: tufte, page: 169, chapter: "8 Data Density and Small Multiples", quote: "de préférence dans une forme spirale (15)" }
+      - { book: cleveland, page: 188, chapter: "3 Graphical Methods", quote: "A step function plot is appropriate when" }
+      - { book: cleveland, page: 184, chapter: "3 Graphical Methods", quote: "A connected plot is appropriate when the time series is smooth" }
+      - { book: cleveland, page: 184, chapter: "3 Graphical Methods", quote: "A vertical line plot is" }
+      - { book: wilke, page: 22, chapter: "3 Coordinate Systems and Axes", quote: "Polar coordinates can be useful for data of a periodic nature" }
+      - { book: wilke, page: 42, chapter: "5 Directory of Visualizations", quote: "When the x axis represents time or a strictly increasing quantity" }
+      - { book: wilke, page: 135, chapter: "13 Visualizing Time Series and Other Functions of an Independent Variable", quote: "a scatterplot is not a good idea, because the individual time" }
+      - { book: knaflic, page: 48, chapter: "2 choosing an effective visual", quote: "lines work well to show data over time," }
+      - { book: knaflic, page: 251, chapter: "10 final thoughts", quote: "Line charts are usually best for continuous data." }
+      - { book: knaflic, page: 43, chapter: "2 choosing an effective visual", quote: "it implies a connection between the points" }
+      - { book: few, page: 108, chapter: "6 FUNDAMENTAL VARIATIONS OF GRAPHS", quote: "distract from the overall shape of the data." }
+      - { book: few, page: 274, chapter: "12 SILLY GRAPHS THAT ARE BEST FORSAKEN", quote: "Displays involving time are the one common instance" }
+      - { book: few, page: 274, chapter: "12 SILLY GRAPHS THAT ARE BEST FORSAKEN", quote: "a circle may be used to represent it." }
+      - { book: munzner, page: 28, chapter: "2 What: Data Abstraction", quote: "interpolation between them is not a meaningful concept." }
+      - { book: munzner, page: 167, chapter: "7 Arrange Tables", quote: "may be misleading. Radial layouts imply an asymmetry" }
+      - { book: munzner, page: 170, chapter: "7 Arrange Tables", quote: "are more effective at showing cyclic patterns." }
+      - { book: miller, page: 127, chapter: "6 Creating Effective Charts", quote: "To show distribution of a continuous variable," }
+      - { book: miller, page: 129, chapter: "6 Creating Effective Charts", quote: "create a line chart with the continuous vari- able" }
+      - { book: miller, page: 141, chapter: "6 Creating Effective Charts", quote: "fajqelsen Juapuadap snonuluod pure ayqeiien & snonulquoo" }
+      - { book: aigner, page: 2, chapter: "1 Introduction", quote: "just considering the time as an ordinal dimension" }
+      - { book: aigner, page: 90, chapter: "4 Crafting Visualizations of Time-Oriented Data", quote: "examples that emphasize the cyclic character of time" }
+      - { book: aigner, page: 233, chapter: "Appendix A Survey of Visualization Techniques", quote: "This makes comparisons easier than with point plots." }
+    principle: "Match marks to temporal structure"
+    text: "Do the marks and layout reflect how the series progresses and support the temporal comparison readers need to make?"
+    look: "Check whether ordered observations, discrete periods, step transitions or cycles warrant points, lines, bars, steps or a calendar view. Look for connectors implying progression across unrelated categories."
+    kinds: ["any"]
+    facts: []
+    plotly: "Choose marks and channels that match the variable types and comparison task in Plotly."
+    mode: "judgment"
+  - id: thematic-map-context
+    tier: bad
+    task: geospatial
+    sources:
+      - { book: wilke, page: 169, chapter: "15 Visualizing Geospatial Data", quote: "different types of layers in most online map" }
+      - { book: wilke, page: 170, chapter: "15 Visualizing Geospatial Data", quote: "generally recommended to add a scale bar and a north arrow" }
+      - { book: munzner, page: 180, chapter: "8 Arrange Spatial Data", quote: "so that it is suitable for the intended task" }
+      - { book: munzner, page: 30, chapter: "2 What: Data Abstraction", quote: "it is the backdrop against which additional information is overlaid." }
+      - { book: munzner, page: 30, chapter: "2 What: Data Abstraction", quote: "at an appropriate level of detail for the task at hand" }
+      - { book: miller, page: 135, chapter: "6 Creating Effective Charts", quote: "a ruler to show scale. Most of" }
+    principle: "Include useful geographic context"
+    text: "Does the thematic map provide the geographic references readers need to orient themselves and judge location or extent?"
+    look: "Look for suitable background layers and landmark detail, and check whether direction or distance can be read where it matters."
+    kinds: ["any"]
+    facts: []
+    plotly: "Choose marks and channels that match the variable types and comparison task in Plotly."
+    mode: "judgment"
+  - id: time-interval-encoding
+    tier: bad
+    task: time-series
+    sources:
+      - { book: aigner, page: 260, chapter: "Appendix A Survey of Visualization Techniques", quote: "undefined parts and different granularities are indicated visually" }
+      - { book: aigner, page: 303, chapter: "Appendix A Survey of Visualization Techniques", quote: "one cannot tell the temporal distance between them" }
+      - { book: aigner, page: 340, chapter: "Appendix A Survey of Visualization Techniques", quote: "A simple and intuitive way of depicting incidents" }
+    principle: "Show temporal boundaries and duration"
+    text: "Are intervals drawn along time so readers can distinguish elapsed duration, nested periods and uncertain or open boundaries?"
+    look: "Check the start and end positions against the time scale and look for explicit marks for uncertain limits, open ends and coarser time boundaries as needed."
+    kinds: ["any"]
+    facts: []
+    plotly: "Choose marks and channels that match the variable types and comparison task in Plotly."
+    mode: "judgment"
+  - id: trace-entities-across-views
+    tier: bad
+    task: color-and-encoding
+    sources:
+      - { book: tufte, page: 135, chapter: "6 Data-Ink Maximization and Graphical Design", quote: "The quantitative history of a single observation can be traced" }
+      - { book: wilke, page: 42, chapter: "5 Directory of Visualizations", quote: "to adjacent time points (see \"Time Series of" }
+      - { book: wilke, page: 129, chapter: "12 Visualizing Associations Among Two or More Quantitative Variables", quote: "to compare more than two measurements at a" }
+      - { book: wilke, page: 141, chapter: "13 Visualizing Time Series and Other Functions of an Independent Variable", quote: "confuse order and direction in a connected scatterplot" }
+      - { book: knaflic, page: 46, chapter: "2 choosing an effective visual", quote: "the slopegraph might look something like Figure 2.10." }
+      - { book: knaflic, page: 45, chapter: "2 choosing an effective visual", quote: "two time periods or points of comparison" }
+      - { book: knaflic, page: 47, chapter: "2 choosing an effective visual", quote: "If many of the lines are overlapping," }
+      - { book: tufte1997, page: 40, chapter: "2 Visual and Statistical Thinking: Displays of Evidence for Making Decisions", quote: "the same rocket has three different names:" }
+      - { book: tufte1997, page: 108, chapter: "6 Multiples in Space and Time", quote: "demands a quicker tempo and greater density of time-sampling" }
+      - { book: few, page: 338, chapter: "Appendix H ANSWERS TO PRACTICE IN GRAPH DESIGN", quote: "with a line graph with one line per company," }
+      - { book: jenkinson, page: 102, chapter: "8 The Stub: General and Definitions", quote: "always carries the same number whether the listing is complete or incomplete" }
+      - { book: munzner, page: 205, chapter: "9 Arrange Networks and Trees", quote: "using the same seed for the pseudorandom number generator" }
+      - { book: munzner, page: 276, chapter: "12 Facet into Multiple Views", quote: "there is no linkage between the views" }
+      - { book: munzner, page: 142, chapter: "6 Rules of Thumb", quote: "than both small multiples and trace lines for exploratory analysis" }
+      - { book: miller, page: 378, chapter: "17 Writing about Event History Analysis", quote: "percentage of respondents who experienced each trajectory" }
+      - { book: aigner, page: 303, chapter: "Appendix A Survey of Visualization Techniques", quote: "including further visual cues in addition to arrows" }
+      - { book: aigner, page: 90, chapter: "4 Crafting Visualizations of Time-Oriented Data", quote: "the authors advise to use segment length whenever possible" }
+      - { book: aigner, page: 326, chapter: "Appendix A Survey of Visualization Techniques", quote: "the change over time can be represented by traces" }
+    principle: "Make individual trajectories traceable"
+    text: "Can readers follow the same entity or observation across occasions, states or coordinated views?"
+    look: "Inspect stable identifiers and positions, meaningful path connections, time and direction cues, and whether the displayed sampling supports tracking important changes."
+    kinds: ["any"]
+    facts: []
+    plotly: "Choose marks and channels that match the variable types and comparison task in Plotly."
+    mode: "judgment"
+  - id: traceable-network-layout
+    tier: bad
+    task: color-and-encoding
+    sources:
+      - { book: wilke, page: 115, chapter: "11 Visualizing Nested Proportions", quote: "the arrangement of the colored bands in the middle" }
+      - { book: wilke, page: 115, chapter: "11 Visualizing Nested Proportions", quote: "the sets that define the coloring should appear all the way" }
+      - { book: wilke, page: 115, chapter: "11 Visualizing Nested Proportions", quote: "it is a good idea to change the order of the sets" }
+      - { book: munzner, page: 85, chapter: "4 Analysis: Four Levels for Validation", quote: "Flow maps reduce visual clutter by merging edges," }
+      - { book: munzner, page: 202, chapter: "9 Arrange Networks and Trees", quote: "the spacing in between them cannot be seen" }
+      - { book: munzner, page: 85, chapter: "4 Analysis: Four Levels for Validation", quote: "graph layout algorithms to minimize edge crossings" }
+      - { book: aigner, page: 263, chapter: "Appendix A Survey of Visualization Techniques", quote: "with minimal crossings, bend angles, and display space" }
+      - { book: aigner, page: 344, chapter: "Appendix A Survey of Visualization Techniques", quote: "reduce edge crossing and straighten unnecessarily curvy edges" }
+      - { book: aigner, page: 383, chapter: "Appendix A Survey of Visualization Techniques", quote: "to alleviate problems with arcs crossing multiple axes" }
+    principle: "Reduce obstacles to path tracing"
+    text: "Can readers trace the relevant links in a network or flow display through its actual layout?"
+    look: "Look for avoidable crossings, bends, overlaps and ambiguous endpoints. Check that any repeated node is identifiably the same entity."
+    kinds: ["any"]
+    facts: []
+    plotly: "Choose marks and channels that match the variable types and comparison task in Plotly."
+    mode: "judgment"
+  - id: visual-grouping
+    tier: bad
+    task: color-and-encoding
+    sources:
+      - { book: knaflic, page: 152, chapter: "6 dissecting model visuals", quote: "to tie it visually with this year's progress," }
+      - { book: knaflic, page: 52, chapter: "2 choosing an effective visual", quote: "the bars should be wider than the white space" }
+      - { book: knaflic, page: 52, chapter: "2 choosing an effective visual", quote: "your audience wants to compare areas instead of lengths." }
+      - { book: few, page: 145, chapter: "7 GENERAL DESIGN FOR COMMUNICATION", quote: "break down its content into different topics. The" }
+      - { book: few, page: 212, chapter: "10 COMPONENT-LEVEL GRAPH DESIGN", quote: "always maintain a balance between the width of" }
+      - { book: few, page: 213, chapter: "10 COMPONENT-LEVEL GRAPH DESIGN", quote: "I prefer ordinarily to stick within the range" }
+      - { book: jenkinson, page: 138, chapter: "10 The Stub: Construction Aids to Clarity", quote: "a space break is essential above each such caption." }
+      - { book: jenkinson, page: 140, chapter: "10 The Stub: Construction Aids to Clarity", quote: "If no such space break is provided," }
+      - { book: munzner, page: 6, chapter: "1 What's Vis, and Why Do It?", quote: "a nonoptimal diagram may group irrelevant information together," }
+      - { book: munzner, page: 145, chapter: "7 Arrange Tables", quote: "grouping items within the region, is also about" }
+      - { book: munzner, page: 150, chapter: "7 Arrange Tables", quote: "white space interleaved between the bar line marks" }
+      - { book: aigner, page: 263, chapter: "Appendix A Survey of Visualization Techniques", quote: "comparing the similarity of data objects over time" }
+      - { book: aigner, page: 263, chapter: "Appendix A Survey of Visualization Techniques", quote: "This basic encoding is useful in a variety of scenarios." }
+    principle: "Make related groups visible"
+    text: "Do proximity, similarity, enclosure or connections show which elements belong together without implying extra groups?"
+    look: "Check spacing within and between sets, shared mark styles, enclosures and any heading or connector that indicates membership."
+    kinds: ["any"]
+    facts: []
+    plotly: "Choose marks and channels that match the variable types and comparison task in Plotly."
+    mode: "judgment"
 findings:
   - id: non-zero-baseline
     questions: [zero-baseline, lie-factor]

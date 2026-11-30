@@ -3,8 +3,8 @@ name: xpd
 description: >-
   Python library habits, static audits, and recorded review ledgers with xpd: run xpd check,
   audit, find, api, profile, equiv, and gates; and run recorded
-  start/plan/gate/finish ledgers for charts (Tufte, Cleveland, and Wilke charts/tables in
-  Python, JavaScript, or TypeScript), data-prep, time-series, feature-engineering, modeling, math-opt
+  start/plan/gate/finish ledgers for charts (165 principles across ten visualization and table
+  books in Python, JavaScript, or TypeScript), data-prep, time-series, feature-engineering, modeling, math-opt
   (CVXPY/pymoo/skfolio), enhance (untangle, harden, discover, optimize), and quest.
 ---
 
@@ -85,7 +85,7 @@ with MCP `show_ledger`):
 
 | Workflow | Scope and key finding kinds | Options / special rules |
 | --- | --- | --- |
-| `charts` | Charts & tables in Plotly, Dash, AG Grid, Matplotlib, Seaborn, pandas, and JS/TS Plotly (81 principles across Tufte, Cleveland, and Wilke with `wrong`/`bad`/`ugly` tiers: CVD color, uncertainty, distributions, log scales, geospatial, typography, tables) | `--adapter figures.py` (`figures()`) or command adapter printing JSON; filter questions with `--book` and `--tier` |
+| `charts` | Charts & tables in Plotly, Dash, AG Grid, Matplotlib, Seaborn, pandas, and JS/TS Plotly (165 principles across ten visualization and table books with `wrong`/`bad`/`ugly` tiers: CVD color, uncertainty, distributions, log scales, geospatial, typography, tables) | `--adapter figures.py` (`figures()`) or command adapter printing JSON; filter questions with `--book` and `--tier` |
 | `data-prep` | Ingestion, joins (`merge-without-validate`, `skrub` `fuzzy_join`/`Joiner`/`Cleaner`/`TableReport`), leakage (`fit-before-split`), imputation/capping (`feature_engine` `MeanMedianImputer`/`Winsorizer`), scaling (`SquashingScaler`), nulls, dtypes | `--adapter prep.py` (`columns()`), `--target <col>`; prove rewrites with `xpd equiv` |
 | `time-series` | Time series cadence, intermittency, seasonality, breaks, group coherence, lags | `--adapter series.py` (`series()` returning `unique_id, ds, y`); drop periods with <2 cycles |
 | `feature-engineering` | Domain mechanism, cutoff, rolling leakage, feature transforms (scalers, `skrub` `TableVectorizer`/`StringEncoder`/`GapEncoder`/`MinHashEncoder`/`DatetimeEncoder`/`SquashingScaler`/`DataOp`, `feature_engine` encoding/discretisation/creation/selection/forecasting/transforms, `MonotonicSplineTransformer`, `IntervalEncoder`, `SplineTransformer`, `category_encoders`, panel lags), separate target transforms or native losses (`TransformedTargetRegressor`, `GlobalSklearnTransformer`, `Local*Scaler`, `ZeroInflatedRegressor`), 4-tier grouping (`GroupedTransformer`, `HierarchicalRegressor`, `mlforecast`), sample weights (`DecayEstimator`, `weight_col`, metadata routing), and fold ablation / held-out importance (`fippy` `Explainer.loco()`/`FeatureGroup`/`cfi()`/`sage()`, `effector` `ALE`/`find_regions()`) | `feature-review.json` manifest (optional `pipeline.owner` and `pipeline.group_cols`) + development-only `--adapter adapter.py` (`review()` with `group_columns` and `variants`), never holdout; see `xpd api xpd/recipe/feature-representation` |

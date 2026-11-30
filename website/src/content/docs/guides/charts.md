@@ -1,11 +1,11 @@
 ---
-title: Review charts and tables against Tufte, Cleveland, and Wilke
-description: Audit charts and presentation tables in Python and JavaScript and TypeScript against 81 principles from Tufte, Cleveland, and Wilke with tiered mechanical findings and a recorded ledger.
+title: Review charts and tables against ten visualization and table books
+description: Audit charts and presentation tables in Python and JavaScript and TypeScript against 165 principles from ten visualization and table books with tiered mechanical findings and a recorded ledger.
 sidebar:
   order: 6
 ---
 
-Run `xpd charts <paths>` to audit charts and presentation tables in Python (Plotly, Dash, Dash AG Grid, Matplotlib, Seaborn, pandas) and JavaScript and TypeScript (`react-plotly.js`, `plotly.js`, `ag-grid-react`, `ag-grid-community`) against 81 principles synthesized from Edward Tufte's "The Visual Display of Quantitative Information" (second edition), William S. Cleveland's "The Elements of Graphing Data" (revised edition), and Claus O. Wilke's "Fundamentals of Data Visualization". Add `--adapter` to measure rendered figures and `xpd charts start` to run a gated review ledger.
+Run `xpd charts <paths>` to audit charts and presentation tables in Python (Plotly, Dash, Dash AG Grid, Matplotlib, Seaborn, pandas) and JavaScript and TypeScript (`react-plotly.js`, `plotly.js`, `ag-grid-react`, `ag-grid-community`) against 165 principles synthesized from ten visualization and presentation table books: Tufte (2001, 1997), Cleveland (1994), Wilke (2019), Knaflic (2015), Few (2012), Jenkinson (1949), Munzner (2014), Miller (2015), and Aigner et al. (2023). Add `--adapter` to measure rendered figures and `xpd charts start` to run a gated review ledger.
 
 The [chart gallery](../chart-examples/) compares Plotly charts before and after applying each principle, with book, severity tier, and live color-vision deficiency filters.
 
@@ -53,7 +53,7 @@ def price_line(years, prices):
 
 ```console
 $ xpd charts sales.py --format text
-xpd charts: 4 findings in 1 file (1 Python, 0 JS/TS), 2 figures, 110 checklist items
+xpd charts: 4 findings in 1 file (1 Python, 0 JS/TS), 2 figures, 190 checklist items
 Libraries: plotly
 Figures:
   93105f40  sales.py:5  px.pie (pie in plotly, route: go.Table, or px.bar sorted by value)
@@ -62,7 +62,7 @@ Figures:
   pie-chart [bad]: 1
     ac99a33d  sales.py:5  `plotly/pie-chart`: A pie chart puts no numbers along a common scale, so the reader compares angles. Tufte writes that pie charts should never be used and that a table is nearly always better. Show the shares as a sorted px.bar, or as a go.Table when they are few (Tufte 2001 p. 178).
 ...
-Checklist: 110 items
+Checklist: 190 items
   93105f40/show-the-data  sales.py:5 (pie in plotly) (Show the data, Tufte 2001, page 13)  Does the chart show the observations themselves, avoiding cosmetic spline interpolation while overlaying any statistical trend smoother (such as LOESS or OLS) as a separate trace?
 ...
 ```
@@ -95,7 +95,7 @@ def figures():
 
 ```console
 $ xpd charts prices.py --adapter figures.py --format text
-xpd charts: 9 findings in 1 file (1 Python, 0 JS/TS), 2 figures, 114 checklist items
+xpd charts: 9 findings in 1 file (1 Python, 0 JS/TS), 2 figures, 194 checklist items
 Libraries: matplotlib
 Figures:
   7be371d4  prices.py:6  ax.plot (line in matplotlib, route: px.line)
@@ -127,9 +127,9 @@ Adapter `figures.py` measured 1 figure: prices
 | `table-numbers` | Numeric formatting, header and cell alignment, and zero versus missing values | Unformatted decimals, misaligned headers or numeric cells, mixed zeros and nulls |
 | `table-structure` | Row count, topical grouping, header clarity, and row ordering | Raw or all-caps headers, alphabetical row order, more than 12 flat rows |
 
-## List all 81 principles
+## List all 165 principles
 
-Run `xpd charts --questions --format json` (with optional `--book tufte|cleveland|wilke` and `--tier wrong|bad|ugly`) to inspect the full catalog (`rules/xpd/chart-review.yml`) with book citations, severity tiers, check modes (`mechanical`, `hybrid`, `judgment`), figure kinds, runtime facts, and linked [plotly rules](../../rules/plotly/).
+Run `xpd charts --questions --format json` (with optional `--book <book>` and `--tier wrong|bad|ugly`) to inspect the full catalog (`rules/xpd/charts.yml`) with book citations, severity tiers, check modes (`mechanical`, `hybrid`, `judgment`), figure kinds, runtime facts, and linked [plotly rules](../../rules/plotly/).
 
 ```console
 $ xpd charts --questions --format json | jq -r '.questions[] | "page \(.page), \(.id), \(.principle): \(.text)"'
