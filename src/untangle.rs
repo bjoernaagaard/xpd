@@ -2,8 +2,10 @@ pub(crate) mod copies;
 mod coupling_map;
 mod dependency_cycles;
 mod go_graph;
+mod go_symbols;
 mod history;
 mod javascript_graph;
+mod javascript_symbols;
 mod module_graph;
 mod python_facts;
 mod redundancy;
@@ -86,7 +88,7 @@ pub(crate) enum UntangleKind {
     OneCallerParameter,
     NearCopy,
     DefaultArgument,
-    /// A production module that no other surveyed Python file imports.
+    /// A production module that no other surveyed file imports.
     OrphanedModule,
     /// A module that only re-exports names from other modules.
     FacadeModule,
@@ -356,20 +358,12 @@ fn read(
             shown.clone(),
             tracked.clone(),
             absolute.clone(),
-            text.lines().count(),
+            &text,
             &root,
         )
     });
     let go = (language == SupportLang::Go)
-        .then(|| {
-            go_graph::GoFile::read(
-                shown.clone(),
-                tracked.clone(),
-                &absolute,
-                text.lines().count(),
-                &root,
-            )
-        })
+        .then(|| go_graph::GoFile::read(shown.clone(), tracked.clone(), &absolute, &text, &root))
         .flatten();
     Some(Surveyed {
         shown,
@@ -541,11 +535,9 @@ fn collect(tree: Tree<'_>, listing: &Listing, history: &History) -> Result<Colle
         .iter_mut()
         .filter_map(|file| file.javascript.take())
         .collect();
-    let javascript_edges = javascript_graph::module_edges(&javascript);
-    findings.extend(javascript_graph::cycle_findings(
-        &javascript,
-        &javascript_edges,
-    ));
+    let (javascript_edges, javascript_findings) =
+        javascript_graph::module_graph(&javascript, tree, listing);
+    findings.extend(javascript_findings);
     let go: Vec<_> = surveyed
         .iter_mut()
         .filter_map(|file| file.go.take())
