@@ -1,0 +1,21 @@
+id: dbscan-unnormalized-softdtw
+language: python
+severity: error
+message: TimeSeriesDBSCAN rejects metric="softdtw" with ValueError because unnormalized soft-DTW can be negative. Pass metric="softdtw_normalized" instead.
+rule:
+  kind: keyword_argument
+  all:
+    - has: { field: name, regex: '^metric$' }
+    - has: { field: value, kind: string, regex: '^[''"]softdtw[''"]$' }
+    - inside:
+        kind: argument_list
+        inside:
+          kind: call
+          has:
+            field: function
+            any:
+              - { kind: identifier, regex: '^TimeSeriesDBSCAN$' }
+              - { kind: attribute, has: { field: attribute, regex: '^TimeSeriesDBSCAN$' } }
+fix: metric="softdtw_normalized"
+metadata:
+  fix: safe

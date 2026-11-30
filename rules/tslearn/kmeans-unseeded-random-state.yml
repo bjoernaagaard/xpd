@@ -1,0 +1,25 @@
+id: kmeans-unseeded-random-state
+language: python
+severity: warning
+ignores: ["**/tests/**", "**/test_*.py", "**/*_test.py", "**/conftest.py"]
+message: $C without random_state= initializes cluster centroids from the global NumPy RNG and changes assignments across runs. Pass random_state= (for example random_state=0) for reproducible clustering.
+rule:
+  pattern: $F($$$A)
+  all:
+    - has: { field: function, any: [{ kind: attribute, has: { field: attribute, pattern: $C } }, { pattern: $C }] }
+    - not:
+        has:
+          field: arguments
+          has:
+            any:
+              - kind: keyword_argument
+                has: { field: name, regex: '^random_state$' }
+              - kind: dictionary_splat
+              - kind: list_splat
+constraints:
+  C: { regex: '^(TimeSeriesKMeans|KShape|KernelKMeans)$' }
+transform:
+  PREFIX: { replace: { source: $$$A, replace: '(?s)^(.+)$', by: '$1, ' } }
+fix: $F($PREFIXrandom_state=0)
+metadata:
+  fix: unsafe

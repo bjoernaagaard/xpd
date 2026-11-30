@@ -548,11 +548,17 @@ PUBLIC_CALLABLE_PATHS = {
             "_data_ops._skrub_namespace.SkrubNamespace.make_randomized_search"
         ),
     },
+    "tslearn": {
+        "tslearn.metrics.soft_dtw_normalized": "metrics._soft_dtw.soft_dtw_normalized",
+    },
 }
 
 
 DISCOVERY_SUMMARIES = {
     "scipy.stats.zmap": "Standardize holdout using mean and variance of reference sample.",
+    "sklearn.model_selection.TimeSeriesSplit": (
+        "Time Series cross-validator. Provides train/test indices to split time-ordered data."
+    ),
     "statsmodels.api.tsa.lagmat": "Build a lag matrix for time series regressors.",
     "statsmodels.api.MICEData": "Impute missing values in a dataset with chained equations.",
     "feature_engine.selection.MRMR": (

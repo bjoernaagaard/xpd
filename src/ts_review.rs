@@ -56,6 +56,14 @@ enum Kind {
     TooManyEffects,
     NotATimeSeries,
     IncoherentGroup,
+    DtwConflictingConstraints,
+    DtwMismatchedConstraint,
+    SoftDtwNegativeGamma,
+    KmeansUnseededRandomState,
+    KmeansMetricParamsMismatch,
+    DbscanUnnormalizedSoftdtw,
+    ScalerInversePerTimeseries,
+    ImputerConstantMissingValue,
 }
 
 impl ledger::LedgerKind for Kind {
@@ -82,13 +90,18 @@ impl ledger::LedgerKind for Kind {
             | Self::IntervalsWithoutCalibration
             | Self::MaseWithoutTrainDf
             | Self::RandomTimeSplit
-            | Self::MapeOnIntermittent => Group::Evaluation,
+            | Self::MapeOnIntermittent
+            | Self::DtwConflictingConstraints
+            | Self::DtwMismatchedConstraint
+            | Self::SoftDtwNegativeGamma => Group::Evaluation,
             Self::FittedValuesWithoutFitted
             | Self::MintraceWithoutInsample
             | Self::IndptrMissingZero
             | Self::UngroupedLag
             | Self::GapUnsafeLag
-            | Self::MissingFutureExog => Group::Lags,
+            | Self::MissingFutureExog
+            | Self::ScalerInversePerTimeseries
+            | Self::ImputerConstantMissingValue => Group::Lags,
             Self::RemovedTsaArguments
             | Self::DeprecatedVarSeed
             | Self::TimeBeforeEntityIndex
@@ -98,7 +111,10 @@ impl ledger::LedgerKind for Kind {
             | Self::CovOptionWithoutCovType
             | Self::TooManyEffects
             | Self::NotATimeSeries
-            | Self::IncoherentGroup => Group::Identity,
+            | Self::IncoherentGroup
+            | Self::KmeansUnseededRandomState
+            | Self::KmeansMetricParamsMismatch
+            | Self::DbscanUnnormalizedSoftdtw => Group::Identity,
         }
     }
 

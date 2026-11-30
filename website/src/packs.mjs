@@ -28,6 +28,7 @@ export const PACKS = [
   'category_encoders',
   'linearmodels',
   'arch',
+  'tslearn',
   'skfolio',
   'pymoo',
   'plotly',

@@ -1,0 +1,22 @@
+id: soft-dtw-negative-gamma
+language: python
+severity: error
+message: Negative gamma in Soft-DTW flips the sign inside softmin and produces NaN distances in tslearn. Pass a non-negative smoothing parameter (gamma > 0, or gamma=0 for hard DTW squared).
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        any:
+          - { kind: identifier, regex: '^(soft_dtw|soft_dtw_normalized|soft_dtw_alignment|cdist_soft_dtw|cdist_soft_dtw_normalized|SoftDTW|SoftDTWLossPyTorch|softdtw_barycenter)$' }
+          - { kind: attribute, has: { field: attribute, regex: '^(soft_dtw|soft_dtw_normalized|soft_dtw_alignment|cdist_soft_dtw|cdist_soft_dtw_normalized|SoftDTW|SoftDTWLossPyTorch|softdtw_barycenter)$' } }
+    - has:
+        field: arguments
+        has:
+          kind: keyword_argument
+          all:
+            - has: { field: name, regex: '^gamma$' }
+            - has:
+                field: value
+                kind: unary_operator
+                regex: '^-'

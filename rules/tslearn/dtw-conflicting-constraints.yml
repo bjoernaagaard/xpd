@@ -1,0 +1,36 @@
+id: dtw-conflicting-constraints
+language: python
+severity: error
+message: Passing both sakoe_chiba_radius and itakura_max_slope without global_constraint raises RuntimeWarning as an exception in tslearn. Pass only one constraint argument or set global_constraint explicitly.
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        any:
+          - { kind: identifier, regex: '^(dtw|dtw_path|dtw_path_from_metric|cdist_dtw|soft_dtw|soft_dtw_normalized|soft_dtw_alignment|cdist_soft_dtw|cdist_soft_dtw_normalized|lcss|lcss_path|lcss_path_from_metric|ctw|ctw_path|cdist_ctw|frechet|frechet_path|frechet_path_from_metric|cdist_frechet|compute_mask)$' }
+          - { kind: attribute, has: { field: attribute, regex: '^(dtw|dtw_path|dtw_path_from_metric|cdist_dtw|soft_dtw|soft_dtw_normalized|soft_dtw_alignment|cdist_soft_dtw|cdist_soft_dtw_normalized|lcss|lcss_path|lcss_path_from_metric|ctw|ctw_path|cdist_ctw|frechet|frechet_path|frechet_path_from_metric|cdist_frechet|compute_mask)$' } }
+    - has:
+        field: arguments
+        all:
+          - has:
+              kind: keyword_argument
+              all:
+                - has: { field: name, regex: '^sakoe_chiba_radius$' }
+                - not: { has: { field: value, kind: none } }
+          - has:
+              kind: keyword_argument
+              all:
+                - has: { field: name, regex: '^itakura_max_slope$' }
+                - not: { has: { field: value, kind: none } }
+          - not:
+              has:
+                kind: keyword_argument
+                all:
+                  - has: { field: name, regex: '^global_constraint$' }
+                  - not:
+                      has:
+                        field: value
+                        any:
+                          - { kind: none }
+                          - { kind: integer, regex: '^0$' }

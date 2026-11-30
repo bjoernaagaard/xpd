@@ -1,0 +1,15 @@
+defaultCategory: models
+workflows: [time-series, feature-engineering, modeling]
+categoryPrefixes:
+  tslearn.preprocessing: features
+  tslearn.piecewise: features
+  tslearn.metrics: evaluation
+  tslearn.clustering: models
+  tslearn.neighbors: models
+  tslearn.datasets: data
+  tslearn.generators: data
+  tslearn.hdftools: data
+
+aliases: {}
+members: {}
+packages: []

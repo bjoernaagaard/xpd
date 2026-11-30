@@ -3630,6 +3630,131 @@
         }
       }
     },
+    "tslearn": {
+      "version": "0.10.0",
+      "symbols": {
+        "tslearn.clustering.KShape": {
+          "role": "unsupervised",
+          "callable": "class"
+        },
+        "tslearn.clustering.KernelKMeans": {
+          "role": "unsupervised",
+          "callable": "class"
+        },
+        "tslearn.clustering.TimeSeriesDBSCAN": {
+          "role": "unsupervised",
+          "callable": "class"
+        },
+        "tslearn.clustering.TimeSeriesKMeans": {
+          "role": "unsupervised",
+          "callable": "class"
+        },
+        "tslearn.clustering.silhouette_score": {
+          "role": "evaluation",
+          "callable": "function"
+        },
+        "tslearn.early_classification.NonMyopicEarlyClassifier": {
+          "role": "classification",
+          "callable": "class"
+        },
+        "tslearn.forecasting.AutoVARIMA": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "tslearn.forecasting.ScaledForecastingPipeline": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "tslearn.forecasting.VARIMA": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "tslearn.matrix_profile.MatrixProfile": {
+          "role": "unsupervised",
+          "callable": "class"
+        },
+        "tslearn.metrics.cdist_dtw": {
+          "role": "evaluation",
+          "callable": "function"
+        },
+        "tslearn.metrics.cdist_soft_dtw": {
+          "role": "evaluation",
+          "callable": "function"
+        },
+        "tslearn.metrics.cdist_soft_dtw_normalized": {
+          "role": "evaluation",
+          "callable": "function"
+        },
+        "tslearn.metrics.dtw": {
+          "role": "evaluation",
+          "callable": "function"
+        },
+        "tslearn.metrics.dtw_path": {
+          "role": "evaluation",
+          "callable": "function"
+        },
+        "tslearn.metrics.soft_dtw": {
+          "role": "evaluation",
+          "callable": "function"
+        },
+        "tslearn.metrics.soft_dtw_normalized": {
+          "role": "evaluation",
+          "callable": "function"
+        },
+        "tslearn.neighbors.KNeighborsTimeSeries": {
+          "role": "unsupervised",
+          "callable": "class"
+        },
+        "tslearn.neighbors.KNeighborsTimeSeriesClassifier": {
+          "role": "classification",
+          "callable": "class"
+        },
+        "tslearn.neighbors.KNeighborsTimeSeriesRegressor": {
+          "role": "regression",
+          "callable": "class"
+        },
+        "tslearn.piecewise.OneD_SymbolicAggregateApproximation": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "tslearn.piecewise.PiecewiseAggregateApproximation": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "tslearn.piecewise.SymbolicAggregateApproximation": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "tslearn.preprocessing.TimeSeriesFeatureSynchronizer": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "tslearn.preprocessing.TimeSeriesImputer": {
+          "role": "cleaning",
+          "callable": "class"
+        },
+        "tslearn.preprocessing.TimeSeriesResampler": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "tslearn.preprocessing.TimeSeriesScalerMeanVariance": {
+          "role": "scalers",
+          "callable": "class"
+        },
+        "tslearn.preprocessing.TimeSeriesScalerMinMax": {
+          "role": "scalers",
+          "callable": "class"
+        },
+        "tslearn.svm.TimeSeriesSVC": {
+          "role": "classification",
+          "callable": "class"
+        },
+        "tslearn.svm.TimeSeriesSVR": {
+          "role": "regression",
+          "callable": "class"
+        }
+      }
+    },
     "utilsforecast": {
       "version": "0.2.17",
       "symbols": {

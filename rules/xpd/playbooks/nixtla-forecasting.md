@@ -2,7 +2,7 @@
 
 Use a chronological holdout to score a forecast hierarchy. Backtest the statistical baseline on earlier windows, check that the machine learning model has future features for each date, and pass fitted base forecasts to MinTrace before scoring the reconciled forecasts. The example uses two made-up store series and their total.
 
-Before fitting, use `xpd ts-review start` and the bare `xpd ts-review` list to inspect the series. Check the `packages` inventory it prints (`statsmodels`, `arch`, `statsforecast`, `mlforecast`, `hierarchicalforecast`, `utilsforecast`); if a fitting package is missing, ask the user whether to install it before falling back to manual code. Record decisions with `xpd ts-review plan`, use `approve`, `gate` or `drop` for fixes, and use `status` and `finish` to close the review.
+Before fitting, use `xpd time-series start` and the bare `xpd time-series` list to inspect the series. Check the `packages` inventory it prints (`statsmodels`, `arch`, `statsforecast`, `mlforecast`, `hierarchicalforecast`, `utilsforecast`, `tslearn`); if a fitting package is missing, ask the user whether to install it before falling back to manual code. For signed/negative-valued series such as power prices where `log` and Box-Cox fail, stabilize variance with `feature_engine.transformation.ArcSinhTransformer` (or causal `mlforecast` `SeasonalRollingMean` / `SeasonalRollingStd` and `coreforecast` `LocalRobustScaler`); for phase-shifted curves or analog-day regimes, cluster or retrieve curves with `tslearn` (`TimeSeriesKMeans`, `KNeighborsTimeSeries`, `cdist_dtw`). Record decisions with `xpd time-series plan`, use `approve`, `gate` or `drop` for fixes, and use `status` and `finish` to close the review.
 
 ## Asks
 

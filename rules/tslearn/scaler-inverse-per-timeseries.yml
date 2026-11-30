@@ -1,0 +1,61 @@
+id: scaler-inverse-per-timeseries
+language: python
+severity: error
+message: TimeSeriesScalerMinMax and TimeSeriesScalerMeanVariance default to per_timeseries=True and raise RuntimeError on inverse_transform(). Pass per_timeseries=False when you need reversible scaling.
+rule:
+  kind: call
+  any:
+    - all:
+        - has:
+            field: function
+            kind: attribute
+            all:
+              - has: { field: attribute, regex: '^inverse_transform$' }
+              - has:
+                  field: object
+                  has:
+                    stopBy: end
+                    matches: per-timeseries-scaler
+    - all:
+        - pattern: $SCALER.inverse_transform($$$ARGS)
+        - inside:
+            any: [{ kind: expression_statement }, { kind: return_statement }]
+            stopBy: { not: { kind: assignment } }
+            follows:
+              stopBy: end
+              kind: expression_statement
+              has:
+                kind: assignment
+                all:
+                  - has: { field: left, pattern: $SCALER }
+                  - has:
+                      field: right
+                      any:
+                        - matches: per-timeseries-scaler
+                        - kind: call
+                          has:
+                            field: function
+                            kind: attribute
+                            all:
+                              - has: { field: attribute, regex: '^fit$' }
+                              - has: { field: object, matches: per-timeseries-scaler }
+utils:
+  per-timeseries-scaler:
+    kind: call
+    all:
+      - has:
+          field: function
+          any:
+            - { kind: identifier, regex: '^TimeSeriesScaler(MinMax|MeanVariance)$' }
+            - { kind: attribute, has: { field: attribute, regex: '^TimeSeriesScaler(MinMax|MeanVariance)$' } }
+      - not:
+          has:
+            field: arguments
+            has:
+              any:
+                - kind: list_splat
+                - kind: dictionary_splat
+                - kind: keyword_argument
+                  all:
+                    - has: { field: name, regex: '^per_timeseries$' }
+                    - not: { has: { field: value, kind: 'true' } }

@@ -3878,6 +3878,123 @@
     "wheel": "https://files.pythonhosted.org/packages/86/51/daf737efb6002905bd006d296f9ad031ed3861b640075bde3b734706b49d/statsmodels-0.15.0-cp314-cp314-macosx_10_15_x86_64.whl",
     "wheel_sha256": "04e65ee05475aeceb9cb954cf96c0f9361b9cdfd497b8aae47afbab0c7c786dd"
   },
+  "tslearn": {
+    "distribution": "tslearn",
+    "evidence": "Wheel tslearn/preprocessing/preprocessing.py, tslearn/preprocessing/_synchronizer.py, and tslearn/piecewise/piecewise.py define time-series resamplers, scalers, imputers, feature synchronizers, and PAA/SAX representations. Optional dataset, neural_network, foundation, and hdftools submodules stay outside feature preprocessing.",
+    "excluded": {
+      "tslearn.datasets.CachedDatasets": {
+        "evidence": [
+          "tslearn/datasets/cached.py"
+        ],
+        "outside_features": true,
+        "reason": "Loads bundled example time-series datasets rather than transforming features."
+      },
+      "tslearn.foundation.ZeroShotForecaster": {
+        "evidence": [
+          "tslearn/foundation/_forecasting.py"
+        ],
+        "outside_features": true,
+        "reason": "Optional foundation-model forecaster outside feature preprocessing."
+      },
+      "tslearn.hdftools.load_dict": {
+        "evidence": [
+          "tslearn/hdftools/hdftools.py"
+        ],
+        "outside_features": true,
+        "reason": "Optional HDF5 model serialization helper outside feature preprocessing."
+      },
+      "tslearn.neural_network.TimeSeriesMLPClassifier": {
+        "evidence": [
+          "tslearn/neural_network/neural_network.py"
+        ],
+        "outside_features": true,
+        "reason": "Optional neural-network classifier estimator outside feature preprocessing."
+      }
+    },
+    "source": "https://github.com/tslearn-team/tslearn/tree/v0.10.0",
+    "symbols": {
+      "tslearn.piecewise.OneD_SymbolicAggregateApproximation": {
+        "callable": "class",
+        "category": "features",
+        "parameters": [
+          "n_segments",
+          "alphabet_size_avg",
+          "alphabet_size_slope"
+        ],
+        "role": "transform time series into 1d-SAX piecewise symbolic representations"
+      },
+      "tslearn.piecewise.PiecewiseAggregateApproximation": {
+        "callable": "class",
+        "category": "features",
+        "parameters": [
+          "n_segments"
+        ],
+        "role": "transform time series into piecewise aggregate approximations"
+      },
+      "tslearn.piecewise.SymbolicAggregateApproximation": {
+        "callable": "class",
+        "category": "features",
+        "parameters": [
+          "n_segments",
+          "alphabet_size_avg"
+        ],
+        "role": "transform time series into SAX symbolic representations"
+      },
+      "tslearn.preprocessing.TimeSeriesFeatureSynchronizer": {
+        "callable": "class",
+        "category": "features",
+        "parameters": [
+          "reference_feature_index"
+        ],
+        "query": "synchronize multivariate time series features on reference timestamps",
+        "role": "align multivariate time series features onto a common temporal grid"
+      },
+      "tslearn.preprocessing.TimeSeriesImputer": {
+        "callable": "class",
+        "category": "features",
+        "parameters": [
+          "method",
+          "value",
+          "keep_trailing_nans"
+        ],
+        "query": "impute missing values in variable length time series",
+        "role": "impute missing values inside variable-length time series"
+      },
+      "tslearn.preprocessing.TimeSeriesResampler": {
+        "callable": "class",
+        "category": "features",
+        "parameters": [
+          "sz"
+        ],
+        "query": "resample variable length time series to fixed size",
+        "role": "resample time series curves to a common target length"
+      },
+      "tslearn.preprocessing.TimeSeriesScalerMeanVariance": {
+        "callable": "class",
+        "category": "features",
+        "parameters": [
+          "mu",
+          "std",
+          "per_timeseries"
+        ],
+        "query": "scale time series to zero mean and unit variance",
+        "role": "standardize time series per series or across fitted training curves"
+      },
+      "tslearn.preprocessing.TimeSeriesScalerMinMax": {
+        "callable": "class",
+        "category": "features",
+        "parameters": [
+          "value_range",
+          "per_timeseries"
+        ],
+        "query": "min-max scale time series to a value range",
+        "role": "scale time series into a bounded value range"
+      }
+    },
+    "version": "0.10.0",
+    "wheel": "https://files.pythonhosted.org/packages/35/6c/9c54d1da774b050d893b2c84bf3de02f4617b0fd4a6a914eb5f341481278/tslearn-0.10.0-py3-none-any.whl",
+    "wheel_sha256": "793ebbb13ba68cb3fb67b8f6c9a3d7eb2a0ff21a8879f22f47f32b359d6abbbc"
+  },
   "utilsforecast": {
     "distribution": "utilsforecast",
     "evidence": "Wheel utilsforecast/{feature_engineering,preprocessing,evaluation}.py, tagged nbs and docs/mintlify. Notebooks contain executable examples and tests for grid completion and Fourier features.",

@@ -191,6 +191,11 @@ const FEATURE_ENGINEERING_PACKAGES: &[RecommendedPackage] = &[
         import: "effector",
         purpose: "ALE/RHALE feature-response curves and heterogeneous operating-regime discovery",
     },
+    RecommendedPackage {
+        package: "tslearn",
+        import: "tslearn",
+        purpose: "time-series resampling, curve scaling, synchronization, SAX/PAA representations, and DTW analog retrieval",
+    },
 ];
 
 const MATH_OPT_PACKAGES: &[RecommendedPackage] = &[
@@ -337,6 +342,11 @@ const MODELING_PACKAGES: &[RecommendedPackage] = &[
         import: "effector",
         purpose: "ALE/RHALE/PDP feature-response curves and find_regions() regime discovery",
     },
+    RecommendedPackage {
+        package: "tslearn",
+        import: "tslearn",
+        purpose: "DTW/Soft-DTW k-nearest neighbors time-series regression/classification, TimeSeriesSVC/SVR, and curve clustering",
+    },
 ];
 
 const TIME_SERIES_PACKAGES: &[RecommendedPackage] = &[
@@ -374,6 +384,11 @@ const TIME_SERIES_PACKAGES: &[RecommendedPackage] = &[
         package: "scikit-learn",
         import: "sklearn",
         purpose: "profile clustering and time-ordered splitters",
+    },
+    RecommendedPackage {
+        package: "tslearn",
+        import: "tslearn",
+        purpose: "DTW/Soft-DTW curve alignment, analog-day neighbor retrieval, time-series clustering, and resampling",
     },
 ];
 

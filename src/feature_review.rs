@@ -114,6 +114,14 @@ enum Kind {
     InterpretEbmMonotonizeWithInteractions,
     InterpretEbmInvalidMonotonizeArgs,
     InterpretEbmUnseededRandomState,
+    TslearnDtwConflictingConstraints,
+    TslearnDtwMismatchedConstraint,
+    TslearnSoftDtwNegativeGamma,
+    TslearnKmeansUnseededRandomState,
+    TslearnKmeansMetricParamsMismatch,
+    TslearnDbscanUnnormalizedSoftdtw,
+    TslearnScalerInversePerTimeseries,
+    TslearnImputerConstantMissingValue,
     RollingIncludesCurrent,
     RollingCrossesGroups,
     TargetEncoderBeforeOuterCv,
@@ -237,6 +245,14 @@ impl Kind {
             }
             Self::InterpretEbmInvalidMonotonizeArgs => "interpret/ebm-invalid-monotonize-args",
             Self::InterpretEbmUnseededRandomState => "interpret/ebm-unseeded-random-state",
+            Self::TslearnDtwConflictingConstraints => "tslearn/dtw-conflicting-constraints",
+            Self::TslearnDtwMismatchedConstraint => "tslearn/dtw-mismatched-constraint",
+            Self::TslearnSoftDtwNegativeGamma => "tslearn/soft-dtw-negative-gamma",
+            Self::TslearnKmeansUnseededRandomState => "tslearn/kmeans-unseeded-random-state",
+            Self::TslearnKmeansMetricParamsMismatch => "tslearn/kmeans-metric-params-mismatch",
+            Self::TslearnDbscanUnnormalizedSoftdtw => "tslearn/dbscan-unnormalized-softdtw",
+            Self::TslearnScalerInversePerTimeseries => "tslearn/scaler-inverse-per-timeseries",
+            Self::TslearnImputerConstantMissingValue => "tslearn/imputer-constant-missing-value",
             Self::RollingIncludesCurrent => "feature-review/rolling-includes-current",
             Self::RollingCrossesGroups => "feature-review/rolling-crosses-groups",
             Self::TargetEncoderBeforeOuterCv => "feature-review/target-encoder-before-outer-cv",
@@ -246,19 +262,7 @@ impl Kind {
             ),
         }
     }
-}
-
-impl ledger::LedgerKind for Kind {
-    type Group = Group;
-    const GROUPS: &[Group] = &[Group::CutoffAndFolds, Group::Computation, Group::Pipeline];
-    const WORKFLOW: WorkflowId = WorkflowId::FeatureEngineering;
-    const GOALS: &[ledger::Goal] = &[ledger::Goal::Design];
-
-    fn source_rule(self) -> Option<&'static str> {
-        Some(self.source_rule())
-    }
-
-    fn group(self) -> Group {
+    fn pipeline_group(self) -> Option<Group> {
         match self {
             Self::ColsLeftToDtype
             | Self::EncoderNoiseWithoutSeed
@@ -296,7 +300,19 @@ impl ledger::LedgerKind for Kind {
             | Self::OptbinningUserSplitsFixedWithoutUserSplits
             | Self::InterpretEbmMonotonizeWithInteractions
             | Self::InterpretEbmInvalidMonotonizeArgs
-            | Self::InterpretEbmUnseededRandomState => Group::Pipeline,
+            | Self::InterpretEbmUnseededRandomState
+            | Self::TslearnDtwConflictingConstraints
+            | Self::TslearnDtwMismatchedConstraint
+            | Self::TslearnSoftDtwNegativeGamma
+            | Self::TslearnKmeansUnseededRandomState
+            | Self::TslearnKmeansMetricParamsMismatch
+            | Self::TslearnDbscanUnnormalizedSoftdtw => Some(Group::Pipeline),
+            _ => None,
+        }
+    }
+
+    fn non_pipeline_group(self) -> Group {
+        match self {
             Self::EncodeBeforeSplit
             | Self::SupervisedEncoderWithoutTarget
             | Self::TransformWithTestTarget
@@ -352,8 +368,29 @@ impl ledger::LedgerKind for Kind {
             | Self::QuantilesCappingInvalidFold
             | Self::OptbinningInvalidBinSize
             | Self::OptbinningContinuousBinningWoeMetric
+            | Self::TslearnScalerInversePerTimeseries
+            | Self::TslearnImputerConstantMissingValue
             | Self::DuplicateFeatureComputation => Group::Computation,
+            _ => unreachable!(
+                "every Kind variant is handled in pipeline_group or non_pipeline_group"
+            ),
         }
+    }
+}
+
+impl ledger::LedgerKind for Kind {
+    type Group = Group;
+    const GROUPS: &[Group] = &[Group::CutoffAndFolds, Group::Computation, Group::Pipeline];
+    const WORKFLOW: WorkflowId = WorkflowId::FeatureEngineering;
+    const GOALS: &[ledger::Goal] = &[ledger::Goal::Design];
+
+    fn source_rule(self) -> Option<&'static str> {
+        Some(self.source_rule())
+    }
+
+    fn group(self) -> Group {
+        self.pipeline_group()
+            .unwrap_or_else(|| self.non_pipeline_group())
     }
 
     fn heading(group: Group) -> &'static str {

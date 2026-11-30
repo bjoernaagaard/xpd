@@ -1,0 +1,33 @@
+id: imputer-constant-missing-value
+language: python
+severity: warning
+message: TimeSeriesImputer(method="constant") defaults value=math.nan, leaving every NaN unchanged. Pass an explicit constant fill value such as value=0.0.
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        any:
+          - { kind: identifier, regex: '^TimeSeriesImputer$' }
+          - { kind: attribute, has: { field: attribute, regex: '^TimeSeriesImputer$' } }
+    - has:
+        field: arguments
+        all:
+          - any:
+              - has:
+                  kind: keyword_argument
+                  all:
+                    - has: { field: name, regex: '^method$' }
+                    - has: { field: value, kind: string, regex: '^[''"]constant[''"]$' }
+              - has:
+                  nthChild: { position: 1, ofRule: { not: { any: [{ kind: comment }, { kind: keyword_argument }] } } }
+                  kind: string
+                  regex: '^[''"]constant[''"]$'
+          - not:
+              has:
+                any:
+                  - kind: list_splat
+                  - kind: dictionary_splat
+                  - kind: keyword_argument
+                    has: { field: name, regex: '^value$' }
+                  - nthChild: { position: 2, ofRule: { not: { any: [{ kind: comment }, { kind: keyword_argument }] } } }

@@ -989,5 +989,45 @@
   {
     "query": "venn_abers fitting calibration on training probabilities instead of held-out calibration split",
     "expected": "venn_abers/venn-abers-on-training-rows"
+  },
+  {
+    "query": "dynamic time warping path between two time series",
+    "expected": "tslearn.metrics.dtw_path"
+  },
+  {
+    "query": "compute cross-similarity matrix using dynamic time warping",
+    "expected": "tslearn.metrics.cdist_dtw"
+  },
+  {
+    "query": "normalized soft-DTW similarity score between two time series",
+    "expected": "tslearn.metrics.soft_dtw_normalized"
+  },
+  {
+    "query": "k-nearest neighbors search for analog time series curves",
+    "expected": "tslearn.neighbors.KNeighborsTimeSeries"
+  },
+  {
+    "query": "k-nearest neighbors regression on time series using DTW",
+    "expected": "tslearn.neighbors.KNeighborsTimeSeriesRegressor"
+  },
+  {
+    "query": "k-means clustering for time series datasets",
+    "expected": "tslearn.clustering.TimeSeriesKMeans"
+  },
+  {
+    "query": "density based DBSCAN clustering for variable length time series",
+    "expected": "tslearn.clustering.TimeSeriesDBSCAN"
+  },
+  {
+    "query": "resample variable length time series to fixed target size",
+    "expected": "tslearn.preprocessing.TimeSeriesResampler"
+  },
+  {
+    "query": "passing both sakoe_chiba_radius and itakura_max_slope raises RuntimeWarning in tslearn",
+    "expected": "tslearn/dtw-conflicting-constraints"
+  },
+  {
+    "query": "TimeSeriesScalerMeanVariance inverse_transform fails with per_timeseries default",
+    "expected": "tslearn/scaler-inverse-per-timeseries"
   }
 ]
