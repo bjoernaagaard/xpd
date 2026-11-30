@@ -127,6 +127,30 @@ function questionComparator(catalog) {
   };
 }
 
+function resolveQuotedBook(question, example, booksMeta) {
+  const sources = question.sources ?? [];
+  const norm = (value) => String(value ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
+  const quote = norm(example.book.quote);
+  const page = example.book.page;
+  const matchedBooks = [...new Set(
+    sources
+      .filter((src) => src.page === page && src.quote && (norm(src.quote).includes(quote) || quote.includes(norm(src.quote))))
+      .map((src) => src.book),
+  )];
+  if (matchedBooks.length > 1) {
+    throw new Error(`ambiguous book quote match for ${question.id}: ${matchedBooks.join(', ')}`);
+  }
+  if (matchedBooks.length === 1) return matchedBooks[0];
+  if (example.book.book) {
+    if (!booksMeta?.[example.book.book]) {
+      throw new Error(`unknown example.book.book ${example.book.book}`);
+    }
+    return example.book.book;
+  }
+  if (['tufte', 'cleveland', 'wilke'].includes(question.book)) return question.book;
+  throw new Error(`example quote on p. ${page} for ${question.id} does not match any source in charts.yml`);
+}
+
 async function generateExample(worker, question, booksMeta, paths, xpd, version, order) {
   const { id } = question;
   const source = join(sources, `${id}.py`);
@@ -165,6 +189,7 @@ async function generateExample(worker, question, booksMeta, paths, xpd, version,
       page: src.page,
       chapter: src.chapter,
     }));
+    const quotedBook = resolveQuotedBook(question, example, booksMeta);
     const props = {
       id,
       example,
@@ -176,7 +201,8 @@ async function generateExample(worker, question, booksMeta, paths, xpd, version,
       task: question.task,
       mode: question.mode,
       sources: citationList,
-      primaryBook: booksMeta?.[question.book]?.title ?? booksMeta?.tufte?.title ?? '',
+      quotedBook,
+      primaryBook: booksMeta?.[quotedBook]?.title ?? booksMeta?.tufte?.title ?? '',
     };
     writeFileSync(join(paths.pages, `${id}.mdx`), page({
       title: yaml(question.principle),

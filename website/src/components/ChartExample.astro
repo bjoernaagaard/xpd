@@ -7,7 +7,7 @@ interface SourceCitation {
   chapter: string;
 }
 
-const { id, example, table, version, csv, rules, tier, task, mode, sources = [], primaryBook } = Astro.props as {
+const { id, example, table, version, csv, rules, tier, task, mode, sources = [], quotedBook, primaryBook } = Astro.props as {
   id: string;
   example: any;
   table: any;
@@ -18,8 +18,12 @@ const { id, example, table, version, csv, rules, tier, task, mode, sources = [],
   task?: string;
   mode?: string;
   sources?: SourceCitation[];
+  quotedBook?: string;
   primaryBook?: string;
 };
+const otherSources = sources.filter(
+  (src) => !(src.book === (quotedBook ?? sources[0]?.book) && src.page === example.book.page),
+);
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 const assets = `${base}/chart-examples`;
 const variants = ['before', 'after'];
@@ -63,9 +67,9 @@ for (const row of (table?.rows ?? []) as Cell[][]) {
   <footer>{primaryBook || 'Edward Tufte, "The Visual Display of Quantitative Information", second edition'}, p. {example.book.page}.</footer>
 </blockquote>
 
-{sources.length > 1 && (
+{otherSources.length > 0 && (
   <p class="cross-refs">
-    Also covered in {sources.slice(1).map((src, idx) => (
+    Also covered in {otherSources.map((src, idx) => (
       <>
         {idx > 0 && ', '}
         {src.short} ({src.chapter}, p. {src.page})

@@ -2050,8 +2050,8 @@ fn hook_workspace(project: &Path) -> Result<Workspace> {
 const CHART_REVIEW_HINT: &str = "Chart or table task: run `xpd charts <paths>` on the files \
              that draw charts or presentation tables in Python, JavaScript, or TypeScript (Plotly, Dash, \
              AG Grid, Matplotlib, Seaborn, pandas). It lists tiered (`wrong`/`bad`/`ugly`) \
-             mechanical findings and a per-figure checklist grounded in Tufte (2001), Cleveland \
-             (1994), and Wilke (2019). Add `--adapter <adapter.py or command>` to measure rendered \
+             mechanical findings and a per-figure checklist across 165 principles from ten visualization \
+             and table books. Add `--adapter <adapter.py or command>` to measure rendered \
              figures, and `xpd charts start` to record a gated run. The `xpd` skill \
              holds the steps, and `xpd api xpd/recipe/plotly-chart` prints the plotly-chart \
              playbook.";

@@ -932,35 +932,59 @@ fn check_plotly_legend_inside_plot(
     traces: &[&Value],
     findings: &mut Vec<Finding>,
 ) {
-    if layout["showlegend"].as_bool() == Some(false)
-        || !traces.iter().any(|trace| {
-            trace["showlegend"].as_bool() != Some(false)
-                && trace["name"]
-                    .as_str()
-                    .is_some_and(|name| !name.trim().is_empty())
-        })
-    {
+    if layout["showlegend"].as_bool() == Some(false) {
         return;
     }
-    let legend = &layout["legend"];
-    if legend["xref"].as_str() == Some("container") || legend["yref"].as_str() == Some("container")
-    {
+    let Some(layout_obj) = layout.as_object() else {
         return;
-    }
-    if let (Some(x), Some(y)) = (legend["x"].as_f64(), legend["y"].as_f64())
-        && legend_inside_plot(
-            (x, y),
-            (legend["xanchor"].as_str(), legend["yanchor"].as_str()),
-            0.01,
-        )
-    {
-        ctx.push(
-            findings,
-            Kind::LegendInsidePlot,
-            "legend-inside-plot",
-            &format!("Legend is positioned inside the plot at ({x}, {y})."),
-            2,
-        );
+    };
+    let layout_showlegend = layout["showlegend"].as_bool();
+    for (key, legend) in layout_obj {
+        let is_legend_key = key == "legend"
+            || key
+                .strip_prefix("legend")
+                .is_some_and(|rest| !rest.is_empty() && rest.chars().all(|ch| ch.is_ascii_digit()));
+        if !is_legend_key
+            || legend["visible"].as_bool() == Some(false)
+            || legend["xref"].as_str() == Some("container")
+            || legend["yref"].as_str() == Some("container")
+        {
+            continue;
+        }
+        let eligible: Vec<&Value> = traces
+            .iter()
+            .copied()
+            .filter(|trace| {
+                trace["legend"].as_str().unwrap_or("legend") == key
+                    && trace["visible"].as_bool() != Some(false)
+                    && trace["showlegend"].as_bool() != Some(false)
+            })
+            .collect();
+        let explicit_show = layout_showlegend == Some(true)
+            || legend["visible"].as_bool() == Some(true)
+            || eligible
+                .iter()
+                .any(|trace| trace["showlegend"].as_bool() == Some(true));
+        let multi_item = eligible
+            .iter()
+            .any(|trace| matches!(trace["type"].as_str(), Some("pie" | "funnelarea")));
+        if !(eligible.len() >= 2 || multi_item || (!eligible.is_empty() && explicit_show)) {
+            continue;
+        }
+        if let (Some(x), Some(y)) = (legend["x"].as_f64(), legend["y"].as_f64())
+            && legend_inside_plot(
+                (x, y),
+                (legend["xanchor"].as_str(), legend["yanchor"].as_str()),
+            )
+        {
+            ctx.push(
+                findings,
+                Kind::LegendInsidePlot,
+                &format!("legend-inside-plot-{key}"),
+                &format!("Legend `{key}` is positioned inside the plot at ({x}, {y})."),
+                2,
+            );
+        }
     }
 }
 

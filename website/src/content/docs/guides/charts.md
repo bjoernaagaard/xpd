@@ -5,7 +5,7 @@ sidebar:
   order: 6
 ---
 
-Run `xpd charts <paths>` to audit charts and presentation tables in Python (Plotly, Dash, Dash AG Grid, Matplotlib, Seaborn, pandas) and JavaScript and TypeScript (`react-plotly.js`, `plotly.js`, `ag-grid-react`, `ag-grid-community`) against 165 principles synthesized from ten visualization and presentation table books: Tufte (2001, 1997), Cleveland (1994), Wilke (2019), Knaflic (2015), Few (2012), Jenkinson (1949), Munzner (2014), Miller (2015), and Aigner et al. (2023). Add `--adapter` to measure rendered figures and `xpd charts start` to run a gated review ledger.
+Run `xpd charts <paths>` to audit charts and presentation tables in Python (Plotly, Dash, Dash AG Grid, Matplotlib, Seaborn, pandas) and JavaScript and TypeScript (`react-plotly.js`, `plotly.js`, `ag-grid-react`, `ag-grid-community`) against 165 principles synthesized from ten visualization and presentation table books: Tufte (2001, 1997), Cleveland (1994), Wilke (2019), Knaflic (2015), Few (2012), Jenkinson (1949), Munzner (2014), Miller (2013), and Aigner et al. (2023). Add `--adapter` to measure rendered figures and `xpd charts start` to run a gated review ledger.
 
 The [chart gallery](../chart-examples/) compares Plotly charts before and after applying each principle, with book, severity tier, and live color-vision deficiency filters.
 
@@ -24,7 +24,7 @@ With the [xpd plugin](../claude-code/), any chart or presentation table prompt t
 
 ```console
 $ echo '{"cwd":"/tmp/project","hook_event_name":"UserPromptSubmit","prompt":"review the charts in my dashboard"}' | xpd hook
-Chart or table task: run `xpd charts <paths>` on the files that draw charts or presentation tables in Python, JavaScript, or TypeScript (Plotly, Dash, AG Grid, Matplotlib, Seaborn, pandas). It lists tiered (`wrong`/`bad`/`ugly`) mechanical findings and a per-figure checklist grounded in Tufte (2001), Cleveland (1994), and Wilke (2019). Add `--adapter <adapter.py or command>` to measure rendered figures, and `xpd charts start` to record a gated run. The `xpd` skill holds the steps, and `xpd api xpd/recipe/plotly-chart` prints the plotly-chart playbook.
+Chart or table task: run `xpd charts <paths>` on the files that draw charts or presentation tables in Python, JavaScript, or TypeScript (Plotly, Dash, AG Grid, Matplotlib, Seaborn, pandas). It lists tiered (`wrong`/`bad`/`ugly`) mechanical findings and a per-figure checklist across 165 principles from ten visualization and table books. Add `--adapter <adapter.py or command>` to measure rendered figures, and `xpd charts start` to record a gated run. The `xpd` skill holds the steps, and `xpd api xpd/recipe/plotly-chart` prints the plotly-chart playbook.
 ```
 
 1. Start with `xpd charts start <paths>`. Add `--check "<tests>"` to run your tests or `--adapter "<adapter>"` to measure figures.

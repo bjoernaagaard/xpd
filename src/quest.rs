@@ -508,7 +508,7 @@ fn append_specialist_objectives(intent: &str, steps: &mut Vec<QuestObjective>) {
     if has_any(intent, CHART_TERMS) {
         steps.push(objective(
             "charts",
-            "Design and review charts and tables against Tufte, Cleveland, and Wilke",
+            "Design and review charts and tables against ten visualization and table books",
             "charts",
             "xpd charts . --format json",
             "Check visual integrity, color safety, uncertainty display, and table clarity.",

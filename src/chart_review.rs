@@ -147,18 +147,34 @@ impl Kind {
     }
 }
 
-/// Tests whether Plotly legend paper coordinates place the legend inside the plot rectangle.
+/// Tests whether Plotly legend paper coordinates overlap the interior of the plot rectangle.
 pub(super) fn legend_inside_plot(
     (x, y): (f64, f64),
     (xanchor, yanchor): (Option<&str>, Option<&str>),
-    edge: f64,
 ) -> bool {
-    (0.0..=0.99).contains(&x)
-        && (0.0..=0.99).contains(&y)
-        && !(x >= 1.0 - edge && xanchor == Some("left")
-            || x <= edge && xanchor == Some("right")
-            || y >= 1.0 - edge && yanchor == Some("bottom")
-            || y <= edge && yanchor == Some("top"))
+    let resolved_x = match xanchor.unwrap_or("left") {
+        "auto" if x <= 1.0 / 3.0 => "left",
+        "auto" if x >= 2.0 / 3.0 => "right",
+        "auto" => "center",
+        other => other,
+    };
+    let resolved_y = match yanchor.unwrap_or("auto") {
+        "auto" if y <= 1.0 / 3.0 => "bottom",
+        "auto" if y >= 2.0 / 3.0 => "top",
+        "auto" => "middle",
+        other => other,
+    };
+    let x_inside = match resolved_x {
+        "left" => (0.0..1.0).contains(&x),
+        "right" => x > 0.0 && x <= 1.0,
+        _ => (0.0..=1.0).contains(&x),
+    };
+    let y_inside = match resolved_y {
+        "bottom" => (0.0..1.0).contains(&y),
+        "top" => y > 0.0 && y <= 1.0,
+        _ => (0.0..=1.0).contains(&y),
+    };
+    x_inside && y_inside
 }
 
 /// One detected chart or presentation table in a surveyed file.
@@ -189,8 +205,8 @@ struct Read {
     facts: Option<Value>,
 }
 
-/// Review charts and presentation tables against Tufte (VDQI), Cleveland (The Elements of
-/// Graphing Data), and Wilke (Fundamentals of Data Visualization) as a Duroxide ledger.
+/// Review charts and presentation tables against ten visualization and presentation table books
+/// (Tufte, Cleveland, Wilke, Knaflic, Few, Jenkinson, Munzner, Miller, and Aigner) as a Duroxide ledger.
 ///
 /// Inspects Python (Plotly, `go.Table`, Dash AG Grid, Matplotlib, Seaborn, pandas) and
 /// JavaScript and TypeScript (`react-plotly.js`, `plotly.js`, `ag-grid-react`, `ag-grid-community`).

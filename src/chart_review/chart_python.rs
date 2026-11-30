@@ -1,7 +1,7 @@
 //! Static figure detection and Tufte checks on Python ASTs for Plotly (including `go.Table`),
 //! Dash (`dcc.Graph`, `dash_ag_grid.AgGrid`), Matplotlib, Seaborn, and pandas.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::Path;
 
 use crate::ledger::{self, FindingPlace};
@@ -51,6 +51,7 @@ pub(crate) fn survey_file(
     let mut figures = Vec::new();
     let mut findings = Vec::new();
     let mut symbol_ordinals: HashMap<(String, &'static str), usize> = HashMap::new();
+    let hidden_legend_receivers = collect_hidden_legend_receivers(root, &modules);
 
     for call in root.root().dfs().filter(|node| node.kind() == "call") {
         let Some(function) = call.field("function") else {
@@ -90,6 +91,8 @@ pub(crate) fn survey_file(
             resolved.as_deref(),
             &call,
             &modules,
+            &symbol,
+            &hidden_legend_receivers,
             shown,
             tracked,
             line,
@@ -302,6 +305,8 @@ fn inspect_call(
     resolved: Option<&str>,
     call: &Node<'_>,
     modules: &BTreeSet<&str>,
+    symbol: &str,
+    hidden_legend_receivers: &HashSet<(String, String)>,
     shown: &str,
     tracked: &str,
     line: usize,
@@ -321,7 +326,14 @@ fn inspect_call(
     }
     if modules.contains("plotly") && resolved.is_none_or(|name| name.starts_with("plotly.")) {
         inspect_plotly_call(written, method, call, shown, tracked, line, findings);
-        if let Some(evidence) = inspect_plotly_legend_placement(method, call) {
+        if let Some(evidence) = inspect_plotly_legend_placement(
+            written,
+            resolved,
+            method,
+            call,
+            symbol,
+            hidden_legend_receivers,
+        ) {
             findings.push(Finding {
                 kind: Kind::LegendInsidePlot,
                 key: format!("{tracked}\n{written}\nlegend-inside-plot"),
@@ -346,6 +358,7 @@ fn inspect_call(
         inspect_mpl_encoding(written, method, call, shown, tracked, line, findings);
         inspect_mpl_layout(written, method, call, shown, tracked, line, findings);
         if method == "legend"
+            && is_mpl_axes_legend_call(written, resolved)
             && py_mapping_value(call, "loc")
                 .and_then(|v| syntax::string_literal(&v))
                 .as_deref()
@@ -364,10 +377,71 @@ fn inspect_call(
     }
 }
 
-fn inspect_plotly_legend_placement(method: &str, call: &Node<'_>) -> Option<String> {
-    let layout = if matches!(method, "update_layout" | "Layout") {
+fn collect_hidden_legend_receivers(
+    root: &Root,
+    modules: &BTreeSet<&str>,
+) -> HashSet<(String, String)> {
+    let mut hidden = HashSet::new();
+    if !modules.contains("plotly") {
+        return hidden;
+    }
+    for call in root.root().dfs().filter(|node| node.kind() == "call") {
+        let Some(function) = call.field("function") else {
+            continue;
+        };
+        let written: String = function
+            .text()
+            .chars()
+            .filter(|ch| !ch.is_whitespace())
+            .collect();
+        let Some(receiver) = written.strip_suffix(".update_layout") else {
+            continue;
+        };
+        let hides_showlegend = py_mapping_value(&call, "showlegend")
+            .is_some_and(|value| value.text().trim() == "False");
+        let hides_legend = py_mapping_value(&call, "legend")
+            .and_then(|legend| py_mapping_value(&legend, "visible"))
+            .is_some_and(|value| value.text().trim() == "False");
+        if hides_showlegend || hides_legend {
+            hidden.insert((enclosing_symbol(&call), receiver.to_owned()));
+        }
+    }
+    hidden
+}
+
+fn is_mpl_axes_legend_call(written: &str, resolved: Option<&str>) -> bool {
+    if resolved == Some("matplotlib.pyplot.legend") {
+        return true;
+    }
+    let Some(receiver) = written.strip_suffix(".legend") else {
+        return false;
+    };
+    let leaf = receiver.rsplit('.').next().unwrap_or(receiver);
+    let base = leaf.split('[').next().unwrap_or(leaf).to_ascii_lowercase();
+    base == "ax"
+        || base.starts_with("ax")
+        || base.ends_with("_ax")
+        || base == "subplot"
+        || base == "subplots"
+}
+
+fn inspect_plotly_legend_placement(
+    written: &str,
+    resolved: Option<&str>,
+    method: &str,
+    call: &Node<'_>,
+    symbol: &str,
+    hidden_legend_receivers: &HashSet<(String, String)>,
+) -> Option<String> {
+    let layout = if method == "update_layout" {
+        let receiver = written.strip_suffix(".update_layout")?;
+        if hidden_legend_receivers.contains(&(symbol.to_owned(), receiver.to_owned())) {
+            return None;
+        }
         call.clone()
-    } else if method == "Figure" {
+    } else if method == "Layout" && resolved.is_some_and(|name| name.starts_with("plotly.")) {
+        call.clone()
+    } else if method == "Figure" && resolved.is_some_and(|name| name.starts_with("plotly.")) {
         syntax::keyword_arg(call, "layout").filter(|node| {
             node.kind() == "dictionary"
                 || node
@@ -381,6 +455,9 @@ fn inspect_plotly_legend_placement(method: &str, call: &Node<'_>) -> Option<Stri
         return None;
     }
     let legend = py_mapping_value(&layout, "legend")?;
+    if py_mapping_value(&legend, "visible").is_some_and(|v| v.text().trim() == "False") {
+        return None;
+    }
     if ["xref", "yref"].iter().any(|key| {
         py_mapping_value(&legend, key)
             .and_then(|v| syntax::string_literal(&v))
@@ -393,7 +470,7 @@ fn inspect_plotly_legend_placement(method: &str, call: &Node<'_>) -> Option<Stri
     let y = parse_number(&py_mapping_value(&legend, "y")?)?;
     let xanchor = py_mapping_value(&legend, "xanchor").and_then(|v| syntax::string_literal(&v));
     let yanchor = py_mapping_value(&legend, "yanchor").and_then(|v| syntax::string_literal(&v));
-    legend_inside_plot((x, y), (xanchor.as_deref(), yanchor.as_deref()), 0.02)
+    legend_inside_plot((x, y), (xanchor.as_deref(), yanchor.as_deref()))
         .then(|| format!("Plotly legend is explicitly positioned inside the plot at ({x}, {y})."))
 }
 
