@@ -887,5 +887,33 @@
   {
     "query": "one XGBRegressor per quantile in a loop instead of quantile_alpha list multi-quantile",
     "expected": "sklearn/manual-param-sweep"
+  },
+  {
+    "query": "cross-validation splitters for hyperparameter optimization",
+    "expected": [
+      "sklearn.model_selection.KFold",
+      "sklearn.model_selection.StratifiedKFold",
+      "sklearn.model_selection.TimeSeriesSplit",
+      "sklego.model_selection.TimeGapSplit",
+      "skfolio.model_selection.WalkForward"
+    ]
+  },
+  {
+    "query": "splitter",
+    "expected": [
+      "sklearn.model_selection.KFold",
+      "sklearn.model_selection.StratifiedKFold",
+      "sklearn.model_selection.TimeSeriesSplit",
+      "sklearn.model_selection.ShuffleSplit",
+      "sklearn.model_selection.GroupKFold",
+      "sklego.model_selection.TimeGapSplit",
+      "sklego.model_selection.GroupTimeSeriesSplit",
+      "skfolio.model_selection.WalkForward",
+      "skore.TrainTestSplit"
+    ]
+  },
+  {
+    "query": "sample weight time decay estimator wrapper",
+    "expected": "sklego.meta.DecayEstimator"
   }
 ]

@@ -608,6 +608,7 @@ pub(crate) fn harvest(
                 members: Vec::new(),
                 rules: Vec::new(),
                 categories: BTreeSet::new(),
+                workflow_role: None,
                 recipe: Some(recipe),
                 installed: None,
                 installed_version: None,

@@ -1,0 +1,3506 @@
+{
+  "schema_version": 1,
+  "source": "docs/better-workflows.md",
+  "unindexed_cython": [
+    {
+      "package": "sklearn",
+      "symbol": "sklearn.neighbors.BallTree",
+      "role": "unsupervised",
+      "reason": "Compiled Cython extension without Python stub; tracked for native-callables follow-up."
+    },
+    {
+      "package": "sklearn",
+      "symbol": "sklearn.neighbors.KDTree",
+      "role": "unsupervised",
+      "reason": "Compiled Cython extension without Python stub; tracked for native-callables follow-up."
+    },
+    {
+      "package": "sklearn",
+      "symbol": "sklearn.metrics.DistanceMetric",
+      "role": "evaluation",
+      "reason": "Compiled Cython extension without Python stub; tracked for native-callables follow-up."
+    }
+  ],
+  "packages": {
+    "category_encoders": {
+      "version": "2.11.2",
+      "symbols": {
+        "category_encoders.BackwardDifferenceEncoder": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "category_encoders.BaseNEncoder": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "category_encoders.BinaryEncoder": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "category_encoders.CatBoostEncoder": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "category_encoders.CountEncoder": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "category_encoders.CountTargetEncoder": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "category_encoders.GLMMEncoder": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "category_encoders.GrayEncoder": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "category_encoders.HashingEncoder": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "category_encoders.HelmertEncoder": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "category_encoders.JamesSteinEncoder": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "category_encoders.LeaveOneOutEncoder": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "category_encoders.MEstimateEncoder": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "category_encoders.MultiHotEncoder": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "category_encoders.OneHotEncoder": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "category_encoders.OrdinalEncoder": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "category_encoders.PolynomialEncoder": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "category_encoders.QuantileEncoder": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "category_encoders.RankHotEncoder": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "category_encoders.SumEncoder": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "category_encoders.SummaryEncoder": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "category_encoders.TargetEncoder": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "category_encoders.WOEEncoder": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "category_encoders.wrapper.NestedCVWrapper": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "category_encoders.wrapper.PolynomialWrapper": {
+          "role": "feature_engineering",
+          "callable": "class"
+        }
+      }
+    },
+    "coreforecast": {
+      "version": "0.0.20",
+      "symbols": {
+        "coreforecast.lag_transforms.ExpandingMax": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "coreforecast.lag_transforms.ExpandingMean": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "coreforecast.lag_transforms.ExpandingMin": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "coreforecast.lag_transforms.ExpandingQuantile": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "coreforecast.lag_transforms.ExpandingStd": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "coreforecast.lag_transforms.ExponentiallyWeightedMean": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "coreforecast.lag_transforms.Lag": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "coreforecast.lag_transforms.RollingMax": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "coreforecast.lag_transforms.RollingMean": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "coreforecast.lag_transforms.RollingMin": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "coreforecast.lag_transforms.RollingQuantile": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "coreforecast.lag_transforms.RollingStd": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "coreforecast.lag_transforms.SeasonalRollingMax": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "coreforecast.lag_transforms.SeasonalRollingMean": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "coreforecast.lag_transforms.SeasonalRollingMin": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "coreforecast.lag_transforms.SeasonalRollingQuantile": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "coreforecast.lag_transforms.SeasonalRollingStd": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "coreforecast.scalers.AutoDifferences": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "coreforecast.scalers.AutoSeasonalDifferences": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "coreforecast.scalers.AutoSeasonalityAndDifferences": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "coreforecast.scalers.Difference": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "coreforecast.scalers.LocalBoxCoxScaler": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "coreforecast.scalers.LocalMinMaxScaler": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "coreforecast.scalers.LocalRobustScaler": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "coreforecast.scalers.LocalStandardScaler": {
+          "role": "forecasting",
+          "callable": "class"
+        }
+      }
+    },
+    "effector": {
+      "version": "0.6.0",
+      "symbols": {
+        "effector.ALE": {
+          "role": "explanation",
+          "callable": "class"
+        },
+        "effector.CALM": {
+          "role": "explanation",
+          "callable": "class"
+        },
+        "effector.CalmSequence": {
+          "role": "explanation",
+          "callable": "class"
+        },
+        "effector.DerPDP": {
+          "role": "explanation",
+          "callable": "class"
+        },
+        "effector.FeatureEffect": {
+          "role": "explanation",
+          "callable": "class"
+        },
+        "effector.PDP": {
+          "role": "explanation",
+          "callable": "class"
+        },
+        "effector.RHALE": {
+          "role": "explanation",
+          "callable": "class"
+        },
+        "effector.Rule": {
+          "role": "explanation",
+          "callable": "class"
+        },
+        "effector.ShapDP": {
+          "role": "explanation",
+          "callable": "class"
+        },
+        "effector.axis_partitioning.Agglomerative": {
+          "role": "explanation",
+          "callable": "class"
+        },
+        "effector.axis_partitioning.Constraints": {
+          "role": "explanation",
+          "callable": "class"
+        },
+        "effector.axis_partitioning.DynamicProgramming": {
+          "role": "explanation",
+          "callable": "class"
+        },
+        "effector.axis_partitioning.Fixed": {
+          "role": "explanation",
+          "callable": "class"
+        },
+        "effector.axis_partitioning.Quantile": {
+          "role": "explanation",
+          "callable": "class"
+        },
+        "effector.proposers.CandidateSplit": {
+          "role": "explanation",
+          "callable": "class"
+        },
+        "effector.proposers.CategoricalMultiway": {
+          "role": "explanation",
+          "callable": "class"
+        },
+        "effector.proposers.CategoricalOneVsRest": {
+          "role": "explanation",
+          "callable": "class"
+        },
+        "effector.proposers.CategoricalOrdered": {
+          "role": "explanation",
+          "callable": "class"
+        },
+        "effector.proposers.CategoricalSubsets": {
+          "role": "explanation",
+          "callable": "class"
+        },
+        "effector.proposers.ContinuousQuantiles": {
+          "role": "explanation",
+          "callable": "class"
+        },
+        "effector.proposers.ContinuousThreshold": {
+          "role": "explanation",
+          "callable": "class"
+        },
+        "effector.proposers.SearchContext": {
+          "role": "explanation",
+          "callable": "class"
+        },
+        "effector.rules.Condition": {
+          "role": "explanation",
+          "callable": "class"
+        },
+        "effector.rules.Interval": {
+          "role": "explanation",
+          "callable": "class"
+        },
+        "effector.rules.LevelSet": {
+          "role": "explanation",
+          "callable": "class"
+        },
+        "effector.space_partitioning.Best": {
+          "role": "explanation",
+          "callable": "class"
+        },
+        "effector.space_partitioning.BestLevelWise": {
+          "role": "explanation",
+          "callable": "class"
+        }
+      }
+    },
+    "feature_engine": {
+      "version": "1.9.4",
+      "symbols": {
+        "feature_engine.creation.CyclicalFeatures": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "feature_engine.creation.DecisionTreeFeatures": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "feature_engine.creation.GeoDistanceFeatures": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "feature_engine.creation.MathFeatures": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "feature_engine.creation.RelativeFeatures": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "feature_engine.datetime.DatetimeFeatures": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "feature_engine.datetime.DatetimeOrdinal": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "feature_engine.datetime.DatetimeSubtraction": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "feature_engine.discretisation.ArbitraryDiscretiser": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "feature_engine.discretisation.DecisionTreeDiscretiser": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "feature_engine.discretisation.EqualFrequencyDiscretiser": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "feature_engine.discretisation.EqualWidthDiscretiser": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "feature_engine.discretisation.GeometricWidthDiscretiser": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "feature_engine.encoding.CountFrequencyEncoder": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "feature_engine.encoding.DecisionTreeEncoder": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "feature_engine.encoding.MeanEncoder": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "feature_engine.encoding.OneHotEncoder": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "feature_engine.encoding.OrdinalEncoder": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "feature_engine.encoding.RareLabelEncoder": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "feature_engine.encoding.StringSimilarityEncoder": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "feature_engine.encoding.WoEEncoder": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "feature_engine.imputation.AddMissingIndicator": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "feature_engine.imputation.ArbitraryNumberImputer": {
+          "role": "cleaning",
+          "callable": "class"
+        },
+        "feature_engine.imputation.CategoricalImputer": {
+          "role": "cleaning",
+          "callable": "class"
+        },
+        "feature_engine.imputation.DropMissingData": {
+          "role": "cleaning",
+          "callable": "class"
+        },
+        "feature_engine.imputation.EndTailImputer": {
+          "role": "cleaning",
+          "callable": "class"
+        },
+        "feature_engine.imputation.MeanMedianImputer": {
+          "role": "cleaning",
+          "callable": "class"
+        },
+        "feature_engine.imputation.RandomSampleImputer": {
+          "role": "cleaning",
+          "callable": "class"
+        },
+        "feature_engine.outliers.ArbitraryOutlierCapper": {
+          "role": "scalers",
+          "callable": "class"
+        },
+        "feature_engine.outliers.OutlierTrimmer": {
+          "role": "cleaning",
+          "callable": "class"
+        },
+        "feature_engine.outliers.Winsorizer": {
+          "role": "scalers",
+          "callable": "class"
+        },
+        "feature_engine.pipeline.Pipeline": {
+          "role": "meta_estimators",
+          "callable": "class"
+        },
+        "feature_engine.preprocessing.MatchCategories": {
+          "role": "cleaning",
+          "callable": "class"
+        },
+        "feature_engine.preprocessing.MatchVariables": {
+          "role": "cleaning",
+          "callable": "class"
+        },
+        "feature_engine.scaling.MeanNormalizationScaler": {
+          "role": "scalers",
+          "callable": "class"
+        },
+        "feature_engine.selection.DropConstantFeatures": {
+          "role": "feature_selection",
+          "callable": "class"
+        },
+        "feature_engine.selection.DropCorrelatedFeatures": {
+          "role": "feature_selection",
+          "callable": "class"
+        },
+        "feature_engine.selection.DropDuplicateFeatures": {
+          "role": "feature_selection",
+          "callable": "class"
+        },
+        "feature_engine.selection.DropFeatures": {
+          "role": "feature_selection",
+          "callable": "class"
+        },
+        "feature_engine.selection.DropHighPSIFeatures": {
+          "role": "feature_selection",
+          "callable": "class"
+        },
+        "feature_engine.selection.MRMR": {
+          "role": "feature_selection",
+          "callable": "class"
+        },
+        "feature_engine.selection.ProbeFeatureSelection": {
+          "role": "feature_selection",
+          "callable": "class"
+        },
+        "feature_engine.selection.RecursiveFeatureAddition": {
+          "role": "feature_selection",
+          "callable": "class"
+        },
+        "feature_engine.selection.RecursiveFeatureElimination": {
+          "role": "feature_selection",
+          "callable": "class"
+        },
+        "feature_engine.selection.SelectByInformationValue": {
+          "role": "feature_selection",
+          "callable": "class"
+        },
+        "feature_engine.selection.SelectByShuffling": {
+          "role": "feature_selection",
+          "callable": "class"
+        },
+        "feature_engine.selection.SelectBySingleFeaturePerformance": {
+          "role": "feature_selection",
+          "callable": "class"
+        },
+        "feature_engine.selection.SelectByTargetMeanPerformance": {
+          "role": "feature_selection",
+          "callable": "class"
+        },
+        "feature_engine.selection.SmartCorrelatedSelection": {
+          "role": "feature_selection",
+          "callable": "class"
+        },
+        "feature_engine.text.TextFeatures": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "feature_engine.timeseries.forecasting.ExpandingWindowFeatures": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "feature_engine.timeseries.forecasting.LagFeatures": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "feature_engine.timeseries.forecasting.WindowFeatures": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "feature_engine.transformation.ArcSinhTransformer": {
+          "role": "scalers",
+          "callable": "class"
+        },
+        "feature_engine.transformation.ArcsinTransformer": {
+          "role": "scalers",
+          "callable": "class"
+        },
+        "feature_engine.transformation.BoxCoxTransformer": {
+          "role": "scalers",
+          "callable": "class"
+        },
+        "feature_engine.transformation.LogCpTransformer": {
+          "role": "scalers",
+          "callable": "class"
+        },
+        "feature_engine.transformation.LogTransformer": {
+          "role": "scalers",
+          "callable": "class"
+        },
+        "feature_engine.transformation.PowerTransformer": {
+          "role": "scalers",
+          "callable": "class"
+        },
+        "feature_engine.transformation.ReciprocalTransformer": {
+          "role": "scalers",
+          "callable": "class"
+        },
+        "feature_engine.transformation.YeoJohnsonTransformer": {
+          "role": "scalers",
+          "callable": "class"
+        },
+        "feature_engine.wrappers.SklearnTransformerWrapper": {
+          "role": "feature_engineering",
+          "callable": "class"
+        }
+      }
+    },
+    "fippy": {
+      "version": "0.2.0",
+      "symbols": {
+        "fippy.Explainer": {
+          "role": "explanation",
+          "callable": "class"
+        },
+        "fippy.FeatureGroup": {
+          "role": "explanation",
+          "callable": "class"
+        },
+        "fippy.backend.estimators.GaussianConditionalEstimator": {
+          "role": "explanation",
+          "callable": "class"
+        },
+        "fippy.samplers.GaussianSampler": {
+          "role": "explanation",
+          "callable": "class"
+        },
+        "fippy.samplers.PermutationSampler": {
+          "role": "explanation",
+          "callable": "class"
+        }
+      }
+    },
+    "glum": {
+      "version": "3.5.0",
+      "symbols": {
+        "glum.GeneralizedLinearRegressor": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "glum.GeneralizedLinearRegressorCV": {
+          "role": "linear_models",
+          "callable": "class"
+        }
+      }
+    },
+    "hierarchicalforecast": {
+      "version": "1.5.3",
+      "symbols": {
+        "hierarchicalforecast.core.HierarchicalReconciliation": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "hierarchicalforecast.methods.BottomUp": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "hierarchicalforecast.methods.BottomUpSparse": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "hierarchicalforecast.methods.ERM": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "hierarchicalforecast.methods.HReconciler": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "hierarchicalforecast.methods.MiddleOut": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "hierarchicalforecast.methods.MiddleOutSparse": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "hierarchicalforecast.methods.MinTrace": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "hierarchicalforecast.methods.MinTraceSparse": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "hierarchicalforecast.methods.OptimalCombination": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "hierarchicalforecast.methods.TopDown": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "hierarchicalforecast.methods.TopDownSparse": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "hierarchicalforecast.probabilistic_methods.Bootstrap": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "hierarchicalforecast.probabilistic_methods.Conformal": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "hierarchicalforecast.probabilistic_methods.Normality": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "hierarchicalforecast.probabilistic_methods.PERMBU": {
+          "role": "forecasting",
+          "callable": "class"
+        }
+      }
+    },
+    "lightgbm": {
+      "version": "4.7.0",
+      "symbols": {
+        "lightgbm.LGBMClassifier": {
+          "role": "classification",
+          "callable": "class"
+        },
+        "lightgbm.LGBMRanker": {
+          "role": "regression",
+          "callable": "class"
+        },
+        "lightgbm.LGBMRegressor": {
+          "role": "regression",
+          "callable": "class"
+        }
+      }
+    },
+    "linearmodels": {
+      "version": "7.1",
+      "symbols": {
+        "linearmodels.AbsorbingLS": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "linearmodels.BetweenOLS": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "linearmodels.FamaMacBeth": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "linearmodels.FirstDifferenceOLS": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "linearmodels.IV2SLS": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "linearmodels.IV3SLS": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "linearmodels.IVGMM": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "linearmodels.IVGMMCUE": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "linearmodels.IVJIVE": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "linearmodels.IVLIML": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "linearmodels.IVSystemGMM": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "linearmodels.LinearFactorModel": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "linearmodels.LinearFactorModelGMM": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "linearmodels.OLS": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "linearmodels.PanelOLS": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "linearmodels.PooledOLS": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "linearmodels.RandomEffects": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "linearmodels.SUR": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "linearmodels.TradedFactorModel": {
+          "role": "linear_models",
+          "callable": "class"
+        }
+      }
+    },
+    "mapie": {
+      "version": "1.6.0",
+      "symbols": {
+        "mapie.calibration.TopLabelCalibrator": {
+          "role": "calibration",
+          "callable": "class"
+        },
+        "mapie.calibration.VennAbers": {
+          "role": "calibration",
+          "callable": "class"
+        },
+        "mapie.calibration.VennAbersCalibrator": {
+          "role": "calibration",
+          "callable": "class"
+        },
+        "mapie.calibration.VennAbersMultiClass": {
+          "role": "calibration",
+          "callable": "class"
+        },
+        "mapie.classification.CrossConformalClassifier": {
+          "role": "calibration",
+          "callable": "class"
+        },
+        "mapie.classification.EnsembleClassifier": {
+          "role": "calibration",
+          "callable": "class"
+        },
+        "mapie.classification.RAPSConformityScore": {
+          "role": "calibration",
+          "callable": "class"
+        },
+        "mapie.classification.SplitConformalClassifier": {
+          "role": "calibration",
+          "callable": "class"
+        },
+        "mapie.conditional_conformal_prediction.ConditionalSplitConformalClassifier": {
+          "role": "calibration",
+          "callable": "class"
+        },
+        "mapie.conditional_conformal_prediction.ConditionalSplitConformalRegressor": {
+          "role": "calibration",
+          "callable": "class"
+        },
+        "mapie.conformity_scores.APSConformityScore": {
+          "role": "calibration",
+          "callable": "class"
+        },
+        "mapie.conformity_scores.AbsoluteConformityScore": {
+          "role": "calibration",
+          "callable": "class"
+        },
+        "mapie.conformity_scores.AbsoluteQuantileRegressionScore": {
+          "role": "calibration",
+          "callable": "class"
+        },
+        "mapie.conformity_scores.GammaConformityScore": {
+          "role": "calibration",
+          "callable": "class"
+        },
+        "mapie.conformity_scores.LACConformityScore": {
+          "role": "calibration",
+          "callable": "class"
+        },
+        "mapie.conformity_scores.NaiveConformityScore": {
+          "role": "calibration",
+          "callable": "class"
+        },
+        "mapie.conformity_scores.QuantileRegressionScore": {
+          "role": "calibration",
+          "callable": "class"
+        },
+        "mapie.conformity_scores.ResidualNormalisedScore": {
+          "role": "calibration",
+          "callable": "class"
+        },
+        "mapie.conformity_scores.StdConformityScore": {
+          "role": "calibration",
+          "callable": "class"
+        },
+        "mapie.conformity_scores.TopKConformityScore": {
+          "role": "calibration",
+          "callable": "class"
+        },
+        "mapie.estimator.regressor.EnsembleRegressor": {
+          "role": "calibration",
+          "callable": "class"
+        },
+        "mapie.estimator.regressor.EnsembleStdRegressor": {
+          "role": "calibration",
+          "callable": "class"
+        },
+        "mapie.exchangeability_testing.FixedDatasetExchangeabilityTest": {
+          "role": "calibration",
+          "callable": "class"
+        },
+        "mapie.exchangeability_testing.OnlineExchangeabilityTest": {
+          "role": "calibration",
+          "callable": "class"
+        },
+        "mapie.exchangeability_testing.OnlineMartingaleTest": {
+          "role": "calibration",
+          "callable": "class"
+        },
+        "mapie.exchangeability_testing.PValuePermutationTest": {
+          "role": "calibration",
+          "callable": "class"
+        },
+        "mapie.exchangeability_testing.RiskMonitoring": {
+          "role": "calibration",
+          "callable": "class"
+        },
+        "mapie.exchangeability_testing.SequentialMonteCarloTest": {
+          "role": "calibration",
+          "callable": "class"
+        },
+        "mapie.exchangeability_testing.bounds.GammaExponentialMixtureBound": {
+          "role": "calibration",
+          "callable": "class"
+        },
+        "mapie.exchangeability_testing.permutations.MaxSplitMeanDifferenceTestStatistic": {
+          "role": "calibration",
+          "callable": "class"
+        },
+        "mapie.experimental.MultivariateResidualNormalisedScore": {
+          "role": "calibration",
+          "callable": "class"
+        },
+        "mapie.experimental.conformity_scores.bounds.utils.RobustCovarianceHead": {
+          "role": "calibration",
+          "callable": "class"
+        },
+        "mapie.experimental.conformity_scores.bounds.utils.SimpleTabularMLP": {
+          "role": "calibration",
+          "callable": "class"
+        },
+        "mapie.experimental.conformity_scores.bounds.utils.Trainer": {
+          "role": "calibration",
+          "callable": "class"
+        },
+        "mapie.regression.ConformalizedQuantileRegressor": {
+          "role": "calibration",
+          "callable": "class"
+        },
+        "mapie.regression.CrossConformalRegressor": {
+          "role": "calibration",
+          "callable": "class"
+        },
+        "mapie.regression.CrossConformalizedQuantileRegressor": {
+          "role": "calibration",
+          "callable": "class"
+        },
+        "mapie.regression.JackknifeAfterBootstrapRegressor": {
+          "role": "calibration",
+          "callable": "class"
+        },
+        "mapie.regression.SplitConformalRegressor": {
+          "role": "calibration",
+          "callable": "class"
+        },
+        "mapie.regression.TimeSeriesRegressor": {
+          "role": "calibration",
+          "callable": "class"
+        },
+        "mapie.risk_control.BinaryClassificationController": {
+          "role": "calibration",
+          "callable": "class"
+        },
+        "mapie.risk_control.BinaryClassificationRisk": {
+          "role": "calibration",
+          "callable": "class"
+        },
+        "mapie.risk_control.BinaryRisk": {
+          "role": "calibration",
+          "callable": "class"
+        },
+        "mapie.risk_control.ContinuousRisk": {
+          "role": "calibration",
+          "callable": "class"
+        },
+        "mapie.risk_control.FWERBonferroniCorrection": {
+          "role": "calibration",
+          "callable": "class"
+        },
+        "mapie.risk_control.FWERBonferroniHolm": {
+          "role": "calibration",
+          "callable": "class"
+        },
+        "mapie.risk_control.FWERFixedSequenceTesting": {
+          "role": "calibration",
+          "callable": "class"
+        },
+        "mapie.risk_control.MultiClassificationLTTController": {
+          "role": "calibration",
+          "callable": "class"
+        },
+        "mapie.risk_control.MultiLabelClassificationController": {
+          "role": "calibration",
+          "callable": "class"
+        },
+        "mapie.risk_control.RiskLoss": {
+          "role": "calibration",
+          "callable": "class"
+        },
+        "mapie.risk_control.SemanticSegmentationController": {
+          "role": "calibration",
+          "callable": "class"
+        },
+        "mapie.risk_control.adaptive_conformal_risk_control.ConditionalExpectedRiskController": {
+          "role": "calibration",
+          "callable": "class"
+        },
+        "mapie.risk_control.risks.ClassSpecificRisk": {
+          "role": "calibration",
+          "callable": "class"
+        },
+        "mapie.subsample.BlockBootstrap": {
+          "role": "splitters",
+          "callable": "class"
+        },
+        "mapie.subsample.Subsample": {
+          "role": "splitters",
+          "callable": "class"
+        }
+      }
+    },
+    "mlforecast": {
+      "version": "1.1.0",
+      "symbols": {
+        "mlforecast.MLForecast": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "mlforecast.auto.AutoCatboost": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "mlforecast.auto.AutoElasticNet": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "mlforecast.auto.AutoLasso": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "mlforecast.auto.AutoLightGBM": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "mlforecast.auto.AutoLinearRegression": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "mlforecast.auto.AutoMLForecast": {
+          "role": "hyperparameter_search",
+          "callable": "class"
+        },
+        "mlforecast.auto.AutoModel": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "mlforecast.auto.AutoRandomForest": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "mlforecast.auto.AutoRidge": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "mlforecast.auto.AutoXGBoost": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "mlforecast.callbacks.SaveFeatures": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "mlforecast.core.TimeSeries": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "mlforecast.distributed.DistributedMLForecast": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "mlforecast.distributed.models.dask.lgb.DaskLGBMForecast": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "mlforecast.distributed.models.dask.xgb.DaskXGBForecast": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "mlforecast.distributed.models.ray.lgb.RayLGBMForecast": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "mlforecast.distributed.models.ray.xgb.RayXGBForecast": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "mlforecast.distributed.models.spark.lgb.SparkLGBMForecast": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "mlforecast.distributed.models.spark.xgb.SparkXGBForecast": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "mlforecast.lag_transforms.Combine": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "mlforecast.lag_transforms.ExpandingMax": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "mlforecast.lag_transforms.ExpandingMean": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "mlforecast.lag_transforms.ExpandingMin": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "mlforecast.lag_transforms.ExpandingQuantile": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "mlforecast.lag_transforms.ExpandingStd": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "mlforecast.lag_transforms.ExponentiallyWeightedMean": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "mlforecast.lag_transforms.Lag": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "mlforecast.lag_transforms.LookupLag": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "mlforecast.lag_transforms.Offset": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "mlforecast.lag_transforms.RollingMax": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "mlforecast.lag_transforms.RollingMean": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "mlforecast.lag_transforms.RollingMin": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "mlforecast.lag_transforms.RollingQuantile": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "mlforecast.lag_transforms.RollingStd": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "mlforecast.lag_transforms.SeasonalRollingMax": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "mlforecast.lag_transforms.SeasonalRollingMean": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "mlforecast.lag_transforms.SeasonalRollingMin": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "mlforecast.lag_transforms.SeasonalRollingQuantile": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "mlforecast.lag_transforms.SeasonalRollingStd": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "mlforecast.lgb_cv.LightGBMCV": {
+          "role": "hyperparameter_search",
+          "callable": "class"
+        },
+        "mlforecast.pooled.PooledState": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "mlforecast.target_transforms.AutoDifferences": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "mlforecast.target_transforms.AutoSeasonalDifferences": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "mlforecast.target_transforms.AutoSeasonalityAndDifferences": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "mlforecast.target_transforms.Differences": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "mlforecast.target_transforms.GlobalSklearnTransformer": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "mlforecast.target_transforms.LocalBoxCox": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "mlforecast.target_transforms.LocalMinMaxScaler": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "mlforecast.target_transforms.LocalRobustScaler": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "mlforecast.target_transforms.LocalStandardScaler": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "mlforecast.utils.PredictionIntervals": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "mlforecast.utils.TransferConformal": {
+          "role": "forecasting",
+          "callable": "class"
+        }
+      }
+    },
+    "optuna": {
+      "version": "5.1.0",
+      "symbols": {
+        "optuna.Study": {
+          "role": "hyperparameter_search",
+          "callable": "class"
+        },
+        "optuna.samplers.BruteForceSampler": {
+          "role": "hyperparameter_search",
+          "callable": "class"
+        },
+        "optuna.samplers.CmaEsSampler": {
+          "role": "hyperparameter_search",
+          "callable": "class"
+        },
+        "optuna.samplers.GPSampler": {
+          "role": "hyperparameter_search",
+          "callable": "class"
+        },
+        "optuna.samplers.GridSampler": {
+          "role": "hyperparameter_search",
+          "callable": "class"
+        },
+        "optuna.samplers.NSGAIIISampler": {
+          "role": "hyperparameter_search",
+          "callable": "class"
+        },
+        "optuna.samplers.NSGAIISampler": {
+          "role": "hyperparameter_search",
+          "callable": "class"
+        },
+        "optuna.samplers.PartialFixedSampler": {
+          "role": "hyperparameter_search",
+          "callable": "class"
+        },
+        "optuna.samplers.QMCSampler": {
+          "role": "hyperparameter_search",
+          "callable": "class"
+        },
+        "optuna.samplers.RandomSampler": {
+          "role": "hyperparameter_search",
+          "callable": "class"
+        },
+        "optuna.samplers.TPESampler": {
+          "role": "hyperparameter_search",
+          "callable": "class"
+        }
+      }
+    },
+    "optuna_integration": {
+      "version": "5.1.0",
+      "symbols": {
+        "optuna_integration.BoTorchSampler": {
+          "role": "hyperparameter_search",
+          "callable": "class"
+        },
+        "optuna_integration.CatBoostPruningCallback": {
+          "role": "evaluation",
+          "callable": "class"
+        },
+        "optuna_integration.CometCallback": {
+          "role": "evaluation",
+          "callable": "class"
+        },
+        "optuna_integration.DaskStorage": {
+          "role": "evaluation",
+          "callable": "class"
+        },
+        "optuna_integration.FastAIV2PruningCallback": {
+          "role": "evaluation",
+          "callable": "class"
+        },
+        "optuna_integration.KerasPruningCallback": {
+          "role": "evaluation",
+          "callable": "class"
+        },
+        "optuna_integration.LightGBMPruningCallback": {
+          "role": "evaluation",
+          "callable": "class"
+        },
+        "optuna_integration.LightGBMTuner": {
+          "role": "hyperparameter_search",
+          "callable": "class"
+        },
+        "optuna_integration.LightGBMTunerCV": {
+          "role": "hyperparameter_search",
+          "callable": "class"
+        },
+        "optuna_integration.MLflowCallback": {
+          "role": "evaluation",
+          "callable": "class"
+        },
+        "optuna_integration.OptunaSearchCV": {
+          "role": "hyperparameter_search",
+          "callable": "class"
+        },
+        "optuna_integration.PyCmaSampler": {
+          "role": "hyperparameter_search",
+          "callable": "class"
+        },
+        "optuna_integration.PyTorchIgnitePruningHandler": {
+          "role": "evaluation",
+          "callable": "class"
+        },
+        "optuna_integration.PyTorchLightningPruningCallback": {
+          "role": "evaluation",
+          "callable": "class"
+        },
+        "optuna_integration.ShapleyImportanceEvaluator": {
+          "role": "evaluation",
+          "callable": "class"
+        },
+        "optuna_integration.SkorchPruningCallback": {
+          "role": "evaluation",
+          "callable": "class"
+        },
+        "optuna_integration.TFKerasPruningCallback": {
+          "role": "evaluation",
+          "callable": "class"
+        },
+        "optuna_integration.TensorBoardCallback": {
+          "role": "evaluation",
+          "callable": "class"
+        },
+        "optuna_integration.TensorFlowPruningHook": {
+          "role": "evaluation",
+          "callable": "class"
+        },
+        "optuna_integration.TorchDistributedTrial": {
+          "role": "evaluation",
+          "callable": "class"
+        },
+        "optuna_integration.TrackioCallback": {
+          "role": "evaluation",
+          "callable": "class"
+        },
+        "optuna_integration.WeightsAndBiasesCallback": {
+          "role": "evaluation",
+          "callable": "class"
+        },
+        "optuna_integration.XGBoostPruningCallback": {
+          "role": "evaluation",
+          "callable": "class"
+        }
+      }
+    },
+    "quantile_forest": {
+      "version": "1.5.0",
+      "symbols": {
+        "quantile_forest.ExtraTreesQuantileRegressor": {
+          "role": "regression",
+          "callable": "class"
+        },
+        "quantile_forest.RandomForestQuantileRegressor": {
+          "role": "regression",
+          "callable": "class"
+        }
+      }
+    },
+    "shap": {
+      "version": "0.54.1",
+      "symbols": {
+        "shap.ActionOptimizer": {
+          "role": "explanation",
+          "callable": "class"
+        },
+        "shap.AdditiveExplainer": {
+          "role": "explanation",
+          "callable": "class"
+        },
+        "shap.CoalitionExplainer": {
+          "role": "explanation",
+          "callable": "class"
+        },
+        "shap.DeepExplainer": {
+          "role": "explanation",
+          "callable": "class"
+        },
+        "shap.ExactExplainer": {
+          "role": "explanation",
+          "callable": "class"
+        },
+        "shap.Explainer": {
+          "role": "explanation",
+          "callable": "class"
+        },
+        "shap.GradientExplainer": {
+          "role": "explanation",
+          "callable": "class"
+        },
+        "shap.KernelExplainer": {
+          "role": "explanation",
+          "callable": "class"
+        },
+        "shap.LinearExplainer": {
+          "role": "explanation",
+          "callable": "class"
+        },
+        "shap.PartitionExplainer": {
+          "role": "explanation",
+          "callable": "class"
+        },
+        "shap.PermutationExplainer": {
+          "role": "explanation",
+          "callable": "class"
+        },
+        "shap.SamplingExplainer": {
+          "role": "explanation",
+          "callable": "class"
+        },
+        "shap.TreeExplainer": {
+          "role": "explanation",
+          "callable": "class"
+        },
+        "shap.UnsupportedModule": {
+          "role": "explanation",
+          "callable": "class"
+        },
+        "shap.actions.Action": {
+          "role": "explanation",
+          "callable": "class"
+        },
+        "shap.explainers.pytree.Tree": {
+          "role": "explanation",
+          "callable": "class"
+        },
+        "shap.explainers.pytree.TreeExplainer": {
+          "role": "explanation",
+          "callable": "class"
+        },
+        "shap.maskers.Composite": {
+          "role": "explanation",
+          "callable": "class"
+        },
+        "shap.maskers.Fixed": {
+          "role": "explanation",
+          "callable": "class"
+        },
+        "shap.maskers.FixedComposite": {
+          "role": "explanation",
+          "callable": "class"
+        },
+        "shap.maskers.Image": {
+          "role": "explanation",
+          "callable": "class"
+        },
+        "shap.maskers.Impute": {
+          "role": "explanation",
+          "callable": "class"
+        },
+        "shap.maskers.Independent": {
+          "role": "explanation",
+          "callable": "class"
+        },
+        "shap.maskers.Masker": {
+          "role": "explanation",
+          "callable": "class"
+        },
+        "shap.maskers.OutputComposite": {
+          "role": "explanation",
+          "callable": "class"
+        },
+        "shap.maskers.Partition": {
+          "role": "explanation",
+          "callable": "class"
+        },
+        "shap.maskers.Text": {
+          "role": "explanation",
+          "callable": "class"
+        },
+        "shap.models.Model": {
+          "role": "explanation",
+          "callable": "class"
+        },
+        "shap.models.TeacherForcing": {
+          "role": "explanation",
+          "callable": "class"
+        },
+        "shap.models.TextGeneration": {
+          "role": "explanation",
+          "callable": "class"
+        },
+        "shap.models.TopKLM": {
+          "role": "explanation",
+          "callable": "class"
+        },
+        "shap.models.TransformersPipeline": {
+          "role": "explanation",
+          "callable": "class"
+        },
+        "shap.other.Coefficient": {
+          "role": "explanation",
+          "callable": "class"
+        },
+        "shap.other.LimeTabular": {
+          "role": "explanation",
+          "callable": "class"
+        },
+        "shap.other.Maple": {
+          "role": "explanation",
+          "callable": "class"
+        },
+        "shap.other.Random": {
+          "role": "explanation",
+          "callable": "class"
+        },
+        "shap.other.TreeGain": {
+          "role": "explanation",
+          "callable": "class"
+        },
+        "shap.other.TreeMaple": {
+          "role": "explanation",
+          "callable": "class"
+        }
+      }
+    },
+    "skfolio": {
+      "version": "1.14.4",
+      "symbols": {
+        "skfolio.cluster.HierarchicalClustering": {
+          "role": "unsupervised",
+          "callable": "class"
+        },
+        "skfolio.linear_model.CSLinearRegression": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "skfolio.linear_model.CSLinearRegressorWrapper": {
+          "role": "meta_estimators",
+          "callable": "class"
+        },
+        "skfolio.model_selection.CombinatorialPurgedCV": {
+          "role": "splitters",
+          "callable": "class"
+        },
+        "skfolio.model_selection.MultipleRandomizedCV": {
+          "role": "splitters",
+          "callable": "class"
+        },
+        "skfolio.model_selection.OnlineGridSearch": {
+          "role": "hyperparameter_search",
+          "callable": "class"
+        },
+        "skfolio.model_selection.OnlineRandomizedSearch": {
+          "role": "hyperparameter_search",
+          "callable": "class"
+        },
+        "skfolio.model_selection.WalkForward": {
+          "role": "splitters",
+          "callable": "class"
+        },
+        "skfolio.pre_selection.DropCorrelated": {
+          "role": "feature_selection",
+          "callable": "class"
+        },
+        "skfolio.pre_selection.DropZeroVariance": {
+          "role": "feature_selection",
+          "callable": "class"
+        },
+        "skfolio.pre_selection.SelectComplete": {
+          "role": "feature_selection",
+          "callable": "class"
+        },
+        "skfolio.pre_selection.SelectKExtremes": {
+          "role": "feature_selection",
+          "callable": "class"
+        },
+        "skfolio.pre_selection.SelectNonDominated": {
+          "role": "feature_selection",
+          "callable": "class"
+        },
+        "skfolio.pre_selection.SelectNonExpiring": {
+          "role": "feature_selection",
+          "callable": "class"
+        },
+        "skfolio.preprocessing.CSGaussianRankScaler": {
+          "role": "scalers",
+          "callable": "class"
+        },
+        "skfolio.preprocessing.CSPercentileRankScaler": {
+          "role": "scalers",
+          "callable": "class"
+        },
+        "skfolio.preprocessing.CSStandardScaler": {
+          "role": "scalers",
+          "callable": "class"
+        },
+        "skfolio.preprocessing.CSTanhShrinker": {
+          "role": "scalers",
+          "callable": "class"
+        },
+        "skfolio.preprocessing.CSWinsorizer": {
+          "role": "scalers",
+          "callable": "class"
+        },
+        "skfolio.seriation.HierarchicalSeriation": {
+          "role": "unsupervised",
+          "callable": "class"
+        },
+        "skfolio.seriation.SpectralSeriation": {
+          "role": "unsupervised",
+          "callable": "class"
+        }
+      }
+    },
+    "sklearn": {
+      "version": "1.9.1",
+      "symbols": {
+        "sklearn.calibration.CalibratedClassifierCV": {
+          "role": "calibration",
+          "callable": "class"
+        },
+        "sklearn.calibration.CalibrationDisplay": {
+          "role": "evaluation",
+          "callable": "class"
+        },
+        "sklearn.callback.CallbackContext": {
+          "role": "evaluation",
+          "callable": "class"
+        },
+        "sklearn.callback.ProgressBar": {
+          "role": "evaluation",
+          "callable": "class"
+        },
+        "sklearn.callback.ScoringMonitor": {
+          "role": "evaluation",
+          "callable": "class"
+        },
+        "sklearn.callback.ScoringMonitorLog": {
+          "role": "evaluation",
+          "callable": "class"
+        },
+        "sklearn.cluster.AffinityPropagation": {
+          "role": "unsupervised",
+          "callable": "class"
+        },
+        "sklearn.cluster.AgglomerativeClustering": {
+          "role": "unsupervised",
+          "callable": "class"
+        },
+        "sklearn.cluster.Birch": {
+          "role": "unsupervised",
+          "callable": "class"
+        },
+        "sklearn.cluster.BisectingKMeans": {
+          "role": "unsupervised",
+          "callable": "class"
+        },
+        "sklearn.cluster.DBSCAN": {
+          "role": "unsupervised",
+          "callable": "class"
+        },
+        "sklearn.cluster.FeatureAgglomeration": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "sklearn.cluster.HDBSCAN": {
+          "role": "unsupervised",
+          "callable": "class"
+        },
+        "sklearn.cluster.KMeans": {
+          "role": "unsupervised",
+          "callable": "class"
+        },
+        "sklearn.cluster.MeanShift": {
+          "role": "unsupervised",
+          "callable": "class"
+        },
+        "sklearn.cluster.MiniBatchKMeans": {
+          "role": "unsupervised",
+          "callable": "class"
+        },
+        "sklearn.cluster.OPTICS": {
+          "role": "unsupervised",
+          "callable": "class"
+        },
+        "sklearn.cluster.SpectralBiclustering": {
+          "role": "unsupervised",
+          "callable": "class"
+        },
+        "sklearn.cluster.SpectralClustering": {
+          "role": "unsupervised",
+          "callable": "class"
+        },
+        "sklearn.cluster.SpectralCoclustering": {
+          "role": "unsupervised",
+          "callable": "class"
+        },
+        "sklearn.compose.ColumnTransformer": {
+          "role": "meta_estimators",
+          "callable": "class"
+        },
+        "sklearn.compose.TransformedTargetRegressor": {
+          "role": "meta_estimators",
+          "callable": "class"
+        },
+        "sklearn.compose.make_column_selector": {
+          "role": "cleaning",
+          "callable": "class"
+        },
+        "sklearn.covariance.EllipticEnvelope": {
+          "role": "unsupervised",
+          "callable": "class"
+        },
+        "sklearn.covariance.EmpiricalCovariance": {
+          "role": "unsupervised",
+          "callable": "class"
+        },
+        "sklearn.covariance.GraphicalLasso": {
+          "role": "unsupervised",
+          "callable": "class"
+        },
+        "sklearn.covariance.GraphicalLassoCV": {
+          "role": "unsupervised",
+          "callable": "class"
+        },
+        "sklearn.covariance.LedoitWolf": {
+          "role": "unsupervised",
+          "callable": "class"
+        },
+        "sklearn.covariance.MinCovDet": {
+          "role": "unsupervised",
+          "callable": "class"
+        },
+        "sklearn.covariance.OAS": {
+          "role": "unsupervised",
+          "callable": "class"
+        },
+        "sklearn.covariance.ShrunkCovariance": {
+          "role": "unsupervised",
+          "callable": "class"
+        },
+        "sklearn.cross_decomposition.CCA": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "sklearn.cross_decomposition.PLSCanonical": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "sklearn.cross_decomposition.PLSRegression": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "sklearn.cross_decomposition.PLSSVD": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "sklearn.decomposition.DictionaryLearning": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "sklearn.decomposition.FactorAnalysis": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "sklearn.decomposition.FastICA": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "sklearn.decomposition.IncrementalPCA": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "sklearn.decomposition.KernelPCA": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "sklearn.decomposition.LatentDirichletAllocation": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "sklearn.decomposition.MiniBatchDictionaryLearning": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "sklearn.decomposition.MiniBatchNMF": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "sklearn.decomposition.MiniBatchSparsePCA": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "sklearn.decomposition.NMF": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "sklearn.decomposition.PCA": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "sklearn.decomposition.SparseCoder": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "sklearn.decomposition.SparsePCA": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "sklearn.decomposition.TruncatedSVD": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "sklearn.discriminant_analysis.LinearDiscriminantAnalysis": {
+          "role": "classification",
+          "callable": "class"
+        },
+        "sklearn.discriminant_analysis.QuadraticDiscriminantAnalysis": {
+          "role": "classification",
+          "callable": "class"
+        },
+        "sklearn.dummy.DummyClassifier": {
+          "role": "classification",
+          "callable": "class"
+        },
+        "sklearn.dummy.DummyRegressor": {
+          "role": "regression",
+          "callable": "class"
+        },
+        "sklearn.ensemble.AdaBoostClassifier": {
+          "role": "classification",
+          "callable": "class"
+        },
+        "sklearn.ensemble.AdaBoostRegressor": {
+          "role": "regression",
+          "callable": "class"
+        },
+        "sklearn.ensemble.BaggingClassifier": {
+          "role": "classification",
+          "callable": "class"
+        },
+        "sklearn.ensemble.BaggingRegressor": {
+          "role": "regression",
+          "callable": "class"
+        },
+        "sklearn.ensemble.ExtraTreesClassifier": {
+          "role": "classification",
+          "callable": "class"
+        },
+        "sklearn.ensemble.ExtraTreesRegressor": {
+          "role": "regression",
+          "callable": "class"
+        },
+        "sklearn.ensemble.GradientBoostingClassifier": {
+          "role": "classification",
+          "callable": "class"
+        },
+        "sklearn.ensemble.GradientBoostingRegressor": {
+          "role": "regression",
+          "callable": "class"
+        },
+        "sklearn.ensemble.HistGradientBoostingClassifier": {
+          "role": "classification",
+          "callable": "class"
+        },
+        "sklearn.ensemble.HistGradientBoostingRegressor": {
+          "role": "regression",
+          "callable": "class"
+        },
+        "sklearn.ensemble.IsolationForest": {
+          "role": "unsupervised",
+          "callable": "class"
+        },
+        "sklearn.ensemble.RandomForestClassifier": {
+          "role": "classification",
+          "callable": "class"
+        },
+        "sklearn.ensemble.RandomForestRegressor": {
+          "role": "regression",
+          "callable": "class"
+        },
+        "sklearn.ensemble.RandomTreesEmbedding": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "sklearn.ensemble.StackingClassifier": {
+          "role": "classification",
+          "callable": "class"
+        },
+        "sklearn.ensemble.StackingRegressor": {
+          "role": "regression",
+          "callable": "class"
+        },
+        "sklearn.ensemble.VotingClassifier": {
+          "role": "classification",
+          "callable": "class"
+        },
+        "sklearn.ensemble.VotingRegressor": {
+          "role": "regression",
+          "callable": "class"
+        },
+        "sklearn.feature_extraction.DictVectorizer": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "sklearn.feature_extraction.FeatureHasher": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "sklearn.feature_extraction.image.PatchExtractor": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "sklearn.feature_extraction.text.CountVectorizer": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "sklearn.feature_extraction.text.HashingVectorizer": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "sklearn.feature_extraction.text.TfidfTransformer": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "sklearn.feature_extraction.text.TfidfVectorizer": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "sklearn.feature_selection.GenericUnivariateSelect": {
+          "role": "feature_selection",
+          "callable": "class"
+        },
+        "sklearn.feature_selection.RFE": {
+          "role": "feature_selection",
+          "callable": "class"
+        },
+        "sklearn.feature_selection.RFECV": {
+          "role": "feature_selection",
+          "callable": "class"
+        },
+        "sklearn.feature_selection.SelectFdr": {
+          "role": "feature_selection",
+          "callable": "class"
+        },
+        "sklearn.feature_selection.SelectFpr": {
+          "role": "feature_selection",
+          "callable": "class"
+        },
+        "sklearn.feature_selection.SelectFromModel": {
+          "role": "feature_selection",
+          "callable": "class"
+        },
+        "sklearn.feature_selection.SelectFwe": {
+          "role": "feature_selection",
+          "callable": "class"
+        },
+        "sklearn.feature_selection.SelectKBest": {
+          "role": "feature_selection",
+          "callable": "class"
+        },
+        "sklearn.feature_selection.SelectPercentile": {
+          "role": "feature_selection",
+          "callable": "class"
+        },
+        "sklearn.feature_selection.SequentialFeatureSelector": {
+          "role": "feature_selection",
+          "callable": "class"
+        },
+        "sklearn.feature_selection.VarianceThreshold": {
+          "role": "feature_selection",
+          "callable": "class"
+        },
+        "sklearn.frozen.FrozenEstimator": {
+          "role": "meta_estimators",
+          "callable": "class"
+        },
+        "sklearn.gaussian_process.GaussianProcessClassifier": {
+          "role": "classification",
+          "callable": "class"
+        },
+        "sklearn.gaussian_process.GaussianProcessRegressor": {
+          "role": "regression",
+          "callable": "class"
+        },
+        "sklearn.impute.IterativeImputer": {
+          "role": "cleaning",
+          "callable": "class"
+        },
+        "sklearn.impute.KNNImputer": {
+          "role": "cleaning",
+          "callable": "class"
+        },
+        "sklearn.impute.MissingIndicator": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "sklearn.impute.SimpleImputer": {
+          "role": "cleaning",
+          "callable": "class"
+        },
+        "sklearn.inspection.DecisionBoundaryDisplay": {
+          "role": "evaluation",
+          "callable": "class"
+        },
+        "sklearn.inspection.PartialDependenceDisplay": {
+          "role": "evaluation",
+          "callable": "class"
+        },
+        "sklearn.isotonic.IsotonicRegression": {
+          "role": "regression",
+          "callable": "class"
+        },
+        "sklearn.kernel_approximation.AdditiveChi2Sampler": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "sklearn.kernel_approximation.Nystroem": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "sklearn.kernel_approximation.PolynomialCountSketch": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "sklearn.kernel_approximation.RBFSampler": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "sklearn.kernel_approximation.SkewedChi2Sampler": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "sklearn.kernel_ridge.KernelRidge": {
+          "role": "regression",
+          "callable": "class"
+        },
+        "sklearn.linear_model.ARDRegression": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "sklearn.linear_model.BayesianRidge": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "sklearn.linear_model.ElasticNet": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "sklearn.linear_model.ElasticNetCV": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "sklearn.linear_model.GammaRegressor": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "sklearn.linear_model.HuberRegressor": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "sklearn.linear_model.Lars": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "sklearn.linear_model.LarsCV": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "sklearn.linear_model.Lasso": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "sklearn.linear_model.LassoCV": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "sklearn.linear_model.LassoLars": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "sklearn.linear_model.LassoLarsCV": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "sklearn.linear_model.LassoLarsIC": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "sklearn.linear_model.LinearRegression": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "sklearn.linear_model.LogisticRegression": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "sklearn.linear_model.LogisticRegressionCV": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "sklearn.linear_model.MultiTaskElasticNet": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "sklearn.linear_model.MultiTaskElasticNetCV": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "sklearn.linear_model.MultiTaskLasso": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "sklearn.linear_model.MultiTaskLassoCV": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "sklearn.linear_model.OrthogonalMatchingPursuit": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "sklearn.linear_model.OrthogonalMatchingPursuitCV": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "sklearn.linear_model.PassiveAggressiveClassifier": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "sklearn.linear_model.PassiveAggressiveRegressor": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "sklearn.linear_model.Perceptron": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "sklearn.linear_model.PoissonRegressor": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "sklearn.linear_model.QuantileRegressor": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "sklearn.linear_model.RANSACRegressor": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "sklearn.linear_model.Ridge": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "sklearn.linear_model.RidgeCV": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "sklearn.linear_model.RidgeClassifier": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "sklearn.linear_model.RidgeClassifierCV": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "sklearn.linear_model.SGDClassifier": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "sklearn.linear_model.SGDOneClassSVM": {
+          "role": "unsupervised",
+          "callable": "class"
+        },
+        "sklearn.linear_model.SGDRegressor": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "sklearn.linear_model.TheilSenRegressor": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "sklearn.linear_model.TweedieRegressor": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "sklearn.manifold.ClassicalMDS": {
+          "role": "unsupervised",
+          "callable": "class"
+        },
+        "sklearn.manifold.Isomap": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "sklearn.manifold.LocallyLinearEmbedding": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "sklearn.manifold.MDS": {
+          "role": "unsupervised",
+          "callable": "class"
+        },
+        "sklearn.manifold.SpectralEmbedding": {
+          "role": "unsupervised",
+          "callable": "class"
+        },
+        "sklearn.manifold.TSNE": {
+          "role": "unsupervised",
+          "callable": "class"
+        },
+        "sklearn.metrics.ConfusionMatrixDisplay": {
+          "role": "evaluation",
+          "callable": "class"
+        },
+        "sklearn.metrics.DetCurveDisplay": {
+          "role": "evaluation",
+          "callable": "class"
+        },
+        "sklearn.metrics.PrecisionRecallDisplay": {
+          "role": "evaluation",
+          "callable": "class"
+        },
+        "sklearn.metrics.PredictionErrorDisplay": {
+          "role": "evaluation",
+          "callable": "class"
+        },
+        "sklearn.metrics.RocCurveDisplay": {
+          "role": "evaluation",
+          "callable": "class"
+        },
+        "sklearn.mixture.BayesianGaussianMixture": {
+          "role": "unsupervised",
+          "callable": "class"
+        },
+        "sklearn.mixture.GaussianMixture": {
+          "role": "unsupervised",
+          "callable": "class"
+        },
+        "sklearn.model_selection.FixedThresholdClassifier": {
+          "role": "meta_estimators",
+          "callable": "class"
+        },
+        "sklearn.model_selection.GridSearchCV": {
+          "role": "hyperparameter_search",
+          "callable": "class"
+        },
+        "sklearn.model_selection.GroupKFold": {
+          "role": "splitters",
+          "callable": "class"
+        },
+        "sklearn.model_selection.GroupShuffleSplit": {
+          "role": "splitters",
+          "callable": "class"
+        },
+        "sklearn.model_selection.HalvingGridSearchCV": {
+          "role": "hyperparameter_search",
+          "callable": "class"
+        },
+        "sklearn.model_selection.HalvingRandomSearchCV": {
+          "role": "hyperparameter_search",
+          "callable": "class"
+        },
+        "sklearn.model_selection.KFold": {
+          "role": "splitters",
+          "callable": "class"
+        },
+        "sklearn.model_selection.LearningCurveDisplay": {
+          "role": "evaluation",
+          "callable": "class"
+        },
+        "sklearn.model_selection.LeaveOneGroupOut": {
+          "role": "splitters",
+          "callable": "class"
+        },
+        "sklearn.model_selection.LeaveOneOut": {
+          "role": "splitters",
+          "callable": "class"
+        },
+        "sklearn.model_selection.LeavePGroupsOut": {
+          "role": "splitters",
+          "callable": "class"
+        },
+        "sklearn.model_selection.LeavePOut": {
+          "role": "splitters",
+          "callable": "class"
+        },
+        "sklearn.model_selection.ParameterGrid": {
+          "role": "hyperparameter_search",
+          "callable": "class"
+        },
+        "sklearn.model_selection.ParameterSampler": {
+          "role": "hyperparameter_search",
+          "callable": "class"
+        },
+        "sklearn.model_selection.PredefinedSplit": {
+          "role": "splitters",
+          "callable": "class"
+        },
+        "sklearn.model_selection.RandomizedSearchCV": {
+          "role": "hyperparameter_search",
+          "callable": "class"
+        },
+        "sklearn.model_selection.RepeatedKFold": {
+          "role": "splitters",
+          "callable": "class"
+        },
+        "sklearn.model_selection.RepeatedStratifiedKFold": {
+          "role": "splitters",
+          "callable": "class"
+        },
+        "sklearn.model_selection.ShuffleSplit": {
+          "role": "splitters",
+          "callable": "class"
+        },
+        "sklearn.model_selection.StratifiedGroupKFold": {
+          "role": "splitters",
+          "callable": "class"
+        },
+        "sklearn.model_selection.StratifiedKFold": {
+          "role": "splitters",
+          "callable": "class"
+        },
+        "sklearn.model_selection.StratifiedShuffleSplit": {
+          "role": "splitters",
+          "callable": "class"
+        },
+        "sklearn.model_selection.TimeSeriesSplit": {
+          "role": "splitters",
+          "callable": "class"
+        },
+        "sklearn.model_selection.TunedThresholdClassifierCV": {
+          "role": "hyperparameter_search",
+          "callable": "class"
+        },
+        "sklearn.model_selection.ValidationCurveDisplay": {
+          "role": "evaluation",
+          "callable": "class"
+        },
+        "sklearn.model_selection.cross_val_predict": {
+          "role": "evaluation",
+          "callable": "function"
+        },
+        "sklearn.model_selection.cross_val_score": {
+          "role": "evaluation",
+          "callable": "function"
+        },
+        "sklearn.model_selection.cross_validate": {
+          "role": "evaluation",
+          "callable": "function"
+        },
+        "sklearn.multiclass.OneVsOneClassifier": {
+          "role": "meta_estimators",
+          "callable": "class"
+        },
+        "sklearn.multiclass.OneVsRestClassifier": {
+          "role": "meta_estimators",
+          "callable": "class"
+        },
+        "sklearn.multiclass.OutputCodeClassifier": {
+          "role": "meta_estimators",
+          "callable": "class"
+        },
+        "sklearn.multioutput.ClassifierChain": {
+          "role": "meta_estimators",
+          "callable": "class"
+        },
+        "sklearn.multioutput.MultiOutputClassifier": {
+          "role": "meta_estimators",
+          "callable": "class"
+        },
+        "sklearn.multioutput.MultiOutputRegressor": {
+          "role": "meta_estimators",
+          "callable": "class"
+        },
+        "sklearn.multioutput.RegressorChain": {
+          "role": "meta_estimators",
+          "callable": "class"
+        },
+        "sklearn.naive_bayes.BernoulliNB": {
+          "role": "classification",
+          "callable": "class"
+        },
+        "sklearn.naive_bayes.CategoricalNB": {
+          "role": "classification",
+          "callable": "class"
+        },
+        "sklearn.naive_bayes.ComplementNB": {
+          "role": "classification",
+          "callable": "class"
+        },
+        "sklearn.naive_bayes.GaussianNB": {
+          "role": "classification",
+          "callable": "class"
+        },
+        "sklearn.naive_bayes.MultinomialNB": {
+          "role": "classification",
+          "callable": "class"
+        },
+        "sklearn.neighbors.KNeighborsClassifier": {
+          "role": "classification",
+          "callable": "class"
+        },
+        "sklearn.neighbors.KNeighborsRegressor": {
+          "role": "regression",
+          "callable": "class"
+        },
+        "sklearn.neighbors.KNeighborsTransformer": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "sklearn.neighbors.KernelDensity": {
+          "role": "unsupervised",
+          "callable": "class"
+        },
+        "sklearn.neighbors.LocalOutlierFactor": {
+          "role": "unsupervised",
+          "callable": "class"
+        },
+        "sklearn.neighbors.NearestCentroid": {
+          "role": "classification",
+          "callable": "class"
+        },
+        "sklearn.neighbors.NearestNeighbors": {
+          "role": "unsupervised",
+          "callable": "class"
+        },
+        "sklearn.neighbors.NeighborhoodComponentsAnalysis": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "sklearn.neighbors.RadiusNeighborsClassifier": {
+          "role": "classification",
+          "callable": "class"
+        },
+        "sklearn.neighbors.RadiusNeighborsRegressor": {
+          "role": "regression",
+          "callable": "class"
+        },
+        "sklearn.neighbors.RadiusNeighborsTransformer": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "sklearn.neural_network.BernoulliRBM": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "sklearn.neural_network.MLPClassifier": {
+          "role": "classification",
+          "callable": "class"
+        },
+        "sklearn.neural_network.MLPRegressor": {
+          "role": "regression",
+          "callable": "class"
+        },
+        "sklearn.pipeline.FeatureUnion": {
+          "role": "meta_estimators",
+          "callable": "class"
+        },
+        "sklearn.pipeline.Pipeline": {
+          "role": "meta_estimators",
+          "callable": "class"
+        },
+        "sklearn.preprocessing.Binarizer": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "sklearn.preprocessing.FunctionTransformer": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "sklearn.preprocessing.KBinsDiscretizer": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "sklearn.preprocessing.KernelCenterer": {
+          "role": "scalers",
+          "callable": "class"
+        },
+        "sklearn.preprocessing.LabelBinarizer": {
+          "role": "cleaning",
+          "callable": "class"
+        },
+        "sklearn.preprocessing.LabelEncoder": {
+          "role": "cleaning",
+          "callable": "class"
+        },
+        "sklearn.preprocessing.MaxAbsScaler": {
+          "role": "scalers",
+          "callable": "class"
+        },
+        "sklearn.preprocessing.MinMaxScaler": {
+          "role": "scalers",
+          "callable": "class"
+        },
+        "sklearn.preprocessing.MultiLabelBinarizer": {
+          "role": "cleaning",
+          "callable": "class"
+        },
+        "sklearn.preprocessing.Normalizer": {
+          "role": "scalers",
+          "callable": "class"
+        },
+        "sklearn.preprocessing.OneHotEncoder": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "sklearn.preprocessing.OrdinalEncoder": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "sklearn.preprocessing.PolynomialFeatures": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "sklearn.preprocessing.PowerTransformer": {
+          "role": "scalers",
+          "callable": "class"
+        },
+        "sklearn.preprocessing.QuantileTransformer": {
+          "role": "scalers",
+          "callable": "class"
+        },
+        "sklearn.preprocessing.RobustScaler": {
+          "role": "scalers",
+          "callable": "class"
+        },
+        "sklearn.preprocessing.SplineTransformer": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "sklearn.preprocessing.StandardScaler": {
+          "role": "scalers",
+          "callable": "class"
+        },
+        "sklearn.preprocessing.TargetEncoder": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "sklearn.random_projection.GaussianRandomProjection": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "sklearn.random_projection.SparseRandomProjection": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "sklearn.semi_supervised.LabelPropagation": {
+          "role": "classification",
+          "callable": "class"
+        },
+        "sklearn.semi_supervised.LabelSpreading": {
+          "role": "classification",
+          "callable": "class"
+        },
+        "sklearn.semi_supervised.SelfTrainingClassifier": {
+          "role": "meta_estimators",
+          "callable": "class"
+        },
+        "sklearn.svm.LinearSVC": {
+          "role": "classification",
+          "callable": "class"
+        },
+        "sklearn.svm.LinearSVR": {
+          "role": "regression",
+          "callable": "class"
+        },
+        "sklearn.svm.NuSVC": {
+          "role": "classification",
+          "callable": "class"
+        },
+        "sklearn.svm.NuSVR": {
+          "role": "regression",
+          "callable": "class"
+        },
+        "sklearn.svm.OneClassSVM": {
+          "role": "unsupervised",
+          "callable": "class"
+        },
+        "sklearn.svm.SVC": {
+          "role": "classification",
+          "callable": "class"
+        },
+        "sklearn.svm.SVR": {
+          "role": "regression",
+          "callable": "class"
+        },
+        "sklearn.tree.DecisionTreeClassifier": {
+          "role": "classification",
+          "callable": "class"
+        },
+        "sklearn.tree.DecisionTreeRegressor": {
+          "role": "regression",
+          "callable": "class"
+        },
+        "sklearn.tree.ExtraTreeClassifier": {
+          "role": "classification",
+          "callable": "class"
+        },
+        "sklearn.tree.ExtraTreeRegressor": {
+          "role": "regression",
+          "callable": "class"
+        }
+      }
+    },
+    "sklego": {
+      "version": "0.9.10",
+      "symbols": {
+        "sklego.decomposition.PCAOutlierDetection": {
+          "role": "unsupervised",
+          "callable": "class"
+        },
+        "sklego.decomposition.UMAPOutlierDetection": {
+          "role": "unsupervised",
+          "callable": "class"
+        },
+        "sklego.dummy.RandomRegressor": {
+          "role": "regression",
+          "callable": "class"
+        },
+        "sklego.feature_selection.MaximumRelevanceMinimumRedundancy": {
+          "role": "feature_selection",
+          "callable": "class"
+        },
+        "sklego.linear_model.DeadZoneRegressor": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "sklego.linear_model.DemographicParityClassifier": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "sklego.linear_model.EqualOpportunityClassifier": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "sklego.linear_model.ImbalancedLinearRegression": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "sklego.linear_model.LADRegression": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "sklego.linear_model.LowessRegression": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "sklego.linear_model.ProbWeightRegression": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "sklego.linear_model.QuantileRegression": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "sklego.meta.ConfusionBalancer": {
+          "role": "meta_estimators",
+          "callable": "class"
+        },
+        "sklego.meta.DecayEstimator": {
+          "role": "meta_estimators",
+          "callable": "class"
+        },
+        "sklego.meta.EstimatorTransformer": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "sklego.meta.GroupedClassifier": {
+          "role": "meta_estimators",
+          "callable": "class"
+        },
+        "sklego.meta.GroupedPredictor": {
+          "role": "meta_estimators",
+          "callable": "class"
+        },
+        "sklego.meta.GroupedRegressor": {
+          "role": "meta_estimators",
+          "callable": "class"
+        },
+        "sklego.meta.GroupedTransformer": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "sklego.meta.HierarchicalClassifier": {
+          "role": "meta_estimators",
+          "callable": "class"
+        },
+        "sklego.meta.HierarchicalPredictor": {
+          "role": "meta_estimators",
+          "callable": "class"
+        },
+        "sklego.meta.HierarchicalRegressor": {
+          "role": "meta_estimators",
+          "callable": "class"
+        },
+        "sklego.meta.OrdinalClassifier": {
+          "role": "meta_estimators",
+          "callable": "class"
+        },
+        "sklego.meta.OutlierClassifier": {
+          "role": "meta_estimators",
+          "callable": "class"
+        },
+        "sklego.meta.RegressionOutlierDetector": {
+          "role": "meta_estimators",
+          "callable": "class"
+        },
+        "sklego.meta.SubjectiveClassifier": {
+          "role": "meta_estimators",
+          "callable": "class"
+        },
+        "sklego.meta.Thresholder": {
+          "role": "meta_estimators",
+          "callable": "class"
+        },
+        "sklego.meta.ZeroInflatedRegressor": {
+          "role": "meta_estimators",
+          "callable": "class"
+        },
+        "sklego.mixture.BayesianGMMClassifier": {
+          "role": "classification",
+          "callable": "class"
+        },
+        "sklego.mixture.BayesianGMMOutlierDetector": {
+          "role": "unsupervised",
+          "callable": "class"
+        },
+        "sklego.mixture.GMMClassifier": {
+          "role": "classification",
+          "callable": "class"
+        },
+        "sklego.mixture.GMMOutlierDetector": {
+          "role": "unsupervised",
+          "callable": "class"
+        },
+        "sklego.model_selection.ClusterFoldValidation": {
+          "role": "splitters",
+          "callable": "class"
+        },
+        "sklego.model_selection.GroupTimeSeriesSplit": {
+          "role": "splitters",
+          "callable": "class"
+        },
+        "sklego.model_selection.TimeGapSplit": {
+          "role": "splitters",
+          "callable": "class"
+        },
+        "sklego.naive_bayes.BayesianGaussianMixtureNB": {
+          "role": "classification",
+          "callable": "class"
+        },
+        "sklego.naive_bayes.GaussianMixtureNB": {
+          "role": "classification",
+          "callable": "class"
+        },
+        "sklego.neighbors.BayesianKernelDensityClassifier": {
+          "role": "classification",
+          "callable": "class"
+        },
+        "sklego.pipeline.DebugPipeline": {
+          "role": "meta_estimators",
+          "callable": "class"
+        },
+        "sklego.preprocessing.ColumnCapper": {
+          "role": "scalers",
+          "callable": "class"
+        },
+        "sklego.preprocessing.ColumnDropper": {
+          "role": "cleaning",
+          "callable": "class"
+        },
+        "sklego.preprocessing.ColumnSelector": {
+          "role": "cleaning",
+          "callable": "class"
+        },
+        "sklego.preprocessing.DictMapper": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "sklego.preprocessing.FormulaicTransformer": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "sklego.preprocessing.IdentityTransformer": {
+          "role": "cleaning",
+          "callable": "class"
+        },
+        "sklego.preprocessing.InformationFilter": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "sklego.preprocessing.IntervalEncoder": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "sklego.preprocessing.LinearEmbedder": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "sklego.preprocessing.MonotonicSplineTransformer": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "sklego.preprocessing.OrthogonalTransformer": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "sklego.preprocessing.OutlierRemover": {
+          "role": "cleaning",
+          "callable": "class"
+        },
+        "sklego.preprocessing.PandasTypeSelector": {
+          "role": "cleaning",
+          "callable": "class"
+        },
+        "sklego.preprocessing.RandomAdder": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "sklego.preprocessing.RepeatingBasisFunction": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "sklego.preprocessing.TypeSelector": {
+          "role": "cleaning",
+          "callable": "class"
+        }
+      }
+    },
+    "skore": {
+      "version": "0.29.1",
+      "symbols": {
+        "skore.CalibrationDisplay": {
+          "role": "evaluation",
+          "callable": "class"
+        },
+        "skore.ChecksSummaryDisplay": {
+          "role": "evaluation",
+          "callable": "class"
+        },
+        "skore.CoefficientsDisplay": {
+          "role": "evaluation",
+          "callable": "class"
+        },
+        "skore.ComparisonReport": {
+          "role": "evaluation",
+          "callable": "class"
+        },
+        "skore.ConfusionMatrixDisplay": {
+          "role": "evaluation",
+          "callable": "class"
+        },
+        "skore.CrossValidationReport": {
+          "role": "evaluation",
+          "callable": "class"
+        },
+        "skore.EstimatorReport": {
+          "role": "evaluation",
+          "callable": "class"
+        },
+        "skore.ImpurityDecreaseDisplay": {
+          "role": "evaluation",
+          "callable": "class"
+        },
+        "skore.MetricsSummaryDisplay": {
+          "role": "evaluation",
+          "callable": "class"
+        },
+        "skore.PermutationImportanceDisplay": {
+          "role": "evaluation",
+          "callable": "class"
+        },
+        "skore.PrecisionRecallCurveDisplay": {
+          "role": "evaluation",
+          "callable": "class"
+        },
+        "skore.PredictionErrorDisplay": {
+          "role": "evaluation",
+          "callable": "class"
+        },
+        "skore.Project": {
+          "role": "evaluation",
+          "callable": "class"
+        },
+        "skore.RocCurveDisplay": {
+          "role": "evaluation",
+          "callable": "class"
+        },
+        "skore.Summary": {
+          "role": "evaluation",
+          "callable": "class"
+        },
+        "skore.TableReportDisplay": {
+          "role": "evaluation",
+          "callable": "class"
+        },
+        "skore.TrainTestSplit": {
+          "role": "splitters",
+          "callable": "class"
+        }
+      }
+    },
+    "skrub": {
+      "version": "0.12.0",
+      "symbols": {
+        "skrub.AggJoiner": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "skrub.AggTarget": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "skrub.ApplyToCols": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "skrub.CatEncoder": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "skrub.Cleaner": {
+          "role": "cleaning",
+          "callable": "class"
+        },
+        "skrub.DataOp": {
+          "role": "meta_estimators",
+          "callable": "class"
+        },
+        "skrub.DatetimeEncoder": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "skrub.Drop": {
+          "role": "cleaning",
+          "callable": "class"
+        },
+        "skrub.DropCols": {
+          "role": "cleaning",
+          "callable": "class"
+        },
+        "skrub.DropSimilar": {
+          "role": "feature_selection",
+          "callable": "class"
+        },
+        "skrub.DropUninformative": {
+          "role": "feature_selection",
+          "callable": "class"
+        },
+        "skrub.DurationToFloat": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "skrub.GapEncoder": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "skrub.InterpolationJoiner": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "skrub.Joiner": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "skrub.LLMEncoder": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "skrub.MinHashEncoder": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "skrub.MultiAggJoiner": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "skrub.OptunaParamSearch": {
+          "role": "hyperparameter_search",
+          "callable": "class"
+        },
+        "skrub.ParamSearch": {
+          "role": "hyperparameter_search",
+          "callable": "class"
+        },
+        "skrub.SelectCols": {
+          "role": "cleaning",
+          "callable": "class"
+        },
+        "skrub.SessionEncoder": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "skrub.SimilarityEncoder": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "skrub.SkrubLearner": {
+          "role": "meta_estimators",
+          "callable": "class"
+        },
+        "skrub.SquashingScaler": {
+          "role": "scalers",
+          "callable": "class"
+        },
+        "skrub.StringEncoder": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "skrub.TableReport": {
+          "role": "evaluation",
+          "callable": "class"
+        },
+        "skrub.TableVectorizer": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "skrub.ToCategorical": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "skrub.ToDatetime": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "skrub.ToFloat": {
+          "role": "feature_engineering",
+          "callable": "class"
+        },
+        "skrub.XySkrubLearner": {
+          "role": "meta_estimators",
+          "callable": "class"
+        },
+        "skrub.fuzzy_join": {
+          "role": "feature_engineering",
+          "callable": "function"
+        },
+        "skrub.selectors.Filter": {
+          "role": "cleaning",
+          "callable": "class"
+        },
+        "skrub.selectors.NameFilter": {
+          "role": "cleaning",
+          "callable": "class"
+        },
+        "skrub.selectors.Selector": {
+          "role": "cleaning",
+          "callable": "class"
+        },
+        "skrub.tabular_pipeline": {
+          "role": "meta_estimators",
+          "callable": "function"
+        }
+      }
+    },
+    "statsforecast": {
+      "version": "2.1.1",
+      "symbols": {
+        "statsforecast.StatsForecast": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "statsforecast.adapters.prophet.AutoARIMAProphet": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "statsforecast.arima.AutoARIMA": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "statsforecast.distributed.fugue.FugueBackend": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "statsforecast.distributed.multiprocess.MultiprocessBackend": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "statsforecast.mfles.MFLES": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "statsforecast.mfles.OLS": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "statsforecast.mfles.Zeros": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "statsforecast.models.ADIDA": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "statsforecast.models.ARCH": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "statsforecast.models.ARIMA": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "statsforecast.models.AutoARIMA": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "statsforecast.models.AutoCES": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "statsforecast.models.AutoETS": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "statsforecast.models.AutoMFLES": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "statsforecast.models.AutoRegressive": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "statsforecast.models.AutoTBATS": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "statsforecast.models.AutoTheta": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "statsforecast.models.ConformalSeasonalPool": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "statsforecast.models.ConstantModel": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "statsforecast.models.CrostonClassic": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "statsforecast.models.CrostonOptimized": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "statsforecast.models.CrostonSBA": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "statsforecast.models.DynamicOptimizedTheta": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "statsforecast.models.DynamicTheta": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "statsforecast.models.GARCH": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "statsforecast.models.HistoricAverage": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "statsforecast.models.Holt": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "statsforecast.models.HoltWinters": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "statsforecast.models.IMAPA": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "statsforecast.models.MFLES": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "statsforecast.models.MSTL": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "statsforecast.models.NaNModel": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "statsforecast.models.Naive": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "statsforecast.models.OptimizedTheta": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "statsforecast.models.RandomWalkWithDrift": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "statsforecast.models.SeasonalExponentialSmoothing": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "statsforecast.models.SeasonalExponentialSmoothingOptimized": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "statsforecast.models.SeasonalNaive": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "statsforecast.models.SeasonalWindowAverage": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "statsforecast.models.SimpleExponentialSmoothing": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "statsforecast.models.SimpleExponentialSmoothingOptimized": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "statsforecast.models.SklearnModel": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "statsforecast.models.TBATS": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "statsforecast.models.TSB": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "statsforecast.models.Theta": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "statsforecast.models.WindowAverage": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "statsforecast.models.ZeroModel": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "statsforecast.ucm.LocalLevel": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "statsforecast.ucm.LocalLinearTrend": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "statsforecast.ucm.SmoothTrend": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "statsforecast.ucm.UCM": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "statsforecast.utils.ConformalIntervals": {
+          "role": "forecasting",
+          "callable": "class"
+        }
+      }
+    },
+    "statsmodels": {
+      "version": "0.15.0",
+      "symbols": {
+        "statsmodels.api.BinomialBayesMixedGLM": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "statsmodels.api.ConditionalLogit": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "statsmodels.api.ConditionalMNLogit": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "statsmodels.api.ConditionalPoisson": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "statsmodels.api.GEE": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "statsmodels.api.GLM": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "statsmodels.api.GLMGam": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "statsmodels.api.GLS": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "statsmodels.api.GLSAR": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "statsmodels.api.GeneralizedPoisson": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "statsmodels.api.Logit": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "statsmodels.api.MNLogit": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "statsmodels.api.MixedLM": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "statsmodels.api.NegativeBinomial": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "statsmodels.api.NegativeBinomialP": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "statsmodels.api.NominalGEE": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "statsmodels.api.OLS": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "statsmodels.api.OrdinalGEE": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "statsmodels.api.PHReg": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "statsmodels.api.Poisson": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "statsmodels.api.PoissonBayesMixedGLM": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "statsmodels.api.Probit": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "statsmodels.api.QuantReg": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "statsmodels.api.RLM": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "statsmodels.api.RecursiveLS": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "statsmodels.api.WLS": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "statsmodels.api.ZeroInflatedGeneralizedPoisson": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "statsmodels.api.ZeroInflatedNegativeBinomialP": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "statsmodels.api.ZeroInflatedPoisson": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "statsmodels.api.gam.MultivariateGAMCVPath": {
+          "role": "hyperparameter_search",
+          "callable": "class"
+        },
+        "statsmodels.gam.gam_cross_validation.gam_cross_validation.MultivariateGAMCV": {
+          "role": "hyperparameter_search",
+          "callable": "class"
+        },
+        "statsmodels.miscmodels.api.PoissonGMLE": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "statsmodels.miscmodels.api.PoissonOffsetGMLE": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "statsmodels.miscmodels.api.PoissonZiGMLE": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "statsmodels.miscmodels.api.TLinearModel": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "statsmodels.miscmodels.ordinal_model.OrderedModel": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "statsmodels.regression.rolling.RollingOLS": {
+          "role": "linear_models",
+          "callable": "class"
+        },
+        "statsmodels.regression.rolling.RollingWLS": {
+          "role": "linear_models",
+          "callable": "class"
+        }
+      }
+    },
+    "utilsforecast": {
+      "version": "0.2.17",
+      "symbols": {
+        "utilsforecast.model_selection.ParetoFrontier": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "utilsforecast.processing.backtest_splits": {
+          "role": "splitters",
+          "callable": "function"
+        }
+      }
+    },
+    "xgboost": {
+      "version": "3.4.1",
+      "symbols": {
+        "xgboost.XGBClassifier": {
+          "role": "classification",
+          "callable": "class"
+        },
+        "xgboost.XGBRFClassifier": {
+          "role": "classification",
+          "callable": "class"
+        },
+        "xgboost.XGBRFRegressor": {
+          "role": "regression",
+          "callable": "class"
+        },
+        "xgboost.XGBRanker": {
+          "role": "regression",
+          "callable": "class"
+        },
+        "xgboost.XGBRegressor": {
+          "role": "regression",
+          "callable": "class"
+        }
+      }
+    }
+  }
+}

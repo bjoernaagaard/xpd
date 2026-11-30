@@ -55,6 +55,8 @@ pre-commit:
                   run: ./target/debug/xpd find --check indexes/questions.json
                 - name: preprocessing coverage
                   run: ./target/debug/xpd library check-preprocessing
+                - name: workflow roles coverage
+                  run: ./target/debug/xpd library check-workflow-roles
                 - name: sample marks
                   run: python3 .github/scripts/check_sample_marks.py ./target/debug/xpd
                 - name: clippy

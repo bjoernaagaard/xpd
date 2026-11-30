@@ -70,6 +70,8 @@ mod ts_review;
 mod untangle;
 mod venv;
 mod version;
+mod workflow_role;
+mod workflow_roles;
 mod workspace;
 
 pub use cli::run;

@@ -27,6 +27,7 @@ use crate::settings::Settings;
 use crate::skills;
 use crate::style::Style;
 use crate::venv;
+use crate::workflow_role::WorkflowRole;
 use crate::workspace::Workspace;
 
 /// The agent skill that `xpd skill` prints.
@@ -110,6 +111,9 @@ struct FindArgs {
     /// Search only this category.
     #[arg(long, value_enum, conflicts_with_all = ["check", "write_vectors"])]
     category: Option<Category>,
+    /// Filter or list symbols by canonical workflow role (such as `splitters` or `linear-models`).
+    #[arg(long, value_enum, conflicts_with_all = ["check", "write_vectors"])]
+    role: Option<WorkflowRole>,
     /// Maximum results per kind (defaults to 5 symbols, 3 rules and 3 recipes).
     #[arg(long)]
     limit: Option<usize>,
@@ -466,6 +470,7 @@ fn find(args: FindArgs) -> Result<()> {
         package,
         kind,
         category,
+        role,
         limit,
         format,
         index,
@@ -479,18 +484,26 @@ fn find(args: FindArgs) -> Result<()> {
         return check_ranking(index.as_deref(), &path);
     }
     let entries = index::load_for(index.as_deref(), package.as_deref())?;
-    let query = query.context("provide a task query or --check")?;
-    let policy = category
-        .map(|_| catalog::current_categories())
-        .transpose()?;
-    let found = index::find_in_category(
-        &entries,
-        &query,
-        package.as_deref(),
-        kind,
-        limit,
-        policy.as_ref().zip(category),
-    );
+    let found = match (query, role) {
+        (None, Some(wanted_role)) => {
+            index::list_by_role(&entries, wanted_role, package.as_deref(), limit)
+        }
+        (Some(query), role) => {
+            let policy = category
+                .map(|_| catalog::current_categories())
+                .transpose()?;
+            index::find_with_filters(
+                &entries,
+                &query,
+                package.as_deref(),
+                kind,
+                limit,
+                policy.as_ref().zip(category),
+                role,
+            )
+        }
+        (None, None) => anyhow::bail!("provide a task query, --role, or --check"),
+    };
     print_matches(found, kind, format)
 }
 
@@ -912,6 +925,9 @@ fn print_entries(entries: &[index::Entry], format: Format, detail: Detail) -> Re
                 );
                 if !entry.categories.is_empty() {
                     println!("Categories: {}", category_list(&entry.categories));
+                }
+                if let Some(role) = entry.workflow_role {
+                    println!("Role: {role}");
                 }
                 if matches!(detail, Detail::Full)
                     && let Some(recipe) = &entry.recipe

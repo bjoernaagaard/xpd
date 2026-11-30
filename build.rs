@@ -35,6 +35,12 @@ mod search;
 )]
 #[path = "src/ledger/workflow_registry.rs"]
 mod workflow_registry;
+#[expect(
+    dead_code,
+    reason = "build.rs uses WorkflowRole parsing and search terms without calling every CLI helper"
+)]
+#[path = "src/workflow_role.rs"]
+mod workflow_role;
 
 /// The file in a pack folder that is the manifest and not a rule.
 const MANIFEST: &str = "pack.yml";
@@ -476,11 +482,64 @@ fn yaml_id(value: &Value) -> Option<&str> {
     value.get("id").and_then(Value::as_str)
 }
 
+const WORKFLOW_ROLES: &str = "indexes/coverage/workflow-roles.json";
+
+fn load_workflow_roles() -> Result<BTreeMap<String, workflow_role::WorkflowRole>> {
+    let mut map = BTreeMap::new();
+    let path = Path::new(WORKFLOW_ROLES);
+    if !path.exists() {
+        return Ok(map);
+    }
+    println!("cargo:rerun-if-changed={WORKFLOW_ROLES}");
+    let doc: serde_json::Value = serde_json::from_str(
+        &fs::read_to_string(path).with_context(|| format!("cannot read {WORKFLOW_ROLES}"))?,
+    )?;
+    let packages = doc["packages"]
+        .as_object()
+        .with_context(|| format!("{WORKFLOW_ROLES}: missing packages object"))?;
+    for (package, info) in packages {
+        let symbols = info["symbols"]
+            .as_object()
+            .with_context(|| format!("{WORKFLOW_ROLES}: missing symbols for {package}"))?;
+        for (symbol, meta) in symbols {
+            let slug = meta["role"]
+                .as_str()
+                .with_context(|| format!("{WORKFLOW_ROLES}: missing role for {symbol}"))?;
+            let role = workflow_role::WorkflowRole::parse(slug)
+                .with_context(|| format!("{WORKFLOW_ROLES}: unknown role {slug:?} for {symbol}"))?;
+            ensure!(
+                map.insert(symbol.clone(), role).is_none(),
+                "{WORKFLOW_ROLES}: duplicate symbol {symbol}"
+            );
+        }
+    }
+    Ok(map)
+}
+
+fn entry_workflow_role(
+    entry: &serde_json::Value,
+    role_map: &BTreeMap<String, workflow_role::WorkflowRole>,
+) -> Option<workflow_role::WorkflowRole> {
+    if entry["kind"] != "symbol" {
+        return None;
+    }
+    let name = entry["name"].as_str().unwrap_or_default();
+    role_map.get(name).copied().or_else(|| {
+        entry["aliases"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(serde_json::Value::as_str)
+            .find_map(|alias| role_map.get(alias).copied())
+    })
+}
+
 fn discovery_source(
     out: &Path,
     docs: &BTreeMap<String, BTreeMap<String, String>>,
     library_packs: &BTreeSet<String>,
 ) -> Result<()> {
+    let role_map = load_workflow_roles()?;
     let mut entries = Vec::<serde_json::Value>::new();
     let mut indexed_symbols = BTreeMap::<String, usize>::new();
     for path in sorted_entries(Path::new("indexes"))? {
@@ -537,18 +596,27 @@ fn discovery_source(
             .filter_map(serde_json::Value::as_str)
             .collect();
         let transformer = indexed_transformer(entry);
+        let role = entry_workflow_role(entry, &role_map);
+        let role_expr = role.map_or_else(
+            || "None".to_owned(),
+            |r| format!("Some(WorkflowRole::{r:?})"),
+        );
         let text = text_hash(name, summary);
         let mut output = entry.clone();
-        output
-            .as_object_mut()
-            .context("entry object")?
-            .remove("keywords");
+        let obj = output.as_object_mut().context("entry object")?;
+        obj.remove("keywords");
+        if let Some(r) = role {
+            obj.insert(
+                "workflow_role".to_owned(),
+                serde_json::Value::String(r.as_slug().to_owned()),
+            );
+        }
         let start = data.len();
         encode(&output, &mut strings, &mut data)?;
         let len = u32::try_from(data.len() - start)?;
         writeln!(
             records,
-            "Stored {{name:{name:?},aliases:&{aliases:?},package:{package:?},kind:Kind::{kind},summary:{summary:?},transformer:TransformerMethods::{transformer:?},text:0x{:04x}_{:04x}_{:04x}_{:04x},start:0x{:04x}_{:04x},len:{len}}},",
+            "Stored {{name:{name:?},aliases:&{aliases:?},package:{package:?},kind:Kind::{kind},summary:{summary:?},transformer:TransformerMethods::{transformer:?},workflow_role:{role_expr},text:0x{:04x}_{:04x}_{:04x}_{:04x},start:0x{:04x}_{:04x},len:{len}}},",
             text >> 48,
             (text >> 32) & 0xffff,
             (text >> 16) & 0xffff,
@@ -566,7 +634,7 @@ fn discovery_source(
     write(&out.join("strings.rs"), &format!("&{ordered:?}"))?;
     write(&out.join("records.rs"), &records)?;
     vectors_source(out, &entries)?;
-    search_source(out, &entries)
+    search_source(out, &entries, &role_map)
 }
 
 fn indexed_transformer(entry: &serde_json::Value) -> TransformerMethods {
@@ -745,17 +813,50 @@ fn vectors_source(out: &Path, entries: &[serde_json::Value]) -> Result<()> {
     Ok(())
 }
 
-fn search_source(out: &Path, entries: &[serde_json::Value]) -> Result<()> {
+fn role_search_terms(role: workflow_role::WorkflowRole) -> &'static str {
+    use workflow_role::WorkflowRole;
+    match role {
+        WorkflowRole::Splitters => "splitter cross validation fold",
+        WorkflowRole::HyperparameterSearch => "hyperparameter search tuner",
+        WorkflowRole::Scalers => "scaler scaling standardization",
+        WorkflowRole::FeatureEngineering => "feature engineering transformer",
+        WorkflowRole::MetaEstimators => "meta estimator wrapper",
+        WorkflowRole::LinearModels => "linear glm",
+        WorkflowRole::Regression => "regressor",
+        WorkflowRole::Classification => "classifier",
+        WorkflowRole::Cleaning => "cleaning imputer",
+        WorkflowRole::FeatureSelection => "feature selection",
+        WorkflowRole::Unsupervised => "unsupervised clustering anomaly",
+        WorkflowRole::Calibration => "calibration conformal",
+        WorkflowRole::Explanation => "feature explanation interpretability",
+        WorkflowRole::Forecasting => "forecasting horizon",
+        WorkflowRole::Evaluation => "evaluation diagnostic report",
+    }
+}
+
+fn search_source(
+    out: &Path,
+    entries: &[serde_json::Value],
+    role_map: &BTreeMap<String, workflow_role::WorkflowRole>,
+) -> Result<()> {
     let documents = entries
         .iter()
         .map(|e| {
             let name = e["name"].as_str().unwrap_or_default();
+            let role_terms = entry_workflow_role(e, role_map)
+                .map(role_search_terms)
+                .unwrap_or_default();
+            let keywords = if role_terms.is_empty() {
+                e["keywords"].to_string()
+            } else {
+                format!("{} {role_terms}", e["keywords"])
+            };
             [
                 name.rsplit('.').next().unwrap_or(name).to_owned(),
                 name.to_owned(),
                 e["summary"].as_str().unwrap_or_default().to_owned(),
                 e["parameters"].to_string(),
-                e["keywords"].to_string(),
+                keywords,
                 e["members"].as_array().map_or_default(|members| {
                     members
                         .iter()

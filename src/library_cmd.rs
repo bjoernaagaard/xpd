@@ -19,6 +19,7 @@ use crate::output::Format;
 use crate::preprocessing_coverage;
 use crate::settings::Settings;
 use crate::venv::Venv;
+use crate::workflow_roles;
 
 /// Manage local and third-party Python library indexes configured in `[tool.xpd.libraries]`.
 #[derive(Debug, Subcommand)]
@@ -55,6 +56,12 @@ pub(crate) enum LibraryCommand {
         /// Check one candidate index instead of the bundled indexes.
         #[arg(long)]
         index: Option<PathBuf>,
+    },
+    /// Check pinned 15-role workflow taxonomy coverage against bundled indexes.
+    CheckWorkflowRoles {
+        /// Pinned 15-role workflow inventory.
+        #[arg(long, default_value = workflow_roles::INVENTORY)]
+        inventory: PathBuf,
     },
 }
 
@@ -187,6 +194,9 @@ impl LibraryCommand {
             Self::CheckPreprocessing { inventory, index } => {
                 preprocessing_coverage::check_preprocessing(&inventory, index.as_deref())
                     .map(|()| ExitCode::SUCCESS)
+            }
+            Self::CheckWorkflowRoles { inventory } => {
+                workflow_roles::check_workflow_roles(&inventory).map(|()| ExitCode::SUCCESS)
             }
         }
     }

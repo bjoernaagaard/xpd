@@ -16,6 +16,7 @@ use crate::search::{
     tokens,
 };
 use crate::settings::Settings;
+use crate::workflow_role::WorkflowRole;
 use crate::{pack, venv};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -104,6 +105,8 @@ pub(crate) struct Entry {
         skip_serializing_if = "BTreeSet::is_empty"
     )]
     pub(crate) categories: BTreeSet<Category>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) workflow_role: Option<WorkflowRole>,
     #[serde(default, skip_deserializing, skip_serializing_if = "Option::is_none")]
     pub(crate) installed: Option<bool>,
     #[serde(default, skip_deserializing, skip_serializing_if = "Option::is_none")]
@@ -344,6 +347,7 @@ pub(crate) fn generate(
             rules: entry.rules,
             recipe: None,
             categories: BTreeSet::new(),
+            workflow_role: None,
             installed: None,
             installed_version: None,
         });
@@ -850,6 +854,7 @@ impl Entry {
             rules: Vec::new(),
             recipe: None,
             categories: BTreeSet::new(),
+            workflow_role: None,
             installed: None,
             installed_version: None,
         })
@@ -950,6 +955,7 @@ struct Stored {
     kind: Kind,
     summary: &'static str,
     transformer: TransformerMethods,
+    workflow_role: Option<WorkflowRole>,
     /// The hash of the name and the summary, which build.rs computes.
     text: u64,
     start: u32,
@@ -1101,6 +1107,59 @@ pub(crate) fn find_in_category(
     limit: Option<usize>,
     category: Option<(&Categories, Category)>,
 ) -> Matches {
+    find_with_filters(library, query, package, kind, limit, category, None)
+}
+
+pub(crate) fn list_by_role(
+    library: &Library,
+    role: WorkflowRole,
+    package: Option<&str>,
+    limit: Option<usize>,
+) -> Matches {
+    let shadowed = library.shadowed_packages();
+    let mut entries = Vec::new();
+    if library.include_bundled {
+        for record in RECORDS {
+            if record.kind == Kind::Symbol
+                && record.workflow_role == Some(role)
+                && !shadowed.contains(record.package)
+                && package.is_none_or(|pkg| record.package == pkg)
+            {
+                entries.push(record.entry().expect("build validated index entry"));
+            }
+        }
+    }
+    for &layer_idx in &library.effective_layers() {
+        let layer = &library.layers[layer_idx];
+        if package.is_some_and(|pkg| layer.package != pkg) {
+            continue;
+        }
+        for entry in &layer.entries {
+            if entry.kind == Kind::Symbol && entry.workflow_role == Some(role) {
+                entries.push(entry.clone());
+            }
+        }
+    }
+    entries.sort_by(|a, b| a.name.cmp(&b.name));
+    let cap = limit.unwrap_or(entries.len());
+    entries.truncate(cap);
+    Matches {
+        symbols: entries,
+        rules: Vec::new(),
+        recipes: Vec::new(),
+        package_policy: None,
+    }
+}
+
+pub(crate) fn find_with_filters(
+    library: &Library,
+    query: &str,
+    package: Option<&str>,
+    kind: Option<Kind>,
+    limit: Option<usize>,
+    category: Option<(&Categories, Category)>,
+    role: Option<WorkflowRole>,
+) -> Matches {
     let shadowed = library.shadowed_packages();
     let active_layers: Vec<usize> = library
         .effective_layers()
@@ -1118,6 +1177,7 @@ pub(crate) fn find_in_category(
         (record.kind == Kind::Rule || !shadowed.contains(record.package))
             && package.is_none_or(|pkg| record.package == pkg)
             && kind.is_none_or(|wanted| record.kind == wanted)
+            && role.is_none_or(|wanted| record.workflow_role == Some(wanted))
     };
     if active_layers.is_empty() && library.include_bundled {
         return find_bundled_only(library, query, package, kind, limit, category, &passes);
@@ -1184,7 +1244,7 @@ pub(crate) fn find_in_category(
         }
     }
 
-    collect_candidates(library, ranked, limit, category)
+    collect_candidates(library, ranked, limit, category, role)
 }
 
 fn find_bundled_only(
@@ -1237,12 +1297,27 @@ fn collect_candidates(
     ranked: Vec<(Candidate, f64)>,
     limit: Option<usize>,
     category: Option<(&Categories, Category)>,
+    role: Option<WorkflowRole>,
 ) -> Matches {
     let mut counts = [0; 3];
     Matches::collect(
         ranked
             .into_iter()
             .filter(|&(candidate, _)| {
+                if let Some(wanted_role) = role {
+                    let matches_role = match candidate {
+                        Candidate::Bundled(index) => {
+                            RECORDS[index].workflow_role == Some(wanted_role)
+                        }
+                        Candidate::Layer(layer_idx, entry_idx) => {
+                            library.layers[layer_idx].entries[entry_idx].workflow_role
+                                == Some(wanted_role)
+                        }
+                    };
+                    if !matches_role {
+                        return false;
+                    }
+                }
                 if let Some((policy, wanted)) = category {
                     let matches = match candidate {
                         Candidate::Bundled(index) => {
@@ -1583,6 +1658,10 @@ pub(crate) fn playbook_for(library: &Library, prompt: &str) -> Option<Entry> {
 /// The records that share a keyword with the query, best first.
 fn keyword_ranking(query: &str, passes: impl Fn(&Stored) -> bool) -> Vec<(usize, f64)> {
     let words: BTreeSet<_> = tokens(query).into_iter().collect();
+    let role_intents: BTreeSet<_> = words
+        .iter()
+        .filter_map(|word| WorkflowRole::from_query_token(word))
+        .collect();
     let mut scores = vec![0.0; RECORDS.len()];
     for word in &words {
         if let Ok(i) = TABLE.binary_search_by_key(&word.as_str(), |(w, _, _)| *w) {
@@ -1609,9 +1688,17 @@ fn keyword_ranking(query: &str, passes: impl Fn(&Stored) -> bool) -> Vec<(usize,
         .filter(|(i, score)| *score > 0.0 && passes(&RECORDS[*i]))
         .map(|(i, score)| {
             let e = &RECORDS[i];
+            let role_bonus = if e
+                .workflow_role
+                .is_some_and(|role| role_intents.contains(&role))
+            {
+                30.0
+            } else {
+                0.0
+            };
             (
                 i,
-                rank_score(e.name, e.summary, e.kind, query, words.len(), score),
+                rank_score(e.name, e.summary, e.kind, query, words.len(), score) + role_bonus,
             )
         })
         .collect();
