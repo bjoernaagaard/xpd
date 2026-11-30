@@ -476,6 +476,14 @@ fn validate(inv: &Inventory) -> Result<()> {
                 conflict.question
             );
         }
+        for book in conflict.positions.keys() {
+            if !inv.books.contains_key(book) {
+                bail!(
+                    "charts.yml conflict on `{}` quotes unknown book `{book}`",
+                    conflict.question
+                );
+            }
+        }
     }
     Ok(())
 }

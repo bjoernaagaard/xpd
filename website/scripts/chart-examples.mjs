@@ -106,12 +106,14 @@ async function measureFigure(xpd, variant, file, payload) {
   return report;
 }
 
-function compareQuestions(a, b) {
-  const bookDiff = (bookOrder[a.book] ?? 9) - (bookOrder[b.book] ?? 9);
-  if (bookDiff !== 0) return bookDiff;
-  if (a.line && b.line && a.line !== b.line) return a.line - b.line;
-  if (a.page !== b.page) return a.page - b.page;
-  return a.id.localeCompare(b.id);
+function questionComparator(catalog) {
+  const position = new Map(catalog.map(({ id }, index) => [id, index]));
+  return (a, b) => {
+    const bookDiff = (bookOrder[a.book] ?? 9) - (bookOrder[b.book] ?? 9);
+    if (bookDiff !== 0) return bookDiff;
+    if (a.page !== b.page) return a.page - b.page;
+    return position.get(a.id) - position.get(b.id);
+  };
 }
 
 async function generateExample(worker, question, booksMeta, paths, xpd, version, order) {
@@ -196,7 +198,7 @@ async function generateExample(worker, question, booksMeta, paths, xpd, version,
 
 export async function generateChartExamples(xpd, python, ids) {
   const { books, questions: rawQuestions } = readCatalog(xpd, ids);
-  const questions = [...rawQuestions].sort(compareQuestions);
+  const questions = [...rawQuestions].sort(questionComparator(rawQuestions));
   const exampleIds = new Set(questions.map(({ id }) => id));
   mkdirSync(astro, { recursive: true });
   const staging = mkdtempSync(join(astro, 'chart-stage-'));

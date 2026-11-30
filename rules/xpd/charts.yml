@@ -392,7 +392,7 @@ questions:
     task: distributions
     sources:
       - { book: tufte, page: 124, chapter: "6 Data-Ink Maximization and Graphical Design", quote: "The revised design, a quartile plot, shows the same five numbers. It" }
-      - { book: wilke, page: 83, chapter: "9 Visualizing Many Distributions at Once", quote: "A boxplot divides the data into quartiles and visualizes them in a standardized" }
+      - { book: wilke, page: 83, chapter: "9 Visualizing Many Distributions at Once", quote: "A boxplot divides the data into quartiles and visualizes them" }
     principle: "The quartile plot"
     text: "Would an offset quartile plot, a line with a gap for the middle half, show the five numbers with less ink than the box?"
     look: "Box outlines and whiskers when only the five-number summary is needed."
@@ -1020,7 +1020,7 @@ questions:
     tier: bad
     task: amounts
     sources:
-      - { book: cleveland, page: 150, chapter: "3.4 Dot Plots", quote: "The dot plot is a far more effective display than a number of other methods" }
+      - { book: cleveland, page: 150, chapter: "3.4 Dot Plots", quote: "The dot plot is a far more effective display than a number" }
       - { book: wilke, page: 54, chapter: "6 Visualizing Amounts", quote: "we can indicate amounts by placing dots at the appropriate locations" }
     principle: "Use sorted Cleveland dot plots for narrow non-zero ranges"
     text: "When many labeled categories cluster closely far above zero, does a sorted dot plot with subtle horizontal guide lines convey fine differences without bulky bars or truncated baselines?"
@@ -1304,7 +1304,7 @@ conflicts:
     positions:
       tufte: "pie charts should never be used"
       wilke: "pie charts work well when the goal is to emphasize simple fractions"
-    chosen: "Prefer sorted bars or a table; allow a single pie only for two or three simple part-to-whole fractions, and report every other pie as bad."
+    chosen: "Report every pie as bad and prefer sorted bars or a table; a single pie of two or three simple part-to-whole fractions is Wilke's exception, which a reviewer may accept with a reason."
   - question: table-rules-and-borders
     positions:
       wilke: "alternating lighter and darker shading of rows tends to work well"

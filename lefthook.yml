@@ -50,7 +50,7 @@ pre-commit:
               parallel: true
               jobs:
                 - name: rules load
-                  run: ./target/debug/xpd check samples/good.py --format text
+                  run: ./target/debug/xpd check samples/good.py --format text && ./target/debug/xpd charts --questions --format json > /dev/null
                 - name: discovery ranking
                   run: ./target/debug/xpd find --check indexes/questions.json
                 - name: preprocessing coverage

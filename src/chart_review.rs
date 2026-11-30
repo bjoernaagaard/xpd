@@ -591,15 +591,26 @@ fn build_checklist(
                 continue;
             }
             let primary = q.primary_source();
+            let (owner, figure) = if q.scope == inventory::Scope::Page {
+                (
+                    ledger::finding_id("page", &fig.tracked, 1),
+                    format!("{} (the page around its figures)", fig.file),
+                )
+            } else {
+                (
+                    fig.id.clone(),
+                    format!(
+                        "{}:{} ({} in {})",
+                        fig.file, fig.line, fig.kind, fig.library
+                    ),
+                )
+            };
             checklist.push(ChecklistEntry {
                 requires_na: false,
                 answer: None,
-                id: format!("{}/{}", fig.id, q.id),
+                id: format!("{owner}/{}", q.id),
                 file: fig.tracked.clone(),
-                figure: format!(
-                    "{}:{} ({} in {})",
-                    fig.file, fig.line, fig.kind, fig.library
-                ),
+                figure,
                 kind: fig.kind.to_owned(),
                 question: q.id.clone(),
                 book: Some(inv.book_short(&primary.book).to_owned()),
