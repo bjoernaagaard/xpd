@@ -1,5 +1,5 @@
 //! Source-only library discovery, and search by keywords and by meaning.
-use std::cell::{OnceCell, RefCell};
+use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
@@ -8,14 +8,12 @@ use serde::{Deserialize, Serialize};
 
 use crate::category::{Categories, Category, IndexCategories};
 use crate::embed::Model;
-use crate::library_cache;
 use crate::outline::{self, Callable, ParameterText};
 use crate::pack_names::{TransformerMethods, public_module, transformer_methods};
 use crate::search::{
     DIMENSIONS, TAG_ARRAY, TAG_FALSE, TAG_NULL, TAG_OBJECT, TAG_STRING, TAG_TRUE, VECTORS_HEADER,
     tokens,
 };
-use crate::settings::Settings;
 use crate::workflow_role::WorkflowRole;
 use crate::{pack, venv};
 
@@ -394,7 +392,6 @@ impl Index {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum EmbedMode {
     Auto,
-    CachedOnly,
     KeywordsOnly,
 }
 
@@ -403,38 +400,15 @@ struct LibraryLayer {
     package: String,
     entries: Vec<Entry>,
     categories: IndexCategories,
-    cache_key: Option<String>,
-    vectors: RefCell<Option<Vec<[u8; DIMENSIONS]>>>,
 }
 
 impl LibraryLayer {
-    fn from_index(index: Index, cache_key: Option<String>) -> Self {
+    fn from_index(index: Index) -> Self {
         Self {
             package: index.package,
             entries: index.entries,
             categories: index.categories,
-            cache_key,
-            vectors: RefCell::new(None),
         }
-    }
-
-    fn vectors(&self, model: Option<&Model>, embed_mode: EmbedMode) -> Vec<[u8; DIMENSIONS]> {
-        let mut guard = self.vectors.borrow_mut();
-        let vectors = guard.get_or_insert_with(|| match self.cache_key.as_deref() {
-            Some(key) => library_cache::load_cached_vectors(key, &self.entries),
-            None => vec![[0; DIMENSIONS]; self.entries.len()],
-        });
-        if embed_mode == EmbedMode::Auto
-            && let (Some(key), Some(model)) = (self.cache_key.as_deref(), model)
-            && let Err(error) =
-                library_cache::ensure_cached_vectors(key, &self.entries, vectors, model)
-        {
-            eprintln!(
-                "xpd: cannot cache vectors for {}: {error:#}. Search uses keywords only.",
-                self.package
-            );
-        }
-        vectors.clone()
     }
 }
 
@@ -447,36 +421,7 @@ pub(crate) struct Library {
     model: OnceCell<Option<Model>>,
 }
 
-/// Stable cache key for a local index file path.
-pub(crate) fn file_cache_key(path: &Path) -> String {
-    let resolved = std::fs::canonicalize(path)
-        .or_else(|_| std::path::absolute(path))
-        .unwrap_or_else(|_| path.to_path_buf());
-    format!("file:{}", resolved.display())
-}
-
-/// Bundled package names and their symbol counts.
-pub(crate) fn bundled_package_counts() -> BTreeMap<&'static str, usize> {
-    let mut counts = BTreeMap::new();
-    for record in RECORDS {
-        if record.kind == Kind::Symbol {
-            *counts.entry(record.package).or_default() += 1;
-        }
-    }
-    counts
-}
-
 impl Library {
-    /// The same library, which searches by meaning only when the embedding model is already
-    /// on this machine. The hook searches on every prompt, and it must not wait for a download.
-    pub(crate) fn without_download(self, project: &Path) -> Self {
-        Self {
-            embed_mode: EmbedMode::CachedOnly,
-            model: OnceCell::from(Model::cached(project)),
-            ..self
-        }
-    }
-
     /// The same library, searched by keywords only.
     pub(crate) fn keywords_only(self) -> Self {
         Self {
@@ -490,7 +435,6 @@ impl Library {
     fn model(&self) -> Option<&Model> {
         match self.embed_mode {
             EmbedMode::KeywordsOnly => None,
-            EmbedMode::CachedOnly => self.model.get().and_then(Option::as_ref),
             EmbedMode::Auto => self.model.get_or_init(Model::open).as_ref(),
         }
     }
@@ -646,40 +590,6 @@ impl Library {
                 self.symbol_category(categories, &entry.package, owner.unwrap_or(&entry.name)),
             )
     }
-
-    pub(crate) fn prompt_mentions_feature_symbol(
-        &self,
-        words: &[&str],
-        categories: &Categories,
-    ) -> bool {
-        let mentions = |name: &str| {
-            let short = name.rsplit('.').next().unwrap_or(name);
-            let distinctive =
-                short.contains('_') || short.bytes().skip(1).any(|byte| byte.is_ascii_uppercase());
-            words.iter().any(|word| {
-                let word = word.trim_matches('.');
-                name.eq_ignore_ascii_case(word) || (distinctive && short.eq_ignore_ascii_case(word))
-            })
-        };
-        let bundled = self.include_bundled
-            && RECORDS.iter().any(|record| {
-                record.kind == Kind::Symbol
-                    && (mentions(record.name) || record.aliases.iter().any(|alias| mentions(alias)))
-                    && self.layer_for_package(record.package).is_none()
-                    && bundled_matches_category(self, record, categories, Category::Features)
-            });
-        bundled
-            || self.effective_layers().into_iter().any(|index| {
-                self.layers[index].entries.iter().any(|entry| {
-                    entry.kind == Kind::Symbol
-                        && (mentions(&entry.name)
-                            || entry.aliases.iter().any(|alias| mentions(alias)))
-                        && self
-                            .symbol_categories(categories, entry)
-                            .any(|category| category == Category::Features)
-                })
-            })
-    }
 }
 
 pub(crate) fn read_index_file(path: &Path) -> Result<Index> {
@@ -694,7 +604,7 @@ pub(crate) fn read_index_file(path: &Path) -> Result<Index> {
 fn validate_index(index: &Index, label: &str) -> Result<()> {
     ensure!(
         index.schema_version == INDEX_SCHEMA,
-        "{label} has index schema {}, and this xpd reads schema {INDEX_SCHEMA}. Build the index again with xpd library index.",
+        "{label} has index schema {}, and this xpd reads schema {INDEX_SCHEMA}. Build the index again with cargo xtask index.",
         index.schema_version
     );
     for entry in &index.entries {
@@ -716,10 +626,7 @@ fn validate_index(index: &Index, label: &str) -> Result<()> {
 fn load_specialized_manimgx() -> Result<LibraryLayer> {
     let index: Index = serde_json::from_str(include_str!("../indexes/specialized/manimgx.json"))?;
     validate_index(&index, "bundled ManimGX index")?;
-    Ok(LibraryLayer::from_index(
-        index,
-        Some("specialized:manimgx".to_owned()),
-    ))
+    Ok(LibraryLayer::from_index(index))
 }
 
 /// Load a candidate index without bundled symbols or semantic ranking.
@@ -730,8 +637,6 @@ pub(crate) fn coverage_layer(candidate: &Index) -> Library {
             package: candidate.package.clone(),
             entries: candidate.entries.clone(),
             categories: candidate.categories.clone(),
-            cache_key: None,
-            vectors: RefCell::new(None),
         }],
         embed_mode: EmbedMode::KeywordsOnly,
         model: OnceCell::from(None),
@@ -742,7 +647,7 @@ pub(crate) fn load(extra: Option<&Path>) -> Result<Library> {
     let mut layers = Vec::new();
     if let Some(path) = extra {
         let index = read_index_file(path)?;
-        layers.push(LibraryLayer::from_index(index, Some(file_cache_key(path))));
+        layers.push(LibraryLayer::from_index(index));
     }
     Ok(Library {
         include_bundled: true,
@@ -752,50 +657,19 @@ pub(crate) fn load(extra: Option<&Path>) -> Result<Library> {
     })
 }
 
-/// Loads bundled libraries layered with any `[tool.xpd.libraries]` configured for `project`,
-/// an optional `--index` file, and the specialized `ManimGX` index when `package == Some("manimgx")`.
-pub(crate) fn load_for_project(
-    project: &Path,
-    extra: Option<&Path>,
-    package: Option<&str>,
-) -> Result<Library> {
-    let mut layers = Vec::new();
-    if let Ok(settings) = Settings::find(project) {
-        for path in settings.libraries.values() {
-            let index = read_index_file(path)?;
-            layers.push(LibraryLayer::from_index(index, Some(file_cache_key(path))));
-        }
-    }
-    if let Some(path) = extra {
-        let index = read_index_file(path)?;
-        layers.push(LibraryLayer::from_index(index, Some(file_cache_key(path))));
-    }
-    if package == Some("manimgx") && !layers.iter().any(|layer| layer.package == "manimgx") {
-        layers.push(load_specialized_manimgx()?);
-    }
-    Ok(Library {
-        include_bundled: true,
-        layers,
-        embed_mode: EmbedMode::Auto,
-        model: OnceCell::new(),
-    })
-}
-
+/// Loads bundled libraries layered with an optional `--index` file and the specialized `ManimGX`
+/// index when `package == Some("manimgx")`.
 pub(crate) fn load_for(extra: Option<&Path>, package: Option<&str>) -> Result<Library> {
-    if let Ok(cwd) = std::env::current_dir() {
-        load_for_project(&cwd, extra, package)
-    } else {
-        let mut library = load(extra)?;
-        if package == Some("manimgx")
-            && !library
-                .layers
-                .iter()
-                .any(|layer| layer.package == "manimgx")
-        {
-            library.layers.push(load_specialized_manimgx()?);
-        }
-        Ok(library)
+    let mut library = load(extra)?;
+    if package == Some("manimgx")
+        && !library
+            .layers
+            .iter()
+            .any(|layer| layer.package == "manimgx")
+    {
+        library.layers.push(load_specialized_manimgx()?);
     }
+    Ok(library)
 }
 
 impl Entry {
@@ -1217,18 +1091,6 @@ pub(crate) fn find_with_filters(
                             .map(|(index, score)| (Candidate::Bundled(index), score)),
                     );
                 }
-                for &layer_idx in &active_layers {
-                    let layer = &library.layers[layer_idx];
-                    let vectors = layer.vectors(Some(model), library.embed_mode);
-                    meaning.extend(layer_meaning_ranking(
-                        layer,
-                        layer_idx,
-                        &vectors,
-                        &query_vectors[0],
-                        package,
-                        kind,
-                    ));
-                }
                 sort_candidates(library, &mut meaning);
                 ranked = fuse_candidates(library, &ranked, &meaning);
                 prioritize_rule_candidates(
@@ -1511,42 +1373,6 @@ fn layer_keyword_ranking(
         .collect()
 }
 
-fn layer_meaning_ranking(
-    layer: &LibraryLayer,
-    layer_idx: usize,
-    vectors: &[[u8; DIMENSIONS]],
-    meaning: &[f32],
-    package: Option<&str>,
-    kind: Option<Kind>,
-) -> Vec<(Candidate, f64)> {
-    layer
-        .entries
-        .iter()
-        .enumerate()
-        .zip(vectors)
-        .filter(|((_, entry), _)| {
-            package.is_none_or(|pkg| entry.package == pkg)
-                && kind.is_none_or(|wanted| entry.kind == wanted)
-        })
-        .filter_map(|((entry_idx, _), vector)| {
-            let (dot, norm) =
-                vector
-                    .iter()
-                    .zip(meaning)
-                    .fold((0.0, 0.0), |(dot, norm), (&v, &m)| {
-                        let v = f32::from(v.cast_signed());
-                        (dot + v * m, norm + v * v)
-                    });
-            (norm > 0.0).then(|| {
-                (
-                    Candidate::Layer(layer_idx, entry_idx),
-                    f64::from(dot / norm.sqrt()),
-                )
-            })
-        })
-        .collect()
-}
-
 fn rule_query_parts(query: &str) -> Vec<&str> {
     let mut start = 0;
     let mut parts = Vec::new();
@@ -1635,24 +1461,6 @@ pub(crate) fn playbooks() -> Result<Vec<Entry>> {
         .filter(|record| record.is_playbook())
         .map(|record| record.entry().context("embedded playbook"))
         .collect()
-}
-
-/// The lowest keyword score at which a playbook is taken as the answer to a prompt. The score
-/// is the one that the keyword search ranks by, so the bar is the same with and without the
-/// embedding model. Of the prompts tried on 2026-11-19, the ten loose asks scored 28.2 and
-/// above for their playbook. Of thirty prompts about other work, none had a playbook as its
-/// first recipe, and the best playbook of each scored 18.0 and below.
-const PLAYBOOK_BAR: f64 = 24.0;
-
-/// The playbook that answers `prompt`: the first recipe that `find` gives for it, when that is
-/// a playbook whose keyword score clears [`PLAYBOOK_BAR`]. A prompt about other work shares
-/// few words with the asks of a playbook, so it gets `None`.
-pub(crate) fn playbook_for(library: &Library, prompt: &str) -> Option<Entry> {
-    let first = (find(library, prompt, None, Some(Kind::Recipe), Some(1)).recipes)
-        .pop()
-        .filter(Entry::is_playbook)?;
-    let (_, score) = *keyword_ranking(prompt, |record| record.name == first.name).first()?;
-    (score >= PLAYBOOK_BAR).then_some(first)
 }
 
 /// The records that share a keyword with the query, best first.

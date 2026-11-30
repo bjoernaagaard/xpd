@@ -4,14 +4,14 @@ use std::sync::Arc;
 
 use anyhow::Result;
 
-use crate::catalog::{Catalog, Filters, LocalProject, LocalRuleLanguages};
+use crate::catalog::{Catalog, Filters, LocalRuleLanguages};
 use crate::fix_safety::Applicability;
 use crate::pack;
 use crate::package_check::{self, Calls};
 use crate::report::Issue;
 use crate::scan::{self, Edits, Fixed, Linted, Scanned};
 use crate::settings::Settings;
-use crate::source::{self, File};
+use crate::source::File;
 use crate::style::Style;
 use crate::venv::{Distributions, Venv};
 use crate::version::Version;
@@ -113,10 +113,7 @@ impl Workspace {
     pub(crate) fn bundled(style: Style) -> Result<Self> {
         Ok(Self {
             root: PathBuf::new(),
-            settings: Settings {
-                style,
-                libraries: std::collections::BTreeMap::new(),
-            },
+            settings: Settings { style },
             catalog: Arc::new(Catalog::load(None, None, style)?),
             environment: None,
         })
@@ -132,16 +129,6 @@ impl Workspace {
         fix: Option<Applicability>,
     ) -> Result<Scanned> {
         scan::scan(&self.root, files, &self.catalog.packs, fix)
-    }
-
-    pub(crate) fn edited_files(root: &Path, paths: &[PathBuf]) -> Vec<PathBuf> {
-        // Only a local rule project can opt into a language other than Python.
-        let has_rules = LocalProject::find(root).is_ok_and(|config| config.is_some());
-        paths
-            .iter()
-            .filter(|file| source::is_python(file) || (has_rules && source::names_language(file)))
-            .cloned()
-            .collect()
     }
 
     pub(crate) fn analyze(&self, file: File<'_>, source: &str) -> Linted {

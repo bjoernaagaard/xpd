@@ -1133,28 +1133,9 @@ impl Plan {
     ///
     /// Returns an error if uv cannot run or cannot tell whether a lock is up to date.
     pub(crate) fn check_locks(&mut self, root: &Path) -> Result<()> {
-        match self.run_lock_checks(root, &[]).into_iter().next() {
-            Some(problem) => bail!("{problem}"),
-            None => Ok(()),
-        }
-    }
-
-    /// Marks each present lock that `uv lock --check --offline` finds out of date as one to
-    /// refresh, from uv's cache and without the network, so that the Stop hook can run it on
-    /// every turn. Returns one line, which starts with the lock file, for each lock that uv
-    /// could not check.
-    pub(crate) fn check_locks_offline(&mut self, root: &Path) -> Vec<String> {
-        self.run_lock_checks(root, &["--offline"])
-    }
-
-    /// Runs the check of each present lock with `extra` arguments, marks each that is out of
-    /// date, and returns one line for each lock that uv could not check.
-    fn run_lock_checks(&mut self, root: &Path, extra: &[&str]) -> Vec<String> {
-        let mut problems = Vec::new();
         for lock in self.locks.iter_mut().filter(|lock| lock.state == "present") {
             let mut command = lock.command.clone();
             command.push("--check".to_owned());
-            command.extend(extra.iter().map(|arg| (*arg).to_owned()));
             let shown = command.join(" ");
             let Some((program, args)) = command.split_first() else {
                 continue;
@@ -1167,25 +1148,19 @@ impl Plan {
             let stderr = match output {
                 Ok(output) if output.status.success() => continue,
                 Ok(output) => String::from_utf8_lossy(&output.stderr).into_owned(),
-                Err(error) => {
-                    problems.push(format!(
-                        "{}: cannot run {shown}: {error}",
-                        lock.file.display()
-                    ));
-                    continue;
-                }
+                Err(error) => bail!("{}: cannot run {shown}: {error}", lock.file.display()),
             };
             if stderr.contains("needs to be updated") {
                 lock.state = "refresh";
             } else {
-                problems.push(format!(
+                bail!(
                     "{}: {shown} could not check it: {}",
                     lock.file.display(),
                     crate::output::hosts_only(stderr.trim())
-                ));
+                );
             }
         }
-        problems
+        Ok(())
     }
 
     pub(crate) fn to_text(&self) -> String {

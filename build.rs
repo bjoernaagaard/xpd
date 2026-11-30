@@ -62,8 +62,16 @@ const PLUGIN_MCP: &str = "mcp.json";
 const VECTORS: &str = "indexes/vectors.bin";
 use search::{
     DIMENSIONS, TAG_ARRAY, TAG_FALSE, TAG_NULL, TAG_OBJECT, TAG_STRING, TAG_TRUE, VECTORS_HEADER,
-    text_hash,
 };
+
+fn text_hash(name: &str, summary: &str) -> u64 {
+    name.bytes()
+        .chain([0])
+        .chain(summary.bytes())
+        .fold(0xcbf2_9ce4_8422_2325, |hash, byte| {
+            (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3)
+        })
+}
 /// Fails the build when the plugin names another version than the crate, so a release
 /// cannot ship skills under an old version or start an old xpd.
 fn plugin_version() -> Result<()> {
@@ -562,7 +570,7 @@ fn discovery_source(
     for module in library_packs {
         let Some(&symbols) = indexed_symbols.get(module) else {
             bail!(
-                "rules/{module}: bundled library pack is missing indexes/{module}.json. Build it with `uv run --no-project --with griffe==2.4.1 xpd library index <site-packages> --package {module}`."
+                "rules/{module}: bundled library pack is missing indexes/{module}.json. Build it with `uv run --no-project --with griffe==2.4.1 cargo xtask index <site-packages> --package {module}`."
             );
         };
         ensure!(

@@ -5,7 +5,7 @@ sidebar:
   order: 5
 ---
 
-Run `xpd rules new project` and `xpd rules new rule` to turn any code pattern into a tested lint rule that runs in `xpd check`, `xpd lsp`, and `xpd hook`. Every rule is an [ast-grep](https://ast-grep.github.io/guide/rule-config.html) YAML file paired with a Markdown explanation.
+Run `xpd rules new project` and `xpd rules new rule` to turn any code pattern into a tested lint rule that runs in `xpd check` and `xpd lsp`. Every rule is an [ast-grep](https://ast-grep.github.io/guide/rule-config.html) YAML file paired with a Markdown explanation.
 
 ```mermaid
 flowchart LR
@@ -129,14 +129,14 @@ flowchart TD
 
 Review the pinned wheel and tagged source before generating `indexes/<package>.json`. Add a row to [the preprocessing inventory](https://github.com/bjoernaagaard/xpd/blob/main/indexes/coverage/preprocessing.json) with the release evidence, expected public names, and reasons for exclusions. Use real task phrases for representative discovery checks. Include an exclusion reason when the library has no model-input, target, grouping, or training-weight APIs.
 
-Index generation checks the candidate before writing under `indexes/`. After rebuilding, run `xpd library check-preprocessing` to check exact lookup, categories, and task discovery through the bundled CLI. Then regenerate vectors and run the full discovery check.
+Index generation checks the candidate before writing under `indexes/`. After rebuilding, run `cargo xtask check-preprocessing` to check exact lookup, categories, and task discovery through the bundled CLI. Then regenerate vectors and run the full discovery check.
 
 ```sh
 uv venv /var/tmp/xpd-source/venv
 uv pip install --python /var/tmp/xpd-source/venv/bin/python --no-deps scikit-lego==0.9.10
-uv run --with griffe==2.4.1 xpd library index /var/tmp/xpd-source/venv/lib/python3.15/site-packages --package sklego
+uv run --with griffe==2.4.1 cargo xtask index /var/tmp/xpd-source/venv/lib/python3.15/site-packages --package sklego
 cargo build
-target/debug/xpd library check-preprocessing
+cargo xtask check-preprocessing
 target/debug/xpd find --write-vectors indexes/vectors.bin
 cargo run --quiet -- find --check indexes/questions.json
 ```

@@ -1,8 +1,7 @@
-"""Discover ManimGX animation recipes and inspect, render, or retrieve animations through MCP."""
+"""Check runtime status, render ManimGX animations, and retrieve artifacts through MCP."""
 
 import asyncio
 import base64
-import json
 import os
 import re
 import stat
@@ -18,7 +17,7 @@ from mcp.types import BlobResourceContents, EmbeddedResource, InputRequiredResul
 from pydantic import BaseModel, Field, TypeAdapter, computed_field
 
 from xpd.mcp.base import READS, RUNS_CODE, rooted
-from xpd.mcp.binary import FINDINGS, SUCCESS, Command, Xpd
+from xpd.mcp.binary import SUCCESS, Command, Xpd
 from xpd.mcp.models import Output
 from xpd.mcp.names import ToolName
 from xpd.mcp.root import Project, Root, RootsRequiredError
@@ -83,61 +82,14 @@ class AnimationRender(Output):
         return found
 
 
-class AnimationInspect(Output):
-    id: str
-    scene: str
-    entry: str
-    files: list[str]
-    renderer: str
-    width: int
-    height: int
-    fps: int
-    duration_seconds: float
-    plays_total: int
-    three_d: bool
-    samples_checked: int
-    layout_problem_count: int
-    layout_problems: list[dict[str, Any]] = Field(default_factory=list)
-    layout_report: str
-    timeline: list[str] = Field(default_factory=list)
-    contact_sheet: str | None
-    storyboards: list[str] = Field(default_factory=list)
-    source: str
-    manifest: str
-    log: str
-    source_dir: str
-    elapsed_seconds: float
-    telemetry: dict[str, Any] | None = None
-
-    @computed_field
-    @property
-    def resources(self) -> dict[str, str]:
-        found = {}
-        for artifact in ("contact_sheet", "source", "manifest", "log"):
-            filename, _, _ = ARTIFACTS[artifact]
-            if getattr(self, artifact):
-                found[artifact] = artifact_uri(self.id, filename)
-        return found
-
-
-class AnimationSource(Output):
-    file: str
-    text: str
-
-
 class InlineScene(BaseModel):
     entry: str
     files: dict[str, str]
     from_job: str | None = None
 
 
-GUIDE = Command(("animate", "guide"), bytes.decode, SUCCESS)
-CATALOG = Command(("animate", "catalog", "--json"), json.loads, SUCCESS)
 STATUS = Command(
     ("animate", "doctor", "--json"), TypeAdapter(AnimationStatus).validate_json, SUCCESS
-)
-INSPECT = Command(
-    ("animate", "inspect", "--json"), TypeAdapter(AnimationInspect).validate_json, FINDINGS
 )
 RENDER = Command(
     ("animate", "render", "--json"), TypeAdapter(AnimationRender).validate_json, SUCCESS
@@ -148,17 +100,9 @@ def artifact_uri(job_id: str, filename: str) -> str:
     return f"xpd://animation/{job_id}/{filename}"
 
 
-def source_parts(file: str) -> tuple[str, ...]:
-    parts = tuple(file.split("/"))
-    if any(part in {"", ".", ".."} or "\\" in part or "\x00" in part for part in parts):
-        msg = "Pass a relative path within the saved scene's source directory."
-        raise ToolError(msg)
-    return parts
-
-
 def read_job_file(root: Root, job_id: str, parts: tuple[str, ...], limit: int) -> bytes:
     if not JOB_ID.fullmatch(job_id):
-        msg = "Pass the 32-character job ID returned by animate_render or animate_inspect."
+        msg = "Pass the 32-character job ID returned by animate_render."
         raise ToolError(msg)
     if os.open not in os.supports_dir_fd:
         msg = "Reading animation artifacts requires a host that supports dir_fd file access."
@@ -208,27 +152,6 @@ async def resource_root(project: Project, ctx: Context) -> Root:
 
 
 def register(mcp: FastMCP, xpd: Xpd, project: Project, *, local: bool) -> None:
-    @mcp.tool(name=ToolName.ANIMATE_GUIDE, tags={"animation"}, annotations=READS)
-    async def animate_guide(recipe: str | None = None) -> str:
-        """Read the offline ManimGX workflow and available recipes. Start here when asked to
-        turn a concept into an animation. Pick a nearby recipe, or write a custom ManimGX scene.
-
-        Args:
-            recipe: Recipe name from the guide. Omit it to see the workflow and recipe names.
-        """
-        return await xpd.run(GUIDE, Path.cwd(), (recipe,) if recipe else ())
-
-    @mcp.tool(name=ToolName.ANIMATE_CATALOG, tags={"animation"}, annotations=READS)
-    async def animate_catalog(family: str | None = None) -> dict[str, Any]:
-        """List ManimGX module families or compare every sibling primitive in one family side
-        by side before writing scene code.
-
-        Args:
-            family: Module name or suffix such as `motion`, `easing`, `timeline`,
-                `shapes`, `plotting`, or `three_d`. Omit to list all families.
-        """
-        return await xpd.run(CATALOG, Path.cwd(), (family,) if family else ())
-
     @mcp.tool(name=ToolName.ANIMATE_STATUS, tags={"animation"}, annotations=READS)
     async def animate_status() -> AnimationStatus:
         """Report whether the managed ManimGX runtime is ready and how to set it up."""
@@ -253,36 +176,6 @@ def resolve_scene_source(
 
 
 def register_local_tools(mcp: FastMCP, xpd: Xpd, project: Project) -> None:
-    @mcp.tool(name=ToolName.ANIMATE_INSPECT, tags={"animation"}, annotations=RUNS_CODE, task=True)
-    @rooted
-    async def animate_inspect(
-        ctx: Context,
-        scene: str,
-        source: str | InlineScene,
-        *,
-        times: list[str] | None = None,
-        assets: list[str] | None = None,
-    ) -> AnimationInspect:
-        """Inspect a ManimGX scene without encoding video: timeline, annotated storyboard PNG,
-        and 2D layout diagnostics (clipping, text overlap, small labels). Retrieve the
-        storyboard image with animate_artifact using the returned id.
-
-        Args:
-            scene: ManimGX Scene class name.
-            source: Existing scene path inside the project, or inline source with an entry
-                path and a map of bundle-relative paths to UTF-8 source.
-            times: Optional sample times in seconds or `end` (for example `["1.5", "end"]`).
-            assets: Existing helper or asset paths relative to the project root.
-        """
-        root = await project.required_root(ctx)
-        flags = [f"--time={spec}" for spec in (times or [])]
-        flags.extend(f"--asset={asset}" for asset in root.all_inside(assets or []))
-        path, payload = resolve_scene_source(root, source)
-        await ctx.report_progress(0, 1, "Inspecting ManimGX scene")
-        result = await xpd.run(INSPECT, root.path, [path, scene], *flags, stdin=payload)
-        await ctx.report_progress(1, 1, f"Inspection {result.id} finished")
-        return result
-
     @mcp.tool(name=ToolName.ANIMATE_RENDER, tags={"animation"}, annotations=RUNS_CODE, task=True)
     @rooted
     async def animate_render(
@@ -293,9 +186,9 @@ def register_local_tools(mcp: FastMCP, xpd: Xpd, project: Project) -> None:
         profile: Profile = "preview",
         assets: list[str] | None = None,
     ) -> AnimationRender:
-        """Render a ManimGX scene in the managed local runtime. Run animate_inspect first to
+        """Render a ManimGX scene in the managed local runtime. Run `xpd animate inspect` first to
         catch layout issues, render preview and inspect its storyboard with animate_artifact,
-        then render final. Use animate_source to recover editable source in a later session.
+        then render final.
 
         Args:
             scene: ManimGX Scene class name.
@@ -315,27 +208,6 @@ def register_local_tools(mcp: FastMCP, xpd: Xpd, project: Project) -> None:
         await ctx.report_progress(1, 1, f"Render {result.id} finished")
         return result
 
-    @mcp.tool(name=ToolName.ANIMATE_SOURCE, tags={"animation"}, annotations=READS)
-    @rooted
-    async def animate_source(ctx: Context, job_id: str, file: str | None = None) -> AnimationSource:
-        """Read saved ManimGX source as text to revise a scene without access to local files.
-
-        Args:
-            job_id: ID returned by animate_render or animate_inspect.
-            file: Path listed in the saved manifest's files. Defaults to the main entry.
-        """
-        root = await project.required_root(ctx)
-        if file is None:
-            manifest = await read_artifact(root, job_id, "manifest")
-            file = str(json.loads(manifest)["entry"])
-        parts = ("source", *source_parts(file))
-        data = await asyncio.to_thread(read_job_file, root, job_id, parts, TEXT_LIMIT)
-        try:
-            return AnimationSource(file=file, text=data.decode())
-        except UnicodeDecodeError as error:
-            msg = f"{file} is binary. Use animate_artifact to download the source archive."
-            raise ToolError(msg) from error
-
     @mcp.tool(name=ToolName.ANIMATE_ARTIFACT, tags={"animation"}, annotations=READS)
     @rooted
     async def animate_artifact(
@@ -345,7 +217,7 @@ def register_local_tools(mcp: FastMCP, xpd: Xpd, project: Project) -> None:
         read the manifest or render log. Media is transferred only when explicitly requested.
 
         Args:
-            job_id: ID returned by animate_render or animate_inspect.
+            job_id: ID returned by animate_render.
             artifact: Which file to retrieve. Defaults to the storyboard (`contact_sheet`).
         """
         root = await project.required_root(ctx)

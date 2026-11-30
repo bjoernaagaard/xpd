@@ -8,22 +8,19 @@ from fastmcp.skills import Skill
 from fastmcp.skills.provider import SkillCatalogProvider
 from fastmcp_tasks import TasksExtension
 
-from xpd.mcp import animation, catalog, discovery, pipeline, prompts, views
+from xpd.mcp import animation, catalog, discovery, prompts
 from xpd.mcp.binary import BUILTIN_RULES, SKILLS, Xpd, find_binary
 from xpd.mcp.names import ToolName
 from xpd.mcp.root import Project, Root
 from xpd.mcp.settings import Settings
-from xpd.mcp.tools import Analysis
-
-HTTP_RESTRICTED_TOOLS = frozenset({ToolName.GATES})
 
 
 def instructions(skill_uris: dict[str, str], *, local: bool) -> str:
     animate = (
-        f"- When asked to animate a concept as a video, call `{ToolName.ANIMATE_GUIDE}` and "
-        f"`{ToolName.ANIMATE_CATALOG}` to compare sibling ManimGX primitives before coding. "
+        f"- When asked to animate a concept as a video, run `xpd animate guide` and "
+        f"`xpd animate catalog` in the shell to compare sibling ManimGX primitives before coding. "
         f"Use `{ToolName.ANIMATE_STATUS}` to check the managed runtime, "
-        f"`{ToolName.ANIMATE_INSPECT}` to check layout and storyboards without encoding video, "
+        f"`xpd animate inspect` to check layout and storyboards without encoding video, "
         f"`{ToolName.ANIMATE_RENDER}` with `draft` or `preview` to iterate, and "
         f"`{ToolName.ANIMATE_ARTIFACT}` to inspect the storyboard before the final render.\n"
         if local
@@ -47,15 +44,11 @@ unless you can say why the code is right. `xpd check --fix` writes the safe fixe
 - Before you choose methods for a data file, run `xpd profile <file>`.
 - After you refactor data logic, run `xpd equiv <script.py> --since HEAD`. The refactor is done \
 when it prints `"equivalent": true`.
-- Before and after a refactor of a codebase, run `xpd enhance` (or `xpd enhance untangle`, \
-`show_map`, and `show_ledger` for visual coupling and workflow summaries).
+- Before and after a refactor of a codebase, run `xpd enhance` (or `xpd enhance untangle`).
 - For open-ended goals when you are unsure which workflow fits, run `xpd quest start`.
-- To build a model from a data file, follow the `build_pipeline` prompt. Call \
-`{ToolName.DISCOVERY_GATE}` on the files once the library is chosen, and the run is done when \
-`{ToolName.GATES}` returns `passed: true`. `{ToolName.GATES}` runs the stages itself.
-{animate}- The show_ tools draw what `xpd check`, `xpd profile`, and recorded ledgers find as \
-tables and charts in hosts that render apps.
-- {skill_uris["xpd"]} holds the workflows and style a linter cannot check."""
+- To build a model from a data file, follow the `build_pipeline` prompt and call \
+`{ToolName.DISCOVERY_GATE}` on the files once the library is chosen.
+{animate}- {skill_uris["xpd"]} holds the workflows and style a linter cannot check."""
 
 
 def build(settings: Settings) -> FastMCP:
@@ -84,11 +77,8 @@ def build(settings: Settings) -> FastMCP:
         providers=[SkillCatalogProvider(skills)],
     )
     mcp.add_extension(TasksExtension())
-    analysis = Analysis(xpd, project)
     discovery.register(mcp, xpd, project)
-    views.register(mcp, analysis)
     catalog.register(mcp, fallback_rules, xpd, project)
-    pipeline.register(mcp, analysis)
     prompts.register(mcp, skill_uris["xpd"])
     animation.register(mcp, xpd, project, local=transport == "stdio")
 
@@ -102,8 +92,6 @@ def build(settings: Settings) -> FastMCP:
         """The version of the xpd binary that this server runs."""
         return mcp.version or ""
 
-    if transport != "stdio" and not settings.allow_writes:
-        mcp.disable(names=set(HTTP_RESTRICTED_TOOLS), components={"tool"})
     return mcp
 
 

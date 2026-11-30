@@ -85,9 +85,9 @@ def register(mcp: FastMCP, review_uri: str) -> None:
 
     @mcp.prompt(tags={"pipeline"})
     def build_pipeline(data: str, target: str, task: str = "") -> str:
-        """Build a scikit-learn model from a data file, save it with its contract, and show
-        with `gates` that `xpd check` reports no error, that a raw training refit agrees, and that
-        a new Python process predicts from the saved file.
+        """Build a scikit-learn model from a data file, save it with its contract, and prove
+        with `xpd check`, `xpd modeling`, and `xpd equiv` that a new Python process predicts from
+        the saved file.
 
         Args:
             data: The data file, inside the project root.
@@ -121,10 +121,6 @@ Never install silently, and do not treat successful discovery as proof of instal
      Record its class and literal arguments under `validation.splitter`. Save scores without
      rounding. Then fit it on the training rows and score the held out rows once.
      Choose no setting by that score.
-   - Record the full discovery question, inspected candidates and choice with its reason
-     as `discovery` in the contract. Use the same values passed to
-     `{ToolName.DISCOVERY_GATE}`. They are the planning input for the split, preprocessing and
-     model stages.
    - Save the Pipeline with joblib to model/model.joblib, and save model/contract.json in
      the shape below.
    - List features.py under `code` in the contract's `model`. The saved Pipeline holds the
@@ -142,13 +138,9 @@ Never install silently, and do not treat successful discovery as proof of instal
 5. Call `{ToolName.DISCOVERY_GATE}` with the three scripts as paths and the discovery record:
    the question as `{{"task": "{found}"}}`, the candidates you read, and the choice with its
    name, reason and symbols. Stop and fix the scripts when its gate fails.
-6. Call `{ToolName.GATES}` with the contract model/contract.json, the scripts train.py,
-   predict.py and features.py, and the result of `{ToolName.DISCOVERY_GATE}` as `discovery`.
-   It runs the stages itself. The run is done when `passed` is true. For a gate that failed,
-   read its `detail`, fix the scripts and call `{ToolName.GATES}` again with `run` set to the
-   returned run ID so unchanged stages reuse cached evidence. Never edit the contract by hand.
-7. Refit checks the saved model against raw training rows. Review choices across separate
-   runs and raw columns that stand in for the target, since those need other evidence.
+6. Run `xpd check train.py predict.py features.py`, `xpd modeling` on the project, and
+   `xpd equiv train.py predict.py` to prove that the scripts have no lint errors and that a
+   fresh process predicts the exact same `result` from the saved model.
 
 The contract, with the values of the run in place of these:
 

@@ -16,8 +16,7 @@ classifiers = [
 ]
 dynamic = ["version", "description", "readme", "keywords"]
 dependencies = [
-  "fastmcp[apps,tasks]~=4.2.0",
-  "prefab-ui==0.21.1",
+  "fastmcp[tasks]~=4.2.0",
   # The server reads sgconfig.yml and xpd.yml to learn which rule files a project has.
   "pyyaml>=6",
 ]

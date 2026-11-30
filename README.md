@@ -6,10 +6,10 @@ Read the full documentation at <https://bjoernaagaard.github.io/xpd/>.
 
 ```mermaid
 flowchart LR
-    Code["Python, TSX, and Rust files"] --> Lint["Lint and audit (xpd check, audit, hook, lsp)"]
-    Code --> Search["Search bundled and project APIs (xpd find, api, library)"]
+    Code["Python, TSX, and Rust files"] --> Lint["Lint and audit (xpd check, audit, lsp)"]
+    Code --> Search["Search bundled APIs (xpd find, api)"]
     Code --> Ledgers["Recorded workflows (quest, enhance, optimize, data, ML, charts)"]
-    Code --> Proof["Data profiling and proof (xpd profile, equiv, gates)"]
+    Code --> Proof["Data profiling and proof (xpd profile, equiv)"]
     Code --> Agent["Agent and media tools (xpd mcp, plugin, animate)"]
 ```
 
@@ -92,17 +92,17 @@ Run `xpd <command> -h` or read the [command reference](https://bjoernaagaard.git
 | Area | Commands | What they do |
 | --- | --- | --- |
 | Guided meta-workflows | `quest`, `enhance` | Clarify an open-ended goal and sequence workflows step by step (`quest`), or triage and coordinate `harden`, `discover`, `untangle`, and `optimize` (`enhance`) |
-| Lint, audit, and editors | `check`, `audit`, `rules`, `hook`, `lsp` | Lint files, aggregate read-only audits with `--since` regression gating, guard agent edits, and serve editor diagnostics plus workspace structural hints |
+| Lint, audit, and editors | `check`, `audit`, `rules`, `lsp` | Lint files, aggregate read-only audits with `--since` regression gating, and serve editor diagnostics plus workspace structural hints |
 | Code quality ledgers | `enhance untangle`, `enhance harden`, `enhance discover`, `optimize` | Audit coupling (`--map` for Python and Rust, `--move`, `--inline-facade`), silent failures or flaky tests, search-unfriendly names, and honest-performance CPU or memory waste |
 | Data, ML, and visual workflows | `data-prep`, `time-series`, `feature-engineering`, `modeling`, `math-opt`, `charts` | Guide and verify ingestion and scaling, time series diagnostics, feature engineering lift, model selection and calibration, numerical solvers, and charts or tables across ten visualization and table books |
-| Library lookup | `find`, `api`, `library` | Search bundled and project-local `[tool.xpd.libraries]` symbols, rules, and playbooks with semantic and keyword ranking, or build indexes with `library index` |
-| Data profiling and proof | `profile`, `equiv`, `gates` | Profile data files, prove refactors preserve `result`, and verify saved model contracts (including `gates refit`) in a durable workflow |
+| Library lookup | `find`, `api` | Search bundled library symbols, rules, and playbooks with semantic and keyword ranking |
+| Data profiling and proof | `profile`, `equiv` | Profile data files and prove refactors preserve `result` |
 | Authoring and media | `rules new`, `rules test`, `rules run`, `rules outline`, `animate` | Author custom ast-grep rules, map modules, and inspect or render editable ManimGX animations with `animate catalog`, `animate inspect`, and `--profile draft` |
-| Integrations | `mcp`, `doctor`, `skill`, `completions` | Run the 14-tool MCP server, Ruff and ty profile doctor, bundled agent skills, and shell completions |
+| Integrations | `mcp`, `doctor`, `skill`, `completions` | Run the 4-tool MCP server, Ruff and ty profile doctor, bundled agent skills, and shell completions |
 
 ## Connect agents and editors
 
-Install the xpd plugin in Claude Code or Codex to enable edit hooks, 14 MCP tools, and all 3 bundled skills (`xpd`, `xpd-animate`, `xpd-quest`) in one step.
+Install the xpd plugin in Claude Code or Codex to enable the 4-tool MCP server and all 3 bundled skills (`xpd`, `xpd-animate`, `xpd-quest`) in one step.
 
 ```sh
 claude plugin marketplace add bjoernaagaard/xpd
@@ -111,10 +111,9 @@ claude plugin install xpd@xpd
 
 | Goal | Setup | Guide |
 | --- | --- | --- |
-| Guard every agent edit with hooks, MCP, and skills | Install the Claude Code or Codex plugin | [Claude Code and other agents](https://bjoernaagaard.github.io/xpd/guides/claude-code/) |
+| Connect agents with MCP and bundled skills | Install the Claude Code or Codex plugin | [Claude Code and other agents](https://bjoernaagaard.github.io/xpd/guides/claude-code/) |
 | Install only the agent skills | `npx skills add bjoernaagaard/xpd` | [Agent skills](https://bjoernaagaard.github.io/xpd/guides/claude-code/#agent-skill) |
-| Add visual MCP Apps, ledger views, and model gates | `claude mcp add xpd -- uvx xpd mcp` | [Connect an agent with MCP](https://bjoernaagaard.github.io/xpd/guides/mcp/) |
-| Index internal or third-party project libraries | `xpd library add <package>` | [Index project libraries](https://bjoernaagaard.github.io/xpd/guides/libraries/) |
+| Add discovery gate and ManimGX animation MCP tools | `claude mcp add xpd -- uvx xpd mcp` | [Connect an agent with MCP](https://bjoernaagaard.github.io/xpd/guides/mcp/) |
 | Run a unified read-only repository audit | `xpd audit src/ --since main` | [Audit a repository](https://bjoernaagaard.github.io/xpd/guides/audit/) |
 | Lint, quick-fix, and view workspace hints in an editor | Configure `xpd lsp` | [Use xpd in an editor](https://bjoernaagaard.github.io/xpd/guides/editors/) |
 | Refactor coupling or render ManimGX animations | `xpd enhance` or `xpd animate` | [Untangle](https://bjoernaagaard.github.io/xpd/guides/untangle/) and [Animate](https://bjoernaagaard.github.io/xpd/guides/animate/) |

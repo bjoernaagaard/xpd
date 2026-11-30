@@ -42,7 +42,7 @@ export default defineConfig({
         {
           label: 'Core guides',
           items: [
-            ...['audit', 'libraries', 'claude-code', 'mcp', 'editors', 'write-a-rule'].map((id) => ({
+            ...['audit', 'claude-code', 'mcp', 'editors', 'write-a-rule'].map((id) => ({
               slug: `guides/${id}`,
             })),
           ],
@@ -58,7 +58,7 @@ export default defineConfig({
           label: 'Data and ML ledgers',
           collapsed: true,
           items: [
-            ...['data-prep', 'time-series', 'feature-engineering', 'modeling', 'math-opt', 'charts', 'gates'].map(
+            ...['data-prep', 'time-series', 'feature-engineering', 'modeling', 'math-opt', 'charts'].map(
               (id) => ({ slug: `guides/${id}` }),
             ),
           ],

@@ -51,11 +51,6 @@ pub(crate) fn is_test(path: &Path) -> bool {
         || path.components().any(|part| part.as_os_str() == "tests")
 }
 
-/// Whether the name of `path` tells its language.
-pub(crate) fn names_language(path: &Path) -> bool {
-    SupportLang::from_path(path).is_some()
-}
-
 pub(crate) fn cannot_read(path: &Path) -> String {
     format!("cannot read {}", path.display())
 }

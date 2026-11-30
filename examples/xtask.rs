@@ -25,6 +25,7 @@ use serde_json::Value;
 
 use pack_names::{OWN_PACK, is_module_name};
 use workflow_registry::WorkflowId;
+use xpd::pack_tools;
 
 const VALID_CATEGORIES: &[&str] = &[
     "data",
@@ -81,6 +82,54 @@ enum XtaskCommand {
         #[arg(long)]
         skip_discovery: bool,
     },
+    /// Parse library source into a versioned index file without importing or running library code.
+    Index(IndexArgs),
+    /// Check pinned upstream preprocessing coverage in bundled or candidate indexes.
+    CheckPreprocessing {
+        /// Pinned inventory with upstream source evidence.
+        #[arg(long, default_value = pack_tools::PREPROCESSING_INVENTORY)]
+        inventory: PathBuf,
+        /// Check one candidate index instead of the bundled indexes.
+        #[arg(long)]
+        index: Option<PathBuf>,
+    },
+    /// Check pinned 15-role workflow taxonomy coverage against bundled indexes.
+    CheckWorkflowRoles {
+        /// Pinned 15-role workflow inventory.
+        #[arg(long, default_value = pack_tools::WORKFLOW_ROLES_INVENTORY)]
+        inventory: PathBuf,
+    },
+}
+
+#[derive(Debug, clap::Args)]
+struct IndexArgs {
+    /// The library's source folder or installed package folder, such as a site-packages folder.
+    source: PathBuf,
+    /// The Python import name of the library, such as `sklego`.
+    #[arg(long)]
+    package: String,
+    /// The library version. Default: the version in the wheel metadata, so give it for a
+    /// source checkout.
+    #[arg(long)]
+    version: Option<String>,
+    /// The file to write. Default: indexes/<package>.json, in a folder that exists.
+    #[arg(long)]
+    output: Option<PathBuf>,
+    /// Documentation and gallery root to harvest with the symbol index.
+    #[arg(long, requires_all = ["source_url", "license"])]
+    examples: Option<PathBuf>,
+    /// Repository URL ending in /blob/<pinned revision> for example attribution.
+    #[arg(long, requires = "examples")]
+    source_url: Option<String>,
+    /// The source's license file, which names the license of each recipe.
+    #[arg(long, requires = "examples")]
+    license: Option<PathBuf>,
+    /// Check the generated index against this pinned preprocessing inventory before writing it.
+    #[arg(long)]
+    preprocessing_inventory: Option<PathBuf>,
+    /// Report each public module's category and source on stderr.
+    #[arg(long)]
+    category_report: bool,
 }
 
 fn main() -> Result<()> {
@@ -112,6 +161,23 @@ fn main() -> Result<()> {
                 },
             },
         ),
+        XtaskCommand::Index(args) => pack_tools::refresh_index(pack_tools::IndexOptions {
+            source: args.source,
+            package: args.package,
+            version: args.version,
+            output: args.output,
+            examples: args.examples,
+            source_url: args.source_url,
+            license: args.license,
+            preprocessing_inventory: args.preprocessing_inventory,
+            category_report: args.category_report,
+        }),
+        XtaskCommand::CheckPreprocessing { inventory, index } => {
+            pack_tools::check_preprocessing(&inventory, index.as_deref())
+        }
+        XtaskCommand::CheckWorkflowRoles { inventory } => {
+            pack_tools::check_workflow_roles(&inventory)
+        }
     }
 }
 
@@ -684,7 +750,7 @@ fn scaffold_pack(
         "     uv venv /var/tmp/xpd-source/venv && uv pip install --python /var/tmp/xpd-source/venv/bin/python --no-deps {module}"
     );
     println!(
-        "     uv run --no-project --with griffe==2.4.1 xpd library index /var/tmp/xpd-source/venv/lib/python*/site-packages --package {module}"
+        "     uv run --no-project --with griffe==2.4.1 cargo xtask index /var/tmp/xpd-source/venv/lib/python*/site-packages --package {module}"
     );
     println!("  3. Add discovery questions to indexes/questions.json and run:");
     println!("     cargo run --quiet -- find --write-vectors indexes/vectors.bin");
@@ -1062,7 +1128,7 @@ fn inspect_pack_index(root: &Path, module: &str) -> Result<usize> {
     let index_path = root.join("indexes").join(format!("{module}.json"));
     ensure!(
         index_path.is_file(),
-        "{} does not exist; generate it with `uv run --no-project --with griffe==2.4.1 xpd library index <site-packages> --package {module}`",
+        "{} does not exist; generate it with `uv run --no-project --with griffe==2.4.1 cargo xtask index <site-packages> --package {module}`",
         index_path.display()
     );
     let raw = fs::read_to_string(&index_path)

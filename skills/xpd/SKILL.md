@@ -2,7 +2,7 @@
 name: xpd
 description: >-
   Python library habits, static audits, and recorded review ledgers with xpd: run xpd check,
-  audit, find, api, profile, equiv, and gates; and run recorded
+  audit, find, api, profile, and equiv; and run recorded
   start/plan/gate/finish ledgers for charts (165 principles across ten visualization and table
   books in Python, JavaScript, or TypeScript), data-prep, time-series, feature-engineering, modeling, math-opt
   (CVXPY/pymoo/skfolio), dspy (DSPy 3.5 modules, adapters, concurrency, optimizers), enhance (untangle, harden, discover, optimize), and quest.
@@ -23,10 +23,8 @@ equivalent, audit repositories, or run a recorded review ledger. Run `xpd <comma
 - `xpd audit <paths> [--since <commit>] [--workflows all] [--fail-on-regression]`: run one
   read-only rollup across `check`, static ledger workflows, `--since` regression deltas, and
   recorded ledger debt without running project code.
-- `xpd find "<task>"` and `xpd api <symbol>`: search bundled and project-local library symbols,
-  rules, and playbooks before picking an API (such as `xpd api xpd/recipe/plotly-chart`). Use
-  `xpd library add <package>` (plus `list` and `remove`) to index third-party or internal
-  packages under `[tool.xpd.libraries]`.
+- `xpd find "<task>"` and `xpd api <symbol>`: search bundled library symbols, rules, and
+  playbooks before picking an API (such as `xpd api xpd/recipe/plotly-chart`).
 - `xpd rules --format json`, `xpd rules outline <paths> --format json`, and
   `xpd rules run --pattern '<code>' <paths> --json`: read rule docs, map files before reading,
   and run syntax searches or rewrites.
@@ -40,22 +38,18 @@ equivalent, audit repositories, or run a recorded review ledger. Run `xpd <comma
   frame methods. Needs pandas.
 - `xpd equiv script.py --since HEAD` (or `old.py new.py`): prove data refactors preserve
   `result`.
-- `xpd gates start --contract <contract.json> --train <train.py> --predict <predict.py> --features <features.py>`:
-  run `profile`, `check`, internal step checks, `refit` (also available as `xpd gates refit`),
-  and `equiv` in a durable workflow (`retry`, `status`, `resume`).
 - `xpd doctor --format json`: compare the project against xpd's Ruff, ty, and pytest profile.
   Run `xpd doctor --apply` only when asked.
 - `xpd animate catalog <family>`, `xpd animate inspect`, and `xpd animate guide`: compare ManimGX
   primitives, check 2D layouts, and render editable animations (see the `xpd-animate` skill).
 
 The xpd MCP server holds only tools that a shell command cannot be (`discovery_gate`,
-`contract`, `gates`, `show_issues`, `show_columns`, `show_map`, `show_ledger`, and
-`animate_*`), so run CLI commands in the shell even when MCP is connected.
+`animate_status`, `animate_render`, and `animate_artifact`), so run CLI commands in the shell even
+when MCP is connected.
 
 ## Recorded review ledgers (shared 7-step contract)
 
-Every workflow below uses the same recorded ledger lifecycle stored in Git (inspect visually
-with MCP `show_ledger`):
+Every workflow below uses the same recorded ledger lifecycle stored in Git:
 
 1. **Start** from a clean commit: `xpd <workflow> start <paths> [options]`. Add `--check` to run project checks.
    Before scoring models, forecasts or feature ablations, discuss a built-in metric and a custom

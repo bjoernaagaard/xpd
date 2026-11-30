@@ -32,10 +32,9 @@ use crate::workspace::Workspace;
 
 /// The agent skill that `xpd skill` prints.
 const SKILL: &str = include_str!("../skills/xpd/SKILL.md");
-/// The scripts that `profile`, `refit` and `equiv` hand to the project's Python.
-pub(crate) const PROFILE_PY: &str = include_str!("../py/profile.py");
-pub(crate) const REFIT_PY: &str = include_str!("../py/refit.py");
-pub(crate) const EQUIV_PY: &str = include_str!("../py/equiv.py");
+/// The scripts that `profile` and `equiv` hand to the project's Python.
+const PROFILE_PY: &str = include_str!("../py/profile.py");
+const EQUIV_PY: &str = include_str!("../py/equiv.py");
 
 /// Exit code when xpd itself fails, as opposed to finding issues.
 const CHECK_FAILED: u8 = 2;
@@ -209,9 +208,6 @@ enum Cmd {
         #[arg(long)]
         index: Option<PathBuf>,
     },
-    /// Manage local and third-party Python library indexes in `[tool.xpd.libraries]`.
-    #[command(subcommand)]
-    Library(crate::library_cmd::LibraryCommand),
     /// Lint Python files. Exit 0 when clean, 1 on any issue of the --fail-on severity, which is
     /// error by default, 2 if xpd can't run.
     ///
@@ -227,30 +223,6 @@ enum Cmd {
   xpd check . --fix --unsafe-fixes")]
     #[command(visible_alias = "scan")]
     Check(CheckArgs),
-    /// Agent hook: reads an event's JSON on stdin, lints the files an edit changed, and holds a
-    /// turn that leaves errors or warnings.
-    ///
-    /// On `PostToolUse` it lints the .py files that the event changed. In a project with an
-    /// sgconfig.yml it also lints the files its own rules are for. A file with a pipeline of
-    /// steps also gets the errors and warnings of `xpd graph`. For a client of the Agent Plugins
-    /// 1.1.0 draft, it prints the issues as `additional_context` and exits 0. As a hook in the
-    /// Claude Code settings, it prints them on stderr and exits 2.
-    ///
-    /// On `SessionStart` it records the commit that is checked out, and in a project with a
-    /// Python file it prints a brief for the agent with the rule packs that apply, the style
-    /// setting, and the pipelines and Hamilton nodes that `xpd graph` reads. On
-    /// `UserPromptSubmit` it prints the playbook that answers the prompt, and the open issues
-    /// of the project when the prompt asks what to make or improve. A prompt about other work
-    /// gets no text.
-    ///
-    /// On `Stop` it lints the Python files that differ from the recorded commit and the
-    /// untracked ones. While one has an error
-    /// or a warning, it prints `{"decision": "block", "reason": ...}` with the issues and exits
-    /// 0, which keeps the agent working in Claude Code and in Codex. It holds a turn once for
-    /// the same list of issues.
-    ///
-    /// It exits 1 if xpd can't run.
-    Hook,
     /// Profile a data file (csv, parquet, feather, json, xlsx). Needs pandas.
     Profile {
         /// The data file.
@@ -281,9 +253,6 @@ enum Cmd {
     /// Start a guided RPG-style quest that clarifies your goal and recommends xpd workflows step by step.
     #[command(subcommand)]
     Quest(crate::quest::QuestCommand),
-    /// Verify a saved pipeline contract and scripts through a durable workflow.
-    #[command(subcommand)]
-    Gates(crate::gates::GatesCommand),
     Charts(crate::chart_review::ChartReviewArgs),
     /// Audit the preparation of features and targets, from raw data through scaling.
     DataPrep(crate::data_prep::DataPrepArgs),
@@ -415,8 +384,6 @@ pub fn run() -> ExitCode {
             }
             print_entries(&[entry], format, Detail::Full)
         })()),
-        Cmd::Library(command) => command_result(command.run(default_format)),
-        Cmd::Hook => crate::hook::run(),
         Cmd::Charts(args) => command_result(args.run(default_format)),
         Cmd::DataPrep(args) => command_result(args.run(default_format)),
         Cmd::TimeSeries(args) => command_result(args.run(default_format)),
@@ -432,7 +399,6 @@ pub fn run() -> ExitCode {
             command_result(crate::ledger::worker::run_ledger_worker(args))
         }
         Cmd::Profile { file } => run_py(PROFILE_PY, &[file]),
-        Cmd::Gates(command) => command_result(command.run(default_format)),
         Cmd::Equiv {
             scripts,
             since,

@@ -35,4 +35,4 @@ runs:
           package="xpd==${release_version}"
         fi
         uv run --isolated --no-project --python 3.13 --with "$package" -- \
-          fastmcp call --command 'xpd mcp' --target animate_guide --input-json '{}'
+          fastmcp call --command 'xpd mcp' --target animate_status --input-json '{}'

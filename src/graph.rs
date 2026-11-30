@@ -58,25 +58,21 @@ pub(crate) struct Graph {
     /// Nodes that no other node reads, which are the ends of the dataflow.
     unread: Vec<String>,
     problems: Vec<Problem>,
-    /// Number of files that could not be read.
-    skipped: usize,
 }
 
 impl Graph {
     /// Reads `files` as the modules of one dataflow.
-    /// A file that cannot be read is named on stderr and counted as skipped.
+    /// A file that cannot be read is named on stderr and skipped.
     pub(crate) fn read(root: &Path, files: &[PathBuf]) -> Self {
         let mut pipelines = Vec::new();
         let mut nodes = Vec::new();
         let mut problems = Vec::new();
-        let mut skipped = 0;
         for file in files {
             let disk = root.join(file);
             let Some(src) = crate::source::read_source(crate::source::File {
                 path: file,
                 disk: Some(&disk),
             }) else {
-                skipped += 1;
                 continue;
             };
             let found = steps::read(&src);
@@ -130,43 +126,7 @@ impl Graph {
             nodes,
             inputs,
             problems,
-            skipped,
         }
-    }
-
-    /// The number of pipelines of steps and the number of nodes that the files hold.
-    pub(crate) fn counts(&self) -> (usize, usize) {
-        (self.pipelines.len(), self.nodes.len())
-    }
-
-    /// Number of files that could not be read, which `read` named on stderr.
-    pub(crate) fn skipped(&self) -> usize {
-        self.skipped
-    }
-
-    /// The errors and warnings about one file, one line each, for the hook: those of its step
-    /// code, and those of its Hamilton nodes when the file imports Hamilton.
-    pub(crate) fn edit_lines(src_path: &Path, src: &str) -> Vec<String> {
-        let mut found: Vec<_> = steps::read(src)
-            .into_iter()
-            .flat_map(|pipeline| pipeline.findings)
-            .collect();
-        if imports_hamilton(src) {
-            found.extend(nodes::read(src).findings);
-        }
-        found.retain(|finding| finding.level != Level::Note);
-        found.sort_by_key(|f| (f.line, f.level));
-        found
-            .iter()
-            .map(|f| {
-                format!(
-                    "{}: {} [graph] {}",
-                    place(src_path, f.line),
-                    f.level.as_str(),
-                    f.message
-                )
-            })
-            .collect()
     }
 
     pub(crate) fn to_json(&self) -> Value {

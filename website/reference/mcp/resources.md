@@ -21,12 +21,6 @@ The unified skill that `xpd skill` prints, covering everyday CLI commands, `xpd 
 
 The RPG-style quest handbook for `xpd quest`, guiding agents through goal intake, clarifying questions, sequenced workflow recommendations, and durable step tracking.
 
-## ui://
-
-The page that draws the views of the `show_issues`, `show_columns`, `show_map`, and `show_ledger` tools in
-hosts that render MCP Apps. Its address holds a hash of the renderer, so it changes when the
-renderer changes. It loads its scripts from `cdn.jsdelivr.net`.
-
 ## xpd://rules/{package}
 
 The rules of one pack, such as `xpd://rules/pandas`, as a JSON list.

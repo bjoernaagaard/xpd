@@ -10,7 +10,6 @@ from typing import Literal, NamedTuple
 import fastmcp
 
 Transport = Literal["stdio", "http"]
-TRUE = {"1", "true", "yes", "on"}
 
 
 def is_loopback_host(host: str) -> bool:
@@ -40,7 +39,6 @@ class Settings(NamedTuple):
     transport: Transport | None = None
     host: str | None = None
     port: int | None = None
-    allow_writes: bool = False
     auth_token: str | None = None
 
     @classmethod
@@ -48,7 +46,6 @@ class Settings(NamedTuple):
         token = os.environ.get("XPD_MCP_AUTH_TOKEN") or None
         return cls(
             root=default_root(),
-            allow_writes=os.environ.get("XPD_MCP_ALLOW_WRITES", "").lower() in TRUE,
             auth_token=token,
         )
 
@@ -68,13 +65,6 @@ class Settings(NamedTuple):
             "the default is the first root the client names.",
         )
         parser.add_argument(
-            "--allow-writes",
-            action=argparse.BooleanOptionalAction,
-            default=env.allow_writes,
-            help="Expose the tools that run the project's scripts over HTTP. "
-            "Default: XPD_MCP_ALLOW_WRITES, else off (stdio always allows them).",
-        )
-        parser.add_argument(
             "--transport",
             choices=["stdio", "http"],
             help="Default: FASTMCP_TRANSPORT, else stdio.",
@@ -91,7 +81,6 @@ class Settings(NamedTuple):
             transport=args.transport,
             host=args.host,
             port=args.port,
-            allow_writes=args.allow_writes,
             auth_token=env.auth_token,
         )
 

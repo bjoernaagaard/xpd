@@ -20,13 +20,6 @@ flowchart LR
 
 ## Review workflow
 
-With the [xpd plugin](../claude-code/), any chart or presentation table prompt triggers a hook hint pointing to `xpd charts`.
-
-```console
-$ echo '{"cwd":"/tmp/project","hook_event_name":"UserPromptSubmit","prompt":"review the charts in my dashboard"}' | xpd hook
-Chart or table task: run `xpd charts <paths>` on the files that draw charts or presentation tables in Python, JavaScript, or TypeScript (Plotly, Dash, AG Grid, Matplotlib, Seaborn, pandas). It lists tiered (`wrong`/`bad`/`ugly`) mechanical findings and a per-figure checklist across 165 principles from ten visualization and table books. Add `--adapter <adapter.py or command>` to measure rendered figures, and `xpd charts start` to record a gated run. The `xpd` skill holds the steps, and `xpd api xpd/recipe/plotly-chart` prints the plotly-chart playbook.
-```
-
 1. Start with `xpd charts start <paths>`. Add `--check "<tests>"` to run your tests or `--adapter "<adapter>"` to measure figures.
 2. Inspect mechanical findings and remaining per-figure checklist items with `xpd charts <paths> [--adapter "<adapter>"] --format json`.
 3. Plan ordered fixes (mechanical finding IDs or `"goal": "design"` with `"questions"`), `"accepted"` exceptions, and `"answered"` checklist verdicts with `xpd charts plan plan.json`.

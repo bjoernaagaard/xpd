@@ -43,7 +43,6 @@ function commandsFragments(docs) {
       commands[words[1]] = `${id}/`;
     }
   }
-  const indexPage = 'commands/library/xpd-index/';
   return {
     ...commands,
     fixes: 'commands/check/#fix-modes',
@@ -51,20 +50,16 @@ function commandsFragments(docs) {
     'select-rules': 'commands/check/#options',
     'project-rules': 'commands/check/#project-rules',
     'suppress-an-issue': 'commands/check/#suppress-an-issue',
-    'step-code': 'commands/gates/',
-    'method-chains': 'commands/gates/',
-    'hamilton-modules': 'commands/gates/',
-    'output-and-exit-code': 'commands/gates/#exit-status',
     ranking: 'commands/find/#hybrid-ranking-and-offline-cache',
-    'index-file': indexPage,
-    'public-names': indexPage,
-    recipes: indexPage,
+    'index-file': 'commands/find/',
+    'public-names': 'commands/find/',
+    recipes: 'commands/find/',
     'discovery-questions': 'commands/find/#playbooks',
   };
 }
 
 const claudeCodeFragments = {
-  'what-the-hook-does': 'guides/claude-code/#lint-each-edit-with-the-hook',
+  'what-the-hook-does': 'guides/claude-code/',
   'agent-plugin': 'guides/claude-code/#agent-plugin',
   'agent-skill': 'guides/claude-code/#agent-skill',
   'mcp-server': 'guides/mcp/',
@@ -82,20 +77,11 @@ const mcpFragments = {
   http: 'guides/mcp/#serve-over-http-or-test-from-a-shell',
   'other-ways-to-run-it': 'guides/mcp/#serve-over-http-or-test-from-a-shell',
   'library-discovery': 'commands/find/',
-  'the-discovery-record': 'guides/gates/#pipeline-contract-stages',
+  'the-discovery-record': 'mcp/tools/discovery_gate/',
   'the-discovery-gate': 'mcp/tools/discovery_gate/',
 };
 
-const codeModeFragments = {
-  'the-run-in-order': 'guides/gates/#run-the-sample-pipeline',
-  'discovery-before-execution': 'guides/gates/#pipeline-contract-stages',
-  'the-stages': 'guides/gates/#pipeline-contract-stages',
-  'the-gates': 'guides/gates/#pipeline-contract-stages',
-  'a-run-from-raw-rows-to-a-saved-model': 'guides/gates/#run-the-sample-pipeline',
-  'the-prediction-script': 'guides/gates/#pipeline-contract-stages',
-  'a-leaky-script-stops-at-check': 'guides/gates/#run-the-sample-pipeline',
-  'limits-that-no-gate-checks': 'guides/gates/#known-limits',
-};
+const codeModeFragments = {};
 
 const lspFragments = {
   'what-the-editor-gets': 'guides/editors/#code-actions-hover-and-cell-files',
@@ -166,8 +152,8 @@ export function legacyPages() {
       { path: 'claude-code.html', page: 'guides/claude-code/', fragments: claudeCodeFragments },
       { path: 'claude-code/index.html', page: 'guides/claude-code/', fragments: claudeCodeFragments },
       { path: 'mcp.html', page: 'guides/mcp/', fragments: mcpFragments },
-      { path: 'code-mode.html', page: 'guides/gates/', fragments: codeModeFragments },
-      { path: 'code-mode/index.html', page: 'guides/gates/', fragments: codeModeFragments },
+      { path: 'code-mode.html', page: 'guides/modeling/', fragments: codeModeFragments },
+      { path: 'code-mode/index.html', page: 'guides/modeling/', fragments: codeModeFragments },
       { path: 'lsp.html', page: 'guides/editors/', fragments: lspFragments },
       { path: 'lsp/index.html', page: 'guides/editors/', fragments: lspFragments },
       { path: 'rules.html', page: 'rules/', fragments: rulesFragments(docs) },

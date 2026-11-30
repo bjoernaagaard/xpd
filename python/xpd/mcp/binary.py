@@ -15,18 +15,8 @@ from typing import NamedTuple
 from fastmcp.exceptions import ToolError
 from pydantic import TypeAdapter
 
-from xpd.mcp.models import (
-    CheckReport,
-    CouplingMapReport,
-    DiscoveryEntry,
-    GateReport,
-    LedgerWorkflowName,
-    Profile,
-    Rule,
-    SkillSource,
-)
+from xpd.mcp.models import DiscoveryEntry, Rule, SkillSource
 
-# Exit codes that carry a result. 1 means the result holds an error, such as a failing check.
 FINDINGS = frozenset({0, 1})
 SUCCESS = frozenset({0})
 
@@ -40,43 +30,13 @@ class Command[T](NamedTuple):
 
 
 API = Command(("api", "--format", "json"), TypeAdapter(list[DiscoveryEntry]).validate_json, SUCCESS)
-CHECK = Command(("check", "--format", "json"), TypeAdapter(CheckReport).validate_json, FINDINGS)
-PROFILE = Command(("profile",), TypeAdapter(Profile).validate_json, SUCCESS)
-GATES_START = Command(
-    ("gates", "start", "--format", "json"), TypeAdapter(GateReport).validate_json, FINDINGS
-)
-GATES_RETRY = Command(
-    ("gates", "retry", "--format", "json"), TypeAdapter(GateReport).validate_json, FINDINGS
-)
 RULES = Command(("rules", "--format", "json"), TypeAdapter(list[Rule]).validate_json, SUCCESS)
 BUILTIN_RULES = Command(("rules", "--builtin", "--format", "json"), RULES.decode, SUCCESS)
 SKILLS = Command(("skill", "--json"), TypeAdapter(list[SkillSource]).validate_json, SUCCESS)
-UNTANGLE_MAP = Command(
-    ("enhance", "untangle", "--map", "--format", "json"),
-    TypeAdapter(CouplingMapReport).validate_json,
-    FINDINGS,
-)
-
-ENHANCE_TRACKS = frozenset({"untangle", "harden", "discover"})
-
-
-def workflow_prefix(workflow: LedgerWorkflowName) -> tuple[str, ...]:
-    if workflow in ENHANCE_TRACKS:
-        return ("enhance", workflow)
-    return (workflow,)
-
-
-def ledger_status_command(workflow: LedgerWorkflowName) -> Command[dict[str, object]]:
-    return Command((*workflow_prefix(workflow), "status", "--format", "json"), json.loads, FINDINGS)
-
-
-def ledger_survey_command(workflow: LedgerWorkflowName) -> Command[dict[str, object]]:
-    return Command((*workflow_prefix(workflow), "--format", "json"), json.loads, FINDINGS)
 
 
 def json_error(stdout: bytes) -> bytes | None:
-    """The error that equiv and refit report as JSON on stdout. The script's own prints and
-    warnings go to stderr, so stderr alone would hide the reason."""
+    """The error that commands report as JSON on stdout."""
     try:
         report = json.loads(stdout)
     except ValueError:
@@ -163,7 +123,6 @@ class Xpd(NamedTuple):
         done = subprocess.run(  # noqa: S603  the binary comes from find_binary
             [self.binary, "--version"], capture_output=True, text=True, check=True
         )
-        # clap prints `xpd 0.12.0`.
         return done.stdout.split()[-1]
 
     @staticmethod

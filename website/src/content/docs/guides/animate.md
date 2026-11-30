@@ -78,19 +78,15 @@ xpd animate render scenes/chart.py SalesChart --profile draft \
 
 ## Render from local MCP
 
-Start `xpd mcp --root .` and call the seven `animate_` tools over stdio.
+Start `xpd mcp --root .` and call the three `animate_` tools over stdio. Run `xpd animate catalog`, `xpd animate guide`, and `xpd animate inspect` in the shell.
 
 | MCP tool | Purpose |
 | --- | --- |
 | `animate_status` | Check managed ManimGX runtime readiness |
-| `animate_guide` | Return the animation guide or one of the six starter recipes |
-| `animate_catalog` | Browse sibling ManimGX 0.1.1 primitives by module family offline |
-| `animate_inspect` | Inspect timeline, annotated storyboard, and 2D layout issues without encoding video |
 | `animate_render` | Render a file path, inline `source.files` map, or `from_job` revision with `draft`, `preview`, `final`, or `still` |
 | `animate_artifact` | Retrieve `contact_sheet` (default), `video`, `still`, `subtitles`, `source`, `manifest`, or `log` by `job_id` |
-| `animate_source` | Read saved scene files from a completed `job_id` before editing |
 
-Clients without filesystem access can submit inline source text directly to `animate_inspect` or `animate_render`.
+Clients without filesystem access can submit inline source text directly to `animate_render`.
 
 ```json
 {

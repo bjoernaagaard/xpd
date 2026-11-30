@@ -124,7 +124,6 @@ must_use_candidate = "allow"
 module_inception = "allow"               # a leaf module named after its main item is fine
 enum_glob_use = "allow"                  # use Enum::* inside a function that matches on it
 
-# Whole-program optimisation, for a smaller binary and faster startup on the hook's hot path.
 [profile.release]
 opt-level = "s"
 lto = "thin"

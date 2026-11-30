@@ -34,7 +34,7 @@ Add `--bench` to time a representative command at `start` and at every `gate`, o
 ## Run a recorded optimize ledger
 
 1. Start from a clean commit with `xpd optimize start src/ --check "<project-check>" --bench "<workload>"`.
-2. Inspect findings and hotspots with `xpd optimize src/ --format json`, or view the active ledger in MCP with [`show_ledger`](../../mcp/tools/show_ledger/).
+2. Inspect findings and hotspots with `xpd optimize src/ --format json` and track active runs with `xpd optimize status --format json`.
 3. Write `plan.json` citing finding IDs or fix goals (`faster`, `both`, or `design`) and submit it with `xpd optimize plan plan.json`.
 4. Commit one optimization at a time and gate it with `xpd optimize gate <fix-id>`. For data pipeline rewrites, confirm identical output with `xpd equiv`.
 5. Close the run with `xpd optimize finish` once every fix and checklist item is settled.

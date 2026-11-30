@@ -2,7 +2,7 @@
 
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, computed_field
+from pydantic import BaseModel, ConfigDict, Field, computed_field
 
 Severity = Literal["error", "warning", "info", "hint"]
 FixSafety = Literal["safe", "unsafe"]
@@ -12,169 +12,6 @@ class Output(BaseModel):
     """A shape the binary owns, so a field it adds later is kept, not refused."""
 
     model_config = ConfigDict(extra="allow", frozen=True, serialize_by_alias=True)
-
-
-class Issue(Output):
-    """One finding of `xpd check`. A package warning has no line or column."""
-
-    package: str = Field(description="Module name of the rule's pack, such as pandas.")
-    rule: str = Field(description="Rule id, such as chained-assignment.")
-    file: str
-    line: int | None
-    column: int | None
-    severity: Severity
-    message: str
-    fix: FixSafety | None = Field(description="How safe the rule's fix is, or null for no fix.")
-
-
-class CheckReport(Output):
-    """What `xpd check` found, after the fixes it wrote."""
-
-    fixed: int = Field(description="Number of fixes written to disk.")
-    fixable: int = Field(description="Issues left that the fix tool fixes at the level asked for.")
-    issues: list[Issue]
-
-
-class SourcePosition(Output):
-    line: int
-    column: int
-
-
-class ByteRange(Output):
-    start: int
-    end: int
-
-
-class SourceRange(Output):
-    byte_offset: ByteRange = Field(alias="byteOffset")
-    start: SourcePosition
-    end: SourcePosition
-
-
-class OutlineEntry(Output):
-    name: str
-    role: str
-    symbol_type: str = Field(alias="symbolType")
-    range: SourceRange
-    signature: str | None = None
-    ast_kind: str = Field(alias="astKind")
-    is_import: bool = Field(default=False, alias="isImport")
-    is_exported: bool = Field(default=False, alias="isExported")
-    is_public: bool | None = Field(default=None, alias="isPublic")
-    members: list["OutlineEntry"] = Field(default_factory=list)
-
-
-class Step(Output):
-    """One step of a pipeline: a function that takes a frame and returns it with columns, or
-    one `.assign(...)` call of a method chain."""
-
-    name: str = Field(description="The function, or the call of a chain link: .assign(gross).")
-    kind: str = Field(default="function", description="function, or link for a chain link.")
-    line: int
-    reads: list[str] = Field(description="Columns the step reads.")
-    columns: list[str] = Field(description="Columns the step adds.")
-    computed: bool = Field(description="True when the step also adds columns named at run time.")
-
-
-class Link(Output):
-    """A step that reads columns another step adds."""
-
-    # `from` is a Python keyword, so the field has another name and keeps the binary's in JSON.
-    model_config = ConfigDict(validate_by_name=True, serialize_by_alias=True)
-
-    source: str = Field(alias="from")
-    to: str
-    columns: list[str]
-
-
-class Pipeline(Output):
-    """A function that runs steps in order, as frame.pipe(a).pipe(b), or a method chain."""
-
-    name: str
-    file: str
-    line: int
-    steps: list[Step]
-    links: list[Link]
-    source: list[str] = Field(
-        default_factory=list,
-        description="Columns the steps read that no earlier step adds: columns= of the read.",
-    )
-    source_complete: bool = Field(
-        default=True, description="False when a step also reads columns named at run time."
-    )
-    free: list[str] = Field(description="Steps that share no column with another step.")
-
-
-class NodeInput(Output):
-    name: str
-    optional: bool
-
-
-class Node(Output):
-    """One Apache Hamilton node: a function output and the inputs it reads."""
-
-    name: str
-    file: str
-    line: int
-    function: str
-    inputs: list[NodeInput]
-    kind: str = Field(description="function, parameterized, extracted or saved.")
-    config: str | None = Field(description="The @config.when decorator, when there is one.")
-
-
-class GraphInput(Output):
-    """A name that no function defines, which the caller passes to the Driver."""
-
-    name: str
-    optional: bool
-    readers: list[str]
-
-
-class Problem(Output):
-    file: str
-    line: int
-    severity: Literal["error", "warning", "note"]
-    message: str
-
-
-class GraphReport(Output):
-    """The dataflow that `xpd gates` reads internally from step code and Hamilton modules."""
-
-    pipelines: list[Pipeline]
-    nodes: list[Node]
-    inputs: list[GraphInput]
-    unread: list[str] = Field(description="Nodes that no other node reads.")
-    problems: list[Problem]
-
-
-class ColumnProfile(Output):
-    column: str
-    dtype: str
-    nulls: int
-    unique: int | None = Field(description="Distinct values, or null for unhashable cells.")
-    memory_bytes: int
-
-
-class ProfileFinding(Output):
-    """What the columns of a file suggest about its shape or its dtypes."""
-
-    finding: str = Field(description="values-as-column-names or category-candidate.")
-    columns: list[str] = Field(description="The columns the finding is about.")
-    message: str = Field(description="What was measured on the file, and what to write.")
-
-
-class Profile(Output):
-    """The columns of a data file as pandas reads it."""
-
-    file: str
-    pandas: str = Field(description="The pandas version that read the file.")
-    rows: int
-    memory_bytes: int
-    columns: list[ColumnProfile]
-    findings: list[ProfileFinding] = Field(
-        default_factory=list,
-        description="Column names that hold values, and text columns that suit a category.",
-    )
 
 
 class RuleSummary(Output):
@@ -207,36 +44,12 @@ class SkillSource(Output):
     files: list[SkillFile]
 
 
-# The stages of a pipeline run, from raw rows to a saved model, and what each hands to the next.
-# The training script writes the Contract, and the other shapes are results of xpd's own tools.
-#
-#   raw data          RawData       the file, the target column and the row count
-#   profile           Profile       each column's dtype and nulls, for the choice of steps
-#   split             Split         the seed and the rows held out, which no later stage fits on
-#   preprocessing     InputColumn   the raw columns that the one Pipeline takes
-#                     FittedStep    each step of that Pipeline, in order
-#   model             FittedStep    the last step
-#   validation        Validation    scores on folds of the training rows, one on the held out rows
-#   proof             Proof         what check, graph, refit and equiv found
-#   persisted model   SavedModel    the file, the versions that wrote it and the code it imports
-#   verdict           GateReport    one Gate per requirement
-Stage = Literal[
-    "discovery",
-    "raw data",
-    "profile",
-    "split",
-    "preprocessing",
-    "model",
-    "validation",
-    "proof",
-    "persisted model",
-]
-Evidence = Literal["profile", "check", "graph", "equiv", "contract", "api", "source", "refit"]
+Stage = Literal["discovery"]
+Evidence = Literal["api", "source"]
 
 
 class Written(BaseModel):
-    """A shape the training script writes. A section xpd does not know, such as one that a rule
-    pack asks for, is kept."""
+    """A shape written by callers. Unknown fields are preserved."""
 
     model_config = ConfigDict(extra="allow", frozen=True)
 
@@ -309,89 +122,9 @@ class Discovery(Written):
     candidates: DiscoveryMatches
     choice: DiscoveryChoice
 
-    def decision(self) -> tuple[DiscoveryQuestion, list[tuple[str, str]], DiscoveryChoice]:
-        """The question, the kind and name of each candidate in order, and the choice. The text
-        of a candidate is left out, because xpd rewrites a rule's text and an index entry between
-        releases, and the decision is the same."""
-        return (
-            self.question,
-            [(entry.kind, entry.name) for entry in self.candidates.entries()],
-            self.choice,
-        )
-
-
-class RawData(Written):
-    file: str = Field(description="The data file, relative to the project root.")
-    target: str = Field(description="The column the model predicts.")
-    rows: int = Field(description="Rows in the file, before the split.")
-
-
-class Split(Written):
-    """How the rows were divided once, before any step was fitted."""
-
-    seed: int = Field(description="The random_state of the split.")
-    test_size: float = Field(gt=0, lt=1, description="The share of the rows held out.")
-    stratified: bool = Field(description="True when the split keeps the target's proportions.")
-    train_rows: int
-    test_rows: int
-
-
-class InputColumn(Written):
-    """One column the saved model takes, as pandas reads it from the data file."""
-
-    column: str
-    dtype: str
-
-
-class FittedStep(Written):
-    """One step of the Pipeline. The last one is the model."""
-
-    name: str
-    estimator: str = Field(description="The class name, such as ColumnTransformer.")
-
-
-class Splitter(Written):
-    model_config = ConfigDict(validate_by_name=True, serialize_by_alias=True)
-
-    class_name: str = Field(alias="class", min_length=1)
-    args: dict[str, JsonValue]
-
-
-class Validation(Written):
-    splitter: Splitter
-    scoring: str = Field(description="The scorer name, such as accuracy.")
-    folds: int
-    cv_scores: list[float] = Field(description="One score per fold.")
-    test_score: float = Field(description="The score on the held out rows.")
-
-
-class SavedModel(Written):
-    file: str = Field(description="The saved model, relative to the project root.")
-    type: str = Field(description="The class of the saved object, with its module.")
-    versions: dict[str, str] = Field(description="Python and each library that wrote the file.")
-    code: list[str] = Field(
-        default_factory=list,
-        description="The project files the model imports when it loads, relative to the "
-        "project root. A Pipeline saves a function such as the one in a FunctionTransformer "
-        "by its module and name, so the model loads only where that module can be imported.",
-    )
-
-
-class Contract(Written):
-    """What a training script saves beside its model: all that a later run needs to load the
-    model, check its input and repeat the split."""
-
-    discovery: Discovery | None = None
-    data: RawData
-    split: Split
-    inputs: list[InputColumn]
-    steps: list[FittedStep]
-    validation: Validation
-    model: SavedModel
-
 
 class Gate(BaseModel):
-    """One requirement of a pipeline run, and whether the evidence meets it."""
+    """One requirement checked against source and index evidence."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -402,86 +135,9 @@ class Gate(BaseModel):
     detail: str = Field(description="What was found, or each reason the gate failed.")
 
 
-class GateReport(Output):
-    run: str | None = Field(
-        default=None, description="Durable gates run ID to pass back on retry for cached rounds."
-    )
-    passed: bool = Field(description="True when every gate passed.")
-    failed: list[str] = Field(description="The names of the gates that failed.")
-    gates: list[Gate]
-
-
 class DiscoveryProof(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     discovery: Discovery
     paths: list[str]
     gate: Gate
-
-
-class Scripts(BaseModel):
-    """The three scripts of a pipeline run, each a path inside the project root."""
-
-    model_config = ConfigDict(frozen=True)
-
-    train: str = Field(description="The training script, which leaves its output in `result`.")
-    predict: str = Field(
-        description="The script that loads the saved model and leaves the same `result`."
-    )
-    features: str = Field(description="The file with the feature steps.")
-
-
-class CouplingNode(Output):
-    id: str
-    path: str
-    package: str
-    loc: int
-    role: str
-
-
-class CouplingEdge(Output):
-    model_config = ConfigDict(validate_by_name=True, serialize_by_alias=True)
-
-    source: str = Field(alias="from")
-    to: str
-    eager: bool
-    cycle: bool
-    volatile: bool
-
-
-class CouplingHiddenLink(Output):
-    first: str
-    second: str
-
-
-class CouplingMapReport(Output):
-    """Structured coupling and health map returned by `xpd enhance untangle --map --format json`."""
-
-    focused: bool
-    total_modules: int
-    nodes: list[CouplingNode]
-    edges: list[CouplingEdge]
-    hidden_links: list[CouplingHiddenLink] = Field(default_factory=list)
-
-
-LedgerWorkflowName = Literal[
-    "charts",
-    "data-prep",
-    "discover",
-    "dspy",
-    "feature-engineering",
-    "harden",
-    "math-opt",
-    "modeling",
-    "optimize",
-    "time-series",
-    "untangle",
-]
-
-
-class LedgerViewReport(Output):
-    """Status or read-only survey payload for any registered xpd ledger workflow."""
-
-    workflow: LedgerWorkflowName
-    mode: Literal["run", "survey"]
-    payload: dict[str, JsonValue]

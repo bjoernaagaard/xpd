@@ -1505,8 +1505,7 @@ impl Runner {
     fn reviewed(&mut self) -> Result<()> {
         self.reviewed_pytest()?;
         self.reviewed_layout()?;
-        self.reviewed_lists()?;
-        self.stop_baseline()
+        self.reviewed_lists()
     }
 
     /// Strict options turned off or overridden, and a pytest 8 requirement.
@@ -1707,54 +1706,6 @@ impl Runner {
                     "[tool.pytest] and [tool.pytest.ini_options] both contain settings",
                 )))
             .then(|| format!("both-tables: --check exits {code}:\n{out}")),
-        );
-        Ok(())
-    }
-
-    /// A Stop after an edit that only moves an invalid exception down one line holds nothing,
-    /// and the session file records the profile revision of the baseline.
-    fn stop_baseline(&mut self) -> Result<()> {
-        let project = self.project(
-            "stop-baseline",
-            &[(
-                "pyproject.toml",
-                "[project]\nname = \"stop\"\nversion = \"0.1.0\"\n\n[tool.xpd.profile]\nrevision = 1\nkind = \"application\"\n\n[[tool.xpd.profile.exceptions]]\ntool = \"ruff\"\nid = \"PTH118\"\nreason = \"\"\n",
-            )],
-        )?;
-        let cache = self.scratch.join("hook-cache");
-        let hook = |event: &str| -> Result<String> {
-            let mut child = self
-                .command(&self.xpd, &project, &[])?
-                .arg("hook")
-                .env("XDG_CACHE_HOME", &cache)
-                .stdin(std::process::Stdio::piped())
-                .stdout(std::process::Stdio::piped())
-                .spawn()?;
-            std::io::Write::write_all(
-                child.stdin.as_mut().context("the hook takes stdin")?,
-                event.as_bytes(),
-            )?;
-            let output = child.wait_with_output()?;
-            Ok(String::from_utf8_lossy(&output.stdout).into_owned())
-        };
-        let cwd = project.display().to_string();
-        hook(&format!(
-            r#"{{"hook_event_name":"SessionStart","session_id":"baseline","cwd":"{cwd}","source":"startup"}}"#
-        ))?;
-        let session = fs::read_to_string(cache.join("xpd").join("sessions").join("baseline"))?;
-        let file = project.join("pyproject.toml");
-        let text = fs::read_to_string(&file)?;
-        fs::write(&file, format!("# Project metadata\n{text}"))?;
-        let answer = hook(&format!(
-            r#"{{"hook_event_name":"Stop","session_id":"baseline","cwd":"{cwd}"}}"#
-        ))?;
-        self.check(
-            (!session.contains(r#""drift":{"revision":2"#))
-                .then(|| format!("stop-baseline: the session file holds {session}")),
-        );
-        self.check(
-            (answer.contains("\"block\"") || !answer.contains("did not make"))
-                .then(|| format!("stop-baseline: Stop answered {answer}")),
         );
         Ok(())
     }

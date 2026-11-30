@@ -48,7 +48,7 @@ $ xpd check samples/bad.py --format json | jq -c '{fixed, fixable, issue: .issue
 
 ## House style
 
-House style rules report as `info` by default. Set `style = "strict"` to promote them to `warning` across `xpd check`, [`xpd hook`](../hook/), `xpd lsp`, and `xpd mcp`.
+House style rules report as `info` by default. Set `style = "strict"` to promote them to `warning` across `xpd check` and `xpd lsp`.
 
 | Priority | File | Key |
 | --- | --- | --- |

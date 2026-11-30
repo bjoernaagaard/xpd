@@ -10,10 +10,10 @@ Use `xpd animate` when the user wants a rendered explanation, diagram, chart, ma
 ## Workflow
 
 1. Read the conversation and relevant code or data, sketch opening, key change, and outcome, and ask when multiple distinct concepts fit.
-2. Compare sibling ManimGX primitives before coding: run `xpd animate catalog <family>` (or MCP `animate_catalog`) for families such as `motion`, `easing`, `timeline`, `shapes`, `plotting`, `three_d`, `text`, `annotations`, or `sound`. Write a short beat sheet naming visual intent, family checked, chosen primitive, and why it beat its siblings.
+2. Compare sibling ManimGX primitives before coding: run `xpd animate catalog <family>` for families such as `motion`, `easing`, `timeline`, `shapes`, `plotting`, `three_d`, `text`, `annotations`, or `sound`. Write a short beat sheet naming visual intent, family checked, chosen primitive, and why it beat its siblings.
 3. Check the managed ManimGX runtime with `xpd animate doctor --json` (or MCP `animate_status`). Run `xpd animate setup` once if the pinned `manimgx` virtual environment is missing. Guides, catalog, and starter recipes work offline.
 4. Start from a recipe (`xpd animate guide <recipe>`) or write a normal ManimGX `Scene` subclass (`import manimgx as m`). Text and LaTeX math (`m.Text`, `m.MathTex`, `m.Tex`) are typeset with bundled Typst and Noto fonts, with no local LaTeX or FFmpeg install. Pass local helpers or data files via `--asset <path>` and locate them relative to `__file__`.
-5. Inspect before encoding video: run `xpd animate inspect <file> <Scene> --json` (or MCP `animate_inspect`) to check the timeline, annotated storyboard, and 2D layout diagnostics (clipping, text overlap, lines or fills over text, small labels). Pass `--time 1.5,end` to inspect exact moments.
+5. Inspect before encoding video: run `xpd animate inspect <file> <Scene> --json` to check the timeline, annotated storyboard, and 2D layout diagnostics (clipping, text overlap, lines or fills over text, small labels). Pass `--time 1.5,end` to inspect exact moments.
 6. Render a fast draft (`--profile draft`, 480p15) or start a durable workflow preview (`xpd animate start` or `--profile preview`, 1080p60) and inspect the storyboard. Approve the inspected revision (`xpd animate approve`) to render final quality (4K60). Return the video, beat sheet, and source bundle or manifest.
 
 ## CLI and profiles
@@ -31,7 +31,7 @@ Use `xpd animate status RUN --json`, `xpd animate resume RUN`, or standalone `xp
 
 ## Local MCP
 
-Use `animate_catalog`, `animate_guide`, `animate_status`, `animate_inspect`, `animate_render` (accepting a project path or inline `source` `{entry, files, from_job}` plus `assets`), `animate_artifact` (`contact_sheet`, `video`, `still`, `subtitles`, `source`, `manifest`, or `log`), and `animate_source` over local stdio.
+Use `animate_status`, `animate_render` (accepting a project path or inline `source` `{entry, files, from_job}` plus `assets`), and `animate_artifact` (`contact_sheet`, `video`, `still`, `subtitles`, `source`, `manifest`, or `log`) over local stdio. Run `xpd animate catalog`, `xpd animate guide`, and `xpd animate inspect` in the shell.
 
 ## Starter recipes
 

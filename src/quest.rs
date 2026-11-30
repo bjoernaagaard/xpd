@@ -431,13 +431,6 @@ fn append_ml_objectives(intent: &str, steps: &mut Vec<QuestObjective>) {
             "xpd modeling . --format json",
             "Validate model selection, splitters, metrics, and conformal intervals.",
         ));
-        steps.push(objective(
-            "gates",
-            "Verify the end-to-end saved pipeline contract",
-            "gates",
-            "xpd gates start --contract <contract.json> --train <train.py> --predict <predict.py> --features <features.py>",
-            "Prove check, graph, raw refit, and train/predict equivalence in one durable run.",
-        ));
     }
 }
 

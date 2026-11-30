@@ -58,16 +58,6 @@ impl Model {
             .ok()
     }
 
-    /// The model from the cache folder. `None` when it is not there or cannot be loaded, and
-    /// nothing is downloaded.
-    pub(crate) fn cached(project: &Path) -> Option<Self> {
-        let path = path()
-            .ok()
-            .map(|path| project.join(path))
-            .filter(|path| path.is_file())?;
-        Self::load(&path).ok()
-    }
-
     fn load(path: &Path) -> Result<Self> {
         let mut backend = LlamaBackend::init()?;
         backend.void_logs();

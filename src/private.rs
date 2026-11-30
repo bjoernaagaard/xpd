@@ -1,6 +1,6 @@
 //! Folders and files that only the user can read, for what xpd writes that can hold settings of
-//! a project: the copy of the Ruff settings that `xpd doctor` checks, the journal of
-//! `xpd doctor --apply`, and the session files of `xpd hook`.
+//! a project: the copy of the Ruff settings that `xpd doctor` checks and the journal of
+//! `xpd doctor --apply`.
 
 use std::fs::{self, File, OpenOptions};
 use std::hash::{BuildHasher, RandomState};

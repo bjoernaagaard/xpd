@@ -4,7 +4,7 @@ description: >-
   Start and guide an RPG-style xpd quest when the user has a goal or rough notes and does not
   know which xpd commands or workflows to run. Clarifies intent step by step, maps objectives
   to concrete xpd workflows (data-prep, time-series, feature-engineering, modeling, charts,
-  math-opt, optimize, enhance, gates, animate), and tracks progress in a durable Duroxide quest.
+  math-opt, optimize, enhance, animate), and tracks progress in a durable Duroxide quest.
 ---
 
 # xpd quest
@@ -26,7 +26,7 @@ quest log, run the active `xpd` workflow, and advance through each objective unt
 3. **Act on the active objective (`stage == "active"`)**:
    - Present the short quest log and the active objective's `command` and `why`.
    - Execute the recommended `xpd` workflow (`data-prep`, `time-series`, `feature-engineering`,
-     `modeling`, `charts`, `math-opt`, `optimize`, `enhance`, `gates`, or `animate`) following
+     `modeling`, `charts`, `math-opt`, `optimize`, `enhance`, or `animate`) following
      the `xpd` or `xpd-animate` skill.
 4. **Advance through the quest**:
    - After finishing an objective, record it with

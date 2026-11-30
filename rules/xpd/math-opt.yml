@@ -99,7 +99,7 @@ questions:
   - id: "discover-api"
     text: "What indexed call or rule supports this choice?"
     look: "Use xpd find and xpd api to verify the call or rule, and use official documentation for unindexed symbols."
-    source: "rules/xpd/playbooks/plotly-chart.md:61 and website/src/content/docs/guides/gates.md:101"
+    source: "rules/xpd/playbooks/plotly-chart.md:61"
   - id: "development-evidence"
     text: "Can the recorded evidence be reproduced without consuming the final test set?"
     look: "Inspect the adapter inputs, fit and development folds, and final holdout boundaries."

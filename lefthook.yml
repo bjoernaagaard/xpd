@@ -44,7 +44,7 @@ pre-commit:
         piped: true
         jobs:
           - name: build
-            run: cargo build --quiet
+            run: cargo build --quiet --bin xpd --example xtask
           - name: verify binary
             group:
               parallel: true
@@ -54,9 +54,9 @@ pre-commit:
                 - name: discovery ranking
                   run: ./target/debug/xpd find --check indexes/questions.json
                 - name: preprocessing coverage
-                  run: ./target/debug/xpd library check-preprocessing
+                  run: ./target/debug/examples/xtask check-preprocessing
                 - name: workflow roles coverage
-                  run: ./target/debug/xpd library check-workflow-roles
+                  run: ./target/debug/examples/xtask check-workflow-roles
                 - name: sample marks
                   run: python3 .github/scripts/check_sample_marks.py ./target/debug/xpd
                 - name: clippy
