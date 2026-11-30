@@ -20,7 +20,18 @@ const pythonHelper = join(website, 'scripts', 'chart-example.py');
 const extractor = join(repository, 'py', 'figure_facts.py');
 const variants = ['before', 'after'];
 const gallery = 'guides/chart-examples';
-const bookOrder = { tufte: 0, cleveland: 1, wilke: 2 };
+const bookOrder = {
+  tufte: 0,
+  cleveland: 1,
+  wilke: 2,
+  knaflic: 3,
+  tufte1997: 4,
+  few: 5,
+  jenkinson: 6,
+  munzner: 7,
+  miller: 8,
+  aigner: 9,
+};
 const shellQuote = (value) => "'" + value.replaceAll("'", "'\\''") + "'";
 const step = (command, args) => run(command, args, { cwd: repository, timeout: 60_000 });
 const text = (value) => typeof value === 'string' && value.trim().length > 0;
@@ -235,7 +246,7 @@ export async function generateChartExamples(xpd, python, ids) {
     });
     writeFileSync(join(paths.pages, 'index.mdx'), page({
       title: yaml('Chart gallery'),
-      description: yaml(`Compare before and after Plotly displays for all ${items.length} principles across Tufte, Cleveland, and Wilke.`),
+      description: yaml(`Compare before and after Plotly displays for all ${items.length} principles across ten visualization and table books.`),
       editUrl: false,
       sidebar: { label: 'All before and after charts', order: 0 },
     }, `import ChartGallery from '../../../../components/ChartGallery.astro';\n\n<ChartGallery {...${JSON.stringify({ items, version })}} />`));

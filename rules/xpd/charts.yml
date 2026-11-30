@@ -1820,6 +1820,369 @@ questions:
     facts: []
     plotly: "Plot (before, after) with identical xaxis_range and yaxis_range and overlay a dashed y = x reference line."
     mode: "judgment"
+  - id: foreground-contrast
+    tier: bad
+    task: layout-and-type
+    sources:
+      - { book: wilke, page: 283, chapter: "23 Balance the Data and the Context", quote: "background requires darker and more saturated foreground colors" }
+      - { book: wilke, page: 251, chapter: "20 Redundant Coding", quote: "for filled areas and a dark one for lines, outlines, and text" }
+      - { book: wilke, page: 283, chapter: "23 Balance the Data and the Context", quote: "gray background requires darker and more saturated foreground colors than a white" }
+      - { book: knaflic, page: 120, chapter: "4 focus your audience's attention", quote: "There wasn't sufficient contrast, so the visuals I created" }
+      - { book: knaflic, page: 207, chapter: "9 case studies", quote: "the same is true, (so grey stands out less," }
+      - { book: knaflic, page: 207, chapter: "9 case studies", quote: "the further a color is" }
+      - { book: tufte1997, page: 75, chapter: "4 The Smallest Effective Difference", quote: "Minimal (but clear) distinctions reduce the clutter" }
+      - { book: tufte1997, page: 75, chapter: "4 The Smallest Effective Difference", quote: "as well as to tables, diagrams, and statistical graphics." }
+      - { book: tufte1997, page: 77, chapter: "4 The Smallest Effective Difference", quote: "Small contrasts work to enrich the overall visual signal" }
+      - { book: few, page: 74, chapter: "5 VISUAL PERCEPTION AND GRAPHICAL COMMUNICATION", quote: "Yellow text on a white background works poorly." }
+      - { book: few, page: 252, chapter: "10 COMPONENT-LEVEL GRAPH DESIGN", quote: "leaving the fill color of the data region" }
+      - { book: few, page: 216, chapter: "10 COMPONENT-LEVEL GRAPH DESIGN", quote: "use of subtle borders (e.g., gray rather than black)" }
+      - { book: munzner, page: 233, chapter: "10 Map Color and Other Channels", quote: "accuracy mismatch of using hue for fine-grained detail." }
+      - { book: munzner, page: 289, chapter: "12 Facet into Multiple Views", quote: "layering works well because of the luminance contrast" }
+      - { book: munzner, page: 223, chapter: "10 Map Color and Other Channels", quote: "ensure that you provide sufficient luminance contrast" }
+    principle: "Keep essential foreground contrast"
+    text: "Do text and meaningful marks have enough contrast with their immediate backgrounds at the intended size?"
+    look: "Inspect pale strokes, small text and adjacent graphical layers against the actual fills or output medium."
+    kinds: ["any"]
+    facts: []
+    plotly: "Keep non-data chrome light and clear of plotted marks using template=\"simple_white\" and direct labels."
+    mode: "judgment"
+  - id: keep-plot-text-clear
+    tier: bad
+    task: layout-and-type
+    sources:
+      - { book: cleveland, page: 47, chapter: "2 Principles of Graph Construction", quote: "Avoid putting notes and keys inside the scale-line rectangle." }
+      - { book: cleveland, page: 43, chapter: "2 Principles of Graph Construction", quote: "prominence of the labels so that they interfere as little as possible" }
+      - { book: few, page: 231, chapter: "10 COMPONENT-LEVEL GRAPH DESIGN", quote: "annotations should be tightly integrated in a way" }
+      - { book: few, page: 151, chapter: "7 GENERAL DESIGN FOR COMMUNICATION", quote: "does not obscure or distract from patterns in the data." }
+    principle: "Keep text clear of data"
+    text: "Are keys and notes out of the data region where possible, with interior labels distinct from marks and clear of important evidence?"
+    look: "Check annotation positions, collisions with data, any note that looks like a mark and whether general explanations can sit outside the plotting region."
+    kinds: ["any"]
+    facts: []
+    plotly: "Keep non-data chrome light and clear of plotted marks using template=\"simple_white\" and direct labels."
+    mode: "hybrid"
+  - id: legible-overlapping-layers
+    tier: bad
+    task: layout-and-type
+    sources:
+      - { book: wilke, page: 299, chapter: "25 Avoid Line Drawings", quote: "to make the filled areas partially transparent, so" }
+      - { book: wilke, page: 247, chapter: "20 Redundant Coding", quote: "using dashed or dotted lines often yields sub-optimal results" }
+      - { book: knaflic, page: 227, chapter: "9 case studies", quote: "they are about as informative as those haphazard noodles" }
+      - { book: knaflic, page: 227, chapter: "9 case studies", quote: "difficult it is to concentrate on a single line" }
+      - { book: knaflic, page: 228, chapter: "9 case studies", quote: "competing for your attention. There are a few strategies" }
+      - { book: tufte1997, page: 77, chapter: "4 The Smallest Effective Difference", quote: "By indicating depth with visually minimal gradations in color," }
+      - { book: tufte1997, page: 76, chapter: "4 The Smallest Effective Difference", quote: "thin gray lines trace out the routes of the oceanographic" }
+      - { book: tufte1997, page: 67, chapter: "3 Explaining Magic: Pictorial Instructions and Disinformation Design", quote: "a technique also used in maps for carrying multiple layers of data." }
+      - { book: few, page: 219, chapter: "10 COMPONENT-LEVEL GRAPH DESIGN", quote: "best to avoid varying line styles unless you" }
+      - { book: few, page: 218, chapter: "10 COMPONENT-LEVEL GRAPH DESIGN", quote: "you must take care to make them visually distinct." }
+      - { book: few, page: 218, chapter: "10 COMPONENT-LEVEL GRAPH DESIGN", quote: "lines that are not clearly distinct from one another." }
+      - { book: munzner, page: 289, chapter: "12 Facet into Multiple Views", quote: "layers contain a substantial number of area marks:" }
+      - { book: munzner, page: 291, chapter: "12 Facet into Multiple Views", quote: "A small number of items is easily readable." }
+      - { book: munzner, page: 266, chapter: "12 Facet into Multiple Views", quote: "Visual layering is a way to control visual clutter" }
+      - { book: aigner, page: 157, chapter: "5 Involving the Human via Interaction", quote: "the alpha-blending made the particular lines almost invisible" }
+      - { book: aigner, page: 300, chapter: "Appendix A Survey of Visualization Techniques", quote: "larger data values occludes silhouettes for smaller values" }
+      - { book: aigner, page: 378, chapter: "Appendix A Survey of Visualization Techniques", quote: "determine suitable overlap-free icon positions, a problem that" }
+    principle: "Keep overlapping layers readable"
+    text: "Can readers tell overlapping graphical layers apart and follow the series or marks that matter?"
+    look: "Inspect crossings, obscured map symbols and overlapping lines or fills. Check whether contrast, transparency, ordering or separate views preserves the evidence."
+    kinds: ["any"]
+    facts: []
+    plotly: "Keep non-data chrome light and clear of plotted marks using template=\"simple_white\" and direct labels."
+    mode: "judgment"
+  - id: align-commentary-with-display
+    tier: bad
+    task: layout-and-type
+    sources:
+      - { book: jenkinson, page: 50, chapter: "3 The Table Title", quote: "normally places the most recent information first in" }
+      - { book: jenkinson, page: 52, chapter: "3 The Table Title", quote: "Contrary to Bureau of Census style. \"1940 and" }
+      - { book: jenkinson, page: 104, chapter: "8 The Stub: General and Definitions", quote: "order of listing and terminology, spelling, punctuation, abbreviations" }
+      - { book: miller, page: 102, chapter: "5 Creating Effective Tables", quote: "the same order they appear in the table." }
+      - { book: miller, page: 464, chapter: "Appendix A Implementing \"Generalization, Example, Exception\"", quote: "Step 2: Identify the Dimensions of the Comparison" }
+      - { book: miller, page: 464, chapter: "Appendix A Implementing \"Generalization, Example, Exception\"", quote: "one for each variable or set of variables" }
+    principle: "Match commentary to displayed comparisons"
+    text: "Does the accompanying discussion use the display's measures, comparison direction and grouping, with any change made explicit?"
+    look: "Follow each claim to its supporting group, quantity and reference. Check whether the written sequence and terminology help readers find the evidence."
+    kinds: ["any", "table"]
+    facts: []
+    plotly: "Use clear titles, units, labels, and layout hierarchy with update_layout and add_annotation."
+    mode: "judgment"
+  - id: axis-reading-conventions
+    tier: bad
+    task: layout-and-type
+    sources:
+      - { book: cleveland, page: 16, chapter: "1 Introduction", quote: "the tick marks are outside of the rectangle" }
+      - { book: cleveland, page: 17, chapter: "1 Introduction", quote: "log base 2 scale, so moving from" }
+      - { book: cleveland, page: 123, chapter: "3 Graphical Methods", quote: "easier to deal with powers of 2" }
+      - { book: knaflic, page: 50, chapter: "2 choosing an effective visual", quote: "the original visual were moved to the left" }
+      - { book: knaflic, page: 121, chapter: "4 focus your audience's attention", quote: "the positive values are on the left" }
+      - { book: knaflic, page: 51, chapter: "2 choosing an effective visual", quote: "we see how to interpret the data before we get" }
+      - { book: few, page: 237, chapter: "10 COMPONENT-LEVEL GRAPH DESIGN", quote: "this scale allows you to display greater detail" }
+      - { book: few, page: 237, chapter: "10 COMPONENT-LEVEL GRAPH DESIGN", quote: "next indicates that the value doubled during that period" }
+      - { book: few, page: 238, chapter: "10 COMPONENT-LEVEL GRAPH DESIGN", quote: "I prefer placing them on the outside" }
+      - { book: munzner, page: 118, chapter: "6 Rules of Thumb", quote: "For the perceived importance of items ordered within the axes," }
+      - { book: miller, page: 115, chapter: "6 Creating Effective Charts", quote: "To choose an appropriate in- crement for" }
+    principle: "Make axes easy to read"
+    text: "Are scale positions, directions and tick intervals easy to use at the available axis length?"
+    look: "Inspect reading direction, tick spacing and density, log tick placement and whether ticks intrude on the data field."
+    kinds: ["any", "table"]
+    facts: []
+    plotly: "Use clear titles, units, labels, and layout hierarchy with update_layout and add_annotation."
+    mode: "judgment"
+  - id: concise-display-language
+    tier: ugly
+    task: layout-and-type
+    sources:
+      - { book: knaflic, page: 137, chapter: "5 think like a designer", quote: "Use straightforward language: choose simple language over" }
+      - { book: knaflic, page: 137, chapter: "5 think like a designer", quote: "choose fewer words over more words," }
+      - { book: knaflic, page: 194, chapter: "8 pulling it all together", quote: "text in the graph title and capitalize only the first word" }
+      - { book: jenkinson, page: 32, chapter: "3 The Table Title", quote: "the difference between tables might well be stressed" }
+      - { book: jenkinson, page: 36, chapter: "3 The Table Title", quote: "Minor errors in judgment concerning arrangement are unlikely" }
+      - { book: jenkinson, page: 38, chapter: "3 The Table Title", quote: "maintain parallel treatment between tables in a series." }
+      - { book: miller, page: 78, chapter: "5 Creating Effective Tables", quote: "use summary phrases or name broad conceptual categories" }
+      - { book: miller, page: 87, chapter: "5 Creating Effective Tables", quote: "limit notes to a simple sentence or two" }
+      - { book: miller, page: 448, chapter: "20 Writing for Applied Audiences", quote: "means of present- ing results of statistical tests" }
+    principle: "Use concise display wording"
+    text: "Do titles, labels and notes use concise wording that leaves longer supporting detail available where readers need it?"
+    look: "Look for wordy or repetitive phrasing in space needed by the figure, and check whether a clearer short label can retain the meaning."
+    kinds: ["any", "table"]
+    facts: []
+    plotly: "Use clear titles, units, labels, and layout hierarchy with update_layout and add_annotation."
+    mode: "judgment"
+  - id: disclose-relative-reference
+    tier: bad
+    task: layout-and-type
+    sources:
+      - { book: few, page: 103, chapter: "6 FUNDAMENTAL VARIATIONS OF GRAPHS", quote: "Positive or negative amounts relative to the reference values" }
+      - { book: few, page: 169, chapter: "8 TABLE DESIGN", quote: "it doesn't clarify what the percentages are based on," }
+      - { book: few, page: 341, chapter: "Appendix H ANSWERS TO PRACTICE IN GRAPH DESIGN", quote: "convert the actual dollar expenses to a percentage difference" }
+      - { book: jenkinson, page: 56, chapter: "3 The Table Title", quote: "each resultant group distributed according to characteristic B:" }
+      - { book: jenkinson, page: 54, chapter: "3 The Table Title", quote: "General.—Correct identification of the base is the paramount consideration" }
+      - { book: jenkinson, page: 56, chapter: "3 The Table Title", quote: "the frequency rims used as the bases" }
+      - { book: miller, page: 139, chapter: "6 Creating Effective Charts", quote: "with a footnote explaining that each respondent could" }
+      - { book: miller, page: 202, chapter: "9 Quantitative Comparisons for Multivariate Models", quote: "Odds ratios can be described using the wording" }
+      - { book: miller, page: 58, chapter: "4 Five More Technical Principles", quote: "for the percentage is stated, clarifying interpretation" }
+    principle: "Name the base of relative values"
+    text: "Can readers identify the denominator or reference group, value or period for every material percentage, share or relative effect?"
+    look: "Look for the specified denominator, reference period or population and any explanation of overlaps, baseline levels or what a value of one means."
+    kinds: ["any", "table"]
+    facts: []
+    plotly: "Use clear titles, units, labels, and layout hierarchy with update_layout and add_annotation."
+    mode: "judgment"
+  - id: display-provenance-and-method
+    tier: bad
+    task: layout-and-type
+    sources:
+      - { book: tufte1997, page: 40, chapter: "2 Visual and Statistical Thinking: Displays of Evidence for Making Decisions", quote: "does not provide the names of the people who prepared the material" }
+      - { book: few, page: 300, chapter: "13 TELLING COMPELLING STORIES WITH NUMBERS", quote: "and how you might have adjusted them)." }
+      - { book: jenkinson, page: 76, chapter: "6 The Footnote", quote: "in two different major groups must continue to be noted." }
+      - { book: jenkinson, page: 78, chapter: "6 The Footnote", quote: "the source note should so state, or at least imply," }
+      - { book: miller, page: 129, chapter: "6 Creating Effective Charts", quote: "report those transformations in a footnote and" }
+      - { book: miller, page: 209, chapter: "9 Quantitative Comparisons for Multivariate Models", quote: "If you centered any independent variables, label them as such" }
+    principle: "Document how values were produced"
+    text: "Does the display identify material transformations, reconstructions and preparers or methods needed to understand how shown values were produced?"
+    look: "Look for notes distinguishing originals and reconstructions, identifying units after transformations, naming the preparer when pertinent and pointing to methods details."
+    kinds: ["any", "table"]
+    facts: []
+    plotly: "Use clear titles, units, labels, and layout hierarchy with update_layout and add_annotation."
+    mode: "judgment"
+  - id: display-text-hierarchy
+    tier: ugly
+    task: layout-and-type
+    sources:
+      - { book: tufte, page: 177, chapter: "9 Aesthetics and Technique in Data Graphical Design", quote: "a balance, a proportion, a sense of relevant scale" }
+      - { book: tufte, page: 184, chapter: "9 Aesthetics and Technique in Data Graphical Design", quote: "when their relative proportions are in balance" }
+      - { book: tufte, page: 184, chapter: "9 Aesthetics and Technique in Data Graphical Design", quote: "the coarse texture of the entire graphic" }
+      - { book: wilke, page: 275, chapter: "22 Titles, Captions, and Tables", quote: "for tables it is customary to place it above" }
+      - { book: wilke, page: 294, chapter: "24 Use Larger Axis Labels", quote: "the points are too small relative to the text elements." }
+      - { book: wilke, page: 293, chapter: "24 Use Larger Axis Labels", quote: "figure (in particular, label text and plot symbols) need to fit together" }
+      - { book: knaflic, page: 132, chapter: "5 think like a designer", quote: "the spatial separation between the title and subtitle" }
+      - { book: knaflic, page: 132, chapter: "5 think like a designer", quote: "The italics in the subtitle were changed to regular font." }
+      - { book: few, page: 230, chapter: "10 COMPONENT-LEVEL GRAPH DESIGN", quote: "titles generally appear just above the data region of the graph," }
+      - { book: jenkinson, page: 2, chapter: "1 Classes of Tabular Presentation", quote: "are placed at the bottom of leader work," }
+      - { book: jenkinson, page: 36, chapter: "3 The Table Title", quote: "with a key-phrase set off from the remainder" }
+      - { book: jenkinson, page: 36, chapter: "3 The Table Title", quote: "requires cautious handling lest oddity in appearance distract," }
+      - { book: miller, page: 456, chapter: "20 Writing for Applied Audiences", quote: "place accompanying annotations on a facing page." }
+    principle: "Make display text roles apparent"
+    text: "Do titles, subtitles, captions, annotations and notes have consistent weight and placement for their roles?"
+    look: "Check title and subtitle grouping, the placement of captions and general notes, and whether secondary text competes visually with the main text or data."
+    kinds: ["any", "table"]
+    facts: []
+    plotly: "Use clear titles, units, labels, and layout hierarchy with update_layout and add_annotation."
+    mode: "judgment"
+  - id: display-tone-and-style
+    tier: ugly
+    task: layout-and-type
+    sources:
+      - { book: knaflic, page: 119, chapter: "4 focus your audience's attention", quote: "consider the connotations colors have in other cultures." }
+      - { book: knaflic, page: 118, chapter: "4 focus your audience's attention", quote: "Be thoughtful of tone that color conveys" }
+      - { book: knaflic, page: 206, chapter: "9 case studies", quote: "must be taken into account, such as your company" }
+      - { book: few, page: 77, chapter: "5 VISUAL PERCEPTION AND GRAPHICAL COMMUNICATION", quote: "consider any possible associations with particular hues" }
+      - { book: few, page: 193, chapter: "9 GENERAL GRAPH DESIGN", quote: "reinforces the positive spin of the message." }
+    principle: "Match styling to the subject"
+    text: "Do type and palette suit the subject and publication, with visual associations that support the intended meaning?"
+    look: "Inspect tone, brand treatment and color associations for styling that distracts from the subject or adds unwarranted emphasis."
+    kinds: ["any", "table"]
+    facts: []
+    plotly: "Use clear titles, units, labels, and layout hierarchy with update_layout and add_annotation."
+    mode: "judgment"
+  - id: headline-states-takeaway
+    tier: bad
+    task: layout-and-type
+    sources:
+      - { book: knaflic, page: 139, chapter: "5 think like a designer", quote: "use this space for an action title." }
+      - { book: knaflic, page: 219, chapter: "9 case studies", quote: "the action title at the top, which calls out" }
+      - { book: knaflic, page: 143, chapter: "5 think like a designer", quote: "Add action title and annotation" }
+      - { book: few, page: 331, chapter: "Appendix G ANSWERS TO PRACTICE IN TABLE DESIGN", quote: "placing a concise textual statement of this fact" }
+    principle: "Put the takeaway in the headline"
+    text: "When a display supports a clear finding or recommendation, does its headline state the takeaway a reader should recognize first?"
+    look: "Read the title or line above the display. Check whether it states the warranted finding, action or central question rather than naming only the subject."
+    kinds: ["any", "table"]
+    facts: []
+    plotly: "Use clear titles, units, labels, and layout hierarchy with update_layout and add_annotation."
+    mode: "judgment"
+  - id: legible-at-output-scale
+    tier: bad
+    task: layout-and-type
+    sources:
+      - { book: cleveland, page: 53, chapter: "2 Principles of Graph Construction", quote: "Visual clarity must be preserved under reduction and reproduction." }
+      - { book: wilke, page: 338, chapter: "29 Telling a Story and Making a Point", quote: "Never assume your audience can rapidly process complex" }
+      - { book: knaflic, page: 209, chapter: "9 case studies", quote: "and not exactly meeting the needs of either" }
+      - { book: knaflic, page: 208, chapter: "9 case studies", quote: "too detailed for the live presentation" }
+      - { book: knaflic, page: 226, chapter: "9 case studies", quote: "too dense for a live presentation but could work well" }
+      - { book: tufte1997, page: 35, chapter: "2 Visual and Statistical Thinking: Displays of Evidence for Making Decisions", quote: "the cholera symbols become murky and the type too small" }
+      - { book: tufte1997, page: 115, chapter: "6 Multiples in Space and Time", quote: "Good design should take into account how, when, and where" }
+      - { book: jenkinson, page: 92, chapter: "6 The Footnote", quote: "The smallness of type and great length of line" }
+      - { book: jenkinson, page: 162, chapter: "11 The Stub: Standard Listings and Inter-Stub Clarification", quote: "a decided aid in reading small type." }
+      - { book: jenkinson, page: 96, chapter: "7 Allocation to Stub and Boxhead", quote: "the column captions must be such as to appear to advantage" }
+      - { book: miller, page: 142, chapter: "6 Creating Effective Charts", quote: "design most slides with simple, focused charts" }
+      - { book: miller, page: 424, chapter: "19 Speaking about Multivariate Analyses", quote: "adapt them to suit a slide format." }
+      - { book: miller, page: 456, chapter: "20 Writing for Applied Audiences", quote: "Place each chart on a separate page" }
+      - { book: aigner, page: 206, chapter: "7 Guiding the Selection of Visualization Techniques", quote: "screen size, aspect ratio, resolution, and available colors" }
+      - { book: aigner, page: 207, chapter: "7 Guiding the Selection of Visualization Techniques", quote: "it is equally important to take into account the aspects" }
+      - { book: aigner, page: 9, chapter: "1 Introduction", quote: "call for adequate visualization methods that make use of the specifics" }
+    principle: "Check the actual viewing conditions"
+    text: "Can intended readers interpret the essential marks and comparisons in the actual display medium and at its final size?"
+    look: "Inspect the final reproduction under the expected viewing distance, lighting or inspection time. Check symbols, fine data marks and layout as well as text."
+    kinds: ["any", "table"]
+    facts: []
+    plotly: "Use clear titles, units, labels, and layout hierarchy with update_layout and add_annotation."
+    mode: "judgment"
+  - id: link-labels-to-referents
+    tier: bad
+    task: layout-and-type
+    sources:
+      - { book: wilke, page: 287, chapter: "23 Balance the Data and the Context", quote: "this choice inappropriately visually elongates the bars and should be avoided" }
+      - { book: knaflic, page: 160, chapter: "6 dissecting model visuals", quote: "de-emphasized with smaller text (oriented to the left," }
+      - { book: knaflic, page: 37, chapter: "2 choosing an effective visual", quote: "the positioning of the data labels outside of the bars," }
+      - { book: knaflic, page: 51, chapter: "2 choosing an effective visual", quote: "outside of the bars were pulled inside to reduce clutter." }
+      - { book: few, page: 230, chapter: "10 COMPONENT-LEVEL GRAPH DESIGN", quote: "notes may be placed in the data region," }
+      - { book: few, page: 230, chapter: "10 COMPONENT-LEVEL GRAPH DESIGN", quote: "near the point of reference without interfering with" }
+    principle: "Connect labels to their evidence"
+    text: "Can readers immediately identify the exact mark each label or callout describes, without altering how its value appears?"
+    look: "Check proximity, matching styles or leader lines and look for labels that obscure or appear to extend endpoints or other mark boundaries."
+    kinds: ["any", "table"]
+    facts: []
+    plotly: "Use clear titles, units, labels, and layout hierarchy with update_layout and add_annotation."
+    mode: "judgment"
+  - id: panel-identification
+    tier: bad
+    task: multipanel
+    sources:
+      - { book: wilke, page: 256, chapter: "21 Multipanel Figures", quote: "The columns and rows are labeled, so it" }
+      - { book: wilke, page: 260, chapter: "21 Multipanel Figures", quote: "the individual panels of the compound figure are labeled alphabetically" }
+      - { book: wilke, page: 262, chapter: "21 Multipanel Figures", quote: "labeling needs to be consistent across all figures in a document" }
+      - { book: jenkinson, page: 42, chapter: "3 The Table Title", quote: "that feature should be stressed in each title." }
+      - { book: jenkinson, page: 106, chapter: "9 The Stub: Heads and Captions", quote: "variation in stubhead description must be relied upon" }
+      - { book: jenkinson, page: 210, chapter: "12 The Boxhead", quote: "no longer visibly divided into two independent sections" }
+      - { book: miller, page: 78, chapter: "5 Creating Effective Tables", quote: "create individualized titles to differentiate them from one another" }
+      - { book: miller, page: 114, chapter: "6 Creating Effective Charts", quote: "Use the title to differentiate the topic" }
+      - { book: miller, page: 156, chapter: "6 Creating Effective Charts", quote: "Does the title differentiate the topic from" }
+    principle: "Identify panels and analytical roles"
+    text: "Can readers identify what each panel or related display represents and refer to it unambiguously?"
+    look: "Check distinctive titles, panel identifiers and facet row and column labels, including whether labels distinguish a different analysis from a different subset."
+    kinds: ["any", "table"]
+    facts: []
+    plotly: "Use clear titles, units, labels, and layout hierarchy with update_layout and add_annotation."
+    mode: "judgment"
+  - id: place-and-fit-legends
+    tier: bad
+    task: layout-and-type
+    sources:
+      - { book: knaflic, page: 160, chapter: "6 dissecting model visuals", quote: "with the keywords \"Most,\" \"2nd,\" and \"3rd\" bolded for emphasis." }
+      - { book: tufte1997, page: 47, chapter: "2 Visual and Statistical Thinking: Displays of Evidence for Making Decisions", quote: "the visual code calibrating O-ring damage also vanishes" }
+      - { book: few, page: 246, chapter: "10 COMPONENT-LEVEL GRAPH DESIGN", quote: "arranged in the order of the corresponding bars," }
+      - { book: few, page: 245, chapter: "10 COMPONENT-LEVEL GRAPH DESIGN", quote: "the closer the legend is to the data values," }
+      - { book: few, page: 151, chapter: "7 GENERAL DESIGN FOR COMMUNICATION", quote: "the legend for a graph too far from the data" }
+    principle: "Keep retained legends easy to use"
+    text: "If a key is needed, does its placement, size and ordering make the symbols easy to match while leaving the data prominent?"
+    look: "Check distance to marks, visual hierarchy, orientation and relationship to any bar or symbol order, and look for overlap or excess use of plotting space."
+    kinds: ["any", "table"]
+    facts: []
+    plotly: "Use clear titles, units, labels, and layout hierarchy with update_layout and add_annotation."
+    mode: "judgment"
+  - id: reference-region-marking
+    tier: bad
+    task: layout-and-type
+    sources:
+      - { book: knaflic, page: 135, chapter: "5 think like a designer", quote: "The lines drawing this point to the axes" }
+      - { book: tufte1997, page: 110, chapter: "6 Multiples in Space and Time", quote: "all measurements are referenced to normal limits" }
+      - { book: few, page: 229, chapter: "10 COMPONENT-LEVEL GRAPH DESIGN", quote: "works even better to mark entire reference regions." }
+      - { book: few, page: 254, chapter: "10 COMPONENT-LEVEL GRAPH DESIGN", quote: "regions, especially for measures of the norm." }
+      - { book: few, page: 121, chapter: "6 FUNDAMENTAL VARIATIONS OF GRAPHS", quote: "adding marks to show the location" }
+      - { book: miller, page: 138, chapter: "6 Creating Effective Charts", quote: "Use a reference region to locate a" }
+      - { book: miller, page: 138, chapter: "6 Creating Effective Charts", quote: "shading periods of recession facilitates comparison of" }
+      - { book: miller, page: 139, chapter: "6 Creating Effective Charts", quote: "increased and decreased during and between those" }
+      - { book: aigner, page: 11, chapter: "1 Introduction", quote: "which makes this semantic information easy to read." }
+      - { book: aigner, page: 234, chapter: "Appendix A Survey of Visualization Techniques", quote: "colored bands in the background of the plot" }
+      - { book: aigner, page: 346, chapter: "Appendix A Survey of Visualization Techniques", quote: "To emphasize sudden changes, a dual encoding is used" }
+    principle: "Mark useful boundaries and benchmarks"
+    text: "Are reference ranges, periods or exact benchmark positions made visible where readers need them for comparison?"
+    look: "Check for readable limits or bands, quantile landmarks and light guides linking a benchmark to the relevant axes where needed."
+    kinds: ["any", "table"]
+    facts: []
+    plotly: "Use clear titles, units, labels, and layout hierarchy with update_layout and add_annotation."
+    mode: "judgment"
+  - id: show-derived-comparisons
+    tier: bad
+    task: layout-and-type
+    sources:
+      - { book: cleveland, page: 257, chapter: "4 Graphical Perception", quote: "accompany such judgments with appropriate numerical measures." }
+      - { book: knaflic, page: 87, chapter: "3 clutter is your enemy!", quote: "added a summary metric (relative rank)" }
+      - { book: few, page: 222, chapter: "10 COMPONENT-LEVEL GRAPH DESIGN", quote: "Combining bars and lines for ranked contributions to" }
+      - { book: few, page: 223, chapter: "10 COMPONENT-LEVEL GRAPH DESIGN", quote: "A line accumulates the same series of values" }
+      - { book: few, page: 254, chapter: "10 COMPONENT-LEVEL GRAPH DESIGN", quote: "in the form of Pareto charts for featuring" }
+      - { book: jenkinson, page: 194, chapter: "12 The Boxhead", quote: "inclusion of nonprime columns contributes to his convenience" }
+      - { book: jenkinson, page: 128, chapter: "9 The Stub: Heads and Captions", quote: "the user may be unable to compute for himself," }
+      - { book: jenkinson, page: 128, chapter: "9 The Stub: Heads and Captions", quote: "Aid in establishing the analytical framework" }
+      - { book: miller, page: 177, chapter: "8 Basic Types of Quantitative Comparisons", quote: "This version conveys the value, rank, and context" }
+      - { book: miller, page: 177, chapter: "8 Basic Types of Quantitative Comparisons", quote: "rank and value can often be incorporated into the same sentence." }
+      - { book: miller, page: 177, chapter: "8 Basic Types of Quantitative Comparisons", quote: "select words that describe both relative position and the concept being compared:" }
+    principle: "Show the comparison directly"
+    text: "Does the display directly state or encode a rank, gap, cumulative quantity or other derived comparison when that is the reader's main task?"
+    look: "Check what readers must calculate from separate marks or cells and whether an explicit contrast, total, rank or related statistic would answer the task more directly."
+    kinds: ["any", "table"]
+    facts: []
+    plotly: "Use clear titles, units, labels, and layout hierarchy with update_layout and add_annotation."
+    mode: "judgment"
+  - id: validate-display-reading
+    tier: bad
+    task: layout-and-type
+    sources:
+      - { book: cleveland, page: 112, chapter: "2 Principles of Graph Construction", quote: "Graphing data should be an iterative, experimental process." }
+      - { book: knaflic, page: 116, chapter: "4 focus your audience's attention", quote: "taking note of where your eyes are drawn first." }
+      - { book: knaflic, page: 122, chapter: "4 focus your audience's attention", quote: "Evaluate the effectiveness of preattentive attributes in your visual" }
+      - { book: knaflic, page: 116, chapter: "4 focus your audience's attention", quote: "ask them to talk you how they process the visual:" }
+      - { book: jenkinson, page: 6, chapter: "Introduction", quote: "the group about whom the table designer should be most concerned," }
+      - { book: jenkinson, page: 7, chapter: "Introduction", quote: "review his own work through the eyes of the using public." }
+      - { book: aigner, page: 129, chapter: "5 Involving the Human via Interaction", quote: "reconstructed until it reveals all the relationships" }
+      - { book: aigner, page: 207, chapter: "7 Guiding the Selection of Visualization Techniques", quote: "lead to reconsiderations, iterative refinements, or the need to revisit facets" }
+    principle: "Check how readers interpret displays"
+    text: "Has the design been checked for what intended readers notice and infer when alternative forms could change the reading?"
+    look: "Look for alternative renderings, a task-based review or reader feedback where available, and check how the display addresses any interpretations that emerged."
+    kinds: ["any", "table"]
+    facts: []
+    plotly: "Use clear titles, units, labels, and layout hierarchy with update_layout and add_annotation."
+    mode: "judgment"
 findings:
   - id: non-zero-baseline
     questions: [zero-baseline, lie-factor]
@@ -2005,6 +2368,9 @@ findings:
   - id: table-missing-zero-ambiguity
     questions: [zero-and-missing]
     group: tabular-presentation
+  - id: legend-inside-plot
+    questions: [keep-plot-text-clear]
+    group: data-ink-and-chartjunk
 conflicts:
   - question: grid
     positions:

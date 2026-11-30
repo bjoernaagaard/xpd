@@ -14,7 +14,7 @@ use crate::ledger::adapter_runner::invoke_adapter;
 use crate::ledger::{AdapterPolicy, FindingPlace};
 
 use super::color::{self, Rgb};
-use super::{Finding, Kind, is_all_caps, looks_like_identifier};
+use super::{Finding, Kind, is_all_caps, legend_inside_plot, looks_like_identifier};
 
 /// The Python extractor embedded in xpd for `.py` adapters.
 const FIGURE_FACTS_PY: &str = include_str!("../../py/figure_facts.py");
@@ -382,6 +382,7 @@ fn analyze_plotly(ctx: &FigureCtx<'_>, spec: &Value, findings: &mut Vec<Finding>
         }
     }
     check_plotly_canvas_and_colors(ctx, layout, canvas, &acc, findings);
+    check_plotly_legend_inside_plot(ctx, layout, &traces, findings);
     let (title, axis_titles, annotations) = check_plotly_layout_axes(ctx, layout, &acc, findings);
     check_plotly_annotations(ctx, layout, &acc, findings);
     check_plotly_distributions_and_uncertainty(
@@ -923,6 +924,44 @@ fn check_plotly_canvas_and_colors(
         );
     }
     check_plotly_color_and_legend(ctx, layout, acc, findings);
+}
+
+fn check_plotly_legend_inside_plot(
+    ctx: &FigureCtx<'_>,
+    layout: &Value,
+    traces: &[&Value],
+    findings: &mut Vec<Finding>,
+) {
+    if layout["showlegend"].as_bool() == Some(false)
+        || !traces.iter().any(|trace| {
+            trace["showlegend"].as_bool() != Some(false)
+                && trace["name"]
+                    .as_str()
+                    .is_some_and(|name| !name.trim().is_empty())
+        })
+    {
+        return;
+    }
+    let legend = &layout["legend"];
+    if legend["xref"].as_str() == Some("container") || legend["yref"].as_str() == Some("container")
+    {
+        return;
+    }
+    if let (Some(x), Some(y)) = (legend["x"].as_f64(), legend["y"].as_f64())
+        && legend_inside_plot(
+            (x, y),
+            (legend["xanchor"].as_str(), legend["yanchor"].as_str()),
+            0.01,
+        )
+    {
+        ctx.push(
+            findings,
+            Kind::LegendInsidePlot,
+            "legend-inside-plot",
+            &format!("Legend is positioned inside the plot at ({x}, {y})."),
+            2,
+        );
+    }
 }
 
 fn check_plotly_layout_axes(

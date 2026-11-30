@@ -10,7 +10,8 @@ use crate::syntax::{self, Node, Root};
 use crate::workspace::Workspace;
 
 use super::{
-    Figure, Finding, Kind, is_all_caps, is_rainbow_scale, looks_like_identifier, route_for,
+    Figure, Finding, Kind, is_all_caps, is_rainbow_scale, legend_inside_plot,
+    looks_like_identifier, route_for,
 };
 
 /// Chart libraries whose calls xpd does not parse statically, still listed when imported.
@@ -320,6 +321,15 @@ fn inspect_call(
     }
     if modules.contains("plotly") && resolved.is_none_or(|name| name.starts_with("plotly.")) {
         inspect_plotly_call(written, method, call, shown, tracked, line, findings);
+        if let Some(evidence) = inspect_plotly_legend_placement(method, call) {
+            findings.push(Finding {
+                kind: Kind::LegendInsidePlot,
+                key: format!("{tracked}\n{written}\nlegend-inside-plot"),
+                places: vec![FindingPlace::line(shown, line)],
+                evidence,
+                weight: 2,
+            });
+        }
     }
     if !(modules.contains("matplotlib")
         || modules.contains("seaborn")
@@ -335,7 +345,56 @@ fn inspect_call(
     if is_mpl_or_pd {
         inspect_mpl_encoding(written, method, call, shown, tracked, line, findings);
         inspect_mpl_layout(written, method, call, shown, tracked, line, findings);
+        if method == "legend"
+            && py_mapping_value(call, "loc")
+                .and_then(|v| syntax::string_literal(&v))
+                .as_deref()
+                == Some("center")
+            && syntax::keyword_arg(call, "bbox_to_anchor").is_none()
+        {
+            findings.push(Finding {
+                kind: Kind::LegendInsidePlot,
+                key: format!("{tracked}\n{written}\nlegend-inside-plot"),
+                places: vec![FindingPlace::line(shown, line)],
+                evidence: r#"Matplotlib legend explicitly uses `loc="center"` inside the plot."#
+                    .to_owned(),
+                weight: 2,
+            });
+        }
     }
+}
+
+fn inspect_plotly_legend_placement(method: &str, call: &Node<'_>) -> Option<String> {
+    let layout = if matches!(method, "update_layout" | "Layout") {
+        call.clone()
+    } else if method == "Figure" {
+        syntax::keyword_arg(call, "layout").filter(|node| {
+            node.kind() == "dictionary"
+                || node
+                    .field("function")
+                    .is_some_and(|func| func.text() == "dict")
+        })?
+    } else {
+        return None;
+    };
+    if py_mapping_value(&layout, "showlegend").is_some_and(|v| v.text().trim() == "False") {
+        return None;
+    }
+    let legend = py_mapping_value(&layout, "legend")?;
+    if ["xref", "yref"].iter().any(|key| {
+        py_mapping_value(&legend, key)
+            .and_then(|v| syntax::string_literal(&v))
+            .as_deref()
+            == Some("container")
+    }) {
+        return None;
+    }
+    let x = parse_number(&py_mapping_value(&legend, "x")?)?;
+    let y = parse_number(&py_mapping_value(&legend, "y")?)?;
+    let xanchor = py_mapping_value(&legend, "xanchor").and_then(|v| syntax::string_literal(&v));
+    let yanchor = py_mapping_value(&legend, "yanchor").and_then(|v| syntax::string_literal(&v));
+    legend_inside_plot((x, y), (xanchor.as_deref(), yanchor.as_deref()), 0.02)
+        .then(|| format!("Plotly legend is explicitly positioned inside the plot at ({x}, {y})."))
 }
 
 /// Checks Plotly Python calls for dynamite plots, stacked histograms, log-scale bars, and non-equal-area choropleths.
@@ -861,7 +920,10 @@ fn parse_number_pair(node: &Node<'_>) -> Option<(f64, f64)> {
         .named_children()
         .filter_map(|child| parse_number(&child))
         .collect();
-    (nums.len() == 2).then_some((nums[0], nums[1]))
+    match nums.as_slice() {
+        [first, second] => Some((*first, *second)),
+        _ => None,
+    }
 }
 
 fn express_kind(function: &str) -> Option<&'static str> {

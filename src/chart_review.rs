@@ -110,6 +110,7 @@ pub(crate) enum Kind {
     TableNumberAlignment,
     TableRawHeader,
     TableMissingZeroAmbiguity,
+    LegendInsidePlot,
 }
 
 impl ledger::LedgerKind for Kind {
@@ -144,6 +145,20 @@ impl Kind {
     pub(crate) fn of_plotly_rule(rule: &str) -> Option<Self> {
         catalog().kind_of_rule(rule)
     }
+}
+
+/// Tests whether Plotly legend paper coordinates place the legend inside the plot rectangle.
+pub(super) fn legend_inside_plot(
+    (x, y): (f64, f64),
+    (xanchor, yanchor): (Option<&str>, Option<&str>),
+    edge: f64,
+) -> bool {
+    (0.0..=0.99).contains(&x)
+        && (0.0..=0.99).contains(&y)
+        && !(x >= 1.0 - edge && xanchor == Some("left")
+            || x <= edge && xanchor == Some("right")
+            || y >= 1.0 - edge && yanchor == Some("bottom")
+            || y <= edge && yanchor == Some("top"))
 }
 
 /// One detected chart or presentation table in a surveyed file.
