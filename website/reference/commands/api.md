@@ -12,6 +12,7 @@ Reviewed native ufuncs show the default NumPy call signature. For example, the `
 $ xpd api sklego.meta.GroupedPredictor
 sklego.meta.GroupedPredictor(estimator, groups, shrinkage=None, use_global_model=True, check_X=True, shrinkage_kwargs=None) [class]
 `GroupedPredictor` is a meta-estimator that fits a separate estimator for each group in the input data.
+Role: meta-estimators
   decision_function(X) Predict confidence scores for samples in `X`.
   fit(X, y) Fit one estimator for each group of training data `X` and `y`.
   predict(X) Predict target values on new data `X` by predicting on each group. If a group is not found during `.predict()` and `use_global_model=True` the fallback estimator will be used. If `use_global_model=False` a `ValueError` will be raised.
