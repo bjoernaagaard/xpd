@@ -139,5 +139,5 @@ page 57, lie-factor, The Lie Factor: Is the size of each mark proportional to it
 ...
 page 191, judgment, Judgment: Where the chart breaks one of these principles, does the exception show the data better?
 ...
-page 127, paired-data-diagonal, Plot paired measurements against a y = x diagonal: When comparing two matched measurements in identical units (such as before versus after), does a scatter plot with equal axis limits and a y = x line show shifts more clearly than paired bars?
+page 129, paired-data-diagonal, Plot paired measurements against a y = x diagonal: When comparing two matched measurements in identical units (such as before versus after), does a scatter plot with equal axis limits and a y = x line show shifts more clearly than paired bars?
 ```

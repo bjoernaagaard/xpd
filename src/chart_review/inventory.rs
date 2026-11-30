@@ -76,10 +76,7 @@ pub(crate) struct SourceRef {
     pub(crate) book: String,
     pub(crate) page: u32,
     pub(crate) chapter: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) line: Option<u32>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) quote: Option<String>,
+    pub(crate) quote: String,
 }
 
 /// Where a question applies: to each figure, or once to the report or page around the figures.
@@ -160,8 +157,6 @@ pub(crate) struct Question {
     pub(crate) facts: Vec<String>,
     pub(crate) plotly: String,
     #[serde(default)]
-    pub(crate) covers: Vec<u32>,
-    #[serde(default)]
     pub(crate) mode: CheckMode,
     #[serde(default)]
     pub(crate) scope: Scope,
@@ -223,7 +218,6 @@ impl Question {
             "task": self.task,
             "book": primary.book,
             "page": primary.page,
-            "line": primary.line.unwrap_or(0),
             "chapter": primary.chapter,
             "sources": self.sources,
             "principle": self.principle,
@@ -234,7 +228,6 @@ impl Question {
             "rules": rules,
             "finding_kinds": finding_kinds,
             "facts": self.facts,
-            "covers": self.covers,
             "mode": self.mode,
             "scope": self.scope,
         })

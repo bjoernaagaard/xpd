@@ -61,1134 +61,1048 @@ questions:
     tier: bad
     task: associations
     sources:
-      - { book: tufte, page: 13, line: 108, chapter: "1 Graphical Excellence" }
-      - { book: cleveland, page: 168, chapter: "3.7 Loess" }
-      - { book: wilke, page: 145, chapter: "14 Visualizing Trends" }
+      - { book: tufte, page: 13, chapter: "1 Graphical Excellence", quote: "Graphics reveal data. Indeed graphics can be more precise and revealing" }
+      - { book: cleveland, page: 168, chapter: "3.7 Loess", quote: "In Figure 3.44 a smooth curve has been added to the hamster" }
+      - { book: wilke, page: 145, chapter: "14 Visualizing Trends", quote: "the trend on top of or instead of the actual data points" }
     principle: "Show the data"
     text: "Does the chart show the observations themselves, avoiding cosmetic spline interpolation while overlaying any statistical trend smoother (such as LOESS or OLS) as a separate trace?"
     look: "Whether points or values are drawn or only an aggregate, and whether a fitted line runs through the middle of the points as its own trace."
     kinds: ["any"]
     facts: []
     plotly: "Draw the observations with px.scatter or px.line(markers=True) and add a fit as a separate trace."
-    covers: [108, 118, 983]
     mode: "judgment"
   - id: substance
     tier: bad
     scope: page
     task: layout-and-type
     sources:
-      - { book: tufte, page: 13, line: 109, chapter: "1 Graphical Excellence" }
-      - { book: cleveland, page: 25, chapter: "2.2 Clear Vision" }
+      - { book: tufte, page: 13, chapter: "1 Graphical Excellence", quote: "- • induce the viewer to think about the substance rather than" }
+      - { book: cleveland, page: 25, chapter: "2.2 Clear Vision", quote: "are the reason for the existence of the graph" }
     principle: "Substance over method"
     text: "Does the design send the reader to the substance of the data rather than to the method, the graphic design or the software, and would someone who knows the subject and the statistics stand behind it?"
     look: "Decoration and software defaults that draw the eye, and patterns that could be noise or an artifact of how the data were collected."
     kinds: ["any", "table"]
     facts: []
     plotly: "Start from template=\"simple_white\" and remove what does not serve the data."
-    covers: [109, 514, 1346, 3212, 3268, 3658, 5238, 7982]
     mode: "judgment"
   - id: compare
     tier: bad
     task: multipanel
     sources:
-      - { book: tufte, page: 13, line: 113, chapter: "1 Graphical Excellence" }
-      - { book: cleveland, page: 259, chapter: "4.9 Graphing Along a Common Scale" }
-      - { book: wilke, page: 255, chapter: "21 Multipanel Figures" }
+      - { book: tufte, page: 13, chapter: "1 Graphical Excellence", quote: "- • encourage the eye to compare different pieces of data" }
+      - { book: cleveland, page: 259, chapter: "4.9 Graphing Along a Common Scale", quote: "assembly of values on a single panel is far more efficient." }
+      - { book: wilke, page: 259, chapter: "21 Multipanel Figures", quote: "Placing all the panels onto the same y axis reveals" }
     principle: "Encourage comparison"
     text: "Are the values the reader must compare placed side by side in one view, with marks of the same shape on a common scale?"
     look: "Comparisons split over separate charts, tabs or pages, and different shapes or scales for the things compared."
     kinds: ["any", "table"]
     facts: []
     plotly: "Put the compared series in one figure or in facet_col panels with shared axes."
-    covers: [113, 979, 5638, 6795, 7755]
     mode: "judgment"
   - id: overview-and-detail
     tier: bad
     task: multipanel
     sources:
-      - { book: tufte, page: 13, line: 114, chapter: "1 Graphical Excellence" }
-      - { book: cleveland, page: 110, chapter: "2.6 General Strategy" }
+      - { book: tufte, page: 13, chapter: "1 Graphical Excellence", quote: "- • reveal the data at several levels of detail, from a" }
+      - { book: cleveland, page: 110, chapter: "2.6 General Strategy", quote: "a large amount of quantitative information being shown on a graph" }
     principle: "Several levels of detail"
     text: "Can a reader see the overall pattern at a glance and the fine structure up close, in one coherent display of a complex data set?"
     look: "Whether the whole data set is shown and organized, or only a slice or an aggregate that loses the detail."
     kinds: ["any", "table"]
     facts: []
     plotly: "Show all rows in one figure, and order or group them with category_orders."
-    covers: [106, 112, 114, 5355, 5958, 6793, 8210]
     mode: "judgment"
   - id: purpose
     tier: bad
     scope: page
     task: layout-and-type
     sources:
-      - { book: tufte, page: 13, line: 115, chapter: "1 Graphical Excellence" }
-      - { book: wilke, page: 333, chapter: "29 Telling a Story and Making a Point" }
+      - { book: tufte, page: 13, chapter: "1 Graphical Excellence", quote: "- • serve a reasonably clear purpose: description, exploration, tabulation, or decoration" }
+      - { book: wilke, page: 333, chapter: "29 Telling a Story and Making a Point", quote: "Most data visualization is done for the purpose of communication" }
     principle: "A clear purpose"
     text: "What is the chart for, description, exploration, tabulation or decoration, and is a chart the right format for it, or would a sentence, a table or a combination serve better?"
     look: "The question the reader brings, and whether the chart answers it or only decorates the page."
     kinds: ["any", "table"]
     facts: []
     plotly: "Choose the px function for the comparison the reader must make, or go.Table for lookup."
-    covers: [80, 115, 7110, 7114]
     mode: "judgment"
   - id: integrate-text
     tier: ugly
     scope: page
     task: layout-and-type
     sources:
-      - { book: tufte, page: 13, line: 116, chapter: "1 Graphical Excellence" }
-      - { book: cleveland, page: 54, chapter: "2.3 Clear Understanding" }
-      - { book: wilke, page: 267, chapter: "22 Titles, Captions, and Tables" }
+      - { book: tufte, page: 13, chapter: "1 Graphical Excellence", quote: "- • be closely integrated with the statistical and verbal descriptions of" }
+      - { book: cleveland, page: 56, chapter: "2.3 Clear Understanding", quote: "a viewer is usually well served by a caption" }
+      - { book: wilke, page: 268, chapter: "22 Titles, Captions, and Tables", quote: "I consistently show figures without integrated titles and with separate captions" }
     principle: "Graphics integrated with text"
     text: "Is the chart run into the text that discusses it, in the same typeface, without ruled lines that wall it off, repeated near later references, and with Figure spelled out?"
     look: "The report, notebook or dashboard text around the chart, and the caption."
     kinds: ["any", "table"]
     facts: []
     plotly: "Set layout.font.family to the page's typeface and place the figure beside its paragraph."
-    covers: [62, 116, 7124, 7892, 7895, 7897, 7901]
     mode: "judgment"
   - id: map-area
     tier: bad
     task: geospatial
     sources:
-      - { book: tufte, page: 20, line: 427, chapter: "1 Graphical Excellence" }
-      - { book: wilke, page: 172, chapter: "15 Visualizing Geospatial Data" }
+      - { book: tufte, page: 20, chapter: "1 Graphical Excellence", quote: "The maps repay careful study. Notice how quickly and naturally our attention" }
+      - { book: wilke, page: 174, chapter: "15 Visualizing Geospatial Data", quote: "Choropleths work best when the coloring represents a density" }
     principle: "Area on maps"
     text: "On a shaded map, does land area stand for importance where the quantity is people or counts, and could collection practice explain the pattern?"
     look: "Large sparsely populated regions that dominate the map."
     kinds: ["map"]
     facts: []
     plotly: "Use px.scatter_geo with size by count, or a sorted px.bar of the regions."
-    covers: [427, 429]
     mode: "judgment"
   - id: small-data-table
     tier: ugly
     task: tables
     sources:
-      - { book: tufte, page: 33, line: 625, chapter: "1 Graphical Excellence" }
+      - { book: tufte, page: 33, chapter: "1 Graphical Excellence", quote: "He was right: small, noncomparative, highly labeled data sets usually belong in" }
     principle: "Tables for small data sets"
     text: "Does the chart draw 4 or fewer unlabeled numbers (or a small lookup set of exact values) where a table or sentence communicates faster?"
     look: "Very small charts with 4 or fewer values lacking direct value labels, or tables forced into bars."
     kinds: ["any"]
     facts: ["values", "axes"]
     plotly: "Use go.Table(header=..., cells=...) or write the numbers in the text."
-    covers: [556, 625, 4341, 4772, 7126, 7130, 7166, 7178, 7755]
     mode: "hybrid"
   - id: multivariate
     tier: bad
     task: associations
     sources:
-      - { book: tufte, page: 51, line: 1354, chapter: "1 Graphical Excellence" }
-      - { book: cleveland, page: 193, chapter: "3.9 Scatterplot Matrices" }
-      - { book: wilke, page: 117, chapter: "12 Visualizing Associations Among Two or More Quantitative Variables" }
+      - { book: tufte, page: 51, chapter: "1 Graphical Excellence", quote: "Graphical excellence is nearly always multivariate." }
+      - { book: cleveland, page: 193, chapter: "3.9 Scatterplot Matrices", quote: "The upper left triangle of the scatterplot matrix has all of the" }
+      - { book: wilke, page: 117, chapter: "12 Visualizing Associations Among Two or More Quantitative Variables", quote: "we may be interested in how these variables relate to each other" }
     principle: "Graphical excellence is nearly always multivariate"
     text: "Does the chart show the variables that explain the pattern, a scatter for a relationship between two variables and added explanatory or spatial variables for a time series, rather than one variable alone?"
     look: "Bivariate data forced into bars, and a time series shown as chronology with no explanatory variable."
     kinds: ["any"]
     facts: []
     plotly: "Use px.scatter(x=, y=) for a relationship, and color, size or facet_col for a third variable."
-    covers: [287, 766, 798, 850, 1007, 1354, 3270]
     mode: "judgment"
   - id: zero-baseline
     tier: bad
     task: amounts
     sources:
-      - { book: tufte, page: 54, line: 1391, chapter: "2 Graphical Integrity" }
-      - { book: wilke, page: 207, chapter: "17 The Principle of Proportional Ink" }
-      - { book: cleveland, page: 92, chapter: "2.5 Scales" }
+      - { book: tufte, page: 54, chapter: "2 Graphical Integrity", quote: "Here are several graphics that fail to tell the truth. First, the" }
+      - { book: wilke, page: 208, chapter: "17 The Principle of Proportional Ink", quote: "This figure is misleading, because the y-axis scale starts at" }
+      - { book: cleveland, page: 92, chapter: "2.5 Scales", quote: "the data are magnitudes, it is helpful to have zero included in" }
     principle: "Bars start at zero"
     text: "Do the bars and filled areas start at zero, so a negative value or a difference is not disguised, and is a removed zero shown as removed?"
     look: "The value axis range, where the bars begin, and negative values."
     kinds: ["bar", "histogram", "area"]
     facts: ["axes"]
     plotly: "Leave the bar axis on autorange, which includes zero, and write no range_y that starts above it."
-    covers: [1391]
     mode: "mechanical"
   - id: labels
     tier: bad
     task: layout-and-type
     sources:
-      - { book: tufte, page: 56, line: 1527, chapter: "2 Graphical Integrity" }
-      - { book: cleveland, page: 54, chapter: "2.3 Clear Understanding" }
-      - { book: wilke, page: 270, chapter: "22 Titles, Captions, and Tables" }
+      - { book: tufte, page: 56, chapter: "2 Graphical Integrity", quote: "Clear, detailed, and thorough labeling should be used to defeat graphical distortion" }
+      - { book: cleveland, page: 55, chapter: "2.3 Clear Understanding", quote: "explanation of the data that are graphed and of the inferences drawn" }
+      - { book: wilke, page: 270, chapter: "22 Titles, Captions, and Tables", quote: "axes and legends need titles as well" }
     principle: "Clear, detailed labeling"
     text: "Are the scales, units, sources and important events labeled on the chart, so no reading is ambiguous, and does an exploratory chart say how to read it?"
     look: "Axis titles with units, a source note, annotations at events and outliers, and the words that explain the design."
     kinds: ["any"]
     facts: ["text"]
     plotly: "Set labels={...} with units and add fig.add_annotation at each event and outlier."
-    covers: [1527, 4001, 4341, 5355, 7884, 7945, 7974]
     mode: "judgment"
   - id: lie-factor
     tier: wrong
     task: amounts
     sources:
-      - { book: tufte, page: 57, line: 1533, chapter: "2 Graphical Integrity" }
-      - { book: wilke, page: 207, chapter: "17 The Principle of Proportional Ink" }
+      - { book: tufte, page: 57, chapter: "2 Graphical Integrity", quote: "Lie Factors greater than 1.05 or less than .95 indicate substantial distortion" }
+      - { book: wilke, page: 207, chapter: "17 The Principle of Proportional Ink", quote: "region should be directly proportional to the corresponding value" }
     principle: "The Lie Factor"
     text: "Is the size of each mark proportional to its number? Divide the size of an effect in the chart by its size in the data; a Lie Factor outside 0.95 to 1.05 is a distortion."
     look: "Bubble and icon sizes, bar lengths, areas, cut axes, and type or arrows that stretch one value; printed numbers do not excuse a lying mark."
     kinds: ["any"]
     facts: []
     plotly: "Use sizemode=\"area\" for marker sizes and bars from zero."
-    covers: [110, 1481, 1525, 1533, 1535, 1625, 2517, 2751, 3186]
     mode: "hybrid"
   - id: design-variation
     tier: wrong
     task: time-series
     sources:
-      - { book: tufte, page: 61, line: 1863, chapter: "2 Graphical Integrity" }
-      - { book: cleveland, page: 80, chapter: "2.5 Scales" }
+      - { book: tufte, page: 61, chapter: "2 Graphical Integrity", quote: "to continue its march to the very end in a consistent fashion" }
     principle: "Show data variation, not design variation"
     text: "Do scales, time intervals, periods and design stay constant across the chart, so every visible change is a change in the data?"
     look: "Uneven intervals on a time axis, partial periods next to full ones, a second y axis, and connector slopes set by spacing."
     kinds: ["any"]
     facts: ["axes"]
     plotly: "Plot dates on a date axis, normalize partial periods, and keep one y axis."
-    covers: [977, 1436, 1563, 1685, 1863]
     mode: "hybrid"
   - id: deflate-money
     tier: wrong
     task: time-series
     sources:
-      - { book: tufte, page: 68, line: 2635, chapter: "2 Graphical Integrity" }
+      - { book: tufte, page: 68, chapter: "2 Graphical Integrity", quote: "Computing expenditures in constant (real) dollars per capita reveals a quite" }
     principle: "Deflated money"
     text: "If the chart shows money over time, is it in deflated and standardized units, such as constant euro per person, and does a label say whether it is nominal or real?"
     look: "A currency in the axis title or data, the years plotted, and the word nominal, real or constant with a base year."
     kinds: ["line", "bar", "area"]
     facts: ["x-values", "text"]
     plotly: "Divide by a price index (and population) before px.line and title the axis like \"Price, 2015 euro\"."
-    covers: [2603, 2635]
     mode: "hybrid"
   - id: dimensions
     tier: bad
     task: color-and-encoding
     sources:
-      - { book: tufte, page: 71, line: 2816, chapter: "2 Graphical Integrity" }
-      - { book: wilke, page: 305, chapter: "26 Don't Go 3D" }
+      - { book: tufte, page: 71, chapter: "2 Graphical Integrity", quote: "varying both dimensions simultaneously in response to changes in one-dimensional data" }
+      - { book: wilke, page: 306, chapter: "26 Don't Go 3D", quote: "is rare that I see a 3D plot that couldn't be improved" }
     principle: "No more dimensions than the data"
     text: "Does the chart depict more varying dimensions than the data have, through 3D, perspective, areas or volumes for one-dimensional numbers?"
     look: "3D traces, perspective, icons scaled in two dimensions, and marks that hide others."
     kinds: ["any"]
     facts: []
     plotly: "Use px.bar or px.line in two dimensions."
-    covers: [1565, 1567, 2594, 2733, 2816, 2942, 4341]
     mode: "mechanical"
   - id: context
     tier: wrong
     task: time-series
     sources:
-      - { book: tufte, page: 74, line: 2968, chapter: "2 Graphical Integrity" }
+      - { book: tufte, page: 74, chapter: "2 Graphical Integrity", quote: "graphics must bear on the question at the heart of quantitative thinking" }
     principle: "Context is essential"
     text: "Does the chart show enough data around its point, the years before and after a change and comparison series, to answer compared with what?"
     look: "The number of time points, whether the change is shown against the trend before it, and comparison groups."
     kinds: ["line", "bar", "area", "scatter"]
     facts: ["x-values"]
     plotly: "Plot all years with px.line and add the comparison series in the same figure."
-    covers: [824, 1623, 2968, 2995, 3054]
     mode: "hybrid"
   - id: right-numbers
     tier: bad
     task: layout-and-type
     sources:
-      - { book: tufte, page: 80, line: 3233, chapter: "3 Sources of Graphical Integrity and Sophistication" }
+      - { book: tufte, page: 80, chapter: "3 Sources of Graphical Integrity and Sophistication", quote: "If the statistics are boring, then you’ve got the wrong numbers. Finding" }
     principle: "The right numbers"
     text: "Are these the right numbers for the question: a sound model, enough data, and a statistic worth showing, rather than a thin or simple series dressed up?"
     look: "A simple linear change that one or two numbers would summarize, a puny data set, a model the chart is asked to rescue."
     kinds: ["any", "table"]
     facts: []
     plotly: "Report a simple change as a number in the text and keep the figure for varied data."
-    covers: [295, 3233]
     mode: "judgment"
   - id: data-ink
     tier: ugly
     task: layout-and-type
     sources:
-      - { book: tufte, page: 96, line: 3819, chapter: "4 Data-Ink and Graphical Redesign" }
-      - { book: cleveland, page: 28, chapter: "2.2 Clear Vision" }
-      - { book: wilke, page: 277, chapter: "23 Balance the Data and the Context" }
+      - { book: tufte, page: 96, chapter: "4 Data-Ink and Graphical Redesign", quote: "Maximize the data-ink ratio, within reason." }
+      - { book: cleveland, page: 27, chapter: "2.2 Clear Vision", quote: "arrows for picking up and setting down are superfluous" }
+      - { book: wilke, page: 278, chapter: "23 Balance the Data and the Context", quote: "overly minimizing the plot elements that provide them can result in figures" }
     principle: "Maximize the data-ink ratio"
     text: "Which ink shows no data? Could the background tint, frame, ticks, debris or uniform notes be erased or moved to the caption without loss, after a revision that compares versions?"
     look: "Background fills, boxes, tick marks, heavy axes, and notes that apply to every mark."
     kinds: ["any"]
     facts: ["axes"]
     plotly: "Use template=\"simple_white\" and remove what carries no data."
-    covers: [86, 3819, 3821, 3829, 3881, 3949, 3955, 3973, 3987, 4078, 6807, 7102]
     mode: "hybrid"
   - id: repeat-cycle
     tier: bad
     task: time-series
     sources:
-      - { book: tufte, page: 98, line: 3859, chapter: "4 Data-Ink and Graphical Redesign" }
-      - { book: cleveland, page: 185, chapter: "3.8 Time Series" }
+      - { book: tufte, page: 98, chapter: "4 Data-Ink and Graphical Redesign", quote: "Redundancy, upon occasion, has its uses: giving a context and order to" }
+      - { book: cleveland, page: 185, chapter: "3.8 Time Series", quote: "Figure 3.58 shows a cycle plot, a graphical method that was invented" }
     principle: "Repeat a cycle"
     text: "For a cyclical series such as hours, seasons or longitude, does the chart repeat part of the cycle or overlay its phases, so the eye can follow across the seam?"
     look: "Where the series wraps, and whether both phases of an annual cycle are shown."
     kinds: ["line", "heatmap", "map"]
     facts: []
     plotly: "Append the first part of the cycle to the end of the data before px.line."
-    covers: [3859, 3863, 3869, 6832, 6834]
     mode: "judgment"
   - id: redundant-ink
     tier: ugly
     task: color-and-encoding
     sources:
-      - { book: tufte, page: 100, line: 3877, chapter: "4 Data-Ink and Graphical Redesign" }
-      - { book: wilke, page: 235, chapter: "19 Common Pitfalls of Color Use" }
+      - { book: tufte, page: 100, chapter: "4 Data-Ink and Graphical Redesign", quote: "Redundant data-ink depicts the same number over and over" }
+      - { book: wilke, page: 235, chapter: "19 Common Pitfalls of Color Use", quote: "coloring for the sake of coloring, without having a clear purpose" }
     principle: "Erase redundant data-ink"
     text: "Does any number appear more than once, as a bar with its label and its own color, or as two symmetric halves, without a reason such as context or easier comparison?"
     look: "Color that repeats an axis, labels that repeat a scale, mirrored halves."
     kinds: ["any"]
     facts: []
     plotly: "Drop color= when it repeats x or y."
-    covers: [3845, 3859, 3877]
     mode: "hybrid"
   - id: uniform-notes-to-caption
     tier: ugly
     task: layout-and-type
     sources:
-      - { book: tufte, page: 101, line: 3949, chapter: "4 Data-Ink and Graphical Redesign" }
-      - { book: cleveland, page: 50, chapter: "2.2 Clear Vision" }
+      - { book: tufte, page: 101, chapter: "4 Data-Ink and Graphical Redesign", quote: "Vigorous pruning improves the graphic immensely, while still retaining all the data" }
+      - { book: cleveland, page: 47, chapter: "2.2 Clear Vision", quote: "notes can go in the text or the caption" }
     principle: "Move uniform notes to the caption"
     text: "Are repeated bar outlines, repeated panel frames, and uniform annotations such as identical significance markers moved to the caption?"
     look: "Identical notes, asterisks, or legends repeated across every bar or panel."
     kinds: ["any"]
     facts: []
     plotly: "Remove repeated per-bar markers and state uniform notes once in the subtitle or caption."
-    covers: [3949, 3955]
     mode: "judgment"
   - id: reference-curves
     tier: bad
     task: associations
     sources:
-      - { book: tufte, page: 103, line: 3973, chapter: "4 Data-Ink and Graphical Redesign" }
-      - { book: cleveland, page: 40, chapter: "2.2 Clear Vision" }
-      - { book: wilke, page: 287, chapter: "23 Balance the Data and the Context" }
+      - { book: tufte, page: 103, chapter: "4 Data-Ink and Graphical Redesign", quote: "The grid ticks compete with the essential information of the graphic, the" }
+      - { book: cleveland, page: 39, chapter: "2.2 Clear Vision", quote: "Any superfluous aspects, such as unneeded tick marks, should be eliminated" }
+      - { book: wilke, page: 287, chapter: "23 Balance the Data and the Context", quote: "I prefer to draw a diagonal line rather than a grid" }
     principle: "Keep organizing reference curves"
     text: "Where a theoretical curve or benchmark organizes the observations, is it drawn lightly behind the data while non-data interior grid marks are erased?"
     look: "Reference curves, target lines, and theoretical baselines compared with grid clutter."
     kinds: ["line", "scatter"]
     facts: []
     plotly: "Keep thin gray reference traces with add_hline or go.Scatter and erase the background grid."
-    covers: [3973, 3987]
     mode: "judgment"
   - id: vibration
     tier: ugly
     task: color-and-encoding
     sources:
-      - { book: tufte, page: 108, line: 4092, chapter: "5 Chartjunk: Vibrations, Grids, and Ducks" }
+      - { book: tufte, page: 108, chapter: "5 Chartjunk: Vibrations, Grids, and Ducks", quote: "But statistical graphics are also often drawn up so as to shimmer." }
     principle: "Moire vibration"
     text: "Do hatching, stripes, patterned fills, fields of ticks or doubled lines shimmer? Use flat gray tints or labels in words."
     look: "Pattern fills, dense ticks and doubled grid lines."
     kinds: ["any"]
     facts: []
     plotly: "Remove pattern_shape and use flat gray fills."
-    covers: [3993, 4092, 4430]
     mode: "mechanical"
   - id: grid
     tier: ugly
     task: layout-and-type
     sources:
-      - { book: tufte, page: 112, line: 4531, chapter: "5 Chartjunk: Vibrations, Grids, and Ducks" }
-      - { book: wilke, page: 282, chapter: "23 Balance the Data and the Context" }
-      - { book: cleveland, page: 166, chapter: "3.6 Visual Reference Grids" }
+      - { book: tufte, page: 112, chapter: "5 Chartjunk: Vibrations, Grids, and Ducks", quote: "One of the more sedate graphical elements, the grid should usually be" }
+      - { book: wilke, page: 282, chapter: "23 Balance the Data and the Context", quote: "a grid with major and minor lines can be too dense" }
+      - { book: cleveland, page: 166, chapter: "3.6 Visual Reference Grids", quote: "a visual reference grid, the vertical and horizontal lines in gray" }
     principle: "Mute the grid"
     text: "Are heavy or dual-direction grids removed, keeping only faint directional major gridlines perpendicular to the primary value axis when value lookup matters?"
     look: "Grid color and weight against the data, and whether the grid hides peaks."
     kinds: ["any"]
     facts: ["axes"]
     plotly: "Use template=\"simple_white\", or add a faint directional gridcolor perpendicular to the measured axis."
-    covers: [798, 3799, 4531, 4535, 4547, 4555, 4576, 4582, 4584]
     mode: "hybrid"
   - id: duck
     tier: ugly
     task: color-and-encoding
     sources:
-      - { book: tufte, page: 116, line: 4588, chapter: "5 Chartjunk: Vibrations, Grids, and Ducks" }
+      - { book: tufte, page: 116, chapter: "5 Chartjunk: Vibrations, Grids, and Ducks", quote: "When a graphic is taken over by decorative forms or computer debris," }
     principle: "The duck"
     text: "Has decoration taken over the chart, so that its structure is a style rather than data?"
     look: "Gauges, icons, pictures, ornamental shapes and effects that carry no number."
     kinds: ["any"]
     facts: []
     plotly: "Replace the decorative form with a plain px chart or a number."
-    covers: [4588, 4839]
     mode: "mechanical"
   - id: quartile-plot
     tier: ugly
     task: distributions
     sources:
-      - { book: tufte, page: 124, line: 4877, chapter: "6 Data-Ink Maximization and Graphical Design" }
-      - { book: cleveland, page: 139, chapter: "3.3 Distributions" }
-      - { book: wilke, page: 83, chapter: "9 Visualizing Many Distributions at Once" }
+      - { book: tufte, page: 124, chapter: "6 Data-Ink Maximization and Graphical Design", quote: "The revised design, a quartile plot, shows the same five numbers. It" }
+      - { book: wilke, page: 83, chapter: "9 Visualizing Many Distributions at Once", quote: "A boxplot divides the data into quartiles and visualizes them in a standardized" }
     principle: "The quartile plot"
     text: "Would an offset quartile plot, a line with a gap for the middle half, show the five numbers with less ink than the box?"
     look: "Box outlines and whiskers when only the five-number summary is needed."
     kinds: ["box"]
     facts: []
     plotly: "Draw the minimum, quartiles, median and maximum with go.Scatter lines."
-    covers: [4877, 4883, 4901]
     mode: "hybrid"
   - id: bar-erase
     tier: ugly
     task: amounts
     sources:
-      - { book: tufte, page: 127, line: 4954, chapter: "6 Data-Ink Maximization and Graphical Design" }
-      - { book: wilke, page: 286, chapter: "23 Balance the Data and the Context" }
+      - { book: tufte, page: 129, chapter: "6 Data-Ink Maximization and Graphical Design", quote: "no frame, no vertical axis, no ticks, and the white grid" }
+      - { book: wilke, page: 286, chapter: "23 Balance the Data and the Context", quote: "I encourage you to vary these parameters until you have a figure" }
     principle: "Redesign the bar chart"
     text: "Could the bar chart drop its box, its vertical axis line and its ticks, with white grid lines cut through the bars and a thin baseline?"
     look: "The frame, axis line, ticks and baseline around the bars."
     kinds: ["bar", "histogram", "box"]
     facts: []
     plotly: "Use template=\"simple_white\" with showline=False on the value axis."
-    covers: [4954, 4983, 5012, 5043, 5072, 5101, 5132]
     mode: "hybrid"
   - id: range-frame
     tier: ugly
     task: associations
     sources:
-      - { book: tufte, page: 130, line: 5156, chapter: "6 Data-Ink Maximization and Graphical Design" }
-      - { book: cleveland, page: 32, chapter: "2.2 Clear Vision" }
+      - { book: tufte, page: 130, chapter: "6 Data-Ink Maximization and Graphical Design", quote: "A useful fact, brought to notice by the maximization and erasing principles," }
     principle: "The range-frame"
     text: "Could the axis lines end at the data's minimum and maximum, labeled with those values, so the frame itself reports the range?"
     look: "Axis lines that run to round numbers beyond the data."
     kinds: ["scatter", "line"]
     facts: []
     plotly: "Set the axis range and tickvals to the data minimum and maximum, with showline=True."
-    covers: [5156, 5186, 5751]
     mode: "judgment"
   - id: marginal
     tier: bad
     task: distributions
     sources:
-      - { book: tufte, page: 133, line: 5192, chapter: "6 Data-Ink Maximization and Graphical Design" }
-      - { book: wilke, page: 252, chapter: "20 Redundant Coding" }
+      - { book: tufte, page: 133, chapter: "6 Data-Ink Maximization and Graphical Design", quote: "Finally, the entire frame can be turned into data by framing the" }
+      - { book: wilke, page: 252, chapter: "20 Redundant Coding", quote: "by placing the density plots into the margins of a scatterplot" }
     principle: "The dot-dash-plot"
     text: "Would the marginal distribution of each variable, as a rug or a quartile plot on the frame, show what the scatter hides?"
     look: "Distributions of x and of y that the scatter alone does not show."
     kinds: ["scatter"]
     facts: []
     plotly: "Add marginal_x=\"rug\" and marginal_y=\"rug\" to px.scatter where the marginals matter."
-    covers: [4877, 5180, 5192, 5200, 5216]
     mode: "judgment"
   - id: multifunction
     tier: ugly
     task: layout-and-type
     sources:
-      - { book: tufte, page: 139, line: 5258, chapter: "7 Multifunctioning Graphical Elements" }
+      - { book: tufte, page: 139, chapter: "7 Multifunctioning Graphical Elements", quote: "Mobilize every graphical element, perhaps several times over, to show the data." }
     principle: "Multifunctioning graphical elements"
     text: "Could a label, a tick, a grid line or an identifier also carry data, such as exact values as ticks, grid lines at events, identifiers in a meaningful order, or digits as marks?"
     look: "Round-number ticks, arbitrary grid spacing, alphabetical identifiers."
     kinds: ["any"]
     facts: []
     plotly: "Set tickvals and ticktext to data values, and add_vline at events."
-    covers: [550, 5258, 5264, 5270, 5411, 5667, 5758, 5768, 5774, 5805, 5840]
     mode: "judgment"
   - id: puzzle
     tier: bad
     task: color-and-encoding
     sources:
-      - { book: tufte, page: 139, line: 5260, chapter: "7 Multifunctioning Graphical Elements" }
-      - { book: cleveland, page: 44, chapter: "2.2 Clear Vision" }
-      - { book: wilke, page: 233, chapter: "19 Common Pitfalls of Color Use" }
+      - { book: tufte, page: 139, chapter: "7 Multifunctioning Graphical Elements", quote: "The danger of multifunctioning elements is that they tend to generate graphical" }
+      - { book: cleveland, page: 46, chapter: "2.2 Clear Vision", quote: "slightly harder because we must look back and forth between the key" }
+      - { book: wilke, page: 234, chapter: "19 Common Pitfalls of Color Use", quote: "should use color to enhance figures and make them easier to read" }
     principle: "Graphical puzzles"
     text: "Can the reader see the pattern directly, without translating color codes, symbols or abbreviations into words through a key?"
     look: "Legends with many codes, shading or symbol keys, abbreviations."
     kinds: ["any"]
     facts: []
     plotly: "Label marks with text= or annotations instead of a coded legend."
-    covers: [5260, 5895, 7978]
     mode: "judgment"
   - id: zero-and-missing
     tier: wrong
     task: tables
     sources:
-      - { book: tufte, page: 145, line: 5483, chapter: "7 Multifunctioning Graphical Elements" }
+      - { book: tufte, page: 145, chapter: "7 Multifunctioning Graphical Elements", quote: "Very occasionally the grid can report directly on the data. This grid" }
     principle: "Zero and missing"
     text: "Are zero values and missing values drawn differently, so an absent bar or a blank cell is not read as zero?"
     look: "Blank cells, absent bars and gaps in a series."
     kinds: ["bar", "heatmap", "map", "line", "table"]
     facts: ["table-numbers"]
     plotly: "Keep NaN as a gap and mark a true zero with a visible mark or text."
-    covers: [664, 5483]
     mode: "hybrid"
   - id: meaningful-id-order
     tier: bad
     task: amounts
     sources:
-      - { book: tufte, page: 149, line: 5758, chapter: "7 Multifunctioning Graphical Elements" }
-      - { book: cleveland, page: 244, chapter: "4.6 Order on Dot Plots" }
+      - { book: tufte, page: 149, chapter: "7 Multifunctioning Graphical Elements", quote: "Numbers also double-function when used both to name things (like an identification" }
+      - { book: cleveland, page: 247, chapter: "4.6 Order on Dot Plots", quote: "degrades our visual decoding of the distribution of the values along the" }
     principle: "Meaningful identifier order"
     text: "When items carry identification codes or labels, are those identifiers assigned in a meaningful order such as chronological or size order rather than alphabetically?"
     look: "Numbered codes, cohort IDs, or category labels used as identifiers."
     kinds: ["any", "table"]
     facts: []
     plotly: "Order identifiers by time, rank, or substantive group in both charts and AG Grid or go.Table rows."
-    covers: [5758]
     mode: "judgment"
   - id: data-positioned-labels
     tier: ugly
     task: amounts
     sources:
-      - { book: tufte, page: 150, line: 5768, chapter: "7 Multifunctioning Graphical Elements" }
+      - { book: tufte, page: 150, chapter: "7 Multifunctioning Graphical Elements", quote: "In most graphics, the coordinate labels are far from the data measures." }
     principle: "Data-positioned value labels"
     text: "For small sets of about 30 observations or fewer where exact values matter, do coordinate ticks or direct labels sit at the observed values themselves?"
     look: "Round-number axis ticks on small datasets where exact observed values would inform the reader."
     kinds: ["any"]
     facts: ["axes"]
     plotly: "Set tickvals to observed values or place direct text labels on the marks."
-    covers: [5768, 5774, 5805, 5840]
     mode: "judgment"
   - id: color-use
     tier: bad
     task: color-and-encoding
     sources:
-      - { book: tufte, page: 154, line: 5939, chapter: "7 Multifunctioning Graphical Elements" }
-      - { book: cleveland, page: 230, chapter: "4.3 Color Encoding" }
-      - { book: wilke, page: 29, chapter: "4 Color Scales" }
+      - { book: tufte, page: 154, chapter: "7 Multifunctioning Graphical Elements", quote: "Color often generates graphical puzzles. Despite our experiences with the spectrum in" }
+      - { book: cleveland, page: 232, chapter: "4.3 Color Encoding", quote: "lightness changes or saturation changes. Thus we can use changing" }
+      - { book: wilke, page: 29, chapter: "4 Color Scales", quote: "use a sequential color scale. Such a scale" }
     principle: "Color with a natural order"
     text: "Does color show quantity with an ordered lightness scale and a natural metaphor, in light or transparent tones that keep labels readable?"
     look: "Spectrum colorscales, garish tones, and colors that hide type beneath them."
     kinds: ["heatmap", "map"]
     facts: []
     plotly: "Use a sequential scale such as color_continuous_scale=\"Greys\" or \"Blues\"."
-    covers: [5939, 6546, 7098]
     mode: "mechanical"
   - id: lines-of-sight
     tier: bad
     task: multipanel
     sources:
-      - { book: tufte, page: 155, line: 5960, chapter: "7 Multifunctioning Graphical Elements" }
-      - { book: wilke, page: 264, chapter: "21 Multipanel Figures" }
+      - { book: tufte, page: 155, chapter: "7 Multifunctioning Graphical Elements", quote: "Different visual angles for different aspects of the data also organize graphical" }
+      - { book: wilke, page: 264, chapter: "21 Multipanel Figures", quote: "and other graphical elements of the individual panels should all be aligned" }
     principle: "Lines of sight"
     text: "Is the display ordered so the eye reads it in a clear hierarchy, with steady horizontal or vertical lines of sight and aligned values?"
     look: "Panels and labels that make the eye jump, values out of alignment."
     kinds: ["any", "table"]
     facts: []
     plotly: "Align panels with make_subplots(shared_xaxes=True) or facet_row."
-    covers: [5950, 5960, 6072, 6076]
     mode: "judgment"
   - id: many-numbers
     tier: ugly
     task: associations
     sources:
-      - { book: tufte, page: 168, line: 6793, chapter: "8 Data Density and Small Multiples" }
+      - { book: tufte, page: 168, chapter: "8 Data Density and Small Multiples", quote: "Data graphics should often be based on large rather than small data" }
     principle: "Data density and the shrink principle"
     text: "How many numbers does the chart show for its area, and could it show more data, or the same data in less space, while it stays legible?"
     look: "The count of values drawn against the canvas area, and crowding that averaging, smaller dots or thinner lines would fix."
     kinds: ["any"]
     facts: ["values", "canvas"]
     plotly: "Set width and height with fig.update_layout, and add data or panels with facet_col."
-    covers: [111, 6427, 6793, 6811]
     mode: "hybrid"
   - id: scale-choice
     tier: bad
     task: time-series
     sources:
-      - { book: tufte, page: 169, line: 6822, chapter: "8 Data Density and Small Multiples" }
-      - { book: cleveland, page: 66, chapter: "2.4 Banking to 45°" }
-      - { book: wilke, page: 16, chapter: "3 Coordinate Systems and Axes" }
+      - { book: tufte, page: 169, chapter: "8 Data Density and Small Multiples", quote: "Courbes trop pointues, réduire l'échelle des Q; la sensibilité angulaire s'inscrit dans" }
+      - { book: cleveland, page: 66, chapter: "2.4 Banking to 45°", quote: "about rate of change, bank the segments to 45°" }
+      - { book: wilke, page: 15, chapter: "3 Coordinate Systems and Axes", quote: "that ensures that any important differences in position are noticeable" }
     principle: "Scales for time series"
     text: "Is the vertical scale chosen for what the curve must show, neither so steep nor so flat that change is hidden, with zero removed only where the reader sees it removed and a log scale for relative change?"
     look: "The steepness of the curve, the start of the value axis, and the span of the values."
     kinds: ["line", "area"]
     facts: ["banking"]
     plotly: "Set the y range deliberately, or log_y=True for relative change."
-    covers: [6822, 6823, 6825, 6827]
     mode: "judgment"
   - id: small-multiples
     tier: bad
     task: multipanel
     sources:
-      - { book: tufte, page: 170, line: 6842, chapter: "8 Data Density and Small Multiples" }
-      - { book: wilke, page: 255, chapter: "21 Multipanel Figures" }
-      - { book: cleveland, page: 198, chapter: "3.10 Coplots of Scattered Data" }
+      - { book: tufte, page: 170, chapter: "8 Data Density and Small Multiples", quote: "Small multiples resemble the frames of a movie: a series of graphics," }
+      - { book: wilke, page: 257, chapter: "21 Multipanel Figures", quote: "is important that each panel uses the same axis ranges and scaling" }
+      - { book: cleveland, page: 198, chapter: "3.10 Coplots of Scattered Data", quote: "of the given panel proceed from left to right and from bottom" }
     principle: "Small multiples"
     text: "For a series of charts indexed by time or a category, are the panels side by side with the same design and the same scales, in a meaningful order?"
     look: "Animation frames, tabs or separate figures for the index, and free scales across panels."
     kinds: ["panels"]
     facts: []
     plotly: "Use facet_col with shared axes in place of animation_frame."
-    covers: [904, 6842, 7047]
     mode: "mechanical"
   - id: craft
     tier: ugly
     task: layout-and-type
     sources:
-      - { book: tufte, page: 177, line: 7115, chapter: "9 Aesthetics and Technique in Data Graphical Design" }
-      - { book: cleveland, page: 53, chapter: "2.2 Clear Vision" }
+      - { book: tufte, page: 177, chapter: "9 Aesthetics and Technique in Data Graphical Design", quote: "- • are drawn in a professional manner, with the technical details" }
+      - { book: cleveland, page: 53, chapter: "2.2 Clear Vision", quote: "these processes, if not done with care, can interfere with visual clarity" }
     principle: "Careful production"
     text: "Is the chart drawn with care in its technical details: no repeated or mistyped scale values, no clipped or overlapping text, one typeface?"
     look: "Tick labels, overlapping annotations, clipped margins, mixed fonts."
     kinds: ["any", "table"]
     facts: []
     plotly: "Check the rendered figure with fig.write_image and fix margins with update_layout(margin=...)."
-    covers: [664, 7115]
     mode: "judgment"
   - id: text-table-for-prose
     tier: ugly
     task: tables
     sources:
-      - { book: tufte, page: 178, line: 7126, chapter: "9 Aesthetics and Technique in Data Graphical Design" }
+      - { book: tufte, page: 178, chapter: "9 Aesthetics and Technique in Data Graphical Design", quote: "The conventional sentence is a poor way to show more than two" }
     principle: "Aligned text-table for small comparisons"
     text: "When presenting a handful of numbers for direct comparison, are they arranged in a clean aligned table rather than buried inside prose or boxed widgets?"
     look: "Small comparison tables, KPI strips, and inline summary metrics."
     kinds: ["table"]
     facts: ["table-structure"]
     plotly: "Use a minimal go.Table or borderless AG Grid with aligned columns and no heavy chrome."
-    covers: [7126, 7130]
     mode: "judgment"
   - id: table-alignment-and-precision
     tier: bad
     task: tables
     sources:
-      - { book: tufte, page: 178, line: 7130, chapter: "9 Aesthetics and Technique in Data Graphical Design" }
-      - { book: wilke, page: 273, chapter: "22 Titles, Captions, and Tables" }
+      - { book: tufte, page: 178, chapter: "9 Aesthetics and Technique in Data Graphical Design", quote: "Arrange the type to facilitate comparisons, as in this text-table:" }
+      - { book: wilke, page: 274, chapter: "22 Titles, Captions, and Tables", quote: "Text columns should be left aligned" }
     principle: "Table numeric alignment and consistent precision"
     text: "Are numeric columns right-aligned (or decimal-aligned) with consistent rounding, and text labels left-aligned, with no raw unformatted floating-point strings?"
     look: "Column alignment, decimal places, and valueFormatter or cells.format settings."
     kinds: ["table"]
     facts: ["table-numbers"]
     plotly: "In AG Grid set type='numericColumn' and valueFormatter; in go.Table set cells.align='right' and cells.format."
-    covers: [7130, 7166]
     mode: "mechanical"
   - id: order
     tier: bad
     task: amounts
     sources:
-      - { book: tufte, page: 178, line: 7149, chapter: "9 Aesthetics and Technique in Data Graphical Design" }
-      - { book: cleveland, page: 244, chapter: "4.6 Order on Dot Plots" }
-      - { book: wilke, page: 47, chapter: "6 Visualizing Amounts" }
+      - { book: tufte, page: 178, chapter: "9 Aesthetics and Technique in Data Graphical Design", quote: "There are nearly always better sequences than alphabetical—for example, ordering by content" }
+      - { book: cleveland, page: 246, chapter: "4.6 Order on Dot Plots", quote: "The data on this dot plot are ordered from smallest to largest" }
+      - { book: wilke, page: 48, chapter: "6 Visualizing Amounts", quote: "figures where bars are arranged in order of their size" }
     principle: "Order by content"
     text: "Are categories ordered by content or by value rather than alphabetically?"
     look: "The order of bars, rows, slices and panels."
     kinds: ["bar", "pie", "heatmap", "box", "panels", "table"]
     facts: ["table-structure"]
     plotly: "Set category_orders or sort the frame before px.bar."
-    covers: [7149]
     mode: "hybrid"
   - id: pie
     tier: bad
     task: proportions
     sources:
-      - { book: tufte, page: 178, line: 7166, chapter: "9 Aesthetics and Technique in Data Graphical Design" }
-      - { book: cleveland, page: 262, chapter: "4.10 Pop Charts" }
-      - { book: wilke, page: 93, chapter: "10 Visualizing Proportions" }
+      - { book: tufte, page: 178, chapter: "9 Aesthetics and Technique in Data Graphical Design", quote: "Tables are clearly the best way to show exact numerical values, although" }
+      - { book: cleveland, page: 262, chapter: "4.10 Pop Charts", quote: "The pie chart falls in the category of a pop chart" }
+      - { book: wilke, page: 96, chapter: "10 Visualizing Proportions", quote: "pie charts work well when the goal is to emphasize simple fractions" }
     principle: "Pie charts"
     text: "Is this a pie chart? Prefer sorted bars or a table for comparing values, reserving a single pie at most for 2 to 3 simple part-to-whole fractions."
     look: "Pie, donut and sunburst marks and how many slices they hold."
     kinds: ["pie"]
     facts: ["values"]
     plotly: "Use px.bar sorted by value or go.Table; avoid multi-slice, nested, or side-by-side pies."
-    covers: [7166]
     mode: "mechanical"
   - id: table-topical-groups
     tier: ugly
     task: tables
     sources:
-      - { book: tufte, page: 179, line: 7178, chapter: "9 Aesthetics and Technique in Data Graphical Design" }
+      - { book: tufte, page: 179, chapter: "9 Aesthetics and Technique in Data Graphical Design", quote: "Tables also work well when the data presentation requires many localized comparisons." }
     principle: "Supertable topical row grouping"
     text: "For dense tables with many rows or many localized comparisons, are rows organized into topical clusters of 3 to 7 rows with subtle horizontal dividers instead of a flat wall of rows or dozens of tiny bar charts?"
     look: "Row count, rowGroup or topical separators, and whether one supertable beats many small bar charts."
     kinds: ["table", "panels", "bar"]
     facts: ["table-structure"]
     plotly: "Use AG Grid rowGroup or grouped sections in go.Table to divide rows into topical paragraphs."
-    covers: [7178]
     mode: "hybrid"
   - id: table-rules-and-borders
     tier: ugly
     task: tables
     sources:
-      - { book: tufte, page: 179, line: 7179, chapter: "9 Aesthetics and Technique in Data Graphical Design" }
-      - { book: wilke, page: 273, chapter: "22 Titles, Captions, and Tables" }
+      - { book: tufte, page: 179, chapter: "9 Aesthetics and Technique in Data Graphical Design", quote: "The horizontal rules divide the data into topical paragraphs" }
+      - { book: wilke, page: 274, chapter: "22 Titles, Captions, and Tables", quote: "Do not use vertical lines" }
     principle: "Horizontal dividers only, no vertical cages or zebra stripes"
     text: "Does the table avoid vertical gridlines, full cell boxes, and alternating zebra striping, using thin horizontal rules only to separate headers, totals, and topical groups?"
     look: "Column borders, cell borders, alternating odd-row background fills, and outer frames."
     kinds: ["table"]
     facts: ["table-borders"]
     plotly: "In AG Grid disable columnBorder and oddRowBackgroundColor; in go.Table remove vertical cell lines and alternating fill colors."
-    covers: [7178, 7897]
     mode: "mechanical"
   - id: table-caption-and-source
     tier: bad
     task: tables
     sources:
-      - { book: tufte, page: 179, line: 7182, chapter: "9 Aesthetics and Technique in Data Graphical Design" }
-      - { book: wilke, page: 275, chapter: "22 Titles, Captions, and Tables" }
+      - { book: tufte, page: 179, chapter: "9 Aesthetics and Technique in Data Graphical Design", quote: "Based on 12,782 interviews with voters at their polling places. Shown is" }
+      - { book: wilke, page: 275, chapter: "22 Titles, Captions, and Tables", quote: "for tables it is customary to place it above" }
     principle: "Table scope, units, and source note"
     text: "Does the table state its title, units, sample or scope, and data source clearly beside or inside the display so the numbers stand on their own?"
     look: "Table title, subtitle, column units, footnotes, and source attribution."
     kinds: ["table"]
     facts: ["table-structure"]
     plotly: "Place a plain title, unit labels in headers, and a source note directly with the go.Table or AgGrid."
-    covers: [1527, 7178]
     mode: "judgment"
   - id: table-semi-graphic
     tier: ugly
     task: tables
     sources:
-      - { book: tufte, page: 180, line: 7755, chapter: "9 Aesthetics and Technique in Data Graphical Design" }
+      - { book: tufte, page: 180, chapter: "9 Aesthetics and Technique in Data Graphical Design", quote: "For sets of highly labeled numbers, a wordy data graphic—coming close to" }
     principle: "Semi-graphical table for heavily labeled numbers"
     text: "Where heavily labeled rows benefit from visual comparison alongside exact figures, would inline sparklines, subtle bars, or a semi-graphical layout clarify the pattern?"
     look: "Multi-metric comparison tables where inline micro-charts could pair with exact numbers."
     kinds: ["table"]
     facts: []
     plotly: "Pair aligned numeric columns with compact AG Grid sparkline cell renderers or small multiples where helpful."
-    covers: [7755]
     mode: "judgment"
   - id: words-spelled-out
     tier: ugly
     task: layout-and-type
     sources:
-      - { book: tufte, page: 183, line: 7966, chapter: "9 Aesthetics and Technique in Data Graphical Design" }
-      - { book: wilke, page: 270, chapter: "22 Titles, Captions, and Tables" }
+      - { book: tufte, page: 183, chapter: "9 Aesthetics and Technique in Data Graphical Design", quote: "words are spelled out, mysterious and elaborate encoding avoided" }
+      - { book: wilke, page: 270, chapter: "22 Titles, Captions, and Tables", quote: "relevant titles not only state the variables shown but also the units" }
     principle: "Words spelled out"
     text: "Are words spelled out on the chart, with no column names, codes or abbreviations?"
     look: "Axis titles, legends and labels that are column names or abbreviations."
     kinds: ["any", "table"]
     facts: ["text"]
     plotly: "Pass labels={\"col_name\": \"Words with units\"} to the px call."
-    covers: [4772, 7966]
     mode: "mechanical"
   - id: table-header-clarity
     tier: ugly
     task: tables
     sources:
-      - { book: tufte, page: 183, line: 7967, chapter: "9 Aesthetics and Technique in Data Graphical Design" }
-      - { book: wilke, page: 273, chapter: "22 Titles, Captions, and Tables" }
+      - { book: tufte, page: 183, chapter: "9 Aesthetics and Technique in Data Graphical Design", quote: "abbreviations abound, requiring the viewer to sort through text to decode abbreviations" }
+      - { book: wilke, page: 270, chapter: "22 Titles, Captions, and Tables", quote: "also the units in which the variables are measured" }
     principle: "Spelled-out table headers with units"
     text: "Are all table column headers spelled out in sentence case with units rather than raw database field names, snake_case identifiers, or all-caps labels?"
     look: "AG Grid columnDefs headerName versus field, and go.Table header.values."
     kinds: ["table"]
     facts: ["table-structure"]
     plotly: "Set headerName with units on every AG Grid columnDef and spelled-out sentence-case strings in go.Table header.values."
-    covers: [7966, 7994]
     mode: "mechanical"
   - id: horizontal-type
     tier: ugly
     task: layout-and-type
     sources:
-      - { book: tufte, page: 183, line: 7970, chapter: "9 Aesthetics and Technique in Data Graphical Design" }
-      - { book: wilke, page: 46, chapter: "6 Visualizing Amounts" }
+      - { book: tufte, page: 183, chapter: "9 Aesthetics and Technique in Data Graphical Design", quote: "words run from left to right, the usual direction for reading occidental" }
+      - { book: wilke, page: 46, chapter: "6 Visualizing Amounts", quote: "I am not a big proponent of rotated labels" }
     principle: "Words run left to right"
     text: "Do all words, tick labels and the y axis title read from left to right?"
     look: "Rotated tick labels and a vertical y axis title."
     kinds: ["any"]
     facts: ["text"]
     plotly: "Keep tickangle=0 and put the y axis title in an annotation above the axis."
-    covers: [4001, 7970]
     mode: "mechanical"
   - id: labels-on-graphic
     tier: bad
     task: color-and-encoding
     sources:
-      - { book: tufte, page: 183, line: 7978, chapter: "9 Aesthetics and Technique in Data Graphical Design" }
-      - { book: wilke, page: 250, chapter: "20 Redundant Coding" }
-      - { book: cleveland, page: 44, chapter: "2.2 Clear Vision" }
+      - { book: tufte, page: 183, chapter: "9 Aesthetics and Technique in Data Graphical Design", quote: "elaborately encoded shadings, cross-hatching, and colors are avoided; instead, labels are placed" }
+      - { book: wilke, page: 251, chapter: "20 Redundant Coding", quote: "figures so they don't need a separate legend." }
+      - { book: cleveland, page: 45, chapter: "2.2 Clear Vision", quote: "Four data labels inside the scale-line rectangle convey the data set names" }
     principle: "Labels on the graphic"
     text: "Are series and areas labeled on the chart itself, so no legend is needed?"
     look: "A legend that the reader must match to lines or areas by color."
     kinds: ["any"]
     facts: ["colors", "text"]
     plotly: "Add the series name at the end of each line with fig.add_annotation and set showlegend=False."
-    covers: [4430, 7884, 7978]
     mode: "hybrid"
   - id: color-deficient
     tier: bad
     task: color-and-encoding
     sources:
-      - { book: tufte, page: 183, line: 7986, chapter: "9 Aesthetics and Technique in Data Graphical Design" }
-      - { book: wilke, page: 238, chapter: "19 Common Pitfalls of Color Use" }
+      - { book: tufte, page: 183, chapter: "9 Aesthetics and Technique in Data Graphical Design", quote: "colors, if used, are chosen so that the color-deficient and color-blind (5" }
+      - { book: wilke, page: 238, chapter: "19 Common Pitfalls of Color Use", quote: "keep in mind that a good proportion of our readers" }
     principle: "Color-deficient readers"
     text: "Do all categorical series stay distinguishable under deuteranomaly, protanomaly, tritanomaly, and grayscale through a CVD-safe palette (such as Okabe-Ito) plus direct labels or secondary channels?"
     look: "Series told apart only by red and green, and colors that carry an essential contrast."
     kinds: ["any"]
     facts: ["colors"]
     plotly: "Use the Okabe-Ito palette with direct labels, distinct marker shapes, or visual-order legends."
-    covers: [7986]
     mode: "hybrid"
   - id: type-case
     tier: ugly
     task: layout-and-type
     sources:
-      - { book: tufte, page: 183, line: 7994, chapter: "9 Aesthetics and Technique in Data Graphical Design" }
-      - { book: wilke, page: 291, chapter: "24 Use Larger Axis Labels" }
-      - { book: cleveland, page: 53, chapter: "2.2 Clear Vision" }
+      - { book: tufte, page: 183, chapter: "9 Aesthetics and Technique in Data Graphical Design", quote: "type is upper-and-lower case, with serifs" }
+      - { book: wilke, page: 291, chapter: "24 Use Larger Axis Labels", quote: "Chances are they are too small" }
+      - { book: cleveland, page: 54, chapter: "2.2 Clear Vision", quote: "lettering must be heavy enough and symbols must be large enough" }
     principle: "Type"
     text: "Is typography set in legible sentence case (never all capitals) and large enough to stay readable when the figure is scaled down?"
     look: "Titles and labels in capitals, heavy or crowded type."
     kinds: ["any", "table"]
     facts: ["text"]
     plotly: "Write titles in sentence case and size axis and tick fonts so they stay legible at print or slide width."
-    covers: [7888, 7990, 7994]
     mode: "mechanical"
   - id: lines
     tier: ugly
     task: time-series
     sources:
-      - { book: tufte, page: 185, line: 8068, chapter: "9 Aesthetics and Technique in Data Graphical Design" }
-      - { book: cleveland, page: 29, chapter: "2.2 Clear Vision" }
+      - { book: tufte, page: 185, chapter: "9 Aesthetics and Technique in Data Graphical Design", quote: "Lines in data graphics should be thin. One reason eighteenth- and nineteenth-century" }
+      - { book: cleveland, page: 30, chapter: "2.2 Clear Vision", quote: "symbols should be prominent enough to prevent being obscured by the lines" }
     principle: "Thin lines"
     text: "Are lines thin, thinner as the data get dense, with the data line the heaviest where lines meet, and would calm shading under a series show its departures better?"
     look: "Line widths, marker sizes in dense data, and reference lines heavier than data."
     kinds: ["line", "area", "scatter"]
     facts: []
     plotly: "Set line_width=1 to 2 for data and thinner, lighter reference lines."
-    covers: [6799, 8068, 8082, 8106]
     mode: "hybrid"
   - id: horizontal-shape
     tier: bad
     task: time-series
     sources:
-      - { book: tufte, page: 186, line: 8090, chapter: "9 Aesthetics and Technique in Data Graphical Design" }
-      - { book: cleveland, page: 66, chapter: "2.4 Banking to 45°" }
-      - { book: wilke, page: 14, chapter: "3 Coordinate Systems and Axes" }
+      - { book: tufte, page: 186, chapter: "9 Aesthetics and Technique in Data Graphical Design", quote: "Graphics should tend toward the horizontal, greater in length than height:" }
+      - { book: cleveland, page: 66, chapter: "2.4 Banking to 45°", quote: "about rate of change, bank the segments to 45°" }
+      - { book: wilke, page: 15, chapter: "3 Coordinate Systems and Axes", quote: "choose an aspect ratio that ensures that any important differences" }
     principle: "Proportion and shape"
     text: "Is the chart wider than tall, about half again as wide as tall when the data do not suggest another shape, and wider still for a wiggly curve?"
     look: "Width and height of the canvas and the number of panels."
     kinds: ["any"]
     facts: ["canvas", "banking"]
     plotly: "Set fig.update_layout(width=900, height=600) or a 3 to 2 container."
-    covers: [2377, 7112, 8090, 8122, 8146, 8197, 8198]
     mode: "hybrid"
   - id: judgment
     tier: bad
     scope: page
     task: layout-and-type
     sources:
-      - { book: tufte, page: 191, line: 8208, chapter: "Epilogue: Designs for the Display of Information" }
-      - { book: wilke, page: 290, chapter: "23 Balance the Data and the Context" }
+      - { book: tufte, page: 191, chapter: "Epilogue: Designs for the Display of Information", quote: "Design is choice. The theory of the visual display of quantitative information" }
+      - { book: wilke, page: 290, chapter: "23 Balance the Data and the Context", quote: "there is no one choice that is preferable in all contexts" }
     principle: "Judgment"
     text: "Where the chart breaks one of these principles, does the exception show the data better?"
     look: "Each place where a question above was answered no on purpose."
     kinds: ["any", "table"]
     facts: []
     plotly: "Keep the exception and say why in the text."
-    covers: [4893, 8208]
     mode: "judgment"
   - id: too-many-colors
     tier: bad
     task: color-and-encoding
     sources:
-      - { book: wilke, page: 234, chapter: "19 Common Pitfalls of Color Use" }
+      - { book: wilke, page: 234, chapter: "19 Common Pitfalls of Color Use", quote: "color scales work best when there are three to five different categories" }
     principle: "Limit discrete categorical colors"
     text: "Does the chart stay at 8 or fewer discrete categorical colors, using grouping, direct labels, or small multiples when there are more categories?"
     look: "Legends or bars with 9 or more distinct colors that force repeated lookup."
     kinds: ["any"]
     facts: ["color-cvd"]
     plotly: "Color by a few broad groups (3 to 5 hues) and label key items directly with add_annotation."
-    covers: []
     mode: "mechanical"
   - id: oversaturated-fills
     tier: ugly
     task: color-and-encoding
     sources:
-      - { book: wilke, page: 236, chapter: "19 Common Pitfalls of Color Use" }
+      - { book: wilke, page: 236, chapter: "19 Common Pitfalls of Color Use", quote: "compare the endpoints of the bars to the" }
     principle: "Avoid overly saturated large fills"
     text: "Do large bars, areas, and filled shapes use calm, muted tones rather than intense neon colors that strain the eye?"
     look: "Pure primary red, green, blue, or magenta fills across wide bars or areas."
     kinds: ["bar", "area", "histogram"]
     facts: ["color-cvd"]
     plotly: "Use muted Okabe-Ito tones (such as #0072B2 or #E69F00) or neutral grays for large filled marks."
-    covers: []
     mode: "mechanical"
   - id: legend-visual-order
     tier: bad
     task: color-and-encoding
     sources:
-      - { book: wilke, page: 248, chapter: "20 Redundant Coding" }
+      - { book: wilke, page: 248, chapter: "20 Redundant Coding", quote: "reordering the entries in the legend so they match the perceived ordering" }
     principle: "Match legend order to visual data order"
     text: "When a legend is kept on a multi-line chart, do its entries appear in the same top-to-bottom order as the curves?"
     look: "Alphabetical legends whose top-to-bottom order contradicts the visual stack of lines."
     kinds: ["line", "area"]
     facts: ["color-cvd"]
     plotly: "Add traces in descending final-value order or replace the legend with direct end-of-line annotations."
-    covers: []
     mode: "mechanical"
   - id: highlight-with-color
     tier: bad
     task: color-and-encoding
     sources:
-      - { book: wilke, page: 33, chapter: "4 Color Scales" }
-      - { book: cleveland, page: 230, chapter: "4.3 Color Encoding" }
+      - { book: wilke, page: 33, chapter: "4 Color Scales", quote: "color these figure elements in a color or set of colors" }
     principle: "Use color to highlight focus groups"
     text: "When one or two items carry the story among many peers, are they highlighted in one accent color while the context stays muted gray?"
     look: "Charts that give every peer its own bright hue when only one or two series matter."
     kinds: ["bar", "line", "scatter"]
     facts: ["colors"]
     plotly: "Draw context marks in light gray (#cbd5e1) and highlight the focus items in one Okabe-Ito accent color."
-    covers: []
     mode: "judgment"
   - id: unlabeled-error-bars
     tier: bad
     task: uncertainty
     sources:
-      - { book: wilke, page: 188, chapter: "16 Visualizing Uncertainty" }
-      - { book: cleveland, page: 212, chapter: "3.14 Statistical Variation" }
+      - { book: wilke, page: 189, chapter: "16 Visualizing Uncertainty", quote: "you must specify what quantity and/or confidence level the error bars represent" }
+      - { book: cleveland, page: 214, chapter: "3.14 Statistical Variation", quote: "bars to show the mean plus and minus one sample standard deviation" }
     principle: "Always label what error bars represent"
     text: "When error bars appear, does the chart explicitly state whether they show SD, SE, confidence intervals, or credible intervals and their level?"
     look: "Error bars with no SD, SE, CI, or percentage level stated in the title, subtitle, axis, or annotation."
     kinds: ["any"]
     facts: ["uncertainty"]
     plotly: "Name the interval and level explicitly in the title subtitle or an annotation (for example 95% confidence interval of the mean)."
-    covers: []
     mode: "mechanical"
   - id: dynamite-plot
     tier: bad
     task: uncertainty
     sources:
-      - { book: wilke, page: 193, chapter: "16 Visualizing Uncertainty" }
-      - { book: cleveland, page: 214, chapter: "3.14 Statistical Variation" }
+      - { book: wilke, page: 193, chapter: "16 Visualizing Uncertainty", quote: "they represent neither the variation within each category nor the uncertainty" }
+      - { book: cleveland, page: 214, chapter: "3.14 Statistical Variation", quote: "does a poor job of conveying the variation in the data" }
     principle: "Replace dynamite plots with intervals and raw data"
     text: "Does the chart avoid attaching error bars to opaque bars, showing point estimates with labeled intervals or raw jittered observations instead?"
     look: "Bar charts with error whiskers that conceal sample size, skewness, and outliers."
     kinds: ["bar"]
     facts: ["uncertainty"]
     plotly: "Replace bar plus error_y with jittered go.Scatter observations paired with a point estimate and labeled confidence interval."
-    covers: []
     mode: "mechanical"
   - id: graded-confidence-intervals
     tier: bad
     task: uncertainty
     sources:
-      - { book: cleveland, page: 216, chapter: "3.14 Statistical Variation" }
-      - { book: wilke, page: 189, chapter: "16 Visualizing Uncertainty" }
+      - { book: cleveland, page: 219, chapter: "3.14 Statistical Variation", quote: "Figure 3.78 uses two-tiered error bars to convey the sample-to-sample variation" }
+      - { book: wilke, page: 190, chapter: "16 Visualizing Uncertainty", quote: "are convenient because they allow us to show" }
     principle: "Two-tiered and graded confidence intervals"
     text: "When communicating estimate uncertainty, do multi-level intervals (such as 50% and 95% or 80%, 95%, and 99%) prevent deterministic construal of a single cutoff?"
     look: "Single-interval error bars that readers mistake for hard min-max bounds."
     kinds: ["scatter", "line"]
     facts: ["uncertainty"]
     plotly: "Overlay a thick inner 50% interval trace on a thinner outer 95% interval trace with the point estimate centered."
-    covers: []
     mode: "judgment"
   - id: quantile-dotplot
     tier: bad
     task: uncertainty
     sources:
-      - { book: wilke, page: 184, chapter: "16 Visualizing Uncertainty" }
+      - { book: wilke, page: 184, chapter: "16 Visualizing Uncertainty", quote: "combine the discrete outcome nature of Figure 16-1 with a continuous" }
     principle: "Frame probabilities as discrete frequencies"
     text: "When communicating predictive probabilities to general readers, would a discrete quantile dotplot (10 to 20 countable dots) convey likelihood more intuitively than a smooth shaded curve?"
     look: "Continuous probability density areas where readers struggle to estimate tail probabilities."
     kinds: ["area", "line", "histogram"]
     facts: []
     plotly: "Draw 10 or 20 stacked circles with go.Scatter where each circle represents an equal slice of probability."
-    covers: []
     mode: "judgment"
   - id: stacked-or-overlapping-histogram
     tier: bad
     task: distributions
     sources:
-      - { book: wilke, page: 64, chapter: "7 Visualizing Distributions: Histograms and Density Plots" }
+      - { book: wilke, page: 64, chapter: "7 Visualizing Distributions: Histograms and Density Plots", quote: "density estimates have an inherent advantage over histograms as soon as" }
     principle: "Avoid stacked and overlapping histograms"
     text: "When comparing multiple distributions, does the figure use density curves, mirrored pyramids, or small multiples instead of stacked or overlapping histogram bars?"
     look: "Multiple go.Histogram traces with barmode stack or overlay where upper baselines shift or blended colors look like a third group."
     kinds: ["histogram"]
     facts: ["distributions"]
     plotly: "Replace stacked or overlapping histograms with small-multiple facets, mirrored age pyramids, or semi-transparent density curves."
-    covers: []
     mode: "mechanical"
   - id: kde-boundary-leak
     tier: wrong
     task: distributions
     sources:
-      - { book: wilke, page: 63, chapter: "7 Visualizing Distributions: Histograms and Density Plots" }
+      - { book: wilke, page: 64, chapter: "7 Visualizing Distributions: Histograms and Density Plots", quote: "to extend into the negative age range." }
     principle: "Bound density estimates to valid domains"
     text: "Does a kernel density plot stay within physically possible data bounds instead of leaking tails below zero for ages, counts, bills, or durations?"
     look: "Density curves extending into negative values on non-negative variables."
     kinds: ["area", "line", "histogram"]
     facts: ["distributions"]
     plotly: "Reflect or truncate KDE evaluation at the lower boundary (such as x >= 0) before plotting."
-    covers: []
     mode: "mechanical"
   - id: sparse-violin
     tier: bad
     task: distributions
     sources:
-      - { book: wilke, page: 84, chapter: "9 Visualizing Many Distributions at Once" }
+      - { book: wilke, page: 85, chapter: "9 Visualizing Many Distributions at Once", quote: "verify that you have sufficiently many data points in each group" }
     principle: "Show raw points instead of sparse violins"
     text: "Does every violin plot summarize enough observations (at least 15 per group) to justify a smooth density outline rather than plotting individual jittered dots?"
     look: "Violin traces built from tiny sample sizes where smooth bulges imply dense data."
     kinds: ["box", "scatter"]
     facts: ["distributions"]
     plotly: "Show individual jittered points with go.Scatter when a group has fewer than 15 observations."
-    covers: []
     mode: "mechanical"
   - id: ecdf-and-qq-plots
     tier: bad
     task: distributions
     sources:
-      - { book: cleveland, page: 137, chapter: "3.3 Distributions" }
-      - { book: wilke, page: 71, chapter: "8 Visualizing Distributions: Empirical Cumulative Distribution Functions and Q-Q Plots" }
+      - { book: cleveland, page: 143, chapter: "3.3 Distributions", quote: "The most effective way to investigate which of two distributions has more" }
+      - { book: wilke, page: 72, chapter: "8 Visualizing Distributions: Empirical Cumulative Distribution Functions and Q-Q Plots", quote: "These types of visualizations require no arbitrary parameter choices" }
     principle: "Use parameter-free ECDFs and Q-Q plots"
     text: "Where bin width or bandwidth choices could hide skewness, gaps, or tail behavior, would an ECDF or Q-Q plot show every observation without arbitrary smoothing?"
     look: "Coarse histograms or density plots hiding multimodality, rounding spikes, or heavy tails."
     kinds: ["histogram", "scatter"]
     facts: []
     plotly: "Plot sorted values against empirical cumulative proportions with go.Scatter(line_shape=\"hv\") or against theoretical quantiles with a y = x line."
-    covers: []
     mode: "judgment"
   - id: log-scale-bars
     tier: bad
     task: scales-and-axes
     sources:
-      - { book: wilke, page: 212, chapter: "17 The Principle of Proportional Ink" }
-      - { book: cleveland, page: 120, chapter: "3.1 Logarithms" }
+      - { book: wilke, page: 213, chapter: "17 The Principle of Proportional Ink", quote: "the arbitrary value of 0.3 billion USD." }
     principle: "Never draw bars on a logarithmic scale"
     text: "Are bars kept on linear scales anchored at zero, using dots or points instead whenever a logarithmic axis is needed?"
     look: "Bar charts placed on a logarithmic axis where equal bar lengths represent wildly different ratios."
     kinds: ["bar"]
     facts: ["axes"]
     plotly: "Replace go.Bar on a log axis with a sorted horizontal dot plot (go.Scatter mode=\"markers\")."
-    covers: []
     mode: "mechanical"
   - id: ratios-on-log-scale
     tier: bad
     task: scales-and-axes
     sources:
-      - { book: cleveland, page: 120, chapter: "3.1 Logarithms" }
-      - { book: wilke, page: 17, chapter: "3 Coordinate Systems and Axes" }
+      - { book: cleveland, page: 121, chapter: "3.1 Logarithms", quote: "expect attenuation of the solar radiation, if" }
+      - { book: wilke, page: 18, chapter: "3 Coordinate Systems and Axes", quote: "ratios should generally be shown on a log scale" }
     principle: "Plot ratios and multiplicative growth on log scales"
     text: "When values span orders of magnitude or represent multiplicative ratios (such as relative change or fold change), does a logarithmic scale make symmetric ratios appear equidistant?"
     look: "Linear ratio plots where 0.5x sits crushed near 1x while 2x stretches far away."
     kinds: ["line", "scatter"]
     facts: []
     plotly: "Use a log2 or log10 axis (update_yaxes(type=\"log\")) with a reference line at 1.0 so halving and doubling have equal distance."
-    covers: []
     mode: "judgment"
   - id: overplotted-scatter
     tier: bad
     task: distributions
     sources:
-      - { book: wilke, page: 219, chapter: "18 Handling Overlapping Points" }
-      - { book: cleveland, page: 162, chapter: "3.5 Scatterplots and Jittering" }
+      - { book: wilke, page: 220, chapter: "18 Handling Overlapping Points", quote: "One way to ameliorate this problem is to use partial transparency" }
+      - { book: cleveland, page: 159, chapter: "3.5 Scatterplots and Jittering", quote: "Squares, rectangles, and triangles do not share this property and degrade more" }
     principle: "Resolve overplotting with transparency, jitter, or 2D bins"
     text: "When many points overlap or share discrete coordinates, does the scatter plot use partial transparency, subtle jitter, open circles, or 2D density binning to reveal hidden density?"
     look: "Solid opaque point clouds or stacked grid dots that hide how many observations share the same spot."
     kinds: ["scatter"]
     facts: ["distributions"]
     plotly: "Lower marker opacity (0.25 to 0.45), add small jitter on discrete variables, or switch to go.Histogram2dContour."
-    covers: []
     mode: "mechanical"
   - id: data-on-axis-line
     tier: bad
     task: layout-and-type
     sources:
-      - { book: cleveland, page: 32, chapter: "2.2 Visual Clarity" }
+      - { book: cleveland, page: 31, chapter: "2.2 Visual Clarity", quote: "Data are frequently obscured by graphing them on top of scale lines" }
     principle: "Keep data markers clear of the axis frame"
     text: "Do explicit axis ranges include modest inset padding so scatter points never collide with the axis spines or tick boundaries?"
     look: "Scatter markers cut in half by the left, bottom, right, or top axis line."
     kinds: ["scatter"]
     facts: ["axes"]
     plotly: "Pad explicit xaxis_range and yaxis_range by roughly 4% to 6% beyond the minimum and maximum point coordinates."
-    covers: []
     mode: "mechanical"
   - id: direct-curve-differences
     tier: bad
     task: associations
     sources:
-      - { book: cleveland, page: 227, chapter: "4.2 Judging Vertical Distances" }
-      - { book: cleveland, page: 131, chapter: "3.2 Residuals and Tukey Mean-Difference Plots" }
+      - { book: cleveland, page: 230, chapter: "4.2 Judging Vertical Distances", quote: "to superpose them on one panel and graph differences on another" }
+      - { book: cleveland, page: 129, chapter: "3.2 Residuals and Tukey Mean-Difference Plots", quote: "Judging the vertical deviations of the points from the curve is difficult" }
     principle: "Plot differences and residuals directly"
     text: "When the question is the gap between two steep curves or the departure from a trend, does the figure plot the difference or residuals directly instead of forcing vertical subtraction by eye?"
     look: "Two nearly parallel steep curves where readers unconsciously judge the perpendicular gap instead of the vertical difference."
     kinds: ["line", "scatter"]
     facts: []
     plotly: "Plot (series_a - series_b) directly against x or show a two-panel layout with the raw curves above and their difference below."
-    covers: []
     mode: "judgment"
   - id: cleveland-dot-plot
     tier: bad
     task: amounts
     sources:
-      - { book: cleveland, page: 150, chapter: "3.4 Dot Plots" }
-      - { book: wilke, page: 53, chapter: "6 Visualizing Amounts" }
+      - { book: cleveland, page: 150, chapter: "3.4 Dot Plots", quote: "The dot plot is a far more effective display than a number of other methods" }
+      - { book: wilke, page: 54, chapter: "6 Visualizing Amounts", quote: "we can indicate amounts by placing dots at the appropriate locations" }
     principle: "Use sorted Cleveland dot plots for narrow non-zero ranges"
     text: "When many labeled categories cluster closely far above zero, does a sorted dot plot with subtle horizontal guide lines convey fine differences without bulky bars or truncated baselines?"
     look: "Long dense bars whose shared baseline wastes 80% of the chart width and hides small rank differences."
     kinds: ["bar", "scatter"]
     facts: []
     plotly: "Sort categories by value and draw go.Scatter(mode=\"markers\") with faint horizontal dotted guide lines to each label."
-    covers: []
     mode: "judgment"
   - id: equal-area-choropleth
     tier: wrong
     task: geospatial
     sources:
-      - { book: wilke, page: 164, chapter: "15 Visualizing Geospatial Data" }
+      - { book: wilke, page: 165, chapter: "15 Visualizing Geospatial Data", quote: "a good choice for mapping applications that require accurate reproduction of areas" }
     principle: "Use equal-area projections for choropleth maps"
     text: "Does every choropleth map use an equal-area projection so shaded region areas stay proportional to geographic land area?"
     look: "Mercator or equirectangular world choropleths that inflate Greenland and Canada relative to equatorial regions."
     kinds: ["map"]
     facts: ["axes"]
     plotly: "Set geo_projection_type=\"natural earth\" (or \"eckert4\" or \"albers usa\" for US maps) instead of \"mercator\"."
-    covers: []
     mode: "mechanical"
   - id: tiny-axis-labels
     tier: bad
     task: layout-and-type
     sources:
-      - { book: wilke, page: 291, chapter: "24 Use Larger Axis Labels" }
-      - { book: cleveland, page: 53, chapter: "2.2 Clear Vision" }
+      - { book: wilke, page: 292, chapter: "24 Use Larger Axis Labels", quote: "to your axis labels, axis tick labels, and other assorted plot annotations" }
+      - { book: cleveland, page: 54, chapter: "2.2 Clear Vision", quote: "Lines, curves, and lettering must be heavy enough and symbols" }
     principle: "Keep axis labels legible when scaled down"
     text: "Are axis tick labels and titles large enough (at least 9 px, and proportional to canvas width) to remain readable when shrunk into a report or slide?"
     look: "Tiny 6 to 8 px axis ticks or titles that turn unreadable at document width."
     kinds: ["any"]
     facts: ["typography"]
     plotly: "Set xaxis and yaxis tickfont size to 11 to 13 px and axis titles to 12 to 14 px."
-    covers: []
     mode: "mechanical"
   - id: inconsistent-compound-colors
     tier: bad
     task: layout-and-type
     sources:
-      - { book: wilke, page: 262, chapter: "21 Multi-Panel Figures" }
+      - { book: wilke, page: 261, chapter: "21 Multi-Panel Figures", quote: "we need to employ a consistent visual language" }
     principle: "Keep visual language consistent across compound panels"
     text: "In a multi-panel compound figure, does every shared category keep the exact same color, symbol, and style across all panels?"
     look: "Subplots that swap colors for the same group between panel A and panel B."
     kinds: ["panels"]
     facts: ["typography", "color-cvd"]
     plotly: "Define one shared category-to-color dict (using Okabe-Ito hues) and pass it into every subplot trace."
-    covers: []
     mode: "mechanical"
   - id: avoid-line-drawings
     tier: ugly
     task: color-and-encoding
     sources:
-      - { book: wilke, page: 297, chapter: "25 Avoid Line Drawings" }
+      - { book: wilke, page: 298, chapter: "25 Avoid Line Drawings", quote: "your data with solid, colored shapes rather than with lines that outline" }
     principle: "Prefer solid muted fills over hollow line drawings"
     text: "Do bars, histograms, and shaded density regions use solid calm fills rather than hollow black wireframe outlines?"
     look: "Empty white bars or boxes drawn with dark outlines that create visual clutter."
     kinds: ["bar", "histogram", "area", "box"]
     facts: []
     plotly: "Fill bars and histograms with a single muted tone (such as #0072B2) rather than transparent fill plus dark borders."
-    covers: []
     mode: "judgment"
   - id: three-part-captions
     tier: bad
     task: layout-and-type
     sources:
-      - { book: cleveland, page: 55, chapter: "2.3 Clear Understanding" }
-      - { book: wilke, page: 268, chapter: "22 Titles, Captions, and Tables" }
+      - { book: cleveland, page: 55, chapter: "2.3 Clear Understanding", quote: "Describe everything that is graphed." }
+      - { book: wilke, page: 268, chapter: "22 Titles, Captions, and Tables", quote: "Every figure needs a title" }
     principle: "Write complete captions without repeating titles"
     text: "Does the figure state what is graphed, call out the key pattern, and cite its data source cleanly without duplicating the title inside both the plot and surrounding caption?"
     look: "Cryptic two-word titles missing units, time span, or data source."
     kinds: ["any"]
     facts: []
     plotly: "Use one descriptive takeaway title plus a concise bottom-left paper-space annotation naming the data source."
-    covers: []
     mode: "judgment"
   - id: paired-data-diagonal
     tier: bad
     task: associations
     sources:
-      - { book: wilke, page: 127, chapter: "12 Visualizing Associations Among Two or More Quantitative Variables" }
-      - { book: wilke, page: 287, chapter: "23 Balance the Data and the Context" }
+      - { book: wilke, page: 129, chapter: "12 Visualizing Associations Among Two or More Quantitative Variables", quote: "a systematic deviation of the entire dataset from" }
+      - { book: wilke, page: 287, chapter: "23 Balance the Data and the Context", quote: "Thus, even though Figure 23-14 looks pleasing, I label" }
     principle: "Plot paired measurements against a y = x diagonal"
     text: "When comparing two matched measurements in identical units (such as before versus after), does a scatter plot with equal axis limits and a y = x line show shifts more clearly than paired bars?"
     look: "Long grouped bar pairs hiding whether every unit rose, fell, or stayed flat."
     kinds: ["scatter", "bar"]
     facts: []
     plotly: "Plot (before, after) with identical xaxis_range and yaxis_range and overlay a dashed y = x reference line."
-    covers: []
     mode: "judgment"
 findings:
   - id: non-zero-baseline
@@ -1291,7 +1205,7 @@ findings:
   - id: cvd-collision
     questions: [color-deficient]
     group: encoding-and-form
-    cite: { book: wilke, page: 238, chapter: "19 Common Pitfalls of Color Use" }
+    cite: { book: wilke, page: 238, chapter: "19 Common Pitfalls of Color Use", quote: "good proportion of our readers may have some form of color-vision deficiency" }
   - id: too-many-colors
     questions: [too-many-colors]
     group: encoding-and-form
@@ -1305,11 +1219,10 @@ findings:
   - id: excess-ticks
     questions: [multifunction]
     group: encoding-and-form
-    cite: { book: tufte, page: 120, chapter: "5 Chartjunk: Vibrations, Grids, and Ducks" }
   - id: alphabetical-order
     questions: [meaningful-id-order]
     group: encoding-and-form
-    cite: { book: tufte, page: 178, chapter: "9 Aesthetics and Technique in Data Graphical Design" }
+    cite: { book: tufte, page: 178, chapter: "9 Aesthetics and Technique in Data Graphical Design", quote: "There are nearly always better sequences than alphabetical" }
   - id: zero-missing-ambiguity
     questions: [zero-and-missing]
     group: encoding-and-form
@@ -1317,7 +1230,7 @@ findings:
     questions: [puzzle, labels-on-graphic]
     group: words-and-layout
     rules: [legend-instead-of-labels]
-    cite: { book: tufte, page: 183, chapter: "9 Aesthetics and Technique in Data Graphical Design" }
+    cite: { book: tufte, page: 183, chapter: "9 Aesthetics and Technique in Data Graphical Design", quote: "labels are placed on the graphic itself; no legend is required" }
   - id: legend-order-mismatch
     questions: [legend-visual-order]
     group: words-and-layout
@@ -1351,7 +1264,7 @@ findings:
   - id: poor-banking
     questions: [scale-choice, horizontal-shape]
     group: words-and-layout
-    cite: { book: cleveland, page: 251, chapter: "4.7 Banking to 45°" }
+    cite: { book: cleveland, page: 253, chapter: "4.7 Banking to 45°", quote: "we can no longer discriminate two positive slopes or two negative slopes" }
   - id: table-vertical-rules
     questions: [table-rules-and-borders]
     group: tabular-presentation
