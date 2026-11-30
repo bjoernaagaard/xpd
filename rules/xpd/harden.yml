@@ -23,4 +23,4 @@ questions:
     look: "Raise sites and error rules of xpd check that fire in the module."
   - id: honest-test
     text: "Does each test in this module run the real code on real input, with no mock standing in for it?"
-    look: "Mock imports and patched names in the test files of the module."
+    look: "Mock imports, patched names, and private-test-assertion findings in the test files of the module."

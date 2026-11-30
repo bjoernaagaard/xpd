@@ -13,7 +13,9 @@ use super::javascript_symbols::{
     self, ExportSurface, JsFileFacts, JsZone, is_conventional_entrypoint, is_index_module,
 };
 use super::{
-    Finding, UntangleKind, dependency_cycles::dependency_cycles, module_graph::ModuleImportEdge,
+    Finding, UntangleKind,
+    dependency_cycles::dependency_cycles,
+    module_graph::{self, ModuleImportEdge, VolatileEdge},
 };
 
 const JS_EXTENSIONS: &[&str] = &["ts", "tsx", "js", "jsx", "mts", "mjs", "cts", "cjs"];
@@ -160,6 +162,7 @@ pub(super) fn module_graph(
     modules: &[Module],
     tree: Tree<'_>,
     listing: &Listing,
+    changes: &HashMap<&str, Vec<usize>>,
 ) -> (Vec<ModuleImportEdge>, Vec<Finding>) {
     if modules.is_empty() {
         return (Vec::new(), Vec::new());
@@ -173,6 +176,8 @@ pub(super) fn module_graph(
     let graph = resolve_js_graph(modules, &index, tree, listing, &mut tsconfig_cache);
 
     let mut findings = cycle_findings(modules, &graph.edges);
+    findings.extend(vague_module_findings(modules));
+    findings.extend(volatile_findings(modules, &graph.edges, changes));
     findings.extend(orphaned_findings(
         modules,
         &graph.importers,
@@ -206,6 +211,47 @@ pub(super) fn module_graph(
     ));
 
     (graph.edges, findings)
+}
+
+fn vague_module_findings(modules: &[Module]) -> Vec<Finding> {
+    modules
+        .iter()
+        .filter(|module| {
+            module.facts.zone == JsZone::Production
+                && crate::discover::conventions::is_vague_module_path(&module.path)
+        })
+        .map(|module| Finding {
+            kind: UntangleKind::VagueModule,
+            key: format!("{}\nvague-module", module.key()),
+            places: vec![FindingPlace::line(&module.shown, 1)],
+            evidence: "This module's name does not say what it holds. Name it after its contents, and split it when the contents have no single name.".to_owned(),
+            weight: 1,
+        })
+        .collect()
+}
+
+fn volatile_findings(
+    modules: &[Module],
+    edges: &[ModuleImportEdge],
+    changes: &HashMap<&str, Vec<usize>>,
+) -> Vec<Finding> {
+    let volatile_input = edges.iter().filter_map(|edge| {
+        let caller = &modules[edge.from];
+        let target = &modules[edge.to];
+        if caller.facts.zone != JsZone::Production || is_index_module(&caller.path) {
+            return None;
+        }
+        Some(VolatileEdge {
+            importer_shown: &caller.shown,
+            importer_key: caller.key(),
+            importer_tracked: caller.tracked.as_deref()?,
+            imported_shown: &target.shown,
+            imported_key: target.key(),
+            imported_tracked: target.tracked.as_deref()?,
+            line: None,
+        })
+    });
+    module_graph::volatile_edges(volatile_input, changes)
 }
 
 fn resolve_js_graph(

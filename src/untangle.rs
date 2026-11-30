@@ -80,6 +80,8 @@ pub(crate) enum UntangleKind {
     ParameterAlias,
     /// No file mentions a function or class apart from its definition.
     Unreferenced,
+    /// A production definition referenced only by test files.
+    TestOnlyHelper,
     /// Every call gives a parameter the same value.
     ConstantParameter,
     /// A branch runs for one string value.
@@ -133,6 +135,7 @@ impl LedgerKind for UntangleKind {
             | Self::GetattrShim
             | Self::ParameterAlias
             | Self::Unreferenced
+            | Self::TestOnlyHelper
             | Self::ConstantParameter
             | Self::OrphanedModule
             | Self::FacadeModule
@@ -531,25 +534,29 @@ fn collect(tree: Tree<'_>, listing: &Listing, history: &History) -> Result<Colle
     let shown_as: HashMap<String, String> = (surveyed.iter())
         .filter_map(|file| Some((file.tracked.clone()?, file.shown.clone())))
         .collect();
+    let changes = history.changes();
     let javascript: Vec<_> = surveyed
         .iter_mut()
         .filter_map(|file| file.javascript.take())
         .collect();
     let (javascript_edges, javascript_findings) =
-        javascript_graph::module_graph(&javascript, tree, listing);
+        javascript_graph::module_graph(&javascript, tree, listing, &changes);
     findings.extend(javascript_findings);
     let go: Vec<_> = surveyed
         .iter_mut()
         .filter_map(|file| file.go.take())
         .collect();
-    let (go_edges, go_findings) = go_graph::package_graph(&go, tree, listing);
+    let (go_edges, go_findings) = go_graph::package_graph(&go, tree, listing, &changes);
     findings.extend(go_findings);
-    let modules = collect_python_modules(surveyed, listing, history, &mut findings);
+    let modules = collect_python_modules(surveyed, listing, &changes, &mut findings);
     let rust = files
         .iter()
         .any(|(_, language)| *language == SupportLang::Rust)
         .then(|| rust_graph::build_rust_graph(tree, listing));
-    findings.extend(rust.iter().flat_map(rust_graph::rust_findings));
+    findings.extend(
+        rust.iter()
+            .flat_map(|graph| rust_graph::rust_findings(graph, &tracked, &changes)),
+    );
     let mut imports = module_graph::tracked_import_pairs(&modules);
     imports.extend(javascript_edges.iter().filter_map(|edge| {
         Some((
@@ -584,7 +591,7 @@ fn collect(tree: Tree<'_>, listing: &Listing, history: &History) -> Result<Colle
 fn collect_python_modules(
     surveyed: Vec<Surveyed>,
     listing: &Listing,
-    history: &History,
+    changes: &HashMap<&str, Vec<usize>>,
     findings: &mut Vec<Finding>,
 ) -> Vec<python_facts::SurveyedModule> {
     let modules: Vec<python_facts::SurveyedModule> = (surveyed.into_iter())
@@ -605,7 +612,7 @@ fn collect_python_modules(
         .unwrap_or_default();
     findings.extend(python_facts::cross_module_findings(
         &modules,
-        &history.changes(),
+        changes,
         &entry_points,
     ));
     modules
@@ -766,6 +773,7 @@ fn kind_slug(kind: UntangleKind) -> &'static str {
         UntangleKind::GetattrShim => "getattr-shim",
         UntangleKind::ParameterAlias => "parameter-alias",
         UntangleKind::Unreferenced => "unreferenced",
+        UntangleKind::TestOnlyHelper => "test-only-helper",
         UntangleKind::ConstantParameter => "constant-parameter",
         UntangleKind::OneValueBranch => "one-value-branch",
         UntangleKind::OneCallerParameter => "one-caller-parameter",

@@ -168,6 +168,9 @@ pub(super) struct RunJournal {
     /// Optional runtime figure adapter recorded at start and run at every stage.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) adapter: Option<String>,
+    /// Whether checklist review covers every surveyed module instead of only modules with findings.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(super) review_all_modules: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) feature_evidence: Option<FeatureEvidence>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

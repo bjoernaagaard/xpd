@@ -23,6 +23,62 @@ const SINGLE_USE_MIN_LOC: usize = 20;
 /// Maximum lines for a single-use helper module to be flagged as an inlining candidate.
 const SINGLE_USE_MAX_LOC: usize = 300;
 
+/// One resolved import edge between two surveyed modules for volatility comparison.
+pub(super) struct VolatileEdge<'a> {
+    pub(super) importer_shown: &'a str,
+    pub(super) importer_key: &'a str,
+    pub(super) importer_tracked: &'a str,
+    pub(super) imported_shown: &'a str,
+    pub(super) imported_key: &'a str,
+    pub(super) imported_tracked: &'a str,
+    pub(super) line: Option<usize>,
+}
+
+/// Emits `VolatileImport` findings for edges whose target changed at least twice as often as
+/// the importer since the importer's first commit.
+pub(super) fn volatile_edges<'a>(
+    edges: impl IntoIterator<Item = VolatileEdge<'a>>,
+    changes: &HashMap<&str, Vec<usize>>,
+) -> Vec<Finding> {
+    let mut findings = Vec::new();
+    for edge in edges {
+        let (Some(stable), Some(volatile)) = (
+            changes.get(edge.importer_tracked),
+            changes.get(edge.imported_tracked),
+        ) else {
+            continue;
+        };
+        let Some(&first) = stable.last() else {
+            continue;
+        };
+        let stable_count = stable.len();
+        let volatile_count = volatile.iter().filter(|&&commit| commit <= first).count();
+        if volatile_count >= VOLATILE_COMMITS && volatile_count >= stable_count * 2 {
+            let place = match edge.line {
+                Some(line) => FindingPlace::line(edge.importer_shown, line),
+                None => FindingPlace::file(edge.importer_shown),
+            };
+            findings.push(Finding {
+                kind: UntangleKind::VolatileImport,
+                key: format!("{}\n{}", edge.importer_key, edge.imported_key),
+                places: vec![place],
+                evidence: format!(
+                    "{} changed in {stable_count} {} and imports {}, which changed in {volatile_count} commits in the same time.",
+                    edge.importer_shown,
+                    if stable_count == 1 {
+                        "commit"
+                    } else {
+                        "commits"
+                    },
+                    edge.imported_shown
+                ),
+                weight: volatile_count / stable_count,
+            });
+        }
+    }
+    findings
+}
+
 /// One resolved import edge between two surveyed Python modules.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct ModuleImportEdge {
@@ -121,11 +177,7 @@ impl<'m> ModuleImportGraph<'m> {
     /// from the first commit of the importer. A test is left out, because it follows the code it
     /// tests, and so is an `__init__.py`, which gives its own modules their public names.
     pub(super) fn volatile(&self, changes: &HashMap<&str, Vec<usize>>) -> Vec<Finding> {
-        let commits_of = |module: usize| {
-            let tracked = self.modules[module].tracked.as_deref()?;
-            changes.get(tracked)
-        };
-        let mut findings = Vec::new();
+        let mut edges = Vec::new();
         for (importer, imports) in self.imports.iter().enumerate() {
             let module = &self.modules[importer];
             if module.facts.zone == Zone::Test
@@ -134,39 +186,25 @@ impl<'m> ModuleImportGraph<'m> {
             {
                 continue;
             }
-            for (&imported, &line) in imports {
-                let (Some(stable), Some(volatile)) = (commits_of(importer), commits_of(imported))
-                else {
+            let Some(caller_tracked) = module.tracked.as_deref() else {
+                continue;
+            };
+            for (&target, &line) in imports {
+                let Some(target_tracked) = self.modules[target].tracked.as_deref() else {
                     continue;
                 };
-                let Some(&first) = stable.last() else {
-                    continue;
-                };
-                let (stable, volatile) = (
-                    stable.len(),
-                    volatile.iter().filter(|&&commit| commit <= first).count(),
-                );
-                if volatile >= VOLATILE_COMMITS && volatile >= stable * 2 {
-                    findings.push(Finding {
-                        kind: UntangleKind::VolatileImport,
-                        key: format!(
-                            "{}\n{}",
-                            self.modules[importer].key(),
-                            self.modules[imported].key()
-                        ),
-                        places: vec![self.place(importer, line)],
-                        evidence: format!(
-                            "{} changed in {stable} {} and imports {}, which changed in {volatile} commits in the same time.",
-                            self.modules[importer].shown,
-                            if stable == 1 { "commit" } else { "commits" },
-                            self.modules[imported].shown
-                        ),
-                        weight: volatile / stable,
-                    });
-                }
+                edges.push(VolatileEdge {
+                    importer_shown: &module.shown,
+                    importer_key: module.key(),
+                    importer_tracked: caller_tracked,
+                    imported_shown: &self.modules[target].shown,
+                    imported_key: self.modules[target].key(),
+                    imported_tracked: target_tracked,
+                    line: Some(line),
+                });
             }
         }
-        findings
+        volatile_edges(edges, changes)
     }
 
     /// Each group of modules that import one another eagerly at module level, found as the

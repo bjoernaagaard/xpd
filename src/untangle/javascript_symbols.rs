@@ -707,7 +707,7 @@ enum NamedExportCheck {
     Check,
 }
 
-/// Computes `unreferenced` and `pass-through` findings across surveyed JS/TS modules.
+/// Computes `unreferenced`, `test-only-helper`, and `pass-through` findings across surveyed JS/TS modules.
 pub(super) fn symbol_findings(
     modules: &[super::javascript_graph::Module],
     importers: &[Vec<usize>],
@@ -715,13 +715,24 @@ pub(super) fn symbol_findings(
     star_reexported: &HashSet<usize>,
     opaque_imported: &HashSet<usize>,
 ) -> Vec<Finding> {
-    let mut total_mentions: HashMap<&str, usize> = HashMap::new();
-    let mut all_quoted: HashSet<&str> = HashSet::new();
+    let mut prod_mentions: HashMap<&str, usize> = HashMap::new();
+    let mut test_mentions: HashMap<&str, usize> = HashMap::new();
+    let mut prod_quoted: HashSet<&str> = HashSet::new();
+    let mut test_quoted: HashSet<&str> = HashSet::new();
     for module in modules {
+        let is_test = module.facts.zone == JsZone::Test;
         for (name, count) in &module.facts.mentions {
-            *total_mentions.entry(name.as_str()).or_default() += count;
+            if is_test {
+                *test_mentions.entry(name.as_str()).or_default() += count;
+            } else {
+                *prod_mentions.entry(name.as_str()).or_default() += count;
+            }
         }
-        all_quoted.extend(module.facts.quoted.iter().map(String::as_str));
+        if is_test {
+            test_quoted.extend(module.facts.quoted.iter().map(String::as_str));
+        } else {
+            prod_quoted.extend(module.facts.quoted.iter().map(String::as_str));
+        }
     }
 
     let production_count = modules
@@ -748,8 +759,10 @@ pub(super) fn symbol_findings(
         collect_unreferenced_findings(
             module,
             export_check,
-            &total_mentions,
-            &all_quoted,
+            &prod_mentions,
+            &test_mentions,
+            &prod_quoted,
+            &test_quoted,
             &mut findings,
         );
     }
@@ -785,8 +798,10 @@ fn collect_pass_through_findings(
 fn collect_unreferenced_findings(
     module: &super::javascript_graph::Module,
     export_check: NamedExportCheck,
-    total_mentions: &HashMap<&str, usize>,
-    all_quoted: &HashSet<&str>,
+    prod_mentions: &HashMap<&str, usize>,
+    test_mentions: &HashMap<&str, usize>,
+    prod_quoted: &HashSet<&str>,
+    test_quoted: &HashSet<&str>,
     findings: &mut Vec<Finding>,
 ) {
     let facts = &module.facts;
@@ -800,8 +815,9 @@ fn collect_unreferenced_findings(
         by_name.entry(def.name.as_str()).or_default().push(def_idx);
     }
 
-    let mut live = vec![false; defs.len()];
-    let mut queue = VecDeque::new();
+    let mut prod_live = vec![false; defs.len()];
+    let mut prod_queue = VecDeque::new();
+    let mut direct_test_ref = vec![false; defs.len()];
     for (def_idx, def) in defs.iter().enumerate() {
         let name = def.name.as_str();
         let is_framework = FRAMEWORK_EXPORTS.contains(&name)
@@ -809,46 +825,66 @@ fn collect_unreferenced_findings(
                 .export_names
                 .iter()
                 .any(|exported| FRAMEWORK_EXPORTS.contains(&exported.as_str()));
-        let exported_root = match def.exported {
+        let exported_prod_root = match def.exported {
             ExportKind::Private => false,
             ExportKind::Default => true,
             ExportKind::Named => {
                 export_check == NamedExportCheck::Skip
                     || is_framework
                     || def.export_names.iter().any(|exported| {
-                        let total = total_mentions.get(exported.as_str()).copied().unwrap_or(0);
+                        let total = prod_mentions.get(exported.as_str()).copied().unwrap_or(0);
                         let local = facts.mentions.get(exported.as_str()).copied().unwrap_or(0);
-                        total > local || all_quoted.contains(exported.as_str())
+                        total > local || prod_quoted.contains(exported.as_str())
                     })
             }
         };
-        let root = def.decorated
+        let exported_test_ref = def.exported == ExportKind::Named
+            && export_check == NamedExportCheck::Check
+            && def.export_names.iter().any(|exported| {
+                test_mentions.get(exported.as_str()).copied().unwrap_or(0) > 0
+                    || test_quoted.contains(exported.as_str())
+            });
+        let prod_root = def.decorated
             || name == "main"
             || name == "_"
-            || exported_root
-            || all_quoted.contains(name)
+            || exported_prod_root
+            || prod_quoted.contains(name)
             || facts.top_level_mentions.contains(name);
-        if root {
-            live[def_idx] = true;
-            queue.push_back(def_idx);
+        if prod_root {
+            prod_live[def_idx] = true;
+            prod_queue.push_back(def_idx);
+        } else if exported_test_ref || test_quoted.contains(name) {
+            direct_test_ref[def_idx] = true;
         }
     }
 
-    while let Some(def_idx) = queue.pop_front() {
-        for reference in &defs[def_idx].references {
-            if let Some(targets) = by_name.get(reference.as_str()) {
-                for &target in targets {
-                    if !live[target] {
-                        live[target] = true;
-                        queue.push_back(target);
-                    }
-                }
-            }
+    propagate_js_refs(defs, &by_name, &mut prod_live, &mut prod_queue);
+    let mut test_live = prod_live.clone();
+    let mut test_queue = VecDeque::new();
+    for (def_idx, &is_test_root) in direct_test_ref.iter().enumerate() {
+        if is_test_root && !test_live[def_idx] {
+            test_live[def_idx] = true;
+            test_queue.push_back(def_idx);
         }
     }
+    propagate_js_refs(defs, &by_name, &mut test_live, &mut test_queue);
 
     for (def_idx, def) in defs.iter().enumerate() {
-        if !live[def_idx] {
+        if prod_live[def_idx] {
+            continue;
+        }
+        if direct_test_ref[def_idx] {
+            findings.push(Finding {
+                kind: UntangleKind::TestOnlyHelper,
+                key: format!("{}\n{}", module.key(), def.name),
+                places: vec![FindingPlace::line(&module.shown, def.line)],
+                evidence: format!(
+                    "Production export `{}` is only referenced by test files.",
+                    def.name
+                ),
+                weight: 1,
+            });
+        } else if !test_live[def_idx] {
             let scope_note = match def.exported {
                 ExportKind::Private => "in this module",
                 ExportKind::Named | ExportKind::Default => "in the surveyed JS/TS files",
@@ -860,6 +896,26 @@ fn collect_unreferenced_findings(
                 evidence: format!("No live code path {scope_note} reaches `{}`.", def.name),
                 weight: 1,
             });
+        }
+    }
+}
+
+fn propagate_js_refs(
+    defs: &[JsDefinition],
+    by_name: &HashMap<&str, Vec<usize>>,
+    live: &mut [bool],
+    queue: &mut VecDeque<usize>,
+) {
+    while let Some(def_idx) = queue.pop_front() {
+        for reference in &defs[def_idx].references {
+            if let Some(targets) = by_name.get(reference.as_str()) {
+                for &target in targets {
+                    if !live[target] {
+                        live[target] = true;
+                        queue.push_back(target);
+                    }
+                }
+            }
         }
     }
 }

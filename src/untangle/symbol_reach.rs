@@ -15,8 +15,12 @@ const CALLS_FOR_ONE_CALLER: usize = 3;
 pub(super) struct ProjectSymbolIndex<'m> {
     modules: &'m [SurveyedModule],
     mentions: HashMap<&'m str, usize>,
+    prod_mentions: HashMap<&'m str, usize>,
+    test_mentions: HashMap<&'m str, usize>,
     import_mentions: HashMap<&'m str, usize>,
     quoted: HashSet<&'m str>,
+    prod_quoted: HashSet<&'m str>,
+    test_quoted: HashSet<&'m str>,
     /// How many `def` statements carry each name.
     defined: HashMap<&'m str, usize>,
     /// The calls of each name, with the module of each.
@@ -29,15 +33,25 @@ impl<'m> ProjectSymbolIndex<'m> {
         let mut project = Self {
             modules,
             mentions: HashMap::new(),
+            prod_mentions: HashMap::new(),
+            test_mentions: HashMap::new(),
             import_mentions: HashMap::new(),
             quoted: HashSet::new(),
+            prod_quoted: HashSet::new(),
+            test_quoted: HashSet::new(),
             defined: HashMap::new(),
             calls: HashMap::new(),
         };
         for module in modules {
             let facts = &module.facts;
+            let is_test = facts.zone == Zone::Test;
             for (name, count) in &facts.mentions {
                 *project.mentions.entry(name).or_default() += count;
+                if is_test {
+                    *project.test_mentions.entry(name).or_default() += count;
+                } else {
+                    *project.prod_mentions.entry(name).or_default() += count;
+                }
             }
             for (name, count) in &facts.import_mentions {
                 *project.import_mentions.entry(name).or_default() += count;
@@ -45,6 +59,15 @@ impl<'m> ProjectSymbolIndex<'m> {
             project
                 .quoted
                 .extend(facts.quoted.iter().map(String::as_str));
+            if is_test {
+                project
+                    .test_quoted
+                    .extend(facts.quoted.iter().map(String::as_str));
+            } else {
+                project
+                    .prod_quoted
+                    .extend(facts.quoted.iter().map(String::as_str));
+            }
             for name in &facts.function_names {
                 *project.defined.entry(name).or_default() += 1;
             }
@@ -102,45 +125,61 @@ impl<'m> ProjectSymbolIndex<'m> {
                     .or_default()
                     .push(idx);
             }
-            let mut live = vec![false; defs.len()];
-            let mut queue = VecDeque::new();
+            let mut prod_live = vec![false; defs.len()];
+            let mut prod_queue = VecDeque::new();
+            let mut direct_test_ref = vec![false; defs.len()];
             for (idx, definition) in defs.iter().enumerate() {
                 let name = definition.name.as_str();
-                let total_mentions = self.mentions.get(name).copied().unwrap_or(0);
+                let prod_total = self.prod_mentions.get(name).copied().unwrap_or(0);
                 let local_mentions = module.facts.mentions.get(name).copied().unwrap_or(0);
-                let mentioned_elsewhere = total_mentions > local_mentions;
+                let mentioned_in_other_prod = prod_total > local_mentions;
+                let mentioned_in_tests = self.test_mentions.get(name).copied().unwrap_or(0) > 0
+                    || self.test_quoted.contains(name);
                 let declared_entry = module
                     .facts
                     .module_name
                     .as_deref()
                     .is_some_and(|dotted| entry_points.is_callable(dotted, name));
-                let root = definition.decorated
+                let prod_root = definition.decorated
                     || name == "main"
                     || name.starts_with("__")
                     || declared_entry
-                    || self.quoted.contains(name)
+                    || self.prod_quoted.contains(name)
                     || module.facts.top_level_mentions.contains(name)
-                    || mentioned_elsewhere;
-                if root {
-                    live[idx] = true;
-                    queue.push_back(idx);
+                    || mentioned_in_other_prod;
+                if prod_root {
+                    prod_live[idx] = true;
+                    prod_queue.push_back(idx);
+                } else if mentioned_in_tests {
+                    direct_test_ref[idx] = true;
                 }
             }
-            while let Some(idx) = queue.pop_front() {
-                for reference in &defs[idx].references {
-                    if let Some(targets) = by_name.get(reference.as_str()) {
-                        for &target in targets {
-                            if !live[target] {
-                                live[target] = true;
-                                queue.push_back(target);
-                            }
-                        }
-                    }
+            propagate_local_refs(defs, &by_name, &mut prod_live, &mut prod_queue);
+            let mut test_live = prod_live.clone();
+            let mut test_queue = VecDeque::new();
+            for (idx, &is_test_root) in direct_test_ref.iter().enumerate() {
+                if is_test_root && !test_live[idx] {
+                    test_live[idx] = true;
+                    test_queue.push_back(idx);
                 }
             }
+            propagate_local_refs(defs, &by_name, &mut test_live, &mut test_queue);
             for (idx, definition) in defs.iter().enumerate() {
-                if !live[idx] {
-                    let name = definition.name.as_str();
+                if prod_live[idx] {
+                    continue;
+                }
+                let name = definition.name.as_str();
+                if direct_test_ref[idx] {
+                    findings.push(Finding {
+                        kind: UntangleKind::TestOnlyHelper,
+                        key: format!("{}\n{name}", module.key()),
+                        places: vec![FindingPlace::line(&module.shown, definition.line)],
+                        evidence: format!(
+                            "Production definition {name} is only referenced by test files."
+                        ),
+                        weight: 1,
+                    });
+                } else if !test_live[idx] {
                     findings.push(Finding {
                         kind: UntangleKind::Unreferenced,
                         key: format!("{}\n{name}", module.key()),
@@ -232,6 +271,26 @@ impl<'m> ProjectSymbolIndex<'m> {
 
 /// One call that passes a parameter: the index of the call, and the literal it passes.
 type PassedArg = (usize, Option<String>);
+
+fn propagate_local_refs(
+    defs: &[super::python_facts::TopLevelDefinition],
+    by_name: &HashMap<&str, Vec<usize>>,
+    live: &mut [bool],
+    queue: &mut VecDeque<usize>,
+) {
+    while let Some(idx) = queue.pop_front() {
+        for reference in &defs[idx].references {
+            if let Some(targets) = by_name.get(reference.as_str()) {
+                for &target in targets {
+                    if !live[target] {
+                        live[target] = true;
+                        queue.push_back(target);
+                    }
+                }
+            }
+        }
+    }
+}
 
 /// For each parameter, the calls that pass it. `None` when a call cannot be matched to the parameters.
 fn passed_arguments(

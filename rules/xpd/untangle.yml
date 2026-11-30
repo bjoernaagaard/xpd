@@ -14,7 +14,7 @@ questions:
     look: "The git history of the module and the findings that name its files."
   - id: no-dead-weight
     text: "Is every definition in this module used, and does each parameter earn its place?"
-    look: "Unreferenced, orphaned-module, facade-module, single-use-module, constant-parameter, one-caller-parameter, pass-through, symbol-alias, getattr-shim and parameter-alias findings in the module."
+    look: "Unreferenced, test-only-helper, orphaned-module, facade-module, single-use-module, constant-parameter, one-caller-parameter, pass-through, symbol-alias, getattr-shim and parameter-alias findings in the module."
   - id: copies-together
     text: "Is any code in this module written again in another module?"
     look: "Copy and near-copy findings that name this module and the other places."

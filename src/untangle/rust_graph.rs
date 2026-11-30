@@ -10,6 +10,7 @@ use crate::ledger::{FindingPlace, Tree};
 use crate::syntax::{self, Node};
 
 use super::dependency_cycles::dependency_cycles;
+use super::module_graph::{self, VolatileEdge};
 use super::{Finding, UntangleKind};
 
 /// One surveyed Rust module node.
@@ -132,8 +133,13 @@ pub(super) fn build_rust_graph(tree: Tree<'_>, listing: &Listing) -> RustGraph {
     }
 }
 
-/// Converts Rust cycles and orphaned modules in `graph` into `xpd untangle` ledger findings.
-pub(super) fn rust_findings(graph: &RustGraph) -> Vec<Finding> {
+/// Converts Rust cycles, orphaned modules, vague modules, and volatile imports in `graph` into
+/// `xpd untangle` ledger findings.
+pub(super) fn rust_findings(
+    graph: &RustGraph,
+    tracked: &HashMap<String, String>,
+    changes: &HashMap<&str, Vec<usize>>,
+) -> Vec<Finding> {
     let mut findings = Vec::new();
     for scc in &graph.cycle_sccs {
         let mut places: Vec<FindingPlace> = scc
@@ -166,6 +172,38 @@ pub(super) fn rust_findings(graph: &RustGraph) -> Vec<Finding> {
             weight: module.loc.max(1),
         });
     }
+    for module in &graph.modules {
+        if !module.is_root && crate::discover::conventions::is_vague_module_path(&module.file) {
+            let key = tracked.get(&module.shown).unwrap_or(&module.shown);
+            findings.push(Finding {
+                kind: UntangleKind::VagueModule,
+                key: format!("{key}\nvague-module"),
+                places: vec![FindingPlace::line(&module.shown, 1)],
+                evidence: "This module's name does not say what it holds. Name it after its contents, and split it when the contents have no single name.".to_owned(),
+                weight: 1,
+            });
+        }
+    }
+    let volatile_input = graph.edges.iter().filter_map(|edge| {
+        let caller = &graph.modules[edge.from];
+        let target = &graph.modules[edge.to];
+        let is_mod_rs = caller.file.file_name().is_some_and(|name| name == "mod.rs");
+        if caller.is_root || is_mod_rs {
+            return None;
+        }
+        let caller_tracked = tracked.get(&caller.shown)?;
+        let target_tracked = tracked.get(&target.shown)?;
+        Some(VolatileEdge {
+            importer_shown: &caller.shown,
+            importer_key: caller_tracked.as_str(),
+            importer_tracked: caller_tracked.as_str(),
+            imported_shown: &target.shown,
+            imported_key: target_tracked.as_str(),
+            imported_tracked: target_tracked.as_str(),
+            line: None,
+        })
+    });
+    findings.extend(module_graph::volatile_edges(volatile_input, changes));
     findings
 }
 

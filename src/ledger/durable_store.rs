@@ -487,6 +487,7 @@ pub(super) fn migrate_legacy_journal(
             .collect(),
         bench: (state.bench.as_ref()).map(|bench| (bench.command.clone(), bench.runs)),
         adapter: state.adapter.clone(),
+        review_all_modules: state.review_all_modules,
         initial_state: Some(state.clone()),
     };
     let (snapshot, receipt) = start_command(
@@ -595,6 +596,61 @@ pub(crate) fn recorded_ledger_debt(
         }
         Ok::<_, anyhow::Error>(out)
     })?
+}
+
+/// Reads the active run's full-module review flag and settled checklist verdicts without
+/// creating or modifying the ledger store.
+pub(super) fn active_run_review(
+    top: &Path,
+    workflow: WorkflowId,
+) -> Option<(bool, BTreeMap<String, AnswerRecord>)> {
+    let git_dir = git_dir_at(top, "--absolute-git-dir").ok()?;
+    let common = git_dir_at(top, "--git-common-dir").ok()?;
+    let config = ProviderConfig::for_repository(&common);
+    if let ProviderConfig::Sqlite { db_path } = &config
+        && !db_path.is_file()
+    {
+        return None;
+    }
+    let namespace = if git_dir == common {
+        "wt-main".to_owned()
+    } else {
+        let below = git_dir.strip_prefix(&common).unwrap_or(&git_dir);
+        format!("wt-{}", below.display())
+    };
+    LazyTokio::new()
+        .block_on(async move {
+            let store = open_store(&config).await?;
+            let client = |generation| {
+                LedgerOrchestratorClient::new(
+                    Arc::clone(&store),
+                    instance_id(&namespace, workflow, generation),
+                )
+            };
+            let mut highest = None;
+            for generation in 0_u64.. {
+                match client(generation).status().await? {
+                    OrchestrationStatus::NotFound => break,
+                    status => highest = Some((generation, status)),
+                }
+            }
+            let Some((generation, status)) = highest else {
+                return Ok(None);
+            };
+            if matches!(
+                status,
+                OrchestrationStatus::Completed { .. } | OrchestrationStatus::Failed { .. }
+            ) {
+                return Ok(None);
+            }
+            let Some(snapshot) = client(generation).snapshot().await? else {
+                return Ok(None);
+            };
+            let journal = journal_of(&snapshot.run)?;
+            Ok::<_, anyhow::Error>(Some((journal.review_all_modules, journal.answered)))
+        })
+        .ok()?
+        .ok()?
 }
 
 fn git_dir_at(top: &Path, flag: &str) -> Result<PathBuf> {

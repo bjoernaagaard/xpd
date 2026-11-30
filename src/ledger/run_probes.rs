@@ -319,7 +319,19 @@ pub(super) fn validate_start_adapter(
     Ok(())
 }
 
+/// Whether a module-question run tracks checklist review for all surveyed modules or only modules
+/// with static findings.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum ModuleReviewScope {
+    FindingsOnly,
+    AllModules,
+}
+
 /// Measures the starting commit and constructs the initial journal for a new run.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Start stage captures CLI flags and probes before creating the initial RunJournal."
+)]
 pub(super) fn build_initial_journal(
     workspace: &RunWorkspace,
     here: &Path,
@@ -327,6 +339,7 @@ pub(super) fn build_initial_journal(
     checks: Vec<String>,
     bench: Option<(String, usize)>,
     adapter: (Option<String>, Option<String>),
+    review_scope: ModuleReviewScope,
     found: SurveyProbe<'_>,
 ) -> Result<RunJournal> {
     workspace.clean()?;
@@ -373,6 +386,7 @@ pub(super) fn build_initial_journal(
             .collect(),
         bench,
         adapter,
+        review_all_modules: review_scope == ModuleReviewScope::AllModules,
         feature_evidence: None,
         model_evidence: None,
         was: 0,

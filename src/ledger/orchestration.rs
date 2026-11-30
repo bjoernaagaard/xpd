@@ -128,6 +128,8 @@ pub(crate) struct JournalState {
     pub(crate) bench: Option<BenchState>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) adapter: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) review_all_modules: bool,
     pub(crate) was: usize,
     #[serde(default)]
     pub(crate) was_lines: usize,
@@ -276,6 +278,8 @@ pub(crate) struct RunStartInput {
     pub(crate) bench: Option<(String, usize)>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) adapter: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) review_all_modules: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) initial_state: Option<JournalState>,
 }
@@ -290,6 +294,8 @@ pub(crate) struct BaselineOutput {
     pub(crate) bench: Option<BenchState>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) adapter: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) review_all_modules: bool,
     pub(crate) was: usize,
     pub(crate) was_lines: usize,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -767,6 +773,7 @@ pub(crate) async fn ledger_run(ctx: OrchestrationContext, input: String) -> Resu
             checks: baseline.checks,
             bench: baseline.bench,
             adapter: baseline.adapter,
+            review_all_modules: baseline.review_all_modules,
             feature_evidence: baseline.feature_evidence,
             model_evidence: baseline.model_evidence,
             was: baseline.was,

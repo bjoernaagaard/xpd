@@ -1,6 +1,6 @@
 //! CLI stage subcommands and stage execution glue for recorded ledger runs.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -28,12 +28,16 @@ use super::model_evidence::ModelEvidence;
 use super::orchestration::{
     Command as RunCommand, FinishOutput, Receipt, ReceiptOutcome, RunStartInput, ValidatePlanOutput,
 };
+use super::packets::ReviewCoverage;
+use super::question_catalog::QuestionCatalog;
 use super::run_journal::{RunJournal, plan_text, read_plan};
 use super::run_probes::{
-    Renamed, RunWorkspace, SurveyProbe, SurveyedFindings, build_initial_journal,
+    ModuleReviewScope, Renamed, RunWorkspace, SurveyProbe, SurveyedFindings, build_initial_journal,
     require_locked_feature_head, validate_start_adapter,
 };
-use super::workflow_registry::{FeatureEvidencePolicy, ModelEvidencePolicy, WorkflowId};
+use super::workflow_registry::{
+    ChecklistPolicy, FeatureEvidencePolicy, ModelEvidencePolicy, WorkflowId,
+};
 use super::{AdapterPolicy, LedgerKind, SurveyOutput, Tree, at_commit};
 
 /// A stage of a recorded ledger run.
@@ -62,6 +66,9 @@ pub(crate) enum Action {
         /// Target column for data-prep.
         #[arg(long, value_name = "COLUMN")]
         target: Option<String>,
+        /// Require checklist review across every surveyed module, not only modules with findings.
+        #[arg(long)]
+        all_modules: bool,
         /// Replace a run that is not finished.
         #[arg(long)]
         restart: bool,
@@ -124,6 +131,17 @@ pub(super) fn run_ledger_action<K: LedgerKind, R: Serialize>(
             ),
         "--target is only available for xpd data-prep"
     );
+    ensure!(
+        spec.checklist == ChecklistPolicy::ModuleQuestions
+            || !matches!(
+                &action,
+                Action::Start {
+                    all_modules: true,
+                    ..
+                }
+            ),
+        "--all-modules is only available for module-question workflows (discover, harden, untangle, optimize)"
+    );
     let here = std::env::current_dir()?;
     let workspace = RunWorkspace::find(workflow)?;
     let starting = matches!(action, Action::Start { .. });
@@ -168,7 +186,8 @@ pub(super) fn run_ledger_action<K: LedgerKind, R: Serialize>(
         }
     };
     let found = |journal: &RunJournal, commit: Option<&str>| -> Result<SurveyedFindings> {
-        let output = surveyed(journal, commit)?;
+        let mut output = surveyed(journal, commit)?;
+        expand_journal_checklist(workflow, &workspace, journal, commit, &mut output.checklist)?;
         let checklist = output.checklist_owners();
         if let Some(empty_error) = spec.checklist.empty_inventory_error() {
             ensure!(!starting || !checklist.is_empty(), "{empty_error}");
@@ -185,25 +204,87 @@ pub(super) fn run_ledger_action<K: LedgerKind, R: Serialize>(
         };
     let (journal, kept) =
         execute_durable_stage::<K>(action, &workspace, &here, workflow, &found, &renamed)?;
-    match format {
-        Format::Json => println!(
-            "{}",
-            serde_json::json!({
-                "run": journal,
-                "summary": {
-                    "fixed": journal.fixed_count(),
-                    "accepted": journal.accepted.len(),
-                },
-                "next": journal.next(workflow),
-            })
-        ),
-        Format::Text => print!("{}", journal.text(workflow)),
-    }
+    let coverage = compute_stage_coverage(workflow, &workspace, &journal, &surveyed);
+    print_stage_result(workflow, format, &journal, coverage)?;
     Ok(if kept {
         ExitCode::SUCCESS
     } else {
         ExitCode::FAILURE
     })
+}
+
+fn expand_journal_checklist(
+    workflow: WorkflowId,
+    workspace: &RunWorkspace,
+    journal: &RunJournal,
+    commit: Option<&str>,
+    checklist: &mut Vec<super::ChecklistEntry>,
+) -> Result<()> {
+    if !journal.review_all_modules {
+        return Ok(());
+    }
+    let top = Some(workspace.top.as_path());
+    let files = Tree {
+        top,
+        shown_from: None,
+    };
+    QuestionCatalog::expand_all_modules(
+        workflow,
+        &journal.paths,
+        files,
+        top,
+        commit.unwrap_or("HEAD"),
+        checklist,
+    )
+}
+
+fn compute_stage_coverage<K: LedgerKind, R>(
+    workflow: WorkflowId,
+    workspace: &RunWorkspace,
+    journal: &RunJournal,
+    surveyed: &impl Fn(&RunJournal, Option<&str>) -> Result<SurveyOutput<K, R>>,
+) -> Option<ReviewCoverage> {
+    if workflow.spec().checklist != ChecklistPolicy::ModuleQuestions {
+        return None;
+    }
+    let mut output = surveyed(journal, None).ok()?;
+    expand_journal_checklist(workflow, workspace, journal, None, &mut output.checklist).ok()?;
+    let answered_ids: BTreeSet<String> = journal.answered.keys().cloned().collect();
+    ReviewCoverage::from_checklist(&output.checklist, &answered_ids)
+}
+
+fn print_stage_result(
+    workflow: WorkflowId,
+    format: Format,
+    journal: &RunJournal,
+    coverage: Option<ReviewCoverage>,
+) -> Result<()> {
+    match format {
+        Format::Json => {
+            let mut summary = serde_json::json!({
+                "fixed": journal.fixed_count(),
+                "accepted": journal.accepted.len(),
+            });
+            if let Some(coverage) = coverage {
+                summary["coverage"] = serde_json::to_value(coverage)?;
+            }
+            println!(
+                "{}",
+                serde_json::json!({
+                    "run": journal,
+                    "summary": summary,
+                    "next": journal.next(workflow),
+                })
+            );
+        }
+        Format::Text => {
+            print!("{}", journal.text(workflow));
+            if let Some(coverage) = coverage {
+                println!("  {}", coverage.summary_line());
+            }
+        }
+    }
+    Ok(())
 }
 
 fn extract_stage_evidence<R: Serialize>(
@@ -253,6 +334,7 @@ fn execute_durable_stage<K: LedgerKind>(
         bench_runs,
         adapter,
         target,
+        all_modules,
         restart,
     } = action
     {
@@ -263,6 +345,7 @@ fn execute_durable_stage<K: LedgerKind>(
             bench,
             adapter,
             target,
+            all_modules,
             restart,
         };
         return start_run(&store, workspace, here, latest.as_ref(), started, found);
@@ -292,6 +375,7 @@ struct StartedArgs<'a> {
     bench: Option<(String, usize)>,
     adapter: Option<String>,
     target: Option<String>,
+    all_modules: bool,
     restart: bool,
 }
 
@@ -336,6 +420,11 @@ fn start_run(
         open.is_none() || started.restart,
         "a run is open. Go on with `xpd {cli} status`, or replace it with --restart"
     );
+    let review_scope = if started.all_modules {
+        ModuleReviewScope::AllModules
+    } else {
+        ModuleReviewScope::FindingsOnly
+    };
     let journal = build_initial_journal(
         workspace,
         here,
@@ -343,6 +432,7 @@ fn start_run(
         started.checks,
         started.bench,
         (started.adapter, started.target),
+        review_scope,
         found,
     )?;
     #[cfg(feature = "ledger-distributed")]
@@ -368,6 +458,7 @@ fn start_run(
             .collect(),
         bench: (journal.bench.as_ref()).map(|bench| (bench.command.clone(), bench.runs)),
         adapter: journal.adapter.clone(),
+        review_all_modules: journal.review_all_modules,
         initial_state: None,
     };
     let measurements = LocalMeasurements {

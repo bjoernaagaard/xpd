@@ -2,7 +2,7 @@
 //! and kind, each with an id that it keeps at another commit, and the count of each kind, which
 //! measures a round of work.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::ffi::OsStr;
 use std::fmt::Write as _;
 use std::fs;
@@ -32,6 +32,7 @@ pub(crate) mod gix_source;
 mod model_evidence;
 mod orchestration;
 mod packages;
+pub(crate) mod packets;
 pub(crate) use packages::{MISSING_PACKAGE_POLICY, WorkflowPackages};
 pub(crate) mod python_ast;
 mod question_catalog;
@@ -49,7 +50,7 @@ pub(crate) use workflow_registry::WorkflowId;
 pub(crate) mod worker;
 
 use crate::output::Format;
-use workflow_registry::{FeatureEvidencePolicy, HeadMeasurementPolicy};
+use workflow_registry::{ChecklistPolicy, FeatureEvidencePolicy, HeadMeasurementPolicy};
 
 impl Serialize for WorkflowId {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
@@ -82,6 +83,10 @@ pub(crate) trait LedgerKind:
 
     fn source_rule(self) -> Option<&'static str> {
         None
+    }
+
+    fn source_rule_for(self, _places: &[FindingPlace]) -> Option<&'static str> {
+        self.source_rule()
     }
 
     fn tier(self) -> Option<&'static str> {
@@ -241,7 +246,10 @@ pub(crate) fn named<K: LedgerKind>(mut findings: Vec<LedgerFinding<K>>) -> Vec<L
             LedgerEntry {
                 id: finding_id(&finding.kind.name(), &finding.key, *nth),
                 tier: finding.kind.tier(),
-                source_rule: finding.kind.source_rule().map(str::to_owned),
+                source_rule: finding
+                    .kind
+                    .source_rule_for(&finding.places)
+                    .map(str::to_owned),
                 model: None,
                 legacy_id: legacy_id(&finding.kind.name(), &finding.key, *nth),
                 fresh: None,
@@ -525,6 +533,18 @@ pub(crate) struct Select<K: LedgerKind> {
     /// Count the findings at this commit too, and print each count beside the count of today.
     #[arg(long, value_name = "COMMIT")]
     since: Option<String>,
+    /// Group findings and checklist items by owning module or shared cause.
+    #[arg(long, value_enum, default_value_t = packets::GroupBy::None)]
+    group_by: packets::GroupBy,
+    /// Emit one 1-indexed deterministic context-budgeted review packet for the Nth cluster.
+    #[arg(long, value_name = "N")]
+    packet: Option<usize>,
+    /// Maximum source lines included across excerpts inside a `--packet` view.
+    #[arg(long, default_value_t = 300, value_name = "LINES")]
+    budget_lines: usize,
+    /// Include checklist review items for every surveyed module, not only modules with findings.
+    #[arg(long)]
+    all_modules: bool,
     /// Output format. Default: text on a terminal, json otherwise.
     #[arg(long, value_enum, global = true)]
     format: Option<Format>,
@@ -588,6 +608,10 @@ impl<K: LedgerKind> Select<K> {
             return run_stage::run_ledger_action(action, self.format.unwrap_or(default), survey);
         }
         let spec = K::WORKFLOW.spec();
+        anyhow::ensure!(
+            spec.checklist == ChecklistPolicy::ModuleQuestions || !self.all_modules,
+            "--all-modules is only available for module-question workflows (discover, harden, untangle, optimize)"
+        );
         let top = git_repository(&self.paths[0]);
         let recorded = if spec.feature_evidence == FeatureEvidencePolicy::FoldAblation {
             top.as_deref()
@@ -621,53 +645,39 @@ impl<K: LedgerKind> Select<K> {
                 &mut output.checklist,
             )?;
         }
-        let before = match &self.since {
-            Some(commit) => {
-                let top = top.as_deref().with_context(|| {
-                    format!(
-                        "{} is in no git repository, which --since needs",
-                        self.paths[0].display()
-                    )
-                })?;
-                let commit = if spec.head == HeadMeasurementPolicy::CleanSinceParent
-                    && commit == "HEAD"
-                    && crate::git::output(top, &["diff", "HEAD", "--quiet"]).is_ok()
-                    && crate::git::output(top, &["rev-parse", "--verify", "HEAD^"]).is_ok()
-                {
-                    "HEAD^".to_owned()
-                } else {
-                    commit.clone()
-                };
-                let then = at_commit(paths, top, &commit, |then, files, resolved| {
-                    Ok(survey(
-                        then,
-                        files,
-                        Some(top),
-                        resolved,
-                        adapter,
-                        AdapterPolicy::BestEffort,
-                    )?
-                    .findings)
-                })?;
-                Some((commit, then.unwrap_or_default()))
-            }
-            None => None,
+        let review_scope = if self.all_modules {
+            run_probes::ModuleReviewScope::AllModules
+        } else {
+            run_probes::ModuleReviewScope::FindingsOnly
         };
+        let coverage = enrich_module_checklist(
+            K::WORKFLOW,
+            review_scope,
+            paths,
+            files,
+            top.as_deref(),
+            &mut output.checklist,
+        )?;
+        let before = survey_since(
+            self.since.as_deref(),
+            &self.paths[0],
+            paths,
+            top.as_deref(),
+            spec.head,
+            adapter,
+            &survey,
+        )?;
         let listed = Listed {
             kinds: &self.kind,
             limit: self.limit,
         };
-        let probe_root = top.as_deref().unwrap_or_else(|| {
-            if self.paths[0].is_dir() {
-                &self.paths[0]
-            } else {
-                self.paths[0].parent().unwrap_or_else(|| Path::new("."))
-            }
-        });
+        let probe_root = probe_root_for(top.as_deref(), &self.paths[0]);
         let packages = needs_python_packages(&output.read)
             .then(|| packages::WorkflowPackages::probe(K::WORKFLOW, probe_root))
             .flatten();
-        let ledger = Ledger::new(
+        let raw_findings = output.findings.clone();
+        let all_checklist = output.checklist.clone();
+        let mut ledger = Ledger::new(
             output.read,
             output.findings,
             output.checklist,
@@ -675,12 +685,176 @@ impl<K: LedgerKind> Select<K> {
             before,
             listed,
         );
-        match self.format.unwrap_or(default) {
-            Format::Json => println!("{}", serde_json::to_string(&ledger)?),
-            Format::Text => print!("{}", ledger.text(&header(&ledger), listed)),
-        }
-        Ok(ExitCode::SUCCESS)
+        ledger.coverage = coverage;
+        print_ledger_output(
+            &mut ledger,
+            &raw_findings,
+            &all_checklist,
+            LedgerView {
+                group_by: self.group_by,
+                packet: self.packet,
+                budget_lines: self.budget_lines,
+                format: self.format.unwrap_or(default),
+                probe_root,
+                listed,
+            },
+            header,
+        )
     }
+}
+
+fn probe_root_for<'a>(top: Option<&'a Path>, first_path: &'a Path) -> &'a Path {
+    top.unwrap_or_else(|| {
+        if first_path.is_dir() {
+            first_path
+        } else {
+            first_path.parent().unwrap_or_else(|| Path::new("."))
+        }
+    })
+}
+
+fn survey_since<K: LedgerKind, R>(
+    since: Option<&str>,
+    anchor_path: &Path,
+    paths: &[PathBuf],
+    top: Option<&Path>,
+    head_policy: HeadMeasurementPolicy,
+    adapter: Option<&str>,
+    survey: &impl Fn(
+        &[PathBuf],
+        Tree<'_>,
+        Option<&Path>,
+        &str,
+        Option<&str>,
+        AdapterPolicy,
+    ) -> Result<SurveyOutput<K, R>>,
+) -> Result<Option<(String, Vec<LedgerEntry<K>>)>> {
+    let Some(commit) = since else {
+        return Ok(None);
+    };
+    let top = top.with_context(|| {
+        format!(
+            "{} is in no git repository, which --since needs",
+            anchor_path.display()
+        )
+    })?;
+    let commit = if head_policy == HeadMeasurementPolicy::CleanSinceParent
+        && commit == "HEAD"
+        && crate::git::output(top, &["diff", "HEAD", "--quiet"]).is_ok()
+        && crate::git::output(top, &["rev-parse", "--verify", "HEAD^"]).is_ok()
+    {
+        "HEAD^".to_owned()
+    } else {
+        commit.to_owned()
+    };
+    let then = at_commit(paths, top, &commit, |then, files, resolved| {
+        Ok(survey(
+            then,
+            files,
+            Some(top),
+            resolved,
+            adapter,
+            AdapterPolicy::BestEffort,
+        )?
+        .findings)
+    })?;
+    Ok(Some((commit, then.unwrap_or_default())))
+}
+
+#[derive(Clone, Copy)]
+struct LedgerView<'a, K> {
+    group_by: packets::GroupBy,
+    packet: Option<usize>,
+    budget_lines: usize,
+    format: Format,
+    probe_root: &'a Path,
+    listed: Listed<'a, K>,
+}
+
+fn enrich_module_checklist(
+    workflow: WorkflowId,
+    review_scope: run_probes::ModuleReviewScope,
+    paths: &[PathBuf],
+    files: Tree<'_>,
+    top: Option<&Path>,
+    checklist: &mut Vec<ChecklistEntry>,
+) -> Result<Option<packets::ReviewCoverage>> {
+    let active_review = (workflow.spec().checklist == ChecklistPolicy::ModuleQuestions)
+        .then(|| top.and_then(|repo| durable_store::active_run_review(repo, workflow)))
+        .flatten();
+    if review_scope == run_probes::ModuleReviewScope::AllModules
+        || active_review.as_ref().is_some_and(|(all, _)| *all)
+    {
+        QuestionCatalog::expand_all_modules(workflow, paths, files, top, "HEAD", checklist)?;
+    }
+    let mut answered_ids = BTreeSet::new();
+    if let Some((_, answered)) = &active_review {
+        for item in checklist.iter_mut() {
+            if let Some(record) = answered.get(&item.id) {
+                answered_ids.insert(item.id.clone());
+                if item.answer.is_none() {
+                    item.answer = serde_json::to_value(record).ok();
+                }
+            }
+        }
+    }
+    Ok(packets::ReviewCoverage::from_checklist(
+        checklist,
+        &answered_ids,
+    ))
+}
+
+fn print_ledger_output<K: LedgerKind, R: Serialize>(
+    ledger: &mut Ledger<K, R>,
+    raw_findings: &[LedgerEntry<K>],
+    all_checklist: &[ChecklistEntry],
+    view: LedgerView<'_, K>,
+    header: impl FnOnce(&Ledger<K, R>) -> String,
+) -> Result<ExitCode> {
+    let selected_findings: Vec<LedgerEntry<K>> = raw_findings
+        .iter()
+        .filter(|entry| view.listed.selects(entry.finding.kind))
+        .cloned()
+        .collect();
+    if let Some(index) = view.packet {
+        let effective_group = if view.group_by == packets::GroupBy::None {
+            packets::GroupBy::Module
+        } else {
+            view.group_by
+        };
+        let clusters = packets::build_clusters(&selected_findings, all_checklist, effective_group);
+        let packet = packets::build_packet(
+            K::WORKFLOW,
+            effective_group,
+            &clusters,
+            index,
+            view.budget_lines,
+            view.probe_root,
+        )?;
+        let header_text = header(ledger);
+        ledger.packet = Some(packet);
+        match view.format {
+            Format::Json => println!("{}", serde_json::to_string(ledger)?),
+            Format::Text => {
+                if let Some(packet) = &ledger.packet {
+                    print!("{}", packets::render_packet_text(&header_text, packet));
+                }
+            }
+        }
+        return Ok(ExitCode::SUCCESS);
+    }
+    if view.group_by != packets::GroupBy::None {
+        ledger.clusters = Some(packets::build_clusters(
+            &selected_findings,
+            all_checklist,
+            view.group_by,
+        ));
+    }
+    match view.format {
+        Format::Json => println!("{}", serde_json::to_string(ledger)?),
+        Format::Text => print!("{}", ledger.text(&header(ledger), view.listed)),
+    }
+    Ok(ExitCode::SUCCESS)
 }
 
 /// What a command of the ledger prints. `R` says what the run read.
@@ -703,6 +877,15 @@ pub(crate) struct Ledger<K: LedgerKind, R> {
     /// Installed versus missing recommended packages for workflows that suggest Python libraries.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) packages: Option<packages::WorkflowPackages>,
+    /// Grouped findings and checklist clusters when `--group-by` is set.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) clusters: Option<Vec<packets::FindingCluster>>,
+    /// One context-budgeted review packet when `--packet` is set.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) packet: Option<packets::ReviewPacket>,
+    /// Deterministic module and checklist review coverage counters.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) coverage: Option<packets::ReviewCoverage>,
 }
 
 impl<K: LedgerKind, R> Ledger<K, R> {
@@ -747,6 +930,9 @@ impl<K: LedgerKind, R> Ledger<K, R> {
             fixed: fixed.map(|fixed| listed.of(fixed)),
             checklist,
             packages,
+            clusters: None,
+            packet: None,
+            coverage: None,
         }
     }
 
@@ -768,6 +954,16 @@ impl<K: LedgerKind, R> Ledger<K, R> {
     /// The ledger as text, below the lines of `header`.
     fn text(&self, header: &str, listed: Listed<'_, K>) -> String {
         let mut text = header.to_owned();
+        if let Some(coverage) = self.coverage {
+            let _ = writeln!(text, "{}", coverage.summary_line());
+        }
+        if let Some(clusters) = &self.clusters {
+            text.push_str(&packets::render_clusters_text(clusters));
+            if let Some(packages) = &self.packages {
+                packages.write_text(&mut text);
+            }
+            return text;
+        }
         let was = |was: Option<usize>| was.map_or_else(String::new, |was| format!(" (was {was})"));
         for group in &self.summary.groups {
             let _ = writeln!(

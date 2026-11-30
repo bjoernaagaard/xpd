@@ -1,7 +1,10 @@
 //! `xpd discover`: the names, strings and modules that one text search does not find.
 
+pub(crate) mod conventions;
+mod javascript_discover;
 mod javascript_exports;
 mod name_collision;
+mod native_discover;
 mod native_exports;
 
 use std::collections::HashMap;
@@ -69,6 +72,14 @@ impl ledger::LedgerKind for Kind {
             Self::DeprecatedWithoutDecorator => Some("python/deprecated-without-decorator"),
             Self::IdWithoutNewtype => Some("python/id-without-newtype"),
         }
+    }
+
+    fn source_rule_for(self, places: &[FindingPlace]) -> Option<&'static str> {
+        places
+            .iter()
+            .any(|place| source::is_python(std::path::Path::new(&place.path)))
+            .then(|| self.source_rule())
+            .flatten()
     }
 
     fn group(self) -> Group {
@@ -202,52 +213,34 @@ fn survey(
             .absolute(path)
             .and_then(|path| tree.tracked(&path))
             .unwrap_or_else(|| shown.clone());
-        if javascript::is_js_ts(*language) {
-            if !javascript::is_test_file(path) {
-                let root = crate::syntax::parse_as(&text, *language);
-                javascript_exports::public_definitions(&root.root(), |name, line| {
-                    js_definitions.record(name, &shown, line);
-                });
-            }
-            tracked.insert(shown, named);
-            continue;
-        }
-        if native_code::is_go_rust(*language) {
-            let definitions = if *language == SupportLang::Go {
-                &mut go_definitions
-            } else {
-                &mut rust_definitions
-            };
-            if !native_exports::is_test_file(listing, path, *language) {
-                let root = syntax::parse_as(&text, *language);
-                native_exports::public_definitions(&root, *language, |name, line| {
-                    definitions.record(name, &shown, line);
-                });
-            }
+        if javascript::is_js_ts(*language) || native_code::is_go_rust(*language) {
+            survey_non_python_file(
+                listing,
+                path,
+                *language,
+                &shown,
+                &named,
+                &text,
+                &mut js_definitions,
+                &mut go_definitions,
+                &mut rust_definitions,
+                &mut findings,
+            );
             tracked.insert(shown, named);
             continue;
         }
         let Some(workspace) = &workspace else {
             continue;
         };
-        let linted = workspace.analyze(source::File::on_disk(path), &text);
-        for found in &linted.found {
-            let issue = found.issue();
-            let rule = issue.id.to_string();
-            let Some(kind) = Kind::of_rule(&rule) else {
-                continue;
-            };
-            let line = issue.position.map_or(1, |position| position.line);
-            let code = text.lines().nth(line - 1).unwrap_or_default().trim();
-            findings.push(ledger::LedgerFinding {
-                kind,
-                key: format!("{named}\n{rule}\n{code}"),
-                places: vec![FindingPlace::line(&shown, line)],
-                evidence: issue.message,
-                weight: 1,
-            });
-        }
-        definitions.read(&shown, path, &text);
+        survey_python_file(
+            workspace,
+            path,
+            &shown,
+            &named,
+            &text,
+            &mut findings,
+            &mut definitions,
+        );
         tracked.insert(shown, named);
     }
     let (collisions, mut names) = definitions.collisions("");
@@ -270,4 +263,108 @@ fn survey(
         findings,
         |path| tracked.get(path).cloned(),
     ))
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Collects non-Python public definitions and findings into language-specific tables."
+)]
+fn survey_non_python_file(
+    listing: &Listing,
+    path: &std::path::Path,
+    language: SupportLang,
+    shown: &str,
+    named: &str,
+    text: &str,
+    js_definitions: &mut PublicDefinitions,
+    go_definitions: &mut PublicDefinitions,
+    rust_definitions: &mut PublicDefinitions,
+    findings: &mut Vec<ledger::LedgerFinding<Kind>>,
+) {
+    let root = syntax::parse_as(text, language);
+    if javascript::is_js_ts(language) {
+        if !javascript::is_test_file(path) {
+            javascript_exports::public_definitions(&root.root(), |name, line| {
+                js_definitions.record(name, shown, line);
+            });
+        }
+        push_source_findings(
+            findings,
+            named,
+            shown,
+            text,
+            javascript_discover::findings(&root, path),
+        );
+        return;
+    }
+    let definitions = if language == SupportLang::Go {
+        go_definitions
+    } else {
+        rust_definitions
+    };
+    let scope = if native_exports::is_test_file(listing, path, language) {
+        native_discover::Scope::Test
+    } else {
+        native_discover::Scope::Production
+    };
+    if scope == native_discover::Scope::Production {
+        native_exports::public_definitions(&root, language, |name, line| {
+            definitions.record(name, shown, line);
+        });
+    }
+    push_source_findings(
+        findings,
+        named,
+        shown,
+        text,
+        native_discover::findings(&root, path, language, scope),
+    );
+}
+
+fn survey_python_file(
+    workspace: &crate::workspace::Workspace,
+    path: &std::path::Path,
+    shown: &str,
+    named: &str,
+    text: &str,
+    findings: &mut Vec<ledger::LedgerFinding<Kind>>,
+    definitions: &mut PublicDefinitions,
+) {
+    let linted = workspace.analyze(source::File::on_disk(path), text);
+    for found in &linted.found {
+        let issue = found.issue();
+        let rule = issue.id.to_string();
+        let Some(kind) = Kind::of_rule(&rule) else {
+            continue;
+        };
+        let line = issue.position.map_or(1, |position| position.line);
+        let code = text.lines().nth(line - 1).unwrap_or_default().trim();
+        findings.push(ledger::LedgerFinding {
+            kind,
+            key: format!("{named}\n{rule}\n{code}"),
+            places: vec![FindingPlace::line(shown, line)],
+            evidence: issue.message,
+            weight: 1,
+        });
+    }
+    definitions.read(shown, path, text);
+}
+
+fn push_source_findings(
+    findings: &mut Vec<ledger::LedgerFinding<Kind>>,
+    named: &str,
+    shown: &str,
+    text: &str,
+    items: Vec<(Kind, usize, String)>,
+) {
+    for (kind, line, evidence) in items {
+        let code = text.lines().nth(line - 1).unwrap_or_default().trim();
+        findings.push(ledger::LedgerFinding {
+            kind,
+            key: format!("{named}\n{code}"),
+            places: vec![FindingPlace::line(shown, line)],
+            evidence,
+            weight: 1,
+        });
+    }
 }

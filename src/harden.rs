@@ -39,6 +39,7 @@ pub(crate) enum Kind {
     SleepOrRetry,
     DisabledTest,
     FlakyTest,
+    PrivateTestAssertion,
 }
 
 impl ledger::LedgerKind for Kind {
@@ -60,7 +61,9 @@ impl ledger::LedgerKind for Kind {
             | Self::FallbackOnException
             | Self::RuleIssue => Group::SilentFailure,
             Self::SleepOrRetry => Group::WaitsAndRetries,
-            Self::DisabledTest | Self::FlakyTest => Group::UnreliableTests,
+            Self::DisabledTest | Self::FlakyTest | Self::PrivateTestAssertion => {
+                Group::UnreliableTests
+            }
         }
     }
 

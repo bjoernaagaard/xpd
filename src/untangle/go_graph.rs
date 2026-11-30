@@ -9,7 +9,9 @@ use crate::syntax::Root;
 
 use super::go_symbols::{self, GoFileFacts, GoFileRole, GoPackageMeta};
 use super::{
-    Finding, UntangleKind, dependency_cycles::dependency_cycles, module_graph::ModuleImportEdge,
+    Finding, UntangleKind,
+    dependency_cycles::dependency_cycles,
+    module_graph::{self, ModuleImportEdge, VolatileEdge},
 };
 
 /// Minimum production lines before an unimported internal Go package is flagged as orphaned.
@@ -90,6 +92,7 @@ pub(super) fn package_graph(
     files: &[GoFile],
     tree: Tree<'_>,
     listing: &Listing,
+    changes: &HashMap<&str, Vec<usize>>,
 ) -> (Vec<ModuleImportEdge>, Vec<Finding>) {
     let (packages, by_directory) = build_packages(files, tree, listing);
     let mut packages_per_module: HashMap<&Path, usize> = HashMap::new();
@@ -153,13 +156,57 @@ pub(super) fn package_graph(
         })
         .collect();
     findings.extend(go_symbols::symbol_findings(files, &package_meta));
+    findings.extend(go_vague_module_findings(files));
 
-    let edges = resolved
+    let edges: Vec<ModuleImportEdge> = resolved
         .files
         .into_iter()
         .map(|(from, to, eager)| ModuleImportEdge { from, to, eager })
         .collect();
+    findings.extend(go_volatile_findings(files, &edges, changes));
     (edges, findings)
+}
+
+fn go_vague_module_findings(files: &[GoFile]) -> Vec<Finding> {
+    files
+        .iter()
+        .filter(|file| {
+            file.production
+                && !file.facts.generated_or_vendor
+                && crate::discover::conventions::is_vague_module_path(Path::new(&file.shown))
+        })
+        .map(|file| Finding {
+            kind: UntangleKind::VagueModule,
+            key: format!("{}\nvague-module", file.key()),
+            places: vec![FindingPlace::line(&file.shown, 1)],
+            evidence: "This module's name does not say what it holds. Name it after its contents, and split it when the contents have no single name.".to_owned(),
+            weight: 1,
+        })
+        .collect()
+}
+
+fn go_volatile_findings(
+    files: &[GoFile],
+    edges: &[ModuleImportEdge],
+    changes: &HashMap<&str, Vec<usize>>,
+) -> Vec<Finding> {
+    let volatile_input = edges.iter().filter_map(|edge| {
+        let caller = &files[edge.from];
+        let target = &files[edge.to];
+        if !caller.production || caller.facts.generated_or_vendor {
+            return None;
+        }
+        Some(VolatileEdge {
+            importer_shown: &caller.shown,
+            importer_key: caller.key(),
+            importer_tracked: caller.tracked.as_deref()?,
+            imported_shown: &target.shown,
+            imported_key: target.key(),
+            imported_tracked: target.tracked.as_deref()?,
+            line: None,
+        })
+    });
+    module_graph::volatile_edges(volatile_input, changes)
 }
 
 fn build_packages<'f>(

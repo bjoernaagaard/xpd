@@ -1,6 +1,7 @@
 //! Loads and prints YAML question and fact catalogs for ledger workflows.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use anyhow::{Context as _, Result};
@@ -8,8 +9,11 @@ use serde::{Deserialize, Serialize};
 
 use crate::output::Format;
 
+use super::gix_source::Listing;
 use super::workflow_registry::WorkflowId;
-use super::{ChecklistEntry, LedgerFinding, LedgerKind, SurveyOutput, WorkflowPackages, named};
+use super::{
+    ChecklistEntry, LedgerFinding, LedgerKind, SurveyOutput, Tree, WorkflowPackages, named,
+};
 
 /// Facts and review questions loaded from a `rules/xpd/<workflow>.yml` catalog.
 #[derive(Debug, Deserialize, Serialize)]
@@ -140,6 +144,53 @@ impl QuestionCatalog {
                     })
             })
             .collect()
+    }
+
+    /// Loads the bundled question catalog for a module-question workflow (`discover`, `harden`,
+    /// `untangle`, or `optimize`).
+    pub(crate) fn for_module_workflow(workflow: WorkflowId) -> Option<Result<Self>> {
+        let yaml = match workflow {
+            WorkflowId::Discover => include_str!("../../rules/xpd/discover.yml"),
+            WorkflowId::Harden => include_str!("../../rules/xpd/harden.yml"),
+            WorkflowId::Untangle => include_str!("../../rules/xpd/untangle.yml"),
+            WorkflowId::Optimize => include_str!("../../rules/xpd/optimize.yml"),
+            _ => return None,
+        };
+        Some(Self::load(yaml))
+    }
+
+    /// Expands module-scoped checklist questions across every surveyed file in `paths`,
+    /// merging into `checklist` without duplicating existing items.
+    pub(crate) fn expand_all_modules(
+        workflow: WorkflowId,
+        paths: &[PathBuf],
+        tree: Tree<'_>,
+        top: Option<&Path>,
+        commit: &str,
+        checklist: &mut Vec<ChecklistEntry>,
+    ) -> Result<()> {
+        let Some(catalog) = Self::for_module_workflow(workflow) else {
+            return Ok(());
+        };
+        let catalog = catalog?;
+        let listing = Listing::of(paths, tree, top, commit)?;
+        let mut entities = BTreeSet::new();
+        for (path, _) in &listing.files {
+            let shown = tree.shown(path);
+            let named = listing
+                .absolute(path)
+                .and_then(|absolute| tree.tracked(&absolute))
+                .unwrap_or(shown);
+            entities.insert((named.clone(), named));
+        }
+        let mut seen: HashSet<String> = checklist.iter().map(|item| item.id.clone()).collect();
+        for entry in catalog.checklist(entities, "module") {
+            if seen.insert(entry.id.clone()) {
+                checklist.push(entry);
+            }
+        }
+        checklist.sort_by(|left, right| left.id.cmp(&right.id));
+        Ok(())
     }
 
     /// Builds a [`SurveyOutput`] attaching module-scoped checklist questions to files with findings.

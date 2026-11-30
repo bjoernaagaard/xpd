@@ -677,6 +677,7 @@ impl Worker {
             checks,
             bench,
             adapter: start.adapter.clone(),
+            review_all_modules: start.review_all_modules,
             was,
             was_lines,
             feature_evidence,
