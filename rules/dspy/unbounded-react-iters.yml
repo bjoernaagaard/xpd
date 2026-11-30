@@ -1,0 +1,22 @@
+id: unbounded-react-iters
+language: python
+severity: warning
+message: dspy.ReAct(...) without an explicit max_iters relies on the default of 20 tool iterations. Set max_iters=... explicitly to bound latency and token spend.
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        any:
+          - { kind: identifier, regex: '^ReAct$' }
+          - { kind: attribute, has: { field: attribute, regex: '^ReAct$' } }
+    - has:
+        field: arguments
+        all:
+          - not:
+              has:
+                kind: keyword_argument
+                has: { field: name, regex: '^max_iters$' }
+          - not:
+              has:
+                kind: dictionary_splat

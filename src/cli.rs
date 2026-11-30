@@ -295,6 +295,8 @@ enum Cmd {
     Modeling(crate::model_review::ModelReviewArgs),
     /// Formulate and verify numerical optimization problems (CVXPY, pymoo, skfolio).
     MathOpt(crate::opt_review::OptReviewArgs),
+    /// Review `DSPy` 3.5 modules, typed signatures, adapters, concurrency, and optimizers.
+    Dspy(crate::dspy_review::DspyReviewArgs),
     /// Triage and coordinate codebase enhancement workflows (harden, discover, untangle, optimize).
     Enhance(crate::enhance::EnhanceArgs),
     Optimize(crate::optimize::OptimizeArgs),
@@ -421,6 +423,7 @@ pub fn run() -> ExitCode {
         Cmd::FeatureEngineering(args) => command_result(args.run(default_format)),
         Cmd::Modeling(args) => command_result(args.run(default_format)),
         Cmd::MathOpt(args) => command_result(args.run(default_format)),
+        Cmd::Dspy(args) => command_result(args.run(default_format)),
         Cmd::Enhance(args) => command_result(args.run(default_format)),
         Cmd::Optimize(args) => command_result(args.run(default_format)),
         Cmd::Audit(args) => command_result(args.run(default_format)),

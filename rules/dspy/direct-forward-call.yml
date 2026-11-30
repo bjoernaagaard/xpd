@@ -1,0 +1,16 @@
+id: direct-forward-call
+language: python
+severity: warning
+message: Calling .forward(...) directly bypasses dspy.Module.__call__ hooks, MLflow tracing, usage tracking, and optimizer trace capture. Call the module directly instead.
+rule:
+  kind: call
+  has:
+    field: function
+    kind: attribute
+    all:
+      - has: { field: attribute, regex: '^forward$' }
+      - not:
+          has:
+            field: object
+            kind: call
+            has: { field: function, kind: identifier, regex: '^super$' }

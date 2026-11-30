@@ -1,0 +1,16 @@
+id: configure-in-forward
+language: python
+severity: error
+message: dspy.configure(...) mutates global settings and fails across threads inside forward(). Use 'with dspy.context(...):' instead.
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        any:
+          - pattern: dspy.configure
+          - { kind: identifier, regex: '^configure$' }
+    - inside:
+        kind: function_definition
+        has: { field: name, regex: '^forward$' }
+        stopBy: end

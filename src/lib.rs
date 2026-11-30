@@ -16,6 +16,7 @@ mod data_prep;
 mod discover;
 mod docs;
 pub mod doctor;
+mod dspy_review;
 mod embed;
 mod enhance;
 mod feature_review;

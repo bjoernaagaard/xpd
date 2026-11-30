@@ -1,0 +1,34 @@
+id: cache-disabled-in-module
+language: python
+severity: warning
+message: Disabling cache inside a dspy.Module prevents evaluation and optimization reuse. Control cache policy in the runner instead.
+rule:
+  kind: call
+  all:
+    - any:
+        - has:
+            field: function
+            any:
+              - pattern: dspy.configure_cache
+              - { kind: identifier, regex: '^configure_cache$' }
+        - all:
+            - has:
+                field: function
+                any:
+                  - pattern: dspy.context
+                  - { kind: identifier, regex: '^context$' }
+            - has:
+                field: arguments
+                has:
+                  kind: keyword_argument
+                  all:
+                    - has: { field: name, regex: '^cache$' }
+                    - has: { field: value, kind: 'false' }
+    - inside:
+        kind: class_definition
+        has:
+          field: superclasses
+          any:
+            - has: { kind: identifier, regex: '^Module$' }
+            - has: { kind: attribute, has: { field: attribute, regex: '^Module$' } }
+        stopBy: end

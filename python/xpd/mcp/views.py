@@ -267,7 +267,7 @@ def register_ledger_views(mcp: FastMCP, analysis: Analysis) -> None:
     ) -> ToolResult | InputRequiredResult:
         """Show live Duroxide run progress or a read-only survey for any registered xpd ledger
         workflow (`untangle`, `optimize`, `harden`, `discover`, `data-prep`, `time-series`,
-        `feature-engineering`, `modeling`, `math-opt`, or `charts`).
+        `feature-engineering`, `modeling`, `math-opt`, `dspy`, or `charts`).
 
         Args:
             workflow: Registered xpd workflow CLI name.

@@ -307,6 +307,9 @@ fn survey_workspace(root: &Path) -> WorkspaceSnapshot {
         if lower.contains("cvxpy") || lower.contains("pymoo") || lower.contains("skfolio") {
             domains.insert("math-opt".to_owned());
         }
+        if lower.contains("import dspy") || lower.contains("from dspy") {
+            domains.insert("dspy".to_owned());
+        }
         if lower.contains("manimgx") {
             domains.insert("animate".to_owned());
         }
@@ -442,6 +445,20 @@ const ANIMATE_TERMS: &[&str] = &[
     "explainer",
     "motion",
 ];
+const DSPY_TERMS: &[&str] = &[
+    "dspy",
+    "promptor",
+    "gepa",
+    "mipro",
+    "miprov2",
+    "dspy.react",
+    "dspy.predict",
+    "dspy.signature",
+    "dspy.module",
+    "chainofthought",
+    "jsonadapter",
+    "xmladapter",
+];
 const MATH_OPT_TERMS: &[&str] = &[
     "cvxpy",
     "pymoo",
@@ -494,6 +511,15 @@ fn append_specialist_objectives(intent: &str, steps: &mut Vec<QuestObjective>) {
             "animate",
             "xpd animate start <scene.py> <SceneClass>",
             "Run durable preview, revision, and final render stages in xpd animate.",
+        ));
+    }
+    if has_any(intent, DSPY_TERMS) {
+        steps.push(objective(
+            "dspy",
+            "Select and verify DSPy 3.5 modules, typed signatures, concurrency, and optimizers",
+            "dspy",
+            "xpd dspy . --format json",
+            "Check LM/context hygiene, Parallel/batch concurrency, typed adapters, and optimizer configuration.",
         ));
     }
     if has_any(intent, MATH_OPT_TERMS) {
@@ -573,6 +599,7 @@ fn default_questions(workspace: &WorkspaceSnapshot) -> Vec<ClarifyingQuestion> {
         "Design or review charts and tables".to_owned(),
         "Create a ManimGX explainer animation".to_owned(),
         "Formulate or check a mathematical optimization model".to_owned(),
+        "Build, review, or optimize a DSPy 3.5 program".to_owned(),
     ];
     if !workspace.detected_domains.is_empty() {
         choices.insert(

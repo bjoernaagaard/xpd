@@ -468,6 +468,7 @@ LedgerWorkflowName = Literal[
     "charts",
     "data-prep",
     "discover",
+    "dspy",
     "feature-engineering",
     "harden",
     "math-opt",

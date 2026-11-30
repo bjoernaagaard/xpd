@@ -146,11 +146,12 @@ impl QuestionCatalog {
             .collect()
     }
 
-    /// Loads the bundled question catalog for a module-question workflow (`discover`, `harden`,
-    /// `untangle`, or `optimize`).
+    /// Loads the bundled question catalog for a module-question workflow (`discover`, `dspy`,
+    /// `harden`, `untangle`, or `optimize`).
     pub(crate) fn for_module_workflow(workflow: WorkflowId) -> Option<Result<Self>> {
         let yaml = match workflow {
             WorkflowId::Discover => include_str!("../../rules/xpd/discover.yml"),
+            WorkflowId::Dspy => include_str!("../../rules/xpd/dspy.yml"),
             WorkflowId::Harden => include_str!("../../rules/xpd/harden.yml"),
             WorkflowId::Untangle => include_str!("../../rules/xpd/untangle.yml"),
             WorkflowId::Optimize => include_str!("../../rules/xpd/optimize.yml"),
@@ -175,7 +176,15 @@ impl QuestionCatalog {
         let catalog = catalog?;
         let listing = Listing::of(paths, tree, top, commit)?;
         let mut entities = BTreeSet::new();
-        for (path, _) in &listing.files {
+        for (path, language) in &listing.files {
+            if workflow == WorkflowId::Dspy
+                && (*language != ast_grep_language::SupportLang::Python
+                    || !listing
+                        .text(path)
+                        .is_some_and(|text| crate::dspy_review::imports_dspy(&text)))
+            {
+                continue;
+            }
             let shown = tree.shown(path);
             let named = listing
                 .absolute(path)

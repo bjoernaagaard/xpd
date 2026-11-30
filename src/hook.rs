@@ -456,6 +456,9 @@ fn workflow_hints(
     if numerical_review {
         text.push("Numerical optimization task: run `xpd math-opt <paths>` to list problems and questions. Use `xpd math-opt start` to record the review, follow the `xpd` skill, and read `xpd api xpd/recipe/opt-review`.".to_owned());
     }
+    if dspy_prompt(prompt) {
+        text.push("DSPy 3.5 task: run `xpd dspy <paths>` to inspect modules, typed signatures, LM/context hygiene, and concurrency. Use `xpd dspy start` to record the review, follow the `xpd` skill, and read `xpd api xpd/recipe/dspy-program`.".to_owned());
+    }
     let chart = chart_prompt(prompt);
     text.extend(chart.then(|| CHART_REVIEW_HINT.to_owned()));
     text.extend(model_review_prompt(prompt).then(|| MODEL_REVIEW_HINT.to_owned()));
@@ -2055,6 +2058,45 @@ const CHART_REVIEW_HINT: &str = "Chart or table task: run `xpd charts <paths>` o
              figures, and `xpd charts start` to record a gated run. The `xpd` skill \
              holds the steps, and `xpd api xpd/recipe/plotly-chart` prints the plotly-chart \
              playbook.";
+
+fn dspy_prompt(prompt: &str) -> bool {
+    let lower = prompt.to_lowercase();
+    let dotted_tokens = [
+        "dspy.predict",
+        "dspy.chainofthought",
+        "dspy.react",
+        "dspy.refine",
+        "dspy.bestofn",
+        "dspy.rlm",
+        "dspy.flex",
+        "dspy.parallel",
+        "dspy.evaluate",
+        "dspy.signature",
+        "dspy.module",
+        "dspy.gepa",
+        "dspy.miprov2",
+        "dspy.simba",
+    ];
+    if dotted_tokens.iter().any(|token| lower.contains(token)) {
+        return true;
+    }
+    let words: Vec<_> = lower
+        .split(|character: char| !character.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .collect();
+    let direct = [
+        "dspy",
+        "promptor",
+        "gepa",
+        "mipro",
+        "miprov2",
+        "jsonadapter",
+        "xmladapter",
+        "chatadapter",
+        "scorewithfeedback",
+    ];
+    words.iter().any(|word| direct.contains(word))
+}
 
 fn opt_review_prompt(prompt: &str) -> bool {
     let prompt = prompt.to_lowercase();

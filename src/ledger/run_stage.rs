@@ -140,7 +140,7 @@ pub(super) fn run_ledger_action<K: LedgerKind, R: Serialize>(
                     ..
                 }
             ),
-        "--all-modules is only available for module-question workflows (discover, harden, untangle, optimize)"
+        "--all-modules is only available for module-question workflows (discover, dspy, harden, untangle, optimize)"
     );
     let here = std::env::current_dir()?;
     let workspace = RunWorkspace::find(workflow)?;

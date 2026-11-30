@@ -610,7 +610,7 @@ impl<K: LedgerKind> Select<K> {
         let spec = K::WORKFLOW.spec();
         anyhow::ensure!(
             spec.checklist == ChecklistPolicy::ModuleQuestions || !self.all_modules,
-            "--all-modules is only available for module-question workflows (discover, harden, untangle, optimize)"
+            "--all-modules is only available for module-question workflows (discover, dspy, harden, untangle, optimize)"
         );
         let top = git_repository(&self.paths[0]);
         let recorded = if spec.feature_evidence == FeatureEvidencePolicy::FoldAblation {

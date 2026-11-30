@@ -301,6 +301,7 @@ fn run_static_workflow(
         WorkflowId::Charts => crate::chart_review::audit_survey(paths, tree, top, commit),
         WorkflowId::DataPrep => crate::data_prep::audit_survey(paths, tree, top, commit),
         WorkflowId::Discover => crate::discover::audit_survey(paths, tree, top, commit),
+        WorkflowId::Dspy => crate::dspy_review::audit_survey(paths, tree, top, commit),
         WorkflowId::FeatureEngineering => {
             crate::feature_review::audit_survey(paths, tree, top, commit)
         }

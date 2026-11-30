@@ -915,5 +915,29 @@
   {
     "query": "sample weight time decay estimator wrapper",
     "expected": "sklego.meta.DecayEstimator"
+  },
+  {
+    "query": "build and review DSPy 3.5 programs modules adapters concurrency and GEPA optimizers with xpd dspy",
+    "expected": "xpd/recipe/dspy-program"
+  },
+  {
+    "query": "dspy calling forward directly skips Module __call__ hooks and tracing",
+    "expected": "dspy/direct-forward-call"
+  },
+  {
+    "query": "dspy.configure inside forward mutates global settings across threads instead of dspy.context",
+    "expected": "dspy/configure-in-forward"
+  },
+  {
+    "query": "dspy Evaluate without num_threads runs single-threaded",
+    "expected": "dspy/single-threaded-eval"
+  },
+  {
+    "query": "dspy ReAct without max_iters relies on default 20 iterations",
+    "expected": "dspy/unbounded-react-iters"
+  },
+  {
+    "query": "dspy disable cache inside dspy.Module prevents evaluation reuse",
+    "expected": "dspy/cache-disabled-in-module"
   }
 ]

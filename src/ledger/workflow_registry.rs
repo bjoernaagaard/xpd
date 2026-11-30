@@ -25,6 +25,7 @@ pub(crate) enum WorkflowId {
     Charts,
     DataPrep,
     Discover,
+    Dspy,
     FeatureEngineering,
     Harden,
     MathOpt,
@@ -232,6 +233,7 @@ impl WorkflowId {
         Self::Charts,
         Self::DataPrep,
         Self::Discover,
+        Self::Dspy,
         Self::FeatureEngineering,
         Self::Harden,
         Self::MathOpt,
@@ -247,6 +249,7 @@ impl WorkflowId {
             Self::Charts => "charts",
             Self::DataPrep => "data-prep",
             Self::Discover => "discover",
+            Self::Dspy => "dspy",
             Self::FeatureEngineering => "feature-engineering",
             Self::Harden => "harden",
             Self::MathOpt => "math-opt",
@@ -275,7 +278,7 @@ impl WorkflowId {
             Self::DataPrep => base
                 .with_adapter(WorkflowAdapterPolicy::DataPrepTarget)
                 .with_checklist(ChecklistPolicy::PipelineQuestions),
-            Self::Discover | Self::Untangle => base,
+            Self::Discover | Self::Dspy | Self::Untangle => base,
             Self::FeatureEngineering => base
                 .with_adapter(WorkflowAdapterPolicy::CommittedPython)
                 .with_checklist(ChecklistPolicy::FeatureQuestions)

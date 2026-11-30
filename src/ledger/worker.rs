@@ -833,6 +833,7 @@ fn validate_worker_survey(workflow: WorkflowId, ledger: &serde_json::Value) -> R
     match workflow {
         WorkflowId::Charts
         | WorkflowId::Discover
+        | WorkflowId::Dspy
         | WorkflowId::FeatureEngineering
         | WorkflowId::Harden
         | WorkflowId::MathOpt

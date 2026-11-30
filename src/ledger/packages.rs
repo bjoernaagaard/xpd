@@ -357,11 +357,40 @@ const TIME_SERIES_PACKAGES: &[RecommendedPackage] = &[
     },
 ];
 
+const DSPY_PACKAGES: &[RecommendedPackage] = &[
+    RecommendedPackage {
+        package: "dspy",
+        import: "dspy",
+        purpose: "DSPy 3.5 modules, typed signatures, adapters, Parallel, Evaluate, and GEPA/MIPROv2 optimizers",
+    },
+    RecommendedPackage {
+        package: "pydantic",
+        import: "pydantic",
+        purpose: "typed BaseModel output schemas for dspy.Signature and JSONAdapter",
+    },
+    RecommendedPackage {
+        package: "mlflow",
+        import: "mlflow",
+        purpose: "DSPy tracing, experiment tracking, and registered program artifacts",
+    },
+    RecommendedPackage {
+        package: "dspy-monty-interpreter",
+        import: "dspy_monty_interpreter",
+        purpose: "sandboxed Rust/WASM Python interpreter for dspy.RLM and dspy.Flex",
+    },
+    RecommendedPackage {
+        package: "optuna",
+        import: "optuna",
+        purpose: "Bayesian hyperparameter search used by MIPROv2",
+    },
+];
+
 /// Recommended optional Python packages for `workflow`, or empty for pure code-quality tracks.
 pub(crate) const fn recommended(workflow: WorkflowId) -> &'static [RecommendedPackage] {
     match workflow {
         WorkflowId::Charts => CHARTS_PACKAGES,
         WorkflowId::DataPrep => DATA_PREP_PACKAGES,
+        WorkflowId::Dspy => DSPY_PACKAGES,
         WorkflowId::FeatureEngineering => FEATURE_ENGINEERING_PACKAGES,
         WorkflowId::MathOpt => MATH_OPT_PACKAGES,
         WorkflowId::Modeling => MODELING_PACKAGES,

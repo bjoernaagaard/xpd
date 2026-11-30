@@ -1,0 +1,22 @@
+id: single-threaded-eval
+language: python
+severity: warning
+message: dspy.Evaluate(...) without num_threads runs sequentially on one thread. Pass num_threads=... for concurrent evaluation.
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        any:
+          - { kind: identifier, regex: '^Evaluate$' }
+          - { kind: attribute, has: { field: attribute, regex: '^Evaluate$' } }
+    - has:
+        field: arguments
+        all:
+          - not:
+              has:
+                kind: keyword_argument
+                has: { field: name, regex: '^num_threads$' }
+          - not:
+              has:
+                kind: dictionary_splat
