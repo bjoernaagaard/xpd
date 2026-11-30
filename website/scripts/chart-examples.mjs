@@ -137,7 +137,7 @@ async function generateExample(worker, question, booksMeta, paths, xpd, version,
       copyFileSync(join(work, `${variant}.py`), join(assets, `${variant}.py`));
       if (id === 'color-deficient' && variant === 'before') {
         const publicReport = await measureFigure(xpd, variant, join(work, 'before.py'), join(work, 'public-before.adapter.json'));
-        if (publicReport.findings.some(({ kind }) => kind === 'red-green-only' || kind === 'cvd-collision')) {
+        if (publicReport.findings.some(({ kind }) => kind === 'cvd-collision')) {
           throw new Error(`public before color gate: ${JSON.stringify(publicReport.findings)}`);
         }
         extraLogs.push('color-deficient public before | color gate passed');

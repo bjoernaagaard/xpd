@@ -25,6 +25,7 @@ def make_before(data) -> go.Figure:
     x, y = zip(*data, strict=True)
     fig = go.Figure(go.Scatter(x=x, y=y, mode="lines+markers", name="Standard", showlegend=True))
     fig.update_layout(template="simple_white", yaxis_title="Miles per gallon")
+    fig.update_yaxes(tickvals=list(range(17, 29)))
     return fig
 
 
@@ -48,8 +49,8 @@ EXAMPLE = {
     "question": "Which deadlines correspond to the lowest and highest standards?",
     "book": {"quote": "Mobilize every graphical element", "page": 140, "line": 5258},
     "before": {
-        "caption": "The graph uses evenly spaced scale ticks and a separate legend for "
-        "its single line.",
+        "caption": "The graph marks every mile per gallon with an evenly spaced tick and "
+        "uses a separate legend for its single line.",
         "summary": "The first deadline called for 18 miles per gallon in 1978 and the "
         "last called for 27.5 in 1985.",
     },

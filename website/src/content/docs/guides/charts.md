@@ -105,7 +105,7 @@ Adapter `figures.py` measured 1 figure: prices
   cvd-collision [bad]: 1
     ebcf89ad  figures.py  [prices] `North` and `South` collapse under protanomaly with no direct labels (Wilke Ch. 19 p. 238, VDQI p. 183).
 ...
-  vertical-aspect-ratio [ugly]: 2
+  vertical-aspect-ratio [bad]: 2
     ec016cc1  figures.py  [prices] Single-panel canvas 400 by 900 px is taller than wide (VDQI p. 186).
 ...
 ```

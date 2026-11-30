@@ -8,6 +8,19 @@ books:
   wilke:
     short: "Wilke 2019"
     title: "Claus O. Wilke, \"Fundamentals of Data Visualization\""
+groups:
+  - id: graphical-integrity
+    heading: "Graphical integrity: distortions of scale, baseline, dimensions, money, or context"
+  - id: distributions-and-uncertainty
+    heading: "Distributions and uncertainty: variation, error bars, density bounds, and overplotting"
+  - id: data-ink-and-chartjunk
+    heading: "Data-ink and chartjunk: non-data frames, grids, patterns, and software chrome"
+  - id: encoding-and-form
+    heading: "Encoding and form: weak chart types, unordered palettes, smoothing, and ordering"
+  - id: words-and-layout
+    heading: "Words and layout: legends, labels, typography, aspect ratio, and slope banking"
+  - id: tabular-presentation
+    heading: "Tabular presentation: borders, striping, alignment, formatting, grouping, and headers"
 facts:
   - id: canvas
     text: "Drawn canvas width and height in pixels and the number of panels. A single panel taller than wide is named."
@@ -51,11 +64,11 @@ questions:
     kinds: ["any"]
     facts: []
     plotly: "Draw the observations with px.scatter or px.line(markers=True) and add a fit as a separate trace."
-    rules: ["heatmap-smoothing", "spline-line"]
     covers: [108, 118, 983]
     mode: "judgment"
   - id: substance
     tier: bad
+    scope: page
     task: layout-and-type
     sources:
       - { book: tufte, page: 13, line: 109, chapter: "1 Graphical Excellence" }
@@ -66,7 +79,6 @@ questions:
     kinds: ["any", "table"]
     facts: []
     plotly: "Start from template=\"simple_white\" and remove what does not serve the data."
-    rules: []
     covers: [109, 514, 1346, 3212, 3268, 3658, 5238, 7982]
     mode: "judgment"
   - id: compare
@@ -82,7 +94,6 @@ questions:
     kinds: ["any", "table"]
     facts: []
     plotly: "Put the compared series in one figure or in facet_col panels with shared axes."
-    rules: []
     covers: [113, 979, 5638, 6795, 7755]
     mode: "judgment"
   - id: overview-and-detail
@@ -97,11 +108,11 @@ questions:
     kinds: ["any", "table"]
     facts: []
     plotly: "Show all rows in one figure, and order or group them with category_orders."
-    rules: []
     covers: [106, 112, 114, 5355, 5958, 6793, 8210]
     mode: "judgment"
   - id: purpose
     tier: bad
+    scope: page
     task: layout-and-type
     sources:
       - { book: tufte, page: 13, line: 115, chapter: "1 Graphical Excellence" }
@@ -112,11 +123,11 @@ questions:
     kinds: ["any", "table"]
     facts: []
     plotly: "Choose the px function for the comparison the reader must make, or go.Table for lookup."
-    rules: []
     covers: [80, 115, 7110, 7114]
     mode: "judgment"
   - id: integrate-text
     tier: ugly
+    scope: page
     task: layout-and-type
     sources:
       - { book: tufte, page: 13, line: 116, chapter: "1 Graphical Excellence" }
@@ -128,7 +139,6 @@ questions:
     kinds: ["any", "table"]
     facts: []
     plotly: "Set layout.font.family to the page's typeface and place the figure beside its paragraph."
-    rules: []
     covers: [62, 116, 7124, 7892, 7895, 7897, 7901]
     mode: "judgment"
   - id: map-area
@@ -143,7 +153,6 @@ questions:
     kinds: ["map"]
     facts: []
     plotly: "Use px.scatter_geo with size by count, or a sorted px.bar of the regions."
-    rules: []
     covers: [427, 429]
     mode: "judgment"
   - id: small-data-table
@@ -157,7 +166,6 @@ questions:
     kinds: ["any"]
     facts: ["values", "axes"]
     plotly: "Use go.Table(header=..., cells=...) or write the numbers in the text."
-    rules: ["table-for-small-data"]
     covers: [556, 625, 4341, 4772, 7126, 7130, 7166, 7178, 7755]
     mode: "hybrid"
   - id: multivariate
@@ -173,7 +181,6 @@ questions:
     kinds: ["any"]
     facts: []
     plotly: "Use px.scatter(x=, y=) for a relationship, and color, size or facet_col for a third variable."
-    rules: []
     covers: [287, 766, 798, 850, 1007, 1354, 3270]
     mode: "judgment"
   - id: zero-baseline
@@ -189,7 +196,6 @@ questions:
     kinds: ["bar", "histogram", "area"]
     facts: ["axes"]
     plotly: "Leave the bar axis on autorange, which includes zero, and write no range_y that starts above it."
-    rules: ["area-axis-without-zero", "bar-axis-without-zero"]
     covers: [1391]
     mode: "mechanical"
   - id: labels
@@ -205,7 +211,6 @@ questions:
     kinds: ["any"]
     facts: ["text"]
     plotly: "Set labels={...} with units and add fig.add_annotation at each event and outlier."
-    rules: []
     covers: [1527, 4001, 4341, 5355, 7884, 7945, 7974]
     mode: "judgment"
   - id: lie-factor
@@ -220,7 +225,6 @@ questions:
     kinds: ["any"]
     facts: []
     plotly: "Use sizemode=\"area\" for marker sizes and bars from zero."
-    rules: ["area-axis-without-zero", "bar-axis-without-zero", "marker-size-diameter", "polar-bar-area"]
     covers: [110, 1481, 1525, 1533, 1535, 1625, 2517, 2751, 3186]
     mode: "hybrid"
   - id: design-variation
@@ -235,7 +239,6 @@ questions:
     kinds: ["any"]
     facts: ["axes"]
     plotly: "Plot dates on a date axis, normalize partial periods, and keep one y axis."
-    rules: ["dual-y-axis"]
     covers: [977, 1436, 1563, 1685, 1863]
     mode: "hybrid"
   - id: deflate-money
@@ -249,7 +252,6 @@ questions:
     kinds: ["line", "bar", "area"]
     facts: ["x-values", "text"]
     plotly: "Divide by a price index (and population) before px.line and title the axis like \"Price, 2015 euro\"."
-    rules: []
     covers: [2603, 2635]
     mode: "hybrid"
   - id: dimensions
@@ -264,7 +266,6 @@ questions:
     kinds: ["any"]
     facts: []
     plotly: "Use px.bar or px.line in two dimensions."
-    rules: ["marker-size-diameter", "polar-bar-area", "three-d-for-two-d"]
     covers: [1565, 1567, 2594, 2733, 2816, 2942, 4341]
     mode: "mechanical"
   - id: context
@@ -278,7 +279,6 @@ questions:
     kinds: ["line", "bar", "area", "scatter"]
     facts: ["x-values"]
     plotly: "Plot all years with px.line and add the comparison series in the same figure."
-    rules: []
     covers: [824, 1623, 2968, 2995, 3054]
     mode: "hybrid"
   - id: right-numbers
@@ -292,7 +292,6 @@ questions:
     kinds: ["any", "table"]
     facts: []
     plotly: "Report a simple change as a number in the text and keep the figure for varied data."
-    rules: []
     covers: [295, 3233]
     mode: "judgment"
   - id: data-ink
@@ -308,7 +307,6 @@ questions:
     kinds: ["any"]
     facts: ["axes"]
     plotly: "Use template=\"simple_white\" and remove what carries no data."
-    rules: ["boxed-axis-frame", "default-template"]
     covers: [86, 3819, 3821, 3829, 3881, 3949, 3955, 3973, 3987, 4078, 6807, 7102]
     mode: "hybrid"
   - id: repeat-cycle
@@ -323,7 +321,6 @@ questions:
     kinds: ["line", "heatmap", "map"]
     facts: []
     plotly: "Append the first part of the cycle to the end of the data before px.line."
-    rules: []
     covers: [3859, 3863, 3869, 6832, 6834]
     mode: "judgment"
   - id: redundant-ink
@@ -338,7 +335,6 @@ questions:
     kinds: ["any"]
     facts: []
     plotly: "Drop color= when it repeats x or y."
-    rules: ["redundant-color"]
     covers: [3845, 3859, 3877]
     mode: "hybrid"
   - id: uniform-notes-to-caption
@@ -353,7 +349,6 @@ questions:
     kinds: ["any"]
     facts: []
     plotly: "Remove repeated per-bar markers and state uniform notes once in the subtitle or caption."
-    rules: []
     covers: [3949, 3955]
     mode: "judgment"
   - id: reference-curves
@@ -369,7 +364,6 @@ questions:
     kinds: ["line", "scatter"]
     facts: []
     plotly: "Keep thin gray reference traces with add_hline or go.Scatter and erase the background grid."
-    rules: []
     covers: [3973, 3987]
     mode: "judgment"
   - id: vibration
@@ -383,7 +377,6 @@ questions:
     kinds: ["any"]
     facts: []
     plotly: "Remove pattern_shape and use flat gray fills."
-    rules: ["pattern-fill"]
     covers: [3993, 4092, 4430]
     mode: "mechanical"
   - id: grid
@@ -399,7 +392,6 @@ questions:
     kinds: ["any"]
     facts: ["axes"]
     plotly: "Use template=\"simple_white\", or add a faint directional gridcolor perpendicular to the measured axis."
-    rules: ["explicit-grid"]
     covers: [798, 3799, 4531, 4535, 4547, 4555, 4576, 4582, 4584]
     mode: "hybrid"
   - id: duck
@@ -413,7 +405,6 @@ questions:
     kinds: ["any"]
     facts: []
     plotly: "Replace the decorative form with a plain px chart or a number."
-    rules: ["explicit-grid", "gauge-indicator", "pattern-fill"]
     covers: [4588, 4839]
     mode: "mechanical"
   - id: quartile-plot
@@ -429,7 +420,6 @@ questions:
     kinds: ["box"]
     facts: []
     plotly: "Draw the minimum, quartiles, median and maximum with go.Scatter lines."
-    rules: ["box-plot-ink"]
     covers: [4877, 4883, 4901]
     mode: "hybrid"
   - id: bar-erase
@@ -444,7 +434,6 @@ questions:
     kinds: ["bar", "histogram", "box"]
     facts: []
     plotly: "Use template=\"simple_white\" with showline=False on the value axis."
-    rules: ["boxed-axis-frame"]
     covers: [4954, 4983, 5012, 5043, 5072, 5101, 5132]
     mode: "hybrid"
   - id: range-frame
@@ -459,7 +448,6 @@ questions:
     kinds: ["scatter", "line"]
     facts: []
     plotly: "Set the axis range and tickvals to the data minimum and maximum, with showline=True."
-    rules: []
     covers: [5156, 5186, 5751]
     mode: "judgment"
   - id: marginal
@@ -474,7 +462,6 @@ questions:
     kinds: ["scatter"]
     facts: []
     plotly: "Add marginal_x=\"rug\" and marginal_y=\"rug\" to px.scatter where the marginals matter."
-    rules: []
     covers: [4877, 5180, 5192, 5200, 5216]
     mode: "judgment"
   - id: multifunction
@@ -488,7 +475,6 @@ questions:
     kinds: ["any"]
     facts: []
     plotly: "Set tickvals and ticktext to data values, and add_vline at events."
-    rules: []
     covers: [550, 5258, 5264, 5270, 5411, 5667, 5758, 5768, 5774, 5805, 5840]
     mode: "judgment"
   - id: puzzle
@@ -504,7 +490,6 @@ questions:
     kinds: ["any"]
     facts: []
     plotly: "Label marks with text= or annotations instead of a coded legend."
-    rules: []
     covers: [5260, 5895, 7978]
     mode: "judgment"
   - id: zero-and-missing
@@ -518,7 +503,6 @@ questions:
     kinds: ["bar", "heatmap", "map", "line", "table"]
     facts: ["table-numbers"]
     plotly: "Keep NaN as a gap and mark a true zero with a visible mark or text."
-    rules: []
     covers: [664, 5483]
     mode: "hybrid"
   - id: meaningful-id-order
@@ -533,7 +517,6 @@ questions:
     kinds: ["any", "table"]
     facts: []
     plotly: "Order identifiers by time, rank, or substantive group in both charts and AG Grid or go.Table rows."
-    rules: []
     covers: [5758]
     mode: "judgment"
   - id: data-positioned-labels
@@ -547,7 +530,6 @@ questions:
     kinds: ["any"]
     facts: ["axes"]
     plotly: "Set tickvals to observed values or place direct text labels on the marks."
-    rules: []
     covers: [5768, 5774, 5805, 5840]
     mode: "judgment"
   - id: color-use
@@ -563,7 +545,6 @@ questions:
     kinds: ["heatmap", "map"]
     facts: []
     plotly: "Use a sequential scale such as color_continuous_scale=\"Greys\" or \"Blues\"."
-    rules: ["rainbow-colorscale"]
     covers: [5939, 6546, 7098]
     mode: "mechanical"
   - id: lines-of-sight
@@ -578,7 +559,6 @@ questions:
     kinds: ["any", "table"]
     facts: []
     plotly: "Align panels with make_subplots(shared_xaxes=True) or facet_row."
-    rules: []
     covers: [5950, 5960, 6072, 6076]
     mode: "judgment"
   - id: many-numbers
@@ -592,7 +572,6 @@ questions:
     kinds: ["any"]
     facts: ["values", "canvas"]
     plotly: "Set width and height with fig.update_layout, and add data or panels with facet_col."
-    rules: ["gauge-indicator"]
     covers: [111, 6427, 6793, 6811]
     mode: "hybrid"
   - id: scale-choice
@@ -608,11 +587,10 @@ questions:
     kinds: ["line", "area"]
     facts: ["banking"]
     plotly: "Set the y range deliberately, or log_y=True for relative change."
-    rules: []
     covers: [6822, 6823, 6825, 6827]
     mode: "judgment"
   - id: small-multiples
-    tier: wrong
+    tier: bad
     task: multipanel
     sources:
       - { book: tufte, page: 170, line: 6842, chapter: "8 Data Density and Small Multiples" }
@@ -624,7 +602,6 @@ questions:
     kinds: ["panels"]
     facts: []
     plotly: "Use facet_col with shared axes in place of animation_frame."
-    rules: ["animation-frame", "free-facet-scales"]
     covers: [904, 6842, 7047]
     mode: "mechanical"
   - id: craft
@@ -639,7 +616,6 @@ questions:
     kinds: ["any", "table"]
     facts: []
     plotly: "Check the rendered figure with fig.write_image and fix margins with update_layout(margin=...)."
-    rules: []
     covers: [664, 7115]
     mode: "judgment"
   - id: text-table-for-prose
@@ -653,7 +629,6 @@ questions:
     kinds: ["table"]
     facts: ["table-structure"]
     plotly: "Use a minimal go.Table or borderless AG Grid with aligned columns and no heavy chrome."
-    rules: []
     covers: [7126, 7130]
     mode: "judgment"
   - id: table-alignment-and-precision
@@ -668,7 +643,6 @@ questions:
     kinds: ["table"]
     facts: ["table-numbers"]
     plotly: "In AG Grid set type='numericColumn' and valueFormatter; in go.Table set cells.align='right' and cells.format."
-    rules: []
     covers: [7130, 7166]
     mode: "mechanical"
   - id: order
@@ -684,7 +658,6 @@ questions:
     kinds: ["bar", "pie", "heatmap", "box", "panels", "table"]
     facts: ["table-structure"]
     plotly: "Set category_orders or sort the frame before px.bar."
-    rules: []
     covers: [7149]
     mode: "hybrid"
   - id: pie
@@ -700,7 +673,6 @@ questions:
     kinds: ["pie"]
     facts: ["values"]
     plotly: "Use px.bar sorted by value or go.Table; avoid multi-slice, nested, or side-by-side pies."
-    rules: ["pie-chart", "sunburst-as-pie"]
     covers: [7166]
     mode: "mechanical"
   - id: table-topical-groups
@@ -714,7 +686,6 @@ questions:
     kinds: ["table", "panels", "bar"]
     facts: ["table-structure"]
     plotly: "Use AG Grid rowGroup or grouped sections in go.Table to divide rows into topical paragraphs."
-    rules: []
     covers: [7178]
     mode: "hybrid"
   - id: table-rules-and-borders
@@ -729,7 +700,6 @@ questions:
     kinds: ["table"]
     facts: ["table-borders"]
     plotly: "In AG Grid disable columnBorder and oddRowBackgroundColor; in go.Table remove vertical cell lines and alternating fill colors."
-    rules: []
     covers: [7178, 7897]
     mode: "mechanical"
   - id: table-caption-and-source
@@ -744,7 +714,6 @@ questions:
     kinds: ["table"]
     facts: ["table-structure"]
     plotly: "Place a plain title, unit labels in headers, and a source note directly with the go.Table or AgGrid."
-    rules: []
     covers: [1527, 7178]
     mode: "judgment"
   - id: table-semi-graphic
@@ -758,7 +727,6 @@ questions:
     kinds: ["table"]
     facts: []
     plotly: "Pair aligned numeric columns with compact AG Grid sparkline cell renderers or small multiples where helpful."
-    rules: []
     covers: [7755]
     mode: "judgment"
   - id: words-spelled-out
@@ -773,7 +741,6 @@ questions:
     kinds: ["any", "table"]
     facts: ["text"]
     plotly: "Pass labels={\"col_name\": \"Words with units\"} to the px call."
-    rules: ["axis-title-column-name"]
     covers: [4772, 7966]
     mode: "mechanical"
   - id: table-header-clarity
@@ -788,7 +755,6 @@ questions:
     kinds: ["table"]
     facts: ["table-structure"]
     plotly: "Set headerName with units on every AG Grid columnDef and spelled-out sentence-case strings in go.Table header.values."
-    rules: []
     covers: [7966, 7994]
     mode: "mechanical"
   - id: horizontal-type
@@ -803,7 +769,6 @@ questions:
     kinds: ["any"]
     facts: ["text"]
     plotly: "Keep tickangle=0 and put the y axis title in an annotation above the axis."
-    rules: ["rotated-tick-labels"]
     covers: [4001, 7970]
     mode: "mechanical"
   - id: labels-on-graphic
@@ -819,7 +784,6 @@ questions:
     kinds: ["any"]
     facts: ["colors", "text"]
     plotly: "Add the series name at the end of each line with fig.add_annotation and set showlegend=False."
-    rules: ["legend-instead-of-labels"]
     covers: [4430, 7884, 7978]
     mode: "hybrid"
   - id: color-deficient
@@ -834,7 +798,6 @@ questions:
     kinds: ["any"]
     facts: ["colors"]
     plotly: "Use the Okabe-Ito palette with direct labels, distinct marker shapes, or visual-order legends."
-    rules: []
     covers: [7986]
     mode: "hybrid"
   - id: type-case
@@ -850,7 +813,6 @@ questions:
     kinds: ["any", "table"]
     facts: ["text"]
     plotly: "Write titles in sentence case and size axis and tick fonts so they stay legible at print or slide width."
-    rules: ["all-caps-title"]
     covers: [7888, 7990, 7994]
     mode: "mechanical"
   - id: lines
@@ -865,7 +827,6 @@ questions:
     kinds: ["line", "area", "scatter"]
     facts: []
     plotly: "Set line_width=1 to 2 for data and thinner, lighter reference lines."
-    rules: []
     covers: [6799, 8068, 8082, 8106]
     mode: "hybrid"
   - id: horizontal-shape
@@ -881,11 +842,11 @@ questions:
     kinds: ["any"]
     facts: ["canvas", "banking"]
     plotly: "Set fig.update_layout(width=900, height=600) or a 3 to 2 container."
-    rules: []
     covers: [2377, 7112, 8090, 8122, 8146, 8197, 8198]
     mode: "hybrid"
   - id: judgment
     tier: bad
+    scope: page
     task: layout-and-type
     sources:
       - { book: tufte, page: 191, line: 8208, chapter: "Epilogue: Designs for the Display of Information" }
@@ -896,7 +857,6 @@ questions:
     kinds: ["any", "table"]
     facts: []
     plotly: "Keep the exception and say why in the text."
-    rules: []
     covers: [4893, 8208]
     mode: "judgment"
   - id: too-many-colors
@@ -910,7 +870,6 @@ questions:
     kinds: ["any"]
     facts: ["color-cvd"]
     plotly: "Color by a few broad groups (3 to 5 hues) and label key items directly with add_annotation."
-    rules: []
     covers: []
     mode: "mechanical"
   - id: oversaturated-fills
@@ -924,7 +883,6 @@ questions:
     kinds: ["bar", "area", "histogram"]
     facts: ["color-cvd"]
     plotly: "Use muted Okabe-Ito tones (such as #0072B2 or #E69F00) or neutral grays for large filled marks."
-    rules: []
     covers: []
     mode: "mechanical"
   - id: legend-visual-order
@@ -938,7 +896,6 @@ questions:
     kinds: ["line", "area"]
     facts: ["color-cvd"]
     plotly: "Add traces in descending final-value order or replace the legend with direct end-of-line annotations."
-    rules: []
     covers: []
     mode: "mechanical"
   - id: highlight-with-color
@@ -953,7 +910,6 @@ questions:
     kinds: ["bar", "line", "scatter"]
     facts: ["colors"]
     plotly: "Draw context marks in light gray (#cbd5e1) and highlight the focus items in one Okabe-Ito accent color."
-    rules: []
     covers: []
     mode: "judgment"
   - id: unlabeled-error-bars
@@ -968,7 +924,6 @@ questions:
     kinds: ["any"]
     facts: ["uncertainty"]
     plotly: "Name the interval and level explicitly in the title subtitle or an annotation (for example 95% confidence interval of the mean)."
-    rules: []
     covers: []
     mode: "mechanical"
   - id: dynamite-plot
@@ -983,7 +938,6 @@ questions:
     kinds: ["bar"]
     facts: ["uncertainty"]
     plotly: "Replace bar plus error_y with jittered go.Scatter observations paired with a point estimate and labeled confidence interval."
-    rules: []
     covers: []
     mode: "mechanical"
   - id: graded-confidence-intervals
@@ -998,7 +952,6 @@ questions:
     kinds: ["scatter", "line"]
     facts: ["uncertainty"]
     plotly: "Overlay a thick inner 50% interval trace on a thinner outer 95% interval trace with the point estimate centered."
-    rules: []
     covers: []
     mode: "judgment"
   - id: quantile-dotplot
@@ -1012,7 +965,6 @@ questions:
     kinds: ["area", "line", "histogram"]
     facts: []
     plotly: "Draw 10 or 20 stacked circles with go.Scatter where each circle represents an equal slice of probability."
-    rules: []
     covers: []
     mode: "judgment"
   - id: stacked-or-overlapping-histogram
@@ -1026,7 +978,6 @@ questions:
     kinds: ["histogram"]
     facts: ["distributions"]
     plotly: "Replace stacked or overlapping histograms with small-multiple facets, mirrored age pyramids, or semi-transparent density curves."
-    rules: []
     covers: []
     mode: "mechanical"
   - id: kde-boundary-leak
@@ -1040,7 +991,6 @@ questions:
     kinds: ["area", "line", "histogram"]
     facts: ["distributions"]
     plotly: "Reflect or truncate KDE evaluation at the lower boundary (such as x >= 0) before plotting."
-    rules: []
     covers: []
     mode: "mechanical"
   - id: sparse-violin
@@ -1054,7 +1004,6 @@ questions:
     kinds: ["box", "scatter"]
     facts: ["distributions"]
     plotly: "Show individual jittered points with go.Scatter when a group has fewer than 15 observations."
-    rules: []
     covers: []
     mode: "mechanical"
   - id: ecdf-and-qq-plots
@@ -1069,7 +1018,6 @@ questions:
     kinds: ["histogram", "scatter"]
     facts: []
     plotly: "Plot sorted values against empirical cumulative proportions with go.Scatter(line_shape=\"hv\") or against theoretical quantiles with a y = x line."
-    rules: []
     covers: []
     mode: "judgment"
   - id: log-scale-bars
@@ -1084,7 +1032,6 @@ questions:
     kinds: ["bar"]
     facts: ["axes"]
     plotly: "Replace go.Bar on a log axis with a sorted horizontal dot plot (go.Scatter mode=\"markers\")."
-    rules: []
     covers: []
     mode: "mechanical"
   - id: ratios-on-log-scale
@@ -1099,7 +1046,6 @@ questions:
     kinds: ["line", "scatter"]
     facts: []
     plotly: "Use a log2 or log10 axis (update_yaxes(type=\"log\")) with a reference line at 1.0 so halving and doubling have equal distance."
-    rules: []
     covers: []
     mode: "judgment"
   - id: overplotted-scatter
@@ -1114,7 +1060,6 @@ questions:
     kinds: ["scatter"]
     facts: ["distributions"]
     plotly: "Lower marker opacity (0.25 to 0.45), add small jitter on discrete variables, or switch to go.Histogram2dContour."
-    rules: []
     covers: []
     mode: "mechanical"
   - id: data-on-axis-line
@@ -1128,7 +1073,6 @@ questions:
     kinds: ["scatter"]
     facts: ["axes"]
     plotly: "Pad explicit xaxis_range and yaxis_range by roughly 4% to 6% beyond the minimum and maximum point coordinates."
-    rules: []
     covers: []
     mode: "mechanical"
   - id: direct-curve-differences
@@ -1143,7 +1087,6 @@ questions:
     kinds: ["line", "scatter"]
     facts: []
     plotly: "Plot (series_a - series_b) directly against x or show a two-panel layout with the raw curves above and their difference below."
-    rules: []
     covers: []
     mode: "judgment"
   - id: cleveland-dot-plot
@@ -1158,7 +1101,6 @@ questions:
     kinds: ["bar", "scatter"]
     facts: []
     plotly: "Sort categories by value and draw go.Scatter(mode=\"markers\") with faint horizontal dotted guide lines to each label."
-    rules: []
     covers: []
     mode: "judgment"
   - id: equal-area-choropleth
@@ -1172,7 +1114,6 @@ questions:
     kinds: ["map"]
     facts: ["axes"]
     plotly: "Set geo_projection_type=\"natural earth\" (or \"eckert4\" or \"albers usa\" for US maps) instead of \"mercator\"."
-    rules: []
     covers: []
     mode: "mechanical"
   - id: tiny-axis-labels
@@ -1187,7 +1128,6 @@ questions:
     kinds: ["any"]
     facts: ["typography"]
     plotly: "Set xaxis and yaxis tickfont size to 11 to 13 px and axis titles to 12 to 14 px."
-    rules: []
     covers: []
     mode: "mechanical"
   - id: inconsistent-compound-colors
@@ -1201,7 +1141,6 @@ questions:
     kinds: ["panels"]
     facts: ["typography", "color-cvd"]
     plotly: "Define one shared category-to-color dict (using Okabe-Ito hues) and pass it into every subplot trace."
-    rules: []
     covers: []
     mode: "mechanical"
   - id: avoid-line-drawings
@@ -1215,7 +1154,6 @@ questions:
     kinds: ["bar", "histogram", "area", "box"]
     facts: []
     plotly: "Fill bars and histograms with a single muted tone (such as #0072B2) rather than transparent fill plus dark borders."
-    rules: []
     covers: []
     mode: "judgment"
   - id: three-part-captions
@@ -1230,7 +1168,6 @@ questions:
     kinds: ["any"]
     facts: []
     plotly: "Use one descriptive takeaway title plus a concise bottom-left paper-space annotation naming the data source."
-    rules: []
     covers: []
     mode: "judgment"
   - id: paired-data-diagonal
@@ -1245,6 +1182,186 @@ questions:
     kinds: ["scatter", "bar"]
     facts: []
     plotly: "Plot (before, after) with identical xaxis_range and yaxis_range and overlay a dashed y = x reference line."
-    rules: []
     covers: []
     mode: "judgment"
+findings:
+  - id: non-zero-baseline
+    questions: [zero-baseline, lie-factor]
+    group: graphical-integrity
+    rules: [bar-axis-without-zero, area-axis-without-zero]
+  - id: dual-axis
+    questions: [design-variation]
+    group: graphical-integrity
+    rules: [dual-y-axis]
+  - id: extra-dimensions
+    questions: [dimensions]
+    group: graphical-integrity
+    rules: [three-d-for-two-d]
+  - id: distorted-size
+    questions: [lie-factor, dimensions]
+    group: graphical-integrity
+    rules: [marker-size-diameter, polar-bar-area]
+  - id: undeflated-money
+    questions: [deflate-money]
+    group: graphical-integrity
+  - id: missing-context
+    questions: [context]
+    group: graphical-integrity
+  - id: log-scale-bars
+    questions: [log-scale-bars]
+    group: graphical-integrity
+  - id: non-equal-area-choropleth
+    questions: [equal-area-choropleth]
+    group: graphical-integrity
+  - id: unlabeled-error-bars
+    questions: [unlabeled-error-bars]
+    group: distributions-and-uncertainty
+  - id: dynamite-plot
+    questions: [dynamite-plot]
+    group: distributions-and-uncertainty
+  - id: stacked-or-overlapping-histogram
+    questions: [stacked-or-overlapping-histogram]
+    group: distributions-and-uncertainty
+  - id: kde-boundary-leak
+    questions: [kde-boundary-leak]
+    group: distributions-and-uncertainty
+  - id: sparse-violin
+    questions: [sparse-violin]
+    group: distributions-and-uncertainty
+  - id: overplotted-scatter
+    questions: [overplotted-scatter]
+    group: distributions-and-uncertainty
+  - id: default-template
+    questions: [data-ink]
+    group: data-ink-and-chartjunk
+    rules: [default-template]
+  - id: boxed-frame
+    questions: [data-ink, bar-erase]
+    group: data-ink-and-chartjunk
+    rules: [boxed-axis-frame]
+  - id: heavy-grid
+    questions: [grid, duck]
+    group: data-ink-and-chartjunk
+    rules: [explicit-grid]
+  - id: redundant-color
+    questions: [redundant-ink]
+    group: data-ink-and-chartjunk
+    rules: [redundant-color]
+  - id: pattern-fill
+    questions: [vibration, duck]
+    group: data-ink-and-chartjunk
+    rules: [pattern-fill]
+  - id: decorative-gauge
+    questions: [duck, many-numbers]
+    group: data-ink-and-chartjunk
+    rules: [gauge-indicator]
+  - id: heavy-box-plot
+    questions: [quartile-plot]
+    group: data-ink-and-chartjunk
+    rules: [box-plot-ink]
+  - id: thick-line
+    questions: [lines]
+    group: data-ink-and-chartjunk
+  - id: pie-chart
+    questions: [pie]
+    group: encoding-and-form
+    rules: [pie-chart, sunburst-as-pie]
+  - id: small-data-chart
+    questions: [small-data-table]
+    group: encoding-and-form
+    rules: [table-for-small-data]
+  - id: animation-instead-of-multiples
+    questions: [small-multiples]
+    group: encoding-and-form
+    rules: [animation-frame]
+  - id: free-facet-scales
+    questions: [small-multiples, compare, lines-of-sight]
+    group: encoding-and-form
+    rules: [free-facet-scales]
+  - id: rainbow-colorscale
+    questions: [color-use]
+    group: encoding-and-form
+    rules: [rainbow-colorscale]
+  - id: cvd-collision
+    questions: [color-deficient]
+    group: encoding-and-form
+  - id: too-many-colors
+    questions: [too-many-colors]
+    group: encoding-and-form
+  - id: oversaturated-fill
+    questions: [oversaturated-fills]
+    group: data-ink-and-chartjunk
+  - id: smoothed-data
+    questions: [show-the-data]
+    group: encoding-and-form
+    rules: [spline-line, heatmap-smoothing]
+  - id: excess-ticks
+    questions: [multifunction]
+    group: encoding-and-form
+  - id: alphabetical-order
+    questions: [meaningful-id-order]
+    group: encoding-and-form
+  - id: zero-missing-ambiguity
+    questions: [zero-and-missing]
+    group: encoding-and-form
+  - id: legend-instead-of-labels
+    questions: [puzzle, labels-on-graphic]
+    group: words-and-layout
+    rules: [legend-instead-of-labels]
+  - id: legend-order-mismatch
+    questions: [legend-visual-order]
+    group: words-and-layout
+  - id: label-collision
+    questions: [labels-on-graphic, craft]
+    group: words-and-layout
+  - id: data-on-axis-line
+    questions: [data-on-axis-line]
+    group: words-and-layout
+  - id: column-name-label
+    questions: [words-spelled-out]
+    group: words-and-layout
+    rules: [axis-title-column-name]
+  - id: rotated-ticks
+    questions: [horizontal-type]
+    group: words-and-layout
+    rules: [rotated-tick-labels]
+  - id: all-caps-text
+    questions: [type-case]
+    group: words-and-layout
+    rules: [all-caps-title]
+  - id: tiny-axis-labels
+    questions: [tiny-axis-labels]
+    group: words-and-layout
+  - id: inconsistent-compound-colors
+    questions: [inconsistent-compound-colors]
+    group: words-and-layout
+  - id: vertical-aspect-ratio
+    questions: [horizontal-shape]
+    group: words-and-layout
+  - id: poor-banking
+    questions: [scale-choice, horizontal-shape]
+    group: words-and-layout
+  - id: table-vertical-rules
+    questions: [table-rules-and-borders]
+    group: tabular-presentation
+  - id: table-zebra-striping
+    questions: [table-rules-and-borders]
+    group: tabular-presentation
+  - id: table-alphabetical-order
+    questions: [order]
+    group: tabular-presentation
+  - id: table-ungrouped-rows
+    questions: [table-topical-groups]
+    group: tabular-presentation
+  - id: table-unformatted-numbers
+    questions: [table-alignment-and-precision]
+    group: tabular-presentation
+  - id: table-number-alignment
+    questions: [table-alignment-and-precision]
+    group: tabular-presentation
+  - id: table-raw-header
+    questions: [table-header-clarity]
+    group: tabular-presentation
+  - id: table-missing-zero-ambiguity
+    questions: [zero-and-missing]
+    group: tabular-presentation

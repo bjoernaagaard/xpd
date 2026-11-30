@@ -639,7 +639,7 @@ fn rules(options: RulesOptions, default: Format) -> Result<ExitCode> {
                 .map(|(entry, labels)| {
                     let mut value = entry.to_json();
                     if value["package"] == "plotly" {
-                        value["questions"] = review_questions(&review, &value["rule"]);
+                        value["questions"] = review_questions(review, &value["rule"]);
                     }
                     if let Some(labels) = labels {
                         value["categories"] = serde_json::json!(labels);
@@ -754,7 +754,7 @@ fn review_questions(review: &crate::chart_review::Inventory, rule: &Value) -> Va
     let questions: Vec<Value> = (review.questions.iter())
         .filter(|question| {
             rule.as_str()
-                .is_some_and(|rule| question.rules.iter().any(|named| named == rule))
+                .is_some_and(|rule| review.rules_of_question(&question.id).contains(&rule))
         })
         .map(|question| {
             serde_json::json!({

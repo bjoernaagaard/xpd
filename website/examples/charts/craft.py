@@ -19,14 +19,14 @@ def value_table(data):
 
 def make_before(data) -> go.Figure:
     countries, values = zip(*data, strict=True)
-    fig = go.Figure(go.Bar(x=values, y=countries, orientation="h"))
+    fig = go.Figure(go.Bar(x=countries, y=values))
+    for country, value in data:
+        fig.add_annotation(x=country, y=value, text=f"{value:.1f}", showarrow=False, yshift=6)
     fig.update_layout(
         template="simple_white",
         width=365,
         height=360,
-        margin={"l": 26},
-        yaxis_automargin=False,
-        xaxis_title="Life expectancy (years)",
+        yaxis_title="Life expectancy (years)",
     )
     return fig
 
@@ -58,7 +58,8 @@ EXAMPLE = {
         "line": 7115,
     },
     "before": {
-        "caption": "The narrow left margin clips the country names.",
+        "caption": "The value labels sit on the edges of the plotting area, and the "
+        "narrow figure crowds the country names.",
         "summary": "The United Kingdom reached 79.4 years and the Slovak Republic "
         "reached 74.7 years in 2007.",
     },

@@ -1,37 +1,3 @@
-const runtimeKinds = {
-  compare: ['free-facet-scales'],
-  context: ['missing-context'],
-  'color-deficient': ['cvd-collision'],
-  'data-on-axis-line': ['data-on-axis-line'],
-  'deflate-money': ['undeflated-money'],
-  'dynamite-plot': ['dynamite-plot'],
-  'equal-area-choropleth': ['non-equal-area-choropleth'],
-  'horizontal-shape': ['vertical-aspect-ratio', 'poor-banking'],
-  'inconsistent-compound-colors': ['inconsistent-compound-colors'],
-  'kde-boundary-leak': ['kde-boundary-leak'],
-  'labels-on-graphic': ['legend-instead-of-labels'],
-  'legend-visual-order': ['legend-order-mismatch'],
-  lines: ['thick-line'],
-  'lines-of-sight': ['free-facet-scales'],
-  'log-scale-bars': ['log-scale-bars'],
-  'meaningful-id-order': ['alphabetical-order'],
-  order: ['table-alphabetical-order'],
-  'overplotted-scatter': ['overplotted-scatter'],
-  'oversaturated-fills': ['oversaturated-fill'],
-  puzzle: ['legend-instead-of-labels'],
-  'scale-choice': ['poor-banking'],
-  'sparse-violin': ['sparse-violin'],
-  'stacked-or-overlapping-histogram': ['stacked-or-overlapping-histogram'],
-  'table-alignment-and-precision': ['table-number-alignment', 'table-unformatted-numbers'],
-  'table-header-clarity': ['table-raw-header'],
-  'table-rules-and-borders': ['table-vertical-rules', 'table-zebra-striping'],
-  'table-topical-groups': ['table-ungrouped-rows'],
-  'tiny-axis-labels': ['tiny-axis-labels'],
-  'too-many-colors': ['too-many-colors'],
-  'unlabeled-error-bars': ['unlabeled-error-bars'],
-  'zero-and-missing': ['zero-missing-ambiguity'],
-};
-
 const smallDataChartAllowed = new Set([
   'bar-erase',
   'craft',
@@ -91,7 +57,7 @@ function unexpectedAfterFindings(questionId, findings) {
 }
 
 export function validateReview(question, variants) {
-  const kinds = new Set([...question.rule_finding_kinds, ...(runtimeKinds[question.id] ?? [])]);
+  const kinds = new Set(question.finding_kinds);
   const predicate = predicates[question.id];
   const results = Object.entries(variants).map(([variant, report]) => {
     const facts = report.read.facts.figures[0].facts;
@@ -100,7 +66,7 @@ export function validateReview(question, variants) {
       .map(([name]) => name);
     const relevant = report.findings.filter(({ kind }) => kinds.has(kind));
     const unexpected = variant === 'after' ? unexpectedAfterFindings(question.id, report.findings) : [];
-    const colorFailure = report.findings.some(({ kind }) => kind === 'red-green-only' || kind === 'cvd-collision');
+    const colorFailure = report.findings.some(({ kind }) => kind === 'cvd-collision');
     const expectedColorFailure = question.id === 'color-deficient' && variant === 'before';
     if (colorFailure !== expectedColorFailure) throw new Error(`${variant} color gate: ${JSON.stringify(report.findings)}`);
     return { failed, relevant, unexpected };

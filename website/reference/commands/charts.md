@@ -2,12 +2,12 @@ Use `xpd charts` when you make, change, or review a chart or presentation table 
 
 | Group | What it measures | Example kinds |
 | --- | --- | --- |
-| Graphical integrity | Distortions of scale, baseline, dimensions, money, projections, or context (Tufte Ch. 2 to 3, Wilke Ch. 15, 17) | `non-zero-baseline`, `dual-axis`, `log-scale-bars`, `non-equal-area-choropleth`, `undeflated-money`, `missing-context` |
-| Distributions and uncertainty | Error bars, dynamite plots, histograms, density bounds, sparse violins, and overplotting (Cleveland Ch. 3, Wilke Ch. 7 to 9, 16, 18) | `unlabeled-error-bars`, `dynamite-plot`, `stacked-or-overlapping-histogram`, `kde-boundary-leak`, `sparse-violin`, `overplotted-scatter` |
-| Data-ink and chartjunk | Non-data frames, grids, patterns, saturated fills, and software chrome (Tufte Ch. 4 to 6, Wilke Ch. 19, 25) | `default-template`, `boxed-frame`, `heavy-grid`, `redundant-color`, `pattern-fill`, `oversaturated-fill` |
-| Encoding and form | Weak chart types, unordered palettes, CVD collisions, palette size, smoothing, and ordering (Tufte Ch. 1, 7, 8, Wilke Ch. 19) | `pie-chart`, `small-data-chart`, `rainbow-colorscale`, `cvd-collision`, `too-many-colors`, `alphabetical-order` |
-| Words and layout | Legends, labels, typography, axis padding, compound consistency, aspect ratio, and slope banking (Tufte Ch. 1, 7, 9, Cleveland Ch. 2, Wilke Ch. 20 to 24) | `legend-instead-of-labels`, `legend-order-mismatch`, `data-on-axis-line`, `tiny-axis-labels`, `inconsistent-compound-colors`, `poor-banking` |
-| Tabular presentation | Borders, striping, alignment, formatting, grouping, and headers (Tufte pp. 33, 178 to 183, Wilke Ch. 22) | `table-vertical-rules`, `table-zebra-striping`, `table-unformatted-numbers`, `table-raw-header`, `table-number-alignment`, `table-ungrouped-rows` |
+| Graphical integrity | Distortions of scale, baseline, dimensions, money, or context | `non-zero-baseline`, `dual-axis`, `log-scale-bars`, `non-equal-area-choropleth`, `undeflated-money`, `missing-context` |
+| Distributions and uncertainty | Variation, error bars, density bounds, and overplotting | `unlabeled-error-bars`, `dynamite-plot`, `stacked-or-overlapping-histogram`, `kde-boundary-leak`, `sparse-violin`, `overplotted-scatter` |
+| Data-ink and chartjunk | Non-data frames, grids, patterns, and software chrome | `default-template`, `boxed-frame`, `heavy-grid`, `redundant-color`, `pattern-fill`, `oversaturated-fill` |
+| Encoding and form | Weak chart types, unordered palettes, smoothing, and ordering | `pie-chart`, `small-data-chart`, `rainbow-colorscale`, `cvd-collision`, `too-many-colors`, `alphabetical-order` |
+| Words and layout | Legends, labels, typography, aspect ratio, and slope banking | `legend-instead-of-labels`, `legend-order-mismatch`, `data-on-axis-line`, `tiny-axis-labels`, `inconsistent-compound-colors`, `poor-banking` |
+| Tabular presentation | Borders, striping, alignment, formatting, grouping, and headers | `table-vertical-rules`, `table-zebra-striping`, `table-unformatted-numbers`, `table-raw-header`, `table-number-alignment`, `table-ungrouped-rows` |
 
 ## Examples
 

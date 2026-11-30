@@ -37,13 +37,12 @@ use crate::output::Format;
 use crate::syntax;
 use crate::workspace::Workspace;
 
-pub(crate) use inventory::{BOOK, BookId, Inventory, Tier, load as inventory};
+pub(crate) use inventory::{BOOK, BookId, Inventory, Tier, catalog, load as inventory};
 
 pub(crate) type Finding = ledger::LedgerFinding<Kind>;
 
-/// The six analytical pillars that group `xpd chart-review` findings across Tufte, Cleveland,
-/// and Wilke.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+/// The groups of `xpd charts` findings. Their headings and members are in `rules/xpd/charts.yml`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, ValueEnum)]
 #[serde(rename_all = "kebab-case")]
 pub(crate) enum Group {
     GraphicalIntegrity,
@@ -54,115 +53,63 @@ pub(crate) enum Group {
     TabularPresentation,
 }
 
-/// Mechanical Tufte finding kinds across charts and presentation tables.
+/// Mechanical finding kinds of charts and presentation tables. Each kind's questions, tier, group,
+/// citation and plotly rules are in the `findings` list of `rules/xpd/charts.yml`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, ValueEnum)]
 #[serde(rename_all = "kebab-case")]
 pub(crate) enum Kind {
-    /// Bar or area baseline starts above zero (VDQI p. 54).
     NonZeroBaseline,
-    /// Two different value scales share one chart panel (VDQI p. 61).
     DualAxis,
-    /// Chart depicts more varying dimensions than the data have (VDQI p. 71).
     ExtraDimensions,
-    /// Mark area or radius distorts the underlying numerical ratio (VDQI p. 57).
     DistortedSize,
-    /// Money shown over time without stating nominal, real, or constant units (VDQI p. 68).
     UndeflatedMoney,
-    /// Two isolated points shown without surrounding trend or baseline context (VDQI p. 74).
     MissingContext,
-    /// Bar chart plotted on a logarithmic value axis distorts proportional bar lengths (Wilke Ch. 17 pp. 212 to 214, Cleveland Ch. 3.1).
     LogScaleBars,
-    /// Choropleth map uses a non-equal-area projection such as Mercator or Equirectangular (Wilke Ch. 15 p. 164).
     NonEqualAreaChoropleth,
-    /// Error bars omit whether they show SD, SE, confidence, or credible intervals (Wilke Ch. 16 p. 188, Cleveland Ch. 3.14).
     UnlabeledErrorBars,
-    /// Bar chart with error bars hides distribution skew and outliers (Cleveland Fig. 3.75, Wilke Fig. 16-10).
     DynamitePlot,
-    /// Stacked or overlapping histograms obscure baselines and blend colors (Wilke Ch. 7 pp. 64 to 66).
     StackedOrOverlappingHistogram,
-    /// Kernel density estimate extends into impossible values such as negative ages (Wilke Ch. 7 p. 63).
     KdeBoundaryLeak,
-    /// Smooth violin plot summarizes too few observations where raw jittered dots belong (Wilke Ch. 9 p. 84).
     SparseViolin,
-    /// Dense or duplicated scatter plot uses opaque markers without transparency, jitter, or 2D binning (Wilke Ch. 18 pp. 219 to 225, Cleveland Ch. 3.5).
     OverplottedScatter,
-    /// Default chart theme keeps heavy background tint and software chrome (VDQI p. 96).
     DefaultTemplate,
-    /// Full box frame or mirrored spines enclose the plotting field without carrying data (VDQI p. 96).
     BoxedFrame,
-    /// Explicit or dark grid competes with the data marks (VDQI p. 112).
     HeavyGrid,
-    /// Color repeats a variable already encoded by position (VDQI p. 100).
     RedundantColor,
-    /// Hatching or pattern fills produce moire vibration (VDQI p. 108).
     PatternFill,
-    /// Decorative gauge or duck replaces plain quantitative marks (VDQI p. 116).
     DecorativeGauge,
-    /// Standard box plot adds excess frame ink where a quartile plot fits (VDQI p. 124).
     HeavyBoxPlot,
-    /// Heavy line strokes overwhelm the data (VDQI p. 185).
     ThickLine,
-    /// Pie, donut, or sunburst forces angle comparison instead of a common scale (VDQI p. 178).
     PieChart,
-    /// Twenty or fewer values drawn as a chart where a table or sentence works better (VDQI p. 33).
     SmallDataChart,
-    /// Animation hides comparison across frames where small multiples belong (VDQI p. 170).
     AnimationInsteadOfMultiples,
-    /// Facet panels use independent scales that break visual comparison (VDQI p. 170).
     FreeFacetScales,
-    /// Unordered or nonmonotonic colormap distorts quantitative order (VDQI p. 154, Wilke Ch. 19).
     RainbowColorscale,
-    /// Series colors collapse under deuteranomaly, protanomaly, or tritanomaly without secondary cues (VDQI p. 183, Wilke Ch. 19).
     CvdCollision,
-    /// More than 8 distinct discrete categorical colors overload visual lookup (Wilke Ch. 19 p. 234).
     TooManyColors,
-    /// Large filled bars or areas use overly saturated neon hues (Wilke Ch. 19 p. 236).
     OversaturatedFill,
-    /// Spline or heatmap smoothing invents values not in the data (VDQI p. 13).
     SmoothedData,
-    /// More axis ticks are drawn than data points (VDQI p. 120).
     ExcessTicks,
-    /// Categories are ordered alphabetically while values are unsorted (VDQI p. 178).
     AlphabeticalOrder,
-    /// Exact zeros and missing values are mixed without visual distinction (VDQI p. 145).
     ZeroMissingAmbiguity,
-    /// Legend forces eye travel where direct series labels belong (VDQI p. 183).
     LegendInsteadOfLabels,
-    /// Legend entries disagree with the top-to-bottom visual order of curves (Wilke Ch. 20 p. 248).
     LegendOrderMismatch,
-    /// Direct label or annotation sits on an axis edge without range padding or collides with another label (VDQI p. 183).
     LabelCollision,
-    /// Scatter data points sit directly on an explicit axis frame edge with zero inset padding (Cleveland Ch. 2.2 p. 32).
     DataOnAxisLine,
-    /// Axis or series label shows a raw column name instead of spelled-out words (VDQI p. 183).
     ColumnNameLabel,
-    /// Tick labels are rotated instead of running left to right (VDQI p. 183).
     RotatedTicks,
-    /// Titles or labels are set in all capitals (VDQI p. 183).
     AllCapsText,
-    /// Explicit axis tick or title font size is too small to survive scaling down (Wilke Ch. 24 pp. 291 to 295, Cleveland Ch. 2.2 p. 53).
     TinyAxisLabels,
-    /// Multi-panel compound figure assigns conflicting colors to the same named series across panels (Wilke Ch. 21 p. 262).
     InconsistentCompoundColors,
-    /// Single-panel chart is taller than wide (VDQI p. 186).
     VerticalAspectRatio,
-    /// Line slope banking sits far from 45 degrees (VDQI p. 188).
     PoorBanking,
-    /// Table draws vertical gridlines or heavy cell cages (VDQI p. 179).
     TableVerticalRules,
-    /// Table uses alternating zebra row fills instead of subtle horizontal dividers (VDQI p. 179).
     TableZebraStriping,
-    /// Table rows are ordered alphabetically while numeric columns are unsorted (VDQI p. 178).
     TableAlphabeticalOrder,
-    /// Dense table exceeds 12 flat rows with no topical grouping (VDQI p. 179).
     TableUngroupedRows,
-    /// Numeric table column renders raw or inconsistently rounded floats (VDQI p. 178).
     TableUnformattedNumbers,
-    /// Numeric table column is not right-aligned (VDQI p. 178).
     TableNumberAlignment,
-    /// Table header displays a raw field identifier or all-caps text (VDQI p. 183).
     TableRawHeader,
-    /// Table numeric column mixes exact zeros and missing values without distinct formatting (VDQI p. 145).
     TableMissingZeroAmbiguity,
 }
 
@@ -181,177 +128,22 @@ impl ledger::LedgerKind for Kind {
     ];
 
     fn tier(self) -> Option<&'static str> {
-        Some(self.wilke_tier().as_str())
+        Some(catalog().tier_of(self).as_str())
     }
 
     fn group(self) -> Group {
-        match self {
-            Self::NonZeroBaseline
-            | Self::DualAxis
-            | Self::ExtraDimensions
-            | Self::DistortedSize
-            | Self::UndeflatedMoney
-            | Self::MissingContext
-            | Self::LogScaleBars
-            | Self::NonEqualAreaChoropleth => Group::GraphicalIntegrity,
-            Self::UnlabeledErrorBars
-            | Self::DynamitePlot
-            | Self::StackedOrOverlappingHistogram
-            | Self::KdeBoundaryLeak
-            | Self::SparseViolin
-            | Self::OverplottedScatter => Group::DistributionsAndUncertainty,
-            Self::DefaultTemplate
-            | Self::BoxedFrame
-            | Self::HeavyGrid
-            | Self::RedundantColor
-            | Self::PatternFill
-            | Self::DecorativeGauge
-            | Self::HeavyBoxPlot
-            | Self::ThickLine
-            | Self::OversaturatedFill => Group::DataInkAndChartjunk,
-            Self::PieChart
-            | Self::SmallDataChart
-            | Self::AnimationInsteadOfMultiples
-            | Self::FreeFacetScales
-            | Self::RainbowColorscale
-            | Self::CvdCollision
-            | Self::TooManyColors
-            | Self::SmoothedData
-            | Self::ExcessTicks
-            | Self::AlphabeticalOrder
-            | Self::ZeroMissingAmbiguity => Group::EncodingAndForm,
-            Self::LegendInsteadOfLabels
-            | Self::LegendOrderMismatch
-            | Self::LabelCollision
-            | Self::DataOnAxisLine
-            | Self::ColumnNameLabel
-            | Self::RotatedTicks
-            | Self::AllCapsText
-            | Self::TinyAxisLabels
-            | Self::InconsistentCompoundColors
-            | Self::VerticalAspectRatio
-            | Self::PoorBanking => Group::WordsAndLayout,
-            Self::TableVerticalRules
-            | Self::TableZebraStriping
-            | Self::TableAlphabeticalOrder
-            | Self::TableUngroupedRows
-            | Self::TableUnformattedNumbers
-            | Self::TableNumberAlignment
-            | Self::TableRawHeader
-            | Self::TableMissingZeroAmbiguity => Group::TabularPresentation,
-        }
+        catalog().group_of(self)
     }
 
     fn heading(group: Group) -> &'static str {
-        match group {
-            Group::GraphicalIntegrity => {
-                "Graphical integrity: distortions of scale, baseline, dimensions, money, or context (Tufte Ch. 2-3, Wilke Ch. 17)"
-            }
-            Group::DistributionsAndUncertainty => {
-                "Distributions and uncertainty: variation, error bars, density bounds, and overplotting (Cleveland Ch. 3, Wilke Ch. 7-9, 16, 18)"
-            }
-            Group::DataInkAndChartjunk => {
-                "Data-ink and chartjunk: non-data frames, grids, patterns, and software chrome (Tufte Ch. 4-6, Wilke Ch. 23, 25)"
-            }
-            Group::EncodingAndForm => {
-                "Encoding and form: weak chart types, unordered palettes, smoothing, and ordering (Tufte Ch. 1, 7-8, Cleveland Ch. 4, Wilke Ch. 4, 10, 19)"
-            }
-            Group::WordsAndLayout => {
-                "Words and layout: legends, labels, typography, aspect ratio, and slope banking (Tufte Ch. 1, 7, 9, Cleveland Ch. 2, Wilke Ch. 20-24)"
-            }
-            Group::TabularPresentation => {
-                "Tabular presentation: borders, striping, alignment, formatting, grouping, and headers (Tufte pp. 33, 178-183, Wilke Ch. 22)"
-            }
-        }
+        catalog().heading_of(group)
     }
 }
 
 impl Kind {
-    /// Wilke Ch. 1 severity tier (`wrong`, `bad`, or `ugly`) for a mechanical finding kind.
-    pub(crate) const fn wilke_tier(self) -> Tier {
-        match self {
-            Self::NonZeroBaseline
-            | Self::DualAxis
-            | Self::ExtraDimensions
-            | Self::DistortedSize
-            | Self::UndeflatedMoney
-            | Self::MissingContext
-            | Self::LogScaleBars
-            | Self::NonEqualAreaChoropleth
-            | Self::FreeFacetScales
-            | Self::KdeBoundaryLeak
-            | Self::ZeroMissingAmbiguity
-            | Self::TableMissingZeroAmbiguity => Tier::Wrong,
-            Self::PieChart
-            | Self::AnimationInsteadOfMultiples
-            | Self::RainbowColorscale
-            | Self::CvdCollision
-            | Self::TooManyColors
-            | Self::SmoothedData
-            | Self::UnlabeledErrorBars
-            | Self::DynamitePlot
-            | Self::StackedOrOverlappingHistogram
-            | Self::SparseViolin
-            | Self::OverplottedScatter
-            | Self::AlphabeticalOrder
-            | Self::LegendInsteadOfLabels
-            | Self::LegendOrderMismatch
-            | Self::LabelCollision
-            | Self::DataOnAxisLine
-            | Self::TinyAxisLabels
-            | Self::InconsistentCompoundColors
-            | Self::PoorBanking
-            | Self::TableAlphabeticalOrder
-            | Self::TableUnformattedNumbers
-            | Self::TableNumberAlignment => Tier::Bad,
-            Self::DefaultTemplate
-            | Self::BoxedFrame
-            | Self::HeavyGrid
-            | Self::RedundantColor
-            | Self::PatternFill
-            | Self::DecorativeGauge
-            | Self::HeavyBoxPlot
-            | Self::ThickLine
-            | Self::OversaturatedFill
-            | Self::SmallDataChart
-            | Self::ExcessTicks
-            | Self::ColumnNameLabel
-            | Self::RotatedTicks
-            | Self::AllCapsText
-            | Self::VerticalAspectRatio
-            | Self::TableVerticalRules
-            | Self::TableZebraStriping
-            | Self::TableUngroupedRows
-            | Self::TableRawHeader => Tier::Ugly,
-        }
-    }
-
-    /// Maps each rule in `rules/plotly/*.yml` onto its corresponding ledger finding kind.
+    /// The finding kind that the plotly rule `rule` reports, from the `findings` catalog.
     pub(crate) fn of_plotly_rule(rule: &str) -> Option<Self> {
-        Some(match rule {
-            "bar-axis-without-zero" | "area-axis-without-zero" => Self::NonZeroBaseline,
-            "dual-y-axis" => Self::DualAxis,
-            "three-d-for-two-d" => Self::ExtraDimensions,
-            "marker-size-diameter" | "polar-bar-area" => Self::DistortedSize,
-            "default-template" => Self::DefaultTemplate,
-            "boxed-axis-frame" => Self::BoxedFrame,
-            "explicit-grid" => Self::HeavyGrid,
-            "redundant-color" => Self::RedundantColor,
-            "pattern-fill" => Self::PatternFill,
-            "gauge-indicator" => Self::DecorativeGauge,
-            "box-plot-ink" => Self::HeavyBoxPlot,
-            "pie-chart" | "sunburst-as-pie" => Self::PieChart,
-            "table-for-small-data" => Self::SmallDataChart,
-            "animation-frame" => Self::AnimationInsteadOfMultiples,
-            "free-facet-scales" => Self::FreeFacetScales,
-            "rainbow-colorscale" => Self::RainbowColorscale,
-            "spline-line" | "heatmap-smoothing" => Self::SmoothedData,
-            "legend-instead-of-labels" => Self::LegendInsteadOfLabels,
-            "axis-title-column-name" => Self::ColumnNameLabel,
-            "rotated-tick-labels" => Self::RotatedTicks,
-            "all-caps-title" => Self::AllCapsText,
-            _ => return None,
-        })
+        catalog().kind_of_rule(rule)
     }
 }
 
@@ -552,13 +344,16 @@ fn print_questions(
         "book": BOOK,
         "books": inv.books,
         "facts": inv.facts,
-        "questions": filtered.iter().map(|q| q.to_catalog_json()).collect::<Vec<_>>(),
+        "groups": inv.groups,
+        "questions": filtered.iter().map(|q| q.to_catalog_json(inv)).collect::<Vec<_>>(),
+        "findings": inv.findings.iter().map(|finding| finding_json(inv, finding)).collect::<Vec<_>>(),
+        "conflicts": inv.conflicts,
         "packages": packages,
     });
     match format {
         Format::Json => println!("{catalog}"),
         Format::Text => {
-            let mut text = catalog_text(&inv, &filtered);
+            let mut text = catalog_text(inv, &filtered);
             if let Some(packages) = packages {
                 packages.write_text(&mut text);
             }
@@ -568,7 +363,22 @@ fn print_questions(
     Ok(ExitCode::SUCCESS)
 }
 
-/// Formats `xpd chart-review --questions --format text`.
+/// The JSON of one finding kind in `xpd charts --questions`, with the tier of its primary question.
+fn finding_json(inv: &Inventory, finding: &inventory::FindingMeta) -> Value {
+    let tier = inv
+        .question(&finding.questions[0])
+        .map(|question| question.tier);
+    json!({
+        "id": finding.id,
+        "questions": finding.questions,
+        "group": finding.group,
+        "rules": finding.rules,
+        "cite": finding.cite,
+        "tier": tier,
+    })
+}
+
+/// Formats `xpd charts --questions --format text`.
 fn catalog_text(inv: &Inventory, questions: &[&inventory::Question]) -> String {
     let mut out = String::new();
     out.push_str("Facts that --adapter measures:\n");
@@ -723,9 +533,9 @@ fn survey(
         res.summary
     });
     if !tiers_filter.is_empty() {
-        findings.retain(|finding| tiers_filter.contains(&finding.kind.wilke_tier()));
+        findings.retain(|finding| tiers_filter.contains(&inv.tier_of(finding.kind)));
     }
-    let checklist = build_checklist(&inv, &figures, coverage, books_filter, tiers_filter);
+    let checklist = build_checklist(inv, &figures, coverage, books_filter, tiers_filter);
 
     let read = Read {
         files: python_count + ts_count,
@@ -761,7 +571,7 @@ fn build_checklist(
             if !tiers_filter.is_empty() && !tiers_filter.contains(&q.tier) {
                 continue;
             }
-            if q.applies_to(fig.kind) && q.needs_checklist(coverage) {
+            if q.applies_to(fig.kind) && q.needs_checklist(coverage, inv) {
                 let primary = q.primary_source();
                 checklist.push(ChecklistEntry {
                     requires_na: false,
