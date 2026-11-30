@@ -1,0 +1,55 @@
+id: weights-keyword-argument
+language: python
+severity: error
+message: model_diagnostics functions take weights= rather than sample_weight=, so sample_weight= raises TypeError. Rename sample_weight= to weights=.
+rule:
+  kind: keyword_argument
+  all:
+    - has: { field: name, regex: '^sample_weight$' }
+    - has: { field: value, pattern: $V }
+    - inside:
+        kind: argument_list
+        all:
+          - not: { has: { kind: keyword_argument, has: { field: name, regex: '^weights$' } } }
+          - inside:
+              kind: call
+              has:
+                field: function
+                any:
+                  - kind: identifier
+                    regex: '^(decompose|plot_murphy_diagram|compute_bias|plot_bias|compute_marginal|plot_marginal|plot_reliability_diagram|compute_partial_dependence|compute_permutation_importance|plot_permutation_importance)$'
+                  - kind: attribute
+                    has:
+                      field: attribute
+                      regex: '^(decompose|plot_murphy_diagram|compute_bias|plot_bias|compute_marginal|plot_marginal|plot_reliability_diagram|compute_partial_dependence|compute_permutation_importance|plot_permutation_importance)$'
+fix: weights=$V
+metadata:
+  fix: unsafe
+---
+id: weights-keyword-argument
+language: python
+severity: error
+message: model_diagnostics functions take rng= rather than random_state=, so random_state= raises TypeError. Rename random_state= to rng=.
+rule:
+  kind: keyword_argument
+  all:
+    - has: { field: name, regex: '^random_state$' }
+    - has: { field: value, pattern: $V }
+    - inside:
+        kind: argument_list
+        all:
+          - not: { has: { kind: keyword_argument, has: { field: name, regex: '^rng$' } } }
+          - inside:
+              kind: call
+              has:
+                field: function
+                any:
+                  - kind: identifier
+                    regex: '^(compute_marginal|plot_marginal|compute_partial_dependence|compute_permutation_importance|plot_permutation_importance)$'
+                  - kind: attribute
+                    has:
+                      field: attribute
+                      regex: '^(compute_marginal|plot_marginal|compute_partial_dependence|compute_permutation_importance|plot_permutation_importance)$'
+fix: rng=$V
+metadata:
+  fix: unsafe

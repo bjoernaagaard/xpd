@@ -20,6 +20,7 @@ export const PACKS = [
   'mapie',
   'venn_abers',
   'skore',
+  'model_diagnostics',
   'shap',
   'fippy',
   'effector',

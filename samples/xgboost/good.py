@@ -156,3 +156,15 @@ def rebound_to_same_matrix(features, labels):
     alias = DMatrix(features, labels)
     alias = train
     return xgb.train({}, train, evals=[(QuantileDMatrix(features, ref=alias), "valid")])
+
+
+def weighted_eval_fit(X_train, y_train, w_train, X_val, y_val, w_val):
+    model = XGBRegressor()
+    model.fit(
+        X_train,
+        y_train,
+        sample_weight=w_train,
+        eval_set=[(X_val, y_val)],
+        sample_weight_eval_set=[w_val],
+    )
+    model.fit(X_train, y_train, sample_weight=w_train)

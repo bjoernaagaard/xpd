@@ -1,0 +1,36 @@
+id: xgboost-sample-weight-without-eval-weight
+metadata:
+  publicId: sample-weight-without-eval-weight
+  holds:
+    MODEL:
+      any:
+        - kind: call
+          has: { field: function, regex: '(^|\.)XGB(Classifier|Regressor|Ranker|RFClassifier|RFRegressor|Model)$' }
+        - kind: type
+          regex: '(^|\.)XGB(Classifier|Regressor|Ranker|RFClassifier|RFRegressor|Model)$'
+language: python
+severity: warning
+message: fit() passes sample_weight for training without sample_weight_eval_set, so validation loss and early stopping are evaluated unweighted. Pass sample_weight_eval_set with one weight array per eval_set entry.
+rule:
+  pattern: $MODEL.fit($$$ARGS)
+  all:
+    - has:
+        field: arguments
+        all:
+          - has:
+              kind: keyword_argument
+              all:
+                - has: { field: name, regex: '^sample_weight$' }
+                - has: { field: value, not: { regex: '^\(*\s*None\s*\)*$' } }
+          - has:
+              kind: keyword_argument
+              all:
+                - has: { field: name, regex: '^eval_set$' }
+                - has: { field: value, not: { regex: '^\(*\s*None\s*\)*$' } }
+          - not:
+              has:
+                kind: keyword_argument
+                all:
+                  - has: { field: name, regex: '^sample_weight_eval_set$' }
+                  - has: { field: value, not: { regex: '^\(*\s*None\s*\)*$' } }
+          - not: { has: { kind: dictionary_splat } }

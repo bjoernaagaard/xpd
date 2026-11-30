@@ -942,6 +942,16 @@ fn is_model_review_symbol(word: &str) -> bool {
             | "vennabers"
             | "vennaberscalibrator"
             | "vennabersregressor"
+            | "plot_murphy_diagram"
+            | "plot_reliability_diagram"
+            | "compute_bias"
+            | "plot_bias"
+            | "compute_marginal"
+            | "plot_marginal"
+            | "identification_function"
+            | "elementaryscore"
+            | "homogeneousquantilescore"
+            | "homogeneousexpectilescore"
     )
 }
 

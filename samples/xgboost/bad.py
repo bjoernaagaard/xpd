@@ -155,3 +155,20 @@ def callback_list(data, grid, watch, cb):
     stop = EarlyStopping(rounds=3)
     for cfg in grid:
         train(cfg, data, evals=watch, callbacks=[cb, stop])  # xpd: reused-early-stopping-callback
+
+
+def unweighted_eval_fit(X_train, y_train, w_train, X_val, y_val):
+    model = XGBRegressor()
+    model.fit(  # xpd: sample-weight-without-eval-weight
+        X_train,
+        y_train,
+        sample_weight=w_train,
+        eval_set=[(X_val, y_val)],
+    )
+    xgb.XGBClassifier().fit(  # xpd: sample-weight-without-eval-weight
+        X_train,
+        y_train,
+        sample_weight=w_train,
+        eval_set=[(X_val, y_val)],
+        sample_weight_eval_set=None,
+    )

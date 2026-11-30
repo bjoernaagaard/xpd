@@ -42,6 +42,8 @@ struct Fold {
     group_structure: BTreeMap<String, GroupStructure>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     variants: BTreeMap<String, VariantAblation>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    weight_diagnostics: Option<WeightDiagnostics>,
     stability: BTreeMap<String, Stability>,
     unseen: BTreeMap<String, Unseen>,
     clusters: Clusters,
@@ -97,12 +99,30 @@ struct GroupStructure {
 }
 
 #[derive(Debug, Deserialize, Serialize)]
+struct WeightDiagnostics {
+    n: u32,
+    nonfinite_count: u32,
+    negative_count: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    zero_share: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    max_to_median_ratio: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    ess: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    ess_share: Option<f64>,
+    eval_weighted: bool,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
 struct VariantAblation {
     score: f64,
     reference_score: f64,
     improvement: f64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     category: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    weight_diagnostics: Option<WeightDiagnostics>,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -478,7 +498,58 @@ impl GroupStructure {
     }
 }
 
+impl WeightDiagnostics {
+    fn validate(&self, train_count: u32) -> Result<()> {
+        ensure!(
+            self.n <= train_count
+                && self.nonfinite_count <= self.n
+                && self.negative_count <= self.n
+                && self
+                    .zero_share
+                    .is_none_or(|share| share.is_finite() && (0.0..=1.0).contains(&share))
+                && self
+                    .max_to_median_ratio
+                    .is_none_or(|ratio| ratio.is_finite() && ratio >= 1.0 - TOLERANCE)
+                && self
+                    .ess
+                    .is_none_or(|ess| ess.is_finite()
+                        && (0.0..=f64::from(self.n) + TOLERANCE).contains(&ess))
+                && self.ess_share.is_none_or(
+                    |share| share.is_finite() && (0.0..=1.0 + TOLERANCE).contains(&share)
+                ),
+            "invalid weight diagnostics evidence"
+        );
+        Ok(())
+    }
+}
+
 impl Fold {
+    fn validate_variants(&self, protocol: &Protocol) -> Result<()> {
+        for (name, variant) in &self.variants {
+            if let Some(weights) = &variant.weight_diagnostics {
+                weights.validate(self.train_count)?;
+            }
+            let measured = if protocol.direction == "loss" {
+                variant.reference_score - variant.score
+            } else {
+                variant.score - variant.reference_score
+            };
+            ensure!(
+                variant.score.is_finite()
+                    && variant.reference_score.is_finite()
+                    && close(measured, variant.improvement)
+                    && variant.category.as_deref().is_none_or(|cat| {
+                        matches!(
+                            cat,
+                            "feature-transforms" | "target-transforms" | "grouping" | "weighting"
+                        )
+                    }),
+                "invalid paired variant score or category for {name}"
+            );
+        }
+        Ok(())
+    }
+
     fn validate(&self, protocol: &Protocol, candidates: &BTreeSet<&str>) -> Result<()> {
         ensure!(
             self.train_count > 0
@@ -498,25 +569,10 @@ impl Fold {
         for group in self.group_structure.values() {
             group.validate(self.train_count, self.validation_count)?;
         }
-        for (name, variant) in &self.variants {
-            let measured = if protocol.direction == "loss" {
-                variant.reference_score - variant.score
-            } else {
-                variant.score - variant.reference_score
-            };
-            ensure!(
-                variant.score.is_finite()
-                    && variant.reference_score.is_finite()
-                    && close(measured, variant.improvement)
-                    && variant.category.as_deref().is_none_or(|cat| {
-                        matches!(
-                            cat,
-                            "feature-transforms" | "target-transforms" | "grouping" | "weighting"
-                        )
-                    }),
-                "invalid paired variant score or category for {name}"
-            );
+        if let Some(weights) = &self.weight_diagnostics {
+            weights.validate(self.train_count)?;
         }
+        self.validate_variants(protocol)?;
         ensure!(
             self.stability
                 .keys()
@@ -713,6 +769,9 @@ pub(super) fn facts_text(facts: &Value) -> String {
         );
         if let Some(target) = fold.get("target_profile") {
             let _ = writeln!(text, "    Target: {target}");
+        }
+        if let Some(weights) = fold.get("weight_diagnostics") {
+            let _ = writeln!(text, "    Weights: {weights}");
         }
         if let Some(base) = fold.get("baseline_stability").and_then(Value::as_object) {
             for (column, stats) in base {

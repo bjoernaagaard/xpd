@@ -1,0 +1,70 @@
+id: unseeded-stochastic-diagnostics
+language: python
+severity: warning
+ignores: ["**/tests/**", "**/test_*.py", "**/*_test.py", "**/conftest.py"]
+message: $C without a fixed rng= draws unseeded random permutations or subsamples and changes results across runs. Pass rng=0 (or a seeded numpy.random.Generator).
+rule:
+  pattern: $F($$$A)
+  all:
+    - has:
+        field: function
+        any:
+          - kind: attribute
+            has: { field: attribute, pattern: $C }
+          - pattern: $C
+    - not:
+        has:
+          field: arguments
+          has:
+            any:
+              - kind: keyword_argument
+                all:
+                  - has: { field: name, regex: '^rng$' }
+                  - has: { field: value, not: { regex: '^\(*\s*None\s*\)*$' } }
+              - kind: keyword_argument
+                has: { field: name, regex: '^random_state$' }
+              - kind: dictionary_splat
+              - kind: list_splat
+    - not:
+        has:
+          field: arguments
+          has:
+            kind: keyword_argument
+            all:
+              - has: { field: name, regex: '^rng$' }
+              - has: { field: value, regex: '^\(*\s*None\s*\)*$' }
+constraints:
+  C:
+    regex: '^(compute_marginal|plot_marginal|compute_partial_dependence|compute_permutation_importance|plot_permutation_importance)$'
+transform:
+  PREFIX: { replace: { source: $$$A, replace: '(?s)^(.+)$', by: '$1, ' } }
+fix: $F($PREFIXrng=0)
+metadata:
+  fix: unsafe
+---
+id: unseeded-stochastic-diagnostics
+language: python
+severity: warning
+ignores: ["**/tests/**", "**/test_*.py", "**/*_test.py", "**/conftest.py"]
+message: rng=None draws unseeded random permutations or subsamples in model_diagnostics and changes results across runs. Pass rng=0 (or a seeded numpy.random.Generator).
+rule:
+  kind: keyword_argument
+  all:
+    - has: { field: name, regex: '^rng$' }
+    - has: { field: value, regex: '^\(*\s*None\s*\)*$' }
+    - inside:
+        kind: argument_list
+        inside:
+          kind: call
+          has:
+            field: function
+            any:
+              - kind: identifier
+                regex: '^(compute_marginal|plot_marginal|compute_partial_dependence|compute_permutation_importance|plot_permutation_importance)$'
+              - kind: attribute
+                has:
+                  field: attribute
+                  regex: '^(compute_marginal|plot_marginal|compute_partial_dependence|compute_permutation_importance|plot_permutation_importance)$'
+fix: rng=0
+metadata:
+  fix: unsafe

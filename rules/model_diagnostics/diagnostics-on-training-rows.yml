@@ -1,0 +1,65 @@
+id: diagnostics-on-training-rows
+language: python
+severity: warning
+message: Evaluating model_diagnostics on training rows ($Y) measures in-sample fit rather than out-of-sample calibration, miscalibration, or importance. Evaluate on held-out validation or out-of-fold rows instead.
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        any:
+          - kind: identifier
+            regex: '^(decompose|plot_murphy_diagram|compute_bias|plot_bias|plot_reliability_diagram|compute_marginal|plot_marginal)$'
+          - kind: attribute
+            has:
+              field: attribute
+              regex: '^(decompose|plot_murphy_diagram|compute_bias|plot_bias|plot_reliability_diagram|compute_marginal|plot_marginal)$'
+    - has:
+        field: arguments
+        any:
+          - has:
+              nthChild: { position: 1, ofRule: { not: { any: [{ kind: comment }, { kind: keyword_argument }] } } }
+              pattern: $Y
+          - has:
+              kind: keyword_argument
+              all:
+                - has: { field: name, regex: '^y_obs$' }
+                - has: { field: value, pattern: $Y }
+constraints:
+  Y:
+    kind: identifier
+    regex: '(?i)(^|[^a-z])(train|trn|tr|fit)([^a-z]|$)|(?i)training'
+    not: { regex: '(?i)val|hold|test|eval|out|cal|oof' }
+---
+id: diagnostics-on-training-rows
+language: python
+severity: warning
+message: Computing model_diagnostics permutation importance on training rows ($X) measures in-sample loss change rather than held-out predictive value. Pass held-out validation rows instead.
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        any:
+          - kind: identifier
+            regex: '^(compute_permutation_importance|plot_permutation_importance)$'
+          - kind: attribute
+            has:
+              field: attribute
+              regex: '^(compute_permutation_importance|plot_permutation_importance)$'
+    - has:
+        field: arguments
+        any:
+          - has:
+              nthChild: { position: 2, ofRule: { not: { any: [{ kind: comment }, { kind: keyword_argument }] } } }
+              pattern: $X
+          - has:
+              kind: keyword_argument
+              all:
+                - has: { field: name, regex: '^(X|y)$' }
+                - has: { field: value, pattern: $X }
+constraints:
+  X:
+    kind: identifier
+    regex: '(?i)(^|[^a-z])(train|trn|tr|fit)([^a-z]|$)|(?i)training'
+    not: { regex: '(?i)val|hold|test|eval|out|cal|oof' }

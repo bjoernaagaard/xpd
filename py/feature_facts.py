@@ -441,22 +441,81 @@ def score_estimator(
     return float(config["score"](estimator, validation_features.loc[:, columns], validation_y))
 
 
+def summarize_weights(weights: object, *, eval_weighted: bool) -> dict[str, Any]:
+    array = np.asarray(weights, dtype=float).ravel()
+    count = int(array.size)
+    finite_mask = np.isfinite(array)
+    nonfinite_count = int(np.sum(~finite_mask))
+    finite = array[finite_mask]
+    negative_count = int(np.sum(finite < 0.0))
+    zero_share = float(np.sum(finite == 0.0) / count) if count > 0 else None
+    positive = finite[finite > 0.0]
+    max_to_median_ratio: float | None = None
+    if positive.size > 0:
+        ratio = float(np.max(positive) / np.median(positive))
+        max_to_median_ratio = ratio if np.isfinite(ratio) else None
+    ess: float | None = None
+    ess_share: float | None = None
+    if count > 0 and nonfinite_count == 0 and negative_count == 0:
+        total = float(np.sum(finite))
+        sum_sq = float(np.sum(np.square(finite)))
+        if sum_sq > 0.0:
+            raw_ess = (total * total) / sum_sq
+            if np.isfinite(raw_ess):
+                ess = float(raw_ess)
+                ess_share = float(raw_ess / count)
+        else:
+            ess = 0.0
+            ess_share = 0.0
+    return {
+        "n": count,
+        "nonfinite_count": nonfinite_count,
+        "negative_count": negative_count,
+        "zero_share": zero_share,
+        "max_to_median_ratio": max_to_median_ratio,
+        "ess": ess,
+        "ess_share": ess_share,
+        "eval_weighted": eval_weighted,
+    }
+
+
+def resolve_fold_weights(
+    config: dict[str, Any], frame: pd.DataFrame, train: pd.Index
+) -> object | None:
+    spec = config.get("sample_weight")
+    if spec is None:
+        return None
+    if callable(spec):
+        return spec(frame.loc[train])
+    if isinstance(spec, str):
+        require(spec in frame.columns, f"sample_weight column {spec!r} not found in development")
+        return frame.loc[train, spec]
+    if isinstance(spec, pd.Series):
+        return spec.loc[train]
+    array = np.asarray(spec)
+    require(len(array) == len(frame), "sample_weight length must match development rows")
+    positions = frame.index.get_indexer(train)
+    return array[positions]
+
+
 def score_variant(
     config: dict[str, Any],
     columns: list[str],
     train: tuple[pd.DataFrame, pd.Series],
     validation: tuple[pd.DataFrame, pd.Series],
+    *,
+    fit_kwargs: dict[str, Any] | None = None,
 ) -> float:
     random.seed(0)
     estimator = config["make_estimator"](columns)
-    return score_estimator(config, estimator, columns, (train, validation))
+    return score_estimator(config, estimator, columns, (train, validation), fit_kwargs=fit_kwargs)
 
 
 def parse_variant_spec(
     name: str, spec: object, default_columns: list[str], raw_train: pd.DataFrame
-) -> tuple[list[str], Any, dict[str, Any], bool, str | None]:
+) -> tuple[list[str], Any, dict[str, Any], bool, str | None, bool]:
     if callable(spec):
-        return default_columns, spec, {}, False, None
+        return default_columns, spec, {}, False, None, False
     if not isinstance(spec, dict):
         msg = f"variant {name!r} must be a callable or a mapping"
         raise TypeError(msg)
@@ -474,7 +533,8 @@ def parse_variant_spec(
             category in VARIANT_CATEGORIES,
             f"variant {name!r} has unsupported category {category!r}",
         )
-    return columns, maker, fit_kwargs, metadata_routing, category
+    eval_weighted = bool(spec.get("eval_weighted", False))
+    return columns, maker, fit_kwargs, metadata_routing, category, eval_weighted
 
 
 def measure_variants(
@@ -482,6 +542,8 @@ def measure_variants(
     baseline: tuple[list[str], float],
     raw_train: pd.DataFrame,
     data: tuple[tuple[pd.DataFrame, pd.Series], tuple[pd.DataFrame, pd.Series]],
+    *,
+    base_fit_kwargs: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     baseline_cols, baseline_score = baseline
     train, validation = data
@@ -492,12 +554,14 @@ def measure_variants(
     reference_cache: dict[tuple[str, ...], float] = {tuple(baseline_cols): baseline_score}
     results: dict[str, Any] = {}
     for name, spec in specs.items():
-        columns, maker, fit_kwargs, routed, category = parse_variant_spec(
+        columns, maker, fit_kwargs, routed, category, eval_weighted = parse_variant_spec(
             name, spec, default_columns, raw_train
         )
         key = tuple(columns)
         if key not in reference_cache:
-            reference_cache[key] = score_variant(config, columns, train, validation)
+            reference_cache[key] = score_variant(
+                config, columns, train, validation, fit_kwargs=base_fit_kwargs
+            )
         reference_score = reference_cache[key]
         random.seed(0)
         with routing_context(enabled=routed):
@@ -515,6 +579,10 @@ def measure_variants(
         }
         if category is not None:
             entry["category"] = category
+        if fit_kwargs.get("sample_weight") is not None:
+            entry["weight_diagnostics"] = summarize_weights(
+                fit_kwargs["sample_weight"], eval_weighted=eval_weighted
+            )
         results[name] = entry
     return results
 
@@ -540,8 +608,12 @@ def measure_fold(
     require(
         tr.columns.is_unique and va.columns.is_unique, "feature matrices have duplicate columns"
     )
+    fold_weights = resolve_fold_weights(config, frame, train)
+    base_fit_kwargs = {"sample_weight": fold_weights} if fold_weights is not None else None
     baseline = manifest["baseline"]
-    baseline_score = score_variant(config, baseline, (tr, train_y), (va, validation_y))
+    baseline_score = score_variant(
+        config, baseline, (tr, train_y), (va, validation_y), fit_kwargs=base_fit_kwargs
+    )
     stability, unseen, numeric, ablation = {}, {}, {}, {}
     for feature in manifest["features"]:
         if feature["kind"] != "feature":
@@ -565,12 +637,18 @@ def measure_fold(
         )
         if not categorical:
             numeric[feature_id] = usable
-        score = score_variant(config, [*baseline, column], (tr, train_y), (va, validation_y))
+        score = score_variant(
+            config,
+            [*baseline, column],
+            (tr, train_y),
+            (va, validation_y),
+            fit_kwargs=base_fit_kwargs,
+        )
         improvement = (
             baseline_score - score if config["direction"] == "loss" else score - baseline_score
         )
         ablation[feature_id] = {"score": score, "improvement": improvement}
-    return {
+    result: dict[str, Any] = {
         "baseline_score": baseline_score,
         "baseline_stability": baseline_stability(tr, baseline, train_y),
         "target_profile": target_profile(train_y, validation_y),
@@ -582,12 +660,18 @@ def measure_fold(
             (baseline, baseline_score),
             frame.loc[train],
             ((tr, train_y), (va, validation_y)),
+            base_fit_kwargs=base_fit_kwargs,
         ),
         "stability": stability,
         "unseen": unseen,
         "clusters": collinearity(numeric),
         "ablation": ablation,
     }
+    if fold_weights is not None:
+        result["weight_diagnostics"] = summarize_weights(
+            fold_weights, eval_weighted=bool(config.get("eval_weighted", False))
+        )
+    return result
 
 
 def measure_features(config: dict[str, Any], manifest: dict[str, Any]) -> dict[str, Any]:

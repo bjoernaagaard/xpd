@@ -1,0 +1,57 @@
+id: invalid-functional-or-level
+language: python
+severity: error
+message: functional must be one of "mean", "median", "expectile", or "quantile" in model_diagnostics; any other literal raises ValueError.
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        any:
+          - kind: identifier
+            regex: '^(decompose|plot_murphy_diagram|ElementaryScore|compute_bias|plot_bias|plot_reliability_diagram|identification_function)$'
+          - kind: attribute
+            has:
+              field: attribute
+              regex: '^(decompose|plot_murphy_diagram|ElementaryScore|compute_bias|plot_bias|plot_reliability_diagram|identification_function)$'
+    - has:
+        field: arguments
+        has:
+          kind: keyword_argument
+          all:
+            - has: { field: name, regex: '^functional$' }
+            - has:
+                field: value
+                kind: string
+                not: { regex: '^["''](mean|median|expectile|quantile)["'']$' }
+---
+id: invalid-functional-or-level
+language: python
+severity: error
+message: level in model_diagnostics must strictly satisfy 0 < level < 1 (for example 0.5 or 0.9, not 0, 1, or percentages like 90); values outside (0, 1) raise ValueError.
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        any:
+          - kind: identifier
+            regex: '^(decompose|plot_murphy_diagram|ElementaryScore|compute_bias|plot_bias|plot_reliability_diagram|identification_function|PinballLoss|HomogeneousQuantileScore|HomogeneousExpectileScore)$'
+          - kind: attribute
+            has:
+              field: attribute
+              regex: '^(decompose|plot_murphy_diagram|ElementaryScore|compute_bias|plot_bias|plot_reliability_diagram|identification_function|PinballLoss|HomogeneousQuantileScore|HomogeneousExpectileScore)$'
+    - has:
+        field: arguments
+        has:
+          kind: keyword_argument
+          all:
+            - has: { field: name, regex: '^level$' }
+            - has:
+                field: value
+                any:
+                  - kind: unary_operator
+                    regex: '^-'
+                  - kind: integer
+                  - kind: float
+                    regex: '^(0+(\.0+)?|[1-9][0-9]*(\.[0-9]*)?)$'

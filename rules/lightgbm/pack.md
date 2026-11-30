@@ -14,6 +14,7 @@ can find one.
 - early-stop-on-test
 - boost-round-overridden
 - lightgbm-manual-cv-loop
+- sample-weight-without-eval-weight
 
 ## Prediction
 

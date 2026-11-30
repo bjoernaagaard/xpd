@@ -263,6 +263,11 @@ const MODELING_PACKAGES: &[RecommendedPackage] = &[
         purpose: "EstimatorReport, CrossValidationReport, and ComparisonReport",
     },
     RecommendedPackage {
+        package: "model-diagnostics",
+        import: "model_diagnostics",
+        purpose: "score decomposition (miscalibration/discrimination/uncertainty), Murphy diagrams, auto-calibration reliability diagrams, and conditional bias plots",
+    },
+    RecommendedPackage {
         package: "optuna",
         import: "optuna",
         purpose: "seeded Bayesian hyperparameter search and trial pruning",

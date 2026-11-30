@@ -100,7 +100,12 @@ pub(crate) fn weights(
         .collect();
     let lengths = documents
         .iter()
-        .map(|f| f64::from(u32::try_from(f[2].len() + f[0].len() * 3).unwrap_or(u32::MAX)))
+        .map(|f| {
+            f64::from(
+                u32::try_from(f[2].len() + f[0].len() * 3 + f[4].len().saturating_sub(600) / 80)
+                    .unwrap_or(u32::MAX),
+            )
+        })
         .collect::<Vec<_>>();
     let average = lengths.iter().sum::<f64>() / n;
     let mut table = BTreeMap::<String, Vec<(usize, f64)>>::new();

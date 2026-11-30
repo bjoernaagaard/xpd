@@ -31,6 +31,7 @@ The scikit-learn pack catches train and test leakage, split and group errors, sw
 - score-on-training-rows
 - tuned-threshold-prefit-refit
 - unknown-scoring-name
+- class-weight-balanced-uncalibrated
 
 ## Removed and deprecated forms
 

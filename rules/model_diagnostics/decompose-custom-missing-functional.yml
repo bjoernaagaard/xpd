@@ -1,0 +1,36 @@
+id: decompose-custom-missing-functional
+language: python
+severity: error
+message: decompose() raises ValueError when scoring_function is a custom callable without a .functional attribute and functional= is omitted or None. Pass functional="mean", "median", "quantile", or "expectile" (or use a model_diagnostics.scoring class).
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        any:
+          - { kind: identifier, regex: '^decompose$' }
+          - { kind: attribute, has: { field: attribute, regex: '^decompose$' } }
+    - has:
+        field: arguments
+        all:
+          - has:
+              kind: keyword_argument
+              all:
+                - has: { field: name, regex: '^scoring_function$' }
+                - has:
+                    field: value
+                    any:
+                      - kind: lambda
+                      - kind: identifier
+                        regex: '^(mean_squared_error|mean_absolute_error|mean_pinball_loss|log_loss|brier_score_loss|mean_poisson_deviance|mean_gamma_deviance|mean_tweedie_deviance|root_mean_squared_error)$'
+                      - kind: attribute
+                        has:
+                          field: attribute
+                          regex: '^(mean_squared_error|mean_absolute_error|mean_pinball_loss|log_loss|brier_score_loss|mean_poisson_deviance|mean_gamma_deviance|mean_tweedie_deviance|root_mean_squared_error)$'
+          - not:
+              has:
+                kind: keyword_argument
+                all:
+                  - has: { field: name, regex: '^functional$' }
+                  - has: { field: value, not: { regex: '^\(*\s*None\s*\)*$' } }
+          - not: { has: { kind: dictionary_splat } }

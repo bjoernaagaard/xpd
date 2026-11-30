@@ -1,0 +1,30 @@
+id: sample-weight-without-eval-weight
+language: python
+severity: warning
+message: fit() passes sample_weight for training without eval_sample_weight, so validation loss and early stopping are evaluated unweighted. Pass eval_sample_weight with one weight array per validation set.
+rule:
+  pattern: $MODEL.fit($$$ARGS)
+  all:
+    - has:
+        field: arguments
+        all:
+          - has:
+              kind: keyword_argument
+              all:
+                - has: {field: name, regex: '^sample_weight$'}
+                - has: {field: value, not: {regex: '^\(*\s*None\s*\)*$'}}
+          - has:
+              kind: keyword_argument
+              all:
+                - has: {field: name, regex: '^(eval_set|eval_X|eval_y)$'}
+                - has: {field: value, not: {regex: '^\(*\s*None\s*\)*$'}}
+          - not:
+              has:
+                kind: keyword_argument
+                all:
+                  - has: {field: name, regex: '^eval_sample_weight$'}
+                  - has: {field: value, not: {regex: '^\(*\s*None\s*\)*$'}}
+          - not: {has: {kind: dictionary_splat}}
+metadata:
+  holds:
+    MODEL: {matches: lgb-estimator}

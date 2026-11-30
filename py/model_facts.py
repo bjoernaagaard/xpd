@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import inspect
 import json
 import statistics
 import sys
@@ -773,6 +774,68 @@ class FoldSettings:
     groups: list | None
     times: list[datetime] | None
     levels: list[float]
+    sample_weight: IndexableRows | None
+    eval_weighted: bool | None
+
+
+def summarize_weights(weights: object, *, eval_weighted: bool) -> dict[str, object]:
+    array = np.asarray(weights, dtype=float).ravel()
+    count = int(array.size)
+    finite_mask = np.isfinite(array)
+    nonfinite_count = int(np.sum(~finite_mask))
+    finite = array[finite_mask]
+    negative_count = int(np.sum(finite < 0.0))
+    zero_share = float(np.sum(finite == 0.0) / count) if count > 0 else None
+    positive = finite[finite > 0.0]
+    max_to_median_ratio: float | None = None
+    if positive.size > 0:
+        ratio = float(np.max(positive) / np.median(positive))
+        max_to_median_ratio = ratio if isfinite(ratio) else None
+    ess: float | None = None
+    ess_share: float | None = None
+    if count > 0 and nonfinite_count == 0 and negative_count == 0:
+        total = float(np.sum(finite))
+        sum_sq = float(np.sum(np.square(finite)))
+        if sum_sq > 0.0:
+            raw_ess = (total * total) / sum_sq
+            if isfinite(raw_ess):
+                ess = float(raw_ess)
+                ess_share = float(raw_ess / count)
+        else:
+            ess = 0.0
+            ess_share = 0.0
+    return {
+        "n": count,
+        "nonfinite_count": nonfinite_count,
+        "negative_count": negative_count,
+        "zero_share": zero_share,
+        "max_to_median_ratio": max_to_median_ratio,
+        "ess": ess,
+        "ess_share": ess_share,
+        "eval_weighted": eval_weighted,
+    }
+
+
+def accepts_sample_weight(fn: Callable) -> bool:
+    try:
+        params = inspect.signature(fn).parameters.values()
+    except (TypeError, ValueError):
+        return False
+    return any(
+        param.name == "sample_weight" or param.kind == inspect.Parameter.VAR_KEYWORD
+        for param in params
+    )
+
+
+def call_scorer(
+    scorer: Callable,
+    estimator: object,
+    rows: tuple[IndexableRows, object],
+    weights: object | None,
+) -> tuple[float, bool]:
+    if weights is not None and accepts_sample_weight(scorer):
+        return float(scorer(estimator, *rows, sample_weight=weights)), True
+    return float(scorer(estimator, *rows)), False
 
 
 def fit_estimator(
@@ -780,14 +843,21 @@ def fit_estimator(
     fit_rows: tuple[IndexableRows, object],
     stop_rows: tuple[IndexableRows | None, object | None],
     fit_fold: Callable | None,
+    *,
+    fit_weights: object | None = None,
 ) -> object:
     fitted = clone(estimator)
     if fit_fold is not None:
+        if fit_weights is not None and accepts_sample_weight(fit_fold):
+            return fit_fold(fitted, *fit_rows, *stop_rows, sample_weight=fit_weights)
         return fit_fold(fitted, *fit_rows, *stop_rows)
     if stop_rows[0] is not None:
         msg = "An early-stopping partition needs a fit_fold callback."
         raise ModelAdapterError(msg)
-    fitted.fit(*fit_rows)
+    if fit_weights is not None:
+        fitted.fit(*fit_rows, sample_weight=fit_weights)
+    else:
+        fitted.fit(*fit_rows)
     return fitted
 
 
@@ -796,15 +866,20 @@ def evaluate_candidates(
     rows: dict[str, tuple[IndexableRows | None, object | None]],
     validation_score: float,
     baseline_score: float,
+    *,
+    weights: tuple[object | None, object | None] = (None, None),
 ) -> dict[str, dict[str, float]]:
+    fit_weights, validation_weights = weights
     results: dict[str, dict[str, float]] = {}
     for name, spec in settings.candidates.items():
         if isinstance(spec, tuple) and len(spec) == BINARY_CLASS_COUNT and callable(spec[1]):
             cand_est, cand_fit = spec
         else:
             cand_est, cand_fit = spec, None
-        fitted_cand = fit_estimator(cand_est, rows["fit"], rows["early_stopping"], cand_fit)
-        score = float(settings.scorer(fitted_cand, *rows["validation"]))
+        fitted_cand = fit_estimator(
+            cand_est, rows["fit"], rows["early_stopping"], cand_fit, fit_weights=fit_weights
+        )
+        score, _ = call_scorer(settings.scorer, fitted_cand, rows["validation"], validation_weights)
         if not isfinite(score):
             msg = f"Candidate {name} produced a non-finite validation score."
             raise ModelAdapterError(msg)
@@ -828,13 +903,33 @@ def evaluate_fold(
         else (None, None)
         for role, indices in roles.items()
     }
-    fitted = fit_estimator(
-        model["estimator"], rows["fit"], rows["early_stopping"], model.get("fit_fold")
+    fit_weights = (
+        row_subset(settings.sample_weight, roles["fit"])
+        if settings.sample_weight is not None
+        else None
     )
-    fitted_baseline = clone(settings.baseline).fit(*rows["fit"])
-    train = float(settings.scorer(fitted, *rows["fit"]))
-    validation = float(settings.scorer(fitted, *rows["validation"]))
-    reference = float(settings.scorer(fitted_baseline, *rows["validation"]))
+    validation_weights = (
+        row_subset(settings.sample_weight, roles["validation"])
+        if settings.sample_weight is not None
+        else None
+    )
+    fitted = fit_estimator(
+        model["estimator"],
+        rows["fit"],
+        rows["early_stopping"],
+        model.get("fit_fold"),
+        fit_weights=fit_weights,
+    )
+    fitted_baseline = fit_estimator(
+        settings.baseline, rows["fit"], (None, None), None, fit_weights=fit_weights
+    )
+    train, _ = call_scorer(settings.scorer, fitted, rows["fit"], fit_weights)
+    validation, val_used_weights = call_scorer(
+        settings.scorer, fitted, rows["validation"], validation_weights
+    )
+    reference, _ = call_scorer(
+        settings.scorer, fitted_baseline, rows["validation"], validation_weights
+    )
     if not all(isfinite(value) for value in (train, validation, reference)):
         msg = "Model scores must be finite."
         raise ModelAdapterError(msg)
@@ -852,17 +947,28 @@ def evaluate_fold(
             fitted, settings.scorer, roles, settings.groups, (features, y)
         ),
     }
+    if fit_weights is not None:
+        eval_weighted = (
+            settings.eval_weighted if settings.eval_weighted is not None else val_used_weights
+        )
+        evidence["weight_diagnostics"] = summarize_weights(fit_weights, eval_weighted=eval_weighted)
     if settings.secondary_scorers:
         sec_scores: dict[str, float] = {}
         for sec_name, sec_fn in settings.secondary_scorers.items():
-            val = float(sec_fn(fitted, *rows["validation"]))
+            val, _ = call_scorer(sec_fn, fitted, rows["validation"], validation_weights)
             if not isfinite(val):
                 msg = f"Secondary scorer {sec_name} returned a non-finite score."
                 raise ModelAdapterError(msg)
             sec_scores[sec_name] = val
         evidence["secondary_scores"] = sec_scores
     if settings.candidates:
-        evidence["candidates"] = evaluate_candidates(settings, rows, validation, reference)
+        evidence["candidates"] = evaluate_candidates(
+            settings,
+            rows,
+            validation,
+            reference,
+            weights=(fit_weights, validation_weights),
+        )
     events = probability_events(model, fitted, *rows["validation"])
     conformal_kind: str | None = None
     if conformalize := model.get("conformalize"):
@@ -915,9 +1021,14 @@ def build_fold_settings(model: dict) -> FoldSettings:
         raise ModelAdapterError(msg)
     groups = list(model["groups"]) if model.get("groups") is not None else None
     times = [as_utc(value) for value in model["times"]] if model.get("times") is not None else None
+    sample_weight = model.get("sample_weight")
+    if sample_weight is not None and len(sample_weight) != size:
+        msg = "Sample weights must be row-aligned with X and y."
+        raise ModelAdapterError(msg)
     if any(values is not None and len(values) != size for values in (groups, times)):
         msg = "Group IDs and UTC times must be row-aligned."
         raise ModelAdapterError(msg)
+    eval_weighted = bool(model["eval_weighted"]) if model.get("eval_weighted") is not None else None
     scorer_name, scorer_fn = resolve_scorer(model["scorer"])
     secondary_scorers = {
         str(key): resolve_scorer(spec)[1]
@@ -933,6 +1044,8 @@ def build_fold_settings(model: dict) -> FoldSettings:
         groups,
         times,
         levels,
+        sample_weight,
+        eval_weighted,
     )
 
 

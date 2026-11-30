@@ -15,6 +15,7 @@ The XGBoost pack checks native Booster and scikit-learn estimator code against [
 - early-stop-on-test
 - cv-shuffled-time-series
 - xgboost-manual-cv-loop
+- sample-weight-without-eval-weight
 
 ## Prediction
 

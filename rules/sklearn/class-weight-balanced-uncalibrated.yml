@@ -1,0 +1,251 @@
+id: class-weight-balanced-uncalibrated
+language: python
+severity: warning
+message: $EST uses class_weight to reweight class priors, which distorts predicted probabilities under $F unless recalibrated on held-out rows. Fit without class_weight and tune the decision threshold, or wrap the classifier in CalibratedClassifierCV or VennAbersCalibrator.
+rule:
+  pattern: $F($$$ARGS)
+  all:
+    - has: { field: function, regex: '(^|\.)(log_loss|brier_score_loss)$' }
+    - has:
+        field: arguments
+        has:
+          any:
+            - pattern: $EST.predict_proba($$$X)
+            - pattern: $EST.predict_proba($$$X)[$$$IDX]
+metadata:
+  holds:
+    EST:
+      any:
+        - kind: call
+          all:
+            - not: { has: { field: function, regex: '(^|\.)(CalibratedClassifierCV|VennAbersCalibrator|TopLabelCalibrator)$' } }
+            - any:
+                - has:
+                    field: arguments
+                    has:
+                      kind: keyword_argument
+                      all:
+                        - has: { field: name, regex: '^class_weight$' }
+                        - has:
+                            field: value
+                            any:
+                              - regex: '^["'']balanced(_subsample)?["'']$'
+                              - kind: dictionary
+                - all:
+                    - has: { field: function, regex: '(^|\.)(Pipeline|make_pipeline)$' }
+                    - not:
+                        has:
+                          stopBy: end
+                          kind: call
+                          has: { field: function, regex: '(^|\.)(CalibratedClassifierCV|VennAbersCalibrator|TopLabelCalibrator)$' }
+                    - has:
+                        stopBy: end
+                        kind: keyword_argument
+                        all:
+                          - has: { field: name, regex: '^class_weight$' }
+                          - has:
+                              field: value
+                              any:
+                                - regex: '^["'']balanced(_subsample)?["'']$'
+                                - kind: dictionary
+        - pattern: $INNER.fit($$$FIT)
+          has:
+            field: function
+            has:
+              field: object
+              kind: call
+              all:
+                - not: { has: { field: function, regex: '(^|\.)(CalibratedClassifierCV|VennAbersCalibrator|TopLabelCalibrator)$' } }
+                - any:
+                    - has:
+                        field: arguments
+                        has:
+                          kind: keyword_argument
+                          all:
+                            - has: { field: name, regex: '^class_weight$' }
+                            - has:
+                                field: value
+                                any:
+                                  - regex: '^["'']balanced(_subsample)?["'']$'
+                                  - kind: dictionary
+                    - all:
+                        - has: { field: function, regex: '(^|\.)(Pipeline|make_pipeline)$' }
+                        - not:
+                            has:
+                              stopBy: end
+                              kind: call
+                              has: { field: function, regex: '(^|\.)(CalibratedClassifierCV|VennAbersCalibrator|TopLabelCalibrator)$' }
+                        - has:
+                            stopBy: end
+                            kind: keyword_argument
+                            all:
+                              - has: { field: name, regex: '^class_weight$' }
+                              - has:
+                                  field: value
+                                  any:
+                                    - regex: '^["'']balanced(_subsample)?["'']$'
+                                    - kind: dictionary
+---
+id: class-weight-balanced-uncalibrated
+language: python
+severity: warning
+message: $EST uses class_weight to reweight class priors, so $V holds distorted probabilities for proper scoring rules (log_loss, brier_score_loss) unless recalibrated. Fit without class_weight and tune the decision threshold, or wrap the classifier in CalibratedClassifierCV or VennAbersCalibrator.
+rule:
+  any:
+    - pattern: $V = $EST.predict_proba($$$X)
+    - pattern: $V = $EST.predict_proba($$$X)[$$$IDX]
+  inside:
+    kind: expression_statement
+    precedes: { stopBy: end, has: { stopBy: end, matches: prob-metric-of-v } }
+    not:
+      precedes:
+        stopBy: end
+        has: { pattern: '$V = $OTHER' }
+        precedes: { stopBy: end, has: { stopBy: end, matches: prob-metric-of-v } }
+constraints:
+  V: { kind: identifier }
+utils:
+  prob-metric-of-v:
+    kind: call
+    all:
+      - has: { field: function, regex: '(^|\.)(log_loss|brier_score_loss)$' }
+      - has:
+          field: arguments
+          has:
+            any:
+              - pattern: $V
+              - pattern: $V[$$$SLICE]
+metadata:
+  holds:
+    EST:
+      any:
+        - kind: call
+          all:
+            - not: { has: { field: function, regex: '(^|\.)(CalibratedClassifierCV|VennAbersCalibrator|TopLabelCalibrator)$' } }
+            - any:
+                - has:
+                    field: arguments
+                    has:
+                      kind: keyword_argument
+                      all:
+                        - has: { field: name, regex: '^class_weight$' }
+                        - has:
+                            field: value
+                            any:
+                              - regex: '^["'']balanced(_subsample)?["'']$'
+                              - kind: dictionary
+                - all:
+                    - has: { field: function, regex: '(^|\.)(Pipeline|make_pipeline)$' }
+                    - not:
+                        has:
+                          stopBy: end
+                          kind: call
+                          has: { field: function, regex: '(^|\.)(CalibratedClassifierCV|VennAbersCalibrator|TopLabelCalibrator)$' }
+                    - has:
+                        stopBy: end
+                        kind: keyword_argument
+                        all:
+                          - has: { field: name, regex: '^class_weight$' }
+                          - has:
+                              field: value
+                              any:
+                                - regex: '^["'']balanced(_subsample)?["'']$'
+                                - kind: dictionary
+        - pattern: $INNER.fit($$$FIT)
+          has:
+            field: function
+            has:
+              field: object
+              kind: call
+              all:
+                - not: { has: { field: function, regex: '(^|\.)(CalibratedClassifierCV|VennAbersCalibrator|TopLabelCalibrator)$' } }
+                - any:
+                    - has:
+                        field: arguments
+                        has:
+                          kind: keyword_argument
+                          all:
+                            - has: { field: name, regex: '^class_weight$' }
+                            - has:
+                                field: value
+                                any:
+                                  - regex: '^["'']balanced(_subsample)?["'']$'
+                                  - kind: dictionary
+                    - all:
+                        - has: { field: function, regex: '(^|\.)(Pipeline|make_pipeline)$' }
+                        - not:
+                            has:
+                              stopBy: end
+                              kind: call
+                              has: { field: function, regex: '(^|\.)(CalibratedClassifierCV|VennAbersCalibrator|TopLabelCalibrator)$' }
+                        - has:
+                            stopBy: end
+                            kind: keyword_argument
+                            all:
+                              - has: { field: name, regex: '^class_weight$' }
+                              - has:
+                                  field: value
+                                  any:
+                                    - regex: '^["'']balanced(_subsample)?["'']$'
+                                    - kind: dictionary
+---
+id: class-weight-balanced-uncalibrated
+language: python
+severity: warning
+message: $EST uses class_weight to reweight class priors, which distorts predicted probabilities under probability scoring unless recalibrated. Fit without class_weight and tune the decision threshold, or wrap the classifier in CalibratedClassifierCV or VennAbersCalibrator.
+rule:
+  pattern: $F($$$ARGS)
+  all:
+    - has: { field: function, regex: '(^|\.)(cross_val_score|cross_validate)$' }
+    - has:
+        field: arguments
+        all:
+          - any:
+              - has:
+                  nthChild: { position: 1, ofRule: { not: { any: [{ kind: keyword_argument }, { kind: comment }, { kind: line_continuation }] } } }
+                  pattern: $EST
+              - has:
+                  kind: keyword_argument
+                  all:
+                    - has: { field: name, regex: '^estimator$' }
+                    - has: { field: value, pattern: $EST }
+          - has:
+              kind: keyword_argument
+              all:
+                - has: { field: name, regex: '^scoring$' }
+                - has: { field: value, regex: '^["'']neg_(log_loss|brier_score)["'']$' }
+metadata:
+  holds:
+    EST:
+      kind: call
+      all:
+        - not: { has: { field: function, regex: '(^|\.)(CalibratedClassifierCV|VennAbersCalibrator|TopLabelCalibrator)$' } }
+        - any:
+            - has:
+                field: arguments
+                has:
+                  kind: keyword_argument
+                  all:
+                    - has: { field: name, regex: '^class_weight$' }
+                    - has:
+                        field: value
+                        any:
+                          - regex: '^["'']balanced(_subsample)?["'']$'
+                          - kind: dictionary
+            - all:
+                - has: { field: function, regex: '(^|\.)(Pipeline|make_pipeline)$' }
+                - not:
+                    has:
+                      stopBy: end
+                      kind: call
+                      has: { field: function, regex: '(^|\.)(CalibratedClassifierCV|VennAbersCalibrator|TopLabelCalibrator)$' }
+                - has:
+                    stopBy: end
+                    kind: keyword_argument
+                    all:
+                      - has: { field: name, regex: '^class_weight$' }
+                      - has:
+                          field: value
+                          any:
+                            - regex: '^["'']balanced(_subsample)?["'']$'
+                            - kind: dictionary

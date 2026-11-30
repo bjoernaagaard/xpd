@@ -1275,6 +1275,33 @@
     "wheel": "https://files.pythonhosted.org/packages/b2/9d/bf967c65a035d278302dff82ae739862a773fbd2a2344f258035d2df3136/mlforecast-1.1.0-py3-none-any.whl",
     "wheel_sha256": "0043190f540510979c7709bb69267caa9ac325a11fa49298cf3425307200e748"
   },
+  "model_diagnostics": {
+    "distribution": "model-diagnostics",
+    "evidence": "PyPI wheel model_diagnostics-1.5.1-py3-none-any.whl (SHA-256 c42b2d2f5fe4671c28450723a62384d75b8e9b3681e84f1bb6f0eeccdbb29ad0): model_diagnostics/{__init__,scoring,calibration,xai}.py. Post-fit model evaluation, calibration, Murphy diagrams, score decomposition, and XAI package with no input feature preprocessors.",
+    "excluded": {
+      "model_diagnostics.calibration.plot_reliability_diagram": {
+        "evidence": [
+          "model_diagnostics/calibration/__init__.py",
+          "model_diagnostics/calibration/_plots.py"
+        ],
+        "outside_features": true,
+        "reason": "Plots auto-calibration reliability diagrams for fitted model predictions rather than transforming input features."
+      },
+      "model_diagnostics.scoring.decompose": {
+        "evidence": [
+          "model_diagnostics/scoring/__init__.py",
+          "model_diagnostics/scoring/_scoring.py"
+        ],
+        "outside_features": true,
+        "reason": "Decomposes proper scoring losses of fitted predictions into miscalibration, discrimination, and uncertainty."
+      }
+    },
+    "source": "https://github.com/lorentzenchr/model-diagnostics/tree/v1.5.1",
+    "symbols": {},
+    "version": "1.5.1",
+    "wheel": "https://files.pythonhosted.org/packages/97/6c/1da80a968f6cfd4d702fc0bb37f457853187a45b7ac4731ae6ce271d1a46/model_diagnostics-1.5.1-py3-none-any.whl",
+    "wheel_sha256": "c42b2d2f5fe4671c28450723a62384d75b8e9b3681e84f1bb6f0eeccdbb29ad0"
+  },
   "numpy": {
     "distribution": "numpy",
     "evidence": "Wheel numpy root and lib exports, tagged doc/source/reference and numpy/lib/tests. Keep dedicated shape/window and binning preparation separate from general array operations.",

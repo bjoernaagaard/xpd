@@ -1338,6 +1338,91 @@
         }
       }
     },
+    "model_diagnostics": {
+      "version": "1.5.1",
+      "symbols": {
+        "model_diagnostics.calibration.add_marginal_subplot": {
+          "role": "calibration",
+          "callable": "function"
+        },
+        "model_diagnostics.calibration.compute_bias": {
+          "role": "calibration",
+          "callable": "function"
+        },
+        "model_diagnostics.calibration.compute_marginal": {
+          "role": "calibration",
+          "callable": "function"
+        },
+        "model_diagnostics.calibration.identification_function": {
+          "role": "calibration",
+          "callable": "function"
+        },
+        "model_diagnostics.calibration.plot_bias": {
+          "role": "calibration",
+          "callable": "function"
+        },
+        "model_diagnostics.calibration.plot_marginal": {
+          "role": "calibration",
+          "callable": "function"
+        },
+        "model_diagnostics.calibration.plot_reliability_diagram": {
+          "role": "calibration",
+          "callable": "function"
+        },
+        "model_diagnostics.scoring.ElementaryScore": {
+          "role": "evaluation",
+          "callable": "class"
+        },
+        "model_diagnostics.scoring.GammaDeviance": {
+          "role": "evaluation",
+          "callable": "class"
+        },
+        "model_diagnostics.scoring.HomogeneousExpectileScore": {
+          "role": "evaluation",
+          "callable": "class"
+        },
+        "model_diagnostics.scoring.HomogeneousQuantileScore": {
+          "role": "evaluation",
+          "callable": "class"
+        },
+        "model_diagnostics.scoring.LogLoss": {
+          "role": "evaluation",
+          "callable": "class"
+        },
+        "model_diagnostics.scoring.PinballLoss": {
+          "role": "evaluation",
+          "callable": "class"
+        },
+        "model_diagnostics.scoring.PoissonDeviance": {
+          "role": "evaluation",
+          "callable": "class"
+        },
+        "model_diagnostics.scoring.SquaredError": {
+          "role": "evaluation",
+          "callable": "class"
+        },
+        "model_diagnostics.scoring.decompose": {
+          "role": "evaluation",
+          "callable": "function"
+        },
+        "model_diagnostics.scoring.plot_murphy_diagram": {
+          "role": "evaluation",
+          "callable": "function"
+        },
+        "model_diagnostics.xai.compute_partial_dependence": {
+          "role": "explanation",
+          "callable": "function"
+        },
+        "model_diagnostics.xai.compute_permutation_importance": {
+          "role": "explanation",
+          "callable": "function"
+        },
+        "model_diagnostics.xai.plot_permutation_importance": {
+          "role": "explanation",
+          "callable": "function"
+        }
+      }
+    },
     "optbinning": {
       "version": "1.1.0",
       "symbols": {

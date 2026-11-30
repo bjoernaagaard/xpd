@@ -13,6 +13,7 @@ Use `xpd modeling` after `xpd feature-engineering` to choose model families, com
 - fit regularized GLMs with glum, conditional quantile forests with quantile_forest, CV tuning with optuna_integration, and evaluation reports with skore
 - fit monotonic glassbox models with interpret ExplainableBoostingClassifier/Regressor or optbinning Scorecard
 - calibrate binary, multiclass, or regression predictions with standalone venn_abers VennAbersCalibrator and VennAbers
+- decompose weighted proper scores into miscalibration, discrimination, and uncertainty and plot Murphy or reliability diagrams with model_diagnostics
 
 ## Code
 
@@ -31,6 +32,8 @@ from mapie.regression import (
     TimeSeriesRegressor,
 )
 from mapie.subsample import BlockBootstrap
+from model_diagnostics.calibration import compute_bias, plot_reliability_diagram
+from model_diagnostics.scoring import PinballLoss, SquaredError, decompose, plot_murphy_diagram
 from optbinning import BinningProcess, Scorecard
 from optuna_integration.sklearn import OptunaSearchCV
 from quantile_forest import RandomForestQuantileRegressor
@@ -240,12 +243,45 @@ def glassbox_scorecard_and_venn_abers(
     va = VennAbers().fit(p_cal, y_cal)
     p_calibrated, _ = va.predict_proba(p_test)
     return ebm_reg, ebm_clf, scorecard, cvap, p_calibrated
+
+
+def score_decomposition_and_diagnostics(
+    X_val: pd.DataFrame,
+    y_val: np.ndarray,
+    y_pred_val: np.ndarray,
+    w_val: np.ndarray,
+) -> tuple[object, object]:
+    """Decompose weighted held-out loss into miscalibration/discrimination/uncertainty and check conditional bias."""
+    score_table = decompose(
+        y_val,
+        y_pred_val,
+        weights=w_val,
+        scoring_function=SquaredError(),
+    )
+    quantile_table = decompose(
+        y_val,
+        y_pred_val,
+        weights=w_val,
+        scoring_function=PinballLoss(level=0.9),
+        functional="quantile",
+        level=0.9,
+    )
+    bias_table = compute_bias(
+        y_val,
+        y_pred_val,
+        feature=X_val.iloc[:, 0],
+        weights=w_val,
+        functional="mean",
+    )
+    plot_murphy_diagram(y_val, y_pred_val, weights=w_val, functional="mean")
+    plot_reliability_diagram(y_val, y_pred_val, weights=w_val, functional="mean")
+    return (score_table, quantile_table), bias_table
 ```
 
 ## Commands
 
 1. Run `xpd modeling --questions --format json` to inspect the checklist, including the scoring and feature exclusion questions.
-2. Run `xpd modeling <paths> --limit 0 --format json --adapter adapter.py` to measure `estimator_profile`, multi-family `candidates`, `residuals` (bias, heteroscedasticity, extrapolation), `group_performance`, `purge_gap`, Brier/log-loss/ECE calibration, and MAPIE conformal or quantile-forest coverage (MWI and SSC). Inspect `packages.installed` and `packages.missing` in the ledger output first; when a missing recommended package (`glum`, `interpret`, `optbinning`, `skore`, `optuna-integration`, `mapie`, `quantile-forest`, `venn-abers`, `shap`, `fippy`, `effector`, etc.) fits the task, ask the user whether to add it (for example `uv add <package>`) before falling back to hand-rolled manual code. For local prediction attribution, held-out predictive feature importance, and feature-response curves, see `xpd api xpd/recipe/model-explanation`. Keep the final test set out of the adapter.
+2. Run `xpd modeling <paths> --limit 0 --format json --adapter adapter.py` to measure `estimator_profile`, multi-family `candidates`, `residuals` (bias, heteroscedasticity, extrapolation), `group_performance`, `weight_diagnostics` (Kish `ess`, `ess_share`, `max_to_median_ratio`, `eval_weighted`), `purge_gap`, Brier/log-loss/ECE calibration, and MAPIE conformal or quantile-forest coverage (MWI and SSC). Inspect `packages.installed` and `packages.missing` in the ledger output first; when a missing recommended package (`glum`, `interpret`, `optbinning`, `skore`, `model-diagnostics`, `optuna-integration`, `mapie`, `quantile-forest`, `venn-abers`, `shap`, `fippy`, `effector`, etc.) fits the task, ask the user whether to add it (for example `uv add <package>`) before falling back to hand-rolled manual code. For local prediction attribution, held-out predictive feature importance, and feature-response curves, see `xpd api xpd/recipe/model-explanation`. Keep the final test set out of the adapter.
 3. Commit the code and adapter, run `xpd modeling start <paths> --check "git diff --check" --adapter adapter.py`, then iterate through `plan -> approve -> gate -> status -> finish`.
 
 For compatible contracts, cite the actual `discovery_gate` and `gates` report from `xpd mcp`, or `xpd refit model/contract.json` for saved-model agreement.
@@ -257,12 +293,15 @@ For compatible contracts, cite the actual `discovery_gate` and `gates` report fr
 - sklearn/make-scorer-loss-direction
 - sklearn/tuned-threshold-prefit-refit
 - sklearn/tune-on-test
+- sklearn/class-weight-balanced-uncalibrated
 - lightgbm/cv-regression-stratified
 - lightgbm/early-stop-on-test
 - lightgbm/lightgbm-manual-cv-loop
+- lightgbm/sample-weight-without-eval-weight
 - xgboost/cv-shuffled-time-series
 - xgboost/early-stop-on-test
 - xgboost/xgboost-manual-cv-loop
+- xgboost/sample-weight-without-eval-weight
 - optuna/unseeded-sampler
 - optuna/log-distribution-nonpositive-low
 - optuna/log-with-step
@@ -293,3 +332,8 @@ For compatible contracts, cite the actual `discovery_gate` and `gates` report fr
 - venn_abers/inductive-missing-cal-size
 - venn_abers/stratify-without-shuffle
 - venn_abers/unseeded-calibration-split
+- model_diagnostics/weights-keyword-argument
+- model_diagnostics/decompose-custom-missing-functional
+- model_diagnostics/invalid-functional-or-level
+- model_diagnostics/diagnostics-on-training-rows
+- model_diagnostics/unseeded-stochastic-diagnostics

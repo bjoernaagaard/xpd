@@ -88,3 +88,23 @@ def manual_lookalikes(train_set: lgb.Dataset, data: NDArray, labels: NDArray) ->
     lgb.LGBMRegressor().fit(data, labels, None, None, None)
     lgb.LGBMRanker().fit(data, labels, None, None, [5, 5])
     lgb.train({"num_iterations": 50, "n_estimators": 200}, train_set, 50)
+
+
+def weighted_eval_fit(
+    features: NDArray,
+    labels: NDArray,
+    weights: NDArray,
+    valid_features: NDArray,
+    valid_labels: NDArray,
+    valid_weights: NDArray,
+) -> None:
+    model = LGBMRegressor()
+    model.fit(
+        features,
+        labels,
+        sample_weight=weights,
+        eval_X=(valid_features,),
+        eval_y=(valid_labels,),
+        eval_sample_weight=[valid_weights],
+    )
+    model.fit(features, labels, sample_weight=weights)

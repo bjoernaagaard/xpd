@@ -5,7 +5,7 @@ sidebar:
   order: 11
 ---
 
-Run `xpd modeling <paths>` before trusting a reported model score. It discovers models, evaluation reports, and CV wrappers across scikit-learn, `glum`, `interpret` (`ExplainableBoostingClassifier`/`Regressor`, `APLR*`), `optbinning` (`Scorecard`), `quantile_forest`, `skore`, scikit-lego, MAPIE, `venn_abers`, LightGBM, XGBoost, Optuna, `optuna_integration`, skfolio, `skrub`, Nixtla (`MLForecast`, `StatsForecast`), `statsmodels`, and `linearmodels`, checks post-fit explanation code across `shap`, `fippy`, `effector`, and `interpret`, measures paired development folds against baselines and candidate families, and enforces every selection, grouping, metric, uncertainty, and explanation decision in a gated ledger.
+Run `xpd modeling <paths>` before trusting a reported model score. It discovers models, evaluation reports, and CV wrappers across scikit-learn, `glum`, `interpret` (`ExplainableBoostingClassifier`/`Regressor`, `APLR*`), `optbinning` (`Scorecard`), `quantile_forest`, `skore`, `model_diagnostics`, scikit-lego, MAPIE, `venn_abers`, LightGBM, XGBoost, Optuna, `optuna_integration`, skfolio, `skrub`, Nixtla (`MLForecast`, `StatsForecast`), `statsmodels`, and `linearmodels`, checks post-fit explanation code across `shap`, `fippy`, `effector`, `interpret`, and `model_diagnostics`, measures paired development folds against baselines and candidate families (including per-fold Kish `ESS` `weight_diagnostics`), and enforces every selection, grouping, metric, uncertainty, and explanation decision in a gated ledger.
 
 ```mermaid
 flowchart LR

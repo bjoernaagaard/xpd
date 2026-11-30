@@ -1029,5 +1029,41 @@
   {
     "query": "TimeSeriesScalerMeanVariance inverse_transform fails with per_timeseries default",
     "expected": "tslearn/scaler-inverse-per-timeseries"
+  },
+  {
+    "query": "decompose proper scoring loss into miscalibration discrimination and uncertainty",
+    "expected": "model_diagnostics.scoring.decompose"
+  },
+  {
+    "query": "plot Murphy diagram comparing forecasts across elementary scoring thresholds",
+    "expected": "model_diagnostics.scoring.plot_murphy_diagram"
+  },
+  {
+    "query": "plot auto-calibration reliability diagram for mean quantile or expectile predictions",
+    "expected": "model_diagnostics.calibration.plot_reliability_diagram"
+  },
+  {
+    "query": "compute conditional calibration bias across feature bins",
+    "expected": "model_diagnostics.calibration.compute_bias"
+  },
+  {
+    "query": "compute model_diagnostics permutation feature importance on held-out validation rows",
+    "expected": "model_diagnostics.xai.compute_permutation_importance"
+  },
+  {
+    "query": "passing sample_weight or random_state keyword argument to model_diagnostics raises TypeError",
+    "expected": "model_diagnostics/weights-keyword-argument"
+  },
+  {
+    "query": "LightGBM fit sample_weight without eval_sample_weight scores validation unweighted",
+    "expected": "lightgbm/sample-weight-without-eval-weight"
+  },
+  {
+    "query": "XGBoost fit sample_weight without sample_weight_eval_set scores eval_set unweighted",
+    "expected": "xgboost/sample-weight-without-eval-weight"
+  },
+  {
+    "query": "scikit-learn class_weight balanced distorts log_loss and brier_score_loss without calibration",
+    "expected": "sklearn/class-weight-balanced-uncalibrated"
   }
 ]

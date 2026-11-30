@@ -127,3 +127,28 @@ def dart_with_callbacks(train_set: lgb.Dataset, data: NDArray, labels: NDArray) 
 
 def later_positional(train_set: lgb.Dataset, valid_set: lgb.Dataset) -> None:
     lgb.train({"num_iterations": 50}, train_set, 200, [valid_set])  # xpd: boost-round-overridden
+
+
+def unweighted_eval_fit(
+    features: NDArray,
+    labels: NDArray,
+    weights: NDArray,
+    valid_features: NDArray,
+    valid_labels: NDArray,
+) -> None:
+    model = LGBMRegressor()
+    model.fit(  # xpd: sample-weight-without-eval-weight
+        features,
+        labels,
+        sample_weight=weights,
+        eval_X=(valid_features,),
+        eval_y=(valid_labels,),
+    )
+    model.fit(  # xpd: sample-weight-without-eval-weight
+        features,
+        labels,
+        sample_weight=weights,
+        eval_X=(valid_features,),
+        eval_y=(valid_labels,),
+        eval_sample_weight=None,
+    )
