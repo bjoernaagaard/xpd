@@ -20,7 +20,9 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail, ensure};
 use ast_grep_config::UNUSED_SUPPRESSION_ID;
-use pack_names::{OWN_PACK, is_module_name, public_module};
+use pack_names::{
+    OWN_PACK, RuleSymbol, TransformerMethods, is_module_name, public_module, transformer_methods,
+};
 use serde_json::Value;
 
 #[path = "src/pack_names.rs"]
@@ -528,6 +530,13 @@ fn discovery_source(
             _ => "Symbol",
         };
         let summary = entry["summary"].as_str().unwrap_or_default();
+        let aliases: Vec<_> = entry["aliases"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(serde_json::Value::as_str)
+            .collect();
+        let transformer = indexed_transformer(entry);
         let text = text_hash(name, summary);
         let mut output = entry.clone();
         output
@@ -539,7 +548,7 @@ fn discovery_source(
         let len = u32::try_from(data.len() - start)?;
         writeln!(
             records,
-            "Stored {{name:{name:?},package:{package:?},kind:Kind::{kind},summary:{summary:?},text:0x{:04x}_{:04x}_{:04x}_{:04x},start:0x{:04x}_{:04x},len:{len}}},",
+            "Stored {{name:{name:?},aliases:&{aliases:?},package:{package:?},kind:Kind::{kind},summary:{summary:?},transformer:TransformerMethods::{transformer:?},text:0x{:04x}_{:04x}_{:04x}_{:04x},start:0x{:04x}_{:04x},len:{len}}},",
             text >> 48,
             (text >> 32) & 0xffff,
             (text >> 16) & 0xffff,
@@ -560,22 +569,46 @@ fn discovery_source(
     search_source(out, &entries)
 }
 
+fn indexed_transformer(entry: &serde_json::Value) -> TransformerMethods {
+    if entry["callable"] != "class" {
+        return TransformerMethods::Absent;
+    }
+    transformer_methods(
+        entry["members"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|member| member["property"] != true)
+            .filter_map(|member| member["name"].as_str()),
+    )
+}
+
 /// Keep the reverse links available to rule commands without decoding the API catalog.
 fn rule_modules(entries: &[serde_json::Value]) -> Result<String> {
-    let mut links = BTreeMap::<&str, BTreeSet<(&str, &str)>>::new();
+    let mut links = BTreeMap::<&str, BTreeSet<RuleSymbol<'_>>>::new();
     for entry in entries.iter().filter(|entry| entry["kind"] == "symbol") {
         let package = entry["package"].as_str().context("entry package")?;
         let symbol = entry["name"].as_str().context("entry name")?;
         let module = public_module(package, symbol);
+        let transformer = indexed_transformer(entry);
         for rule in entry["rules"].as_array().into_iter().flatten() {
             let id = rule.as_str().context("qualified guard rule ID")?;
-            links.entry(id).or_default().insert((package, module));
+            links
+                .entry(id)
+                .or_default()
+                .insert((package, symbol, module, transformer));
         }
     }
     let mut source = String::from("&[\n");
     for (id, modules) in links {
-        let modules: Vec<_> = modules.into_iter().collect();
-        writeln!(source, "({id:?}, &{modules:?}),")?;
+        writeln!(source, "({id:?}, &[")?;
+        for (package, symbol, module, transformer) in modules {
+            writeln!(
+                source,
+                "({package:?}, {symbol:?}, {module:?}, TransformerMethods::{transformer:?}),"
+            )?;
+        }
+        writeln!(source, "]),")?;
     }
     source.push(']');
     Ok(source)

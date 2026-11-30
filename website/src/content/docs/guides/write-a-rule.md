@@ -91,11 +91,14 @@ Created rule mylib/old-api
 
 Assign categories on a pack with `--category` or in `xpd.yml` (`pack.yml` for built-in packs). The longest dotted module prefix wins, falling back to `defaultCategory` and then `workflow`.
 
+An exact symbol path adds a category to that symbol. Indexed transformer classes can also appear in `features` based on their fit and transform methods.
+
 ```yaml
 defaultCategory: features
 categoryPrefixes:
   mylib.datasets: data
   mylib.datasets.metrics: evaluation
+  mylib.datasets.normalize: features
 ```
 
 ## Contribute a rule to xpd

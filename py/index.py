@@ -13,7 +13,7 @@ import os
 import sys
 from collections.abc import Iterator
 from pathlib import Path
-from typing import TypedDict
+from typing import NotRequired, TypedDict
 
 GRIFFE_VERSION = "2.4.1"
 
@@ -81,6 +81,7 @@ class Entry(TypedDict):
     kind: str
     package: str
     name: str
+    aliases: NotRequired[list[str]]
     defined_in: str
     callable: str
     definitions: list[Definition]
@@ -507,6 +508,23 @@ PUBLIC_CALLABLE_PATHS = {
         "sklearn.model_selection.cross_val_predict": (
             "model_selection._validation.cross_val_predict"
         ),
+        "sklearn.preprocessing.LabelEncoder": "preprocessing._label.LabelEncoder",
+    },
+    "sklego": {
+        **{
+            f"sklego.meta._decay_utils.{name}": f"meta._decay_utils.{name}"
+            for name in ("exponential_decay", "linear_decay", "sigmoid_decay", "stepwise_decay")
+        },
+        **{
+            f"sklego.meta._shrinkage_utils.{name}": f"meta._shrinkage_utils.{name}"
+            for name in (
+                "ShrinkageMixin",
+                "constant_shrinkage",
+                "equal_shrinkage",
+                "min_n_obs_shrinkage",
+                "relative_shrinkage",
+            )
+        },
     },
     "skrub": {
         "skrub.DataOp.skb.make_grid_search": (
@@ -522,6 +540,7 @@ PUBLIC_CALLABLE_PATHS = {
 def entries(module: griffe.Module, callables: Callables) -> list[Entry]:
     """Name each callable once, with overrides for documented public paths discovery misses."""
     names: dict[tuple[str, str], tuple[str, griffe.Object]] = {}
+    aliases: dict[str, str] = {}
     package = module.name
     for path, target in public_paths(module, package, callables.imports, frozenset({module.path})):
         key = (target.path, path.rsplit(".", 1)[1])
@@ -533,7 +552,10 @@ def entries(module: griffe.Module, callables: Callables) -> list[Entry]:
             target = module.get_member(source)
         except (KeyError, *Unresolved):
             continue
-        names[(target.path, path.rsplit(".", 1)[1])] = (path, target)
+        key = (target.path, path.rsplit(".", 1)[1])
+        if (previous := names.get(key)) and previous[0] != path:
+            aliases[path] = previous[0]
+        names[key] = (path, target)
     found = []
     for path, target in sorted(names.values(), key=lambda item: item[0]):
         entry = Entry(
@@ -548,6 +570,16 @@ def entries(module: griffe.Module, callables: Callables) -> list[Entry]:
             members=members(target, callables) if target.is_class else [],
             rules=[],
         )
+        lookup_paths = {aliases[path]} if path in aliases else set()
+        defined_path = target.path
+        if (
+            defined_path != path
+            and defined_path.rsplit(".", 1)[-1] == path.rsplit(".", 1)[-1]
+            and all(not part.startswith("_") for part in defined_path.split("."))
+        ):
+            lookup_paths.add(defined_path)
+        if lookup_paths:
+            entry["aliases"] = sorted(lookup_paths)
         found.append(entry)
     return found
 

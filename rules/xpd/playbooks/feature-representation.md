@@ -4,10 +4,14 @@ Choose feature transforms, target scalers, grouping tiers and training weights s
 
 Check the `packages` inventory printed by `xpd feature-engineering` before choosing an optional library (`skrub`, `feature_engine`, `sklego`, `category_encoders`, `utilsforecast`, `coreforecast`, `mlforecast`, `formulaic`); if a fitting package is missing, ask the user whether to install it before falling back to manual code.
 
+Search for the task with `xpd find --category features "<task>"`. Read the candidate's fit, transform, missing-value, and output contracts with `xpd api`. Verify that a target-dependent transform only learns from training rows. When an estimator's predictions become features, build them out of fold for downstream training and use the fitted training estimator for validation.
+
+For positional training weights, compare the `DecayEstimator` choices `exponential`, `linear`, `sigmoid`, and `stepwise` inside chronological folds. Validate the shape and ordering of custom weights. For grouped or hierarchical predictions, compare the supported `constant`, `relative`, `equal`, and `min_n_obs` shrinkage choices and record the unseen-group fallback. Find signatures under `sklego.meta._decay_utils` and `sklego.meta._shrinkage_utils`.
+
 ## Asks
 
 - choose separate feature and target scalers and transforms
-- use MonotonicSplineTransformer or IntervalEncoder in a pipeline
+- use MonotonicSplineTransformer, IntervalEncoder, LinearEmbedder, or EstimatorTransformer in a pipeline
 - compare GroupedTransformer against HierarchicalRegressor with shrinkage
 - add time decay sample weights with DecayEstimator or MLForecast weight_col
 - pick categorical encoders and panel lag transforms for a model

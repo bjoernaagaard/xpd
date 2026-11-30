@@ -20,6 +20,8 @@ categoryPrefixes:
   sklearn.pipeline: workflow
   sklearn.preprocessing: features
   sklearn.random_projection: features
+  sklearn.utils.compute_class_weight: features
+  sklearn.utils.compute_sample_weight: features
   sklearn.utils.estimator_checks: evaluation
   sklearn.utils.extmath: numerics
   sklearn.utils.metadata_routing: workflow

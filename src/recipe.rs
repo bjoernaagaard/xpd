@@ -598,6 +598,7 @@ pub(crate) fn harvest(
                 kind: Kind::Recipe,
                 package: package.to_owned(),
                 name: recipe_name(package, &title),
+                aliases: Vec::new(),
                 defined_in: None,
                 callable: None,
                 parameters: Vec::new(),

@@ -4,6 +4,7 @@ categoryPrefixes:
   sklego.datasets: data
   sklego.decomposition: features
   sklego.feature_selection: features
+  sklego.meta._decay_utils: features
   sklego.metrics: evaluation
   sklego.model_selection: evaluation
   sklego.pandas_utils: data

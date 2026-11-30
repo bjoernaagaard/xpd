@@ -78,6 +78,9 @@ questions:
       Inspect fold times, fit and transformation inputs, labels and availability, and
       whether a fit is for deployment only. Review WalkForward, CombinatorialPurgedCV and
       MultipleRandomizedCV against the portfolio's decision times and purge or embargo.
+      Find relevant asset pre-selection, descriptors and cross-sectional transforms with
+      xpd find --category features. Verify point-in-time asset eligibility and fit inputs
+      for each fold and keep learned preprocessing inside the validated portfolio pipeline.
       For OnlineGridSearch and OnlineRandomizedSearch, verify an expanding WalkForward split,
       an incrementally updatable estimator and evaluation on later, unused data.
     source: "skfolio Model Selection, Walk-Forward Cross-Validation and Combinatorial Purged Cross-Validation, https://skfolio.org/user_guide/model_selection.html"

@@ -1,5 +1,13 @@
 pub(crate) const OWN_PACK: &str = "xpd";
 
+pub(crate) type RuleSymbol<'a> = (&'a str, &'a str, &'a str, TransformerMethods);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum TransformerMethods {
+    Present,
+    Absent,
+}
+
 /// Pack names become Python identifiers in the import gate.
 pub(crate) fn is_module_name(name: &str) -> bool {
     let mut chars = name.chars();
@@ -14,4 +22,27 @@ pub(crate) fn public_module<'a>(package: &'a str, symbol: &'a str) -> &'a str {
     symbol
         .rsplit_once('.')
         .map_or(package, |(module, _)| module)
+}
+
+pub(crate) fn transformer_methods<'a>(
+    methods: impl Iterator<Item = &'a str>,
+) -> TransformerMethods {
+    let mut fits = false;
+    let mut transforms = false;
+    let mut fit_transforms = false;
+    let mut updates = false;
+    for method in methods {
+        match method {
+            "fit" => fits = true,
+            "transform" | "transform_train" => transforms = true,
+            "fit_transform" => fit_transforms = true,
+            "update" => updates = true,
+            _ => {}
+        }
+    }
+    if fit_transforms || (transforms && (fits || updates)) {
+        TransformerMethods::Present
+    } else {
+        TransformerMethods::Absent
+    }
 }

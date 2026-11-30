@@ -10,7 +10,7 @@ use crate::category::{Categories, Category, IndexCategories};
 use crate::embed::Model;
 use crate::library_cache;
 use crate::outline::{self, Callable, ParameterText};
-use crate::pack_names::public_module;
+use crate::pack_names::{TransformerMethods, public_module, transformer_methods};
 use crate::search::{
     DIMENSIONS, TAG_ARRAY, TAG_FALSE, TAG_NULL, TAG_OBJECT, TAG_STRING, TAG_TRUE, VECTORS_HEADER,
     tokens,
@@ -75,6 +75,8 @@ pub(crate) struct Entry {
     pub(crate) kind: Kind,
     pub(crate) package: String,
     pub(crate) name: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) aliases: Vec<String>,
     /// Defining module path when the symbol is re-exported under a shorter public alias.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) defined_in: Option<String>,
@@ -158,6 +160,8 @@ struct Resolved {
     kind: Kind,
     package: String,
     name: String,
+    #[serde(default)]
+    aliases: Vec<String>,
     #[serde(default)]
     defined_in: Option<String>,
     callable: Option<CallableKind>,
@@ -326,6 +330,7 @@ pub(crate) fn generate(
             kind: entry.kind,
             package: entry.package,
             name: entry.name,
+            aliases: entry.aliases,
             defined_in: entry.defined_in,
             callable: entry.callable,
             summary: entry.summary,
@@ -364,6 +369,15 @@ impl Index {
                 .module_categories
                 .entry(module.to_owned())
                 .or_insert_with(|| categories.module(&self.package, module));
+            if categories
+                .exact_category(&self.package, &entry.name)
+                .is_some()
+            {
+                self.categories.module_categories.insert(
+                    entry.name.clone(),
+                    categories.module(&self.package, &entry.name),
+                );
+            }
         }
     }
 }
@@ -528,15 +542,25 @@ impl Library {
             .unwrap_or_default()
     }
 
+    fn symbol_category(
+        &self,
+        categories: &Categories,
+        package: &str,
+        name: &str,
+    ) -> Option<Category> {
+        if let Some(policy) = self.portable_policy(categories, package) {
+            return policy.module_categories.get(name).map(|row| row.category);
+        }
+        categories.exact_category(package, name)
+    }
+
     pub(crate) fn entry_categories(
         &self,
         categories: &Categories,
         entry: &Entry,
     ) -> BTreeSet<Category> {
         match entry.kind {
-            Kind::Symbol => {
-                BTreeSet::from([self.module_category(categories, &entry.package, entry.module())])
-            }
+            Kind::Symbol => self.symbol_categories(categories, entry).collect(),
             Kind::Rule => {
                 if let Some(layer) = self.layer_for_package(&entry.package)
                     && !RECORDS
@@ -549,9 +573,7 @@ impl Library {
                         .filter(|symbol| {
                             symbol.kind == Kind::Symbol && symbol.rules.contains(&entry.name)
                         })
-                        .map(|symbol| {
-                            self.module_category(categories, &symbol.package, symbol.module())
-                        })
+                        .flat_map(|symbol| self.symbol_categories(categories, symbol))
                         .collect::<BTreeSet<_>>();
                     if linked.is_empty() {
                         linked.insert(self.package_default(categories, &entry.package));
@@ -568,11 +590,7 @@ impl Library {
                         if let Ok(Some(symbol)) = api(self, name)
                             && symbol.kind == Kind::Symbol
                         {
-                            found.insert(self.module_category(
-                                categories,
-                                &symbol.package,
-                                symbol.module(),
-                            ));
+                            found.extend(self.symbol_categories(categories, &symbol));
                         }
                     }
                     if recipe.is_playbook() {
@@ -589,6 +607,67 @@ impl Library {
                 found
             }
         }
+    }
+
+    fn symbol_categories(
+        &self,
+        categories: &Categories,
+        entry: &Entry,
+    ) -> impl Iterator<Item = Category> {
+        let owner = if matches!(
+            entry.callable,
+            Some(CallableKind::Method | CallableKind::Property)
+        ) {
+            entry.name.rsplit_once('.').map(|(class, _)| class)
+        } else {
+            None
+        };
+        let transformer = owner.map_or_else(
+            || entry.transformer(),
+            |class| {
+                api(self, class)
+                    .ok()
+                    .flatten()
+                    .map_or(TransformerMethods::Absent, |owner| owner.transformer())
+            },
+        );
+        self.module_category(categories, &entry.package, entry.module())
+            .with_transformer(transformer)
+            .chain(self.symbol_category(categories, &entry.package, owner.unwrap_or(&entry.name)))
+    }
+
+    pub(crate) fn prompt_mentions_feature_symbol(
+        &self,
+        words: &[&str],
+        categories: &Categories,
+    ) -> bool {
+        let mentions = |name: &str| {
+            let short = name.rsplit('.').next().unwrap_or(name);
+            let distinctive =
+                short.contains('_') || short.bytes().skip(1).any(|byte| byte.is_ascii_uppercase());
+            words.iter().any(|word| {
+                let word = word.trim_matches('.');
+                name.eq_ignore_ascii_case(word) || (distinctive && short.eq_ignore_ascii_case(word))
+            })
+        };
+        let bundled = self.include_bundled
+            && RECORDS.iter().any(|record| {
+                record.kind == Kind::Symbol
+                    && (mentions(record.name) || record.aliases.iter().any(|alias| mentions(alias)))
+                    && self.layer_for_package(record.package).is_none()
+                    && bundled_matches_category(self, record, categories, Category::Features)
+            });
+        bundled
+            || self.effective_layers().into_iter().any(|index| {
+                self.layers[index].entries.iter().any(|entry| {
+                    entry.kind == Kind::Symbol
+                        && (mentions(&entry.name)
+                            || entry.aliases.iter().any(|alias| mentions(alias)))
+                        && self
+                            .symbol_categories(categories, entry)
+                            .any(|category| category == Category::Features)
+                })
+            })
     }
 }
 
@@ -693,6 +772,18 @@ pub(crate) fn load_for(extra: Option<&Path>, package: Option<&str>) -> Result<Li
 }
 
 impl Entry {
+    fn transformer(&self) -> TransformerMethods {
+        if self.callable != Some(CallableKind::Class) {
+            return TransformerMethods::Absent;
+        }
+        transformer_methods(
+            self.members
+                .iter()
+                .filter(|member| !member.property)
+                .map(|member| member.name.as_str()),
+        )
+    }
+
     fn module(&self) -> &str {
         let owner = if matches!(
             self.callable,
@@ -725,6 +816,7 @@ impl Entry {
             kind: Kind::Symbol,
             package: self.package,
             name: format!("{}.{}", self.name, member.name),
+            aliases: Vec::new(),
             defined_in: self.defined_in,
             callable: Some(callable),
             parameters: member.parameters,
@@ -747,7 +839,17 @@ pub(crate) fn api(library: &Library, name: &str) -> Result<Option<Entry>> {
     let entry = |name: &str| -> Result<Option<Entry>> {
         for index in library.effective_layers().into_iter().rev() {
             let layer = &library.layers[index];
-            if let Some(found) = layer.entries.iter().find(|entry| entry.name == name) {
+            if let Some(found) = layer
+                .entries
+                .iter()
+                .find(|entry| entry.name == name)
+                .or_else(|| {
+                    layer
+                        .entries
+                        .iter()
+                        .find(|entry| entry.aliases.iter().any(|alias| alias == name))
+                })
+            {
                 return Ok(Some(found.clone()));
             }
         }
@@ -758,6 +860,11 @@ pub(crate) fn api(library: &Library, name: &str) -> Result<Option<Entry>> {
             .iter()
             .filter(|record| record.kind == Kind::Rule || !shadowed.contains(record.package))
             .find(|record| record.name == name)
+            .or_else(|| {
+                RECORDS.iter().find(|record| {
+                    record.aliases.contains(&name) && !shadowed.contains(record.package)
+                })
+            })
             .map(|record| record.entry().context("embedded entry"))
             .transpose()
     };
@@ -815,9 +922,11 @@ pub(crate) fn methods(
 #[derive(Debug)]
 struct Stored {
     name: &'static str,
+    aliases: &'static [&'static str],
     package: &'static str,
     kind: Kind,
     summary: &'static str,
+    transformer: TransformerMethods,
     /// The hash of the name and the summary, which build.rs computes.
     text: u64,
     start: u32,
@@ -1142,7 +1251,11 @@ fn bundled_matches_category(
     match record.kind {
         Kind::Symbol => {
             let module = public_module(record.package, record.name);
-            library.module_category(policy, record.package, module) == wanted
+            library
+                .module_category(policy, record.package, module)
+                .with_transformer(record.transformer)
+                .chain(library.symbol_category(policy, record.package, record.name))
+                .any(|category| category == wanted)
         }
         Kind::Rule => policy
             .bundled_rule(record.package, record.name)

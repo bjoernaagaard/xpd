@@ -444,6 +444,35 @@
     "expected": "sklego.preprocessing.MonotonicSplineTransformer"
   },
   {
+    "query": "rescale features by learned coefficients",
+    "expected": "sklego.preprocessing.LinearEmbedder"
+  },
+  {
+    "query": "estimator predictions as features",
+    "expected": "sklego.meta.EstimatorTransformer",
+    "needs_model": true
+  },
+  {
+    "query": "exponential_decay sample weights for DecayEstimator",
+    "expected": "sklego.meta._decay_utils.exponential_decay"
+  },
+  {
+    "query": "relative_shrinkage for hierarchical predictions by group size",
+    "expected": "sklego.meta._shrinkage_utils.relative_shrinkage"
+  },
+  {
+    "query": "apply sklearn transformer to selected variables",
+    "expected": "feature_engine.wrappers.SklearnTransformerWrapper"
+  },
+  {
+    "query": "LabelEncoder for encoding target labels",
+    "expected": "sklearn.preprocessing.LabelEncoder"
+  },
+  {
+    "query": "rolling momentum for assets",
+    "expected": "skfolio.descriptor.RollingMomentum"
+  },
+  {
     "query": "circular repeating radial basis function transformer for cyclical features",
     "expected": "sklego.preprocessing.RepeatingBasisFunction"
   },

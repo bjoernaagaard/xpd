@@ -446,7 +446,11 @@ fn placed(read: &[(&PathBuf, Census)], count: impl Fn(&Census) -> usize) -> Stri
 /// ledger of a codebase refactor even before a project has Python files. In Python projects, also routes a refactor, other
 /// playbooks and requests for open issues. A chart prompt gets no playbook, because the chart
 /// line names its own.
-fn workflow_hints(cwd: &Path, prompt: &str) -> (bool, bool, Vec<String>) {
+fn workflow_hints(
+    cwd: &Path,
+    prompt: &str,
+    library: Option<&index::Library>,
+) -> Result<(bool, Vec<String>)> {
     let mut text = Vec::new();
     let numerical_review = opt_review_prompt(prompt);
     if numerical_review {
@@ -455,13 +459,25 @@ fn workflow_hints(cwd: &Path, prompt: &str) -> (bool, bool, Vec<String>) {
     let chart = chart_prompt(prompt);
     text.extend(chart.then(|| CHART_REVIEW_HINT.to_owned()));
     text.extend(model_review_prompt(prompt).then(|| MODEL_REVIEW_HINT.to_owned()));
-    let feature_review = feature_review_prompt(prompt);
+    let feature_review = if let Some(library) = library
+        && !feature_review_prompt(prompt)
+    {
+        let config = crate::catalog::LocalProject::find(cwd)?;
+        let categories = crate::catalog::load_categories(config.as_deref())?;
+        let words: Vec<_> = prompt
+            .split(|c: char| !c.is_alphanumeric() && c != '_' && c != '.')
+            .filter(|word| !word.is_empty())
+            .collect();
+        library.prompt_mentions_feature_symbol(&words, &categories)
+    } else {
+        feature_review_prompt(prompt)
+    };
     if feature_review {
         text.push(
             "Model feature task: run `xpd feature-engineering <paths>` to list cutoff, transform, grouping and weighting findings and questions. Use `xpd feature-engineering start` to record the review, follow the `xpd` skill, and read `xpd api xpd/recipe/feature-module` or `xpd api xpd/recipe/feature-representation`.".to_owned(),
         );
     }
-    if !chart && !feature_review && ts_review_prompt(prompt) {
+    if !chart && ts_review_prompt(prompt) {
         text.push(
             "Time series task: run `xpd time-series <paths>` with `--adapter` to measure the series, then follow the `xpd` skill.".to_owned(),
         );
@@ -507,7 +523,7 @@ fn workflow_hints(cwd: &Path, prompt: &str) -> (bool, bool, Vec<String>) {
                 .to_owned(),
         );
     }
-    (chart, feature_review, text)
+    Ok((feature_review, text))
 }
 
 fn user_prompt(cwd: &Path, prompt: &str) -> Result<ExitCode> {
@@ -522,8 +538,14 @@ fn user_prompt(cwd: &Path, prompt: &str) -> Result<ExitCode> {
         return Ok(ExitCode::SUCCESS);
     }
     let cwd = project_root(cwd)?;
-    let (chart, feature_review, mut text) = workflow_hints(&cwd, prompt);
-    if !chart && !project_files(&cwd, 1).is_empty() {
+    let chart = chart_prompt(prompt);
+    let library = (!chart)
+        .then(|| index::load_for_project(&cwd, None, None))
+        .transpose()?;
+    let (feature_review, mut text) = workflow_hints(&cwd, prompt, library.as_ref())?;
+    if let Some(library) = library
+        && !project_files(&cwd, 1).is_empty()
+    {
         if refactor_prompt(prompt) {
             text.push(
                 "Refactor task: for a script of data logic that assigns `result`, edit the \
@@ -534,7 +556,7 @@ fn user_prompt(cwd: &Path, prompt: &str) -> Result<ExitCode> {
                     .to_owned(),
             );
         }
-        let library = index::load_for_project(&cwd, None, None)?.without_download(&cwd);
+        let library = library.without_download(&cwd);
         if let Some(playbook) = index::playbook_for(&library, prompt)
             && !matches!(
                 playbook.name.as_str(),
@@ -1060,29 +1082,15 @@ fn feature_review_prompt(prompt: &str) -> bool {
     let direct_representation = words.iter().any(|word| {
         matches!(
             *word,
-            "groupedtransformer"
-                | "groupedregressor"
+            "groupedregressor"
                 | "hierarchicalregressor"
                 | "transformedtargetregressor"
                 | "decayestimator"
-                | "monotonicsplinetransformer"
-                | "intervalencoder"
-                | "repeatingbasisfunction"
-                | "splinetransformer"
-                | "quantileencoder"
-                | "globalsklearntransformer"
-                | "tablevectorizer"
-                | "gapencoder"
-                | "minhashencoder"
-                | "datetimeencoder"
-                | "stringencoder"
-                | "squashingscaler"
-                | "rarelabelencoder"
-                | "smartcorrelatedselection"
-                | "lagfeatures"
-                | "windowfeatures"
-                | "expandingwindowfeatures"
-                | "cyclicalfeatures"
+                | "constant_shrinkage"
+                | "equal_shrinkage"
+                | "min_n_obs_shrinkage"
+                | "relative_shrinkage"
+                | "shrinkagemixin"
         )
     }) || phrase(&["sample", "weight"])
         || phrase(&["sample", "weights"])

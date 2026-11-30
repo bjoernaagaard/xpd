@@ -56,10 +56,10 @@ questions:
     look: "The intermittency fact and class. Pass when the plan names a count or intermittent method (Croston family, TSB, ADIDA, or a hurdle model) or accepted with why a mean method still serves; MAPE scoring on this entity fails the pass."
   - id: stationarity-strategy
     text: "Does the planned transform match the stationarity reading of this entity?"
-    look: "The stationarity fact on level and difference. Pass when differencing, detrending or a unit-root model matches the reading, or accepted when the model handles the root itself (for example SARIMAX with d chosen by test)."
+    look: "The stationarity fact on level and difference. Pass when differencing, detrending or a unit-root model matches the reading, or accepted when the model handles the root itself (for example SARIMAX with d chosen by test). Look up candidate transforms with xpd find --category features. Fit per-series or pooled target transforms using only rows before each cutoff and check that their inverse restores predictions in the original units."
   - id: variance-strategy
     text: "Does the plan handle the changing variance or ARCH effects in this entity?"
-    look: "The heteroscedasticity fact. Pass when the plan names a variance model (arch GARCH family), a log or Box-Cox transform, or weighted fit, or na when het_arch p is at least 0.05 and the half variance ratio is under 1.5."
+    look: "The heteroscedasticity fact. Pass when the plan names a variance model (arch GARCH family), a log or Box-Cox transform, or weighted fit, or na when het_arch p is at least 0.05 and the half variance ratio is under 1.5. If weights decay by position, check chronological order within each fitted series, especially for interleaved panels. Compare the weighted and unweighted fit on the same cutoffs and verify the estimator receives the weights."
   - id: exogenous-future
     text: "Which exogenous drivers does this entity need, and are their future values known or must they be forecast?"
     look: "The static missing-future-exog findings, the metadata columns, and calendar features in the code. Pass only when every retained driver is known ahead (calendar, price, planned promotion) or itself forecast in the plan. For discarded drivers, record what signal could be lost and why the exclusion makes sense."

@@ -1,11 +1,17 @@
 defaultCategory: numerics
 categoryPrefixes:
   scipy.cluster: models
+  scipy.cluster.vq.whiten: features
   scipy.datasets: data
   scipy.io: data
   scipy.odr: statistics
   scipy.optimize: optimization
+  scipy.signal.detrend: features
   scipy.stats: statistics
+  scipy.stats.boxcox: features
+  scipy.stats.mstats.winsorize: features
+  scipy.stats.yeojohnson: features
+  scipy.stats.zscore: features
 
 # The SciPy pack. Every other .yml file in this folder is a rule.
 

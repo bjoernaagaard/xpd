@@ -6,7 +6,7 @@ use std::fmt;
 use anyhow::{Result, ensure};
 use serde::{Deserialize, Serialize};
 
-use crate::pack_names::is_module_name;
+use crate::pack_names::{RuleSymbol, TransformerMethods, is_module_name};
 
 #[derive(
     Debug,
@@ -33,6 +33,20 @@ pub(crate) enum Category {
     Visualization,
     #[default]
     Workflow,
+}
+
+impl Category {
+    pub(crate) fn with_transformer(
+        self,
+        transformer: TransformerMethods,
+    ) -> impl Iterator<Item = Self> {
+        let has_feature_transform = transformer == TransformerMethods::Present
+            && matches!(
+                self,
+                Self::Data | Self::Models | Self::Workflow | Self::Statistics | Self::Numerics
+            );
+        std::iter::once(self).chain(has_feature_transform.then_some(Self::Features))
+    }
 }
 
 impl fmt::Display for Category {
@@ -70,7 +84,7 @@ impl Policy {
                         .strip_prefix(package)
                         .is_some_and(|s| s.starts_with('.')))
                     && prefix.split('.').all(is_module_name),
-                "category prefix {prefix:?} must be a dotted module path under {package}"
+                "category prefix {prefix:?} must be a dotted module or symbol path under {package}"
             );
         }
         Ok(())
@@ -155,14 +169,18 @@ impl Categories {
             })
     }
 
+    pub(crate) fn exact_category(&self, package: &str, path: &str) -> Option<Category> {
+        let lookup = |policy: &Policy| policy.category_prefixes.get(path).copied();
+        self.project
+            .get(package)
+            .and_then(lookup)
+            .or_else(|| self.bundled.get(package).and_then(lookup))
+    }
+
     pub(crate) fn module(&self, package: &str, module: &str) -> ModuleCategory {
-        let local = self.project.get(package);
-        let bundled = self.bundled.get(package);
         let mut candidate = module;
         loop {
-            let lookup = |policy: &Policy| policy.category_prefixes.get(candidate).copied();
-            let category = local.and_then(lookup).or_else(|| bundled.and_then(lookup));
-            if let Some(category) = category {
+            if let Some(category) = self.exact_category(package, candidate) {
                 return ModuleCategory {
                     category,
                     source: Source::Prefix(candidate.to_owned()),
@@ -187,7 +205,12 @@ impl Categories {
             .ok()
             .into_iter()
             .flat_map(|index| RULE_MODULES[index].1)
-            .map(|(package, module)| self.module(package, module).category)
+            .flat_map(|(package, symbol, module, transformer)| {
+                self.module(package, module)
+                    .category
+                    .with_transformer(*transformer)
+                    .chain(self.exact_category(package, symbol))
+            })
             .collect::<BTreeSet<_>>();
         if categories.is_empty() {
             categories.insert(
@@ -201,7 +224,7 @@ impl Categories {
     }
 }
 
-type RuleModules = (&'static str, &'static [(&'static str, &'static str)]);
+type RuleModules = (&'static str, &'static [RuleSymbol<'static>]);
 
 const RULE_MODULES: &[RuleModules] = include!(concat!(env!("OUT_DIR"), "/rule_modules.rs"));
 
