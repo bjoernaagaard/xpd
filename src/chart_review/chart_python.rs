@@ -357,7 +357,7 @@ fn inspect_plotly_call(
                 key: format!("{tracked}\nplotly-dynamite\n{written}"),
                 places: vec![FindingPlace::line(shown, line)],
                 evidence: format!(
-                    "`{written}` attaches error bars to bars, hiding distribution skew and outliers (Cleveland Fig. 3.75, Wilke Fig. 16-10)."
+                    "`{written}` attaches error bars to bars, hiding distribution skew and outliers."
                 ),
                 weight: 2,
             });
@@ -370,7 +370,7 @@ fn inspect_plotly_call(
                 key: format!("{tracked}\nplotly-log-bars\n{written}"),
                 places: vec![FindingPlace::line(shown, line)],
                 evidence: format!(
-                    "`{written}` plots bars on a logarithmic axis, distorting bar lengths (Wilke Ch. 17 pp. 212 to 214). Use dots or points on log scales."
+                    "`{written}` plots bars on a logarithmic axis, distorting bar lengths. Use dots or points on log scales."
                 ),
                 weight: 3,
             });
@@ -387,7 +387,7 @@ fn inspect_plotly_call(
             key: format!("{tracked}\nplotly-multi-histogram\n{written}"),
             places: vec![FindingPlace::line(shown, line)],
             evidence: format!(
-                "`{written}` stacks or overlaps multi-group histograms (Wilke Ch. 7 pp. 64 to 66). Use density curves, mirrored pyramids, or facets."
+                "`{written}` stacks or overlaps multi-group histograms. Use density curves, mirrored pyramids, or facets."
             ),
             weight: 2,
         });
@@ -402,7 +402,7 @@ fn inspect_plotly_call(
             key: format!("{tracked}\nplotly-non-equal-area\n{written}"),
             places: vec![FindingPlace::line(shown, line)],
             evidence: format!(
-                "`{written}` uses a non-equal-area map projection (Wilke Ch. 15 p. 164). Use `natural earth`, `albers usa`, or `eckert4`."
+                "`{written}` uses a non-equal-area map projection. Use `natural earth`, `albers usa`, or `eckert4`."
             ),
             weight: 3,
         });
@@ -431,7 +431,7 @@ fn inspect_mpl_encoding(
             key: format!("{tracked}\nmpl-pie\n{written}"),
             places: vec![FindingPlace::line(shown, line)],
             evidence: format!(
-                "`{written}` draws a pie chart (VDQI p. 178). Replace with a sorted bar chart or a table."
+                "`{written}` draws a pie chart. Replace with a sorted bar chart or a table."
             ),
             weight: 3,
         });
@@ -442,7 +442,7 @@ fn inspect_mpl_encoding(
             key: format!("{tracked}\nmpl-dual-axis\n{written}"),
             places: vec![FindingPlace::line(shown, line)],
             evidence: format!(
-                "`{written}` adds a second value axis (VDQI p. 61). Use small multiples with shared scales instead."
+                "`{written}` adds a second value axis. Use small multiples with shared scales instead."
             ),
             weight: 3,
         });
@@ -456,7 +456,7 @@ fn inspect_mpl_encoding(
             key: format!("{tracked}\nmpl-3d\n{written}"),
             places: vec![FindingPlace::line(shown, line)],
             evidence: format!(
-                "`{written}` uses a 3D projection (VDQI p. 71). Keep depicted dimensions equal to data dimensions."
+                "`{written}` uses a 3D projection. Keep depicted dimensions equal to data dimensions."
             ),
             weight: 3,
         });
@@ -469,7 +469,7 @@ fn inspect_mpl_encoding(
             key: format!("{tracked}\nmpl-rainbow\n{cmap}"),
             places: vec![FindingPlace::line(shown, line)],
             evidence: format!(
-                "`cmap=\"{cmap}\"` uses an unordered rainbow palette (VDQI p. 154). Use an ordered lightness scale."
+                "`cmap=\"{cmap}\"` uses an unordered rainbow palette. Use an ordered lightness scale."
             ),
             weight: 2,
         });
@@ -485,7 +485,7 @@ fn inspect_mpl_encoding(
             key: format!("{tracked}\ndynamite\n{written}"),
             places: vec![FindingPlace::line(shown, line)],
             evidence: format!(
-                "`{written}` attaches error bars to bars, hiding distribution skew and outliers (Cleveland Fig. 3.75, Wilke Fig. 16-10). Use point estimates with graded intervals or jittered points."
+                "`{written}` attaches error bars to bars, hiding distribution skew and outliers. Use point estimates with graded intervals or jittered points."
             ),
             weight: 2,
         });
@@ -501,7 +501,7 @@ fn inspect_mpl_encoding(
             key: format!("{tracked}\nmulti-histogram\n{written}"),
             places: vec![FindingPlace::line(shown, line)],
             evidence: format!(
-                "`{written}` stacks or overlaps multi-group histograms (Wilke Ch. 7 pp. 64 to 66). Use density curves, mirrored pyramids, or facets."
+                "`{written}` stacks or overlaps multi-group histograms. Use density curves, mirrored pyramids, or facets."
             ),
             weight: 2,
         });
@@ -514,7 +514,7 @@ fn inspect_mpl_encoding(
             key: format!("{tracked}\nmpl-hatch\n{hatch}"),
             places: vec![FindingPlace::line(shown, line)],
             evidence: format!(
-                "`hatch=\"{hatch}\"` introduces moire vibration (VDQI p. 108). Use flat muted tints or direct labels."
+                "`hatch=\"{hatch}\"` introduces moire vibration. Use flat muted tints or direct labels."
             ),
             weight: 2,
         });
@@ -543,7 +543,7 @@ fn inspect_mpl_layout(
                 key: format!("{tracked}\nmpl-rotated-ticks\n{written}"),
                 places: vec![FindingPlace::line(shown, line)],
                 evidence: format!(
-                    "`{written}` rotates tick labels by {angle} degrees (VDQI p. 183). Keep words running left to right."
+                    "`{written}` rotates tick labels by {angle} degrees. Keep words running left to right."
                 ),
                 weight: 2,
             });
@@ -558,9 +558,7 @@ fn inspect_mpl_layout(
             kind: Kind::AllCapsText,
             key: format!("{tracked}\nmpl-all-caps\n{title}"),
             places: vec![FindingPlace::line(shown, line)],
-            evidence: format!(
-                "Title `{title}` is written in all capitals (VDQI p. 183). Use sentence case."
-            ),
+            evidence: format!("Title `{title}` is written in all capitals. Use sentence case."),
             weight: 2,
         });
     }
@@ -575,7 +573,7 @@ fn inspect_mpl_layout(
             key: format!("{tracked}\nmpl-vertical-figsize\n{written}"),
             places: vec![FindingPlace::line(shown, line)],
             evidence: format!(
-                "`figsize=({width}, {height})` is taller than wide for a single panel (VDQI p. 186). Default to wider than tall."
+                "`figsize=({width}, {height})` is taller than wide for a single panel. Default to wider than tall."
             ),
             weight: 2,
         });
@@ -592,7 +590,7 @@ fn inspect_mpl_layout(
                 key: format!("{tracked}\nmpl-thick-line\n{written}"),
                 places: vec![FindingPlace::line(shown, line)],
                 evidence: format!(
-                    "`linewidth={width}` draws a heavy line (VDQI p. 185). Keep data lines thin and delicate."
+                    "`linewidth={width}` draws a heavy line. Keep data lines thin and delicate."
                 ),
                 weight: 1,
             });
@@ -618,7 +616,7 @@ fn inspect_plotly_table(
                     key: format!("{tracked}\ngo-table-header\n{raw}"),
                     places: vec![FindingPlace::line(shown, line)],
                     evidence: format!(
-                        "`go.Table` header `{raw}` looks like a raw identifier or all-caps label (VDQI p. 183). Spell out headers in sentence case with units."
+                        "`go.Table` header `{raw}` looks like a raw identifier or all-caps label. Spell out headers in sentence case with units."
                     ),
                     weight: 2,
                 });
@@ -635,7 +633,7 @@ fn inspect_plotly_table(
                 kind: Kind::TableZebraStriping,
                 key: format!("{tracked}\ngo-table-zebra"),
                 places: vec![FindingPlace::line(shown, line)],
-                evidence: "`go.Table` applies alternating row fill colors (VDQI p. 179). Remove zebra striping and separate topical row groups with thin horizontal rules.".to_owned(),
+                evidence: "`go.Table` applies alternating row fill colors. Remove zebra striping and separate topical row groups with thin horizontal rules.".to_owned(),
                 weight: 2,
             });
         }
@@ -653,7 +651,7 @@ fn inspect_plotly_table(
                 key: format!("{tracked}\ngo-table-borders"),
                 places: vec![FindingPlace::line(shown, line)],
                 evidence: format!(
-                    "`go.Table` sets heavy cell borders (`line.width={width}`, VDQI p. 179). Avoid vertical cages and heavy cell boxes."
+                    "`go.Table` sets heavy cell borders (`line.width={width}`). Avoid vertical cages and heavy cell boxes."
                 ),
                 weight: 2,
             });
@@ -681,7 +679,7 @@ fn inspect_dash_ag_grid(
                 kind: Kind::TableVerticalRules,
                 key: format!("{tracked}\nag-grid-col-border"),
                 places: vec![FindingPlace::line(shown, line)],
-                evidence: "AG Grid enables vertical `columnBorder` lines (VDQI p. 179). Remove vertical gridlines and rely on alignment and horizontal group dividers.".to_owned(),
+                evidence: "AG Grid enables vertical `columnBorder` lines. Remove vertical gridlines and rely on alignment and horizontal group dividers.".to_owned(),
                 weight: 2,
             });
         }
@@ -690,7 +688,7 @@ fn inspect_dash_ag_grid(
                 kind: Kind::TableZebraStriping,
                 key: format!("{tracked}\nag-grid-zebra"),
                 places: vec![FindingPlace::line(shown, line)],
-                evidence: "AG Grid sets `oddRowBackgroundColor` zebra striping (VDQI p. 179). Use plain backgrounds with subtle horizontal topical dividers.".to_owned(),
+                evidence: "AG Grid sets `oddRowBackgroundColor` zebra striping. Use plain backgrounds with subtle horizontal topical dividers.".to_owned(),
                 weight: 2,
             });
         }
@@ -725,7 +723,7 @@ fn inspect_dash_ag_grid_cols(
                     key: format!("{tracked}\nag-grid-header\n{hdr}"),
                     places: vec![FindingPlace::line(shown, col_line)],
                     evidence: format!(
-                        "AG Grid `headerName=\"{hdr}\"` is a raw identifier or all-caps label (VDQI p. 183). Spell out headers in sentence case with units."
+                        "AG Grid `headerName=\"{hdr}\"` is a raw identifier or all-caps label. Spell out headers in sentence case with units."
                     ),
                     weight: 2,
                 });
@@ -738,7 +736,7 @@ fn inspect_dash_ag_grid_cols(
                 key: format!("{tracked}\nag-grid-field-no-header\n{fld}"),
                 places: vec![FindingPlace::line(shown, col_line)],
                 evidence: format!(
-                    "AG Grid column `field=\"{fld}\"` has no `headerName` (VDQI p. 183). Spell out the column header with units."
+                    "AG Grid column `field=\"{fld}\"` has no `headerName`. Spell out the column header with units."
                 ),
                 weight: 2,
             });
@@ -763,7 +761,7 @@ fn inspect_dash_ag_grid_cols(
                     key: format!("{tracked}\nag-grid-unformatted\n{label}"),
                     places: vec![FindingPlace::line(shown, col_line)],
                     evidence: format!(
-                        "AG Grid numeric column `{label}` has no `valueFormatter` (VDQI p. 178). Format numbers to consistent decimal precision."
+                        "AG Grid numeric column `{label}` has no `valueFormatter`. Format numbers to consistent decimal precision."
                     ),
                     weight: 2,
                 });
@@ -774,7 +772,7 @@ fn inspect_dash_ag_grid_cols(
                     key: format!("{tracked}\nag-grid-align\n{label}"),
                     places: vec![FindingPlace::line(shown, col_line)],
                     evidence: format!(
-                        "AG Grid numeric column `{label}` is not right-aligned (VDQI p. 178). Set `type=\"numericColumn\"` or `type=\"rightAligned\"`."
+                        "AG Grid numeric column `{label}` is not right-aligned. Set `type=\"numericColumn\"` or `type=\"rightAligned\"`."
                     ),
                     weight: 2,
                 });
@@ -793,7 +791,7 @@ fn inspect_dash_ag_grid_cols(
                 key: format!("{tracked}\nag-grid-alpha-sort\n{label}"),
                 places: vec![FindingPlace::line(shown, col_line)],
                 evidence: format!(
-                    "AG Grid sorts text column `{label}` ascending while numeric columns are unsorted (VDQI p. 178). Order rows by content or value rather than alphabetically."
+                    "AG Grid sorts text column `{label}` ascending while numeric columns are unsorted. Order rows by content or value rather than alphabetically."
                 ),
                 weight: 2,
             });

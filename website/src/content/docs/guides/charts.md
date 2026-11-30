@@ -60,7 +60,7 @@ Figures:
   601c5b7b  sales.py:13  px.line (line in plotly, route: px.line)
 ...
   pie-chart [bad]: 1
-    ac99a33d  sales.py:5  `plotly/pie-chart`: A pie chart puts no numbers along a common scale, so the reader compares angles. Tufte writes that pie charts should never be used and that a table is nearly always better. Show the shares as a sorted px.bar, or as a go.Table when they are few.
+    ac99a33d  sales.py:5  `plotly/pie-chart`: A pie chart puts no numbers along a common scale, so the reader compares angles. Tufte writes that pie charts should never be used and that a table is nearly always better. Show the shares as a sorted px.bar, or as a go.Table when they are few (Tufte 2001 p. 178).
 ...
 Checklist: 78 items
   93105f40/show-the-data  sales.py:5 (pie in plotly) (Show the data, Tufte 2001, page 13)  Does the chart show the observations themselves, avoiding cosmetic spline interpolation while overlaying any statistical trend smoother (such as LOESS or OLS) as a separate trace?
@@ -103,10 +103,10 @@ Figures:
 Adapter `figures.py` measured 1 figure: prices
 ...
   cvd-collision [bad]: 1
-    ebcf89ad  figures.py  [prices] `North` and `South` collapse under protanomaly with no direct labels (Wilke Ch. 19 p. 238, VDQI p. 183).
+    ebcf89ad  figures.py  [prices] `North` and `South` collapse under protanomaly with no direct labels (Wilke 2019 p. 238).
 ...
   vertical-aspect-ratio [bad]: 2
-    ec016cc1  figures.py  [prices] Single-panel canvas 400 by 900 px is taller than wide (VDQI p. 186).
+    ec016cc1  figures.py  [prices] Single-panel canvas 400 by 900 px is taller than wide (Tufte 2001 p. 186).
 ...
 ```
 

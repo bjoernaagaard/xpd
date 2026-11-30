@@ -3,7 +3,6 @@
 //! tier, group, heading, citation or plotly rule mapping of a finding kind is written.
 
 use std::collections::{BTreeMap, HashSet};
-use std::fmt;
 use std::sync::LazyLock;
 
 use anyhow::{Context as _, Result, anyhow, bail};
@@ -16,42 +15,11 @@ use super::{Group, Kind};
 /// The questions, books, and runtime facts embedded in xpd.
 const INVENTORY: &str = include_str!("../../rules/xpd/charts.yml");
 
-/// Summary citation string covering all three foundational chart-review books.
-pub(crate) const BOOK: &str = "Edward Tufte (VDQI, 2nd ed.), William S. Cleveland (The Elements of Graphing Data, rev. ed.), and Claus O. Wilke (Fundamentals of Data Visualization)";
-
 /// The kind tag of a question that applies to every chart.
 pub(crate) const ANY_CHART: &str = "any";
 
 /// The kind tag of a presentation table figure.
 pub(crate) const TABLE_KIND: &str = "table";
-
-/// One of the three reference books backing `xpd chart-review`.
-#[derive(
-    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize, Serialize, ValueEnum,
-)]
-#[serde(rename_all = "kebab-case")]
-pub(crate) enum BookId {
-    Tufte,
-    Cleveland,
-    Wilke,
-}
-
-impl BookId {
-    /// Short display label used in checklist lines and CLI output.
-    pub(crate) const fn short(self) -> &'static str {
-        match self {
-            Self::Tufte => "Tufte 2001",
-            Self::Cleveland => "Cleveland 1994",
-            Self::Wilke => "Wilke 2019",
-        }
-    }
-}
-
-impl fmt::Display for BookId {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.short())
-    }
-}
 
 /// Wilke's three-tier figure defect classification (Fundamentals of Data Visualization, Ch. 1).
 #[derive(
@@ -90,21 +58,28 @@ impl Tier {
     }
 }
 
-/// Bibliographic metadata for one reference book.
+/// One reference book: its short and full name, and the text file its quotes are checked
+/// against on the owner's machine (by `research/charts-unify/check_unified.py`, not by xpd).
 #[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
 pub(crate) struct BookMeta {
     pub(crate) short: String,
     pub(crate) title: String,
+    pub(crate) path: String,
+    pub(crate) sha256: String,
 }
 
-/// One book citation for a chart-review principle.
+/// One book citation: the book key, the printed page and chapter, and a short verbatim quote.
 #[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
 pub(crate) struct SourceRef {
-    pub(crate) book: BookId,
+    pub(crate) book: String,
     pub(crate) page: u32,
     pub(crate) chapter: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) line: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) quote: Option<String>,
 }
 
 /// Where a question applies: to each figure, or once to the report or page around the figures.
@@ -206,7 +181,7 @@ impl Question {
     }
 
     /// Whether `book` is cited by any source on this principle.
-    pub(crate) fn has_book(&self, book: BookId) -> bool {
+    pub(crate) fn has_book(&self, book: &str) -> bool {
         self.sources.iter().any(|src| src.book == book)
     }
 
@@ -270,7 +245,7 @@ impl Question {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Inventory {
-    pub(crate) books: BTreeMap<BookId, BookMeta>,
+    pub(crate) books: BTreeMap<String, BookMeta>,
     pub(crate) groups: Vec<GroupMeta>,
     pub(crate) facts: Vec<Fact>,
     pub(crate) questions: Vec<Question>,
@@ -318,6 +293,53 @@ impl Inventory {
             .iter()
             .find(|meta| meta.id == id)
             .map_or("", |meta| meta.heading.as_str())
+    }
+
+    /// Fails when `keys` names a book the catalog does not have.
+    pub(crate) fn check_book_keys(&self, keys: &[String]) -> Result<()> {
+        if let Some(unknown) = keys.iter().find(|key| !self.books.contains_key(*key)) {
+            let known: Vec<&str> = self.books.keys().map(String::as_str).collect();
+            bail!(
+                "--book names unknown book `{unknown}`; the books are {}",
+                known.join(", ")
+            );
+        }
+        Ok(())
+    }
+
+    /// The short name of book `key`, such as `Tufte 2001`.
+    pub(crate) fn book_short<'a>(&'a self, key: &'a str) -> &'a str {
+        self.books.get(key).map_or(key, |book| book.short.as_str())
+    }
+
+    /// The full names of every book, for the `book` field of the survey output.
+    pub(crate) fn books_line(&self) -> String {
+        let titles: Vec<&str> = self
+            .books
+            .values()
+            .map(|book| book.title.as_str())
+            .collect();
+        titles.join("; ")
+    }
+
+    /// The citation a finding of `kind` prints: its own `cite`, else the first source of its
+    /// primary question, as `Tufte 2001 p. 178`.
+    pub(crate) fn citation_of(&self, kind: Kind) -> String {
+        let source = self
+            .finding(kind)
+            .cite
+            .as_ref()
+            .unwrap_or_else(|| self.primary_question(kind).primary_source());
+        format!("{} p. {}", self.book_short(&source.book), source.page)
+    }
+
+    /// `evidence` with the citation of `kind` placed before its closing period.
+    pub(crate) fn cited(&self, kind: Kind, evidence: &str) -> String {
+        let citation = self.citation_of(kind);
+        match evidence.strip_suffix('.') {
+            Some(sentence) => format!("{sentence} ({citation})."),
+            None => format!("{evidence} ({citation})"),
+        }
     }
 
     /// The finding kind a plotly rule reports, if any.
@@ -427,6 +449,31 @@ fn validate(inv: &Inventory) -> Result<()> {
             if !rules_seen.insert(rule) {
                 bail!("charts.yml maps plotly rule `{rule}` to more than one finding kind");
             }
+        }
+    }
+    for question in &inv.questions {
+        if question.sources.is_empty() {
+            bail!("charts.yml question `{}` cites no source", question.id);
+        }
+        for source in &question.sources {
+            if !inv.books.contains_key(&source.book) {
+                bail!(
+                    "charts.yml question `{}` cites unknown book `{}`",
+                    question.id,
+                    source.book
+                );
+            }
+        }
+    }
+    for finding in &inv.findings {
+        if let Some(cite) = &finding.cite
+            && !inv.books.contains_key(&cite.book)
+        {
+            bail!(
+                "charts.yml finding `{}` cites unknown book `{}`",
+                finding.id,
+                cite.book
+            );
         }
     }
     for conflict in &inv.conflicts {

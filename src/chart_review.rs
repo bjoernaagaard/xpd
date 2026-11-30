@@ -37,7 +37,7 @@ use crate::output::Format;
 use crate::syntax;
 use crate::workspace::Workspace;
 
-pub(crate) use inventory::{BOOK, BookId, Inventory, Tier, catalog, load as inventory};
+pub(crate) use inventory::{Inventory, Tier, catalog, load as inventory};
 
 pub(crate) type Finding = ledger::LedgerFinding<Kind>;
 
@@ -168,7 +168,7 @@ struct Read {
     files: usize,
     python: usize,
     typescript: usize,
-    book: &'static str,
+    book: String,
     libraries: Vec<&'static str>,
     figures: Vec<Figure>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -198,9 +198,10 @@ pub(crate) struct ChartReviewArgs {
     /// Print the whole inventory of chart-review questions and runtime facts, with no file scan.
     #[arg(long)]
     questions: bool,
-    /// Filter questions and checklist items to principles citing these books (comma-separated).
-    #[arg(long, value_enum, value_delimiter = ',')]
-    book: Vec<BookId>,
+    /// Filter questions and checklist items to principles citing these books (comma-separated
+    /// keys of `books` in rules/xpd/charts.yml, such as `tufte,wilke`).
+    #[arg(long, value_delimiter = ',')]
+    book: Vec<String>,
     /// Filter findings and checklist items to these Wilke severity tiers (comma-separated).
     #[arg(long, value_enum, value_delimiter = ',')]
     tier: Vec<Tier>,
@@ -209,6 +210,7 @@ pub(crate) struct ChartReviewArgs {
 impl ChartReviewArgs {
     pub(crate) fn run(self, default: Format) -> Result<ExitCode> {
         let books_filter = self.book;
+        inventory()?.check_book_keys(&books_filter)?;
         let tiers_filter = self.tier;
         if self.questions {
             return print_questions(
@@ -328,20 +330,20 @@ pub(crate) fn audit_survey(
 /// Prints `xpd chart-review --questions`, filtered by optional book and tier flags.
 fn print_questions(
     format: Format,
-    books_filter: &[BookId],
+    books_filter: &[String],
     tiers_filter: &[Tier],
 ) -> Result<ExitCode> {
     let inv = inventory()?;
     let filtered: Vec<&inventory::Question> = inv
         .questions
         .iter()
-        .filter(|q| books_filter.is_empty() || books_filter.iter().any(|b| q.has_book(*b)))
+        .filter(|q| books_filter.is_empty() || books_filter.iter().any(|b| q.has_book(b)))
         .filter(|q| tiers_filter.is_empty() || tiers_filter.contains(&q.tier))
         .collect();
     let cwd = std::env::current_dir().unwrap_or_default();
     let packages = WorkflowPackages::probe(WorkflowId::Charts, &cwd);
     let catalog = json!({
-        "book": BOOK,
+        "book": inv.books_line(),
         "books": inv.books,
         "facts": inv.facts,
         "groups": inv.groups,
@@ -385,12 +387,17 @@ fn catalog_text(inv: &Inventory, questions: &[&inventory::Question]) -> String {
     for fact in &inv.facts {
         let _ = writeln!(out, "  {}: {}", fact.id, fact.text);
     }
-    let _ = writeln!(out, "\nQuestions from {BOOK}, {} total:", questions.len());
+    let _ = writeln!(
+        out,
+        "\nQuestions from {}, {} total:",
+        inv.books_line(),
+        questions.len()
+    );
     for q in questions {
         let cites: Vec<String> = q
             .sources
             .iter()
-            .map(|src| format!("{} p. {}", src.book.short(), src.page))
+            .map(|src| format!("{} p. {}", inv.book_short(&src.book), src.page))
             .collect();
         let _ = writeln!(
             out,
@@ -472,7 +479,7 @@ fn survey(
     listing: &Listing,
     adapter: Option<&str>,
     policy: AdapterPolicy,
-    books_filter: &[BookId],
+    books_filter: &[String],
     tiers_filter: &[Tier],
 ) -> Result<SurveyOutput<Kind, Read>> {
     let inv = inventory()?;
@@ -532,6 +539,9 @@ fn survey(
         findings.extend(res.findings);
         res.summary
     });
+    for finding in &mut findings {
+        finding.evidence = inv.cited(finding.kind, &finding.evidence);
+    }
     if !tiers_filter.is_empty() {
         findings.retain(|finding| tiers_filter.contains(&inv.tier_of(finding.kind)));
     }
@@ -541,7 +551,7 @@ fn survey(
         files: python_count + ts_count,
         python: python_count,
         typescript: ts_count,
-        book: BOOK,
+        book: inv.books_line(),
         libraries: libraries.into_iter().collect(),
         figures,
         facts,
@@ -559,13 +569,13 @@ fn build_checklist(
     inv: &Inventory,
     figures: &[Figure],
     coverage: inventory::RuntimeCoverage,
-    books_filter: &[BookId],
+    books_filter: &[String],
     tiers_filter: &[Tier],
 ) -> Vec<ChecklistEntry> {
     let mut checklist = Vec::new();
     for fig in figures {
         for q in &inv.questions {
-            if !books_filter.is_empty() && !books_filter.iter().any(|book| q.has_book(*book)) {
+            if !books_filter.is_empty() && !books_filter.iter().any(|book| q.has_book(book)) {
                 continue;
             }
             if !tiers_filter.is_empty() && !tiers_filter.contains(&q.tier) {
@@ -584,7 +594,7 @@ fn build_checklist(
                     ),
                     kind: fig.kind.to_owned(),
                     question: q.id.clone(),
-                    book: Some(primary.book.short().to_owned()),
+                    book: Some(inv.book_short(&primary.book).to_owned()),
                     tier: Some(q.tier.as_str().to_owned()),
                     page: primary.page,
                     principle: q.principle.clone(),

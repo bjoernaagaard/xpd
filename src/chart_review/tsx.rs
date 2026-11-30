@@ -618,7 +618,7 @@ fn inspect_plotly_trace_fields(
             key: format!("{tracked}\nts-plotly-pie\n{trace_type}"),
             places: vec![FindingPlace::line(shown, trace_line)],
             evidence: format!(
-                "Plotly trace `type: '{trace_type}'` compares angles instead of a common scale (VDQI p. 178). Use a sorted bar chart or a table."
+                "Plotly trace `type: '{trace_type}'` compares angles instead of a common scale. Use a sorted bar chart or a table."
             ),
             weight: 3,
         });
@@ -628,7 +628,7 @@ fn inspect_plotly_trace_fields(
             kind: Kind::DecorativeGauge,
             key: format!("{tracked}\nts-plotly-gauge"),
             places: vec![FindingPlace::line(shown, trace_line)],
-            evidence: "Plotly gauge indicator uses heavy non-data chrome for a single value (VDQI p. 116). Show a number, text-table, or sparkline.".to_owned(),
+            evidence: "Plotly gauge indicator uses heavy non-data chrome for a single value. Show a number, text-table, or sparkline.".to_owned(),
             weight: 3,
         });
     }
@@ -638,7 +638,7 @@ fn inspect_plotly_trace_fields(
             key: format!("{tracked}\nts-plotly-3d\n{trace_type}"),
             places: vec![FindingPlace::line(shown, trace_line)],
             evidence: format!(
-                "Plotly trace `type: '{trace_type}'` depicts extra 3D dimensions (VDQI p. 71). Use a 2D plot or small multiples."
+                "Plotly trace `type: '{trace_type}'` depicts extra 3D dimensions. Use a 2D plot or small multiples."
             ),
             weight: 3,
         });
@@ -651,7 +651,7 @@ fn inspect_plotly_trace_fields(
             kind: Kind::DualAxis,
             key: format!("{tracked}\nts-plotly-dual-y"),
             places: vec![FindingPlace::line(shown, trace_line)],
-            evidence: "Plotly trace assigns `yaxis: 'y2'` creating a dual y-axis (VDQI p. 61). Use small multiples with aligned x-axes.".to_owned(),
+            evidence: "Plotly trace assigns `yaxis: 'y2'` creating a dual y-axis. Use small multiples with aligned x-axes.".to_owned(),
             weight: 3,
         });
     }
@@ -663,7 +663,7 @@ fn inspect_plotly_trace_fields(
             key: format!("{tracked}\nts-plotly-rainbow\n{scale}"),
             places: vec![FindingPlace::line(shown, trace_line)],
             evidence: format!(
-                "Plotly `colorscale: '{scale}'` has no natural lightness order (VDQI p. 154). Use an ordered sequential scale."
+                "Plotly `colorscale: '{scale}'` has no natural lightness order. Use an ordered sequential scale."
             ),
             weight: 2,
         });
@@ -676,7 +676,9 @@ fn inspect_plotly_trace_fields(
             kind: Kind::DynamitePlot,
             key: format!("{tracked}\nts-plotly-dynamite"),
             places: vec![FindingPlace::line(shown, trace_line)],
-            evidence: "Plotly bar trace attaches error bars, hiding distribution skew and outliers (Cleveland Fig. 3.75, Wilke Fig. 16-10).".to_owned(),
+            evidence:
+                "Plotly bar trace attaches error bars, hiding distribution skew and outliers."
+                    .to_owned(),
             weight: 2,
         });
     }
@@ -704,7 +706,7 @@ fn inspect_plotly_trace_style(
                 kind: Kind::SmoothedData,
                 key: format!("{tracked}\nts-plotly-spline"),
                 places: vec![FindingPlace::line(shown, trace_line)],
-                evidence: "Plotly `line.shape: 'spline'` invents curvature between observations (VDQI p. 13). Connect points linearly.".to_owned(),
+                evidence: "Plotly `line.shape: 'spline'` invents curvature between observations. Connect points linearly.".to_owned(),
                 weight: 2,
             });
         }
@@ -716,7 +718,7 @@ fn inspect_plotly_trace_style(
                 key: format!("{tracked}\nts-plotly-thick-line"),
                 places: vec![FindingPlace::line(shown, trace_line)],
                 evidence: format!(
-                    "Plotly `line.width: {width}` draws a heavy stroke (VDQI p. 185). Keep data lines thin (1 to 2 px)."
+                    "Plotly `line.width: {width}` draws a heavy stroke. Keep data lines thin (1 to 2 px)."
                 ),
                 weight: 1,
             });
@@ -732,7 +734,7 @@ fn inspect_plotly_trace_style(
                 kind: Kind::DistortedSize,
                 key: format!("{tracked}\nts-plotly-diameter"),
                 places: vec![FindingPlace::line(shown, trace_line)],
-                evidence: "Plotly `marker.sizemode: 'diameter'` squares area relative to value (VDQI p. 57). Use `sizemode: 'area'`.".to_owned(),
+                evidence: "Plotly `marker.sizemode: 'diameter'` squares area relative to value. Use `sizemode: 'area'`.".to_owned(),
                 weight: 3,
             });
         }
@@ -741,7 +743,7 @@ fn inspect_plotly_trace_style(
                 kind: Kind::PatternFill,
                 key: format!("{tracked}\nts-plotly-pattern"),
                 places: vec![FindingPlace::line(shown, trace_line)],
-                evidence: "Plotly `marker.pattern` introduces moire vibration (VDQI p. 108). Use flat muted colors or direct labels.".to_owned(),
+                evidence: "Plotly `marker.pattern` introduces moire vibration. Use flat muted colors or direct labels.".to_owned(),
                 weight: 2,
             });
         }
@@ -767,7 +769,7 @@ fn inspect_plotly_layout(
             kind: Kind::DualAxis,
             key: format!("{tracked}\nts-plotly-layout-yaxis2"),
             places: vec![FindingPlace::line(shown, line)],
-            evidence: "Plotly layout defines `yaxis2` creating a second vertical scale (VDQI p. 61). Prefer small multiples.".to_owned(),
+            evidence: "Plotly layout defines `yaxis2` creating a second vertical scale. Prefer small multiples.".to_owned(),
             weight: 3,
         });
     }
@@ -782,7 +784,7 @@ fn inspect_plotly_layout(
                 key: format!("{tracked}\nts-plotly-caps\n{title}"),
                 places: vec![FindingPlace::line(shown, line)],
                 evidence: format!(
-                    "Plotly title `{title}` is written in all capitals (VDQI p. 183). Use sentence case."
+                    "Plotly title `{title}` is written in all capitals. Use sentence case."
                 ),
                 weight: 2,
             });
@@ -803,7 +805,7 @@ fn inspect_plotly_layout(
             key: format!("{tracked}\nts-plotly-aspect"),
             places: vec![FindingPlace::line(shown, line)],
             evidence: format!(
-                "Plotly layout `{w}x{h}` is taller than wide (VDQI p. 186). Prefer a horizontal aspect ratio."
+                "Plotly layout `{w}x{h}` is taller than wide. Prefer a horizontal aspect ratio."
             ),
             weight: 2,
         });
@@ -818,7 +820,7 @@ fn inspect_plotly_layout(
             key: format!("{tracked}\nts-plotly-non-equal-area\n{proj}"),
             places: vec![FindingPlace::line(shown, line)],
             evidence: format!(
-                "Plotly geo layout uses `{proj}` projection (Wilke Ch. 15 p. 164). Use an equal-area projection such as `natural earth` or `albers usa`."
+                "Plotly geo layout uses `{proj}` projection. Use an equal-area projection such as `natural earth` or `albers usa`."
             ),
             weight: 3,
         });
@@ -831,7 +833,7 @@ fn inspect_plotly_layout(
             kind: Kind::LegendInsteadOfLabels,
             key: format!("{tracked}\nts-plotly-legend"),
             places: vec![FindingPlace::line(shown, line)],
-            evidence: "Multi-series Plotly chart relies on a legend with no direct labels (VDQI p. 183). Label series directly and set `showlegend: false`.".to_owned(),
+            evidence: "Multi-series Plotly chart relies on a legend with no direct labels. Label series directly and set `showlegend: false`.".to_owned(),
             weight: 2,
         });
     }
@@ -855,7 +857,7 @@ fn inspect_plotly_axis(
             key: format!("{tracked}\nts-plotly-tickangle\n{axis_key}"),
             places: vec![FindingPlace::line(shown, line)],
             evidence: format!(
-                "Plotly `{axis_key}.tickangle: {angle}` rotates labels (VDQI p. 183). Keep words horizontal."
+                "Plotly `{axis_key}.tickangle: {angle}` rotates labels. Keep words horizontal."
             ),
             weight: 2,
         });
@@ -866,7 +868,7 @@ fn inspect_plotly_axis(
             key: format!("{tracked}\nts-plotly-grid\n{axis_key}"),
             places: vec![FindingPlace::line(shown, line)],
             evidence: format!(
-                "Plotly `{axis_key}.showgrid: true` draws an explicit grid (VDQI p. 112). Erase the grid or mute it faintly."
+                "Plotly `{axis_key}.showgrid: true` draws an explicit grid. Erase the grid or mute it faintly."
             ),
             weight: 1,
         });
@@ -881,7 +883,7 @@ fn inspect_plotly_axis(
             key: format!("{tracked}\nts-plotly-tiny-font\n{axis_key}"),
             places: vec![FindingPlace::line(shown, line)],
             evidence: format!(
-                "Plotly `{axis_key}.tickfont.size: {size}` is below 9 px and illegible when scaled down (Wilke Ch. 24 pp. 291 to 295)."
+                "Plotly `{axis_key}.tickfont.size: {size}` is below 9 px and illegible when scaled down."
             ),
             weight: 2,
         });
@@ -896,7 +898,7 @@ fn inspect_plotly_axis(
             key: format!("{tracked}\nts-plotly-mirror\n{axis_key}"),
             places: vec![FindingPlace::line(shown, line)],
             evidence: format!(
-                "Plotly `{axis_key}.mirror` encloses the chart in a non-data box frame (VDQI p. 96)."
+                "Plotly `{axis_key}.mirror` encloses the chart in a non-data box frame."
             ),
             weight: 1,
         });
@@ -921,7 +923,7 @@ fn inspect_js_plotly_table(
                     key: format!("{tracked}\nts-table-header\n{raw}"),
                     places: vec![FindingPlace::line(shown, line)],
                     evidence: format!(
-                        "Plotly table header `{raw}` is a raw identifier or all-caps label (VDQI p. 183)."
+                        "Plotly table header `{raw}` is a raw identifier or all-caps label."
                     ),
                     weight: 2,
                 });
@@ -943,7 +945,9 @@ fn inspect_js_plotly_table(
                     kind: Kind::TableZebraStriping,
                     key: format!("{tracked}\nts-table-zebra"),
                     places: vec![FindingPlace::line(shown, line)],
-                    evidence: "Plotly table applies alternating row fill colors (VDQI p. 179). Remove zebra striping.".to_owned(),
+                    evidence:
+                        "Plotly table applies alternating row fill colors. Remove zebra striping."
+                            .to_owned(),
                     weight: 2,
                 });
             }
@@ -956,9 +960,7 @@ fn inspect_js_plotly_table(
                 kind: Kind::TableVerticalRules,
                 key: format!("{tracked}\nts-table-borders"),
                 places: vec![FindingPlace::line(shown, line)],
-                evidence: format!(
-                    "Plotly table sets heavy cell borders (`line.width: {width}`, VDQI p. 179)."
-                ),
+                evidence: format!("Plotly table sets heavy cell borders (`line.width: {width}`)."),
                 weight: 2,
             });
         }
@@ -1012,7 +1014,7 @@ fn inspect_ag_grid_cols(array: &Node<'_>, shown: &str, tracked: &str, findings: 
                     key: format!("{tracked}\nts-ag-header\n{hdr}"),
                     places: vec![FindingPlace::line(shown, col_line)],
                     evidence: format!(
-                        "AG Grid `headerName: '{hdr}'` is a raw identifier or all-caps label (VDQI p. 183). Spell out headers in sentence case with units."
+                        "AG Grid `headerName: '{hdr}'` is a raw identifier or all-caps label. Spell out headers in sentence case with units."
                     ),
                     weight: 2,
                 });
@@ -1025,7 +1027,7 @@ fn inspect_ag_grid_cols(array: &Node<'_>, shown: &str, tracked: &str, findings: 
                 key: format!("{tracked}\nts-ag-field-no-header\n{fld}"),
                 places: vec![FindingPlace::line(shown, col_line)],
                 evidence: format!(
-                    "AG Grid column `field: '{fld}'` has no `headerName` (VDQI p. 183). Spell out the column header with units."
+                    "AG Grid column `field: '{fld}'` has no `headerName`. Spell out the column header with units."
                 ),
                 weight: 2,
             });
@@ -1050,7 +1052,7 @@ fn inspect_ag_grid_cols(array: &Node<'_>, shown: &str, tracked: &str, findings: 
                     key: format!("{tracked}\nts-ag-unformatted\n{label}"),
                     places: vec![FindingPlace::line(shown, col_line)],
                     evidence: format!(
-                        "AG Grid numeric column `{label}` has no `valueFormatter` (VDQI p. 178). Format numbers to consistent decimal precision."
+                        "AG Grid numeric column `{label}` has no `valueFormatter`. Format numbers to consistent decimal precision."
                     ),
                     weight: 2,
                 });
@@ -1061,7 +1063,7 @@ fn inspect_ag_grid_cols(array: &Node<'_>, shown: &str, tracked: &str, findings: 
                     key: format!("{tracked}\nts-ag-align\n{label}"),
                     places: vec![FindingPlace::line(shown, col_line)],
                     evidence: format!(
-                        "AG Grid numeric column `{label}` is not right-aligned (VDQI p. 178). Set `type: 'numericColumn'` or `type: 'rightAligned'`."
+                        "AG Grid numeric column `{label}` is not right-aligned. Set `type: 'numericColumn'` or `type: 'rightAligned'`."
                     ),
                     weight: 2,
                 });
@@ -1080,7 +1082,7 @@ fn inspect_ag_grid_cols(array: &Node<'_>, shown: &str, tracked: &str, findings: 
                 key: format!("{tracked}\nts-ag-alpha-sort\n{label}"),
                 places: vec![FindingPlace::line(shown, col_line)],
                 evidence: format!(
-                    "AG Grid sorts text column `{label}` ascending while numeric columns are unsorted (VDQI p. 178). Order rows by content or value."
+                    "AG Grid sorts text column `{label}` ascending while numeric columns are unsorted. Order rows by content or value."
                 ),
                 weight: 2,
             });
@@ -1102,7 +1104,7 @@ fn inspect_ag_grid_theme_params(
             kind: Kind::TableVerticalRules,
             key: format!("{tracked}\nts-ag-col-border"),
             places: vec![FindingPlace::line(shown, line)],
-            evidence: "AG Grid enables vertical `columnBorder` lines (VDQI p. 179). Remove vertical gridlines and rely on alignment and horizontal topical dividers.".to_owned(),
+            evidence: "AG Grid enables vertical `columnBorder` lines. Remove vertical gridlines and rely on alignment and horizontal topical dividers.".to_owned(),
             weight: 2,
         });
     }
@@ -1111,7 +1113,7 @@ fn inspect_ag_grid_theme_params(
             kind: Kind::TableZebraStriping,
             key: format!("{tracked}\nts-ag-zebra"),
             places: vec![FindingPlace::line(shown, line)],
-            evidence: "AG Grid sets `oddRowBackgroundColor` zebra striping (VDQI p. 179). Use plain backgrounds with subtle horizontal dividers.".to_owned(),
+            evidence: "AG Grid sets `oddRowBackgroundColor` zebra striping. Use plain backgrounds with subtle horizontal dividers.".to_owned(),
             weight: 2,
         });
     }

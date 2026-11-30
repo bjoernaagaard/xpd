@@ -21,9 +21,9 @@ const FIGURE_FACTS_PY: &str = include_str!("../../py/figure_facts.py");
 
 /// CSS pixels per inch for Plotly canvases.
 const CSS_DPI: f64 = 96.0;
-/// Maximum number of unlabeled values before a table or sentence communicates faster (VDQI p. 33).
+/// Maximum number of unlabeled values before a table or sentence communicates faster.
 const SMALL_DATA: usize = 4;
-/// Maximum rows in a flat table before Tufte recommends topical row groups (VDQI p. 179).
+/// Maximum rows in a flat table before Tufte recommends topical row groups.
 const UNGROUPED_TABLE_ROWS: usize = 12;
 /// Minimum rows or bars required to diagnose alphabetical sorting against unsorted values.
 const ALPHA_MIN_ITEMS: usize = 4;
@@ -61,7 +61,7 @@ static NONNEG_DOMAIN_RE: LazyLock<Regex> = LazyLock::new(|| {
     .expect("valid nonnegative domain regex")
 });
 
-/// Minimum observations per violin trace before smooth density estimates are justified (Wilke Ch. 9 p. 84).
+/// Minimum observations per violin trace before smooth density estimates are justified.
 const MIN_VIOLIN_POINTS: usize = 15;
 
 /// Outcome of running an adapter and analyzing its figures.
@@ -376,9 +376,7 @@ fn analyze_plotly(ctx: &FigureCtx<'_>, spec: &Value, findings: &mut Vec<Finding>
                 findings,
                 Kind::MissingContext,
                 &format!("two-points-{trace_name}"),
-                &format!(
-                    "Trace `{trace_name}` plots only two x values with no baseline context (VDQI p. 74)."
-                ),
+                &format!("Trace `{trace_name}` plots only two x values with no baseline context."),
                 2,
             );
         }
@@ -479,7 +477,7 @@ fn collect_plotly_trace(
             findings,
             Kind::ThickLine,
             &format!("thick-line-{trace_name}"),
-            &format!("Trace `{trace_name}` has line width {lw} px (VDQI p. 185)."),
+            &format!("Trace `{trace_name}` has line width {lw} px."),
             1,
         );
     }
@@ -600,7 +598,7 @@ fn check_plotly_trace_data(
                     Kind::AlphabeticalOrder,
                     &format!("alpha-bar-{trace_name}"),
                     &format!(
-                        "Bars in `{trace_name}` are ordered alphabetically while values are unsorted (VDQI p. 178)."
+                        "Bars in `{trace_name}` are ordered alphabetically while values are unsorted."
                     ),
                     2,
                 );
@@ -632,9 +630,7 @@ fn check_plotly_trace_data(
                 findings,
                 Kind::ZeroMissingAmbiguity,
                 &format!("zero-missing-{trace_name}"),
-                &format!(
-                    "Trace `{trace_name}` mixes exact zeros and missing values (VDQI p. 145)."
-                ),
+                &format!("Trace `{trace_name}` mixes exact zeros and missing values."),
                 1,
             );
         }
@@ -653,7 +649,7 @@ fn check_plotly_trace_data(
             Kind::PoorBanking,
             &format!("banking-{trace_name}"),
             &format!(
-                "Line `{trace_name}` has median absolute slope angle {angle:.0} degrees (bank near 45 degrees, Cleveland Ch. 2.4 & 4.7, VDQI pp. 188 to 190)."
+                "Line `{trace_name}` has median absolute slope angle {angle:.0} degrees (bank near 45 degrees)."
             ),
             1,
         );
@@ -776,7 +772,7 @@ fn check_custom_colorscale(
             Kind::RainbowColorscale,
             &format!("nonmonotonic-scale-{trace_name}"),
             &format!(
-                "Trace `{trace_name}` uses a nonmonotonic continuous colorscale (Wilke Ch. 19 p. 237, VDQI p. 154). Use a perceptually ordered lightness scale."
+                "Trace `{trace_name}` uses a nonmonotonic continuous colorscale. Use a perceptually ordered lightness scale."
             ),
             2,
         );
@@ -817,7 +813,7 @@ fn check_plotly_color_and_legend(
                     Kind::CvdCollision,
                     &format!("cvd-{}-{}", first.name, second.name),
                     &format!(
-                        "`{}` and `{}` collapse under {} with no direct labels or secondary style (Wilke Ch. 19 p. 238, VDQI p. 183).",
+                        "`{}` and `{}` collapse under {} with no direct labels or secondary style.",
                         first.name,
                         second.name,
                         format_cvd_modes(&modes)
@@ -833,7 +829,7 @@ fn check_plotly_color_and_legend(
             Kind::TooManyColors,
             "too-many-colors",
             &format!(
-                "Figure encodes {} distinct discrete colors; keep categorical palettes to 8 or fewer and use direct labels or grouping (Wilke Ch. 19 p. 234).",
+                "Figure encodes {} distinct discrete colors; keep categorical palettes to 8 or fewer and use direct labels or grouping.",
                 acc.discrete_colors.len()
             ),
             2,
@@ -845,7 +841,7 @@ fn check_plotly_color_and_legend(
             Kind::OversaturatedFill,
             &format!("oversaturated-{trace_name}"),
             &format!(
-                "Filled mark `{trace_name}` uses an overly saturated hue (Wilke Ch. 19 p. 236). Use muted or Okabe-Ito fills."
+                "Filled mark `{trace_name}` uses an overly saturated hue. Use muted or Okabe-Ito fills."
             ),
             1,
         );
@@ -872,7 +868,7 @@ fn check_plotly_color_and_legend(
                         findings,
                         Kind::LegendOrderMismatch,
                         "legend-visual-order",
-                        "Legend entry order disagrees with the top-to-bottom visual order of the curves at the right edge (Wilke Ch. 20 p. 248).",
+                        "Legend entry order disagrees with the top-to-bottom visual order of the curves at the right edge.",
                         2,
                     );
                 }
@@ -897,7 +893,7 @@ fn check_plotly_canvas_and_colors(
             findings,
             Kind::VerticalAspectRatio,
             "vertical-canvas",
-            &format!("Single-panel canvas {w:.0} by {h:.0} px is taller than wide (VDQI p. 186)."),
+            &format!("Single-panel canvas {w:.0} by {h:.0} px is taller than wide."),
             2,
         );
     }
@@ -908,7 +904,7 @@ fn check_plotly_canvas_and_colors(
             Kind::SmallDataChart,
             "small-data",
             &format!(
-                "Chart draws only {} unlabeled values ({SMALL_DATA} or fewer), which a table or sentence shows better (VDQI p. 33).",
+                "Chart draws only {} unlabeled values ({SMALL_DATA} or fewer), which a table or sentence shows better.",
                 acc.total_values
             ),
             2,
@@ -920,7 +916,7 @@ fn check_plotly_canvas_and_colors(
             Kind::PieChart,
             "pie-slices",
             &format!(
-                "Pie draws {} slices (VDQI p. 178, Cleveland Ch. 4.10, Wilke Ch. 10). Prefer sorted bars or a table.",
+                "Pie draws {} slices. Prefer sorted bars or a table.",
                 acc.pie_slices
             ),
             3,
@@ -945,7 +941,7 @@ fn check_plotly_layout_axes(
             findings,
             Kind::AllCapsText,
             "caps-title",
-            &format!("Title `{title}` is written in all capitals (VDQI p. 183)."),
+            &format!("Title `{title}` is written in all capitals."),
             2,
         );
     }
@@ -973,9 +969,7 @@ fn check_plotly_layout_axes(
                     findings,
                     Kind::DualAxis,
                     key,
-                    &format!(
-                        "Figure defines an overlaying secondary vertical axis `{key}` (VDQI p. 61)."
-                    ),
+                    &format!("Figure defines an overlaying secondary vertical axis `{key}`."),
                     3,
                 );
             }
@@ -1003,7 +997,7 @@ fn check_plotly_layout_axes(
             Kind::UndeflatedMoney,
             "undeflated-money",
             &format!(
-                "Figure shows money (`{}`){span_note} without stating nominal, real, or constant units (VDQI p. 68).",
+                "Figure shows money (`{}`){span_note} without stating nominal, real, or constant units.",
                 matched.as_str()
             ),
             2,
@@ -1076,7 +1070,7 @@ fn check_plotly_error_bars(
                 Kind::DynamitePlot,
                 &format!("dynamite-{name}"),
                 &format!(
-                    "Bar trace `{name}` attaches error bars, hiding distribution skew and outliers (Cleveland Fig. 3.75, Wilke Fig. 16-10). Use point estimates with graded intervals or jittered points."
+                    "Bar trace `{name}` attaches error bars, hiding distribution skew and outliers. Use point estimates with graded intervals or jittered points."
                 ),
                 2,
             );
@@ -1087,7 +1081,7 @@ fn check_plotly_error_bars(
                 Kind::UnlabeledErrorBars,
                 &format!("unlabeled-err-{name}"),
                 &format!(
-                    "Trace `{name}` draws error bars without stating whether they show SD, SE, confidence, or credible intervals (Wilke Ch. 16 p. 188, Cleveland Ch. 3.14)."
+                    "Trace `{name}` draws error bars without stating whether they show SD, SE, confidence, or credible intervals."
                 ),
                 3,
             );
@@ -1128,7 +1122,7 @@ fn check_plotly_distributions(
                     Kind::SparseViolin,
                     &format!("sparse-violin-{name}"),
                     &format!(
-                        "Violin trace `{name}` smooths only {values} observations (fewer than {MIN_VIOLIN_POINTS}); plot individual jittered points instead (Wilke Ch. 9 p. 84)."
+                        "Violin trace `{name}` smooths only {values} observations (fewer than {MIN_VIOLIN_POINTS}); plot individual jittered points instead."
                     ),
                     2,
                 );
@@ -1149,7 +1143,7 @@ fn check_plotly_distributions(
                 Kind::KdeBoundaryLeak,
                 &format!("kde-leak-{name}"),
                 &format!(
-                    "Density trace `{name}` extends to {min_x:.2} on a non-negative variable (Wilke Ch. 7 p. 63). Bound or reflect the kernel density at zero."
+                    "Density trace `{name}` extends to {min_x:.2} on a non-negative variable. Bound or reflect the kernel density at zero."
                 ),
                 3,
             );
@@ -1166,7 +1160,7 @@ fn check_plotly_distributions(
                 Kind::StackedOrOverlappingHistogram,
                 "multi-histogram",
                 &format!(
-                    "Figure draws {histogram_count} histograms with `barmode=\"{barmode}\"` (Wilke Ch. 7 pp. 64 to 66). Use overlapping density curves, a mirrored pyramid, or small multiples."
+                    "Figure draws {histogram_count} histograms with `barmode=\"{barmode}\"`. Use overlapping density curves, a mirrored pyramid, or small multiples."
                 ),
                 2,
             );
@@ -1221,7 +1215,7 @@ fn check_plotly_scales_and_geospatial(
                     Kind::LogScaleBars,
                     &format!("log-bars-{name}"),
                     &format!(
-                        "Bar trace `{name}` sits on logarithmic `{axis_key}` (Wilke Ch. 17 pp. 212 to 214, Cleveland Ch. 3.1). Use dots or points on log scales instead of bars."
+                        "Bar trace `{name}` sits on logarithmic `{axis_key}`. Use dots or points on log scales instead of bars."
                     ),
                     3,
                 );
@@ -1240,7 +1234,7 @@ fn check_plotly_scales_and_geospatial(
                     Kind::NonEqualAreaChoropleth,
                     &format!("proj-{name}"),
                     &format!(
-                        "Choropleth `{name}` uses `{proj}` projection, distorting high-latitude areas (Wilke Ch. 15 p. 164). Use an equal-area projection such as `natural earth`, `albers usa`, or `eckert4`."
+                        "Choropleth `{name}` uses `{proj}` projection, distorting high-latitude areas. Use an equal-area projection such as `natural earth`, `albers usa`, or `eckert4`."
                     ),
                     3,
                 );
@@ -1301,7 +1295,7 @@ fn check_plotly_overplotting(
             Kind::OverplottedScatter,
             &format!("overplot-{name}"),
             &format!(
-                "Opaque scatter trace `{name}` plots {total} points ({} unique) without transparency, jitter, or 2D density binning (Wilke Ch. 18 pp. 219 to 225, Cleveland Ch. 3.5).",
+                "Opaque scatter trace `{name}` plots {total} points ({} unique) without transparency, jitter, or 2D density binning.",
                 unique.len()
             ),
             2,
@@ -1365,7 +1359,7 @@ fn check_plotly_axis_inset(
                 Kind::DataOnAxisLine,
                 &format!("axis-edge-{name}-{axis_key}"),
                 &format!(
-                    "Scatter trace `{name}` places points directly on the `{axis_key}` frame edge with zero inset padding (Cleveland Ch. 2.2 p. 32). Expand the axis range slightly past the data."
+                    "Scatter trace `{name}` places points directly on the `{axis_key}` frame edge with zero inset padding. Expand the axis range slightly past the data."
                 ),
                 2,
             );
@@ -1400,7 +1394,7 @@ fn check_plotly_typography_and_compound(
                         Kind::TinyAxisLabels,
                         &format!("tiny-font-{key}-{slot}"),
                         &format!(
-                            "`{key}` sets {slot} size to {size:.1} px (below {min_size:.1} px minimum for legibility when scaled down, Wilke Ch. 24 pp. 291 to 295)."
+                            "`{key}` sets {slot} size to {size:.1} px (below {min_size:.1} px minimum for legibility when scaled down)."
                         ),
                         2,
                     );
@@ -1442,7 +1436,7 @@ fn check_plotly_typography_and_compound(
                     Kind::InconsistentCompoundColors,
                     &format!("compound-color-{raw_name}"),
                     &format!(
-                        "Multi-panel figure assigns conflicting colors (`{first_color}` vs `{color_str}`) to series `{raw_name}` across panels (Wilke Ch. 21 p. 262)."
+                        "Multi-panel figure assigns conflicting colors (`{first_color}` vs `{color_str}`) to series `{raw_name}` across panels."
                     ),
                     2,
                 );
@@ -1500,7 +1494,7 @@ fn check_plotly_annotations(
                 Kind::LabelCollision,
                 &format!("edge-label-{text}"),
                 &format!(
-                    "Annotation `{text}` sits on the `{axis_key}` edge without explicit range padding and risks colliding with the axis or ticks (VDQI p. 183)."
+                    "Annotation `{text}` sits on the `{axis_key}` edge without explicit range padding and risks colliding with the axis or ticks."
                 ),
                 2,
             );
@@ -1521,7 +1515,7 @@ fn check_plotly_annotations(
                     Kind::LabelCollision,
                     &format!("overlap-label-{t1}-{t2}"),
                     &format!(
-                        "Annotations `{t1}` and `{t2}` sit within 8% of the y-span at the same x coordinate and risk overlapping (VDQI p. 183)."
+                        "Annotations `{t1}` and `{t2}` sit within 8% of the y-span at the same x coordinate and risk overlapping."
                     ),
                     2,
                 );
@@ -1550,7 +1544,7 @@ fn check_plotly_single_axis(
             findings,
             Kind::RotatedTicks,
             &format!("tickangle-{key}"),
-            &format!("`{key}` tick labels are rotated by {angle:.0} degrees (VDQI p. 183)."),
+            &format!("`{key}` tick labels are rotated by {angle:.0} degrees."),
             2,
         );
     }
@@ -1566,7 +1560,7 @@ fn check_plotly_single_axis(
             findings,
             Kind::NonZeroBaseline,
             &format!("nonzero-{key}"),
-            &format!("Bar or area `{key}` range starts at {lo} instead of zero (VDQI p. 54)."),
+            &format!("Bar or area `{key}` range starts at {lo} instead of zero."),
             3,
         );
     }
@@ -1579,7 +1573,7 @@ fn check_plotly_single_axis(
             Kind::ExcessTicks,
             &format!("excess-ticks-{key}"),
             &format!(
-                "`{key}` draws {} explicit ticks for only {} data values (VDQI p. 120).",
+                "`{key}` draws {} explicit ticks for only {} data values.",
                 tickvals.len(),
                 acc.total_values
             ),
@@ -1669,7 +1663,7 @@ fn median_banking_angle(
     Some(angles[angles.len() / 2])
 }
 
-/// Analyzes a Plotly `go.Table` trace against Tufte's tabular presentation rules (VDQI pp. 178 to 181).
+/// Analyzes a Plotly `go.Table` trace against Tufte's tabular presentation rules.
 fn analyze_plotly_table(
     ctx: &FigureCtx<'_>,
     trace: &Value,
@@ -1705,7 +1699,7 @@ fn analyze_plotly_table(
             findings,
             Kind::AllCapsText,
             "table-caps-title",
-            &format!("Table title `{title}` is written in all capitals (VDQI p. 183)."),
+            &format!("Table title `{title}` is written in all capitals."),
             2,
         );
     }
@@ -1729,9 +1723,7 @@ fn check_plotly_table_chrome(
                 findings,
                 Kind::TableRawHeader,
                 &format!("table-header-{header}"),
-                &format!(
-                    "Table header `{header}` is a raw identifier or all-caps label (VDQI p. 183)."
-                ),
+                &format!("Table header `{header}` is a raw identifier or all-caps label."),
                 2,
             );
         }
@@ -1761,7 +1753,7 @@ fn check_plotly_table_chrome(
                 findings,
                 Kind::TableZebraStriping,
                 "table-zebra",
-                "Table applies multiple alternating cell fill colors (VDQI p. 179). Remove zebra striping.",
+                "Table applies multiple alternating cell fill colors. Remove zebra striping.",
                 2,
             );
         }
@@ -1773,7 +1765,7 @@ fn check_plotly_table_chrome(
             findings,
             Kind::TableVerticalRules,
             "table-borders",
-            &format!("Table draws heavy cell borders (`line.width={width}`, VDQI p. 179)."),
+            &format!("Table draws heavy cell borders (`line.width={width}`)."),
             2,
         );
     }
@@ -1782,7 +1774,7 @@ fn check_plotly_table_chrome(
             findings,
             Kind::TableVerticalRules,
             "table-default-chrome",
-            "Table uses default Plotly gray cell fills and white gridlines (VDQI p. 179). Set flat `header.fill`, `cells.fill`, and `cells.line.width=0`.",
+            "Table uses default Plotly gray cell fills and white gridlines. Set flat `header.fill`, `cells.fill`, and `cells.line.width=0`.",
             2,
         );
     }
@@ -1792,7 +1784,7 @@ fn check_plotly_table_chrome(
             Kind::TableUngroupedRows,
             "table-ungrouped",
             &format!(
-                "Table has {row_count} flat rows with no topical grouping (VDQI p. 179). Group into clusters of 3 to 7 rows."
+                "Table has {row_count} flat rows with no topical grouping. Group into clusters of 3 to 7 rows."
             ),
             2,
         );
@@ -1848,7 +1840,7 @@ fn check_plotly_table_columns(
                     Kind::TableNumberAlignment,
                     &format!("table-align-{label}"),
                     &format!(
-                        "Numeric column `{label}` is not right-aligned (VDQI p. 178). Set `cells.align='right'`."
+                        "Numeric column `{label}` is not right-aligned. Set `cells.align='right'`."
                     ),
                     2,
                 );
@@ -1859,7 +1851,7 @@ fn check_plotly_table_columns(
                     Kind::TableNumberAlignment,
                     &format!("table-header-align-{label}"),
                     &format!(
-                        "Numeric column header `{label}` is not right-aligned to match its cells (VDQI p. 178). Set `header.align` to match `cells.align`."
+                        "Numeric column header `{label}` is not right-aligned to match its cells. Set `header.align` to match `cells.align`."
                     ),
                     2,
                 );
@@ -1870,7 +1862,7 @@ fn check_plotly_table_columns(
                     Kind::TableMissingZeroAmbiguity,
                     &format!("table-missing-zero-{label}"),
                     &format!(
-                        "Column `{label}` mixes exact zeros and missing values without explicit missing notation (VDQI p. 145)."
+                        "Column `{label}` mixes exact zeros and missing values without explicit missing notation."
                     ),
                     2,
                 );
@@ -1884,7 +1876,7 @@ fn check_plotly_table_columns(
                     Kind::TableNumberAlignment,
                     &format!("table-header-align-{label}"),
                     &format!(
-                        "Table header `{label}` alignment does not match its column cells (VDQI p. 178). Set `header.align` to match `cells.align`."
+                        "Table header `{label}` alignment does not match its column cells. Set `header.align` to match `cells.align`."
                     ),
                     2,
                 );
@@ -1907,7 +1899,7 @@ fn check_plotly_table_columns(
             findings,
             Kind::TableAlphabeticalOrder,
             "table-alpha-order",
-            "Table rows are ordered alphabetically while numeric values are unsorted (VDQI p. 178). Order rows by content or value.",
+            "Table rows are ordered alphabetically while numeric values are unsorted. Order rows by content or value.",
             2,
         );
     }
@@ -1928,7 +1920,7 @@ fn check_numeric_precision(
             Kind::TableUnformattedNumbers,
             &format!("{prefix}-{label}"),
             &format!(
-                "Numeric column `{label}` shows unformatted or inconsistent decimals (up to {max_dec} places, VDQI p. 178)."
+                "Numeric column `{label}` shows unformatted or inconsistent decimals (up to {max_dec} places)."
             ),
             2,
         );
@@ -1983,7 +1975,7 @@ fn check_ag_grid_chrome(
             Kind::TableUngroupedRows,
             "ag-ungrouped",
             &format!(
-                "AG Grid displays {row_count} rows without topical `rowGroup` sections (VDQI p. 179). Group dense tables into clusters of 3 to 7 rows."
+                "AG Grid displays {row_count} rows without topical `rowGroup` sections. Group dense tables into clusters of 3 to 7 rows."
             ),
             2,
         );
@@ -1995,7 +1987,7 @@ fn check_ag_grid_chrome(
             findings,
             Kind::TableVerticalRules,
             "ag-column-border",
-            "AG Grid enables vertical `columnBorder` lines (VDQI p. 179). Remove vertical gridlines.",
+            "AG Grid enables vertical `columnBorder` lines. Remove vertical gridlines.",
             2,
         );
     }
@@ -2012,7 +2004,7 @@ fn check_ag_grid_chrome(
             findings,
             Kind::TableZebraStriping,
             "ag-zebra",
-            "AG Grid sets `oddRowBackgroundColor` zebra striping (VDQI p. 179). Use plain backgrounds with horizontal topical dividers.",
+            "AG Grid sets `oddRowBackgroundColor` zebra striping. Use plain backgrounds with horizontal topical dividers.",
             2,
         );
     }
@@ -2042,7 +2034,7 @@ fn check_ag_grid_columns(
                     findings,
                     Kind::TableRawHeader,
                     &format!("ag-header-{hdr}"),
-                    &format!("AG Grid header `{hdr}` is a raw identifier or all-caps label (VDQI p. 183)."),
+                    &format!("AG Grid header `{hdr}` is a raw identifier or all-caps label."),
                     2,
                 );
             }
@@ -2053,9 +2045,7 @@ fn check_ag_grid_columns(
                 findings,
                 Kind::TableRawHeader,
                 &format!("ag-field-{fld}"),
-                &format!(
-                    "AG Grid column `field: '{fld}'` has no spelled-out `headerName` (VDQI p. 183)."
-                ),
+                &format!("AG Grid column `field: '{fld}'` has no spelled-out `headerName`."),
                 2,
             );
         }
@@ -2089,7 +2079,7 @@ fn check_ag_grid_columns(
                     Kind::TableNumberAlignment,
                     &format!("ag-align-{label}"),
                     &format!(
-                        "AG Grid numeric column `{label}` is not right-aligned (VDQI p. 178). Set `type: 'numericColumn'` or `'rightAligned'`."
+                        "AG Grid numeric column `{label}` is not right-aligned. Set `type: 'numericColumn'` or `'rightAligned'`."
                     ),
                     2,
                 );
@@ -2102,7 +2092,7 @@ fn check_ag_grid_columns(
                         Kind::TableMissingZeroAmbiguity,
                         &format!("ag-missing-zero-{label}"),
                         &format!(
-                            "AG Grid column `{label}` mixes exact zeros and missing values with no `valueFormatter` to distinguish them (VDQI p. 145)."
+                            "AG Grid column `{label}` mixes exact zeros and missing values with no `valueFormatter` to distinguish them."
                         ),
                         2,
                     );
@@ -2126,7 +2116,7 @@ fn check_ag_grid_columns(
             findings,
             Kind::TableAlphabeticalOrder,
             "ag-alpha-order",
-            "AG Grid rows are ordered alphabetically while numeric values are unsorted (VDQI p. 178). Sort by content or value.",
+            "AG Grid rows are ordered alphabetically while numeric values are unsorted. Sort by content or value.",
             2,
         );
     }
@@ -2182,7 +2172,7 @@ fn check_mpl_marks_and_canvas(
             findings,
             Kind::VerticalAspectRatio,
             "mpl-vertical",
-            &format!("Single-panel canvas {w:.0} by {h:.0} px is taller than wide (VDQI p. 186)."),
+            &format!("Single-panel canvas {w:.0} by {h:.0} px is taller than wide."),
             2,
         );
     }
@@ -2197,7 +2187,7 @@ fn check_mpl_marks_and_canvas(
             Kind::SmallDataChart,
             "mpl-small-data",
             &format!(
-                "Figure draws only {total_values} values ({SMALL_DATA} or fewer), which a table or sentence shows better (VDQI p. 33)."
+                "Figure draws only {total_values} values ({SMALL_DATA} or fewer), which a table or sentence shows better."
             ),
             2,
         );
@@ -2213,7 +2203,7 @@ fn check_mpl_marks_and_canvas(
             findings,
             Kind::PieChart,
             "mpl-pie",
-            &format!("Pie draws {pie_slices} slices (VDQI p. 178)."),
+            &format!("Pie draws {pie_slices} slices."),
             3,
         );
     }
@@ -2263,7 +2253,7 @@ fn check_mpl_cvd_pairs(ctx: &FigureCtx<'_>, raw: &Value, findings: &mut Vec<Find
                     Kind::CvdCollision,
                     &format!("mpl-cvd-{a}-{b}"),
                     &format!(
-                        "`{a}` and `{b}` collapse under {} with no direct labels (Wilke Ch. 19 p. 238, VDQI p. 183).",
+                        "`{a}` and `{b}` collapse under {} with no direct labels.",
                         format_cvd_modes(&modes)
                     ),
                     3,
@@ -2285,7 +2275,7 @@ fn check_mpl_colors_and_axes(
             findings,
             Kind::DualAxis,
             "mpl-twin",
-            "Figure overlays twin axes on the same panel (VDQI p. 61).",
+            "Figure overlays twin axes on the same panel.",
             3,
         );
     }
@@ -2303,7 +2293,7 @@ fn check_mpl_colors_and_axes(
             findings,
             Kind::NonZeroBaseline,
             "mpl-nonzero",
-            "Bar or area y-axis starts above zero (VDQI p. 54).",
+            "Bar or area y-axis starts above zero.",
             3,
         );
     }
@@ -2321,9 +2311,7 @@ fn check_mpl_colors_and_axes(
                         findings,
                         Kind::MissingContext,
                         &format!("mpl-two-points-{tname}"),
-                        &format!(
-                            "`{tname}` has only two x values with no baseline context (VDQI p. 74)."
-                        ),
+                        &format!("`{tname}` has only two x values with no baseline context."),
                         2,
                     );
                 } else if years.len() > 2
@@ -2353,7 +2341,7 @@ fn check_mpl_texts(
             findings,
             Kind::AllCapsText,
             "mpl-caps",
-            &format!("Title `{title}` is written in all capitals (VDQI p. 183)."),
+            &format!("Title `{title}` is written in all capitals."),
             2,
         );
     }
@@ -2367,7 +2355,7 @@ fn check_mpl_texts(
             findings,
             Kind::RotatedTicks,
             "mpl-rotated",
-            &format!("Tick labels are rotated by {angle:.0} degrees (VDQI p. 183)."),
+            &format!("Tick labels are rotated by {angle:.0} degrees."),
             2,
         );
     }
@@ -2391,7 +2379,7 @@ fn check_mpl_texts(
             findings,
             Kind::DynamitePlot,
             "mpl-dynamite",
-            "Matplotlib bar container attaches error bars, hiding distribution skew and outliers (Cleveland Fig. 3.75, Wilke Fig. 16-10).",
+            "Matplotlib bar container attaches error bars, hiding distribution skew and outliers.",
             2,
         );
     }
@@ -2402,7 +2390,7 @@ fn check_mpl_texts(
             findings,
             Kind::UnlabeledErrorBars,
             "mpl-unlabeled-err",
-            "Matplotlib figure draws error bars without stating whether they show SD, SE, confidence, or credible intervals (Wilke Ch. 16 p. 188).",
+            "Matplotlib figure draws error bars without stating whether they show SD, SE, confidence, or credible intervals.",
             3,
         );
     }
@@ -2417,7 +2405,7 @@ fn check_mpl_texts(
             Kind::UndeflatedMoney,
             "mpl-money",
             &format!(
-                "Figure shows money (`{}`){span_note} without nominal, real, or constant basis (VDQI p. 68).",
+                "Figure shows money (`{}`){span_note} without nominal, real, or constant basis.",
                 matched.as_str()
             ),
             2,

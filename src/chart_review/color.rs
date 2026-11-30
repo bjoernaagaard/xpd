@@ -34,7 +34,7 @@ impl fmt::Display for CvdKind {
 const MIN_NORMAL_DELTA: f64 = 0.12;
 /// Simulated `OKLab` distance below which two categorical series collapse under CVD.
 const CVD_COLLISION_DELTA: f64 = 0.075;
-/// `OKLab` chroma threshold above which large filled areas look overly saturated (Wilke Ch. 19 p. 236).
+/// `OKLab` chroma threshold above which large filled areas look overly saturated, from the `oversaturated-fills` question in `rules/xpd/charts.yml`.
 const OVERSATURATED_CHROMA: f64 = 0.22;
 /// Small luminance reversal tolerance for perceptually smooth multi-hue sequential palettes.
 const LUMINANCE_TOLERANCE: f64 = 0.04;
@@ -279,7 +279,7 @@ pub(crate) fn cvd_collisions(a: Rgb, b: Rgb) -> Vec<CvdKind> {
     .collect()
 }
 
-/// Whether `rgb` exceeds `OKLab` chroma bounds for large filled areas (Wilke Ch. 19 p. 236).
+/// Whether `rgb` exceeds `OKLab` chroma bounds for large filled areas (the `oversaturated-fill` finding).
 pub(crate) fn is_oversaturated_fill(rgb: Rgb) -> bool {
     let (_, a, b) = to_oklab(rgb);
     a.hypot(b) >= OVERSATURATED_CHROMA

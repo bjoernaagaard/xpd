@@ -2,12 +2,18 @@ books:
   tufte:
     short: "Tufte 2001"
     title: "Edward Tufte, \"The Visual Display of Quantitative Information\", second edition"
+    path: "~/library/docs/statistics/tufte2001visual/tufte2001visual.md"
+    sha256: "58d78b6db25499158af51eab3a367799b19dfebca3cb623a505e0753e196f0e5"
   cleveland:
     short: "Cleveland 1994"
     title: "William S. Cleveland, \"The Elements of Graphing Data\", revised edition"
+    path: "~/library/docs/statistics/cleveland1994elements/cleveland1994elements.md"
+    sha256: "bb2dca9e53d24337ec7ff3010eb6bf9502f2969ba566eda4b2227148cc042a67"
   wilke:
     short: "Wilke 2019"
     title: "Claus O. Wilke, \"Fundamentals of Data Visualization\""
+    path: "~/library/docs/statistics/wilke2019fundamentals/wilke2019fundamentals.md"
+    sha256: "ed8286c65b14d29add32c84d1ec3e5506c677f6a7da7c77be953764c3e27ef0d"
 groups:
   - id: graphical-integrity
     heading: "Graphical integrity: distortions of scale, baseline, dimensions, money, or context"
@@ -1285,6 +1291,7 @@ findings:
   - id: cvd-collision
     questions: [color-deficient]
     group: encoding-and-form
+    cite: { book: wilke, page: 238, chapter: "19 Common Pitfalls of Color Use" }
   - id: too-many-colors
     questions: [too-many-colors]
     group: encoding-and-form
@@ -1298,9 +1305,11 @@ findings:
   - id: excess-ticks
     questions: [multifunction]
     group: encoding-and-form
+    cite: { book: tufte, page: 120, chapter: "5 Chartjunk: Vibrations, Grids, and Ducks" }
   - id: alphabetical-order
     questions: [meaningful-id-order]
     group: encoding-and-form
+    cite: { book: tufte, page: 178, chapter: "9 Aesthetics and Technique in Data Graphical Design" }
   - id: zero-missing-ambiguity
     questions: [zero-and-missing]
     group: encoding-and-form
@@ -1308,6 +1317,7 @@ findings:
     questions: [puzzle, labels-on-graphic]
     group: words-and-layout
     rules: [legend-instead-of-labels]
+    cite: { book: tufte, page: 183, chapter: "9 Aesthetics and Technique in Data Graphical Design" }
   - id: legend-order-mismatch
     questions: [legend-visual-order]
     group: words-and-layout
@@ -1341,6 +1351,7 @@ findings:
   - id: poor-banking
     questions: [scale-choice, horizontal-shape]
     group: words-and-layout
+    cite: { book: cleveland, page: 251, chapter: "4.7 Banking to 45°" }
   - id: table-vertical-rules
     questions: [table-rules-and-borders]
     group: tabular-presentation
