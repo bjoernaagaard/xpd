@@ -44,6 +44,7 @@ mod output;
 mod pack;
 mod pack_names;
 mod package_check;
+mod preprocessing_coverage;
 mod private;
 mod project;
 mod query;

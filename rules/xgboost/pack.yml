@@ -1,6 +1,8 @@
 defaultCategory: models
 workflows: [feature-engineering, modeling]
 categoryPrefixes:
+  xgboost.dask.DaskDMatrix: models
+  xgboost.dask.DaskQuantileDMatrix: models
   xgboost.callback: workflow
   xgboost.collective: workflow
   xgboost.compat: workflow

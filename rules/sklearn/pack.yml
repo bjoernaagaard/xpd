@@ -18,6 +18,7 @@ categoryPrefixes:
   sklearn.metrics: evaluation
   sklearn.model_selection: evaluation
   sklearn.pipeline: workflow
+  sklearn.pipeline.make_union: features
   sklearn.preprocessing: features
   sklearn.random_projection: features
   sklearn.utils.compute_class_weight: features

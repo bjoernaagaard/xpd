@@ -9,8 +9,10 @@ categoryPrefixes:
   scipy.signal.detrend: features
   scipy.stats: statistics
   scipy.stats.boxcox: features
+  scipy.stats.gzscore: features
   scipy.stats.mstats.winsorize: features
   scipy.stats.yeojohnson: features
+  scipy.stats.zmap: features
   scipy.stats.zscore: features
 
 # The SciPy pack. Every other .yml file in this folder is a rule.

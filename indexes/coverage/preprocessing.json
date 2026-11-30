@@ -1,0 +1,3778 @@
+{
+  "arch": {
+    "distribution": "arch",
+    "evidence": "Wheel arch/utility/timeseries.py and tagged documentation and arch/tests/test_integer_inputs.py exercise add_trend. Volatility modeling output is separate from input preparation.",
+    "excluded": {
+      "arch.arch_model": {
+        "evidence": [
+          "arch/tests/utility/test_array.py",
+          "doc/source/api.rst",
+          "arch/__init__.py"
+        ],
+        "reason": "Builds a volatility-model specification and may rescale internally for numerical convergence."
+      }
+    },
+    "source": "https://github.com/bashtage/arch/tree/v9.0.0",
+    "symbols": {
+      "arch.utility.timeseries.add_trend": {
+        "callable": "function",
+        "category": "features",
+        "role": "append deterministic trend columns to the model design"
+      }
+    },
+    "version": "9.0.0",
+    "wheel": "https://files.pythonhosted.org/packages/70/60/d5321472e1951bb00a72e254188e6a5210ef66abda6c3cf3a6cebd7ee8c3/arch-9.0.0-cp314-cp314-macosx_10_15_x86_64.whl",
+    "wheel_sha256": "eb7ee4e344ee5433000c31fdf59deb414be4cf33b61684ef43d1a1e0c03e0ca5"
+  },
+  "category_encoders": {
+    "distribution": "category_encoders",
+    "evidence": "Pinned PyPI source archive README and wheel category_encoders/__init__.py exports plus encoder docstrings/examples. The public Git tag list has no 2.11.2 tag. Inspect encoder source against the release archive. Isolated import of the root GLMMEncoder resolved to category_encoders.glmm.GLMMEncoder and accepted min_group_size.",
+    "excluded": {
+      "category_encoders.utils.BaseEncoder": {
+        "evidence": [
+          "category_encoders/utils.py"
+        ],
+        "reason": "Implementation protocol used by the documented concrete encoders. The package export list does not present it as an encoder."
+      },
+      "category_encoders.utils.SupervisedTransformerMixin": {
+        "evidence": [
+          "category_encoders/utils.py"
+        ],
+        "reason": "Implementation protocol used by the documented concrete encoders. The package export list does not present it as an encoder."
+      },
+      "category_encoders.utils.UnsupervisedTransformerMixin": {
+        "evidence": [
+          "category_encoders/utils.py"
+        ],
+        "reason": "Implementation protocol used by the documented concrete encoders. The package export list does not present it as an encoder."
+      }
+    },
+    "source": "https://pypi.org/project/category-encoders/2.11.2/#files",
+    "symbols": {
+      "category_encoders.BackwardDifferenceEncoder": {
+        "callable": "class",
+        "category": "features",
+        "role": "encode categorical input variables"
+      },
+      "category_encoders.BaseNEncoder": {
+        "callable": "class",
+        "category": "features",
+        "role": "encode categorical input variables"
+      },
+      "category_encoders.BinaryEncoder": {
+        "callable": "class",
+        "category": "features",
+        "role": "encode categorical input variables"
+      },
+      "category_encoders.CatBoostEncoder": {
+        "callable": "class",
+        "category": "features",
+        "role": "encode categorical input variables"
+      },
+      "category_encoders.CountEncoder": {
+        "callable": "class",
+        "category": "features",
+        "role": "encode categorical input variables"
+      },
+      "category_encoders.CountTargetEncoder": {
+        "callable": "class",
+        "category": "features",
+        "role": "encode categorical input variables"
+      },
+      "category_encoders.GLMMEncoder": {
+        "callable": "class",
+        "category": "features",
+        "role": "encode categorical input variables"
+      },
+      "category_encoders.GrayEncoder": {
+        "callable": "class",
+        "category": "features",
+        "role": "encode categorical input variables"
+      },
+      "category_encoders.HashingEncoder": {
+        "callable": "class",
+        "category": "features",
+        "role": "encode categorical input variables"
+      },
+      "category_encoders.HelmertEncoder": {
+        "callable": "class",
+        "category": "features",
+        "role": "encode categorical input variables"
+      },
+      "category_encoders.JamesSteinEncoder": {
+        "callable": "class",
+        "category": "features",
+        "role": "encode categorical input variables"
+      },
+      "category_encoders.LeaveOneOutEncoder": {
+        "callable": "class",
+        "category": "features",
+        "role": "encode categorical input variables"
+      },
+      "category_encoders.MEstimateEncoder": {
+        "callable": "class",
+        "category": "features",
+        "role": "encode categorical input variables"
+      },
+      "category_encoders.MultiHotEncoder": {
+        "callable": "class",
+        "category": "features",
+        "role": "encode categorical input variables"
+      },
+      "category_encoders.OneHotEncoder": {
+        "callable": "class",
+        "category": "features",
+        "role": "encode categorical input variables"
+      },
+      "category_encoders.OrdinalEncoder": {
+        "callable": "class",
+        "category": "features",
+        "role": "encode categorical input variables"
+      },
+      "category_encoders.PolynomialEncoder": {
+        "callable": "class",
+        "category": "features",
+        "role": "encode categorical input variables"
+      },
+      "category_encoders.QuantileEncoder": {
+        "callable": "class",
+        "category": "features",
+        "role": "encode categorical input variables"
+      },
+      "category_encoders.RankHotEncoder": {
+        "callable": "class",
+        "category": "features",
+        "role": "encode categorical input variables"
+      },
+      "category_encoders.SumEncoder": {
+        "callable": "class",
+        "category": "features",
+        "role": "encode categorical input variables"
+      },
+      "category_encoders.SummaryEncoder": {
+        "callable": "class",
+        "category": "features",
+        "role": "encode categorical input variables"
+      },
+      "category_encoders.TargetEncoder": {
+        "callable": "class",
+        "category": "features",
+        "query": "encode categories using target mean with smoothing",
+        "role": "encode categorical input variables"
+      },
+      "category_encoders.WOEEncoder": {
+        "callable": "class",
+        "category": "features",
+        "role": "encode categorical input variables"
+      },
+      "category_encoders.wrapper.NestedCVWrapper": {
+        "callable": "class",
+        "category": "features",
+        "role": "cross-fit supervised encoders without training-row target leakage"
+      },
+      "category_encoders.wrapper.PolynomialWrapper": {
+        "callable": "class",
+        "category": "features",
+        "role": "create one supervised encoder per class for multiclass targets"
+      }
+    },
+    "version": "2.11.2",
+    "wheel": "https://files.pythonhosted.org/packages/49/63/4ef7e690078cbb3ceab035477394c877ddf73dfcd9ee2c4606842348440a/category_encoders-2.11.2-py3-none-any.whl",
+    "wheel_sha256": "7c5665d6e0f609f2140f3f1ac6d5e5d0b830f3e0b02646c66b8fea38683d4080"
+  },
+  "coreforecast": {
+    "distribution": "coreforecast",
+    "evidence": "Wheel coreforecast/{lag_transforms,scalers,rolling,expanding,exponentially_weighted}.py, tagged docs and tests. Scalers invert target representations and lag transforms operate on GroupedArray.",
+    "excluded": {},
+    "source": "https://github.com/Nixtla/coreforecast/tree/v0.0.20",
+    "symbols": {
+      "coreforecast.expanding.expanding_max": {
+        "callable": "function",
+        "category": "features",
+        "role": "compute window or exponentially weighted features"
+      },
+      "coreforecast.expanding.expanding_mean": {
+        "callable": "function",
+        "category": "features",
+        "role": "compute window or exponentially weighted features"
+      },
+      "coreforecast.expanding.expanding_min": {
+        "callable": "function",
+        "category": "features",
+        "role": "compute window or exponentially weighted features"
+      },
+      "coreforecast.expanding.expanding_quantile": {
+        "callable": "function",
+        "category": "features",
+        "role": "compute window or exponentially weighted features"
+      },
+      "coreforecast.expanding.expanding_std": {
+        "callable": "function",
+        "category": "features",
+        "role": "compute window or exponentially weighted features"
+      },
+      "coreforecast.exponentially_weighted.exponentially_weighted_mean": {
+        "callable": "function",
+        "category": "features",
+        "role": "compute window or exponentially weighted features"
+      },
+      "coreforecast.lag_transforms.ExpandingMax": {
+        "callable": "class",
+        "category": "features",
+        "role": "build lag features for grouped time series"
+      },
+      "coreforecast.lag_transforms.ExpandingMean": {
+        "callable": "class",
+        "category": "features",
+        "role": "build lag features for grouped time series"
+      },
+      "coreforecast.lag_transforms.ExpandingMin": {
+        "callable": "class",
+        "category": "features",
+        "role": "build lag features for grouped time series"
+      },
+      "coreforecast.lag_transforms.ExpandingQuantile": {
+        "callable": "class",
+        "category": "features",
+        "role": "build lag features for grouped time series"
+      },
+      "coreforecast.lag_transforms.ExpandingStd": {
+        "callable": "class",
+        "category": "features",
+        "role": "build lag features for grouped time series"
+      },
+      "coreforecast.lag_transforms.ExponentiallyWeightedMean": {
+        "callable": "class",
+        "category": "features",
+        "role": "build lag features for grouped time series"
+      },
+      "coreforecast.lag_transforms.Lag": {
+        "callable": "class",
+        "category": "features",
+        "role": "build lag features for grouped time series"
+      },
+      "coreforecast.lag_transforms.RollingMax": {
+        "callable": "class",
+        "category": "features",
+        "role": "build lag features for grouped time series"
+      },
+      "coreforecast.lag_transforms.RollingMean": {
+        "callable": "class",
+        "category": "features",
+        "role": "build lag features for grouped time series"
+      },
+      "coreforecast.lag_transforms.RollingMin": {
+        "callable": "class",
+        "category": "features",
+        "role": "build lag features for grouped time series"
+      },
+      "coreforecast.lag_transforms.RollingQuantile": {
+        "callable": "class",
+        "category": "features",
+        "role": "build lag features for grouped time series"
+      },
+      "coreforecast.lag_transforms.RollingStd": {
+        "callable": "class",
+        "category": "features",
+        "role": "build lag features for grouped time series"
+      },
+      "coreforecast.lag_transforms.SeasonalRollingMax": {
+        "callable": "class",
+        "category": "features",
+        "role": "build lag features for grouped time series"
+      },
+      "coreforecast.lag_transforms.SeasonalRollingMean": {
+        "callable": "class",
+        "category": "features",
+        "role": "build lag features for grouped time series"
+      },
+      "coreforecast.lag_transforms.SeasonalRollingMin": {
+        "callable": "class",
+        "category": "features",
+        "role": "build lag features for grouped time series"
+      },
+      "coreforecast.lag_transforms.SeasonalRollingQuantile": {
+        "callable": "class",
+        "category": "features",
+        "role": "build lag features for grouped time series"
+      },
+      "coreforecast.lag_transforms.SeasonalRollingStd": {
+        "callable": "class",
+        "category": "features",
+        "role": "build lag features for grouped time series"
+      },
+      "coreforecast.rolling.rolling_max": {
+        "callable": "function",
+        "category": "features",
+        "role": "compute window or exponentially weighted features"
+      },
+      "coreforecast.rolling.rolling_mean": {
+        "callable": "function",
+        "category": "features",
+        "role": "compute window or exponentially weighted features"
+      },
+      "coreforecast.rolling.rolling_min": {
+        "callable": "function",
+        "category": "features",
+        "role": "compute window or exponentially weighted features"
+      },
+      "coreforecast.rolling.rolling_quantile": {
+        "callable": "function",
+        "category": "features",
+        "role": "compute window or exponentially weighted features"
+      },
+      "coreforecast.rolling.rolling_std": {
+        "callable": "function",
+        "category": "features",
+        "role": "compute window or exponentially weighted features"
+      },
+      "coreforecast.rolling.seasonal_rolling_max": {
+        "callable": "function",
+        "category": "features",
+        "role": "compute window or exponentially weighted features"
+      },
+      "coreforecast.rolling.seasonal_rolling_mean": {
+        "callable": "function",
+        "category": "features",
+        "role": "compute window or exponentially weighted features"
+      },
+      "coreforecast.rolling.seasonal_rolling_min": {
+        "callable": "function",
+        "category": "features",
+        "role": "compute window or exponentially weighted features"
+      },
+      "coreforecast.rolling.seasonal_rolling_quantile": {
+        "callable": "function",
+        "category": "features",
+        "role": "compute window or exponentially weighted features"
+      },
+      "coreforecast.rolling.seasonal_rolling_std": {
+        "callable": "function",
+        "category": "features",
+        "role": "compute window or exponentially weighted features"
+      },
+      "coreforecast.scalers.AutoDifferences": {
+        "callable": "class",
+        "category": "features",
+        "role": "transform grouped targets or fit a Box-Cox parameter"
+      },
+      "coreforecast.scalers.AutoSeasonalDifferences": {
+        "callable": "class",
+        "category": "features",
+        "role": "transform grouped targets or fit a Box-Cox parameter"
+      },
+      "coreforecast.scalers.AutoSeasonalityAndDifferences": {
+        "callable": "class",
+        "category": "features",
+        "role": "transform grouped targets or fit a Box-Cox parameter"
+      },
+      "coreforecast.scalers.Difference": {
+        "callable": "class",
+        "category": "features",
+        "role": "transform grouped targets or fit a Box-Cox parameter"
+      },
+      "coreforecast.scalers.LocalBoxCoxScaler": {
+        "callable": "class",
+        "category": "features",
+        "query": "Box-Cox transform each series locally and invert forecasts",
+        "role": "transform grouped targets or fit a Box-Cox parameter"
+      },
+      "coreforecast.scalers.LocalMinMaxScaler": {
+        "callable": "class",
+        "category": "features",
+        "role": "transform grouped targets or fit a Box-Cox parameter"
+      },
+      "coreforecast.scalers.LocalRobustScaler": {
+        "callable": "class",
+        "category": "features",
+        "role": "transform grouped targets or fit a Box-Cox parameter"
+      },
+      "coreforecast.scalers.LocalStandardScaler": {
+        "callable": "class",
+        "category": "features",
+        "role": "transform grouped targets or fit a Box-Cox parameter"
+      },
+      "coreforecast.scalers.boxcox": {
+        "callable": "function",
+        "category": "features",
+        "role": "compute, estimate or invert the Box-Cox transform"
+      },
+      "coreforecast.scalers.boxcox_lambda": {
+        "callable": "function",
+        "category": "features",
+        "role": "compute, estimate or invert the Box-Cox transform"
+      },
+      "coreforecast.scalers.inv_boxcox": {
+        "callable": "function",
+        "category": "features",
+        "role": "compute, estimate or invert the Box-Cox transform"
+      }
+    },
+    "version": "0.0.20",
+    "wheel": "https://files.pythonhosted.org/packages/c3/01/fc6b4fc7a88502ad3cfb200167ace8e9cabb1a0bfb991e86ce16c1a2560d/coreforecast-0.0.20-cp314-cp314-macosx_10_15_x86_64.whl",
+    "wheel_sha256": "a2964de3509b39800174a5bdeb2d73fd1af9f1ca8f94afe84312249658e7755c"
+  },
+  "cvxpy": {
+    "distribution": "cvxpy",
+    "evidence": "cvxpy/__init__.py, doc/source and cvxpy/tests",
+    "excluded": {
+      "cvxpy.transforms": {
+        "evidence": [
+          "cvxpy/tests/test_grad.py",
+          "doc/source/api_reference/cvxpy.transforms.rst",
+          "cvxpy/__init__.py"
+        ],
+        "reason": "Convex optimization reformulations of objectives and constraints."
+      }
+    },
+    "source": "https://github.com/cvxpy/cvxpy/tree/v1.9.3",
+    "symbols": {},
+    "version": "1.9.3",
+    "wheel": "https://files.pythonhosted.org/packages/d1/0f/8411ba67c66293614969af87599fbb3f205079db3b0d6ef68045b36b3082/cvxpy-1.9.3-cp314-cp314-macosx_10_15_x86_64.whl",
+    "wheel_sha256": "b7d2f15524068703909fa6dd9778168eb089aa08d0ae716021554aa281980bcf"
+  },
+  "dspy": {
+    "distribution": "dspy",
+    "evidence": "dspy/__init__.py, docs and tests",
+    "excluded": {
+      "dspy.Adapter": {
+        "evidence": [
+          "tests/adapters/test_json_adapter.py",
+          "docs/docs/api/adapters/Adapter.md",
+          "dspy/adapters/chat_adapter.py"
+        ],
+        "reason": "Formats model prompts and parses LM responses; it does not preprocess numeric or tabular model inputs."
+      }
+    },
+    "source": "https://github.com/stanfordnlp/dspy/tree/3.5.0",
+    "symbols": {},
+    "version": "3.5.0",
+    "wheel": "https://files.pythonhosted.org/packages/67/ab/0104d0ffed26493858758f378777747bb8e205b339443dbc6f7a636e0d48/dspy-3.5.0-py3-none-any.whl",
+    "wheel_sha256": "4e7b7eb62058b614f8debcbd907aa4252b539fccd555b077068b050141ab6fdd"
+  },
+  "effector": {
+    "distribution": "effector",
+    "evidence": "effector/__init__.py, docs and tests",
+    "excluded": {
+      "effector.FeatureEffect": {
+        "evidence": [
+          "tests/test_feature_effect.py",
+          "docs/design.md",
+          "effector/feature_effect.py"
+        ],
+        "reason": "Computes and plots feature effects after a model is available."
+      },
+      "effector.from_dataframe": {
+        "evidence": [
+          "effector/ingestion.py",
+          "tests/test_unit_ingestion.py"
+        ],
+        "reason": "Creates an explanation schema and report inputs."
+      }
+    },
+    "source": "https://github.com/givasile/effector/tree/v0.6.0",
+    "symbols": {},
+    "version": "0.6.0",
+    "wheel": "https://files.pythonhosted.org/packages/86/5c/f9f26e4e00744b2acc50c1151a74a812b6e76ef31e2a1af417e47fce4198/effector-0.6.0-py3-none-any.whl",
+    "wheel_sha256": "0e23c0976a29ef5ecec154b88a7688c29bf148c498b8515c002a18b372f95ad3"
+  },
+  "feature_engine": {
+    "distribution": "feature_engine",
+    "evidence": "Wheel __all__ for each transformer family and tagged docs/api_doc, docs/user_guide and tests. The family package exports are the reference surface.",
+    "excluded": {
+      "feature_engine.dataframe_checks": {
+        "evidence": [
+          "tests/test_dataframe_checks.py",
+          "feature_engine/encoding/woe.py"
+        ],
+        "reason": "Checks input containers for compatibility."
+      },
+      "feature_engine.datasets": {
+        "evidence": [
+          "tests/test_datasets/datasets.py",
+          "docs/index.rst",
+          "feature_engine/selection/mrmr.py"
+        ],
+        "reason": "Datasets supply toy inputs for examples."
+      },
+      "feature_engine.pipeline": {
+        "evidence": [
+          "tests/test_pipeline/test_pipeline.py",
+          "docs/api_doc/pipeline/Pipeline.rst",
+          "feature_engine/pipeline/pipeline.py"
+        ],
+        "reason": "Pipeline composes actions and aligns sample-changing y rather than defining a preprocessing algorithm."
+      },
+      "feature_engine.tags": {
+        "evidence": [
+          "tests/test_creation/test_geo_features.py",
+          "docs/conf.py",
+          "feature_engine/tags.py"
+        ],
+        "reason": "Tags describe transformer metadata."
+      },
+      "feature_engine.variable_handling": {
+        "evidence": [
+          "tests/test_variable_handling/test_find_variables.py",
+          "docs/api_doc/index.rst",
+          "feature_engine/selection/mrmr.py"
+        ],
+        "reason": "Helpers validate or enumerate variable lists for transformer implementations."
+      }
+    },
+    "source": "https://github.com/feature-engine/feature_engine/tree/v1.9.4",
+    "symbols": {
+      "feature_engine.creation.CyclicalFeatures": {
+        "callable": "class",
+        "category": "features",
+        "role": "prepare tabular inputs using creation"
+      },
+      "feature_engine.creation.DecisionTreeFeatures": {
+        "callable": "class",
+        "category": "features",
+        "role": "prepare tabular inputs using creation"
+      },
+      "feature_engine.creation.GeoDistanceFeatures": {
+        "callable": "class",
+        "category": "features",
+        "role": "prepare tabular inputs using creation"
+      },
+      "feature_engine.creation.MathFeatures": {
+        "callable": "class",
+        "category": "features",
+        "role": "prepare tabular inputs using creation"
+      },
+      "feature_engine.creation.RelativeFeatures": {
+        "callable": "class",
+        "category": "features",
+        "role": "prepare tabular inputs using creation"
+      },
+      "feature_engine.datetime.DatetimeFeatures": {
+        "callable": "class",
+        "category": "features",
+        "role": "prepare tabular inputs using datetime"
+      },
+      "feature_engine.datetime.DatetimeOrdinal": {
+        "callable": "class",
+        "category": "features",
+        "role": "prepare tabular inputs using datetime"
+      },
+      "feature_engine.datetime.DatetimeSubtraction": {
+        "callable": "class",
+        "category": "features",
+        "role": "prepare tabular inputs using datetime"
+      },
+      "feature_engine.discretisation.ArbitraryDiscretiser": {
+        "callable": "class",
+        "category": "features",
+        "role": "prepare tabular inputs using discretisation"
+      },
+      "feature_engine.discretisation.DecisionTreeDiscretiser": {
+        "callable": "class",
+        "category": "features",
+        "role": "prepare tabular inputs using discretisation"
+      },
+      "feature_engine.discretisation.EqualFrequencyDiscretiser": {
+        "callable": "class",
+        "category": "features",
+        "role": "prepare tabular inputs using discretisation"
+      },
+      "feature_engine.discretisation.EqualWidthDiscretiser": {
+        "callable": "class",
+        "category": "features",
+        "role": "prepare tabular inputs using discretisation"
+      },
+      "feature_engine.discretisation.GeometricWidthDiscretiser": {
+        "callable": "class",
+        "category": "features",
+        "role": "prepare tabular inputs using discretisation"
+      },
+      "feature_engine.encoding.CountFrequencyEncoder": {
+        "callable": "class",
+        "category": "features",
+        "role": "prepare tabular inputs using encoding"
+      },
+      "feature_engine.encoding.DecisionTreeEncoder": {
+        "callable": "class",
+        "category": "features",
+        "role": "prepare tabular inputs using encoding"
+      },
+      "feature_engine.encoding.MeanEncoder": {
+        "callable": "class",
+        "category": "features",
+        "role": "prepare tabular inputs using encoding"
+      },
+      "feature_engine.encoding.OneHotEncoder": {
+        "callable": "class",
+        "category": "features",
+        "role": "prepare tabular inputs using encoding"
+      },
+      "feature_engine.encoding.OrdinalEncoder": {
+        "callable": "class",
+        "category": "features",
+        "role": "prepare tabular inputs using encoding"
+      },
+      "feature_engine.encoding.RareLabelEncoder": {
+        "callable": "class",
+        "category": "features",
+        "role": "prepare tabular inputs using encoding"
+      },
+      "feature_engine.encoding.StringSimilarityEncoder": {
+        "callable": "class",
+        "category": "features",
+        "role": "prepare tabular inputs using encoding"
+      },
+      "feature_engine.encoding.WoEEncoder": {
+        "callable": "class",
+        "category": "features",
+        "role": "prepare tabular inputs using encoding"
+      },
+      "feature_engine.imputation.AddMissingIndicator": {
+        "callable": "class",
+        "category": "features",
+        "role": "prepare tabular inputs using imputation"
+      },
+      "feature_engine.imputation.ArbitraryNumberImputer": {
+        "callable": "class",
+        "category": "features",
+        "role": "prepare tabular inputs using imputation"
+      },
+      "feature_engine.imputation.CategoricalImputer": {
+        "callable": "class",
+        "category": "features",
+        "role": "prepare tabular inputs using imputation"
+      },
+      "feature_engine.imputation.DropMissingData": {
+        "callable": "class",
+        "category": "features",
+        "role": "prepare tabular inputs using imputation"
+      },
+      "feature_engine.imputation.EndTailImputer": {
+        "callable": "class",
+        "category": "features",
+        "role": "prepare tabular inputs using imputation"
+      },
+      "feature_engine.imputation.MeanMedianImputer": {
+        "callable": "class",
+        "category": "features",
+        "query": "fill missing values with median per column",
+        "role": "prepare tabular inputs using imputation"
+      },
+      "feature_engine.imputation.RandomSampleImputer": {
+        "callable": "class",
+        "category": "features",
+        "role": "prepare tabular inputs using imputation"
+      },
+      "feature_engine.outliers.ArbitraryOutlierCapper": {
+        "callable": "class",
+        "category": "features",
+        "role": "prepare tabular inputs using outliers"
+      },
+      "feature_engine.outliers.OutlierTrimmer": {
+        "callable": "class",
+        "category": "features",
+        "role": "prepare tabular inputs using outliers"
+      },
+      "feature_engine.outliers.Winsorizer": {
+        "callable": "class",
+        "category": "features",
+        "role": "prepare tabular inputs using outliers"
+      },
+      "feature_engine.preprocessing.MatchCategories": {
+        "callable": "class",
+        "category": "features",
+        "role": "prepare tabular inputs using preprocessing"
+      },
+      "feature_engine.preprocessing.MatchVariables": {
+        "callable": "class",
+        "category": "features",
+        "query": "align inference dataframe columns with training",
+        "role": "prepare tabular inputs using preprocessing"
+      },
+      "feature_engine.scaling.MeanNormalizationScaler": {
+        "callable": "class",
+        "category": "features",
+        "role": "prepare tabular inputs using scaling"
+      },
+      "feature_engine.selection.DropConstantFeatures": {
+        "callable": "class",
+        "category": "features",
+        "role": "prepare tabular inputs using selection"
+      },
+      "feature_engine.selection.DropCorrelatedFeatures": {
+        "callable": "class",
+        "category": "features",
+        "role": "prepare tabular inputs using selection"
+      },
+      "feature_engine.selection.DropDuplicateFeatures": {
+        "callable": "class",
+        "category": "features",
+        "role": "prepare tabular inputs using selection"
+      },
+      "feature_engine.selection.DropFeatures": {
+        "callable": "class",
+        "category": "features",
+        "role": "prepare tabular inputs using selection"
+      },
+      "feature_engine.selection.DropHighPSIFeatures": {
+        "callable": "class",
+        "category": "features",
+        "role": "prepare tabular inputs using selection"
+      },
+      "feature_engine.selection.MRMR": {
+        "callable": "class",
+        "category": "features",
+        "query": "select minimally redundant relevant features",
+        "role": "prepare tabular inputs using selection"
+      },
+      "feature_engine.selection.ProbeFeatureSelection": {
+        "callable": "class",
+        "category": "features",
+        "role": "prepare tabular inputs using selection"
+      },
+      "feature_engine.selection.RecursiveFeatureAddition": {
+        "callable": "class",
+        "category": "features",
+        "role": "prepare tabular inputs using selection"
+      },
+      "feature_engine.selection.RecursiveFeatureElimination": {
+        "callable": "class",
+        "category": "features",
+        "role": "prepare tabular inputs using selection"
+      },
+      "feature_engine.selection.SelectByInformationValue": {
+        "callable": "class",
+        "category": "features",
+        "role": "prepare tabular inputs using selection"
+      },
+      "feature_engine.selection.SelectByShuffling": {
+        "callable": "class",
+        "category": "features",
+        "role": "prepare tabular inputs using selection"
+      },
+      "feature_engine.selection.SelectBySingleFeaturePerformance": {
+        "callable": "class",
+        "category": "features",
+        "role": "prepare tabular inputs using selection"
+      },
+      "feature_engine.selection.SelectByTargetMeanPerformance": {
+        "callable": "class",
+        "category": "features",
+        "role": "prepare tabular inputs using selection"
+      },
+      "feature_engine.selection.SmartCorrelatedSelection": {
+        "callable": "class",
+        "category": "features",
+        "role": "prepare tabular inputs using selection"
+      },
+      "feature_engine.text.TextFeatures": {
+        "callable": "class",
+        "category": "features",
+        "role": "prepare tabular inputs using text"
+      },
+      "feature_engine.timeseries.forecasting.ExpandingWindowFeatures": {
+        "callable": "class",
+        "category": "features",
+        "role": "create lag and window features"
+      },
+      "feature_engine.timeseries.forecasting.LagFeatures": {
+        "callable": "class",
+        "category": "features",
+        "role": "create lag and window features"
+      },
+      "feature_engine.timeseries.forecasting.WindowFeatures": {
+        "callable": "class",
+        "category": "features",
+        "role": "create lag and window features"
+      },
+      "feature_engine.transformation.ArcSinhTransformer": {
+        "callable": "class",
+        "category": "features",
+        "role": "prepare tabular inputs using transformation"
+      },
+      "feature_engine.transformation.ArcsinTransformer": {
+        "callable": "class",
+        "category": "features",
+        "role": "prepare tabular inputs using transformation"
+      },
+      "feature_engine.transformation.BoxCoxTransformer": {
+        "callable": "class",
+        "category": "features",
+        "role": "prepare tabular inputs using transformation"
+      },
+      "feature_engine.transformation.LogCpTransformer": {
+        "callable": "class",
+        "category": "features",
+        "role": "prepare tabular inputs using transformation"
+      },
+      "feature_engine.transformation.LogTransformer": {
+        "callable": "class",
+        "category": "features",
+        "role": "prepare tabular inputs using transformation"
+      },
+      "feature_engine.transformation.PowerTransformer": {
+        "callable": "class",
+        "category": "features",
+        "role": "prepare tabular inputs using transformation"
+      },
+      "feature_engine.transformation.ReciprocalTransformer": {
+        "callable": "class",
+        "category": "features",
+        "role": "prepare tabular inputs using transformation"
+      },
+      "feature_engine.transformation.YeoJohnsonTransformer": {
+        "callable": "class",
+        "category": "features",
+        "role": "prepare tabular inputs using transformation"
+      },
+      "feature_engine.wrappers.SklearnTransformerWrapper": {
+        "callable": "class",
+        "category": "features",
+        "role": "prepare tabular inputs using wrappers"
+      }
+    },
+    "version": "1.9.4",
+    "wheel": "https://files.pythonhosted.org/packages/5c/92/698f823c1e0a4affe75d8dc6685639b82c65241bdda1f04f6a69fd162119/feature_engine-1.9.4-py3-none-any.whl",
+    "wheel_sha256": "a1181dcb25fc906cc74dd4f2947c49a71012a727d30a4505f2418419c83ace9e"
+  },
+  "fippy": {
+    "distribution": "fippy",
+    "evidence": "Wheel fippy exports, tagged src/fippy/{groups,explainer}.py, README.md and tests/test_suite3_samplers_and_basic.py describe grouping and conditional sampling for fitted-model importance.",
+    "excluded": {
+      "fippy.FeatureGroup": {
+        "evidence": [
+          "src/fippy/groups.py"
+        ],
+        "reason": "Defines groups for importance evaluation."
+      },
+      "fippy.samplers": {
+        "evidence": [
+          "tests/test_suite3_samplers_and_basic.py",
+          "src/fippy/explainer.py"
+        ],
+        "reason": "Provide conditional draws for fitted-model importance evaluation."
+      }
+    },
+    "source": "https://github.com/gcskoenig/fippy/tree/v0.2.0",
+    "symbols": {},
+    "version": "0.2.0",
+    "wheel": "https://files.pythonhosted.org/packages/54/fb/bd79418598f6ead15397c0566df5a56a82aac82c58263504148d044d76a2/fippy-0.2.0-py3-none-any.whl",
+    "wheel_sha256": "44400c6e46c85d279740cee70f64205945092ab8081a2028d2c34a60662bb821"
+  },
+  "glum": {
+    "distribution": "glum",
+    "evidence": "Wheel glum/_glm.py, tagged docs and tests for categorical formula design, scale_predictors and sample_weight. Scaling is owned by the fitted GLM.",
+    "excluded": {},
+    "source": "https://github.com/Quantco/glum/tree/v3.5.0",
+    "symbols": {
+      "glum.GeneralizedLinearRegressor": {
+        "callable": "class",
+        "category": "models",
+        "parameters": [
+          "scale_predictors"
+        ],
+        "role": "fit a GLM with optional predictor scaling and training weights"
+      },
+      "glum.GeneralizedLinearRegressorCV": {
+        "callable": "class",
+        "category": "models",
+        "role": "fit a GLM with optional predictor scaling and training weights"
+      }
+    },
+    "version": "3.5.0",
+    "wheel": "https://files.pythonhosted.org/packages/66/83/755fa306608fb82af93e92435fe981032efdd2be4fbbc9d80016348ac6b8/glum-3.5.0-cp314-cp314-macosx_10_15_x86_64.whl",
+    "wheel_sha256": "f12a3e8fc751a15a44078a05f9c799394beeaf26c67830573a6ae9ceeed097cf"
+  },
+  "hamilton": {
+    "distribution": "apache_hamilton",
+    "evidence": "Wheel hamilton/function_modifiers and tagged examples, hamilton/function_modifiers_base.py, docs and tests. The framework executes user-defined data flow rather than supplying the transforms.",
+    "excluded": {
+      "hamilton.function_modifiers": {
+        "evidence": [
+          "tests/nodes.py",
+          "examples/cli/README.md",
+          "hamilton/function_modifiers_base.py"
+        ],
+        "reason": "DAG decorators describe how to execute user-supplied feature functions."
+      }
+    },
+    "source": "https://github.com/apache/hamilton/tree/apache-hamilton-v1.90.0-incubating",
+    "symbols": {},
+    "version": "1.90.0",
+    "wheel": "https://files.pythonhosted.org/packages/fe/ec/c672e72dd66b633fb65e6011bc7c30c128e090364f8497660b7869e10123/apache_hamilton-1.90.0-py3-none-any.whl",
+    "wheel_sha256": "95e356f7cb23e1a10d44fd0cf5efd3fb36a077b4ccb673950c92005bfdec2ff7"
+  },
+  "hierarchicalforecast": {
+    "distribution": "hierarchicalforecast",
+    "evidence": "Wheel core.py, utils.py and methods.py, tagged notebooks/docs and tests exercise aggregation before forecasting and reconciliation afterward.",
+    "excluded": {
+      "hierarchicalforecast.core.HierarchicalReconciliation": {
+        "evidence": [
+          "tests/test_core.py",
+          "docs/core.html.md",
+          "hierarchicalforecast/core.py"
+        ],
+        "reason": "Combines forecasts after base model prediction; it does not prepare input features."
+      }
+    },
+    "source": "https://github.com/Nixtla/hierarchicalforecast/tree/v1.5.3",
+    "symbols": {
+      "hierarchicalforecast.utils.aggregate": {
+        "callable": "function",
+        "category": "data",
+        "role": "aggregate raw series along hierarchy levels for forecasting"
+      }
+    },
+    "version": "1.5.3",
+    "wheel": "https://files.pythonhosted.org/packages/b7/8e/b34aa3f35fce390b6cbd96faa74b48af99c1d432566bdcdaa53d4d99c6e6/hierarchicalforecast-1.5.3-cp314-cp314-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl",
+    "wheel_sha256": "cdfe0556f8942c107a63375c603fac2feaa5bc7b9bd03d52ce4721d520fe22b7"
+  },
+  "lightgbm": {
+    "distribution": "lightgbm",
+    "evidence": "Wheel lightgbm/basic.py and sklearn.py, tagged docs/Python-API.rst, examples and tests/python_package_test. Dataset carries labels and observation weights into training.",
+    "excluded": {
+      "lightgbm.Booster": {
+        "evidence": [
+          "python-package/lightgbm/basic.py",
+          "docs/Python-API.rst"
+        ],
+        "reason": "Fitted model and prediction API, including feature contributions."
+      }
+    },
+    "source": "https://github.com/lightgbm-org/LightGBM/tree/v4.7.0",
+    "symbols": {
+      "lightgbm.Dataset": {
+        "callable": "class",
+        "category": "models",
+        "parameters": [
+          "weight",
+          "categorical_feature"
+        ],
+        "role": "supply labels, categories and sample weights to native training"
+      }
+    },
+    "version": "4.7.0",
+    "wheel": "https://files.pythonhosted.org/packages/cd/05/7213965863cba1ed0150ad045bceed6276a1afaaaedbaeff4699ec4f0ccb/lightgbm-4.7.0-py3-none-macosx_10_15_x86_64.whl",
+    "wheel_sha256": "dfc1cfe8e760387be1e7ba7a214688be21fdff96e4ed9749188f83e1877c2477"
+  },
+  "linearmodels": {
+    "distribution": "linearmodels",
+    "evidence": "Wheel panel/data.py, panel/model.py and top-level exports, tagged doc/source and linearmodels/tests/panel. PanelData provides explicit panel preprocessing and PanelOLS accepts weights.",
+    "excluded": {},
+    "source": "https://github.com/bashtage/linearmodels/tree/v7.1",
+    "symbols": {
+      "linearmodels.PanelOLS": {
+        "callable": "class",
+        "category": "models",
+        "parameters": [
+          "weights"
+        ],
+        "role": "fit panel regression with weights and fixed effects"
+      },
+      "linearmodels.panel.data.PanelData": {
+        "callable": "class",
+        "category": "data",
+        "role": "organize panel inputs and generate within-group transformations"
+      }
+    },
+    "version": "7.1",
+    "wheel": "https://files.pythonhosted.org/packages/13/b7/ba5d6c2f34605ebed9d2f748009d2f8779f5daba2c33ef52d370823822f4/linearmodels-7.1-cp314-cp314-macosx_10_15_x86_64.whl",
+    "wheel_sha256": "2bdb39d76a5ab5a65ae0dd42eef9a8cc4f68c78f8aed6b613076e38c9638739c"
+  },
+  "manimgx": {
+    "distribution": "manimgx",
+    "evidence": "manimgx/__init__.py, docs and tests",
+    "excluded": {
+      "manimgx.normalize": {
+        "evidence": [
+          "tests/integration/cases/space_ops_angle_normal_demo/scene.py",
+          "examples/pythagoras.py",
+          "src/manimgx/mobject.py"
+        ],
+        "reason": "Normalizes geometric vectors for animation."
+      }
+    },
+    "source": "https://github.com/academa-labs/manimgx/tree/v0.1.1",
+    "symbols": {},
+    "version": "0.1.1",
+    "wheel": "https://files.pythonhosted.org/packages/20/84/731a691e1d8688159c109c27e583322ca1e3bb3ebf958a21599aa4e3faee/manimgx-0.1.1-cp313-abi3-macosx_11_0_x86_64.whl",
+    "wheel_sha256": "c6a3507031f2cb8bceb889fb69fd0dbdd34de3bf98d6bb389675424b202e7373"
+  },
+  "mapie": {
+    "distribution": "mapie",
+    "evidence": "Wheel mapie/conditional_conformal_prediction.py and conformity_scores exports with tagged doc and tests. The pinned wheel has neither TransferConformal nor estimate_density_ratio. The conditional split conformal classes construct prediction intervals.",
+    "excluded": {
+      "mapie.conditional_conformal_prediction.ConditionalSplitConformalClassifier": {
+        "evidence": [
+          "mapie/tests/test_conditional.py",
+          "doc/content/getting-started/choosing-algorithm.md",
+          "mapie/conditional_conformal_prediction.py"
+        ],
+        "reason": "Builds conditional prediction sets for a previously fitted classifier."
+      },
+      "mapie.conditional_conformal_prediction.ConditionalSplitConformalRegressor": {
+        "evidence": [
+          "mapie/tests/test_conditional.py",
+          "doc/content/getting-started/choosing-algorithm.md",
+          "mapie/conditional_conformal_prediction.py"
+        ],
+        "reason": "Builds conditional prediction intervals from a previously fitted estimator and a calibration set."
+      },
+      "mapie.conformity_scores.ResidualNormalisedScore": {
+        "evidence": [
+          "mapie/tests/test_regression.py",
+          "examples/regression/2-advanced-analysis/plot_ResidualNormalisedScore_tutorial.py",
+          "mapie/regression/regression.py"
+        ],
+        "reason": "Normalizes residual conformity scores for calibration, not training targets or input features."
+      }
+    },
+    "source": "https://github.com/scikit-learn-contrib/MAPIE/tree/v1.6.0",
+    "symbols": {},
+    "version": "1.6.0",
+    "wheel": "https://files.pythonhosted.org/packages/67/d2/c2a652d10310b8e10731bcff875d0dd1b2fe1e682e73579ef33f428ad6ba/mapie-1.6.0-py3-none-any.whl",
+    "wheel_sha256": "6bb6b217f33f1301913d230efab68b8b6ec3c0dcdf1e7ad28ccce73435f71dfb"
+  },
+  "mlforecast": {
+    "distribution": "mlforecast",
+    "evidence": "Wheel mlforecast/{feature_engineering,lag_transforms,target_transforms,forecast}.py, tagged nbs/docs and tests, including test_lag_transforms and test_target_transforms.",
+    "excluded": {
+      "mlforecast.target_transforms.BaseTargetTransform": {
+        "evidence": [
+          "mlforecast/target_transforms.py",
+          "docs/target_transforms.html.md"
+        ],
+        "reason": "Abstract extension contract, with no concrete target transformation."
+      }
+    },
+    "source": "https://github.com/Nixtla/mlforecast/tree/v1.1.0",
+    "symbols": {
+      "mlforecast.MLForecast": {
+        "callable": "class",
+        "category": "models",
+        "role": "fit forecasts with per-observation training weights"
+      },
+      "mlforecast.MLForecast.cross_validation": {
+        "callable": "method",
+        "category": "models",
+        "parameters": [
+          "weight_col"
+        ],
+        "role": "route per-row weights from the identified training column"
+      },
+      "mlforecast.MLForecast.fit": {
+        "callable": "method",
+        "category": "models",
+        "parameters": [
+          "weight_col"
+        ],
+        "role": "route per-row weights from the identified training column"
+      },
+      "mlforecast.feature_engineering.transform_exog": {
+        "callable": "function",
+        "category": "features",
+        "query": "apply lag transforms to exogenous features",
+        "role": "apply lag transforms to exogenous columns"
+      },
+      "mlforecast.lag_transforms.Combine": {
+        "callable": "class",
+        "category": "features",
+        "role": "build lag and window features for forecasting"
+      },
+      "mlforecast.lag_transforms.ExpandingMax": {
+        "callable": "class",
+        "category": "features",
+        "role": "build lag and window features for forecasting"
+      },
+      "mlforecast.lag_transforms.ExpandingMean": {
+        "callable": "class",
+        "category": "features",
+        "role": "build lag and window features for forecasting"
+      },
+      "mlforecast.lag_transforms.ExpandingMin": {
+        "callable": "class",
+        "category": "features",
+        "role": "build lag and window features for forecasting"
+      },
+      "mlforecast.lag_transforms.ExpandingQuantile": {
+        "callable": "class",
+        "category": "features",
+        "role": "build lag and window features for forecasting"
+      },
+      "mlforecast.lag_transforms.ExpandingStd": {
+        "callable": "class",
+        "category": "features",
+        "role": "build lag and window features for forecasting"
+      },
+      "mlforecast.lag_transforms.ExponentiallyWeightedMean": {
+        "callable": "class",
+        "category": "features",
+        "role": "build lag and window features for forecasting"
+      },
+      "mlforecast.lag_transforms.LookupLag": {
+        "callable": "class",
+        "category": "features",
+        "role": "build lag and window features for forecasting"
+      },
+      "mlforecast.lag_transforms.Offset": {
+        "callable": "class",
+        "category": "features",
+        "role": "build lag and window features for forecasting"
+      },
+      "mlforecast.lag_transforms.RollingMax": {
+        "callable": "class",
+        "category": "features",
+        "role": "build lag and window features for forecasting"
+      },
+      "mlforecast.lag_transforms.RollingMean": {
+        "callable": "class",
+        "category": "features",
+        "role": "build lag and window features for forecasting"
+      },
+      "mlforecast.lag_transforms.RollingMin": {
+        "callable": "class",
+        "category": "features",
+        "role": "build lag and window features for forecasting"
+      },
+      "mlforecast.lag_transforms.RollingQuantile": {
+        "callable": "class",
+        "category": "features",
+        "role": "build lag and window features for forecasting"
+      },
+      "mlforecast.lag_transforms.RollingStd": {
+        "callable": "class",
+        "category": "features",
+        "role": "build lag and window features for forecasting"
+      },
+      "mlforecast.lag_transforms.SeasonalRollingMax": {
+        "callable": "class",
+        "category": "features",
+        "role": "build lag and window features for forecasting"
+      },
+      "mlforecast.lag_transforms.SeasonalRollingMean": {
+        "callable": "class",
+        "category": "features",
+        "role": "build lag and window features for forecasting"
+      },
+      "mlforecast.lag_transforms.SeasonalRollingMin": {
+        "callable": "class",
+        "category": "features",
+        "role": "build lag and window features for forecasting"
+      },
+      "mlforecast.lag_transforms.SeasonalRollingQuantile": {
+        "callable": "class",
+        "category": "features",
+        "role": "build lag and window features for forecasting"
+      },
+      "mlforecast.lag_transforms.SeasonalRollingStd": {
+        "callable": "class",
+        "category": "features",
+        "role": "build lag and window features for forecasting"
+      },
+      "mlforecast.target_transforms.AutoDifferences": {
+        "callable": "class",
+        "category": "features",
+        "role": "fit an invertible forecast target transform"
+      },
+      "mlforecast.target_transforms.AutoSeasonalDifferences": {
+        "callable": "class",
+        "category": "features",
+        "role": "fit an invertible forecast target transform"
+      },
+      "mlforecast.target_transforms.AutoSeasonalityAndDifferences": {
+        "callable": "class",
+        "category": "features",
+        "role": "fit an invertible forecast target transform"
+      },
+      "mlforecast.target_transforms.Differences": {
+        "callable": "class",
+        "category": "features",
+        "role": "fit an invertible forecast target transform"
+      },
+      "mlforecast.target_transforms.GlobalSklearnTransformer": {
+        "callable": "class",
+        "category": "features",
+        "role": "fit an invertible forecast target transform"
+      },
+      "mlforecast.target_transforms.LocalBoxCox": {
+        "callable": "class",
+        "category": "features",
+        "role": "fit an invertible forecast target transform"
+      },
+      "mlforecast.target_transforms.LocalMinMaxScaler": {
+        "callable": "class",
+        "category": "features",
+        "role": "fit an invertible forecast target transform"
+      },
+      "mlforecast.target_transforms.LocalRobustScaler": {
+        "callable": "class",
+        "category": "features",
+        "role": "fit an invertible forecast target transform"
+      },
+      "mlforecast.target_transforms.LocalStandardScaler": {
+        "callable": "class",
+        "category": "features",
+        "query": "standardize target separately for each time series",
+        "role": "fit an invertible forecast target transform"
+      }
+    },
+    "version": "1.1.0",
+    "wheel": "https://files.pythonhosted.org/packages/b2/9d/bf967c65a035d278302dff82ae739862a773fbd2a2344f258035d2df3136/mlforecast-1.1.0-py3-none-any.whl",
+    "wheel_sha256": "0043190f540510979c7709bb69267caa9ac325a11fa49298cf3425307200e748"
+  },
+  "numpy": {
+    "distribution": "numpy",
+    "evidence": "Wheel numpy root and lib exports, tagged doc/source/reference and numpy/lib/tests. Keep dedicated shape/window and binning preparation separate from general array operations.",
+    "excluded": {
+      "numpy.clip": {
+        "evidence": [
+          "numpy/_core/fromnumeric.py",
+          "numpy/_core/tests/test_numeric.py"
+        ],
+        "reason": "General elementwise primitive, with no fitted bounds, leakage contract or dedicated preprocessing role."
+      }
+    },
+    "source": "https://github.com/numpy/numpy/tree/v2.5.5",
+    "symbols": {
+      "numpy.digitize": {
+        "callable": "function",
+        "category": "numerics",
+        "role": "map values to bins"
+      },
+      "numpy.lib.stride_tricks.sliding_window_view": {
+        "callable": "function",
+        "category": "numerics",
+        "role": "create rolling array windows"
+      }
+    },
+    "version": "2.5.5",
+    "wheel": "https://files.pythonhosted.org/packages/12/7f/f2369b42edb1a32a7f048c2126e6ab5b8bc527308ce9eb6e680ad9c3d2e7/numpy-2.5.5-cp314-cp314-macosx_14_0_x86_64.whl",
+    "wheel_sha256": "1c24be6a82f5f257afc4dbefde4c3b56dee02146dfed2be2811940e79576b237"
+  },
+  "optuna": {
+    "distribution": "optuna",
+    "evidence": "optuna/__init__.py, docs/source and tests",
+    "excluded": {
+      "optuna.search_space": {
+        "evidence": [
+          "tests/gp_tests/test_search_space.py",
+          "docs/source/reference/search_space.rst",
+          "optuna/_gp/search_space.py"
+        ],
+        "reason": "Computes tuning parameter ranges from trials; it does not transform training rows."
+      }
+    },
+    "source": "https://github.com/optuna/optuna/tree/v5.1.0",
+    "symbols": {},
+    "version": "5.1.0",
+    "wheel": "https://files.pythonhosted.org/packages/fb/4d/2f5ceae39b004f14d84f6f6f9dec2d17f194074c10ccc82a64bb6162a64e/optuna-5.1.0-py3-none-any.whl",
+    "wheel_sha256": "aba6a73d32e4ccf58c00ea70a60bf5bcece6b34defb024474dddd0962dc070b1"
+  },
+  "optuna_integration": {
+    "distribution": "optuna_integration",
+    "evidence": "optuna_integration/__init__.py, docs/source and tests",
+    "excluded": {
+      "optuna_integration.OptunaSearchCV": {
+        "evidence": [
+          "tests/sklearn/test_sklearn.py",
+          "docs/source/reference/index.rst",
+          "optuna_integration/__init__.py"
+        ],
+        "outside_features": true,
+        "reason": "Searches hyperparameters and delegates downstream methods to the winning estimator."
+      }
+    },
+    "source": "https://github.com/optuna/optuna-integration/tree/v5.1.0",
+    "symbols": {},
+    "version": "5.1.0",
+    "wheel": "https://files.pythonhosted.org/packages/64/94/0e49e7ed61a4d3a82150f281a49fc628d048f8f503307c0900c8cc8beec9/optuna_integration-5.1.0-py3-none-any.whl",
+    "wheel_sha256": "33ecc2863fc3e9132ba7c3e5d86f8bbbd74211181b8abc9d5a8c4a08920c51e0"
+  },
+  "pandas": {
+    "distribution": "pandas",
+    "evidence": "Wheel pandas/__init__.py and tagged doc/source/reference/{general,frame,series}.rst and pandas/tests/{reshape,groupby,frame,series}. Spot-check public task helpers alongside dataframe methods and leave general containers to data prep.",
+    "excluded": {
+      "pandas.Grouper": {
+        "evidence": [
+          "pandas/tests/groupby/test_timegrouper.py",
+          "pandas/core/groupby/grouper.py"
+        ],
+        "reason": "Specifies grouping keys and bins. It does not learn or apply a per-group transform itself."
+      }
+    },
+    "source": "https://github.com/pandas-dev/pandas/tree/v3.1.1",
+    "symbols": {
+      "pandas.DataFrame.asfreq": {
+        "callable": "method",
+        "category": "data",
+        "role": "clean, select, resample or derive lagged tabular features"
+      },
+      "pandas.DataFrame.astype": {
+        "callable": "method",
+        "category": "data",
+        "role": "clean, select, resample or derive lagged tabular features"
+      },
+      "pandas.DataFrame.clip": {
+        "callable": "method",
+        "category": "data",
+        "role": "clean, select, resample or derive lagged tabular features"
+      },
+      "pandas.DataFrame.drop_duplicates": {
+        "callable": "method",
+        "category": "data",
+        "role": "clean, select, resample or derive lagged tabular features"
+      },
+      "pandas.DataFrame.dropna": {
+        "callable": "method",
+        "category": "data",
+        "role": "clean, select, resample or derive lagged tabular features"
+      },
+      "pandas.DataFrame.fillna": {
+        "callable": "method",
+        "category": "data",
+        "role": "clean, select, resample or derive lagged tabular features"
+      },
+      "pandas.DataFrame.interpolate": {
+        "callable": "method",
+        "category": "data",
+        "role": "clean, select, resample or derive lagged tabular features"
+      },
+      "pandas.DataFrame.replace": {
+        "callable": "method",
+        "category": "data",
+        "role": "clean, select, resample or derive lagged tabular features"
+      },
+      "pandas.DataFrame.select_dtypes": {
+        "callable": "method",
+        "category": "data",
+        "role": "clean, select, resample or derive lagged tabular features"
+      },
+      "pandas.DataFrame.shift": {
+        "callable": "method",
+        "category": "data",
+        "role": "clean, select, resample or derive lagged tabular features"
+      },
+      "pandas.Series.astype": {
+        "callable": "method",
+        "category": "data",
+        "role": "clean, coerce or lag a tabular feature"
+      },
+      "pandas.Series.clip": {
+        "callable": "method",
+        "category": "data",
+        "role": "clean, coerce or lag a tabular feature"
+      },
+      "pandas.Series.dropna": {
+        "callable": "method",
+        "category": "data",
+        "role": "clean, coerce or lag a tabular feature"
+      },
+      "pandas.Series.fillna": {
+        "callable": "method",
+        "category": "data",
+        "role": "clean, coerce or lag a tabular feature"
+      },
+      "pandas.Series.interpolate": {
+        "callable": "method",
+        "category": "data",
+        "role": "clean, coerce or lag a tabular feature"
+      },
+      "pandas.Series.map": {
+        "callable": "method",
+        "category": "data",
+        "role": "clean, coerce or lag a tabular feature"
+      },
+      "pandas.Series.replace": {
+        "callable": "method",
+        "category": "data",
+        "role": "clean, coerce or lag a tabular feature"
+      },
+      "pandas.Series.shift": {
+        "callable": "method",
+        "category": "data",
+        "role": "clean, coerce or lag a tabular feature"
+      },
+      "pandas.cut": {
+        "callable": "function",
+        "category": "data",
+        "role": "bin, encode or coerce tabular features"
+      },
+      "pandas.factorize": {
+        "callable": "function",
+        "category": "data",
+        "role": "bin, encode or coerce tabular features"
+      },
+      "pandas.from_dummies": {
+        "callable": "function",
+        "category": "data",
+        "role": "bin, encode or coerce tabular features"
+      },
+      "pandas.get_dummies": {
+        "callable": "function",
+        "category": "data",
+        "role": "bin, encode or coerce tabular features"
+      },
+      "pandas.qcut": {
+        "callable": "function",
+        "category": "data",
+        "role": "bin, encode or coerce tabular features"
+      },
+      "pandas.to_datetime": {
+        "callable": "function",
+        "category": "data",
+        "role": "bin, encode or coerce tabular features"
+      },
+      "pandas.to_numeric": {
+        "callable": "function",
+        "category": "data",
+        "role": "bin, encode or coerce tabular features"
+      }
+    },
+    "version": "3.1.1",
+    "wheel": "https://files.pythonhosted.org/packages/29/0f/d9931577227ee434184eaa122b768bbc6fa03f07e181eecadd2ee9efdd95/pandas-3.1.1-cp314-cp314-macosx_10_15_x86_64.whl",
+    "wheel_sha256": "a5f29016e40682637b16acb96bd3327120c05d673c4f2d1961481728e6b0a4c4"
+  },
+  "plotly": {
+    "distribution": "plotly",
+    "evidence": "plotly/express and doc and tests",
+    "excluded": {
+      "plotly.express": {
+        "evidence": [
+          "tests/percy/plotly-express.py",
+          "doc/python/plotly-express.md",
+          "plotly/__init__.py"
+        ],
+        "reason": "Builds figures and does not provide training transforms."
+      }
+    },
+    "source": "https://github.com/plotly/plotly.py/tree/v7.1.0",
+    "symbols": {},
+    "version": "7.1.0",
+    "wheel": "https://files.pythonhosted.org/packages/e5/7d/905a3a3d51087515719058c94cfbda2ff0fc14417c20d557ae3e82d8b250/plotly-7.1.0-py3-none-any.whl",
+    "wheel_sha256": "dbb7fa18afce40d0a8e80d1bf162eceb3faa0ce5a77fe741ad09a74cf78f53f3"
+  },
+  "polars": {
+    "distribution": "polars",
+    "evidence": "Wheel root, selectors and expressions; tagged py-polars/docs and py-polars/tests. Expression methods provide feature preparation without fitting an estimator.",
+    "excluded": {
+      "polars.plugins.register_plugin_function": {
+        "evidence": [
+          "py-polars/tests/unit/expr/test_exprs.py",
+          "docs/source/releases/upgrade/2.md",
+          "py-polars/src/polars/plugins.py"
+        ],
+        "reason": "Registers a user-provided expression plugin; it defines no feature transformation itself."
+      }
+    },
+    "source": "https://github.com/pola-rs/polars/tree/py-2.1.0",
+    "symbols": {
+      "polars.DataFrame.drop_nulls": {
+        "callable": "method",
+        "category": "data",
+        "role": "clean, encode or complete tabular input"
+      },
+      "polars.DataFrame.fill_null": {
+        "callable": "method",
+        "category": "data",
+        "role": "clean, encode or complete tabular input"
+      },
+      "polars.DataFrame.to_dummies": {
+        "callable": "method",
+        "category": "data",
+        "role": "clean, encode or complete tabular input"
+      },
+      "polars.DataFrame.unique": {
+        "callable": "method",
+        "category": "data",
+        "role": "clean, encode or complete tabular input"
+      },
+      "polars.DataFrame.upsample": {
+        "callable": "method",
+        "category": "data",
+        "role": "clean, encode or complete tabular input"
+      },
+      "polars.Expr.cast": {
+        "callable": "method",
+        "category": "data",
+        "role": "coerce, group, fill, bin or lag expressions"
+      },
+      "polars.Expr.clip": {
+        "callable": "method",
+        "category": "data",
+        "role": "coerce, group, fill, bin or lag expressions"
+      },
+      "polars.Expr.cut": {
+        "callable": "method",
+        "category": "data",
+        "role": "coerce, group, fill, bin or lag expressions"
+      },
+      "polars.Expr.fill_nan": {
+        "callable": "method",
+        "category": "data",
+        "role": "coerce, group, fill, bin or lag expressions"
+      },
+      "polars.Expr.fill_null": {
+        "callable": "method",
+        "category": "data",
+        "role": "coerce, group, fill, bin or lag expressions"
+      },
+      "polars.Expr.interpolate": {
+        "callable": "method",
+        "category": "data",
+        "role": "coerce, group, fill, bin or lag expressions"
+      },
+      "polars.Expr.over": {
+        "callable": "method",
+        "category": "data",
+        "role": "coerce, group, fill, bin or lag expressions"
+      },
+      "polars.Expr.qcut": {
+        "callable": "method",
+        "category": "data",
+        "role": "coerce, group, fill, bin or lag expressions"
+      },
+      "polars.Expr.rolling_mean": {
+        "callable": "method",
+        "category": "data",
+        "role": "coerce, group, fill, bin or lag expressions"
+      },
+      "polars.Expr.rolling_mean_by": {
+        "callable": "method",
+        "category": "data",
+        "role": "coerce, group, fill, bin or lag expressions"
+      },
+      "polars.Expr.shift": {
+        "callable": "method",
+        "category": "data",
+        "role": "coerce, group, fill, bin or lag expressions"
+      },
+      "polars.coalesce": {
+        "callable": "function",
+        "category": "data",
+        "role": "construct a column from the first non-null value per row"
+      },
+      "polars.selectors.by_dtype": {
+        "callable": "function",
+        "category": "data",
+        "role": "select columns by type or name"
+      },
+      "polars.selectors.by_name": {
+        "callable": "function",
+        "category": "data",
+        "role": "select columns by type or name"
+      },
+      "polars.selectors.categorical": {
+        "callable": "function",
+        "category": "data",
+        "role": "select columns by type or name"
+      },
+      "polars.selectors.matches": {
+        "callable": "function",
+        "category": "data",
+        "role": "select columns by type or name"
+      },
+      "polars.selectors.numeric": {
+        "callable": "function",
+        "category": "data",
+        "role": "select columns by type or name"
+      }
+    },
+    "version": "2.1.0",
+    "wheel": "https://files.pythonhosted.org/packages/d5/d4/e696a46c74ec8cac6434764deaf72f7edcc2e91c2145a9b3f61900a7aa7a/polars-2.1.0-py3-none-any.whl",
+    "wheel_sha256": "63c50ce3533f5a03d17c3a2a24f1d0e0c7eda98fbde4268a3cba900d34060e67"
+  },
+  "pymoo": {
+    "distribution": "pymoo",
+    "evidence": "pymoo/operators and docs/source and tests",
+    "excluded": {
+      "pymoo.util.normalization": {
+        "evidence": [
+          "tests/misc/test_normalization.py",
+          "pymoo/docs.py",
+          "pymoo/util/normalization.py"
+        ],
+        "reason": "Scales decision or objective values inside optimization."
+      }
+    },
+    "source": "https://github.com/anyoptimization/pymoo/tree/0.6.2",
+    "symbols": {},
+    "version": "0.6.2",
+    "wheel": "https://files.pythonhosted.org/packages/ca/55/5726e43c5edca09676183d07120306af49825960ced1ce4adcfdcafce3e6/pymoo-0.6.2-cp314-cp314-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl",
+    "wheel_sha256": "fd5efd5c12f6d4bf92ff84da4e85ac1f37eacfc007f0cce9946e5a816a502a1f"
+  },
+  "quantile_forest": {
+    "distribution": "quantile_forest",
+    "evidence": "quantile_forest exports and docs/examples and tests",
+    "excluded": {
+      "quantile_forest.RandomForestQuantileRegressor": {
+        "evidence": [
+          "quantile_forest/tests/test_quantile_forest.py",
+          "docs/source/api.rst",
+          "quantile_forest/__init__.py"
+        ],
+        "reason": "Produces conditional quantile predictions. Training weights are a standard fit parameter."
+      }
+    },
+    "source": "https://github.com/zillow/quantile-forest/tree/v1.5.0",
+    "symbols": {},
+    "version": "1.5.0",
+    "wheel": "https://files.pythonhosted.org/packages/4d/03/02cb41efba41eeb6a84f7a7d555753fbcf58d77d0b061ad99f0879f0410b/quantile_forest-1.5.0-cp314-cp314-macosx_10_15_x86_64.whl",
+    "wheel_sha256": "5dc9176b51938e03a51c54f74d6a5ce6e0a99d58161d020f9a29020d9bdf51e0"
+  },
+  "scipy": {
+    "distribution": "scipy",
+    "evidence": "Wheel scipy/stats and signal exports and tagged doc/source/reference/{stats,signal,cluster.vq}.rst, plus scipy/stats/tests and scipy/signal/tests. Numerical primitives are considered when they explicitly transform or scale inputs.",
+    "excluded": {
+      "scipy.stats.boxcox_normplot": {
+        "evidence": [
+          "scipy/stats/_morestats.py",
+          "scipy/stats/tests/test_morestats.py"
+        ],
+        "reason": "Probability plot diagnostic for choosing a parameter, without transforming the supplied features."
+      },
+      "scipy.stats.qmc.scale": {
+        "evidence": [
+          "scipy/stats/tests/test_qmc.py",
+          "doc/source/tutorial/stats/multiscale_graphcorr.rst",
+          "scipy/stats/qmc.py"
+        ],
+        "reason": "Rescales unit hypercube draws from a quasi-Monte Carlo design, without model feature preprocessing guidance."
+      }
+    },
+    "source": "https://github.com/scipy/scipy/tree/v1.18.1",
+    "symbols": {
+      "scipy.cluster.vq.whiten": {
+        "callable": "function",
+        "category": "features",
+        "role": "scale feature columns before vector quantization"
+      },
+      "scipy.signal.detrend": {
+        "callable": "function",
+        "category": "features",
+        "role": "remove a constant or linear trend before analysis"
+      },
+      "scipy.stats.boxcox": {
+        "callable": "function",
+        "category": "features",
+        "role": "power-transform or standardize observations"
+      },
+      "scipy.stats.gzscore": {
+        "callable": "function",
+        "category": "features",
+        "query": "geometric standard score",
+        "role": "compute geometric standard scores"
+      },
+      "scipy.stats.mstats.winsorize": {
+        "callable": "function",
+        "category": "features",
+        "role": "cap extreme values by quantile"
+      },
+      "scipy.stats.yeojohnson": {
+        "callable": "function",
+        "category": "features",
+        "role": "power-transform or standardize observations"
+      },
+      "scipy.stats.zmap": {
+        "callable": "function",
+        "category": "features",
+        "query": "standardize holdout using mean and variance of reference sample",
+        "role": "power-transform or standardize observations"
+      },
+      "scipy.stats.zscore": {
+        "callable": "function",
+        "category": "features",
+        "role": "power-transform or standardize observations"
+      }
+    },
+    "version": "1.18.1",
+    "wheel": "https://files.pythonhosted.org/packages/4b/e0/54fd3793c729e3b936782f181b59cbb1205bf250ab605a16cb1ba61cdd5e/scipy-1.18.1-cp314-cp314-macosx_14_0_x86_64.whl",
+    "wheel_sha256": "88f0e784020649f88ea48c9f5ddfa403bf9205820667c0914740b392035afb82"
+  },
+  "shap": {
+    "distribution": "shap",
+    "evidence": "Wheel shap/__init__.py and utils/_general.py, tagged doc/api.rst and tests. These helpers prepare explanation background data.",
+    "excluded": {
+      "shap.kmeans": {
+        "evidence": [
+          "shap/utils/_legacy.py"
+        ],
+        "reason": "Summarizes an explanation background distribution with weighted centroids."
+      },
+      "shap.utils.sample": {
+        "evidence": [
+          "shap/utils/_general.py",
+          "docs/api.rst"
+        ],
+        "reason": "Samples background data for explanation, not estimator training weights or feature preparation."
+      }
+    },
+    "source": "https://github.com/shap/shap/tree/v0.54.1",
+    "symbols": {},
+    "version": "0.54.1",
+    "wheel": "https://files.pythonhosted.org/packages/8b/ae/be39e7410053b703ed4b59a0438949f66fe3c795314d131f64ca99b54001/shap-0.54.1-cp314-cp314t-macosx_10_15_x86_64.whl",
+    "wheel_sha256": "bcdc28e7fa6784e3e1b631522cf77e8654d8dde302029e1b4fb5a6d995ebe85d"
+  },
+  "skfolio": {
+    "distribution": "skfolio",
+    "evidence": "Wheel skfolio/{preprocessing,pre_selection,descriptor,factor_exposure,moments,model_selection} exports, tagged docs/api.rst, test suites and pipeline examples. Cross-sectional scaling is fit per date, whereas moment shrinkage estimates optimization inputs.",
+    "excluded": {
+      "skfolio.model_selection.OnlineGridSearch": {
+        "evidence": [
+          "tests/test_documentation.py",
+          "docs/api.rst",
+          "src/skfolio/metrics/_scorer.py"
+        ],
+        "outside_features": true,
+        "reason": "Online walk-forward hyperparameter search is an evaluation operation."
+      },
+      "skfolio.model_selection.OnlineRandomizedSearch": {
+        "evidence": [
+          "tests/test_model_selection/test_online/test_search.py",
+          "docs/api.rst",
+          "src/skfolio/model_selection/__init__.py"
+        ],
+        "outside_features": true,
+        "reason": "Online walk-forward hyperparameter search is an evaluation operation."
+      }
+    },
+    "source": "https://github.com/skfolio/skfolio/tree/v1.14.4",
+    "symbols": {
+      "skfolio.descriptor.AccrualsCashFlow": {
+        "callable": "class",
+        "category": "features",
+        "role": "construct cross-sectional asset features"
+      },
+      "skfolio.descriptor.AnalystDispersionToPrice": {
+        "callable": "class",
+        "category": "features",
+        "role": "construct cross-sectional asset features"
+      },
+      "skfolio.descriptor.AssetTurnover": {
+        "callable": "class",
+        "category": "features",
+        "role": "construct cross-sectional asset features"
+      },
+      "skfolio.descriptor.AssetsGrowthRate": {
+        "callable": "class",
+        "category": "features",
+        "role": "construct cross-sectional asset features"
+      },
+      "skfolio.descriptor.BookLeverage": {
+        "callable": "class",
+        "category": "features",
+        "role": "construct cross-sectional asset features"
+      },
+      "skfolio.descriptor.BookToPrice": {
+        "callable": "class",
+        "category": "features",
+        "role": "construct cross-sectional asset features"
+      },
+      "skfolio.descriptor.CapexToAssetsChangeInIntensity": {
+        "callable": "class",
+        "category": "features",
+        "role": "construct cross-sectional asset features"
+      },
+      "skfolio.descriptor.CashFlowToAssets": {
+        "callable": "class",
+        "category": "features",
+        "role": "construct cross-sectional asset features"
+      },
+      "skfolio.descriptor.CashFlowToPrice": {
+        "callable": "class",
+        "category": "features",
+        "role": "construct cross-sectional asset features"
+      },
+      "skfolio.descriptor.ChangeInIntensity": {
+        "callable": "class",
+        "category": "features",
+        "role": "construct cross-sectional asset features"
+      },
+      "skfolio.descriptor.ChangeToScale": {
+        "callable": "class",
+        "category": "features",
+        "role": "construct cross-sectional asset features"
+      },
+      "skfolio.descriptor.DaysToCover": {
+        "callable": "class",
+        "category": "features",
+        "role": "construct cross-sectional asset features"
+      },
+      "skfolio.descriptor.DebtToAssets": {
+        "callable": "class",
+        "category": "features",
+        "role": "construct cross-sectional asset features"
+      },
+      "skfolio.descriptor.DividendToPrice": {
+        "callable": "class",
+        "category": "features",
+        "role": "construct cross-sectional asset features"
+      },
+      "skfolio.descriptor.EWAmihudIlliquidity": {
+        "callable": "class",
+        "category": "features",
+        "role": "construct cross-sectional asset features"
+      },
+      "skfolio.descriptor.EWDownsideBeta": {
+        "callable": "class",
+        "category": "features",
+        "role": "construct cross-sectional asset features"
+      },
+      "skfolio.descriptor.EWDownsideVolatility": {
+        "callable": "class",
+        "category": "features",
+        "role": "construct cross-sectional asset features"
+      },
+      "skfolio.descriptor.EWMacroSensitivity": {
+        "callable": "class",
+        "category": "features",
+        "role": "construct cross-sectional asset features"
+      },
+      "skfolio.descriptor.EWMarketBeta": {
+        "callable": "class",
+        "category": "features",
+        "role": "construct cross-sectional asset features"
+      },
+      "skfolio.descriptor.EWMomentum": {
+        "callable": "class",
+        "category": "features",
+        "role": "construct cross-sectional asset features"
+      },
+      "skfolio.descriptor.EWResidualDownsideVolatility": {
+        "callable": "class",
+        "category": "features",
+        "role": "construct cross-sectional asset features"
+      },
+      "skfolio.descriptor.EWResidualVolatility": {
+        "callable": "class",
+        "category": "features",
+        "role": "construct cross-sectional asset features"
+      },
+      "skfolio.descriptor.EWShareTurnover": {
+        "callable": "class",
+        "category": "features",
+        "role": "construct cross-sectional asset features"
+      },
+      "skfolio.descriptor.EWVolatility": {
+        "callable": "class",
+        "category": "features",
+        "role": "construct cross-sectional asset features"
+      },
+      "skfolio.descriptor.EarningsChangeToPrice": {
+        "callable": "class",
+        "category": "features",
+        "role": "construct cross-sectional asset features"
+      },
+      "skfolio.descriptor.EarningsToPrice": {
+        "callable": "class",
+        "category": "features",
+        "role": "construct cross-sectional asset features"
+      },
+      "skfolio.descriptor.EbitdaToEnterpriseValue": {
+        "callable": "class",
+        "category": "features",
+        "role": "construct cross-sectional asset features"
+      },
+      "skfolio.descriptor.ForwardDividendToPrice": {
+        "callable": "class",
+        "category": "features",
+        "role": "construct cross-sectional asset features"
+      },
+      "skfolio.descriptor.ForwardEarningsToPrice": {
+        "callable": "class",
+        "category": "features",
+        "role": "construct cross-sectional asset features"
+      },
+      "skfolio.descriptor.GrossMargin": {
+        "callable": "class",
+        "category": "features",
+        "role": "construct cross-sectional asset features"
+      },
+      "skfolio.descriptor.GrossProfitability": {
+        "callable": "class",
+        "category": "features",
+        "role": "construct cross-sectional asset features"
+      },
+      "skfolio.descriptor.GrowthRate": {
+        "callable": "class",
+        "category": "features",
+        "role": "construct cross-sectional asset features"
+      },
+      "skfolio.descriptor.IssuanceGrowthRate": {
+        "callable": "class",
+        "category": "features",
+        "role": "construct cross-sectional asset features"
+      },
+      "skfolio.descriptor.LogMarketCap": {
+        "callable": "class",
+        "category": "features",
+        "role": "construct cross-sectional asset features"
+      },
+      "skfolio.descriptor.MarketLeverage": {
+        "callable": "class",
+        "category": "features",
+        "role": "construct cross-sectional asset features"
+      },
+      "skfolio.descriptor.MaxReturn": {
+        "callable": "class",
+        "category": "features",
+        "role": "construct cross-sectional asset features"
+      },
+      "skfolio.descriptor.Passthrough": {
+        "callable": "class",
+        "category": "features",
+        "role": "construct cross-sectional asset features"
+      },
+      "skfolio.descriptor.ReturnOnAssets": {
+        "callable": "class",
+        "category": "features",
+        "role": "construct cross-sectional asset features"
+      },
+      "skfolio.descriptor.ReturnOnEquity": {
+        "callable": "class",
+        "category": "features",
+        "role": "construct cross-sectional asset features"
+      },
+      "skfolio.descriptor.Reversal": {
+        "callable": "class",
+        "category": "features",
+        "role": "construct cross-sectional asset features"
+      },
+      "skfolio.descriptor.RollingMomentum": {
+        "callable": "class",
+        "category": "features",
+        "role": "construct cross-sectional asset features"
+      },
+      "skfolio.descriptor.SalesGrowthRate": {
+        "callable": "class",
+        "category": "features",
+        "role": "construct cross-sectional asset features"
+      },
+      "skfolio.descriptor.SalesToEnterpriseValue": {
+        "callable": "class",
+        "category": "features",
+        "role": "construct cross-sectional asset features"
+      },
+      "skfolio.descriptor.SalesToPrice": {
+        "callable": "class",
+        "category": "features",
+        "role": "construct cross-sectional asset features"
+      },
+      "skfolio.descriptor.ShareholderYield": {
+        "callable": "class",
+        "category": "features",
+        "role": "construct cross-sectional asset features"
+      },
+      "skfolio.descriptor.ShortInterest": {
+        "callable": "class",
+        "category": "features",
+        "role": "construct cross-sectional asset features"
+      },
+      "skfolio.factor_exposure.DerivedFactor": {
+        "callable": "class",
+        "category": "features",
+        "role": "construct model factor exposures"
+      },
+      "skfolio.factor_exposure.FixedWeightedFactor": {
+        "callable": "class",
+        "category": "features",
+        "role": "construct model factor exposures"
+      },
+      "skfolio.factor_exposure.GlobalFactor": {
+        "callable": "class",
+        "category": "features",
+        "role": "construct model factor exposures"
+      },
+      "skfolio.factor_exposure.OneHotCategoricalFactors": {
+        "callable": "class",
+        "category": "features",
+        "role": "construct model factor exposures"
+      },
+      "skfolio.moments.DenoiseCovariance": {
+        "callable": "class",
+        "category": "statistics",
+        "role": "estimate or shrink moments for portfolio construction"
+      },
+      "skfolio.moments.DetoneCovariance": {
+        "callable": "class",
+        "category": "statistics",
+        "role": "estimate or shrink moments for portfolio construction"
+      },
+      "skfolio.moments.GeodesicShrinkageCovariance": {
+        "callable": "class",
+        "category": "statistics",
+        "role": "estimate or shrink moments for portfolio construction"
+      },
+      "skfolio.moments.LedoitWolf": {
+        "callable": "class",
+        "category": "statistics",
+        "role": "estimate or shrink moments for portfolio construction"
+      },
+      "skfolio.moments.OAS": {
+        "callable": "class",
+        "category": "statistics",
+        "role": "estimate or shrink moments for portfolio construction"
+      },
+      "skfolio.moments.ShrunkCovariance": {
+        "callable": "class",
+        "category": "statistics",
+        "role": "estimate or shrink moments for portfolio construction"
+      },
+      "skfolio.moments.ShrunkMu": {
+        "callable": "class",
+        "category": "statistics",
+        "role": "estimate or shrink moments for portfolio construction"
+      },
+      "skfolio.pre_selection.DropCorrelated": {
+        "callable": "class",
+        "category": "features",
+        "role": "select the portfolio asset universe"
+      },
+      "skfolio.pre_selection.DropZeroVariance": {
+        "callable": "class",
+        "category": "features",
+        "role": "select the portfolio asset universe"
+      },
+      "skfolio.pre_selection.SelectComplete": {
+        "callable": "class",
+        "category": "features",
+        "role": "select the portfolio asset universe"
+      },
+      "skfolio.pre_selection.SelectKExtremes": {
+        "callable": "class",
+        "category": "features",
+        "role": "select the portfolio asset universe"
+      },
+      "skfolio.pre_selection.SelectNonDominated": {
+        "callable": "class",
+        "category": "features",
+        "role": "select the portfolio asset universe"
+      },
+      "skfolio.pre_selection.SelectNonExpiring": {
+        "callable": "class",
+        "category": "features",
+        "role": "select the portfolio asset universe"
+      },
+      "skfolio.preprocessing.CSGaussianRankScaler": {
+        "callable": "class",
+        "category": "features",
+        "query": "Gaussian rank scale cross section asset features",
+        "role": "prepare asset panel inputs"
+      },
+      "skfolio.preprocessing.CSPercentileRankScaler": {
+        "callable": "class",
+        "category": "features",
+        "role": "prepare asset panel inputs"
+      },
+      "skfolio.preprocessing.CSStandardScaler": {
+        "callable": "class",
+        "category": "features",
+        "role": "prepare asset panel inputs"
+      },
+      "skfolio.preprocessing.CSTanhShrinker": {
+        "callable": "class",
+        "category": "features",
+        "role": "prepare asset panel inputs"
+      },
+      "skfolio.preprocessing.CSWinsorizer": {
+        "callable": "class",
+        "category": "features",
+        "role": "prepare asset panel inputs"
+      },
+      "skfolio.preprocessing.prices_to_returns": {
+        "callable": "function",
+        "category": "features",
+        "query": "convert prices to aligned asset returns",
+        "role": "align prices and turn price histories into returns"
+      }
+    },
+    "version": "1.14.4",
+    "wheel": "https://files.pythonhosted.org/packages/a6/14/9a2f374287d359fdafc177d56fddb73de45a7fa3de5e467ed421071a3bb0/skfolio-1.14.4-py3-none-any.whl",
+    "wheel_sha256": "78068485938f90a5233d710a22f1d40634bf82ea27bf4c83846181937c850f7b"
+  },
+  "sklearn": {
+    "distribution": "scikit_learn",
+    "evidence": "Wheel public module exports and doc/api_reference.py, doc/modules/{preprocessing,feature_selection,compose,impute,decomposition,feature_extraction}.rst, examples/{preprocessing,feature_selection,compose}, and corresponding sklearn module tests. BaseSearchCV.transform delegates to best_estimator_ after model selection. In the pinned wheel GridSearchCV(StandardScaler) returned the same transformed array as best_estimator_. IterativeImputer imported after the experimental enable module.",
+    "excluded": {
+      "sklearn.covariance.EllipticEnvelope": {
+        "evidence": [
+          "sklearn/covariance/tests/test_elliptic_envelope.py",
+          "doc/api_reference.py",
+          "sklearn/covariance/_elliptic_envelope.py"
+        ],
+        "reason": "The covariance guide and tests use it to predict outlier labels."
+      },
+      "sklearn.manifold.trustworthiness": {
+        "evidence": [
+          "sklearn/manifold/tests/test_t_sne.py",
+          "doc/api_reference.py",
+          "sklearn/manifold/_t_sne.py"
+        ],
+        "reason": "The manifold user guide and tests use it to score an embedding, without creating one."
+      },
+      "sklearn.model_selection.GridSearchCV": {
+        "delegated_member": "transform",
+        "evidence": [
+          "sklearn/model_selection/_search.py",
+          "sklearn/model_selection/tests/test_search.py"
+        ],
+        "outside_features": true,
+        "reason": "BaseSearchCV chooses an estimator by cross-validation. Its transform only delegates to the refitted winning estimator."
+      },
+      "sklearn.model_selection.HalvingGridSearchCV": {
+        "evidence": [
+          "sklearn/model_selection/_search_successive_halving.py",
+          "sklearn/model_selection/tests/test_successive_halving.py"
+        ],
+        "outside_features": true,
+        "reason": "BaseSearchCV chooses an estimator by cross-validation. Its transform only delegates to the refitted winning estimator."
+      },
+      "sklearn.model_selection.HalvingRandomSearchCV": {
+        "evidence": [
+          "sklearn/model_selection/_search_successive_halving.py",
+          "sklearn/model_selection/tests/test_successive_halving.py"
+        ],
+        "outside_features": true,
+        "reason": "BaseSearchCV chooses an estimator by cross-validation. Its transform only delegates to the refitted winning estimator."
+      },
+      "sklearn.model_selection.RandomizedSearchCV": {
+        "delegated_member": "transform",
+        "evidence": [
+          "sklearn/model_selection/_search.py",
+          "sklearn/model_selection/tests/test_search.py"
+        ],
+        "outside_features": true,
+        "reason": "BaseSearchCV chooses an estimator by cross-validation. Its transform only delegates to the refitted winning estimator."
+      }
+    },
+    "source": "https://github.com/scikit-learn/scikit-learn/tree/1.9.1",
+    "symbols": {
+      "sklearn.cluster.FeatureAgglomeration": {
+        "callable": "class",
+        "category": "features",
+        "role": "merge feature columns by hierarchical clustering"
+      },
+      "sklearn.compose.ColumnTransformer": {
+        "callable": "class",
+        "category": "features",
+        "role": "apply separate transformations to column subsets"
+      },
+      "sklearn.compose.TransformedTargetRegressor": {
+        "callable": "class",
+        "category": "features",
+        "query": "transform regression target and invert predictions",
+        "role": "transform training targets and invert the transform at prediction"
+      },
+      "sklearn.compose.TransformedTargetRegressor.fit": {
+        "callable": "method",
+        "category": "features",
+        "parameters": [
+          "X",
+          "y",
+          "fit_params"
+        ],
+        "role": "fit a regressor on transformed targets and forward routed parameters"
+      },
+      "sklearn.compose.make_column_selector": {
+        "callable": "class",
+        "category": "features",
+        "role": "select DataFrame columns by dtype or regex"
+      },
+      "sklearn.compose.make_column_transformer": {
+        "callable": "function",
+        "category": "features",
+        "role": "build a heterogeneous feature transformer"
+      },
+      "sklearn.cross_decomposition.CCA": {
+        "callable": "class",
+        "category": "features",
+        "role": "learn latent features with paired variables or a supervised target"
+      },
+      "sklearn.cross_decomposition.PLSCanonical": {
+        "callable": "class",
+        "category": "features",
+        "role": "learn latent features with paired variables or a supervised target"
+      },
+      "sklearn.cross_decomposition.PLSRegression": {
+        "callable": "class",
+        "category": "features",
+        "role": "learn latent features with paired variables or a supervised target"
+      },
+      "sklearn.cross_decomposition.PLSSVD": {
+        "callable": "class",
+        "category": "features",
+        "role": "learn latent features with paired variables or a supervised target"
+      },
+      "sklearn.decomposition.DictionaryLearning": {
+        "callable": "class",
+        "category": "features",
+        "role": "derive lower-dimensional or sparse features"
+      },
+      "sklearn.decomposition.FactorAnalysis": {
+        "callable": "class",
+        "category": "features",
+        "role": "derive lower-dimensional or sparse features"
+      },
+      "sklearn.decomposition.FastICA": {
+        "callable": "class",
+        "category": "features",
+        "role": "derive lower-dimensional or sparse features"
+      },
+      "sklearn.decomposition.IncrementalPCA": {
+        "callable": "class",
+        "category": "features",
+        "role": "derive lower-dimensional or sparse features"
+      },
+      "sklearn.decomposition.KernelPCA": {
+        "callable": "class",
+        "category": "features",
+        "role": "derive lower-dimensional or sparse features"
+      },
+      "sklearn.decomposition.LatentDirichletAllocation": {
+        "callable": "class",
+        "category": "features",
+        "role": "derive lower-dimensional or sparse features"
+      },
+      "sklearn.decomposition.MiniBatchDictionaryLearning": {
+        "callable": "class",
+        "category": "features",
+        "role": "derive lower-dimensional or sparse features"
+      },
+      "sklearn.decomposition.MiniBatchNMF": {
+        "callable": "class",
+        "category": "features",
+        "role": "derive lower-dimensional or sparse features"
+      },
+      "sklearn.decomposition.MiniBatchSparsePCA": {
+        "callable": "class",
+        "category": "features",
+        "role": "derive lower-dimensional or sparse features"
+      },
+      "sklearn.decomposition.NMF": {
+        "callable": "class",
+        "category": "features",
+        "role": "derive lower-dimensional or sparse features"
+      },
+      "sklearn.decomposition.PCA": {
+        "callable": "class",
+        "category": "features",
+        "role": "derive lower-dimensional or sparse features"
+      },
+      "sklearn.decomposition.SparseCoder": {
+        "callable": "class",
+        "category": "features",
+        "role": "derive lower-dimensional or sparse features"
+      },
+      "sklearn.decomposition.SparsePCA": {
+        "callable": "class",
+        "category": "features",
+        "role": "derive lower-dimensional or sparse features"
+      },
+      "sklearn.decomposition.TruncatedSVD": {
+        "callable": "class",
+        "category": "features",
+        "role": "derive lower-dimensional or sparse features"
+      },
+      "sklearn.decomposition.dict_learning": {
+        "callable": "function",
+        "category": "features",
+        "role": "decompose or encode a feature matrix"
+      },
+      "sklearn.decomposition.dict_learning_online": {
+        "callable": "function",
+        "category": "features",
+        "role": "decompose or encode a feature matrix"
+      },
+      "sklearn.decomposition.fastica": {
+        "callable": "function",
+        "category": "features",
+        "role": "decompose or encode a feature matrix"
+      },
+      "sklearn.decomposition.non_negative_factorization": {
+        "callable": "function",
+        "category": "features",
+        "role": "decompose or encode a feature matrix"
+      },
+      "sklearn.decomposition.randomized_svd": {
+        "callable": "function",
+        "category": "features",
+        "role": "decompose or encode a feature matrix"
+      },
+      "sklearn.decomposition.sparse_encode": {
+        "callable": "function",
+        "category": "features",
+        "role": "decompose or encode a feature matrix"
+      },
+      "sklearn.ensemble.RandomTreesEmbedding": {
+        "callable": "class",
+        "category": "features",
+        "role": "encode rows by terminal leaves of random trees"
+      },
+      "sklearn.ensemble.StackingClassifier": {
+        "callable": "class",
+        "category": "features",
+        "role": "generate prediction features from base classifiers"
+      },
+      "sklearn.ensemble.StackingRegressor": {
+        "callable": "class",
+        "category": "features",
+        "role": "generate prediction features from base regressors"
+      },
+      "sklearn.feature_extraction.DictVectorizer": {
+        "callable": "class",
+        "category": "features",
+        "role": "vectorize keyed features"
+      },
+      "sklearn.feature_extraction.FeatureHasher": {
+        "callable": "class",
+        "category": "features",
+        "role": "vectorize keyed features"
+      },
+      "sklearn.feature_extraction.image.PatchExtractor": {
+        "callable": "class",
+        "category": "features",
+        "role": "extract image patches as feature inputs"
+      },
+      "sklearn.feature_extraction.image.extract_patches_2d": {
+        "callable": "function",
+        "category": "features",
+        "role": "convert image data to patches or graphs and reconstruct patches"
+      },
+      "sklearn.feature_extraction.image.grid_to_graph": {
+        "callable": "function",
+        "category": "features",
+        "role": "convert image data to patches or graphs and reconstruct patches"
+      },
+      "sklearn.feature_extraction.image.img_to_graph": {
+        "callable": "function",
+        "category": "features",
+        "role": "convert image data to patches or graphs and reconstruct patches"
+      },
+      "sklearn.feature_extraction.image.reconstruct_from_patches_2d": {
+        "callable": "function",
+        "category": "features",
+        "role": "convert image data to patches or graphs and reconstruct patches"
+      },
+      "sklearn.feature_extraction.text.CountVectorizer": {
+        "callable": "class",
+        "category": "features",
+        "role": "vectorize textual inputs"
+      },
+      "sklearn.feature_extraction.text.HashingVectorizer": {
+        "callable": "class",
+        "category": "features",
+        "role": "vectorize textual inputs"
+      },
+      "sklearn.feature_extraction.text.TfidfTransformer": {
+        "callable": "class",
+        "category": "features",
+        "role": "vectorize textual inputs"
+      },
+      "sklearn.feature_extraction.text.TfidfVectorizer": {
+        "callable": "class",
+        "category": "features",
+        "role": "vectorize textual inputs"
+      },
+      "sklearn.feature_extraction.text.strip_accents_ascii": {
+        "callable": "function",
+        "category": "features",
+        "role": "normalize text inputs"
+      },
+      "sklearn.feature_extraction.text.strip_accents_unicode": {
+        "callable": "function",
+        "category": "features",
+        "role": "normalize text inputs"
+      },
+      "sklearn.feature_extraction.text.strip_tags": {
+        "callable": "function",
+        "category": "features",
+        "role": "normalize text inputs"
+      },
+      "sklearn.feature_selection.GenericUnivariateSelect": {
+        "callable": "class",
+        "category": "features",
+        "role": "fit a feature selector or define a selector extension"
+      },
+      "sklearn.feature_selection.RFE": {
+        "callable": "class",
+        "category": "features",
+        "role": "fit a feature selector or define a selector extension"
+      },
+      "sklearn.feature_selection.RFECV": {
+        "callable": "class",
+        "category": "features",
+        "role": "fit a feature selector or define a selector extension"
+      },
+      "sklearn.feature_selection.SelectFdr": {
+        "callable": "class",
+        "category": "features",
+        "role": "fit a feature selector or define a selector extension"
+      },
+      "sklearn.feature_selection.SelectFpr": {
+        "callable": "class",
+        "category": "features",
+        "role": "fit a feature selector or define a selector extension"
+      },
+      "sklearn.feature_selection.SelectFromModel": {
+        "callable": "class",
+        "category": "features",
+        "role": "fit a feature selector or define a selector extension"
+      },
+      "sklearn.feature_selection.SelectFwe": {
+        "callable": "class",
+        "category": "features",
+        "role": "fit a feature selector or define a selector extension"
+      },
+      "sklearn.feature_selection.SelectKBest": {
+        "callable": "class",
+        "category": "features",
+        "role": "fit a feature selector or define a selector extension"
+      },
+      "sklearn.feature_selection.SelectPercentile": {
+        "callable": "class",
+        "category": "features",
+        "role": "fit a feature selector or define a selector extension"
+      },
+      "sklearn.feature_selection.SelectorMixin": {
+        "callable": "class",
+        "category": "features",
+        "role": "fit a feature selector or define a selector extension"
+      },
+      "sklearn.feature_selection.SequentialFeatureSelector": {
+        "callable": "class",
+        "category": "features",
+        "role": "fit a feature selector or define a selector extension"
+      },
+      "sklearn.feature_selection.VarianceThreshold": {
+        "callable": "class",
+        "category": "features",
+        "query": "remove low variance features",
+        "role": "fit a feature selector or define a selector extension"
+      },
+      "sklearn.feature_selection.chi2": {
+        "callable": "function",
+        "category": "features",
+        "role": "score columns for feature selection"
+      },
+      "sklearn.feature_selection.f_classif": {
+        "callable": "function",
+        "category": "features",
+        "role": "score columns for feature selection"
+      },
+      "sklearn.feature_selection.f_oneway": {
+        "callable": "function",
+        "category": "features",
+        "role": "score columns for feature selection"
+      },
+      "sklearn.feature_selection.f_regression": {
+        "callable": "function",
+        "category": "features",
+        "role": "score columns for feature selection"
+      },
+      "sklearn.feature_selection.mutual_info_classif": {
+        "callable": "function",
+        "category": "features",
+        "role": "score columns for feature selection"
+      },
+      "sklearn.feature_selection.mutual_info_regression": {
+        "callable": "function",
+        "category": "features",
+        "role": "score columns for feature selection"
+      },
+      "sklearn.feature_selection.r_regression": {
+        "callable": "function",
+        "category": "features",
+        "role": "score columns for feature selection"
+      },
+      "sklearn.impute.IterativeImputer": {
+        "callable": "class",
+        "category": "features",
+        "role": "impute input features or flag missing values"
+      },
+      "sklearn.impute.KNNImputer": {
+        "callable": "class",
+        "category": "features",
+        "role": "impute input features or flag missing values"
+      },
+      "sklearn.impute.MissingIndicator": {
+        "callable": "class",
+        "category": "features",
+        "role": "impute input features or flag missing values"
+      },
+      "sklearn.impute.SimpleImputer": {
+        "callable": "class",
+        "category": "features",
+        "role": "impute input features or flag missing values"
+      },
+      "sklearn.kernel_approximation.AdditiveChi2Sampler": {
+        "callable": "class",
+        "category": "features",
+        "role": "approximate the feature map of a kernel"
+      },
+      "sklearn.kernel_approximation.Nystroem": {
+        "callable": "class",
+        "category": "features",
+        "role": "approximate the feature map of a kernel"
+      },
+      "sklearn.kernel_approximation.PolynomialCountSketch": {
+        "callable": "class",
+        "category": "features",
+        "role": "approximate the feature map of a kernel"
+      },
+      "sklearn.kernel_approximation.RBFSampler": {
+        "callable": "class",
+        "category": "features",
+        "role": "approximate the feature map of a kernel"
+      },
+      "sklearn.kernel_approximation.SkewedChi2Sampler": {
+        "callable": "class",
+        "category": "features",
+        "role": "approximate the feature map of a kernel"
+      },
+      "sklearn.manifold.ClassicalMDS": {
+        "callable": "class",
+        "category": "features",
+        "role": "learn an embedding from input data"
+      },
+      "sklearn.manifold.Isomap": {
+        "callable": "class",
+        "category": "features",
+        "role": "learn an embedding from input data"
+      },
+      "sklearn.manifold.LocallyLinearEmbedding": {
+        "callable": "class",
+        "category": "features",
+        "role": "learn an embedding from input data"
+      },
+      "sklearn.manifold.MDS": {
+        "callable": "class",
+        "category": "features",
+        "role": "learn an embedding from input data"
+      },
+      "sklearn.manifold.SpectralEmbedding": {
+        "callable": "class",
+        "category": "features",
+        "role": "learn an embedding from input data"
+      },
+      "sklearn.manifold.TSNE": {
+        "callable": "class",
+        "category": "features",
+        "role": "learn an embedding from input data"
+      },
+      "sklearn.manifold.locally_linear_embedding": {
+        "callable": "function",
+        "category": "features",
+        "role": "compute an embedding directly"
+      },
+      "sklearn.manifold.spectral_embedding": {
+        "callable": "function",
+        "category": "features",
+        "role": "compute an embedding directly"
+      },
+      "sklearn.neighbors.KNeighborsTransformer": {
+        "callable": "class",
+        "category": "features",
+        "role": "transform rows to a neighbor graph or learn a distance projection"
+      },
+      "sklearn.neighbors.NeighborhoodComponentsAnalysis": {
+        "callable": "class",
+        "category": "features",
+        "role": "transform rows to a neighbor graph or learn a distance projection"
+      },
+      "sklearn.neighbors.RadiusNeighborsTransformer": {
+        "callable": "class",
+        "category": "features",
+        "role": "transform rows to a neighbor graph or learn a distance projection"
+      },
+      "sklearn.neural_network.BernoulliRBM": {
+        "callable": "class",
+        "category": "features",
+        "role": "derive latent features from a restricted Boltzmann machine"
+      },
+      "sklearn.pipeline.FeatureUnion": {
+        "callable": "class",
+        "category": "features",
+        "query": "combine feature transformations in parallel",
+        "role": "concatenate parallel feature transformations"
+      },
+      "sklearn.pipeline.make_union": {
+        "callable": "function",
+        "category": "features",
+        "role": "compose parallel feature transformations"
+      },
+      "sklearn.preprocessing.Binarizer": {
+        "callable": "class",
+        "category": "features",
+        "role": "rescale, encode or expand input features"
+      },
+      "sklearn.preprocessing.FunctionTransformer": {
+        "callable": "class",
+        "category": "features",
+        "role": "rescale, encode or expand input features"
+      },
+      "sklearn.preprocessing.KBinsDiscretizer": {
+        "callable": "class",
+        "category": "features",
+        "role": "rescale, encode or expand input features"
+      },
+      "sklearn.preprocessing.KernelCenterer": {
+        "callable": "class",
+        "category": "features",
+        "role": "rescale, encode or expand input features"
+      },
+      "sklearn.preprocessing.LabelBinarizer": {
+        "callable": "class",
+        "category": "features",
+        "role": "encode classification targets"
+      },
+      "sklearn.preprocessing.LabelEncoder": {
+        "callable": "class",
+        "category": "features",
+        "query": "encode target labels as integers",
+        "role": "encode classification targets"
+      },
+      "sklearn.preprocessing.MaxAbsScaler": {
+        "callable": "class",
+        "category": "features",
+        "role": "rescale, encode or expand input features"
+      },
+      "sklearn.preprocessing.MinMaxScaler": {
+        "callable": "class",
+        "category": "features",
+        "role": "rescale, encode or expand input features"
+      },
+      "sklearn.preprocessing.MultiLabelBinarizer": {
+        "callable": "class",
+        "category": "features",
+        "role": "encode classification targets"
+      },
+      "sklearn.preprocessing.Normalizer": {
+        "callable": "class",
+        "category": "features",
+        "role": "rescale, encode or expand input features"
+      },
+      "sklearn.preprocessing.OneHotEncoder": {
+        "callable": "class",
+        "category": "features",
+        "role": "rescale, encode or expand input features"
+      },
+      "sklearn.preprocessing.OrdinalEncoder": {
+        "callable": "class",
+        "category": "features",
+        "role": "rescale, encode or expand input features"
+      },
+      "sklearn.preprocessing.PolynomialFeatures": {
+        "callable": "class",
+        "category": "features",
+        "role": "rescale, encode or expand input features"
+      },
+      "sklearn.preprocessing.PowerTransformer": {
+        "callable": "class",
+        "category": "features",
+        "role": "rescale, encode or expand input features"
+      },
+      "sklearn.preprocessing.QuantileTransformer": {
+        "callable": "class",
+        "category": "features",
+        "role": "rescale, encode or expand input features"
+      },
+      "sklearn.preprocessing.RobustScaler": {
+        "callable": "class",
+        "category": "features",
+        "role": "rescale, encode or expand input features"
+      },
+      "sklearn.preprocessing.SplineTransformer": {
+        "callable": "class",
+        "category": "features",
+        "role": "rescale, encode or expand input features"
+      },
+      "sklearn.preprocessing.StandardScaler": {
+        "callable": "class",
+        "category": "features",
+        "role": "rescale, encode or expand input features"
+      },
+      "sklearn.preprocessing.TargetEncoder": {
+        "callable": "class",
+        "category": "features",
+        "role": "rescale, encode or expand input features"
+      },
+      "sklearn.preprocessing.add_dummy_feature": {
+        "callable": "function",
+        "category": "features",
+        "role": "apply a functional input transform"
+      },
+      "sklearn.preprocessing.binarize": {
+        "callable": "function",
+        "category": "features",
+        "role": "apply a functional input transform"
+      },
+      "sklearn.preprocessing.label_binarize": {
+        "callable": "function",
+        "category": "features",
+        "role": "binarize classification targets"
+      },
+      "sklearn.preprocessing.maxabs_scale": {
+        "callable": "function",
+        "category": "features",
+        "role": "apply a functional input transform"
+      },
+      "sklearn.preprocessing.minmax_scale": {
+        "callable": "function",
+        "category": "features",
+        "role": "apply a functional input transform"
+      },
+      "sklearn.preprocessing.normalize": {
+        "callable": "function",
+        "category": "features",
+        "role": "apply a functional input transform"
+      },
+      "sklearn.preprocessing.power_transform": {
+        "callable": "function",
+        "category": "features",
+        "role": "apply a functional input transform"
+      },
+      "sklearn.preprocessing.quantile_transform": {
+        "callable": "function",
+        "category": "features",
+        "role": "apply a functional input transform"
+      },
+      "sklearn.preprocessing.robust_scale": {
+        "callable": "function",
+        "category": "features",
+        "role": "apply a functional input transform"
+      },
+      "sklearn.preprocessing.scale": {
+        "callable": "function",
+        "category": "features",
+        "role": "apply a functional input transform"
+      },
+      "sklearn.random_projection.GaussianRandomProjection": {
+        "callable": "class",
+        "category": "features",
+        "role": "project features into a lower-dimensional space"
+      },
+      "sklearn.random_projection.SparseRandomProjection": {
+        "callable": "class",
+        "category": "features",
+        "role": "project features into a lower-dimensional space"
+      },
+      "sklearn.utils.compute_class_weight": {
+        "callable": "function",
+        "category": "features",
+        "role": "compute weights to fit classifiers with imbalanced targets"
+      },
+      "sklearn.utils.compute_sample_weight": {
+        "callable": "function",
+        "category": "features",
+        "parameters": [
+          "class_weight",
+          "y"
+        ],
+        "query": "balance class frequencies with per observation weights",
+        "role": "compute weights to fit classifiers with imbalanced targets"
+      }
+    },
+    "version": "1.9.1",
+    "wheel": "https://files.pythonhosted.org/packages/64/e3/b58e45082dcf3dcf0eb1192ee03545ec43d8c98441dfe20e88afca8442ce/scikit_learn-1.9.1-cp314-cp314-macosx_10_15_x86_64.whl",
+    "wheel_sha256": "d5d117952769b563067656784e03c75a2d8235a7a05cf7fffa78a311e75aac08"
+  },
+  "sklego": {
+    "distribution": "scikit_lego",
+    "evidence": "Wheel preprocessing and meta __all__, docs/api/{preprocessing,feature-selection,common,meta,decay-functions,shrinkage-functions,pandas-utils,decomposition}.md, docs/user-guide/meta-models.md and tests/{test_preprocessing,test_feature_selection,test_pandas_utils,test_meta,test_common,test_estimators}. The wheel probes produced one prediction feature per row, group scaling [-1, 1, -1, 1], positional training weights [0.997003, 0.998001, 0.999], and relative shrinkage sizes [10, 5, 2]. A GroupedClassifier constructed with shrinkage=\"relative\" kept shrinkage=None. GroupedRegressor and HierarchicalClassifier expose explicit shrinkage parameters.",
+    "excluded": {
+      "sklego.common.as_list": {
+        "evidence": [
+          "tests/test_common/test_basics.py",
+          "docs/api/common.md",
+          "sklego/common.py"
+        ],
+        "reason": "Common API documents Python collection utilities without a model-input, target or training-weight contract."
+      },
+      "sklego.common.expanding_list": {
+        "evidence": [
+          "docs/api/common.md",
+          "sklego/common.py"
+        ],
+        "reason": "Common API documents Python collection utilities without a model-input, target or training-weight contract."
+      },
+      "sklego.common.flatten": {
+        "evidence": [
+          "tests/test_meta/test_grouped_transformer.py",
+          "docs/api/common.md",
+          "sklego/common.py"
+        ],
+        "reason": "Common API documents Python collection utilities without a model-input, target or training-weight contract."
+      },
+      "sklego.common.sliding_window": {
+        "evidence": [
+          "tests/test_common/test_basics.py",
+          "docs/api/common.md",
+          "sklego/common.py"
+        ],
+        "reason": "Common API documents Python collection utilities without a model-input, target or training-weight contract."
+      },
+      "sklego.decomposition.PCAOutlierDetection": {
+        "evidence": [
+          "sklego/decomposition/pca_reconstruction.py",
+          "docs/api/decomposition.md",
+          "tests/test_estimators/test_pca_reconstruction.py"
+        ],
+        "outside_features": true,
+        "reason": "The documented estimator predicts outlier labels using reconstruction errors. It does not transform input features."
+      },
+      "sklego.decomposition.UMAPOutlierDetection": {
+        "evidence": [
+          "sklego/decomposition/umap_reconstruction.py",
+          "docs/api/decomposition.md",
+          "tests/test_estimators/test_umap_reconstruction.py"
+        ],
+        "outside_features": true,
+        "reason": "The documented estimator predicts outlier labels using reconstruction errors. It does not transform input features."
+      },
+      "sklego.meta.ConfusionBalancer": {
+        "evidence": [
+          "tests/test_meta/test_confusion_balancer.py",
+          "docs/api/meta.md",
+          "sklego/meta/confusion_balancer.py"
+        ],
+        "reason": "The meta API and its estimator tests return predictions or probabilities for a final model or detector."
+      },
+      "sklego.meta.OrdinalClassifier": {
+        "evidence": [
+          "tests/test_meta/test_ordinal_classification.py",
+          "docs/api/meta.md",
+          "sklego/meta/__init__.py"
+        ],
+        "reason": "The meta API and its estimator tests return predictions or probabilities for a final model or detector."
+      },
+      "sklego.meta.OutlierClassifier": {
+        "evidence": [
+          "tests/test_meta/test_outlier_classifier.py",
+          "docs/api/meta.md",
+          "sklego/meta/outlier_classifier.py"
+        ],
+        "reason": "The meta API and its estimator tests return predictions or probabilities for a final model or detector."
+      },
+      "sklego.meta.RegressionOutlierDetector": {
+        "evidence": [
+          "tests/test_meta/test_regression_outlier.py",
+          "docs/api/meta.md",
+          "sklego/meta/regression_outlier_detector.py"
+        ],
+        "reason": "The meta API and its estimator tests return predictions or probabilities for a final model or detector."
+      },
+      "sklego.meta.SubjectiveClassifier": {
+        "evidence": [
+          "tests/test_meta/test_subjective_classifier.py",
+          "docs/api/meta.md",
+          "sklego/meta/subjective_classifier.py"
+        ],
+        "reason": "The meta API and its estimator tests return predictions or probabilities for a final model or detector."
+      },
+      "sklego.meta.Thresholder": {
+        "evidence": [
+          "tests/test_meta/test_thresholder.py",
+          "docs/rstudio.md",
+          "sklego/meta/thresholder.py"
+        ],
+        "reason": "The meta API and its estimator tests return predictions or probabilities for a final model or detector."
+      },
+      "sklego.meta.ZeroInflatedRegressor": {
+        "evidence": [
+          "tests/test_meta/test_zero_inflated_regressor.py",
+          "docs/api/meta.md",
+          "sklego/meta/zero_inflated_regressor.py"
+        ],
+        "reason": "The meta API and its estimator tests return predictions or probabilities for a final model or detector."
+      },
+      "sklego.pandas_utils.log_step": {
+        "evidence": [
+          "tests/test_pandas_utils/test_pandas_utils.py",
+          "docs/api/pandas-utils.md",
+          "sklego/pandas_utils.py"
+        ],
+        "reason": "The pandas-utils API and tests describe logging decorators around user-supplied functions."
+      },
+      "sklego.pandas_utils.log_step_extra": {
+        "evidence": [
+          "tests/test_pandas_utils/test_pandas_utils.py",
+          "docs/api/pandas-utils.md",
+          "sklego/pandas_utils.py"
+        ],
+        "reason": "The pandas-utils API and tests describe logging decorators around user-supplied functions."
+      },
+      "sklego.preprocessing.projections.scalar_projection": {
+        "evidence": [
+          "sklego/preprocessing/projections.py"
+        ],
+        "reason": "Source-local linear algebra used to implement OrthogonalTransformer, not listed by the preprocessing API reference."
+      },
+      "sklego.preprocessing.projections.vector_projection": {
+        "evidence": [
+          "sklego/preprocessing/projections.py"
+        ],
+        "reason": "Source-local linear algebra used to implement OrthogonalTransformer, not listed by the preprocessing API reference."
+      }
+    },
+    "source": "https://github.com/koaning/scikit-lego/tree/v0.9.10",
+    "symbols": {
+      "sklego.common.TrainOnlyTransformerMixin": {
+        "callable": "class",
+        "category": "features",
+        "role": "implement a transform that differs between training and inference"
+      },
+      "sklego.feature_selection.MaximumRelevanceMinimumRedundancy": {
+        "aliases": [
+          "sklego.feature_selection.mrmr.MaximumRelevanceMinimumRedundancy"
+        ],
+        "callable": "class",
+        "category": "features",
+        "role": "select relevant and nonredundant features"
+      },
+      "sklego.meta.DecayEstimator": {
+        "aliases": [
+          "sklego.meta.decay_estimator.DecayEstimator"
+        ],
+        "callable": "class",
+        "category": "models",
+        "parameters": [
+          "decay_func",
+          "decay_kwargs"
+        ],
+        "query": "time decay training weights sample_weight",
+        "role": "pass row-order decay weights to a wrapped estimator",
+        "rules": [
+          "sklego/decay-on-shuffled-rows",
+          "sklego/decay-without-sample-weight"
+        ]
+      },
+      "sklego.meta.EstimatorTransformer": {
+        "aliases": [
+          "sklego.meta.estimator_transformer.EstimatorTransformer"
+        ],
+        "callable": "class",
+        "category": "features",
+        "query": "predictions from an estimator as features",
+        "role": "create prediction features or fit separate feature transformers per group"
+      },
+      "sklego.meta.GroupedClassifier": {
+        "aliases": [
+          "sklego.meta.grouped_predictor.GroupedClassifier"
+        ],
+        "callable": "class",
+        "category": "models",
+        "role": "route predictions by group or hierarchy and choose shrinkage and fallback",
+        "rules": [
+          "sklego/grouped-shrinkage-arguments"
+        ]
+      },
+      "sklego.meta.GroupedPredictor": {
+        "aliases": [
+          "sklego.meta.grouped_predictor.GroupedPredictor"
+        ],
+        "callable": "class",
+        "category": "models",
+        "role": "route predictions by group or hierarchy and choose shrinkage and fallback"
+      },
+      "sklego.meta.GroupedRegressor": {
+        "aliases": [
+          "sklego.meta.grouped_predictor.GroupedRegressor"
+        ],
+        "callable": "class",
+        "category": "models",
+        "role": "route predictions by group or hierarchy and choose shrinkage and fallback",
+        "rules": [
+          "sklego/grouped-shrinkage-arguments"
+        ]
+      },
+      "sklego.meta.GroupedTransformer": {
+        "aliases": [
+          "sklego.meta.grouped_transformer.GroupedTransformer"
+        ],
+        "callable": "class",
+        "category": "features",
+        "query": "scale data separately for each group",
+        "role": "create prediction features or fit separate feature transformers per group"
+      },
+      "sklego.meta.HierarchicalClassifier": {
+        "aliases": [
+          "sklego.meta.hierarchical_predictor.HierarchicalClassifier"
+        ],
+        "callable": "class",
+        "category": "models",
+        "role": "route predictions by group or hierarchy and choose shrinkage and fallback"
+      },
+      "sklego.meta.HierarchicalPredictor": {
+        "aliases": [
+          "sklego.meta.hierarchical_predictor.HierarchicalPredictor"
+        ],
+        "callable": "class",
+        "category": "models",
+        "role": "route predictions by group or hierarchy and choose shrinkage and fallback"
+      },
+      "sklego.meta.HierarchicalRegressor": {
+        "aliases": [
+          "sklego.meta.hierarchical_predictor.HierarchicalRegressor"
+        ],
+        "callable": "class",
+        "category": "models",
+        "role": "route predictions by group or hierarchy and choose shrinkage and fallback"
+      },
+      "sklego.meta._decay_utils.exponential_decay": {
+        "callable": "function",
+        "category": "features",
+        "role": "compute positional training weights"
+      },
+      "sklego.meta._decay_utils.linear_decay": {
+        "callable": "function",
+        "category": "features",
+        "role": "compute positional training weights"
+      },
+      "sklego.meta._decay_utils.sigmoid_decay": {
+        "callable": "function",
+        "category": "features",
+        "role": "compute positional training weights"
+      },
+      "sklego.meta._decay_utils.stepwise_decay": {
+        "callable": "function",
+        "category": "features",
+        "role": "compute positional training weights"
+      },
+      "sklego.meta._shrinkage_utils.ShrinkageMixin": {
+        "callable": "class",
+        "category": "models",
+        "role": "construct and normalize group pooling weights"
+      },
+      "sklego.meta._shrinkage_utils.constant_shrinkage": {
+        "callable": "function",
+        "category": "models",
+        "role": "compute weights for pooling group predictions"
+      },
+      "sklego.meta._shrinkage_utils.equal_shrinkage": {
+        "callable": "function",
+        "category": "models",
+        "role": "compute weights for pooling group predictions"
+      },
+      "sklego.meta._shrinkage_utils.min_n_obs_shrinkage": {
+        "callable": "function",
+        "category": "models",
+        "role": "compute weights for pooling group predictions"
+      },
+      "sklego.meta._shrinkage_utils.relative_shrinkage": {
+        "callable": "function",
+        "category": "models",
+        "query": "relative shrinkage pooling group sizes",
+        "role": "compute weights for pooling group predictions"
+      },
+      "sklego.pandas_utils.add_lags": {
+        "callable": "function",
+        "category": "features",
+        "parameters": [
+          "cols",
+          "lags"
+        ],
+        "query": "create lagged columns for dataframe features",
+        "role": "create lagged columns from earlier rows",
+        "rules": [
+          "sklego/add-lags-positive"
+        ]
+      },
+      "sklego.preprocessing.ColumnCapper": {
+        "aliases": [
+          "sklego.preprocessing.columncapper.ColumnCapper"
+        ],
+        "callable": "class",
+        "category": "features",
+        "role": "fit or apply a feature transform to model inputs"
+      },
+      "sklego.preprocessing.ColumnDropper": {
+        "aliases": [
+          "sklego.preprocessing.pandastransformers.ColumnDropper"
+        ],
+        "callable": "class",
+        "category": "features",
+        "role": "fit or apply a feature transform to model inputs"
+      },
+      "sklego.preprocessing.ColumnSelector": {
+        "aliases": [
+          "sklego.preprocessing.pandastransformers.ColumnSelector"
+        ],
+        "callable": "class",
+        "category": "features",
+        "role": "fit or apply a feature transform to model inputs"
+      },
+      "sklego.preprocessing.DictMapper": {
+        "aliases": [
+          "sklego.preprocessing.dictmapper.DictMapper"
+        ],
+        "callable": "class",
+        "category": "features",
+        "role": "fit or apply a feature transform to model inputs"
+      },
+      "sklego.preprocessing.FormulaicTransformer": {
+        "aliases": [
+          "sklego.preprocessing.formulaictransformer.FormulaicTransformer"
+        ],
+        "callable": "class",
+        "category": "features",
+        "role": "fit or apply a feature transform to model inputs"
+      },
+      "sklego.preprocessing.IdentityTransformer": {
+        "aliases": [
+          "sklego.preprocessing.identitytransformer.IdentityTransformer"
+        ],
+        "callable": "class",
+        "category": "features",
+        "role": "fit or apply a feature transform to model inputs"
+      },
+      "sklego.preprocessing.InformationFilter": {
+        "aliases": [
+          "sklego.preprocessing.projections.InformationFilter"
+        ],
+        "callable": "class",
+        "category": "features",
+        "role": "fit or apply a feature transform to model inputs"
+      },
+      "sklego.preprocessing.IntervalEncoder": {
+        "aliases": [
+          "sklego.preprocessing.intervalencoder.IntervalEncoder"
+        ],
+        "callable": "class",
+        "category": "features",
+        "role": "fit or apply a feature transform to model inputs",
+        "rules": [
+          "sklego/interval-encoder-ignored-span"
+        ]
+      },
+      "sklego.preprocessing.LinearEmbedder": {
+        "aliases": [
+          "sklego.preprocessing.linearembedder.LinearEmbedder"
+        ],
+        "callable": "class",
+        "category": "features",
+        "role": "fit or apply a feature transform to model inputs"
+      },
+      "sklego.preprocessing.MonotonicSplineTransformer": {
+        "aliases": [
+          "sklego.preprocessing.monotonicspline.MonotonicSplineTransformer"
+        ],
+        "callable": "class",
+        "category": "features",
+        "role": "fit or apply a feature transform to model inputs",
+        "rules": [
+          "sklego/monotonic-spline-without-positive"
+        ]
+      },
+      "sklego.preprocessing.OrthogonalTransformer": {
+        "aliases": [
+          "sklego.preprocessing.projections.OrthogonalTransformer"
+        ],
+        "callable": "class",
+        "category": "features",
+        "role": "fit or apply a feature transform to model inputs"
+      },
+      "sklego.preprocessing.OutlierRemover": {
+        "aliases": [
+          "sklego.preprocessing.outlier_remover.OutlierRemover"
+        ],
+        "callable": "class",
+        "category": "features",
+        "role": "fit or apply a feature transform to model inputs",
+        "rules": [
+          "sklego/outlier-remover-before-model"
+        ]
+      },
+      "sklego.preprocessing.PandasTypeSelector": {
+        "aliases": [
+          "sklego.preprocessing.pandastransformers.PandasTypeSelector"
+        ],
+        "callable": "class",
+        "category": "features",
+        "role": "fit or apply a feature transform to model inputs"
+      },
+      "sklego.preprocessing.RandomAdder": {
+        "aliases": [
+          "sklego.preprocessing.randomadder.RandomAdder"
+        ],
+        "callable": "class",
+        "category": "features",
+        "role": "fit or apply a feature transform to model inputs"
+      },
+      "sklego.preprocessing.RepeatingBasisFunction": {
+        "aliases": [
+          "sklego.preprocessing.repeatingbasis.RepeatingBasisFunction"
+        ],
+        "callable": "class",
+        "category": "features",
+        "role": "fit or apply a feature transform to model inputs"
+      },
+      "sklego.preprocessing.TypeSelector": {
+        "aliases": [
+          "sklego.preprocessing.pandastransformers.TypeSelector"
+        ],
+        "callable": "class",
+        "category": "features",
+        "role": "fit or apply a feature transform to model inputs"
+      }
+    },
+    "version": "0.9.10",
+    "wheel": "https://files.pythonhosted.org/packages/c1/84/faa0ebdd72002c297024a3799c990bb01d0acf1bbb73308f4b0dddabbd17/scikit_lego-0.9.10-py3-none-any.whl",
+    "wheel_sha256": "fd68b9fe4aca6080d992a74770f1666cf2fe449d4f0d849ed8b0b8a8a56bb2e4"
+  },
+  "skore": {
+    "distribution": "skore",
+    "evidence": "skore root exports, tagged documentation and tests",
+    "excluded": {
+      "skore.CrossValidationReport": {
+        "evidence": [
+          "skore/tests/unit/plugins/hub/report/test_cross_validation_report.py",
+          "examples/technical_details/plot_skore_api.py",
+          "skore/src/skore/_plugins/hub/report/cross_validation_report.py"
+        ],
+        "reason": "Evaluates folds."
+      },
+      "skore.EstimatorReport": {
+        "evidence": [
+          "skore/tests/unit/plugins/hub/report/test_estimator_report.py",
+          "examples/model_evaluation/plot_estimator_report.py",
+          "skore/src/skore/_plugins/hub/report/estimator_report.py"
+        ],
+        "reason": "Reports estimator performance."
+      }
+    },
+    "source": "https://github.com/probabl-ai/skore/tree/skore/0.29.1",
+    "symbols": {},
+    "version": "0.29.1",
+    "wheel": "https://files.pythonhosted.org/packages/4b/a5/f9c0a83d8f58608334bfebb644fc64728d1f832de624d22b66abeefdf753/skore-0.29.1-py3-none-any.whl",
+    "wheel_sha256": "78ac230639b07fcb9d7ae8af56e3d742a40b5140cb25a57d72fa0a1b83d0cdd5"
+  },
+  "skrub": {
+    "distribution": "skrub",
+    "evidence": "Wheel skrub/__init__.py and selectors/__init__.py, tagged doc/api_reference.py, skrub/_docs/examples, skrub/tests and skrub/_data_ops/tests. Search wrappers cross-validate DataOp choices. The base search __getattr__ forwards registered estimator methods to best_learner_ after refit.",
+    "excluded": {
+      "skrub.OptunaParamSearch": {
+        "evidence": [
+          "skrub/_data_ops/_optuna.py",
+          "skrub/_data_ops/_estimator.py",
+          "skrub/_data_ops/tests/test_estimators.py"
+        ],
+        "outside_features": true,
+        "reason": "The data ops examples use it to choose hyperparameters. Transform delegates to the best refitted learner."
+      },
+      "skrub.ParamSearch": {
+        "evidence": [
+          "skrub/_data_ops/_estimator.py",
+          "skrub/_data_ops/tests/test_estimators.py",
+          "doc/api_reference.py"
+        ],
+        "outside_features": true,
+        "reason": "The data ops examples use it to choose hyperparameters. Transform delegates to the best refitted learner."
+      },
+      "skrub.TableReport": {
+        "evidence": [
+          "skrub/_reporting/tests/test_table_report.py",
+          "doc/table_report.py",
+          "skrub/_reporting/_table_report.py"
+        ],
+        "reason": "Summarizes and visualizes table data without producing model input."
+      },
+      "skrub.column_associations": {
+        "evidence": [
+          "skrub/tests/test_column_associations.py",
+          "doc/api_reference.py",
+          "skrub/_column_associations.py"
+        ],
+        "reason": "Reports pairwise associations without selecting or transforming data."
+      }
+    },
+    "source": "https://github.com/skrub-data/skrub/tree/0.12.0",
+    "symbols": {
+      "skrub.AggJoiner": {
+        "callable": "class",
+        "category": "features",
+        "role": "clean, encode, join or select tabular inputs"
+      },
+      "skrub.AggTarget": {
+        "callable": "class",
+        "category": "features",
+        "query": "aggregate target by category for tabular features",
+        "role": "clean, encode, join or select tabular inputs"
+      },
+      "skrub.ApplyToCols": {
+        "callable": "class",
+        "category": "features",
+        "role": "clean, encode, join or select tabular inputs"
+      },
+      "skrub.CatEncoder": {
+        "callable": "class",
+        "category": "features",
+        "role": "clean, encode, join or select tabular inputs"
+      },
+      "skrub.Cleaner": {
+        "callable": "class",
+        "category": "features",
+        "role": "clean, encode, join or select tabular inputs"
+      },
+      "skrub.DatetimeEncoder": {
+        "callable": "class",
+        "category": "features",
+        "role": "clean, encode, join or select tabular inputs"
+      },
+      "skrub.Drop": {
+        "callable": "class",
+        "category": "features",
+        "role": "clean, encode, join or select tabular inputs"
+      },
+      "skrub.DropCols": {
+        "callable": "class",
+        "category": "features",
+        "role": "clean, encode, join or select tabular inputs"
+      },
+      "skrub.DropSimilar": {
+        "callable": "class",
+        "category": "features",
+        "role": "clean, encode, join or select tabular inputs"
+      },
+      "skrub.DropUninformative": {
+        "callable": "class",
+        "category": "features",
+        "role": "clean, encode, join or select tabular inputs"
+      },
+      "skrub.DurationToFloat": {
+        "callable": "class",
+        "category": "features",
+        "role": "clean, encode, join or select tabular inputs"
+      },
+      "skrub.GapEncoder": {
+        "callable": "class",
+        "category": "features",
+        "role": "clean, encode, join or select tabular inputs"
+      },
+      "skrub.InterpolationJoiner": {
+        "callable": "class",
+        "category": "features",
+        "role": "clean, encode, join or select tabular inputs"
+      },
+      "skrub.Joiner": {
+        "callable": "class",
+        "category": "features",
+        "role": "clean, encode, join or select tabular inputs"
+      },
+      "skrub.LLMEncoder": {
+        "callable": "class",
+        "category": "features",
+        "role": "clean, encode, join or select tabular inputs"
+      },
+      "skrub.MinHashEncoder": {
+        "callable": "class",
+        "category": "features",
+        "role": "clean, encode, join or select tabular inputs"
+      },
+      "skrub.MultiAggJoiner": {
+        "callable": "class",
+        "category": "features",
+        "role": "clean, encode, join or select tabular inputs"
+      },
+      "skrub.SelectCols": {
+        "callable": "class",
+        "category": "features",
+        "role": "clean, encode, join or select tabular inputs"
+      },
+      "skrub.SessionEncoder": {
+        "callable": "class",
+        "category": "features",
+        "role": "clean, encode, join or select tabular inputs"
+      },
+      "skrub.SimilarityEncoder": {
+        "callable": "class",
+        "category": "features",
+        "role": "clean, encode, join or select tabular inputs"
+      },
+      "skrub.SquashingScaler": {
+        "callable": "class",
+        "category": "features",
+        "role": "clean, encode, join or select tabular inputs"
+      },
+      "skrub.StringEncoder": {
+        "callable": "class",
+        "category": "features",
+        "role": "clean, encode, join or select tabular inputs"
+      },
+      "skrub.TableVectorizer": {
+        "callable": "class",
+        "category": "features",
+        "query": "encode heterogeneous table columns automatically",
+        "role": "clean, encode, join or select tabular inputs"
+      },
+      "skrub.ToCategorical": {
+        "callable": "class",
+        "category": "features",
+        "role": "clean, encode, join or select tabular inputs"
+      },
+      "skrub.ToDatetime": {
+        "callable": "class",
+        "category": "features",
+        "role": "clean, encode, join or select tabular inputs"
+      },
+      "skrub.ToFloat": {
+        "callable": "class",
+        "category": "features",
+        "role": "clean, encode, join or select tabular inputs"
+      },
+      "skrub.deduplicate": {
+        "callable": "function",
+        "category": "features",
+        "role": "clean or assemble features from tables"
+      },
+      "skrub.fuzzy_join": {
+        "callable": "function",
+        "category": "features",
+        "role": "clean or assemble features from tables"
+      },
+      "skrub.selectors.Filter": {
+        "callable": "class",
+        "category": "data",
+        "role": "define named and composable selectors"
+      },
+      "skrub.selectors.NameFilter": {
+        "callable": "class",
+        "category": "data",
+        "role": "define named and composable selectors"
+      },
+      "skrub.selectors.Selector": {
+        "callable": "class",
+        "category": "data",
+        "role": "define named and composable selectors"
+      },
+      "skrub.selectors.all": {
+        "callable": "function",
+        "category": "data",
+        "role": "compose or apply column selectors"
+      },
+      "skrub.selectors.any_date": {
+        "callable": "function",
+        "category": "data",
+        "role": "select feature columns by name, dtype, cardinality or null ratio"
+      },
+      "skrub.selectors.boolean": {
+        "callable": "function",
+        "category": "data",
+        "role": "select feature columns by name, dtype, cardinality or null ratio"
+      },
+      "skrub.selectors.cardinality_below": {
+        "callable": "function",
+        "category": "data",
+        "role": "select feature columns by name, dtype, cardinality or null ratio"
+      },
+      "skrub.selectors.categorical": {
+        "callable": "function",
+        "category": "data",
+        "role": "select feature columns by name, dtype, cardinality or null ratio"
+      },
+      "skrub.selectors.cols": {
+        "callable": "function",
+        "category": "data",
+        "role": "compose or apply column selectors"
+      },
+      "skrub.selectors.drop": {
+        "callable": "function",
+        "category": "data",
+        "role": "compose or apply column selectors"
+      },
+      "skrub.selectors.filter": {
+        "callable": "function",
+        "category": "data",
+        "role": "compose or apply column selectors"
+      },
+      "skrub.selectors.filter_names": {
+        "callable": "function",
+        "category": "data",
+        "role": "compose or apply column selectors"
+      },
+      "skrub.selectors.float": {
+        "callable": "function",
+        "category": "data",
+        "role": "select feature columns by name, dtype, cardinality or null ratio"
+      },
+      "skrub.selectors.glob": {
+        "callable": "function",
+        "category": "data",
+        "role": "select feature columns by name, dtype, cardinality or null ratio"
+      },
+      "skrub.selectors.has_dtype": {
+        "callable": "function",
+        "category": "data",
+        "role": "select feature columns by name, dtype, cardinality or null ratio"
+      },
+      "skrub.selectors.has_nulls": {
+        "callable": "function",
+        "category": "data",
+        "role": "select feature columns by name, dtype, cardinality or null ratio"
+      },
+      "skrub.selectors.integer": {
+        "callable": "function",
+        "category": "data",
+        "role": "select feature columns by name, dtype, cardinality or null ratio"
+      },
+      "skrub.selectors.inv": {
+        "callable": "function",
+        "category": "data",
+        "role": "compose or apply column selectors"
+      },
+      "skrub.selectors.make_selector": {
+        "callable": "function",
+        "category": "data",
+        "role": "compose or apply column selectors"
+      },
+      "skrub.selectors.numeric": {
+        "callable": "function",
+        "category": "data",
+        "role": "select feature columns by name, dtype, cardinality or null ratio"
+      },
+      "skrub.selectors.object": {
+        "callable": "function",
+        "category": "data",
+        "role": "select feature columns by name, dtype, cardinality or null ratio"
+      },
+      "skrub.selectors.regex": {
+        "callable": "function",
+        "category": "data",
+        "role": "select feature columns by name, dtype, cardinality or null ratio"
+      },
+      "skrub.selectors.select": {
+        "callable": "function",
+        "category": "data",
+        "role": "compose or apply column selectors"
+      },
+      "skrub.selectors.string": {
+        "callable": "function",
+        "category": "data",
+        "role": "select feature columns by name, dtype, cardinality or null ratio"
+      },
+      "skrub.tabular_pipeline": {
+        "callable": "function",
+        "category": "features",
+        "role": "clean or assemble features from tables"
+      },
+      "skrub.to_datetime": {
+        "callable": "function",
+        "category": "features",
+        "role": "clean or assemble features from tables"
+      }
+    },
+    "version": "0.12.0",
+    "wheel": "https://files.pythonhosted.org/packages/ca/66/f3cd723d89ddbd8e179ec233290f2e23ca654a2e80ec70cf624ef91c7f37/skrub-0.12.0-py3-none-any.whl",
+    "wheel_sha256": "6b742b73ea83c78ebd518030c19f509f3785eef6a3b5dd13e106ffd9b3a7d908"
+  },
+  "statsforecast": {
+    "distribution": "statsforecast",
+    "evidence": "Wheel statsforecast/feature_engineering.py, tagged feature-engineering notebook and docs. Model implementations use their transforms internally.",
+    "excluded": {},
+    "source": "https://github.com/Nixtla/statsforecast/tree/v2.1.1",
+    "symbols": {
+      "statsforecast.feature_engineering.mstl_decomposition": {
+        "callable": "function",
+        "category": "features",
+        "query": "MSTL decomposition as exogenous features",
+        "role": "produce trend and seasonal features for forecast models"
+      }
+    },
+    "version": "2.1.1",
+    "wheel": "https://files.pythonhosted.org/packages/3f/62/ae74c47e684eba0dc2d6c0a7c161be01957651d07a8a79488ce8682687cc/statsforecast-2.1.1-cp314-cp314-macosx_10_15_x86_64.whl",
+    "wheel_sha256": "a063096f9403b36f94975e1676be1aff63b620a3e71c91e1dc910813edf80684"
+  },
+  "statsmodels": {
+    "distribution": "statsmodels",
+    "evidence": "Wheel api.py, tsa/{api,tsatools,seasonal}.py and imputation modules with tagged docs/source and examples/notebooks, tsa tests and imputation tests. In the pinned wheel lagmat(arange(4), 1, trim=\"both\") returned [0, 1, 2].",
+    "excluded": {
+      "statsmodels.imputation.mice.MICE": {
+        "evidence": [
+          "statsmodels/imputation/tests/test_mice.py",
+          "docs/source/api.rst",
+          "statsmodels/imputation/mice.py"
+        ],
+        "reason": "Fits a specified statistical model on imputed datasets and pools model estimates."
+      }
+    },
+    "source": "https://github.com/statsmodels/statsmodels/tree/v0.15.0",
+    "symbols": {
+      "statsmodels.api.MICEData": {
+        "aliases": [
+          "statsmodels.imputation.mice.MICEData"
+        ],
+        "callable": "class",
+        "category": "features",
+        "role": "impute and perturb an incomplete data set"
+      },
+      "statsmodels.api.PCA": {
+        "callable": "class",
+        "category": "features",
+        "role": "build principal components for analysis"
+      },
+      "statsmodels.api.add_constant": {
+        "callable": "function",
+        "category": "features",
+        "role": "add an intercept column to a design matrix"
+      },
+      "statsmodels.api.impute_ros": {
+        "aliases": [
+          "statsmodels.imputation.ros.impute_ros"
+        ],
+        "callable": "function",
+        "category": "features",
+        "role": "impute left-censored values"
+      },
+      "statsmodels.api.tsa.add_trend": {
+        "aliases": [
+          "statsmodels.tsa.tsatools.add_trend"
+        ],
+        "callable": "function",
+        "category": "features",
+        "role": "add deterministic terms or construct lagged design matrices"
+      },
+      "statsmodels.api.tsa.detrend": {
+        "callable": "function",
+        "category": "features",
+        "role": "remove or decompose time series structure"
+      },
+      "statsmodels.api.tsa.lagmat": {
+        "aliases": [
+          "statsmodels.tsa.tsatools.lagmat"
+        ],
+        "callable": "function",
+        "category": "features",
+        "query": "lag matrix for time series regressors",
+        "role": "add deterministic terms or construct lagged design matrices"
+      },
+      "statsmodels.api.tsa.lagmat2ds": {
+        "aliases": [
+          "statsmodels.tsa.tsatools.lagmat2ds"
+        ],
+        "callable": "function",
+        "category": "features",
+        "role": "add deterministic terms or construct lagged design matrices"
+      },
+      "statsmodels.api.tsa.seasonal_decompose": {
+        "callable": "function",
+        "category": "features",
+        "role": "remove or decompose time series structure"
+      },
+      "statsmodels.tsa.seasonal.MSTL": {
+        "callable": "class",
+        "category": "features",
+        "role": "decompose multiple seasonal components"
+      }
+    },
+    "version": "0.15.0",
+    "wheel": "https://files.pythonhosted.org/packages/86/51/daf737efb6002905bd006d296f9ad031ed3861b640075bde3b734706b49d/statsmodels-0.15.0-cp314-cp314-macosx_10_15_x86_64.whl",
+    "wheel_sha256": "04e65ee05475aeceb9cb954cf96c0f9361b9cdfd497b8aae47afbab0c7c786dd"
+  },
+  "utilsforecast": {
+    "distribution": "utilsforecast",
+    "evidence": "Wheel utilsforecast/{feature_engineering,preprocessing,evaluation}.py, tagged nbs and docs/mintlify. Notebooks contain executable examples and tests for grid completion and Fourier features.",
+    "excluded": {
+      "utilsforecast.evaluation.evaluate": {
+        "evidence": [
+          "tests/test_evaluation.py",
+          "docs/evaluation.html.md",
+          "utilsforecast/evaluation.py"
+        ],
+        "reason": "Weights here aggregate evaluation metrics, not estimator fitting weights."
+      }
+    },
+    "source": "https://github.com/Nixtla/utilsforecast/tree/v0.2.17",
+    "symbols": {
+      "utilsforecast.feature_engineering.fourier": {
+        "callable": "function",
+        "category": "features",
+        "query": "Fourier seasonality exogenous features",
+        "role": "construct historical and future exogenous features"
+      },
+      "utilsforecast.feature_engineering.future_exog_to_historic": {
+        "callable": "function",
+        "category": "features",
+        "role": "construct historical and future exogenous features"
+      },
+      "utilsforecast.feature_engineering.pipeline": {
+        "callable": "function",
+        "category": "features",
+        "role": "construct historical and future exogenous features"
+      },
+      "utilsforecast.feature_engineering.time_features": {
+        "callable": "function",
+        "category": "features",
+        "role": "construct historical and future exogenous features"
+      },
+      "utilsforecast.feature_engineering.trend": {
+        "callable": "function",
+        "category": "features",
+        "role": "construct historical and future exogenous features"
+      },
+      "utilsforecast.preprocessing.fill_gaps": {
+        "callable": "function",
+        "category": "data",
+        "role": "complete a time grid or add missing timestamps"
+      },
+      "utilsforecast.preprocessing.id_time_grid": {
+        "callable": "function",
+        "category": "data",
+        "role": "complete a time grid or add missing timestamps"
+      }
+    },
+    "version": "0.2.17",
+    "wheel": "https://files.pythonhosted.org/packages/d2/f8/3c209103cb971d10268dd553095ab8e218372d77fbe1e311a9c059183128/utilsforecast-0.2.17-py3-none-any.whl",
+    "wheel_sha256": "4bdc005676329cf76d3ef8586da8100f1831ab412bd33f888cd4ed62c7ba1290"
+  },
+  "xgboost": {
+    "distribution": "xgboost",
+    "evidence": "Wheel xgboost/__init__.py, core.py and data.py, tagged doc/python/python_api.rst and tests/python. DMatrix and variants carry native sample or group weights.",
+    "excluded": {
+      "xgboost.DataIter": {
+        "evidence": [
+          "python-package/xgboost/core.py",
+          "tests/python/test_data_iterator.py"
+        ],
+        "reason": "Iterator interface for loading data into native matrix constructors rather than a transform."
+      }
+    },
+    "source": "https://github.com/dmlc/xgboost/tree/v3.4.1",
+    "symbols": {
+      "xgboost.DMatrix": {
+        "callable": "class",
+        "category": "models",
+        "parameters": [
+          "weight"
+        ],
+        "role": "prepare native training matrices with weight and category metadata"
+      },
+      "xgboost.ExtMemQuantileDMatrix": {
+        "callable": "class",
+        "category": "models",
+        "role": "prepare native training matrices with weight and category metadata"
+      },
+      "xgboost.QuantileDMatrix": {
+        "callable": "class",
+        "category": "models",
+        "role": "prepare native training matrices with weight and category metadata"
+      },
+      "xgboost.dask.DaskDMatrix": {
+        "callable": "class",
+        "category": "models",
+        "parameters": [
+          "weight"
+        ],
+        "role": "prepare distributed training matrices including sample or group weights"
+      },
+      "xgboost.dask.DaskQuantileDMatrix": {
+        "callable": "class",
+        "category": "models",
+        "parameters": [
+          "weight"
+        ],
+        "role": "prepare distributed training matrices including sample or group weights"
+      }
+    },
+    "version": "3.4.1",
+    "wheel": "https://files.pythonhosted.org/packages/57/ea/0bdcd374241a86f1986e87e272516f0a70d841c3aa86aa9ca167fb651573/xgboost-3.4.1-py3-none-macosx_10_15_x86_64.whl",
+    "wheel_sha256": "1ea15f15f661825b6a67d87674fb9604a1abb38dd0d4c5cf0486fc85f5203e83"
+  }
+}

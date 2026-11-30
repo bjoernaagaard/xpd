@@ -24,6 +24,17 @@ A local index replaces the shipped index of its package, and it also works for a
 an xpd rule pack. Without `--examples`, the command keeps the recipes that the output file
 already holds for the same package and version.
 
+## Preprocessing coverage
+
+An index written under the repository's `indexes/` directory is checked against
+`indexes/coverage/preprocessing.json` before it is written. For a local index, pass
+`--preprocessing-inventory <path>` to check it against your pinned inventory. The same flag
+works with `xpd library add`.
+
+Run `xpd library check-preprocessing --index <path> --inventory <path>` to check a candidate
+file, or run it without arguments from the xpd checkout to check every bundled index.
+The check uses keyword ranking, without downloads or imports from the library being indexed.
+
 ## Index file
 
 Each index file has `schema_version`, `package`, `version` and `entries`. `schema_version` is 2,
@@ -59,4 +70,4 @@ uv run --with griffe==2.4.1 xpd library index /var/tmp/xpd-source/scikit-lego-0.
 | Exit code | Meaning |
 | --- | --- |
 | 0 | The index was written |
-| 2 | Griffe is missing, the source cannot be read, or the output folder does not exist |
+| 2 | Griffe is missing, coverage fails, the source cannot be read, or the output folder does not exist |

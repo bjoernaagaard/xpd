@@ -2,3 +2,4 @@ defaultCategory: models
 workflows: [time-series]
 categoryPrefixes:
   hierarchicalforecast.evaluation: evaluation
+  hierarchicalforecast.utils.aggregate: data

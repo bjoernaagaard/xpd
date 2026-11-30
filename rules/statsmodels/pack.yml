@@ -3,6 +3,11 @@ workflows: [time-series]
 categoryPrefixes:
   statsmodels.api.PCA: features
   statsmodels.api.add_constant: features
+  statsmodels.api.MICEData: features
+  statsmodels.api.impute_ros: features
+  statsmodels.api.tsa.add_trend: features
+  statsmodels.api.tsa.lagmat: features
+  statsmodels.api.tsa.lagmat2ds: features
   statsmodels.api.tsa.detrend: features
   statsmodels.api.tsa.seasonal_decompose: features
   statsmodels.datasets: data

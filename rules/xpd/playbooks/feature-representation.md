@@ -6,6 +6,8 @@ Check the `packages` inventory printed by `xpd feature-engineering` before choos
 
 Search for the task with `xpd find --category features "<task>"`. Read the candidate's fit, transform, missing-value, and output contracts with `xpd api`. Verify that a target-dependent transform only learns from training rows. When an estimator's predictions become features, build them out of fold for downstream training and use the fitted training estimator for validation.
 
+Use `sklego.pandas_utils.add_lags` with negative offsets for past rows after ordering by time. For genuinely irregular timestamps, complete the time grid or use time-based features before comparing lag variants.
+
 For positional training weights, compare the `DecayEstimator` choices `exponential`, `linear`, `sigmoid`, and `stepwise` inside chronological folds. Validate the shape and ordering of custom weights. For grouped or hierarchical predictions, compare the supported `constant`, `relative`, `equal`, and `min_n_obs` shrinkage choices and record the unseen-group fallback. Find signatures under `sklego.meta._decay_utils` and `sklego.meta._shrinkage_utils`.
 
 ## Asks

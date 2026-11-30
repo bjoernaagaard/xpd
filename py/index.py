@@ -320,7 +320,9 @@ def summary(obj: griffe.Object | griffe.Alias) -> str:
     text = documentation(obj)
     if not text and obj.is_class and (init := constructor(obj)):
         text = documentation(init)
-    paragraphs = text.split("\n\n")
+    paragraphs = [part for part in text.lstrip().split("\n\n") if part.strip() != "|"]
+    if not paragraphs:
+        return ""
     if len(paragraphs) > 1 and paragraphs[0].startswith(f"{obj.name}("):
         paragraphs = paragraphs[1:]
     lines = paragraphs[0].split("\n")
@@ -499,16 +501,21 @@ def path_rank(path: str) -> tuple[int, int, str]:
 
 
 PUBLIC_CALLABLE_PATHS = {
+    "category_encoders": {"category_encoders.GLMMEncoder": "glmm.GLMMEncoder"},
     "optuna_integration": {
         "optuna_integration.lightgbm.train": "lightgbm._lightgbm_tuner._train.train",
     },
     "sklearn": {
+        "sklearn.feature_extraction.image.grid_to_graph": "feature_extraction.image.grid_to_graph",
+        "sklearn.feature_extraction.image.img_to_graph": "feature_extraction.image.img_to_graph",
+        "sklearn.impute.IterativeImputer": "impute._iterative.IterativeImputer",
         "sklearn.model_selection.LeaveOneOut": "model_selection._split.LeaveOneOut",
         "sklearn.model_selection.check_cv": "model_selection._split.check_cv",
         "sklearn.model_selection.cross_val_predict": (
             "model_selection._validation.cross_val_predict"
         ),
         "sklearn.preprocessing.LabelEncoder": "preprocessing._label.LabelEncoder",
+        "sklearn.preprocessing.label_binarize": "preprocessing._label.label_binarize",
     },
     "sklego": {
         **{
@@ -534,6 +541,17 @@ PUBLIC_CALLABLE_PATHS = {
             "_data_ops._skrub_namespace.SkrubNamespace.make_randomized_search"
         ),
     },
+}
+
+
+DISCOVERY_SUMMARIES = {
+    "scipy.stats.zmap": "Standardize holdout using mean and variance of reference sample.",
+    "statsmodels.api.tsa.lagmat": "Build a lag matrix for time series regressors.",
+    "statsmodels.api.MICEData": "Impute missing values in a dataset with chained equations.",
+    "feature_engine.selection.MRMR": (
+        "Select minimally redundant relevant features using minimum redundancy "
+        "and maximum relevance."
+    ),
 }
 
 
@@ -565,7 +583,7 @@ def entries(module: griffe.Module, callables: Callables) -> list[Entry]:
             defined_in=target.module.path,
             callable="class" if target.is_class else "function",
             definitions=callables.definitions(target),
-            summary=summary(target),
+            summary=DISCOVERY_SUMMARIES.get(path) or summary(target),
             keywords=[" ".join(documentation(target).split("\nExamples\n", 1)[0].split())],
             members=members(target, callables) if target.is_class else [],
             rules=[],

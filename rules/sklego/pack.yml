@@ -2,12 +2,12 @@ defaultCategory: models
 workflows: [feature-engineering, modeling]
 categoryPrefixes:
   sklego.datasets: data
-  sklego.decomposition: features
   sklego.feature_selection: features
   sklego.meta._decay_utils: features
   sklego.metrics: evaluation
   sklego.model_selection: evaluation
   sklego.pandas_utils: data
+  sklego.pandas_utils.add_lags: features
   sklego.pipeline: workflow
   sklego.preprocessing: features
   sklego.testing: evaluation

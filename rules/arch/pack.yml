@@ -4,6 +4,7 @@ categoryPrefixes:
   arch.bootstrap.multiple_comparison: evaluation
   arch.data: data
   arch.univariate: models
+  arch.utility.timeseries.add_trend: features
 
 # The arch pack, for files that import arch. Every other .yml file in this folder is a rule.
 

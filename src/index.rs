@@ -632,8 +632,10 @@ impl Library {
             },
         );
         self.module_category(categories, &entry.package, entry.module())
-            .with_transformer(transformer)
-            .chain(self.symbol_category(categories, &entry.package, owner.unwrap_or(&entry.name)))
+            .with_transformer(
+                transformer,
+                self.symbol_category(categories, &entry.package, owner.unwrap_or(&entry.name)),
+            )
     }
 
     pub(crate) fn prompt_mentions_feature_symbol(
@@ -671,7 +673,7 @@ impl Library {
     }
 }
 
-fn read_index_file(path: &Path) -> Result<Index> {
+pub(crate) fn read_index_file(path: &Path) -> Result<Index> {
     let raw = std::fs::read_to_string(path)
         .with_context(|| format!("cannot read index {}", path.display()))?;
     let index: Index = serde_json::from_str(&raw)
@@ -709,6 +711,22 @@ fn load_specialized_manimgx() -> Result<LibraryLayer> {
         index,
         Some("specialized:manimgx".to_owned()),
     ))
+}
+
+/// Load a candidate index without bundled symbols or semantic ranking.
+pub(crate) fn coverage_layer(candidate: &Index) -> Library {
+    Library {
+        include_bundled: false,
+        layers: vec![LibraryLayer {
+            package: candidate.package.clone(),
+            entries: candidate.entries.clone(),
+            categories: candidate.categories.clone(),
+            cache_key: None,
+            vectors: RefCell::new(None),
+        }],
+        embed_mode: EmbedMode::KeywordsOnly,
+        model: OnceCell::from(None),
+    }
 }
 
 pub(crate) fn load(extra: Option<&Path>) -> Result<Library> {
@@ -1253,8 +1271,10 @@ fn bundled_matches_category(
             let module = public_module(record.package, record.name);
             library
                 .module_category(policy, record.package, module)
-                .with_transformer(record.transformer)
-                .chain(library.symbol_category(policy, record.package, record.name))
+                .with_transformer(
+                    record.transformer,
+                    library.symbol_category(policy, record.package, record.name),
+                )
                 .any(|category| category == wanted)
         }
         Kind::Rule => policy

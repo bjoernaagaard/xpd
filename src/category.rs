@@ -39,13 +39,19 @@ impl Category {
     pub(crate) fn with_transformer(
         self,
         transformer: TransformerMethods,
+        explicit: Option<Self>,
     ) -> impl Iterator<Item = Self> {
+        let evaluation_override = explicit == Some(Self::Evaluation);
         let has_feature_transform = transformer == TransformerMethods::Present
             && matches!(
                 self,
                 Self::Data | Self::Models | Self::Workflow | Self::Statistics | Self::Numerics
             );
-        std::iter::once(self).chain(has_feature_transform.then_some(Self::Features))
+        (!evaluation_override || self != Self::Features)
+            .then_some(self)
+            .into_iter()
+            .chain((has_feature_transform && !evaluation_override).then_some(Self::Features))
+            .chain(explicit)
     }
 }
 
@@ -133,7 +139,7 @@ impl fmt::Display for ModuleCategory {
 pub(crate) type Modules = BTreeMap<String, ModuleCategory>;
 
 /// Optional schema-2 metadata for using a custom index outside its project.
-#[derive(Debug, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub(crate) struct IndexCategories {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) default_category: Option<Category>,
@@ -208,8 +214,7 @@ impl Categories {
             .flat_map(|(package, symbol, module, transformer)| {
                 self.module(package, module)
                     .category
-                    .with_transformer(*transformer)
-                    .chain(self.exact_category(package, symbol))
+                    .with_transformer(*transformer, self.exact_category(package, symbol))
             })
             .collect::<BTreeSet<_>>();
         if categories.is_empty() {

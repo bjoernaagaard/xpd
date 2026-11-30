@@ -53,6 +53,8 @@ pre-commit:
                   run: ./target/debug/xpd check samples/good.py --format text
                 - name: discovery ranking
                   run: ./target/debug/xpd find --check indexes/questions.json
+                - name: preprocessing coverage
+                  run: ./target/debug/xpd library check-preprocessing
                 - name: sample marks
                   run: python3 .github/scripts/check_sample_marks.py ./target/debug/xpd
                 - name: clippy

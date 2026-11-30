@@ -16,6 +16,7 @@ use crate::embed::Model;
 use crate::index::{self, Index};
 use crate::library_cache;
 use crate::output::Format;
+use crate::preprocessing_coverage;
 use crate::settings::Settings;
 use crate::venv::Venv;
 
@@ -23,28 +24,7 @@ use crate::venv::Venv;
 #[derive(Debug, Subcommand)]
 pub(crate) enum LibraryCommand {
     /// Index a third-party or local Python package without importing it and register it in `pyproject.toml`.
-    Add {
-        /// Python import name of the package, such as `pydantic` or `skpower`.
-        package: String,
-        /// Source root or `site-packages` folder holding the package. Default: auto-detected from local `src/`, project root, or `.venv`.
-        #[arg(long)]
-        source: Option<PathBuf>,
-        /// Version to record in the index. Default: wheel metadata, `pyproject.toml`, or `0.0.0-local`.
-        #[arg(long)]
-        version: Option<String>,
-        /// Output path for the index JSON. Default: `.xpd/indexes/<package>.json`.
-        #[arg(long)]
-        output: Option<PathBuf>,
-        /// Skip pre-computing local `EmbeddingGemma` vectors for the index.
-        #[arg(long)]
-        no_embed: bool,
-        /// Also scaffold a minimal local rule pack folder (`rules/<package>/`) and `xpd.yml`/`sgconfig.yml` if absent.
-        #[arg(long)]
-        scaffold_rules: bool,
-        /// Output format. Default: text on a terminal, json otherwise.
-        #[arg(long, value_enum)]
-        format: Option<Format>,
-    },
+    Add(AddArgs),
     /// List configured project libraries and optionally bundled libraries.
     List {
         /// Include xpd's bundled libraries in the output.
@@ -67,6 +47,42 @@ pub(crate) enum LibraryCommand {
     },
     /// Parse library source into a versioned index file without importing or running library code.
     Index(IndexArgs),
+    /// Check pinned upstream preprocessing coverage in bundled or candidate indexes.
+    CheckPreprocessing {
+        /// Pinned inventory with upstream source evidence.
+        #[arg(long, default_value = preprocessing_coverage::INVENTORY)]
+        inventory: PathBuf,
+        /// Check one candidate index instead of the bundled indexes.
+        #[arg(long)]
+        index: Option<PathBuf>,
+    },
+}
+
+#[derive(Debug, clap::Args)]
+pub(crate) struct AddArgs {
+    /// Python import name of the package, such as `pydantic` or `skpower`.
+    package: String,
+    /// Source root or `site-packages` folder holding the package. Default: auto-detected from local `src/`, project root, or `.venv`.
+    #[arg(long)]
+    source: Option<PathBuf>,
+    /// Version to record in the index. Default: wheel metadata, `pyproject.toml`, or `0.0.0-local`.
+    #[arg(long)]
+    version: Option<String>,
+    /// Output path for the index JSON. Default: `.xpd/indexes/<package>.json`.
+    #[arg(long)]
+    output: Option<PathBuf>,
+    /// Skip pre-computing local `EmbeddingGemma` vectors for the index.
+    #[arg(long)]
+    no_embed: bool,
+    /// Check the generated index against a pinned preprocessing inventory before registering it.
+    #[arg(long)]
+    preprocessing_inventory: Option<PathBuf>,
+    /// Also scaffold a minimal local rule pack folder (`rules/<package>/`) and `xpd.yml`/`sgconfig.yml` if absent.
+    #[arg(long)]
+    scaffold_rules: bool,
+    /// Output format. Default: text on a terminal, json otherwise.
+    #[arg(long, value_enum)]
+    format: Option<Format>,
 }
 
 #[derive(Debug, clap::Args)]
@@ -92,6 +108,9 @@ pub(crate) struct IndexArgs {
     /// The source's license file, which names the license of each recipe.
     #[arg(long, requires = "examples")]
     license: Option<PathBuf>,
+    /// Check the generated index against this pinned preprocessing inventory before writing it.
+    #[arg(long)]
+    preprocessing_inventory: Option<PathBuf>,
     /// Report each public module's category and source on stderr.
     #[arg(long)]
     category_report: bool,
@@ -128,18 +147,6 @@ struct RemoveReport {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum EmbedVectors {
-    Compute,
-    Skip,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum RuleScaffold {
-    Create,
-    Skip,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ListScope {
     ProjectOnly,
     All,
@@ -154,31 +161,7 @@ enum IndexDisposal {
 impl LibraryCommand {
     pub(crate) fn run(self, default_format: Format) -> Result<ExitCode> {
         match self {
-            Self::Add {
-                package,
-                source,
-                version,
-                output,
-                no_embed,
-                scaffold_rules,
-                format,
-            } => add_library(
-                &package,
-                source.as_deref(),
-                version.as_deref(),
-                output.as_deref(),
-                if no_embed {
-                    EmbedVectors::Skip
-                } else {
-                    EmbedVectors::Compute
-                },
-                if scaffold_rules {
-                    RuleScaffold::Create
-                } else {
-                    RuleScaffold::Skip
-                },
-                format.unwrap_or(default_format),
-            ),
+            Self::Add(args) => add_library(args, default_format),
             Self::List { all, format } => list_libraries(
                 if all {
                     ListScope::All
@@ -201,6 +184,10 @@ impl LibraryCommand {
                 format.unwrap_or(default_format),
             ),
             Self::Index(args) => refresh_index(args).map(|()| ExitCode::SUCCESS),
+            Self::CheckPreprocessing { inventory, index } => {
+                preprocessing_coverage::check_preprocessing(&inventory, index.as_deref())
+                    .map(|()| ExitCode::SUCCESS)
+            }
         }
     }
 }
@@ -216,12 +203,19 @@ fn refresh_index(args: IndexArgs) -> Result<()> {
         source_url: url,
         license,
         category_report,
+        preprocessing_inventory,
     } = args;
     let version = version.map_or_else(|| index::source_version(&source, &package), Ok)?;
     let output = output.unwrap_or_else(|| PathBuf::from(format!("indexes/{package}.json")));
     let categories = catalog::current_categories()?;
     let mut index = index::generate(&source, &package, &version, index::GriffeFallback::None)?;
     index.classify(&categories);
+    preprocessing_coverage::check_generated(
+        preprocessing_inventory.as_deref(),
+        &output,
+        &index,
+        &categories,
+    )?;
     if let (Some(root), Some(url), Some(license)) =
         (examples.as_deref(), url.as_deref(), license.as_deref())
     {
@@ -282,38 +276,37 @@ fn refresh_index(args: IndexArgs) -> Result<()> {
     Ok(())
 }
 
-fn add_library(
-    package: &str,
-    source: Option<&Path>,
-    version: Option<&str>,
-    output: Option<&Path>,
-    embed_vectors: EmbedVectors,
-    rule_scaffold: RuleScaffold,
-    format: Format,
-) -> Result<ExitCode> {
+fn add_library(args: AddArgs, default_format: Format) -> Result<ExitCode> {
+    let AddArgs {
+        package,
+        source,
+        version,
+        output,
+        no_embed,
+        preprocessing_inventory,
+        scaffold_rules,
+        format,
+    } = args;
+    let package = package.as_str();
     let cwd = env::current_dir().context("cannot determine current directory")?;
     let project_root = find_project_root(&cwd);
     let pyproject_path = project_root.join("pyproject.toml");
-    let source_root = match source {
+    let source_root = match source.as_deref() {
         Some(path) => resolve_explicit_source(path, package)?,
         None => detect_package_source(&project_root, package)?,
     };
     let resolved_version = match version {
-        Some(ver) => ver.to_owned(),
+        Some(ver) => ver,
         None => infer_version(&source_root, &project_root, package),
     };
     let output_path = match output {
-        Some(path) if path.is_absolute() => path.to_path_buf(),
+        Some(path) if path.is_absolute() => path,
         Some(path) => project_root.join(path),
         None => project_root
             .join(".xpd")
             .join("indexes")
             .join(format!("{package}.json")),
     };
-    if let Some(parent) = output_path.parent() {
-        fs::create_dir_all(parent)
-            .with_context(|| format!("cannot create index folder {}", parent.display()))?;
-    }
     let categories = catalog::current_categories()?;
     let mut built = index::generate(
         &source_root,
@@ -322,13 +315,23 @@ fn add_library(
         index::GriffeFallback::UvRun,
     )?;
     built.classify(&categories);
+    preprocessing_coverage::check_generated(
+        preprocessing_inventory.as_deref(),
+        &output_path,
+        &built,
+        &categories,
+    )?;
     let serialized = serde_json::to_vec(&built)?;
+    if let Some(parent) = output_path.parent() {
+        fs::create_dir_all(parent)
+            .with_context(|| format!("cannot create index folder {}", parent.display()))?;
+    }
     fs::write(&output_path, &serialized)
         .with_context(|| format!("cannot write index {}", output_path.display()))?;
 
     let cache_key = index::file_cache_key(&output_path);
     let mut vectors = library_cache::load_cached_vectors(&cache_key, &built.entries);
-    let vectors_embedded = if embed_vectors == EmbedVectors::Skip {
+    let vectors_embedded = if no_embed {
         0
     } else if let Some(model) = Model::open() {
         library_cache::ensure_cached_vectors(&cache_key, &built.entries, &mut vectors, &model)?
@@ -340,7 +343,7 @@ fn add_library(
     let stored_path = relative_or_absolute(&project_root, &output_path);
     record_library_in_pyproject(&pyproject_path, package, &stored_path)?;
 
-    let scaffolded_rules = if rule_scaffold == RuleScaffold::Create {
+    let scaffolded_rules = if scaffold_rules {
         Some(scaffold_rule_pack(&project_root, package)?)
     } else {
         None
@@ -357,7 +360,7 @@ fn add_library(
         vectors_embedded,
         scaffolded_rules,
     };
-    match format {
+    match format.unwrap_or(default_format) {
         Format::Json => println!("{}", serde_json::to_string(&report)?),
         Format::Text => {
             println!(

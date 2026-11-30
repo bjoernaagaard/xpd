@@ -91,7 +91,7 @@ Created rule mylib/old-api
 
 Assign categories on a pack with `--category` or in `xpd.yml` (`pack.yml` for built-in packs). The longest dotted module prefix wins, falling back to `defaultCategory` and then `workflow`.
 
-An exact symbol path adds a category to that symbol. Indexed transformer classes can also appear in `features` based on their fit and transform methods.
+An exact symbol path adds a category to that symbol. Indexed transformer classes can also appear in `features` based on their fit and transform methods. Assign a search wrapper to `evaluation` by its exact symbol path when it delegates transformation to a selected estimator. The wrapper stays out of feature discovery.
 
 ```yaml
 defaultCategory: features
@@ -127,13 +127,16 @@ flowchart TD
 
 ## Index a new library pack
 
-Generate `indexes/<package>.json` with Griffe 2.4.1 against an isolated library install, then rebuild vectors and verify `indexes/questions.json`.
+Review the pinned wheel and tagged source before generating `indexes/<package>.json`. Add a row to [the preprocessing inventory](https://github.com/bjoernaagaard/xpd/blob/main/indexes/coverage/preprocessing.json) with the release evidence, expected public names, and reasons for exclusions. Use real task phrases for representative discovery checks. Include an exclusion reason when the library has no model-input, target, grouping, or training-weight APIs.
+
+Index generation checks the candidate before writing under `indexes/`. After rebuilding, run `xpd library check-preprocessing` to check exact lookup, categories, and task discovery through the bundled CLI. Then regenerate vectors and run the full discovery check.
 
 ```sh
 uv venv /var/tmp/xpd-source/venv
-uv pip install --python /var/tmp/xpd-source/venv/bin/python --no-deps scikit-lego
+uv pip install --python /var/tmp/xpd-source/venv/bin/python --no-deps scikit-lego==0.9.10
 uv run --with griffe==2.4.1 xpd library index /var/tmp/xpd-source/venv/lib/python3.15/site-packages --package sklego
 cargo build
+target/debug/xpd library check-preprocessing
 target/debug/xpd find --write-vectors indexes/vectors.bin
 cargo run --quiet -- find --check indexes/questions.json
 ```

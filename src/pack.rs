@@ -692,6 +692,9 @@ pub(crate) fn symbol_rules(module: &str) -> Result<BTreeMap<String, Vec<String>>
                 let mut tokens = BTreeSet::new();
                 pattern_names(value.get("rule").unwrap_or(&null), &mut tokens);
                 pattern_names(own, &mut tokens);
+                if let Some(holds) = value.pointer("/metadata/holds") {
+                    pattern_names(holds, &mut tokens);
+                }
                 // The pack's utility rules that the document names count as its own, as they
                 // did when each document held a copy of them.
                 let mut named = BTreeSet::new();
