@@ -705,7 +705,7 @@ def cancelled(_signal: int, _frame: object) -> None:
     raise KeyboardInterrupt
 
 
-def render(args: argparse.Namespace) -> None:
+def render_command(args: argparse.Namespace) -> None:
     started = time.monotonic()
     scene = load_scene(Path.cwd(), args)
     plan = Render(scene, args.profile, uuid4().hex, scene.fingerprint(args.profile), started)
@@ -785,7 +785,7 @@ def dispatch(args: argparse.Namespace) -> int:
             report = render_snapshot(args.snapshot, args.job_id, args.profile)
             print(json.dumps(report))
         case "render":
-            render(args)
+            render_command(args)
     return 0
 
 

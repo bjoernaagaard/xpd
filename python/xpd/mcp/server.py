@@ -51,7 +51,7 @@ when it prints `"equivalent": true`.
 {animate}- {skill_uris["xpd"]} holds the workflows and style a linter cannot check."""
 
 
-def build(settings: Settings) -> FastMCP:
+def build_server(settings: Settings) -> FastMCP:
     transport, _ = settings.validate_transport()
     auth = (
         StaticTokenVerifier(
@@ -68,9 +68,10 @@ def build(settings: Settings) -> FastMCP:
         files = {file.path: file.text for file in skill.files}
         skills.append(Skill.from_files(files))
     skill_uris = {skill.name: str(skill.to_mcp_skill().uri) for skill in skills}
+    is_local = transport == "stdio"
     mcp = FastMCP(
         "xpd",
-        instructions=instructions(skill_uris, local=transport == "stdio"),
+        instructions=instructions(skill_uris, local=is_local),
         version=xpd.version(),
         website_url="https://bjoernaagaard.github.io/xpd/",
         auth=auth,
@@ -80,7 +81,7 @@ def build(settings: Settings) -> FastMCP:
     discovery.register_discovery(mcp, xpd, project)
     catalog.register_catalog(mcp, fallback_rules, xpd, project)
     prompts.register_prompts(mcp, skill_uris["xpd"])
-    animation.register_animation(mcp, xpd, project, local=transport == "stdio")
+    animation.register_animation(mcp, xpd, project, local=is_local)
 
     @mcp.resource(
         "xpd://version",
@@ -101,6 +102,6 @@ def main(argv: Sequence[str] | None = None) -> None:
         transport, _ = settings.validate_transport()
     except ValueError as error:
         raise SystemExit(str(error)) from error
-    mcp = build(settings)
+    mcp = build_server(settings)
     options = settings.transport_options() if transport != "stdio" else {}
     mcp.run(transport=transport, **options)

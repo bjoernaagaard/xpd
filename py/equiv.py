@@ -52,7 +52,7 @@ except ImportError as e:
     fail_equiv(f"xpd equiv needs pandas in the project's Python. {e}")
 
 
-def run(path: str, output: Path) -> object:
+def run_script_process(path: str, output: Path) -> object:
     try:
         done = subprocess.run(  # noqa: S603
             [sys.executable, "-c", RUNNER, path, str(output)],
@@ -266,8 +266,8 @@ def main() -> None:
 
     try:
         with tempfile.TemporaryDirectory(prefix="xpd-equiv-") as folder:
-            old = run(old_path, Path(folder, "old"))
-            new = run(new_path, Path(folder, "new"))
+            old = run_script_process(old_path, Path(folder, "old"))
+            new = run_script_process(new_path, Path(folder, "new"))
     except OSError as e:
         fail_equiv(f"cannot prepare equivalence workspace. {e}")
     report: dict[str, object] = {}
