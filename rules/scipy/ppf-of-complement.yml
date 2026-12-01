@@ -1,8 +1,3 @@
-# 1 - p keeps only the digits of p above 1e-16. The old form lost 3 or more digits for every p
-# below 5e-7, and isf lost less than 1, for each listed distribution in
-# research/scipy-rules/digits/runs/ppf.jsonl and research/scipy-rules/digits/runs/grid.jsonl. f is
-# not listed because f.isf itself lost 1 or more digits for p from 4e-16 to 1e-3. Discrete
-# distributions are not listed, because ppf and isf break ties apart. Unsafe. The last bits change.
 id: ppf-of-complement
 language: python
 severity: warning
@@ -12,7 +7,6 @@ rule:
   has: { field: arguments, has: { nthChild: 1, any: [{ pattern: 1 - $P }, { pattern: 1.0 - $P }, { pattern: '1. - $P' }] } }
   not: { has: { stopBy: end, kind: comment } }
 constraints:
-  # A probability written as a number is in view. Only one below 5e-7 can lose 3 digits.
   P: { not: { any: [{ kind: integer }, { kind: float, not: { regex: '[eE]-(0?[7-9]|[1-9][0-9])$' } }] } }
   R:
     any:
@@ -53,7 +47,6 @@ utils:
       - { kind: identifier, pattern: $NAME_ }
       - inside: { stopBy: end, kind: module, has: { kind: import_from_statement, all: [{ has: { field: module_name, regex: '^scipy\.stats$' } }, { has: { kind: dotted_name, pattern: $NAME_ } }] } }
 ---
-# The mirror case. pareto is not listed because its ppf did not meet the bar, in the same runs.
 id: ppf-of-complement
 language: python
 severity: warning
@@ -63,7 +56,6 @@ rule:
   has: { field: arguments, has: { nthChild: 1, any: [{ pattern: 1 - $P }, { pattern: 1.0 - $P }, { pattern: '1. - $P' }] } }
   not: { has: { stopBy: end, kind: comment } }
 constraints:
-  # A probability written as a number is in view. Only one below 5e-7 can lose 3 digits.
   P: { not: { any: [{ kind: integer }, { kind: float, not: { regex: '[eE]-(0?[7-9]|[1-9][0-9])$' } }] } }
   R:
     any:
@@ -104,16 +96,12 @@ utils:
       - { kind: identifier, pattern: $NAME_ }
       - inside: { stopBy: end, kind: module, has: { kind: import_from_statement, all: [{ has: { field: module_name, regex: '^scipy\.stats$' } }, { has: { kind: dotted_name, pattern: $NAME_ } }] } }
 ---
-# ndtri is odd, so -ndtri(p) is ndtri(1 - p). The old form lost 3 or more digits for p below 5e-7
-# in research/scipy-rules/digits/runs/grid.jsonl. The parentheses keep the sign right under ** and
-# an attribute. Unsafe. The last bits change.
 id: ppf-of-complement
 language: python
 severity: warning
 message: 1 - $P rounds away the digits of a small $P, so $F(1 - $P) lost at least 3 digits for $P below 5e-7 and gives inf below 1.1e-16, where -$F($P) lost none. Write -$F($P).
 rule: { all: [{ any: [{ pattern: $F(1 - $P) }, { pattern: $F(1.0 - $P) }, { pattern: '$F(1. - $P)' }] }, { not: { has: { stopBy: end, kind: comment } } }] }
 constraints:
-  # A probability written as a number is in view. Only one below 5e-7 can lose 3 digits.
   P: { not: { any: [{ kind: integer }, { kind: float, not: { regex: '[eE]-(0?[7-9]|[1-9][0-9])$' } }] } }
   F: { any: [{ kind: attribute, regex: '\.ndtri$', has: { field: object, matches: special-module } }, { all: [{ matches: special-name }, { regex: '^ndtri$' }] }] }
 fix: (-$F($P))

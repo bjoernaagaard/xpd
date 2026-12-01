@@ -17,6 +17,10 @@ comprehension or a loop that doesn't assign `A` or take it as its loop name. Eac
 | sparse, 10,000 rows | 100 | 17 to 20 times |
 | dense, 1,000 by 1,000 | 20 | 18 to 23 times |
 
+The matrix argument must be a name. An expression such as `A + s * I` can change with each pass and is left alone.
+
 ## How to fix it
 
 xpd has no automatic fix, so make the change by hand.
+
+For a sparse matrix, convert to CSC once, call `splu` before the loop and reuse its `solve` method. For a dense matrix, call `lu_factor` before the loop and reuse the factorization with `lu_solve`.

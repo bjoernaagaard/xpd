@@ -1,10 +1,3 @@
-# Written by research/scipy-rules/removed/gen_rules.py from the probe table in runs/probe.jsonl.
-# Every old form here raises under `python -W error` on SciPy 1.18.1, saved in runs/proof.jsonl.
-# Code under a SciPy version check, a hasattr check, or a try that catches ImportError or
-# AttributeError is left alone, because it exists for old SciPy.
-# statsmodels replaced `from scipy.integrate import trapz` with `trapezoid` (93f56dc2b2, 410bf74b3e
-# in runs/pairs.txt). Safe: on scipy 1.13.1 cumtrapz, simps and trapz give results with equal
-# pickles to cumulative_trapezoid, simpson and trapezoid, with x passed by keyword or by position.
 id: removed-in-scipy
 language: python
 severity: error
@@ -133,9 +126,6 @@ metadata:
   fix: safe
 
 ---
-# Safe: on scipy 1.13.1 cumtrapz, simps and trapz give results with equal pickles to
-# cumulative_trapezoid, simpson and trapezoid, with x passed by keyword or by position. The fix
-# keeps the old name bound, as `from ... import new as old`.
 id: removed-in-scipy
 language: python
 severity: error
@@ -173,8 +163,6 @@ metadata:
   fix: safe
 
 ---
-# Safe: on scipy 1.13.1 cumtrapz, simps and trapz give results with equal pickles to
-# cumulative_trapezoid, simpson and trapezoid, with x passed by keyword or by position.
 id: removed-in-scipy
 language: python
 severity: error
@@ -215,8 +203,6 @@ metadata:
   fix: safe
 
 ---
-# The interpreter suggests pinv for pinv2, in runs/proof.jsonl. The old body is not in the research
-# material, so the fix is unsafe.
 id: removed-in-scipy
 language: python
 severity: error
@@ -335,7 +321,6 @@ metadata:
   fix: unsafe
 
 ---
-# The fix keeps the old name bound, as `from ... import new as old`.
 id: removed-in-scipy
 language: python
 severity: error
@@ -393,8 +378,6 @@ metadata:
   fix: unsafe
 
 ---
-# statsmodels replaced speye with `eye as speye` (83c0cdbdaf in runs/pairs.txt). The old body is not
-# in the research material, so the fix is unsafe.
 id: removed-in-scipy
 language: python
 severity: error
@@ -513,7 +496,6 @@ metadata:
   fix: unsafe
 
 ---
-# The fix keeps the old name bound, as `from ... import new as old`.
 id: removed-in-scipy
 language: python
 severity: error
@@ -571,8 +553,6 @@ metadata:
   fix: unsafe
 
 ---
-# The new names are the nearest public names on SciPy 1.18.1. The old functions are not in the
-# research material, so the fix is unsafe.
 id: removed-in-scipy
 language: python
 severity: error
@@ -696,7 +676,6 @@ metadata:
   fix: unsafe
 
 ---
-# The fix keeps the old name bound, as `from ... import new as old`.
 id: removed-in-scipy
 language: python
 severity: error
@@ -764,9 +743,6 @@ metadata:
   fix: unsafe
 
 ---
-# Each window is in scipy.signal.windows under the same name, by runs/relocate.jsonl. Safe: on scipy
-# 1.12.0 each window here gives results with equal pickles from scipy.signal and from
-# scipy.signal.windows.
 id: removed-in-scipy
 language: python
 severity: error
@@ -879,9 +855,6 @@ metadata:
   fix: safe
 
 ---
-# Each window is in scipy.signal.windows under the same name, by runs/relocate.jsonl. Unsafe:
-# scipy.signal has none of these windows on scipy 1.8.1, 1.10.1 or 1.12.0, so there is no old value
-# to compare.
 id: removed-in-scipy
 language: python
 severity: error
@@ -994,8 +967,6 @@ metadata:
   fix: unsafe
 
 ---
-# No fix, because the fix would have to change the module of the import, which is outside the match,
-# and the statement may import other names from scipy.signal.
 id: removed-in-scipy
 language: python
 severity: error
@@ -1030,8 +1001,6 @@ rule:
         matches: compat-code
 
 ---
-# Both live in scipy.stats.mstats, by runs/relocate.jsonl. The fix is unsafe because the old
-# functions are not in the research material.
 id: removed-in-scipy
 language: python
 severity: error
@@ -1144,8 +1113,6 @@ metadata:
   fix: unsafe
 
 ---
-# No fix, because the fix would have to change the module of the import, which is outside the match,
-# and the statement may import other names from scipy.stats.
 id: removed-in-scipy
 language: python
 severity: error
@@ -1180,7 +1147,6 @@ rule:
         matches: compat-code
 
 ---
-# No fix, because the message names two replacements.
 id: removed-in-scipy
 language: python
 severity: error
@@ -1306,7 +1272,6 @@ transform:
       by: SciPy 1.18.1 has no public function of that name.
 
 ---
-# No fix, because the message names two replacements.
 id: removed-in-scipy
 language: python
 severity: error
@@ -1356,10 +1321,6 @@ transform:
       by: SciPy 1.18.1 has no public function of that name.
 
 ---
-# interp2d still exists and raises NotImplementedError when called, with `.. versionremoved::
-# 1.14.0` at R/src/scipy/scipy/interpolate/_interpolate.py:147. Its docstring gives the advice in
-# the message.
-# No fix, because the message names several replacements, chosen by the shape of the data.
 id: removed-in-scipy
 language: python
 severity: error
@@ -1481,7 +1442,6 @@ transform:
       by: SciPy 1.18.1 has no public function of that name.
 
 ---
-# No fix, because the message names several replacements, chosen by the shape of the data.
 id: removed-in-scipy
 language: python
 severity: error
@@ -1528,7 +1488,6 @@ transform:
       by: SciPy 1.18.1 has no public function of that name.
 
 ---
-# No fix, because the other names have no replacement.
 id: removed-in-scipy
 language: python
 severity: error
@@ -1659,10 +1618,6 @@ transform:
       by: SciPy 1.18.1 has no public function of that name.
 
 ---
-# The fix writes impulse, lsim and step, which take the same leading arguments. Unsafe: the old form
-# raises AttributeError, so there is no value to compare. The new functions solve the system in
-# another way, so the last digits differ, and keyword arguments that the old ones passed on to
-# odeint raise TypeError.
 id: removed-in-scipy
 language: python
 severity: error
@@ -1800,7 +1755,6 @@ fix: $OBJ.$NEW
 metadata:
   fix: unsafe
 ---
-# No fix, because the other names have no replacement.
 id: removed-in-scipy
 language: python
 severity: error
@@ -1855,9 +1809,6 @@ transform:
       by: SciPy 1.18.1 has no public function of that name.
 
 ---
-# impulse2, lsim2 and step2 become impulse, lsim and step, which take the same leading arguments.
-# Unsafe: the old import raises ImportError, and the new functions solve the system in another way,
-# so the last digits differ. The fix keeps the old name bound, as `from ... import new as old`.
 id: removed-in-scipy
 language: python
 severity: error
@@ -1904,9 +1855,6 @@ fix: $NEW as $N
 metadata:
   fix: unsafe
 ---
-# impulse2, lsim2 and step2 become impulse, lsim and step, which take the same leading arguments.
-# Unsafe: the old import raises ImportError, and the new functions solve the system in another way,
-# so the last digits differ.
 id: removed-in-scipy
 language: python
 severity: error
@@ -1956,7 +1904,6 @@ fix: $NEW
 metadata:
   fix: unsafe
 ---
-# No fix, because the other names have no replacement that takes the same arguments.
 id: removed-in-scipy
 language: python
 severity: error
@@ -2133,8 +2080,6 @@ transform:
       by: SciPy 1.18.1 has no public function of that name.
 
 ---
-# The fix writes betainc for btdtr and betaincinv for btdtri, which take the same arguments. Unsafe:
-# the old form raises AttributeError, so there is no value to compare.
 id: removed-in-scipy
 language: python
 severity: error
@@ -2323,7 +2268,6 @@ fix: $OBJ.$NEW2
 metadata:
   fix: unsafe
 ---
-# No fix, because the other names have no replacement that takes the same arguments.
 id: removed-in-scipy
 language: python
 severity: error
@@ -2424,8 +2368,6 @@ transform:
       by: SciPy 1.18.1 has no public function of that name.
 
 ---
-# btdtr becomes betainc and btdtri betaincinv, which take the same arguments. Unsafe: the old import
-# raises ImportError. The fix keeps the old name bound, as `from ... import new as old`.
 id: removed-in-scipy
 language: python
 severity: error
@@ -2523,8 +2465,6 @@ fix: $NEW2 as $N
 metadata:
   fix: unsafe
 ---
-# btdtr becomes betainc and btdtri betaincinv, which take the same arguments. Unsafe: the old import
-# raises ImportError.
 id: removed-in-scipy
 language: python
 severity: error
@@ -2625,10 +2565,6 @@ fix: $NEW2
 metadata:
   fix: unsafe
 ---
-# No fix, because the other names have no replacement that takes the same arguments, np.nanmean and
-# the other NumPy functions reduce over every axis where scipy.stats reduced over the first, and
-# where the code names the module as a bare name, such as stats, the file binds no name for
-# scipy.special.
 id: removed-in-scipy
 language: python
 severity: error
@@ -2802,8 +2738,6 @@ transform:
       by: SciPy 1.18.1 has no public function of that name.
 
 ---
-# The fix writes chi2.sf, which takes the same statistic and degrees of freedom. Unsafe: the old
-# form raises AttributeError, so there is no value to compare.
 id: removed-in-scipy
 language: python
 severity: error
@@ -2976,9 +2910,6 @@ fix: $OBJ.$NEW
 metadata:
   fix: unsafe
 ---
-# The fix writes the scipy.special function in place of scipy.stats, and applies where the code
-# names the module as an attribute, such as scipy.stats. Unsafe: the old form raises AttributeError,
-# so there is no value to compare.
 id: removed-in-scipy
 language: python
 severity: error
@@ -3159,8 +3090,6 @@ fix: $PRE.$NEW
 metadata:
   fix: unsafe
 ---
-# No fix, because the other names have no replacement that takes the same arguments, or live in
-# another module, which an import from scipy.stats cannot name.
 id: removed-in-scipy
 language: python
 severity: error
@@ -3250,7 +3179,6 @@ transform:
       by: SciPy 1.18.1 has no public function of that name.
 
 ---
-# No fix, because calc_lwork and flinalg have no replacement.
 id: removed-in-scipy
 language: python
 severity: error
@@ -3396,8 +3324,6 @@ transform:
       by: SciPy 1.18.1 has no public function of that name.
 
 ---
-# The fix writes expm. Unsafe: the old form raises AttributeError, and expm3 took a second argument
-# q that expm does not.
 id: removed-in-scipy
 language: python
 severity: error
@@ -3550,8 +3476,6 @@ fix: $OBJ.$NEW
 metadata:
   fix: unsafe
 ---
-# The fix writes the NumPy function, so it applies only in a file with `import numpy as np`. Unsafe:
-# the old form raises AttributeError, so there is no value to compare.
 id: removed-in-scipy
 language: python
 severity: error
@@ -3704,8 +3628,6 @@ fix: np.$NEW
 metadata:
   fix: unsafe
 ---
-# No fix, because the other names moved to NumPy or have no replacement, and an import from
-# scipy.linalg cannot name them.
 id: removed-in-scipy
 language: python
 severity: error
@@ -3775,8 +3697,6 @@ transform:
       by: SciPy 1.18.1 has no public function of that name.
 
 ---
-# expm2 and expm3 become expm. Unsafe: the old import raises ImportError, and expm3 took a second
-# argument q that expm does not. The fix keeps the old name bound, as `from ... import new as old`.
 id: removed-in-scipy
 language: python
 severity: error
@@ -3838,8 +3758,6 @@ fix: $NEW as $N
 metadata:
   fix: unsafe
 ---
-# expm2 and expm3 become expm. Unsafe: the old import raises ImportError, and expm3 took a second
-# argument q that expm does not.
 id: removed-in-scipy
 language: python
 severity: error
@@ -3904,8 +3822,6 @@ fix: $NEW
 metadata:
   fix: unsafe
 ---
-# The fix writes csgraph.connected_components through the scipy.sparse that the file already names.
-# Unsafe: the old form raises AttributeError, so there is no value to compare.
 id: removed-in-scipy
 language: python
 severity: error
@@ -4033,8 +3949,6 @@ fix: $OBJ.$NEW
 metadata:
   fix: unsafe
 ---
-# No fix, because connected_components lives in scipy.sparse.csgraph, which an import from
-# scipy.sparse cannot name.
 id: removed-in-scipy
 language: python
 severity: error
@@ -4079,7 +3993,6 @@ transform:
       by: SciPy 1.18.1 has no public function of that name.
 
 ---
-# No fix, because minkowski applies the weights after the power, so w must change too.
 id: removed-in-scipy
 language: python
 severity: error
@@ -4252,7 +4165,6 @@ transform:
       by: SciPy 1.18.1 has no public function of that name.
 
 ---
-# No fix, because minkowski applies the weights after the power, so w must change too.
 id: removed-in-scipy
 language: python
 severity: error
@@ -4297,7 +4209,6 @@ transform:
       by: SciPy 1.18.1 has no public function of that name.
 
 ---
-# No fix, because dual_annealing takes bounds where anneal took a start point.
 id: removed-in-scipy
 language: python
 severity: error
@@ -4418,7 +4329,6 @@ transform:
       by: SciPy 1.18.1 has no public function of that name.
 
 ---
-# No fix, because dual_annealing takes bounds where anneal took a start point.
 id: removed-in-scipy
 language: python
 severity: error
@@ -4463,7 +4373,6 @@ transform:
       by: SciPy 1.18.1 has no public function of that name.
 
 ---
-# No fix, because SciPy 1.18.1 has no replacement.
 id: removed-in-scipy
 language: python
 severity: error
@@ -4579,7 +4488,6 @@ transform:
       by: SciPy 1.18.1 has no public function of that name.
 
 ---
-# No fix, because SciPy 1.18.1 has no replacement.
 id: removed-in-scipy
 language: python
 severity: error
@@ -4619,10 +4527,6 @@ transform:
       by: SciPy 1.18.1 has no public function of that name.
 
 ---
-# scipy.misc holds no names on SciPy 1.18.1 and warns when imported, by runs/probe.jsonl and
-# R/src/scipy/scipy/misc/__init__.py.
-# No fix, because the code that reads names from scipy.misc would have to change too, and the match
-# does not reach it.
 id: removed-in-scipy
 language: python
 severity: error
@@ -4646,8 +4550,6 @@ rule:
         field: module_name
 
 ---
-# No fix, because the code that reads names from scipy.misc would have to change too, and the match
-# does not reach it.
 id: removed-in-scipy
 language: python
 severity: error
@@ -4682,9 +4584,6 @@ rule:
         matches: compat-code
 
 ---
-# No fix, because the other names have no replacement that takes the same arguments, and where the
-# code names the module as a bare name, such as misc, the file binds no name for scipy.special or
-# scipy.datasets.
 id: removed-in-scipy
 language: python
 severity: error
@@ -4858,9 +4757,6 @@ transform:
       by: SciPy 1.18.1 has no public function of that name.
 
 ---
-# The fix writes scipy.special or scipy.datasets in place of scipy.misc, and applies where the code
-# names the module as an attribute, such as scipy.misc. Unsafe: the old form raises AttributeError,
-# so there is no value to compare. The datasets also need the pooch package.
 id: removed-in-scipy
 language: python
 severity: error
@@ -5046,9 +4942,6 @@ fix: $PRE$MOD.$N
 metadata:
   fix: unsafe
 ---
-# Each name is public in NumPy 2.5.4 and raises on the scipy namespace, by runs/probe.jsonl. Humans
-# made this change in scikit-learn 823ed5a8d0 (runs/pairs.txt). Safe: on scipy 1.3.3 with NumPy
-# 1.17.5 each scipy.<name> here is numpy.<name>.
 id: removed-in-scipy
 language: python
 severity: error
@@ -5109,11 +5002,6 @@ metadata:
   fix: safe
 
 ---
-# Each name is public in NumPy 2.5.4 and raises on the scipy namespace, by runs/probe.jsonl. Humans
-# made this change in scikit-learn 823ed5a8d0 (runs/pairs.txt). Unsafe: on scipy 1.3.3 with NumPy
-# 1.17.5 arccos, arcsin, arctanh, log, log10, log2, power and sqrt on the scipy namespace are the
-# numpy.lib.scimath functions, which return a complex number for an input outside the real domain
-# where NumPy returns nan, and the other names are not on the scipy namespace.
 id: removed-in-scipy
 language: python
 severity: error
@@ -5174,8 +5062,6 @@ metadata:
   fix: unsafe
 
 ---
-# No fix, because the fix would have to change the module of the import, which is outside the match,
-# and the statement may import other names from scipy.
 id: removed-in-scipy
 language: python
 severity: error
@@ -5210,8 +5096,6 @@ rule:
         matches: compat-code
 
 ---
-# No fix, because derivative takes other arguments in scipy.differentiate, pade moved to mpmath, and
-# lena has no replacement.
 id: removed-in-scipy
 language: python
 severity: error
@@ -5325,9 +5209,6 @@ transform:
       by: SciPy 1.18.1 has no public function of that name.
 
 ---
-# The fix writes the name in scipy.special or scipy.datasets, through the scipy that the file
-# already names. Unsafe: the old form raises AttributeError, so there is no value to compare.
-# scipy.datasets.face also needs the pooch package.
 id: removed-in-scipy
 language: python
 severity: error
@@ -5453,7 +5334,6 @@ fix: $OBJ.$MOD.$N
 metadata:
   fix: unsafe
 ---
-# No fix, because the names live in other modules, which an import from scipy cannot name.
 id: removed-in-scipy
 language: python
 severity: error

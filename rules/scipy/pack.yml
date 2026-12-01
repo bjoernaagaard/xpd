@@ -15,15 +15,9 @@ categoryPrefixes:
   scipy.stats.zmap: features
   scipy.stats.zscore: features
 
-# The SciPy pack. Every other .yml file in this folder is a rule.
-
-# A fix that writes `np.` applies only in a file with `import numpy as np`. Elsewhere the issue
-# has no fix.
 aliases:
   np: numpy
 
-# Names a fix may write bare, each with the module it must be imported from. A fix that writes
-# `KDTree(` applies only in a file with `from scipy.spatial import KDTree`.
 members:
   KDTree: scipy.spatial
   betaincc: scipy.special

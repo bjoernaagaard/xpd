@@ -19,3 +19,5 @@ The message also tells you what changes when you switch:
 ## How to fix it
 
 xpd has no automatic fix. Because solve_ivp calls `fun(t, y)` where odeint calls `func(y, t)`, and returns an object. Make the change by hand.
+
+Check whether the old call passes `tfirst=True`. With that argument, its callback already takes time first.

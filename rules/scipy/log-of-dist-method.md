@@ -18,3 +18,5 @@ digits more near the mode.
 `xpd check --fix --unsafe-fixes` applies the fixes of this rule. Check the result, because an unsafe fix can change what the code does.
 
 The unsafe fix writes `dist.logpdf(...)`, `dist.logpmf(...)`, `dist.logcdf(...)`, `dist.logsf(...)`.
+
+The replacement can change the last bits. A distribution subclass can define its log method independently of the original method.

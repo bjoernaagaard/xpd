@@ -16,3 +16,5 @@ of `freqz_sos`, but not on SciPy older than 1.15.
 `xpd check --fix` applies the fix of this rule.
 
 The safe fix writes `freqz_sos` for `sosfreqz`, whose body only calls freqz_sos. The other forms have no fix.
+
+A manual move to `ShortTimeFFT` also needs to adapt the arguments to its methods.

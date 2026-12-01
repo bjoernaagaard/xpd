@@ -1,10 +1,3 @@
-# The cKDTree docstring says the class is functionally identical to KDTree, kept only for
-# backward compatibility, and to prefer KDTree when SciPy older than 1.6 is not a concern, in
-# research/scipy-rules/src/scipy/scipy/spatial/_ckdtree.pyx:430 to 435. Building and querying
-# ran at the same speed in speed/runs/bench.jsonl. The fix writes KDTree with the same arguments,
-# which both classes take in the same order. Unsafe: the default leafsize is 16 for cKDTree and 10
-# for KDTree, so a query can return another one of two equally near points, and the tree's node
-# classes differ.
 id: ckdtree
 language: python
 severity: info

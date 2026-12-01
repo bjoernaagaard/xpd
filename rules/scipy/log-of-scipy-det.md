@@ -23,3 +23,5 @@ the table shows. `np.log(np.linalg.det(a))` belongs to the NumPy rule
 `xpd check --fix --unsafe-fixes` applies the fixes of this rule. Check the result, because an unsafe fix can change what the code does.
 
 The unsafe fix writes `np.linalg.slogdet(a)[1]`.
+
+For a negative determinant the replacement gives the log of its absolute value, and for a complex determinant it gives the log of its modulus. It can also return a value for nonfinite input that made SciPy's `det` raise.

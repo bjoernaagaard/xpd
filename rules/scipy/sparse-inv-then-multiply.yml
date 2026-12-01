@@ -1,9 +1,3 @@
-# sparse.linalg.inv solves for every column of the identity and stores the whole inverse, which
-# is dense for most matrices. On a tridiagonal csc matrix spsolve ran 260 to 270 times faster with
-# n = 1,000, where the inverse holds 1,000,000 values, and 21 to 53 times with n = 32, on float64
-# and float32, in speed/runs/bench.jsonl and bench2.jsonl. The n = 1,000 range is from a rerun on one idle core
-# with NumPy 2.5.5. Unsafe: the last bits differ, and
-# spsolve returns a 1-D result for a b of shape (n, 1).
 id: sparse-inv-then-multiply
 language: python
 severity: warning
@@ -61,8 +55,6 @@ utils:
         kind: import_from_statement
         all: [{ has: { field: module_name, regex: '^scipy\.sparse\.linalg$' } }, { has: { kind: dotted_name, pattern: $F } }]
 ---
-# The same product with inv imported by name. The fix writes spsolve bare, so it applies only in a
-# file that imports spsolve from scipy.sparse.linalg. Unsafe, for the reasons of the document above.
 id: sparse-inv-then-multiply
 language: python
 severity: warning

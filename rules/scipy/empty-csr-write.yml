@@ -1,11 +1,3 @@
-# A csr or csc built from a shape alone stores nothing, so every write into it adds a stored
-# value. In speed/runs/probe_setitem.jsonl an element write, a += write, a row slice write and a
-# fancy write into each of csr_matrix, csc_matrix, csr_array and csc_array raised
-# SparseEfficiencyWarning under -W error, and the same write into a lil_array ran clean. Each
-# write copies the stored arrays, and 1,000 writes ran 30 times slower than into a lil_matrix in
-# speed/runs/bench.jsonl. The rule reports the construction, which is the line to change. A
-# function that assigns the name again is left alone, because it may convert it to lil first.
-# No fix, because the rest of the code may need the csr or csc.
 id: empty-csr-write
 language: python
 severity: warning
@@ -88,7 +80,6 @@ language: python
 severity: warning
 message: $A starts as an empty $N, and a later write into it adds a stored value, which emits SparseEfficiencyWarning, raises under python -W error, and copies the whole matrix each time. Build it as lil_array or dok_array, or collect the coordinates and pass them to coo_array, and call tocsr or tocsc once at the end.
 rule:
-  # all keeps the order, so $A is bound before the not looks for another assignment to it.
   all:
     - matches: empty-call
     - inside:
@@ -109,12 +100,9 @@ constraints:
   A: { any: [{ kind: identifier }, { kind: attribute }] }
   N: { regex: '^cs[rc]_(matrix|array)$' }
 utils:
-  # $A[...] = v or $A[...] += v.
   write-into-a:
     any: [{ kind: assignment }, { kind: augmented_assignment }]
     has: { field: left, kind: subscript, has: { field: value, pattern: $A } }
-  # csr_matrix((n, m)), csr_matrix(X.shape) and the same with dtype=. A first tuple of three, a
-  # tuple that holds a tuple, as in (data, (row, col)), and (data, ij) are stored values.
   empty-call:
     kind: call
     all:

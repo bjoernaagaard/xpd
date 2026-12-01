@@ -1,9 +1,3 @@
-# SciPy says only the rng keyword should be used in new code, scipy/_lib/_util.py line 136,
-# scipy/spatial/distance.py line 344 and scipy/stats/_resampling.py line 2293. The other functions
-# say in a versionchanged note that the keyword changed to rng. A call under a SciPy version check
-# is left alone, because it is kept for a SciPy older than 1.15, where rng= raises TypeError. The
-# fix renames the keyword to rng. Unsafe: an integer gives a different stream under rng, in
-# runs/rng_stream.txt, and qmc.Sobol raises AttributeError for a RandomState instance under rng.
 id: rng-keyword
 language: python
 severity: info

@@ -1,10 +1,3 @@
-# 1 - cdf keeps only the digits of the tail above 1e-16. The bar held in a tail of every listed
-# distribution in research/scipy-rules/digits/runs/dists.jsonl, and sf was never 1 digit or more
-# worse. For stats.norm the old form lost 3 or more digits above 4.25 and gave 0 above 8.3, in
-# research/scipy-rules/digits/runs/grid.jsonl. lognorm, f, poisson, binom and nbinom are not
-# listed, because their sf did not meet the bar. geom is not listed either: its sf lost 1.4 to 2.7
-# digits from k = 60 to 1,000 in research/scipy-rules/eval/crosscheck/digits-lists-extra.txt. Unsafe. The last bits change, and a subclass can
-# define sf apart from 1 - cdf.
 id: cdf-complement
 language: python
 severity: warning
@@ -48,7 +41,6 @@ utils:
       - { kind: identifier, pattern: $NAME_ }
       - inside: { stopBy: end, kind: module, has: { kind: import_from_statement, all: [{ has: { field: module_name, regex: '^scipy\.stats$' } }, { has: { kind: dotted_name, pattern: $NAME_ } }] } }
 ---
-# The mirror case for a small left tail, with its own list from the same runs.
 id: cdf-complement
 language: python
 severity: warning

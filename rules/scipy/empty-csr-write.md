@@ -17,6 +17,8 @@ whole matrix. On SciPy 1.18.1 a write emits `SparseEfficiencyWarning`, which rai
 `python -W error`. Moreover, 1,000 writes ran 30 times slower than the same writes into a
 `lil_matrix`.
 
+The finding points to the constructor. A shape supplied as `X.shape` can match, while constructors given stored values and index arrays are left alone.
+
 ## How to fix it
 
 `xpd check --fix --unsafe-fixes` rewrites module-qualified empty `csr_matrix`/`csc_matrix` constructors to `lil_matrix` and `csr_array`/`csc_array` constructors to `lil_array`. Bare imported names remain manual, and you can convert back with `.tocsr()` or `.tocsc()` once writes finish.

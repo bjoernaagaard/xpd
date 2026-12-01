@@ -1,6 +1,3 @@
-# scipy/optimize/__init__.py lines 338 to 341 list these as legacy functions that are not
-# recommended for new scripts. The newer interfaces take other argument names and return an
-# OptimizeResult, so there is no fix.
 id: legacy-optimize
 language: python
 severity: info

@@ -1,6 +1,3 @@
-# scipy/ndimage/_measurements.py line 708 says ndimage.sum is kept for backwards
-# compatibility and new code should prefer sum_labels, and its body is return
-# sum_labels(input, labels, index), so the fix gives the same value.
 id: legacy-api
 language: python
 severity: info
@@ -275,9 +272,6 @@ transform:
 fix: $G
 metadata: {fix: safe}
 ---
-# scipy/stats/_stats_py.py line 8473 marks ranksums as legacy and says to prefer mannwhitneyu. No
-# fix, because mannwhitneyu reports U where ranksums reports z, so the code that reads the
-# statistic must change too.
 id: legacy-api
 language: python
 severity: info

@@ -1,6 +1,3 @@
-# gmres warns DeprecationWarning when callback is set and callback_type is not, and then
-# sets callback_type to 'legacy', scipy/sparse/linalg/_isolve/iterative.py lines 680 to 695, so the
-# fix keeps the result. safety/default-that-warns.py checks it.
 id: default-that-warns
 language: python
 severity: warning
@@ -463,7 +460,6 @@ constraints:
 fix: callback=$V, callback_type='legacy'
 metadata: {fix: safe}
 ---
-# anderson warns FutureWarning without method=, scipy/stats/_morestats.py line 2606. With method= it returns a SignificanceResult with a p-value instead of critical values, so there is no fix.
 id: default-that-warns
 language: python
 severity: warning
@@ -551,9 +547,6 @@ constraints:
   F: {regex: ^anderson$}
 metadata: {since: '1.17'}
 ---
-# anderson_ksamp warns UserWarning when variant is not given, scipy/stats/_morestats.py line 2901.
-# No fix, because the message names three variants, and with variant= the result no longer unpacks
-# as a tuple, so the code that reads it must change too.
 id: default-that-warns
 language: python
 severity: warning
@@ -656,9 +649,6 @@ constraints:
   F: {regex: ^anderson_ksamp$}
 metadata: {since: '1.17'}
 ---
-# hb_read warns DeprecationWarning without spmatrix= and then reads a sparse matrix,
-# scipy/io/_harwell_boeing/hb.py line 530, so spmatrix=True keeps the result.
-# safety/default-that-warns.py checks it. The deprecated directive dates spmatrix= to 1.18.
 id: default-that-warns
 language: python
 severity: warning
@@ -1093,9 +1083,6 @@ constraints:
 fix: $LAST, spmatrix=True
 metadata: {fix: safe, since: '1.18'}
 ---
-# mmread warns DeprecationWarning without spmatrix= when the file holds a sparse matrix, and
-# then reads a sparse matrix, scipy/io/_fast_matrix_market/__init__.py line 82. A dense file
-# ignores spmatrix, so spmatrix=True keeps every result. safety/default-that-warns.py checks it.
 id: default-that-warns
 language: python
 severity: warning
@@ -1530,10 +1517,6 @@ constraints:
 fix: $LAST, spmatrix=True
 metadata: {fix: safe, since: '1.18'}
 ---
-# zoom warns UserWarning for grid_mode=True with mode 'constant', the default, or 'wrap',
-# scipy/ndimage/_interpolation.py line 866. Without mode= the mode is 'constant', so the fix adds
-# mode='grid-constant'. Unsafe: the grid mode pads in another way, so the values near the edges
-# change.
 id: default-that-warns
 language: python
 severity: warning
@@ -1646,8 +1629,6 @@ constraints:
 fix: grid_mode=True, mode='grid-constant'
 metadata: {fix: unsafe}
 ---
-# No fix, because the mode= argument that the fix would change is outside the match, or a dict
-# that the call unpacks may hold it.
 id: default-that-warns
 language: python
 severity: warning

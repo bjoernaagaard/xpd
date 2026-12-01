@@ -16,3 +16,5 @@ on 1,000 by 1,000 points it ran 1,100 to 2,100 times faster.
 `xpd check --fix --unsafe-fixes` applies the fixes of this rule. Check the result, because an unsafe fix can change what the code does.
 
 The unsafe fix writes the metric's name as a string. `cosine` and `correlation` differ in the last bits, and complex input is cast to float.
+
+The rewrite keeps metric parameters such as `V=` or `VI=` and passes them to the named metric.

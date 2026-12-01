@@ -16,3 +16,5 @@ claims only the preference.
 ## How to fix it
 
 `xpd check --fix --unsafe-fixes` rewrites `from scipy.fftpack import ...` to `from scipy.fft import ...` when every imported name has a compatible `scipy.fft` equivalent (excluding `rfft`, `irfft`, `rfftfreq`, and pseudo-differential operators). Other imports remain manual.
+
+The real FFT functions of `fftpack` and `scipy.fft` pack the result differently. Operators such as `diff` and `tilbert` have no equivalent in `scipy.fft`.

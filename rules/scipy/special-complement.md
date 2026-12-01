@@ -25,3 +25,5 @@ keeps the digits of a small result. The old form lost 3 or more digits in the fo
 `xpd check --fix --unsafe-fixes` applies the fixes of this rule. Check the result, because an unsafe fix can change what the code does.
 
 The unsafe fix writes `special.erfc(x)`, `special.erf(x)`, `special.gammaincc(a, x)`, `special.gammainc(a, x)`, `special.betaincc(a, b, x)`, `special.erfc(-x)`, `special.ndtr(-x)`, `special.expit(-x)`. `betaincc` needs SciPy 1.11. `erf`, `erfc`, `gammainc`, `gammaincc` and `betainc` imported by name are fixed only in a file that imports the new name from `scipy.special`.
+
+The replacement can change the last bits.

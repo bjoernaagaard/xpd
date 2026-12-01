@@ -1,7 +1,3 @@
-# scipy/integrate/_odepack_py.py line 39 says new code should use solve_ivp. solve_ivp calls
-# fun(t, y) where odeint calls func(y, t) unless tfirst=True, and returns an object, so there is
-# no fix. Neither solver was faster on every problem in runs/bench.jsonl, so the message makes no
-# speed claim. solve_ivp with method='LSODA' raised MemoryError at 1,000,000 equations there.
 id: legacy-odeint
 language: python
 severity: info

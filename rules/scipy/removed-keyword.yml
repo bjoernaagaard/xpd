@@ -1,6 +1,3 @@
-# The solvers raise TypeError for tol=, in runs/probe2.jsonl. Safe: on scipy 1.13.1 each solver
-# gives results with equal pickles for tol= and rtol=, with atol= left out, set to a number, or set
-# to 'legacy'.
 id: removed-keyword
 language: python
 severity: error
@@ -124,7 +121,6 @@ constraints:
 fix: rtol=$V
 metadata: {fix: safe}
 ---
-# No fix, because the call already passes rtol=, or unpacks a dict that may hold it.
 id: removed-keyword
 language: python
 severity: error
@@ -248,8 +244,6 @@ rule:
 constraints:
   F: {regex: ^(bicg|bicgstab|cg|cgs|gmres|lgmres|gcrotmk|minres|qmr|tfqmr)$}
 ---
-# atol='legacy' raises ValueError in _get_atol_rtol, scipy/sparse/linalg/_isolve/iterative.py line 15.
-# No fix, because the number that atol should be is not in the file.
 id: removed-keyword
 language: python
 severity: error
@@ -360,8 +354,6 @@ rule:
 constraints:
   F: {regex: ^(bicg|bicgstab|cg|cgs|gmres|lgmres|gcrotmk|minres|qmr|tfqmr)$}
 ---
-# Every solver takes its tolerances only by keyword after x0, in runs/probe2.jsonl.
-# No fix, because the names of the old positional arguments are not in the file.
 id: removed-keyword
 language: python
 severity: error
@@ -480,8 +472,6 @@ rule:
 constraints:
   F: {regex: ^(bicg|bicgstab|cg|cgs|gmres|lgmres|gcrotmk|minres|qmr|tfqmr)$}
 ---
-# gmres raises TypeError for restrt=, in runs/probe2.jsonl. Safe: on scipy 1.13.1 gmres gives
-# results with equal pickles for restrt= and restart=.
 id: removed-keyword
 language: python
 severity: error
@@ -604,7 +594,6 @@ constraints:
 fix: restart=$V
 metadata: {fix: safe}
 ---
-# No fix, because the call already passes restart=, or unpacks a dict that may hold it.
 id: removed-keyword
 language: python
 severity: error
@@ -727,8 +716,6 @@ rule:
 constraints:
   F: {regex: ^gmres$}
 ---
-# solve raises TypeError for sym_pos=, in runs/probe2.jsonl. Safe: on scipy 1.10.1 solve gives
-# results with equal pickles for sym_pos=True and assume_a='pos'.
 id: removed-keyword
 language: python
 severity: error
@@ -847,7 +834,6 @@ constraints:
 fix: assume_a='pos'
 metadata: {fix: safe}
 ---
-# No fix, because the call already gives assume_a, by keyword, by position or in unpacked arguments.
 id: removed-keyword
 language: python
 severity: error
@@ -966,8 +952,6 @@ rule:
 constraints:
   F: {regex: ^solve$}
 ---
-# No fix, because the message names two rewrites, and a sym_pos that is not True does not show which
-# one is meant.
 id: removed-keyword
 language: python
 severity: error
@@ -1057,8 +1041,6 @@ rule:
 constraints:
   F: {regex: ^solve$}
 ---
-# eigh raises TypeError for eigvals=, in runs/probe2.jsonl. Safe: on scipy 1.13.1 eigh and eigvalsh
-# give results with equal pickles for eigvals= and subset_by_index=.
 id: removed-keyword
 language: python
 severity: error
@@ -1157,7 +1139,6 @@ constraints:
 fix: subset_by_index=$V
 metadata: {fix: safe}
 ---
-# No fix, because the call already passes subset_by_index=, or unpacks a dict that may hold it.
 id: removed-keyword
 language: python
 severity: error
@@ -1256,7 +1237,6 @@ rule:
 constraints:
   F: {regex: ^(eigh|eigvalsh)$}
 ---
-# No fix, because the message names two rewrites, deleting turbo or choosing a driver.
 id: removed-keyword
 language: python
 severity: error
@@ -1342,8 +1322,6 @@ rule:
 constraints:
   F: {regex: ^(eigh|eigvalsh)$}
 ---
-# No fix, because the message names two rewrites, atol= or rtol=, and the code does not show which
-# one is meant.
 id: removed-keyword
 language: python
 severity: error
@@ -1429,9 +1407,6 @@ rule:
 constraints:
   F: {regex: ^(pinv|pinvh)$}
 ---
-# The fix deletes even= with the comma before it. Unsafe: the old form raises TypeError, and even=
-# chose how the last interval of an even number of samples was handled, which simpson now does in
-# one way.
 id: removed-keyword
 language: python
 severity: error
@@ -1520,9 +1495,6 @@ fix:
   expandStart: {regex: '^,$'}
 metadata: {fix: unsafe}
 ---
-# cumulative_trapezoid raises ValueError for an initial other than 0 or None, scipy/integrate/_quadrature.py line 346.
-# No fix, because the message names two rewrites, and the code does not show whether initial was a
-# first value or an offset.
 id: removed-keyword
 language: python
 severity: error
@@ -1617,11 +1589,6 @@ rule:
 constraints:
   F: {regex: ^cumulative_trapezoid$}
 ---
-# The tree methods raise TypeError for n_jobs=, in runs/probe2.jsonl, and scipy/spatial/_ckdtree.pyx
-# line 733 says n_jobs was renamed workers. Only query and query_ball_point take workers, as the
-# fifth parameter of query_ball_point and the sixth of query, so a call with five positional
-# arguments gets no fix. Safe: on scipy 1.8.1 cKDTree.query and cKDTree.query_ball_point give
-# results with equal pickles for n_jobs= and workers=.
 id: removed-keyword
 language: python
 severity: error
@@ -1768,11 +1735,6 @@ constraints:
 fix: workers=$V
 metadata: {fix: safe}
 ---
-# The tree methods raise TypeError for n_jobs=, in runs/probe2.jsonl, and scipy/spatial/_ckdtree.pyx
-# line 733 says n_jobs was renamed workers. Only query and query_ball_point take workers, as the
-# fifth parameter of query_ball_point and the sixth of query, so a call with five positional
-# arguments gets no fix. Unsafe: KDTree.query and KDTree.query_ball_point raise TypeError for
-# n_jobs= on scipy 1.6.3, 1.7.3 and 1.8.1, so there is no old value to compare.
 id: removed-keyword
 language: python
 severity: error
@@ -1919,7 +1881,6 @@ constraints:
 fix: workers=$V
 metadata: {fix: unsafe}
 ---
-# No fix, because the message names two rewrites, and the code does not show which one is meant.
 id: removed-keyword
 language: python
 severity: error
@@ -2066,8 +2027,6 @@ constraints:
   F: {regex: ^(KDTree|cKDTree)$}
   M: {regex: ^(query|query_ball_point|query_ball_tree|query_pairs|count_neighbors|sparse_distance_matrix)$}
 ---
-# The fix deletes initial_lexsort= with the comma before it. Safe: on scipy 1.13.1 kendalltau gives
-# results with equal pickles with initial_lexsort= True, False or None and without it.
 id: removed-keyword
 language: python
 severity: error
@@ -2156,8 +2115,6 @@ fix:
   expandStart: {regex: '^,$'}
 metadata: {fix: safe}
 ---
-# scale='raw' raises ValueError, in runs/probe2.jsonl. Safe: on scipy 1.11.4 iqr gives results with
-# equal pickles for scale='raw' and scale=1.0.
 id: removed-keyword
 language: python
 severity: error
@@ -2246,9 +2203,6 @@ constraints:
 fix: scale=1.0
 metadata: {fix: safe}
 ---
-# scale='raw' raises ValueError, in runs/probe2.jsonl. Unsafe: median_abs_deviation raises
-# ValueError for scale='raw' on scipy 1.8.1, 1.10.1, 1.11.4 and 1.13.1, so there is no old value to
-# compare.
 id: removed-keyword
 language: python
 severity: error
@@ -2337,8 +2291,6 @@ constraints:
 fix: scale=1.0
 metadata: {fix: unsafe}
 ---
-# The fix deletes iprint= or disp= with the comma before it. Safe: on scipy 1.17.1 fmin_l_bfgs_b
-# gives results with equal pickles with and without iprint= or disp=, and prints nothing either way.
 id: removed-keyword
 language: python
 severity: error
@@ -2428,7 +2380,6 @@ fix:
   expandStart: {regex: '^,$'}
 metadata: {fix: safe}
 ---
-# No fix, because minkowski applies the weights after the power, so w must change too.
 id: removed-keyword
 language: python
 severity: error

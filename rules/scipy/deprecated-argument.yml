@@ -1,5 +1,3 @@
-# lombscargle warns DeprecationWarning for any precenter=, scipy/signal/_spectral_py.py line 260.
-# precenter=False is what the default does, so the fix deletes it with the comma before it.
 id: deprecated-argument
 language: python
 severity: warning
@@ -91,7 +89,6 @@ fix:
   expandStart: {regex: '^,$'}
 metadata: {fix: safe}
 ---
-# No fix, because where precenter is True or a variable, y must be centred too.
 id: deprecated-argument
 language: python
 severity: warning
@@ -180,9 +177,6 @@ rule:
 constraints:
   F: {regex: ^lombscargle$}
 ---
-# @_deprecate_positional_args(version='1.19.0') on lombscargle, scipy/signal/_spectral_py.py line 19.
-# No fix, because the fourth positional argument is precenter, whose value decides whether y must
-# change too.
 id: deprecated-argument
 language: python
 severity: warning
@@ -277,9 +271,6 @@ rule:
 constraints:
   F: {regex: ^lombscargle$}
 ---
-# qr warns DeprecationWarning for lwork=None, -1 or above M and raises ValueError below,
-# scipy/linalg/_decomp_qr.py line 175. The fix deletes lwork= with the comma before it. Unsafe: an
-# lwork below M raised ValueError, and the call without it returns the factors.
 id: deprecated-argument
 language: python
 severity: warning
@@ -368,8 +359,6 @@ fix:
   expandStart: {regex: '^,$'}
 metadata: {fix: unsafe}
 ---
-# No fix, because the arguments after lwork must become keywords too, and their names are not in the
-# file.
 id: deprecated-argument
 language: python
 severity: warning
@@ -464,7 +453,6 @@ rule:
 constraints:
   F: {regex: ^qr$}
 ---
-# anderson_ksamp warns UserWarning for midrank=, scipy/stats/_morestats.py line 2901. variant= returns an object that does not unpack as a tuple, so there is no fix.
 id: deprecated-argument
 language: python
 severity: warning
@@ -551,8 +539,6 @@ constraints:
   F: {regex: ^anderson_ksamp$}
 metadata: {since: '1.17'}
 ---
-# No fix, because with variant= the result no longer unpacks as a tuple, so the code that reads it
-# must change too.
 id: deprecated-argument
 language: python
 severity: warning
@@ -648,7 +634,6 @@ constraints:
   F: {regex: ^anderson_ksamp$}
 metadata: {since: '1.17'}
 ---
-# linprog warns DeprecationWarning for the three legacy methods, scipy/optimize/_linprog.py line 669. Their options differ from HiGHS, so there is no fix.
 id: deprecated-argument
 language: python
 severity: warning

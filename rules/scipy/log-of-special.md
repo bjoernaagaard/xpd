@@ -24,3 +24,5 @@ any import of `scipy.special`. The table shows where the old form overflowed or 
 `xpd check --fix --unsafe-fixes` applies the fixes of this rule. Check the result, because an unsafe fix can change what the code does.
 
 The unsafe fix writes `special.log_ndtr(x)`, `special.gammaln(x)`, `special.gammaln(n + 1)`, `special.betaln(a, b)`, `special.log_expit(x)`, `special.log_softmax(x)`. `log_expit` needs SciPy 1.8 and `log_softmax` SciPy 1.5. A function imported by name is fixed only in a file that imports the log form from `scipy.special`.
+
+The last bits can change. If `gamma(x)` is negative, `gammaln(x)` gives the log of its absolute value, and it rejects complex input. For negative inputs, the log of `factorial` can give negative infinity where `gammaln(n + 1)` gives positive infinity or a finite value.
