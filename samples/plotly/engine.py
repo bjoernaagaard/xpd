@@ -73,7 +73,6 @@ def the_nearest_assignment_decides():
     drawing = fig
     fig = px.scatter(DAYS, x="day", y="tip")
     fig.update_xaxes(tickangle=-90)  # xpd: rotated-tick-labels
-    # A variable assigned from another one holds what that one held at the assignment.
     same = fig
     same.update_xaxes(tickangle=45)  # xpd: rotated-tick-labels
     drawing.update_xaxes(tickangle=45)
@@ -85,7 +84,6 @@ def a_binding_that_is_not_an_assignment():
     fig = px.scatter(DAYS, x="day", y="tip")
     if len(DAYS["day"]) > 5:
         fig = Drawing()
-    # The branch above may have run, so the assignment before it proves nothing.
     fig.update_xaxes(tickangle=-90)
     chart = px.scatter(DAYS, x="day", y="tip")
     for chart in [chart, Drawing()]:
@@ -99,7 +97,6 @@ def a_binding_that_is_not_an_assignment():
     turned = (lambda blank: blank.update_xaxes(tickangle=-90))(blank)
 
     def later():
-        # The function runs after the code around it, so `fig` may hold something else by then.
         return fig.update_xaxes(tickangle=-90)
 
     return later(), type(chart).__name__, plot is json, turned.settings
@@ -109,7 +106,6 @@ def a_binding_that_is_not_an_assignment():
 def an_annotation_on_the_assignment():
     loaded: go.Figure = pio.from_json(px.scatter(DAYS, x="day", y="tip").to_json())
     loaded.update_xaxes(tickangle=-90)  # xpd: rotated-tick-labels
-    # The class of a figure does not say that it holds bars.
     loaded.update_yaxes(range=[90, 101])
     return loaded
 
@@ -154,7 +150,6 @@ def a_figure_passed_to_a_function():
 
 
 def mixed(fig):
-    # One call below passes a Drawing, so the parameter is left alone.
     return fig.update_xaxes(tickangle=-90)
 
 
@@ -163,7 +158,6 @@ def never_called(fig):
 
 
 def handed_on(fig):
-    # map() calls the function, and the file does not show with what.
     return fig.update_xaxes(tickangle=-90)
 
 
@@ -181,7 +175,6 @@ def defaulted(fig=None):
 
 
 def not_bars(chart):
-    # Every call passes a plotly figure, and one of them is not a bar chart.
     return chart.update_yaxes(range=[90, 101])
 
 
@@ -197,13 +190,11 @@ def counted(fn):
 
 @counted
 def wrapped(fig):
-    # A decorator puts another function under the name, which can pass on anything.
     return fig.update_xaxes(tickangle=-90)
 
 
 class Report:
     def style(self, fig):
-        # A method is called through an object, and the file does not show which class it has.
         return fig.update_xaxes(tickangle=-90)
 
 

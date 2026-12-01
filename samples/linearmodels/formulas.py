@@ -40,7 +40,6 @@ def no_intercept():
     absorbed = PanelOLS.from_formula("lwage ~ exper + hours + EntityEffects", data).fit(cov_type="robust")
     other = PanelOLS.from_formula("lwage ~ hours", data, other_effects=data.occupation).fit(cov_type="robust")
     differenced = FirstDifferenceOLS.from_formula("lwage ~ hours", data).fit(cov_type="robust")
-    # statsmodels adds the intercept itself, so its formula is left alone.
     patsy = smf.ols("lwage ~ exper", data=data.reset_index()).fit()
     text = "lwage ~ exper"
     from_a_name = PooledOLS.from_formula(text, data).fit(cov_type="robust")
@@ -55,7 +54,6 @@ def no_intercept_instruments():
     with_intercept = IV2SLS.from_formula("lwage ~ 1 + exper + [educ ~ fatheduc + motheduc]", data).fit()
     system = SUR.from_formula({"wage": "lwage ~ exper", "hours": "hours ~ 1 + educ"}, data).fit()  # xpd: formula-without-constant
     whole = SUR.from_formula({"wage": "lwage ~ 1 + exper", "hours": "hours ~ 1 + educ"}, data).fit()
-    # Without a block in brackets the instrument models add the intercept themselves.
     added = IV2SLS.from_formula("lwage ~ exper", data).fit()
     return through_origin.params, with_intercept.params, system.params, whole.params, added.params
 

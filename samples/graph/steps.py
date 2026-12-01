@@ -31,7 +31,6 @@ def shares(orders: pd.DataFrame) -> pd.DataFrame:
 
 
 def discounts(orders: pd.DataFrame) -> pd.DataFrame:
-    # warning: the formula of the column gross_amount, written out again
     before_discount = orders[PRICE] * orders["quantity"]
     orders["discount_share"] = orders["discount"] / before_discount  # xpd: frame-column-write
     return orders
@@ -40,12 +39,10 @@ def discounts(orders: pd.DataFrame) -> pd.DataFrame:
 def flags(orders: pd.DataFrame) -> pd.DataFrame:
     result = orders.copy()
     result["is_large"] = result["net_amount"] > LARGE_ORDER
-    # warning: the same formula as is_large, under another name
     result["over_limit"] = result["net_amount"] > LARGE_ORDER
     result["is_discounted"] = result["discount_share"] > 0
     return result
 
 
-# warning: the tree in the docstring has no discounts()
 def features(orders: pd.DataFrame) -> pd.DataFrame:
     return orders.pipe(totals).pipe(shares).pipe(discounts).pipe(flags)

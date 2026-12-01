@@ -78,7 +78,6 @@ def figure_variables():
 
 
 def tilt(fig):
-    # One call below passes a Drawing, so the parameter is left alone.
     return fig.update_xaxes(tickangle=-90)
 
 

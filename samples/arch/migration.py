@@ -110,7 +110,6 @@ def seed_keyword():
 
 @case
 def other_objects_keep_their_names(rng=None):
-    # A NumPy generator and a scikit-learn splitter have a seed or a random_state of their own.
     from numpy.random import RandomState  # xpd: legacy-random
 
     rng = rng or RandomState(0)

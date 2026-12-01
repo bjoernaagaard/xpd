@@ -124,7 +124,7 @@ def query_all_points():
     a = tree.query(Y)[1]
     trees = [KDTree(X), KDTree(Y)]
     b = [t.query(X[0]) for t in trees]
-    c = cKDTree  # the class itself, as code that checks isinstance does
+    c = cKDTree
     return a, b, c.__name__
 
 

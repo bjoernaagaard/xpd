@@ -33,22 +33,18 @@ def index_order():
     direct = PooledOLS.from_formula("lwage ~ 1 + hours", data.set_index(["year", "nr"])).fit(cov_type="robust")  # xpd: time-before-entity-index
     chained = data.rename(columns={"year": "date"}).set_index(["date", "nr"], drop=False).sort_index()  # xpd: time-before-entity-index
     by_date = PooledOLS(chained.lwage, chained[regressors]).fit(cov_type="robust")
-    # A frame that no panel model reads may have any index.
     lookup = data.set_index(["year", "nr"])
-    # A later statement that changes the index of the same name leaves the order open.
     turned = data.set_index(["year", "nr"])
     turned = turned.swaplevel().sort_index()
     after = PanelOLS(turned.lwage, turned[regressors], entity_effects=True).fit(cov_type="robust")
-    # So does a swap in the same chain, and a later statement that gives the name another frame.
     swapped_back = PooledOLS.from_formula("lwage ~ 1 + hours", data.set_index(["year", "nr"]).swaplevel().sort_index()).fit(cov_type="robust")
     replaced = data.set_index(["year", "nr"])
     yearly = replaced.groupby(level=0).lwage.mean()
     replaced = right
     by_right = PooledOLS(replaced.lwage, replaced[regressors]).fit(cov_type="robust")
-    # A list with a comment inside is reported without the fix, which would delete the comment.
     noted = data.set_index(
         [  # xpd: time-before-entity-index
-            "year",  # the time
+            "year",
             "nr",
         ]
     )
@@ -96,7 +92,6 @@ def dummy_columns(entities=60):
 def optional_third_effect():
     data = table().set_index(["nr", "year"])
 
-    # other_effects is None unless the caller gives one, so the call with both flags runs.
     def two_way(y, X, other_effects=None):
         return PanelOLS(y, X, entity_effects=True, time_effects=True, other_effects=other_effects).fit(cov_type="robust")
 

@@ -105,7 +105,6 @@ contract = {
             "numpy": np.__version__,
             "joblib": joblib.__version__,
         },
-        # joblib saves add_features by its module and name, so the model needs this file.
         "code": [Path(inspect.getfile(add_features)).relative_to(Path.cwd()).as_posix()],
     },
 }

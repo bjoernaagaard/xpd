@@ -57,8 +57,6 @@ def plan_area(buildings: pd.DataFrame) -> pd.DataFrame:
     return gdf
 
 
-# The same results with no write to an input.
-
 
 def clipped_new(raw: pd.DataFrame) -> pd.DataFrame:
     return raw.assign(uk=raw["uk"].clip(lower=0))
@@ -91,8 +89,6 @@ def settings_new(defaults: dict) -> dict:
 def next_state(state: dict, row: dict) -> dict:  # xpd: pass-through-function
     return state.update(row)
 
-
-# Functions that are no ordinary nodes.
 
 
 @load_from.csv(path=value("spend.csv"))

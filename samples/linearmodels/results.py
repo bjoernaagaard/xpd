@@ -37,7 +37,6 @@ def right_names():
     y, X = panel()
     fixed = PanelOLS(y, X, entity_effects=True).fit(cov_type="clustered", cluster_entity=True)
     table = fixed.summary
-    # A statsmodels result has these names, and the rule leaves it alone.
     ols = sm.OLS(y, X).fit()
     text = ols.summary()
     return str(table), text, fixed.std_errors, fixed.tstats, fixed.resids, fixed.fitted_values, ols.bse, ols.tvalues, ols.resid, ols.fittedvalues, ols.aic
@@ -68,7 +67,6 @@ def random_against_fixed():
     def difference(fe, re):
         return fe.params - re.params
 
-    # The Hausman and Taylor estimator is not a test, and a table of the test is not one either.
     def hausman_taylor(fe, re):
         return (fe.params + re.params) / 2
 
@@ -102,7 +100,6 @@ def raises_on_7_1():
     choice = "se"
     compare({"fixed": fixed}, precision=choice)
 
-    # A name that is also assigned from something else is not known to be a linearmodels result.
     either = model.fit(cov_type="robust")
     either = sm.OLS(y, X).fit()
     print(either.summary(), either.bse)

@@ -53,7 +53,6 @@ def clustered_without_clusters():
     two_stage = IV2SLS(*four(data)).fit(cov_type="clustered")  # xpd: clustered-without-clusters
     grouped = IV2SLS(*four(data)).fit(cov_type="clustered", clusters=data.kidslt6)
     absorbed = AbsorbingLS(data.lwage, data[["const", "exper"]], absorb=data[["kidslt6"]].astype("category")).fit(cov_type="clustered")  # xpd: clustered-without-clusters
-    # A statsmodels result takes its own names and is left alone.
     ols = sm.OLS(data.lwage, data[["const", "exper"]]).fit(cov_type="cluster", cov_kwds={"groups": data.kidslt6})
     results = (robust_in_fact, by_entity, by_time, chained, random, unpacked, from_a_name, between, two_stage, grouped, absorbed)
     return [r.std_errors for r in results], ols.bse
@@ -143,7 +142,6 @@ def raises_on_7_1():
     sm.OLS(data.lwage, data[["const", "exper"]]).fit(cov_type="HC1")
     name = "HC1"
     model.fit(cov_type=name)
-    # A name that is also assigned from statsmodels is not known to be a linearmodels model.
     either = PanelOLS(y, X, entity_effects=True)
     either = sm.OLS(y, X)
     either.fit(cov_type="HC1")

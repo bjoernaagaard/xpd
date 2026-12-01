@@ -40,7 +40,6 @@ def tinted_templates():
 
 
 def session_default():
-    # Not a case, because it changes the default of every figure made after it.
     pio.templates.default = "seaborn"  # xpd: default-template
     pio.templates.default = "simple_white"
 

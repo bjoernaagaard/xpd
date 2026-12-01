@@ -116,13 +116,11 @@ def loops_that_stay(df):
     records = df[["a", "k"]].head(2).to_dict("records")
     for name in df.columns:
         total += len(name)
-    # Rows that become Python objects: a function receives the row values.
     small = df.head(5)
     pairs = [divmod(row["a"], 3) for row in small.to_dict("records")]
     labels = []
     for row in small.itertuples():
         labels.append("{}:{}".format(row.k, row.a))
-    # A frame built inside a loop from other objects, which copies each row once.
     halves = []
     for start in (0, 2):
         halves.append(pd.concat([small.iloc[start : start + 1], small.iloc[start + 1 : start + 2]]))
@@ -264,7 +262,6 @@ def replace_with_mapping(df):
 
 @case
 def replace_that_stays(df):
-    # Nothing shows what the name holds here, and a Path and a str have a replace too.
     def renamed(column, names):
         return column.replace(names)
 

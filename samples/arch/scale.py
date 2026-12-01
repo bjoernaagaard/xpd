@@ -73,7 +73,6 @@ def percent_returns():
     grown = close.pct_change().dropna()
     grown *= 100
     in_place = arch_model(grown)
-    # Returns over their standard deviation have a variance of 1, and a helper may convert them.
     standardized = close.pct_change().dropna() / close.pct_change().std()
     unit_variance = arch_model(standardized)
     converted = to_percent(close.pct_change().dropna())

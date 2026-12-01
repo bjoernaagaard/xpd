@@ -35,7 +35,6 @@ def read_before_compute(other):
     chained = MCS(loss, 0.1, reps=100, seed=0).included  # xpd: results-before-compute
     forgotten = StepM(loss[:, 0], loss[:, 1:], reps=100, seed=0)
     superior = forgotten.superior_models  # xpd: results-before-compute
-    # An object that the file does not build from an arch class is left alone.
     elsewhere = other.pvalues
     return pvalues, better, critical, chained, superior, elsewhere
 
@@ -57,7 +56,6 @@ def compute_through_another_name():
     loss = losses()
     looped = SPA(loss[:, 0], loss[:, 1:], reps=100, seed=0)
     kept = MCS(loss, 0.1, reps=100, seed=0)
-    # The loop and the helper call compute, and neither does it on the name that is read.
     for test in (looped, kept):
         test.compute()
     helped = computed(StepM(loss[:, 0], loss[:, 1:], reps=100, seed=0))

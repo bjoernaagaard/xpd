@@ -74,10 +74,8 @@ def with_a_seed(seed=0):
     loss = losses()
     iid = IIDBootstrap(x, seed=seed)
     stationary = StationaryBootstrap(10, x, seed=np.random.default_rng(0))
-    # A bootstrap that is given the state of a seeded one draws the same samples.
     restored = StationaryBootstrap(10, x)
     restored.state = stationary.state
-    # So does a bootstrap that is given a seeded generator.
     given = IIDBootstrap(x)
     given.generator = np.random.default_rng(seed)
     spa = SPA(loss[:, 0], loss[:, 1:], reps=100, seed=0)

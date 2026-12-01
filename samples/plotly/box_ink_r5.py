@@ -45,7 +45,6 @@ def deliberate_boxes():
 
 @case
 def quartile_drawing():
-    # The endpoints are min/max here, so the drawing is for that statistic only.
     low, q1, median, q3, high = 1, 2.5, 4, 5.5, 7
     return go.Figure(go.Scatter(  # xpd: multi-line-call-argument
         x=[0, 0, None, 0.03, 0.03, None, 0.03, 0.03, None, 0, 0, None],

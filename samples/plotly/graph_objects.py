@@ -189,7 +189,6 @@ def marker_objects():
 
 @case
 def shared_cells():
-    # A make_subplots that names shared_yaxes keeps one scale, so the loop is left alone.
     sales = pd.DataFrame({"shop": ["north", "north", "south", "south"], "month": [1, 2, 1, 2], "sales": [5, 6, 10, 12]})
     shared = make_subplots(rows=1, cols=2, shared_yaxes="all")
     for i, (shop, part) in enumerate(sales.groupby("shop")):

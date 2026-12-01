@@ -49,7 +49,6 @@ def other_cells():
     by_hand = make_subplots(rows=1, cols=2)
     by_hand.add_trace(go.Bar(x=[1, 2], y=[5, 6]), row=1, col=1)
     by_hand.add_trace(go.Bar(x=[1, 2], y=[10, 12]), row=1, col=2)
-    # A long table from pd.melt holds a different measure in each panel under one column name.
     long = df.melt(id_vars=["shop", "month"], value_vars=["sales", "staff"])  # xpd: melt-default-names
     melted = make_subplots(rows=1, cols=2)
     for i, (measure, part) in enumerate(long.groupby("variable")):
@@ -59,7 +58,6 @@ def other_cells():
 
 @case
 def dots():
-    # update_traces turns the two named traces into points, so the legend names no lines.
     years = [2021, 2022, 2023]
     dots = go.Figure()
     dots.add_trace(go.Scatter(x=years, y=[1, 2, 4], name="north"))

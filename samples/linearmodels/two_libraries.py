@@ -24,7 +24,6 @@ def statsmodels_classes():
     data = mroz.load().dropna().assign(const=1.0)
     exog = data[["const", "exper", "educ"]]
     instrument = data[["const", "exper", "fatheduc", "motheduc"]]
-    # statsmodels takes (endog, exog, instrument), and its results have summary() and bse.
     two_stage = IV2SLS(data.lwage, exog, instrument).fit()
     least_squares = OLS(data.lwage, exog).fit(cov_type="HC1")
     module = sm.OLS(data.lwage, exog).fit(cov_type="cluster", cov_kwds={"groups": data.kidslt6})
@@ -43,6 +42,5 @@ def lambda_parameter():
     data = wage_panel.load().set_index(["nr", "year"])
     result = PanelOLS(data.lwage, data[["exper"]], entity_effects=True).fit(cov_type="robust")
     ols = sm.OLS(data.lwage, data[["exper"]]).fit()
-    # The lambda's parameter has the name of the linearmodels result and holds a statsmodels one.
     read = lambda result: result.bse  # noqa: E731
     return result.std_errors, read(ols)

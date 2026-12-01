@@ -17,9 +17,9 @@ samples/graph/steps.py
       variable: orders
 33: def discounts(orders: pd.DataFrame) -> pd.DataFrame
       variable: orders
-40: def flags(orders: pd.DataFrame) -> pd.DataFrame
+39: def flags(orders: pd.DataFrame) -> pd.DataFrame
       variable: orders
-50: def features(orders: pd.DataFrame) -> pd.DataFrame
+47: def features(orders: pd.DataFrame) -> pd.DataFrame
       variable: orders
 ```
 
@@ -33,7 +33,7 @@ samples/graph/impact.py
 
 samples/graph/steps.py
 18: def totals(orders: pd.DataFrame) -> pd.DataFrame
-40: def flags(orders: pd.DataFrame) -> pd.DataFrame
+39: def flags(orders: pd.DataFrame) -> pd.DataFrame
 ```
 
 `--globs` keeps or drops paths by a glob, and `--follow` follows symbolic links when it walks

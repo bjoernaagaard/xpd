@@ -201,7 +201,6 @@ def loads(df: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]:
 
 
 def loads_as_text(df: pd.DataFrame) -> np.ndarray:
-    # to_numpy(dtype=str) gives a fixed-width array, and writes a datetime with its time.
     return df["load"].astype(str).to_numpy()
 
 

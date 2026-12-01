@@ -403,7 +403,6 @@ def chained_attribute_and_indexer(df):
 
 @case
 def dict_of_frames_stays(df):
-    # The name holds a dict, so the first key takes a frame or an array out of it.
     tables = {"head": df[["b"]].head(3)}
     tables["head"].loc[0] = 0.0
     tables["head"].iloc[1] = 1.0

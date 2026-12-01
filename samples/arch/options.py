@@ -70,7 +70,6 @@ def unknown_fit_and_forecast_options(other):
     second = res.forecast(horizon=2, align="end")  # xpd: arch-unknown-option
     third = res.hedgehog_plot(plot_type="variance")  # xpd: arch-unknown-option
     fourth = arch_model(returns()).fit(cov_type="hc0")  # xpd: arch-unknown-option
-    # Another library's fit has cov_type values of its own, so an object that is not an arch model is left alone.
     fifth = other.fit(cov_type="HC0", disp="none")
     return first, second, third, fourth, fifth
 
@@ -103,7 +102,6 @@ def numbers_arch_refuses(x, y, p, losses):
 @case
 def numbers_arch_takes():
     y = returns()
-    # arch_model checks an order only for a process that has it, so o=1.0 is not read with vol="arch".
     arch_only = arch_model(y, vol="arch", p=2, o=1.0).fit(disp="off")
     shifted = arch_model(y, vol="ngarch", o=1).fit(disp="off")
     process = GARCH(p=1, o=1, q=1)

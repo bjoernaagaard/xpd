@@ -245,7 +245,6 @@ class FlagFromTheCaller(Problem):
         super().__init__(n_var=2, n_obj=2, xl=0.0, xu=1.0, elementwise=elementwise, **kwargs)
 
     def _evaluate(self, x, out, *args, **kwargs):
-        # The caller turns elementwise on, so x is one solution and a list of numbers is right.
         out["F"] = np.array([x[0], 10 + x[1]])
 
 
@@ -281,7 +280,6 @@ class BoundsByKeyword(Problem):
 
 class CountsByPosition(Problem):
     def __init__(self, xl, xu):
-        # The fourth argument is a whole number, so it is the count of equality constraints.
         super().__init__(2, 1, 0, 0, xl, xu)
 
     def _evaluate(self, x, out, *args, **kwargs):
