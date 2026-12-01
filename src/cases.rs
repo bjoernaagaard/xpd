@@ -197,7 +197,7 @@ fn run_case(
         .catalog
         .packs
         .iter()
-        .flat_map(|pack| &pack.rules)
+        .flat_map(|pack| workspace.catalog.active_rules(pack))
         .filter(|rule| rule.id.matches_case(&rule.declared_id, &case.id))
         .collect();
     let rule = selected

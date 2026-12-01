@@ -12,6 +12,7 @@ use ast_grep_core::tree_sitter::StrDoc;
 use ast_grep_core::{Language, NodeMatch};
 use ast_grep_language::SupportLang;
 
+use crate::catalog::Catalog;
 use crate::fix_safety::Applicability;
 use crate::ledger::python_ast::{is_optuna_integration_symbol, is_optuna_search_cv, resolved_call};
 use crate::pack::Pack;
@@ -70,16 +71,16 @@ fn syntax_errors(root: &Root) -> usize {
         .count()
 }
 
-/// The files under `paths` that `packs` have rules for, each once: the Python files, and the
+/// The files under `paths` that `catalog` has rules for, each once: the Python files, and the
 /// files of each other language that a rule names. A path that is a file is always taken.
 /// Folders respect `.gitignore`.
 pub(crate) fn collect_files(
     root: &Path,
     paths: &[PathBuf],
-    packs: &[Pack],
+    catalog: &Catalog,
 ) -> Result<Vec<PathBuf>> {
-    let languages: HashSet<SupportLang> = (packs.iter())
-        .flat_map(|pack| pack.rules.iter().map(|rule| rule.config.language))
+    let languages: HashSet<SupportLang> = (catalog.packs.iter())
+        .flat_map(|pack| catalog.active_rules(pack).map(|rule| rule.config.language))
         .filter(|language| *language != SupportLang::Python)
         .collect();
     files_under(root, paths, |path| {
@@ -109,7 +110,7 @@ const MAX_FIX_PASSES: usize = 100;
 pub(crate) fn scan(
     root: &Path,
     files: &[PathBuf],
-    packs: &[Pack],
+    catalog: &Catalog,
     fix: Option<Applicability>,
 ) -> Result<Scanned> {
     use rayon::iter::{IntoParallelRefIterator, ParallelIterator};
@@ -131,7 +132,7 @@ pub(crate) fn scan(
                 disk: Some(&disk),
             };
             if let Some(allowed) = fix {
-                match fix_source(file, src, packs, allowed) {
+                match fix_source(file, src, catalog, allowed) {
                     Fixed::Converged { source, count } => {
                         src = source;
                         fixed = count;
@@ -148,7 +149,7 @@ pub(crate) fn scan(
                 }
             }
             Ok(Some((
-                analyze(file, &src, packs, Edits::Report),
+                analyze(file, &src, catalog, Edits::Report),
                 fixed,
                 hit_limit,
             )))
@@ -196,6 +197,7 @@ fn matched_rules<'p, 'r>(
     root: &'r Root,
     file: File<'_>,
     language: SupportLang,
+    catalog: &'p Catalog,
     applicable: &[&'p Pack],
     suppressions: Suppressions<'p>,
 ) -> Vec<MatchedRule<'p, 'r>> {
@@ -204,11 +206,16 @@ fn matched_rules<'p, 'r>(
     for &pack in applicable {
         let path = pack.glob_path(file);
         let runs_here = |rule: &&Rule| rule.config.language == language && rule.runs_on(&path);
-        selected.extend(pack.rules.iter().filter(runs_here).map(|rule| (pack, rule)));
+        selected.extend(
+            catalog
+                .active_rules(pack)
+                .filter(runs_here)
+                .map(|rule| (pack, rule)),
+        );
         if suppressions.present {
             inactive.extend(
-                pack.inactive_rules
-                    .iter()
+                catalog
+                    .inactive_rules(pack)
                     .filter(runs_here)
                     .map(|rule| &rule.config),
             );
@@ -384,13 +391,13 @@ fn validated_batch(
 pub(crate) fn fix_source(
     file: File<'_>,
     mut source: String,
-    packs: &[Pack],
+    catalog: &Catalog,
     allowed: Applicability,
 ) -> Fixed {
     let language = language_of(file.path);
     let mut count = 0;
     for _ in 0..MAX_FIX_PASSES {
-        let analysis = analyze(file, &source, packs, Edits::Apply(allowed));
+        let analysis = analyze(file, &source, catalog, Edits::Apply(allowed));
         let mut edits = EditBatch::default();
         for (_, fix) in analysis.proposals(allowed) {
             if edits.fits(fix) {
@@ -457,24 +464,26 @@ fn optuna_integration_rule_applies(rule_name: &str, call: &Node<'_>) -> bool {
     }
 }
 
-pub(crate) fn analyze(file: File<'_>, src: &str, packs: &[Pack], edits: Edits) -> Linted {
+pub(crate) fn analyze(file: File<'_>, src: &str, catalog: &Catalog, edits: Edits) -> Linted {
     let language = language_of(file.path);
-    if !packs.iter().any(|pack| pack.may_apply(src, language)) {
+    if !catalog
+        .packs
+        .iter()
+        .any(|pack| pack.may_apply(src, language))
+    {
         return Linted::default();
     }
     let root = parse_as(src, language);
-    let applicable: Vec<_> = packs
-        .iter()
-        .filter(|pack| pack.applies(&root, src, language))
+    let applicable: Vec<&Pack> = (catalog.packs.iter())
+        .filter_map(|pack| pack.applies(&root, src, language).then_some(pack.as_ref()))
         .collect();
     let suppressions = Suppressions {
         present: src.contains("ast-grep-ignore"),
-        unused: packs
-            .iter()
-            .find_map(|pack| pack.unused_suppression().map(|rule| (pack, rule))),
+        unused: (catalog.packs.iter())
+            .find_map(|pack| pack.unused_suppression().map(|rule| (pack.as_ref(), rule))),
     };
     let calls = match edits {
-        Edits::Report => Calls::find(file.path, &root, &applicable),
+        Edits::Report => Calls::find(file.path, &root, &applicable, catalog),
         Edits::Apply(_) => Calls::default(),
     };
     let imports = imports(&root, language);
@@ -488,7 +497,7 @@ pub(crate) fn analyze(file: File<'_>, src: &str, packs: &[Pack], edits: Edits) -
         pack,
         rule,
         matches,
-    } in matched_rules(&root, file, language, &applicable, suppressions)
+    } in matched_rules(&root, file, language, catalog, &applicable, suppressions)
     {
         let level = rule.fix.filter(|level| edits.includes(*level));
         if matches!(edits, Edits::Apply(_)) && level.is_none() {
@@ -526,7 +535,7 @@ pub(crate) fn analyze(file: File<'_>, src: &str, packs: &[Pack], edits: Edits) -
                     line: start.line() + 1,
                     column: start.column(&m) + 1,
                 }),
-                severity: rule.severity_under(pack.style),
+                severity: rule.severity_under(catalog.style),
                 message,
                 fix: None,
                 help: pack

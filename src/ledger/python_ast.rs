@@ -102,11 +102,32 @@ pub(crate) fn enclosing_scope<'t>(node: &Node<'t>) -> Option<Node<'t>> {
     node.ancestors().find(is_python_scope)
 }
 
+struct LocalNodes<'t> {
+    stack: Vec<Node<'t>>,
+}
+
+impl<'t> Iterator for LocalNodes<'t> {
+    type Item = Node<'t>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        let node = self.stack.pop()?;
+        if !is_python_scope(&node) {
+            let start = self.stack.len();
+            self.stack.extend(node.children());
+            self.stack[start..].reverse();
+        }
+        Some(node)
+    }
+}
+
 /// Iterates over syntax nodes belonging directly to the lexical scope `root`.
 pub(crate) fn local_nodes<'t>(root: &Node<'t>) -> impl Iterator<Item = Node<'t>> {
-    let id = root.node_id();
-    root.dfs()
-        .filter(move |node| enclosing_scope(node).is_some_and(|scope| scope.node_id() == id))
+    let mut stack = Vec::new();
+    if is_python_scope(root) {
+        stack.extend(root.children());
+        stack.reverse();
+    }
+    LocalNodes { stack }
 }
 
 /// Builds a dotted scope-qualified name for `name` using its enclosing function and class scopes.
@@ -146,44 +167,55 @@ fn dotted(node: &Node<'_>) -> Option<String> {
 
 fn enclosing_import(node: &Node<'_>, name: &str) -> Option<String> {
     for scope in node.ancestors().filter(is_python_scope) {
-        let mut imports = local_nodes(&scope)
-            .filter(|item| {
-                matches!(
-                    item.kind().as_ref(),
-                    "import_statement" | "import_from_statement"
-                )
-            })
-            .flat_map(|item| {
-                imports_of(&item)
-                    .into_iter()
-                    .map(move |binding| (item.clone(), binding))
-            })
-            .filter(|(_, (bound, _))| bound == name);
-        let imported = imports.next();
-        if let Some((_, (_, full))) = &imported
-            && imports.any(|(_, (_, other))| &other != full)
+        let mut imported: Option<(Node<'_>, String)> = None;
+        let mut bound_import: Option<String> = None;
+        for item in local_nodes(&scope) {
+            match item.kind().as_ref() {
+                "import_statement" | "import_from_statement" => {
+                    for (bound, full) in imports_of(&item) {
+                        if bound != name {
+                            continue;
+                        }
+                        if let Some((_, prev)) = &imported {
+                            if prev != &full {
+                                return None;
+                            }
+                        } else {
+                            imported = Some((item.clone(), full));
+                        }
+                    }
+                }
+                "function_definition" | "class_definition" => {
+                    if item
+                        .field("name")
+                        .is_some_and(|defined| defined.text() == name)
+                    {
+                        return None;
+                    }
+                }
+                "identifier"
+                    if item.text() == name && (is_bound(&item) || is_parameter_name(&item)) =>
+                {
+                    let bound_full = import_binding(&item)?;
+                    if let Some(prev) = &bound_import {
+                        if prev != &bound_full {
+                            return None;
+                        }
+                    } else {
+                        bound_import = Some(bound_full);
+                    }
+                }
+                _ => {}
+            }
+        }
+        if let Some(bound_full) = bound_import
+            && imported
+                .as_ref()
+                .is_none_or(|(_, full)| full != &bound_full)
         {
             return None;
         }
-        let rebound = local_nodes(&scope).any(|item| {
-            let defines_name = matches!(
-                item.kind().as_ref(),
-                "function_definition" | "class_definition"
-            ) && item
-                .field("name")
-                .is_some_and(|defined| defined.text() == name);
-            defines_name
-                || (item.kind() == "identifier"
-                    && item.text() == name
-                    && (is_bound(&item) || is_parameter_name(&item))
-                    && imported
-                        .as_ref()
-                        .is_none_or(|(_, (_, full))| import_binding(&item).as_ref() != Some(full)))
-        });
-        if rebound {
-            return None;
-        }
-        if let Some((statement, (_, full))) = imported {
+        if let Some((statement, full)) = imported {
             return (statement.range().start < node.range().start).then_some(full);
         }
     }

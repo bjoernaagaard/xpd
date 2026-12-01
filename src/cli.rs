@@ -3,6 +3,7 @@
 use std::ffi::OsString;
 use std::fs;
 use std::io::{self, IsTerminal};
+use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
@@ -38,6 +39,9 @@ const EQUIV_PY: &str = include_str!("../py/equiv.py");
 
 /// Exit code when xpd itself fails, as opposed to finding issues.
 const CHECK_FAILED: u8 = 2;
+
+/// Upper bound on default Rayon worker threads when neither `--jobs` nor `RAYON_NUM_THREADS` is set.
+const DEFAULT_MAX_THREADS: usize = 8;
 
 /// xpd: fast linter for Python library habits, for humans and coding agents.
 #[derive(Debug, Parser)]
@@ -158,6 +162,9 @@ struct CheckArgs {
     /// The project file to read instead of the nearest sgconfig.yml.
     #[arg(short, long)]
     config: Option<PathBuf>,
+    /// Maximum worker threads to use (overrides `RAYON_NUM_THREADS` and the default cap of 8).
+    #[arg(short = 'j', long, visible_alias = "threads", value_name = "NUM")]
+    jobs: Option<NonZeroUsize>,
 }
 
 #[derive(Debug, clap::Args)]
@@ -364,7 +371,14 @@ enum Cmd {
 /// Runs the xpd command line and returns its exit code.
 pub fn run() -> ExitCode {
     let default_format = terminal_format();
-    match Cli::parse().cmd {
+    let cli = Cli::parse();
+    let requested_jobs = match &cli.cmd {
+        Cmd::Check(args) => args.jobs,
+        Cmd::Audit(args) => args.jobs,
+        _ => None,
+    };
+    configure_thread_pool(requested_jobs);
+    match cli.cmd {
         Cmd::Check(args) => command_result(check(args, default_format)),
         Cmd::Find(args) => unit_result(find(args)),
         Cmd::Api {
@@ -585,17 +599,18 @@ fn rules(options: RulesOptions, default: Format) -> Result<ExitCode> {
     let filters = Filters { rules, severity };
     // Without a working directory there is no project folder, so only the embedded rules.
     let project = std::env::current_dir().unwrap_or_default();
-    let mut catalog = if builtin {
-        Catalog::embedded(None, Style::Default)?
+    let catalog = if builtin {
+        Catalog::embedded_filtered(None, Style::Default, &filters)?
     } else {
         let settings = Settings::find(&project)?;
-        Catalog::load(
+        Catalog::load_filtered(
             Catalog::config(&project, config.as_deref())?.as_deref(),
             None,
             settings.style,
+            catalog::LocalRuleLanguages::All,
+            &filters,
         )?
     };
-    catalog.select(&filters)?;
     let project = catalog
         .project
         .as_ref()
@@ -659,6 +674,7 @@ fn check(args: CheckArgs, default_format: Format) -> Result<ExitCode> {
         fail_on,
         config,
         category_summary,
+        jobs: _,
     } = args;
     let format = format.unwrap_or(match default_format {
         Format::Text => CheckFormat::Text,
@@ -1071,4 +1087,107 @@ fn check_ranking(index: Option<&std::path::Path>, path: &std::path::Path) -> Res
         missing.len()
     );
     Ok(())
+}
+
+/// Configures the global Rayon thread pool once from `--jobs`, `RAYON_NUM_THREADS`, or a
+/// cgroup-aware cap of [`DEFAULT_MAX_THREADS`].
+fn configure_thread_pool(requested: Option<NonZeroUsize>) {
+    let threads = requested
+        .map(NonZeroUsize::get)
+        .or_else(env_rayon_threads)
+        .unwrap_or_else(default_worker_threads);
+    let _ = rayon::ThreadPoolBuilder::new()
+        .num_threads(threads)
+        .build_global();
+}
+
+fn env_rayon_threads() -> Option<usize> {
+    std::env::var("RAYON_NUM_THREADS")
+        .ok()?
+        .trim()
+        .parse::<usize>()
+        .ok()
+        .filter(|&count| count > 0)
+}
+
+fn default_worker_threads() -> usize {
+    let available = std::thread::available_parallelism().map_or(1, NonZeroUsize::get);
+    let effective = cgroup_cpu_limit().map_or(available, |limit| available.min(limit));
+    effective.clamp(1, DEFAULT_MAX_THREADS)
+}
+
+#[cfg(target_os = "linux")]
+fn cgroup_cpu_limit() -> Option<usize> {
+    cgroup_v2_cpu_limit().or_else(cgroup_v1_cpu_limit)
+}
+
+#[cfg(not(target_os = "linux"))]
+fn cgroup_cpu_limit() -> Option<usize> {
+    None
+}
+
+#[cfg(target_os = "linux")]
+fn cgroup_v2_cpu_limit() -> Option<usize> {
+    let root = Path::new("/sys/fs/cgroup");
+    let cgroup_file = fs::read_to_string("/proc/self/cgroup").ok()?;
+    let rel = cgroup_file
+        .lines()
+        .find_map(|line| line.strip_prefix("0::"))
+        .map_or("", |path| path.trim_start_matches('/'));
+    let mut current = if rel.is_empty() {
+        root.to_path_buf()
+    } else {
+        root.join(rel)
+    };
+    let mut tightest: Option<usize> = None;
+    loop {
+        if let Ok(text) = fs::read_to_string(current.join("cpu.max"))
+            && let Some(limit) = parse_cpu_max(&text)
+        {
+            tightest = Some(tightest.map_or(limit, |prev| prev.min(limit)));
+        }
+        if current == root {
+            break;
+        }
+        let Some(parent) = current.parent() else {
+            break;
+        };
+        current = parent.to_path_buf();
+    }
+    tightest
+}
+
+#[cfg(target_os = "linux")]
+fn parse_cpu_max(text: &str) -> Option<usize> {
+    let mut parts = text.split_whitespace();
+    let quota = parts.next()?.parse::<u64>().ok()?;
+    let period = parts.next()?.parse::<u64>().ok()?;
+    if quota == 0 || period == 0 {
+        return None;
+    }
+    let cpus = quota.div_ceil(period).max(1);
+    usize::try_from(cpus).ok()
+}
+
+#[cfg(target_os = "linux")]
+fn cgroup_v1_cpu_limit() -> Option<usize> {
+    let quota = fs::read_to_string("/sys/fs/cgroup/cpu/cpu.cfs_quota_us")
+        .ok()?
+        .trim()
+        .parse::<i64>()
+        .ok()?;
+    if quota <= 0 {
+        return None;
+    }
+    let period = fs::read_to_string("/sys/fs/cgroup/cpu/cpu.cfs_period_us")
+        .ok()?
+        .trim()
+        .parse::<u64>()
+        .ok()?;
+    if period == 0 {
+        return None;
+    }
+    let quota = u64::try_from(quota).ok()?;
+    let cpus = quota.div_ceil(period).max(1);
+    usize::try_from(cpus).ok()
 }

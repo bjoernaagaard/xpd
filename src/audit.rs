@@ -3,6 +3,7 @@
 
 use std::collections::{BTreeMap, HashSet};
 use std::fmt::Write as _;
+use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -55,6 +56,9 @@ pub(crate) struct AuditArgs {
     /// Output format. Default: text on a terminal, json otherwise.
     #[arg(long, value_enum)]
     format: Option<Format>,
+    /// Maximum worker threads to use (overrides `RAYON_NUM_THREADS` and the default cap of 8).
+    #[arg(short = 'j', long, visible_alias = "threads", value_name = "NUM")]
+    pub(crate) jobs: Option<NonZeroUsize>,
 }
 
 /// Summary of `xpd check` diagnostics for an audit run.

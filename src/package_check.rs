@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 
+use crate::catalog::Catalog;
 use crate::pack::{Pack, PackageCheck, PackageCheckCondition};
 use crate::report::Issue;
 use crate::rule_id::RuleId;
@@ -67,12 +68,11 @@ impl Seen {
 }
 
 impl Calls {
-    pub(crate) fn find(path: &Path, root: &Root, applicable: &[&Pack]) -> Self {
+    pub(crate) fn find(path: &Path, root: &Root, applicable: &[&Pack], catalog: &Catalog) -> Self {
         let mut calls = Self::default();
         for pack in applicable {
-            let shaped = pack
-                .package_checks
-                .iter()
+            let shaped = catalog
+                .active_package_checks(pack)
                 .filter_map(|check| Some((check, check.when.only_where.as_ref()?)));
             for (check, only_where) in shaped {
                 let lines: Vec<usize> = (root.root().find_all(&only_where.shape))
@@ -121,7 +121,7 @@ pub(crate) const SEVERITY: Severity = Severity::Warning;
 /// run starts in, which is the working directory for the command line, and `calls` is what the
 /// run found of the checks' `onlyWhere` shapes.
 pub(crate) fn missing(
-    packs: &[Pack],
+    catalog: &Catalog,
     venv: &Venv,
     installed: &Distributions,
     project: &Path,
@@ -138,10 +138,15 @@ pub(crate) fn missing(
     let configured = configured.as_deref().unwrap_or_default();
     let file = pyproject.as_ref().map_or(venv.root(), |(path, _)| path);
     let file = shown(file, project);
-    Ok(packs
+    Ok(catalog
+        .packs
         .iter()
         .filter(|pack| installed.version(&pack.module).is_some())
-        .flat_map(|pack| pack.package_checks.iter().map(move |check| (pack, check)))
+        .flat_map(|pack| {
+            catalog
+                .active_package_checks(pack)
+                .map(move |check| (pack.as_ref(), check))
+        })
         .filter_map(|(pack, check)| {
             let message = report(check, installed, configured, calls.get(pack, check))?;
             Some(Issue {

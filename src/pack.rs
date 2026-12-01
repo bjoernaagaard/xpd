@@ -2,12 +2,13 @@
 //! ones a project adds with its own rule files.
 
 use std::borrow::Cow;
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, OnceLock};
 
-use anyhow::{Context, Error, Result, bail, ensure};
+use anyhow::{Context, Error, Result, anyhow, bail, ensure};
 use ast_grep_config::{
     CombinedScan, DeserializeEnv, GlobalRules, RuleConfig, SerializableGlobalRule,
     SerializableRule, Severity,
@@ -22,7 +23,6 @@ use crate::pack_names::OWN_PACK;
 use crate::rule::{Origin, Rule};
 use crate::rule_id::RuleId;
 use crate::source::File;
-use crate::style::Style;
 use crate::syntax::Root;
 use crate::venv::Distributions;
 use crate::version::Version;
@@ -244,7 +244,6 @@ pub(crate) enum Gate {
 
 /// One package's rules: a library's, a project's own, or xpd's.
 pub(crate) struct Pack {
-    pub(crate) style: Style,
     pub(crate) default_category: Category,
     /// The name issues are reported under. For a library's pack it is the name the library is
     /// imported by, such as `pandas`. Two packs can share it, as a project's own pandas rules
@@ -252,8 +251,6 @@ pub(crate) struct Pack {
     pub(crate) module: String,
     gate: Gate,
     pub(crate) rules: Vec<Rule>,
-    /// Versioned-out rules still consume suppression comments, but never report or fix.
-    pub(crate) inactive_rules: Vec<Rule>,
     /// Short names a fix may write, each with the module it must be imported as, such as `pd`
     /// for `pandas`.
     pub(crate) aliases: BTreeMap<String, String>,
@@ -325,7 +322,7 @@ impl TryFrom<&PackSource> for Pack {
         let globals = global_utils(utils.map(|file| (Path::new(file.path), file.yaml)))?;
         let per_file: Vec<Vec<Rule>> = source
             .rules
-            .par_iter()
+            .iter()
             .map(|file| {
                 let path = Path::new(file.path);
                 let pack = Some(source.module);
@@ -417,12 +414,10 @@ impl Pack {
             .collect::<Result<_>>()
             .context("packages")?;
         Ok(Self {
-            style: Style::Default,
             default_category: policy.default_category.unwrap_or_default(),
             module: module.to_owned(),
             gate,
             rules,
-            inactive_rules: Vec::new(),
             aliases: manifest.aliases,
             members: manifest.members,
             package_checks,
@@ -435,12 +430,10 @@ impl Pack {
     /// `package`. They are plain ast-grep rules, so they run on every file of their language.
     pub(crate) fn structural(package: String, rules: Vec<Rule>, root: PathBuf) -> Self {
         Self {
-            style: Style::Default,
             default_category: Category::Workflow,
             module: package,
             gate: Gate::EveryFile,
             rules,
-            inactive_rules: Vec::new(),
             aliases: BTreeMap::new(),
             members: BTreeMap::new(),
             package_checks: Vec::new(),
@@ -456,23 +449,31 @@ impl Pack {
     /// used when a rule's shape matches under it, also when one of xpd's own checks, such as
     /// `holds`, would have dropped that match. So xpd may stay silent about a comment that
     /// hides nothing, and it never reports one that hides an issue.
-    pub(crate) fn suppressions() -> Result<Self> {
-        let config = CombinedScan::unused_config(Severity::Hint, SupportLang::Python);
-        let source = PathBuf::from(OWN_PACK);
-        let rule = Rule::new(config, Origin::Structural, Some(OWN_PACK), source, 1)?;
-        Ok(Self {
-            style: Style::Default,
-            default_category: Category::Workflow,
-            module: OWN_PACK.to_owned(),
-            gate: Gate::Suppressions,
-            rules: vec![rule],
-            inactive_rules: Vec::new(),
-            aliases: BTreeMap::new(),
-            members: BTreeMap::new(),
-            package_checks: Vec::new(),
-            docs: OWN_DOCS,
-            root: None,
-        })
+    pub(crate) fn suppressions() -> Result<Arc<Self>> {
+        static CACHE: OnceLock<Result<Arc<Pack>, String>> = OnceLock::new();
+        let cached = CACHE.get_or_init(|| {
+            let config = CombinedScan::unused_config(Severity::Hint, SupportLang::Python);
+            let source = PathBuf::from(OWN_PACK);
+            Rule::new(config, Origin::Structural, Some(OWN_PACK), source, 1)
+                .map(|rule| {
+                    Arc::new(Self {
+                        default_category: Category::Workflow,
+                        module: OWN_PACK.to_owned(),
+                        gate: Gate::Suppressions,
+                        rules: vec![rule],
+                        aliases: BTreeMap::new(),
+                        members: BTreeMap::new(),
+                        package_checks: Vec::new(),
+                        docs: OWN_DOCS,
+                        root: None,
+                    })
+                })
+                .map_err(|error| format!("{error:#}"))
+        });
+        match cached {
+            Ok(pack) => Ok(Arc::clone(pack)),
+            Err(message) => Err(anyhow!("suppression pack failed to load: {message}")),
+        }
     }
 
     /// The rule that reports unused suppression comments, when this is the pack that has it.
@@ -487,7 +488,6 @@ impl Pack {
     fn has_rules_for(&self, language: SupportLang) -> bool {
         self.rules
             .iter()
-            .chain(&self.inactive_rules)
             .any(|rule| rule.config.language == language)
     }
 
@@ -575,22 +575,6 @@ impl Pack {
     pub(crate) fn page(&self, id: &str) -> Option<String> {
         (!self.docs.is_empty()).then(|| crate::docs::rule_url(&self.module, id))
     }
-
-    /// Keeps the rules for the `installed` version of the pack's library. A pack whose library
-    /// is not installed, or a run without a venv, keeps every rule but those with `until`, so
-    /// the project gets the newest advice.
-    pub(crate) fn keep_rules_for(&mut self, installed: Option<&Distributions>) {
-        let version = installed.and_then(|found| found.version(&self.module));
-        (self.rules, self.inactive_rules) = std::mem::take(&mut self.rules)
-            .into_iter()
-            .chain(std::mem::take(&mut self.inactive_rules))
-            .partition(|rule| {
-                version.map_or_else(
-                    || rule.applies_to_newest(),
-                    |version| rule.applies_to(version),
-                )
-            });
-    }
 }
 
 impl fmt::Debug for Pack {
@@ -629,20 +613,60 @@ pub(crate) fn category_policies() -> Result<BTreeMap<String, Policy>> {
     Ok(policies)
 }
 
-/// Every pack that ships with xpd, each with all of its rules.
-pub(crate) fn embedded() -> Result<Vec<Pack>> {
-    SOURCES
+type CachedPackSlot = OnceLock<Result<Arc<Pack>, String>>;
+
+fn embedded_slots() -> &'static [CachedPackSlot] {
+    static SLOTS: OnceLock<Vec<CachedPackSlot>> = OnceLock::new();
+    SLOTS.get_or_init(|| (0..SOURCES.len()).map(|_| OnceLock::new()).collect())
+}
+
+fn compile_cached_source(index: usize) -> Result<Arc<Pack>> {
+    let source = &SOURCES[index];
+    let cached = embedded_slots()[index].get_or_init(|| {
+        Pack::try_from(source)
+            .map(Arc::new)
+            .with_context(|| format!("rules/{}", source.module))
+            .map_err(|error| format!("{error:#}"))
+    });
+    match cached {
+        Ok(pack) => Ok(Arc::clone(pack)),
+        Err(message) => Err(anyhow!("embedded pack failed to load: {message}")),
+    }
+}
+
+/// Whether `module` is the name of an embedded rule pack.
+pub(crate) fn has_embedded_module(module: &str) -> bool {
+    SOURCES.iter().any(|source| source.module == module)
+}
+
+/// Every pack that ships with xpd, compiled at most once per process.
+pub(crate) fn embedded() -> Result<Vec<Arc<Pack>>> {
+    (0..SOURCES.len())
+        .collect::<Vec<_>>()
         .par_iter()
-        .map(|source| Pack::try_from(source).with_context(|| format!("rules/{}", source.module)))
+        .map(|&index| compile_cached_source(index))
         .collect()
 }
 
-pub(crate) fn embedded_pack(module: &str) -> Result<Pack> {
-    let source = SOURCES
+/// Only the embedded packs whose module name is in `modules`, compiled at most once per process.
+pub(crate) fn embedded_selected(modules: &HashSet<&str>) -> Result<Vec<Arc<Pack>>> {
+    let indices: Vec<usize> = SOURCES
         .iter()
-        .find(|source| source.module == module)
+        .enumerate()
+        .filter_map(|(index, source)| modules.contains(source.module).then_some(index))
+        .collect();
+    indices
+        .par_iter()
+        .map(|&index| compile_cached_source(index))
+        .collect()
+}
+
+pub(crate) fn embedded_pack(module: &str) -> Result<Arc<Pack>> {
+    let index = SOURCES
+        .iter()
+        .position(|source| source.module == module)
         .with_context(|| format!("no embedded rule pack named {module}"))?;
-    Pack::try_from(source).with_context(|| format!("rules/{module}"))
+    compile_cached_source(index)
 }
 
 /// The `installed` version of each embedded pack's library, in the order of the packs. Two

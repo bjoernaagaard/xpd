@@ -95,13 +95,13 @@ impl Workspace {
     ) -> Result<Self> {
         let environment = inventory(venv);
         let config = Catalog::config(&root, config)?;
-        let mut catalog = Catalog::load_with_local_languages(
+        let catalog = Catalog::load_filtered(
             config.as_deref(),
             distributions(&environment),
             settings.style,
             languages,
+            filters,
         )?;
-        catalog.select(filters)?;
         Ok(Self {
             root,
             settings,
@@ -120,7 +120,7 @@ impl Workspace {
     }
 
     pub(crate) fn collect_files(&self, paths: &[PathBuf]) -> Result<Vec<PathBuf>> {
-        scan::collect_files(&self.root, paths, &self.catalog.packs)
+        scan::collect_files(&self.root, paths, &self.catalog)
     }
 
     pub(crate) fn scan_files(
@@ -128,22 +128,22 @@ impl Workspace {
         files: &[PathBuf],
         fix: Option<Applicability>,
     ) -> Result<Scanned> {
-        scan::scan(&self.root, files, &self.catalog.packs, fix)
+        scan::scan(&self.root, files, &self.catalog, fix)
     }
 
     pub(crate) fn analyze(&self, file: File<'_>, source: &str) -> Linted {
-        scan::analyze(file, source, &self.catalog.packs, Edits::Report)
+        scan::analyze(file, source, &self.catalog, Edits::Report)
     }
 
     pub(crate) fn fix(&self, file: File<'_>, source: String, allowed: Applicability) -> Fixed {
-        scan::fix_source(file, source, &self.catalog.packs, allowed)
+        scan::fix_source(file, source, &self.catalog, allowed)
     }
 
     pub(crate) fn package_issues(&self, calls: &Calls) -> Result<Vec<Issue>> {
         self.environment.as_ref().map_or_else(
             || Ok(Vec::new()),
             |(venv, installed)| {
-                package_check::missing(&self.catalog.packs, venv, installed, &self.root, calls)
+                package_check::missing(&self.catalog, venv, installed, &self.root, calls)
             },
         )
     }
