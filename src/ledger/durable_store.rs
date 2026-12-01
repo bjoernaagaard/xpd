@@ -474,7 +474,7 @@ pub(super) fn migrate_legacy_journal(
             standing: RunStanding::Running(_),
             ..
         }) => bail!(
-            "{shown} holds a run, and the ledger store holds another open run of this worktree. Replace both with `xpd {cli} start --restart`"
+            "conflicting ledger run: {shown} holds a run, and the ledger store holds another open run of this worktree. Replace both with `xpd {cli} start --restart`"
         ),
         Some(latest) => latest.generation + 1,
     };

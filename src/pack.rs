@@ -390,7 +390,7 @@ impl Pack {
                 (rules.iter()).find(|rule| rule.config.language != SupportLang::Python)
             {
                 bail!(
-                    "{}: the rule {} is for {} files, and the pack {module} runs on Python files that import {module}. Set everyFile: true for the pack, or move the rule out of it",
+                    "incompatible rule language in {}: the rule {} is for {} files, and the pack {module} runs on Python files that import {module}. Set everyFile: true for the pack, or move the rule out of it",
                     rule.source().display(),
                     rule.id.name(),
                     rule.config.language

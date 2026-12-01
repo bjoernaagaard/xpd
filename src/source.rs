@@ -102,7 +102,10 @@ pub(crate) fn python_files(paths: &[PathBuf]) -> Result<Vec<PathBuf>> {
     for path in paths {
         let meta = fs::metadata(path).with_context(|| cannot_read(path))?;
         if meta.is_file() && !is_python(path) {
-            bail!("{} is not a Python file", path.display());
+            bail!(
+                "unsupported file type: {} is not a Python file",
+                path.display()
+            );
         }
     }
     files_under(Path::new(""), paths, is_python)

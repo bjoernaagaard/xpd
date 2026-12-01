@@ -532,7 +532,7 @@ fn extract_facade_reexports(
                 if stmt.kind() == "expression_statement" {
                     let Some(inner) = stmt.named_children().next() else {
                         bail!(
-                            "{} defines logic beyond re-exports and __all__; refusing to inline",
+                            "non-facade module: {} defines logic beyond re-exports and __all__; refusing to inline",
                             facade_abs.display()
                         );
                     };
@@ -549,7 +549,7 @@ fn extract_facade_reexports(
                     {
                         let Some(resolved) = map.get(&target).cloned() else {
                             bail!(
-                                "{}: alias `{alias} = {target}` does not reference an imported symbol; refusing to inline",
+                                "unresolved facade alias in {}: alias `{alias} = {target}` does not reference an imported symbol; refusing to inline",
                                 facade_abs.display()
                             );
                         };
@@ -557,21 +557,21 @@ fn extract_facade_reexports(
                         continue;
                     }
                     bail!(
-                        "{} defines logic beyond re-exports and __all__; refusing to inline",
+                        "non-facade module: {} defines logic beyond re-exports and __all__; refusing to inline",
                         facade_abs.display()
                     );
                 }
             }
             "function_definition" | "class_definition" | "decorated_definition" => {
                 bail!(
-                    "{} defines functions or classes; it is not a pure facade module",
+                    "non-facade module: {} defines functions or classes; it is not a pure facade module",
                     facade_abs.display()
                 );
             }
             "pass_statement" => {}
             other => {
                 bail!(
-                    "{} contains `{other}` beyond re-exports and __all__; refusing to inline",
+                    "non-facade module: {} contains `{other}` beyond re-exports and __all__; refusing to inline",
                     facade_abs.display()
                 );
             }
@@ -604,7 +604,7 @@ fn rewrite_callers_for_facade(
                 };
                 if target == facade_mod {
                     bail!(
-                        "{}: bare `import {facade_mod}` cannot be safely inlined automatically",
+                        "cannot inline bare import in {}: bare `import {facade_mod}` cannot be safely inlined automatically",
                         file.display()
                     );
                 }
@@ -645,7 +645,7 @@ fn rewrite_callers_for_facade(
             };
             let Some((target_mod, orig_name)) = reexports.get(&imported) else {
                 bail!(
-                    "{}: `{imported}` is not a re-exported name of {facade_mod}",
+                    "missing facade re-export in {}: `{imported}` is not a re-exported name of {facade_mod}",
                     file.display()
                 );
             };

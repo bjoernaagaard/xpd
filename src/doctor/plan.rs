@@ -213,7 +213,10 @@ pub(crate) fn compute(
         .transpose()
         .map_err(|error| {
             let text = before.as_deref().unwrap_or_default();
-            anyhow::anyhow!("{PYPROJECT}: {}", toml::parse_error(text, &error))
+            anyhow::anyhow!(
+                "invalid TOML in {PYPROJECT}: {}",
+                toml::parse_error(text, &error)
+            )
         })?;
     let record = original
         .as_ref()
@@ -359,7 +362,7 @@ fn choose_kind(
         && profile.kind(kind).is_none()
     {
         bail!(
-            "{kind} is no kind of the profile. The kinds are {}",
+            "unknown profile kind: {kind} is no kind of the profile. The kinds are {}",
             profile.kind_names().join(", ")
         );
     }
@@ -1148,13 +1151,16 @@ impl Plan {
             let stderr = match output {
                 Ok(output) if output.status.success() => continue,
                 Ok(output) => String::from_utf8_lossy(&output.stderr).into_owned(),
-                Err(error) => bail!("{}: cannot run {shown}: {error}", lock.file.display()),
+                Err(error) => bail!(
+                    "lock check failed for {}: cannot run {shown}: {error}",
+                    lock.file.display()
+                ),
             };
             if stderr.contains("needs to be updated") {
                 lock.state = "refresh";
             } else {
                 bail!(
-                    "{}: {shown} could not check it: {}",
+                    "lock check failed for {}: {shown} could not check it: {}",
                     lock.file.display(),
                     crate::output::hosts_only(stderr.trim())
                 );

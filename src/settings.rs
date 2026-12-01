@@ -114,7 +114,7 @@ fn style(table: &dyn TableLike, file: &Path, keys: &[&str]) -> Result<Option<Sty
     let file = file.display();
     if let Some((key, _)) = table.iter().find(|(key, _)| !keys.contains(key)) {
         bail!(
-            "{file}: xpd has no setting named {key}. It reads {}",
+            "unknown setting in {file}: xpd has no setting named {key}. It reads {}",
             keys.join(" and ")
         );
     }
@@ -133,7 +133,7 @@ fn style(table: &dyn TableLike, file: &Path, keys: &[&str]) -> Result<Option<Sty
         .map(|style| format!("{:?}", style.as_str()))
         .collect();
     bail!(
-        "{file}: {STYLE} is {found}, and the allowed values are {}",
+        "invalid setting value in {file}: {STYLE} is {found}, and the allowed values are {}",
         allowed.join(" and ")
     )
 }

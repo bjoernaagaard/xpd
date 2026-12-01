@@ -467,7 +467,9 @@ impl Line {
             ("profile", None) if proposal.is_empty() => Decision::Profile,
             ("conditional", None) => Decision::Suggest(proposal.suggestion(&key)?),
             (word, role) => {
-                bail!("{key} has the decision {word} with the role {role:?} and {proposal:?}")
+                bail!(
+                    "invalid catalog decision: {key} has the decision {word} with the role {role:?} and {proposal:?}"
+                )
             }
         };
         Ok(Record {
@@ -492,7 +494,7 @@ impl Line {
 fn link_key(key: &Key, link: &str) -> Result<Key> {
     let mut parts = link.splitn(3, ':');
     let (Some(surface), Some(kind), Some(id)) = (parts.next(), parts.next(), parts.next()) else {
-        bail!("{key} links to {link}, which is no surface:kind:id");
+        bail!("invalid catalog link: {key} links to {link}, which is no surface:kind:id");
     };
     Ok(Key {
         tool: key.tool,
@@ -531,8 +533,12 @@ impl Proposal {
             (Some(trigger), Some(condition)) if !condition.trim().is_empty() => {
                 (trigger, condition)
             }
-            (None, _) => bail!("{key} is conditional without a trigger"),
-            (Some(_), _) => bail!("{key} is conditional without a condition"),
+            (None, _) => {
+                bail!("missing conditional trigger: {key} is conditional without a trigger")
+            }
+            (Some(_), _) => {
+                bail!("missing conditional condition: {key} is conditional without a condition")
+            }
         };
         ensure!(
             trigger != Trigger::RuleActive || !self.requires.is_empty(),
@@ -663,7 +669,10 @@ impl Catalog {
                 _ => return Ok(current),
             }
         }
-        bail!("{} inherits in a cycle", record.key)
+        bail!(
+            "cyclic catalog inheritance: {} inherits in a cycle",
+            record.key
+        )
     }
 
     /// The records that doctor evaluates, each with its suggestion.

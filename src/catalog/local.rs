@@ -447,7 +447,7 @@ impl LocalProject {
                     .find(|pack| pack.rule_dirs.contains(dir))
                 {
                     bail!(
-                        "{}: the packs {} and {} both name the folder {}",
+                        "duplicate pack folder in {}: the packs {} and {} both name the folder {}",
                         source.display(),
                         other.module,
                         entry.module,

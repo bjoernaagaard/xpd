@@ -62,9 +62,12 @@ pub(crate) fn invoke_adapter(adapter: &str, work_dir: &Path, runner: &str) -> Re
 
     if let Some(error) = parsed.get("error").and_then(Value::as_str) {
         if let Some(last) = last_stderr {
-            bail!("{error}. Last line on stderr: {}", last.trim());
+            bail!(
+                "adapter error: {error}. Last line on stderr: {}",
+                last.trim()
+            );
         }
-        bail!("{error}");
+        bail!("adapter error: {error}");
     }
     if !output.status.success() {
         bail!(

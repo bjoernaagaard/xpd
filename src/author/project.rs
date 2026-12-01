@@ -224,7 +224,7 @@ impl Project {
     pub(in crate::author) fn find(dir: &Path) -> Result<Self> {
         let Some(config_path) = project::config_in(dir) else {
             bail!(
-                "{} has no {SGCONFIG}. Create a project with xpd rules new project",
+                "missing project config: {} has no {SGCONFIG}. Create a project with xpd rules new project",
                 dir.display()
             );
         };
@@ -584,7 +584,7 @@ fn with_pack(text: Option<&str>, pack: &Pack) -> Result<String> {
             packs.push(entry_value);
             edit
         }
-        _ => bail!("{XPD_CONFIG} is not a mapping"),
+        _ => bail!("invalid config format: {XPD_CONFIG} is not a mapping"),
     };
     edit.apply(text, &item)
         .filter(|candidate| ast_grep_config::from_str::<Value>(candidate).ok().as_ref() == Some(&expected))

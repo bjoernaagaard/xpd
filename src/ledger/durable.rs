@@ -686,7 +686,7 @@ pub(crate) fn read_workflow_state<T: DeserializeOwned>(
 ) -> Result<Option<T>> {
     match status {
         OrchestrationStatus::Failed { details, .. } => {
-            bail!("{workflow_label} workflow failed: {details:?}")
+            bail!("workflow failed ({workflow_label}): {details:?}")
         }
         OrchestrationStatus::Completed { output, .. }
         | OrchestrationStatus::Running {

@@ -266,12 +266,12 @@ impl FeatureEvidence {
             let has_guard = DOMAIN_GUARD.is_match(reason);
             if any_negative && NEGATIVE_UNSAFE_TRANSFORM.is_match(reason) && !has_guard {
                 anyhow::bail!(
-                    "{item} cites log/log1p/Box-Cox on a target with negative values; cite a shift, Yeo-Johnson, Guerrero, or why it was rejected"
+                    "unsafe negative target transform: {item} cites log/log1p/Box-Cox on a target with negative values; cite a shift, Yeo-Johnson, Guerrero, or why it was rejected"
                 );
             }
             if any_nonpositive && NONPOSITIVE_UNSAFE_TRANSFORM.is_match(reason) && !has_guard {
                 anyhow::bail!(
-                    "{item} cites Box-Cox/LocalBoxCox/log on a non-positive target; cite a shift, log1p, Yeo-Johnson, Guerrero, or why it was rejected"
+                    "unsafe non-positive target transform: {item} cites Box-Cox/LocalBoxCox/log on a non-positive target; cite a shift, log1p, Yeo-Johnson, Guerrero, or why it was rejected"
                 );
             }
         }

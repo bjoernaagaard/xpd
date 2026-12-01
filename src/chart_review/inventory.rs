@@ -502,7 +502,9 @@ static CATALOG: LazyLock<Result<Inventory, String>> =
 
 /// The catalog that ships with xpd, or the reason it is not consistent.
 pub(crate) fn load() -> Result<&'static Inventory> {
-    CATALOG.as_ref().map_err(|error| anyhow!("{error}"))
+    CATALOG
+        .as_ref()
+        .map_err(|error| anyhow!("chart inventory failed to load: {error}"))
 }
 
 /// The catalog, for callers that run after `load` succeeded in the same command.

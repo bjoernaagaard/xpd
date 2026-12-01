@@ -237,7 +237,7 @@ impl Catalog {
         for rule in &rules {
             if let Some(other) = sources.record(rule) {
                 bail!(
-                    "{}: the rule {} is also in {}",
+                    "duplicate rule id in {}: the rule {} is also in {}",
                     rule.source().display(),
                     rule.id,
                     other.display()

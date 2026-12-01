@@ -221,7 +221,7 @@ impl RunArgs {
                 let kind = match fs::metadata(path) {
                     Ok(metadata) => metadata.file_type(),
                     Err(error) if error.kind() == ErrorKind::NotFound => {
-                        anyhow::bail!("{} does not exist", path.display())
+                        anyhow::bail!("missing path: {} does not exist", path.display())
                     }
                     Err(error) => {
                         return Err(error)

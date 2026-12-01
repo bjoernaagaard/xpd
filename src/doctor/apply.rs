@@ -116,7 +116,7 @@ pub(crate) fn run(
     }
     if full.kind_from == Some("suggestion") {
         bail!(
-            "{PYPROJECT} records no kind. Name it: xpd doctor --apply --kind {}, which doctor suggests because {}",
+            "missing profile kind: {PYPROJECT} records no kind. Name it: xpd doctor --apply --kind {}, which doctor suggests because {}",
             full.kind.as_deref().unwrap_or_default(),
             full.kind_evidence.as_deref().unwrap_or_default()
         );
@@ -250,10 +250,10 @@ fn refresh(root: &Path, command: &[String]) -> Result<()> {
     let cause = crate::output::hosts_only(stderr.trim());
     let undated = undated(root, command, &stderr)?;
     let Some(first) = undated.first() else {
-        bail!("{shown} failed: {cause}");
+        bail!("doctor command failed: {shown} failed: {cause}");
     };
     bail!(
-        "{shown} failed, because an index gives no upload time for {}, so uv cannot tell whether an upload is older than exclude-newer. Name each of them in exclude-newer-package of [tool.uv], as in {first} = false, and run xpd doctor --apply again. uv said: {cause}",
+        "doctor command failed: {shown} failed, because an index gives no upload time for {}, so uv cannot tell whether an upload is older than exclude-newer. Name each of them in exclude-newer-package of [tool.uv], as in {first} = false, and run xpd doctor --apply again. uv said: {cause}",
         undated.join(", ")
     );
 }
@@ -415,7 +415,7 @@ impl Journal {
         match crate::private::create_dir(&folder) {
             Ok(()) => {}
             Err(error) if error.kind() == ErrorKind::AlreadyExists => bail!(
-                "{} exists, so another xpd doctor --apply is writing this project",
+                "doctor apply lock exists: {} exists, so another xpd doctor --apply is writing this project",
                 folder.display()
             ),
             Err(error) => {

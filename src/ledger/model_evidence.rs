@@ -191,7 +191,7 @@ impl ModelEvidence {
                 .is_some_and(|ratio| ratio > 10.0);
             if scale_sensitive && !has_scaler && high_ratio && !SCALE_GUARD.is_match(reason) {
                 anyhow::bail!(
-                    "{} reports a scale-sensitive model without a pipeline scaler on features with IQR ratio > 10; scale inputs in the Pipeline or explain why raw units are intentional",
+                    "unscaled model checklist violation: {} reports a scale-sensitive model without a pipeline scaler on features with IQR ratio > 10; scale inputs in the Pipeline or explain why raw units are intentional",
                     answer.item
                 );
             }
