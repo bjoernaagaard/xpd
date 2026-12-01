@@ -69,6 +69,7 @@ SCALE_SENSITIVE_CLASSES = frozenset(
         "GeneralizedLinearRegressorCV",
     }
 )
+LINEAR_CLASSES = SCALE_SENSITIVE_CLASSES | {"LinearRegression"}
 SCALER_CLASSES = frozenset(
     {
         "StandardScaler",
@@ -326,7 +327,7 @@ def classify_family(classes: list[str], leaf: str) -> str:
         return "tree_boosting"
     if leaf in KERNEL_DISTANCE_NEURAL_CLASSES:
         return "kernel_distance_neural"
-    if leaf in SCALE_SENSITIVE_CLASSES or leaf == "LinearRegression":
+    if leaf in LINEAR_CLASSES:
         return "linear"
     if any(token in leaf for token in ("Forecast", "ARIMA", "ETS", "PanelOLS", "MixedLM")):
         return "forecasting_or_panel"
