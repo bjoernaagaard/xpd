@@ -1,5 +1,3 @@
-# Unsafe: with the fix, the receiver keeps its old value and the name gets the result. Before,
-# the receiver changed and the name was None.
 id: inplace-result-assigned
 language: python
 severity: error

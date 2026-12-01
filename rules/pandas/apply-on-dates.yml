@@ -1,5 +1,3 @@
-# Unsafe: the column forms return missing for a missing value, where the lambda raised, and the
-# result dtype can differ.
 id: apply-on-dates
 language: python
 severity: warning
@@ -30,8 +28,6 @@ constraints:
 fix: $S - $D
 metadata: { fix: unsafe }
 ---
-# The fix subtracts the days since the first of the month, so the time of day stays, as it did
-# with replace(day=1).
 id: apply-on-dates
 language: python
 severity: warning

@@ -1,7 +1,3 @@
-# apply-date-part reports a lambda that only reads a date part, such as t.year. This reports a
-# lambda that compares a part, or computes with parts.
-# No fix, because the message gives an example, and the lambda's name would have to be replaced by
-# $S.dt in its body.
 id: apply-date-expression
 language: python
 severity: warning
@@ -110,7 +106,6 @@ constraints:
               - has: { regex: '^in$' }
               - not: { pattern: '$LHS in $RHS', has: { nthChild: 1, matches: fixable-date-part } }
 utils:
-  # t.year or t.weekday(), read from the lambda's own argument.
   date-part:
     any:
       - matches: part-attribute
@@ -198,7 +193,6 @@ constraints:
           - has: { stopBy: end, kind: attribute, all: [{ has: { field: object, pattern: $X } }, { has: { field: attribute, regex: '^isoweekday$' } }] }
           - has: { stopBy: end, kind: call, not: { matches: fixable-date-part } }
 utils:
-  # t.year or t.weekday(), read from the lambda's own argument.
   date-part:
     any:
       - matches: part-attribute

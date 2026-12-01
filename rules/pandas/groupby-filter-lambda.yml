@@ -1,6 +1,3 @@
-# Unsafe: rows whose key is missing are dropped by filter, and the mask drops them too, but a
-# key that is not a column, or a group size that is compared with another column, behaves
-# differently.
 id: groupby-filter-lambda
 language: python
 severity: warning

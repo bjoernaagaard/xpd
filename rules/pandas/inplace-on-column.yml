@@ -1,6 +1,3 @@
-# An inplace call on a selection such as df["b"], df[column] or df.loc[:, "b"] changes a copy under
-# copy-on-write, so the frame keeps its old values. pandas 3 only warns.
-# Unsafe: the subscript may be a dict of frames, where the inplace call did work.
 id: inplace-on-column
 language: python
 severity: error
@@ -11,8 +8,6 @@ rule:
   has: { field: arguments, has: { matches: inplace-true } }
 constraints:
   OBJ: { matches: selection }
-# Keep every argument but inplace=True, each followed by ", ", then trim the last separator.
-# Comments between the arguments are dropped.
 rewriters:
   - id: drop-inplace
     rule: { kind: keyword_argument, has: { field: name, regex: ^inplace$ } }

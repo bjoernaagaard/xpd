@@ -1,6 +1,3 @@
-# rolling(...).apply with a lambda that calls one window method gives the same result as the
-# method, which runs without Python per window. count is left alone, because rolling count
-# counts windows with fewer values than min_periods, and apply skips them.
 id: rolling-apply
 language: python
 severity: warning
@@ -13,8 +10,6 @@ constraints:
 fix: $R.$K($$$W).$F()
 metadata: { fix: safe }
 ---
-# sum, mean, std and var: unsafe, because the window methods keep running totals, and on values
-# far apart in size, such as 1e16, 1, 1, -1e16, a window sum changes from 0 to 2.
 id: rolling-apply
 language: python
 severity: warning
@@ -27,8 +22,6 @@ constraints:
 fix: $R.$K($$$W).$F()
 metadata: { fix: unsafe }
 ---
-# Any other function passed to rolling(...).apply gets a Series per window unless raw=True. The
-# change is not a fix, because the function then receives a numpy array.
 id: rolling-apply
 language: python
 severity: info
@@ -44,9 +37,6 @@ rule:
 constraints:
   K: { regex: ^(rolling|expanding)$ }
 ---
-# A NumPy function passed to agg, or to apply with raw=True. Unsafe: the window methods keep
-# running totals, and they skip a missing value that the NumPy function returns, when
-# min_periods lets a window hold one.
 id: rolling-apply
 language: python
 severity: warning
@@ -62,8 +52,6 @@ constraints:
 fix: $X.rolling($$$W).$M()
 metadata: { fix: unsafe }
 ---
-# np.std and np.var. No fix, because they divide by n where the window methods divide by n - 1,
-# and the message does not name ddof=0.
 id: rolling-apply
 language: python
 severity: warning

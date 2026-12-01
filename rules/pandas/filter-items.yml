@@ -1,5 +1,3 @@
-# Unsafe: indexing raises on a label that is absent, where filter skipped it. axis=, like= and
-# regex= are left alone.
 id: filter-items
 language: python
 severity: warning

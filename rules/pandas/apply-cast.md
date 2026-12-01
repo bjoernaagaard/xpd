@@ -14,3 +14,5 @@ The rule reports `df["b"].apply(int)`, `df["raw"].map(float)` and `df["b"].apply
 `xpd check --fix --unsafe-fixes` applies the fixes of this rule. Check the result, because an unsafe fix can change what the code does.
 
 The unsafe fix writes `df["b"].astype(int)`.
+
+The fix can change the result when a column holds Python objects whose integer or float conversion behaves differently when called directly.

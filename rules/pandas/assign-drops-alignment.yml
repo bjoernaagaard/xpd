@@ -1,12 +1,3 @@
-# .values, .to_numpy() and .tolist() drop the index of a column, so an assignment pairs its rows
-# with the target by position. On pandas 3.1.1, a frame of 4 rows and the same rows sorted the
-# other way gave all 4 values on the wrong row with .values, with .to_numpy() and with .tolist().
-# Assigning the Series itself paired the rows by index label and put all 4 on the right row
-# (research/modern-pandas/probes/alignment.txt).
-# The rule reports a column of one frame assigned to a column of another. A column of the same
-# frame has the same index, so it is left alone. The fix assigns the Series itself. Unsafe: the
-# rows are then paired by label, and where the two indexes do not share a label the column gets
-# a missing value, where the old code gave the value at the same position.
 id: assign-drops-alignment
 language: python
 severity: warning

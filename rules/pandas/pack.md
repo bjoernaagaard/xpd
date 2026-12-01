@@ -183,3 +183,5 @@ The pandas pack catches broken pandas 3 copy-on-write code, slow Python row loop
 - missing-bottleneck
 - missing-plotly
 - missing-pandas-stubs
+
+xpd reports a missing package once per check run when the project environment has pandas and meets the conditions for that package. The plotly and pandas-stubs notices depend on which related tools are present. The bottleneck notice depends on a matching call in the checked code, such as a median or standard deviation with missing values skipped. It names the first matching call and the total count.

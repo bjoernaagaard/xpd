@@ -1,6 +1,3 @@
-# An integer key on a Series is a label on pandas 3, where pandas 2 fell back to the position.
-# These Series are labelled by values or by column names, so the key raises KeyError. Unsafe:
-# on labels that are whole numbers the old form still works, and it reads another row.
 id: positional-key-on-labels
 language: python
 severity: error
@@ -32,7 +29,6 @@ rule:
   pattern: $S[$N]
 constraints:
   N: { regex: '^-?\d+$' }
-  # df.dtypes, or a reduction of the columns with no argument, such as df.sum() or df.isna().sum().
   S:
     any:
       - { kind: attribute, regex: '\.dtypes$' }

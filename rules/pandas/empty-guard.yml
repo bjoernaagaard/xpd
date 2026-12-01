@@ -1,10 +1,3 @@
-# mean, median, std, var, min, max and quantile of an empty Series return nan and raise and warn
-# nothing: with warnings turned into errors, pd.Series([], dtype=float).mean(), .median() and
-# .std() each returned nan on pandas 3.1.1. A conditional that returns nan for an empty frame
-# repeats that. The rule reports the guard only when the reduction is taken from a column picked
-# with a string key, which a NumPy array does not have, because np.mean of an empty array does
-# warn. sum is left alone, because the sum of an empty Series is 0. The fix is unsafe, because
-# the frame in the test and the frame in the reduction can differ.
 id: empty-guard
 language: python
 severity: warning

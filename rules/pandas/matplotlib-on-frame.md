@@ -15,6 +15,8 @@ The rule reports `plt.plot`, `plt.scatter` and `plt.bar` on two columns of one f
 | --- | --- |
 | `sns.barplot` and `sns.lineplot` | seaborn draws the mean of each group, and plotly draws every row |
 | `plt.barh` | it takes the labels first, and with plotly `df.plot.barh` takes the values as `x` |
+The matplotlib column selectors must be string labels. Plotly chooses its own histogram bins, and its bin count parameter is `nbins`.
+
 
 ## How to fix it
 

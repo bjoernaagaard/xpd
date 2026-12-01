@@ -16,6 +16,8 @@ The rule leaves alone code that more often fills a list or a dict, as the table 
 | a dict, list or set assigned to `x["a"][key]` | the code fills a nested dict |
 | two plain keys, as in `rows[0]["name"] = v` | the value is more often a list or a dict |
 | a name that the file shows holds a dict, as in `tables["direction"].loc[row] = v` after `tables = {...}` | the first key takes a frame or an array out of the dict, and a dict has no `.loc` |
+The rule leaves a plain slice of a column alone because the slice selects by position and `.loc` selects by label.
+
 
 ## How to fix it
 
@@ -41,3 +43,5 @@ A mask held in a name gets the fix when the enclosing function assigns only mask
 as a comparison or a call to `isin`. The rule reports `df.a[mask] = v` only when the mask reads the
 same frame, so `self.items[i > 3] = v` is left alone. It reports `update` only on a name such as
 `df` or `frame`, because `state["seen"].update(extra)` is how code updates a dict of dicts.
+
+The fix rewrites the target only, so an augmented assignment such as `df["a"][i] += 1` keeps its operator. For a mask held in a name, xpd also checks module-level assignments when the write is outside a function. Nested functions have their own scope.

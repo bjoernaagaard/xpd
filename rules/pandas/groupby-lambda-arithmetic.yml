@@ -1,6 +1,3 @@
-# Arithmetic of a group column with one of its own reductions can use transform with the name of
-# the reduction. Unsafe: rows whose key is missing get a missing result in both forms, but the
-# sums use compensated summation, and the result name can change.
 id: groupby-lambda-arithmetic
 language: python
 severity: warning
@@ -25,7 +22,6 @@ rule: { pattern: "$DF.groupby($$$K)[$C].transform(lambda $X: $X.fillna($X.mean()
 fix: $DF[$C].fillna($DF.groupby($$$K)[$C].transform("mean"))
 metadata: { fix: unsafe }
 ---
-# Subtraction of a reduction, division by one other than sum, and min-max scaling.
 id: groupby-lambda-arithmetic
 language: python
 severity: warning
@@ -48,8 +44,6 @@ constraints:
 fix: $DF[$C] / $DF.groupby($$$K)[$C].transform("$A")
 metadata: { fix: unsafe }
 ---
-# Unsafe: the fix reads the frame and runs the group-by three times, so code in them with side
-# effects runs again, and transform("min") raises on a dtype that the lambda could still compare.
 id: groupby-lambda-arithmetic
 language: python
 severity: warning
@@ -60,8 +54,6 @@ rule:
 fix: ($DF[$C] - $G.transform("min")) / ($G.transform("max") - $G.transform("min"))
 metadata: { fix: unsafe }
 ---
-# A group-by that does not select one column of a frame by name. No fix, because the column to
-# scale is not apart in the code.
 id: groupby-lambda-arithmetic
 language: python
 severity: warning

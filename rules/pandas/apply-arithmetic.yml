@@ -1,6 +1,3 @@
-# The lambda body uses only its parameter, numbers and arithmetic, so the same expression runs on
-# the whole column. Unsafe: a column of Python objects can behave differently, and dtypes can
-# change.
 id: apply-arithmetic
 language: python
 severity: warning
@@ -32,8 +29,6 @@ rule:
 constraints:
   S: { any: [{ kind: subscript }, { kind: attribute }, { kind: call }, { kind: identifier }, { kind: parenthesized_expression }] }
 utils:
-  # The call is an operand, or the object of an attribute or a subscript, so the expression that
-  # replaces it needs parentheses.
   operand:
     inside:
       any:
@@ -83,8 +78,6 @@ rule:
 constraints:
   S: { any: [{ kind: subscript }, { kind: attribute }, { kind: call }, { kind: identifier }, { kind: parenthesized_expression }] }
 utils:
-  # The call is an operand, or the object of an attribute or a subscript, so the expression that
-  # replaces it needs parentheses.
   operand:
     inside:
       any:

@@ -16,3 +16,5 @@ The rule reports `df["w"].map(np.sqrt)`, `df["w"].apply(lambda v: np.log(v))`, `
 The unsafe fix writes `np.sqrt(df["w"])`, `df["b"].abs()`.
 
 The fix is unsafe, because `math.sqrt` and `math.log` raise on a value outside their domain, where NumPy returns NaN.
+
+A column of Python objects can handle `abs` differently in the original call and the column method. The rewrite can also change the dtype.

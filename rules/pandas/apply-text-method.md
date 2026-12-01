@@ -8,6 +8,8 @@ Calling a text method inside `apply` or `map` runs Python once for every value. 
 ## What the rule reports
 
 The rule reports `df["s"].map(lambda v: v.startswith("A"))`, which calls Python once per value where the `str` accessor works on the whole column. The fix is unsafe, because a column method returns a missing value where the lambda raised. The dtype can also change, as when `dt.year` gives int32 where the lambda gave int64.
+The rule leaves `split` alone because the lambda was faster. It also leaves keyword arguments alone, as in `replace(day=1)` on dates, and arguments that use the lambda parameter.
+
 
 ## How to fix it
 

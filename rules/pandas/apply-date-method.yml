@@ -1,8 +1,3 @@
-# apply-date-part reports a lambda that reads an attribute such as t.year. This reports one that
-# calls a Timestamp or Timedelta method. round is left out, because lambda v: v.round(2) is more
-# often a number, and strftime belongs to apply-on-dates.
-
-# Unsafe: the result dtype can change, and a column of Python datetimes has no such method.
 id: apply-date-method
 language: python
 severity: warning
@@ -11,7 +6,6 @@ rule:
   any:
     - pattern: "$S.apply(lambda $X: $X.$M($$$A))"
     - pattern: "$S.map(lambda $X: $X.$M($$$A))"
-  # The arguments must not use the value.
   not:
     has:
       field: arguments
@@ -21,7 +15,6 @@ constraints:
 fix: $S.dt.$M($$$A)
 metadata: { fix: unsafe }
 ---
-# Unsafe: dt.weekday is int32, and the lambda gave int64.
 id: apply-date-method
 language: python
 severity: warning
@@ -33,9 +26,6 @@ rule:
 fix: $S.dt.weekday
 metadata: { fix: unsafe }
 ---
-# replace(tzinfo=None) drops the zone and keeps the local time, as dt.tz_localize(None) does. On
-# 200,000 rows the lambda took 746 ms and the column form 2.3 ms on pandas 3.1.1. A zone passed
-# to replace is left alone, because replace skips the daylight saving check of tz_localize.
 id: apply-date-method
 language: python
 severity: warning
@@ -47,8 +37,6 @@ rule:
 fix: $S.dt.tz_localize(None)
 metadata: { fix: unsafe }
 ---
-# Unsafe: a column of Python datetimes has astimezone and no .dt.tz_convert, and a missing
-# value raised in the lambda where dt.tz_convert keeps it.
 id: apply-date-method
 language: python
 severity: warning
@@ -66,8 +54,6 @@ constraints:
 fix: $S.dt.tz_convert($Z)
 metadata: { fix: unsafe }
 ---
-# date, isocalendar, timestamp and toordinal. The first two have a .dt form. The last two are a
-# subtraction of a start date.
 id: apply-date-method
 language: python
 severity: warning
@@ -92,8 +78,6 @@ rule:
 fix: $S.dt.isocalendar().week
 metadata: { fix: unsafe }
 ---
-# Unsafe: a column with a time zone raises TypeError, because the epoch has none, and the
-# division can differ from timestamp() in the last bit.
 id: apply-date-method
 language: python
 severity: warning
@@ -105,8 +89,6 @@ rule:
 fix: ($S - pd.Timestamp("1970-01-01")) / pd.Timedelta("1s")
 metadata: { fix: unsafe }
 ---
-# No fix, because toordinal counts days from the year 1, and the message names no start date for
-# it.
 id: apply-date-method
 language: python
 severity: warning

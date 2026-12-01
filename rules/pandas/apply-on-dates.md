@@ -16,3 +16,5 @@ The rule reports `df["d"].apply(lambda t: t + pd.Timedelta(days=7))`, `t.replace
 The unsafe fix writes `df["d"] + pd.Timedelta(days=7)`.
 
 The fixes are unsafe, because a missing date gives a missing result where the lambda raised.
+
+The result dtype can also differ.

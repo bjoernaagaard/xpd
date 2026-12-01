@@ -14,3 +14,5 @@ The rule reports a tuple with `slice(None)` inside `.loc[...]`, on the rows or o
 `xpd check --fix` applies the fix of this rule.
 
 The safe fix writes `pd.IndexSlice["a", :, 1]`, and `pd.IndexSlice["a":"c", :]` for a slice with bounds. None for a slice call with keywords or unpacked arguments.
+
+A slice with more than three positional arguments also has no fix.

@@ -1,9 +1,3 @@
-# Only a mapping held in a name is reported. With a few literal keys replace is fast enough.
-# The file must show that the name holds a dict (utils/dict-name.yml), because a Path and a
-# str have a replace too: source.replace(destination) moves a file, and a Path has no get.
-# Unsafe: on pandas 3.1.1, a key of NaN replaced the missing values and the lambda left them, text
-# mapped to integers stayed object with replace and became int64 with map, and a dict of dicts on
-# a frame replaced per column with replace and nothing with map.
 id: replace-with-mapping
 language: python
 severity: warning

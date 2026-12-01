@@ -1,14 +1,3 @@
-# chunksize makes read_csv return the file in parts, which saves memory only when each part is
-# reduced before the next one is read. A concat of every part holds the whole file again. On pandas
-# 3.1.1 and a CSV of 1,000,000 rows, pd.concat(pd.read_csv(path, chunksize=100_000)) took 3.1 and
-# 2.9 times as long in two runs as one read_csv without chunksize, with the reader's default threads
-# on a 32-core machine, and 1.1 and 1.0 times as long on one thread. The two frames were equal.
-# read_parquet of the same rows was as fast as the one read_csv, and it takes columns= and filters=
-# to read less (research/modern-pandas/probes/storage.txt).
-# When concat takes nothing but the chunks and ignore_index=True, the fix reads the file once
-# without chunksize. The chunks are numbered on from one to the next, so the index is the same
-# with ignore_index or without it. Unsafe: pandas guesses the dtypes per chunk, so a column with
-# mixed values can differ.
 id: chunked-csv-concat
 language: python
 severity: warning
@@ -24,18 +13,15 @@ rule:
           any:
             - matches: chunk-reader
             - { pattern: list($R), has: { field: arguments, has: { matches: chunk-reader } } }
-            # Every chunk as it is: [part for part in reader], with no condition.
             - kind: list_comprehension
               all:
                 - has: { field: body, kind: identifier, pattern: $I }
                 - has: { kind: for_in_clause, all: [{ has: { field: left, pattern: $I } }, { has: { field: right, matches: chunk-reader } }] }
                 - not: { has: { kind: if_clause } }
-    # Besides the chunks, concat takes only ignore_index=True.
     - not: { has: { field: arguments, has: { nthChild: { position: 2, ofRule: { not: { any: [{ kind: comment }, { kind: line_continuation }] } } }, not: { regex: '^ignore_index\s*=\s*True$' } } } }
     - not: { has: { field: arguments, has: { nthChild: { position: 3, ofRule: { not: { any: [{ kind: comment }, { kind: line_continuation }] } } } } } }
     - has: { field: arguments, has: { stopBy: end, matches: chunk-reader, pattern: '$PD.read_csv($$$ARGS)' } }
 utils:
-  # read_csv with chunksize=, which returns the file in parts.
   chunk-reader:
     kind: call
     all:
@@ -63,8 +49,6 @@ transform:
 fix: $PD.read_csv($REST)
 metadata: { fix: unsafe }
 ---
-# No fix when concat takes other arguments, such as keys= or axis=, which change what it
-# returns.
 id: chunked-csv-concat
 language: python
 severity: warning
@@ -80,18 +64,15 @@ rule:
           any:
             - matches: chunk-reader
             - { pattern: list($R), has: { field: arguments, has: { matches: chunk-reader } } }
-            # Every chunk as it is: [part for part in reader], with no condition.
             - kind: list_comprehension
               all:
                 - has: { field: body, kind: identifier, pattern: $I }
                 - has: { kind: for_in_clause, all: [{ has: { field: left, pattern: $I } }, { has: { field: right, matches: chunk-reader } }] }
                 - not: { has: { kind: if_clause } }
-    # concat takes more than the chunks and ignore_index=True, which the document above fixes.
     - any:
         - has: { field: arguments, has: { nthChild: { position: 2, ofRule: { not: { any: [{ kind: comment }, { kind: line_continuation }] } } }, not: { regex: '^ignore_index\s*=\s*True$' } } }
         - has: { field: arguments, has: { nthChild: { position: 3, ofRule: { not: { any: [{ kind: comment }, { kind: line_continuation }] } } } } }
 utils:
-  # read_csv with chunksize=, which returns the file in parts.
   chunk-reader:
     kind: call
     all:

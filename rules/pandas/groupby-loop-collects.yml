@@ -1,8 +1,3 @@
-# A loop over groupby that appends one summary per group does in Python what agg does in one
-# call: each pass builds a frame for the group, and every number is then pulled out and
-# converted by hand. Named aggregation gives one row per group in a table whose columns have
-# names. The rule reports the loop only when the appended value calls a reduction, and it has
-# no fix, because the names of the result columns are not in the file.
 id: groupby-loop-collects
 language: python
 severity: warning

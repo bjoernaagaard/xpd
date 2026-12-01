@@ -16,3 +16,5 @@ The rule reports `df["pair"].apply(pd.Series)`, which builds one Series per row 
 The unsafe fix writes `pd.DataFrame(df["pair"].tolist(), index=df["pair"].index)`.
 
 The fix is unsafe, because the old form turned whole numbers into floats when a row also held floats, and the fix keeps them whole.
+
+For lists of unequal length, check how the result pads short rows. The two forms pad them the same way when the first row is the longest.

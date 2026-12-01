@@ -1,10 +1,3 @@
-# Datetime columns default to microseconds in pandas 3, so a check against a nanosecond dtype is
-# False for them and select_dtypes selects none of them. The fixes are unsafe: they are True for
-# a column of any unit, which is the point of the change. A file that calls as_unit("ns") or
-# astype("datetime64[ns]") makes nanosecond columns itself, so it is left alone. A NumPy array
-# keeps the unit it was made with, so a dtype is compared only on a column taken by a label or
-# on a name like a frame's, a column's or an index's, and never on .values or .array.
-
 id: datetime-unit-check
 language: python
 severity: error
@@ -37,8 +30,6 @@ utils:
 fix: not pd.api.types.is_datetime64_dtype($X)
 metadata: { fix: unsafe }
 ---
-# A dtype with a time zone. The fix tests for a zone of any unit and compares the zone by its
-# name. Unsafe: it is True for a column of any unit, which is the point of the change.
 id: datetime-unit-check
 language: python
 severity: error
@@ -73,8 +64,6 @@ transform:
 fix: not (isinstance($X.dtype, pd.DatetimeTZDtype) and str($X.dtype.tz) == "$TZ")
 metadata: { fix: unsafe }
 ---
-# The dtype as text, the dtypes of a frame, and is_datetime64_ns_dtype. The text of a dtype
-# without a time zone gets the fix of the first document.
 id: datetime-unit-check
 language: python
 severity: error
@@ -109,8 +98,6 @@ utils:
 fix: not pd.api.types.is_datetime64_dtype($X)
 metadata: { fix: unsafe }
 ---
-# is_datetime64_any_dtype is True for every unit, with a time zone or without one, as
-# is_datetime64_ns_dtype was for nanoseconds.
 id: datetime-unit-check
 language: python
 severity: error
@@ -125,8 +112,6 @@ utils:
 fix: pd.api.types.is_datetime64_any_dtype($$$A)
 metadata: { fix: unsafe }
 ---
-# No fix for the text of a dtype with a time zone, because the zone has to be compared apart, or
-# for the dtypes of a frame, because the comparison gives a Series of booleans.
 id: datetime-unit-check
 language: python
 severity: error
@@ -147,8 +132,6 @@ constraints:
 utils:
   makes-nanoseconds: { inside: { kind: module, stopBy: end, regex: 'as_unit\(["'']ns["'']\)|astype\(["'']datetime64\[ns\]["'']\)' } }
 ---
-# A nanosecond dtype passed to select_dtypes, alone or in a list. "datetime64" selects the
-# columns without a time zone of every unit.
 id: datetime-unit-check
 language: python
 severity: error
@@ -168,8 +151,6 @@ utils:
 fix: '"datetime64"'
 metadata: { fix: unsafe }
 ---
-# "datetimetz" selects the columns of every zone and every unit. Unsafe: it also selects columns
-# of another zone than the one named.
 id: datetime-unit-check
 language: python
 severity: error

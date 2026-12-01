@@ -1,5 +1,3 @@
-# read_json with lines=True parses one line at a time. The pyarrow engine reads the file on
-# several threads. Unsafe: pyarrow can pick another dtype for a column, such as dates.
 id: read-json-lines-engine
 language: python
 severity: warning
@@ -10,14 +8,12 @@ rule:
   not:
     any:
       - has: { field: arguments, has: { kind: keyword_argument, has: { field: name, regex: '^(engine|chunksize|nrows)$' } } }
-      # The pyarrow engine reads bytes and raises on a text buffer.
       - has: { field: arguments, has: { nthChild: 1, regex: 'StringIO' } }
 constraints:
   PD: { regex: '^(pd|pandas)$' }
 fix: $PD.read_json($$$A, engine="pyarrow")
 metadata: { fix: unsafe }
 ---
-# No fix, because the path of the file is not in the matched code, only the open file.
 id: read-json-lines-engine
 language: python
 severity: warning

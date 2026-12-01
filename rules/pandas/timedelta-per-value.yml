@@ -1,7 +1,3 @@
-# One Timedelta, timedelta or DateOffset built per value. The fix turns the keyword, such as
-# days, into the unit, such as "D". DateOffset(months=v) is left alone, because a month has no
-# fixed length. Unsafe: on pandas 3.1.1 a Timedelta per value gave timedelta64[us] where
-# to_timedelta gave timedelta64[ns], and a DateOffset per value gave a column of objects.
 id: timedelta-per-value
 language: python
 severity: warning
@@ -24,7 +20,6 @@ transform:
 fix: pd.to_timedelta($S, unit="$UNIT")
 metadata: { fix: unsafe }
 ---
-# Unsafe: on fractional values the two forms round differently in the last digits.
 id: timedelta-per-value
 language: python
 severity: warning
@@ -40,9 +35,6 @@ constraints:
 fix: pd.to_timedelta($S, unit=$U)
 metadata: { fix: unsafe }
 ---
-# Numbers written as text with a unit that follows them. The fix moves the unit to unit=.
-# Unsafe: a number that str writes with an exponent, such as 1.5e-09, raised ValueError in the
-# text, and to_timedelta reads it as a number.
 id: timedelta-per-value
 language: python
 severity: warning
@@ -63,7 +55,6 @@ transform:
 fix: pd.to_timedelta($S, unit="$UNIT")
 metadata: { fix: unsafe }
 ---
-# No fix for any other text, because xpd does not know the unit it names.
 id: timedelta-per-value
 language: python
 severity: warning

@@ -1,8 +1,3 @@
-# pd.IndexSlice builds the tuple of slices that .loc takes for the levels of a MultiIndex, written
-# with the colon that a slice has everywhere else. On pandas 3.1.1, pd.IndexSlice["a", :, 1] was
-# equal to ("a", slice(None), 1), and .loc gave equal frames with the two, on the rows and on the
-# columns (research/modern-pandas/probes/alignment.txt). The fix is safe for that reason. A tuple
-# with a slice that has bounds, as in slice("a", "c"), is reported without a fix.
 id: tuple-slice-on-levels
 language: python
 severity: info
@@ -22,9 +17,6 @@ transform:
 fix: pd.IndexSlice[$NEW]
 metadata: { fix: safe }
 ---
-# A tuple with a slice that has bounds. The fix writes each slice call with colons, as in "a":"c"
-# for slice("a", "c"), so pd.IndexSlice builds the same tuple, and it is safe for the same
-# reason as the document above.
 id: tuple-slice-on-levels
 language: python
 severity: info
@@ -37,7 +29,6 @@ rule:
     - inside: { kind: subscript, has: { field: value, kind: attribute, has: { field: attribute, regex: ^loc$ } } }
     - not: { has: { matches: odd-slice } }
 utils:
-  # A slice call that has no form with colons.
   odd-slice:
     kind: call
     has: { field: function, regex: ^slice$ }
@@ -65,8 +56,6 @@ transform:
 fix: pd.IndexSlice[$NEW]
 metadata: { fix: safe }
 ---
-# No fix for a slice call with keywords, with unpacked arguments or with more than three
-# arguments, because it has no form with colons.
 id: tuple-slice-on-levels
 language: python
 severity: info
@@ -78,7 +67,6 @@ rule:
     - inside: { kind: subscript, has: { field: value, kind: attribute, has: { field: attribute, regex: ^loc$ } } }
     - has: { matches: odd-slice }
 utils:
-  # A slice call that has no form with colons.
   odd-slice:
     kind: call
     has: { field: function, regex: ^slice$ }

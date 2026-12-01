@@ -1,5 +1,3 @@
-# Unsafe: the result is named proportion instead of count, and missing values are left out of
-# the total.
 id: value-counts-share
 language: python
 severity: warning

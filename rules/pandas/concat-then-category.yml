@@ -1,11 +1,9 @@
-# Unsafe: the category order differs, and parts that are not categorical stay that way.
 id: concat-then-category
 language: python
 severity: warning
 message: concat(..., union_categories=True) keeps the categorical dtype without a second pass over the data.
 rule:
   pattern: pd.concat($$$A).astype("category")
-  # Only the arguments of the concat right before astype count.
   not:
     has:
       field: function

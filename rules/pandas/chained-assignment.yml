@@ -1,11 +1,3 @@
-# Each fix replaces only the target on the left, so an augmented assignment such as
-# `df["a"][i] += 1` keeps its operator. The fixes are unsafe: the target may not be a DataFrame.
-# A dict of frames or arrays is written the same way, as in tables["direction"].loc[row] = v,
-# and a dict has no .loc. So a name that the file shows holds a dict (utils/dict-name.yml) is
-# left alone where a text key comes first.
-
-# df["col"][row] = v. A dict, list or set assigned to it is a nested dict being filled, as in
-# results["cv"][metric] = {...}, and is left alone.
 id: chained-assignment
 language: python
 severity: error
@@ -19,8 +11,6 @@ rule:
       has: { field: right, any: [{ kind: dictionary }, { kind: list }, { kind: set }, { kind: dictionary_comprehension }] }
 constraints:
   COL: { kind: string }
-  # A slice of a column selects by position, and .loc would select by label. A text label
-  # after a text label is more often a nested dict, such as config["db"]["host"].
   ROW: { not: { any: [{ kind: slice }, { kind: string }] } }
   DF: { not: { any: [{ matches: indexer }, { matches: dict-name }] } }
 utils:
@@ -28,7 +18,6 @@ utils:
 fix: $DF.loc[$ROW, $COL]
 metadata: { fix: unsafe }
 ---
-# df[mask]["col"] = v, where the mask is a comparison, a & | ^ ~ expression, or a call such as isin.
 id: chained-assignment
 language: python
 severity: error
@@ -58,10 +47,6 @@ utils:
 fix: $DF.loc[$MASK, $COL]
 metadata: { fix: unsafe }
 ---
-# df[mask]["col"] = v, where the enclosing function, or the file outside functions, assigns the
-# name only masks, as in mask = df["a"] > 1. Nested functions are other scopes, so the searches
-# stop at them. A name alone is left to the last document, because
-# data[key]["field"] is more often a dict.
 id: chained-assignment
 language: python
 severity: error
@@ -108,8 +93,6 @@ utils:
 fix: $DF.loc[$MASK, $COL]
 metadata: { fix: unsafe }
 ---
-# df[col][mask] = v, where the column is named by a variable and the mask is written in place.
-# category_encoders 30a6f62 replaced four of these with .loc.
 id: chained-assignment
 language: python
 severity: error
@@ -139,8 +122,6 @@ utils:
 fix: $DF.loc[$MASK, $COL]
 metadata: { fix: unsafe }
 ---
-# df[col][mask] = v, where the enclosing function, or the file outside functions, assigns the
-# mask's name only masks.
 id: chained-assignment
 language: python
 severity: error
@@ -187,7 +168,6 @@ utils:
 fix: $DF.loc[$MASK, $COL]
 metadata: { fix: unsafe }
 ---
-# df.loc[rows]["col"] = v
 id: chained-assignment
 language: python
 severity: error
@@ -200,10 +180,6 @@ constraints:
 fix: $DF.loc[$ROW, $COL]
 metadata: { fix: unsafe }
 ---
-# Every other chain of two subscripts with a text label, such as df.iloc[0]["col"] = v, is
-# reported without a fix, because each shape needs its own .loc key, such as df.index[0] for a
-# position. Two plain keys, as in rows[0]["name"] or config["db"]["host"], are more
-# often a list or dict than a frame, so they are left alone.
 id: chained-assignment
 language: python
 severity: error
@@ -211,7 +187,6 @@ message: Chained assignment writes to a copy under copy-on-write, so the frame k
 rule:
   pattern: $DF[$A][$B]
   matches: assignment-target
-  # A text label separates pandas column access from numeric grids such as grid[i][j].
   has: { stopBy: end, kind: string }
   not:
     any:
@@ -235,7 +210,6 @@ utils:
         has:
           field: function
           regex: \.(isin|isna|isnull|notna|notnull|between|duplicated|contains|startswith|endswith|match|fullmatch)$
-  # The three shapes the documents above fix.
   column-then-row:
     all:
       - has: { field: value, has: { field: subscript, kind: string } }
@@ -279,7 +253,6 @@ utils:
       - has: { field: subscript, kind: string }
       - has: { field: value, has: { field: value, pattern: $L.loc } }
 ---
-# A column taken as an attribute, an indexer on a column, and update on a column.
 id: chained-assignment
 language: python
 severity: error
@@ -290,7 +263,6 @@ rule:
     - any:
         - inside: { kind: assignment, field: left }
         - inside: { kind: augmented_assignment, field: left }
-    # the mask reads the same frame, which tells df.a[df.b > 5] from self.items[i > 3]
     - has: { field: subscript, has: { stopBy: end, pattern: $DF } }
 constraints:
   COL: { not: { regex: '^(loc|iloc|at|iat|values|index|columns|T|str|dt|cat)$' } }
@@ -325,8 +297,6 @@ constraints:
 fix: $DF.loc[$ROW, $COL]
 metadata: { fix: unsafe }
 ---
-# The fix writes by label through the index. Unsafe: the write now reaches the frame, which is
-# the point, and a label that the index holds more than once writes every row with it.
 id: chained-assignment
 language: python
 severity: error
@@ -345,8 +315,6 @@ constraints:
 fix: $DF.loc[$DF.index[$ROW], $COL]
 metadata: { fix: unsafe }
 ---
-# No fix, because the message names two rewrites, and $DF.update with the frame would also
-# change columns outside the list.
 id: chained-assignment
 language: python
 severity: error
@@ -357,9 +325,6 @@ rule:
 constraints:
   COL: { kind: list }
 ---
-# With a text key this is also how a dict of dicts is updated, as in state["seen"].update(extra),
-# so the frame must be named like one: df, frame, or a name with one of them as a word. No fix,
-# because the message names two rewrites, update with a frame or an assignment of the column.
 id: chained-assignment
 language: python
 severity: error

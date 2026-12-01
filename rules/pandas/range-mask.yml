@@ -1,7 +1,3 @@
-# between() is defined as the two comparisons joined with &. Unsafe: the operand may be a numpy
-# array, which has no between, such as data["x"] in a dict of arrays. A plain name is left alone
-# for the same reason. An index has no between either, so df.index, df.index.hour, df.columns,
-# and the arrays df["a"].values and df["a"].array are left alone.
 id: range-mask
 language: python
 severity: warning

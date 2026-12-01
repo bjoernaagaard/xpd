@@ -1,8 +1,3 @@
-# Three or more names written as a list inside an indexing step or a call. A list with any
-# element that is not a text literal is left alone, and so is a list passed to a call that does
-# not take column names, such as isin, agg or subprocess.run. The DataFrame constructor is left
-# alone too, because columns= there defines the frame.
-# No fix, because the list needs a new name, and only the author knows it.
 id: inline-column-list
 language: python
 severity: info
@@ -13,7 +8,6 @@ rule:
     - has: { kind: string, nthChild: { position: 3, ofRule: { kind: string } } }
     - not: { has: { not: { any: [{ kind: string }, { kind: comment }, { regex: '^[\[\],]$' }] } } }
     - any:
-        # df[[...]] and df.loc[rows, [...]], but not a list that is itself indexed.
         - inside: { kind: subscript, has: { field: value, not: { kind: list } } }
         - inside:
             kind: argument_list

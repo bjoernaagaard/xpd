@@ -1,8 +1,3 @@
-# from_tuples builds one Python tuple per row and takes the tuples apart again. A pattern that
-# ends in ", $$$KW" does not match a call with one argument, so each shape has two documents.
-
-# Unsafe: without names=, from_arrays takes the level names from the Series it is given, and
-# from_tuples left them empty.
 id: multiindex-from-tuples
 language: python
 severity: warning
@@ -29,8 +24,6 @@ constraints:
 fix: $MI.from_arrays([$$$COLS])
 metadata: { fix: unsafe }
 ---
-# Unsafe: from_product reads each iterable once, so an iterator that product() could not reuse
-# either is the only difference, and xpd cannot see the type.
 id: multiindex-from-tuples
 language: python
 severity: warning
@@ -61,8 +54,6 @@ constraints:
 fix: $MI.from_product([$$$ITERS])
 metadata: { fix: unsafe }
 ---
-# Two for clauses that pair every value of one iterable with every value of another. Unsafe for
-# the same reason as the documents above.
 id: multiindex-from-tuples
 language: python
 severity: warning

@@ -8,6 +8,8 @@ Subtracting a column's own `shift()` computes the difference from the previous r
 ## What the rule reports
 
 The rule reports `df["b"] - df["b"].shift()`. The fix is unsafe, because `diff` wraps around on a column of unsigned integers and returns booleans for a boolean column.
+The rule leaves a comparison or other boolean expression alone when it can identify one in the code.
+
 
 ## How to fix it
 

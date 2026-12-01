@@ -1,12 +1,3 @@
-# "D" is a calendar day on pandas 3 and was 24 hours on pandas 2. The two differ only on an
-# index with a time zone, which xpd cannot see, so these documents report only in a file that
-# names a time zone: tz_localize, tz_convert, tz= or utc=True.
-
-# A shift by days. On pandas 3.1 an index in Europe/Copenhagen raised ValueError in the weeks of
-# 31 March and 27 October 2024, where pandas 2.3 shifted by 24 hours.
-# Unsafe: on datetimes without a daylight saving change "24h" gives the same result, and with one
-# it gives the pandas 2 result where "D" raises. On a PeriodIndex of days "D" is right and "24h"
-# raises, so a receiver with period in its name is left alone.
 id: day-frequency-with-time-zone
 language: python
 severity: warning
@@ -32,8 +23,6 @@ utils:
 fix: '"24h"'
 metadata: { fix: unsafe }
 ---
-# Several days, where the hours have to be worked out by hand. No fix, because a transform cannot
-# multiply the days by 24.
 id: day-frequency-with-time-zone
 language: python
 severity: warning
@@ -57,8 +46,6 @@ utils:
             inside: { kind: call, has: { field: function, regex: '\.(shift|pct_change)$', not: { regex: '(?i)period' } } }
   names-a-time-zone: { inside: { kind: module, stopBy: end, regex: 'tz_localize|tz_convert|\btz\s*=|\butc\s*=\s*True' } }
 ---
-# The Day offset with a count, added to or taken from datetimes. Unsafe: the result changes on
-# purpose, to 24 hours, which is what pandas 2 gave.
 id: day-frequency-with-time-zone
 language: python
 severity: warning
@@ -67,7 +54,6 @@ rule:
   pattern: $X + $DAY
   matches: names-a-time-zone
 constraints:
-  # Day with one count, such as Day(2) or Day(n).
   DAY: { kind: call, regex: '^(pd|pandas)\.(tseries\.)?offsets\.Day\(\s*[^=*,()\s]+\s*\)$' }
 transform:
   N: { replace: { source: $DAY, replace: '^.*\(\s*(.+?)\s*\)$', by: '$1' } }
@@ -84,7 +70,6 @@ rule:
   pattern: $X - $DAY
   matches: names-a-time-zone
 constraints:
-  # Day with one count, such as Day(2) or Day(n).
   DAY: { kind: call, regex: '^(pd|pandas)\.(tseries\.)?offsets\.Day\(\s*[^=*,()\s]+\s*\)$' }
 transform:
   N: { replace: { source: $DAY, replace: '^.*\(\s*(.+?)\s*\)$', by: '$1' } }
@@ -93,8 +78,6 @@ utils:
 fix: $X - pd.Timedelta(days=$N)
 metadata: { fix: unsafe }
 ---
-# Day with anything but one plain count, such as Day() or Day(n=2). No fix, because there is no
-# one count of days in the call to pass to pd.Timedelta(days=...).
 id: day-frequency-with-time-zone
 language: python
 severity: warning
@@ -109,11 +92,6 @@ constraints:
 utils:
   names-a-time-zone: { inside: { kind: module, stopBy: end, regex: 'tz_localize|tz_convert|\btz\s*=|\butc\s*=\s*True' } }
 ---
-# resample and Grouper with a day frequency and offset= or origin=. On pandas 3.1 the bins of an
-# index in Europe/Copenhagen or UTC started at 00:00 with offset="6h", where pandas 2.3 started
-# them at 06:00. "2D" and "7D" and every value of origin did the same. pandas 3.1 raises no
-# error, only a RuntimeWarning. No fix, because the frequency to rewrite is another argument than
-# the one reported, and "2D" needs its hours worked out.
 id: day-frequency-with-time-zone
 language: python
 severity: warning

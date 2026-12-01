@@ -1,9 +1,3 @@
-# Under copy-on-write a selection behaves as a copy, so a later write to it never reaches the
-# original. The fix applies to a selection that copies in numpy too: a list of labels, a boolean
-# mask, or .loc and .iloc. A single text label or a slice is left alone, because on a dict or a
-# numpy array the copy keeps a later write away from the original.
-# Unsafe: the copy owned its data. Without it, .values and .to_numpy() of the result give an array
-# that is read-only or shares memory with the source, so a write through the array differs.
 id: copy-after-indexing
 language: python
 severity: warning
@@ -30,8 +24,6 @@ utils:
 fix: $DF[$I]
 metadata: { fix: unsafe }
 ---
-# Unsafe: the copy owned its data. Without it, .values and .to_numpy() of the result give an array
-# that is read-only or shares memory with the source, so a write through the array differs.
 id: copy-after-indexing
 language: python
 severity: warning
@@ -40,8 +32,6 @@ rule: { pattern: "$DF.loc[$$$I].copy()" }
 fix: $DF.loc[$$$I]
 metadata: { fix: unsafe }
 ---
-# Unsafe: the copy owned its data. Without it, .values and .to_numpy() of the result give an array
-# that is read-only or shares memory with the source, so a write through the array differs.
 id: copy-after-indexing
 language: python
 severity: warning

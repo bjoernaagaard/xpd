@@ -1,6 +1,3 @@
-# A lambda that reads one key from another frame per row. map with a Series looks the whole
-# column up at once. Unsafe: a key that is absent gives a missing value where the lambda raised,
-# and a table with a repeated key raises in map.
 id: lookup-per-row
 language: python
 severity: warning
@@ -14,8 +11,6 @@ rule:
 fix: $S.map($T[$C])
 metadata: { fix: unsafe }
 ---
-# No fix, because the message names two rewrites, map and merge, and the key column of the table is
-# not apart in the code.
 id: lookup-per-row
 language: python
 severity: warning
@@ -34,9 +29,6 @@ constraints:
         - all: [{ has: { nthChild: 1, pattern: $X } }, { has: { nthChild: { position: 1, reverse: true }, kind: subscript } }]
       inside: { kind: subscript, field: subscript, stopBy: end }
 ---
-# A dict read once per value. map takes the dict itself, and gives NaN for a key that is absent,
-# so a get with a missing value as its default is the same lookup. A get with another default
-# is left alone. Unsafe: get with no default gave None, where map gives NaN.
 id: lookup-per-row
 language: python
 severity: warning

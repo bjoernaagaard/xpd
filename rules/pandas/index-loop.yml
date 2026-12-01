@@ -1,8 +1,3 @@
-# Not run on test files: a test's fixture frame has a handful of rows, and a loop that builds
-# the expected value row by row is the point of the test.
-# row-loop reports a loop over row numbers. This is the same loop over the index labels: the
-# body reads the frame by the loop's label.
-# No fix, because the column expression depends on the body of the loop.
 id: index-loop
 language: python
 severity: warning

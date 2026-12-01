@@ -14,3 +14,5 @@ The rule reports `df["b"] == np.nan`, `df["k"].astype(str) == "nan"` and `df[df[
 `xpd check --fix --unsafe-fixes` applies the fixes of this rule. Check the result, because an unsafe fix can change what the code does.
 
 The unsafe fix writes `df["b"].isna()`.
+
+If the value is a scalar, the `.isna()` replacement can raise AttributeError.

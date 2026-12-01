@@ -1,7 +1,3 @@
-# apply-known-function reports apply(pd.to_datetime). These parse one text at a time in other
-# ways. Unsafe for the same reason: a call per value parses each text on its own, and
-# pd.to_datetime on the column wants one format. strptime also raises on a missing value, where
-# pd.to_datetime returns NaT.
 id: apply-parse-date
 language: python
 severity: warning
@@ -10,7 +6,6 @@ rule:
   any:
     - pattern: "$S.apply(lambda $X: $P.strptime($X, $F))"
     - pattern: "$S.map(lambda $X: $P.strptime($X, $F))"
-# time.strptime returns a struct_time, so only the datetime class counts.
 constraints:
   P: { regex: '^((datetime|dt)\.)?datetime$' }
   F: { not: { any: [{ pattern: $X }, { has: { stopBy: end, pattern: $X } }] } }
@@ -36,8 +31,6 @@ constraints:
 fix: pd.to_datetime($S)
 metadata: { fix: unsafe }
 ---
-# apply with a bare function works per column on a DataFrame, so the receiver must be a column
-# taken by a text label.
 id: apply-parse-date
 language: python
 severity: warning
@@ -66,7 +59,6 @@ rule:
     any:
       - pattern: "$S.apply(lambda $X: pd.to_datetime($X))"
       - pattern: "$S.map(lambda $X: pd.to_datetime($X))"
-      # A keyword that uses the value cannot move to the whole column.
       - has: { field: arguments, has: { kind: lambda, has: { field: body, has: { field: arguments, has: { kind: keyword_argument, has: { stopBy: end, pattern: $X } } } } } }
 fix: pd.to_datetime($S, $$$K)
 metadata: { fix: unsafe }

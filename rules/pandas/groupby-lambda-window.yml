@@ -1,8 +1,3 @@
-# transform with a lambda that calls one window method gives the same result as calling that
-# method on the groupby, which runs without Python per group. A resample receiver is left alone,
-# because a resampler has no cumsum or rank.
-# Unsafe: the method gives another dtype or index type on an empty or all-missing group, and
-# raises TypeError on a column where the lambda returned.
 id: groupby-lambda-window
 language: python
 severity: warning
@@ -20,8 +15,6 @@ rule:
             field: arguments
             any:
               - has: { stopBy: end, pattern: $X }
-              # shift(freq=) or shift(1, "D") moves the index instead of the values, and an
-              # unpacked argument may hold a frequency.
               - has: { kind: keyword_argument, has: { field: name, regex: ^freq$ } }
               - has: { any: [{ kind: string }, { kind: list_splat }, { kind: dictionary_splat }] }
               - has: { nthChild: 2, not: { kind: keyword_argument } }
@@ -31,8 +24,6 @@ constraints:
 fix: $G.$W($$$A)
 metadata: { fix: unsafe }
 ---
-# cumsum and cumprod: unsafe, because the groupby methods add up with compensated summation,
-# so a running total over values far apart in size can change.
 id: groupby-lambda-window
 language: python
 severity: warning
@@ -50,8 +41,6 @@ rule:
             field: arguments
             any:
               - has: { stopBy: end, pattern: $X }
-              # shift(freq=) or shift(1, "D") moves the index instead of the values, and an
-              # unpacked argument may hold a frequency.
               - has: { kind: keyword_argument, has: { field: name, regex: ^freq$ } }
               - has: { any: [{ kind: string }, { kind: list_splat }, { kind: dictionary_splat }] }
               - has: { nthChild: 2, not: { kind: keyword_argument } }

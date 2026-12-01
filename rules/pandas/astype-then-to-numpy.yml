@@ -1,10 +1,3 @@
-# astype builds a second Series with the new dtype, and to_numpy then takes its values. to_numpy
-# takes the dtype itself and converts once. The fix is unsafe, because a missing value in a
-# nullable column can convert in another way.
-# A text dtype is left alone, because the two forms differ for it. On pandas 3.0.5,
-# astype(str).to_numpy() gave an object array and to_numpy(dtype=str) a fixed-width one, and a
-# datetime column gave "2025-01-01" with the first and "2025-01-01T00:00:00.000000" with the
-# second. to_numpy(dtype="string") raised TypeError.
 id: astype-then-to-numpy
 language: python
 severity: warning

@@ -16,3 +16,5 @@ The rule reports any other `inplace=True`, which gives no speedup and keeps the 
 The unsafe fix writes `df = df.dropna()`.
 
 The fix applies only to a call that stands alone as a statement, on a name, an attribute or a subscript. It drops comments between the arguments of the call.
+
+Other names bound to the receiver no longer see the change after the fix.

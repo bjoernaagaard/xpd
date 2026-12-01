@@ -1,7 +1,5 @@
 id: numpy-value
 language: python
-# A value the file shows comes from NumPy: a call of a np. function, or a name that each
-# assignment in the nearest function or module gives the result of one.
 rule:
   any:
     - { kind: call, has: { field: function, regex: '^(np|numpy)\.' } }

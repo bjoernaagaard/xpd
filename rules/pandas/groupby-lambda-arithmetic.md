@@ -16,3 +16,5 @@ The rule reports `g["w"].transform(lambda v: v / v.sum())`, `v - v.mean()`, `v /
 The unsafe fix writes `df["w"] / df.groupby("k")["w"].transform("sum")`, and `(df["w"] - g.transform("min")) / (g.transform("max") - g.transform("min"))` for min-max scaling of `g = df.groupby("k")["w"]`.
 
 The fix is unsafe, because the sums use compensated summation, which keeps track of the rounding error of each addition. The name of the result can also change.
+
+The min-max rewrite evaluates the groupby expression three times, so it can repeat side effects. `transform("min")` can also reject a dtype that the lambda could compare.

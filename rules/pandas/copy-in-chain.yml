@@ -1,9 +1,3 @@
-# Under copy-on-write these methods return a frame that shares nothing a write can go through,
-# so a copy before or after one only does the work twice. Methods that take most of the time
-# themselves, such as sort_values and merge, are left out, and so is copy().pipe(f), where f
-# may write to its argument.
-# Unsafe: the copy owned its data. Without it, .values and .to_numpy() of the result give an array
-# that is read-only or shares memory with the source, so a write through the array differs.
 id: copy-in-chain
 language: python
 severity: warning
@@ -15,8 +9,6 @@ constraints:
 fix: $X.$M($$$A)
 metadata: { fix: unsafe }
 ---
-# Unsafe: the copy owned its data. Without it, .values and .to_numpy() of the result give an array
-# that is read-only or shares memory with the source, so a write through the array differs.
 id: copy-in-chain
 language: python
 severity: warning
@@ -28,8 +20,6 @@ constraints:
 fix: $X.$M($$$A)
 metadata: { fix: unsafe }
 ---
-# Unsafe: the copy owned its data. Without it, .values and .to_numpy() of the result give an array
-# that is read-only or shares memory with the source, so a write through the array differs.
 id: copy-in-chain
 language: python
 severity: warning
@@ -40,8 +30,6 @@ rule:
 fix: $X.drop($$$A)
 metadata: { fix: unsafe }
 ---
-# Unsafe: the copy owned its data. Without it, .values and .to_numpy() of the result give an array
-# that is read-only or shares memory with the source, so a write through the array differs.
 id: copy-in-chain
 language: python
 severity: warning
@@ -52,8 +40,6 @@ rule:
 fix: $X.drop($$$A)
 metadata: { fix: unsafe }
 ---
-# Unsafe: the copy owned its data. Without it, .values and .to_numpy() of the result give an array
-# that is read-only or shares memory with the source, so a write through the array differs.
 id: copy-in-chain
 language: python
 severity: warning

@@ -1,7 +1,3 @@
-# str.replace reads its pattern as plain text since pandas 2.0, where it was a regular
-# expression before. The rule reports a pattern that cannot be meant as text: a class such as
-# \d, a set in brackets, .* or .+, a ^ at the start, or a|b. Unsafe: a set in brackets can be
-# meant as text.
 id: str-replace-regex-default
 language: python
 severity: error

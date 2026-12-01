@@ -1,8 +1,3 @@
-# pandas 2.0 removed DataFrame.append and Series.append. The call raises AttributeError on
-# pandas 3.0 and 3.1. list.append returns None and takes no ignore_index, so a call whose result
-# is assigned, returned, passed on or read, or that passes one of the frame's keywords, is a
-# frame's. Index.append still exists, so a receiver that ends in .index or .columns is left
-# alone, and so is a module named like numpy, such as _np or anp. The right rewrite moves pd.concat out of the loop, so there is no fix.
 id: frame-append
 language: python
 severity: error

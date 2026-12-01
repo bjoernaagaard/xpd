@@ -1,4 +1,3 @@
-# Unsafe: the .dt parts have dtype int32, and the lambda gave int64.
 id: apply-date-part
 language: python
 severity: warning

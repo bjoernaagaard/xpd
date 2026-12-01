@@ -1,5 +1,3 @@
-# Formatting dates as text and parsing the text again, to drop the time. Unsafe: on dates with
-# a time zone the round trip drops the zone.
 id: strftime-round-trip
 language: python
 severity: warning
@@ -24,8 +22,6 @@ constraints:
 fix: $S.dt.floor("h")
 metadata: { fix: unsafe }
 ---
-# Unsafe: on dates with a time zone the comparison with a Timestamp without one raises
-# TypeError, and text that is not a date raises ValueError in pd.Timestamp.
 id: strftime-round-trip
 language: python
 severity: warning

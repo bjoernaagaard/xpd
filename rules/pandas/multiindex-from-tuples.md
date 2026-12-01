@@ -23,3 +23,5 @@ On 1,000,000 rows the methods that take whole levels ran faster, as the table sh
 | `from_tuples` over a comprehension | `from_product` | 118 times |
 
 The fix is unsafe, because without `names=` the method `from_arrays` takes the level names from the Series it gets. `from_tuples` left the level names empty. The rule leaves `itertools.product(keys, repeat=2)` alone.
+
+The `from_product` rewrite can change how often an iterable is read. Check inputs that are one-shot iterators.

@@ -1,11 +1,3 @@
-# A lambda or numpy function that only reduces, passed to agg, aggregate, transform or
-# pivot_table, can be the name of the reduction, which pandas runs without Python per group.
-# Only a function passed alone, by keyword, as a dict value or in a named aggregation is
-# rewritten, because in a list the name of the result column would change. np.median, np.std and
-# np.var are left alone: they treat missing values and ddof differently from the named methods.
-# min, max, median, count and nunique give the same result, so their fix is safe.
-# Unsafe: the named method keeps a datetime unit and an integer dtype where the lambda's result
-# was inferred again, and it raises TypeError on a column the lambda could reduce.
 id: groupby-lambda
 language: python
 severity: warning
@@ -44,9 +36,6 @@ utils:
 fix: '"$R"'
 metadata: { fix: unsafe }
 ---
-# sum, mean, std, var and prod: unsafe, because pandas adds up each group with compensated
-# summation, and the lambda did not. On values such as 1e16, 1, 1, -1e16 the sum changes from 0
-# to 2.
 id: groupby-lambda
 language: python
 severity: warning
@@ -85,8 +74,6 @@ utils:
 fix: '"$R"'
 metadata: { fix: unsafe }
 ---
-# Unsafe: the named method keeps a datetime unit and an integer dtype where the NumPy function's
-# result was inferred again, and it raises TypeError on a column the function could reduce.
 id: groupby-lambda
 language: python
 severity: warning
@@ -126,7 +113,6 @@ fix: '"$R"'
 metadata: { fix: unsafe }
 
 ---
-# np.sum, np.mean and np.prod: unsafe for the same reason as the lambda that sums.
 id: groupby-lambda
 language: python
 severity: warning
@@ -165,10 +151,6 @@ utils:
 fix: '"$R"'
 metadata: { fix: unsafe }
 ---
-# A lambda on a resampler, a reduction with arguments, and a count of a condition.
-# Unsafe: the resampler adds up each bin with compensated summation, and the lambda did not, and
-# a lambda that calls first or last raises AttributeError on pandas 3, where the resampler takes
-# the first or last value of each bin.
 id: groupby-lambda
 language: python
 severity: warning
@@ -176,14 +158,11 @@ message: This lambda runs in Python once per bin. Write $CALL("$M"), which runs 
 rule:
   pattern: "$CALL(lambda $X: $X.$M())"
 constraints:
-  # The agg or apply of a resampler, with or without one column selected.
   CALL: { regex: '\.resample\((?s:.*)\)(\[[^\]]*\])?\.(agg|apply)$' }
   M: { regex: '^(sum|mean|min|max|median|count|std|var|first|last|nunique)$' }
 fix: $CALL("$M")
 metadata: { fix: unsafe }
 ---
-# Unsafe: the resampler adds up each bin with compensated summation, and the NumPy function did
-# not. np.median, np.std and np.var are the document below.
 id: groupby-lambda
 language: python
 severity: warning
@@ -191,15 +170,12 @@ message: A NumPy function passed to a resampler runs once per bin. Write $CALL("
 rule:
   pattern: $CALL($NP.$M)
 constraints:
-  # The agg or apply of a resampler, with or without one column selected.
   CALL: { regex: '\.resample\((?s:.*)\)(\[[^\]]*\])?\.(agg|apply)$' }
   NP: { regex: '^(np|numpy)$' }
   M: { regex: '^(sum|mean|min|max)$' }
 fix: $CALL("$M")
 metadata: { fix: unsafe }
 ---
-# No fix, because the named methods skip missing values and divide by n - 1, where np.median,
-# np.std and np.var do not, and the message names no keyword to keep their result.
 id: groupby-lambda
 language: python
 severity: warning
@@ -207,13 +183,10 @@ message: A NumPy function passed to a resampler runs once per bin. Pass the name
 rule:
   pattern: $CALL($NP.$M)
 constraints:
-  # The agg or apply of a resampler, with or without one column selected.
   CALL: { regex: '\.resample\((?s:.*)\)(\[[^\]]*\])?\.(agg|apply)$' }
   NP: { regex: '^(np|numpy)$' }
   M: { regex: '^(median|std|var)$' }
 ---
-# Unsafe: the groupby methods add up each group with compensated summation, and the lambda did
-# not.
 id: groupby-lambda
 language: python
 severity: warning
@@ -228,8 +201,6 @@ constraints:
 fix: $G.$M($$$A)
 metadata: { fix: unsafe }
 ---
-# No fix, because the column and the keys of the groupby are not apart in $G, and the mask has to
-# be built on the column.
 id: groupby-lambda
 language: python
 severity: warning

@@ -1,6 +1,3 @@
-# read_csv parses the whole file before head drops all but the first rows. Unsafe: pandas
-# guesses the dtypes from the rows it reads, so a column whose first text value comes later is a
-# number with nrows.
 id: read-then-head
 language: python
 severity: warning
@@ -13,7 +10,6 @@ constraints:
 fix: $PD.read_csv($$$A, nrows=$N)
 metadata: { fix: unsafe }
 ---
-# head() keeps 5 rows. Unsafe for the same reason as the document above.
 id: read-then-head
 language: python
 severity: warning
@@ -26,7 +22,6 @@ constraints:
 fix: $PD.read_csv($$$A, nrows=5)
 metadata: { fix: unsafe }
 ---
-# Unsafe for the same reason as the document above.
 id: read-then-head
 language: python
 severity: warning
@@ -40,8 +35,6 @@ constraints:
 fix: $PD.read_csv($$$A, nrows=$N)
 metadata: { fix: unsafe }
 ---
-# No fix for iloc[:n] with a count that is not a whole number written out, because a negative
-# count keeps all but the last rows, which nrows cannot say.
 id: read-then-head
 language: python
 severity: warning

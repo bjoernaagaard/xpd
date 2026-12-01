@@ -1,5 +1,3 @@
-# Unsafe: the .str methods return missing for a missing value, where the lambda raised, and the
-# result dtype can differ. split is left out, because the lambda was faster.
 id: apply-text-method
 language: python
 severity: warning
@@ -8,7 +6,6 @@ rule:
   any:
     - pattern: "$S.apply(lambda $X: $X.$M($$$A))"
     - pattern: "$S.map(lambda $X: $X.$M($$$A))"
-  # The arguments must not use the value, and keywords such as replace(day=1) belong to dates.
   not:
     has:
       field: arguments

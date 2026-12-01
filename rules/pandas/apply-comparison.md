@@ -16,3 +16,5 @@ The rule reports `df["a"].apply(lambda v: v > 50)` and `df["a"].apply(lambda v: 
 The unsafe fix writes `df["a"] > 50`, `df["a"].isin(wanted)`.
 
 The `isin` fix is unsafe, because a dict, a range or a custom container can answer `in` differently from `isin`.
+
+Custom Python objects can also compare differently when pandas compares the whole column.

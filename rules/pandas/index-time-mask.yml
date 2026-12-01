@@ -1,5 +1,3 @@
-# index.time builds a Python time object for every row. On 2,000,000 quarter-hourly rows the
-# mask took 241 ms and at_time took 25 ms on pandas 3.1.1, with an equal result.
 id: index-time-mask
 language: python
 severity: warning
@@ -9,15 +7,10 @@ rule:
     - pattern: $X[$X.index.time == $T]
     - pattern: $X.loc[$X.index.time == $T]
 constraints:
-  # A time object only. Text such as "12:00" never equals a time, so that mask selects nothing,
-  # and at_time would read the text as a time.
   T: { regex: '^((datetime\.|dt\.)?time\(.*\)|.*\.time\(\))$' }
 fix: $X.at_time($T)
 metadata: { fix: safe }
 ---
-# Whole hours as two masks. On 2,000,000 rows the masks took 51 ms and between_time took 28 ms
-# on pandas 3.1.1, with an equal result. Unsafe: when the first hour is later than the second,
-# the masks select nothing and between_time selects the hours across midnight.
 id: index-time-mask
 language: python
 severity: warning

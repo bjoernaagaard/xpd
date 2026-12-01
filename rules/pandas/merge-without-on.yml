@@ -1,4 +1,3 @@
-# No fix, because the key columns are not in the file.
 id: merge-without-on
 language: python
 severity: warning
@@ -9,9 +8,7 @@ rule:
     - pattern: pd.merge($$$ARGS)
   not:
     any:
-      # A cross join by position needs no keys.
       - has: { field: arguments, has: { regex: '^["'']cross["'']$' } }
-      # on given by position: merge(right, how, on) or pd.merge(left, right, how, on).
       - all:
           - not: { pattern: pd.merge($$$ARGS) }
           - has: { field: arguments, has: { nthChild: 3, not: { kind: keyword_argument } } }

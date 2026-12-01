@@ -1,5 +1,3 @@
-# A lambda that compares its parameter with a value the parameter is not part of, so the same
-# comparison runs on the whole column. Unsafe: a column of Python objects can compare differently.
 id: apply-comparison
 language: python
 severity: warning
@@ -17,11 +15,8 @@ utils:
     all:
       - has: { nthChild: 1, pattern: $X }
       - has: { field: operators, regex: '^(<|<=|>|>=|==|!=)$' }
-      # Two operands only, so a chain such as 0 < v < 5 is left alone.
       - not: { has: { nthChild: 3 } }
       - not: { has: { nthChild: 2, any: [{ pattern: $X }, { has: { stopBy: end, pattern: $X } }] } }
-  # The call is an operand, or the object of an attribute or a subscript, so the expression that
-  # replaces it needs parentheses.
   operand:
     inside:
       any:
@@ -59,7 +54,6 @@ utils:
     all:
       - has: { nthChild: 1, pattern: $X }
       - has: { field: operators, regex: '^(<|<=|>|>=|==|!=)$' }
-      # Two operands only, so a chain such as 0 < v < 5 is left alone.
       - not: { has: { nthChild: 3 } }
       - not: { has: { nthChild: 2, any: [{ pattern: $X }, { has: { stopBy: end, pattern: $X } }] } }
   operand:
@@ -82,8 +76,6 @@ transform:
 fix: ($NEW)
 metadata: { fix: unsafe }
 ---
-# Unsafe: isin compares values, where `in` asks the container, so a dict, a range or a custom
-# container can answer differently. A text container is a substring test and is left alone.
 id: apply-comparison
 language: python
 severity: warning
@@ -97,7 +89,6 @@ constraints:
 fix: $S.isin($C)
 metadata: { fix: unsafe }
 ---
-# ~ binds before a method call or a subscript, so the negated form keeps its own parentheses.
 id: apply-comparison
 language: python
 severity: warning

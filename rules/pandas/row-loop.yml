@@ -1,9 +1,3 @@
-# Not run on test files: a test's fixture frame has a handful of rows, and a loop that builds
-# the expected value row by row is the point of the test.
-# A for loop or comprehension over the rows of a frame runs Python once per row. No document has
-# a fix, because the column expression depends on the body of the loop.
-
-# iterrows builds a Series for every row, so it is the slowest way to loop for any purpose.
 id: row-loop
 language: python
 severity: warning
@@ -15,9 +9,6 @@ rule:
     any: [{ kind: for_statement }, { kind: for_in_clause }]
     field: right
 ---
-# itertuples and to_dict("records") are the fast ways to turn rows into Python objects. A loop
-# that hands the row or its values to a function, as in Order(id=row["id"]), does work that
-# columns cannot do, and is left alone. A loop that only computes from the row values is reported.
 id: row-loop
 language: python
 severity: warning
@@ -45,8 +36,6 @@ rule:
               - has: { field: left, pattern: $ROW }
               - not: { inside: { has: { field: body, any: [{ matches: row-passed-to-function }, { has: { stopBy: end, matches: row-passed-to-function } }] } } }
 utils:
-  # A call that receives the row or one of its values. A cast and a list method do not count,
-  # because a column can do the same.
   row-passed-to-function:
     kind: call
     all:

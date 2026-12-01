@@ -23,3 +23,5 @@ Each fix is unsafe, and the table gives the reason.
 `xpd check --fix --unsafe-fixes` applies the fixes of this rule. Check the result, because an unsafe fix can change what the code does.
 
 The unsafe fix writes `df["s"].str.len()`, which raises on a column that is not text, `df["b"].isna()`, `pd.to_datetime(df["raw"])`, `df["b"].round(2)`.
+
+For `len`, check object columns that hold lists or tuples and columns with missing values. The fix can change the dtype of the lengths.

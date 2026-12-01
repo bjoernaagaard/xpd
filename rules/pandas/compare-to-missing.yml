@@ -1,8 +1,3 @@
-# A comparison with a missing value is False for every row, missing or not. The fixes are
-# unsafe, because on a single value instead of a column, .isna() raises AttributeError. On a
-# value that the file shows comes from NumPy the fix writes pd.isna, because a NumPy array has
-# no .isna().
-
 id: compare-to-missing
 language: python
 severity: error
@@ -85,7 +80,6 @@ utils:
 fix: pd.notna($X)
 metadata: { fix: unsafe }
 ---
-# astype(str) keeps missing values missing in pandas 3, so the text "nan" never appears.
 id: compare-to-missing
 language: python
 severity: error
@@ -110,7 +104,6 @@ utils:
 fix: $X.notna()
 metadata: { fix: unsafe }
 ---
-# None, inside a subscript only, because config["mode"] == None on a dict is valid Python.
 id: compare-to-missing
 language: python
 severity: error

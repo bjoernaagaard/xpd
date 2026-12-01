@@ -14,3 +14,5 @@ The rule reports `df.set_index("d").resample("D").sum()`. The rule reports only 
 `xpd check --fix --unsafe-fixes` applies the fixes of this rule. Check the result, because an unsafe fix can change what the code does.
 
 The unsafe fix writes `df.resample("D", on="d").sum()`, which raises on an empty frame where the indexed form returned.
+
+The result index can differ in name or dtype. With `on=`, the grouping column is also still available for selection after the resample.

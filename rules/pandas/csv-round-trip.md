@@ -18,6 +18,8 @@ The rule reports `df.to_csv(path)` in a file that also calls `pd.read_csv(path)`
 | `Int64` | `float64` |
 
 The rule leaves a file alone that only writes a CSV, because another program may read it. It also leaves `to_csv` with `mode=` alone, which appends to a file.
+A literal path can match anywhere in the same module. For a path written as a variable or another expression, the read and write must be in the same function or both at module level.
+
 
 ## How to fix it
 

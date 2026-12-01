@@ -1,7 +1,3 @@
-# Unsafe: nsmallest and nlargest raise on a text column, and they order ties differently. The
-# row form uses argmin, a position, so a repeated index label still gives one row, and it raises
-# when every value in the column is missing, where the sort returned the first row. head(-n)
-# keeps all but the last n rows and nsmallest(-n) returns none, so a negative count is left alone.
 id: sort-then-head
 language: python
 severity: warning
@@ -56,7 +52,6 @@ constraints:
 fix: $X.iloc[$X[$C].argmax()]
 metadata: { fix: unsafe }
 ---
-# A sorted column read at one end, a frame read at its last rows, and sorted() on a column.
 id: sort-then-head
 language: python
 severity: warning
@@ -79,8 +74,6 @@ rule:
 fix: $S.max()
 metadata: { fix: unsafe }
 ---
-# Unsafe: the sort puts missing values last, so the old code read NaN when a value was missing,
-# and max skips it.
 id: sort-then-head
 language: python
 severity: warning
@@ -99,21 +92,16 @@ rule:
 fix: $S.idxmin()
 metadata: { fix: unsafe }
 ---
-# Unsafe: the sort puts missing values last and orders ties differently, so the old code could
-# read another row, and argmax raises when every value is missing.
 id: sort-then-head
 language: python
 severity: warning
 message: This sorts the whole frame to read its last row. Write $DF.iloc[$DF[$B].argmax()].
 rule:
   pattern: $DF.sort_values($B).iloc[-1]
-  # A frame held in a name and one column named in text.
   regex: '^[A-Za-z_][\w.]*\.sort_values\(["''][^"'']*["'']\)\.iloc\[-1\]$'
 fix: $DF.iloc[$DF[$B].argmax()]
 metadata: { fix: unsafe }
 ---
-# Unsafe: nlargest returns the rows largest first where tail returned them largest last, and it
-# raises on a text column. A negative count is left to the document below.
 id: sort-then-head
 language: python
 severity: warning
@@ -126,8 +114,6 @@ constraints:
 fix: $DF.nlargest($N, $B)
 metadata: { fix: unsafe }
 ---
-# No fix for a key that is not one column name, or a frame that is not held in a name, because
-# nlargest and argmax take one column of a frame. A negative count of tail has no nlargest form.
 id: sort-then-head
 language: python
 severity: warning
@@ -143,8 +129,6 @@ rule:
           - regex: '^[A-Za-z_][\w.]*\.sort_values\(["''][^"'']*["'']\)\.tail\('
           - not: { has: { field: arguments, has: { kind: unary_operator } } }
 ---
-# Unsafe: iterating a column gives Python numbers where min and max return NumPy scalars, and
-# sorted does not order a column with NaN.
 id: sort-then-head
 language: python
 severity: warning
@@ -156,7 +140,6 @@ constraints:
 fix: $DF[$C].min()
 metadata: { fix: unsafe }
 ---
-# Unsafe for the same reasons as min.
 id: sort-then-head
 language: python
 severity: warning

@@ -1,8 +1,3 @@
-# Not run on test files: a test's fixture frame has a handful of rows, and a loop that builds
-# the expected value row by row is the point of the test.
-# Unsafe: the methods skip missing values, and the builtins did not. set() and list() over
-# x["key"] are also how a dict's value is copied, so for those two the receiver must be named
-# like a frame: df, frame, or a name with one of them as a word.
 id: builtin-on-column
 language: python
 severity: warning
@@ -29,7 +24,6 @@ constraints:
 fix: $DF[$C].nunique()
 metadata: { fix: unsafe }
 ---
-# sum of a mask, set, Counter and list of a column, and an array built from tolist().
 id: builtin-on-column
 language: python
 severity: warning
@@ -53,7 +47,6 @@ rule:
   any:
     - pattern: set($DF[$C])
     - pattern: set($DF[$C].values)
-  # len(set(...)) has its own document above.
   not: { inside: { kind: argument_list, inside: { kind: call, has: { field: function, regex: ^len$ } } } }
 constraints:
   C: { kind: string }
@@ -61,8 +54,6 @@ constraints:
 fix: set($DF[$C].unique())
 metadata: { fix: unsafe }
 ---
-# Unsafe: value_counts returns a Series, not a Counter, sorted by count, and it leaves out the
-# missing values.
 id: builtin-on-column
 language: python
 severity: warning
@@ -101,8 +92,6 @@ constraints:
 fix: $S.to_numpy()
 metadata: { fix: unsafe }
 ---
-# unique() builds the array of distinct values only to count it. dropna=False keeps the count
-# of a column with missing values. Unsafe: the receiver is not known to be a column.
 id: builtin-on-column
 language: python
 severity: warning

@@ -16,6 +16,8 @@ The rule reports a list of three or more text literals written inside the call, 
 | an argument of `groupby`, `sort_values`, `set_index`, `select` or `drop_duplicates` | yes |
 | `by=`, `subset=`, `on=`, `left_on=`, `right_on=`, `columns=`, `id_vars=`, `value_vars=` or `usecols=` | yes |
 | `pd.DataFrame(data, columns=[...])` | no, because the list there defines the frame |
+The rule leaves a list alone when it has a nonliteral element, is itself indexed, or is passed to a call such as `isin`, `agg` or `subprocess.run`.
+
 
 ## How to fix it
 

@@ -1,5 +1,3 @@
-# Unsafe: with as_index=False, a key that is also a selected column, or a key that is not a
-# column, can give other columns than reset_index did.
 id: groupby-then-reset-index
 language: python
 severity: warning

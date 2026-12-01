@@ -1,8 +1,3 @@
-# A column method or a whole-column function in place of a Python call per value. The receiver
-# must be a column taken by a text label, because on a DataFrame apply works per column.
-
-# Unsafe: a call per value parses each text on its own, and pd.to_datetime on the column infers
-# one format from the first value, so a column of mixed formats raises after the fix.
 id: apply-known-function
 language: python
 severity: warning
@@ -18,7 +13,6 @@ utils:
 fix: pd.to_datetime($S)
 metadata: { fix: unsafe }
 ---
-# Unsafe: on a column of lists, pd.isna per value returned an array for each cell.
 id: apply-known-function
 language: python
 severity: warning
@@ -37,8 +31,6 @@ transform:
 fix: $S.$M()
 metadata: { fix: unsafe }
 ---
-# Unsafe: .str.len() raises AttributeError on a column that is not text, where apply(len) counted
-# lists and tuples, and the result dtype differs on a column with missing values.
 id: apply-known-function
 language: python
 severity: warning
@@ -54,7 +46,6 @@ utils:
 fix: $S.str.len()
 metadata: { fix: unsafe }
 ---
-# Unsafe: Python's round and numpy's round differ on some halfway values.
 id: apply-known-function
 language: python
 severity: warning
