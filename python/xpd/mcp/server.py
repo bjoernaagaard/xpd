@@ -77,7 +77,7 @@ def build(settings: Settings) -> FastMCP:
         providers=[SkillCatalogProvider(skills)],
     )
     mcp.add_extension(TasksExtension())
-    discovery.register(mcp, xpd, project)
+    discovery.register_discovery(mcp, xpd, project)
     catalog.register(mcp, fallback_rules, xpd, project)
     prompts.register(mcp, skill_uris["xpd"])
     animation.register(mcp, xpd, project, local=transport == "stdio")

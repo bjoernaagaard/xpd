@@ -116,7 +116,7 @@ async def inspect_calls(xpd: Xpd, root: Path, paths: list[str], discovery: Disco
     )
 
 
-def register(mcp: FastMCP, xpd: Xpd, project: Project) -> None:
+def register_discovery(mcp: FastMCP, xpd: Xpd, project: Project) -> None:
     @mcp.tool(name=ToolName.DISCOVERY_GATE, tags={"discovery", "pipeline"}, annotations=READS)
     @rooted
     async def discovery_gate(
