@@ -34,7 +34,7 @@ Views:
   a7c27767  dashboard.py:10  make_subplots (panels in plotly, route: facet_col, or make_subplots)
 ...
   non-equal-area-choropleth [wrong]: 1
-    6231e8b5  dashboard.py:6  `px.choropleth` uses a non-equal-area map projection. Use `natural earth`, `albers usa`, or `eckert4` (Wilke 2019 p. 165).
+    b2a1b4fb  dashboard.py:6  `plotly/mercator-choropleth`: projection="mercator" stretches land far from the equator, so a shaded region near a pole looks larger than the same region near the equator. Wilke recommends a projection that reproduces areas accurately for maps that compare regions. Use projection="eckert4" for the world or projection="albers usa" for the United States (Wilke 2019 p. 165).
 ...
 ```
 

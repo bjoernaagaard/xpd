@@ -1093,21 +1093,6 @@ fn inspect_plotly_legend_and_marks(
         }
     }
     inspect_stacked_histogram(method, written, call, line, "plotly-multi-histogram", sink);
-    if method == "choropleth"
-        && syntax::keyword_arg(call, "projection")
-            .and_then(|v| syntax::string_literal(&v))
-            .is_some_and(|proj| matches!(proj.as_str(), "mercator" | "equirectangular"))
-    {
-        sink.push(
-            Kind::NonEqualAreaChoropleth,
-            &format!("plotly-non-equal-area\n{written}"),
-            line,
-            format!(
-                "`{written}` uses a non-equal-area map projection. Use `natural earth`, `albers usa`, or `eckert4`."
-            ),
-            3,
-        );
-    }
 }
 
 /// Checks `histogram(..., color=..., barmode="stack"|"overlay")` calls.

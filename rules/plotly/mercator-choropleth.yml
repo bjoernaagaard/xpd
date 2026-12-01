@@ -1,0 +1,9 @@
+id: mercator-choropleth
+language: python
+severity: warning
+message: projection=$P stretches land far from the equator, so a shaded region near a pole looks larger than the same region near the equator. Wilke recommends a projection that reproduces areas accurately for maps that compare regions. Use projection="eckert4" for the world or projection="albers usa" for the United States.
+rule:
+  kind: call
+  all:
+    - has: { field: function, kind: attribute, all: [{ has: { field: attribute, regex: '^(choropleth)$' } }, { has: { field: object, matches: { px: { ALIAS: { pattern: $PX } } } } }] }
+    - has: { field: arguments, has: { kind: keyword_argument, all: [{ has: { field: name, regex: '^(projection)$' } }, { has: { field: value, kind: string, pattern: $P, regex: '^["'']+(mercator|equirectangular)["'']+$' } }] } }

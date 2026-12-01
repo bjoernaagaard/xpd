@@ -21,6 +21,7 @@ flowchart LR
 - three-d-for-two-d
 - dual-y-axis
 - free-facet-scales
+- mercator-choropleth
 
 ## Ink that shows no data
 

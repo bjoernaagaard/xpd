@@ -22,3 +22,5 @@ core_questions:
   - display-provenance-and-method
   - words-spelled-out
   - type-case
+  - choropleth-rates-not-counts
+  - dashboard-single-screen

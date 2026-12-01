@@ -39,6 +39,10 @@ One rule's documentation as Markdown, the same text as its [rule page](../../rul
 ```
 ````
 
+## skill://xpd-look/
+
+The look-first loop for improving a dashboard, chart, table, or report: render it, look at the picture, fix what is wrong, and compare before and after.
+
 ## skill://xpd-animate/
 
 The offline animation workflow and its editable ManimGX recipes.

@@ -18,13 +18,7 @@ Use `xpd animate` when the user wants a rendered explanation, diagram, chart, ma
 
 ## Motion a viewer can follow
 
-These limits come from Colin Ware, "Information Visualization: Perception for Design", fourth edition (2021), guidelines G4.3, G6.30, G9.8, G9.12, and G9.13.
-
-- **Pace:** Move objects at 0.5 to 4 degrees of visual angle per second, roughly 2 to 14 percent of the frame width per second when the frame spans about 28 degrees, as a laptop screen does at arm's length.
-- **Segments:** Break the animation into short beats with one change each, and hold the result before the next beat.
-- **Continuity:** Keep anchor objects on screen across a transition so the viewer can follow what moved.
-- **Contrast:** Give moving marks a luminance difference from the background, since a hue difference alone is hard to track in motion.
-- **Narration:** Highlight a part just before the caption or voice that describes it.
+Follow Colin Ware's "Information Visualization" (fourth edition, guidelines G4.3, G6.30, G9.8, G9.12, G9.13): move objects at 0.5 to 4 degrees of visual angle per second, change one thing per short beat and hold the result, keep anchor objects on screen across a transition, give moving marks a luminance difference from the background, and highlight a part just before the caption that describes it.
 
 ## CLI and profiles
 

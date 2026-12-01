@@ -10,6 +10,7 @@ List the bundled skill names.
 $ xpd skill --json | jq -r '.[].name'
 xpd
 xpd-animate
+xpd-look
 xpd-quest
 ```
 

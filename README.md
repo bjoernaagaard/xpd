@@ -102,7 +102,7 @@ Run `xpd <command> -h` or read the [command reference](https://bjoernaagaard.git
 
 ## Connect agents and editors
 
-Install the xpd plugin in Claude Code or Codex to enable the 4-tool MCP server and all 3 bundled skills (`xpd`, `xpd-animate`, `xpd-quest`) in one step.
+Install the xpd plugin in Claude Code or Codex to enable the 4-tool MCP server and all 4 bundled skills (`xpd`, `xpd-animate`, `xpd-look`, `xpd-quest`) in one step.
 
 ```sh
 claude plugin marketplace add bjoernaagaard/xpd

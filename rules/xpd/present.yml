@@ -3994,6 +3994,7 @@ findings:
   - id: non-equal-area-choropleth
     questions: [equal-area-choropleth]
     group: graphical-integrity
+    rules: [mercator-choropleth]
   - id: unlabeled-error-bars
     questions: [unlabeled-error-bars]
     group: distributions-and-uncertainty

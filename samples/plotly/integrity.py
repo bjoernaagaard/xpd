@@ -150,3 +150,13 @@ def facet_scales():
     one_panel = px.scatter(tips, x="total_bill", y="tip")
     one_panel.update_yaxes(matches=None)
     return free, free_chain, shared, one_panel
+
+
+@case
+def map_projection():
+    world = px.data.gapminder()
+    stretched = px.choropleth(world, locations="iso_alpha", color="lifeExp", projection="mercator")  # xpd: mercator-choropleth
+    plate = px.choropleth(world, locations="iso_alpha", color="lifeExp", projection="equirectangular")  # xpd: mercator-choropleth
+    equal_area = px.choropleth(world, locations="iso_alpha", color="lifeExp", projection="eckert4")
+    points = px.scatter_geo(world, locations="iso_alpha", size="pop", projection="mercator")
+    return stretched, plate, equal_area, points

@@ -29,6 +29,8 @@ Check `xpd <command> -h`, `xpd <workflow> --questions --format json`, `xpd find 
   `doctor` only when asked).
 - `xpd quest start ["<goal>"] --format json`: open-ended workflow triage (`xpd-quest`).
 - `xpd animate catalog|inspect|guide|start`: ManimGX motion videos (`xpd-animate`).
+- To improve how a dashboard, chart, or table looks, use `xpd-look`: render it, look at the
+  picture, and fix what you see, with no ledger.
 
 MCP exposes only four tools (`discovery_gate`, `animate_status`, `animate_render`,
 `animate_artifact`); run all other `xpd` commands in the shell.
