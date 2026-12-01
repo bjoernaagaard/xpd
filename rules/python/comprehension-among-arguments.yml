@@ -1,7 +1,3 @@
-# A comprehension next to other arguments puts a loop inside a call, so a reader has to find
-# where the loop ends before the other arguments make sense. A name on the line above says what
-# the loop builds. A comprehension that is the only argument, as in `sum(x for x in xs)`, is
-# left alone. The rule has no fix, because the name for the value is not in the file.
 id: comprehension-among-arguments
 language: python
 severity: warning

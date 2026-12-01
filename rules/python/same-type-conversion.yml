@@ -38,10 +38,6 @@ utils:
 fix: $VALUE
 metadata: { fix: unsafe }
 ---
-# float() around a NumPy function that returns a float for one value. On NumPy 2.5.5, np.sqrt,
-# np.median, np.percentile, np.interp, np.hypot, np.linalg.norm and np.trapezoid each returned
-# np.float64, for which isinstance(value, float) was True. With an axis the function returns an
-# array, so the rule leaves that call alone. The fix is unsafe for the same float32 reason.
 id: same-type-conversion
 language: python
 severity: warning
@@ -95,11 +91,6 @@ rule:
           kind: assignment
           has: { field: type, regex: '\bfloat\b' }
 ---
-# int() around a value that is an int already. On pandas 3.1.1 and NumPy 2.5.5, nunique(),
-# .size, .ndim and .shape[0] each returned a Python int. ruff's RUF046 reports int(len(x)) and
-# int(round(x)), so this rule leaves them alone. The rule also leaves int() around sum, count,
-# argmax and np.count_nonzero alone: they returned np.int64, which is not a subclass of int,
-# and ty 0.0.105 rejected `return x.argmax()` in a function that returns int.
 id: same-type-conversion
 language: python
 severity: warning
@@ -120,8 +111,6 @@ rule:
 fix: $VALUE
 metadata: { fix: safe }
 ---
-# str() around a value that is a str already: an f-string, or a method that returns str.
-# ruff's UP018 reports str("text"), so this rule leaves a plain string alone.
 id: same-type-conversion
 language: python
 severity: warning
@@ -145,10 +134,6 @@ rule:
 fix: $VALUE
 metadata: { fix: safe }
 ---
-# bool() around a value that is a bool already: a test with in, not in, is, is not or not, a
-# call of isinstance, any or all, a str or Path method that answers yes or no, and .empty and
-# .is_unique of a frame, which returned a Python bool on pandas 3.1.1. A comparison such as
-# a < b is left alone, because on NumPy values it returned np.bool, which is not a bool.
 id: same-type-conversion
 language: python
 severity: warning

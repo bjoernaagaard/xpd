@@ -15,6 +15,8 @@ A comprehension that merges dicts with `**` for every item builds a new dict for
 ## What the rule reports
 
 The rule reports a comprehension or generator expression that merges dicts with `**` for every item.
+A nested comprehension unpacked with `**` is handled by [unpacked-comprehension](unpacked-comprehension.md).
+
 
 ## How to fix it
 

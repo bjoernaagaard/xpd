@@ -1,16 +1,3 @@
-# Importing a module should do nothing but define names. A call that stands alone at module
-# level runs on the first import, in an order nobody chose, and again in every process that
-# imports the module. `dspy.configure(...)`, `logging.basicConfig()` and `load_dotenv()` belong
-# in a function that main() or the caller runs.
-# Three kinds of call are left alone, because they only fill in what the module defines: a
-# method that edits a collection, such as `NAMES.append(x)`, a call whose name starts with
-# `register`, and the calls that add a router or a sub-app to a web or command line app.
-# `pytest.importorskip` is how a test module skips itself. A `__main__.py` is run and never
-# imported.
-# A file with no function and no class is a script, which runs top to bottom, so it is left
-# alone too. So is a file with a cell marker, such as `# %%`, which an editor such as VS Code runs
-# cell by cell in an interactive window (utils/importable-module.yml). The rule has no fix, because the function that the call moves
-# into is not in the file.
 id: import-side-effect
 language: python
 severity: warning
@@ -30,9 +17,6 @@ rule:
         - regex: \.(include_router|add_typer|add_middleware|mount)$
         - regex: ^pytest\.importorskip$
 ---
-# The environment is read once, in main(), and the values are passed down. A module level
-# read fixes the value at the first import, before the program has parsed its own arguments. No
-# fix, because main() and the parameters that carry the value down are other places than the read.
 id: import-side-effect
 language: python
 severity: warning

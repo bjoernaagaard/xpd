@@ -1,7 +1,3 @@
-# A dict[str, Any] in a signature tells the caller and the type checker nothing about the keys
-# or the values, so every function that takes it has to know the shape by heart. Name the
-# fields once, where the data enters the program, in a NamedTuple, or in a TypedDict when the
-# value has to stay a dict. The rule has no fix, because the fields are not in the file.
 id: dict-str-any
 language: python
 severity: warning

@@ -20,6 +20,8 @@ The rule reports `suppress_health_check=` in a test file when it names
 `HealthCheck.function_scoped_fixture` or `HealthCheck.differing_executors`, or all checks with
 `list(HealthCheck)`. It leaves `too_slow`, `filter_too_much` and `data_too_large` alone, because
 they are about speed.
+`HealthCheck.differing_executors` means that Hypothesis ran the same test under more than one executor. This can affect whether the generated inputs exercise the same code.
+
 
 ## How to fix it
 

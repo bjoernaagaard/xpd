@@ -1,9 +1,3 @@
-# json.loads and json.load return Any, so a function that returns the result hands Any to every
-# caller, and a wrong key or a wrong type shows up far from the place where the data came in.
-# The standard library has no decoder that checks types, so the function that reads the JSON
-# picks the fields it needs and returns a NamedTuple. Quote(**json.loads(body)) raises a
-# TypeError on a missing or an unknown key. The rule has no fix, because the fields are not in
-# the file.
 id: json-without-type
 language: python
 severity: warning
