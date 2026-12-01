@@ -387,6 +387,8 @@ fn javascript_chart_route(kind: &str, library: &str) -> &'static str {
         ("scatter", _) => "Plotly scatter trace with mode: markers",
         ("box", _) => "Plotly box trace",
         ("heatmap", _) => "Plotly heatmap trace",
+        ("hierarchy", _) => "Plotly treemap or icicle trace",
+        ("flow", _) => "Plotly sankey or parallel coordinates trace",
         ("map", _) => "Plotly choropleth or scattermap trace",
         _ => "Plotly trace",
     }
@@ -536,6 +538,8 @@ fn plotly_data_kinds(data: Option<&Node<'_>>) -> Vec<&'static str> {
                 Some("histogram") => "histogram",
                 Some("box" | "violin") => "box",
                 Some("heatmap" | "contour" | "image" | "histogram2d") => "heatmap",
+                Some("treemap" | "icicle") => "hierarchy",
+                Some("sankey" | "parcoords" | "parcats") => "flow",
                 Some(
                     "choropleth" | "choroplethmap" | "choroplethmapbox" | "scattergeo"
                     | "scattermap" | "scattermapbox" | "densitymap" | "densitymapbox",

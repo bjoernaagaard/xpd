@@ -1,13 +1,13 @@
 ---
-title: Review charts and tables against ten visualization and table books
-description: Audit charts and presentation tables in Python and JavaScript and TypeScript against 165 principles from ten visualization and table books with tiered mechanical findings and a recorded ledger.
+title: Review single-panel charts against ten visualization books
+description: Audit single-panel statistical charts in Python and JavaScript and TypeScript against 110 chart principles with tiered mechanical findings and a recorded ledger.
 sidebar:
-  order: 6
+  order: 2
 ---
 
-Run `xpd charts <paths>` to audit charts and presentation tables in Python (Plotly, Dash, Dash AG Grid, Matplotlib, Seaborn, pandas) and JavaScript and TypeScript (`react-plotly.js`, `plotly.js`, `ag-grid-react`, `ag-grid-community`) against 165 principles synthesized from ten visualization and presentation table books: Tufte (2001, 1997), Cleveland (1994), Wilke (2019), Knaflic (2015), Few (2012), Jenkinson (1949), Munzner (2014), Miller (2013), and Aigner et al. (2023). Add `--adapter` to measure rendered figures and `xpd charts start` to run a gated review ledger.
+Run `xpd charts <paths>` to audit single-panel statistical charts in Python (Plotly, Matplotlib, Seaborn, pandas) and JavaScript and TypeScript (`react-plotly.js`, `plotly.js`) against 110 chart principles from the shared presentation catalog (`rules/xpd/present.yml`). Presentation tables belong to [`xpd tables`](../tables/), multi-panel layouts, maps, networks, hierarchies, flows, and report narrative belong to [`xpd views`](../views/), and [`xpd present`](../present/) triages all presentation tracks together.
 
-The [chart gallery](../chart-examples/) compares Plotly charts before and after applying each principle, with book, severity tier, and live color-vision deficiency filters.
+The [chart gallery](../chart-examples/) compares Plotly charts before and after applying each chart principle, with book, severity tier, and live color-vision deficiency filters.
 
 ```mermaid
 flowchart LR
@@ -46,8 +46,8 @@ def price_line(years, prices):
 
 ```console
 $ xpd charts sales.py --format text
-xpd charts: 4 findings (0 wrong, 1 bad, 3 ugly) in 1 file (1 Python, 0 JS/TS), 2 figures, 190 checklist items
-Note: static-only scan; pass --adapter to run runtime checks (CVD color, banking, density, typography, and table formatting).
+xpd charts: 4 findings (0 wrong, 1 bad, 3 ugly) in 1 file (1 Python, 0 JS/TS), 2 figures, 136 checklist items
+Note: static-only scan; pass --adapter to run runtime checks (CVD color, banking, density, typography, and axis ranges).
 Libraries: plotly
 Figures:
   93105f40  sales.py:5  px.pie (pie in plotly, route: go.Table, or px.bar sorted by value)
@@ -56,7 +56,7 @@ Figures:
   pie-chart [bad]: 1
     ac99a33d  sales.py:5  `plotly/pie-chart`: A pie chart puts no numbers along a common scale, so the reader compares angles. Tufte writes that pie charts should never be used and that a table is nearly always better. Show the shares as a sorted px.bar, or as a go.Table when they are few (Tufte 2001 p. 178).
 ...
-Checklist: 190 items
+Checklist: 136 items
   93105f40/show-the-data  sales.py:5 (pie in plotly) (Show the data, Tufte 2001, page 13)  Does the chart show the observations themselves, avoiding cosmetic spline interpolation while overlaying any statistical trend smoother (such as LOESS or OLS) as a separate trace?
 ...
 ```
@@ -89,7 +89,7 @@ def figures():
 
 ```console
 $ xpd charts prices.py --adapter figures.py --format text
-xpd charts: 13 findings (3 wrong, 5 bad, 5 ugly) in 1 file (1 Python, 0 JS/TS), 2 figures, 194 checklist items
+xpd charts: 13 findings (3 wrong, 5 bad, 5 ugly) in 1 file (1 Python, 0 JS/TS), 2 figures, 140 checklist items
 Libraries: matplotlib
 Figures:
   7be371d4  prices.py:6  ax.plot (line in matplotlib, route: px.line)
@@ -121,17 +121,15 @@ Adapter `figures.py` measured 1 figure: prices
 | `table-numbers` | Numeric formatting, header and cell alignment, and zero versus missing values | Unformatted decimals, misaligned headers or numeric cells, mixed zeros and nulls |
 | `table-structure` | Row count, topical grouping, header clarity, and row ordering | Raw or all-caps headers, alphabetical row order, more than 12 flat rows |
 
-## List all 165 principles
+## List all chart principles
 
-Run `xpd charts --questions --format json` (with optional `--book <book>` and `--tier wrong|bad|ugly`) to inspect the full catalog (`rules/xpd/charts.yml`) with book citations, severity tiers, check modes (`mechanical`, `hybrid`, `judgment`), figure kinds, runtime facts, and linked [plotly rules](../../rules/plotly/).
+Run `xpd charts --questions --format json` (with optional `--book <book>` and `--tier wrong|bad|ugly`) to inspect all 110 chart principles from `rules/xpd/present.yml` with book citations, severity tiers, check modes (`mechanical`, `hybrid`, `judgment`), figure kinds, runtime facts, and linked [plotly rules](../../rules/plotly/).
 
 ```console
 $ xpd charts --questions --format json | jq -r '.questions[] | "page \(.page), \(.id), \(.principle): \(.text)"'
 page 13, show-the-data, Show the data: Does the chart show the observations themselves, avoiding cosmetic spline interpolation while overlaying any statistical trend smoother (such as LOESS or OLS) as a separate trace?
 ...
 page 57, lie-factor, The Lie Factor: Is the size of each mark proportional to its number? Divide the size of an effect in the chart by its size in the data; a Lie Factor outside 0.95 to 1.05 is a distortion.
-...
-page 191, judgment, Judgment: Where the chart breaks one of these principles, does the exception show the data better?
 ...
 page 129, paired-data-diagonal, Plot paired measurements against a y = x diagonal: When comparing two matched measurements in identical units (such as before versus after), does a scatter plot with equal axis limits and a y = x line show shifts more clearly than paired bars?
 ...

@@ -308,7 +308,11 @@ fn extract_stage_evidence<K: LedgerKind, R: Serialize>(
         .transpose()?;
     let chart = if want_chart {
         let findings_json = serde_json::to_value(findings)?;
-        Some(ChartEvidence::from_survey(&read_json, &findings_json)?)
+        Some(ChartEvidence::from_survey(
+            spec.id,
+            &read_json,
+            &findings_json,
+        )?)
     } else {
         None
     };

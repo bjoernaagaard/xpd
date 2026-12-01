@@ -1,0 +1,19 @@
+Use `xpd tables` when you build, revise, or review presentation tables and data grids in Python (Plotly `go.Table`, Dash AG Grid) or JavaScript and TypeScript (`ag-grid-react`, `ag-grid-community`, Plotly table traces). It checks vertical rules, zebra striping, number formatting, decimal alignment, topical row grouping, raw headers, and zero-versus-missing clarity against the 44 tabular principles in `rules/xpd/present.yml`. See the [table review guide](../../guides/tables/) and [table gallery](../../guides/table-examples/).
+
+## Examples
+
+```console
+$ xpd tables --questions --format json | jq '{workflow, questions: (.questions | length), findings: (.findings | length)}'
+{
+  "workflow": "tables",
+  "questions": 44,
+  "findings": 9
+}
+```
+
+## Exit status
+
+| Exit code | Meaning |
+| --- | --- |
+| `0` | Ledger printed or run stage succeeded |
+| `1` | Gate rejected a change or `finish` blocked on open fixes, remaining findings, or unanswered checklist items |

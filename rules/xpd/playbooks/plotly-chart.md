@@ -13,7 +13,7 @@ Users expect you to help pick and tailor the visual theme rather than forcing ba
 | **Soft Grid** | Clean light apps needing horizontal guides | `pio.templates.default = "plotly_white+xgridoff"` with `#F8FAFC` surface and `#E2E8F0` y-only grid |
 | **Transparent (host-matched)** | Embedded Dash, Streamlit, or React cards | `paper_bgcolor="rgba(0,0,0,0)"`, `plot_bgcolor="rgba(0,0,0,0)"`, `xaxis_showgrid=False`, matched to host ink |
 
-Check the `packages` inventory printed by `xpd charts` (`plotly`, `great-tables`, `dash`, `dash-ag-grid`, `matplotlib`, `seaborn`); if a fitting package is missing, ask the user whether to install it before falling back to manual code.
+Check the `packages` inventory printed by `xpd charts`, `xpd tables`, and `xpd views` (`plotly`, `great-tables`, `dash`, `dash-ag-grid`, `matplotlib`, `seaborn`); if a fitting package is missing, ask the user whether to install it before falling back to manual code.
 
 ## Asks
 
@@ -158,11 +158,12 @@ def summary_table(rows: list[tuple[str, float, float]]) -> go.Figure:
 
 ## Commands
 
-1. `xpd chart-review <file> --format json` lists each figure in the file with its mechanical Tufte findings and per-figure checklist across all 57 principles of the book.
-2. `xpd chart-review <file> --adapter <adapter.py> --format json` renders the figures that the adapter's `figures()` returns in the project's Python and checks all 10 runtime facts (canvas, values, colors, x-values, text, axes, banking, table-borders, table-numbers, and table-structure).
-3. `xpd chart-review start <paths> --check "<tests>" --adapter <adapter.py>` starts a recorded review ledger so `plan`, `gate`, and `finish` verify every fix and every checklist item.
-4. `xpd rules --rule plotly --format json` gives the documentation of each plotly rule, with the page of the book, the plotly code to write and the questions of the review that the rule reports.
-5. `xpd find "<chart form>" --kind rule` names the rule for a form, such as "small multiples" or "pie chart".
+1. `xpd present <paths> --format json` surveys `charts`, `tables`, `views`, and `animate` in parallel and recommends which tracks fit the files.
+2. `xpd charts <file> --format json` reviews single-panel statistical charts; `xpd tables <file> --format json` reviews presentation tables and AG Grid; `xpd views <file> --format json` reviews multi-panel layouts, maps, networks, hierarchies, flows, and report narrative.
+3. Pass `--adapter <adapter.py>` to `xpd charts`, `xpd tables`, or `xpd views` to measure rendered figures and tables across all 14 runtime facts in Rust.
+4. `xpd charts start <paths> --check "<tests>" --adapter <adapter.py>` (or `xpd tables start` / `xpd views start`) starts a recorded review ledger so `plan`, `gate`, and `finish` verify every fix and every checklist item.
+5. `xpd rules --rule plotly --format json` gives the documentation of each plotly rule, with the page of the book, the plotly code to write, and the review questions that the rule reports.
+6. `xpd find "<chart form>" --kind rule` names the rule for a form, such as "small multiples" or "pie chart".
 
 ## Rules
 

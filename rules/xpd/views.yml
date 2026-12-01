@@ -1,0 +1,24 @@
+workflow: views
+catalog: present.yml
+summary: "Review multi-panel layouts, Dash dashboards, geospatial maps, networks, hierarchies, flows, and report narrative presentation."
+figure_kinds:
+  - map
+  - panels
+  - network
+  - hierarchy
+  - flow
+  - view
+groups:
+  - graphical-integrity
+  - data-ink-and-chartjunk
+  - encoding-and-form
+  - words-and-layout
+core_questions:
+  - substance
+  - purpose
+  - compare
+  - integrate-text
+  - headline-states-takeaway
+  - display-provenance-and-method
+  - words-spelled-out
+  - type-case

@@ -8,32 +8,20 @@ use regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::chart_review;
+use crate::chart_review::{self, PresentationWorkflow};
 
 use super::orchestration::AcceptedState;
 use super::run_journal::{Answered, ChecklistVerdict};
+use super::workflow_registry::WorkflowId;
 
-/// Minimum character length for substantive chart checklist reasons and finding exceptions.
+/// Minimum character length for substantive presentation checklist reasons and finding exceptions.
 const MIN_REASON_LEN: usize = 25;
 /// Minimum character length when accepting a `wrong`-tier distortion finding without fixing it.
 const MIN_WRONG_EXCEPTION_LEN: usize = 40;
 
-/// Universal chart principles that cannot be waived with `na`.
-const CORE_CHART_QUESTIONS: [&str; 13] = [
-    "show-the-data",
-    "substance",
-    "compare",
-    "purpose",
-    "labels",
-    "lie-factor",
-    "design-variation",
-    "data-ink",
-    "color-deficient",
-    "labels-on-graphic",
-    "horizontal-shape",
-    "words-spelled-out",
-    "type-case",
-];
+fn default_charts_workflow() -> PresentationWorkflow {
+    PresentationWorkflow::Charts
+}
 
 static RUBBER_STAMP_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
@@ -42,9 +30,11 @@ static RUBBER_STAMP_RE: LazyLock<Regex> = LazyLock::new(|| {
     .expect("valid rubber-stamp regex")
 });
 
-/// Snapshot of surveyed figures, runtime facts, and active mechanical findings for `xpd charts`.
+/// Snapshot of surveyed figures, runtime facts, and active mechanical findings for presentation ledgers.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) struct ChartEvidence {
+    #[serde(default = "default_charts_workflow")]
+    workflow: PresentationWorkflow,
     figures: BTreeMap<String, FigureRecord>,
     facts: Value,
     findings: BTreeMap<String, FindingRecord>,
@@ -66,9 +56,15 @@ struct FindingRecord {
 }
 
 impl ChartEvidence {
-    /// Builds chart evidence from serialized `read` and `findings` values of a `charts` survey.
-    pub(super) fn from_survey(read: &Value, findings_json: &Value) -> Result<Self> {
+    /// Builds presentation evidence from serialized `read` and `findings` values of a survey.
+    pub(super) fn from_survey(
+        workflow: WorkflowId,
+        read: &Value,
+        findings_json: &Value,
+    ) -> Result<Self> {
         let inv = chart_review::load()?;
+        let workflow = PresentationWorkflow::from_workflow_id(workflow)
+            .unwrap_or(PresentationWorkflow::Charts);
         let mut figures = BTreeMap::new();
         for fig in read["figures"].as_array().into_iter().flatten() {
             let Some(id) = fig["id"].as_str() else {
@@ -113,6 +109,7 @@ impl ChartEvidence {
             );
         }
         Ok(Self {
+            workflow,
             figures,
             facts: read["facts"].clone(),
             findings,
@@ -145,7 +142,7 @@ impl ChartEvidence {
         let inv = chart_review::catalog();
         let mut stale = BTreeSet::new();
         for owner in stale_owners {
-            for question in &inv.questions {
+            for question in inv.questions_for(self.workflow) {
                 stale.insert(format!("{owner}/{}", question.id));
             }
         }
@@ -166,9 +163,11 @@ impl ChartEvidence {
             answer.item
         );
         if answer.verdict == ChecklistVerdict::NotApplicable {
+            let inv = chart_review::load()?;
             ensure!(
-                !CORE_CHART_QUESTIONS.contains(&question),
-                "chart checklist violation: na does not apply to core chart principle {}",
+                !inv.is_core_question(self.workflow, question),
+                "{} checklist violation: na does not apply to core principle {}",
+                self.workflow.as_str(),
                 answer.item
             );
             return Ok(());

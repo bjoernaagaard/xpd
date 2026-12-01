@@ -1,23 +1,28 @@
-# Charts and DSPy 3.5 workflows
+# Presentation and DSPy 3.5 workflows
 
-Read this file when running `xpd charts` or `xpd dspy`. Pull full checklists with
-`xpd <workflow> --questions --format json` and verify APIs with `xpd find` and `xpd api`.
+Read this file when running `xpd present`, `xpd charts`, `xpd tables`, `xpd views`, or `xpd dspy`.
+Pull focused checklists with `xpd <workflow> --questions --format json` and verify APIs with
+`xpd find` and `xpd api`.
 
-## `xpd charts`
+## `xpd present` (`charts`, `tables`, `views`, `animate`)
 
-Review charts and presentation tables across Plotly, Dash, AG Grid, Matplotlib, Seaborn, pandas,
-and JavaScript or TypeScript Plotly against 165 principles from ten visualization and table books.
+`xpd present <paths>` surveys all four data presentation tracks in parallel, recommends the tracks
+that match detected artifacts or open ledgers, and coordinates durable multi-track runs via
+`xpd present start|select|advance|status|resume`.
+
+| Track | Command | Scope |
+| --- | --- | --- |
+| `charts` | `xpd charts` | Single-panel statistical charts in Plotly, Matplotlib, Seaborn, pandas, and JS/TS Plotly (110 principles) |
+| `tables` | `xpd tables` | Presentation tables and data grids in `go.Table`, Dash AG Grid, and AG Grid React/Community (44 principles) |
+| `views` | `xpd views` | Multi-panel layouts, Dash dashboards, geospatial maps, networks, hierarchies, flows, and report narrative (61 principles) |
+| `animate` | `xpd animate` | Editable `ManimGX` motion explainers, previews, and final renders (see `xpd-animate`) |
 
 - **Playbook**: run `xpd api xpd/recipe/plotly-chart` before building or revising Plotly figures.
 - **Theme guidance**: default to **Warm Editorial** (`pio.templates["warm_editorial"]` in `xpd api xpd/recipe/plotly-chart`) instead of bare `"simple_white"` or Plotly's tinted stock theme. Users expect proactive help choosing a look: if the user has not picked a theme or dislikes Warm Editorial or the other passing presets (Slate Dark `"plotly_dark+xgridoff"`, Soft Grid `"plotly_white+xgridoff"`, Transparent host-matched `rgba(0,0,0,0)`), suggest fitting options and tailor a custom non-tinted theme with them.
-- **Filter scope**: narrow large checklists with `--book <book>` and `--tier wrong|bad|ugly`.
-- **Adapters**: pass `--adapter figures.py` exposing `figures()` for Python figures, or a command
-  adapter printing JSON metadata for JS/TS charts and tables.
-- **High-signal issues**: pie charts vs sorted bar charts, dual y-axes, non-zero bar baselines,
-  rainbow or non-CVD-safe palettes, all-caps titles, unaligned or noisy tables, missing
-  uncertainty intervals, log-scale traps, and unreadable geospatial or dense labels.
-- **Ledger lifecycle**: follow the 7-step contract (`start` -> `plan` -> `approve` if needed ->
-  `gate` -> `finish`) and verify `xpd charts status --format json` reports `"finished": true`.
+- **Cross-track hints**: each workflow scans only its own artifacts (`xpd charts` skips tables and maps and prints a hint to run `xpd tables` or `xpd views`).
+- **Filter scope**: narrow checklists with `--book <book>` and `--tier wrong|bad|ugly`.
+- **Adapters**: pass `--adapter figures.py` exposing `figures()` for Python figures and tables, or a command adapter printing JSON metadata for JS/TS charts and AG Grid tables.
+- **Ledger lifecycle**: follow the 7-step contract (`start` -> `plan` -> `approve` if needed -> `gate` -> `finish`) on each track and verify `xpd <workflow> status --format json` reports `"finished": true`.
 
 ## `xpd dspy`
 

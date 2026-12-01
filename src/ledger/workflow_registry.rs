@@ -31,8 +31,10 @@ pub(crate) enum WorkflowId {
     MathOpt,
     Modeling,
     Optimize,
+    Tables,
     TimeSeries,
     Untangle,
+    Views,
 }
 
 /// How a workflow validates runtime adapters, `--target`, and worker survey facts.
@@ -253,8 +255,10 @@ impl WorkflowId {
         Self::MathOpt,
         Self::Modeling,
         Self::Optimize,
+        Self::Tables,
         Self::TimeSeries,
         Self::Untangle,
+        Self::Views,
     ];
 
     /// The exact kebab-case CLI subcommand and wire identifier for this workflow.
@@ -269,8 +273,10 @@ impl WorkflowId {
             Self::MathOpt => "math-opt",
             Self::Modeling => "modeling",
             Self::Optimize => "optimize",
+            Self::Tables => "tables",
             Self::TimeSeries => "time-series",
             Self::Untangle => "untangle",
+            Self::Views => "views",
         }
     }
 
@@ -291,7 +297,19 @@ impl WorkflowId {
             Self::Charts => base
                 .with_adapter(WorkflowAdapterPolicy::CommittedPython)
                 .with_checklist(ChecklistPolicy::RequiredFigureInventory {
-                    empty_error: "no charts or presentation tables found in the selected files",
+                    empty_error: "no charts found in the selected files",
+                })
+                .with_chart_evidence(ChartEvidencePolicy::ChartFacts),
+            Self::Tables => base
+                .with_adapter(WorkflowAdapterPolicy::CommittedPython)
+                .with_checklist(ChecklistPolicy::RequiredFigureInventory {
+                    empty_error: "no presentation tables found in the selected files",
+                })
+                .with_chart_evidence(ChartEvidencePolicy::ChartFacts),
+            Self::Views => base
+                .with_adapter(WorkflowAdapterPolicy::CommittedPython)
+                .with_checklist(ChecklistPolicy::RequiredFigureInventory {
+                    empty_error: "no views, maps, multi-panel figures, or visual displays found in the selected files",
                 })
                 .with_chart_evidence(ChartEvidencePolicy::ChartFacts),
             Self::DataPrep => base

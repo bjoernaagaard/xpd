@@ -303,6 +303,8 @@ fn run_static_workflow(
 ) -> Result<AuditSurvey> {
     match workflow {
         WorkflowId::Charts => crate::chart_review::audit_survey(paths, tree, top, commit),
+        WorkflowId::Tables => crate::chart_review::audit_tables_survey(paths, tree, top, commit),
+        WorkflowId::Views => crate::chart_review::audit_views_survey(paths, tree, top, commit),
         WorkflowId::DataPrep => crate::data_prep::audit_survey(paths, tree, top, commit),
         WorkflowId::Discover => crate::discover::audit_survey(paths, tree, top, commit),
         WorkflowId::Dspy => crate::dspy_review::audit_survey(paths, tree, top, commit),

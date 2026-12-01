@@ -14,6 +14,7 @@ use crate::ledger::adapter_runner::invoke_adapter;
 use crate::ledger::{AdapterPolicy, FindingPlace};
 
 use super::color::{self, Rgb};
+use super::inventory::PresentationWorkflow;
 use super::{
     Finding, Kind, is_all_caps, is_rainbow_scale, legend_inside_plot, looks_like_identifier,
 };
@@ -118,6 +119,7 @@ pub(crate) fn measure(
     adapter: &str,
     work_dir: &Path,
     policy: AdapterPolicy,
+    workflow: PresentationWorkflow,
 ) -> Result<RuntimeResult> {
     let payload = match invoke_adapter(adapter, work_dir, FIGURE_FACTS_PY) {
         Ok(payload) => payload,
@@ -174,15 +176,19 @@ pub(crate) fn measure(
             adapter,
         };
 
+        let mut figure_findings = Vec::new();
         let facts = match library.as_str() {
-            "ag-grid" => analyze_ag_grid(&ctx, spec, &mut findings),
+            "ag-grid" => analyze_ag_grid(&ctx, spec, &mut figure_findings),
             "matplotlib" => analyze_matplotlib(
                 &ctx,
                 entry.get("raw").unwrap_or(&Value::Null),
-                &mut findings,
+                &mut figure_findings,
             ),
-            _ => analyze_plotly(&ctx, spec, &mut findings),
+            _ => analyze_plotly(&ctx, spec, &mut figure_findings),
         };
+        if runtime_figure_matches_workflow(workflow, library.as_str(), spec) {
+            findings.extend(figure_findings);
+        }
 
         analyzed_figures.push(json!({
             "name": name,
@@ -199,6 +205,34 @@ pub(crate) fn measure(
         }),
         findings,
     })
+}
+
+fn runtime_figure_matches_workflow(
+    workflow: PresentationWorkflow,
+    library: &str,
+    spec: &Value,
+) -> bool {
+    let is_ag_grid = library == "ag-grid";
+    let plotly_traces = spec.get("data").and_then(Value::as_array);
+    let is_plotly_table_only = plotly_traces.is_some_and(|traces| {
+        !traces.is_empty()
+            && traces
+                .iter()
+                .filter(|t| t.get("visible").and_then(Value::as_bool).unwrap_or(true))
+                .all(|t| t.get("type").and_then(Value::as_str) == Some("table"))
+    });
+    let has_plotly_table = plotly_traces.is_some_and(|traces| {
+        traces
+            .iter()
+            .filter(|t| t.get("visible").and_then(Value::as_bool).unwrap_or(true))
+            .any(|t| t.get("type").and_then(Value::as_str) == Some("table"))
+    });
+    match workflow {
+        PresentationWorkflow::Tables => is_ag_grid || has_plotly_table,
+        PresentationWorkflow::Charts | PresentationWorkflow::Views => {
+            !is_ag_grid && !is_plotly_table_only
+        }
+    }
 }
 
 /// Normalizes either `{"figures": [...]}` or `{"figures": {"name": {...}}}` into a sorted list.

@@ -260,7 +260,11 @@ enum Cmd {
     /// Start a guided RPG-style quest that clarifies your goal and recommends xpd workflows step by step.
     #[command(subcommand)]
     Quest(crate::quest::QuestCommand),
+    /// Triage and coordinate data presentation workflows (charts, tables, views, animate).
+    Present(crate::present::PresentArgs),
     Charts(crate::chart_review::ChartReviewArgs),
+    Tables(crate::chart_review::TablesReviewArgs),
+    Views(crate::chart_review::ViewsReviewArgs),
     /// Audit the preparation of features and targets, from raw data through scaling.
     DataPrep(crate::data_prep::DataPrepArgs),
     /// Analyze time series cadence, seasonalities, breaks, and groups before forecasting.
@@ -403,7 +407,10 @@ pub fn run() -> ExitCode {
             }
             print_entries(&[entry], format, Detail::Full)
         })()),
+        Cmd::Present(args) => command_result(args.run(default_format)),
         Cmd::Charts(args) => command_result(args.run(default_format)),
+        Cmd::Tables(args) => command_result(args.run(default_format)),
+        Cmd::Views(args) => command_result(args.run(default_format)),
         Cmd::DataPrep(args) => command_result(args.run(default_format)),
         Cmd::TimeSeries(args) => command_result(args.run(default_format)),
         Cmd::FeatureEngineering(args) => command_result(args.run(default_format)),
@@ -1098,7 +1105,10 @@ fn uses_thread_pool(cmd: &Cmd) -> bool {
     match cmd {
         Cmd::Check(_)
         | Cmd::Audit(_)
+        | Cmd::Present(_)
         | Cmd::Charts(_)
+        | Cmd::Tables(_)
+        | Cmd::Views(_)
         | Cmd::DataPrep(_)
         | Cmd::TimeSeries(_)
         | Cmd::FeatureEngineering(_)

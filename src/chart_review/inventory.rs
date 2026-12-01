@@ -1,6 +1,7 @@
-//! The embedded chart catalog (`rules/xpd/charts.yml`): books, groups, questions, measured facts
-//! and finding kinds, shared by `xpd charts` and `xpd rules --format json`. It is the only place a
-//! tier, group, heading, citation or plotly rule mapping of a finding kind is written.
+//! The embedded presentation catalog (`rules/xpd/present.yml`) and workflow manifests
+//! (`rules/xpd/charts.yml`, `rules/xpd/tables.yml`, `rules/xpd/views.yml`): books, groups,
+//! questions, measured facts and finding kinds, shared by `xpd charts`, `xpd tables`, `xpd views`,
+//! and `xpd rules --format json`.
 
 use std::collections::{BTreeMap, HashSet};
 use std::sync::LazyLock;
@@ -10,16 +11,81 @@ use clap::ValueEnum;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::ledger::WorkflowId;
+
 use super::{Group, Kind};
 
-/// The questions, books, and runtime facts embedded in xpd.
-const INVENTORY: &str = include_str!("../../rules/xpd/charts.yml");
+/// The shared questions, books, findings, and runtime facts embedded in xpd.
+const INVENTORY: &str = include_str!("../../rules/xpd/present.yml");
+/// Per-workflow manifests embedded in xpd.
+const CHARTS_MANIFEST: &str = include_str!("../../rules/xpd/charts.yml");
+const TABLES_MANIFEST: &str = include_str!("../../rules/xpd/tables.yml");
+const VIEWS_MANIFEST: &str = include_str!("../../rules/xpd/views.yml");
 
-/// The kind tag of a question that applies to every chart.
+/// The kind tag of a question that applies to every non-table visual figure.
 pub(crate) const ANY_CHART: &str = "any";
 
 /// The kind tag of a presentation table figure.
 pub(crate) const TABLE_KIND: &str = "table";
+
+/// The kind tag of a synthesized file-level view/narrative composition entry.
+pub(crate) const VIEW_KIND: &str = "view";
+
+/// One of the three presentation ledger workflows backed by `rules/xpd/present.yml`.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize, Serialize, ValueEnum,
+)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum PresentationWorkflow {
+    Charts,
+    Tables,
+    Views,
+}
+
+impl PresentationWorkflow {
+    /// Every presentation ledger workflow in display order.
+    pub(crate) const ALL: &'static [Self] = &[Self::Charts, Self::Tables, Self::Views];
+
+    /// Kebab-case workflow slug matching `WorkflowId::as_str`.
+    pub(crate) const fn as_str(self) -> &'static str {
+        match self {
+            Self::Charts => "charts",
+            Self::Tables => "tables",
+            Self::Views => "views",
+        }
+    }
+
+    /// Converts a registered workflow ID if it belongs to the presentation catalog.
+    pub(crate) const fn from_workflow_id(id: WorkflowId) -> Option<Self> {
+        match id {
+            WorkflowId::Charts => Some(Self::Charts),
+            WorkflowId::Tables => Some(Self::Tables),
+            WorkflowId::Views => Some(Self::Views),
+            _ => None,
+        }
+    }
+
+    /// Gallery directory slug under `website/src/content/docs/guides/`.
+    pub(crate) const fn gallery_slug(self) -> &'static str {
+        match self {
+            Self::Charts => "chart-examples",
+            Self::Tables => "table-examples",
+            Self::Views => "view-examples",
+        }
+    }
+}
+
+/// Declarative per-workflow manifest stored in `rules/xpd/{charts,tables,views}.yml`.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct WorkflowManifest {
+    pub(crate) workflow: PresentationWorkflow,
+    pub(crate) catalog: String,
+    pub(crate) summary: String,
+    pub(crate) figure_kinds: Vec<String>,
+    pub(crate) groups: Vec<String>,
+    pub(crate) core_questions: Vec<String>,
+}
 
 /// Wilke's three-tier figure defect classification (Fundamentals of Data Visualization, Ch. 1).
 #[derive(
@@ -150,12 +216,14 @@ pub(crate) struct Fact {
     pub(crate) text: String,
 }
 
-/// One review question with multi-book citations, severity tier, and Wilke task tag.
+/// One review question with multi-book citations, severity tier, workflow ownership, and task tag.
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub(crate) struct Question {
     pub(crate) id: String,
     pub(crate) tier: Tier,
     pub(crate) task: String,
+    pub(crate) primary_workflow: PresentationWorkflow,
+    pub(crate) workflows: Vec<PresentationWorkflow>,
     pub(crate) sources: Vec<SourceRef>,
     pub(crate) principle: String,
     pub(crate) text: String,
@@ -174,7 +242,7 @@ impl Question {
     pub(crate) fn primary_source(&self) -> &SourceRef {
         self.sources
             .first()
-            .expect("every chart-review question declares at least one source")
+            .expect("every presentation review question declares at least one source")
     }
 
     /// Page number of the primary source.
@@ -187,9 +255,22 @@ impl Question {
         self.sources.iter().any(|src| src.book == book)
     }
 
-    /// Whether this question applies to a figure of `figure_kind`.
-    pub(crate) fn applies_to(&self, figure_kind: &str) -> bool {
+    /// Whether this question applies to `workflow`.
+    pub(crate) fn in_workflow(&self, workflow: PresentationWorkflow) -> bool {
+        self.workflows.contains(&workflow)
+    }
+
+    /// Whether this question applies to a figure of `figure_kind` inside `workflow`.
+    pub(crate) fn applies_to(&self, workflow: PresentationWorkflow, figure_kind: &str) -> bool {
+        if !self.in_workflow(workflow) {
+            return false;
+        }
         let is_table = figure_kind == TABLE_KIND;
+        if figure_kind == VIEW_KIND {
+            return self.scope == Scope::Page
+                || (self.primary_workflow == PresentationWorkflow::Views
+                    && self.kinds.iter().any(|kind| kind == ANY_CHART));
+        }
         self.kinds
             .iter()
             .any(|kind| kind == figure_kind || (!is_table && kind == ANY_CHART))
@@ -273,7 +354,7 @@ impl Question {
         }
     }
 
-    /// JSON representation for `xpd charts --questions`.
+    /// JSON representation for `xpd {charts,tables,views} --questions`.
     pub(crate) fn to_catalog_json(&self, inv: &Inventory) -> Value {
         let primary = self.primary_source();
         let rules: Vec<String> = inv
@@ -289,6 +370,9 @@ impl Question {
             "id": self.id,
             "tier": self.tier,
             "task": self.task,
+            "primary_workflow": self.primary_workflow,
+            "workflows": self.workflows,
+            "gallery": self.primary_workflow.gallery_slug(),
             "book": primary.book,
             "page": primary.page,
             "chapter": primary.chapter,
@@ -307,20 +391,61 @@ impl Question {
     }
 }
 
-/// Every book, group, question, runtime fact, finding kind and book conflict of the chart review.
+/// Raw YAML payload of `rules/xpd/present.yml`.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
+struct RawInventory {
+    books: BTreeMap<String, BookMeta>,
+    groups: Vec<GroupMeta>,
+    facts: Vec<Fact>,
+    questions: Vec<Question>,
+    findings: Vec<FindingMeta>,
+    #[serde(default)]
+    conflicts: Vec<Conflict>,
+}
+
+/// Every book, group, question, runtime fact, finding kind, book conflict, and workflow manifest.
+#[derive(Debug)]
 pub(crate) struct Inventory {
     pub(crate) books: BTreeMap<String, BookMeta>,
     pub(crate) groups: Vec<GroupMeta>,
     pub(crate) facts: Vec<Fact>,
     pub(crate) questions: Vec<Question>,
     pub(crate) findings: Vec<FindingMeta>,
-    #[serde(default)]
     pub(crate) conflicts: Vec<Conflict>,
+    pub(crate) manifests: BTreeMap<PresentationWorkflow, WorkflowManifest>,
 }
 
 impl Inventory {
+    /// Manifest for one presentation workflow.
+    pub(crate) fn manifest(&self, workflow: PresentationWorkflow) -> &WorkflowManifest {
+        self.manifests
+            .get(&workflow)
+            .expect("load checked that every presentation workflow has a manifest")
+    }
+
+    /// Whether `question_id` is a non-waivable core principle for `workflow`.
+    pub(crate) fn is_core_question(
+        &self,
+        workflow: PresentationWorkflow,
+        question_id: &str,
+    ) -> bool {
+        self.manifest(workflow)
+            .core_questions
+            .iter()
+            .any(|id| id == question_id)
+    }
+
+    /// Questions belonging to `workflow`, in catalog order.
+    pub(crate) fn questions_for(
+        &self,
+        workflow: PresentationWorkflow,
+    ) -> impl Iterator<Item = &Question> {
+        self.questions
+            .iter()
+            .filter(move |question| question.in_workflow(workflow))
+    }
+
     /// The question with `id`.
     pub(crate) fn question(&self, id: &str) -> Option<&Question> {
         self.questions.iter().find(|question| question.id == id)
@@ -441,7 +566,7 @@ impl Inventory {
     }
 }
 
-/// The kebab-case name of a finding kind, as written in `charts.yml`.
+/// The kebab-case name of a finding kind, as written in `present.yml`.
 pub(crate) fn kind_name(kind: Kind) -> String {
     kind.to_possible_value()
         .expect("no finding kind is skipped")
@@ -449,7 +574,7 @@ pub(crate) fn kind_name(kind: Kind) -> String {
         .to_owned()
 }
 
-/// The kebab-case id of a group, as written in `charts.yml`.
+/// The kebab-case id of a group, as written in `present.yml`.
 fn group_name(group: Group) -> String {
     group
         .to_possible_value()
@@ -458,13 +583,13 @@ fn group_name(group: Group) -> String {
         .to_owned()
 }
 
-/// Checks that the catalog is whole: every finding kind and group is declared once, and every
-/// reference to a question, group or book resolves.
+/// Checks that the catalog and workflow manifests are whole and consistent.
 fn validate(inv: &Inventory) -> Result<()> {
     let question_ids: HashSet<&str> = inv.questions.iter().map(|q| q.id.as_str()).collect();
     if question_ids.len() != inv.questions.len() {
-        bail!("charts.yml declares a question id twice");
+        bail!("present.yml declares a question id twice");
     }
+    let group_ids: HashSet<&str> = inv.groups.iter().map(|g| g.id.as_str()).collect();
     for kind in Kind::value_variants() {
         let name = kind_name(*kind);
         let count = inv
@@ -474,7 +599,7 @@ fn validate(inv: &Inventory) -> Result<()> {
             .count();
         if count != 1 {
             bail!(
-                "charts.yml findings must declare finding kind `{name}` exactly once, found {count}"
+                "present.yml findings must declare finding kind `{name}` exactly once, found {count}"
             );
         }
     }
@@ -482,78 +607,137 @@ fn validate(inv: &Inventory) -> Result<()> {
         let id = group_name(*group);
         let count = inv.groups.iter().filter(|meta| meta.id == id).count();
         if count != 1 {
-            bail!("charts.yml groups must declare group `{id}` exactly once, found {count}");
+            bail!("present.yml groups must declare group `{id}` exactly once, found {count}");
         }
     }
-    let mut rules_seen: HashSet<&str> = HashSet::new();
-    for finding in &inv.findings {
-        if Kind::from_str(&finding.id, false).is_err() {
-            bail!(
-                "charts.yml findings names `{}`, which is not a finding kind of xpd",
-                finding.id
-            );
-        }
-        if finding.questions.is_empty() {
-            bail!("charts.yml finding `{}` names no question", finding.id);
-        }
-        for question in &finding.questions {
-            if !question_ids.contains(question.as_str()) {
-                bail!(
-                    "charts.yml finding `{}` names unknown question `{question}`",
-                    finding.id
-                );
-            }
-        }
-        if Group::from_str(&finding.group, false).is_err() {
-            bail!(
-                "charts.yml finding `{}` names unknown group `{}`",
-                finding.id,
-                finding.group
-            );
-        }
-        for rule in &finding.rules {
-            if !rules_seen.insert(rule) {
-                bail!("charts.yml maps plotly rule `{rule}` to more than one finding kind");
-            }
-        }
-    }
+    validate_findings(inv, &question_ids)?;
     for question in &inv.questions {
         if question.sources.is_empty() {
-            bail!("charts.yml question `{}` cites no source", question.id);
+            bail!("present.yml question `{}` cites no source", question.id);
+        }
+        if !question.workflows.contains(&question.primary_workflow) {
+            bail!(
+                "present.yml question `{}` primary_workflow `{}` is not listed in workflows",
+                question.id,
+                question.primary_workflow.as_str()
+            );
         }
         for source in &question.sources {
             if !inv.books.contains_key(&source.book) {
                 bail!(
-                    "charts.yml question `{}` cites unknown book `{}`",
+                    "present.yml question `{}` cites unknown book `{}`",
                     question.id,
                     source.book
                 );
             }
         }
     }
-    for finding in &inv.findings {
-        if let Some(cite) = &finding.cite
-            && !inv.books.contains_key(&cite.book)
-        {
-            bail!(
-                "charts.yml finding `{}` cites unknown book `{}`",
-                finding.id,
-                cite.book
-            );
-        }
-    }
     for conflict in &inv.conflicts {
         if !question_ids.contains(conflict.question.as_str()) {
             bail!(
-                "charts.yml conflict names unknown question `{}`",
+                "present.yml conflict names unknown question `{}`",
                 conflict.question
             );
         }
         for book in conflict.positions.keys() {
             if !inv.books.contains_key(book) {
                 bail!(
-                    "charts.yml conflict on `{}` quotes unknown book `{book}`",
+                    "present.yml conflict on `{}` quotes unknown book `{book}`",
                     conflict.question
+                );
+            }
+        }
+    }
+    validate_manifests(inv, &group_ids)?;
+    Ok(())
+}
+
+fn validate_findings(inv: &Inventory, question_ids: &HashSet<&str>) -> Result<()> {
+    let mut rules_seen: HashSet<&str> = HashSet::new();
+    for finding in &inv.findings {
+        if Kind::from_str(&finding.id, false).is_err() {
+            bail!(
+                "present.yml findings names `{}`, which is not a finding kind of xpd",
+                finding.id
+            );
+        }
+        if finding.questions.is_empty() {
+            bail!("present.yml finding `{}` names no question", finding.id);
+        }
+        for question in &finding.questions {
+            if !question_ids.contains(question.as_str()) {
+                bail!(
+                    "present.yml finding `{}` names unknown question `{question}`",
+                    finding.id
+                );
+            }
+        }
+        if Group::from_str(&finding.group, false).is_err() {
+            bail!(
+                "present.yml finding `{}` names unknown group `{}`",
+                finding.id,
+                finding.group
+            );
+        }
+        for rule in &finding.rules {
+            if !rules_seen.insert(rule) {
+                bail!("present.yml maps plotly rule `{rule}` to more than one finding kind");
+            }
+        }
+        if let Some(cite) = &finding.cite
+            && !inv.books.contains_key(&cite.book)
+        {
+            bail!(
+                "present.yml finding `{}` cites unknown book `{}`",
+                finding.id,
+                cite.book
+            );
+        }
+    }
+    Ok(())
+}
+
+fn validate_manifests(inv: &Inventory, group_ids: &HashSet<&str>) -> Result<()> {
+    for &wf in PresentationWorkflow::ALL {
+        let manifest = inv
+            .manifests
+            .get(&wf)
+            .with_context(|| format!("missing manifest for `{}`", wf.as_str()))?;
+        if manifest.workflow != wf {
+            bail!(
+                "rules/xpd/{}.yml declares workflow `{}` instead of `{}`",
+                wf.as_str(),
+                manifest.workflow.as_str(),
+                wf.as_str()
+            );
+        }
+        if manifest.catalog != "present.yml" {
+            bail!(
+                "rules/xpd/{}.yml must reference catalog `present.yml`, found `{}`",
+                wf.as_str(),
+                manifest.catalog
+            );
+        }
+        for group in &manifest.groups {
+            if !group_ids.contains(group.as_str()) {
+                bail!(
+                    "rules/xpd/{}.yml references unknown group `{group}`",
+                    wf.as_str()
+                );
+            }
+        }
+        for core_id in &manifest.core_questions {
+            let Some(q) = inv.question(core_id) else {
+                bail!(
+                    "rules/xpd/{}.yml core_questions names unknown question `{core_id}`",
+                    wf.as_str()
+                );
+            };
+            if !q.in_workflow(wf) {
+                bail!(
+                    "rules/xpd/{}.yml core_questions names `{core_id}`, which does not belong to `{}`",
+                    wf.as_str(),
+                    wf.as_str()
                 );
             }
         }
@@ -561,11 +745,42 @@ fn validate(inv: &Inventory) -> Result<()> {
     Ok(())
 }
 
-/// Parses and checks the embedded catalog.
+/// Parses and checks the embedded catalog and per-workflow manifests.
 fn parse() -> Result<Inventory> {
-    let inv: Inventory =
-        serde_saphyr::from_str(INVENTORY).context("rules/xpd/charts.yml does not parse")?;
-    validate(&inv).context("rules/xpd/charts.yml is not consistent")?;
+    let raw: RawInventory =
+        serde_saphyr::from_str(INVENTORY).context("rules/xpd/present.yml does not parse")?;
+    let mut manifests = BTreeMap::new();
+    for (wf, name, source) in [
+        (
+            PresentationWorkflow::Charts,
+            "rules/xpd/charts.yml",
+            CHARTS_MANIFEST,
+        ),
+        (
+            PresentationWorkflow::Tables,
+            "rules/xpd/tables.yml",
+            TABLES_MANIFEST,
+        ),
+        (
+            PresentationWorkflow::Views,
+            "rules/xpd/views.yml",
+            VIEWS_MANIFEST,
+        ),
+    ] {
+        let parsed: WorkflowManifest =
+            serde_saphyr::from_str(source).with_context(|| format!("{name} does not parse"))?;
+        manifests.insert(wf, parsed);
+    }
+    let inv = Inventory {
+        books: raw.books,
+        groups: raw.groups,
+        facts: raw.facts,
+        questions: raw.questions,
+        findings: raw.findings,
+        conflicts: raw.conflicts,
+        manifests,
+    };
+    validate(&inv).context("presentation catalog is not consistent")?;
     Ok(inv)
 }
 
@@ -577,12 +792,12 @@ static CATALOG: LazyLock<Result<Inventory, String>> =
 pub(crate) fn load() -> Result<&'static Inventory> {
     CATALOG
         .as_ref()
-        .map_err(|error| anyhow!("chart inventory failed to load: {error}"))
+        .map_err(|error| anyhow!("presentation inventory failed to load: {error}"))
 }
 
 /// The catalog, for callers that run after `load` succeeded in the same command.
 pub(crate) fn catalog() -> &'static Inventory {
     CATALOG
         .as_ref()
-        .expect("xpd charts calls load before it reads finding kinds")
+        .expect("presentation workflows call load before reading finding kinds")
 }

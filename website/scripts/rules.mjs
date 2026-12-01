@@ -38,18 +38,21 @@ function severityText(rule) {
   return `${rule.severities.default}${strict}. A rule of the [house style](../../../commands/check/#house-style)`;
 }
 
-function reviewQuestions(rule, exampleIds) {
+function reviewQuestions(rule, exampleGalleries) {
   if (!rule.questions?.length) return [];
   return [
-    '## Questions of the chart review',
+    '## Questions of the presentation review',
     '',
-    'The rule reports in code what these questions of the [charts guide](../../../guides/charts/) ask of the drawn chart. `xpd charts` asks them for each chart, in plotly or in any other library.',
+    'The rule reports in code what these questions of the [presentation guides](../../../guides/present/) (`xpd charts`, `xpd tables`, and `xpd views`) ask of the drawn display.',
     '',
     '| Question | Page | Principle | What it asks |',
     '| --- | --- | --- | --- |',
     ...rule.questions.map((question) => {
       const { id } = question;
-      const link = exampleIds.has(id) ? `[${id}](../../../guides/chart-examples/${id}/)` : id;
+      const slug = exampleGalleries instanceof Map
+        ? exampleGalleries.get(id)
+        : (exampleGalleries.has(id) ? 'chart-examples' : undefined);
+      const link = slug ? `[${id}](../../../guides/${slug}/${id}/)` : id;
       return `| ${link} | ${question.page} | ${question.principle} | ${question.text.replaceAll('|', '\\|')} |`;
     }),
     '',

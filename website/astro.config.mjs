@@ -58,20 +58,32 @@ export default defineConfig({
           label: 'Data and ML ledgers',
           collapsed: true,
           items: [
-            ...['data-prep', 'time-series', 'feature-engineering', 'modeling', 'math-opt', 'charts'].map(
+            ...['data-prep', 'time-series', 'feature-engineering', 'modeling', 'math-opt'].map(
               (id) => ({ slug: `guides/${id}` }),
             ),
           ],
         },
         {
-          label: 'Media and gallery',
+          label: 'Presentation and media',
           collapsed: true,
           items: [
-            { slug: 'guides/animate' },
+            ...['present', 'charts', 'tables', 'views', 'animate'].map((id) => ({
+              slug: `guides/${id}`,
+            })),
             {
               label: 'Chart gallery',
               collapsed: true,
               items: [{ autogenerate: { directory: 'guides/chart-examples' } }],
+            },
+            {
+              label: 'Table gallery',
+              collapsed: true,
+              items: [{ autogenerate: { directory: 'guides/table-examples' } }],
+            },
+            {
+              label: 'View gallery',
+              collapsed: true,
+              items: [{ autogenerate: { directory: 'guides/view-examples' } }],
             },
           ],
         },

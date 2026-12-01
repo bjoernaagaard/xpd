@@ -1,0 +1,17 @@
+workflow: tables
+catalog: present.yml
+summary: "Review presentation tables and data grids across Plotly go.Table, Dash AG Grid, and AG Grid React or Community."
+figure_kinds:
+  - table
+groups:
+  - tabular-presentation
+  - words-and-layout
+core_questions:
+  - table-alignment-and-precision
+  - table-rules-and-borders
+  - table-header-clarity
+  - table-caption-and-source
+  - order
+  - zero-and-missing
+  - words-spelled-out
+  - type-case

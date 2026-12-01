@@ -615,7 +615,7 @@ impl Worker {
             .then(|| ModelEvidence::from_read(&ledger["read"]))
             .transpose()?;
         let chart = (workflow.spec().chart_evidence == ChartEvidencePolicy::ChartFacts)
-            .then(|| ChartEvidence::from_survey(&ledger["read"], &ledger["findings"]))
+            .then(|| ChartEvidence::from_survey(workflow, &ledger["read"], &ledger["findings"]))
             .transpose()?;
         Ok((
             ids,
@@ -847,7 +847,11 @@ fn validate_worker_survey(workflow: WorkflowId, ledger: &serde_json::Value) -> R
         | WorkflowId::MathOpt
         | WorkflowId::Optimize
         | WorkflowId::Untangle => Ok(()),
-        WorkflowId::Charts | WorkflowId::DataPrep | WorkflowId::TimeSeries => check_facts_error(),
+        WorkflowId::Charts
+        | WorkflowId::Tables
+        | WorkflowId::Views
+        | WorkflowId::DataPrep
+        | WorkflowId::TimeSeries => check_facts_error(),
         WorkflowId::Modeling => {
             check_facts_error()?;
             ensure!(

@@ -549,7 +549,7 @@ fn classify(
             if let Some(kind) = express_kind(function) {
                 found.push((kind, "plotly"));
             }
-            if ["facet_col", "facet_row"]
+            if ["facet_col", "facet_row", "animation_frame"]
                 .iter()
                 .any(|key| syntax::keyword_arg(call, key).is_some())
             {
@@ -563,6 +563,8 @@ fn classify(
             }
         } else if name == "plotly.subplots.make_subplots" {
             found.push(("panels", "plotly"));
+        } else if name == "dash.Dash" || name == "dash.dcc.Graph" {
+            found.push(("panels", "dash"));
         } else if name == "dash_ag_grid.AgGrid" {
             found.push(("table", "ag-grid"));
         } else if let Some(function) = name.strip_prefix("seaborn.") {
@@ -1675,6 +1677,8 @@ fn express_kind(function: &str) -> Option<&'static str> {
         "scatter" | "scatter_3d" | "scatter_polar" | "scatter_matrix" | "strip" => "scatter",
         "box" | "violin" => "box",
         "imshow" | "density_heatmap" | "density_contour" => "heatmap",
+        "treemap" | "icicle" => "hierarchy",
+        "parallel_coordinates" | "parallel_categories" => "flow",
         "choropleth" | "choropleth_map" | "choropleth_mapbox" | "scatter_geo" | "scatter_map"
         | "scatter_mapbox" | "line_geo" | "line_map" | "line_mapbox" | "density_map"
         | "density_mapbox" => "map",
@@ -1699,6 +1703,8 @@ fn trace_kind(trace: &str, call: &Node<'_>) -> Option<&'static str> {
         }
         "box" | "violin" => "box",
         "heatmap" | "contour" | "image" | "histogram2d" => "heatmap",
+        "treemap" | "icicle" => "hierarchy",
+        "sankey" | "parcoords" | "parcats" => "flow",
         "choropleth" | "choroplethmap" | "choroplethmapbox" | "scattergeo" | "scattermap"
         | "scattermapbox" | "densitymap" | "densitymapbox" => "map",
         _ => return None,

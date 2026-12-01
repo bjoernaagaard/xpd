@@ -1,7 +1,7 @@
-//! `xpd chart-review`: the Duroxide ledger of Edward Tufte's "The Visual Display of Quantitative
-//! Information" across charts and presentation tables in Python (Plotly, `go.Table`, Dash AG Grid,
-//! Matplotlib, Seaborn, pandas) and JavaScript and TypeScript (`react-plotly.js`, `plotly.js`,
-//! `ag-grid-react`, `ag-grid-community`).
+//! Presentation review ledgers backed by the shared `rules/xpd/present.yml` catalog:
+//! `xpd charts` (single-panel statistical charts), `xpd tables` (presentation tables and AG Grid),
+//! and `xpd views` (multi-panel layouts, Dash dashboards, geospatial maps, networks, hierarchies,
+//! flows, and page-level narrative presentation).
 //!
 //! Mechanical findings (static AST rules plus optional `--adapter` runtime figure measurements)
 //! gate objectively on removal, while remaining per-figure judgment questions form a durable
@@ -16,7 +16,7 @@ mod tsx;
 use crate::javascript::is_js_ts;
 use crate::ledger::FindingPlace;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -30,18 +30,18 @@ use serde_json::{Value, json};
 
 use crate::ledger::gix_source::Listing;
 use crate::ledger::{
-    self, AdapterPolicy, ChecklistEntry, Ledger, Select, SurveyOutput, Tree, WorkflowId,
-    WorkflowPackages,
+    self, AdapterPolicy, ChecklistEntry, Ledger, LedgerFinding, LedgerKind, Select, SurveyOutput,
+    Tree, WorkflowId, WorkflowPackages,
 };
 use crate::output::Format;
 use crate::syntax;
 use crate::workspace::Workspace;
 
-pub(crate) use inventory::{Inventory, Tier, catalog, load};
+pub(crate) use inventory::{Inventory, PresentationWorkflow, Tier, catalog, load};
 
-pub(crate) type Finding = ledger::LedgerFinding<Kind>;
+pub(crate) type Finding = LedgerFinding<Kind>;
 
-/// The groups of `xpd charts` findings. Their headings and members are in `rules/xpd/charts.yml`.
+/// The groups of presentation findings. Their headings and members are in `rules/xpd/present.yml`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, ValueEnum)]
 #[serde(rename_all = "kebab-case")]
 pub(crate) enum Group {
@@ -53,8 +53,8 @@ pub(crate) enum Group {
     TabularPresentation,
 }
 
-/// Mechanical finding kinds of charts and presentation tables. Each kind's questions, tier, group,
-/// citation and plotly rules are in the `findings` list of `rules/xpd/charts.yml`.
+/// All mechanical finding kinds across charts, presentation tables, and views. Each kind's
+/// questions, tier, group, citation, and plotly rules are in `rules/xpd/present.yml`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, ValueEnum)]
 #[serde(rename_all = "kebab-case")]
 pub(crate) enum Kind {
@@ -115,39 +115,297 @@ pub(crate) enum Kind {
     MissingLabels,
 }
 
-impl ledger::LedgerKind for Kind {
-    type Group = Group;
-
-    const WORKFLOW: ledger::WorkflowId = ledger::WorkflowId::Charts;
-
-    const GROUPS: &'static [Group] = &[
-        Group::GraphicalIntegrity,
-        Group::DistributionsAndUncertainty,
-        Group::DataInkAndChartjunk,
-        Group::EncodingAndForm,
-        Group::WordsAndLayout,
-        Group::TabularPresentation,
-    ];
-
-    fn tier(self) -> Option<&'static str> {
-        Some(catalog().tier_of(self).as_str())
-    }
-
-    fn group(self) -> Group {
-        catalog().group_of(self)
-    }
-
-    fn heading(group: Group) -> &'static str {
-        catalog().heading_of(group)
-    }
-}
-
 impl Kind {
     /// The finding kind that the plotly rule `rule` reports, from the `findings` catalog.
     pub(crate) fn of_plotly_rule(rule: &str) -> Option<Self> {
         catalog().kind_of_rule(rule)
     }
+
+    /// Whether this finding kind is strictly a tabular-presentation rule.
+    const fn is_table_specific(self) -> bool {
+        matches!(
+            self,
+            Self::TableVerticalRules
+                | Self::TableZebraStriping
+                | Self::TableAlphabeticalOrder
+                | Self::TableUngroupedRows
+                | Self::TableUnformattedNumbers
+                | Self::TableNumberAlignment
+                | Self::TableRawHeader
+                | Self::TableMissingZeroAmbiguity
+        )
+    }
 }
+
+/// Mechanical finding kinds scoped to `xpd charts`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, ValueEnum)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum ChartKind {
+    NonZeroBaseline,
+    DualAxis,
+    ExtraDimensions,
+    DistortedSize,
+    UndeflatedMoney,
+    MissingContext,
+    LogScaleBars,
+    UnlabeledErrorBars,
+    DynamitePlot,
+    StackedOrOverlappingHistogram,
+    KdeBoundaryLeak,
+    SparseViolin,
+    OverplottedScatter,
+    DefaultTemplate,
+    BoxedFrame,
+    HeavyGrid,
+    RedundantColor,
+    PatternFill,
+    DecorativeGauge,
+    HeavyBoxPlot,
+    ThickLine,
+    PieChart,
+    SmallDataChart,
+    RainbowColorscale,
+    CvdCollision,
+    TooManyColors,
+    OversaturatedFill,
+    SmoothedData,
+    ExcessTicks,
+    AlphabeticalOrder,
+    ZeroMissingAmbiguity,
+    LegendInsteadOfLabels,
+    LegendOrderMismatch,
+    LabelCollision,
+    DataOnAxisLine,
+    ColumnNameLabel,
+    RotatedTicks,
+    AllCapsText,
+    TinyAxisLabels,
+    VerticalAspectRatio,
+    PoorBanking,
+    LegendInsidePlot,
+    MissingLabels,
+}
+
+/// Mechanical finding kinds scoped to `xpd tables`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, ValueEnum)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum TableKind {
+    TableVerticalRules,
+    TableZebraStriping,
+    TableAlphabeticalOrder,
+    TableUngroupedRows,
+    TableUnformattedNumbers,
+    TableNumberAlignment,
+    TableRawHeader,
+    TableMissingZeroAmbiguity,
+    AllCapsText,
+}
+
+/// Mechanical finding kinds scoped to `xpd views`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, ValueEnum)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum ViewKind {
+    NonEqualAreaChoropleth,
+    ExtraDimensions,
+    DistortedSize,
+    UndeflatedMoney,
+    MissingContext,
+    DefaultTemplate,
+    BoxedFrame,
+    HeavyGrid,
+    PatternFill,
+    AnimationInsteadOfMultiples,
+    FreeFacetScales,
+    RainbowColorscale,
+    CvdCollision,
+    TooManyColors,
+    OversaturatedFill,
+    ExcessTicks,
+    ZeroMissingAmbiguity,
+    InconsistentCompoundColors,
+    LegendInsteadOfLabels,
+    LegendOrderMismatch,
+    LabelCollision,
+    ColumnNameLabel,
+    RotatedTicks,
+    AllCapsText,
+    TinyAxisLabels,
+    LegendInsidePlot,
+    MissingLabels,
+}
+
+trait PresentationKind: LedgerKind<Group = Group> + Into<Kind> + TryFrom<Kind> {
+    const PRESENTATION: PresentationWorkflow;
+}
+
+macro_rules! impl_presentation_kind {
+    (
+        $ty:ident,
+        workflow = $wf:expr,
+        presentation = $pres:expr,
+        groups = [$($group:expr),+ $(,)?],
+        variants = [$($variant:ident),+ $(,)?]
+    ) => {
+        impl From<$ty> for Kind {
+            fn from(value: $ty) -> Self {
+                match value {
+                    $($ty::$variant => Self::$variant,)+
+                }
+            }
+        }
+
+        impl TryFrom<Kind> for $ty {
+            type Error = ();
+
+            fn try_from(value: Kind) -> std::result::Result<Self, Self::Error> {
+                match value {
+                    $(Kind::$variant => Ok(Self::$variant),)+
+                    _ => Err(()),
+                }
+            }
+        }
+
+        impl LedgerKind for $ty {
+            type Group = Group;
+
+            const WORKFLOW: WorkflowId = $wf;
+            const GROUPS: &'static [Group] = &[$($group),+];
+
+            fn tier(self) -> Option<&'static str> {
+                Some(catalog().tier_of(Kind::from(self)).as_str())
+            }
+
+            fn group(self) -> Group {
+                catalog().group_of(Kind::from(self))
+            }
+
+            fn heading(group: Group) -> &'static str {
+                catalog().heading_of(group)
+            }
+        }
+
+        impl PresentationKind for $ty {
+            const PRESENTATION: PresentationWorkflow = $pres;
+        }
+    };
+}
+
+impl_presentation_kind!(
+    ChartKind,
+    workflow = WorkflowId::Charts,
+    presentation = PresentationWorkflow::Charts,
+    groups = [
+        Group::GraphicalIntegrity,
+        Group::DistributionsAndUncertainty,
+        Group::DataInkAndChartjunk,
+        Group::EncodingAndForm,
+        Group::WordsAndLayout,
+    ],
+    variants = [
+        NonZeroBaseline,
+        DualAxis,
+        ExtraDimensions,
+        DistortedSize,
+        UndeflatedMoney,
+        MissingContext,
+        LogScaleBars,
+        UnlabeledErrorBars,
+        DynamitePlot,
+        StackedOrOverlappingHistogram,
+        KdeBoundaryLeak,
+        SparseViolin,
+        OverplottedScatter,
+        DefaultTemplate,
+        BoxedFrame,
+        HeavyGrid,
+        RedundantColor,
+        PatternFill,
+        DecorativeGauge,
+        HeavyBoxPlot,
+        ThickLine,
+        PieChart,
+        SmallDataChart,
+        RainbowColorscale,
+        CvdCollision,
+        TooManyColors,
+        OversaturatedFill,
+        SmoothedData,
+        ExcessTicks,
+        AlphabeticalOrder,
+        ZeroMissingAmbiguity,
+        LegendInsteadOfLabels,
+        LegendOrderMismatch,
+        LabelCollision,
+        DataOnAxisLine,
+        ColumnNameLabel,
+        RotatedTicks,
+        AllCapsText,
+        TinyAxisLabels,
+        VerticalAspectRatio,
+        PoorBanking,
+        LegendInsidePlot,
+        MissingLabels,
+    ]
+);
+
+impl_presentation_kind!(
+    TableKind,
+    workflow = WorkflowId::Tables,
+    presentation = PresentationWorkflow::Tables,
+    groups = [Group::TabularPresentation, Group::WordsAndLayout],
+    variants = [
+        TableVerticalRules,
+        TableZebraStriping,
+        TableAlphabeticalOrder,
+        TableUngroupedRows,
+        TableUnformattedNumbers,
+        TableNumberAlignment,
+        TableRawHeader,
+        TableMissingZeroAmbiguity,
+        AllCapsText,
+    ]
+);
+
+impl_presentation_kind!(
+    ViewKind,
+    workflow = WorkflowId::Views,
+    presentation = PresentationWorkflow::Views,
+    groups = [
+        Group::GraphicalIntegrity,
+        Group::DataInkAndChartjunk,
+        Group::EncodingAndForm,
+        Group::WordsAndLayout,
+    ],
+    variants = [
+        NonEqualAreaChoropleth,
+        ExtraDimensions,
+        DistortedSize,
+        UndeflatedMoney,
+        MissingContext,
+        DefaultTemplate,
+        BoxedFrame,
+        HeavyGrid,
+        PatternFill,
+        AnimationInsteadOfMultiples,
+        FreeFacetScales,
+        RainbowColorscale,
+        CvdCollision,
+        TooManyColors,
+        OversaturatedFill,
+        ExcessTicks,
+        ZeroMissingAmbiguity,
+        InconsistentCompoundColors,
+        LegendInsteadOfLabels,
+        LegendOrderMismatch,
+        LabelCollision,
+        ColumnNameLabel,
+        RotatedTicks,
+        AllCapsText,
+        TinyAxisLabels,
+        LegendInsidePlot,
+        MissingLabels,
+    ]
+);
 
 /// Tests whether Plotly legend paper coordinates overlap the interior of the plot rectangle.
 pub(super) fn legend_inside_plot(
@@ -179,7 +437,7 @@ pub(super) fn legend_inside_plot(
     x_inside && y_inside
 }
 
-/// One detected chart or presentation table in a surveyed file.
+/// One detected chart, presentation table, or view in a surveyed file.
 #[derive(Debug, Clone, Serialize)]
 pub(crate) struct Figure {
     pub(crate) id: String,
@@ -194,7 +452,7 @@ pub(crate) struct Figure {
     pub(crate) route: &'static str,
 }
 
-/// What a `chart-review` survey read.
+/// What a presentation review survey (`charts`, `tables`, or `views`) read.
 #[derive(Debug, Serialize)]
 struct Read {
     files: usize,
@@ -203,18 +461,18 @@ struct Read {
     book: String,
     libraries: Vec<&'static str>,
     figures: Vec<Figure>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    other_tracks: BTreeMap<String, usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
     facts: Option<Value>,
 }
 
-/// Review charts and presentation tables against ten visualization and presentation table books
-/// (Tufte, Cleveland, Wilke, Knaflic, Few, Jenkinson, Munzner, Miller, and Aigner) as a Duroxide ledger.
+/// Review single-panel statistical charts against ten visualization books (Tufte, Cleveland,
+/// Wilke, Knaflic, Few, Jenkinson, Munzner, Miller, and Aigner) as a Duroxide ledger.
 ///
-/// Inspects Python (Plotly, `go.Table`, Dash AG Grid, Matplotlib, Seaborn, pandas) and
-/// JavaScript and TypeScript (`react-plotly.js`, `plotly.js`, `ag-grid-react`, `ag-grid-community`).
-/// Mechanical findings (static rules plus optional `--adapter` runtime measurements) carry
-/// deterministic IDs and gate objectively on removal, while remaining per-figure judgment
-/// questions form a checklist that must be fixed or answered with a reason before `finish`.
+/// Inspects Python (Plotly, Matplotlib, Seaborn, pandas) and JavaScript or TypeScript
+/// (`react-plotly.js`, `plotly.js`). Presentation tables belong to `xpd tables`, and multi-panel
+/// views, maps, networks, hierarchies, and report layout belong to `xpd views`.
 #[derive(Debug, clap::Args)]
 #[command(after_long_help = "Examples:
   xpd charts src/
@@ -223,15 +481,15 @@ struct Read {
   xpd charts --questions --format json")]
 pub(crate) struct ChartReviewArgs {
     #[command(flatten)]
-    select: Select<Kind>,
+    select: Select<ChartKind>,
     /// A Python adapter file or shell command that emits rendered figure specs for runtime checks.
     #[arg(long, value_name = "ADAPTER")]
     adapter: Option<String>,
-    /// Print the whole inventory of chart-review questions and runtime facts, with no file scan.
+    /// Print the inventory of chart-review questions and runtime facts, with no file scan.
     #[arg(long)]
     questions: bool,
     /// Filter questions and checklist items to principles citing these books (comma-separated
-    /// keys of `books` in rules/xpd/charts.yml, such as `tufte,wilke`).
+    /// keys of `books` in rules/xpd/present.yml, such as `tufte,wilke`).
     #[arg(long, value_delimiter = ',')]
     book: Vec<String>,
     /// Filter findings and checklist items to these Wilke severity tiers (comma-separated).
@@ -241,93 +499,253 @@ pub(crate) struct ChartReviewArgs {
 
 impl ChartReviewArgs {
     pub(crate) fn run(self, default: Format) -> Result<ExitCode> {
-        let books_filter = self.book;
-        load()?.check_book_keys(&books_filter)?;
-        let tiers_filter = self.tier;
-        if self.questions {
-            return print_questions(
-                self.select.format_override().unwrap_or(default),
-                &books_filter,
-                &tiers_filter,
-            );
-        }
-
-        let adapter = self.adapter;
-        self.select.print_with_package_probe(
+        let mode = if self.questions {
+            CliMode::Questions
+        } else {
+            CliMode::Survey
+        };
+        run_presentation_cli(
+            self.select,
+            self.adapter.as_deref(),
+            mode,
+            &self.book,
+            &self.tier,
             default,
-            adapter.as_deref(),
-            |paths, files, top, commit, adapter, policy| {
-                survey(
-                    paths,
-                    files,
-                    &Listing::of(paths, files, top, commit)?,
-                    adapter,
-                    policy,
-                    &books_filter,
-                    &tiers_filter,
-                )
-            },
-            format_charts_header,
-            |read| read.python > 0 || read.typescript == 0,
         )
     }
 }
 
-fn format_charts_header(ledger: &Ledger<Kind, Read>) -> String {
+/// Review presentation tables and data grids against tabular presentation principles as a Duroxide
+/// ledger.
+///
+/// Inspects Python (`go.Table`, `dash_ag_grid.AgGrid`) and JavaScript or TypeScript
+/// (`ag-grid-react`, `ag-grid-community`, Plotly table traces) for vertical rules, zebra striping,
+/// number formatting, alignment, topical grouping, raw headers, and zero-versus-missing clarity.
+#[derive(Debug, clap::Args)]
+#[command(after_long_help = "Examples:
+  xpd tables src/
+  xpd tables summary.py --adapter table_figures.py --format json
+  xpd tables start src/ --check \"pytest\" --adapter table_figures.py
+  xpd tables --questions --format json")]
+pub(crate) struct TablesReviewArgs {
+    #[command(flatten)]
+    select: Select<TableKind>,
+    /// A Python adapter file or shell command that emits rendered table specs for runtime checks.
+    #[arg(long, value_name = "ADAPTER")]
+    adapter: Option<String>,
+    /// Print the inventory of table-review questions and runtime facts, with no file scan.
+    #[arg(long)]
+    questions: bool,
+    /// Filter questions and checklist items to principles citing these books (comma-separated
+    /// keys of `books` in rules/xpd/present.yml, such as `few,jenkinson`).
+    #[arg(long, value_delimiter = ',')]
+    book: Vec<String>,
+    /// Filter findings and checklist items to these Wilke severity tiers (comma-separated).
+    #[arg(long, value_enum, value_delimiter = ',')]
+    tier: Vec<Tier>,
+}
+
+impl TablesReviewArgs {
+    pub(crate) fn run(self, default: Format) -> Result<ExitCode> {
+        let mode = if self.questions {
+            CliMode::Questions
+        } else {
+            CliMode::Survey
+        };
+        run_presentation_cli(
+            self.select,
+            self.adapter.as_deref(),
+            mode,
+            &self.book,
+            &self.tier,
+            default,
+        )
+    }
+}
+
+/// Review multi-panel layouts, Dash dashboards, geospatial maps, networks, hierarchies, flows,
+/// and page-level narrative presentation as a Duroxide ledger.
+///
+/// Inspects small multiples, subplots, facets, choropleths, Sankey or treemap layouts, and
+/// document-level headlines, captions, provenance, and cross-figure coherence.
+#[derive(Debug, clap::Args)]
+#[command(after_long_help = "Examples:
+  xpd views src/
+  xpd views dashboard.py --adapter view_figures.py --format json
+  xpd views start src/ --check \"pytest\" --adapter view_figures.py
+  xpd views --questions --format json")]
+pub(crate) struct ViewsReviewArgs {
+    #[command(flatten)]
+    select: Select<ViewKind>,
+    /// A Python adapter file or shell command that emits rendered view specs for runtime checks.
+    #[arg(long, value_name = "ADAPTER")]
+    adapter: Option<String>,
+    /// Print the inventory of view-review questions and runtime facts, with no file scan.
+    #[arg(long)]
+    questions: bool,
+    /// Filter questions and checklist items to principles citing these books (comma-separated
+    /// keys of `books` in rules/xpd/present.yml, such as `wilke,munzner`).
+    #[arg(long, value_delimiter = ',')]
+    book: Vec<String>,
+    /// Filter findings and checklist items to these Wilke severity tiers (comma-separated).
+    #[arg(long, value_enum, value_delimiter = ',')]
+    tier: Vec<Tier>,
+}
+
+impl ViewsReviewArgs {
+    pub(crate) fn run(self, default: Format) -> Result<ExitCode> {
+        let mode = if self.questions {
+            CliMode::Questions
+        } else {
+            CliMode::Survey
+        };
+        run_presentation_cli(
+            self.select,
+            self.adapter.as_deref(),
+            mode,
+            &self.book,
+            &self.tier,
+            default,
+        )
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum CliMode {
+    Questions,
+    Survey,
+}
+
+fn run_presentation_cli<K: PresentationKind>(
+    select: Select<K>,
+    adapter: Option<&str>,
+    mode: CliMode,
+    books_filter: &[String],
+    tiers_filter: &[Tier],
+    default: Format,
+) -> Result<ExitCode> {
+    load()?.check_book_keys(books_filter)?;
+    if mode == CliMode::Questions {
+        return print_questions::<K>(
+            select.format_override().unwrap_or(default),
+            books_filter,
+            tiers_filter,
+        );
+    }
+
+    select.print_with_package_probe(
+        default,
+        adapter,
+        |paths, files, top, commit, adapter, policy| {
+            survey_for::<K>(
+                paths,
+                files,
+                &Listing::of(paths, files, top, commit)?,
+                adapter,
+                policy,
+                books_filter,
+                tiers_filter,
+            )
+        },
+        format_presentation_header::<K>,
+        |read| read.python > 0 || read.typescript == 0,
+    )
+}
+
+fn figure_nouns(workflow: PresentationWorkflow, count: usize) -> (&'static str, &'static str) {
+    match workflow {
+        PresentationWorkflow::Charts => (if count == 1 { "figure" } else { "figures" }, "Figures:"),
+        PresentationWorkflow::Tables => (if count == 1 { "table" } else { "tables" }, "Tables:"),
+        PresentationWorkflow::Views => (if count == 1 { "view" } else { "views" }, "Views:"),
+    }
+}
+
+fn tier_summary_note<K: PresentationKind>(ledger: &Ledger<K, Read>) -> String {
+    let (mut wrong, mut bad, mut ugly) = (0usize, 0usize, 0usize);
+    for (kind, count) in ledger.summary.kind_counts() {
+        match catalog().tier_of(kind.into()) {
+            Tier::Wrong => wrong += count,
+            Tier::Bad => bad += count,
+            Tier::Ugly => ugly += count,
+        }
+    }
+    if wrong + bad + ugly > 0 {
+        format!(" ({wrong} wrong, {bad} bad, {ugly} ugly)")
+    } else {
+        String::new()
+    }
+}
+
+fn format_presentation_header<K: PresentationKind>(ledger: &Ledger<K, Read>) -> String {
     let Read {
         files,
         python,
         typescript,
         libraries,
         figures,
+        other_tracks,
         facts,
         ..
     } = &ledger.read;
     let mut out = String::new();
     let file_word = if *files == 1 { "file" } else { "files" };
-    let fig_word = if figures.len() == 1 {
-        "figure"
-    } else {
-        "figures"
-    };
+    let (fig_word, section_heading) = figure_nouns(K::PRESENTATION, figures.len());
     let item_word = if ledger.checklist.len() == 1 {
         "item"
     } else {
         "items"
     };
-    let mut wrong_count = 0usize;
-    let mut bad_count = 0usize;
-    let mut ugly_count = 0usize;
-    for (kind, count) in ledger.summary.kind_counts() {
-        match catalog().tier_of(kind) {
-            Tier::Wrong => wrong_count += count,
-            Tier::Bad => bad_count += count,
-            Tier::Ugly => ugly_count += count,
-        }
-    }
-    let tier_note = if wrong_count + bad_count + ugly_count > 0 {
-        format!(" ({wrong_count} wrong, {bad_count} bad, {ugly_count} ugly)")
-    } else {
-        String::new()
-    };
+    let tier_note = tier_summary_note(ledger);
     let _ = writeln!(
         out,
-        "xpd charts: {}{tier_note} in {files} {file_word} ({python} Python, {typescript} JS/TS), {} {fig_word}, {} checklist {item_word}",
+        "xpd {}: {}{tier_note} in {files} {file_word} ({python} Python, {typescript} JS/TS), {} {fig_word}, {} checklist {item_word}",
+        K::WORKFLOW.as_str(),
         ledger.count(),
         figures.len(),
         ledger.checklist.len(),
     );
     if facts.is_none() && !figures.is_empty() {
+        let runtime_note = match K::PRESENTATION {
+            PresentationWorkflow::Charts => {
+                "CVD color, banking, density, typography, and axis ranges"
+            }
+            PresentationWorkflow::Tables => {
+                "table borders, decimal formatting, alignment, ordering, and grouping"
+            }
+            PresentationWorkflow::Views => {
+                "compound panel colors, facet scales, choropleth projections, and typography"
+            }
+        };
         let _ = writeln!(
             out,
-            "Note: static-only scan; pass --adapter to run runtime checks (CVD color, banking, density, typography, and table formatting)."
+            "Note: static-only scan; pass --adapter to run runtime checks ({runtime_note})."
         );
+    }
+    if !other_tracks.is_empty() {
+        let hints: Vec<String> = other_tracks
+            .iter()
+            .map(|(track, count)| {
+                let noun = match (track.as_str(), *count) {
+                    ("charts", 1) => "chart",
+                    ("charts", _) => "charts",
+                    ("tables", 1) => "table",
+                    ("tables", _) => "tables",
+                    ("views", 1) => "view",
+                    ("views", _) => "views",
+                    ("animate", 1) => "animation scene",
+                    ("animate", _) => "animation scenes",
+                    (other, _) => other,
+                };
+                format!("{count} {noun} (run `xpd {track}`)")
+            })
+            .collect();
+        let _ = writeln!(out, "Also detected in these files: {}.", hints.join(", "));
     }
     if !libraries.is_empty() {
         let _ = writeln!(out, "Libraries: {}", libraries.join(", "));
     }
     if !figures.is_empty() {
-        out.push_str("Figures:\n");
+        let _ = writeln!(out, "{section_heading}");
         for fig in figures {
             let _ = writeln!(
                 out,
@@ -337,39 +755,72 @@ fn format_charts_header(ledger: &Ledger<Kind, Read>) -> String {
         }
     }
     if let Some(facts) = facts {
-        if let Some(error) = facts.get("error").and_then(Value::as_str) {
-            let _ = writeln!(out, "Adapter error: {error}");
-        } else if let Some(measured) = facts.get("figures").and_then(Value::as_array) {
-            let names: Vec<&str> = measured
-                .iter()
-                .filter_map(|f| f.get("name").and_then(Value::as_str))
-                .collect();
-            let measured_word = if names.len() == 1 {
-                "figure"
-            } else {
-                "figures"
-            };
-            let _ = writeln!(
-                out,
-                "Adapter `{}` measured {} {measured_word}: {}",
-                facts.get("adapter").and_then(Value::as_str).unwrap_or(""),
-                names.len(),
-                names.join(", ")
-            );
-        }
+        append_adapter_header(&mut out, facts);
     }
     out
 }
 
-/// Runs a static chart-review survey without runtime adapters for `xpd audit`.
+fn append_adapter_header(out: &mut String, facts: &Value) {
+    if let Some(error) = facts.get("error").and_then(Value::as_str) {
+        let _ = writeln!(out, "Adapter error: {error}");
+    } else if let Some(measured) = facts.get("figures").and_then(Value::as_array) {
+        let names: Vec<&str> = measured
+            .iter()
+            .filter_map(|f| f.get("name").and_then(Value::as_str))
+            .collect();
+        let measured_word = if names.len() == 1 {
+            "figure"
+        } else {
+            "figures"
+        };
+        let _ = writeln!(
+            out,
+            "Adapter `{}` measured {} {measured_word}: {}",
+            facts.get("adapter").and_then(Value::as_str).unwrap_or(""),
+            names.len(),
+            names.join(", ")
+        );
+    }
+}
+
+/// Runs a static `charts` survey without runtime adapters for `xpd audit` and `xpd present`.
 pub(crate) fn audit_survey(
     paths: &[PathBuf],
     files: Tree<'_>,
     top: Option<&Path>,
     commit: &str,
 ) -> Result<ledger::AuditSurvey> {
+    audit_survey_for::<ChartKind>(paths, files, top, commit)
+}
+
+/// Runs a static `tables` survey without runtime adapters for `xpd audit` and `xpd present`.
+pub(crate) fn audit_tables_survey(
+    paths: &[PathBuf],
+    files: Tree<'_>,
+    top: Option<&Path>,
+    commit: &str,
+) -> Result<ledger::AuditSurvey> {
+    audit_survey_for::<TableKind>(paths, files, top, commit)
+}
+
+/// Runs a static `views` survey without runtime adapters for `xpd audit` and `xpd present`.
+pub(crate) fn audit_views_survey(
+    paths: &[PathBuf],
+    files: Tree<'_>,
+    top: Option<&Path>,
+    commit: &str,
+) -> Result<ledger::AuditSurvey> {
+    audit_survey_for::<ViewKind>(paths, files, top, commit)
+}
+
+fn audit_survey_for<K: PresentationKind>(
+    paths: &[PathBuf],
+    files: Tree<'_>,
+    top: Option<&Path>,
+    commit: &str,
+) -> Result<ledger::AuditSurvey> {
     let listing = Listing::of(paths, files, top, commit)?;
-    Ok(ledger::AuditSurvey::from_output(survey(
+    Ok(ledger::AuditSurvey::from_output(survey_for::<K>(
         paths,
         files,
         &listing,
@@ -380,35 +831,64 @@ pub(crate) fn audit_survey(
     )?))
 }
 
-/// Prints `xpd chart-review --questions`, filtered by optional book and tier flags.
-fn print_questions(
+/// Prints `xpd {charts,tables,views} --questions`, filtered by workflow plus optional book and tier flags.
+fn print_questions<K: PresentationKind>(
     format: Format,
     books_filter: &[String],
     tiers_filter: &[Tier],
 ) -> Result<ExitCode> {
     let inv = load()?;
+    let workflow = K::PRESENTATION;
+    let manifest = inv.manifest(workflow);
     let filtered: Vec<&inventory::Question> = inv
-        .questions
-        .iter()
+        .questions_for(workflow)
         .filter(|q| books_filter.is_empty() || books_filter.iter().any(|b| q.has_book(b)))
         .filter(|q| tiers_filter.is_empty() || tiers_filter.contains(&q.tier))
         .collect();
+    let allowed_groups: BTreeSet<&str> = manifest.groups.iter().map(String::as_str).collect();
+    let groups: Vec<&inventory::GroupMeta> = inv
+        .groups
+        .iter()
+        .filter(|group| allowed_groups.contains(group.id.as_str()))
+        .collect();
+    let findings: Vec<Value> = inv
+        .findings
+        .iter()
+        .filter(|finding| {
+            Kind::from_str(&finding.id, false)
+                .ok()
+                .and_then(|kind| K::try_from(kind).ok())
+                .is_some()
+        })
+        .map(|finding| finding_json(inv, finding))
+        .collect();
+    let wf_question_ids: BTreeSet<&str> = inv
+        .questions_for(workflow)
+        .map(|question| question.id.as_str())
+        .collect();
+    let conflicts: Vec<&inventory::Conflict> = inv
+        .conflicts
+        .iter()
+        .filter(|conflict| wf_question_ids.contains(conflict.question.as_str()))
+        .collect();
     let cwd = std::env::current_dir().unwrap_or_default();
-    let packages = WorkflowPackages::probe(WorkflowId::Charts, &cwd);
+    let packages = WorkflowPackages::probe(K::WORKFLOW, &cwd);
     let catalog = json!({
+        "workflow": workflow,
+        "manifest": manifest,
         "book": inv.books_line(),
         "books": inv.books,
         "facts": inv.facts,
-        "groups": inv.groups,
+        "groups": groups,
         "questions": filtered.iter().map(|q| q.to_catalog_json(inv)).collect::<Vec<_>>(),
-        "findings": inv.findings.iter().map(|finding| finding_json(inv, finding)).collect::<Vec<_>>(),
-        "conflicts": inv.conflicts,
+        "findings": findings,
+        "conflicts": conflicts,
         "packages": packages,
     });
     match format {
         Format::Json => println!("{catalog}"),
         Format::Text => {
-            let mut text = catalog_text(inv, &filtered);
+            let mut text = catalog_text(inv, workflow, &filtered);
             if let Some(packages) = packages {
                 packages.write_text(&mut text);
             }
@@ -418,7 +898,7 @@ fn print_questions(
     Ok(ExitCode::SUCCESS)
 }
 
-/// The JSON of one finding kind in `xpd charts --questions`, with the tier of its primary question.
+/// The JSON of one finding kind in `xpd {charts,tables,views} --questions`, with primary tier.
 fn finding_json(inv: &Inventory, finding: &inventory::FindingMeta) -> Value {
     let tier = inv
         .question(&finding.questions[0])
@@ -433,10 +913,20 @@ fn finding_json(inv: &Inventory, finding: &inventory::FindingMeta) -> Value {
     })
 }
 
-/// Formats `xpd charts --questions --format text`.
-fn catalog_text(inv: &Inventory, questions: &[&inventory::Question]) -> String {
+/// Formats `xpd {charts,tables,views} --questions --format text`.
+fn catalog_text(
+    inv: &Inventory,
+    workflow: PresentationWorkflow,
+    questions: &[&inventory::Question],
+) -> String {
     let mut out = String::new();
-    out.push_str("Facts that --adapter measures:\n");
+    let _ = writeln!(
+        out,
+        "xpd {}: {}",
+        workflow.as_str(),
+        inv.manifest(workflow).summary
+    );
+    out.push_str("\nFacts that --adapter measures:\n");
     for fact in &inv.facts {
         let _ = writeln!(out, "  {}: {}", fact.id, fact.text);
     }
@@ -472,9 +962,44 @@ fn catalog_text(inv: &Inventory, questions: &[&inventory::Question]) -> String {
 struct FileResult {
     is_python: bool,
     is_js_ts: bool,
+    shown: String,
+    tracked: String,
     libraries: Vec<&'static str>,
     figures: Vec<Figure>,
     findings: Vec<Finding>,
+    animate_scenes: usize,
+}
+
+fn figure_track(kind: &str) -> PresentationWorkflow {
+    match kind {
+        "table" => PresentationWorkflow::Tables,
+        "map" | "panels" | "network" | "hierarchy" | "flow" | "view" => PresentationWorkflow::Views,
+        _ => PresentationWorkflow::Charts,
+    }
+}
+
+/// Counts `ManimGX` scene classes in a Python file without executing Python.
+pub(crate) fn extract_manimgx_scenes(text: &str, root: &syntax::Root) -> Vec<String> {
+    if !text.contains("manimgx") {
+        return Vec::new();
+    }
+    let mut scenes = Vec::new();
+    for node in root.root().dfs() {
+        if node.kind() != "class_definition" {
+            continue;
+        }
+        let Some(name) = node.field("name") else {
+            continue;
+        };
+        let Some(supers) = node.field("superclasses") else {
+            continue;
+        };
+        let super_text = supers.text();
+        if super_text.contains("Scene") {
+            scenes.push(name.text().to_string());
+        }
+    }
+    scenes
 }
 
 fn survey_one_file(
@@ -495,29 +1020,109 @@ fn survey_one_file(
     let tracked = tree.tracked(&absolute).unwrap_or_else(|| shown.clone());
     let root = syntax::parse_as(&text, language);
     if is_py {
+        let animate_scenes = extract_manimgx_scenes(&text, &root).len();
         let surveyed = chart_python::survey_file(path, &shown, &tracked, &text, &root, workspace);
         Some(FileResult {
             is_python: true,
             is_js_ts: false,
+            shown,
+            tracked,
             libraries: surveyed.libraries,
             figures: surveyed.figures,
             findings: surveyed.findings,
+            animate_scenes,
         })
     } else {
         let surveyed = tsx::survey_file(&shown, &tracked, &root);
         Some(FileResult {
             is_python: false,
             is_js_ts: true,
+            shown,
+            tracked,
             libraries: surveyed.libraries,
             figures: surveyed.figures,
             findings: surveyed.findings,
+            animate_scenes: 0,
         })
     }
 }
 
+struct AggregatedStatic {
+    python_count: usize,
+    ts_count: usize,
+    libraries: BTreeSet<&'static str>,
+    figures: Vec<Figure>,
+    raw_findings: Vec<Finding>,
+    other_tracks: BTreeMap<String, usize>,
+}
+
+fn aggregate_static_results(
+    per_file: Vec<FileResult>,
+    workflow: PresentationWorkflow,
+) -> AggregatedStatic {
+    let mut agg = AggregatedStatic {
+        python_count: 0,
+        ts_count: 0,
+        libraries: BTreeSet::new(),
+        figures: Vec::new(),
+        raw_findings: Vec::new(),
+        other_tracks: BTreeMap::new(),
+    };
+    for result in per_file {
+        if result.is_python {
+            agg.python_count += 1;
+        }
+        if result.is_js_ts {
+            agg.ts_count += 1;
+        }
+        if result.animate_scenes > 0 {
+            *agg.other_tracks.entry("animate".to_owned()).or_insert(0) += result.animate_scenes;
+        }
+        let mut file_matching = Vec::new();
+        for fig in &result.figures {
+            let track = figure_track(fig.kind);
+            if track == workflow {
+                file_matching.push(fig.clone());
+            } else {
+                *agg.other_tracks
+                    .entry(track.as_str().to_owned())
+                    .or_insert(0) += 1;
+            }
+        }
+        if workflow == PresentationWorkflow::Views
+            && file_matching.is_empty()
+            && !result.figures.is_empty()
+        {
+            let first = &result.figures[0];
+            file_matching.push(Figure {
+                id: ledger::finding_id("view", &result.tracked, 1),
+                file: result.shown.clone(),
+                tracked: result.tracked.clone(),
+                line: first.line,
+                symbol: first.symbol.clone(),
+                call: "page composition".to_owned(),
+                kind: inventory::VIEW_KIND,
+                library: first.library,
+                route: route_for(inventory::VIEW_KIND),
+            });
+        }
+        if !file_matching.is_empty() {
+            agg.libraries.extend(result.libraries);
+            agg.figures.extend(file_matching);
+            for finding in result.findings {
+                if workflow == PresentationWorkflow::Tables && !finding.kind.is_table_specific() {
+                    continue;
+                }
+                agg.raw_findings.push(finding);
+            }
+        }
+    }
+    agg
+}
+
 /// Surveys `paths` for static figures, mechanical findings, optional runtime measurements, and
-/// the per-figure chart-review checklist.
-fn survey(
+/// the per-figure checklist scoped to presentation workflow `K`.
+fn survey_for<K: PresentationKind>(
     paths: &[PathBuf],
     tree: Tree<'_>,
     listing: &Listing,
@@ -525,8 +1130,9 @@ fn survey(
     policy: AdapterPolicy,
     books_filter: &[String],
     tiers_filter: &[Tier],
-) -> Result<SurveyOutput<Kind, Read>> {
+) -> Result<SurveyOutput<K, Read>> {
     let inv = load()?;
+    let workflow = K::PRESENTATION;
     let files = &listing.files;
     let workspace = files
         .iter()
@@ -539,24 +1145,7 @@ fn survey(
             survey_one_file(path, *language, tree, listing, workspace.as_ref())
         })
         .collect();
-
-    let mut libraries: BTreeSet<&'static str> = BTreeSet::new();
-    let mut figures = Vec::new();
-    let mut findings = Vec::new();
-    let mut python_count = 0usize;
-    let mut ts_count = 0usize;
-
-    for result in per_file {
-        if result.is_python {
-            python_count += 1;
-        }
-        if result.is_js_ts {
-            ts_count += 1;
-        }
-        libraries.extend(result.libraries);
-        figures.extend(result.figures);
-        findings.extend(result.findings);
-    }
+    let mut agg = aggregate_static_results(per_file, workflow);
 
     let runtime_result = match adapter {
         Some(spec) => {
@@ -566,7 +1155,7 @@ fn survey(
                 .map(Path::to_path_buf)
                 .or_else(|| std::env::current_dir().ok())
                 .unwrap_or_else(|| PathBuf::from("."));
-            Some(runtime::measure(spec, &work_dir, policy)?)
+            Some(runtime::measure(spec, &work_dir, policy, workflow)?)
         }
         None => None,
     };
@@ -580,24 +1169,44 @@ fn survey(
         inventory::RuntimeCoverage::StaticOnly
     };
     let facts = runtime_result.map(|res| {
-        findings.extend(res.findings);
+        agg.raw_findings.extend(res.findings);
         res.summary
     });
-    for finding in &mut findings {
-        finding.evidence = inv.cited(finding.kind, &finding.evidence);
+
+    let mut findings: Vec<LedgerFinding<K>> = Vec::new();
+    for finding in agg.raw_findings {
+        let Ok(scoped_kind) = K::try_from(finding.kind) else {
+            continue;
+        };
+        if !tiers_filter.is_empty() && !tiers_filter.contains(&inv.tier_of(finding.kind)) {
+            continue;
+        }
+        findings.push(LedgerFinding {
+            kind: scoped_kind,
+            key: finding.key,
+            places: finding.places,
+            evidence: inv.cited(finding.kind, &finding.evidence),
+            weight: finding.weight,
+        });
     }
-    if !tiers_filter.is_empty() {
-        findings.retain(|finding| tiers_filter.contains(&inv.tier_of(finding.kind)));
-    }
-    let checklist = build_checklist(inv, &figures, coverage, books_filter, tiers_filter);
+
+    let checklist = build_checklist(
+        inv,
+        workflow,
+        &agg.figures,
+        coverage,
+        books_filter,
+        tiers_filter,
+    );
 
     let read = Read {
-        files: python_count + ts_count,
-        python: python_count,
-        typescript: ts_count,
+        files: agg.python_count + agg.ts_count,
+        python: agg.python_count,
+        typescript: agg.ts_count,
         book: inv.books_line(),
-        libraries: libraries.into_iter().collect(),
-        figures,
+        libraries: agg.libraries.into_iter().collect(),
+        figures: agg.figures,
+        other_tracks: agg.other_tracks,
         facts,
     };
 
@@ -608,9 +1217,10 @@ fn survey(
     })
 }
 
-/// Builds the per-figure chart-review checklist from the multi-book inventory and detected figures.
+/// Builds the per-figure checklist from the shared inventory scoped to `workflow`.
 fn build_checklist(
     inv: &Inventory,
+    workflow: PresentationWorkflow,
     figures: &[Figure],
     coverage: inventory::RuntimeCoverage,
     books_filter: &[String],
@@ -628,14 +1238,16 @@ fn build_checklist(
         } else {
             inventory::FigureHost::Python
         };
-        for q in &inv.questions {
+        for q in inv.questions_for(workflow) {
             if !books_filter.is_empty() && !books_filter.iter().any(|book| q.has_book(book)) {
                 continue;
             }
             if !tiers_filter.is_empty() && !tiers_filter.contains(&q.tier) {
                 continue;
             }
-            if !q.applies_to(fig.kind) || !q.needs_checklist(fig.library, host, coverage, inv) {
+            if !q.applies_to(workflow, fig.kind)
+                || !q.needs_checklist(fig.library, host, coverage, inv)
+            {
                 continue;
             }
             if q.scope == inventory::Scope::Page
@@ -691,6 +1303,9 @@ pub(crate) fn route_for(kind: &str) -> &'static str {
         "box" => "px.box, or a quartile plot with go.Scatter",
         "heatmap" => "px.imshow",
         "map" => "px.choropleth",
+        "hierarchy" => "px.treemap or px.icicle",
+        "flow" => "go.Sankey or px.parallel_categories",
+        "view" => "make_subplots, facet_col, or structured report layout",
         _ => "facet_col, or make_subplots",
     }
 }

@@ -525,11 +525,11 @@ fn append_specialist_objectives(intent: &str, steps: &mut Vec<QuestObjective>) {
     }
     if has_any(intent, CHART_TERMS) {
         steps.push(objective(
-            "charts",
-            "Design and review charts and tables against ten visualization and table books",
-            "charts",
-            "xpd charts . --format json",
-            "Check visual integrity, color safety, uncertainty display, and table clarity.",
+            "present",
+            "Triage charts, tables, views, and animations across presentation tracks",
+            "present",
+            "xpd present . --format json",
+            "Detect charts, presentation tables, multi-panel or geospatial views, and ManimGX scenes, then run the matching ledgers (`xpd charts`, `xpd tables`, `xpd views`, `xpd animate`).",
         ));
     }
     if has_any(intent, PERF_TERMS) {

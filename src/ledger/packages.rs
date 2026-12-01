@@ -53,22 +53,7 @@ const CHARTS_PACKAGES: &[RecommendedPackage] = &[
     RecommendedPackage {
         package: "plotly",
         import: "plotly",
-        purpose: "interactive charts, facets, and go.Table",
-    },
-    RecommendedPackage {
-        package: "great-tables",
-        import: "great_tables",
-        purpose: "publication-grade summary tables",
-    },
-    RecommendedPackage {
-        package: "dash",
-        import: "dash",
-        purpose: "interactive web dashboards",
-    },
-    RecommendedPackage {
-        package: "dash-ag-grid",
-        import: "dash_ag_grid",
-        purpose: "structured Dash data grids",
+        purpose: "interactive statistical charts with Warm Editorial styling",
     },
     RecommendedPackage {
         package: "matplotlib",
@@ -79,6 +64,47 @@ const CHARTS_PACKAGES: &[RecommendedPackage] = &[
         package: "seaborn",
         import: "seaborn",
         purpose: "statistical graphics on matplotlib",
+    },
+];
+
+const TABLES_PACKAGES: &[RecommendedPackage] = &[
+    RecommendedPackage {
+        package: "great-tables",
+        import: "great_tables",
+        purpose: "publication-grade summary tables",
+    },
+    RecommendedPackage {
+        package: "plotly",
+        import: "plotly",
+        purpose: "interactive go.Table presentation tables",
+    },
+    RecommendedPackage {
+        package: "dash-ag-grid",
+        import: "dash_ag_grid",
+        purpose: "structured Dash data grids",
+    },
+];
+
+const VIEWS_PACKAGES: &[RecommendedPackage] = &[
+    RecommendedPackage {
+        package: "plotly",
+        import: "plotly",
+        purpose: "small multiples, subplots, choropleths, and Sankey or hierarchy displays",
+    },
+    RecommendedPackage {
+        package: "dash",
+        import: "dash",
+        purpose: "interactive multi-view web dashboards",
+    },
+    RecommendedPackage {
+        package: "matplotlib",
+        import: "matplotlib",
+        purpose: "multi-panel publication figure layouts",
+    },
+    RecommendedPackage {
+        package: "seaborn",
+        import: "seaborn",
+        purpose: "FacetGrid, relplot, catplot, and pairplot small multiples",
     },
 ];
 
@@ -444,6 +470,8 @@ const DSPY_PACKAGES: &[RecommendedPackage] = &[
 pub(crate) const fn recommended(workflow: WorkflowId) -> &'static [RecommendedPackage] {
     match workflow {
         WorkflowId::Charts => CHARTS_PACKAGES,
+        WorkflowId::Tables => TABLES_PACKAGES,
+        WorkflowId::Views => VIEWS_PACKAGES,
         WorkflowId::DataPrep => DATA_PREP_PACKAGES,
         WorkflowId::Dspy => DSPY_PACKAGES,
         WorkflowId::FeatureEngineering => FEATURE_ENGINEERING_PACKAGES,

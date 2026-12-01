@@ -19,12 +19,22 @@ interface GalleryItem {
   afterCaption: string;
 }
 
-const { items, version } = Astro.props as { items: GalleryItem[]; version: string };
+const {
+  items,
+  version,
+  gallerySlug = 'chart-examples',
+  intro,
+} = Astro.props as {
+  items: GalleryItem[];
+  version: string;
+  gallerySlug?: string;
+  intro?: string;
+};
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 const assets = `${base}/chart-examples`;
 const tasks = [...new Set(items.map((item) => item.task))].sort();
 ---
-<p>Compare before and after Plotly displays for all {items.length} principles across Edward Tufte (<cite>The Visual Display of Quantitative Information</cite>), William S. Cleveland (<cite>The Elements of Graphing Data</cite>), and Claus O. Wilke (<cite>Fundamentals of Data Visualization</cite>).</p>
+<p>{intro ?? `Compare before and after Plotly displays for all ${items.length} principles across ten visualization and presentation table books.`}</p>
 
 <svg width="0" height="0" class="sr-only" aria-hidden="true">
   <defs>
@@ -99,7 +109,7 @@ const tasks = [...new Set(items.map((item) => item.task))].sort();
       data-search={`${item.principle} ${item.question} ${item.sources.map((s) => `${s.short} p.${s.page}`).join(' ')} ${item.tier} ${item.task} ${item.id}`.toLowerCase()}
     >
       <header class="gallery-card-header">
-        <h2 id={item.id}><a href={`${base}/guides/chart-examples/${item.id}/`}>{item.principle}</a></h2>
+        <h2 id={item.id}><a href={`${base}/guides/${gallerySlug}/${item.id}/`}>{item.principle}</a></h2>
         <div class="gallery-badges">
           <span class={`tier-badge tier-${item.tier}`}>{item.tier}</span>
           {item.sources.map((src) => <span class="source-badge">{src.short} p. {src.page}</span>)}

@@ -27,6 +27,8 @@ __pycache__/
 /website/.mcp-venv/
 
 /website/src/content/docs/guides/chart-examples/
+/website/src/content/docs/guides/table-examples/
+/website/src/content/docs/guides/view-examples/
 /website/public/chart-examples/
 /website/src/content/docs/guides/tufte-examples/
 /website/public/tufte-examples/

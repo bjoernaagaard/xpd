@@ -19,7 +19,29 @@ const astro = join(website, '.astro');
 const pythonHelper = join(website, 'scripts', 'chart-example.py');
 const extractor = join(repository, 'py', 'figure_facts.py');
 const variants = ['before', 'after'];
-const gallery = 'guides/chart-examples';
+const WORKFLOW_GALLERIES = [
+  {
+    workflow: 'charts',
+    slug: 'chart-examples',
+    title: 'Chart gallery',
+    sidebarLabel: 'All before and after charts',
+    description: (count) => `Compare before and after Plotly displays for all ${count} single-panel chart principles.`,
+  },
+  {
+    workflow: 'tables',
+    slug: 'table-examples',
+    title: 'Table gallery',
+    sidebarLabel: 'All before and after tables',
+    description: (count) => `Compare before and after Plotly displays for all ${count} presentation table principles.`,
+  },
+  {
+    workflow: 'views',
+    slug: 'view-examples',
+    title: 'View gallery',
+    sidebarLabel: 'All before and after views',
+    description: (count) => `Compare before and after Plotly displays for all ${count} multi-panel, map, network, and report view principles.`,
+  },
+];
 const bookOrder = {
   tufte: 0,
   cleveland: 1,
@@ -47,16 +69,26 @@ async function stepAsync(command, args) {
 }
 
 function readCatalog(xpd, ids) {
-  const { books, questions } = JSON.parse(step(xpd, ['charts', '--questions', '--format', 'json']));
+  let books = {};
+  const questions = [];
+  for (const { workflow } of WORKFLOW_GALLERIES) {
+    const payload = JSON.parse(step(xpd, [workflow, '--questions', '--format', 'json']));
+    books = { ...books, ...payload.books };
+    for (const question of payload.questions) {
+      if (question.primary_workflow === workflow) {
+        questions.push(question);
+      }
+    }
+  }
   const files = readdirSync(sources, { withFileTypes: true });
   const names = new Set(files.filter((file) => file.isFile()).map(({ name }) => name));
   const known = new Set(questions.map(({ id }) => id));
   const duplicates = questions.filter(({ id }, index) => questions.findIndex((question) => question.id === id) !== index).map(({ id }) => id);
   const missing = [...known].filter((id) => !names.has(`${id}.py`));
   const extra = files.filter(({ name }) => !names.has(name) || !name.endsWith('.py') || !known.has(name.slice(0, -3))).map(({ name }) => name);
-  console.log(`Chart gallery coverage\nmissing: ${JSON.stringify(missing)}\nextra: ${JSON.stringify(extra)}\nduplicates: ${JSON.stringify(duplicates)}`);
+  console.log(`Presentation gallery coverage\nmissing: ${JSON.stringify(missing)}\nextra: ${JSON.stringify(extra)}\nduplicates: ${JSON.stringify(duplicates)}`);
   if (extra.length || duplicates.length || (ids ? ids.some((id) => !known.has(id) || missing.includes(id)) : missing.length)) {
-    throw new Error('Chart example coverage failed');
+    throw new Error('Presentation example coverage failed');
   }
   return {
     books,
@@ -105,8 +137,8 @@ function checkMetadata(example, source) {
   if (issues.length) throw new Error(issues.join('\n'));
 }
 
-async function measureFigure(xpd, variant, file, payload) {
-  const report = JSON.parse(await stepAsync(xpd, ['charts', file, '--adapter', `cat ${shellQuote(payload)}`, '--format', 'json', '--limit', '0']));
+async function measureFigure(xpd, workflow, variant, file, payload) {
+  const report = JSON.parse(await stepAsync(xpd, [workflow, file, '--adapter', `cat ${shellQuote(payload)}`, '--format', 'json', '--limit', '0']));
   const runtime = report.read?.facts;
   const measured = runtime?.figures?.[0];
   if (report.read?.files !== 1 || report.read?.python !== 1 || runtime?.error || runtime?.figures?.length !== 1
@@ -153,6 +185,7 @@ function resolveQuotedBook(question, example, booksMeta) {
 
 async function generateExample(worker, question, booksMeta, paths, xpd, version, order) {
   const { id } = question;
+  const workflow = question.primary_workflow ?? 'charts';
   const source = join(sources, `${id}.py`);
   try {
     const work = join(paths.work, id);
@@ -164,7 +197,7 @@ async function generateExample(worker, question, booksMeta, paths, xpd, version,
     const reports = {};
     for (const variant of variants) {
       try {
-        reports[variant] = await measureFigure(xpd, variant, join(work, `${variant}.py`), join(work, `${variant}.adapter.json`));
+        reports[variant] = await measureFigure(xpd, workflow, variant, join(work, `${variant}.py`), join(work, `${variant}.adapter.json`));
       } catch (error) {
         throw new Error(`${variant}: ${error.message}`, { cause: error });
       }
@@ -173,7 +206,7 @@ async function generateExample(worker, question, booksMeta, paths, xpd, version,
     for (const variant of variants) {
       copyFileSync(join(work, `${variant}.py`), join(assets, `${variant}.py`));
       if (id === 'color-deficient' && variant === 'before') {
-        const publicReport = await measureFigure(xpd, variant, join(work, 'before.py'), join(work, 'public-before.adapter.json'));
+        const publicReport = await measureFigure(xpd, workflow, variant, join(work, 'before.py'), join(work, 'public-before.adapter.json'));
         if (publicReport.findings.some(({ kind }) => kind === 'cvd-collision')) {
           throw new Error(`public before color gate: ${JSON.stringify(publicReport.findings)}`);
         }
@@ -204,7 +237,8 @@ async function generateExample(worker, question, booksMeta, paths, xpd, version,
       quotedBook,
       primaryBook: booksMeta?.[quotedBook]?.title ?? booksMeta?.tufte?.title ?? '',
     };
-    writeFileSync(join(paths.pages, `${id}.mdx`), page({
+    const pagesDir = paths.pagesByWorkflow[workflow];
+    writeFileSync(join(pagesDir, `${id}.mdx`), page({
       title: yaml(question.principle),
       description: yaml(example.after.caption),
       editUrl: yaml(editUrl(`website/examples/charts/${id}.py`)),
@@ -212,6 +246,7 @@ async function generateExample(worker, question, booksMeta, paths, xpd, version,
     }, `import ChartExample from '../../../../components/ChartExample.astro';\n\n<ChartExample {...${JSON.stringify(props)}} />`));
     return {
       question,
+      workflow,
       cached,
       reports,
       extraLogs,
@@ -237,18 +272,29 @@ async function generateExample(worker, question, booksMeta, paths, xpd, version,
 export async function generateChartExamples(xpd, python, ids) {
   const { books, questions: rawQuestions } = readCatalog(xpd, ids);
   const questions = [...rawQuestions].sort(questionComparator(rawQuestions));
-  const exampleIds = new Set(questions.map(({ id }) => id));
+  const exampleGalleries = new Map(questions.map(({ id, gallery }) => [id, gallery ?? 'chart-examples']));
   mkdirSync(astro, { recursive: true });
   const staging = mkdtempSync(join(astro, 'chart-stage-'));
-  const paths = { pages: join(staging, 'pages'), assets: join(staging, 'assets'), work: join(staging, 'work') };
+  const pagesByWorkflow = Object.fromEntries(
+    WORKFLOW_GALLERIES.map(({ workflow, slug }) => [workflow, join(staging, slug)]),
+  );
+  const paths = { pagesByWorkflow, assets: join(staging, 'assets'), work: join(staging, 'work') };
 
   try {
-    Object.values(paths).forEach((folder) => mkdirSync(folder));
+    Object.values(pagesByWorkflow).forEach((folder) => mkdirSync(folder));
+    mkdirSync(paths.assets);
+    mkdirSync(paths.work);
     const version = step(python, [pythonHelper, 'bundle', paths.assets]).trim();
     console.log('Principle | Before findings | Before failed facts | After findings | After failed facts');
     const workerCount = Math.max(1, Math.min(availableParallelism(), 4, questions.length));
     const workers = Array.from({ length: workerCount }, () => startPythonWorker(python));
     const results = new Array(questions.length);
+    const workflowOrders = { charts: 0, tables: 0, views: 0 };
+    const assignedOrders = questions.map((q) => {
+      const wf = q.primary_workflow ?? 'charts';
+      workflowOrders[wf] = (workflowOrders[wf] ?? 0) + 1;
+      return workflowOrders[wf];
+    });
     let cursor = 0;
     try {
       await Promise.all(
@@ -256,7 +302,15 @@ export async function generateChartExamples(xpd, python, ids) {
           while (cursor < questions.length) {
             const index = cursor;
             cursor += 1;
-            results[index] = await generateExample(worker, questions[index], books, paths, xpd, version, index + 1);
+            results[index] = await generateExample(
+              worker,
+              questions[index],
+              books,
+              paths,
+              xpd,
+              version,
+              assignedOrders[index],
+            );
           }
         }),
       );
@@ -264,20 +318,28 @@ export async function generateChartExamples(xpd, python, ids) {
       await Promise.all(workers.map((worker) => worker.close()));
     }
     const rendered = results.filter(({ cached }) => !cached).map(({ question }) => question.id);
-    console.log(`Chart gallery cache: ${results.length - rendered.length} hits, ${rendered.length} renders${rendered.length === 1 ? ` (${rendered[0]})` : ''}`);
-    const items = results.map(({ question, reports, extraLogs, item }) => {
+    console.log(`Presentation gallery cache: ${results.length - rendered.length} hits, ${rendered.length} renders${rendered.length === 1 ? ` (${rendered[0]})` : ''}`);
+    const itemsByWorkflow = { charts: [], tables: [], views: [] };
+    for (const { question, workflow, reports, extraLogs, item } of results) {
       validateReview(question, reports);
       for (const line of extraLogs) console.log(line);
-      return item;
-    });
-    writeFileSync(join(paths.pages, 'index.mdx'), page({
-      title: yaml('Chart gallery'),
-      description: yaml(`Compare before and after Plotly displays for all ${items.length} principles across ten visualization and table books.`),
-      editUrl: false,
-      sidebar: { label: 'All before and after charts', order: 0 },
-    }, `import ChartGallery from '../../../../components/ChartGallery.astro';\n\n<ChartGallery {...${JSON.stringify({ items, version })}} />`));
+      itemsByWorkflow[workflow].push(item);
+    }
+    for (const { workflow, slug, title, sidebarLabel, description } of WORKFLOW_GALLERIES) {
+      const items = itemsByWorkflow[workflow];
+      const intro = description(items.length);
+      writeFileSync(join(pagesByWorkflow[workflow], 'index.mdx'), page({
+        title: yaml(title),
+        description: yaml(intro),
+        editUrl: false,
+        sidebar: { label: sidebarLabel, order: 0 },
+      }, `import ChartGallery from '../../../../components/ChartGallery.astro';\n\n<ChartGallery {...${JSON.stringify({ items, version, gallerySlug: slug, intro })}} />`));
+    }
     const targets = [
-      [paths.pages, join(website, 'src', 'content', 'docs', gallery)],
+      ...WORKFLOW_GALLERIES.map(({ workflow, slug }) => [
+        pagesByWorkflow[workflow],
+        join(website, 'src', 'content', 'docs', 'guides', slug),
+      ]),
       [paths.assets, join(website, 'public', 'chart-examples')],
       [paths.work, join(astro, 'chart-examples')],
     ];
@@ -288,7 +350,7 @@ export async function generateChartExamples(xpd, python, ids) {
   } finally {
     rmSync(staging, { recursive: true, force: true });
   }
-  return exampleIds;
+  return exampleGalleries;
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === script) {
