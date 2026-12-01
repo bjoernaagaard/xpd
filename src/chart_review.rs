@@ -14,6 +14,7 @@ pub(crate) mod runtime;
 mod tsx;
 
 use crate::javascript::is_js_ts;
+use crate::ledger::FindingPlace;
 
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
@@ -702,4 +703,201 @@ pub(crate) fn is_rainbow_scale(name: &str) -> bool {
         name.trim().to_ascii_lowercase().as_str(),
         "rainbow" | "jet" | "hsv" | "spectral" | "gist_rainbow" | "nipy_spectral" | "turbo"
     )
+}
+
+/// Sink for pushing line-anchored chart findings that share `shown` and `tracked` file paths.
+pub(super) struct LineFindingSink<'a> {
+    pub(super) shown: &'a str,
+    pub(super) tracked: &'a str,
+    pub(super) findings: &'a mut Vec<Finding>,
+}
+
+impl LineFindingSink<'_> {
+    /// Appends one line-anchored finding with key `"{tracked}\n{key_tail}"`.
+    pub(super) fn push(
+        &mut self,
+        kind: Kind,
+        key_tail: &str,
+        line: usize,
+        evidence: impl Into<String>,
+        weight: usize,
+    ) {
+        self.findings.push(Finding {
+            kind,
+            key: format!("{}\n{key_tail}", self.tracked),
+            places: vec![FindingPlace::line(self.shown, line)],
+            evidence: evidence.into(),
+            weight,
+        });
+    }
+}
+
+/// Language-specific wording and key prefix for shared AG Grid column and theme checks.
+pub(super) struct AgGridDialect {
+    pub(super) key_prefix: &'static str,
+    pub(super) true_token: &'static str,
+    pub(super) header_evidence: fn(&str) -> String,
+    pub(super) field_evidence: fn(&str) -> String,
+    pub(super) align_hint: &'static str,
+    pub(super) alpha_order_suffix: &'static str,
+    pub(super) col_border_evidence: &'static str,
+    pub(super) zebra_evidence: &'static str,
+}
+
+/// Extracted metadata for one literal AG Grid column definition entry.
+pub(super) struct AgGridColumn {
+    pub(super) line: usize,
+    pub(super) field: Option<String>,
+    pub(super) header: Option<String>,
+    pub(super) col_type: Option<String>,
+    pub(super) data_type: Option<String>,
+    pub(super) has_formatter: bool,
+    pub(super) has_right_cell_style: bool,
+    pub(super) sort: Option<String>,
+}
+
+/// Checks extracted table header labels for raw code identifiers or all-caps strings.
+pub(super) fn inspect_table_headers(
+    headers: &[String],
+    key_prefix: &str,
+    evidence_for: impl Fn(&str) -> String,
+    line: usize,
+    sink: &mut LineFindingSink<'_>,
+) {
+    for raw in headers {
+        if is_all_caps(raw) || looks_like_identifier(raw) {
+            sink.push(
+                Kind::TableRawHeader,
+                &format!("{key_prefix}\n{raw}"),
+                line,
+                evidence_for(raw),
+                2,
+            );
+        }
+    }
+}
+
+/// Checks AG Grid options or theme text for vertical `columnBorder` rules and zebra striping.
+pub(super) fn inspect_ag_grid_options_text(
+    text: &str,
+    dialect: &AgGridDialect,
+    line: usize,
+    sink: &mut LineFindingSink<'_>,
+) {
+    let prefix = dialect.key_prefix;
+    if text.contains("columnBorder") && text.contains(dialect.true_token) {
+        sink.push(
+            Kind::TableVerticalRules,
+            &format!("{prefix}-col-border"),
+            line,
+            dialect.col_border_evidence,
+            2,
+        );
+    }
+    if text.contains("oddRowBackgroundColor") {
+        sink.push(
+            Kind::TableZebraStriping,
+            &format!("{prefix}-zebra"),
+            line,
+            dialect.zebra_evidence,
+            2,
+        );
+    }
+}
+
+/// Checks extracted AG Grid column definitions for raw headers, formatting, alignment, and sort order.
+pub(super) fn inspect_ag_grid_columns(
+    columns: Vec<AgGridColumn>,
+    dialect: &AgGridDialect,
+    sink: &mut LineFindingSink<'_>,
+) {
+    let prefix = dialect.key_prefix;
+    let mut text_sorted = Vec::new();
+    let mut any_numeric_sorted = false;
+    let mut has_numeric = false;
+
+    for col in columns {
+        if let Some(ref hdr) = col.header {
+            if is_all_caps(hdr) || looks_like_identifier(hdr) {
+                sink.push(
+                    Kind::TableRawHeader,
+                    &format!("{prefix}-header\n{hdr}"),
+                    col.line,
+                    (dialect.header_evidence)(hdr),
+                    2,
+                );
+            }
+        } else if let Some(ref fld) = col.field
+            && looks_like_identifier(fld)
+        {
+            sink.push(
+                Kind::TableRawHeader,
+                &format!("{prefix}-field-no-header\n{fld}"),
+                col.line,
+                (dialect.field_evidence)(fld),
+                2,
+            );
+        }
+
+        let is_right_aligned = col
+            .col_type
+            .as_deref()
+            .is_some_and(|t| t.contains("numericColumn") || t.contains("rightAligned"))
+            || col.has_right_cell_style;
+        let is_numeric = is_right_aligned || col.data_type.as_deref() == Some("number");
+
+        if is_numeric {
+            has_numeric = true;
+            if col.sort.is_some() {
+                any_numeric_sorted = true;
+            }
+            let label = col
+                .header
+                .as_deref()
+                .or(col.field.as_deref())
+                .unwrap_or("column");
+            if !col.has_formatter {
+                sink.push(
+                    Kind::TableUnformattedNumbers,
+                    &format!("{prefix}-unformatted\n{label}"),
+                    col.line,
+                    format!(
+                        "AG Grid numeric column `{label}` has no `valueFormatter`. Format numbers to consistent decimal precision."
+                    ),
+                    2,
+                );
+            }
+            if !is_right_aligned {
+                sink.push(
+                    Kind::TableNumberAlignment,
+                    &format!("{prefix}-align\n{label}"),
+                    col.line,
+                    format!(
+                        "AG Grid numeric column `{label}` is not right-aligned. {}",
+                        dialect.align_hint
+                    ),
+                    2,
+                );
+            }
+        } else if col.sort.as_deref() == Some("asc")
+            && let Some(label) = col.header.or(col.field)
+        {
+            text_sorted.push((label, col.line));
+        }
+    }
+
+    if has_numeric && !any_numeric_sorted {
+        for (label, col_line) in text_sorted {
+            sink.push(
+                Kind::TableAlphabeticalOrder,
+                &format!("{prefix}-alpha-sort\n{label}"),
+                col_line,
+                format!(
+                    "AG Grid sorts text column `{label}` ascending while numeric columns are unsorted. {}",
+                    dialect.alpha_order_suffix
+                ),
+                2,
+            );
+        }
+    }
 }

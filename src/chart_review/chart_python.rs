@@ -10,8 +10,28 @@ use crate::syntax::{self, Node, Root};
 use crate::workspace::Workspace;
 
 use super::{
-    Figure, Finding, Kind, is_all_caps, is_rainbow_scale, legend_inside_plot,
-    looks_like_identifier, route_for,
+    AgGridColumn, AgGridDialect, Figure, Finding, Kind, LineFindingSink, inspect_ag_grid_columns,
+    inspect_ag_grid_options_text, inspect_table_headers, is_all_caps, is_rainbow_scale,
+    legend_inside_plot, route_for,
+};
+
+const PYTHON_AG_GRID_DIALECT: AgGridDialect = AgGridDialect {
+    key_prefix: "ag-grid",
+    true_token: "True",
+    header_evidence: |hdr| {
+        format!(
+            "AG Grid `headerName=\"{hdr}\"` is a raw identifier or all-caps label. Spell out headers in sentence case with units."
+        )
+    },
+    field_evidence: |fld| {
+        format!(
+            "AG Grid column `field=\"{fld}\"` has no `headerName`. Spell out the column header with units."
+        )
+    },
+    align_hint: "Set `type=\"numericColumn\"` or `type=\"rightAligned\"`.",
+    alpha_order_suffix: "Order rows by content or value rather than alphabetically.",
+    col_border_evidence: "AG Grid enables vertical `columnBorder` lines. Remove vertical gridlines and rely on alignment and horizontal group dividers.",
+    zebra_evidence: "AG Grid sets `oddRowBackgroundColor` zebra striping. Use plain backgrounds with subtle horizontal topical dividers.",
 };
 
 /// Chart libraries whose calls xpd does not parse statically, still listed when imported.
@@ -484,64 +504,88 @@ fn inspect_plotly_call(
     line: usize,
     findings: &mut Vec<Finding>,
 ) {
+    let mut sink = LineFindingSink {
+        shown,
+        tracked,
+        findings,
+    };
     if matches!(method, "bar" | "Bar") {
         if syntax::keyword_arg(call, "error_y").is_some()
             || syntax::keyword_arg(call, "error_x").is_some()
         {
-            findings.push(Finding {
-                kind: Kind::DynamitePlot,
-                key: format!("{tracked}\nplotly-dynamite\n{written}"),
-                places: vec![FindingPlace::line(shown, line)],
-                evidence: format!(
+            sink.push(
+                Kind::DynamitePlot,
+                &format!("plotly-dynamite\n{written}"),
+                line,
+                format!(
                     "`{written}` attaches error bars to bars, hiding distribution skew and outliers."
                 ),
-                weight: 2,
-            });
+                2,
+            );
         }
         let log_y = syntax::keyword_arg(call, "log_y").is_some_and(|v| v.text().trim() == "True");
         let log_x = syntax::keyword_arg(call, "log_x").is_some_and(|v| v.text().trim() == "True");
         if log_y || log_x {
-            findings.push(Finding {
-                kind: Kind::LogScaleBars,
-                key: format!("{tracked}\nplotly-log-bars\n{written}"),
-                places: vec![FindingPlace::line(shown, line)],
-                evidence: format!(
+            sink.push(
+                Kind::LogScaleBars,
+                &format!("plotly-log-bars\n{written}"),
+                line,
+                format!(
                     "`{written}` plots bars on a logarithmic axis, distorting bar lengths. Use dots or points on log scales."
                 ),
-                weight: 3,
-            });
+                3,
+            );
         }
     }
+    inspect_stacked_histogram(
+        method,
+        written,
+        call,
+        line,
+        "plotly-multi-histogram",
+        &mut sink,
+    );
+    if method == "choropleth"
+        && syntax::keyword_arg(call, "projection")
+            .and_then(|v| syntax::string_literal(&v))
+            .is_some_and(|proj| matches!(proj.as_str(), "mercator" | "equirectangular"))
+    {
+        sink.push(
+            Kind::NonEqualAreaChoropleth,
+            &format!("plotly-non-equal-area\n{written}"),
+            line,
+            format!(
+                "`{written}` uses a non-equal-area map projection. Use `natural earth`, `albers usa`, or `eckert4`."
+            ),
+            3,
+        );
+    }
+}
+
+/// Checks `histogram(..., color=..., barmode="stack"|"overlay")` calls.
+fn inspect_stacked_histogram(
+    method: &str,
+    written: &str,
+    call: &Node<'_>,
+    line: usize,
+    key_tag: &str,
+    sink: &mut LineFindingSink<'_>,
+) {
     if method == "histogram"
         && syntax::keyword_arg(call, "color").is_some()
         && syntax::keyword_arg(call, "barmode")
             .and_then(|v| syntax::string_literal(&v))
             .is_some_and(|mode| matches!(mode.as_str(), "stack" | "overlay"))
     {
-        findings.push(Finding {
-            kind: Kind::StackedOrOverlappingHistogram,
-            key: format!("{tracked}\nplotly-multi-histogram\n{written}"),
-            places: vec![FindingPlace::line(shown, line)],
-            evidence: format!(
+        sink.push(
+            Kind::StackedOrOverlappingHistogram,
+            &format!("{key_tag}\n{written}"),
+            line,
+            format!(
                 "`{written}` stacks or overlaps multi-group histograms. Use density curves, mirrored pyramids, or facets."
             ),
-            weight: 2,
-        });
-    }
-    if method == "choropleth"
-        && syntax::keyword_arg(call, "projection")
-            .and_then(|v| syntax::string_literal(&v))
-            .is_some_and(|proj| matches!(proj.as_str(), "mercator" | "equirectangular"))
-    {
-        findings.push(Finding {
-            kind: Kind::NonEqualAreaChoropleth,
-            key: format!("{tracked}\nplotly-non-equal-area\n{written}"),
-            places: vec![FindingPlace::line(shown, line)],
-            evidence: format!(
-                "`{written}` uses a non-equal-area map projection. Use `natural earth`, `albers usa`, or `eckert4`."
-            ),
-            weight: 3,
-        });
+            2,
+        );
     }
 }
 
@@ -555,6 +599,11 @@ fn inspect_mpl_encoding(
     line: usize,
     findings: &mut Vec<Finding>,
 ) {
+    let mut sink = LineFindingSink {
+        shown,
+        tracked,
+        findings,
+    };
     if method == "pie"
         || (method == "plot"
             && syntax::keyword_arg(call, "kind")
@@ -562,53 +611,51 @@ fn inspect_mpl_encoding(
                 .as_deref()
                 == Some("pie"))
     {
-        findings.push(Finding {
-            kind: Kind::PieChart,
-            key: format!("{tracked}\nmpl-pie\n{written}"),
-            places: vec![FindingPlace::line(shown, line)],
-            evidence: format!(
-                "`{written}` draws a pie chart. Replace with a sorted bar chart or a table."
-            ),
-            weight: 3,
-        });
+        sink.push(
+            Kind::PieChart,
+            &format!("mpl-pie\n{written}"),
+            line,
+            format!("`{written}` draws a pie chart. Replace with a sorted bar chart or a table."),
+            3,
+        );
     }
     if matches!(method, "twinx" | "twiny") {
-        findings.push(Finding {
-            kind: Kind::DualAxis,
-            key: format!("{tracked}\nmpl-dual-axis\n{written}"),
-            places: vec![FindingPlace::line(shown, line)],
-            evidence: format!(
+        sink.push(
+            Kind::DualAxis,
+            &format!("mpl-dual-axis\n{written}"),
+            line,
+            format!(
                 "`{written}` adds a second value axis. Use small multiples with shared scales instead."
             ),
-            weight: 3,
-        });
+            3,
+        );
     }
     if syntax::keyword_arg(call, "projection")
         .and_then(|value| syntax::string_literal(&value))
         .is_some_and(|proj| proj.eq_ignore_ascii_case("3d"))
     {
-        findings.push(Finding {
-            kind: Kind::ExtraDimensions,
-            key: format!("{tracked}\nmpl-3d\n{written}"),
-            places: vec![FindingPlace::line(shown, line)],
-            evidence: format!(
+        sink.push(
+            Kind::ExtraDimensions,
+            &format!("mpl-3d\n{written}"),
+            line,
+            format!(
                 "`{written}` uses a 3D projection. Keep depicted dimensions equal to data dimensions."
             ),
-            weight: 3,
-        });
+            3,
+        );
     }
     if let Some(cmap) = syntax::keyword_arg(call, "cmap").and_then(|v| syntax::string_literal(&v))
         && is_rainbow_scale(&cmap)
     {
-        findings.push(Finding {
-            kind: Kind::RainbowColorscale,
-            key: format!("{tracked}\nmpl-rainbow\n{cmap}"),
-            places: vec![FindingPlace::line(shown, line)],
-            evidence: format!(
+        sink.push(
+            Kind::RainbowColorscale,
+            &format!("mpl-rainbow\n{cmap}"),
+            line,
+            format!(
                 "`cmap=\"{cmap}\"` uses an unordered rainbow palette. Use an ordered lightness scale."
             ),
-            weight: 2,
-        });
+            2,
+        );
     }
     if matches!(method, "bar" | "barh" | "Bar")
         && (syntax::keyword_arg(call, "yerr").is_some()
@@ -616,44 +663,29 @@ fn inspect_mpl_encoding(
             || syntax::keyword_arg(call, "error_y").is_some()
             || syntax::keyword_arg(call, "error_x").is_some())
     {
-        findings.push(Finding {
-            kind: Kind::DynamitePlot,
-            key: format!("{tracked}\ndynamite\n{written}"),
-            places: vec![FindingPlace::line(shown, line)],
-            evidence: format!(
+        sink.push(
+            Kind::DynamitePlot,
+            &format!("dynamite\n{written}"),
+            line,
+            format!(
                 "`{written}` attaches error bars to bars, hiding distribution skew and outliers. Use point estimates with graded intervals or jittered points."
             ),
-            weight: 2,
-        });
+            2,
+        );
     }
-    if method == "histogram"
-        && syntax::keyword_arg(call, "color").is_some()
-        && syntax::keyword_arg(call, "barmode")
-            .and_then(|v| syntax::string_literal(&v))
-            .is_some_and(|mode| matches!(mode.as_str(), "stack" | "overlay"))
-    {
-        findings.push(Finding {
-            kind: Kind::StackedOrOverlappingHistogram,
-            key: format!("{tracked}\nmulti-histogram\n{written}"),
-            places: vec![FindingPlace::line(shown, line)],
-            evidence: format!(
-                "`{written}` stacks or overlaps multi-group histograms. Use density curves, mirrored pyramids, or facets."
-            ),
-            weight: 2,
-        });
-    }
+    inspect_stacked_histogram(method, written, call, line, "multi-histogram", &mut sink);
     if let Some(hatch) = syntax::keyword_arg(call, "hatch").and_then(|v| syntax::string_literal(&v))
         && !hatch.is_empty()
     {
-        findings.push(Finding {
-            kind: Kind::PatternFill,
-            key: format!("{tracked}\nmpl-hatch\n{hatch}"),
-            places: vec![FindingPlace::line(shown, line)],
-            evidence: format!(
+        sink.push(
+            Kind::PatternFill,
+            &format!("mpl-hatch\n{hatch}"),
+            line,
+            format!(
                 "`hatch=\"{hatch}\"` introduces moire vibration. Use flat muted tints or direct labels."
             ),
-            weight: 2,
-        });
+            2,
+        );
     }
 }
 
@@ -667,6 +699,11 @@ fn inspect_mpl_layout(
     line: usize,
     findings: &mut Vec<Finding>,
 ) {
+    let mut sink = LineFindingSink {
+        shown,
+        tracked,
+        findings,
+    };
     if matches!(method, "xticks" | "tick_params" | "set_xticklabels") {
         let angle_node = syntax::keyword_arg(call, "rotation")
             .or_else(|| syntax::keyword_arg(call, "labelrotation"));
@@ -674,15 +711,15 @@ fn inspect_mpl_layout(
             && angle.abs() > 0.0
             && (angle.abs() % 180.0) > 0.0
         {
-            findings.push(Finding {
-                kind: Kind::RotatedTicks,
-                key: format!("{tracked}\nmpl-rotated-ticks\n{written}"),
-                places: vec![FindingPlace::line(shown, line)],
-                evidence: format!(
+            sink.push(
+                Kind::RotatedTicks,
+                &format!("mpl-rotated-ticks\n{written}"),
+                line,
+                format!(
                     "`{written}` rotates tick labels by {angle} degrees. Keep words running left to right."
                 ),
-                weight: 2,
-            });
+                2,
+            );
         }
     }
     if matches!(method, "set_title" | "suptitle" | "title")
@@ -690,13 +727,13 @@ fn inspect_mpl_layout(
         && let Some(title) = syntax::string_literal(&first_arg)
         && is_all_caps(&title)
     {
-        findings.push(Finding {
-            kind: Kind::AllCapsText,
-            key: format!("{tracked}\nmpl-all-caps\n{title}"),
-            places: vec![FindingPlace::line(shown, line)],
-            evidence: format!("Title `{title}` is written in all capitals. Use sentence case."),
-            weight: 2,
-        });
+        sink.push(
+            Kind::AllCapsText,
+            &format!("mpl-all-caps\n{title}"),
+            line,
+            format!("Title `{title}` is written in all capitals. Use sentence case."),
+            2,
+        );
     }
     if matches!(method, "subplots" | "figure")
         && panel_count(call) == 1
@@ -704,15 +741,15 @@ fn inspect_mpl_layout(
         && let Some((width, height)) = parse_number_pair(&figsize)
         && height > width
     {
-        findings.push(Finding {
-            kind: Kind::VerticalAspectRatio,
-            key: format!("{tracked}\nmpl-vertical-figsize\n{written}"),
-            places: vec![FindingPlace::line(shown, line)],
-            evidence: format!(
+        sink.push(
+            Kind::VerticalAspectRatio,
+            &format!("mpl-vertical-figsize\n{written}"),
+            line,
+            format!(
                 "`figsize=({width}, {height})` is taller than wide for a single panel. Default to wider than tall."
             ),
-            weight: 2,
-        });
+            2,
+        );
     }
     if matches!(method, "plot" | "lineplot") {
         let lw = syntax::keyword_arg(call, "linewidth")
@@ -721,15 +758,15 @@ fn inspect_mpl_layout(
         if let Some(width) = lw
             && width >= 4.0
         {
-            findings.push(Finding {
-                kind: Kind::ThickLine,
-                key: format!("{tracked}\nmpl-thick-line\n{written}"),
-                places: vec![FindingPlace::line(shown, line)],
-                evidence: format!(
+            sink.push(
+                Kind::ThickLine,
+                &format!("mpl-thick-line\n{written}"),
+                line,
+                format!(
                     "`linewidth={width}` draws a heavy line. Keep data lines thin and delicate."
                 ),
-                weight: 1,
-            });
+                1,
+            );
         }
     }
 }
@@ -742,22 +779,25 @@ fn inspect_plotly_table(
     line: usize,
     findings: &mut Vec<Finding>,
 ) {
+    let mut sink = LineFindingSink {
+        shown,
+        tracked,
+        findings,
+    };
     if let Some(header) = syntax::keyword_arg(call, "header")
         && let Some(values) = py_mapping_value(&header, "values")
     {
-        for raw in py_string_list(&values) {
-            if is_all_caps(&raw) || looks_like_identifier(&raw) {
-                findings.push(Finding {
-                    kind: Kind::TableRawHeader,
-                    key: format!("{tracked}\ngo-table-header\n{raw}"),
-                    places: vec![FindingPlace::line(shown, line)],
-                    evidence: format!(
-                        "`go.Table` header `{raw}` looks like a raw identifier or all-caps label. Spell out headers in sentence case with units."
-                    ),
-                    weight: 2,
-                });
-            }
-        }
+        inspect_table_headers(
+            &py_string_list(&values),
+            "go-table-header",
+            |raw| {
+                format!(
+                    "`go.Table` header `{raw}` looks like a raw identifier or all-caps label. Spell out headers in sentence case with units."
+                )
+            },
+            line,
+            &mut sink,
+        );
     }
 
     if let Some(cells) = syntax::keyword_arg(call, "cells") {
@@ -765,13 +805,13 @@ fn inspect_plotly_table(
             py_mapping_value(&cells, "fill").and_then(|f| py_mapping_value(&f, "color"))
         }) && has_nested_alternating_colors(&fill)
         {
-            findings.push(Finding {
-                kind: Kind::TableZebraStriping,
-                key: format!("{tracked}\ngo-table-zebra"),
-                places: vec![FindingPlace::line(shown, line)],
-                evidence: "`go.Table` applies alternating row fill colors. Remove zebra striping and separate topical row groups with thin horizontal rules.".to_owned(),
-                weight: 2,
-            });
+            sink.push(
+                Kind::TableZebraStriping,
+                "go-table-zebra",
+                line,
+                "`go.Table` applies alternating row fill colors. Remove zebra striping and separate topical row groups with thin horizontal rules.",
+                2,
+            );
         }
 
         let line_width = py_mapping_value(&cells, "line_width")
@@ -782,15 +822,15 @@ fn inspect_plotly_table(
         if let Some(width) = line_width
             && width >= 2.0
         {
-            findings.push(Finding {
-                kind: Kind::TableVerticalRules,
-                key: format!("{tracked}\ngo-table-borders"),
-                places: vec![FindingPlace::line(shown, line)],
-                evidence: format!(
+            sink.push(
+                Kind::TableVerticalRules,
+                "go-table-borders",
+                line,
+                format!(
                     "`go.Table` sets heavy cell borders (`line.width={width}`). Avoid vertical cages and heavy cell boxes."
                 ),
-                weight: 2,
-            });
+                2,
+            );
         }
     }
 }
@@ -803,135 +843,34 @@ fn inspect_dash_ag_grid(
     line: usize,
     findings: &mut Vec<Finding>,
 ) {
+    let mut sink = LineFindingSink {
+        shown,
+        tracked,
+        findings,
+    };
     if let Some(col_defs) = syntax::keyword_arg(call, "columnDefs")
         && col_defs.kind() == "list"
     {
-        inspect_dash_ag_grid_cols(&col_defs, shown, tracked, findings);
+        let columns = col_defs
+            .named_children()
+            .map(|item| AgGridColumn {
+                line: item.start_pos().line() + 1,
+                field: py_mapping_value(&item, "field").and_then(|n| syntax::string_literal(&n)),
+                header: py_mapping_value(&item, "headerName")
+                    .and_then(|n| syntax::string_literal(&n)),
+                col_type: py_mapping_value(&item, "type").and_then(|n| syntax::string_literal(&n)),
+                data_type: py_mapping_value(&item, "cellDataType")
+                    .and_then(|n| syntax::string_literal(&n)),
+                has_formatter: py_mapping_value(&item, "valueFormatter").is_some(),
+                has_right_cell_style: py_mapping_value(&item, "cellStyle")
+                    .is_some_and(|style| style.text().contains("right")),
+                sort: py_mapping_value(&item, "sort").and_then(|n| syntax::string_literal(&n)),
+            })
+            .collect();
+        inspect_ag_grid_columns(columns, &PYTHON_AG_GRID_DIALECT, &mut sink);
     }
     if let Some(options) = syntax::keyword_arg(call, "dashGridOptions") {
-        let text = options.text();
-        if text.contains("columnBorder") && text.contains("True") {
-            findings.push(Finding {
-                kind: Kind::TableVerticalRules,
-                key: format!("{tracked}\nag-grid-col-border"),
-                places: vec![FindingPlace::line(shown, line)],
-                evidence: "AG Grid enables vertical `columnBorder` lines. Remove vertical gridlines and rely on alignment and horizontal group dividers.".to_owned(),
-                weight: 2,
-            });
-        }
-        if text.contains("oddRowBackgroundColor") {
-            findings.push(Finding {
-                kind: Kind::TableZebraStriping,
-                key: format!("{tracked}\nag-grid-zebra"),
-                places: vec![FindingPlace::line(shown, line)],
-                evidence: "AG Grid sets `oddRowBackgroundColor` zebra striping. Use plain backgrounds with subtle horizontal topical dividers.".to_owned(),
-                weight: 2,
-            });
-        }
-    }
-}
-
-/// Checks each literal dict inside a Python AG Grid `columnDefs` list.
-fn inspect_dash_ag_grid_cols(
-    col_defs: &Node<'_>,
-    shown: &str,
-    tracked: &str,
-    findings: &mut Vec<Finding>,
-) {
-    let mut text_sorted = Vec::new();
-    let mut any_numeric_sorted = false;
-    let mut has_numeric = false;
-
-    for item in col_defs.named_children() {
-        let field = py_mapping_value(&item, "field").and_then(|n| syntax::string_literal(&n));
-        let header = py_mapping_value(&item, "headerName").and_then(|n| syntax::string_literal(&n));
-        let col_type = py_mapping_value(&item, "type").and_then(|n| syntax::string_literal(&n));
-        let data_type =
-            py_mapping_value(&item, "cellDataType").and_then(|n| syntax::string_literal(&n));
-        let has_formatter = py_mapping_value(&item, "valueFormatter").is_some();
-        let sort = py_mapping_value(&item, "sort").and_then(|n| syntax::string_literal(&n));
-        let col_line = item.start_pos().line() + 1;
-
-        if let Some(ref hdr) = header {
-            if is_all_caps(hdr) || looks_like_identifier(hdr) {
-                findings.push(Finding {
-                    kind: Kind::TableRawHeader,
-                    key: format!("{tracked}\nag-grid-header\n{hdr}"),
-                    places: vec![FindingPlace::line(shown, col_line)],
-                    evidence: format!(
-                        "AG Grid `headerName=\"{hdr}\"` is a raw identifier or all-caps label. Spell out headers in sentence case with units."
-                    ),
-                    weight: 2,
-                });
-            }
-        } else if let Some(ref fld) = field
-            && looks_like_identifier(fld)
-        {
-            findings.push(Finding {
-                kind: Kind::TableRawHeader,
-                key: format!("{tracked}\nag-grid-field-no-header\n{fld}"),
-                places: vec![FindingPlace::line(shown, col_line)],
-                evidence: format!(
-                    "AG Grid column `field=\"{fld}\"` has no `headerName`. Spell out the column header with units."
-                ),
-                weight: 2,
-            });
-        }
-
-        let is_right_aligned = col_type
-            .as_deref()
-            .is_some_and(|t| t.contains("numericColumn") || t.contains("rightAligned"))
-            || py_mapping_value(&item, "cellStyle")
-                .is_some_and(|style| style.text().contains("right"));
-        let is_numeric = is_right_aligned || data_type.as_deref() == Some("number");
-
-        if is_numeric {
-            has_numeric = true;
-            if sort.is_some() {
-                any_numeric_sorted = true;
-            }
-            let label = header.as_deref().or(field.as_deref()).unwrap_or("column");
-            if !has_formatter {
-                findings.push(Finding {
-                    kind: Kind::TableUnformattedNumbers,
-                    key: format!("{tracked}\nag-grid-unformatted\n{label}"),
-                    places: vec![FindingPlace::line(shown, col_line)],
-                    evidence: format!(
-                        "AG Grid numeric column `{label}` has no `valueFormatter`. Format numbers to consistent decimal precision."
-                    ),
-                    weight: 2,
-                });
-            }
-            if !is_right_aligned {
-                findings.push(Finding {
-                    kind: Kind::TableNumberAlignment,
-                    key: format!("{tracked}\nag-grid-align\n{label}"),
-                    places: vec![FindingPlace::line(shown, col_line)],
-                    evidence: format!(
-                        "AG Grid numeric column `{label}` is not right-aligned. Set `type=\"numericColumn\"` or `type=\"rightAligned\"`."
-                    ),
-                    weight: 2,
-                });
-            }
-        } else if sort.as_deref() == Some("asc")
-            && let Some(label) = header.or(field)
-        {
-            text_sorted.push((label, col_line));
-        }
-    }
-
-    if has_numeric && !any_numeric_sorted {
-        for (label, col_line) in text_sorted {
-            findings.push(Finding {
-                kind: Kind::TableAlphabeticalOrder,
-                key: format!("{tracked}\nag-grid-alpha-sort\n{label}"),
-                places: vec![FindingPlace::line(shown, col_line)],
-                evidence: format!(
-                    "AG Grid sorts text column `{label}` ascending while numeric columns are unsorted. Order rows by content or value rather than alphabetically."
-                ),
-                weight: 2,
-            });
-        }
+        inspect_ag_grid_options_text(&options.text(), &PYTHON_AG_GRID_DIALECT, line, &mut sink);
     }
 }
 

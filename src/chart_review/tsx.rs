@@ -4,10 +4,32 @@
 use std::collections::{BTreeSet, HashMap};
 
 use crate::javascript::{self, JsBindings, string_literal as js_string};
-use crate::ledger::{self, FindingPlace};
+use crate::ledger;
 use crate::syntax::{Node, Root};
 
-use super::{Figure, Finding, Kind, is_all_caps, is_rainbow_scale, looks_like_identifier};
+use super::{
+    AgGridColumn, AgGridDialect, Figure, Finding, Kind, LineFindingSink, inspect_ag_grid_columns,
+    inspect_ag_grid_options_text, inspect_table_headers, is_all_caps, is_rainbow_scale,
+};
+
+const TS_AG_GRID_DIALECT: AgGridDialect = AgGridDialect {
+    key_prefix: "ts-ag",
+    true_token: "true",
+    header_evidence: |hdr| {
+        format!(
+            "AG Grid `headerName: '{hdr}'` is a raw identifier or all-caps label. Spell out headers in sentence case with units."
+        )
+    },
+    field_evidence: |fld| {
+        format!(
+            "AG Grid column `field: '{fld}'` has no `headerName`. Spell out the column header with units."
+        )
+    },
+    align_hint: "Set `type: 'numericColumn'` or `type: 'rightAligned'`.",
+    alpha_order_suffix: "Order rows by content or value.",
+    col_border_evidence: "AG Grid enables vertical `columnBorder` lines. Remove vertical gridlines and rely on alignment and horizontal topical dividers.",
+    zebra_evidence: "AG Grid sets `oddRowBackgroundColor` zebra striping. Use plain backgrounds with subtle horizontal dividers.",
+};
 
 /// What static JS/TS/JSX/TSX inspection extracts from one file.
 #[derive(Debug, Default)]
@@ -270,12 +292,16 @@ impl<'t> TsxState<'t> {
             )
             && let Some(params) = javascript::call_arguments(node).next()
         {
-            inspect_ag_grid_theme_params(
-                &params,
-                self.shown,
-                self.tracked,
+            let mut sink = LineFindingSink {
+                shown: self.shown,
+                tracked: self.tracked,
+                findings: &mut self.findings,
+            };
+            inspect_ag_grid_options_text(
+                &params.text(),
+                &TS_AG_GRID_DIALECT,
                 node.start_pos().line() + 1,
-                &mut self.findings,
+                &mut sink,
             );
         }
     }
@@ -612,116 +638,113 @@ fn inspect_plotly_trace_fields(
     trace_line: usize,
     findings: &mut Vec<Finding>,
 ) {
+    let mut sink = LineFindingSink {
+        shown,
+        tracked,
+        findings,
+    };
     if matches!(trace_type, "pie" | "sunburst" | "funnelarea") {
-        findings.push(Finding {
-            kind: Kind::PieChart,
-            key: format!("{tracked}\nts-plotly-pie\n{trace_type}"),
-            places: vec![FindingPlace::line(shown, trace_line)],
-            evidence: format!(
+        sink.push(
+            Kind::PieChart,
+            &format!("ts-plotly-pie\n{trace_type}"),
+            trace_line,
+            format!(
                 "Plotly trace `type: '{trace_type}'` compares angles instead of a common scale. Use a sorted bar chart or a table."
             ),
-            weight: 3,
-        });
+            3,
+        );
     }
     if trace_type == "indicator" && mode.contains("gauge") {
-        findings.push(Finding {
-            kind: Kind::DecorativeGauge,
-            key: format!("{tracked}\nts-plotly-gauge"),
-            places: vec![FindingPlace::line(shown, trace_line)],
-            evidence: "Plotly gauge indicator uses heavy non-data chrome for a single value. Show a number, text-table, or sparkline.".to_owned(),
-            weight: 3,
-        });
+        sink.push(
+            Kind::DecorativeGauge,
+            "ts-plotly-gauge",
+            trace_line,
+            "Plotly gauge indicator uses heavy non-data chrome for a single value. Show a number, text-table, or sparkline.",
+            3,
+        );
     }
     if matches!(trace_type, "scatter3d" | "surface" | "mesh3d" | "bar3d") {
-        findings.push(Finding {
-            kind: Kind::ExtraDimensions,
-            key: format!("{tracked}\nts-plotly-3d\n{trace_type}"),
-            places: vec![FindingPlace::line(shown, trace_line)],
-            evidence: format!(
+        sink.push(
+            Kind::ExtraDimensions,
+            &format!("ts-plotly-3d\n{trace_type}"),
+            trace_line,
+            format!(
                 "Plotly trace `type: '{trace_type}'` depicts extra 3D dimensions. Use a 2D plot or small multiples."
             ),
-            weight: 3,
-        });
+            3,
+        );
     }
     if js_object_prop(trace, "yaxis")
         .and_then(|v| js_string(&v))
         .is_some_and(|y| y == "y2")
     {
-        findings.push(Finding {
-            kind: Kind::DualAxis,
-            key: format!("{tracked}\nts-plotly-dual-y"),
-            places: vec![FindingPlace::line(shown, trace_line)],
-            evidence: "Plotly trace assigns `yaxis: 'y2'` creating a dual y-axis. Use small multiples with aligned x-axes.".to_owned(),
-            weight: 3,
-        });
+        sink.push(
+            Kind::DualAxis,
+            "ts-plotly-dual-y",
+            trace_line,
+            "Plotly trace assigns `yaxis: 'y2'` creating a dual y-axis. Use small multiples with aligned x-axes.",
+            3,
+        );
     }
     if let Some(scale) = js_object_prop(trace, "colorscale").and_then(|v| js_string(&v))
         && is_rainbow_scale(&scale)
     {
-        findings.push(Finding {
-            kind: Kind::RainbowColorscale,
-            key: format!("{tracked}\nts-plotly-rainbow\n{scale}"),
-            places: vec![FindingPlace::line(shown, trace_line)],
-            evidence: format!(
+        sink.push(
+            Kind::RainbowColorscale,
+            &format!("ts-plotly-rainbow\n{scale}"),
+            trace_line,
+            format!(
                 "Plotly `colorscale: '{scale}'` has no natural lightness order. Use an ordered sequential scale."
             ),
-            weight: 2,
-        });
+            2,
+        );
     }
     if trace_type == "bar"
         && (js_object_prop(trace, "error_y").is_some()
             || js_object_prop(trace, "error_x").is_some())
     {
-        findings.push(Finding {
-            kind: Kind::DynamitePlot,
-            key: format!("{tracked}\nts-plotly-dynamite"),
-            places: vec![FindingPlace::line(shown, trace_line)],
-            evidence:
-                "Plotly bar trace attaches error bars, hiding distribution skew and outliers."
-                    .to_owned(),
-            weight: 2,
-        });
+        sink.push(
+            Kind::DynamitePlot,
+            "ts-plotly-dynamite",
+            trace_line,
+            "Plotly bar trace attaches error bars, hiding distribution skew and outliers.",
+            2,
+        );
     }
-    inspect_plotly_trace_style(trace, shown, tracked, trace_line, findings);
+    inspect_plotly_trace_style(trace, trace_line, &mut sink);
     if trace_type == "table" {
-        inspect_js_plotly_table(trace, shown, tracked, trace_line, findings);
+        inspect_js_plotly_table(trace, trace_line, &mut sink);
     }
 }
 
 /// Checks `line` and `marker` style sub-objects on a JS/TS Plotly trace literal.
-fn inspect_plotly_trace_style(
-    trace: &Node<'_>,
-    shown: &str,
-    tracked: &str,
-    trace_line: usize,
-    findings: &mut Vec<Finding>,
-) {
+fn inspect_plotly_trace_style(trace: &Node<'_>, trace_line: usize, sink: &mut LineFindingSink<'_>) {
     if let Some(line_obj) = js_object_prop(trace, "line") {
         if js_object_prop(&line_obj, "shape")
             .and_then(|v| js_string(&v))
             .as_deref()
             == Some("spline")
         {
-            findings.push(Finding {
-                kind: Kind::SmoothedData,
-                key: format!("{tracked}\nts-plotly-spline"),
-                places: vec![FindingPlace::line(shown, trace_line)],
-                evidence: "Plotly `line.shape: 'spline'` invents curvature between observations. Connect points linearly.".to_owned(),
-                weight: 2,
-            });
+            sink.push(
+                Kind::SmoothedData,
+                "ts-plotly-spline",
+                trace_line,
+                "Plotly `line.shape: 'spline'` invents curvature between observations. Connect points linearly.",
+                2,
+            );
         }
         if let Some(width) = js_object_prop(&line_obj, "width").and_then(|v| js_number(&v))
             && width >= 4.0
         {
-            findings.push(Finding {
-                kind: Kind::ThickLine,
-                key: format!("{tracked}\nts-plotly-thick-line"),
-                places: vec![FindingPlace::line(shown, trace_line)],
-                evidence: format!(
+            sink.push(
+                Kind::ThickLine,
+                "ts-plotly-thick-line",
+                trace_line,
+                format!(
                     "Plotly `line.width: {width}` draws a heavy stroke. Keep data lines thin (1 to 2 px)."
                 ),
-                weight: 1,
-            });
+                1,
+            );
         }
     }
     if let Some(marker_obj) = js_object_prop(trace, "marker") {
@@ -730,22 +753,22 @@ fn inspect_plotly_trace_style(
             .as_deref()
             == Some("diameter")
         {
-            findings.push(Finding {
-                kind: Kind::DistortedSize,
-                key: format!("{tracked}\nts-plotly-diameter"),
-                places: vec![FindingPlace::line(shown, trace_line)],
-                evidence: "Plotly `marker.sizemode: 'diameter'` squares area relative to value. Use `sizemode: 'area'`.".to_owned(),
-                weight: 3,
-            });
+            sink.push(
+                Kind::DistortedSize,
+                "ts-plotly-diameter",
+                trace_line,
+                "Plotly `marker.sizemode: 'diameter'` squares area relative to value. Use `sizemode: 'area'`.",
+                3,
+            );
         }
         if js_object_prop(&marker_obj, "pattern").is_some() {
-            findings.push(Finding {
-                kind: Kind::PatternFill,
-                key: format!("{tracked}\nts-plotly-pattern"),
-                places: vec![FindingPlace::line(shown, trace_line)],
-                evidence: "Plotly `marker.pattern` introduces moire vibration. Use flat muted colors or direct labels.".to_owned(),
-                weight: 2,
-            });
+            sink.push(
+                Kind::PatternFill,
+                "ts-plotly-pattern",
+                trace_line,
+                "Plotly `marker.pattern` introduces moire vibration. Use flat muted colors or direct labels.",
+                2,
+            );
         }
     }
 }
@@ -764,14 +787,19 @@ fn inspect_plotly_layout(
     line: usize,
     findings: &mut Vec<Finding>,
 ) {
+    let mut sink = LineFindingSink {
+        shown,
+        tracked,
+        findings,
+    };
     if js_object_prop(layout_obj, "yaxis2").is_some() {
-        findings.push(Finding {
-            kind: Kind::DualAxis,
-            key: format!("{tracked}\nts-plotly-layout-yaxis2"),
-            places: vec![FindingPlace::line(shown, line)],
-            evidence: "Plotly layout defines `yaxis2` creating a second vertical scale. Prefer small multiples.".to_owned(),
-            weight: 3,
-        });
+        sink.push(
+            Kind::DualAxis,
+            "ts-plotly-layout-yaxis2",
+            line,
+            "Plotly layout defines `yaxis2` creating a second vertical scale. Prefer small multiples.",
+            3,
+        );
     }
     if let Some(title_node) = js_object_prop(layout_obj, "title") {
         let title_text = js_string(&title_node)
@@ -779,20 +807,18 @@ fn inspect_plotly_layout(
         if let Some(title) = title_text
             && is_all_caps(&title)
         {
-            findings.push(Finding {
-                kind: Kind::AllCapsText,
-                key: format!("{tracked}\nts-plotly-caps\n{title}"),
-                places: vec![FindingPlace::line(shown, line)],
-                evidence: format!(
-                    "Plotly title `{title}` is written in all capitals. Use sentence case."
-                ),
-                weight: 2,
-            });
+            sink.push(
+                Kind::AllCapsText,
+                &format!("ts-plotly-caps\n{title}"),
+                line,
+                format!("Plotly title `{title}` is written in all capitals. Use sentence case."),
+                2,
+            );
         }
     }
     for axis_key in ["xaxis", "yaxis"] {
         if let Some(axis_obj) = js_object_prop(layout_obj, axis_key) {
-            inspect_plotly_axis(&axis_obj, axis_key, shown, tracked, line, findings);
+            inspect_plotly_axis(&axis_obj, axis_key, line, &mut sink);
         }
     }
     if let (Some(w), Some(h)) = (
@@ -800,42 +826,42 @@ fn inspect_plotly_layout(
         js_object_prop(layout_obj, "height").and_then(|v| js_number(&v)),
     ) && h > w
     {
-        findings.push(Finding {
-            kind: Kind::VerticalAspectRatio,
-            key: format!("{tracked}\nts-plotly-aspect"),
-            places: vec![FindingPlace::line(shown, line)],
-            evidence: format!(
+        sink.push(
+            Kind::VerticalAspectRatio,
+            "ts-plotly-aspect",
+            line,
+            format!(
                 "Plotly layout `{w}x{h}` is taller than wide. Prefer a horizontal aspect ratio."
             ),
-            weight: 2,
-        });
+            2,
+        );
     }
     if let Some(geo_obj) = js_object_prop(layout_obj, "geo")
         && let Some(proj_obj) = js_object_prop(&geo_obj, "projection")
         && let Some(proj) = js_object_prop(&proj_obj, "type").and_then(|v| js_string(&v))
         && matches!(proj.as_str(), "mercator" | "equirectangular")
     {
-        findings.push(Finding {
-            kind: Kind::NonEqualAreaChoropleth,
-            key: format!("{tracked}\nts-plotly-non-equal-area\n{proj}"),
-            places: vec![FindingPlace::line(shown, line)],
-            evidence: format!(
+        sink.push(
+            Kind::NonEqualAreaChoropleth,
+            &format!("ts-plotly-non-equal-area\n{proj}"),
+            line,
+            format!(
                 "Plotly geo layout uses `{proj}` projection. Use an equal-area projection such as `natural earth` or `albers usa`."
             ),
-            weight: 3,
-        });
+            3,
+        );
     }
     if trace_count >= 2
         && !has_direct_text
         && js_object_prop(layout_obj, "showlegend").is_some_and(|v| v.text().trim() == "true")
     {
-        findings.push(Finding {
-            kind: Kind::LegendInsteadOfLabels,
-            key: format!("{tracked}\nts-plotly-legend"),
-            places: vec![FindingPlace::line(shown, line)],
-            evidence: "Multi-series Plotly chart relies on a legend with no direct labels. Label series directly and set `showlegend: false`.".to_owned(),
-            weight: 2,
-        });
+        sink.push(
+            Kind::LegendInsteadOfLabels,
+            "ts-plotly-legend",
+            line,
+            "Multi-series Plotly chart relies on a legend with no direct labels. Label series directly and set `showlegend: false`.",
+            2,
+        );
     }
 }
 
@@ -843,92 +869,76 @@ fn inspect_plotly_layout(
 fn inspect_plotly_axis(
     axis_obj: &Node<'_>,
     axis_key: &str,
-    shown: &str,
-    tracked: &str,
     line: usize,
-    findings: &mut Vec<Finding>,
+    sink: &mut LineFindingSink<'_>,
 ) {
     if let Some(angle) = js_object_prop(axis_obj, "tickangle").and_then(|v| js_number(&v))
         && angle.abs() > 0.0
         && (angle.abs() % 180.0) > 0.0
     {
-        findings.push(Finding {
-            kind: Kind::RotatedTicks,
-            key: format!("{tracked}\nts-plotly-tickangle\n{axis_key}"),
-            places: vec![FindingPlace::line(shown, line)],
-            evidence: format!(
+        sink.push(
+            Kind::RotatedTicks,
+            &format!("ts-plotly-tickangle\n{axis_key}"),
+            line,
+            format!(
                 "Plotly `{axis_key}.tickangle: {angle}` rotates labels. Keep words horizontal."
             ),
-            weight: 2,
-        });
+            2,
+        );
     }
     if js_object_prop(axis_obj, "showgrid").is_some_and(|v| v.text().trim() == "true") {
-        findings.push(Finding {
-            kind: Kind::HeavyGrid,
-            key: format!("{tracked}\nts-plotly-grid\n{axis_key}"),
-            places: vec![FindingPlace::line(shown, line)],
-            evidence: format!(
+        sink.push(
+            Kind::HeavyGrid,
+            &format!("ts-plotly-grid\n{axis_key}"),
+            line,
+            format!(
                 "Plotly `{axis_key}.showgrid: true` draws an explicit grid. Erase the grid or mute it faintly."
             ),
-            weight: 1,
-        });
+            1,
+        );
     }
     if let Some(tickfont) = js_object_prop(axis_obj, "tickfont")
         && let Some(size) = js_object_prop(&tickfont, "size").and_then(|v| js_number(&v))
         && size > 0.0
         && size < 9.0
     {
-        findings.push(Finding {
-            kind: Kind::TinyAxisLabels,
-            key: format!("{tracked}\nts-plotly-tiny-font\n{axis_key}"),
-            places: vec![FindingPlace::line(shown, line)],
-            evidence: format!(
+        sink.push(
+            Kind::TinyAxisLabels,
+            &format!("ts-plotly-tiny-font\n{axis_key}"),
+            line,
+            format!(
                 "Plotly `{axis_key}.tickfont.size: {size}` is below 9 px and illegible when scaled down."
             ),
-            weight: 2,
-        });
+            2,
+        );
     }
     if js_object_prop(axis_obj, "mirror")
         .and_then(|v| js_string(&v))
         .is_some_and(|m| m == "true" || m == "all" || m == "ticks")
         || js_object_prop(axis_obj, "mirror").is_some_and(|v| v.text().trim() == "true")
     {
-        findings.push(Finding {
-            kind: Kind::BoxedFrame,
-            key: format!("{tracked}\nts-plotly-mirror\n{axis_key}"),
-            places: vec![FindingPlace::line(shown, line)],
-            evidence: format!(
-                "Plotly `{axis_key}.mirror` encloses the chart in a non-data box frame."
-            ),
-            weight: 1,
-        });
+        sink.push(
+            Kind::BoxedFrame,
+            &format!("ts-plotly-mirror\n{axis_key}"),
+            line,
+            format!("Plotly `{axis_key}.mirror` encloses the chart in a non-data box frame."),
+            1,
+        );
     }
 }
 
 /// Static checks on a JS/TS Plotly `{ type: 'table', header: ..., cells: ... }` trace.
-fn inspect_js_plotly_table(
-    trace: &Node<'_>,
-    shown: &str,
-    tracked: &str,
-    line: usize,
-    findings: &mut Vec<Finding>,
-) {
+fn inspect_js_plotly_table(trace: &Node<'_>, line: usize, sink: &mut LineFindingSink<'_>) {
     if let Some(header) = js_object_prop(trace, "header")
         && let Some(values) = js_object_prop(&header, "values")
     {
-        for raw in js_string_array(&values) {
-            if is_all_caps(&raw) || looks_like_identifier(&raw) {
-                findings.push(Finding {
-                    kind: Kind::TableRawHeader,
-                    key: format!("{tracked}\nts-table-header\n{raw}"),
-                    places: vec![FindingPlace::line(shown, line)],
-                    evidence: format!(
-                        "Plotly table header `{raw}` is a raw identifier or all-caps label."
-                    ),
-                    weight: 2,
-                });
-            }
-        }
+        inspect_table_headers(
+            &js_string_array(&values),
+            "ts-table-header",
+            |raw| format!("Plotly table header `{raw}` is a raw identifier or all-caps label."),
+            line,
+            sink,
+        );
     }
     if let Some(cells) = js_object_prop(trace, "cells") {
         if let Some(fill) = js_object_prop(&cells, "fill")
@@ -941,28 +951,26 @@ fn inspect_js_plotly_table(
                 .filter(|n| n.kind() == "array")
                 .map_or_else(|| js_string_array(&color), js_string_array);
             if colors.len() >= 2 && colors.iter().collect::<BTreeSet<_>>().len() >= 2 {
-                findings.push(Finding {
-                    kind: Kind::TableZebraStriping,
-                    key: format!("{tracked}\nts-table-zebra"),
-                    places: vec![FindingPlace::line(shown, line)],
-                    evidence:
-                        "Plotly table applies alternating row fill colors. Remove zebra striping."
-                            .to_owned(),
-                    weight: 2,
-                });
+                sink.push(
+                    Kind::TableZebraStriping,
+                    "ts-table-zebra",
+                    line,
+                    "Plotly table applies alternating row fill colors. Remove zebra striping.",
+                    2,
+                );
             }
         }
         if let Some(line_obj) = js_object_prop(&cells, "line")
             && let Some(width) = js_object_prop(&line_obj, "width").and_then(|v| js_number(&v))
             && width >= 2.0
         {
-            findings.push(Finding {
-                kind: Kind::TableVerticalRules,
-                key: format!("{tracked}\nts-table-borders"),
-                places: vec![FindingPlace::line(shown, line)],
-                evidence: format!("Plotly table sets heavy cell borders (`line.width: {width}`)."),
-                weight: 2,
-            });
+            sink.push(
+                Kind::TableVerticalRules,
+                "ts-table-borders",
+                line,
+                format!("Plotly table sets heavy cell borders (`line.width: {width}`)."),
+                2,
+            );
         }
     }
 }
@@ -977,144 +985,34 @@ fn inspect_ag_grid_props(
     line: usize,
     findings: &mut Vec<Finding>,
 ) {
+    let mut sink = LineFindingSink {
+        shown,
+        tracked,
+        findings,
+    };
     if let Some(array) = col_defs.filter(|node| node.kind() == "array") {
-        inspect_ag_grid_cols(array, shown, tracked, findings);
+        let columns = array
+            .named_children()
+            .map(unwrap_expr)
+            .filter(|item| item.kind() == "object")
+            .map(|item| AgGridColumn {
+                line: item.start_pos().line() + 1,
+                field: js_object_prop(&item, "field").and_then(|v| js_string(&v)),
+                header: js_object_prop(&item, "headerName").and_then(|v| js_string(&v)),
+                col_type: js_object_prop(&item, "type").and_then(|v| js_string(&v)),
+                data_type: js_object_prop(&item, "cellDataType").and_then(|v| js_string(&v)),
+                has_formatter: js_object_prop(&item, "valueFormatter").is_some(),
+                has_right_cell_style: js_object_prop(&item, "cellStyle")
+                    .is_some_and(|style| style.text().contains("right")),
+                sort: js_object_prop(&item, "sort").and_then(|v| js_string(&v)),
+            })
+            .collect();
+        inspect_ag_grid_columns(columns, &TS_AG_GRID_DIALECT, &mut sink);
     }
     if let Some(opts) = grid_opts {
-        inspect_ag_grid_theme_params(opts, shown, tracked, line, findings);
+        inspect_ag_grid_options_text(&opts.text(), &TS_AG_GRID_DIALECT, line, &mut sink);
     }
     if let Some(theme_node) = theme {
-        inspect_ag_grid_theme_params(theme_node, shown, tracked, line, findings);
-    }
-}
-
-/// Checks each object literal inside a JS/TS AG Grid `columnDefs` array.
-fn inspect_ag_grid_cols(array: &Node<'_>, shown: &str, tracked: &str, findings: &mut Vec<Finding>) {
-    let mut text_sorted = Vec::new();
-    let mut any_numeric_sorted = false;
-    let mut has_numeric = false;
-
-    for item in array.named_children() {
-        let item = unwrap_expr(item);
-        if item.kind() != "object" {
-            continue;
-        }
-        let col_line = item.start_pos().line() + 1;
-        let field = js_object_prop(&item, "field").and_then(|v| js_string(&v));
-        let header = js_object_prop(&item, "headerName").and_then(|v| js_string(&v));
-        let col_type = js_object_prop(&item, "type").and_then(|v| js_string(&v));
-        let data_type = js_object_prop(&item, "cellDataType").and_then(|v| js_string(&v));
-        let has_formatter = js_object_prop(&item, "valueFormatter").is_some();
-        let sort = js_object_prop(&item, "sort").and_then(|v| js_string(&v));
-
-        if let Some(ref hdr) = header {
-            if is_all_caps(hdr) || looks_like_identifier(hdr) {
-                findings.push(Finding {
-                    kind: Kind::TableRawHeader,
-                    key: format!("{tracked}\nts-ag-header\n{hdr}"),
-                    places: vec![FindingPlace::line(shown, col_line)],
-                    evidence: format!(
-                        "AG Grid `headerName: '{hdr}'` is a raw identifier or all-caps label. Spell out headers in sentence case with units."
-                    ),
-                    weight: 2,
-                });
-            }
-        } else if let Some(ref fld) = field
-            && looks_like_identifier(fld)
-        {
-            findings.push(Finding {
-                kind: Kind::TableRawHeader,
-                key: format!("{tracked}\nts-ag-field-no-header\n{fld}"),
-                places: vec![FindingPlace::line(shown, col_line)],
-                evidence: format!(
-                    "AG Grid column `field: '{fld}'` has no `headerName`. Spell out the column header with units."
-                ),
-                weight: 2,
-            });
-        }
-
-        let is_right_aligned = col_type
-            .as_deref()
-            .is_some_and(|t| t.contains("numericColumn") || t.contains("rightAligned"))
-            || js_object_prop(&item, "cellStyle")
-                .is_some_and(|style| style.text().contains("right"));
-        let is_numeric = is_right_aligned || data_type.as_deref() == Some("number");
-
-        if is_numeric {
-            has_numeric = true;
-            if sort.is_some() {
-                any_numeric_sorted = true;
-            }
-            let label = header.as_deref().or(field.as_deref()).unwrap_or("column");
-            if !has_formatter {
-                findings.push(Finding {
-                    kind: Kind::TableUnformattedNumbers,
-                    key: format!("{tracked}\nts-ag-unformatted\n{label}"),
-                    places: vec![FindingPlace::line(shown, col_line)],
-                    evidence: format!(
-                        "AG Grid numeric column `{label}` has no `valueFormatter`. Format numbers to consistent decimal precision."
-                    ),
-                    weight: 2,
-                });
-            }
-            if !is_right_aligned {
-                findings.push(Finding {
-                    kind: Kind::TableNumberAlignment,
-                    key: format!("{tracked}\nts-ag-align\n{label}"),
-                    places: vec![FindingPlace::line(shown, col_line)],
-                    evidence: format!(
-                        "AG Grid numeric column `{label}` is not right-aligned. Set `type: 'numericColumn'` or `type: 'rightAligned'`."
-                    ),
-                    weight: 2,
-                });
-            }
-        } else if sort.as_deref() == Some("asc")
-            && let Some(label) = header.or(field)
-        {
-            text_sorted.push((label, col_line));
-        }
-    }
-
-    if has_numeric && !any_numeric_sorted {
-        for (label, col_line) in text_sorted {
-            findings.push(Finding {
-                kind: Kind::TableAlphabeticalOrder,
-                key: format!("{tracked}\nts-ag-alpha-sort\n{label}"),
-                places: vec![FindingPlace::line(shown, col_line)],
-                evidence: format!(
-                    "AG Grid sorts text column `{label}` ascending while numeric columns are unsorted. Order rows by content or value."
-                ),
-                weight: 2,
-            });
-        }
-    }
-}
-
-/// Checks an AG Grid options or `theme.withParams(...)` node for vertical borders or zebra striping.
-fn inspect_ag_grid_theme_params(
-    node: &Node<'_>,
-    shown: &str,
-    tracked: &str,
-    line: usize,
-    findings: &mut Vec<Finding>,
-) {
-    let text = node.text();
-    if text.contains("columnBorder") && text.contains("true") {
-        findings.push(Finding {
-            kind: Kind::TableVerticalRules,
-            key: format!("{tracked}\nts-ag-col-border"),
-            places: vec![FindingPlace::line(shown, line)],
-            evidence: "AG Grid enables vertical `columnBorder` lines. Remove vertical gridlines and rely on alignment and horizontal topical dividers.".to_owned(),
-            weight: 2,
-        });
-    }
-    if text.contains("oddRowBackgroundColor") {
-        findings.push(Finding {
-            kind: Kind::TableZebraStriping,
-            key: format!("{tracked}\nts-ag-zebra"),
-            places: vec![FindingPlace::line(shown, line)],
-            evidence: "AG Grid sets `oddRowBackgroundColor` zebra striping. Use plain backgrounds with subtle horizontal dividers.".to_owned(),
-            weight: 2,
-        });
+        inspect_ag_grid_options_text(&theme_node.text(), &TS_AG_GRID_DIALECT, line, &mut sink);
     }
 }
