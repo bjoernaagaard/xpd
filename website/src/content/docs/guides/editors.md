@@ -213,5 +213,5 @@ workspace and venv lookup
 | --- | --- |
 | Completion, go-to-definition, rename, references | `xpd` lints syntax without cross-file type resolution |
 | Formatting | Use Ruff |
-| Dataflow issues from [`xpd graph`](../../commands/graph/) | Separate command |
+| Dataflow graph of pipeline steps from [`xpd data-prep`](../../commands/data-prep/) | Separate command |
 | Per-rule enable flags | Run all rules and silence individual lines with `# ast-grep-ignore` |

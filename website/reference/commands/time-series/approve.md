@@ -1,4 +1,4 @@
-Use `xpd time-series approve` in the [recorded time series review](../../ts-review/#a-recorded-run).
+Use `xpd time-series approve` in the [recorded time series review](../../time-series/#a-recorded-run).
 
 Record approval before gating a fix that changes a public interface.
 

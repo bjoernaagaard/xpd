@@ -1,4 +1,4 @@
-Use `xpd math-opt gate` during a [recorded optimization review](../../opt-review/#recorded-stages).
+Use `xpd math-opt gate` during a [recorded optimization review](../../math-opt/#recorded-stages).
 
 Commit the fix first. The gate checks removal of a cited finding, ownership for a design fix, and project checks that passed at the baseline.
 

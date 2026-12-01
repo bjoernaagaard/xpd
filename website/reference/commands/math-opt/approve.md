@@ -1,4 +1,4 @@
-Use `xpd math-opt approve` during a [recorded optimization review](../../opt-review/#recorded-stages).
+Use `xpd math-opt approve` during a [recorded optimization review](../../math-opt/#recorded-stages).
 
 Record approval for a planned change to an interface before its gate.
 

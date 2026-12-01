@@ -1,4 +1,4 @@
-Use `xpd math-opt status` during a [recorded optimization review](../../opt-review/#recorded-stages).
+Use `xpd math-opt status` during a [recorded optimization review](../../math-opt/#recorded-stages).
 
 Read the next stage and the recorded plan, outcomes and checks.
 

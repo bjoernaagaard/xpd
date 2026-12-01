@@ -1,4 +1,4 @@
-Use `xpd feature-engineering finish` in the [recorded feature review](../../feature-review/#recorded-stages).
+Use `xpd feature-engineering finish` in the [recorded feature review](../../feature-engineering/#recorded-stages).
 
 Finish exits 1 for an open fix, unexplained new findings or unanswered current questions. Exit 0 records a finished run. Adapter and protocol errors stop the stage.
 

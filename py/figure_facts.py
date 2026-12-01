@@ -1,4 +1,5 @@
-"""Extract rendered figure and table specs from a Python adapter for `xpd chart-review --adapter`.
+"""Extract rendered figure and table specs from a Python adapter for the `--adapter` option of
+`xpd charts`, `xpd tables` and `xpd views`.
 
 The adapter is a Python file defining `figures() -> dict[str, object]`. Supported objects are
 Plotly `go.Figure` (charts and `go.Table`), Dash AG Grid `AgGrid` components (or plain dicts with

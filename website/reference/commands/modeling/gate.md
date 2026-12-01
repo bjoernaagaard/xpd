@@ -1,4 +1,4 @@
-Use `xpd modeling gate` in a [recorded model review](../../model-review/#recorded-stages).
+Use `xpd modeling gate` in a [recorded model review](../../modeling/#recorded-stages).
 
 Commit the fix and pass its ID. It must preserve passing checks and avoid increasing the finding count. A cited finding must disappear. A design fix uses `"goal": "design"`, cites `questions` and edits a file owning a cited question.
 

@@ -1,4 +1,4 @@
-Use `xpd time-series plan` in the [recorded time series review](../../ts-review/#a-recorded-run).
+Use `xpd time-series plan` in the [recorded time series review](../../time-series/#a-recorded-run).
 
 Record fixes, accepted findings, and checklist answers. Use `-` in place of the plan file to read JSON from stdin.
 

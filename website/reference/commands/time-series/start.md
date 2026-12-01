@@ -1,4 +1,4 @@
-Use `xpd time-series start` in the [recorded time series review](../../ts-review/#a-recorded-run).
+Use `xpd time-series start` in the [recorded time series review](../../time-series/#a-recorded-run).
 
 Record a clean baseline, paths, checks and an optional adapter. Use `--restart` to replace an unfinished run.
 

@@ -1,4 +1,4 @@
-Use `xpd feature-engineering gate` in the [recorded feature review](../../feature-review/#recorded-stages).
+Use `xpd feature-engineering gate` in the [recorded feature review](../../feature-engineering/#recorded-stages).
 
 Commit the fix and pass its ID. A mechanical fix removes a cited finding without increasing the finding count. A design fix changes a file that owns a cited item. Both rerun passing checks and compare compatible fold protocols. Kept edits can reopen answers.
 

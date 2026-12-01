@@ -1,4 +1,4 @@
-Use `xpd modeling plan` in a [recorded model review](../../model-review/#recorded-stages).
+Use `xpd modeling plan` in a [recorded model review](../../modeling/#recorded-stages).
 
 Pass a plan JSON file or `-` for stdin. Use `fixes` for ordered changes, `accepted` for findings kept with a reason, and `answered` for checklist entries with `item`, `verdict` and `reason`. The verdict must be `pass`, `na` or `accepted`.
 

@@ -1,4 +1,4 @@
-Use `xpd time-series finish` in the [recorded time series review](../../ts-review/#a-recorded-run).
+Use `xpd time-series finish` in the [recorded time series review](../../time-series/#a-recorded-run).
 
 Close the run after every fix and checklist item is settled and every new finding has a reason.
 

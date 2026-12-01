@@ -9,7 +9,7 @@
     "rules": "node scripts/rules.mjs",
     "reference": "node scripts/reference.mjs",
     "dev": "node scripts/generate.mjs && astro dev",
-    "build": "node scripts/generate.mjs && astro build",
+    "build": "node scripts/generate.mjs && astro build && node scripts/check-links.mjs",
     "preview": "astro preview"
   },
   "dependencies": {

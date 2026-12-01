@@ -1,4 +1,4 @@
-Use `xpd math-opt start` during a [recorded optimization review](../../opt-review/#recorded-stages).
+Use `xpd math-opt start` during a [recorded optimization review](../../math-opt/#recorded-stages).
 
 Commit the selected paths and any Python adapter. Add project solution checks with repeated `--check` options. The ledger records the baseline before edits.
 

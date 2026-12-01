@@ -34,10 +34,11 @@ const PYTHON_AG_GRID_DIALECT: AgGridDialect = AgGridDialect {
     zebra_evidence: "AG Grid sets `oddRowBackgroundColor` zebra striping. Use plain backgrounds with subtle horizontal topical dividers.",
 };
 
-/// Chart libraries whose calls xpd does not parse statically, still listed when imported.
-const OTHER_LIBRARIES: [&str; 7] = [
+/// Chart and table libraries whose calls xpd does not parse statically, still listed when imported.
+const OTHER_LIBRARIES: [&str; 8] = [
     "altair",
     "bokeh",
+    "great_tables",
     "holoviews",
     "hvplot",
     "plotnine",

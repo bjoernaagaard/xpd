@@ -1,4 +1,4 @@
-Use `xpd modeling approve` in a [recorded model review](../../model-review/#recorded-stages).
+Use `xpd modeling approve` in a [recorded model review](../../modeling/#recorded-stages).
 
 Pass the ID of a planned fix after the owner approves its interface change.
 

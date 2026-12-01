@@ -1,4 +1,4 @@
-Run `xpd enhance harden` to find silent failures, fixed waits, retries, and unreliable tests, and verify every fix against a reliability checklist and determinism gate. See the [hardening guide](../../guides/harden/) for a full walkthrough.
+Run `xpd enhance harden` to find silent failures, fixed waits, retries, and unreliable tests, and verify every fix against a reliability checklist and determinism gate. See the [hardening guide](../../../guides/harden/) for a full walkthrough.
 
 | Group | Finding kinds |
 | --- | --- |

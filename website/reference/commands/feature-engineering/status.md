@@ -1,4 +1,4 @@
-Use `xpd feature-engineering status` in the [recorded feature review](../../feature-review/#recorded-stages).
+Use `xpd feature-engineering status` in the [recorded feature review](../../feature-engineering/#recorded-stages).
 
 Read the current recorded checks, findings count, fixes, answers, fold evidence and next stage.
 

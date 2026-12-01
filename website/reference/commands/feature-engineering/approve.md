@@ -1,4 +1,4 @@
-Use `xpd feature-engineering approve` in the [recorded feature review](../../feature-review/#recorded-stages).
+Use `xpd feature-engineering approve` in the [recorded feature review](../../feature-engineering/#recorded-stages).
 
 Pass the ID of a fix whose interface change has been approved.
 

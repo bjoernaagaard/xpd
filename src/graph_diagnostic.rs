@@ -5,7 +5,7 @@ pub(crate) enum Level {
     Error,
     /// A guess that a person should look at.
     Warning,
-    /// Something `xpd graph` could not read.
+    /// Something the dataflow graph of `xpd data-prep` and `xpd feature-engineering` could not read.
     Note,
 }
 

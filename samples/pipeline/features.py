@@ -1,4 +1,4 @@
-"""Feature steps of the penguin model, for `xpd graph features.py`.
+"""Feature steps of the penguin model, for `xpd data-prep features.py`.
 
 Each step reads only the row it is given, so it fits nothing and can run on any rows. The
 training script puts `add_features` first in its Pipeline, so the saved model takes the raw

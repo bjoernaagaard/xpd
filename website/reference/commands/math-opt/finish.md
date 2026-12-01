@@ -1,4 +1,4 @@
-Use `xpd math-opt finish` during a [recorded optimization review](../../opt-review/#recorded-stages).
+Use `xpd math-opt finish` during a [recorded optimization review](../../math-opt/#recorded-stages).
 
 Finish after all fixes are closed and all current checklist items have verdicts. New findings need a reasoned acceptance or a fix.
 

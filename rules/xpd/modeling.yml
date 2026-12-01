@@ -34,7 +34,7 @@ facts:
     how: "When sample_weight is provided, report n, nonfinite_count, negative_count, zero_share, max_to_median_ratio, Kish ess = (sum w)^2 / sum w^2, ess_share = ess / n, and eval_weighted per fold."
   - id: "pattern-adapter"
     text: "Feed measured facts through the selected Python or command adapter with string or callable asymmetric scorers."
-    how: "Run in the selected tree using chart-review process conventions and validate a model facts document before listing it."
+    how: "Run in the selected tree using the process conventions of `xpd charts --adapter` and validate a model facts document before listing it."
 questions:
   - id: "model-family"
     text: "Why does this model family fit the data structure, and are its preprocessing and extrapolation requirements met?"

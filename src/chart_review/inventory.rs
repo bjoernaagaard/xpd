@@ -446,6 +446,18 @@ impl Inventory {
             .filter(move |question| question.in_workflow(workflow))
     }
 
+    /// Runtime facts that at least one question of `workflow` reads, in catalog order.
+    pub(crate) fn facts_for(&self, workflow: PresentationWorkflow) -> Vec<&Fact> {
+        let read: HashSet<&str> = self
+            .questions_for(workflow)
+            .flat_map(|question| question.facts.iter().map(String::as_str))
+            .collect();
+        self.facts
+            .iter()
+            .filter(|fact| read.contains(fact.id.as_str()))
+            .collect()
+    }
+
     /// The question with `id`.
     pub(crate) fn question(&self, id: &str) -> Option<&Question> {
         self.questions.iter().find(|question| question.id == id)

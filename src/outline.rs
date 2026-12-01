@@ -3,7 +3,7 @@
 //! The extraction is ast-grep's own: `CombinedExtractors` runs rules in the schema that
 //! `ast-grep outline --outline-rules` reads. Python uses xpd's rules in `outline/python.yml`,
 //! which keep whole parameter lists, decorators and private names. Every other language uses the
-//! rules that ship with ast-grep. `xpd graph` reads Hamilton nodes and pipeline steps from the
+//! rules that ship with ast-grep. `xpd data-prep` and `xpd feature-engineering` read Hamilton nodes and pipeline steps from the
 //! Python items, and finds the syntax node of an item by its range to read what its decorators
 //! and body mean.
 
@@ -37,7 +37,7 @@ use crate::project::{self, OutlineFolders};
 use crate::query::{JsonStyle, NoIgnore, languages};
 use crate::syntax::{self, Node, Root};
 
-/// The Python rules of `xpd rules outline` and `xpd graph`.
+/// The Python rules of `xpd rules outline` and of the dataflow graph in `xpd data-prep` and `xpd feature-engineering`.
 const PYTHON_RULES: &str = include_str!("outline/python.yml");
 /// Every function and method of a Python file with its parameters, for `xpd index`.
 const PYTHON_CALLABLE_RULES: &str = include_str!("outline/python-callables.yml");

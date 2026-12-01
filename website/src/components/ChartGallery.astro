@@ -33,6 +33,17 @@ const {
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 const assets = `${base}/chart-examples`;
 const tasks = [...new Set(items.map((item) => item.task))].sort();
+// One chip for each book this gallery cites, with the number of principles that cite it.
+const bookCounts = new Map<string, { short: string; count: number }>();
+for (const item of items) {
+  for (const book of new Set(item.sources.map((source) => source.book))) {
+    const short = item.sources.find((source) => source.book === book)!.short;
+    bookCounts.set(book, { short, count: (bookCounts.get(book)?.count ?? 0) + 1 });
+  }
+}
+const books = [...bookCounts]
+  .map(([id, { short, count }]) => ({ id, short, count }))
+  .sort((left, right) => right.count - left.count || left.short.localeCompare(right.short));
 ---
 <p>{intro ?? `Compare before and after Plotly displays for all ${items.length} principles across ten visualization and presentation table books.`}</p>
 
@@ -63,9 +74,9 @@ const tasks = [...new Set(items.map((item) => item.task))].sort();
   <div class="facet-group" data-facet="book" role="group" aria-label="Filter by book">
     <span class="facet-label">Book</span>
     <button type="button" class="facet-chip active" data-value="all">All</button>
-    <button type="button" class="facet-chip" data-value="tufte">Tufte</button>
-    <button type="button" class="facet-chip" data-value="cleveland">Cleveland</button>
-    <button type="button" class="facet-chip" data-value="wilke">Wilke</button>
+    {books.map((book) => (
+      <button type="button" class="facet-chip" data-value={book.id}>{book.short} <span class="facet-chip-count">{book.count}</span></button>
+    ))}
   </div>
   <div class="facet-group" data-facet="tier" role="group" aria-label="Filter by severity tier">
     <span class="facet-label">Tier</span>
@@ -128,7 +139,7 @@ const tasks = [...new Set(items.map((item) => item.task))].sort();
           <figcaption>{item.afterCaption}</figcaption>
         </figure>
       </div>
-      <p class="gallery-link"><a href={`${base}/guides/chart-examples/${item.id}/`}>Values, citations, and Python code</a></p>
+      <p class="gallery-link"><a href={`${base}/guides/${gallerySlug}/${item.id}/`}>Values, citations, and Python code</a></p>
     </article>
   ))}
 </div>
@@ -212,6 +223,12 @@ const tasks = [...new Set(items.map((item) => item.task))].sort();
     background: var(--sl-color-accent-low);
     color: var(--sl-color-accent-high);
     font-weight: 600;
+  }
+
+  .facet-chip-count {
+    color: var(--sl-color-gray-3);
+    font-size: 0.72rem;
+    font-weight: 400;
   }
 
   .facet-select {

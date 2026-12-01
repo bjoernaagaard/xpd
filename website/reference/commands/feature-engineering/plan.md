@@ -1,4 +1,4 @@
-Use `xpd feature-engineering plan` in the [recorded feature review](../../feature-review/#recorded-stages).
+Use `xpd feature-engineering plan` in the [recorded feature review](../../feature-engineering/#recorded-stages).
 
 Pass a JSON file or use `-` to read stdin. Record mechanical fixes with finding IDs. A design fix uses `"goal": "design"` and cites question IDs in `questions`. Use `answered` entries with `item`, `verdict` and `reason`.
 

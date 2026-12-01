@@ -1,6 +1,6 @@
 # plotly
 
-The plotly pack applies Edward Tufte's "The Visual Display of Quantitative Information" (second edition) to files that import `plotly` or set pandas's plotting backend to `"plotly"`. Pair the pack with [`xpd chart-review`](../../guides/chart-review/) to check principles that require inspecting rendered data and layout.
+The plotly pack applies Edward Tufte's "The Visual Display of Quantitative Information" (second edition) to files that import `plotly` or set pandas's plotting backend to `"plotly"`. Pair the pack with [`xpd charts`](../../guides/charts/) to check principles that require inspecting rendered data and layout.
 
 ```mermaid
 flowchart LR

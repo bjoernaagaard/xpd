@@ -12,7 +12,7 @@ The [chart gallery](../chart-examples/) compares Plotly charts before and after 
 ```mermaid
 flowchart LR
     Code["Python and TSX files"] --> Survey["Detect figures and run static chart checks"]
-    Adapter["Optional --adapter (.py or JSON command)"] --> Runtime["Measure 14 runtime facts in Rust"]
+    Adapter["Optional --adapter (.py or JSON command)"] --> Runtime["Measure 13 runtime facts in Rust"]
     Survey --> Ledger["Tiered mechanical finding ledger + per-figure checklist"]
     Runtime --> Ledger
     Ledger --> Loop["start -> plan -> gate -> finish"]
@@ -117,7 +117,6 @@ Adapter `figures.py` measured 1 figure: prices
 | `text` | Titles, axis titles, tick angles, and data-bound annotations | All-caps titles, rotated ticks, edge-clipping or overlapping direct labels |
 | `axes` | Axis ranges, log bars, axis-edge points, map projections, overlaying secondary axes, explicit ticks, and frames | Non-zero bar or area baselines, log-scale bars, scatter points on axis edges, non-equal-area choropleths, dual axes, excess ticks, boxed frames |
 | `banking` | Median absolute visual slope per subplot panel | Aspect ratios far from banking to 45 degrees |
-| `table-borders` | `go.Table` and AG Grid cell borders, default gray chrome, and row striping | Vertical rules, default unstyled `go.Table` chrome, zebra striping |
 | `table-numbers` | Numeric formatting, header and cell alignment, and zero versus missing values | Unformatted decimals, misaligned headers or numeric cells, mixed zeros and nulls |
 | `table-structure` | Row count, topical grouping, header clarity, and row ordering | Raw or all-caps headers, alphabetical row order, more than 12 flat rows |
 

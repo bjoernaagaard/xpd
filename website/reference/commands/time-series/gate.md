@@ -1,4 +1,4 @@
-Use `xpd time-series gate` in the [recorded time series review](../../ts-review/#a-recorded-run).
+Use `xpd time-series gate` in the [recorded time series review](../../time-series/#a-recorded-run).
 
 Gate one committed fix on project checks and the recorded findings. A design fix must edit a file that owns a named checklist item.
 

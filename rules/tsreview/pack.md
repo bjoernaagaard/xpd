@@ -1,6 +1,6 @@
 # Time series review
 
-Rules evaluated by `xpd ts-review` against temporal and panel context.
+Rules evaluated by `xpd time-series` against temporal and panel context.
 
 ## Forecast preparation and evaluation
 

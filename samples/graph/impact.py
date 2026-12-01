@@ -1,4 +1,4 @@
-"""Trace order amounts to the dashboard with xpd graph impact."""
+"""Trace order amounts to the dashboard."""
 
 import pandas as pd
 

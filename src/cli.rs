@@ -758,7 +758,7 @@ fn check(args: CheckArgs, default_format: Format) -> Result<ExitCode> {
     }
 }
 
-/// The questions of `xpd chart-review` that a plotly rule reports in code, as `xpd rules` and the
+/// The questions of `xpd charts` that a plotly rule reports in code, as `xpd rules` and the
 /// rule pages show them.
 fn review_questions(review: &crate::chart_review::Inventory, rule: &Value) -> Value {
     let questions: Vec<Value> = (review.questions.iter())

@@ -1,4 +1,4 @@
-//! Pure color-science routines for `xpd chart-review`: CSS/hex/RGB/HSL parsing,
+//! Pure color-science routines for `xpd charts`, `xpd tables` and `xpd views`: CSS/hex/RGB/HSL parsing,
 //! Machado et al. (2009) color-vision deficiency simulation, `OKLab` perceptual distance
 //! and chroma checks, and continuous colorscale luminance monotonicity.
 

@@ -646,6 +646,17 @@ pub(crate) enum LocalStoreMode {
     Existing,
 }
 
+/// The folder that holds the SQLite databases of one project's local Duroxide workflow runs.
+pub(crate) fn local_run_store_dir(root: &Path, subdir: &str, kind_label: &str) -> Result<PathBuf> {
+    let state = std::env::var_os("XDG_STATE_HOME")
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
+        .or_else(|| std::env::home_dir().map(|path| path.join(".local/state")))
+        .with_context(|| format!("cannot find the user state directory for {kind_label} runs"))?;
+    let namespace = Sha256::digest(root.as_os_str().as_encoded_bytes());
+    Ok(state.join(subdir).join(format!("{namespace:x}")))
+}
+
 /// Resolves the per-project SQLite database path for a local Duroxide workflow run.
 pub(crate) fn local_run_store_path(
     root: &Path,
@@ -656,13 +667,7 @@ pub(crate) fn local_run_store_path(
     unknown_label: &str,
 ) -> Result<PathBuf> {
     let create = mode == LocalStoreMode::Create;
-    let state = std::env::var_os("XDG_STATE_HOME")
-        .map(PathBuf::from)
-        .filter(|path| path.is_absolute())
-        .or_else(|| std::env::home_dir().map(|path| path.join(".local/state")))
-        .with_context(|| format!("cannot find the user state directory for {kind_label} runs"))?;
-    let namespace = Sha256::digest(root.as_os_str().as_encoded_bytes());
-    let runs = state.join(subdir).join(format!("{namespace:x}"));
+    let runs = local_run_store_dir(root, subdir, kind_label)?;
     if create {
         let mut builder = std::fs::DirBuilder::new();
         #[cfg(unix)]

@@ -42,6 +42,10 @@ const WORKFLOW_GALLERIES = [
     description: (count) => `Compare before and after Plotly displays for all ${count} multi-panel, map, network, and report view principles.`,
   },
 ];
+const galleryOf = (workflow) => {
+  const { slug, title } = WORKFLOW_GALLERIES.find((gallery) => gallery.workflow === workflow);
+  return { slug, title, workflow };
+};
 const bookOrder = {
   tufte: 0,
   cleveland: 1,
@@ -236,6 +240,7 @@ async function generateExample(worker, question, booksMeta, paths, xpd, version,
       sources: citationList,
       quotedBook,
       primaryBook: booksMeta?.[quotedBook]?.title ?? booksMeta?.tufte?.title ?? '',
+      gallery: galleryOf(workflow),
     };
     const pagesDir = paths.pagesByWorkflow[workflow];
     writeFileSync(join(pagesDir, `${id}.mdx`), page({

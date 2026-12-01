@@ -44,19 +44,19 @@ $ xpd charts report.py --adapter report_figures.py --format json | jq -c '[.find
 [{"kind":"undeflated-money","evidence":"[revenue] Figure shows money (`revenue`) without nominal, real, or constant basis (Tufte 2001 p. 68)."},{"kind":"boxed-frame","evidence":"[revenue] Matplotlib axes keep all four box spines visible. Hide top and right spines (`ax.spines[['top', 'right']].set_visible(False)`) (Tufte 2001 p. 96)."},{"kind":"small-data-chart","evidence":"[revenue] Figure draws only 3 values (4 or fewer), which a table or sentence shows better (Tufte 2001 p. 33)."}]
 ```
 
-With `--questions`, it prints all 14 runtime facts and all 110 chart principles (filterable with `--book` and `--tier`).
+With `--questions`, it prints the 13 runtime facts that chart principles read and all 110 chart principles (filterable with `--book` and `--tier`).
 
 ```console
 $ xpd charts --questions --format json | jq '{facts: (.facts | length), questions: (.questions | length)}'
 {
-  "facts": 14,
+  "facts": 13,
   "questions": 110
 }
 ```
 
 ## A recorded run
 
-Record review rounds in `.git/xpd-chart-review.json` (or `.git/xpd-ledger.sqlite` in durable mode) so `xpd` gates every commit on checks, mechanical finding counts, and per-figure checklist completion.
+Record review rounds in `.git/xpd-charts.json` (or `.git/xpd-ledger.sqlite` in durable mode) so `xpd` gates every commit on checks, mechanical finding counts, and per-figure checklist completion.
 
 ```mermaid
 stateDiagram-v2

@@ -13,7 +13,7 @@
 id: nested-step-calls
 language: python
 severity: info
-message: These calls read from the inside out, so $A runs first and is written last. Write $X.pipe($A).pipe($B).pipe($C), which lists the steps in the order they run and which xpd graph reads as a pipeline.
+message: These calls read from the inside out, so $A runs first and is written last. Write $X.pipe($A).pipe($B).pipe($C), which lists the steps in the order they run and which xpd data-prep reads as a pipeline.
 rule:
   pattern: $C($B($A($X)))
 constraints:

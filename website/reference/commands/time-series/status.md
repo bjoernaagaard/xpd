@@ -1,4 +1,4 @@
-Use `xpd time-series status` in the [recorded time series review](../../ts-review/#a-recorded-run).
+Use `xpd time-series status` in the [recorded time series review](../../time-series/#a-recorded-run).
 
 Read the recorded progress and the next stage.
 

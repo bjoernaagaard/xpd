@@ -1,6 +1,6 @@
-"""A method chain that xpd graph reads as a pipeline of steps.
+"""A method chain that xpd data-prep reads as a pipeline of steps.
 
-Each .assign(...) of the chain is a step. `xpd graph samples/graph/chain.py` lists which step
+Each .assign(...) of the chain is a step. `xpd data-prep samples/graph/chain.py` lists which step
 reads the columns of which other step, and the columns the chain needs from the file it reads.
 """
 

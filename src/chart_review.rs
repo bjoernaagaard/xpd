@@ -485,7 +485,7 @@ pub(crate) struct ChartReviewArgs {
     /// A Python adapter file or shell command that emits rendered figure specs for runtime checks.
     #[arg(long, value_name = "ADAPTER")]
     adapter: Option<String>,
-    /// Print the inventory of chart-review questions and runtime facts, with no file scan.
+    /// Print the inventory of `xpd charts` questions and runtime facts, with no file scan.
     #[arg(long)]
     questions: bool,
     /// Filter questions and checklist items to principles citing these books (comma-separated
@@ -878,7 +878,7 @@ fn print_questions<K: PresentationKind>(
         "manifest": manifest,
         "book": inv.books_line(),
         "books": inv.books,
-        "facts": inv.facts,
+        "facts": inv.facts_for(workflow),
         "groups": groups,
         "questions": filtered.iter().map(|q| q.to_catalog_json(inv)).collect::<Vec<_>>(),
         "findings": findings,
@@ -927,7 +927,7 @@ fn catalog_text(
         inv.manifest(workflow).summary
     );
     out.push_str("\nFacts that --adapter measures:\n");
-    for fact in &inv.facts {
+    for fact in inv.facts_for(workflow) {
         let _ = writeln!(out, "  {}: {}", fact.id, fact.text);
     }
     let _ = writeln!(

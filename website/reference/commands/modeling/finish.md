@@ -1,4 +1,4 @@
-Use `xpd modeling finish` in a [recorded model review](../../model-review/#recorded-stages).
+Use `xpd modeling finish` in a [recorded model review](../../modeling/#recorded-stages).
 
 Finish exits 1 while a fix is open, a current question remains unanswered or a new finding lacks a reason. Resolve outstanding items through `xpd modeling plan` and the gate before closing the run.
 

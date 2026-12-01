@@ -19,7 +19,7 @@ A command adapter prints the same JSON as the Python runner. Its `series` array 
 | Resume | `xpd time-series status` |
 | Finish | `xpd time-series finish` |
 
-The journal lives in `.git/xpd-ts-review.json`, or in `.git/xpd-ledger.sqlite` in durable mode. Finish refuses an open fix, an unexplained new finding, or an unanswered item. A claim with fewer than two observed cycles needs an `na` answer explaining which claim was dropped.
+The journal lives in `.git/xpd-time-series.json`, or in `.git/xpd-ledger.sqlite` in durable mode. Finish refuses an open fix, an unexplained new finding, or an unanswered item. A claim with fewer than two observed cycles needs an `na` answer explaining which claim was dropped.
 
 ```console
 $ xpd time-series --questions --format json | jq -c '{facts: (.facts | length), questions: (.questions | length)}'

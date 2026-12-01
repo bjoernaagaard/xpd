@@ -296,12 +296,14 @@ fn survey_workspace(root: &Path) -> WorkspaceSnapshot {
         {
             domains.insert("modeling".to_owned());
         }
-        if lower.contains("plotly")
-            || lower.contains("matplotlib")
-            || lower.contains("seaborn")
-            || lower.contains("dash")
-        {
+        if lower.contains("plotly") || lower.contains("matplotlib") || lower.contains("seaborn") {
             domains.insert("charts".to_owned());
+        }
+        if has_any(&lower, TABLE_CODE_TERMS) {
+            domains.insert("tables".to_owned());
+        }
+        if has_any(&lower, VIEW_CODE_TERMS) {
+            domains.insert("views".to_owned());
         }
         if lower.contains("cvxpy") || lower.contains("pymoo") || lower.contains("skfolio") {
             domains.insert("math-opt".to_owned());
@@ -461,16 +463,46 @@ const MATH_OPT_TERMS: &[&str] = &[
     "linear program",
     "convex",
 ];
-const CHART_TERMS: &[&str] = &[
+/// Words of a goal that ask for a chart, a presentation table or a multi-panel view.
+const PRESENT_TERMS: &[&str] = &[
     "chart",
     "plot",
     "graph",
+    "figure",
     "dashboard",
     "table",
+    "ag grid",
+    "heatmap",
+    "choropleth",
+    "geospatial",
+    "sankey",
+    "treemap",
+    "subplot",
+    "facet",
     "visual",
     "tufte",
     "plotly",
     "matplotlib",
+    "seaborn",
+];
+/// Code in a lowercased Python file that builds a presentation table, for `xpd tables`.
+const TABLE_CODE_TERMS: &[&str] = &["go.table", "dash_ag_grid", "great_tables", ".style."];
+/// Code in a lowercased Python file that builds a multi-panel, map, network, hierarchy or flow
+/// view, for `xpd views`.
+const VIEW_CODE_TERMS: &[&str] = &[
+    "import dash",
+    "from dash",
+    "make_subplots",
+    "plt.subplots",
+    "facet_col",
+    "facet_row",
+    "choropleth",
+    "scatter_geo",
+    "scatter_map",
+    "go.sankey",
+    "treemap",
+    "sunburst",
+    "networkx",
 ];
 const PERF_TERMS: &[&str] = &[
     "fast",
@@ -523,7 +555,7 @@ fn append_specialist_objectives(intent: &str, steps: &mut Vec<QuestObjective>) {
             "Validate DCP rules, units, Pareto convergence, or portfolio holdout hygiene.",
         ));
     }
-    if has_any(intent, CHART_TERMS) {
+    if has_any(intent, PRESENT_TERMS) {
         steps.push(objective(
             "present",
             "Triage charts, tables, views, and animations across presentation tracks",

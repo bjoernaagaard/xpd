@@ -1,4 +1,4 @@
-Use `xpd time-series drop` in the [recorded time series review](../../ts-review/#a-recorded-run).
+Use `xpd time-series drop` in the [recorded time series review](../../time-series/#a-recorded-run).
 
 Record why a fix was abandoned after restoring its edits.
 

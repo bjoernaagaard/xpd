@@ -26,6 +26,7 @@ use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use crate::animate_workflow::{self, OpenAnimation};
 use crate::chart_review;
 use crate::ledger::durable;
 use crate::ledger::gix_source::Listing;
@@ -209,6 +210,9 @@ pub(crate) struct TrackSignal {
     pub(crate) by_kind: BTreeMap<String, usize>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) scenes: Vec<DetectedScene>,
+    /// Animations of this project with a preview or final render still to settle.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) open_animations: Vec<OpenAnimation>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) ledger_status: Option<String>,
     pub(crate) open_fixes: usize,
@@ -346,7 +350,10 @@ pub(crate) fn scan_tracks(root: &Path, paths: &[PathBuf]) -> Result<TriageReport
         let track_debt = track.workflow().and_then(|wf| debt.get(&wf));
         signals.push(build_ledger_signal(track, &survey, track_debt));
     }
-    signals.push(build_animate_signal(scenes));
+    signals.push(build_animate_signal(
+        scenes,
+        animate_workflow::open_animations(root)?,
+    ));
 
     signals.sort_by(|left, right| {
         right
@@ -471,6 +478,7 @@ fn build_ledger_signal(
         checklist_items,
         by_kind,
         scenes: Vec::new(),
+        open_animations: Vec::new(),
         ledger_status,
         open_fixes,
         recommended,
@@ -478,10 +486,10 @@ fn build_ledger_signal(
     }
 }
 
-fn build_animate_signal(scenes: Vec<DetectedScene>) -> TrackSignal {
+fn build_animate_signal(scenes: Vec<DetectedScene>, open: Vec<OpenAnimation>) -> TrackSignal {
     let scene_count = scenes.len();
-    let recommended = scene_count > 0;
-    let reason = if scene_count > 0 {
+    let recommended = scene_count > 0 || !open.is_empty();
+    let detected = if scene_count > 0 {
         let word = if scene_count == 1 { "scene" } else { "scenes" };
         let preview = scenes
             .iter()
@@ -496,6 +504,21 @@ fn build_animate_signal(scenes: Vec<DetectedScene>) -> TrackSignal {
             Track::Animate.purpose()
         )
     };
+    let reason = if open.is_empty() {
+        detected
+    } else {
+        let word = if open.len() == 1 { "run" } else { "runs" };
+        let preview = open
+            .iter()
+            .take(3)
+            .map(|item| format!("{}:{} {}", item.file, item.scene, item.stage))
+            .collect::<Vec<_>>()
+            .join(", ");
+        format!(
+            "{} open animation {word} ({preview}); {detected}",
+            open.len()
+        )
+    };
     TrackSignal {
         track: Track::Animate,
         command: Track::Animate.command().to_owned(),
@@ -504,8 +527,9 @@ fn build_animate_signal(scenes: Vec<DetectedScene>) -> TrackSignal {
         checklist_items: scene_count,
         by_kind: BTreeMap::new(),
         scenes,
-        ledger_status: None,
+        ledger_status: (!open.is_empty()).then(|| "running".to_owned()),
         open_fixes: 0,
+        open_animations: open,
         recommended,
         reason,
     }
@@ -570,14 +594,15 @@ fn compute_next_command(state: &PresentRun) -> Option<String> {
             .find(|item| item.status == TrackStatus::Active)
             .map(|item| match item.track {
                 Track::Animate => {
-                    let first_scene = state
-                        .signals
-                        .iter()
-                        .find(|sig| sig.track == Track::Animate)
-                        .and_then(|sig| sig.scenes.first());
-                    match first_scene {
-                        Some(scene) => format!("xpd animate start {} {}", scene.file, scene.scene),
-                        None => "xpd animate guide".to_owned(),
+                    let signal = state.signals.iter().find(|sig| sig.track == Track::Animate);
+                    let open = signal.and_then(|sig| sig.open_animations.first());
+                    let first_scene = signal.and_then(|sig| sig.scenes.first());
+                    match (open, first_scene) {
+                        (Some(animation), _) => animation.next.clone(),
+                        (None, Some(scene)) => {
+                            format!("xpd animate start {} {}", scene.file, scene.scene)
+                        }
+                        (None, None) => "xpd animate guide".to_owned(),
                     }
                 }
                 _ => format!("{} start {paths}", item.command),

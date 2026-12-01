@@ -1,6 +1,6 @@
 # A pandas pipeline of step functions
 
-A pandas pipeline in the house style is a set of step functions joined with `pipe`. Each step takes the frame and returns it with `assign`, and one function names the steps in order. `xpd graph` reads which step needs which column, and it prints the `columns=` list for the read.
+A pandas pipeline in the house style is a set of step functions joined with `pipe`. Each step takes the frame and returns it with `assign`, and one function names the steps in order. `xpd data-prep` reads which step needs which column, and it prints the `columns=` list for the read.
 
 Check the `packages` inventory printed by `xpd data-prep` (`pandas`, `polars`, `pyarrow`, `bottleneck`, `scikit-learn`, `skrub`, `feature-engine`, `scipy`); if a fitting optional package is missing, ask the user whether to install it before falling back to manual code.
 
@@ -59,7 +59,7 @@ def load_orders(path: Path) -> pd.DataFrame:
 For model preparation (including `skrub` `Cleaner`/`TableReport`/`fuzzy_join`/`Joiner` and `feature_engine` imputers, cappers, and schema guards), use `xpd data-prep start`, list with bare `xpd data-prep`, then use its `plan`, `approve`, `gate`, `drop`, `status` and `finish` stages with the `xpd` skill.
 
 1. `xpd profile <data file>` prints the dtype, the nulls and the unique values of each column, so each step is written for the real data.
-2. `xpd graph <file> --format json` lists the steps and the columns each one reads. `pipelines[].source` is the `columns=` list for the read.
+2. `xpd data-prep <file> --format json` lists the steps and the columns each one reads under `read.graph`. `read.graph.pipelines[].source` is the `columns=` list for the read.
 3. `xpd check <file> --format json` reports what is left of the old style, and the code is done when it reports 0 issues.
 4. `xpd equiv old.py new.py` proves that a rewrite gives the same `result` as the code it replaces.
 

@@ -1,6 +1,6 @@
 Use `xpd lsp` as the language server of an editor, so the editor shows the issues of
 `xpd check` as you type, with rule help on hover, fixes as code actions, and workspace-level
-structural `HINT` diagnostics from [`xpd enhance untangle`](../untangle/) on open and save
+structural `HINT` diagnostics from [`xpd enhance untangle`](../enhance/untangle/) on open and save
 (`untangle/import-cycle`, `untangle/orphaned-module`, `untangle/facade-module`,
 `untangle/single-use-module`, `untangle/mixed-responsibilities`, and `untangle/shared-state`).
 It speaks the Language Server Protocol on stdin and stdout, and lints the text the editor holds,

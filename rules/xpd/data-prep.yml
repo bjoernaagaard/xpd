@@ -28,7 +28,7 @@ facts:
     how: "Target min, skew and zero share. log1p only when min>=0, Box-Cox path of PowerTransformer only when min>0, Yeo-Johnson when negative values exist, all wrapped in TransformedTargetRegressor per L28."
   - id: "L30"
     text: "Read the step pipeline and the columns each step needs before changing a step."
-    how: "data-prep list embeds xpd graph pipelines and source columns for the measured files; no new graph code."
+    how: "data-prep list embeds the dataflow graph pipelines and source columns for the measured files; no new graph code."
   - id: "L31"
     text: "Prove a preparation rewrite equal with xpd equiv before its gate."
     how: "Gate instruction in the skill: a fix that only reorders preparation runs xpd equiv old.py new.py and keeps the JSON line in the plan reason; the ledger itself runs checks, not equiv."

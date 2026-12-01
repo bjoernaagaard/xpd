@@ -1,4 +1,4 @@
-Use `xpd modeling drop` in a [recorded model review](../../model-review/#recorded-stages).
+Use `xpd modeling drop` in a [recorded model review](../../modeling/#recorded-stages).
 
 Restore the last kept commit and pass the ID and a reason with `--reason`.
 

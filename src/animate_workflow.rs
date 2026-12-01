@@ -442,6 +442,9 @@ fn read_state(status: OrchestrationStatus) -> Result<Option<AnimationRun>> {
     durable::read_workflow_state(status, "animation")
 }
 
+/// The folder under the user state directory that holds every project's animation runs.
+const STORE_SUBDIR: &str = "xpd/animate";
+
 fn store_path(run: &str, action: &Workflow) -> Result<PathBuf> {
     let mode = if matches!(action, Workflow::Start { .. }) {
         durable::LocalStoreMode::Create
@@ -451,12 +454,108 @@ fn store_path(run: &str, action: &Workflow) -> Result<PathBuf> {
     let project = env::current_dir()?.canonicalize()?;
     durable::local_run_store_path(
         &project,
-        "xpd/animate",
+        STORE_SUBDIR,
         run,
         mode,
         "animation",
         "animation run",
     )
+}
+
+fn store_url(path: &Path, mode: &str) -> Result<String> {
+    Ok(format!(
+        "sqlite:{}?mode={mode}",
+        path.to_str()
+            .context("the animation state path must be UTF-8")?
+            .replace('%', "%25")
+            .replace('?', "%3F"),
+    ))
+}
+
+/// One animation of this project that has a preview or a final render still to settle.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub(crate) struct OpenAnimation {
+    pub(crate) run: String,
+    pub(crate) file: String,
+    pub(crate) scene: String,
+    pub(crate) revision: usize,
+    pub(crate) stage: String,
+    /// The command that moves this animation forward.
+    pub(crate) next: String,
+}
+
+impl AnimationRun {
+    /// This run as an open animation, or `None` once its final render is complete.
+    fn open(&self) -> Option<OpenAnimation> {
+        let (stage, next) = match self.stage {
+            Stage::Complete => return None,
+            Stage::Review => (
+                "awaiting review",
+                format!("xpd animate status {}", self.run),
+            ),
+            Stage::Previewing => (
+                "rendering preview",
+                format!("xpd animate resume {}", self.run),
+            ),
+            Stage::PreviewFailed => ("preview failed", format!("xpd animate resume {}", self.run)),
+            Stage::Finalizing => (
+                "rendering approved revision",
+                format!("xpd animate resume {}", self.run),
+            ),
+            Stage::FinalFailed => (
+                "final render failed",
+                format!("xpd animate resume {}", self.run),
+            ),
+        };
+        Some(OpenAnimation {
+            run: self.run.clone(),
+            file: self.source.file.display().to_string(),
+            scene: self.source.scene.clone(),
+            revision: self.revision,
+            stage: stage.to_owned(),
+            next,
+        })
+    }
+}
+
+/// Animations started in `project` that have not reached a complete final render, oldest run id
+/// first. A run database that cannot be read is left out, so a damaged run never blocks the scan.
+pub(crate) fn open_animations(project: &Path) -> Result<Vec<OpenAnimation>> {
+    let runs = durable::local_run_store_dir(project, STORE_SUBDIR, "animation")?;
+    let Ok(entries) = fs::read_dir(&runs) else {
+        return Ok(Vec::new());
+    };
+    let mut stores: Vec<PathBuf> = entries
+        .filter_map(|entry| entry.ok().map(|entry| entry.path()))
+        .filter(|path| path.extension().is_some_and(|ext| ext == "sqlite") && path.is_file())
+        .collect();
+    if stores.is_empty() {
+        return Ok(Vec::new());
+    }
+    stores.sort();
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?;
+    Ok(runtime.block_on(async {
+        let mut open = Vec::new();
+        for store in stores {
+            if let Ok(Some(animation)) = read_open_animation(&store).await {
+                open.push(animation);
+            }
+        }
+        open
+    }))
+}
+
+async fn read_open_animation(store: &Path) -> Result<Option<OpenAnimation>> {
+    let run = store
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .context("the animation state path must be UTF-8")?;
+    let provider = Arc::new(SqliteProvider::new(&store_url(store, "rw")?, None).await?);
+    let client = Client::new(provider);
+    let state = read_state(client.get_orchestration_status(run).await?)?;
+    Ok(state.as_ref().and_then(AnimationRun::open))
 }
 
 impl Workflow {
@@ -505,14 +604,7 @@ impl Workflow {
                 .with_context(|| format!("another command is changing animation {run}"))?;
             Some(file)
         };
-        let url = format!(
-            "sqlite:{}?mode={}",
-            path.to_str()
-                .context("the animation state path must be UTF-8")?
-                .replace('%', "%25")
-                .replace('?', "%3F"),
-            if starting { "rwc" } else { "rw" }
-        );
+        let url = store_url(&path, if starting { "rwc" } else { "rw" })?;
         let provider = Arc::new(SqliteProvider::new(&url, None).await?);
         let client = Client::new(Arc::<SqliteProvider>::clone(&provider));
         let state = read_state(client.get_orchestration_status(run).await?)?;

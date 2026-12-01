@@ -1,4 +1,4 @@
-Use `xpd math-opt drop` during a [recorded optimization review](../../opt-review/#recorded-stages).
+Use `xpd math-opt drop` during a [recorded optimization review](../../math-opt/#recorded-stages).
 
 Restore the run to its last kept commit, then drop the open fix with `--reason`.
 
