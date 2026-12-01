@@ -14,7 +14,7 @@ use ast_grep_config::{
     SerializableRule, Severity,
 };
 use ast_grep_language::SupportLang;
-use rayon::iter::{IntoParallelRefIterator, ParallelIterator};
+use rayon::iter::{IntoParallelIterator, IntoParallelRefIterator, ParallelIterator};
 use serde::Deserialize;
 
 use crate::category::{Category, Policy, Prefixes, RuleCategory};
@@ -316,7 +316,9 @@ pub(crate) fn global_utils<'a>(
 impl TryFrom<&PackSource> for Pack {
     type Error = Error;
 
-    /// Parses the pack's utility rules, its rule files and its manifest.
+    /// Parses the pack's utility rules, its rule files, and its manifest sequentially so
+    /// [`compile_cached_source`] can call it inside `OnceLock::get_or_init` without Rayon
+    /// work-stealing re-entering the same slot.
     fn try_from(source: &PackSource) -> Result<Self> {
         let utils = source.utils.iter();
         let globals = global_utils(utils.map(|file| (Path::new(file.path), file.yaml)))?;
@@ -615,14 +617,11 @@ pub(crate) fn category_policies() -> Result<BTreeMap<String, Policy>> {
 
 type CachedPackSlot = OnceLock<Result<Arc<Pack>, String>>;
 
-fn embedded_slots() -> &'static [CachedPackSlot] {
-    static SLOTS: OnceLock<Vec<CachedPackSlot>> = OnceLock::new();
-    SLOTS.get_or_init(|| (0..SOURCES.len()).map(|_| OnceLock::new()).collect())
-}
+static EMBEDDED_SLOTS: [CachedPackSlot; SOURCES.len()] = [const { OnceLock::new() }; SOURCES.len()];
 
 fn compile_cached_source(index: usize) -> Result<Arc<Pack>> {
     let source = &SOURCES[index];
-    let cached = embedded_slots()[index].get_or_init(|| {
+    let cached = EMBEDDED_SLOTS[index].get_or_init(|| {
         Pack::try_from(source)
             .map(Arc::new)
             .with_context(|| format!("rules/{}", source.module))
@@ -642,9 +641,8 @@ pub(crate) fn has_embedded_module(module: &str) -> bool {
 /// Every pack that ships with xpd, compiled at most once per process.
 pub(crate) fn embedded() -> Result<Vec<Arc<Pack>>> {
     (0..SOURCES.len())
-        .collect::<Vec<_>>()
-        .par_iter()
-        .map(|&index| compile_cached_source(index))
+        .into_par_iter()
+        .map(compile_cached_source)
         .collect()
 }
 

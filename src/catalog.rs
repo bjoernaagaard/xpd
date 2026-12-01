@@ -257,29 +257,23 @@ impl Catalog {
     }
 
     fn rule_is_version_active(&self, pack: &Pack, rule: &Rule) -> bool {
-        self.versions.get(&pack.module).map_or_else(
-            || rule.applies_to_newest(),
-            |version| rule.applies_to(version),
-        )
+        rule_applies_to_version(rule, self.versions.get(&pack.module))
     }
 
     /// Rules of `pack` that are active for the installed version and current filters.
     pub(crate) fn active_rules<'a>(&'a self, pack: &'a Pack) -> impl Iterator<Item = &'a Rule> {
-        pack.rules.iter().filter(|rule| {
-            self.rule_is_version_active(pack, rule)
-                && self.filters.keeps(
-                    &pack.module,
-                    rule.id.name(),
-                    rule.severity_under(self.style),
-                )
-        })
+        let version = self.versions.get(&pack.module);
+        pack.rules
+            .iter()
+            .filter(move |rule| rule_matches(pack, rule, version, self.style, &self.filters))
     }
 
     /// Versioned-out rules of `pack` that still consume suppression comments.
     pub(crate) fn inactive_rules<'a>(&'a self, pack: &'a Pack) -> impl Iterator<Item = &'a Rule> {
+        let version = self.versions.get(&pack.module);
         pack.rules
             .iter()
-            .filter(|rule| !self.rule_is_version_active(pack, rule))
+            .filter(move |rule| !rule_applies_to_version(rule, version))
     }
 
     /// Package checks of `pack` that match the current filters.
@@ -296,7 +290,7 @@ impl Catalog {
     /// Keeps the rules and package checks that `filters` select. A filtered catalog no longer
     /// reports unused suppression comments, because a comment may be for a rule that is left
     /// out of the run.
-    pub(crate) fn select(&mut self, filters: &Filters) -> Result<()> {
+    fn select(&mut self, filters: &Filters) -> Result<()> {
         if filters.is_empty() {
             return Ok(());
         }
@@ -328,19 +322,9 @@ impl Catalog {
         let style = *style;
         packs.retain(|pack| {
             let version = versions.get(&pack.module);
-            let has_rule = pack.rules.iter().any(|rule| {
-                let version_ok = version.map_or_else(
-                    || rule.applies_to_newest(),
-                    |installed| rule.applies_to(installed),
-                );
-                version_ok
-                    && active_filters.keeps(
-                        &pack.module,
-                        rule.id.name(),
-                        rule.severity_under(style),
-                    )
-            });
-            has_rule
+            pack.rules
+                .iter()
+                .any(|rule| rule_matches(pack, rule, version, style, active_filters))
                 || pack.package_checks.iter().any(|check| {
                     active_filters.keeps(&pack.module, &check.id, package_check::SEVERITY)
                 })
@@ -543,6 +527,24 @@ impl Catalog {
         }
         entries
     }
+}
+
+fn rule_applies_to_version(rule: &Rule, version: Option<&Version>) -> bool {
+    version.map_or_else(
+        || rule.applies_to_newest(),
+        |installed| rule.applies_to(installed),
+    )
+}
+
+fn rule_matches(
+    pack: &Pack,
+    rule: &Rule,
+    version: Option<&Version>,
+    style: Style,
+    filters: &Filters,
+) -> bool {
+    rule_applies_to_version(rule, version)
+        && filters.keeps(&pack.module, rule.id.name(), rule.severity_under(style))
 }
 
 fn installed_pack_versions(

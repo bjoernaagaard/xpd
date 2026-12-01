@@ -372,12 +372,17 @@ enum Cmd {
 pub fn run() -> ExitCode {
     let default_format = terminal_format();
     let cli = Cli::parse();
-    let requested_jobs = match &cli.cmd {
-        Cmd::Check(args) => args.jobs,
-        Cmd::Audit(args) => args.jobs,
-        _ => None,
-    };
-    configure_thread_pool(requested_jobs);
+    if uses_thread_pool(&cli.cmd) {
+        let requested_jobs = match &cli.cmd {
+            Cmd::Check(args) => args.jobs,
+            Cmd::Audit(args) => args.jobs,
+            _ => None,
+        };
+        if let Err(error) = configure_thread_pool(requested_jobs) {
+            eprintln!("xpd: {error:#}");
+            return ExitCode::from(CHECK_FAILED);
+        }
+    }
     match cli.cmd {
         Cmd::Check(args) => command_result(check(args, default_format)),
         Cmd::Find(args) => unit_result(find(args)),
@@ -1089,105 +1094,70 @@ fn check_ranking(index: Option<&std::path::Path>, path: &std::path::Path) -> Res
     Ok(())
 }
 
-/// Configures the global Rayon thread pool once from `--jobs`, `RAYON_NUM_THREADS`, or a
-/// cgroup-aware cap of [`DEFAULT_MAX_THREADS`].
-fn configure_thread_pool(requested: Option<NonZeroUsize>) {
-    let threads = requested
-        .map(NonZeroUsize::get)
-        .or_else(env_rayon_threads)
-        .unwrap_or_else(default_worker_threads);
-    let _ = rayon::ThreadPoolBuilder::new()
-        .num_threads(threads)
-        .build_global();
+fn uses_thread_pool(cmd: &Cmd) -> bool {
+    match cmd {
+        Cmd::Check(_)
+        | Cmd::Audit(_)
+        | Cmd::Charts(_)
+        | Cmd::DataPrep(_)
+        | Cmd::TimeSeries(_)
+        | Cmd::FeatureEngineering(_)
+        | Cmd::Modeling(_)
+        | Cmd::MathOpt(_)
+        | Cmd::Dspy(_)
+        | Cmd::Enhance(_)
+        | Cmd::Optimize(_)
+        | Cmd::Quest(_)
+        | Cmd::Rules(_)
+        | Cmd::Doctor { .. }
+        | Cmd::Lsp => true,
+        #[cfg(feature = "ledger-distributed")]
+        Cmd::Ledger(_) => true,
+        Cmd::Find(_)
+        | Cmd::Api { .. }
+        | Cmd::Profile { .. }
+        | Cmd::Equiv { .. }
+        | Cmd::Animate(_)
+        | Cmd::Skill { .. }
+        | Cmd::Mcp { .. }
+        | Cmd::Completions { .. }
+        | Cmd::Commands => false,
+    }
 }
 
-fn env_rayon_threads() -> Option<usize> {
-    std::env::var("RAYON_NUM_THREADS")
-        .ok()?
-        .trim()
-        .parse::<usize>()
-        .ok()
-        .filter(|&count| count > 0)
+/// Configures the global Rayon thread pool once from `--jobs`, `RAYON_NUM_THREADS`, or a
+/// default cap of [`DEFAULT_MAX_THREADS`] bounded by [`std::thread::available_parallelism`].
+fn configure_thread_pool(requested: Option<NonZeroUsize>) -> Result<()> {
+    let threads = requested.map_or_else(env_or_default_worker_threads, NonZeroUsize::get);
+    rayon::ThreadPoolBuilder::new()
+        .num_threads(threads)
+        .build_global()
+        .with_context(|| format!("failed to initialize Rayon pool with {threads} worker threads"))
+}
+
+fn env_or_default_worker_threads() -> usize {
+    let fallback = default_worker_threads();
+    let Ok(raw) = std::env::var("RAYON_NUM_THREADS") else {
+        return fallback;
+    };
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return fallback;
+    }
+    match trimmed.parse::<usize>() {
+        Ok(0) => fallback,
+        Ok(count) => count,
+        Err(_) => {
+            eprintln!(
+                "xpd: ignoring invalid RAYON_NUM_THREADS={raw:?}; using {fallback} worker threads"
+            );
+            fallback
+        }
+    }
 }
 
 fn default_worker_threads() -> usize {
-    let available = std::thread::available_parallelism().map_or(1, NonZeroUsize::get);
-    let effective = cgroup_cpu_limit().map_or(available, |limit| available.min(limit));
-    effective.clamp(1, DEFAULT_MAX_THREADS)
-}
-
-#[cfg(target_os = "linux")]
-fn cgroup_cpu_limit() -> Option<usize> {
-    cgroup_v2_cpu_limit().or_else(cgroup_v1_cpu_limit)
-}
-
-#[cfg(not(target_os = "linux"))]
-fn cgroup_cpu_limit() -> Option<usize> {
-    None
-}
-
-#[cfg(target_os = "linux")]
-fn cgroup_v2_cpu_limit() -> Option<usize> {
-    let root = Path::new("/sys/fs/cgroup");
-    let cgroup_file = fs::read_to_string("/proc/self/cgroup").ok()?;
-    let rel = cgroup_file
-        .lines()
-        .find_map(|line| line.strip_prefix("0::"))
-        .map_or("", |path| path.trim_start_matches('/'));
-    let mut current = if rel.is_empty() {
-        root.to_path_buf()
-    } else {
-        root.join(rel)
-    };
-    let mut tightest: Option<usize> = None;
-    loop {
-        if let Ok(text) = fs::read_to_string(current.join("cpu.max"))
-            && let Some(limit) = parse_cpu_max(&text)
-        {
-            tightest = Some(tightest.map_or(limit, |prev| prev.min(limit)));
-        }
-        if current == root {
-            break;
-        }
-        let Some(parent) = current.parent() else {
-            break;
-        };
-        current = parent.to_path_buf();
-    }
-    tightest
-}
-
-#[cfg(target_os = "linux")]
-fn parse_cpu_max(text: &str) -> Option<usize> {
-    let mut parts = text.split_whitespace();
-    let quota = parts.next()?.parse::<u64>().ok()?;
-    let period = parts.next()?.parse::<u64>().ok()?;
-    if quota == 0 || period == 0 {
-        return None;
-    }
-    let cpus = quota.div_ceil(period).max(1);
-    usize::try_from(cpus).ok()
-}
-
-#[cfg(target_os = "linux")]
-fn cgroup_v1_cpu_limit() -> Option<usize> {
-    let quota = fs::read_to_string("/sys/fs/cgroup/cpu/cpu.cfs_quota_us")
-        .ok()?
-        .trim()
-        .parse::<i64>()
-        .ok()?;
-    if quota <= 0 {
-        return None;
-    }
-    let period = fs::read_to_string("/sys/fs/cgroup/cpu/cpu.cfs_period_us")
-        .ok()?
-        .trim()
-        .parse::<u64>()
-        .ok()?;
-    if period == 0 {
-        return None;
-    }
-    let quota = u64::try_from(quota).ok()?;
-    let cpus = quota.div_ceil(period).max(1);
-    usize::try_from(cpus).ok()
+    std::thread::available_parallelism()
+        .map_or(1, NonZeroUsize::get)
+        .clamp(1, DEFAULT_MAX_THREADS)
 }
