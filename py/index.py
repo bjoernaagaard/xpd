@@ -525,20 +525,21 @@ PUBLIC_CALLABLE_PATHS = {
         "sklearn.preprocessing.label_binarize": "preprocessing._label.label_binarize",
     },
     "sklego": {
-        **{
-            f"sklego.meta._decay_utils.{name}": f"meta._decay_utils.{name}"
-            for name in ("exponential_decay", "linear_decay", "sigmoid_decay", "stepwise_decay")
-        },
-        **{
-            f"sklego.meta._shrinkage_utils.{name}": f"meta._shrinkage_utils.{name}"
-            for name in (
-                "ShrinkageMixin",
-                "constant_shrinkage",
-                "equal_shrinkage",
-                "min_n_obs_shrinkage",
-                "relative_shrinkage",
-            )
-        },
+        "sklego.meta._decay_utils.exponential_decay": "meta._decay_utils.exponential_decay",
+        "sklego.meta._decay_utils.linear_decay": "meta._decay_utils.linear_decay",
+        "sklego.meta._decay_utils.sigmoid_decay": "meta._decay_utils.sigmoid_decay",
+        "sklego.meta._decay_utils.stepwise_decay": "meta._decay_utils.stepwise_decay",
+        "sklego.meta._shrinkage_utils.ShrinkageMixin": "meta._shrinkage_utils.ShrinkageMixin",
+        "sklego.meta._shrinkage_utils.constant_shrinkage": (
+            "meta._shrinkage_utils.constant_shrinkage"
+        ),
+        "sklego.meta._shrinkage_utils.equal_shrinkage": "meta._shrinkage_utils.equal_shrinkage",
+        "sklego.meta._shrinkage_utils.min_n_obs_shrinkage": (
+            "meta._shrinkage_utils.min_n_obs_shrinkage"
+        ),
+        "sklego.meta._shrinkage_utils.relative_shrinkage": (
+            "meta._shrinkage_utils.relative_shrinkage"
+        ),
     },
     "skrub": {
         "skrub.DataOp.skb.make_grid_search": (
