@@ -157,16 +157,19 @@ def stationarity_of(y: np.ndarray) -> Fact | None:
         adf, kpss_value = tests["adf"], tests["kpss"]
         return adf is not None and kpss_value is not None and adf < SIGNIFICANCE <= kpss_value
 
-    reading = "stationary" if stationary(level) else "unclear"
-    if reading == "unclear" and stationary(difference):
+    if stationary(level):
+        reading = "stationary"
+    elif stationary(difference):
         reading = "difference-stationary"
-    if reading == "unclear" and stationary(
+    elif stationary(
         {
             "adf": p_value(lambda values: adfuller(values, regression="ct"), y),
             "kpss": p_value(lambda values: kpss(values, regression="ct"), y),
         }
     ):
         reading = "trend"
+    else:
+        reading = "unclear"
     return {"level": level, "difference": difference, "reading": reading}
 
 
