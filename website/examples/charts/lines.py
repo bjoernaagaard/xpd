@@ -42,6 +42,7 @@ def make_before(data) -> go.Figure:
 def make_after(data) -> go.Figure:
     fig = go.Figure()
     tickers = ("AMZN", "GOOG", "AAPL")
+    colors = ("#3b82c4", "#d97706", "#14967f")
     for index, ticker in enumerate(tickers):
         dates, values = zip(
             *((date, value) for name, date, value in data if name == ticker), strict=True
@@ -52,10 +53,29 @@ def make_after(data) -> go.Figure:
                 y=values,
                 name=ticker,
                 mode="lines",
-                line={"width": 1.5, "dash": ("solid", "dash", "dot")[index]},
+                line={
+                    "width": 1.5,
+                    "color": colors[index],
+                    "dash": ("solid", "dash", "dot")[index],
+                },
             )
         )
-    fig.update_layout(template="simple_white", yaxis_title="Index (first week = 1)")
+        fig.add_annotation(
+            x=dates[-1],
+            y=values[-1],
+            text=ticker,
+            showarrow=False,
+            xanchor="left",
+            xshift=6,
+            font={"color": colors[index], "size": 12},
+        )
+    fig.update_layout(
+        template="simple_white",
+        yaxis_title="Index (first week = 1)",
+        yaxis_range=[0.6, 1.5],
+        showlegend=False,
+        margin={"r": 72},
+    )
     fig.add_hline(y=1, line_width=1, line_color="#a1a1a1")
     fig.update_layout(
         font={"family": "Inter, system-ui, -apple-system, sans-serif", "color": "#1f2937"},

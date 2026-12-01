@@ -9,6 +9,7 @@ Review charts and presentation tables across Plotly, Dash, AG Grid, Matplotlib, 
 and JavaScript or TypeScript Plotly against 165 principles from ten visualization and table books.
 
 - **Playbook**: run `xpd api xpd/recipe/plotly-chart` before building or revising Plotly figures.
+- **Theme guidance**: default to **Warm Editorial** (`pio.templates["warm_editorial"]` in `xpd api xpd/recipe/plotly-chart`) instead of bare `"simple_white"` or Plotly's tinted stock theme. Users expect proactive help choosing a look: if the user has not picked a theme or dislikes Warm Editorial or the other passing presets (Slate Dark `"plotly_dark+xgridoff"`, Soft Grid `"plotly_white+xgridoff"`, Transparent host-matched `rgba(0,0,0,0)`), suggest fitting options and tailor a custom non-tinted theme with them.
 - **Filter scope**: narrow large checklists with `--book <book>` and `--tier wrong|bad|ugly`.
 - **Adapters**: pass `--adapter figures.py` exposing `figures()` for Python figures, or a command
   adapter printing JSON metadata for JS/TS charts and tables.

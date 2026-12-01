@@ -63,6 +63,15 @@ def make_after(data) -> go.Figure:
                 hovertemplate="%{fullData.name}: %{y} km at hour %{x}<extra></extra>",
             )
         )
+        fig.add_annotation(
+            x=hours[-1],
+            y=distance[-1],
+            text=train,
+            showarrow=False,
+            xanchor="left",
+            xshift=8,
+            font={"color": color, "size": 12},
+        )
     fig.add_vline(x=24, line_width=1, line_dash="dot", line_color="#9ca3af")
     fig.update_layout(
         template="simple_white",
@@ -80,8 +89,8 @@ def make_after(data) -> go.Figure:
         xaxis_tickvals=[8, 12, 16, 20, 24, 28],
         xaxis_ticktext=["08:00", "12:00", "16:00", "20:00", "00:00", "04:00"],
         yaxis_range=[-20, 500],
-        legend={"orientation": "h", "y": 1.04, "x": 0, "xanchor": "left"},
-        margin={"l": 64, "r": 24, "t": 92, "b": 64},
+        showlegend=False,
+        margin={"l": 64, "r": 112, "t": 92, "b": 64},
     )
     return fig
 

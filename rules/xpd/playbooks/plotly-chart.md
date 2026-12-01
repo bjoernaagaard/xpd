@@ -1,6 +1,17 @@
 # A plotly chart that passes the plotly pack and the chart review
 
-A chart in the house style follows the plotly rules and the multi-book `xpd chart-review` catalog grounded in Tufte (2001), Cleveland (1994), and Wilke (2019). Layer a concise editorial `go.layout.Template` with the Okabe-Ito colorblind-safe colorway onto `"simple_white"` once, give titles a subtitle when context helps, label lines directly with range padding so labels never clip, format hover and tick values, and style `go.Table` with matching header and cell alignment and no heavy gray chrome.
+A chart in the house style follows the plotly rules and the multi-book `xpd chart-review` catalog grounded in Tufte (2001), Cleveland (1994), and Wilke (2019). Default to the **Warm Editorial** `go.layout.Template` below (warm `#FFF7ED` parchment canvas, serif headline with muted subtitle, faint horizontal value-axis gridlines only, and a muted colorblind-safe palette) rather than Plotly's tinted stock theme or stark bare `"simple_white"`. Users expect you to proactively assist with visual styling: if the user has not chosen a theme or dislikes Warm Editorial or the other passing presets (Slate Dark `"plotly_dark+xgridoff"`, Soft Grid `"plotly_white+xgridoff"`, or Transparent host-matched `rgba(0,0,0,0)`), suggest alternatives and help tailor a custom non-tinted theme (canvas, typography, faint directional grid, and CVD-safe palette) for their report or app. Give titles a subtitle when context helps, label lines directly with range padding so labels never clip, format hover and tick values, and style `go.Table` with matching header and cell alignment and no heavy gray chrome.
+
+## Theme selection and user assistance
+
+Users expect you to help pick and tailor the visual theme rather than forcing bare `"simple_white"` or leaving them stuck with a look they dislike. Start with **Warm Editorial** when no style is specified. If the user dislikes Warm Editorial or any preset below, proactively suggest alternatives and help design a custom non-tinted theme (surface color, typography, faint directional gridlines, and a CVD-safe palette) that fits their report, app, or audience.
+
+| Theme option | Best fit | Plotly setup |
+| --- | --- | --- |
+| **Warm Editorial** (house default) | Reports, notebooks, memos, PDFs | Custom `pio.templates["warm_editorial"]` with `#FFF7ED` surface, serif title, faint `#E7DDD2` y-only grid, and muted palette |
+| **Slate Dark** | Dashboards, developer tools, dark UIs | `pio.templates.default = "plotly_dark+xgridoff"` with `#0F172A` surface and `#1E293B` y-only grid |
+| **Soft Grid** | Clean light apps needing horizontal guides | `pio.templates.default = "plotly_white+xgridoff"` with `#F8FAFC` surface and `#E2E8F0` y-only grid |
+| **Transparent (host-matched)** | Embedded Dash, Streamlit, or React cards | `paper_bgcolor="rgba(0,0,0,0)"`, `plot_bgcolor="rgba(0,0,0,0)"`, `xaxis_showgrid=False`, matched to host ink |
 
 Check the `packages` inventory printed by `xpd charts` (`plotly`, `great-tables`, `dash`, `dash-ag-grid`, `matplotlib`, `seaborn`); if a fitting package is missing, ask the user whether to install it before falling back to manual code.
 
@@ -17,47 +28,79 @@ Check the `packages` inventory printed by `xpd charts` (`plotly`, `great-tables`
 ## Code
 
 ```python
-"""A line chart of monthly revenue for each region, drawn with an editorial Tufte template.
+"""A line chart of monthly revenue for each region, drawn with the Warm Editorial template.
 
-The template layers typography, muted axis ink, an opaque white canvas (so dark ink stays readable
-in dark-mode interactive windows; switch to transparent only when the host swaps text ink), and a
-colorblind-safe colorway onto "simple_white". Each line carries its name at its last point with
-explicit axis padding so labels never collide with axes or ticks.
+Default to Warm Editorial (#FFF7ED parchment, serif title, faint horizontal y-only gridlines, and
+a muted CVD-safe palette). Users expect proactive theme help: if they have not chosen a style or
+dislike Warm Editorial or the other passing presets (Slate Dark "plotly_dark+xgridoff", Soft Grid
+"plotly_white+xgridoff", Transparent host-matched rgba(0,0,0,0)), suggest options and tailor a
+custom non-tinted template with them. Each line carries its name at its last point with explicit
+axis padding so labels never collide with axes or ticks.
 """
 
 import pandas as pd
 import plotly.graph_objects as go
 import plotly.io as pio
 
-OKABE_ITO = ["#0072B2", "#E69F00", "#009E73", "#CC79A7", "#D55E00", "#56B4E9", "#F0E442", "#000000"]
+WARM_EDITORIAL_PALETTE = [
+    "#0F766E",
+    "#C2410C",
+    "#1D4ED8",
+    "#A16207",
+    "#7E22CE",
+    "#475569",
+    "#0369A1",
+    "#1C1917",
+]
 
-pio.templates["editorial"] = go.layout.Template(
+pio.templates["warm_editorial"] = go.layout.Template(
     layout=go.Layout(
-        colorway=OKABE_ITO,
-        font={"family": "Inter, system-ui, -apple-system, sans-serif", "size": 12, "color": "#1f2937"},
-        title={"x": 0, "xanchor": "left", "font": {"size": 16}, "subtitle": {"font": {"size": 12, "color": "#4b5563"}}},
-        paper_bgcolor="#ffffff",
-        plot_bgcolor="#ffffff",
+        colorway=WARM_EDITORIAL_PALETTE,
+        font={"family": "Inter, system-ui, -apple-system, sans-serif", "size": 12, "color": "#1C1917"},
+        title={
+            "x": 0,
+            "xanchor": "left",
+            "font": {"family": "Georgia, 'Times New Roman', serif", "size": 17, "color": "#1C1917"},
+            "subtitle": {"font": {"size": 12, "color": "#78716C"}},
+        },
+        paper_bgcolor="#FFF7ED",
+        plot_bgcolor="#FFF7ED",
         hovermode="x unified",
-        hoverlabel={"bgcolor": "#ffffff", "bordercolor": "#d1d5db", "font": {"color": "#1f2937"}},
-        xaxis={"linecolor": "#6b7280", "tickcolor": "#6b7280", "automargin": True},
-        yaxis={"linecolor": "#6b7280", "tickcolor": "#6b7280", "automargin": True},
+        hoverlabel={"bgcolor": "#FFFBF5", "bordercolor": "#E7DDD2", "font": {"color": "#1C1917"}},
+        xaxis={
+            "showgrid": False,
+            "showline": True,
+            "linecolor": "#A8A29E",
+            "tickcolor": "#A8A29E",
+            "tickfont": {"color": "#78716C"},
+            "automargin": True,
+        },
+        yaxis={
+            "showgrid": True,
+            "gridcolor": "#E7DDD2",
+            "gridwidth": 1,
+            "showline": False,
+            "tickcolor": "#A8A29E",
+            "tickfont": {"color": "#78716C"},
+            "zeroline": False,
+            "automargin": True,
+        },
     )
 )
-pio.templates.default = "simple_white+editorial"
+pio.templates.default = "warm_editorial"
 
 
 def revenue_chart(revenue: pd.DataFrame) -> go.Figure:
     fig = go.Figure()
     dashes = ("solid", "dash", "dot", "dashdot")
     for idx, (region, months) in enumerate(revenue.sort_values("month").groupby("region")):
-        color = OKABE_ITO[idx % len(OKABE_ITO)]
+        color = WARM_EDITORIAL_PALETTE[idx % len(WARM_EDITORIAL_PALETTE)]
         trace = go.Scatter(
             x=months["month"],
             y=months["revenue"],
             name=str(region),
             mode="lines",
-            line={"width": 2, "color": color, "dash": dashes[idx % len(dashes)]},
+            line={"width": 2.2, "color": color, "dash": dashes[idx % len(dashes)]},
             hovertemplate="%{y:.1f}M EUR<extra>%{fullData.name}</extra>",
         )
         fig.add_trace(trace)
@@ -81,29 +124,29 @@ def revenue_chart(revenue: pd.DataFrame) -> go.Figure:
         yaxis_range=[0, ymax * 1.12],
         yaxis_tickformat=".0f",
         showlegend=False,
-        margin={"l": 64, "r": 84, "t": 68, "b": 48},
+        margin={"l": 64, "r": 84, "t": 72, "b": 48},
     )
 
 
 def summary_table(rows: list[tuple[str, float, float]]) -> go.Figure:
-    """Minimal Tufte go.Table with matching header and cell alignment and no gray chrome."""
+    """Minimal Warm Editorial go.Table with matching header and cell alignment and no gray chrome."""
     align = ["left", "right", "right"]
     table = go.Table(
         header={
             "values": ["Region", "Median revenue (M EUR)", "Orders"],
             "align": align,
-            "fill": {"color": "rgba(15,23,42,0.04)"},
-            "line": {"color": "#cbd5e1", "width": 1},
-            "font": {"color": "#1f2937", "size": 12},
+            "fill": {"color": "#F5ECE2"},
+            "line": {"color": "#D6C7B7", "width": 1},
+            "font": {"color": "#1C1917", "size": 12},
             "height": 32,
         },
         cells={
             "values": list(zip(*rows, strict=True)),
             "align": align,
             "format": ["", ".2f", ",d"],
-            "fill": {"color": "#ffffff"},
+            "fill": {"color": "#FFF7ED"},
             "line": {"width": 0},
-            "font": {"color": "#1f2937", "size": 12},
+            "font": {"color": "#1C1917", "size": 12},
             "height": 28,
         },
     )

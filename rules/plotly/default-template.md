@@ -1,4 +1,4 @@
-plotly's default template tints the plot area (`#E5ECF6`) and draws 10 white grid lines, which is ink that shows no data. Use `"simple_white"` as a zero-chartjunk base and layer a custom editorial template onto it (`pio.templates.default = "simple_white+editorial"`, with a colorblind-safe colorway, typography, and muted axis ink — see `xpd api xpd/recipe/plotly-chart`) rather than leaving charts on Plotly's tinted stock look or bare unstyled white.
+plotly's default template tints the plot area (`#E5ECF6`) and draws 10 white grid lines, which is ink that shows no data. Default to the **Warm Editorial** template (`pio.templates.default = "warm_editorial"` in `xpd api xpd/recipe/plotly-chart`) or another intentional non-tinted theme such as Slate Dark (`"plotly_dark+xgridoff"`), Soft Grid (`"plotly_white+xgridoff"`), or Transparent host-matched (`rgba(0,0,0,0)`). When a user has not chosen a look or dislikes the default or presets, proactively suggest options and help design a custom non-tinted theme rather than falling back to stark bare `"simple_white"`.
 
 ```diff lang="python"
  import plotly.express as px

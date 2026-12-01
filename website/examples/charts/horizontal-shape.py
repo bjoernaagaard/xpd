@@ -44,7 +44,8 @@ def make_before(data) -> go.Figure:
 
 def make_after(data) -> go.Figure:
     fig = go.Figure()
-    for name in ("Japan", "South Korea"):
+    colors = ("#3b82c4", "#d97706")
+    for idx, name in enumerate(("Japan", "South Korea")):
         years, values = zip(
             *((year, life) for country, year, life in data if country == name), strict=True
         )
@@ -54,11 +55,25 @@ def make_after(data) -> go.Figure:
                 y=values,
                 mode="lines",
                 name=name,
-                line={"dash": "solid" if name == "Japan" else "dash"},
+                line={"color": colors[idx], "dash": "solid" if name == "Japan" else "dash"},
             )
         )
+        fig.add_annotation(
+            x=years[-1],
+            y=values[-1],
+            text=name,
+            showarrow=False,
+            xanchor="left",
+            xshift=6,
+            font={"color": colors[idx], "size": 12},
+        )
     fig.update_layout(
-        template="simple_white", xaxis_title="Year", yaxis_title="Life expectancy (years)"
+        template="simple_white",
+        xaxis_title="Year",
+        yaxis_title="Life expectancy (years)",
+        yaxis_range=[44, 88],
+        showlegend=False,
+        margin={"r": 96},
     )
     fig.update_layout(width=630, height=420)
     fig.update_layout(

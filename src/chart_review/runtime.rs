@@ -863,7 +863,7 @@ fn check_plotly_template_and_coloraxis(
                 findings,
                 Kind::DefaultTemplate,
                 "default-template",
-                "Figure uses Plotly's default tinted background or unstyled template. Layer an editorial theme onto `simple_white` (with a CVD-safe colorway, typography, and muted axes) or set an intentional non-tinted theme.",
+                "Figure uses Plotly's default tinted background or unstyled template. Default to Warm Editorial (`xpd api xpd/recipe/plotly-chart`), or assist the user in picking or tailoring a non-tinted theme (Warm Editorial, Slate Dark, Soft Grid, or Transparent).",
                 2,
             );
         }
@@ -976,11 +976,12 @@ fn record_plotly_colors(
         .and_then(Value::as_str)
         .map(str::to_owned)
         .or_else(|| {
-            trace
-                .pointer("/marker/color")
-                .and_then(Value::as_array)
-                .is_none()
-                .then(|| default_color_for_trace(layout, idx))
+            (matches!(trace_type, "scatter" | "scattergl" | "bar" | "area")
+                && trace
+                    .pointer("/marker/color")
+                    .and_then(Value::as_array)
+                    .is_none())
+            .then(|| default_color_for_trace(layout, idx))
         });
     if let Some(ref c) = color {
         acc.discrete_colors.insert(c.trim().to_ascii_lowercase());
@@ -1154,23 +1155,23 @@ fn check_plotly_color_and_legend(
         .and_then(Value::as_bool)
         .unwrap_or(acc.legend_series > 1);
     if show_legend && !any_direct {
-        if (2..=6).contains(&acc.legend_series) {
-            ctx.push(
-                findings,
-                Kind::LegendInsteadOfLabels,
-                "legend-instead-of-labels",
-                &format!(
-                    "Figure relies on a legend for {} series without direct labels. Label series directly on the chart and set `showlegend=False`.",
-                    acc.legend_series
-                ),
-                2,
-            );
-        }
         let ys: Vec<f64> = acc
             .styles
             .iter()
             .filter_map(|s| s.legend_line_end)
             .collect();
+        if (2..=6).contains(&ys.len()) {
+            ctx.push(
+                findings,
+                Kind::LegendInsteadOfLabels,
+                "legend-instead-of-labels",
+                &format!(
+                    "Figure relies on a legend for {} line series without direct labels. Label lines directly at their ends and set `showlegend=False`.",
+                    ys.len()
+                ),
+                2,
+            );
+        }
         if ys.len() >= 3 {
             let lo = ys.iter().copied().fold(f64::INFINITY, f64::min);
             let hi = ys.iter().copied().fold(f64::NEG_INFINITY, f64::max);
@@ -1349,6 +1350,7 @@ fn check_plotly_layout_axes(
         acc,
         &title,
         &axis_titles,
+        &annotations,
         &y_ranges_by_title,
         findings,
     );
@@ -1438,16 +1440,36 @@ fn collect_plotly_layout_axes(
     (x_grid_visible, y_grid_visible, y_ranges_by_title)
 }
 
+fn subplot_titles_have_distinct_units(annotations: &[String]) -> bool {
+    let mut units: BTreeSet<String> = BTreeSet::new();
+    for text in annotations {
+        if let Some(start) = text.rfind('(')
+            && let Some(end) = text[start + 1..].find(')')
+        {
+            let unit = text[start + 1..start + 1 + end].trim().to_ascii_lowercase();
+            if !unit.is_empty() {
+                units.insert(unit);
+            }
+        }
+    }
+    units.len() >= 2
+}
+
 fn check_plotly_free_facets_and_missing_labels(
     ctx: &FigureCtx<'_>,
     acc: &PlotlyAcc,
     title: &str,
     axis_titles: &[String],
+    annotations: &[String],
     y_ranges_by_title: &BTreeMap<String, Vec<(String, f64, f64)>>,
     findings: &mut Vec<Finding>,
 ) {
     if acc.panels.len() >= 2 {
-        for ranges in y_ranges_by_title.values() {
+        let distinct_units = subplot_titles_have_distinct_units(annotations);
+        for (axis_title, ranges) in y_ranges_by_title {
+            if axis_title.is_empty() && distinct_units {
+                continue;
+            }
             if ranges.len() >= 2 {
                 let first_span = ranges[0].2 - ranges[0].1;
                 let diverges = ranges[1..].iter().any(|(_, lo, hi)| {
@@ -1470,17 +1492,12 @@ fn check_plotly_free_facets_and_missing_labels(
             }
         }
     }
-    if acc.has_cartesian && axis_titles.is_empty() {
-        let message = if title.is_empty() {
-            "Figure has no title and no axis titles. Add a clear title and label axes with spelled-out names and units."
-        } else {
-            "Cartesian figure has no axis titles. Label axes with spelled-out names and units."
-        };
+    if acc.has_cartesian && title.is_empty() && axis_titles.is_empty() && annotations.is_empty() {
         ctx.push(
             findings,
             Kind::MissingLabels,
             "missing-axis-titles",
-            message,
+            "Figure has no title and no axis titles. Add a clear title and label axes with spelled-out names and units.",
             2,
         );
     }

@@ -255,6 +255,7 @@ fn collect_file_context(root: &Root, modules: &BTreeSet<&str>, text: &str) -> Fi
         flags: 0,
         symbols: HashMap::new(),
     };
+    let mut callees: HashMap<String, Vec<String>> = HashMap::new();
     if modules.contains("streamlit") || text.contains("streamlit") {
         ctx.set(FILE_STREAMLIT);
     }
@@ -270,13 +271,82 @@ fn collect_file_context(root: &Root, modules: &BTreeSet<&str>, text: &str) -> Fi
                 ctx.set(FILE_MODULE_TEMPLATE);
             }
         } else if node.kind() == "call" {
-            record_call_context(&node, modules, &mut ctx);
+            record_call_context(&node, modules, &mut ctx, &mut callees);
         }
     }
+    propagate_helper_templates(&mut ctx, &callees);
     ctx
 }
 
-fn record_call_context(node: &Node<'_>, modules: &BTreeSet<&str>, ctx: &mut FileContext) {
+fn propagate_helper_templates(ctx: &mut FileContext, callees: &HashMap<String, Vec<String>>) {
+    let mut callers_of: HashMap<String, Vec<String>> = HashMap::new();
+    for (caller, targets) in callees {
+        for callee in targets {
+            callers_of
+                .entry(callee.clone())
+                .or_default()
+                .push(caller.clone());
+        }
+    }
+    loop {
+        let mut changed = false;
+        for (caller, targets) in callees {
+            let calls_template_helper = targets.iter().any(|callee| {
+                ctx.symbols
+                    .get(callee)
+                    .is_some_and(|sym| sym.has(SYM_SETS_TEMPLATE))
+            });
+            if calls_template_helper {
+                let entry = ctx.symbols.entry(caller.clone()).or_default();
+                if !entry.has(SYM_SETS_TEMPLATE) {
+                    entry.set(SYM_SETS_TEMPLATE);
+                    changed = true;
+                }
+            }
+        }
+        for (callee, callers) in &callers_of {
+            let all_callers_styled = !callers.is_empty()
+                && callers.iter().all(|caller| {
+                    ctx.symbols
+                        .get(caller)
+                        .is_some_and(|sym| sym.has(SYM_SETS_TEMPLATE))
+                });
+            if all_callers_styled {
+                let entry = ctx.symbols.entry(callee.clone()).or_default();
+                if !entry.has(SYM_SETS_TEMPLATE) {
+                    entry.set(SYM_SETS_TEMPLATE);
+                    changed = true;
+                }
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
+}
+
+fn record_callee(callees: &mut HashMap<String, Vec<String>>, symbol: &str, written: &str) {
+    if !written.contains('.') {
+        callees
+            .entry(symbol.to_owned())
+            .or_default()
+            .push(written.to_owned());
+    } else if let Some(self_method) = written.strip_prefix("self.")
+        && !self_method.contains('.')
+    {
+        callees
+            .entry(symbol.to_owned())
+            .or_default()
+            .push(self_method.to_owned());
+    }
+}
+
+fn record_call_context(
+    node: &Node<'_>,
+    modules: &BTreeSet<&str>,
+    ctx: &mut FileContext,
+    callees: &mut HashMap<String, Vec<String>>,
+) {
     let Some(function) = node.field("function") else {
         return;
     };
@@ -287,6 +357,7 @@ fn record_call_context(node: &Node<'_>, modules: &BTreeSet<&str>, ctx: &mut File
         .collect();
     let method = written.rsplit('.').next().unwrap_or(&written);
     let symbol = enclosing_symbol(node);
+    record_callee(callees, &symbol, &written);
     let mut sets_local_template = false;
     let entry = ctx.symbols.entry(symbol).or_default();
 
@@ -729,24 +800,25 @@ fn inspect_plotly_legend_placement(
 fn is_px_plot_area_call(resolved: Option<&str>) -> bool {
     resolved.is_some_and(|name| {
         name.strip_prefix("plotly.express.").is_some_and(|func| {
-            !matches!(
-                func,
-                "pie"
-                    | "treemap"
-                    | "sunburst"
-                    | "icicle"
-                    | "funnel_area"
-                    | "parallel_coordinates"
-                    | "parallel_categories"
-                    | "get_trendline_results"
-                    | "set_mapbox_access_token"
-            )
+            !func.contains('.')
+                && !matches!(
+                    func,
+                    "pie"
+                        | "treemap"
+                        | "sunburst"
+                        | "icicle"
+                        | "funnel_area"
+                        | "parallel_coordinates"
+                        | "parallel_categories"
+                        | "get_trendline_results"
+                        | "set_mapbox_access_token"
+                )
         })
     })
 }
 
-fn is_go_figure_call(resolved: Option<&str>) -> bool {
-    resolved.is_some_and(|name| {
+fn is_go_plot_area_figure(resolved: Option<&str>, call: &Node<'_>) -> bool {
+    let is_fig = resolved.is_some_and(|name| {
         matches!(
             name,
             "plotly.graph_objects.Figure"
@@ -755,7 +827,31 @@ fn is_go_figure_call(resolved: Option<&str>) -> bool {
                 | "plotly.graph_objs.FigureWidget"
                 | "plotly.subplots.make_subplots"
         )
-    })
+    });
+    if !is_fig {
+        return false;
+    }
+    if let Some(first) = first_positional_arg(call) {
+        let arg_text = first.text();
+        if [
+            "Table(",
+            "Pie(",
+            "Treemap(",
+            "Sunburst(",
+            "Icicle(",
+            "Funnelarea(",
+            "Parcoords(",
+            "Parcats(",
+            "Sankey(",
+            "Indicator(",
+        ]
+        .iter()
+        .any(|trace| arg_text.contains(trace))
+        {
+            return false;
+        }
+    }
+    true
 }
 
 /// Checks Plotly Python calls for dynamite plots, stacked histograms, log-scale bars,
@@ -804,7 +900,7 @@ fn inspect_plotly_template_and_labels(
     sink: &mut LineFindingSink<'_>,
 ) {
     let is_px_plot_area = is_px_plot_area_call(resolved);
-    if (is_px_plot_area || is_go_figure_call(resolved))
+    if (is_px_plot_area || is_go_plot_area_figure(resolved, call))
         && !file_ctx.has(FILE_PACK_TEMPLATE)
         && !file_ctx.has(FILE_MODULE_TEMPLATE)
         && !file_ctx.has(FILE_STREAMLIT)
@@ -819,7 +915,7 @@ fn inspect_plotly_template_and_labels(
             &format!("plotly-local-default-template\n{symbol}"),
             line,
             format!(
-                "`{written}` in `{symbol}` sets no template while another function styles locally, leaving this figure on Plotly's `#E5ECF6` default. Set `pio.templates.default = \"simple_white+editorial\"` once or pass a template here."
+                "`{written}` in `{symbol}` sets no template while another function styles locally, leaving this figure on Plotly's `#E5ECF6` default. Set `pio.templates.default = \"warm_editorial\"` (`xpd api xpd/recipe/plotly-chart`) or help the user pick a fitting non-tinted theme (Warm Editorial, Slate Dark, Soft Grid, or Transparent)."
             ),
             2,
         );
@@ -934,12 +1030,9 @@ fn inspect_plotly_legend_and_marks(
                 2,
             );
         }
-        if resolved.is_some_and(|name| {
-            matches!(
-                name,
-                "plotly.express.line" | "plotly.express.area" | "plotly.express.bar"
-            )
-        }) && syntax::keyword_arg(call, "color").is_some()
+        if resolved
+            .is_some_and(|name| matches!(name, "plotly.express.line" | "plotly.express.area"))
+            && syntax::keyword_arg(call, "color").is_some()
             && syntax::keyword_arg(call, "line_group").is_none()
         {
             sink.push(
@@ -953,6 +1046,7 @@ fn inspect_plotly_legend_and_marks(
             );
         }
         if method == "update_layout"
+            && !file_ctx.sym_has(symbol, SYM_BAR_OR_AREA)
             && py_mapping_value(call, "showlegend").is_some_and(|v| v.text().trim() == "True")
         {
             sink.push(

@@ -22,7 +22,7 @@
 id: default-template
 language: python
 severity: info
-message: 'This file sets no template, and plotly then draws with its default "plotly", which fills the plot area with #E5ECF6 and drew 10 white grid lines on a scatter plot. That ink shows no data, and Tufte asks to erase non-data-ink. Layer an editorial template onto "simple_white" (see `xpd api xpd/recipe/plotly-chart` for a colorway, typography, and muted axis ink) and set pio.templates.default once, or pass template="simple_white" as a base to each figure.'
+message: 'This file sets no template, and plotly then draws with its default "plotly", which fills the plot area with #E5ECF6 and drew 10 white grid lines on a scatter plot. That ink shows no data, and Tufte asks to erase non-data-ink. Default to the Warm Editorial template (`xpd api xpd/recipe/plotly-chart`) and set pio.templates.default once, or help the user pick or tailor a non-tinted theme (Warm Editorial, Slate Dark, Soft Grid, or Transparent) if they dislike those presets.'
 rule:
   any: [{ kind: import_statement }, { kind: import_from_statement }]
   all:
@@ -72,7 +72,7 @@ metadata: { style: house, unlessImported: { matches: sets-template } }
 id: default-template
 language: python
 severity: info
-message: 'This file sets no template, and plotly then draws with its default "plotly", which fills the plot area with #E5ECF6 and drew 10 white grid lines on a scatter plot. That ink shows no data, and Tufte asks to erase non-data-ink. Layer an editorial template onto "simple_white" (see `xpd api xpd/recipe/plotly-chart` for a colorway, typography, and muted axis ink) and set pio.templates.default once, or pass layout_template="simple_white" as a base to each go.Figure.'
+message: 'This file sets no template, and plotly then draws with its default "plotly", which fills the plot area with #E5ECF6 and drew 10 white grid lines on a scatter plot. That ink shows no data, and Tufte asks to erase non-data-ink. Default to the Warm Editorial template (`xpd api xpd/recipe/plotly-chart`) and set pio.templates.default once, or help the user pick or tailor a non-tinted theme (Warm Editorial, Slate Dark, Soft Grid, or Transparent) if they dislike those presets.'
 rule:
   any: [{ kind: import_statement }, { kind: import_from_statement }]
   all:
@@ -129,7 +129,7 @@ metadata: { style: house, unlessImported: { matches: sets-template } }
 id: default-template
 language: python
 severity: info
-message: 'pandas draws with plotly in this file and sets no template, and plotly then draws with its default "plotly", which fills the plot area with #E5ECF6 and drew 10 white grid lines on a scatter plot. That ink shows no data, and Tufte asks to erase non-data-ink. Pass template="simple_white" to each call, as in df.plot.bar(x="team", y="score", template="simple_white"), or set plotly.io.templates.default = "simple_white" once.'
+message: 'pandas draws with plotly in this file and sets no template, and plotly then draws with its default "plotly", which fills the plot area with #E5ECF6 and drew 10 white grid lines on a scatter plot. That ink shows no data, and Tufte asks to erase non-data-ink. Default to the Warm Editorial template (`xpd api xpd/recipe/plotly-chart`) via plotly.io.templates.default, or help the user pick or tailor a non-tinted theme (Warm Editorial, Slate Dark, Soft Grid, or Transparent).'
 rule:
   any: [{ kind: assignment }, { kind: call }]
   all:
@@ -188,7 +188,7 @@ metadata: { style: house, unlessImported: { matches: sets-template } }
 id: default-template
 language: python
 severity: info
-message: The template $T fills the plot area with a tint and drew 10 white grid lines on a scatter plot. That ink shows no data, and Tufte asks to erase non-data-ink. Use "simple_white" as a clean base and layer an editorial template onto it (see `xpd api xpd/recipe/plotly-chart`) for colorway, typography, and muted axis ink.
+message: The template $T fills the plot area with a tint and drew 10 white grid lines on a scatter plot. That ink shows no data, and Tufte asks to erase non-data-ink. Default to Warm Editorial (`xpd api xpd/recipe/plotly-chart`), or help the user pick or tailor a non-tinted theme (Warm Editorial, Slate Dark, Soft Grid, or Transparent) if they dislike those presets.
 rule:
   kind: string
   pattern: $T
