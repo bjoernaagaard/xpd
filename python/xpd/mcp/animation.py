@@ -151,7 +151,7 @@ async def resource_root(project: Project, ctx: Context) -> Root:
         raise ToolError(msg) from error
 
 
-def register(mcp: FastMCP, xpd: Xpd, project: Project, *, local: bool) -> None:
+def register_animation(mcp: FastMCP, xpd: Xpd, project: Project, *, local: bool) -> None:
     @mcp.tool(name=ToolName.ANIMATE_STATUS, tags={"animation"}, annotations=READS)
     async def animate_status() -> AnimationStatus:
         """Report whether the managed ManimGX runtime is ready and how to set it up."""

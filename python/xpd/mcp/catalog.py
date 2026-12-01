@@ -176,7 +176,7 @@ class Catalogs:
             return catalog
 
 
-def register(mcp: FastMCP, catalog: Catalog, xpd: Xpd, project: Project) -> None:
+def register_catalog(mcp: FastMCP, catalog: Catalog, xpd: Xpd, project: Project) -> None:
     catalogs = Catalogs(xpd, project, catalog)
 
     @mcp.resource(

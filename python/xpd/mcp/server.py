@@ -78,9 +78,9 @@ def build(settings: Settings) -> FastMCP:
     )
     mcp.add_extension(TasksExtension())
     discovery.register_discovery(mcp, xpd, project)
-    catalog.register(mcp, fallback_rules, xpd, project)
-    prompts.register(mcp, skill_uris["xpd"])
-    animation.register(mcp, xpd, project, local=transport == "stdio")
+    catalog.register_catalog(mcp, fallback_rules, xpd, project)
+    prompts.register_prompts(mcp, skill_uris["xpd"])
+    animation.register_animation(mcp, xpd, project, local=transport == "stdio")
 
     @mcp.resource(
         "xpd://version",

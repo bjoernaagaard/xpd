@@ -85,7 +85,7 @@ def read_environment() -> dict[str, object]:
     return env
 
 
-def measure(
+def measure_workload(
     name: str,
     workload: Callable[[], object],
     *,
@@ -174,7 +174,7 @@ def main(path: Path) -> None:
         targets = module.targets() if hasattr(module, "targets") else {}
         all_comparators = module.comparators() if hasattr(module, "comparators") else {}
         workloads = [
-            measure(
+            measure_workload(
                 name,
                 workload,
                 target_ms=targets.get(name),

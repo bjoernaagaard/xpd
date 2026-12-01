@@ -38,7 +38,7 @@ Path(output).write_bytes(data)
 """
 
 
-def fail(error: str) -> NoReturn:
+def fail_equiv(error: str) -> NoReturn:
     print(json.dumps({"equivalent": None, "error": error}))
     sys.exit(2)
 
@@ -49,7 +49,7 @@ try:
     from numpy import testing as npt
     from pandas import testing as pdt
 except ImportError as e:
-    fail(f"xpd equiv needs pandas in the project's Python. {e}")
+    fail_equiv(f"xpd equiv needs pandas in the project's Python. {e}")
 
 
 def run(path: str, output: Path) -> object:
@@ -61,21 +61,21 @@ def run(path: str, output: Path) -> object:
             check=False,
         )
     except OSError as e:
-        fail(f"cannot start Python for {path}. {e}")
+        fail_equiv(f"cannot start Python for {path}. {e}")
     if not output.is_file():
-        fail(f"{path} exited with code {done.returncode} and left no `result`")
+        fail_equiv(f"{path} exited with code {done.returncode} and left no `result`")
     if done.returncode != 0:
-        fail(f"{path} exited with code {done.returncode}")
+        fail_equiv(f"{path} exited with code {done.returncode}")
     try:
         raw = output.read_bytes()
     except OSError as e:
-        fail(f"cannot read result for {path}. {e}")
+        fail_equiv(f"cannot read result for {path}. {e}")
     try:
         kind, value = pickle.loads(raw)  # noqa: S301
     except Exception as e:  # noqa: BLE001
-        fail(f"{path} leaves a `result` that only its own process can load. {e}")
+        fail_equiv(f"{path} leaves a `result` that only its own process can load. {e}")
     if kind == "error":
-        fail(f"{path} {value}")
+        fail_equiv(f"{path} {value}")
     return value
 
 
@@ -257,7 +257,7 @@ def explicit_contract(path: str) -> Contract:
     try:
         return read_contract(Path(path))
     except (OSError, TypeError, ValueError, OverflowError) as e:
-        fail(f"cannot read comparison contract. {e}")
+        fail_equiv(f"cannot read comparison contract. {e}")
 
 
 def main() -> None:
@@ -269,7 +269,7 @@ def main() -> None:
             old = run(old_path, Path(folder, "old"))
             new = run(new_path, Path(folder, "new"))
     except OSError as e:
-        fail(f"cannot prepare equivalence workspace. {e}")
+        fail_equiv(f"cannot prepare equivalence workspace. {e}")
     report: dict[str, object] = {}
     if contract is not None:
         report["comparison"] = {
@@ -295,7 +295,7 @@ def main() -> None:
         print(json.dumps(report))
         sys.exit(1)
     except Exception as e:  # noqa: BLE001  numpy raises its own errors on values it cannot compare
-        fail(f"cannot compare the two results. {type(e).__name__}: {e}")
+        fail_equiv(f"cannot compare the two results. {type(e).__name__}: {e}")
     report["equivalent"] = True
     print(json.dumps(report))
 

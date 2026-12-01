@@ -23,7 +23,7 @@ from typing import NoReturn
 PAIR = 2
 
 
-def fail(error: str) -> NoReturn:
+def fail_figure_facts(error: str) -> NoReturn:
     """Print an error payload and exit with status 2."""
     print(json.dumps({"figures": [], "error": error}))
     sys.exit(2)
@@ -270,7 +270,7 @@ def extract_figure(name: str, figure: object) -> dict:
         if hasattr(matplotlib_figure(figure), "savefig"):
             return matplotlib_entry(name, figure)
         kind = type(figure).__name__
-        fail(f"{name} is a {kind}, which is no Plotly, AG Grid, or Matplotlib figure")
+        fail_figure_facts(f"{name} is a {kind}, which is no Plotly, AG Grid, or Matplotlib figure")
 
 
 def adapter_figures(adapter: Path) -> dict:
@@ -280,12 +280,14 @@ def adapter_figures(adapter: Path) -> dict:
             namespace = runpy.run_path(str(adapter), run_name="__xpd_chart_review__")
             make = namespace.get("figures")
             if not callable(make):
-                fail(f"{adapter} defines no figures() that returns a dict of name to figure")
+                fail_figure_facts(
+                    f"{adapter} defines no figures() that returns a dict of name to figure"
+                )
             figures = make()
     except Exception as error:  # noqa: BLE001
-        fail(f"{adapter} raised {type(error).__name__}: {error}")
+        fail_figure_facts(f"{adapter} raised {type(error).__name__}: {error}")
     if not isinstance(figures, dict) or not figures:
-        fail(f"figures() in {adapter} returns no dict of name to figure")
+        fail_figure_facts(f"figures() in {adapter} returns no dict of name to figure")
     return figures
 
 
@@ -299,12 +301,12 @@ def main(adapter: Path) -> None:
         try:
             extracted.append(extract_figure(str(name), figure))
         except Exception as error:  # noqa: BLE001
-            fail(f"cannot measure {name}: {type(error).__name__}: {error}")
+            fail_figure_facts(f"cannot measure {name}: {type(error).__name__}: {error}")
     print(json.dumps({"figures": extracted}, default=str))
 
 
 if __name__ == "__main__":
     arguments = sys.argv[1:]
     if len(arguments) != 1:
-        fail("usage: figure_facts.py <adapter.py>")
+        fail_figure_facts("usage: figure_facts.py <adapter.py>")
     main(Path(arguments[0]))

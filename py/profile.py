@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import NoReturn
 
 
-def fail(reason: str) -> NoReturn:
+def fail_profile(reason: str) -> NoReturn:
     """Exits with 2, the code of an xpd command that cannot run."""
     print(json.dumps({"error": reason}))
     sys.exit(2)
@@ -18,7 +18,7 @@ def fail(reason: str) -> NoReturn:
 try:
     import pandas as pd
 except ImportError as e:
-    fail(f"xpd profile needs pandas in the project's Python. {e}")
+    fail_profile(f"xpd profile needs pandas in the project's Python. {e}")
 
 
 def unique_count(s: pd.Series) -> int | None:
@@ -109,13 +109,13 @@ def main() -> None:
     }
     reader = readers.get(path.suffix.lower())
     if reader is None:
-        fail(f"xpd profile: unsupported file type {path.suffix!r}")
+        fail_profile(f"xpd profile: unsupported file type {path.suffix!r}")
     try:
         df = reader(path)
     except ImportError as e:  # pandas names the optional package it needs, such as openpyxl
-        fail(f"xpd profile: reading {path.suffix} files needs an extra package. {e}")
+        fail_profile(f"xpd profile: reading {path.suffix} files needs an extra package. {e}")
     except (OSError, ValueError) as e:  # pandas raises ValueError subclasses on a malformed file
-        fail(f"xpd profile: cannot read {path}. {e}")
+        fail_profile(f"xpd profile: cannot read {path}. {e}")
 
     mem = df.memory_usage(deep=True)
     cols = []

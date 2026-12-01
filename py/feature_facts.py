@@ -441,7 +441,7 @@ def score_estimator(
     return float(config["score"](estimator, validation_features.loc[:, columns], validation_y))
 
 
-def summarize_weights(weights: object, *, eval_weighted: bool) -> dict[str, Any]:
+def summarize_feature_weights(weights: object, *, eval_weighted: bool) -> dict[str, Any]:
     array = np.asarray(weights, dtype=float).ravel()
     count = int(array.size)
     finite_mask = np.isfinite(array)
@@ -580,7 +580,7 @@ def measure_variants(
         if category is not None:
             entry["category"] = category
         if fit_kwargs.get("sample_weight") is not None:
-            entry["weight_diagnostics"] = summarize_weights(
+            entry["weight_diagnostics"] = summarize_feature_weights(
                 fit_kwargs["sample_weight"], eval_weighted=eval_weighted
             )
         results[name] = entry
@@ -668,7 +668,7 @@ def measure_fold(
         "ablation": ablation,
     }
     if fold_weights is not None:
-        result["weight_diagnostics"] = summarize_weights(
+        result["weight_diagnostics"] = summarize_feature_weights(
             fold_weights, eval_weighted=bool(config.get("eval_weighted", False))
         )
     return result

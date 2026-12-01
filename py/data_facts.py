@@ -114,7 +114,7 @@ def missingness(frame: pd.DataFrame) -> list[dict[str, object]] | None:
     ]
 
 
-def measure(
+def measure_data_facts(
     frame: pd.DataFrame, target: str | None, model_family: str, profile: dict
 ) -> dict[str, object]:
     frame = frame.set_axis([str(column) for column in frame.columns], axis=1)
@@ -189,7 +189,7 @@ def main(profile: dict, target: str | None) -> None:
     with redirect_stdout(sys.stderr):
         adapter = runpy.run_path(str(path))
         frame = as_frame(adapter["columns"]())
-        result = measure(
+        result = measure_data_facts(
             frame, target or adapter.get("target"), adapter.get("model_family", "unknown"), profile
         )
     print(json.dumps(result, allow_nan=False))

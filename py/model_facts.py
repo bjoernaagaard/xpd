@@ -779,7 +779,7 @@ class FoldSettings:
     eval_weighted: bool | None
 
 
-def summarize_weights(weights: object, *, eval_weighted: bool) -> dict[str, object]:
+def summarize_model_weights(weights: object, *, eval_weighted: bool) -> dict[str, object]:
     array = np.asarray(weights, dtype=float).ravel()
     count = int(array.size)
     finite_mask = np.isfinite(array)
@@ -952,7 +952,9 @@ def evaluate_fold(
         eval_weighted = (
             settings.eval_weighted if settings.eval_weighted is not None else val_used_weights
         )
-        evidence["weight_diagnostics"] = summarize_weights(fit_weights, eval_weighted=eval_weighted)
+        evidence["weight_diagnostics"] = summarize_model_weights(
+            fit_weights, eval_weighted=eval_weighted
+        )
     if settings.secondary_scorers:
         sec_scores: dict[str, float] = {}
         for sec_name, sec_fn in settings.secondary_scorers.items():

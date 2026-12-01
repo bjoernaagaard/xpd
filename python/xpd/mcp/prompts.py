@@ -12,7 +12,7 @@ def discovery_task(target: str, task: str = "") -> str:
     return task or f"predict {target}"
 
 
-def register(mcp: FastMCP, review_uri: str) -> None:
+def register_prompts(mcp: FastMCP, review_uri: str) -> None:
     @mcp.prompt(tags={"lint"})
     def lint_and_fix(path: str = ".") -> str:
         """Lint a path with xpd, fix what it reports, and lint again until it is clean.
