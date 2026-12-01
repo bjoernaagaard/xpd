@@ -17,6 +17,8 @@ because an earlier `fit` got the same variable. It also reports `calibrate` of a
 the training rows, and `fit` of a `TopLabelCalibrator` or `VennAbersCalibrator` with
 `cv="prefit"` on the training rows.
 
+The `calibrate` check requires a MAPIE risk controller class name in the file.
+
 ## How to fix it
 
 xpd has no automatic fix. The rows held out from the fit are not in the file. Make the change by hand.

@@ -12,6 +12,8 @@ The rule reports `SplitConformalRegressor` and `SplitConformalClassifier` with a
 in the argument list and no `prefit=False`, and `fit` on such an object without `prefit=False`. It
 also reports `ConformalizedQuantileRegressor(prefit=True)` with one estimator.
 
+For conditional conformal classes, the first argument is `feature_map`, so the rule checks only the `estimator=` keyword. The rule skips expected-error and expected-warning checks such as `pytest.raises` and `pytest.warns`.
+
 ## How to fix it
 
 `xpd check --fix --unsafe-fixes` adds `prefit=False` on inline chained `SplitConformalRegressor(...).fit(...)` and `SplitConformalClassifier(...).fit(...)` calls. Other forms remain manual because fitting the estimator beforehand is also a valid fix.

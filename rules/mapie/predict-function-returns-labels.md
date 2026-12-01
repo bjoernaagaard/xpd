@@ -9,6 +9,8 @@
 
 The rule reports `BinaryClassificationController` with `model.predict` as its `predict_function`.
 
+The rule skips expected-error and expected-warning checks such as `pytest.raises` and `pytest.warns`.
+
 ## How to fix it
 
 `xpd check --fix --unsafe-fixes` applies the fixes of this rule. Check the result, because an unsafe fix can change what the code does.

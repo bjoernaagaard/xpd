@@ -1,8 +1,3 @@
-# Each document finds a scikit-lego form that raises a DeprecationWarning on 0.9.10. The old
-# form still runs and gives the same result as the new one, so the renames are safe fixes.
-# A function or class that the file itself defines under an old name is the file's own, and its
-# definition stays silent.
-
 id: deprecated-in-sklego
 language: python
 severity: warning
@@ -14,8 +9,6 @@ rule:
 fix: ClusterFoldValidation
 metadata: { fix: safe, since: "0.8.2" }
 ---
-# TypeSelector reads a pandas frame with select_dtypes, as PandasTypeSelector did, so the columns
-# it keeps are the same.
 id: deprecated-in-sklego
 language: python
 severity: warning
@@ -45,12 +38,6 @@ rule:
 fix: date_series=$V
 metadata: { fix: safe, since: "0.9.9" }
 ---
-# The fitted attributes that scikit-lego renamed to the scikit-learn names. Each old name is a
-# property that warns and returns the new one. The rule reports the name only on an object that
-# the file builds from a scikit-lego class with that property: a call chain that starts at the
-# class, or a name that the file assigns such a chain to. The same name on any other object,
-# such as an instance of the user's own class, is left alone, because the rename would raise
-# AttributeError there.
 id: deprecated-in-sklego
 language: python
 severity: warning
@@ -118,8 +105,6 @@ rule:
 fix: $O.n_fitted_levels_
 metadata: { fix: safe, since: "0.9" }
 ---
-# MLPClassifier and MLPRegressor of scikit-learn have a real coefs_, so a file that names an MLP
-# is left alone.
 id: deprecated-in-sklego
 language: python
 severity: warning
@@ -134,7 +119,6 @@ rule:
 fix: $O.coef_
 metadata: { fix: safe, since: "0.7" }
 ---
-# The replacement that the warning names is a private constant, so the rule offers no fix.
 id: deprecated-in-sklego
 language: python
 severity: warning

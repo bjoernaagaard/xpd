@@ -1,11 +1,3 @@
-# DecayEstimator passes its weights to the inner model as fit(X, y, sample_weight=...). A
-# scikit-learn Pipeline takes no sample_weight and raises ValueError "Pipeline.fit does not
-# accept the sample_weight parameter". The estimators named in the second document have no
-# sample_weight in fit on scikit-learn 1.9.1, and DecayEstimator raises TypeError "Model
-# KNeighborsRegressor.fit() does not have 'sample_weight'" for them. The list is every
-# classifier and regressor of sklearn.utils.all_estimators() on scikit-learn 1.9.1 that takes
-# no argument to build and whose fit raised that TypeError inside a DecayEstimator, 22 in all.
-
 id: decay-without-sample-weight
 language: python
 severity: error
@@ -52,7 +44,6 @@ utils:
     kind: call
     has: { field: function, regex: '(^|\.)(make_pipeline|Pipeline|make_debug_pipeline|DebugPipeline)$' }
 ---
-# No fix, because the advice is another model.
 id: decay-without-sample-weight
 language: python
 severity: error

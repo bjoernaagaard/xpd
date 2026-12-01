@@ -21,6 +21,8 @@ The rule reports forms that MAPIE renamed or stopped reading:
 | `ensemble=` on the same methods of `JackknifeAfterBootstrapRegressor` | 1.4.1 | `aggregate_point_predictions=` |
 | `gamma=`, `confidence_level=` and `optimize_beta=` on `TimeSeriesRegressor.update`, which reads none of them | 1.3 | `update` without them, and `adapt_conformal_inference` for `gamma` |
 
+The rule skips expected-error and expected-warning checks such as `pytest.raises` and `pytest.warns`.
+
 ## How to fix it
 
 `xpd check --fix` applies the fix of this rule.

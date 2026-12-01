@@ -13,6 +13,8 @@ The rule reports `log_callback="default"` on `DebugPipeline` and `make_debug_pip
 that neither imports `logging` nor uses pytest's `caplog`. The default callback logs each step at
 level INFO, which Python hides until logging is set up.
 
+The default callback sends its records to the `sklego.pipeline` logger.
+
 ## How to fix it
 
 With `--unsafe-fixes`, xpd uses a callback that prints the step type and elapsed time.

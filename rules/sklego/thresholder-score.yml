@@ -1,8 +1,3 @@
-# Thresholder.score calls the score of the inner model, so it is the accuracy at 0.5 whatever
-# threshold is set. A search or cross-validation without scoring= uses that method. On 400 rows
-# with 20 percent positives, a 5-fold grid search over the thresholds 0.1, 0.5 and 0.9 gave 0.887
-# three times, and 0.740, 0.887 and 0.847 with scoring="accuracy".
-
 id: thresholder-score
 language: python
 severity: error
@@ -17,7 +12,6 @@ constraints:
 fix: $F($$$A, scoring="accuracy")
 metadata: { fix: unsafe }
 ---
-# No fix, because the advice is another way to score.
 id: thresholder-score
 language: python
 severity: error
@@ -29,8 +23,6 @@ rule:
 constraints:
   T: { regex: '(^|\.)Thresholder$' }
 ---
-# The same call on a name that the file assigns a Thresholder to.
-# No fix, because the advice is another way to score.
 id: thresholder-score
 language: python
 severity: error

@@ -1,11 +1,3 @@
-# predict_interval and predict_set return the point predictions as their first value, so a
-# predict on the same rows runs the model a second time. On MAPIE 1.6.0 with a forest of 50
-# trees, on one thread and as the median of 7 runs, the pair took 1.99 times as long as
-# predict_interval alone on 2,000 and on 20,000 rows, and 1.98 and 1.97 times as long as
-# predict_set alone. Both forms returned the same arrays, bit for bit.
-# predict_interval and predict_set are names only MAPIE has, so the rule needs no class. The two
-# calls must be statements of the same block and name the same object and the same rows. No
-# document has a fix, because the rewrite needs a new name and changes two statements.
 id: predict-and-predict-interval
 language: python
 severity: warning

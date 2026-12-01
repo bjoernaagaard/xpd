@@ -1,9 +1,3 @@
-# log_step works with and without parentheses. log_step_extra does not: it takes the log
-# functions as its arguments, so as a bare decorator it takes the decorated function as a log
-# function and puts a decorator in its place. Calling the function then returns another function
-# where the code expects a frame, and nothing raises until the result is used. With empty
-# parentheses it raises ValueError "Supply at least one log_function for log_step_extra".
-
 id: log-step-extra-bare
 language: python
 severity: error

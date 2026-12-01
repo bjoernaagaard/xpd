@@ -1,8 +1,3 @@
-# ZeroInflatedRegressor takes the classifier first, which decides zero or not, and the regressor
-# second, which predicts the size. fit checks both with is_classifier and is_regressor and raises
-# ValueError "`classifier` has to be a classifier" or "`regressor` has to be a regressor". The
-# rule reads the class names, and LogisticRegression is a classifier.
-
 id: zero-inflated-roles
 language: python
 severity: error

@@ -1,10 +1,3 @@
-# Each document finds a scikit-lego form that raises on 0.9.10: a name or module that a release
-# removed, or a keyword that a signature no longer has. Code inside a try block that catches the
-# error is a compatibility path and stays silent.
-# A fix here turns code that raises into code that runs. It is safe only where an older release
-# ran the old and the new form and gave an equal value, and unsafe everywhere else.
-
-# No fix, because every use of the name has to change too, and formulaic reads some formulas in another way.
 id: removed-in-sklego
 language: python
 severity: error
@@ -19,8 +12,6 @@ rule:
   not: { matches: compat-code }
 metadata: { since: "0.8" }
 ---
-# FairClassifier was a subclass of DemographicParityClassifier that added nothing, so the new
-# name takes the same arguments. The fix renames the import and every use in the file.
 id: removed-in-sklego
 language: python
 severity: error
@@ -36,7 +27,6 @@ rule:
 fix: DemographicParityClassifier
 metadata: { fix: unsafe, since: "0.8" }
 ---
-# GroupedEstimator was renamed to GroupedPredictor in 0.5.2 and the old name went away in 0.8.0.
 id: removed-in-sklego
 language: python
 severity: error
@@ -52,8 +42,6 @@ rule:
 fix: GroupedPredictor
 metadata: { fix: unsafe, since: "0.8" }
 ---
-# OutlierRemover moved from sklego.meta to sklego.preprocessing. The fix covers the import that
-# names nothing else.
 id: removed-in-sklego
 language: python
 severity: error
@@ -65,7 +53,6 @@ rule:
 fix: from sklego.preprocessing import OutlierRemover
 metadata: { fix: unsafe, since: "0.8" }
 ---
-# An import that names other names as well has no fix, because the name has to move to a second import.
 id: removed-in-sklego
 language: python
 severity: error
@@ -82,7 +69,6 @@ rule:
   not: { matches: compat-code }
 metadata: { since: "0.8" }
 ---
-# The module that held it. Every name it had is in sklego.preprocessing.
 id: removed-in-sklego
 language: python
 severity: error
@@ -95,8 +81,6 @@ rule:
 fix: sklego.preprocessing
 metadata: { fix: unsafe, since: "0.8" }
 ---
-# The other modules that went away with those names.
-# No fix, because the names imported from these modules changed too.
 id: removed-in-sklego
 language: python
 severity: error
@@ -109,8 +93,6 @@ rule:
   not: { matches: compat-code }
 metadata: { since: "0.8" }
 ---
-# The dataset loaders renamed give_pandas= to as_frame= and dropped the old keyword in 0.6.6.
-# Safe: on scikit-lego 0.6.3 each loader gave equal pickles with give_pandas and with as_frame.
 id: removed-in-sklego
 language: python
 severity: error
@@ -131,8 +113,6 @@ constraints:
 fix: as_frame=$V
 metadata: { fix: safe, since: "0.6.6" }
 ---
-# DecayEstimator took decay= until 0.7.0, which built the weights decay ** (n - i). The
-# exponential decay function now takes that number as decay_rate through decay_kwargs.
 id: removed-in-sklego
 language: python
 severity: error
@@ -152,7 +132,6 @@ rule:
 fix: 'decay_kwargs={"decay_rate": $V}'
 metadata: { fix: unsafe, since: "0.7" }
 ---
-# No fix, because the old setting has to go into the decay_kwargs or decay_func that the call already has.
 id: removed-in-sklego
 language: python
 severity: error

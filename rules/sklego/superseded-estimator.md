@@ -22,6 +22,8 @@ without arguments.
 | `DemographicParityClassifier`, `EqualOpportunityClassifier` | fairlearn's `ThresholdOptimizer` around a `LogisticRegression` |
 | `IdentityTransformer()` | `FunctionTransformer()` |
 
+A call that sets `check_X` is left alone. To replace `IdentityTransformer(check_X=True)` by hand, use `FunctionTransformer(validate=True)` to retain input validation.
+
 ## How to fix it
 
 `xpd check --fix --unsafe-fixes` applies the fixes of this rule. Check the result, because an unsafe fix can change what the code does.

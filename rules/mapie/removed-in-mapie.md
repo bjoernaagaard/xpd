@@ -46,6 +46,8 @@ form:
 | `PrecisionRecallController` | 1.3 |
 | `sample_weight=` on `TimeSeriesRegressor.fit` | 1.4.1 |
 
+The rule also skips expected-warning checks such as `pytest.warns`.
+
 ## How to fix it
 
 `xpd check --fix --unsafe-fixes` applies the fixes of this rule. Check the result, because an unsafe fix can change what the code does.

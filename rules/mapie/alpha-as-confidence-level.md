@@ -15,6 +15,8 @@ The rule reports a `confidence_level` that holds the share to miss, such as
 reports the same values given to `regression_mwi_score` and `coverage_width_based` in the place of
 the level, and a percent such as `confidence_level=90`.
 
+For `coverage_width_based`, the level is the fifth positional argument. The percentage check skips expected-error and expected-warning blocks such as `pytest.raises` and `pytest.warns`.
+
 ## How to fix it
 
 `xpd check --fix --unsafe-fixes` applies the fixes of this rule. Check the result, because an unsafe fix can change what the code does.

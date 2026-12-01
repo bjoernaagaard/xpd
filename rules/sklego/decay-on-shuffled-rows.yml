@@ -1,12 +1,3 @@
-# DecayEstimator weights each row by its position, the last row most, and never reads a date. It
-# is right only when the rows it is fitted on are in time order. train_test_split shuffles them
-# by default. On 2,000 rows whose slope changed from 1 to 3 at row 1,000, the model fitted on the
-# first 1,500 rows in order had the slope 3.028 and a mean absolute error of 0.078 on the last
-# 500 rows. Fitted on the same 1,500 rows in shuffled order it had the slope 1.621 and an error
-# of 0.648, as the mean of 30 shuffles.
-# The rule reports a train_test_split that may shuffle in a file that builds a DecayEstimator. A
-# pattern cannot see which rows the estimator is fitted on, so the rule is a warning.
-
 id: decay-on-shuffled-rows
 language: python
 severity: warning

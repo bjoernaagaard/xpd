@@ -15,6 +15,8 @@ other search and validation functions when they hold a `Thresholder(...)` and no
 also reports `.score(...)` on a `Thresholder`. `Thresholder.score` returns the score of the inner
 model, so it doesn't change with `threshold`.
 
+The rule recognizes a directly constructed `Thresholder` and a variable assigned from its constructor.
+
 ## How to fix it
 
 With `--unsafe-fixes`, xpd adds `scoring="accuracy"` to matching search and cross validation calls.

@@ -13,6 +13,8 @@ The rule reports `set_output(...)` and `get_feature_names_out()` on a pipeline t
 file assigns it to. The three classes have `get_feature_names` and neither of the two scikit-learn
 methods.
 
+The rule also checks calls chained after fitting an assigned pipeline, because `fit` returns the pipeline.
+
 ## How to fix it
 
 xpd has no automatic fix, so make the change by hand.

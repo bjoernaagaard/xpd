@@ -1,8 +1,3 @@
-# BinaryClassificationController thresholds the probability of the positive class, which it
-# reads from the second column of what predict_function returns. predict returns one column of
-# labels, so calibrate raises IndexError on MAPIE 1.6.0: "Error when calling the
-# predict_function". Code inside pytest.raises or pytest.warns is meant to raise and stays silent.
-# Unsafe: the old form raises, so there is nothing to compare the fixed form with.
 id: predict-function-returns-labels
 language: python
 severity: error

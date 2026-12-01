@@ -1,13 +1,3 @@
-# SplitConformalRegressor and SplitConformalClassifier have prefit=True as their default, which
-# says the estimator is already fitted. Each form below raises on MAPIE 1.6.0. Code inside
-# pytest.raises or pytest.warns is meant to raise and stays silent. No document has a fix,
-# because each message names two rewrites and the code does not show which one is meant.
-
-# An estimator built in the argument list is new, so it cannot be fitted. conformalize then
-# raises NotFittedError for a regressor and AttributeError for a classifier. The conditional
-# classes take feature_map first, so only their estimator keyword is read. A wrapper around a
-# fitted model is fitted: FrozenEstimator(fitted) ran, so that class is left alone, and so is
-# a class that is given a .fit(...) chain.
 id: prefit-estimator-not-fitted
 language: python
 severity: error
@@ -41,9 +31,6 @@ utils:
       - not: { has: { field: function, regex: '(^|\.)FrozenEstimator$' } }
       - not: { has: { field: arguments, has: { kind: call, not: { kind: keyword_argument }, has: { field: function, kind: attribute, has: { field: attribute, regex: '^fit$' } } } } }
 ---
-# fit on an object with prefit=True raises "The fit method must be skipped when the prefit
-# parameter is set to True", whatever the estimator. The document above already reports an
-# estimator built in the argument list.
 id: prefit-estimator-not-fitted
 language: python
 severity: error
@@ -163,13 +150,6 @@ utils:
       - not: { has: { field: function, regex: '(^|\.)FrozenEstimator$' } }
       - not: { has: { field: arguments, has: { kind: call, not: { kind: keyword_argument }, has: { field: function, kind: attribute, has: { field: attribute, regex: '^fit$' } } } } }
 ---
-# ConformalizedQuantileRegressor with prefit=True needs three fitted estimators, for the lower
-# quantile, the upper quantile and the median, in that order. A QuantileRegressor alone raises
-# "Estimator for prefit must be an iterable object", and a GradientBoostingRegressor alone, which
-# iterates over its trees, raises AttributeError unfitted and "You need to have provided 3
-# different estimators" fitted. Only a class that is built in the argument list, with
-# or without a fit chained to it, is one estimator for sure. A call of a function may return the
-# list of three.
 id: prefit-estimator-not-fitted
 language: python
 severity: error

@@ -1,10 +1,3 @@
-# DictMapper.transform runs the mapping through np.vectorize(..., otypes=[int]), so every mapped
-# value and the default are cast to int. {"a": 0.5, "b": 1.7} with default=-1 gave 0, 1 and -1,
-# with no warning. A string value, and a NaN default, raise ValueError in that cast. A float with
-# no fraction, such as 1.0, keeps its value and is left alone. So is a string that holds a
-# whole number, such as "1" or " -2 ", which int() reads.
-
-# No fix, because the message names two rewrites, and the whole numbers are not in the file.
 id: dict-mapper-not-int
 language: python
 severity: error
@@ -29,7 +22,6 @@ utils:
     kind: dictionary
     has: { kind: pair, has: { field: value, matches: fraction } }
 ---
-# No fix, for the same reason as the first document.
 id: dict-mapper-not-int
 language: python
 severity: error

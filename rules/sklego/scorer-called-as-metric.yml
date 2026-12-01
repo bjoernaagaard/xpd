@@ -1,11 +1,3 @@
-# p_percent_score, equal_opportunity_score, correlation_score and subset_score of sklego.metrics
-# are factories. Each takes the column to look at and returns a scorer with the signature
-# (estimator, X, y), which scoring= takes as it is.
-# make_scorer expects a metric with the signature (y_true, y_pred) and calls the scorer with
-# those, so the scorer indexes the target with the column name and raises IndexError, or
-# TypeError for equal_opportunity_score. Inside a search scikit-learn catches the error and the
-# score of every candidate is NaN.
-
 id: scorer-called-as-metric
 language: python
 severity: error
@@ -18,8 +10,6 @@ constraints:
 fix: $S($$$B)
 metadata: { fix: unsafe }
 ---
-# The same call with more arguments to make_scorer, which the scorer has no place for. No fix,
-# because the other arguments would have to go.
 id: scorer-called-as-metric
 language: python
 severity: error
@@ -31,9 +21,6 @@ constraints:
   M: { regex: '(^|\.)make_scorer$' }
   S: { regex: '(^|\.)(p_percent_score|equal_opportunity_score|correlation_score|subset_score)$' }
 ---
-# Called as a metric, the factory takes the target as the column and the predictions as the
-# positive label, and returns a function where the code expects a number. Nothing raises.
-# No fix, because the sensitive column is not in the file.
 id: scorer-called-as-metric
 language: python
 severity: error

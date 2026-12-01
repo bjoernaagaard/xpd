@@ -11,6 +11,8 @@
 The rule reports `predict` on the same object and the same rows as a `predict_interval` or
 `predict_set` in the same block.
 
+The rule matches the two calls by receiver and input. It can do so without resolving the receiver's class.
+
 ## How to fix it
 
 xpd has no automatic fix. The rewrite needs a new name and changes two statements. Make the change by hand.

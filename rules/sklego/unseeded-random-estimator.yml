@@ -1,9 +1,3 @@
-# RandomRegressor draws its predictions and RandomAdder its noise from the generator that
-# random_state names. Without it each call draws new numbers: two predict calls of one fitted
-# RandomRegressor() differed, and so did two transform calls of one RandomAdder(), and both
-# pairs were equal with random_state=0. No proof of a wrong number applies, so the rule is info.
-# A test that checks a shape or a type needs no seed, so test files are left alone.
-
 id: unseeded-random-estimator
 language: python
 severity: info

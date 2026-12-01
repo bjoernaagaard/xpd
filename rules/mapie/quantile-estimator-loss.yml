@@ -1,16 +1,3 @@
-# ConformalizedQuantileRegressor and CrossConformalizedQuantileRegressor fit the estimator once
-# per quantile, so it must be a quantile regressor. On MAPIE 1.6.0 fit raises ValueError for the
-# forms below. The rule reads an estimator that is built in the argument list, where the class
-# and its loss are in view. Code inside pytest.raises or pytest.warns is meant to raise and stays
-# silent.
-
-# GradientBoostingRegressor and HistGradientBoostingRegressor need loss="quantile", and
-# LGBMRegressor needs objective="quantile" and an alpha, without which fit raises "The matching
-# parameter `alpha_name` for estimator does not exist". A loss or objective that is not written
-# as text, such as loss=loss, may hold "quantile" and is left alone.
-# The two scikit-learn classes get loss="quantile" in place of their loss, at the end of the
-# arguments, and the comments between the arguments are dropped. A call with a positional
-# argument is left to the next document, because the first one may be the loss.
 id: quantile-estimator-loss
 language: python
 severity: error
@@ -53,8 +40,6 @@ transform:
 fix: $E($ARGUMENTS)
 metadata: { fix: unsafe }
 ---
-# LGBMRegressor has no fix, because it needs an alpha that the call does not hold, and neither
-# has a scikit-learn class with a positional argument.
 id: quantile-estimator-loss
 language: python
 severity: error
@@ -83,8 +68,6 @@ utils:
             kind: argument_list
             inside: { kind: call, has: { field: function, regex: '(^|\.)(Cross)?ConformalizedQuantileRegressor$' } }
 ---
-# A scikit-learn regressor with no quantile loss raises "The base model is not supported". No
-# fix, because the advice is another model.
 id: quantile-estimator-loss
 language: python
 severity: error

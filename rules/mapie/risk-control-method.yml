@@ -1,10 +1,3 @@
-# MultiLabelClassificationController and SemanticSegmentationController control recall with
-# "crc" or "rcps" and precision with "ltt", and only "rcps" and "ltt" read confidence_level. Each
-# form below was run on MAPIE 1.6.0, where calibrate raised ValueError or warned. Code inside
-# pytest.raises or pytest.warns is meant to raise and stays silent. No document has a fix. A
-# missing confidence_level is a value that the file does not hold, and each other message names
-# two rewrites and the call does not show which one is meant.
-
 id: risk-control-method
 language: python
 severity: error
@@ -29,8 +22,6 @@ rule:
     - not: { has: { field: arguments, has: { any: [{ kind: keyword_argument, all: [{ has: { field: name, regex: '^risk$' } }, { not: { regex: '^risk\s*=\s*["'']recall["'']$' } }] }, { kind: dictionary_splat }] } } }
   not: { matches: expected-to-raise }
 ---
-# "rcps" and "ltt" hold with a probability, so they need confidence_level. Precision uses "ltt"
-# when no method is given.
 id: risk-control-method
 language: python
 severity: error
@@ -47,7 +38,6 @@ rule:
     - not: { has: { field: arguments, has: { any: [{ kind: keyword_argument, has: { field: name, regex: '^confidence_level$' } }, { kind: dictionary_splat }] } } }
   not: { matches: expected-to-raise }
 ---
-# "crc" controls the risk in expectation and reads no confidence_level and no rcps_bound.
 id: risk-control-method
 language: python
 severity: warning

@@ -1,11 +1,3 @@
-# Without random_state these draw from a new seed on every run, so the intervals or sets cannot
-# be reproduced. Each form listed gave other output in two fresh runs on MAPIE 1.6.0, and the
-# same output with random_state. A seed does not move the expected coverage, so the rule is info.
-# A file that seeds NumPy's global generator is left alone, because MAPIE then draws from it. No
-# document has a fix, because the seed is not in the file.
-
-# The cross classes shuffle their folds when cv is a number, which the default is. A splitter
-# given as cv, such as KFold(5), keeps its own order and is left alone.
 id: unseeded-resampling
 language: python
 severity: info
@@ -27,8 +19,6 @@ utils:
       stopBy: end
       has: { stopBy: end, pattern: '$NP.random.seed($$$S)' }
 ---
-# JackknifeAfterBootstrapRegressor draws its bootstrap samples, Subsample and BlockBootstrap draw
-# theirs, and train_conformalize_test_split shuffles the rows.
 id: unseeded-resampling
 language: python
 severity: info
@@ -52,8 +42,6 @@ utils:
       stopBy: end
       has: { stopBy: end, pattern: '$NP.random.seed($$$S)' }
 ---
-# The "aps" and "raps" scores of SplitConformalClassifier draw a random number per row to decide
-# whether the last label goes into the set. "lac" and "top_k" draw none.
 id: unseeded-resampling
 language: python
 severity: info
