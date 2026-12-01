@@ -9,9 +9,9 @@ $ xpd feature-engineering --questions --format json | jq -c '[.questions[].id] |
 
 ## Manifest
 
-Commit `feature-review.json` at the Git root. Without it the survey runs the pack and encoder rules and asks about scoring and exclusions for the pipeline. The rolling and duplicate checks, per-feature and representation questions, and `--adapter` need the manifest. Select every owning file. A feature needs an output `column` and can name a graph `node` that resolves once in its owner. A hypothesis can live in an existing project note. Use its original ID when implementing it. The ID `pipeline` is reserved for the pipeline-level checklist items.
+Commit `feature-engineering.json` at the Git root. Without it the survey runs the pack and encoder rules and asks about scoring and exclusions for the pipeline. The rolling and duplicate checks, per-feature and representation questions, and `--adapter` need the manifest. Select every owning file. A feature needs an output `column` and can name a graph `node` that resolves once in its owner. A hypothesis can live in an existing project note. Use its original ID when implementing it. The ID `pipeline` is reserved for the pipeline-level checklist items.
 
-```json title="feature-review.json"
+```json title="feature-engineering.json"
 {
   "target": "price",
   "prediction_cutoff": "11:00 UTC on the day before delivery",
@@ -26,7 +26,7 @@ Commit `feature-review.json` at the Git root. Without it the survey runs the pac
 }
 ```
 
-An optional `pipeline` block sets `owner` (the file checked when gating a design fix for a pipeline question, defaulting to `feature-review.json`) and `group_cols` (candidate grouping characteristics such as delivery hour or entity ID measured per fold).
+An optional `pipeline` block sets `owner` (the file checked when gating a design fix for a pipeline question, defaulting to `feature-engineering.json`) and `group_cols` (candidate grouping characteristics such as delivery hour or entity ID measured per fold).
 
 A `rolling` declaration has `source` (a parameter or literal column), optional `group_keys` and optional `prior_only`. The survey checks direct trailing windows, all-row supervised target encoding before outer cross-validation (across scikit-learn and `feature_engine`, including `GridSearchCV`, `RandomizedSearchCV`, `HalvingGridSearchCV`, `HalvingRandomSearchCV`, and `OptunaSearchCV`), exact arithmetic duplicates across declared nodes in one Driver, `skrub` joiner/encoder/DataOp contracts, `feature_engine` capping/lagging/correlation-selection contracts, `fippy` held-out predictive feature importance contracts (observation-wise losses, `set_y_train`, conditional samplers, and training-row evaluation), monotone spline and interval encoder contracts, nested CV seeding, sample-weight routing in scikit-learn, scikit-lego and MLForecast, shrinkage arguments on grouped estimators, reversible target transforms, and local scaler and exogenous lag contracts in CoreForecast, UtilsForecast and MLForecast. Prior-only declarations should reflect what was available at publication time.
 

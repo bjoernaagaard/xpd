@@ -994,7 +994,6 @@ metadata: { fix: safe }
 # them stops catching. The try block must hold a pandas call, such as tz_localize, .dt. or pd.,
 # and a block that calls pytz's own localize is left alone, because pytz still raises its errors
 # there.
-#
 # The fix adds ValueError beside the one error the handler names, or after the last one of a
 # tuple. Unsafe: the handler then also catches a ValueError of another cause.
 id: removed-in-pandas-3

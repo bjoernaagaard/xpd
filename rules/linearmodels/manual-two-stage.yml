@@ -6,7 +6,6 @@
 # the 95% interval of the hand-made second stage covered the true coefficient in 99.6% of the
 # draws and the interval of IV2SLS in 95.7%, and the hand-made standard error was 1.37 times the
 # other on average. Which way the error goes depends on the data.
-#
 # The rule reports a model whose exog argument holds .fitted_values, the name linearmodels gives
 # them. The model is OLS or a panel class, or IV2SLS, IVLIML or IVGMM with None for endog and for
 # instruments, which is how linearmodels itself runs least squares. A second stage that reads the fitted values from a column it stored earlier is not seen.

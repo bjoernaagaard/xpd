@@ -2,14 +2,12 @@
 # one frame in steps, and every step leaves a half-filtered frame under the final name. One chain
 # of .loc[lambda d: ...] links keeps the same rows: on pandas 3.1.1 it gave a
 # frame equal to the three statements (filter_ladder in samples/pandas/chaining.py).
-#
 # x = x[...] is also how a list, a str and a NumPy array are cut, so `frame` in the metadata asks
 # xpd to prove that the name holds a frame where the ladder starts (src/frames.rs): its nearest
 # earlier assignment gives it a frame, or it is a parameter annotated pd.DataFrame. Each step
 # selects by a condition, so a selection of columns or of rows by position is no step of a
 # ladder. The rule reports the first statement of the ladder. It has no fix, because the conditions of the
 # later statements read the frame by its name and must become lambdas.
-#
 # xpd check ~/src/bidcurves/src gave no finding of this rule, and samples/ gave the two that
 # samples/pandas/chaining.py and samples/pandas/script.py mark.
 id: filter-ladder

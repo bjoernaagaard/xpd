@@ -3,7 +3,6 @@
 # returns the first result. On pymoo 0.6.2 a second call with another problem, ("n_gen", 30) and
 # another seed returned the F of the first call, still at generation 11 and still on the first
 # problem.
-#
 # Both calls must be the minimize the file imports from pymoo.optimize, name the same algorithm
 # and pass copy_algorithm=False. The first document needs the two calls in one block with no
 # assignment to the name after the first. The second needs the call in a loop that never binds

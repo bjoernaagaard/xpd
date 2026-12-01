@@ -1,7 +1,6 @@
 # Each document finds a form that a release of linearmodels removed. Each was run on the release
 # before and the release at the version it names, both installed from PyPI. Code inside a try
 # block with an except clause, or inside pytest.raises, is a compatibility path and stays silent.
-#
 # linearmodels 4.18 split linearmodels.utility into the modules of linearmodels.shared. On 4.17,
 # "from linearmodels.utility import MissingValueWarning, AttrDict, WaldTestStatistic" ran, and on
 # 4.18 it raised "ModuleNotFoundError: No module named 'linearmodels.utility'", as it does on 7.1.

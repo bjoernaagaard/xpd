@@ -3,7 +3,6 @@
 # three rows that reach back 8 days to 2024-01-02. rolling("3D", on="day").sum() gave 8.0 there,
 # the one row of the last 3 days. rolling(3) without on= gave the same numbers as with it, so
 # on= changed nothing for the row window (research/modern-pandas/probes/rolling.txt).
-#
 # xpd cannot see whether the times have gaps, so the rule reports the form that says the window
 # is meant in time: an integer window together with on=. A row window on a frame whose index
 # holds the times is not reported. The rule has no fix: the offset is the author's to choose, and

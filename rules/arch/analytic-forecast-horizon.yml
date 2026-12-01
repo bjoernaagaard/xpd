@@ -4,7 +4,6 @@
 # vol="egarch", "aparch" and "fiaparch", and "... when power != 2" for vol="garch" and "figarch"
 # with power=1.0. horizon=1 ran for each, and so did horizon=5 for "garch" with o=1, "arch",
 # "figarch", "harch" and "ngarch".
-#
 # The rule follows the model through the file: forecast must be called on a result that comes
 # from fit or fix of an arch_model call with one of those settings written in it, and the names
 # in between must be assigned from nothing else. A model whose volatility the file assigns, as

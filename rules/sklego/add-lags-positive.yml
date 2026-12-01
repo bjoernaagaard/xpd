@@ -3,9 +3,7 @@
 # with sales 10 to 50, add_lags(df, "sales", 1) gave sales1 = 20, 30, 40, 50. On a series of
 # pure noise, the column from lag 1 predicted the sign of the next row with accuracy 0.996, and
 # the column from lag -1 predicted the sign of its own row with accuracy 0.474.
-#
 # A positive lag is right when the column is the target of a forecast, so the rule is a warning.
-#
 # A range holds a positive lag when it starts at 1 or more, or when it counts up to a stop of 2
 # or more. range(0, -3, -1) holds 0, -1 and -2 and is left alone, as is a range whose numbers
 # are not written out.

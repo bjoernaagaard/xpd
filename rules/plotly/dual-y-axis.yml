@@ -1,7 +1,6 @@
 # Tufte, vdqi.md line 1863, printed page 61: "Show data variation, not design variation." The book
 # opens its account of bad graphics, at line 299, with a chart of solar radiation and stock prices
 # drawn on three scales.
-#
 # Two y axes in one plot have two free scales, and where the lines cross depends on the two
 # ranges. On plotly 7.1.0 a figure from make_subplots(specs=[[{"secondary_y": True}]]) resolved
 # yaxis2 to overlaying="y", side="right" and no matches, with the ranges (8.6, 31.4) and (393,
@@ -9,7 +8,6 @@
 # secondary_y=True) the same data crossed at x=1.81 (runs/behavior.txt). The crossing is design,
 # not data, so the rule is info and names the choice. It has no fix, because the two panels or the
 # common index are another figure.
-#
 # This document reads "secondary_y": True in the specs of make_subplots. It reports the cell and
 # not each add_trace, so one figure gets one report for each cell with two axes.
 id: dual-y-axis
@@ -63,7 +61,6 @@ rule:
         - not: { inside: { kind: dictionary, has: { kind: pair, has: { field: key, regex: '^["'']matches["'']$' } } } }
   inside: { stopBy: end, matches: layout-call }
 utils:
-  # An annotation that names the class of a plotly figure, as in `fig: go.Figure`.
   figure-type:
     kind: type
     has: { kind: attribute, all: [{ has: { field: attribute, regex: '^Figure(Widget)?$' } }, { has: { field: object, matches: { go: { ALIAS: { pattern: $GO } } } } }] }

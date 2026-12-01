@@ -262,21 +262,21 @@ enum Cmd {
     Quest(crate::quest::QuestCommand),
     /// Triage and coordinate data presentation workflows (charts, tables, views, animate).
     Present(crate::present::PresentArgs),
-    Charts(crate::chart_review::ChartReviewArgs),
-    Tables(crate::chart_review::TablesReviewArgs),
-    Views(crate::chart_review::ViewsReviewArgs),
+    Charts(crate::presentation::ChartsArgs),
+    Tables(crate::presentation::TablesArgs),
+    Views(crate::presentation::ViewsArgs),
     /// Audit the preparation of features and targets, from raw data through scaling.
     DataPrep(crate::data_prep::DataPrepArgs),
     /// Analyze time series cadence, seasonalities, breaks, and groups before forecasting.
-    TimeSeries(crate::ts_review::TsReviewArgs),
+    TimeSeries(crate::time_series::TimeSeriesArgs),
     /// Engineer and validate features: domain mechanisms, cutoff safety, and fold lift.
-    FeatureEngineering(crate::feature_review::FeatureReviewArgs),
+    FeatureEngineering(crate::feature_engineering::FeatureEngineeringArgs),
     /// Select, validate, calibrate, and verify ML models with baseline comparisons.
-    Modeling(crate::model_review::ModelReviewArgs),
+    Modeling(crate::modeling::ModelingArgs),
     /// Formulate and verify numerical optimization problems (CVXPY, pymoo, skfolio).
-    MathOpt(crate::opt_review::OptReviewArgs),
+    MathOpt(crate::math_opt::MathOptArgs),
     /// Review `DSPy` 3.5 modules, typed signatures, adapters, concurrency, and optimizers.
-    Dspy(crate::dspy_review::DspyReviewArgs),
+    Dspy(crate::dspy::DspyArgs),
     /// Triage and coordinate codebase enhancement workflows (harden, discover, untangle, optimize).
     Enhance(crate::enhance::EnhanceArgs),
     Optimize(crate::optimize::OptimizeArgs),
@@ -631,7 +631,7 @@ fn rules(options: RulesOptions, default: Format) -> Result<ExitCode> {
         .then(|| catalog::load_categories(project))
         .transpose()?;
     let entries = catalog.entries();
-    let review = crate::chart_review::load()?;
+    let review = crate::presentation::load()?;
     let selected = entries.iter().filter_map(|entry| {
         let labels = policy.as_ref().map(|policy| entry.categories(policy));
         category
@@ -760,7 +760,7 @@ fn check(args: CheckArgs, default_format: Format) -> Result<ExitCode> {
 
 /// The questions of `xpd charts` that a plotly rule reports in code, as `xpd rules` and the
 /// rule pages show them.
-fn review_questions(review: &crate::chart_review::Inventory, rule: &Value) -> Value {
+fn review_questions(review: &crate::presentation::Inventory, rule: &Value) -> Value {
     let questions: Vec<Value> = (review.questions.iter())
         .filter(|question| {
             rule.as_str()
@@ -1028,7 +1028,6 @@ fn check_ranking(index: Option<&std::path::Path>, path: &std::path::Path) -> Res
     let mut failed = [0; 2];
     for question in &questions {
         let query = question["query"].as_str().context("question needs query")?;
-        // A list names entries that each answer the question.
         let expected: Vec<&str> = match &question["expected"] {
             Value::Array(names) => names.iter().filter_map(Value::as_str).collect(),
             name => name.as_str().into_iter().collect(),

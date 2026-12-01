@@ -1,13 +1,11 @@
 # Tufte on small multiples, vdqi.md line 6842, printed page 170: "The design remains constant
 # through all the frames, so that attention is devoted entirely to shifts in the data." Line 1863
 # gives the principle: "Show data variation, not design variation."
-#
 # px draws facets on one shared scale: with facet_col the second y axis resolved to matches="y" on
 # plotly 7.1.0, and both panels got the range (0.38, 10.62). update_yaxes(matches=None) frees
 # them. The panels then got (0.62, 6.88) and (0.38, 10.62), and a tip of 5 was drawn at 0.70 of
 # the height of one panel and at 0.45 of the other (runs/behavior.txt). The reader compares
 # heights across panels, so the rule is info.
-#
 # Unsafe: the fixed panels share one scale again, and free scales are sometimes meant, for panels
 # in different units. The fix drops the comments inside the parentheses.
 id: free-facet-scales
@@ -71,7 +69,6 @@ metadata: { style: house, fix: unsafe, holds: { FIG: { matches: figure-expr } } 
 # bar of 10 in the other resolved the two y axes to the ranges (0, 5.26) and (0, 10.53) with no
 # matches, so the bar of 5 was drawn as tall as the bar of 10. With shared_yaxes="all" both axes
 # got (0, 10.53) (runs/v2/A/probe_a.txt).
-#
 # The rule reads the one form where the code shows that the panels hold the same measure: a loop
 # that adds a trace whose y is the same written column, such as y=group["sales"], to a cell whose
 # row or col changes with the loop. A column named value or values is left alone, because that is

@@ -680,7 +680,6 @@ impl OutlineArgs {
             if !entry.file_type().is_some_and(|kind| kind.is_file()) {
                 continue;
             }
-            // A file named on the command line is read in the language that --lang names.
             let found = SupportLang::from_path(entry.path());
             let language = match self.lang {
                 Some(language) if entry.depth() == 0 => Some(language),

@@ -4,7 +4,6 @@
 # as str and the Int64 column as float64. to_parquet and read_parquet returned a frame equal to
 # the one written. The CSV file was 47.5 MB and the Parquet file 14.7 MB, and to_csv took 0.93
 # and 1.04 seconds where to_parquet took 0.09 (research/modern-pandas/probes/storage.txt).
-#
 # The rule reports to_csv on a path that the same file also reads with read_csv. The path must be
 # written the same way in both calls. A path written as a string is the same file anywhere in the
 # module. Any other path, such as a name, must be read in the function that writes it, or at

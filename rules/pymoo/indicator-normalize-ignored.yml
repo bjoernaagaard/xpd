@@ -3,7 +3,6 @@
 # 1000, IGD(pf, normalize=True) gave 0.082 on pymoo 0.4.2.2. On 0.5.0 and on 0.6.2 it gave 25.25,
 # the same as IGD(pf), and on 0.6.0 and 0.6.2 IGD(pf, zero_to_one=True) gave 0.082. zero_to_one is
 # from 0.6.0, which is what since names.
-#
 # The class must be one the file imports from pymoo.indicators.
 id: indicator-normalize-ignored
 language: python

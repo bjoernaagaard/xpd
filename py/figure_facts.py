@@ -289,7 +289,7 @@ def adapter_figures(adapter: Path) -> dict:
     """Load `adapter` and return the dict produced by its `figures()` function."""
     try:
         with redirect_stdout(sys.stderr):
-            namespace = runpy.run_path(str(adapter), run_name="__xpd_chart_review__")
+            namespace = runpy.run_path(str(adapter), run_name="__xpd_presentation__")
             make = namespace.get("figures")
             if not callable(make):
                 fail_figure_facts(

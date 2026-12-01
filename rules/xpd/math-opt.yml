@@ -103,7 +103,7 @@ questions:
   - id: "development-evidence"
     text: "Can the recorded evidence be reproduced without consuming the final test set?"
     look: "Inspect the adapter inputs, fit and development folds, and final holdout boundaries."
-    source: "rules/xpd/playbooks/model-review.md:28"
+    source: "rules/xpd/playbooks/modeling.md:28"
 rules:
   cvxpy/constraint-unit-mismatch: constraint-unit-mismatch
   cvxpy/dense-identity-quad-form: pack-rule

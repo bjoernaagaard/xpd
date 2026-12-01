@@ -59,7 +59,7 @@ Use `published_price` only when the provider made it available before the cutoff
 3. `xpd check <file> --format json` reports the issues of the module, and the code is done when it reports 0 issues.
 4. `xpd equiv old.py new.py` proves that the features equal the columns of the code they replace.
 
-5. Declare candidates and owners in `feature-review.json`. Run `xpd feature-engineering start` with a development adapter and a project check. List with bare `xpd feature-engineering`, then use `xpd feature-engineering plan` to record evidence and fixes.
+5. Declare candidates and owners in `feature-engineering.json`. Run `xpd feature-engineering start` with a development adapter and a project check. List with bare `xpd feature-engineering`, then use `xpd feature-engineering plan` to record evidence and fixes.
 6. Commit each fix and run `xpd feature-engineering gate`. Use `xpd feature-engineering approve` for an approved interface change and `xpd feature-engineering drop` for an abandoned fix after reverting the change. Check `xpd feature-engineering status` and close with `xpd feature-engineering finish` once the current checklist is answered.
 
 ## Rules

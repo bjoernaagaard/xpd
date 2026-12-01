@@ -1,15 +1,12 @@
 # Tufte, vdqi.md line 3707, printed page 92: "Above all else show the data."
-#
 # zsmooth fills the space between the cells with colors that blend their values. On plotly 7.1.0 a
 # go.Heatmap of a 2 by 2 grid of 0 and 10, drawn in "Greys" at 400 by 400 pixels with no margin,
 # drew 2 colors with zsmooth=False, 61 with "fast" and 252 with "best". The two colors of the data
 # covered all 160,000 pixels without smoothing and 45,156 and 40,401 with it. go.Histogram2d drew
 # 252 colors with "best", and its "fast" resolved to False and drew 2, on the 2 by 2 grid and on
 # 500 points in 10 by 10 bins (runs/v2/B1/probe.txt). So "fast" is read on go.Heatmap only.
-#
 # The fix is unsafe: zsmooth=False draws each cell as a block of one color, so the figure looks
 # different.
-#
 # This document reads "best" and "fast" on go.Heatmap and "best" on go.Histogram2d.
 id: heatmap-smoothing
 language: python
@@ -69,7 +66,6 @@ rule:
       - has: { field: name, regex: '^zsmooth$' }
       - inside: { kind: argument_list, inside: { kind: call, has: { field: function, kind: attribute, all: [{ has: { field: attribute, regex: '^update_traces$' } }, { has: { field: object, matches: figure } }] } } }
 utils:
-  # An annotation that names the class of a plotly figure, as in `fig: go.Figure`.
   figure-type:
     kind: type
     has: { kind: attribute, all: [{ has: { field: attribute, regex: '^Figure(Widget)?$' } }, { has: { field: object, matches: { go: { ALIAS: { pattern: $GO } } } } }] }

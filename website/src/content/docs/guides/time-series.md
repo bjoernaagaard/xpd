@@ -29,7 +29,7 @@ flowchart LR
 Running `xpd time-series` without an adapter flags static forecasting mistakes directly from source.
 
 ```console
-$ xpd time-series samples/tsreview/faults.py --format json | jq -c '[.findings[].kind]'
+$ xpd time-series samples/time-series/faults.py --format json | jq -c '[.findings[].kind]'
 ["random-time-split","mape-on-intermittent","ungrouped-lag","missing-future-exog"]
 ```
 

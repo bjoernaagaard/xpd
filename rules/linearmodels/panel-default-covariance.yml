@@ -5,7 +5,6 @@
 # 0.8, and a true slope of 0, gave p below 0.05 in 17.3% of the draws for the default, 16.4% for
 # cov_type="robust" and 5.7% for cov_type="clustered" with cluster_entity=True, on PanelOLS with
 # entity effects.
-#
 # That is one simulation, and how far the default is off depends on the data, so the rule is info.
 # It reports a fit call with no cov_type on PanelOLS, PooledOLS, RandomEffects and
 # FirstDifferenceOLS. BetweenOLS has one row for each entity, and FamaMacBeth has its own

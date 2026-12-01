@@ -302,20 +302,20 @@ fn run_static_workflow(
     commit: &str,
 ) -> Result<AuditSurvey> {
     match workflow {
-        WorkflowId::Charts => crate::chart_review::audit_survey(paths, tree, top, commit),
-        WorkflowId::Tables => crate::chart_review::audit_tables_survey(paths, tree, top, commit),
-        WorkflowId::Views => crate::chart_review::audit_views_survey(paths, tree, top, commit),
+        WorkflowId::Charts => crate::presentation::audit_survey(paths, tree, top, commit),
+        WorkflowId::Tables => crate::presentation::audit_tables_survey(paths, tree, top, commit),
+        WorkflowId::Views => crate::presentation::audit_views_survey(paths, tree, top, commit),
         WorkflowId::DataPrep => crate::data_prep::audit_survey(paths, tree, top, commit),
         WorkflowId::Discover => crate::discover::audit_survey(paths, tree, top, commit),
-        WorkflowId::Dspy => crate::dspy_review::audit_survey(paths, tree, top, commit),
+        WorkflowId::Dspy => crate::dspy::audit_survey(paths, tree, top, commit),
         WorkflowId::FeatureEngineering => {
-            crate::feature_review::audit_survey(paths, tree, top, commit)
+            crate::feature_engineering::audit_survey(paths, tree, top, commit)
         }
         WorkflowId::Harden => crate::harden::audit_survey(paths, tree, top, commit),
-        WorkflowId::Modeling => crate::model_review::audit_survey(paths, tree, top, commit),
-        WorkflowId::MathOpt => crate::opt_review::audit_survey(paths, tree, top, commit),
+        WorkflowId::Modeling => crate::modeling::audit_survey(paths, tree, top, commit),
+        WorkflowId::MathOpt => crate::math_opt::audit_survey(paths, tree, top, commit),
         WorkflowId::Optimize => crate::optimize::audit_survey(paths, tree, top, commit),
-        WorkflowId::TimeSeries => crate::ts_review::audit_survey(paths, tree, top, commit),
+        WorkflowId::TimeSeries => crate::time_series::audit_survey(paths, tree, top, commit),
         WorkflowId::Untangle => crate::untangle::audit_survey(paths, tree, top, commit),
     }
 }

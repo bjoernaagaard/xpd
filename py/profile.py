@@ -40,8 +40,6 @@ def listed(names: list[str]) -> str:
     return ", ".join(names[:SHARED]) + f" and {len(names) - SHARED} more"
 
 
-# What a column name must look like for the name to be a value: a year, a month or a day, or a
-# shared stem that ends in a number, as in sales_2019.
 YEAR = re.compile(r"(19|20)\d{2}")
 DATE = re.compile(r"\d{4}-\d{2}(-\d{2})?")
 STEM = re.compile(r"(.*[^\d_ .-])[_ .-]?\d+")

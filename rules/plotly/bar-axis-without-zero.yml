@@ -1,17 +1,14 @@
 # Tufte, vdqi.md line 1525, printed page 56: "The representation of numbers, as physically
 # measured on the surface of the graphic itself, should be directly proportional to the numerical
 # quantities represented." Line 1533, printed page 57, defines the Lie Factor.
-#
 # A bar shows its value by its length. plotly 7.1.0 ranges a bar axis from zero by itself: bars of
 # 95 and 100 got the y range (0, 105.26) and were drawn 324.9 and 342.0 pixels long, the ratio of
 # the values. An explicit range is kept as written. With [90, 101] the same bars were 163.6 and
 # 327.3 pixels long (runs/behavior.txt). The data grows by 5.3 percent and the bar by 100 percent,
 # a Lie Factor of 19. px.histogram behaved the same on counts of 95 and 100.
-#
 # The rule reads the range only when both ends are numbers above zero. It has no fix, because the
 # honest chart is either the same bars from zero or another chart type, and that is the author's
 # choice.
-#
 # This document reads range_y on upright bars. A call with orientation or log_y is left alone, and
 # so is a px.histogram without x, whose bars lie along x. A call with base is left alone too: each
 # bar then starts at its base and not at zero, and bars from 91 to 95 and from 93 to 100 lay whole

@@ -4,7 +4,6 @@
 # planted outliers, column="y" on the frame fitted 3 features with the coefficients 0, 0 and 1
 # and a residual spread of 9.50e-16, and flagged 11 rows. column=2 on df.to_numpy() fitted 2
 # features, had a spread of 3.25 and flagged the 10 planted rows and no other.
-#
 # A position on a frame is wrong in another way: the frame's column names are compared with the
 # number, none matches, and the first column becomes the target. Only the array form works, and
 # a pattern cannot see what fit is given, so the rule reports the name.

@@ -1,7 +1,6 @@
 # MAPIE 0.x took alpha, the share of rows an interval may miss. MAPIE 1 takes confidence_level,
 # the share it must cover, which is 1 - alpha. An alpha given as confidence_level runs without a
 # warning and gives intervals that cover almost nothing.
-#
 # A fix here changes the level to the one the code meant, so the intervals or sets change, and
 # every fix is unsafe.
 

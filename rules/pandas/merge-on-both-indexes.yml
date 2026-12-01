@@ -3,7 +3,6 @@
 # a.join(b, how="inner"), and the two were equal for how="left", "right" and "outer" and with
 # validate="1:1" (research/modern-pandas/probes/alignment.txt). merge keeps the shared labels by
 # default and join keeps the left ones, so the fix writes how="inner" when the merge names none.
-#
 # Unsafe: when the two frames share a column name, merge adds the suffixes _x and _y and join
 # raises ValueError "columns overlap but no suffix specified". A merge with any other keyword
 # than how, validate and sort is reported without a fix.

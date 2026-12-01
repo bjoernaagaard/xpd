@@ -2,7 +2,6 @@
 # the other keeps the old names. On linearmodels 7.1 and 7.0, summary() raised "TypeError:
 # 'Summary' object is not callable" on the results of the panel, instrument, system and factor
 # models, and each attribute below raised AttributeError.
-#
 # Every document reads a name only on a result it can prove: a fit call on a linearmodels model,
 # or a name that its function assigns from such fit calls and from nothing else. A name that is
 # also assigned from anything else, bound by a loop, or passed in as an argument is left alone,

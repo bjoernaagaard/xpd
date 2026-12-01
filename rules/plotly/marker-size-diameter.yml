@@ -3,14 +3,12 @@
 # quantities represented." Line 1533, printed page 57, defines the Lie Factor as the size of the
 # effect shown over the size of the effect in the data, and line 1535 calls a factor above 1.05 a
 # substantial distortion.
-#
 # A go trace resolves marker.sizemode to "diameter": measured on plotly 7.1.0 for all 11 trace
 # types that have the attribute (runs/behavior.txt). Sizes 10, 20 and 40 were drawn with radii of
 # 5, 10 and 20 pixels, so with areas in the ratio 1, 4 and 16. From 10 to 20 the data grows by 100
 # percent and the area by 300 percent, a Lie Factor of 3. With sizemode="area" and the sizeref
 # that the plotly page on bubble charts gives, the areas came out as 1, 2 and 4.
 # px.scatter(size=...) sets sizemode="area" itself, so the px functions are left alone.
-#
 # The marker can be written as dict(...), as {...} or as go.scatter.Marker(...), which resolved to
 # the same sizemode "diameter". The column can be read as df["pop"] or as df.pop_total. The rule
 # reads the size only where the code shows that it comes from data. A size that the code takes a
@@ -187,7 +185,6 @@ utils:
 # update_traces(marker_sizemode="diameter") the px bubble chart resolved to sizemode "diameter"
 # (runs/behavior.txt), so the size column is drawn as the diameter. The file must call a px
 # function with size=.
-#
 # Unsafe: the fixed figure draws the markers with the area that px set, so their sizes change.
 # The fix takes the argument out with the comma before it, or with the comma after it when it is
 # the first one.

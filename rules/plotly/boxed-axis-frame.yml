@@ -1,12 +1,10 @@
 # Tufte, vdqi.md line 3979, printed page 103, on a redrawn chart: "with only the frame lines
 # remaining as pure non-information". Line 5176, printed page 131: "the range-frame should replace
 # the non-data-bearing frame in many graphical applications."
-#
 # showline=True with mirror=True draws the axis line a second time on the far side of the plot,
 # which closes a box around it. On plotly 7.1.0 the x axis line had one segment with showline
 # alone and two with mirror=True (runs/behavior.txt). mirror without showline drew no line under
 # the default template, so the rule reads the two together, on a plotly figure.
-#
 # Unsafe: the fixed figure draws no axis line on the far side, so the box around the plot is open.
 # The fix takes the argument out with the comma before it, or with the comma after it when it is
 # the first one.
@@ -39,7 +37,6 @@ rule:
               inside: { stopBy: end, matches: layout-call }
         - inside: { any: [{ kind: argument_list }, { kind: dictionary }], has: { any: [{ kind: keyword_argument, all: [{ has: { field: name, regex: '(^|_)(showline)$' } }, { has: { field: value, kind: 'true' } }] }, { kind: pair, all: [{ has: { field: key, regex: '^["''](showline)["'']$' } }, { has: { field: value, kind: 'true' } }] }] } }
 utils:
-  # An annotation that names the class of a plotly figure, as in `fig: go.Figure`.
   figure-type:
     kind: type
     has: { kind: attribute, all: [{ has: { field: attribute, regex: '^Figure(Widget)?$' } }, { has: { field: object, matches: { go: { ALIAS: { pattern: $GO } } } } }] }

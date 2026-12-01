@@ -4,7 +4,6 @@
 # carries since, so a project that still has MAPIE 0.9 in its venv is left alone. Code inside a
 # try block that catches the error, or behind a version check, is a compatibility path and stays
 # silent, and so does code inside pytest.raises or pytest.warns, which is meant to raise.
-#
 # A fix here turns code that raises into code that runs. It is safe only where a 0.x release ran
 # the old and the new form and gave the same object, and unsafe everywhere else.
 

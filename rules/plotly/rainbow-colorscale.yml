@@ -2,7 +2,6 @@
 # ordering to colors, except possibly for red to reflect higher levels than other colors". Line
 # 5943, printed page 154: "Because they do have a natural visual hierarchy, varying shades of gray
 # show varying quantities better than color."
-#
 # The test of order is lightness. Each of the 94 named scales of plotly 7.1.0 was resolved by
 # plotly.js on a go.Heatmap and sampled at 21 even steps, and the CIELAB lightness of each step
 # was computed (runs/v2/B1/probe.txt). 61 of the scales, such as "Greys", "Blues" and "Viridis",
@@ -11,7 +10,6 @@
 # The rule reads these four spectrum scales. Earth, mrybm and mygbm change direction too and
 # appear in no file of the corpus. Blackbody, Bluered, Portland and Picnic change once, near one
 # end or at a midpoint as the two-sided RdBu does, and are left alone.
-#
 # The rule reads the name as a string in any case, with or without "_r", and as the attribute of
 # px.colors.sequential, px.colors.cyclical or px.colors.plotlyjs, given to colorscale,
 # color_continuous_scale or a setting that ends in _colorscale, inside a plotly call, and assigned
@@ -43,7 +41,6 @@ rule:
         field: right
         has: { field: left, kind: attribute, all: [{ has: { field: attribute, regex: '^color_continuous_scale$' } }, { has: { field: object, kind: attribute, all: [{ has: { field: attribute, regex: '^defaults$' } }, { has: { field: object, matches: { px: { ALIAS: { pattern: $PX } } } } }] } }] }
 utils:
-  # An annotation that names the class of a plotly figure, as in `fig: go.Figure`.
   figure-type:
     kind: type
     has: { kind: attribute, all: [{ has: { field: attribute, regex: '^Figure(Widget)?$' } }, { has: { field: object, matches: { go: { ALIAS: { pattern: $GO } } } } }] }
@@ -110,7 +107,6 @@ rule:
         field: right
         has: { field: left, kind: attribute, all: [{ has: { field: attribute, regex: '^color_continuous_scale$' } }, { has: { field: object, kind: attribute, all: [{ has: { field: attribute, regex: '^defaults$' } }, { has: { field: object, matches: { px: { ALIAS: { pattern: $PX } } } } }] } }] }
 utils:
-  # An annotation that names the class of a plotly figure, as in `fig: go.Figure`.
   figure-type:
     kind: type
     has: { kind: attribute, all: [{ has: { field: attribute, regex: '^Figure(Widget)?$' } }, { has: { field: object, matches: { go: { ALIAS: { pattern: $GO } } } } }] }
@@ -177,7 +173,6 @@ rule:
         field: right
         has: { field: left, kind: attribute, all: [{ has: { field: attribute, regex: '^color_continuous_scale$' } }, { has: { field: object, kind: attribute, all: [{ has: { field: attribute, regex: '^defaults$' } }, { has: { field: object, matches: { px: { ALIAS: { pattern: $PX } } } } }] } }] }
 utils:
-  # An annotation that names the class of a plotly figure, as in `fig: go.Figure`.
   figure-type:
     kind: type
     has: { kind: attribute, all: [{ has: { field: attribute, regex: '^Figure(Widget)?$' } }, { has: { field: object, matches: { go: { ALIAS: { pattern: $GO } } } } }] }
@@ -244,7 +239,6 @@ rule:
         field: right
         has: { field: left, kind: attribute, all: [{ has: { field: attribute, regex: '^color_continuous_scale$' } }, { has: { field: object, kind: attribute, all: [{ has: { field: attribute, regex: '^defaults$' } }, { has: { field: object, matches: { px: { ALIAS: { pattern: $PX } } } } }] } }] }
 utils:
-  # An annotation that names the class of a plotly figure, as in `fig: go.Figure`.
   figure-type:
     kind: type
     has: { kind: attribute, all: [{ has: { field: attribute, regex: '^Figure(Widget)?$' } }, { has: { field: object, matches: { go: { ALIAS: { pattern: $GO } } } } }] }

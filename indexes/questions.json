@@ -1,7 +1,7 @@
 [
   {
     "query": "audit numerical optimization and portfolio solves",
-    "expected": "xpd/recipe/opt-review"
+    "expected": "xpd/recipe/math-opt"
   },
   {
     "query": "walk forward portfolio cross validation",
@@ -9,7 +9,7 @@
   },
   {
     "query": "review model validation and calibration",
-    "expected": "xpd/recipe/model-review"
+    "expected": "xpd/recipe/modeling"
   },
   {
     "query": "time series bootstrap for cross validation",
@@ -371,27 +371,27 @@
   },
   {
     "query": "random-time-split",
-    "expected": "tsreview/random-time-split"
+    "expected": "time-series/random-time-split"
   },
   {
     "query": "mape-on-intermittent",
-    "expected": "tsreview/mape-on-intermittent"
+    "expected": "time-series/mape-on-intermittent"
   },
   {
     "query": "rolling-includes-current",
-    "expected": "feature-review/rolling-includes-current"
+    "expected": "feature-engineering/rolling-includes-current"
   },
   {
     "query": "rolling-crosses-groups",
-    "expected": "feature-review/rolling-crosses-groups"
+    "expected": "feature-engineering/rolling-crosses-groups"
   },
   {
     "query": "target-encoder-before-outer-cv",
-    "expected": "feature-review/target-encoder-before-outer-cv"
+    "expected": "feature-engineering/target-encoder-before-outer-cv"
   },
   {
     "query": "duplicate-feature-computation",
-    "expected": "feature-review/duplicate-feature-computation"
+    "expected": "feature-engineering/duplicate-feature-computation"
   },
   {
     "query": "coreforecast LocalRobustScaler invalid scale argument",
@@ -596,7 +596,7 @@
   },
   {
     "query": "model selection validation asymmetric scoring Optuna and MAPIE uncertainty recipe",
-    "expected": "xpd/recipe/model-review"
+    "expected": "xpd/recipe/modeling"
   },
   {
     "query": "skrub automatic tabular dataframe vectorizer for mixed numeric datetime and dirty categorical columns",
@@ -716,7 +716,7 @@
   },
   {
     "query": "fit regularized glum GLM quantile_forest OptunaSearchCV and skore ComparisonReport",
-    "expected": "xpd/recipe/model-review"
+    "expected": "xpd/recipe/modeling"
   },
   {
     "query": "dspy chain of thought reasoning module predicting step by step rationale before answer",

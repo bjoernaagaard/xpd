@@ -2,7 +2,6 @@
 # ElementwiseProblem gets one solution as an array with one value per variable. Indexing written
 # for the other class raises on the first evaluation. Both forms were run on pymoo 0.6.2 with GA
 # and 100 solutions of 2 variables.
-#
 # The class must inherit from the class the file imports from pymoo, and the subscript must be
 # on the second parameter of _evaluate. The rule has no fix, because each message names two
 # rewrites, and the code does not show which one is meant.

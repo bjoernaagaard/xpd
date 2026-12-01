@@ -1,6 +1,5 @@
 // Writes one page for each rule, one page for each pack and the rules overview into
 // src/content/docs/rules/, from the catalog of the xpd that this checkout builds.
-//
 // The rule text lives in rules/<pack>/<id>.md, which Cargo embeds in xpd. This script reads it
 // back from `xpd rules --builtin --format json`, so the site shows what an installed xpd prints.
 // The pack pages come from rules/<pack>/pack.md, and the overview from rules/README.md.

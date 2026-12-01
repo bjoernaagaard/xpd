@@ -2,14 +2,12 @@
 # out["F"] with one row per solution and one column per objective. np.array([f1, f2]) has one row
 # per objective. pymoo reshapes it to the expected shape without transposing, so the values of
 # the first objective fill the first rows and every solution gets the wrong numbers.
-#
 # On pymoo 0.6.2 two objectives over four solutions, f1 = x0 and f2 = 10 + x1, came back as
 # [[0.1, 0.3], [0.5, 0.7], [10.2, 10.4], [10.6, 10.8]] where np.column_stack gave
 # [[0.1, 10.2], [0.3, 10.4], [0.5, 10.6], [0.7, 10.8]]. NSGA2 with 20 solutions and 20 generations
 # then reported a least f2 of 0.003, and the true least is 10. np.vstack, np.stack and np.asarray
 # gave the same rows, and out["G"] is reshaped the same way. pymoo 0.5.0 raised on the same
 # class, so the document carries since.
-#
 # The class must inherit from the Problem that the file imports from pymoo. An ElementwiseProblem
 # gets one solution, where a list of numbers is right, and is left alone. So is a class that
 # passes elementwise with any value but False or passes **kwargs on to __init__, because the

@@ -3,7 +3,6 @@
 # to compare quantities located in spatial disarray both within and between pies ... Given their
 # low data-density and failure to order numbers along a visual dimension, pie charts should never
 # be used."
-#
 # px.pie and go.Pie resolve to a trace of type "pie" on plotly 7.1.0, with or without hole
 # (runs/behavior.txt). The rule has no fix, because a bar chart or a table is another figure.
 id: pie-chart
@@ -20,7 +19,6 @@ rule:
         - has: { field: function, kind: attribute, all: [{ has: { field: attribute, regex: '^(Pie)$' } }, { has: { field: object, matches: { go: { ALIAS: { pattern: $GO } } } } }] }
         - not: { matches: several-pies }
 utils:
-  # An annotation that names the class of a plotly figure, as in `fig: go.Figure`.
   figure-type:
     kind: type
     has: { kind: attribute, all: [{ has: { field: attribute, regex: '^Figure(Widget)?$' } }, { has: { field: object, matches: { go: { ALIAS: { pattern: $GO } } } } }] }
@@ -151,7 +149,6 @@ message: This pie is one of several in the figure, and Tufte calls several pies 
 rule:
   matches: several-pies
 utils:
-  # An annotation that names the class of a plotly figure, as in `fig: go.Figure`.
   figure-type:
     kind: type
     has: { kind: attribute, all: [{ has: { field: attribute, regex: '^Figure(Widget)?$' } }, { has: { field: object, matches: { go: { ALIAS: { pattern: $GO } } } } }] }
@@ -261,10 +258,8 @@ metadata: { holds: { FIG: { any: [{ matches: figure-expr }, { matches: figure-ty
 # to compare quantities located in spatial disarray both within and between pies ... Given their
 # low data-density and failure to order numbers along a visual dimension, pie charts should never
 # be used."
-#
 # px.pie and go.Pie resolve to a trace of type "pie" on plotly 7.1.0, with or without hole
 # (runs/behavior.txt). The rule has no fix, because a bar chart or a table is another figure.
-#
 # A go.Pie still gets the single-pie advice when several-pies matches its syntax but the figure
 # receiver cannot be proved. unlessHolds complements the several-pie document's holds condition,
 # so only one of the two documents reports each constructor.
@@ -275,7 +270,6 @@ message: A pie chart puts no numbers along a common scale, so the reader compare
 rule:
   matches: several-pies
 utils:
-  # An annotation that names the class of a plotly figure, as in `fig: go.Figure`.
   figure-type:
     kind: type
     has: { kind: attribute, all: [{ has: { field: attribute, regex: '^Figure(Widget)?$' } }, { has: { field: object, matches: { go: { ALIAS: { pattern: $GO } } } } }] }

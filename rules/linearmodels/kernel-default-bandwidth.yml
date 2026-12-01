@@ -4,10 +4,8 @@
 # standard error of 0.43964 on 7.0, and 0.3794 and 0.43137 on 7.1, where it also gave
 # DefaultBandwidthWarning. With optimal_bw=True both releases gave 0.3794 and 0.43137, and with
 # bandwidth=4 both gave 0.43117. IVSystemGMM changed in the same way.
-#
 # The rule stays silent when either keyword is given, whatever its value, and when the call
 # unpacks keywords from a dictionary.
-#
 # On 7.1 optimal_bw=True gave estimates and standard errors bit equal to the default, without the
 # warning. Unsafe: on 7.0 the fix changes the bandwidth from nobs - 2 to one selected from the data.
 id: kernel-default-bandwidth

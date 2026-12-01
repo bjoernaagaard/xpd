@@ -5,7 +5,6 @@
 # on a 32-core machine, and 1.1 and 1.0 times as long on one thread. The two frames were equal.
 # read_parquet of the same rows was as fast as the one read_csv, and it takes columns= and filters=
 # to read less (research/modern-pandas/probes/storage.txt).
-#
 # When concat takes nothing but the chunks and ignore_index=True, the fix reads the file once
 # without chunksize. The chunks are numbered on from one to the next, so the index is the same
 # with ignore_index or without it. Unsafe: pandas guesses the dtypes per chunk, so a column with

@@ -27,7 +27,6 @@ from xpd.mcp.root import Project
 RULES_URI = "xpd://rules"
 PACK_URI = "xpd://rules/{package}"
 RULE_URI = "xpd://rules/{package}/{rule}"
-# The rule docs serve the agent. The catalog is a reference it reads when it needs one.
 FOR_AGENT = Annotations(audience=["assistant"], priority=0.5)
 # The files of a rule project, as the binary looks for them in the root and each folder above.
 CONFIG_NAMES = ("sgconfig.yml", "sgconfig.yaml")

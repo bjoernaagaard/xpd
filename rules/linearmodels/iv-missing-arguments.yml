@@ -3,7 +3,6 @@
 # IV2SLS of its own, in statsmodels.sandbox.regression.gmm, that takes three, in another order and
 # with other meanings. On linearmodels 7.1 and 7.0, IV2SLS(y, X, Z) raised "TypeError:
 # IV2SLS.__init__() missing 1 required positional argument: 'instruments'".
-#
 # IV2SLS and IVGMM are also class names of statsmodels, so the rule reports them only with proof
 # of the import: the module in front of the name, or an import of the name from linearmodels with
 # no second import of it from elsewhere. A call that names one of the four as a keyword or unpacks

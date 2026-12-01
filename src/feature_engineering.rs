@@ -253,10 +253,14 @@ impl Kind {
             Self::TslearnDbscanUnnormalizedSoftdtw => "tslearn/dbscan-unnormalized-softdtw",
             Self::TslearnScalerInversePerTimeseries => "tslearn/scaler-inverse-per-timeseries",
             Self::TslearnImputerConstantMissingValue => "tslearn/imputer-constant-missing-value",
-            Self::RollingIncludesCurrent => "feature-review/rolling-includes-current",
-            Self::RollingCrossesGroups => "feature-review/rolling-crosses-groups",
-            Self::TargetEncoderBeforeOuterCv => "feature-review/target-encoder-before-outer-cv",
-            Self::DuplicateFeatureComputation => "feature-review/duplicate-feature-computation",
+            Self::RollingIncludesCurrent => "feature-engineering/rolling-includes-current",
+            Self::RollingCrossesGroups => "feature-engineering/rolling-crosses-groups",
+            Self::TargetEncoderBeforeOuterCv => {
+                "feature-engineering/target-encoder-before-outer-cv"
+            }
+            Self::DuplicateFeatureComputation => {
+                "feature-engineering/duplicate-feature-computation"
+            }
             _ => unreachable!(
                 "every Kind variant is handled in core_source_rule or extended_source_rule"
             ),
@@ -403,7 +407,7 @@ impl ledger::LedgerKind for Kind {
 }
 
 #[derive(Debug, clap::Args)]
-pub(crate) struct FeatureReviewArgs {
+pub(crate) struct FeatureEngineeringArgs {
     #[command(flatten)]
     select: Select<Kind>,
     /// A Python adapter file or shell command that emits development-fold evidence.
@@ -414,7 +418,7 @@ pub(crate) struct FeatureReviewArgs {
     questions: bool,
 }
 
-/// Runs a static feature-review survey without runtime adapters for `xpd audit`.
+/// Runs a static feature-engineering survey without runtime adapters for `xpd audit`.
 pub(crate) fn audit_survey(
     paths: &[std::path::PathBuf],
     tree: ledger::Tree<'_>,
@@ -431,7 +435,7 @@ pub(crate) fn audit_survey(
     )?))
 }
 
-impl FeatureReviewArgs {
+impl FeatureEngineeringArgs {
     pub(crate) fn run(self, default: Format) -> Result<ExitCode> {
         if self.questions {
             return QuestionCatalog::load(CATALOG)?.print_for_workflow(
@@ -448,7 +452,7 @@ impl FeatureReviewArgs {
                 let manifest = if ledger.read.has_manifest() {
                     ""
                 } else {
-                    "No feature-review.json at the Git root, so only the pack and encoder rules ran. \
+                    "No feature-engineering.json at the Git root, so only the pack and encoder rules ran. \
                      Commit one with the target, prediction cutoff, baseline and candidates to add \
                      the rolling and duplicate checks and the questions for each feature. \
                      https://bjoernaagaard.github.io/xpd/commands/feature-engineering/\n"

@@ -2,7 +2,6 @@
 # A problem that writes a constraint it never declared raises on the first evaluation. On pymoo
 # 0.6.2 the Exception read "Problem Error: G can not be set, expected shape (2, 0) but provided
 # (2,)". pymoo 0.5.0 ignored the constraint without an error, so the documents carry since.
-#
 # The class must inherit from the Problem or ElementwiseProblem the file imports from pymoo, and
 # it must call super().__init__ with keywords only. A class that names the count anywhere, passes
 # **kwargs or a positional argument, or has no __init__ call is left alone. The rule has no fix,

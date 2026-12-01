@@ -1,12 +1,10 @@
 # pymoo 0.6.0 split the constraint count into n_ieq_constr, for out["G"], and n_eq_constr, for
 # out["H"]. Problem.__init__ no longer has n_constr. It still reads the keyword from **kwargs and
 # takes it as n_ieq_constr, and problem.n_constr is now the sum of the two counts.
-#
 # On pymoo 0.6.2 a problem built with n_constr=1 and one built with n_ieq_constr=1 had the same
 # n_ieq_constr, and GA with seed=1 returned the same X, F and G for both, bit for bit. The only
 # difference is that the first keeps {"n_constr": 1} in problem.data. pymoo 0.5.0 does not know
 # n_ieq_constr and ignores it, so the document carries since.
-#
 # The keyword must be given to super().__init__ inside a class that inherits from the Problem or
 # ElementwiseProblem the file imports from pymoo, or to one of those two classes called by name.
 # A call that also passes n_ieq_constr is left alone.

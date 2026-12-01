@@ -4,7 +4,6 @@
 
 # MOEAD(ref_dirs, pop_size=50) raised TypeError when it was built, "got multiple values for
 # keyword argument 'pop_size'".
-#
 # Unsafe: the old call raised, and the fixed MOEAD runs with one solution for each reference
 # direction. The fix takes the keyword out with the comma before it, or with the comma after it
 # when it is the first argument.
@@ -33,12 +32,10 @@ metadata: { fix: unsafe, since: "0.5" }
 ---
 # pymoo 0.4 took the decomposition as a text such as "pbi". Since 0.5.0 it must be an object,
 # and a text raised AttributeError in the first generation, "'str' object has no attribute 'do'".
-#
 # pymoo 0.4.2.2 built the object from the text with get_decomposition, which knew six texts.
 # This document reads the five whose class pymoo 0.6.2 builds with no argument: "pbi" is PBI,
 # "tchebi" is Tchebicheff, "weighted-sum" is WeightedSum, "asf" is ASF and "perp_dist" is
 # PerpendicularDistance, each in the module of pymoo.decomposition that the message names.
-#
 # Unsafe: the old call raised, and the fixed MOEAD runs. The class is a name that pack.yml lists
 # as a member, so the fix applies only in a file that imports it.
 id: moead-arguments

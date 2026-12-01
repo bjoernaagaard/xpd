@@ -1,7 +1,6 @@
 # Tufte, vdqi.md line 7966, printed page 183, lists as friendly "words are spelled out, mysterious
 # and elaborate encoding avoided" and as unfriendly "abbreviations abound, requiring the viewer to
 # sort through text to decode abbreviations".
-#
 # px titles an axis with the column name that x or y gives. On plotly 7.1.0,
 # px.scatter(x="gdpPercap", y="lifeExp") resolved the axis titles "gdpPercap" and "lifeExp",
 # px.histogram(x="total_bill") resolved "total_bill", and labels={"gdpPercap": "GDP per person",

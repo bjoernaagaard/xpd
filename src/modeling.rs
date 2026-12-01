@@ -101,7 +101,7 @@ impl ledger::LedgerKind for Kind {
 
 /// Review the validation design, comparisons and calibration of named models.
 #[derive(Debug, clap::Args)]
-pub(crate) struct ModelReviewArgs {
+pub(crate) struct ModelingArgs {
     #[command(flatten)]
     select: Select<Kind>,
     /// Project Python adapter or shell command that emits model facts.
@@ -112,7 +112,7 @@ pub(crate) struct ModelReviewArgs {
     questions: bool,
 }
 
-/// Runs a static model-review survey without runtime adapters for `xpd audit`.
+/// Runs a static modeling survey without runtime adapters for `xpd audit`.
 pub(crate) fn audit_survey(
     paths: &[std::path::PathBuf],
     tree: ledger::Tree<'_>,
@@ -131,7 +131,7 @@ pub(crate) fn audit_survey(
     ))
 }
 
-impl ModelReviewArgs {
+impl ModelingArgs {
     pub(crate) fn run(self, default: Format) -> Result<ExitCode> {
         if self.questions {
             let catalog = ModelCatalog::load()?;

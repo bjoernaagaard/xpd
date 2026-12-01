@@ -2,7 +2,6 @@
 # the class reads like a fixed effects estimator. On linearmodels 7.1 and 7.0, PanelOLS(y, X).fit()
 # and PooledOLS(y, X).fit() returned the same coefficients on the wage panel, exper 0.0349, and
 # PanelOLS(y, X, entity_effects=True) returned 0.0698.
-#
 # A call that passes any of the three keywords is left alone, also when the value is False, and so
 # is a call that unpacks its keywords from a dictionary.
 # No fix, because the message names two rewrites, effects or PooledOLS, and the code does not show which is meant.

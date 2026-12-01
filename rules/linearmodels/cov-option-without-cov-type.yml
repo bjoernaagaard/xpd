@@ -5,7 +5,6 @@
 # 'robust' on IV2SLS, AbsorbingLS and SUR. 7.0 raised ValueError on the panel models and TypeError
 # on the others. Every class but FamaMacBeth and the factor models was run with each of the three
 # keywords against no cov_type, "unadjusted", "robust" and "kernel", and each raised.
-#
 # The rule reads cov_type only when it is absent or written as a string, and it stays silent when
 # the call unpacks keywords from a dictionary. Code inside pytest.raises or a try block with an
 # except clause expects the error and stays silent.

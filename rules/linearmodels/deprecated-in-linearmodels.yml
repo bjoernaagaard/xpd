@@ -1,6 +1,5 @@
 # Each document finds a form that linearmodels 7.1 warns about and 8.0 removes. Each was run under
 # python -W error on the release before and the release at the version it names.
-#
 # linearmodels 4.31 sorted the variables of a formula, and this import turned the sorting off.
 # 5.0 made that the default. With "y ~ 1 + z + x + w", 4.31 gave the order Intercept, w, x, z
 # without the import and Intercept, z, x, w with it, and 5.0, 7.0 and 7.1 gave Intercept, z, x, w

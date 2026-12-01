@@ -97,7 +97,7 @@ pub(crate) fn opt_rule_detector(
 
 /// Review numerical optimization and portfolio problems.
 #[derive(Debug, clap::Args)]
-pub(crate) struct OptReviewArgs {
+pub(crate) struct MathOptArgs {
     #[command(flatten)]
     select: Select<Kind>,
     /// Project Python adapter or shell command that emits solver facts.
@@ -108,7 +108,7 @@ pub(crate) struct OptReviewArgs {
     questions: bool,
 }
 
-/// Runs a static opt-review survey without runtime adapters for `xpd audit`.
+/// Runs a static math-opt survey without runtime adapters for `xpd audit`.
 pub(crate) fn audit_survey(
     paths: &[PathBuf],
     tree: Tree<'_>,
@@ -118,7 +118,7 @@ pub(crate) fn audit_survey(
     ledger::audit_survey_with(paths, tree, top, commit, survey_problems)
 }
 
-impl OptReviewArgs {
+impl MathOptArgs {
     pub(crate) fn run(self, default: Format) -> Result<ExitCode> {
         if self.questions {
             let catalog: OptCatalog = serde_saphyr::from_str(OPT_CATALOG)?;
@@ -311,7 +311,7 @@ fn survey_problems(
         .map(|adapter| {
             ledger::adapter_runner::invoke_adapter(adapter, root, SOLVER_FACTS)
                 .and_then(|document| validate_solver_facts(document, &problems, &catalog.checklist))
-                .with_context(|| format!("opt-review adapter `{adapter}` failed"))
+                .with_context(|| format!("math-opt adapter `{adapter}` failed"))
         })
         .transpose()?
         .unwrap_or(Value::Null);

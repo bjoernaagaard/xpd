@@ -3,13 +3,11 @@
 # linearmodels 7.1 and 7.0, PooledOLS.from_formula("lwage ~ exper", wage_panel) returned exper
 # 0.2184 with no intercept, and "lwage ~ 1 + exper" returned 0.0338 with an intercept of 1.4289.
 # RandomEffects, BetweenOLS, FamaMacBeth, SUR, IV3SLS and IVSystemGMM did the same.
-#
 # The instrument models for one equation differ. On linearmodels 7.1, 7.0 and 5.0, IV2SLS, IVLIML,
 # IVGMM, IVGMMCUE, IVJIVE and OLS add the intercept to a formula with no block in brackets, so
 # from_formula("lwage ~ exper", mroz) returned Intercept and exper. With a block in brackets, as in
 # "lwage ~ exper + [educ ~ fatheduc + motheduc]", they returned exper and educ and no intercept.
 # The second document reports only that form.
-#
 # The rule reads a formula written as a string in the from_formula call. It stays silent when the
 # formula is a name, an f-string or a concatenation, when it says - 1 or 0 +, when it names a
 # column that looks like a constant, such as const, when it has a C() term, whose dummies span the

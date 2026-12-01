@@ -1,5 +1,4 @@
 # Tufte, vdqi.md line 3707, printed page 92: "Above all else show the data."
-#
 # A spline draws a smooth curve through the points, and the curve passes through values that the
 # data does not hold. On plotly 7.1.0, the values 0, 0, 10, 10, 0, 0 drawn with
 # go.Scatter(line_shape="spline") at the default size and with the automatic y range reached 10.55
@@ -8,10 +7,8 @@
 # in pixels, so the same values with the y axis set to -5 to 15 at 700 by 500 pixels reached 10.8
 # and -0.53 (runs/behavior.txt). How far the curve leaves the data depends on the data, on the
 # axis range and on the size of the figure, so the rule is info.
-#
 # The fix is unsafe: "linear" draws straight segments between the same points, so the figure looks
 # different.
-#
 # This document reads line_shape="spline" in the four px functions that take line_shape and the
 # five go traces whose line.shape takes "spline" (runs/lists.txt).
 id: spline-line
@@ -34,7 +31,6 @@ rule:
               - has: { field: function, kind: attribute, all: [{ has: { field: attribute, regex: '^(Scatter|Scattercarpet|Scatterpolar|Scattersmith|Scatterternary)$' } }, { has: { field: object, matches: { go: { ALIAS: { pattern: $GO } } } } }] }
               - has: { field: function, kind: attribute, all: [{ has: { field: attribute, regex: '^update_traces$' } }, { has: { field: object, matches: figure } }] }
 utils:
-  # An annotation that names the class of a plotly figure, as in `fig: go.Figure`.
   figure-type:
     kind: type
     has: { kind: attribute, all: [{ has: { field: attribute, regex: '^Figure(Widget)?$' } }, { has: { field: object, matches: { go: { ALIAS: { pattern: $GO } } } } }] }

@@ -4,7 +4,6 @@
 # first 1,500 rows in order had the slope 3.028 and a mean absolute error of 0.078 on the last
 # 500 rows. Fitted on the same 1,500 rows in shuffled order it had the slope 1.621 and an error
 # of 0.648, as the mean of 30 shuffles.
-#
 # The rule reports a train_test_split that may shuffle in a file that builds a DecayEstimator. A
 # pattern cannot see which rows the estimator is fitted on, so the rule is a warning.
 

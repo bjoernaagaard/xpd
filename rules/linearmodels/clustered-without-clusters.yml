@@ -4,11 +4,9 @@
 # on the wage panel gave the first standard error 0.041301 for cov_type="clustered", 0.041301 for
 # cov_type="robust" and 0.049385 for cov_type="clustered" with cluster_entity=True. PooledOLS,
 # RandomEffects and FirstDifferenceOLS gave equal pairs in the same way.
-#
 # The rule reads cov_type only when it is written as a string, and it stays silent when the call
 # unpacks keywords from a dictionary. BetweenOLS is left out: it refuses cluster_entity, and its
 # rows are the entities already.
-#
 # No fix, because the code does not show whether to cluster by entity or by time.
 id: clustered-without-clusters
 language: python

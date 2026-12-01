@@ -1,8 +1,3 @@
-# The structure of a Python module, in the schema of ast-grep outline rules. xpd uses these rules
-# in place of the bundled Python rules, which drop parenthesized imports, decorators, multiline
-# parameters and the leading underscore that makes a name private. `xpd graph` reads its Hamilton
-# nodes and pipeline steps from the same items, so a function keeps its decorators and parameters
-# as members, and a private function is kept with isExported false.
 id: python-import
 language: Python
 role: item
@@ -211,8 +206,6 @@ role: member
 parentRuleIds: [python-import-from]
 symbolType: variable
 rule:
-  # A `field` on `inside` checks only the first child of that field, so the module name is
-  # excluded instead.
   inside: {kind: import_from_statement}
   not:
     inside: {kind: import_from_statement, field: module_name}

@@ -4,7 +4,6 @@
 # true verbose and no termination is set. On pymoo 0.6.2, NSGA2 set up with ("n_gen", 7) printed
 # a line for every generation, had a DefaultMultiObjectiveTermination, and was still running
 # after 30 generations.
-#
 # The object must be a name that the file binds to a pymoo algorithm class and to nothing else,
 # and the second argument must be a tuple that starts with a text, or a get_termination call.
 id: setup-positional-termination

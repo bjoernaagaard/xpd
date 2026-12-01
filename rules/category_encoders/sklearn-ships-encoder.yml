@@ -9,7 +9,6 @@
 # handed to PolynomialWrapper or NestedCVWrapper is left alone, because the wrappers take only
 # the encoders of this library. An encoder without cols inside a ColumnTransformer is left to
 # cols-left-to-dtype, which names the scikit-learn class as well.
-#
 # All three names exist in scikit-learn too, so each document needs proof that the class comes
 # from category_encoders: the module in front of it, an alias of the module, or an import of
 # the name from category_encoders in the same file. That import test reads the whole file, so

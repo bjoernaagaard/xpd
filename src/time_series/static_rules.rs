@@ -9,11 +9,11 @@ use crate::syntax::{self, Node};
 use super::Kind;
 
 const RULES: [&str; 5] = [
-    include_str!("../../rules/tsreview/random-time-split.yml"),
-    include_str!("../../rules/tsreview/ungrouped-lag.yml"),
-    include_str!("../../rules/tsreview/gap-unsafe-lag.yml"),
-    include_str!("../../rules/tsreview/missing-future-exog.yml"),
-    include_str!("../../rules/tsreview/mape-on-intermittent.yml"),
+    include_str!("../../rules/time-series/random-time-split.yml"),
+    include_str!("../../rules/time-series/ungrouped-lag.yml"),
+    include_str!("../../rules/time-series/gap-unsafe-lag.yml"),
+    include_str!("../../rules/time-series/missing-future-exog.yml"),
+    include_str!("../../rules/time-series/mape-on-intermittent.yml"),
 ];
 
 pub(super) fn configs() -> Result<Vec<RuleConfig<SupportLang>>> {

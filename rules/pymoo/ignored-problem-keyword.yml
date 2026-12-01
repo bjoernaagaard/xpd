@@ -1,7 +1,6 @@
 # Problem.__init__ ends in **kwargs and stores what it does not know in problem.data, so a
 # keyword that an older pymoo acted on is accepted and does nothing. Each document names one
 # such keyword, and each was run on pymoo 0.6.2.
-#
 # The keyword must be given to super().__init__ inside a class that inherits from the Problem or
 # ElementwiseProblem the file imports from pymoo, or to one of those two classes called by name.
 
@@ -102,7 +101,6 @@ metadata: { since: "0.6.1.6" }
 # parameter and only stores the keyword in problem.data, and 0.6.0 added vtype. A problem built
 # with type_var=int had vtype None on pymoo 0.6.2. vtype is a hint that some operators and helpers
 # read.
-#
 # Unsafe: the fixed problem has the vtype that type_var named, and an operator or a helper that
 # reads vtype can then run another way.
 id: ignored-problem-keyword

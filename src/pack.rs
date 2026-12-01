@@ -226,7 +226,7 @@ impl PackageCheck {
 
 /// Which files a pack's rules run on. A rule runs only on a file of the rule's own language.
 pub(crate) enum Gate {
-    FeatureReview,
+    FeatureEngineering,
     /// Python files that import the pack's module or a module of its `alsoImports` setting,
     /// and Python files with the pack's `alsoOn` setting. The rule matches such an import.
     Import {
@@ -379,8 +379,8 @@ impl Pack {
                 );
             }
         }
-        let gate = if module == "feature-review" {
-            Gate::FeatureReview
+        let gate = if module == "feature-engineering" {
+            Gate::FeatureEngineering
         } else if manifest.every_file {
             Gate::EveryFile
         } else {
@@ -482,7 +482,7 @@ impl Pack {
     pub(crate) fn unused_suppression(&self) -> Option<&Rule> {
         match self.gate {
             Gate::Suppressions => self.rules.first(),
-            Gate::Import { .. } | Gate::EveryFile | Gate::FeatureReview => None,
+            Gate::Import { .. } | Gate::EveryFile | Gate::FeatureEngineering => None,
         }
     }
 
@@ -502,7 +502,7 @@ impl Pack {
                     && (also.is_some() || modules.iter().any(|name| src.contains(name.as_str())))
             }
             Gate::EveryFile => self.has_rules_for(language),
-            Gate::Suppressions | Gate::FeatureReview => false,
+            Gate::Suppressions | Gate::FeatureEngineering => false,
         }
     }
 
@@ -520,7 +520,7 @@ impl Pack {
                         || self.stand_in(root).is_some())
             }
             Gate::EveryFile => true,
-            Gate::Suppressions | Gate::FeatureReview => false,
+            Gate::Suppressions | Gate::FeatureEngineering => false,
         }
     }
 

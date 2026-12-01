@@ -1,7 +1,6 @@
 # Metadata routing is off unless the code turns it on with set_config or config_context. The
 # file counts as routed when any call in it passes enable_metadata_routing with a value other
 # than False. Each form below raises on scikit-learn 1.9.1.
-#
 # The routed-file test reads the whole file, so each rule tests the name of the call first in all,
 # which keeps its order. A test in constraints would come too late, because ast-grep checks
 # constraints only after the whole rule has matched.

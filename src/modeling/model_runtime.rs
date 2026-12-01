@@ -101,7 +101,7 @@ pub(super) fn survey_models(
             Err(error) if policy == AdapterPolicy::BestEffort => {
                 json!({"error": format!("{error:#}")})
             }
-            Err(error) => return Err(error.context("model-review adapter failed")),
+            Err(error) => return Err(error.context("modeling adapter failed")),
         }
     } else {
         Value::Null

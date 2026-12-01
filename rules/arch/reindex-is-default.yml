@@ -4,7 +4,6 @@
 # forecast() on 1,500 rows returned 1,500 rows with a FutureWarning, and on 6.2.0 it returned 1
 # row with no warning. The document carries since, so a project with an older arch is left
 # alone.
-#
 # Safe: on 6.2.0, 8.0.0 and 9.0.0 the frames of forecast(reindex=False) and forecast() were
 # equal, for the last row and with start. The rule reads forecast only on a model that the file
 # builds from arch_model or a mean class, or on a result that it gets from fit or fix of such a

@@ -1,12 +1,10 @@
 # Tufte, vdqi.md lines 7994 and 7995, printed page 183, in the table of friendly and unfriendly
 # graphics: friendly "type is upper-and-lower case, with serifs", unfriendly "type is all
 # capitals, sans serif".
-#
 # plotly keeps a title as written: px.bar(title="SALES BY REGION") resolved title.text to "SALES
 # BY REGION", and update_layout(xaxis_title="MONTH OF YEAR") kept its text too. Drawn at 20 pixels
 # in the default font, "SALES BY REGION" was 178 pixels wide and "Sales by region" 136, 1.31 times
 # as wide, and two more titles were 1.26 and 1.35 times as wide (runs/v2/B1/probe.txt).
-#
 # Short names in capitals such as "RSI", "GDP (USD)" and "AUC" are abbreviations and are right as
 # written, so the rule reads a string with no lowercase letter and at least two words of four or
 # more capitals. HTML tags such as <b> and escapes are skipped, and an f-string with a field is
@@ -63,7 +61,6 @@ rule:
             - has: { field: name, regex: '^subplot_titles$' }
             - inside: { stopBy: end, matches: plotly-call }
 utils:
-  # An annotation that names the class of a plotly figure, as in `fig: go.Figure`.
   figure-type:
     kind: type
     has: { kind: attribute, all: [{ has: { field: attribute, regex: '^Figure(Widget)?$' } }, { has: { field: object, matches: { go: { ALIAS: { pattern: $GO } } } } }] }

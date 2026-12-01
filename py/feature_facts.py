@@ -723,7 +723,7 @@ def main() -> None:
     adapter = Path(sys.argv[1])
     sys.path.insert(0, str(adapter.parent))
     with redirect_stdout(sys.stderr):
-        manifest = json.loads(Path("feature-review.json").read_text(encoding="utf-8"))
+        manifest = json.loads(Path("feature-engineering.json").read_text(encoding="utf-8"))
         config = runpy.run_path(str(adapter))["review"]()
         facts = measure_features(config, manifest)
     print(json.dumps(facts, allow_nan=False))

@@ -1,7 +1,6 @@
 # p_percent_score, equal_opportunity_score, correlation_score and subset_score of sklego.metrics
 # are factories. Each takes the column to look at and returns a scorer with the signature
 # (estimator, X, y), which scoring= takes as it is.
-#
 # make_scorer expects a metric with the signature (y_true, y_pred) and calls the scorer with
 # those, so the scorer indexes the target with the column name and raises IndexError, or
 # TypeError for equal_opportunity_score. Inside a search scikit-learn catches the error and the

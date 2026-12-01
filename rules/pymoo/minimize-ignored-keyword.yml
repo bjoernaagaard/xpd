@@ -3,14 +3,11 @@
 # and does nothing. On pymoo 0.6.2, minimize given each of n_gen=7, n_eval=100, n_evals=100,
 # n_iter=7, n_max_gen=7, max_gen=7 and generations=7 ran NSGA2 for 1,000 generations and 20,000
 # evaluations, which is where the default termination stops.
-#
 # The call must be the minimize that the file imports from pymoo.optimize.
-#
 # The fix writes the termination that the keyword names. n_gen, n_iter, n_eval and n_evals are
 # names that get_termination takes on pymoo 0.6.2, and n_max_gen, max_gen and generations count
 # generations, so they become n_gen. It applies when the call passes no termination, by keyword
 # or as the third argument, and only one of these keywords.
-#
 # Unsafe: the fixed run stops where the keyword said, where the old run went on to the default
 # termination.
 id: minimize-ignored-keyword

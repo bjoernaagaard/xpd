@@ -1,12 +1,10 @@
 # Up to pymoo 0.5.0 the prob of a mutation was the chance that one variable changes, and code set
 # it to 1 / n_var. Since 0.6.0 prob is the share of individuals that mutate at all, and prob_var
 # is the chance per variable, which defaults to min(0.5, 1 / n_var).
-#
 # On 20,000 individuals of 30 variables, PolynomialMutation(prob=1/30) changed 63 percent of the
 # rows on pymoo 0.5.0 and 2 percent on 0.6.2, where prob_var=1/30 changed 57 percent.
 # BitflipMutation and GaussianMutation measured 2 percent against 64 percent on 0.6.2. So old
 # code now mutates about 30 times less.
-#
 # The class must be one the file imports from pymoo.operators.mutation, the call must not pass
 # prob_var, and prob must be 1 divided by something, or a number of at most 0.2. A share of
 # individuals that low is possible, so the rule is a warning.

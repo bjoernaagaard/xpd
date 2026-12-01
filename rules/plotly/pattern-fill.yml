@@ -2,7 +2,6 @@
 # of graphical clutter, is inevitably bad art and bad data graphics." Line 4430, printed page 111:
 # "Cross-hatching should be replaced with tint screens of shades of gray. Specific areas on a
 # graphic should be labeled with words rather than encoded with hatching."
-#
 # px.bar(pattern_shape="sex") resolved the marker.pattern.shape of its two traces to "" and "/" on
 # plotly 7.1.0, and the drawn figure held two pattern images, where the same chart without
 # pattern_shape held none (runs/behavior.txt). The five px functions are the ones whose signature

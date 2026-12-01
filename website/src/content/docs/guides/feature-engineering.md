@@ -9,7 +9,7 @@ Run `xpd feature-engineering <paths>` to verify how each candidate model feature
 
 ```mermaid
 flowchart LR
-    Manifest["feature-review.json + code"] --> Static["Check cutoff, rolling windows, splines, optbinning, interpret, encoders, skrub, feature_engine, target inverses, grouping, and weights"]
+    Manifest["feature-engineering.json + code"] --> Static["Check cutoff, rolling windows, splines, optbinning, interpret, encoders, skrub, feature_engine, target inverses, grouping, and weights"]
     Adapter["Development-only --adapter"] --> Folds["Measure baseline and candidate nonlinearity, target drift, group slope heterogeneity, and variants"]
     Static --> Ledger["Finding ledger, per-feature and pipeline checklists"]
     Folds --> Ledger
@@ -26,9 +26,9 @@ flowchart LR
 
 ## Declare features and pipeline scope in a manifest
 
-Commit `feature-review.json` at the repository root to declare the target, prediction cutoff, development snapshot, holdout boundary, baseline columns, optional `pipeline` owner and grouping columns, and every candidate feature or deferred hypothesis.
+Commit `feature-engineering.json` at the repository root to declare the target, prediction cutoff, development snapshot, holdout boundary, baseline columns, optional `pipeline` owner and grouping columns, and every candidate feature or deferred hypothesis.
 
-```json title="feature-review.json"
+```json title="feature-engineering.json"
 {
   "target": "price",
   "prediction_cutoff": "11:00 UTC on the day before delivery",

@@ -2,7 +2,6 @@
 # dependent variable endog and puts it first, so the two names are easy to cross. Nothing checks
 # the roles: on linearmodels 7.1, IV2SLS(lwage, educ, [const, exper], [fatheduc, motheduc]) on the
 # mroz data ran without an error and gave educ 0.2021, where the right order gave 0.0664.
-#
 # The rule knows the roles only from the names. It reports when the second argument has endog in
 # its name and the third has exog, and no other case.
 # Unsafe: the fix trusts the names, and it changes the estimates on purpose.

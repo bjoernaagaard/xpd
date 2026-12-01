@@ -454,9 +454,7 @@ impl Edits {
 
 fn optuna_integration_rule_applies(rule_name: &str, call: &Node<'_>) -> bool {
     match rule_name {
-        "optuna-search-cv-missing-groups" => {
-            crate::model_review::optuna_search_cv_missing_groups(call)
-        }
+        "optuna-search-cv-missing-groups" => crate::modeling::optuna_search_cv_missing_groups(call),
         "optuna-search-cv-deprecated-distributions" => call
             .ancestors()
             .any(|node| resolved_call(&node).is_some_and(|name| is_optuna_search_cv(&name))),
@@ -505,7 +503,7 @@ pub(crate) fn analyze(file: File<'_>, src: &str, catalog: &Catalog, edits: Edits
         }
         let unbound = unbound_names(pack, imports.as_deref());
         for m in matches {
-            let detector = crate::opt_review::opt_rule_detector(rule.id.package(), rule.id.name());
+            let detector = crate::math_opt::opt_rule_detector(rule.id.package(), rule.id.name());
             if detector.is_some_and(|detect| detect(&m).is_none()) {
                 continue;
             }
@@ -517,7 +515,7 @@ pub(crate) fn analyze(file: File<'_>, src: &str, catalog: &Catalog, edits: Edits
             let message = if rule.id.name() == "early-stop-on-test"
                 && matches!(rule.id.package(), "xgboost" | "lightgbm")
             {
-                let Some((x, y)) = crate::model_review::early_stop_test_pair(&m, rule.id.package())
+                let Some((x, y)) = crate::modeling::early_stop_test_pair(&m, rule.id.package())
                 else {
                     continue;
                 };

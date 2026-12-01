@@ -378,7 +378,6 @@ fn state(
         None => Vec::new(),
     };
     let flag = |key| matches!(lint_value(&layers, key), Some((Observed::Bool(true), _)));
-    // `lint.preview`, or else the top-level `preview`, which also applies to the linter.
     let preview = flag("preview");
     let mode = if preview { Mode::Preview } else { Mode::Stable };
     let explicit = flag("explicit-preview-rules");

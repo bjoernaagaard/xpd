@@ -47,7 +47,7 @@ const MANIFEST: &str = "pack.yml";
 /// The file in a pack folder that introduces the pack and groups its rules.
 const PACK_PAGE: &str = "pack.md";
 /// Workflow-internal packs under `rules/` that are not Python libraries and carry no API index.
-const NON_LIBRARY_PACKS: &[&str] = &["feature-review", "tsreview"];
+const NON_LIBRARY_PACKS: &[&str] = &["feature-engineering", "time-series"];
 /// The folder in `rules/xpd/` that holds the playbooks, which are xpd's own recipes.
 const PLAYBOOKS: &str = "playbooks";
 /// Where the source of a playbook can be read.
@@ -208,7 +208,7 @@ fn pack_source<'a>(
 ) -> Result<BuiltPack> {
     let module = utf8_name(pack)?;
     ensure!(
-        module == "feature-review"
+        NON_LIBRARY_PACKS.contains(&module)
             || (is_module_name(module) && !module.bytes().any(|byte| byte.is_ascii_uppercase())),
         "rules/{module}: the folder name must be a Python module name"
     );
@@ -219,7 +219,6 @@ fn pack_source<'a>(
     let mut ids = Vec::new();
     for file in sorted_entries(pack)? {
         let name = utf8_name(&file)?;
-        // Hidden files, such as the ones a file manager leaves, are not part of the pack.
         if name.starts_with('.') || is_markdown(&file) {
             continue;
         }
@@ -718,7 +717,6 @@ fn playbooks(docs: &BTreeMap<String, BTreeMap<String, String>>) -> Result<Vec<se
             }
         }
         let lines = |section: &str| sections.get(section).cloned().unwrap_or_default();
-        // A list item without its `- ` or `1. ` mark.
         let items = |section: &str| -> Vec<String> {
             (lines(section).iter())
                 .filter_map(|line| line.split_once(' '))

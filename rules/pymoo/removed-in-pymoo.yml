@@ -4,7 +4,6 @@
 # and on the first release without it, which is the release that since names. xpd skips a
 # document when the project's venv holds an older pymoo. Code inside a try block that catches the
 # error, behind a version check, or inside pytest.raises is a compatibility path and stays silent.
-#
 # A fix here turns code that raises into code that runs, so no fix can be compared with the old
 # form and every fix is unsafe.
 
@@ -1761,7 +1760,6 @@ metadata: { since: "0.6.2" }
 ---
 # Names that a module of 0.6.2 no longer has. Each was imported from the last release that has
 # it, and raised ImportError on the next release and on 0.6.2.
-#
 # A statement on one line that imports only names that moved to
 # pymoo.operators.survival.rank_and_crowding.metrics. The fix writes the new module.
 id: removed-in-pymoo

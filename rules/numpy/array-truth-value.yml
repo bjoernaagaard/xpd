@@ -18,7 +18,6 @@ rule:
 constraints:
   X: { any: [{ kind: identifier }, { kind: attribute }] }
 utils:
-  # A comparison of two values, bare or in parentheses.
   mask:
     any:
       - { kind: comparison_operator, matches: two-operands }
@@ -80,7 +79,6 @@ rule:
 constraints:
   X: { any: [{ kind: identifier }, { kind: attribute }] }
 utils:
-  # A comparison of two values, bare or in parentheses.
   mask:
     any:
       - { kind: comparison_operator, matches: two-operands }
@@ -142,7 +140,6 @@ rule:
 constraints:
   X: { any: [{ kind: identifier }, { kind: attribute }] }
 utils:
-  # A comparison of two values, bare or in parentheses.
   mask:
     any:
       - { kind: comparison_operator, matches: two-operands }
@@ -203,7 +200,6 @@ rule:
 constraints:
   X: { any: [{ kind: identifier }, { kind: attribute }] }
 utils:
-  # A comparison of two values, bare or in parentheses.
   mask:
     any:
       - { kind: comparison_operator, matches: two-operands }
@@ -275,7 +271,6 @@ rule:
 constraints:
   X: { any: [{ kind: identifier }, { kind: attribute }] }
 utils:
-  # A comparison of two values, bare or in parentheses.
   mask:
     any:
       - { kind: comparison_operator, matches: two-operands }

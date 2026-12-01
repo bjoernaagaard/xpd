@@ -9,10 +9,8 @@
 # checks nothing and is left alone. A value that is not a string, such as a number or a
 # function, is allowed since 2.11 and is left alone too. Code inside assertRaises, pytest.raises
 # or a try block with an except clause expects the error and stays silent.
-#
 # The fix writes "value", the default, for each string that the class does not take. Unsafe:
 # since 2.10 the call raised at fit, and before 2.10 the string did not act as the default.
-#
 # The classes in this document take "error", "return_nan" and "value" for both keywords, and
 # their names belong to category_encoders alone.
 id: invalid-handle-option

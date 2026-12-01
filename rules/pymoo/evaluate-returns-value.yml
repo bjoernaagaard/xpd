@@ -2,11 +2,9 @@
 # it ignores what the method returns. On pymoo 0.6.2 a Problem and an ElementwiseProblem whose
 # _evaluate returned the value and never touched the dictionary both got inf for every objective,
 # and GA returned res.F = [inf] without an error.
-#
 # The method must be in a class that inherits from the Problem or ElementwiseProblem the file
 # imports from pymoo, its third parameter must be named out, and its body must not name out
 # anywhere, so a method that hands out to a helper is left alone.
-#
 # Unsafe: pymoo reads the value after the fix, where it read inf before. The method also goes on
 # past the line that returned, and a value of another shape than pymoo expects raises.
 id: evaluate-returns-value

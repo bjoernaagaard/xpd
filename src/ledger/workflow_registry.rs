@@ -140,7 +140,7 @@ pub(crate) enum FeatureEvidencePolicy {
     FoldAblation,
 }
 
-/// Whether a workflow validates and invalidates model-review checklist evidence across stages.
+/// Whether a workflow validates and invalidates modeling checklist evidence across stages.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ModelEvidencePolicy {
     None,

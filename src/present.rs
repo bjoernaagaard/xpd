@@ -27,11 +27,11 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::animate_workflow::{self, OpenAnimation};
-use crate::chart_review;
 use crate::ledger::durable;
 use crate::ledger::gix_source::Listing;
 use crate::ledger::{self, AuditSurvey, RecordedDebt, Tree, WorkflowId};
 use crate::output::Format;
+use crate::presentation;
 use crate::syntax;
 
 const ORCHESTRATION: &str = "xpd.present.workflow";
@@ -399,9 +399,9 @@ fn survey_ledger_track(
     top: Option<&Path>,
 ) -> Result<AuditSurvey> {
     match track {
-        Track::Charts => chart_review::audit_survey(paths, tree, top, "HEAD"),
-        Track::Tables => chart_review::audit_tables_survey(paths, tree, top, "HEAD"),
-        Track::Views => chart_review::audit_views_survey(paths, tree, top, "HEAD"),
+        Track::Charts => presentation::audit_survey(paths, tree, top, "HEAD"),
+        Track::Tables => presentation::audit_tables_survey(paths, tree, top, "HEAD"),
+        Track::Views => presentation::audit_views_survey(paths, tree, top, "HEAD"),
         Track::Animate => unreachable!("animate is surveyed via scan_animate_scenes"),
     }
 }
@@ -425,7 +425,7 @@ fn scan_animate_scenes(
         }
         let root = syntax::parse_as(&text, SupportLang::Python);
         let shown = tree.shown(path);
-        for scene in chart_review::extract_manimgx_scenes(&text, &root) {
+        for scene in presentation::extract_manimgx_scenes(&text, &root) {
             scenes.push(DetectedScene {
                 file: shown.clone(),
                 scene,

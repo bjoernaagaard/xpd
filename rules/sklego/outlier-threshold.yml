@@ -1,9 +1,7 @@
 # The outlier detectors each read threshold in their own way, and two of the readings fail.
-#
 # PCAOutlierDetection and UMAPOutlierDetection default to threshold=None and raise ValueError
 # "The `threshold` value cannot be `None`." in fit. A call inside a search is left alone, because
 # the search may set the threshold.
-#
 # GMMOutlierDetector and BayesianGMMOutlierDetector with the default method="quantile" read
 # threshold as the share of training rows to keep, so the default 0.99 flags 1 percent. A small
 # number, written as if it were the share of outliers, flags most rows: 0.05 flagged 380 of 400

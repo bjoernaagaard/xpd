@@ -360,7 +360,7 @@ pub(super) fn require_applied_receipt(receipt: &Receipt) -> Result<()> {
     }
 }
 
-/// Opens the latest recorded `feature-review` journal for `workspace`, if one exists.
+/// Opens the latest recorded `feature-engineering` journal for `workspace`, if one exists.
 pub(super) fn feature_journal(workspace: &RunWorkspace) -> Result<Option<RunJournal>> {
     let store = WorktreeRunStore::open(workspace, WorkflowId::FeatureEngineering)?;
     let latest = store.latest()?;

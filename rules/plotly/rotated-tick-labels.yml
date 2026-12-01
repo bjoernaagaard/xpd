@@ -2,7 +2,6 @@
 # usual direction for reading occidental languages" and as unfriendly "words run vertically,
 # particularly along the Y-axis; words run in several different directions". Line 4001, printed
 # page 105, turns a vertical label "to read from left to right rather than bottom to top".
-#
 # plotly 7.1.0 keeps a tickangle as written: update_xaxes(tickangle=-90) resolved to -90 and the
 # two category labels of a bar chart were drawn rotated, where px.bar(orientation="h") with the
 # categories on y drew every tick label level (runs/behavior.txt). The rule reads a number other
@@ -46,7 +45,6 @@ rule:
               any: [{ kind: keyword_argument, has: { field: name, regex: '^[xy]axis[0-9]*$' } }, { kind: pair, has: { field: key, regex: '^["''][xy]axis[0-9]*["'']$' } }]
               inside: { stopBy: end, matches: layout-call }
 utils:
-  # An annotation that names the class of a plotly figure, as in `fig: go.Figure`.
   figure-type:
     kind: type
     has: { kind: attribute, all: [{ has: { field: attribute, regex: '^Figure(Widget)?$' } }, { has: { field: object, matches: { go: { ALIAS: { pattern: $GO } } } } }] }

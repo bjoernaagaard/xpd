@@ -3,7 +3,6 @@
 # pvalues, critical_values and better_models of SPA with "compute must be called before pvalues
 # are available", superior_models of StepM, and pvalues, included and excluded of MCS with "Must
 # call compute before accessing results". RealityCheck is a subclass of SPA and raised the same three.
-#
 # The rule reports a result read straight from the constructor call, and a result read from a
 # name that the file assigns such an object to, and nothing else, when the file never calls
 # compute on that name and reads the name only before a dot. A loop over the tests and a helper

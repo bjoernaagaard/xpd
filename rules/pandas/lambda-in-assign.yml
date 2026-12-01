@@ -4,7 +4,6 @@
 # method that takes another column, a name from the code around it, an earlier keyword of the
 # same assign, and a frame renamed earlier in the chain. df.loc[pd.col("a") > 2] and
 # df[pd.col("a") > 2] were equal to the lambda forms too (research/modern-pandas/probes/col.txt).
-#
 # The lambda must read its frame only as d["name"], with the name a string. A lambda that uses the
 # frame any other way, as d.a, len(d) or d[names], is left alone, and so is one that passes a
 # column to a function, as in f(d["a"]), because the function then gets an expression and not a

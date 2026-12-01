@@ -5,7 +5,7 @@ No line of this file is reported. Each case returns the figures the code builds.
 
 import plotly.express as px
 
-import express_look  # for what it sets
+import express_look
 
 CASES = {}
 

@@ -410,7 +410,7 @@ pub(super) fn build_initial_journal(
     Ok(journal)
 }
 
-/// Ensures feature-review runs remain on the last kept commit before planning or finishing.
+/// Ensures feature-engineering runs remain on the last kept commit before planning or finishing.
 pub(super) fn require_locked_feature_head(
     journal: &RunJournal,
     workspace: &RunWorkspace,

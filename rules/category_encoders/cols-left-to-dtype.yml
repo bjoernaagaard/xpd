@@ -5,7 +5,6 @@
 # output column, equal to the input, and printed "Warning: No categorical columns found" where a
 # warning would be raised. With cols="all", added in 2.10, it gave 5 columns. The rule is info,
 # because it cannot see the dtype of the chosen columns. It has no fix for the same reason.
-#
 # The names in this document belong to category_encoders alone.
 id: cols-left-to-dtype
 language: python

@@ -5,7 +5,6 @@
 # one trace. plt.plot against df.plot.line and plt.bar against df.plot.bar held the same values
 # too (research/modern-pandas/probes/matplotlib.txt). plt.barh is left alone: it takes the labels
 # first, and with the plotly backend df.plot.barh takes the values as x.
-#
 # Both columns must come from one frame, each named by a string, so the accessor call can name
 # them. plt must be bound by the import of matplotlib.pyplot. The rule has no fix, because a
 # plotly figure is another object than the matplotlib one, and the later lines of the file may

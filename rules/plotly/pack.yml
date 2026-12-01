@@ -7,7 +7,6 @@ categoryPrefixes:
 
 # The plotly pack. Every other .yml file in this folder is a rule, and utils/ holds the utility
 # rules that the rules share.
-#
 # The rules apply Edward Tufte's "The Visual Display of Quantitative Information", second
 # edition, to plotly figures. Each rule file quotes the book with the line of the quote in the
 # Markdown copy of the book that the research used, vdqi.md.

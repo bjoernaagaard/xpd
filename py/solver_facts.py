@@ -492,7 +492,7 @@ def main(adapter: Path) -> None:
     sys.path.insert(0, str(adapter.resolve().parent))
     sys.path.insert(0, str(Path.cwd()))
     with redirect_stdout(sys.stderr):
-        namespace = runpy.run_path(str(adapter), run_name="__xpd_opt_review__")
+        namespace = runpy.run_path(str(adapter), run_name="__xpd_math_opt__")
         problems = namespace["problems"]()
         entries = [
             measure_problem(problem_id, descriptor)

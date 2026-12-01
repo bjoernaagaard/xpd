@@ -181,7 +181,7 @@ impl QuestionCatalog {
                 && (*language != ast_grep_language::SupportLang::Python
                     || !listing
                         .text(path)
-                        .is_some_and(|text| crate::dspy_review::imports_dspy(&text)))
+                        .is_some_and(|text| crate::dspy::imports_dspy(&text)))
             {
                 continue;
             }

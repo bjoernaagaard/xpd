@@ -1,6 +1,5 @@
 # The grouped and hierarchical meta estimators take the settings of the shrinkage function in
 # one dict, shrinkage_kwargs. Three other spellings fail, one of them without an error.
-#
 # GroupedClassifier ends its signature with **shrinkage_kwargs and does nothing with it, so
 # shrinkage= or any other extra keyword is dropped. With shrinkage="relative" its probabilities
 # were equal to those without it, bit for bit, and differed by up to 0.29 from

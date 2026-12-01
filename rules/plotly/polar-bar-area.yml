@@ -2,7 +2,6 @@
 # measured on the surface of the graphic itself, should be directly proportional to the numerical
 # quantities represented." Line 2816, printed page 71, adds that "the number of information-
 # carrying (variable) dimensions depicted should not exceed the number of dimensions in the data".
-#
 # A polar bar is a wedge, and plotly 7.1.0 scales its radius with the value on a linear radial
 # axis. Wedges for 1, 2, 3 and 4 of equal angle were drawn with outer radii of 42.75, 85.5, 128.25
 # and 171 pixels (runs/behavior.txt), so their areas are in the ratio 1, 4, 9 and 16. From 1 to 2

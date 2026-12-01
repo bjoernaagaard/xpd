@@ -479,7 +479,7 @@ struct Read {
   xpd charts report.py --adapter figures.py --format json
   xpd charts start src/ --check \"pytest\" --adapter figures.py
   xpd charts --questions --format json")]
-pub(crate) struct ChartReviewArgs {
+pub(crate) struct ChartsArgs {
     #[command(flatten)]
     select: Select<ChartKind>,
     /// A Python adapter file or shell command that emits rendered figure specs for runtime checks.
@@ -497,7 +497,7 @@ pub(crate) struct ChartReviewArgs {
     tier: Vec<Tier>,
 }
 
-impl ChartReviewArgs {
+impl ChartsArgs {
     pub(crate) fn run(self, default: Format) -> Result<ExitCode> {
         let mode = if self.questions {
             CliMode::Questions
@@ -527,7 +527,7 @@ impl ChartReviewArgs {
   xpd tables summary.py --adapter table_figures.py --format json
   xpd tables start src/ --check \"pytest\" --adapter table_figures.py
   xpd tables --questions --format json")]
-pub(crate) struct TablesReviewArgs {
+pub(crate) struct TablesArgs {
     #[command(flatten)]
     select: Select<TableKind>,
     /// A Python adapter file or shell command that emits rendered table specs for runtime checks.
@@ -545,7 +545,7 @@ pub(crate) struct TablesReviewArgs {
     tier: Vec<Tier>,
 }
 
-impl TablesReviewArgs {
+impl TablesArgs {
     pub(crate) fn run(self, default: Format) -> Result<ExitCode> {
         let mode = if self.questions {
             CliMode::Questions
@@ -574,7 +574,7 @@ impl TablesReviewArgs {
   xpd views dashboard.py --adapter view_figures.py --format json
   xpd views start src/ --check \"pytest\" --adapter view_figures.py
   xpd views --questions --format json")]
-pub(crate) struct ViewsReviewArgs {
+pub(crate) struct ViewsArgs {
     #[command(flatten)]
     select: Select<ViewKind>,
     /// A Python adapter file or shell command that emits rendered view specs for runtime checks.
@@ -592,7 +592,7 @@ pub(crate) struct ViewsReviewArgs {
     tier: Vec<Tier>,
 }
 
-impl ViewsReviewArgs {
+impl ViewsArgs {
     pub(crate) fn run(self, default: Format) -> Result<ExitCode> {
         let mode = if self.questions {
             CliMode::Questions

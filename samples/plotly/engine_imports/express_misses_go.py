@@ -7,7 +7,7 @@ rule. Each case returns the figures the code builds.
 
 import plotly.graph_objects as go  # xpd: default-template
 
-import express_look  # for what it sets
+import express_look
 
 CASES = {}
 

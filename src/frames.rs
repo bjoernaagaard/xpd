@@ -486,7 +486,6 @@ impl<'t> Frames<'t> {
             "unary_operator" => operator().is_some_and(|sign| sign == "~"),
             "call" => (index.field("function"))
                 .is_some_and(|function| attribute_is(&function, &MASK_METHODS)),
-            // A mask with a name, as in `late = df["days"] > 30` before `df[late]`.
             "identifier" => {
                 (self.binders.origin_before(statement, &index.text())).is_some_and(|origin| {
                     let Binding::Assigned(Some(value)) = origin.binding else {

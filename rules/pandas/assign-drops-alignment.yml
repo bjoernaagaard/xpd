@@ -3,7 +3,6 @@
 # other way gave all 4 values on the wrong row with .values, with .to_numpy() and with .tolist().
 # Assigning the Series itself paired the rows by index label and put all 4 on the right row
 # (research/modern-pandas/probes/alignment.txt).
-#
 # The rule reports a column of one frame assigned to a column of another. A column of the same
 # frame has the same index, so it is left alone. The fix assigns the Series itself. Unsafe: the
 # rows are then paired by label, and where the two indexes do not share a label the column gets

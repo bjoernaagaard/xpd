@@ -5,7 +5,6 @@
 # document carries since, so a project with an older arch in its venv is left alone. Code inside
 # a try block that catches the error, or behind a version check, is a compatibility path and
 # stays silent, and so does code inside pytest.raises or pytest.warns, which is meant to raise.
-#
 # A fix here turns code that raises into code that runs. It is safe where the release before the
 # removal ran the old and the new form and gave the same object or an equal value, and the
 # comment above the document names that release. Every other fix is unsafe.

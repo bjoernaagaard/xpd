@@ -128,7 +128,7 @@ impl ledger::LedgerKind for Kind {
 }
 
 #[derive(Debug, clap::Args)]
-pub(crate) struct TsReviewArgs {
+pub(crate) struct TimeSeriesArgs {
     #[command(flatten)]
     select: Select<Kind>,
     /// A Python adapter file or a shell command that emits time series facts.
@@ -139,7 +139,7 @@ pub(crate) struct TsReviewArgs {
     questions: bool,
 }
 
-/// Runs a static ts-review survey without runtime adapters for `xpd audit`.
+/// Runs a static time-series survey without runtime adapters for `xpd audit`.
 pub(crate) fn audit_survey(
     paths: &[std::path::PathBuf],
     tree: ledger::Tree<'_>,
@@ -149,7 +149,7 @@ pub(crate) fn audit_survey(
     ledger::audit_survey_with(paths, tree, top, commit, survey::survey)
 }
 
-impl TsReviewArgs {
+impl TimeSeriesArgs {
     pub(crate) fn run(self, default: Format) -> Result<ExitCode> {
         if self.questions {
             return QuestionCatalog::load(CATALOG)?.print_for_workflow(

@@ -41,7 +41,9 @@ pub(super) fn survey(
     adapter: Option<&str>,
     policy: AdapterPolicy,
 ) -> Result<SurveyOutput<Kind, Read>> {
-    let root = tree.top.context("feature-review needs a Git repository")?;
+    let root = tree
+        .top
+        .context("feature-engineering needs a Git repository")?;
     let manifest = read_manifest(root)?;
     if let Some(manifest) = &manifest {
         validate_manifest(manifest, root, paths)?;
@@ -66,7 +68,7 @@ pub(super) fn survey(
         .iter()
         .copied()
         .map(|kind| (kind.source_rule(), kind))
-        .filter(|(rule, _)| !rule.starts_with("feature-review/"))
+        .filter(|(rule, _)| !rule.starts_with("feature-engineering/"))
         .collect();
     let workspace = Workspace::open(
         root.to_path_buf(),
@@ -111,12 +113,12 @@ pub(super) fn survey(
         .any(|feature| feature.kind == FeatureKind::Feature);
     ensure!(
         !implemented || adapter.is_some() || policy == AdapterPolicy::BestEffort,
-        "recorded feature-review with implemented candidates requires an adapter"
+        "recorded feature-engineering with implemented candidates requires an adapter"
     );
     let facts = match (adapter, &manifest) {
         (Some(spec), Some(manifest)) => fold_facts::measure(spec, root, manifest)?,
         (Some(_), None) => anyhow::bail!(
-            "the feature-review adapter needs feature-review.json at the Git root, with the target, prediction cutoff, baseline and candidates"
+            "the feature-engineering adapter needs feature-engineering.json at the Git root, with the target, prediction cutoff, baseline and candidates"
         ),
         (None, _) => Value::Null,
     };
@@ -160,7 +162,7 @@ fn build_checklist(
                 .pipeline
                 .as_ref()
                 .and_then(|pipeline| pipeline.owner.clone())
-                .unwrap_or_else(|| "feature-review.json".to_owned())
+                .unwrap_or_else(|| "feature-engineering.json".to_owned())
         })
         .or_else(|| first_python_file.map(str::to_owned));
     if let Some(owner) = pipeline_owner {
@@ -225,17 +227,17 @@ fn append_pack_findings(
     }
 }
 
-/// Reads `feature-review.json` at the Git root. A project without one gets the pack and encoder
+/// Reads `feature-engineering.json` at the Git root. A project without one gets the pack and encoder
 /// findings only, because the rolling, duplicate and checklist parts need its declared features.
 fn read_manifest(root: &Path) -> Result<Option<Manifest>> {
-    let bytes = match std::fs::read(root.join("feature-review.json")) {
+    let bytes = match std::fs::read(root.join("feature-engineering.json")) {
         Ok(bytes) => bytes,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(error) => return Err(error).context("cannot read feature-review.json"),
+        Err(error) => return Err(error).context("cannot read feature-engineering.json"),
     };
     serde_json::from_slice(&bytes)
         .map(Some)
-        .context("invalid feature-review.json")
+        .context("invalid feature-engineering.json")
 }
 
 fn validate_manifest(manifest: &Manifest, root: &Path, paths: &[PathBuf]) -> Result<()> {

@@ -1,13 +1,11 @@
 # Tufte, vdqi.md line 2816, printed page 71: "The number of information-carrying (variable)
 # dimensions depicted should not exceed the number of dimensions in the data."
-#
 # A 3D scatter without z has data for two axes only. plotly 7.1.0 does not draw it at all:
 # px.scatter_3d, px.line_3d and go.Scatter3d with x and y resolved to visible=False, with an empty
 # scene whose z axis runs from -1 to 1 (runs/behavior.txt). The figure is empty, so the rule is an
 # error. A call with a ** argument, or with z as the fourth positional argument of the px
 # functions, is left alone. So is a file that sets z on an object afterwards: go.Scatter3d with x
 # and y followed by trace.z = [3, 1, 2] resolved to visible=True with that z.
-#
 # The fix writes the function of the same name without 3d: px.scatter, px.line or go.Scatter. A
 # call with an argument that only a 3D trace takes, such as range_z or scene, is left to the next
 # document. Unsafe: the fixed figure draws the points that the old one hid. A go.Scatter3d line
@@ -82,7 +80,6 @@ rule:
 # plane. go.Scatter3d with z=[0, 0, 0] drew the points in a scene whose z axis ran from -1 to 1
 # (runs/behavior.txt), so the third axis and the perspective carry no data. The rule reads only
 # constants it can see in the call.
-#
 # When z is the constant and x and y are given, the fix writes the 2D function of the same name
 # without z, as in px.scatter(x=..., y=...). Unsafe: the fixed figure is a 2D chart, and a
 # go.Scatter3d line with a colorscale raises ValueError as a go.Scatter.

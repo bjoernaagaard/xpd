@@ -4,11 +4,9 @@
 # part at confidence_level=0.9 and 0.536 of a test part that came after the training rows. A
 # split conformal regressor on a shuffled split covered 0.891 of its test rows and 0.144 of the
 # 300 rows after them.
-#
 # The rule reports a split with no shuffle keyword whose first result, by its name, is the first
 # argument of a fit on a TimeSeriesRegressor in the same file. It cannot see that the rows are a
 # series in time order, so it is a warning.
-#
 # Unsafe: the fixed split keeps the order of the rows, so the parts hold other rows. The fix adds
 # shuffle=False at the end of the arguments and drops the comments between them.
 id: shuffled-time-series-split

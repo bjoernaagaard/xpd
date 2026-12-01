@@ -4,7 +4,6 @@
 # was equal, as JSON, to px.bar(df, x="team", y="score"), and pd.set_option("plotting.backend",
 # "plotly") did the same (research/modern-pandas/probes/backend.txt). xpd reads such a figure with
 # the rules of its plotly pack.
-#
 # The backend is a choice for the whole file, so the rule reports once, on the first import of
 # pandas. It reports only a file where the setting changes no other line:
 # - The file calls a plot method that plotly draws: line, bar, barh, area, scatter, box or hist.
@@ -18,7 +17,6 @@
 # A module that the file imports can set the backend for it, so the rule is also silent when one
 # of them does: the __init__.py of a package the file is in, a module of the project that the
 # file imports, or a module that one of those imports.
-#
 # When the first import is `import pandas as pd`, the fix sets the backend on the line after it.
 # Unsafe: df.plot then returns a plotly Figure in place of a matplotlib Axes, and the file shows
 # another chart.

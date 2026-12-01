@@ -269,7 +269,6 @@ impl Effects {
                         .extend(arguments.iter().flat_map(source_names));
                 }
                 other if UNREAD.contains(&other) => {
-                    // A step such as step(_tax, rates=source("rates")) reads the node it names.
                     if other.starts_with("pipe") {
                         effects
                             .sources
@@ -391,7 +390,6 @@ fn function_nodes(
         let inputs = effects.inputs(params, &BTreeSet::new(), &[]);
         nodes.push(define(own_name.to_owned(), inputs, Origin::Function));
     }
-    // A part of a result, and a saver, read the nodes they come from.
     let results: Vec<Input> = nodes
         .iter()
         .map(|result| Input {

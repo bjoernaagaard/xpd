@@ -3,7 +3,6 @@
 # wage_panel.set_index(["year", "nr"]) made PanelOLS report 8 entities and 545 periods, and
 # entity_effects=True then gave married 0.1622, which is what time_effects=True gives on the right
 # index, where the entity effects estimate is 0.2483. No error and no warning was raised.
-#
 # The rule reads the names in a set_index call with a list of two strings, and reports when the
 # first is a usual name for a time and the second is not. It knows the order only by the names, so
 # a frame whose entity column is called year would be reported too. A two level index is also made

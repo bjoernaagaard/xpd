@@ -4,7 +4,6 @@
 # regressor and a true coefficient of 1.0, absorb with the integer firm id gave 3.397, where no
 # absorb at all gave 3.398, and the same column as a category gave 1.022. No error and no warning
 # was raised. A text column raises TypeError on 7.1, and 7.0 took it like the integers.
-#
 # The code does not show a dtype, so the rule is info. It reports an absorb argument only in a
 # file that never says category, Categorical or cut, where no column can have been made
 # categorical in that file. Data that is categorical when it is loaded is reported without need.

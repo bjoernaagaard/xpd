@@ -2,7 +2,6 @@
 # removed, a keyword that the signature no longer has, a value that parameter validation refuses,
 # or a positional argument that the signature takes only by keyword. Code inside a try block that
 # catches the error, or behind a version check, is a compatibility path and stays silent.
-#
 # A fix here turns code that raises into code that runs. A fix is safe when an older release ran
 # both forms and the new form gave the same object, or a fit and an output with equal pickles, on
 # real data. The comment above a safe fix names that release. The fitted model keeps the value it

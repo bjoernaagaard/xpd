@@ -7,10 +7,8 @@
 # pytest.warns is meant to raise and stays silent. The class and function names are arch's own,
 # and SPA, StepM, MCS and RealityCheck, which are short enough to be another library's, are
 # reported only when the file imports them from arch.bootstrap.
-#
 # Releases before 9.0 took some of these options in one case only, so a value that 9.0.0 accepts
 # in another case is not reported, and neither is a value that only 9.0 has, such as "maic".
-#
 # Only trend="nc" has a fix. Every other document has no fix, because the call does not show
 # which of the accepted options the author meant.
 
@@ -406,7 +404,6 @@ rule:
 # The options of fit, forecast and hedgehog_plot are read only on a model that the file builds
 # from arch_model or a mean class of arch, and on a result that it gets from fit or fix of such a
 # model. The name must be assigned from nothing else in the file.
-#
 # On arch 4.19, 5.0, 6.1.0, 6.2.0 and 8.0.0, fit(cov_type="mle") ran and gave the standard errors of
 # "classic", 0.00843 for omega on 1,500 daily S&P 500 returns where "robust" gave 0.01329.
 id: arch-unknown-option

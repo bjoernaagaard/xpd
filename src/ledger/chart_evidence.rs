@@ -8,7 +8,7 @@ use regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::chart_review::{self, PresentationWorkflow};
+use crate::presentation::{self, PresentationWorkflow};
 
 use super::orchestration::AcceptedState;
 use super::run_journal::{Answered, ChecklistVerdict};
@@ -62,7 +62,7 @@ impl ChartEvidence {
         read: &Value,
         findings_json: &Value,
     ) -> Result<Self> {
-        let inv = chart_review::load()?;
+        let inv = presentation::load()?;
         let workflow = PresentationWorkflow::from_workflow_id(workflow)
             .unwrap_or(PresentationWorkflow::Charts);
         let mut figures = BTreeMap::new();
@@ -139,7 +139,7 @@ impl ChartEvidence {
             stale_owners.extend(self.figures.keys().cloned());
             stale_owners.extend(current.figures.keys().cloned());
         }
-        let inv = chart_review::catalog();
+        let inv = presentation::catalog();
         let mut stale = BTreeSet::new();
         for owner in stale_owners {
             for question in inv.questions_for(self.workflow) {
@@ -163,7 +163,7 @@ impl ChartEvidence {
             answer.item
         );
         if answer.verdict == ChecklistVerdict::NotApplicable {
-            let inv = chart_review::load()?;
+            let inv = presentation::load()?;
             ensure!(
                 !inv.is_core_question(self.workflow, question),
                 "{} checklist violation: na does not apply to core principle {}",

@@ -1094,7 +1094,6 @@ impl<'c> Server<'c> {
         let mut range = None;
         for found in &linted.analysis.found {
             let marked = marked(found, &lines);
-            // An empty mark, as for a rule about the whole file, is under a cursor at it.
             if !(marked.contains(&offset) || marked == (offset..offset)) {
                 continue;
             }
@@ -1148,7 +1147,6 @@ impl<'c> Server<'c> {
                 let Some(fix) = &found.fix else {
                     continue;
                 };
-                // A cursor at either end of the mark counts as on it.
                 if marked.start > asked.end || asked.start > marked.end {
                     continue;
                 }

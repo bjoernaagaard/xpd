@@ -8,7 +8,7 @@ import { parseArgs, promisify } from 'node:util';
 import { editUrl, page, yaml } from '../src/markdown.mjs';
 import { MAX_BUFFER, run } from './exec.mjs';
 import { proseIssues } from './prose-lint.mjs';
-import { validateReview } from './chart-review.mjs';
+import { validateReview } from './presentation-gallery-review.mjs';
 
 const execFileAsync = promisify(execFile);
 const script = fileURLToPath(import.meta.url);

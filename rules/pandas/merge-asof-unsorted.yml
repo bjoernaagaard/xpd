@@ -4,7 +4,6 @@
 # the rule reports a merge_asof only where nothing sorts: no sort_values and no sort_index in the
 # function that holds the call, or in the module for a call at module level. A frame that is
 # sorted elsewhere, such as in the function that loads it, is reported too.
-#
 # When both frames are passed by position and the key by on=, the fix sorts each frame by the
 # key. Unsafe: the sort reorders the rows of the result, and a frame that was sorted elsewhere
 # gets sorted again, with ties in another order.

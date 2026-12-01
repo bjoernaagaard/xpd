@@ -2,7 +2,6 @@
 # suppressed so that its presence is only implicit". Line 4535, printed page 113: "Dark grid lines
 # are chartjunk. They carry no information, clutter up the graphic, and generate graphic activity
 # unrelated to data information."
-#
 # showgrid=True asks for a grid line at every tick. On plotly 7.1.0 the templates "plotly" and
 # "none" draw that grid already: a scatter plot had 10 grid lines with and without the argument.
 # Under "simple_white", which has no grid, the argument added 10 lines in rgb(232,232,232)
@@ -10,7 +9,6 @@
 # template erased. A call that also sets gridcolor or gridwidth has muted the grid on purpose and
 # is left alone. The rule reads the literal True on an x or y axis of a plotly figure, so the
 # graticule of a map is left alone.
-#
 # The fix is unsafe: showgrid=False removes the grid lines from the figure.
 id: explicit-grid
 language: python
@@ -55,7 +53,6 @@ rule:
                 inside: { stopBy: end, matches: layout-call }
           - not: { inside: { any: [{ kind: argument_list }, { kind: dictionary }], has: { any: [{ kind: keyword_argument, all: [{ has: { field: name, regex: '(^|_)(gridcolor|gridwidth)$' } }] }, { kind: pair, all: [{ has: { field: key, regex: '^["''](gridcolor|gridwidth)["'']$' } }] }] } } }
 utils:
-  # An annotation that names the class of a plotly figure, as in `fig: go.Figure`.
   figure-type:
     kind: type
     has: { kind: attribute, all: [{ has: { field: attribute, regex: '^Figure(Widget)?$' } }, { has: { field: object, matches: { go: { ALIAS: { pattern: $GO } } } } }] }
@@ -133,7 +130,6 @@ rule:
                 inside: { stopBy: end, matches: layout-call }
           - not: { inside: { any: [{ kind: argument_list }, { kind: dictionary }], has: { any: [{ kind: keyword_argument, all: [{ has: { field: name, regex: '(^|_)(showgrid)$' } }, { has: { field: value, kind: 'false' } }] }, { kind: pair, all: [{ has: { field: key, regex: '^["''](showgrid)["'']$' } }, { has: { field: value, kind: 'false' } }] }] } } }
 utils:
-  # An annotation that names the class of a plotly figure, as in `fig: go.Figure`.
   figure-type:
     kind: type
     has: { kind: attribute, all: [{ has: { field: attribute, regex: '^Figure(Widget)?$' } }, { has: { field: object, matches: { go: { ALIAS: { pattern: $GO } } } } }] }

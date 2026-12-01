@@ -3,7 +3,6 @@
 # changes in another variable." Line 7041, printed page 175, lists them as "inevitably
 # comparative". Line 6797, printed page 168: "Maximize data density and the size of the data
 # matrix, within reason."
-#
 # animation_frame shows one frame at a time. On plotly 7.1.0, px.scatter of the gapminder data
 # with animation_frame="year" made 12 frames and drew 142 of the 1,704 rows at once. The same call
 # with facet_col="year" and facet_col_wrap=4 drew 12 panels with all 1,704 rows
@@ -64,7 +63,6 @@ rule:
         - has: { field: left, kind: attribute, all: [{ has: { field: attribute, regex: '^frames$' } }, { has: { field: object, matches: figure } }] }
         - has: { field: right, matches: own-frames }
 utils:
-  # An annotation that names the class of a plotly figure, as in `fig: go.Figure`.
   figure-type:
     kind: type
     has: { kind: attribute, all: [{ has: { field: attribute, regex: '^Figure(Widget)?$' } }, { has: { field: object, matches: { go: { ALIAS: { pattern: $GO } } } } }] }

@@ -64,7 +64,7 @@ enum XtaskCommand {
         /// Default module category for `pack.yml`.
         #[arg(long, default_value = "models")]
         category: String,
-        /// Comma-separated workflow slugs (such as `model-review,feature-review`) to wire in `pack.yml`.
+        /// Comma-separated workflow slugs (such as `modeling,feature-engineering`) to wire in `pack.yml`.
         #[arg(long, value_delimiter = ',')]
         workflows: Vec<String>,
         /// Starter rule slug (lowercase kebab-case). Default: `<module>-deprecated-api`.

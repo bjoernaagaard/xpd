@@ -1,7 +1,6 @@
 # Each document finds a scikit-lego form that raises on 0.9.10: a name or module that a release
 # removed, or a keyword that a signature no longer has. Code inside a try block that catches the
 # error is a compatibility path and stays silent.
-#
 # A fix here turns code that raises into code that runs. It is safe only where an older release
 # ran the old and the new form and gave an equal value, and unsafe everywhere else.
 

@@ -3,10 +3,8 @@
 # buries the output of the script. On arch 9.0.0, 20 fits of a GARCH(1,1) on 1,000 daily
 # returns printed 240 lines, and none with disp="off". The time was the same, 0.102 and 0.101
 # seconds, so the rule is info.
-#
 # The rule reads fit only on a model that the file builds from arch_model or a mean class, and
 # the name must be assigned from nothing else. update_freq=0 alone still prints the summary.
-#
 # Unsafe: the fixed fit prints nothing, and a script or a log that reads the printed lines gets
 # none. The fit returns the same result. The fix writes the arguments again with disp="off" at
 # the end, and drops the comments between them.

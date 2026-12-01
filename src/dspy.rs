@@ -111,7 +111,7 @@ impl ledger::LedgerKind for Kind {
   xpd dspy src/ --group-by module --all-modules --format json
   xpd dspy start src/ --all-modules --check \"uv run pytest\" --bench \"python bench.py\"
   xpd dspy --questions --format json")]
-pub(crate) struct DspyReviewArgs {
+pub(crate) struct DspyArgs {
     #[command(flatten)]
     select: Select<Kind>,
     /// Optional Python adapter or command emitting zero-LLM `DSPy` predictor facts.
@@ -151,7 +151,7 @@ pub(crate) fn audit_survey(
     ledger::audit_survey_with(paths, tree, top, commit, survey_programs)
 }
 
-impl DspyReviewArgs {
+impl DspyArgs {
     /// Runs `xpd dspy` in catalog, survey, or recorded ledger stage mode.
     pub(crate) fn run(self, default: Format) -> Result<ExitCode> {
         if self.questions {

@@ -5,7 +5,6 @@
 # (0.1, 0.9), the one best in the first objective, and with 1 / weights it picked (0.9, 0.1),
 # the one best in the second. The weights must be an array written out in the call, with values
 # that are not all the same, and the object must be built from the ASF that the file imports.
-#
 # Unsafe: the fixed call picks another solution. It is the one the code means when a larger
 # weight stands for a more important objective, as in the pymoo guide.
 id: decision-weights

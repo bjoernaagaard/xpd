@@ -5,13 +5,11 @@
 # problem with n_eq_constr [0, 0], xl [1, 1] and xu None, and with xu= as a keyword it had xl
 # None. minimize with GA then raised TypeError, "only integer scalar arrays can be converted to a
 # scalar index". On 0.5.0 the same class ran with xl [0, 0] and xu [1, 1].
-#
 # The rule reads a call with exactly five positional arguments and no xl or xu keyword, and a
 # call with exactly four and xu as a keyword. A whole number written as the fourth argument is a
 # count, as in Problem(2, 1, 0, 0, xl), and is left alone. The call must be super().__init__
 # inside a class that inherits from the Problem or ElementwiseProblem the file imports from
 # pymoo, or one of those two classes called by name.
-#
 # Unsafe: the fixed problem gets the bounds that the call meant, where the old one read them as
 # counts and ran with other bounds or raised. The fix writes the lower bound as xl= and the upper
 # bound as xu=, and drops the comments inside the parentheses.

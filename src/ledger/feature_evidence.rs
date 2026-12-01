@@ -44,7 +44,7 @@ impl FeatureEvidence {
                 || !candidates
                     .values()
                     .any(|candidate| candidate["kind"] == "feature"),
-            "recorded feature-review with implemented candidates requires an adapter and measured lift"
+            "recorded feature-engineering with implemented candidates requires an adapter and measured lift"
         );
         Ok(Self {
             context,
@@ -128,7 +128,7 @@ impl FeatureEvidence {
             let owner_changed = [&self.context, &current.context].into_iter().any(|ctx| {
                 let owner = ctx["pipeline"]["owner"]
                     .as_str()
-                    .unwrap_or("feature-review.json");
+                    .unwrap_or("feature-engineering.json");
                 changed.contains(owner)
             });
             let context_changed = owner_changed || self.context != current.context;
@@ -383,7 +383,7 @@ pub(super) fn invalidate_answers(
     answers.retain(|item, _| !stale.contains(item));
 }
 
-/// Recorded feature-review paths, adapter, and settled answers used to annotate ad-hoc scans.
+/// Recorded feature-engineering paths, adapter, and settled answers used to annotate ad-hoc scans.
 pub(super) struct RecordedFeatureList {
     pub(super) paths: Vec<PathBuf>,
     pub(super) adapter: Option<String>,
@@ -392,7 +392,7 @@ pub(super) struct RecordedFeatureList {
 }
 
 impl RecordedFeatureList {
-    /// Opens the latest recorded `feature-review` run for the repository at `top`, if any.
+    /// Opens the latest recorded `feature-engineering` run for the repository at `top`, if any.
     pub(super) fn open(top: &Path) -> Result<Option<Self>> {
         let workspace = RunWorkspace {
             top: top.to_path_buf(),

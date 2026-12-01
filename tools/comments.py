@@ -399,15 +399,84 @@ def audit(*, retire: bool) -> tuple[list[str], dict[str, str], int]:
     return errors, retained, total
 
 
+def strip_comments(
+    path: Path, data: bytes, original_lines: set[int] | None
+) -> tuple[bytes, list[dict[str, Any]]]:
+    rows = [row for row in inventory(path, data) if not row["protected"]]
+    if original_lines is not None:
+        mapping = unchanged_lines(path, data.count(b"\n") + 1)
+        rows = [row for row in rows if mapping.get(row["line"]) in original_lines]
+    starts = [0, *(m.end() for m in re.finditer(b"\n", data))]
+    lines = data.split(b"\n")
+    touched: set[int] = set()
+    for row in sorted(rows, key=lambda row: (row["line"], row["column"]), reverse=True):
+        first = row["line"] - 1
+        start = starts[first] + row["column"]
+        parts = row["text"].encode().split(b"\n")
+        keep = row.get("directive", "").encode()
+        for offset, part in enumerate(parts):
+            index = first + offset
+            column = start - starts[index] if offset == 0 else lines[index].find(part)
+            lines[index] = (
+                lines[index][:column]
+                + (keep if offset == 0 else b"")
+                + lines[index][column + len(part) :]
+            )
+            touched.add(index)
+    kept: list[bytes] = []
+    after_removed = False
+    for index, line in enumerate(lines):
+        if index in touched and not line.strip():
+            after_removed = True
+            continue
+        blank_after_gap = after_removed and not line.strip() and (not kept or not kept[-1].strip())
+        after_removed = False
+        if not blank_after_gap:
+            kept.append(line.rstrip() if index in touched else line)
+    return b"\n".join(kept), rows
+
+
+def queue() -> Iterator[tuple[int, Path]]:
+    for path in sources():
+        count = sum(not row["protected"] for row in inventory(path, (ROOT / path).read_bytes()))
+        if count:
+            yield count, path
+
+
+def strip(targets: list[str]) -> None:
+    for target in targets:
+        name, _, original = target.partition(":")
+        path = Path(name)
+        stripped, removed = strip_comments(
+            path, (ROOT / path).read_bytes(), expand(original) if original else None
+        )
+        (ROOT / path).write_bytes(stripped)
+        for row in removed:
+            print(json.dumps({k: row[k] for k in ("path", "line", "text")}, ensure_ascii=False))
+
+
 def main() -> int:
     args = argparse.ArgumentParser(
         description=(
             "Audit repository comments: scan emits JSON lines, files lists checked paths, "
-            "lint enforces the comment policy, and retire updates tools/legacy.json."
+            "lint enforces the comment policy, retire updates tools/legacy.json, queue lists "
+            "each file that still holds an ordinary comment with its count, and strip deletes "
+            "every ordinary comment in the named files and prints each one as a JSON line. "
+            "strip takes FILE for the whole file, or FILE:RANGES for the comments on those "
+            f"lines of the file at revision {REVISION[:7]}, such as rules/a.yml:3-5,9."
         )
     )
-    args.add_argument("command", choices=["scan", "files", "lint", "retire"])
-    command = args.parse_args().command
+    args.add_argument("command", choices=["scan", "files", "lint", "retire", "queue", "strip"])
+    args.add_argument("paths", nargs="*", help="FILE or FILE:RANGES for strip")
+    parsed = args.parse_args()
+    command = parsed.command
+    if command == "queue":
+        for count, path in queue():
+            print(f"{count}\t{path}")
+        return 0
+    if command == "strip":
+        strip(parsed.paths)
+        return 0
     if command in {"lint", "retire"}:
         retire = command == "retire"
         errors, retained, total = audit(retire=retire)

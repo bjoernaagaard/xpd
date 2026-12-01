@@ -3,7 +3,6 @@
 # to compare quantities located in spatial disarray both within and between pies ... Given their
 # low data-density and failure to order numbers along a visual dimension, pie charts should never
 # be used."
-#
 # A sunburst draws each value as a wedge, as a pie does, and the rings make it worse. On plotly
 # 7.1.0, px.sunburst of two regions, west 60 and east 40, with the shops c 15 and d 45 in west and
 # a 30 and b 10 in east, drew the regions in the inner ring and the shops in the outer ring, which
@@ -13,7 +12,6 @@
 # 3.0 (runs/v2/B5/sunburst-order.txt). The angles keep the order only within one ring. px.sunburst
 # and go.Sunburst resolve to a trace of type "sunburst". The rule has no fix, because a bar chart
 # or a table is another figure.
-#
 # The rule reads a sunburst that is given numbers: values=, or for px.sunburst a path=, which
 # counts the rows of each group. Without them a go.Sunburst gave each leaf one equal share, a tree
 # of x with three leaves and y with one drew x at 270 degrees and y at 90, so the figure draws a

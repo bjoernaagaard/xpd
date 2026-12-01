@@ -231,7 +231,6 @@ pub(crate) fn read(src: &str) -> Vec<Pipeline> {
             Some((name.as_str(), function, order))
         })
         .collect();
-    // A chain in a statement of the module, as in `result = orders.assign(...).assign(...)`.
     let statements: Vec<(Syntax<'_>, Vec<StepRef<'_>>)> = module
         .children()
         .filter(|statement| statement.kind() == "expression_statement")
@@ -363,12 +362,10 @@ fn step_order<'r>(
             .field("arguments")
             .and_then(|a| a.children().find(Node::is_named));
         if target.kind() == "attribute" {
-            // frame.pipe(step, ...)
             if let Some(step) = piped_step(&call).filter(|step| is_step(&step.text())) {
                 found.push((step.range().start, step.text().into_owned()));
             }
         } else if target.kind() == "identifier" && is_step(&target.text()) {
-            // step(frame) at the head of a pipe chain, or frame = step(frame).
             let heads_chain = call.parent().is_some_and(|p| {
                 p.kind() == "attribute" && p.field("attribute").is_some_and(|a| a.text() == "pipe")
             });
@@ -973,7 +970,6 @@ impl<'r, 'a> Reader<'r, 'a> {
                 .push(self.formula(&name, &expression, Kind::Column));
             Self::record_write(name, Self::line(&value), Way::Replace, &mut found);
         }
-        // assign(**columns) adds columns whose names the file computes.
         found.computed |= call
             .field("arguments")
             .is_some_and(|a| a.children().any(|c| c.kind() == "dictionary_splat"));
@@ -1100,7 +1096,6 @@ impl<'r, 'a> Reader<'r, 'a> {
                 None => found.computed |= !self.selects_rows(&index, 0),
             }
         }
-        // pd.col("name") reads a column of the frame the expression is evaluated on.
         for call in body.dfs().filter(is_col_call) {
             match col_name(&call) {
                 Some(name) => {
@@ -1128,7 +1123,6 @@ impl<'r, 'a> Reader<'r, 'a> {
                 None => found.computed = true,
             }
         }
-        // frame.filter(...) picks columns by a pattern.
         found.computed |= body.dfs().any(|n| {
             n.kind() == "call"
                 && n.field("function").is_some_and(|f| {
@@ -1264,7 +1258,6 @@ impl<'r, 'a> Reader<'r, 'a> {
             "call" => {
                 let Some(target) = node.field("function").filter(|f| f.kind() == "attribute")
                 else {
-                    // step(frame) in a pipeline returns what that function returns.
                     return true;
                 };
                 let (Some(object), Some(method)) =

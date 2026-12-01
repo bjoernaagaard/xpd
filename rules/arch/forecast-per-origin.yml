@@ -3,7 +3,6 @@
 # over. On 5,030 daily S&P 500 returns, a loop over the last 200 origins with horizon=10 took
 # 0.106 seconds on arch 9.0.0 and one call with start at the first of them took 0.0005 seconds,
 # with the same values. On 8.0.0 it was 0.329 against 0.0056 seconds.
-#
 # The rule reports forecast with start set to the variable of a for loop or a comprehension
 # over range(...) around it. A loop over a few chosen origins, such as a tuple, is left alone.
 # A loop that also calls fit or fix is a rolling estimate, where each origin has its own
