@@ -45,9 +45,9 @@ def fail_equiv(error: str) -> NoReturn:
 
 try:
     import numpy as np
+    import numpy.testing
     import pandas as pd
-    from numpy import testing as npt
-    from pandas import testing as pdt
+    import pandas.testing
 except ImportError as e:
     fail_equiv(f"xpd equiv needs pandas in the project's Python. {e}")
 
@@ -210,8 +210,10 @@ def compare_column(old: pd.Series, new: pl.Series, expected: str, contract: Cont
                 if old.dtype == np.dtype("float64")
                 else old.isna().to_numpy()
             )
-            npt.assert_array_equal(old_nulls, new.is_null().to_numpy(), err_msg=f"{label} nulls")
-        npt.assert_allclose(
+            numpy.testing.assert_array_equal(
+                old_nulls, new.is_null().to_numpy(), err_msg=f"{label} nulls"
+            )
+        numpy.testing.assert_allclose(
             new.to_numpy(),
             old.to_numpy(dtype="float64", na_value=np.nan),
             rtol=0,
@@ -222,7 +224,7 @@ def compare_column(old: pd.Series, new: pl.Series, expected: str, contract: Cont
 
     dtype = {"Boolean": "boolean", "String": "string", "Int64": "Int64"}[expected]
     native_values = pd.Series(new.to_list(), dtype=dtype, name=old.name)
-    pdt.assert_series_equal(old.astype(dtype), native_values, check_exact=True)
+    pandas.testing.assert_series_equal(old.astype(dtype), native_values, check_exact=True)
 
 
 def compare_contract(old: object, new: object, contract: Contract) -> None:
@@ -281,11 +283,11 @@ def main() -> None:
         if contract is not None:
             compare_contract(old, new, contract)
         elif isinstance(old, pd.DataFrame):
-            pdt.assert_frame_equal(old, new)
+            pandas.testing.assert_frame_equal(old, new)
         elif isinstance(old, pd.Series):
-            pdt.assert_series_equal(old, new)
+            pandas.testing.assert_series_equal(old, new)
         else:
-            npt.assert_equal(new, old)
+            numpy.testing.assert_equal(new, old)
     except UnsupportedResultError as e:
         report.update(equivalent=None, status="unsupported", error=str(e))
         print(json.dumps(report))

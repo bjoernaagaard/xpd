@@ -14,10 +14,10 @@ from typing import TYPE_CHECKING, TypedDict
 import numpy as np
 
 if TYPE_CHECKING:
-    from cvxpy import Problem as CvxpyProblem
+    import cvxpy
+    import pymoo.core.problem
     from pymoo.core.algorithm import Algorithm
     from pymoo.core.population import Population
-    from pymoo.core.problem import Problem as PymooProblem
 
 
 class Metric(TypedDict, total=False):
@@ -60,7 +60,7 @@ def dual_value(value: object) -> object:
     return None if array is None else array.tolist()
 
 
-def cvxpy_constraints(problem: CvxpyProblem, *, usable: bool) -> Facts:
+def cvxpy_constraints(problem: cvxpy.Problem, *, usable: bool) -> Facts:
     margins = []
     largest = 0.0
     winning_constraint = None
@@ -124,7 +124,7 @@ def cvxpy_constraints(problem: CvxpyProblem, *, usable: bool) -> Facts:
     }
 
 
-def cvxpy_facts(problem: CvxpyProblem, solve_kwargs: dict | None = None) -> Facts:
+def cvxpy_facts(problem: cvxpy.Problem, solve_kwargs: dict | None = None) -> Facts:
     from cvxpy.error import DCPError  # noqa: PLC0415
 
     rejection = None
@@ -347,7 +347,7 @@ def front_checkpoint(
     }
 
 
-def pymoo_residuals(problem: PymooProblem, population: Population | None) -> Facts:
+def pymoo_residuals(problem: pymoo.core.problem.Problem, population: Population | None) -> Facts:
     maximum = None
     margins = []
     if population is not None and len(population):
