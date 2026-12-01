@@ -1,5 +1,3 @@
-# Embedded in the xpd binary (include_str!) and run with the project's Python.
-# Usage: python -c <this> PATH  → prints JSON column profile to stdout.
 import json
 import re
 import sys
@@ -24,12 +22,10 @@ except ImportError as e:
 def unique_count(s: pd.Series) -> int | None:
     try:
         return s.nunique()
-    except TypeError:  # cells hold unhashable values such as lists or dicts
+    except TypeError:
         return None
 
 
-# How many columns must share a pattern before their names count as values, which is also how
-# many names a message lists.
 SHARED = 3
 
 
@@ -110,9 +106,9 @@ def main() -> None:
         fail_profile(f"xpd profile: unsupported file type {path.suffix!r}")
     try:
         df = reader(path)
-    except ImportError as e:  # pandas names the optional package it needs, such as openpyxl
+    except ImportError as e:
         fail_profile(f"xpd profile: reading {path.suffix} files needs an extra package. {e}")
-    except (OSError, ValueError) as e:  # pandas raises ValueError subclasses on a malformed file
+    except (OSError, ValueError) as e:
         fail_profile(f"xpd profile: cannot read {path}. {e}")
 
     mem = df.memory_usage(deep=True)

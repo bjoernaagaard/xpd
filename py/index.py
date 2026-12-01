@@ -34,7 +34,7 @@ def require_griffe() -> None:
 
 if __name__ == "__main__":
     require_griffe()
-import griffe  # noqa: E402  Name the exact install command before importing the build dependency.
+import griffe  # noqa: E402
 
 Unresolved = (griffe.AliasResolutionError, griffe.CyclicAliasError)
 
@@ -158,7 +158,6 @@ class Callables(griffe.Extension):
         for name, member in mod.members.items():
             if not member.is_alias:
                 continue
-            # `from .lobpcg import *` can bind `lobpcg` over the submodule it reads.
             target = member.wildcard or member.target_path
             leaf = target.rpartition(".")[2] if member.wildcard else name
             bound = f"{target}.{leaf}" if member.wildcard else target
@@ -198,7 +197,7 @@ class Callables(griffe.Extension):
         if attr.name == "__all__":
             try:
                 griffe.get__all__(node, attr.parent)
-            except Exception:  # noqa: BLE001  Griffe raises a different error for each form.
+            except Exception:  # noqa: BLE001
                 self.computed_exports.add(attr.parent.path)
             else:
                 if attr.parent.filepath.suffix == ".pyi":

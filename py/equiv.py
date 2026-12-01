@@ -14,9 +14,6 @@ from typing import TYPE_CHECKING, NamedTuple, NoReturn
 if TYPE_CHECKING:
     import polars as pl
 
-# What each process runs. It leaves `result`, or the reason there is none, in a file. A pickle
-# carries any result the old single process could compare, and this script reads only a file
-# that its own child wrote.
 RUNNER = """
 from pathlib import Path
 import pickle
@@ -296,7 +293,7 @@ def main() -> None:
         report.update(equivalent=False, detail=str(e))
         print(json.dumps(report))
         sys.exit(1)
-    except Exception as e:  # noqa: BLE001  numpy raises its own errors on values it cannot compare
+    except Exception as e:  # noqa: BLE001
         fail_equiv(f"cannot compare the two results. {type(e).__name__}: {e}")
     report["equivalent"] = True
     print(json.dumps(report))
