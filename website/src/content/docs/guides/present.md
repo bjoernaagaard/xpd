@@ -32,8 +32,8 @@ def region_table():
 ```console
 $ xpd present summary.py --format text
 xpd present: recommended tracks: tables, views
-  [RECOMMENDED] tables   (xpd tables) — 2 static findings and 42 checklist items across presentation tables, AG Grid formatting, alignment, borders, ordering, and grouping
-  [RECOMMENDED] views    (xpd views) — 0 static findings; 32 checklist items for detected artifacts across multi-panel layouts, dashboards, geospatial maps, networks, hierarchies, flows, and report narrative
+  [RECOMMENDED] tables   (xpd tables) — 2 static findings and 43 checklist items across presentation tables, AG Grid formatting, alignment, borders, ordering, and grouping
+  [RECOMMENDED] views    (xpd views) — 0 static findings; 34 checklist items for detected artifacts across multi-panel layouts, dashboards, geospatial maps, networks, hierarchies, flows, and report narrative
   [optional] charts   (xpd charts) — 0 detected artifacts; optional when authoring single-panel statistical charts, scales, distributions, color safety, and uncertainty
   [optional] animate  (xpd animate) — 0 ManimGX scenes detected; optional when creating ManimGX motion explainers, previews, and final renders
 Start recommended: xpd present start summary.py --workflows tables,views

@@ -49,6 +49,51 @@ books:
     title: "Wolfgang Aigner, Silvia Miksch, Heidrun Schumann, and Christian Tominski, \"Visualization of Time-Oriented Data\", second edition"
     path: "~/library/docs/statistics/aigner2023visualization/aigner2023visualization.md"
     sha256: "39ef75bac7a216e7f0fb8f39a1bdc9d097a3248e88f0a4077a663c3bd742d198"
+  few2006:
+    short: "Few 2006"
+    title: "Stephen Few, \"Information Dashboard Design\" (cited by page of the library PDF)"
+    path: "~/library/docs/statistics/few2006information/few2006information.md"
+    sha256: "47a65a1527a8c581e0111860a1e0802651508f9f03d0af35f8899bf6bd553044"
+  wexler:
+    short: "Wexler 2017"
+    title: "Steve Wexler, Jeffrey Shaffer, and Andy Cotgreave, \"The Big Book of Dashboards\""
+    path: "~/library/docs/statistics/wexler2017big/wexler2017big.md"
+    sha256: "12f47ff8239218e9fc7b36bb41e10ed0fd26fe637b1b513d25744b4e609e4377"
+  ware:
+    short: "Ware 2021"
+    title: "Colin Ware, \"Information Visualization: Perception for Design\", fourth edition"
+    path: "~/library/docs/statistics/ware2021information/ware2021information.md"
+    sha256: "2e320aa6d79455b0b4a672accbfdb2cf6fd93b8164c01722ad2af853e46a7665"
+  tufte1990:
+    short: "Tufte 1990"
+    title: "Edward Tufte, \"Envisioning Information\""
+    path: "~/library/docs/statistics/tufte1990envisioning/tufte1990envisioning.md"
+    sha256: "1f260189dc18b265d034a825f63a3d57c35c666252059e14a4929fd4adbbf5e1"
+  butterick:
+    short: "Butterick 2018"
+    title: "Matthew Butterick, \"Butterick's Practical Typography\", second edition (cited by page of the library PDF)"
+    path: "~/library/docs/statistics/butterick2018buttericks/butterick2018buttericks.md"
+    sha256: "119d9ff8a42db7f1525abe78f3bc41a04212b7880719a9906d6c9d1ba163c737"
+  brewer:
+    short: "Brewer 2024"
+    title: "Cynthia A. Brewer, \"Designing Better Maps: A Guide for GIS Users\", third edition (cited by page of the library PDF)"
+    path: "~/library/docs/statistics/brewer2024designing/brewer2024designing.md"
+    sha256: "83e4761b8c97f4577c3147047005eeab482a553c75ddb3817260c9922517eab2"
+  monmonier:
+    short: "Monmonier 2018"
+    title: "Mark Monmonier, \"How to Lie with Maps\", third edition (cited by page of the library PDF)"
+    path: "~/library/docs/statistics/monmonier2018how/monmonier2018how.md"
+    sha256: "7863bce3a4150b21c44ed8c44be4684d75f28eac5cdd21ac45180dd90b5b8f9f"
+  lanum:
+    short: "Lanum 2017"
+    title: "Corey L. Lanum, \"Visualizing Graph Data\" (cited by page of the library PDF)"
+    path: "~/library/docs/statistics/lanum2017visualizing/lanum2017visualizing.md"
+    sha256: "ff6031848732f0a319ed263ba419c443b1643125939753006baf0402a4c82bc3"
+  slocum:
+    short: "Slocum 2023"
+    title: "Terry A. Slocum, Robert B. McMaster, Fritz C. Kessler, and Hugh H. Howard, \"Thematic Cartography and Geovisualization\", fourth edition"
+    path: "~/library/docs/statistics/slocum2023thematic/slocum2023thematic.md"
+    sha256: "38fe0908f11511c397833c1ae6ec94d257b178a29926652e70ac5b339608b640"
 groups:
   - id: graphical-integrity
     heading: "Graphical integrity: distortions of scale, baseline, dimensions, money, or context"
@@ -220,6 +265,7 @@ questions:
       - { book: aigner, page: 137, chapter: "5 Involving the Human via Interaction", quote: "necessary to present the data at different levels" }
       - { book: aigner, page: 137, chapter: "5 Involving the Human via Interaction", quote: "the focus is embedded into a less-detailed display" }
       - { book: aigner, page: 252, chapter: "Appendix A Survey of Visualization Techniques", quote: "Summary lines are used to maintain an overview" }
+      - { book: tufte1990, page: 37, chapter: "2 Micro/Macro Readings", quote: "A most unconventional design strategy is revealed: to clarify, add detail." }
     principle: "Several levels of detail"
     text: "Can a reader see the overall pattern at a glance and the fine structure up close, in one coherent display of a complex data set?"
     look: "Whether the whole data set is shown and organized, or only a slice or an aggregate that loses the detail."
@@ -764,6 +810,7 @@ questions:
       - { book: few, page: 281, chapter: "12 SILLY GRAPHS THAT ARE BEST FORSAKEN", quote: "to populate information dashboards with silly gauges and meters," }
       - { book: few, page: 338, chapter: "Appendix H ANSWERS TO PRACTICE IN GRAPH DESIGN", quote: "making this data display look like two network switches," }
       - { book: munzner, page: 123, chapter: "6 Rules of Thumb", quote: "could be mistaken by the viewer for true marks" }
+      - { book: few2006, page: 108, chapter: "6 Effective Dashboard Display Media", quote: "The bullet graph achieves the communication objective without the problems that usually plague gauges and meters." }
     principle: "The duck"
     text: "Has decoration taken over the chart, so that its structure is a style rather than data?"
     look: "Gauges, icons, pictures, ornamental shapes and effects that carry no number."
@@ -972,6 +1019,8 @@ questions:
       - { book: aigner, page: 268, chapter: "Appendix A Survey of Visualization Techniques", quote: "visualized by varying the lightness of individual tiles" }
       - { book: aigner, page: 90, chapter: "4 Crafting Visualizations of Time-Oriented Data", quote: "the applied color scale be capable of communicating order1." }
       - { book: aigner, page: 156, chapter: "5 Involving the Human via Interaction", quote: "Alpha-blending can be applied to fade out past events." }
+      - { book: ware, page: 134, chapter: "4 Color", quote: "create a colormap that varies monotonically in luminance from one end to the other" }
+      - { book: brewer, page: 446, chapter: "9 Color on Maps", quote: "use lightness to represent ordered data" }
     principle: "Color with a natural order"
     text: "Does color show quantity with an ordered lightness scale and a natural metaphor, in light or transparent tones that keep labels readable?"
     look: "Spectrum colorscales, garish tones, and colors that hide type beneath them."
@@ -1093,6 +1142,8 @@ questions:
       - { book: aigner, page: 11, chapter: "1 Introduction", quote: "places views of medical tests directly above views" }
       - { book: aigner, page: 94, chapter: "4 Crafting Visualizations of Time-Oriented Data", quote: "Repetition in space leads to static multiple-view representations" }
       - { book: aigner, page: 113, chapter: "4 Crafting Visualizations of Time-Oriented Data", quote: "The simplest solution is again to use juxtaposition" }
+      - { book: tufte1990, page: 67, chapter: "4 Small Multiples", quote: "At the heart of quantitative reasoning is a single question: Compared to what?" }
+      - { book: tufte1990, page: 33, chapter: "1 Escaping Flatland", quote: "Their multiplied smallness enforces local comparisons within our eyespan" }
     principle: "Small multiples"
     text: "For a series of charts indexed by time or a category, are the panels side by side with the same design and the same scales, in a meaningful order?"
     look: "Animation frames, tabs or separate figures for the index, and free scales across panels."
@@ -1414,6 +1465,7 @@ questions:
       - { book: aigner, page: 99, chapter: "4 Crafting Visualizations of Time-Oriented Data", quote: "labels in the individual currents, or extra annotations" }
       - { book: aigner, page: 250, chapter: "Appendix A Survey of Visualization Techniques", quote: "Additional labels can be used to identify nodes" }
       - { book: aigner, page: 333, chapter: "Appendix A Survey of Visualization Techniques", quote: "textual labels might be used to display further details" }
+      - { book: ware, page: 327, chapter: "8 Visual Objects and Data Objects", quote: "Use words directly on the chart where the number of symbolic objects in each category is relatively few" }
     principle: "Labels on the graphic"
     text: "Are series and areas labeled on the chart itself, so no legend is needed?"
     look: "A legend that the reader must match to lines or areas by color."
@@ -1442,6 +1494,8 @@ questions:
       - { book: miller, page: 447, chapter: "20 Writing for Applied Audiences", quote: "so they can be interpreted in black and white" }
       - { book: miller, page: 428, chapter: "19 Speaking about Multivariate Analyses", quote: "review them in black and white on-screen or in print" }
       - { book: aigner, page: 181, chapter: "6 Computational Analysis Support", quote: "where each plot uses a unique color." }
+      - { book: ware, page: 126, chapter: "4 Color", quote: "ensure variation in the yellow-blue direction" }
+      - { book: brewer, page: 483, chapter: "9 Color on Maps", quote: "Colorblind people can see lightness differences and a range of hue differences." }
     principle: "Color-deficient readers"
     text: "Do all categorical series stay distinguishable under deuteranomaly, protanomaly, tritanomaly, and grayscale through a CVD-safe palette (such as Okabe-Ito) plus direct labels or secondary channels?"
     look: "Series told apart only by red and green, and colors that carry an essential contrast."
@@ -1471,6 +1525,7 @@ questions:
       - { book: miller, page: 424, chapter: "19 Speaking about Multivariate Analyses", quote: "is far too small for a slide." }
       - { book: miller, page: 429, chapter: "19 Speaking about Multivariate Analyses", quote: "at least 18 point type-and avoid fussy calligraphic fonts." }
       - { book: miller, page: 437, chapter: "19 Speaking about Multivariate Analyses", quote: "including table contents and chart labels; smaller for footnotes." }
+      - { book: butterick, page: 6, chapter: "Summary of key rules", quote: "Use 5-12% extra letterspacing with all caps and small caps." }
     principle: "Type"
     text: "Is typography set in legible sentence case (never all capitals) and large enough to stay readable when the figure is scaled down?"
     look: "Titles and labels in capitals, heavy or crowded type."
@@ -1564,6 +1619,7 @@ questions:
       - { book: munzner, page: 226, chapter: "10 Map Color and Other Channels", quote: "include background color and any default object colors" }
       - { book: munzner, page: 228, chapter: "10 Map Color and Other Channels", quote: "an attempt to use categorical color that is ineffective" }
       - { book: munzner, page: 229, chapter: "10 Map Color and Other Channels", quote: "only around 12 bins of color can be distinguished" }
+      - { book: ware, page: 126, chapter: "4 Color", quote: "Do not use more than 10 colors for coding symbols if reliable identification is required" }
     principle: "Limit discrete categorical colors"
     text: "Does the chart stay at 8 or fewer discrete categorical colors, using grouping, direct labels, or small multiples when there are more categories?"
     look: "Legends or bars with 9 or more distinct colors that force repeated lookup."
@@ -1583,6 +1639,8 @@ questions:
       - { book: munzner, page: 227, chapter: "10 Map Color and Other Channels", quote: "large regions such as areas should have low saturation." }
       - { book: munzner, page: 224, chapter: "10 Map Color and Other Channels", quote: "use low-saturation colors; that is, pastels" }
       - { book: munzner, page: 227, chapter: "10 Map Color and Other Channels", quote: "map works well with large areas" }
+      - { book: ware, page: 124, chapter: "4 Color", quote: "Use low-chroma colors to color code large areas." }
+      - { book: tufte1990, page: 58, chapter: "3 Layering and Separation", quote: "Pure, bright or very strong colors have loud, unbearable effects when they stand unrelieved over large areas" }
     principle: "Avoid overly saturated large fills"
     text: "Do large bars, areas, and filled shapes use calm, muted tones rather than intense neon colors that strain the eye?"
     look: "Pure primary red, green, blue, or magenta fills across wide bars or areas."
@@ -1873,6 +1931,8 @@ questions:
     workflows: ["views"]
     sources:
       - { book: wilke, page: 165, chapter: "15 Visualizing Geospatial Data", quote: "a good choice for mapping applications that require accurate reproduction of areas" }
+      - { book: monmonier, page: 22, chapter: "2 Elements of the Map", quote: "Some projections, called equivalent or equal-area, allow the mapmaker to preserve areal" }
+      - { book: brewer, page: 54, chapter: "1 Planning Maps", quote: "maps of point patterns or area densities need equal-area projections for accurate interpretation" }
     principle: "Use equal-area projections for choropleth maps"
     text: "Does every choropleth map use an equal-area projection so shaded region areas stay proportional to geographic land area?"
     look: "Mercator or equirectangular world choropleths that inflate Greenland and Canada relative to equatorial regions."
@@ -1918,6 +1978,9 @@ questions:
       - { book: aigner, page: 379, chapter: "Appendix A Survey of Visualization Techniques", quote: "The color-coding is consistent across all views." }
       - { book: aigner, page: 380, chapter: "Appendix A Survey of Visualization Techniques", quote: "linked by using the same color hues." }
       - { book: aigner, page: 251, chapter: "Appendix A Survey of Visualization Techniques", quote: "This makes it difficult to follow words when studying a sequence" }
+      - { book: ware, page: 227, chapter: "6 Static and Moving Patterns", quote: "make every effort to standardize the mapping of data to visual patterns within and across applications" }
+      - { book: wexler, page: 228, chapter: "20 Complaints Dashboard", quote: "Color is consistent throughout the dashboard." }
+      - { book: wexler, page: 291, chapter: "25 Showing Actual versus Potential Utilization", quote: "Numbers at the top of the screen show key metrics and define color usage throughout the dashboard." }
     principle: "Keep visual language consistent across compound panels"
     text: "In a multi-panel compound figure, does every shared category keep the exact same color, symbol, and style across all panels?"
     look: "Subplots that swap colors for the same group between panel A and panel B."
@@ -2003,6 +2066,8 @@ questions:
       - { book: munzner, page: 233, chapter: "10 Map Color and Other Channels", quote: "accuracy mismatch of using hue for fine-grained detail." }
       - { book: munzner, page: 289, chapter: "12 Facet into Multiple Views", quote: "layering works well because of the luminance contrast" }
       - { book: munzner, page: 223, chapter: "10 Map Color and Other Channels", quote: "ensure that you provide sufficient luminance contrast" }
+      - { book: ware, page: 112, chapter: "4 Color", quote: "always ensure luminance contrast with the background" }
+      - { book: ware, page: 81, chapter: "3 Lightness, Brightness, Contrast, and Constancy", quote: "Use a minimum 3:1 luminance contrast ratio between a pattern and its background" }
     principle: "Keep essential foreground contrast"
     text: "Do text and meaningful marks have enough contrast with their immediate backgrounds at the intended size?"
     look: "Inspect pale strokes, small text and adjacent graphical layers against the actual fills or output medium."
@@ -2050,6 +2115,7 @@ questions:
       - { book: aigner, page: 157, chapter: "5 Involving the Human via Interaction", quote: "the alpha-blending made the particular lines almost invisible" }
       - { book: aigner, page: 300, chapter: "Appendix A Survey of Visualization Techniques", quote: "larger data values occludes silhouettes for smaller values" }
       - { book: aigner, page: 378, chapter: "Appendix A Survey of Visualization Techniques", quote: "determine suitable overlap-free icon positions, a problem that" }
+      - { book: tufte1990, page: 61, chapter: "3 Layering and Separation", quote: "This idea is captured in a fundamental principle of information design" }
     principle: "Keep overlapping layers readable"
     text: "Can readers tell overlapping graphical layers apart and follow the series or marks that matter?"
     look: "Inspect crossings, obscured map symbols and overlapping lines or fills. Check whether contrast, transparency, ordering or separate views preserves the evidence."
@@ -2182,6 +2248,7 @@ questions:
       - { book: jenkinson, page: 36, chapter: "3 The Table Title", quote: "with a key-phrase set off from the remainder" }
       - { book: jenkinson, page: 36, chapter: "3 The Table Title", quote: "requires cautious handling lest oddity in appearance distract," }
       - { book: miller, page: 456, chapter: "20 Writing for Applied Audiences", quote: "place accompanying annotations on a facing page." }
+      - { book: butterick, page: 6, chapter: "Summary of key rules", quote: "Use bold or italic as little as possible, and not together." }
     principle: "Make display text roles apparent"
     text: "Do titles, subtitles, captions, annotations and notes have consistent weight and placement for their roles?"
     look: "Check title and subtitle grouping, the placement of captions and general notes, and whether secondary text competes visually with the main text or data."
@@ -2265,6 +2332,7 @@ questions:
       - { book: knaflic, page: 51, chapter: "2 choosing an effective visual", quote: "outside of the bars were pulled inside to reduce clutter." }
       - { book: few, page: 230, chapter: "10 COMPONENT-LEVEL GRAPH DESIGN", quote: "notes may be placed in the data region," }
       - { book: few, page: 230, chapter: "10 COMPONENT-LEVEL GRAPH DESIGN", quote: "near the point of reference without interfering with" }
+      - { book: ware, page: 341, chapter: "9 Images, Narrative, and Gestures for Explanation", quote: "Place explanatory text as close as possible to the related parts of a diagram" }
     principle: "Connect labels to their evidence"
     text: "Can readers immediately identify the exact mark each label or callout describes, without altering how its value appears?"
     look: "Check proximity, matching styles or leader lines and look for labels that obscure or appear to extend endpoints or other mark boundaries."
@@ -3125,6 +3193,7 @@ questions:
       - { book: aigner, page: 5, chapter: "1 Introduction", quote: "Omitting or highlighting information indiscriminately can lead to misinterpretation" }
       - { book: aigner, page: 156, chapter: "5 Involving the Human via Interaction", quote: "Emphasize interesting data among the rest of the data." }
       - { book: aigner, page: 299, chapter: "Appendix A Survey of Visualization Techniques", quote: "highlighting the slope of a value helps" }
+      - { book: ware, page: 161, chapter: "5 Visual Salience: Finding and Reading Data Glyphs", quote: "use whatever feature dimension is used least in other parts of the design" }
     principle: "Emphasize the focal evidence"
     text: "Do differences in mark weight, size, placement or styling guide attention to the intended evidence while leaving context visible?"
     look: "Check which marks or annotations stand out first, how easily the focus can be found and whether competing or equally important elements receive appropriate weight."
@@ -3215,6 +3284,7 @@ questions:
       - { book: aigner, page: 109, chapter: "4 Crafting Visualizations of Time-Oriented Data", quote: "too many or too few distinct value ranges." }
       - { book: aigner, page: 3, chapter: "1 Introduction", quote: "addresses the cognitive capabilities of the human visual system" }
       - { book: aigner, page: 104, chapter: "4 Crafting Visualizations of Time-Oriented Data", quote: "color scales to reduce physiological color contrasts" }
+      - { book: ware, page: 124, chapter: "4 Color", quote: "Use more higher chroma (more vivid) colors when color coding small symbols." }
     principle: "Make channel levels distinguishable"
     text: "Can readers distinguish the visual levels used to encode different values or categories at the rendered size?"
     look: "Check the number and spacing of levels for shape, width, orientation, size and shade, along with any unintended collisions between levels."
@@ -3342,6 +3412,7 @@ questions:
       - { book: munzner, page: 99, chapter: "5 Marks and Channels", quote: "A containment mark shows hierarchical relationships using areas," }
       - { book: munzner, page: 161, chapter: "7 Arrange Tables", quote: "multidimensional tables with three keys is recursive subdivision" }
       - { book: munzner, page: 359, chapter: "15 Analysis Case Studies", quote: "several dozen levels, whereas hundreds would be overwhelming" }
+      - { book: ware, page: 234, chapter: "6 Static and Moving Patterns", quote: "Consider using a treemap to display tree structured data where it is only necessary to display the leaf nodes" }
     principle: "Expose hierarchy and useful depth"
     text: "Does the hierarchy view reveal the levels, memberships and comparisons that matter?"
     look: "Check tree or nested boundaries for clear depth, actual containment and accessible leaf comparisons, and whether shared subdivisions are shown as such."
@@ -3412,6 +3483,7 @@ questions:
       - { book: munzner, page: 208, chapter: "9 Arrange Networks and Trees", quote: "Explore topology, locate paths and clusters. Nodes: 1000-10,000." }
       - { book: munzner, page: 212, chapter: "9 Arrange Networks and Trees", quote: "found by counting the number of filled-in cells" }
       - { book: munzner, page: 358, chapter: "15 Analysis Case Studies", quote: "a task that is easy with node-link views" }
+      - { book: lanum, page: 14, chapter: "1 Getting to know graph visualization", quote: "they might prefer an association matrix, which is a different way of representing graphs" }
     principle: "Choose network form by task"
     text: "Does the network representation support the intended route, adjacency or link-value reading at the displayed density?"
     look: "Compare whether a node-link view makes routes traceable or a matrix makes dense links and relevant cell values easier to look up."
@@ -3492,6 +3564,8 @@ questions:
       - { book: aigner, page: 104, chapter: "4 Crafting Visualizations of Time-Oriented Data", quote: "Yellow encodes a match of some selection criteria" }
       - { book: aigner, page: 107, chapter: "4 Crafting Visualizations of Time-Oriented Data", quote: "represented by only a narrow range of colors." }
       - { book: aigner, page: 107, chapter: "4 Crafting Visualizations of Time-Oriented Data", quote: "determined by the cumulative frequencies of the bins." }
+      - { book: brewer, page: 450, chapter: "9 Color on Maps", quote: "emphasizes this midrange with a light color and the extremes with contrasting dark hues" }
+      - { book: slocum, page: 270, chapter: "15 Choropleth Mapping", quote: "such differences should be subordinate to lightness differences" }
     principle: "Calibrate the quantitative color scale"
     text: "Does the quantitative scale convey the intended changes without creating spurious boundaries or hiding important differences?"
     look: "Check perceptual step sizes, any explicit bins, diverging center, outlier behavior and how the scale resolves changes of interest."
@@ -3529,6 +3603,7 @@ questions:
       - { book: munzner, page: 107, chapter: "5 Marks and Channels", quote: "Size interacts with many visual channels, including shape." }
       - { book: munzner, page: 109, chapter: "5 Marks and Channels", quote: "it's wise to keep this consideration in mind" }
       - { book: aigner, page: 245, chapter: "Appendix A Survey of Visualization Techniques", quote: "colored to encode additional information, such as the time of day" }
+      - { book: ware, page: 163, chapter: "5 Visual Salience: Finding and Reading Data Glyphs", quote: "avoid designs that rely on conjunctions of basic graphical properties" }
     principle: "Keep simultaneous encodings separable"
     text: "Can readers recover each independent attribute encoded on the same mark without interference from the others?"
     look: "Inspect bivariate colors and combinations of size, width, height, position or other channels for any unintended composite reading."
@@ -3690,6 +3765,7 @@ questions:
       - { book: aigner, page: 303, chapter: "Appendix A Survey of Visualization Techniques", quote: "including further visual cues in addition to arrows" }
       - { book: aigner, page: 90, chapter: "4 Crafting Visualizations of Time-Oriented Data", quote: "the authors advise to use segment length whenever possible" }
       - { book: aigner, page: 326, chapter: "Appendix A Survey of Visualization Techniques", quote: "the change over time can be represented by traces" }
+      - { book: ware, page: 352, chapter: "9 Images, Narrative, and Gestures for Explanation", quote: "to help maintain visual continuity from one view of a data space to another" }
     principle: "Make individual trajectories traceable"
     text: "Can readers follow the same entity or observation across occasions, states or coordinated views?"
     look: "Inspect stable identifiers and positions, meaningful path connections, time and direction cues, and whether the displayed sampling supports tracking important changes."
@@ -3712,6 +3788,7 @@ questions:
       - { book: aigner, page: 263, chapter: "Appendix A Survey of Visualization Techniques", quote: "with minimal crossings, bend angles, and display space" }
       - { book: aigner, page: 344, chapter: "Appendix A Survey of Visualization Techniques", quote: "reduce edge crossing and straighten unnecessarily curvy edges" }
       - { book: aigner, page: 383, chapter: "Appendix A Survey of Visualization Techniques", quote: "to alleviate problems with arcs crossing multiple axes" }
+      - { book: lanum, page: 54, chapter: "3 An introduction to Gephi and KeyLines", quote: "isolated nodes with few connections end up far from the middle" }
     principle: "Reduce obstacles to path tracing"
     text: "Can readers trace the relevant links in a network or flow display through its actual layout?"
     look: "Look for avoidable crossings, bends, overlaps and ambiguous endpoints. Check that any repeated node is identifiably the same entity."
@@ -3744,6 +3821,149 @@ questions:
     kinds: ["any"]
     facts: []
     plotly: "Choose marks and channels that match the variable types and comparison task in Plotly."
+    mode: "judgment"
+  - id: dashboard-single-screen
+    tier: bad
+    task: multipanel
+    primary_workflow: views
+    workflows: ["views"]
+    sources:
+      - { book: few2006, page: 27, chapter: "1 Clarifying the Vision", quote: "The information must fit on a single screen, entirely available within the viewer's eye span" }
+      - { book: few2006, page: 39, chapter: "3 Thirteen Common Mistakes in Dashboard Design", quote: "something powerful happens when things are seen together, all within eye span" }
+      - { book: tufte1990, page: 50, chapter: "2 Micro/Macro Readings", quote: "the more relevant information within eyespan, the better" }
+    principle: "Fit a monitoring dashboard on one screen"
+    text: "Does a monitoring dashboard show everything that must be compared on one screen, with no scrolling or switching between screens?"
+    look: "The total canvas height against a common screen, and the measures a viewer must scroll or click to see together."
+    kinds: ["panels"]
+    facts: ["canvas"]
+    plotly: "Size the make_subplots layout to one screen with compact marks, and move detail to a linked view."
+    mode: "judgment"
+  - id: kpi-comparison-context
+    tier: bad
+    task: amounts
+    primary_workflow: views
+    workflows: ["views"]
+    sources:
+      - { book: few2006, page: 43, chapter: "3 Thirteen Common Mistakes in Dashboard Design", quote: "Supplying the right context for key measures makes the difference between numbers that just sit there" }
+      - { book: few2006, page: 35, chapter: "2 Variations in Dashboard Uses and Data", quote: "it is usually helpful to compare them to one or more related measures to provide context" }
+      - { book: wexler, page: 43, chapter: "2 Course Metrics Dashboard", quote: "a target line can add context to the data" }
+    principle: "Give each headline measure a comparison"
+    text: "Does each headline number come with the target, prior period or range that tells the reader whether it is good or bad?"
+    look: "Single big numbers, gauges and indicator tiles that stand alone without a target, a prior value or a short history."
+    kinds: ["panels"]
+    facts: []
+    plotly: "Use go.Indicator(mode=\"number+delta\") with a reference value, or a bar with a target marker."
+    mode: "judgment"
+  - id: dashboard-priority-placement
+    tier: bad
+    task: layout-and-type
+    primary_workflow: views
+    workflows: ["views"]
+    sources:
+      - { book: few2006, page: 56, chapter: "3 Thirteen Common Mistakes in Dashboard Design", quote: "The most important data ought to be prominent." }
+      - { book: few2006, page: 57, chapter: "3 Thirteen Common Mistakes in Dashboard Design", quote: "your eyes should immediately be drawn to the information that is most important" }
+      - { book: wexler, page: 75, chapter: "5 Executive Sales Dashboard", quote: "The top left of the dashboard is devoted to the table shown in Figure 5.4." }
+    principle: "Give the most important measures the most prominent place"
+    text: "Do the most important measures sit in the most prominent position and size, with supporting detail smaller and lower?"
+    look: "Which panel holds the top left and the largest area, and whether that panel carries the measure the reader needs first."
+    kinds: ["panels"]
+    facts: ["canvas"]
+    plotly: "Order the make_subplots specs so the key measure takes the first row and the widest column."
+    mode: "judgment"
+  - id: alerts-reserved-for-exceptions
+    tier: bad
+    task: color-and-encoding
+    primary_workflow: views
+    workflows: ["views"]
+    sources:
+      - { book: few2006, page: 132, chapter: "6 Effective Dashboard Display Media", quote: "If everything's fine, you don't need to draw attention to the data." }
+      - { book: few2006, page: 132, chapter: "6 Effective Dashboard Display Media", quote: "Try to limit alert levels to a maximum of two, and ideally to one." }
+      - { book: ware, page: 160, chapter: "5 Visual Salience: Finding and Reading Data Glyphs", quote: "a symbol should be the only object in a display that is distinctive on a particular feature channel" }
+    principle: "Reserve alerts for what needs attention"
+    text: "Are alert colors and icons limited to the few measures that need action, with one alert meaning and no mark on measures that are fine?"
+    look: "Green, amber and red marks on every tile, several alert levels, and whether an exception still stands out."
+    kinds: ["panels"]
+    facts: ["colors"]
+    plotly: "Draw normal values in a neutral color and mark only the exceptions with one accent color."
+    mode: "judgment"
+  - id: tabular-figures-in-columns
+    tier: ugly
+    task: tables
+    primary_workflow: tables
+    workflows: ["tables"]
+    sources:
+      - { book: butterick, page: 82, chapter: "Monospaced fonts", quote: "so that columns of numbers will line up" }
+      - { book: butterick, page: 99, chapter: "Alternate figures", quote: "If they're the same length, then your font has tabular figures." }
+    principle: "Set numeric columns in tabular figures"
+    text: "Are numeric columns set in tabular figures of equal width, so digits of the same place value line up down the column?"
+    look: "Right-aligned numbers whose ones, tens and decimal points drift sideways because the font uses proportional figures."
+    kinds: ["table"]
+    facts: ["table-numbers"]
+    plotly: "Set font-variant-numeric: tabular-nums on numeric cells in great-tables or AG Grid, or pick a go.Table font with tabular figures."
+    mode: "judgment"
+  - id: text-line-length
+    tier: ugly
+    scope: page
+    task: layout-and-type
+    primary_workflow: views
+    workflows: ["views"]
+    sources:
+      - { book: butterick, page: 6, chapter: "Summary of key rules", quote: "The average line length should be 45-90 characters (including spaces)." }
+    principle: "Keep text lines 45 to 90 characters long"
+    text: "Do the paragraphs, notes and long annotations around the displays run 45 to 90 characters a line?"
+    look: "Full-width text blocks on a wide report or dashboard, and annotations that run across the whole plot."
+    kinds: ["any"]
+    facts: ["text"]
+    plotly: "Break long annotations with <br> and set a max-width near 65 characters on Dash text blocks."
+    mode: "judgment"
+  - id: choropleth-rates-not-counts
+    tier: wrong
+    task: geospatial
+    primary_workflow: views
+    workflows: ["views"]
+    sources:
+      - { book: slocum, page: 9, chapter: "1 Introduction", quote: "Choropleth maps of raw totals tend to portray large areas as having high values of a mapped attribute" }
+      - { book: monmonier, page: 33, chapter: "2 Elements of the Map", quote: "point symbols varying in size are more appropriate than area symbols varying in graytone" }
+      - { book: monmonier, page: 34, chapter: "2 Elements of the Map", quote: "spurious choropleth maps based on magnitude yet suggesting density or concentration" }
+    principle: "Shade areas by rates, not raw counts"
+    text: "Does a shaded area map show a rate, density or share, leaving raw counts to sized point symbols?"
+    look: "A choropleth whose color encodes a total such as population, cases or sales, so large or populous areas look high."
+    kinds: ["map"]
+    facts: []
+    plotly: "Divide by population or area before px.choropleth, or draw counts with px.scatter_geo and size."
+    mode: "judgment"
+  - id: map-class-breaks
+    tier: bad
+    task: geospatial
+    primary_workflow: views
+    workflows: ["views"]
+    sources:
+      - { book: monmonier, page: 173, chapter: "11 Data Maps: A Thicket of Thorny Choices", quote: "Arbitrary selection of breaks between categories might mask a clear, coherent trend" }
+      - { book: slocum, page: 89, chapter: "5 Data Classification", quote: "the purpose of natural breaks is to minimize differences between data values in the same class" }
+      - { book: slocum, page: 88, chapter: "5 Data Classification", quote: "It fails to consider how the data are distributed along the number line." }
+      - { book: brewer, page: 449, chapter: "9 Color on Maps", quote: "As the number of classes increases, it becomes more likely that adjacent colors in a sequence will be too similar" }
+    principle: "Choose map classes from the data distribution"
+    text: "Do the class breaks of a classed map follow the distribution of the data, with few enough classes to tell their colors apart and the method stated?"
+    look: "Break values against a sorted list of the data, the number of classes, and a legend that names the method."
+    kinds: ["map"]
+    facts: []
+    plotly: "Compute the breaks from the data, cut the column into ordered classes, and pass them to color with a sequential color_discrete_sequence."
+    mode: "judgment"
+  - id: network-density-reduction
+    tier: bad
+    task: color-and-encoding
+    primary_workflow: views
+    workflows: ["views"]
+    sources:
+      - { book: lanum, page: 44, chapter: "2 Case studies", quote: "Nodelink visualizations aren't particularly helpful when everything is linked to everything else." }
+      - { book: lanum, page: 24, chapter: "2 Case studies", quote: "There's a temptation in graph visualizations to show more and more data all at once" }
+      - { book: lanum, page: 56, chapter: "3 An introduction to Gephi and KeyLines", quote: "Filtering is the most basic way of paring down the size of a visualization" }
+    principle: "Filter a dense network before drawing it"
+    text: "Is a dense network filtered or grouped down to the nodes and links the question needs, instead of drawing every link at once?"
+    look: "A hairball where links cover the canvas, and whether a threshold on link weight or node degree would leave the structure readable."
+    kinds: ["any"]
+    facts: []
+    plotly: "Filter links by weight or nodes by degree before building the go.Scatter edge traces."
     mode: "judgment"
 findings:
   - id: non-zero-baseline
@@ -4015,6 +4235,7 @@ conflicts:
   - question: type-case
     positions:
       knaflic: "are written all in caps for easy scanning."
+      butterick: "all caps are fine for less than one line of text."
       jenkinson: "full caps are used for the title proper;"
     chosen: "Set titles and labels in sentence case and report all-caps titles as ugly; short scannable kicker labels or legacy print styles may be accepted with a reason."
   - question: table-header-clarity

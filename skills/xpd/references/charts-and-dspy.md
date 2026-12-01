@@ -13,8 +13,8 @@ that match detected artifacts or open ledgers, and coordinates durable multi-tra
 | Track | Command | Scope |
 | --- | --- | --- |
 | `charts` | `xpd charts` | Single-panel statistical charts in Plotly, Matplotlib, Seaborn, pandas, and JS/TS Plotly (110 principles) |
-| `tables` | `xpd tables` | Presentation tables and data grids in great-tables `GT`, pandas `Styler`, `go.Table`, Dash AG Grid, and AG Grid React/Community (44 principles); start a new table from `xpd api xpd/recipe/great-table` |
-| `views` | `xpd views` | Multi-panel layouts, Dash dashboards, geospatial maps, networks, hierarchies, flows, and report narrative (61 principles) |
+| `tables` | `xpd tables` | Presentation tables and data grids in great-tables `GT`, pandas `Styler`, `go.Table`, Dash AG Grid, and AG Grid React/Community (45 principles); start a new table from `xpd api xpd/recipe/great-table` |
+| `views` | `xpd views` | Multi-panel layouts, Dash dashboards, geospatial maps, networks, hierarchies, flows, and report narrative (69 principles) |
 | `animate` | `xpd animate` | Editable `ManimGX` motion explainers, previews, and final renders (see `xpd-animate`) |
 
 - **Playbook**: run `xpd api xpd/recipe/plotly-chart` before building or revising Plotly figures.

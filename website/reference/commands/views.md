@@ -1,4 +1,4 @@
-Use `xpd views` when you build, revise, or review multi-panel layouts, Dash dashboards, geospatial maps, networks, hierarchies, flows, and page-level narrative presentation. It checks small multiples, compound panel colors, equal-area choropleths, headlines, captions, provenance, and multi-figure coherence against the 61 view principles in `rules/xpd/present.yml`. See the [view review guide](../../guides/views/) and [view gallery](../../guides/view-examples/).
+Use `xpd views` when you build, revise, or review multi-panel layouts, Dash dashboards, geospatial maps, networks, hierarchies, flows, and page-level narrative presentation. It checks small multiples, compound panel colors, equal-area choropleths, headlines, captions, provenance, and multi-figure coherence against the 69 view principles in `rules/xpd/present.yml`. See the [view review guide](../../guides/views/) and [view gallery](../../guides/view-examples/).
 
 ## Examples
 
@@ -6,7 +6,7 @@ Use `xpd views` when you build, revise, or review multi-panel layouts, Dash dash
 $ xpd views --questions --format json | jq '{workflow, questions: (.questions | length), findings: (.findings | length)}'
 {
   "workflow": "views",
-  "questions": 61,
+  "questions": 69,
   "findings": 27
 }
 ```

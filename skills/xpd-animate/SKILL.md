@@ -16,6 +16,16 @@ Use `xpd animate` when the user wants a rendered explanation, diagram, chart, ma
 5. Inspect before encoding video: run `xpd animate inspect <file> <Scene> --json` to check the timeline, annotated storyboard, and 2D layout diagnostics (clipping, text overlap, lines or fills over text, small labels). Pass `--time 1.5,end` to inspect exact moments.
 6. Render a fast draft (`--profile draft`, 480p15) or start a durable workflow preview (`xpd animate start` or `--profile preview`, 1080p60) and inspect the storyboard. Approve the inspected revision (`xpd animate approve`) to render final quality (4K60). Return the video, beat sheet, and source bundle or manifest.
 
+## Motion a viewer can follow
+
+These limits come from Colin Ware, "Information Visualization: Perception for Design", fourth edition (2021), guidelines G4.3, G6.30, G9.8, G9.12, and G9.13.
+
+- **Pace:** Move objects at 0.5 to 4 degrees of visual angle per second, roughly 2 to 14 percent of the frame width per second when the frame spans about 28 degrees, as a laptop screen does at arm's length.
+- **Segments:** Break the animation into short beats with one change each, and hold the result before the next beat.
+- **Continuity:** Keep anchor objects on screen across a transition so the viewer can follow what moved.
+- **Contrast:** Give moving marks a luminance difference from the background, since a hue difference alone is hard to track in motion.
+- **Narration:** Highlight a part just before the caption or voice that describes it.
+
 ## CLI and profiles
 
 ```sh
