@@ -1,7 +1,8 @@
-import plotly.graph_objects as go
+import pandas as pd
+from great_tables import GT, loc, style
 
-TITLE = "Daily orders by fulfillment method"
 COLUMNS = ["Fulfillment method", "Orders received", "Orders dispatched", "Net change"]
+FIELDS = ["method", "received", "dispatched", "change"]
 
 
 def load_data():
@@ -18,65 +19,70 @@ def value_table(data):
     return {"columns": COLUMNS, "rows": [list(row) for row in data]}
 
 
-def table_trace(columns, rows, align, widths, *, row_height=28, header_height=34, fill="#ffffff"):
-    return go.Table(
-        columnwidth=widths,
-        header={
-            "values": [f"<b>{column}</b>" for column in columns],
-            "align": align,
-            "height": header_height,
-            "fill": {"color": "#eef2f6"},
-            "line": {"width": 0},
-            "font": {"color": "#1f2937", "size": 13},
-        },
-        cells={
-            "values": list(zip(*rows, strict=True)),
-            "align": align,
-            "height": row_height,
-            "fill": {"color": fill},
-            "line": {"width": 0},
-            "font": {"color": "#1f2937", "size": 13},
-        },
+def warm_editorial_table(table: GT) -> GT:
+    return (
+        table.opt_table_font(font=["Inter", "system-ui", "sans-serif"])
+        .opt_align_table_header(align="left")
+        .tab_options(
+            table_background_color="#FFF7ED",
+            table_font_color="#1C1917",
+            table_font_size="14px",
+            table_border_top_style="none",
+            table_border_bottom_color="#E7DDD2",
+            heading_title_font_size="18px",
+            heading_subtitle_font_size="13px",
+            heading_border_bottom_style="none",
+            column_labels_font_weight="600",
+            column_labels_border_top_style="none",
+            column_labels_border_bottom_color="#1C1917",
+            column_labels_border_bottom_width="1px",
+            column_labels_vlines_style="none",
+            table_body_hlines_color="#E7DDD2",
+            table_body_vlines_style="none",
+            table_body_border_bottom_color="#E7DDD2",
+            row_group_font_weight="600",
+            row_group_border_top_color="#E7DDD2",
+            row_group_border_bottom_color="#E7DDD2",
+            stub_border_style="none",
+            summary_row_border_color="#1C1917",
+            grand_summary_row_border_color="#1C1917",
+            source_notes_font_size="12px",
+        )
+        .tab_style(
+            style=style.text(font="Georgia, 'Times New Roman', serif", weight="600"),
+            locations=loc.title(),
+        )
+        .tab_style(style=style.text(color="#57534E"), locations=loc.subtitle())
+        .tab_style(style=style.text(color="#57534E"), locations=loc.source_notes())
     )
 
 
-def style_table(fig, title, *, height=280, top=60, bottom=16):
-    fig.update_layout(
-        template="simple_white",
-        font={"family": "Inter, system-ui, -apple-system, sans-serif", "color": "#1f2937"},
-        title={"text": title, "x": 0.04, "xanchor": "left"},
-        height=height,
-        margin={"l": 24, "r": 24, "t": top, "b": bottom},
+def order_table(data) -> GT:
+    frame = pd.DataFrame(data, columns=FIELDS)
+    return warm_editorial_table(
+        GT(frame, rowname_col="method")
+        .tab_header(
+            title="Daily orders by fulfillment method",
+            subtitle="Orders per day, with received minus dispatched as the net change",
+        )
+        .tab_spanner(label="Orders", columns=["received", "dispatched"])
+        .cols_label(received="Received", dispatched="Dispatched", change="Net change")
+        .fmt_integer(columns="change", force_sign=True)
+        .tab_source_note("Source: illustrative fulfillment counts.")
     )
-    return fig
 
 
-def order_rows(data):
-    return [
-        (method, received, dispatched, f"{change:+d}" if change else "0")
-        for method, received, dispatched, change in data
-    ]
-
-
-def make_before(data) -> go.Figure:
-    rows = order_rows(data)
-    trace = table_trace(
-        COLUMNS,
-        rows,
-        ["left", "right", "right", "right"],
-        [1, 1, 1, 3],
-        row_height=20,
-        header_height=24,
+def make_before(data) -> GT:
+    return order_table(data).tab_options(
+        data_row_padding="1px",
+        data_row_padding_horizontal="2px",
+        column_labels_padding="1px",
+        column_labels_padding_horizontal="2px",
     )
-    return style_table(go.Figure(trace), TITLE)
 
 
-def make_after(data) -> go.Figure:
-    rows = order_rows(data)
-    trace = table_trace(
-        COLUMNS, rows, ["left", "right", "right", "right"], [2.4, 1.35, 1.55, 1.15], row_height=32
-    )
-    return style_table(go.Figure(trace), TITLE)
+def make_after(data) -> GT:
+    return order_table(data).tab_options(data_row_padding="8px", data_row_padding_horizontal="14px")
 
 
 EXAMPLE = {
@@ -84,14 +90,13 @@ EXAMPLE = {
     "question": "Which fulfillment methods received more orders than they dispatched?",
     "book": {"quote": "white space between the columns of data is too narrow", "page": 147},
     "before": {
-        "caption": "Narrow label and count columns force long text to wrap into rows too "
-        "short to fit it.",
+        "caption": "Two pixels of padding leave the counts of adjacent columns nearly "
+        "touching, and the rows crowd each other.",
         "summary": "Standard home delivery added six orders and scheduled collection point "
         "added 12.",
     },
     "after": {
-        "caption": "The label and dispatch columns get more room, and taller rows separate "
-        "their entries.",
+        "caption": "Wider padding separates the columns, and taller rows separate their entries.",
         "summary": "Standard home delivery added six orders and scheduled collection point "
         "added 12.",
     },

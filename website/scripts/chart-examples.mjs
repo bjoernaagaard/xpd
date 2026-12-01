@@ -32,7 +32,7 @@ const WORKFLOW_GALLERIES = [
     slug: 'table-examples',
     title: 'Table gallery',
     sidebarLabel: 'All before and after tables',
-    description: (count) => `Compare before and after Plotly displays for all ${count} presentation table principles.`,
+    description: (count) => `Compare before and after Plotly and great-tables displays for all ${count} presentation table principles.`,
   },
   {
     workflow: 'views',
@@ -146,9 +146,9 @@ async function measureFigure(xpd, workflow, variant, file, payload) {
   const runtime = report.read?.facts;
   const measured = runtime?.figures?.[0];
   if (report.read?.files !== 1 || report.read?.python !== 1 || runtime?.error || runtime?.figures?.length !== 1
-    || measured.name !== variant || measured.library !== 'plotly' || measured.unresolved !== null
+    || measured.name !== variant || !['plotly', 'great-tables'].includes(measured.library) || (measured.unresolved ?? null) !== null
     || !measured.facts || !Array.isArray(report.findings)) {
-    throw new Error(`expected one scanned Python file and one measured Plotly figure: ${JSON.stringify(report)}`);
+    throw new Error(`expected one scanned Python file and one measured Plotly or great-tables figure: ${JSON.stringify(report)}`);
   }
   return report;
 }

@@ -34,11 +34,10 @@ const PYTHON_AG_GRID_DIALECT: AgGridDialect = AgGridDialect {
     zebra_evidence: "AG Grid sets `oddRowBackgroundColor` zebra striping. Use plain backgrounds with subtle horizontal topical dividers.",
 };
 
-/// Chart and table libraries whose calls xpd does not parse statically, still listed when imported.
-const OTHER_LIBRARIES: [&str; 8] = [
+/// Chart libraries whose calls xpd does not parse statically, still listed when imported.
+const OTHER_LIBRARIES: [&str; 7] = [
     "altair",
     "bokeh",
-    "great_tables",
     "holoviews",
     "hvplot",
     "plotnine",
@@ -232,7 +231,7 @@ pub(crate) fn survey_file(
     }
 
     let mut libraries: BTreeSet<&'static str> = figures.iter().map(|fig| fig.library).collect();
-    for library in ["plotly", "dash", "matplotlib", "seaborn"]
+    for library in ["plotly", "dash", "great_tables", "matplotlib", "seaborn"]
         .into_iter()
         .chain(OTHER_LIBRARIES)
     {
@@ -568,6 +567,8 @@ fn classify(
             found.push(("panels", "dash"));
         } else if name == "dash_ag_grid.AgGrid" {
             found.push(("table", "ag-grid"));
+        } else if name == "great_tables.GT" {
+            found.push(("table", "great_tables"));
         } else if let Some(function) = name.strip_prefix("seaborn.") {
             if let Some(kind) = seaborn_kind(function) {
                 found.push((kind, "seaborn"));

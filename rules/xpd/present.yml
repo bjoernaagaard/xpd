@@ -78,11 +78,11 @@ facts:
   - id: banking
     text: "Median absolute slope angle of line segments in pixels, checking whether a time-series aspect ratio banks near 45 degrees."
   - id: table-borders
-    text: "Table cell borders, vertical gridlines, and alternating row striping in Plotly go.Table and AG Grid."
+    text: "Table cell borders, vertical gridlines, alternating row striping, and cell padding in Plotly go.Table, AG Grid, and rendered great-tables or pandas Styler HTML."
   - id: table-numbers
     text: "Numeric column formatting, decimal consistency, alignment, and zero versus missing value presentation in tables."
   - id: table-structure
-    text: "Table row count, topical row grouping, header clarity, and alphabetical versus value-based row ordering."
+    text: "Table row count, topical row grouping, header clarity, spanners, summary rows, notes, and alphabetical versus value-based row ordering."
   - id: color-cvd
     text: "Machado color-vision deficiency pairwise distances, discrete palette size, fill chroma saturation, and legend visual order."
   - id: distributions
@@ -1297,9 +1297,9 @@ questions:
     text: "Does the table state its title, units, sample or scope, and data source clearly beside or inside the display so the numbers stand on their own?"
     look: "Table title, subtitle, column units, footnotes, and source attribution."
     kinds: ["table"]
-    facts: ["table-structure"]
+    facts: ["table-structure", "text"]
     plotly: "Place a plain title, unit labels in headers, and a source note directly with the go.Table or AgGrid."
-    mode: "judgment"
+    mode: "hybrid"
   - id: table-semi-graphic
     tier: ugly
     task: tables
@@ -2585,9 +2585,9 @@ questions:
     text: "Do stubs, headers, spanners and indents make the table's row and column hierarchy unmistakable?"
     look: "Check that each heading covers the intended rows or columns, subordinate categories are apparent and heads align with the entries they govern."
     kinds: ["table"]
-    facts: []
+    facts: ["table-structure"]
     plotly: "Structure go.Table or AG Grid headers, units, alignment, totals, and notes so readers scan values cleanly."
-    mode: "judgment"
+    mode: "hybrid"
   - id: table-headnote-for-reading-context
     tier: bad
     task: tables
@@ -2658,9 +2658,9 @@ questions:
     text: "Do column widths and row and column gaps make table entries and headings easy to scan at final size?"
     look: "Inspect the longest labels, signs and note markers, the space around spanners and the gaps needed to follow a wide row or dense column."
     kinds: ["table"]
-    facts: []
+    facts: ["table-borders"]
     plotly: "Structure go.Table or AG Grid headers, units, alignment, totals, and notes so readers scan values cleanly."
-    mode: "judgment"
+    mode: "hybrid"
   - id: table-subtotals-and-totals
     tier: bad
     task: tables
@@ -2678,9 +2678,9 @@ questions:
     text: "Are the needed totals and subtotals visible at predictable locations beside the groups they summarize?"
     look: "Check whether summaries appear at the useful levels, whether their roles are labeled and whether placement and styling distinguish summaries from individual records."
     kinds: ["table"]
-    facts: []
+    facts: ["table-structure", "table-borders"]
     plotly: "Structure go.Table or AG Grid headers, units, alignment, totals, and notes so readers scan values cleanly."
-    mode: "judgment"
+    mode: "hybrid"
   - id: coherent-uncertainty-scale
     tier: wrong
     task: uncertainty
@@ -3929,6 +3929,21 @@ findings:
     group: tabular-presentation
   - id: table-missing-zero-ambiguity
     questions: [zero-and-missing]
+    group: tabular-presentation
+  - id: table-missing-title
+    questions: [table-caption-and-source]
+    group: tabular-presentation
+  - id: table-missing-source
+    questions: [table-caption-and-source]
+    group: tabular-presentation
+  - id: table-flattened-heading-hierarchy
+    questions: [table-heading-hierarchy]
+    group: tabular-presentation
+  - id: table-total-not-set-apart
+    questions: [table-subtotals-and-totals]
+    group: tabular-presentation
+  - id: table-cramped-cells
+    questions: [table-spacing-and-fit]
     group: tabular-presentation
   - id: legend-inside-plot
     questions: [keep-plot-text-clear]

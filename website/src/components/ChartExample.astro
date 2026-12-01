@@ -268,6 +268,11 @@ for (const row of (table?.rows ?? []) as Cell[][]) {
     display: block;
   }
 
+  .chart[data-html-table] {
+    display: block;
+    overflow-x: auto;
+  }
+
   figcaption {
     margin-block-start: 0.5rem;
   }
@@ -428,14 +433,22 @@ for (const row of (table?.rows ?? []) as Cell[][]) {
     return { data, layout: { ...layout, ...frameControls, ...dimensions } };
   }
 
+  function showHtmlTable(chart: HTMLElement, html: string) {
+    const root = chart.shadowRoot ?? chart.attachShadow({ mode: 'open' });
+    root.innerHTML = html;
+    chart.dataset.htmlTable = '';
+  }
+
   async function draw(chart: HTMLElement) {
     try {
-      const [plotly, response] = await Promise.all([
-        loadPlotly(chart.dataset.plotlyBundle!),
-        fetch(chart.dataset.plotlySpec!),
-      ]);
-      if (!response.ok) throw new Error(`Plotly figure request failed: ${response.status}`);
-      const spec: FigureSpec = await response.json();
+      const response = await fetch(chart.dataset.plotlySpec!);
+      if (!response.ok) throw new Error(`Figure request failed: ${response.status}`);
+      const spec: FigureSpec & { html?: string } = await response.json();
+      if (typeof spec.html === 'string') {
+        showHtmlTable(chart, spec.html);
+        return;
+      }
+      const plotly = await loadPlotly(chart.dataset.plotlyBundle!);
       const variant = chart.dataset.plotlyVariant ?? 'after';
       const { width = 700, height = 450 } = spec.layout ?? {};
       chart.dataset.plotlyLoading = '';

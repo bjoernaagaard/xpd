@@ -67,7 +67,7 @@ Read the linked reference file before running a workflow track:
 | `math-opt` | CVXPY DCP and units, solver status, pymoo Pareto, skfolio, CVaR | [references/data-ml.md](references/data-ml.md) |
 | `present` | Triage and coordinate `charts`, `tables`, `views`, and `animate` | [references/charts-and-dspy.md](references/charts-and-dspy.md) |
 | `charts` | Single-panel statistical charts in Plotly, Matplotlib, Seaborn, pandas, JS/TS | [references/charts-and-dspy.md](references/charts-and-dspy.md) |
-| `tables` | Presentation tables and AG Grid in Python and JS/TS | [references/charts-and-dspy.md](references/charts-and-dspy.md) |
+| `tables` | Presentation tables in great-tables, pandas Styler, `go.Table` and AG Grid in Python and JS/TS | [references/charts-and-dspy.md](references/charts-and-dspy.md) |
 | `views` | Multi-panel layouts, Dash dashboards, maps, networks, hierarchies, and report narrative | [references/charts-and-dspy.md](references/charts-and-dspy.md) |
 | `dspy` | DSPy 3.5 modules, typed signatures, adapters, concurrency, optimizers | [references/charts-and-dspy.md](references/charts-and-dspy.md) |
 | `untangle` | Coupling (`--map`), wrappers, aliases, shims, dead or facade modules | [references/enhance-and-audit.md](references/enhance-and-audit.md) |

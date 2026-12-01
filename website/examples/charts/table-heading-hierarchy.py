@@ -1,17 +1,16 @@
-import plotly.graph_objects as go
+import pandas as pd
+from great_tables import GT, loc, style
 
-TITLE = "Library loans by collection"
-COLUMNS = ["Collection", "Level", "Loans"]
+COLUMNS = ["Collection", "Loans 2024", "Loans 2025", "Renewals 2024", "Renewals 2025"]
+FIELDS = ["collection", "loans_2024", "loans_2025", "renewals_2024", "renewals_2025"]
 
 
 def load_data():
     return [
-        ("Adult", "Collection", 420),
-        ("Fiction", "Subset", 240),
-        ("Nonfiction", "Subset", 180),
-        ("Children", "Collection", 280),
-        ("Picture books", "Subset", 190),
-        ("Chapter books", "Subset", 90),
+        ("Fiction", 240, 265, 88, 97),
+        ("Picture books", 190, 204, 41, 39),
+        ("Nonfiction", 180, 171, 73, 80),
+        ("Chapter books", 90, 112, 22, 30),
     ]
 
 
@@ -19,73 +18,85 @@ def value_table(data):
     return {"columns": COLUMNS, "rows": [list(row) for row in data]}
 
 
-def table_trace(columns, rows, align, widths, *, row_height=28, header_height=34, fill="#ffffff"):
-    return go.Table(
-        columnwidth=widths,
-        header={
-            "values": [f"<b>{column}</b>" for column in columns],
-            "align": align,
-            "height": header_height,
-            "fill": {"color": "#eef2f6"},
-            "line": {"width": 0},
-            "font": {"color": "#1f2937", "size": 13},
-        },
-        cells={
-            "values": list(zip(*rows, strict=True)),
-            "align": align,
-            "height": row_height,
-            "fill": {"color": fill},
-            "line": {"width": 0},
-            "font": {"color": "#1f2937", "size": 13},
-        },
+def warm_editorial_table(table: GT) -> GT:
+    return (
+        table.opt_table_font(font=["Inter", "system-ui", "sans-serif"])
+        .opt_align_table_header(align="left")
+        .tab_options(
+            table_background_color="#FFF7ED",
+            table_font_color="#1C1917",
+            table_font_size="14px",
+            table_border_top_style="none",
+            table_border_bottom_color="#E7DDD2",
+            heading_title_font_size="18px",
+            heading_subtitle_font_size="13px",
+            heading_border_bottom_style="none",
+            column_labels_font_weight="600",
+            column_labels_border_top_style="none",
+            column_labels_border_bottom_color="#1C1917",
+            column_labels_border_bottom_width="1px",
+            column_labels_vlines_style="none",
+            table_body_hlines_color="#E7DDD2",
+            table_body_vlines_style="none",
+            table_body_border_bottom_color="#E7DDD2",
+            row_group_font_weight="600",
+            row_group_border_top_color="#E7DDD2",
+            row_group_border_bottom_color="#E7DDD2",
+            stub_border_style="none",
+            summary_row_border_color="#1C1917",
+            grand_summary_row_border_color="#1C1917",
+            source_notes_font_size="12px",
+        )
+        .tab_style(
+            style=style.text(font="Georgia, 'Times New Roman', serif", weight="600"),
+            locations=loc.title(),
+        )
+        .tab_style(style=style.text(color="#57534E"), locations=loc.subtitle())
+        .tab_style(style=style.text(color="#57534E"), locations=loc.source_notes())
     )
 
 
-def style_table(fig, title, *, height=280, top=60, bottom=16):
-    fig.update_layout(
-        template="simple_white",
-        font={"family": "Inter, system-ui, -apple-system, sans-serif", "color": "#1f2937"},
-        title={"text": title, "x": 0.04, "xanchor": "left"},
-        height=height,
-        margin={"l": 24, "r": 24, "t": top, "b": bottom},
-    )
-    return fig
-
-
-def make_before(data) -> go.Figure:
-    rows = [(label, loans) for label, _, loans in data]
-    return style_table(
-        go.Figure(table_trace(["Collection", "Loans"], rows, ["left", "right"], [2, 1])),
-        TITLE,
-        height=300,
+def loan_table(data) -> GT:
+    frame = pd.DataFrame(data, columns=FIELDS)
+    return warm_editorial_table(
+        GT(frame, rowname_col="collection")
+        .tab_header(
+            title="Library loans and renewals by collection",
+            subtitle="Items per month, 2024 and 2025",
+        )
+        .tab_source_note("Source: illustrative library circulation counts.")
     )
 
 
-def make_after(data) -> go.Figure:
-    rows = [
-        (f"<b>{label}</b>", f"<b>{loans}</b>")
-        if level == "Collection"
-        else (f"\u00a0\u00a0\u00a0\u00a0{label}", loans)
-        for label, level, loans in data
-    ]
-    trace = table_trace(["Collection", "Loans"], rows, ["left", "right"], [2, 1])
-    return style_table(go.Figure(trace), TITLE, height=300)
+def make_before(data) -> GT:
+    return loan_table(data).cols_label(**dict(zip(FIELDS[1:], COLUMNS[1:], strict=True)))
+
+
+def make_after(data) -> GT:
+    return (
+        loan_table(data)
+        .tab_spanner(label="Loans", columns=["loans_2024", "loans_2025"])
+        .tab_spanner(label="Renewals", columns=["renewals_2024", "renewals_2025"])
+        .cols_label(
+            loans_2024="2024", loans_2025="2025", renewals_2024="2024", renewals_2025="2025"
+        )
+    )
 
 
 EXAMPLE = {
-    "source": "Illustrative loan counts for two library collections and their subgroups.",
-    "question": "Which rows belong to the Children collection?",
-    "book": {"quote": "Row labels that are indented farther indicate subgroups", "page": 82},
+    "source": "Illustrative monthly loan and renewal counts for four library collections.",
+    "question": "Which columns report loans and which report renewals?",
+    "book": {"quote": "umn spanners to group the columns", "page": 86},
     "before": {
-        "caption": "Flat row labels give collection headings and subgroups the same weight "
-        "and alignment.",
-        "summary": "The Children collection has 280 loans, with 190 picture books and 90 "
-        "chapter books.",
+        "caption": "Each column header repeats its measure, so the two measures and the two "
+        "years look like four unrelated columns.",
+        "summary": "Fiction loans rose from 240 to 265, and chapter book loans rose from 90 "
+        "to 112.",
     },
     "after": {
-        "caption": "Bold collection headings govern the indented categories "
-        "directly beneath them.",
-        "summary": "The Children collection has 280 loans, with 190 picture books and 90 "
-        "chapter books.",
+        "caption": "A spanner names each measure once above its two years, which shows the "
+        "column hierarchy.",
+        "summary": "Fiction loans rose from 240 to 265, and chapter book loans rose from 90 "
+        "to 112.",
     },
 }

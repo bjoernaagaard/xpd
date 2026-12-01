@@ -37,7 +37,7 @@ const predicates = {
   },
   'table-caption-and-source': (_, facts) => [
     ['table title', required(facts, 'text.title', string).trim().length > 0],
-    ['percent units', required(facts, 'table-structure.headers', strings).some((header) => /%|percent/i.test(header))],
+    ['percent units', [...required(facts, 'table-structure.headers', strings), ...(facts['table-structure'].spanners ?? [])].some((header) => /%|percent/i.test(header))],
   ],
   'many-numbers': (variant, facts, beforeFacts) => {
     const beforeDensity = required(beforeFacts, 'values.per_square_inch', Number.isFinite);

@@ -20,6 +20,7 @@ METADATA_ASSIGNMENT_ERROR = "The metadata section must assign one literal EXAMPL
 SPLIT_ERROR = "An example needs one top-level make_before, make_after and EXAMPLE, and a preamble"
 VARIANTS = ("before", "after")
 CHART_RENDER_LIBRARIES = (
+    "great-tables",
     "matplotlib",
     "narwhals",
     "numpy",
@@ -152,18 +153,32 @@ def process_chart(
         figure_path = work / f"{variant}.json"
         payload_path = work / f"{variant}.adapter.json"
         section = sections[index + 1]
-        code = (
-            f"{sections[0].rstrip()}\n\n\n{section.strip()}\n\n\n"
-            f'if __name__ == "__main__":\n'
-            f"    print(make_{variant}(load_data()).to_json())\n"
-        )
-        file.write_text(code, encoding="utf-8")
+        body = f"{sections[0].rstrip()}\n\n\n{section.strip()}\n"
         namespace: dict[str, Any] = {
             "__name__": f"_chart_{chart_id}_{variant}",
             "__file__": str(file),
         }
-        exec(compile(code, str(file), "exec"), namespace)  # noqa: S102
-        figure_json = namespace[f"make_{variant}"](namespace["load_data"]()).to_json()
+        exec(compile(body, str(file), "exec"), namespace)  # noqa: S102
+        figure = namespace[f"make_{variant}"](namespace["load_data"]())
+        is_html_table = hasattr(figure, "as_raw_html")
+        render = "as_raw_html" if is_html_table else "to_json"
+        file.write_text(
+            f'{body}\n\nif __name__ == "__main__":\n'
+            f"    print(make_{variant}(load_data()).{render}())\n",
+            encoding="utf-8",
+        )
+        if is_html_table:
+            html = figure.with_id(f"xpd-{chart_id}-{variant}").as_raw_html()
+            raw_spec = {"html": html}
+            figure_path.write_text(json.dumps(raw_spec) + "\n", encoding="utf-8")
+            payload_path.write_text(
+                json.dumps(
+                    {"figures": [{"name": variant, "library": "great-tables", "spec": raw_spec}]}
+                ),
+                encoding="utf-8",
+            )
+            continue
+        figure_json = figure.to_json()
         figure_path.write_text(figure_json + "\n", encoding="utf-8")
         raw_spec = json.loads(figure_json)
         payload_path.write_text(

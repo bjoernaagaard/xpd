@@ -9,6 +9,7 @@
 
 mod chart_python;
 pub(crate) mod color;
+mod html_table;
 mod inventory;
 pub(crate) mod runtime;
 mod tsx;
@@ -111,6 +112,11 @@ pub(crate) enum Kind {
     TableNumberAlignment,
     TableRawHeader,
     TableMissingZeroAmbiguity,
+    TableMissingTitle,
+    TableMissingSource,
+    TableFlattenedHeadingHierarchy,
+    TableTotalNotSetApart,
+    TableCrampedCells,
     LegendInsidePlot,
     MissingLabels,
 }
@@ -133,6 +139,11 @@ impl Kind {
                 | Self::TableNumberAlignment
                 | Self::TableRawHeader
                 | Self::TableMissingZeroAmbiguity
+                | Self::TableMissingTitle
+                | Self::TableMissingSource
+                | Self::TableFlattenedHeadingHierarchy
+                | Self::TableTotalNotSetApart
+                | Self::TableCrampedCells
         )
     }
 }
@@ -198,6 +209,11 @@ pub(crate) enum TableKind {
     TableNumberAlignment,
     TableRawHeader,
     TableMissingZeroAmbiguity,
+    TableMissingTitle,
+    TableMissingSource,
+    TableFlattenedHeadingHierarchy,
+    TableTotalNotSetApart,
+    TableCrampedCells,
     AllCapsText,
 }
 
@@ -362,6 +378,11 @@ impl_presentation_kind!(
         TableNumberAlignment,
         TableRawHeader,
         TableMissingZeroAmbiguity,
+        TableMissingTitle,
+        TableMissingSource,
+        TableFlattenedHeadingHierarchy,
+        TableTotalNotSetApart,
+        TableCrampedCells,
         AllCapsText,
     ]
 );
@@ -1290,10 +1311,10 @@ fn build_checklist(
     checklist
 }
 
-/// Recommended Plotly or AG Grid target call for a figure kind.
+/// Recommended great-tables, Plotly or AG Grid target call for a figure kind.
 pub(crate) fn route_for(kind: &str) -> &'static str {
     match kind {
-        "table" => "go.Table, or AG Grid (dash_ag_grid.AgGrid / AgGridReact)",
+        "table" => "great_tables.GT, go.Table, or AG Grid (dash_ag_grid.AgGrid / AgGridReact)",
         "pie" => "go.Table, or px.bar sorted by value",
         "bar" => "px.bar",
         "histogram" => "px.histogram",

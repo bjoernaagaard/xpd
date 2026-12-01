@@ -3,10 +3,11 @@
 
 The adapter is a Python file defining `figures() -> dict[str, object]`. Supported objects are
 Plotly `go.Figure` (charts and `go.Table`), Dash AG Grid `AgGrid` components (or plain dicts with
-`columnDefs` and `rowData`), and Matplotlib `Figure`, `Axes`, or Seaborn grids. Plotly figures
-are resolved through `full_figure_for_development` when Kaleido is available, falling back to
-`to_dict()`. Matplotlib figures are drawn with the Agg backend. The script prints one JSON object
-with `figures`, or `error` with exit code 2.
+`columnDefs` and `rowData`), great-tables `GT`, pandas `Styler`, a string of HTML with a `<table>`,
+and Matplotlib `Figure`, `Axes`, or Seaborn grids. A `GT` and a `Styler` are rendered to HTML.
+Plotly figures are resolved through `full_figure_for_development` when Kaleido is available,
+falling back to `to_dict()`. Matplotlib figures are drawn with the Agg backend. The script prints
+one JSON object with `figures`, or `error` with exit code 2.
 """
 
 from __future__ import annotations
@@ -76,6 +77,18 @@ def ag_grid_props(figure: object) -> dict | None:
             props = payload.get("props")
             if isinstance(props, dict) and ("columnDefs" in props or "rowData" in props):
                 return props
+    return None
+
+
+def html_table_entry(name: str, figure: object) -> dict | None:
+    """Render a great-tables `GT`, a pandas `Styler` or an HTML `<table>` string to HTML."""
+    module = type(figure).__module__.split(".")[0]
+    if module == "great_tables" and hasattr(figure, "as_raw_html"):
+        return {"name": name, "library": "great-tables", "spec": {"html": figure.as_raw_html()}}
+    if module == "pandas" and type(figure).__name__ == "Styler":
+        return {"name": name, "library": "pandas-styler", "spec": {"html": figure.to_html()}}
+    if isinstance(figure, str) and "<table" in figure.lower():
+        return {"name": name, "library": "html-table", "spec": {"html": figure}}
     return None
 
 
@@ -269,6 +282,9 @@ def extract_figure(name: str, figure: object) -> dict:
     with redirect_stdout(sys.stderr):
         if hasattr(figure, "full_figure_for_development"):
             return plotly_entry(name, figure)
+        table = html_table_entry(name, figure)
+        if table is not None:
+            return table
         grid = ag_grid_props(figure)
         if grid is not None:
             return {"name": name, "library": "ag-grid", "spec": decode_bdata(grid)}
@@ -282,7 +298,10 @@ def extract_figure(name: str, figure: object) -> dict:
         if hasattr(matplotlib_figure(figure), "savefig"):
             return matplotlib_entry(name, figure)
         kind = type(figure).__name__
-        fail_figure_facts(f"{name} is a {kind}, which is no Plotly, AG Grid, or Matplotlib figure")
+        fail_figure_facts(
+            f"{name} is a {kind}, which is no Plotly, AG Grid, great-tables, pandas Styler, "
+            "HTML table, or Matplotlib figure"
+        )
 
 
 def adapter_figures(adapter: Path) -> dict:

@@ -14,6 +14,7 @@ use crate::ledger::adapter_runner::invoke_adapter;
 use crate::ledger::{AdapterPolicy, FindingPlace};
 
 use super::color::{self, Rgb};
+use super::html_table;
 use super::inventory::PresentationWorkflow;
 use super::{
     Finding, Kind, is_all_caps, is_rainbow_scale, legend_inside_plot, looks_like_identifier,
@@ -179,6 +180,9 @@ pub(crate) fn measure(
         let mut figure_findings = Vec::new();
         let facts = match library.as_str() {
             "ag-grid" => analyze_ag_grid(&ctx, spec, &mut figure_findings),
+            "great-tables" | "pandas-styler" | "html-table" => {
+                analyze_html_table(&ctx, spec, &mut figure_findings)
+            }
             "matplotlib" => analyze_matplotlib(
                 &ctx,
                 entry.get("raw").unwrap_or(&Value::Null),
@@ -212,7 +216,10 @@ fn runtime_figure_matches_workflow(
     library: &str,
     spec: &Value,
 ) -> bool {
-    let is_ag_grid = library == "ag-grid";
+    let is_ag_grid = matches!(
+        library,
+        "ag-grid" | "great-tables" | "pandas-styler" | "html-table"
+    );
     let plotly_traces = spec.get("data").and_then(Value::as_array);
     let is_plotly_table_only = plotly_traces.is_some_and(|traces| {
         !traces.is_empty()
@@ -2521,6 +2528,18 @@ fn check_numeric_precision(
             2,
         );
     }
+}
+
+/// Analyzes a rendered HTML table `{ html }` from great-tables, a pandas Styler or an HTML string.
+fn analyze_html_table(ctx: &FigureCtx<'_>, spec: &Value, findings: &mut Vec<Finding>) -> Value {
+    let html = spec.get("html").and_then(Value::as_str).unwrap_or_default();
+    let Some(report) = html_table::measure_html_table(html) else {
+        return json!({"table-structure": {"rows": 0, "columns": 0, "headers": []}});
+    };
+    for defect in report.defects {
+        ctx.push(findings, defect.kind, &defect.key, &defect.evidence, 2);
+    }
+    report.facts
 }
 
 /// Analyzes an AG Grid `{ columnDefs, rowData, defaultColDef, dashGridOptions/gridOptions }` spec.

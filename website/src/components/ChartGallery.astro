@@ -352,6 +352,10 @@ const books = [...bookCounts]
     overflow: hidden;
   }
 
+  .chart[data-html-table] {
+    overflow-x: auto;
+  }
+
   .gallery-pair figcaption {
     margin-block-start: 0.4rem;
     font-size: 0.875rem;
@@ -523,13 +527,24 @@ const books = [...bookCounts]
   const rendered = new Map<HTMLElement, { spec: FigureSpec; variant: string; size: () => { width: number; height: number } }>();
   const config = { displayModeBar: false, responsive: true };
 
+  function showHtmlTable(chart: HTMLElement, html: string) {
+    const root = chart.shadowRoot ?? chart.attachShadow({ mode: 'open' });
+    root.innerHTML = html;
+    chart.dataset.htmlTable = '';
+  }
+
   async function renderChart(chart: HTMLElement) {
     if (!bundleSrc || chart.dataset.plotlyStarted) return;
     chart.dataset.plotlyStarted = '';
     try {
-      const [plotly, response] = await Promise.all([loadPlotly(bundleSrc), fetch(chart.dataset.plotlySpec!)]);
-      if (!response.ok) throw new Error(`Plotly figure request failed: ${response.status}`);
-      const spec: FigureSpec = await response.json();
+      const response = await fetch(chart.dataset.plotlySpec!);
+      if (!response.ok) throw new Error(`Figure request failed: ${response.status}`);
+      const spec: FigureSpec & { html?: string } = await response.json();
+      if (typeof spec.html === 'string') {
+        showHtmlTable(chart, spec.html);
+        return;
+      }
+      const plotly = await loadPlotly(bundleSrc);
       const variant = chart.dataset.plotlyVariant ?? 'after';
       const { width = 700, height = 450 } = spec.layout ?? {};
       const hasTable = spec.data.some(({ type }) => type === 'table');

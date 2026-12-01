@@ -1,4 +1,4 @@
-Use `xpd tables` when you build, revise, or review presentation tables and data grids in Python (Plotly `go.Table`, Dash AG Grid) or JavaScript and TypeScript (`ag-grid-react`, `ag-grid-community`, Plotly table traces). It checks vertical rules, zebra striping, number formatting, decimal alignment, topical row grouping, raw headers, and zero-versus-missing clarity against the 44 tabular principles in `rules/xpd/present.yml`. See the [table review guide](../../guides/tables/) and [table gallery](../../guides/table-examples/).
+Use `xpd tables` when you build, revise, or review presentation tables and data grids in Python (great-tables `GT`, pandas `Styler`, Plotly `go.Table`, Dash AG Grid) or JavaScript and TypeScript (`ag-grid-react`, `ag-grid-community`, Plotly table traces). It checks vertical rules, zebra striping, number formatting, decimal alignment, topical row grouping, raw headers, zero-versus-missing clarity, titles and source notes, spanners, totals, and cell padding against the 44 tabular principles in `rules/xpd/present.yml`. See the [table review guide](../../guides/tables/) and [table gallery](../../guides/table-examples/).
 
 ## Examples
 
@@ -7,7 +7,7 @@ $ xpd tables --questions --format json | jq '{workflow, questions: (.questions |
 {
   "workflow": "tables",
   "questions": 44,
-  "findings": 9
+  "findings": 14
 }
 ```
 

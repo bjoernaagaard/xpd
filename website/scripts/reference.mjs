@@ -29,7 +29,7 @@ const run = (command, args, options = {}) => exec(command, args, { cwd: reposito
 const SAMPLE_LIBRARIES = ['pandas==3.1.1', 'pyarrow==26.0.1', 'scikit-learn==1.9.1', 'joblib==1.6.0', 'numpy==2.5.5'].map((pin) =>
   process.env.XPD_NEWEST_LIBRARIES ? pin.split('==')[0] : pin,
 );
-const CHART_LIBRARIES = ['matplotlib==3.11.2', 'seaborn==0.13.2', 'plotly==7.1.0'].map((pin) => (process.env.XPD_NEWEST_LIBRARIES ? pin.split('==')[0] : pin));
+const CHART_LIBRARIES = ['matplotlib==3.11.2', 'seaborn==0.13.2', 'plotly==7.1.0', 'great-tables==1.2.0'].map((pin) => (process.env.XPD_NEWEST_LIBRARIES ? pin.split('==')[0] : pin));
 
 const SOLVER_LIBRARIES = ['cvxpy==1.9.3', 'scs==3.3.2'].map((pin) => (process.env.XPD_NEWEST_LIBRARIES ? pin.split('==')[0] : pin));
 

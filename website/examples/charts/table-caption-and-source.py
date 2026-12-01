@@ -1,4 +1,7 @@
-import plotly.graph_objects as go
+import pandas as pd
+from great_tables import GT, loc, style
+
+COLUMNS = ["topic", "group", "carter", "reagan", "anderson", "carter_ford"]
 
 
 def load_data():
@@ -26,67 +29,68 @@ def value_table(data):
     }
 
 
-def make_before(data) -> go.Figure:
-    values = list(zip(*(row[1:] for row in data), strict=True))
-    fig = go.Figure(
-        go.Table(
-            header={
-                "values": ["Voter group", "Carter", "Reagan", "Anderson", "Carter and Ford"],
-                "align": ["left", "right", "right", "right", "right"],
-            },
-            cells={"values": values, "align": ["left", "right", "right", "right", "right"]},
-            columnwidth=[2, 1, 1, 1, 1],
+def warm_editorial_table(table: GT) -> GT:
+    return (
+        table.opt_table_font(font=["Inter", "system-ui", "sans-serif"])
+        .opt_align_table_header(align="left")
+        .tab_options(
+            table_background_color="#FFF7ED",
+            table_font_color="#1C1917",
+            table_font_size="14px",
+            table_border_top_style="none",
+            table_border_bottom_color="#E7DDD2",
+            heading_title_font_size="18px",
+            heading_subtitle_font_size="13px",
+            heading_border_bottom_style="none",
+            column_labels_font_weight="600",
+            column_labels_border_top_style="none",
+            column_labels_border_bottom_color="#1C1917",
+            column_labels_border_bottom_width="1px",
+            column_labels_vlines_style="none",
+            table_body_hlines_color="#E7DDD2",
+            table_body_vlines_style="none",
+            table_body_border_bottom_color="#E7DDD2",
+            row_group_font_weight="600",
+            row_group_border_top_color="#E7DDD2",
+            row_group_border_bottom_color="#E7DDD2",
+            stub_border_style="none",
+            summary_row_border_color="#1C1917",
+            grand_summary_row_border_color="#1C1917",
+            source_notes_font_size="12px",
         )
+        .tab_style(
+            style=style.text(font="Georgia, 'Times New Roman', serif", weight="600"),
+            locations=loc.title(),
+        )
+        .tab_style(style=style.text(color="#57534E"), locations=loc.subtitle())
+        .tab_style(style=style.text(color="#57534E"), locations=loc.source_notes())
     )
-    fig.update_layout(
-        template="simple_white", height=360, margin={"l": 12, "r": 12, "t": 52, "b": 12}
-    )
-    return fig
 
 
-def make_after(data) -> go.Figure:
-    values = list(zip(*(row[1:] for row in data), strict=True))
-    align = ["left", "right", "right", "right", "right"]
-    fig = go.Figure(
-        go.Table(
-            header={
-                "values": [
-                    "Voter group",
-                    "Carter 1980 (%)",
-                    "Reagan 1980 (%)",
-                    "Anderson 1980 (%)",
-                    "Carter and Ford 1976 (%)",
-                ],
-                "align": align,
-                "fill": {"color": "rgba(15,23,42,0.04)"},
-                "line": {"color": "#cbd5e1", "width": 1},
-                "font": {"color": "#1f2937", "size": 12},
-                "height": 34,
-            },
-            cells={
-                "values": values,
-                "align": align,
-                "fill": {"color": "rgba(0,0,0,0)"},
-                "line": {"width": 0},
-                "font": {"color": "#1f2937", "size": 12},
-                "height": 28,
-            },
-            columnwidth=[2, 1, 1, 1, 1],
+def vote_table(data) -> GT:
+    frame = pd.DataFrame(data, columns=COLUMNS)
+    return warm_editorial_table(
+        GT(frame, rowname_col="group", groupname_col="topic").cols_label(
+            carter="Carter", reagan="Reagan", anderson="Anderson", carter_ford="Carter and Ford"
         )
     )
-    fig.update_layout(
-        template="simple_white",
-        font={"family": "Inter, system-ui, -apple-system, sans-serif", "color": "#1f2937"},
-        height=290,
-        margin={"l": 0, "r": 0, "t": 64, "b": 8},
-        title={
-            "text": "Presidential votes by group, 1980 and 1976",
-            "x": 0,
-            "xanchor": "left",
-            "subtitle": {"text": "Share of voters (%) from 12,782 election-day interviews"},
-        },
+
+
+def make_before(data) -> GT:
+    return vote_table(data)
+
+
+def make_after(data) -> GT:
+    return (
+        vote_table(data)
+        .tab_header(
+            title="Presidential votes by group, 1980 and 1976",
+            subtitle="Share of voters from 12,782 election day interviews in 1980",
+        )
+        .tab_spanner(label="1980 vote (%)", columns=["carter", "reagan", "anderson"])
+        .tab_spanner(label="1976 vote (%)", columns=["carter_ford"])
+        .tab_source_note("Source: election day voter surveys, reproduced in Tufte (2001), p. 179.")
     )
-    return fig
 
 
 EXAMPLE = {
@@ -96,13 +100,15 @@ EXAMPLE = {
     "question": "What do the 1980 and 1976 presidential vote figures represent?",
     "book": {"quote": "Based on 12,782 interviews with voters", "page": 179, "line": 7182},
     "before": {
-        "caption": "The table provides candidate names but no year, unit or survey population.",
+        "caption": "The table provides candidate names but no title, year, unit, survey "
+        "population or source.",
         "summary": "Among Democrats interviewed in 1980, 66 percent voted for Carter. "
         "The 1976 comparison was 77 percent for Carter and 22 percent for "
         "Ford.",
     },
     "after": {
-        "caption": "The title, subtitle, and headers name the elections, units, and sample size.",
+        "caption": "The title, subtitle, spanners and source note name the elections, the "
+        "unit, the sample size and the source.",
         "summary": "Among Democrats interviewed in 1980, 66 percent voted for Carter. "
         "The 1976 comparison was 77 percent for Carter and 22 percent for "
         "Ford.",
