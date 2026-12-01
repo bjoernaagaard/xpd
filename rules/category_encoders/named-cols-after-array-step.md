@@ -12,6 +12,8 @@ The rule reports an encoder with names in `cols` that comes after an imputer, a 
 `ColumnTransformer` in a pipeline. Such steps hand the next step a NumPy array, and the names are
 gone.
 
+The rule skips error-handling paths such as `pytest.raises`, `assertRaises`, and `try` blocks with an `except` clause.
+
 ## How to fix it
 
 xpd has no automatic fix, so make the change by hand.

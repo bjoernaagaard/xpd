@@ -1,16 +1,3 @@
-# forecast has method="analytic" as its default. A volatility model that does not evolve in
-# squares has no closed form beyond one step, and forecast then raises ValueError. On arch
-# 9.0.0, forecast(horizon=5) raised "Analytic forecasts not available for horizon > 1" for
-# vol="egarch", "aparch" and "fiaparch", and "... when power != 2" for vol="garch" and "figarch"
-# with power=1.0. horizon=1 ran for each, and so did horizon=5 for "garch" with o=1, "arch",
-# "figarch", "harch" and "ngarch".
-# The rule follows the model through the file: forecast must be called on a result that comes
-# from fit or fix of an arch_model call with one of those settings written in it, and the names
-# in between must be assigned from nothing else. A model whose volatility the file assigns, as
-# in am.volatility = GARCH(1, 0, 1), is left alone. power is read only where arch_model reads it,
-# which is with vol "garch" or "figarch", or with no vol. A horizon or a method that is a
-# variable is not read. No fix, because the message names two methods and the call does not show
-# which one is meant.
 id: analytic-forecast-horizon
 language: python
 severity: error
@@ -52,7 +39,6 @@ utils:
         all:
           - inside: { kind: module, stopBy: end, has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $M } }, { has: { field: right, matches: model-call } }] } }
           - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $M } }, { not: { has: { field: right, matches: model-call } } }] } } }
-          # am.volatility = GARCH(...) gives the model another volatility process than the call wrote.
           - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, kind: assignment, has: { field: left, kind: attribute, all: [{ has: { field: attribute, regex: '^volatility$' } }, { has: { field: object, pattern: $M } }] } } } }
           - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, any: [{ any: [{ kind: parameters }, { kind: lambda_parameters }, { kind: as_pattern_target }, { kind: pattern_list }, { kind: tuple_pattern }], has: { stopBy: end, kind: identifier, pattern: $M } }, { any: [{ kind: for_statement }, { kind: for_in_clause }], has: { field: left, pattern: $M } }, { kind: named_expression, has: { field: name, pattern: $M } }] } } }
   fit-call: { kind: call, has: { field: function, kind: attribute, all: [{ has: { field: attribute, regex: '^(fit|fix)$' } }, { has: { field: object, matches: model } }] } }
@@ -66,11 +52,6 @@ utils:
           - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $R } }, { not: { has: { field: right, matches: fit-call } } }] } } }
           - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, any: [{ any: [{ kind: parameters }, { kind: lambda_parameters }, { kind: as_pattern_target }, { kind: pattern_list }, { kind: tuple_pattern }], has: { stopBy: end, kind: identifier, pattern: $R } }, { any: [{ kind: for_statement }, { kind: for_in_clause }], has: { field: left, pattern: $R } }, { kind: named_expression, has: { field: name, pattern: $R } }] } } }
 ---
-# hedgehog_plot calls forecast for each origin, with method="analytic" and horizon=10 unless the
-# call says otherwise. On arch 9.0.0 and 8.0.0 it raised the same ValueError for vol="egarch",
-# and on 9.0.0 for vol="garch" with power=1.0. It ran with horizon=1 and with
-# method="simulation". The call is read only when every argument is a keyword. No fix, because
-# the message names two methods and the call does not show which one is meant.
 id: analytic-forecast-horizon
 language: python
 severity: error
@@ -104,7 +85,6 @@ utils:
         all:
           - inside: { kind: module, stopBy: end, has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $M } }, { has: { field: right, matches: model-call } }] } }
           - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $M } }, { not: { has: { field: right, matches: model-call } } }] } } }
-          # am.volatility = GARCH(...) gives the model another volatility process than the call wrote.
           - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, kind: assignment, has: { field: left, kind: attribute, all: [{ has: { field: attribute, regex: '^volatility$' } }, { has: { field: object, pattern: $M } }] } } } }
           - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, any: [{ any: [{ kind: parameters }, { kind: lambda_parameters }, { kind: as_pattern_target }, { kind: pattern_list }, { kind: tuple_pattern }], has: { stopBy: end, kind: identifier, pattern: $M } }, { any: [{ kind: for_statement }, { kind: for_in_clause }], has: { field: left, pattern: $M } }, { kind: named_expression, has: { field: name, pattern: $M } }] } } }
   fit-call: { kind: call, has: { field: function, kind: attribute, all: [{ has: { field: attribute, regex: '^(fit|fix)$' } }, { has: { field: object, matches: model } }] } }

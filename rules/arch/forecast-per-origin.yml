@@ -1,15 +1,3 @@
-# forecast(start=i) returns one row for every origin from i to the end of the data, so a loop
-# that calls it once for each origin and keeps one row computes the same numbers many times
-# over. On 5,030 daily S&P 500 returns, a loop over the last 200 origins with horizon=10 took
-# 0.106 seconds on arch 9.0.0 and one call with start at the first of them took 0.0005 seconds,
-# with the same values. On 8.0.0 it was 0.329 against 0.0056 seconds.
-# The rule reports forecast with start set to the variable of a for loop or a comprehension
-# over range(...) around it. A loop over a few chosen origins, such as a tuple, is left alone.
-# A loop that also calls fit or fix is a rolling estimate, where each origin has its own
-# parameters, and is left alone too. So is a call whose object or whose other arguments hold the
-# loop variable, as in fits[i].forecast(start=i), where each origin has its own result. No forecast of another library that was looked at takes
-# start, so the call is read on any object. No fix, because the rewrite replaces the loop around
-# the call, which the match does not reach.
 id: forecast-per-origin
 language: python
 severity: warning
@@ -19,8 +7,6 @@ rule:
   all:
     - has: { field: function, kind: attribute, has: { field: attribute, regex: '^forecast$' } }
     - has: { field: arguments, has: { kind: keyword_argument, all: [{ has: { field: name, regex: '^start$' } }, { has: { field: value, kind: identifier, pattern: $I } }] } }
-    # A result or an argument picked by the loop variable, as in fits[i].forecast(start=i), differs
-    # from origin to origin, so one call does not return the same values.
     - not: { has: { field: function, has: { field: object, any: [{ pattern: $I }, { has: { stopBy: end, kind: identifier, pattern: $I } }] } } }
     - not: { has: { field: arguments, has: { not: { kind: keyword_argument, has: { field: name, regex: '^start$' } }, any: [{ pattern: $I }, { has: { stopBy: end, kind: identifier, pattern: $I } }] } } }
     - inside:

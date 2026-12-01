@@ -21,6 +21,8 @@ The rule leaves alone an import inside a `try` block that catches the error, cod
 version check, and code inside `pytest.raises`. The pack has no rule for deprecated API, because
 the source of arch 9.0.0 raises no `DeprecationWarning` and no `FutureWarning`.
 
+The rule also skips calls inside `pytest.warns`. It checks `Normal` only when the name comes from arch, since other libraries also use that class name.
+
 ## How to fix it
 
 `xpd check --fix --unsafe-fixes` applies the fixes of this rule. Check the result, because an unsafe fix can change what the code does.

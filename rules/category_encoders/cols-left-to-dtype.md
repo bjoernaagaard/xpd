@@ -11,6 +11,8 @@ The rule reports an encoder built without `cols` inside a `ColumnTransformer` or
 `make_column_transformer`. Without `cols`, an encoder encodes the columns of the object, category
 and string dtypes and passes every other column through.
 
+For `OneHotEncoder`, `OrdinalEncoder` and `TargetEncoder`, the rule checks that the name comes from category_encoders because scikit-learn also defines those classes.
+
 ## How to fix it
 
 `xpd check --fix --unsafe-fixes` adds `cols="all"` to category_encoders-only estimators inside a `ColumnTransformer`. Edit `OneHotEncoder`, `OrdinalEncoder`, and `TargetEncoder` calls by hand.

@@ -9,6 +9,8 @@ These forms were removed from category_encoders, so the call raises on 2.11.2. U
 
 The rule reports forms that a release of category_encoders removed and that raise on 2.11.2.
 
+The rule skips compatibility and error-handling paths such as `pytest.raises`, `assertRaises`, and `try` blocks with an `except` clause.
+
 ## How to fix it
 
 `xpd check --fix --unsafe-fixes` applies the fixes of this rule. Check the result, because an unsafe fix can change what the code does.

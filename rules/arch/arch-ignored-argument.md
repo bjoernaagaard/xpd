@@ -34,6 +34,8 @@ or `power=2.0`. It also leaves alone `lags=0`, `x=None`, and a `mean` or a `vol`
 variable. A call with three or more positional arguments is left alone, because its `mean` may
 be positional.
 
+The forecast checks also work on receivers whose type the file does not establish. They skip volatility-process calls with four positional arguments.
+
 ## How to fix it
 
 xpd has no automatic fix. Each message names two rewrites, and the call does not show which one is meant, and the `rng` form needs a seed that the file does not hold. Make the change by hand.

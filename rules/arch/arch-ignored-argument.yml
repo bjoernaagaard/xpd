@@ -1,15 +1,3 @@
-# An argument that arch accepts and does not read, so the model or the test is not the one the
-# call describes. Each form was run on arch 9.0.0 with and without the argument, and the two
-# gave the same parameters or the same statistic. The release notes of 9.0 say that arguments of
-# arch_model that do not apply to the selected model are still ignored. A value or an option
-# that is a variable is not read, so the rule is silent on it.
-# No document has a fix. The last one needs a seed that the file does not hold, and each other
-# message names two rewrites, and the call does not show which one is meant.
-
-# arch_model has lags for the "ar", "arx", "har" and "harx" means only. With mean="constant",
-# which is the default, "zero" or "ls", a fit of 1,500 daily S&P 500 returns with lags=2 had the
-# same parameters as one without lags. With more than two positional arguments the mean may be
-# positional, so the call is left alone.
 id: arch-ignored-argument
 language: python
 severity: warning
@@ -29,8 +17,6 @@ rule:
               - not: { has: { kind: keyword_argument, has: { field: name, regex: '^mean$' } } }
               - has: { kind: keyword_argument, all: [{ has: { field: name, regex: '^mean$' } }, { has: { field: value, kind: string, regex: '(?i)^[rbu]{0,2}(''|")(constant|zero|ls)(''|")$' } }] }
 ---
-# x is read by the "ls", "arx" and "harx" means only. With mean="constant", "zero", "ar" or
-# "har" a fit with a regressor had the same parameters as one without it.
 id: arch-ignored-argument
 language: python
 severity: warning
@@ -53,9 +39,6 @@ rule:
           - not: { has: { kind: keyword_argument, has: { field: name, regex: '^mean$' } } }
           - has: { kind: keyword_argument, all: [{ has: { field: name, regex: '^mean$' } }, { has: { field: value, kind: string, regex: '(?i)^[rbu]{0,2}(''|")(constant|zero|ar|har)(''|")$' } }] }
 ---
-# vol="arch" and vol="harch" read p only. A fit with o=1 had the same parameters as one with
-# o=0, q=2 the same as q=1, and power=1.0 the same as power=2.0. A value that changes nothing in
-# a GARCH either, such as o=0 or power=2.0, is left alone.
 id: arch-ignored-argument
 language: python
 severity: warning
@@ -75,8 +58,6 @@ rule:
       - inside: { kind: call, has: { field: function, regex: '(^|\.)arch_model$' } }
       - has: { kind: keyword_argument, all: [{ has: { field: name, regex: '^vol$' } }, { has: { field: value, kind: string, regex: '(?i)^[rbu]{0,2}(''|")(arch|harch)(''|")$' } }] }
 ---
-# vol="egarch", "aparch", "fiaparch" and "ngarch" have no power: a fit with power=1.0 had the
-# same parameters as one with power=2.0. APARCH and FIAPARCH estimate their own power, delta.
 id: arch-ignored-argument
 language: python
 severity: warning
@@ -92,7 +73,6 @@ rule:
           - inside: { kind: call, has: { field: function, regex: '(^|\.)arch_model$' } }
           - has: { kind: keyword_argument, all: [{ has: { field: name, regex: '^vol$' } }, { has: { field: value, kind: string, regex: '(?i)^[rbu]{0,2}(''|")(egarch|aparch|fiaparch|ngarch)(''|")$' } }] }
 ---
-# vol="figarch" has no asymmetric term: a fit with o=1 had the same parameters as one with o=0.
 id: arch-ignored-argument
 language: python
 severity: warning
@@ -108,10 +88,6 @@ rule:
           - inside: { kind: call, has: { field: function, regex: '(^|\.)arch_model$' } }
           - has: { kind: keyword_argument, all: [{ has: { field: name, regex: '^vol$' } }, { has: { field: value, kind: string, regex: '(?i)^[rbu]{0,2}(''|")figarch(''|")$' } }] }
 ---
-# ADF, DFGLS and ZivotAndrews search for the lag length only when lags is None. With lags=4 the
-# statistic of 1,000 log prices was the same for method "aic", "bic" and "t-stat", and the same
-# for max_lags 2 and 20. lags is read as a keyword or as the second positional argument, and
-# only when it is a number written in the call.
 id: arch-ignored-argument
 language: python
 severity: warning
@@ -129,13 +105,6 @@ rule:
               - has: { kind: keyword_argument, all: [{ has: { field: name, regex: '^lags$' } }, { has: { field: value, kind: integer } }] }
               - has: { nthChild: { position: 2, ofRule: { not: { any: [{ kind: comment }, { kind: line_continuation }] } } }, kind: integer }
 ---
-# forecast reads random_state only for method="bootstrap". With method="simulation" two calls
-# with np.random.RandomState(0) gave 2.586 and 2.598 for the same step on arch 9.0.0, and 2.553
-# and 2.547 on 8.0.0. The page on volatility forecasts in arch's own documentation has this
-# call. No forecast of another library that was looked at takes method and random_state
-# together, so the call is read on any object. A call that also passes rng is seeded by it and
-# is left alone, and so is the forecast of a volatility process, which takes four positional
-# arguments.
 id: arch-ignored-argument
 language: python
 severity: warning
@@ -153,9 +122,6 @@ rule:
           - not: { has: { any: [{ kind: keyword_argument, has: { field: name, regex: '^rng$' } }, { kind: dictionary_splat }] } }
           - not: { has: { nthChild: { position: 4, ofRule: { not: { any: [{ kind: comment }, { kind: line_continuation }] } } }, not: { kind: keyword_argument } } }
 ---
-# forecast reads rng only for method="simulation". With method="bootstrap" two calls with
-# np.random.default_rng(0).standard_normal gave 2.588 and 2.470 on arch 9.0.0, and the same two
-# calls with random_state=np.random.RandomState(0) gave 2.595 twice.
 id: arch-ignored-argument
 language: python
 severity: warning

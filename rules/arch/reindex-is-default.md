@@ -10,6 +10,8 @@
 
 The rule reports `reindex=False` given to `forecast` of an arch model or result.
 
+The rule follows `arch_model` and arch mean constructors, along with results from their `fit` or `fix` calls. Any intermediate name must be assigned exclusively from one of those calls.
+
 ## How to fix it
 
 `xpd check --fix` applies the fix of this rule.

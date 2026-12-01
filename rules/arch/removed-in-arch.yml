@@ -1,18 +1,3 @@
-# Each document finds a form that arch removed and that raises on arch 9.0.0. Each was run on
-# the release before the removal and on the release that made it, both installed from PyPI:
-# 7.2.0 and 8.0.0 for the RandomState paths and cov_nw, and 8.0.0 and 9.0.0 for the rest. The
-# changelog of 8.0 does not list its removals, so the versions come from those runs. Every
-# document carries since, so a project with an older arch in its venv is left alone. Code inside
-# a try block that catches the error, or behind a version check, is a compatibility path and
-# stays silent, and so does code inside pytest.raises or pytest.warns, which is meant to raise.
-# A fix here turns code that raises into code that runs. It is safe where the release before the
-# removal ran the old and the new form and gave the same object or an equal value, and the
-# comment above the document names that release. Every other fix is unsafe.
-
-# arch.__future__.reindexing made reindex=False the default of forecast before arch 6.2 did.
-# The import did nothing from 6.2 on, and arch 9.0 removed the module. The fix deletes the
-# statement, and a name that it bound, such as arch in import arch.__future__.reindexing, is then
-# not bound by that line.
 id: removed-in-arch
 language: python
 severity: error
@@ -27,10 +12,6 @@ rule:
 fix: ""
 metadata: { fix: unsafe, since: "9.0" }
 ---
-# hedgehog_plot took type until arch 9.0, with a FutureWarning on 8.0.0, and takes plot_type
-# with the same values. The fix renames the keyword only on a result that the file gets from
-# fit or fix of an arch model.
-# Safe: on arch 8.0.0 hedgehog_plot drew the same lines and PNG bytes with type and with plot_type.
 id: removed-in-arch
 language: python
 severity: error
@@ -76,8 +57,6 @@ utils:
 fix: plot_type
 metadata: { fix: safe, since: "9.0" }
 ---
-# The same keyword on any other object. No other library that was looked at has a hedgehog_plot,
-# so the call is reported, and it gets no fix because the file does not show what the object is.
 id: removed-in-arch
 language: python
 severity: error
@@ -122,12 +101,6 @@ utils:
           - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, any: [{ any: [{ kind: parameters }, { kind: lambda_parameters }, { kind: as_pattern_target }, { kind: pattern_list }, { kind: tuple_pattern }], has: { stopBy: end, kind: identifier, pattern: $R } }, { any: [{ kind: for_statement }, { kind: for_in_clause }], has: { field: left, pattern: $R } }, { kind: named_expression, has: { field: name, pattern: $R } }] } } }
 metadata: { since: "9.0" }
 ---
-# The bootstraps took random_state until arch 8.0, with a FutureWarning from 5.0 on. They take
-# their data as keyword arguments too, so 8.0.0 and 9.0.0 read random_state as data and raise
-# TypeError because a RandomState is not an array. seed takes a RandomState, a Generator or an
-# integer. The class names are the ones arch.bootstrap exports on 9.0.0, and no other library
-# that was looked at has them.
-# Safe: on arch 7.2.0 the five bootstraps it has gave equal objects and draws with either keyword.
 id: removed-in-arch
 language: python
 severity: error
@@ -147,8 +120,6 @@ rule:
 fix: seed
 metadata: { fix: safe, since: "8.0" }
 ---
-# LocalBlockBootstrap came in arch 9.0, so no release ran it with random_state.
-# Unsafe: no release ran the old and the new form, so the fix cannot be compared.
 id: removed-in-arch
 language: python
 severity: error
@@ -168,10 +139,6 @@ rule:
 fix: seed
 metadata: { fix: unsafe, since: "8.0" }
 ---
-# The distributions took random_state until arch 8.0 and take seed, which is keyword only.
-# Normal is a name that other libraries have too, so the document asks that the file imports
-# the class from arch, or spells it through the arch module.
-# Safe: on arch 7.2.0 the four distributions gave equal objects and draws with either keyword.
 id: removed-in-arch
 language: python
 severity: error
@@ -208,10 +175,6 @@ utils:
 fix: seed
 metadata: { fix: safe, since: "8.0" }
 ---
-# A distribution took the RandomState as its one positional argument until arch 8.0. seed is
-# keyword only, so a positional argument raises TypeError on 8.0.0 and 9.0.0.
-# The fix names the one argument seed, and drops the comments in the call.
-# Safe: on arch 7.2.0 a RandomState by position and as seed gave equal distributions and draws.
 id: removed-in-arch
 language: python
 severity: error
@@ -243,8 +206,6 @@ utils:
 fix: $C(seed=$A)
 metadata: { fix: safe, since: "8.0" }
 ---
-# The same call with more than one argument has no fix, because the call does not show which
-# argument is the seed.
 id: removed-in-arch
 language: python
 severity: error
@@ -275,11 +236,6 @@ utils:
               - has: { stopBy: end, kind: identifier, pattern: $N }
 metadata: { since: "8.0" }
 ---
-# seed, get_state and set_state were methods of the bootstraps until arch 8.0, and seed was one
-# of SPA, StepM, MCS and RealityCheck. Each raises AttributeError on 8.0.0 and 9.0.0. The object
-# is one that the file builds from an arch class and assigns to this name and to nothing else.
-# get_state() of a bootstrap becomes the state property, which arch has had since 5.0.
-# Safe: on arch 7.2.0 get_state() and state gave equal states for the five bootstraps it has.
 id: removed-in-arch
 language: python
 severity: error
@@ -301,8 +257,6 @@ utils:
 fix: $O.state
 metadata: { fix: safe, since: "8.0" }
 ---
-# The same call or attribute on a name that a LocalBlockBootstrap, which came in arch 9.0, may
-# hold. Unsafe: no release ran the old and the new form, so the fix cannot be compared.
 id: removed-in-arch
 language: python
 severity: error
@@ -321,7 +275,6 @@ utils:
       - inside: { kind: module, stopBy: end, has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $B } }, { has: { field: right, matches: resampler-call } }] } }
       - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $B } }, { not: { has: { field: right, matches: resampler-call } } }] } } }
       - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, any: [{ any: [{ kind: parameters }, { kind: lambda_parameters }, { kind: as_pattern_target }, { kind: pattern_list }, { kind: tuple_pattern }], has: { stopBy: end, kind: identifier, pattern: $B } }, { any: [{ kind: for_statement }, { kind: for_in_clause }], has: { field: left, pattern: $B } }, { kind: named_expression, has: { field: name, pattern: $B } }] } } }
-  # The bootstraps that arch 7.2.0 has.
   old-resampler-call: { kind: call, has: { field: function, regex: '(^|\.)(IIDBootstrap|IndependentSamplesBootstrap|StationaryBootstrap|CircularBlockBootstrap|MovingBlockBootstrap)$' } }
   old-resampler:
     kind: identifier
@@ -333,8 +286,6 @@ utils:
 fix: $O.state
 metadata: { fix: unsafe, since: "8.0" }
 ---
-# set_state(value) of a bootstrap, as a statement of its own, becomes an assignment to state.
-# Safe: on arch 7.2.0 set_state(s) and state = s left equal bootstraps that drew equal samples.
 id: removed-in-arch
 language: python
 severity: error
@@ -359,8 +310,6 @@ utils:
 fix: $O.state = $S
 metadata: { fix: safe, since: "8.0" }
 ---
-# The same call or attribute on a name that a LocalBlockBootstrap, which came in arch 9.0, may
-# hold. Unsafe: no release ran the old and the new form, so the fix cannot be compared.
 id: removed-in-arch
 language: python
 severity: error
@@ -382,7 +331,6 @@ utils:
       - inside: { kind: module, stopBy: end, has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $B } }, { has: { field: right, matches: resampler-call } }] } }
       - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $B } }, { not: { has: { field: right, matches: resampler-call } } }] } } }
       - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, any: [{ any: [{ kind: parameters }, { kind: lambda_parameters }, { kind: as_pattern_target }, { kind: pattern_list }, { kind: tuple_pattern }], has: { stopBy: end, kind: identifier, pattern: $B } }, { any: [{ kind: for_statement }, { kind: for_in_clause }], has: { field: left, pattern: $B } }, { kind: named_expression, has: { field: name, pattern: $B } }] } } }
-  # The bootstraps that arch 7.2.0 has.
   old-resampler-call: { kind: call, has: { field: function, regex: '(^|\.)(IIDBootstrap|IndependentSamplesBootstrap|StationaryBootstrap|CircularBlockBootstrap|MovingBlockBootstrap)$' } }
   old-resampler:
     kind: identifier
@@ -394,11 +342,6 @@ utils:
 fix: $O.state = $S
 metadata: { fix: unsafe, since: "8.0" }
 ---
-# seed, get_state and set_state were methods of the bootstraps until arch 8.0, and seed was one
-# of SPA, StepM, MCS and RealityCheck. Each raises AttributeError on 8.0.0 and 9.0.0. The object
-# is one that the file builds from an arch class and assigns to this name and to nothing else.
-# The forms that the two documents above do not fix have no fix, because seed moves to the call
-# that creates the object, which the match does not reach.
 id: removed-in-arch
 language: python
 severity: error
@@ -441,10 +384,6 @@ utils:
       - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, any: [{ any: [{ kind: parameters }, { kind: lambda_parameters }, { kind: as_pattern_target }, { kind: pattern_list }, { kind: tuple_pattern }], has: { stopBy: end, kind: identifier, pattern: $B } }, { any: [{ kind: for_statement }, { kind: for_in_clause }], has: { field: left, pattern: $B } }, { kind: named_expression, has: { field: name, pattern: $B } }] } } }
 metadata: { since: "8.0" }
 ---
-# The random_state property of a bootstrap gave its RandomState until arch 8.0. generator gives
-# the Generator or RandomState the bootstrap draws from, and exists since arch 5.0. The fix
-# writes generator in place of random_state, also where the code assigns the property.
-# Safe: on arch 7.2.0 random_state is generator, and assigning either gave equal bootstraps.
 id: removed-in-arch
 language: python
 severity: error
@@ -468,8 +407,6 @@ utils:
 fix: $O.generator
 metadata: { fix: safe, since: "8.0" }
 ---
-# The same call or attribute on a name that a LocalBlockBootstrap, which came in arch 9.0, may
-# hold. Unsafe: no release ran the old and the new form, so the fix cannot be compared.
 id: removed-in-arch
 language: python
 severity: error
@@ -490,7 +427,6 @@ utils:
       - inside: { kind: module, stopBy: end, has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $B } }, { has: { field: right, matches: resampler-call } }] } }
       - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $B } }, { not: { has: { field: right, matches: resampler-call } } }] } } }
       - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, any: [{ any: [{ kind: parameters }, { kind: lambda_parameters }, { kind: as_pattern_target }, { kind: pattern_list }, { kind: tuple_pattern }], has: { stopBy: end, kind: identifier, pattern: $B } }, { any: [{ kind: for_statement }, { kind: for_in_clause }], has: { field: left, pattern: $B } }, { kind: named_expression, has: { field: name, pattern: $B } }] } } }
-  # The bootstraps that arch 7.2.0 has.
   old-resampler-call: { kind: call, has: { field: function, regex: '(^|\.)(IIDBootstrap|IndependentSamplesBootstrap|StationaryBootstrap|CircularBlockBootstrap|MovingBlockBootstrap)$' } }
   old-resampler:
     kind: identifier
@@ -502,10 +438,6 @@ utils:
 fix: $O.generator
 metadata: { fix: unsafe, since: "8.0" }
 ---
-# arch.utility exported cov_nw until arch 8.0. The function is still in arch.utility.cov, which
-# every release from 4.19 to 9.0.0 has. The fix rewrites the import when cov_nw is the only name
-# it brings in, under its own name or another.
-# Safe: on arch 7.2.0 arch.utility.cov_nw is arch.utility.cov.cov_nw.
 id: removed-in-arch
 language: python
 severity: error
@@ -523,9 +455,6 @@ utils:
 fix: from arch.utility.cov import $COV
 metadata: { fix: safe, since: "8.0" }
 ---
-# The same import with other names beside cov_nw. The fix keeps the other names in the import,
-# drops the comments in it, and imports cov_nw from arch.utility.cov on a line of its own.
-# Safe: on arch 7.2.0 arch.utility.cov_nw is arch.utility.cov.cov_nw.
 id: removed-in-arch
 language: python
 severity: error
@@ -558,8 +487,6 @@ fix: |-
   from arch.utility.cov import $COV
 metadata: { fix: safe, since: "8.0" }
 ---
-# Any other import from arch.utility with cov_nw in its text, such as another name imported as
-# cov_nw, has no fix, because it does not import cov_nw.
 id: removed-in-arch
 language: python
 severity: error
@@ -576,9 +503,6 @@ utils:
   other-name: { any: [{ kind: dotted_name, not: { regex: '^(cov_nw|arch\.utility)$' } }, { kind: aliased_import, not: { has: { field: name, regex: '^cov_nw$' } } }] }
 metadata: { since: "8.0" }
 ---
-# block_size of a block bootstrap and bootstrap of a multiple comparison test are read only
-# since arch 9.0, and assigning either raises AttributeError. Both assignments ran on 8.0.0. No
-# fix, because the new object needs the arguments of the call that made the old one.
 id: removed-in-arch
 language: python
 severity: error
@@ -615,11 +539,6 @@ utils:
       - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, any: [{ any: [{ kind: parameters }, { kind: lambda_parameters }, { kind: as_pattern_target }, { kind: pattern_list }, { kind: tuple_pattern }], has: { stopBy: end, kind: identifier, pattern: $B } }, { any: [{ kind: for_statement }, { kind: for_in_clause }], has: { field: left, pattern: $B } }, { kind: named_expression, has: { field: name, pattern: $B } }] } } }
 metadata: { since: "9.0" }
 ---
-# SPA, StepM and RealityCheck took nested=True with studentize=False until arch 9.0, where the
-# pair raises ValueError, "nested can only be True when studentize is True". On 8.0.0 it ran and
-# gave the p-values of studentize=False. Both values must be written in the call. The names are
-# short, so the file must import them from arch.bootstrap. No fix, because the message names two
-# rewrites and the call does not show which one is meant.
 id: removed-in-arch
 language: python
 severity: error

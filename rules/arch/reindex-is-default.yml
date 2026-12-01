@@ -1,14 +1,3 @@
-# forecast took reindex=None until arch 6.2, returned a frame as long as the data and warned
-# that the default would change. Code written then passes reindex=False to get the short frame
-# and to silence the warning. arch 6.2 made False the default: on 6.1.0, installed from PyPI,
-# forecast() on 1,500 rows returned 1,500 rows with a FutureWarning, and on 6.2.0 it returned 1
-# row with no warning. The document carries since, so a project with an older arch is left
-# alone.
-# Safe: on 6.2.0, 8.0.0 and 9.0.0 the frames of forecast(reindex=False) and forecast() were
-# equal, for the last row and with start. The rule reads forecast only on a model that the file
-# builds from arch_model or a mean class, or on a result that it gets from fit or fix of such a
-# model, and the names must be assigned from nothing else. The fix takes the argument out with
-# the comma before it, so it applies only when a comma comes right before the argument.
 id: reindex-is-default
 language: python
 severity: info
@@ -49,9 +38,6 @@ fix:
   expandStart: { regex: ',' }
 metadata: { fix: safe, since: "6.2" }
 ---
-# The same argument as the first one of the call, or after a comment. Taking it out alone would
-# leave a comma with nothing before it, so the fix writes the arguments again without it and
-# without the comments between them. It is safe for the reason the first document gives.
 id: reindex-is-default
 language: python
 severity: info

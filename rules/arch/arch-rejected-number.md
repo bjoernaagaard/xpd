@@ -13,6 +13,8 @@ arch refuses this number, such as a float where it counts something, so the call
 
 The rule reports a number written in the call that arch refuses: a float where arch counts something, a `size` of `conf_int` of 1 or more, and `vol="ngarch"` with `o` left at 0.
 
+The `arch_model` order checks need a literal `vol` or enough information to use its default. The checks skip variables used as numeric values.
+
 ## How to fix it
 
 `xpd check --fix --unsafe-fixes` applies the fixes of this rule. Check the result, because an unsafe fix can change what the code does.

@@ -1,14 +1,3 @@
-# handle_unknown="return_nan" codes a category that fit did not see as NaN, in every output
-# column of that row, and handle_missing="return_nan" does the same for a missing value. In a
-# Pipeline the NaN goes to the next step. On 2.11.2, with a OneHotEncoder or a TargetEncoder in
-# front of a LogisticRegression, predict on a row with an unseen city raised "ValueError: Input
-# X contains NaN", and so did an OrdinalEncoder with handle_missing="return_nan" on a row with
-# a missing city. The fit passed, because the training rows had no unseen category, so the
-# error first shows on new data. The rule reports the encoder only inside a Pipeline or
-# make_pipeline call, and stays silent when the same call holds an imputer or a model that
-# takes NaN. The code raises only when new data brings such a category, which the code does not
-# show, so the rule is a warning and not an error.
-# No fix, because the message names two rewrites, and the code does not show which is meant.
 id: nan-into-pipeline
 language: python
 severity: warning
@@ -26,8 +15,6 @@ rule:
           - has: { field: function, regex: '(^|\.)(Pipeline|make_pipeline)$' }
           - not: { regex: 'Imputer|HistGradientBoosting|XGB|LGBM|CatBoost(Classifier|Regressor)|fillna' }
 ---
-# CountEncoder also takes handle_unknown=None, which was its default until 2.5 and leaves the
-# count of an unseen category as NaN. Unsafe: the fix codes an unseen category as 0 in place of NaN.
 id: nan-into-pipeline
 language: python
 severity: warning

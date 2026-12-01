@@ -10,6 +10,8 @@ An encoder that adds random noise draws a new seed on every run, so the codes ch
 The rule reports an encoder that adds random noise without `random_state`, and a `NestedCVWrapper`
 that shuffles its folds without it.
 
+A non-`None` `sigma` enables noise for `LeaveOneOutEncoder` and `CatBoostEncoder`. With an integer `cv`, `NestedCVWrapper` builds a stratified splitter with shuffling on by default.
+
 ## How to fix it
 
 With `--unsafe-fixes`, xpd supplies `random_state=0`. Choose a different seed if your project uses one.

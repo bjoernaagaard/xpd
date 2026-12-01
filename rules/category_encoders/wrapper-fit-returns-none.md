@@ -13,6 +13,8 @@ The rule reports a method call on the result of `fit` of a `PolynomialWrapper` o
 `NestedCVWrapper`, and a name assigned from that `fit`. Their `fit` has no return statement, so it
 returns `None` where every scikit-learn estimator returns itself.
 
+When the wrapper is assigned on a separate line, its assignment and the fit call must be in the same function or both at module level. The rule skips error-handling paths such as `pytest.raises`.
+
 ## How to fix it
 
 With `--unsafe-fixes`, xpd uses `fit_transform(X, y)` when the chained transform uses the same training data as fit.

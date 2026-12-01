@@ -9,6 +9,8 @@ A supervised encoder learns from the target, so `fit(X)` without it raises. Pass
 
 The rule reports `fit(X)` and `fit_transform(X)` without the target on a supervised encoder.
 
+The rule also checks module-level assignments when the fit call is outside a function. It skips error-handling paths such as `pytest.raises`, `assertRaises`, and `try` blocks with an `except` clause.
+
 ## How to fix it
 
 xpd has no automatic fix, so make the change by hand.

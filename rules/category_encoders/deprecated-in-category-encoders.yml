@@ -1,12 +1,3 @@
-# Each document finds a form that category_encoders 2.11.2 still takes and has marked as
-# deprecated.
-
-# get_feature_names warns on 2.11.2: "FutureWarning: `get_feature_names` is deprecated in all of
-# sklearn. Use `get_feature_names_out` instead." Both return the same NumPy array, so the fix is
-# safe. scikit-learn removed its own get_feature_names, and removed-in-sklearn of the
-# scikit-learn pack reports every call in a file that imports sklearn, so this document runs
-# only in a file that does not. It needs the receiver built from a category_encoders class, in
-# the same expression or in an assignment of the same function.
 id: deprecated-in-category-encoders
 language: python
 severity: warning
@@ -31,9 +22,6 @@ rule:
 fix: $E.get_feature_names_out()
 metadata: { fix: safe, since: "2.6" }
 ---
-# The changelog of 2.6.4 says of max_sample: "it has no use anymore". HashingEncoder still takes
-# the keyword and raises no warning. With max_sample=10 and without it, the encoded frame was
-# equal on 2.11.2, with one process and with two, so the fix that drops it is safe.
 id: deprecated-in-category-encoders
 language: python
 severity: info

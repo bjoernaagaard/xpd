@@ -10,6 +10,8 @@ The encoder does not take this `handle_unknown` or `handle_missing` value, so fi
 The rule reports a `handle_unknown` or `handle_missing` string that the encoder doesn't take, such
 as `handle_unknown="ignore"`, which belongs to the scikit-learn `OneHotEncoder`.
 
+The rule skips error-handling paths such as `pytest.raises`, `assertRaises`, and `try` blocks with an `except` clause.
+
 ## How to fix it
 
 `xpd check --fix --unsafe-fixes` applies the fixes of this rule. Check the result, because an unsafe fix can change what the code does.

@@ -1,11 +1,3 @@
-# A target encoder fitted on every row has seen the labels of the test rows. fit-before-split
-# and cross-val-on-fitted-data of the scikit-learn pack report that for every step but one: a
-# bare TargetEncoder(...) built in the same expression, which they take for the scikit-learn
-# class, because that class cross-fits. This rule reports the same form when the file imports
-# TargetEncoder from category_encoders, whose fit_transform does not cross-fit. On data with no
-# signal, over 30 seeds, it scored 0.655 AUC before a split against 0.495 after it, and 0.650
-# before cross_val_score against 0.502 in a Pipeline.
-# No fix, because the advice is another order of the statements.
 id: encode-before-split
 language: python
 severity: error
@@ -35,10 +27,8 @@ utils:
         all:
           - has: { field: module_name, regex: '^category_encoders(\.|$)' }
           - any: [{ has: { kind: dotted_name, regex: '^TargetEncoder$' } }, { has: { kind: wildcard_import } }]
-      # A second import of TargetEncoder from another library leaves open which class a call builds.
       not: { has: { stopBy: end, kind: import_from_statement, all: [{ not: { has: { field: module_name, regex: '^category_encoders(\.|$)' } } }, { has: { kind: dotted_name, regex: '^TargetEncoder$' } }] } }
 ---
-# No fix, because the advice is another order of the statements.
 id: encode-before-split
 language: python
 severity: error
@@ -71,10 +61,8 @@ utils:
         all:
           - has: { field: module_name, regex: '^category_encoders(\.|$)' }
           - any: [{ has: { kind: dotted_name, regex: '^TargetEncoder$' } }, { has: { kind: wildcard_import } }]
-      # A second import of TargetEncoder from another library leaves open which class a call builds.
       not: { has: { stopBy: end, kind: import_from_statement, all: [{ not: { has: { field: module_name, regex: '^category_encoders(\.|$)' } } }, { has: { kind: dotted_name, regex: '^TargetEncoder$' } }] } }
 ---
-# No fix, because the advice is another order of the statements.
 id: encode-before-split
 language: python
 severity: error
@@ -98,5 +86,4 @@ utils:
         all:
           - has: { field: module_name, regex: '^category_encoders(\.|$)' }
           - any: [{ has: { kind: dotted_name, regex: '^TargetEncoder$' } }, { has: { kind: wildcard_import } }]
-      # A second import of TargetEncoder from another library leaves open which class a call builds.
       not: { has: { stopBy: end, kind: import_from_statement, all: [{ not: { has: { field: module_name, regex: '^category_encoders(\.|$)' } } }, { has: { kind: dotted_name, regex: '^TargetEncoder$' } }] } }

@@ -25,6 +25,8 @@ two documents that read the model's distribution leave alone a file that builds 
 with `seed=` anywhere, because a pattern cannot see which model gets it. `SPA`, `StepM`, `MCS`
 and `RealityCheck` are read only when the file imports them from `arch.bootstrap`.
 
+The bootstrap check leaves the removed `seed()` method to `removed-in-arch`. The forecast check leaves `rng` passed to a bootstrap forecast to `arch-ignored-argument`.
+
 ## How to fix it
 
 With `--unsafe-fixes`, xpd sets `seed=0` on bootstrap constructors.

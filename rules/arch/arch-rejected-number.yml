@@ -1,17 +1,3 @@
-# A number written in the call that arch refuses. arch 9.0 checks every argument when the object
-# is made, and the older releases refused some of the same values later, in NumPy. Each form
-# below was run on arch 9.0.0 and on 8.0.0. A value that is a variable is not read. A fix here
-# turns code that raises into code that runs, so no fix can be compared with the old form and
-# every fix is unsafe.
-
-# An option that counts something must be an int. On arch 9.0.0, p=1.0, o=1.0 and q=1.0 raised
-# TypeError, "p must be an integer >= 0; got 1.0 (float)", in GARCH, EGARCH and APARCH, and in
-# arch_model with no vol or with vol "garch", "egarch", "aparch", "fiaparch" or "ngarch". p=1.0
-# raised in ARCH and FIGARCH. arch_model does not check an order that the process does not have:
-# o=1.0 and q=1.0 ran with vol="arch" and "harch", o=1.0 with "figarch", and all three with
-# "constant". lags=5.0 raised in ADF, DFGLS, KPSS, PhillipsPerron, ZivotAndrews,
-# VarianceRatio and ARX, and so did max_lags=5.0 in ADF, DFGLS and ZivotAndrews. On 8.0.0 the
-# classes took the float, apart from PhillipsPerron and max_lags, so the document carries since.
 id: arch-rejected-number
 language: python
 severity: error
@@ -27,8 +13,6 @@ rule:
         - all:
             - has: { field: name, pattern: $K, regex: '^p$' }
             - inside: { kind: argument_list, inside: { kind: call, has: { field: function, regex: '(^|\.)(ARCH|FIGARCH)$' } } }
-        # arch_model checks an order only for a process that has it, so vol must be written, or
-        # left at its default with too few positional arguments to reach it.
         - all:
             - has: { field: name, pattern: $K, regex: '^(p|o|q)$' }
             - inside:
@@ -50,8 +34,6 @@ transform:
 fix: $K=$N
 metadata: { fix: unsafe, since: "9.0" }
 ---
-# The same number with digits after the decimal point has no fix, because the call does not show
-# which whole number is meant.
 id: arch-rejected-number
 language: python
 severity: error
@@ -67,8 +49,6 @@ rule:
         - all:
             - has: { field: name, pattern: $K, regex: '^p$' }
             - inside: { kind: argument_list, inside: { kind: call, has: { field: function, regex: '(^|\.)(ARCH|FIGARCH)$' } } }
-        # arch_model checks an order only for a process that has it, so vol must be written, or
-        # left at its default with too few positional arguments to reach it.
         - all:
             - has: { field: name, pattern: $K, regex: '^(p|o|q)$' }
             - inside:
@@ -87,10 +67,6 @@ rule:
   not: { matches: expected-to-raise }
 metadata: { since: "9.0" }
 ---
-# reps is the number of bootstrap draws. reps=10.0 raised TypeError in conf_int, var, cov, apply
-# and bootstrap of a bootstrap, and in SPA, StepM and MCS: "reps must be an integer >= 1; got
-# 10.0 (float)" on arch 9.0.0 and "'float' object cannot be interpreted as an integer" on 8.0.0.
-# No other library that was looked at has a reps keyword on these names.
 id: arch-rejected-number
 language: python
 severity: error
@@ -113,8 +89,6 @@ transform:
 fix: reps=$N
 metadata: { fix: unsafe }
 ---
-# The same number with digits after the decimal point has no fix, because the call does not show
-# which whole number is meant.
 id: arch-rejected-number
 language: python
 severity: error
@@ -133,11 +107,6 @@ rule:
             - has: { field: function, regex: '(^|\.)(SPA|StepM|MCS|RealityCheck)$' }
   not: { matches: expected-to-raise }
 ---
-# horizon and simulations of forecast, and horizon of hedgehog_plot. On arch 9.0.0,
-# forecast(horizon=2.0) raised TypeError, "horizon must be an integer >= 1; got 2.0 (float)", and
-# on 8.0.0 it raised ValueError, "horizon must be an integer >= 1.". simulations=100.0 with
-# method="simulation" raised TypeError on both. Other libraries have a forecast with a horizon,
-# so the call is read only on a result that the file gets from arch_model.
 id: arch-rejected-number
 language: python
 severity: error
@@ -161,7 +130,6 @@ utils:
         all:
           - inside: { kind: module, stopBy: end, has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $M } }, { has: { field: right, matches: model-call } }] } }
           - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $M } }, { not: { has: { field: right, matches: model-call } } }] } } }
-          # am.volatility = GARCH(...) gives the model another volatility process than the call wrote.
           - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, kind: assignment, has: { field: left, kind: attribute, all: [{ has: { field: attribute, regex: '^volatility$' } }, { has: { field: object, pattern: $M } }] } } } }
           - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, any: [{ any: [{ kind: parameters }, { kind: lambda_parameters }, { kind: as_pattern_target }, { kind: pattern_list }, { kind: tuple_pattern }], has: { stopBy: end, kind: identifier, pattern: $M } }, { any: [{ kind: for_statement }, { kind: for_in_clause }], has: { field: left, pattern: $M } }, { kind: named_expression, has: { field: name, pattern: $M } }] } } }
   fit-call: { kind: call, has: { field: function, kind: attribute, all: [{ has: { field: attribute, regex: '^(fit|fix)$' } }, { has: { field: object, matches: model } }] } }
@@ -179,8 +147,6 @@ transform:
 fix: $K=$N
 metadata: { fix: unsafe }
 ---
-# The same number with digits after the decimal point has no fix, because the call does not show
-# which whole number is meant.
 id: arch-rejected-number
 language: python
 severity: error
@@ -204,7 +170,6 @@ utils:
         all:
           - inside: { kind: module, stopBy: end, has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $M } }, { has: { field: right, matches: model-call } }] } }
           - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $M } }, { not: { has: { field: right, matches: model-call } } }] } } }
-          # am.volatility = GARCH(...) gives the model another volatility process than the call wrote.
           - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, kind: assignment, has: { field: left, kind: attribute, all: [{ has: { field: attribute, regex: '^volatility$' } }, { has: { field: object, pattern: $M } }] } } } }
           - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, any: [{ any: [{ kind: parameters }, { kind: lambda_parameters }, { kind: as_pattern_target }, { kind: pattern_list }, { kind: tuple_pattern }], has: { stopBy: end, kind: identifier, pattern: $M } }, { any: [{ kind: for_statement }, { kind: for_in_clause }], has: { field: left, pattern: $M } }, { kind: named_expression, has: { field: name, pattern: $M } }] } } }
   fit-call: { kind: call, has: { field: function, kind: attribute, all: [{ has: { field: attribute, regex: '^(fit|fix)$' } }, { has: { field: object, matches: model } }] } }
@@ -218,10 +183,6 @@ utils:
           - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $R } }, { not: { has: { field: right, matches: fit-call } } }] } } }
           - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, any: [{ any: [{ kind: parameters }, { kind: lambda_parameters }, { kind: as_pattern_target }, { kind: pattern_list }, { kind: tuple_pattern }], has: { stopBy: end, kind: identifier, pattern: $R } }, { any: [{ kind: for_statement }, { kind: for_in_clause }], has: { field: left, pattern: $R } }, { kind: named_expression, has: { field: name, pattern: $R } }] } } }
 ---
-# size of conf_int is the coverage as a fraction. On arch 9.0.0, size=95, size=90.0 and size=1
-# raised ValueError, "size must be a finite float in (0, 1); got 95 (int)", and on 8.0.0
-# "size must be strictly between 0 and 1". No conf_int of another library that was looked at has
-# a size keyword.
 id: arch-rejected-number
 language: python
 severity: error
@@ -236,8 +197,6 @@ rule:
 fix: size=0.$V
 metadata: { fix: unsafe }
 ---
-# Any other number, such as 1, 99.5 or 100, has no fix, because the call does not show which
-# fraction is meant.
 id: arch-rejected-number
 language: python
 severity: error
@@ -251,11 +210,6 @@ rule:
     - inside: { kind: argument_list, inside: { kind: call, has: { field: function, kind: attribute, has: { field: attribute, regex: '^conf_int$' } } } }
   not: { matches: expected-to-raise }
 ---
-# vol="ngarch" is new in arch 9.0, and o is its number of shifted innovations. arch_model has
-# o=0 as its default, and 9.0.0 raised ValueError, "o must be at least 1 when vol='ngarch'", for
-# the call without o and with o=0, in either case of the name. o=1 ran. On 8.0.0 every
-# vol="ngarch" raised "Unknown model type in vol", so the document carries since. The fix writes
-# o=1 after vol when the call has no o.
 id: arch-rejected-number
 language: python
 severity: error
@@ -278,7 +232,6 @@ rule:
 fix: $V, o=1
 metadata: { fix: unsafe, since: "9.0" }
 ---
-# The same call with o=0 has no fix, because the match is the vol string and does not reach o.
 id: arch-rejected-number
 language: python
 severity: error

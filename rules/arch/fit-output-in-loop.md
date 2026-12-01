@@ -10,6 +10,8 @@
 
 The rule reports `fit` without `disp` on an arch model inside a loop or a comprehension.
 
+The rule follows a direct arch constructor call or a name assigned exclusively from those constructors.
+
 ## How to fix it
 
 `xpd check --fix --unsafe-fixes` applies the fixes of this rule. Check the result, because an unsafe fix can change what the code does.

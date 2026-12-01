@@ -14,6 +14,8 @@ This text is not one of the values the option takes, so arch raises ValueError. 
 The rule reports a string that is not one of the option's values, for each option in the table after the
 example. arch raises ValueError on such a string.
 
+The rule checks literal strings and skips expected-error or expected-warning blocks such as `pytest.raises` and `pytest.warns`. For `fit`, `forecast`, `hedgehog_plot` and bootstrap `conf_int`, it traces the receiver back to an arch constructor or result.
+
 ## How to fix it
 
 `xpd check --fix --unsafe-fixes` applies the fixes of this rule. Check the result, because an unsafe fix can change what the code does.

@@ -17,6 +17,8 @@ as a tuple. A call whose object or other arguments hold the loop variable is lef
 in `fits[i].forecast(start=i)`, because each origin has its own result there. The one report is
 a test in arch's own code that steps through the origins of a hedgehog plot.
 
+The receiver can be any object that matches this call pattern.
+
 ## How to fix it
 
 xpd has no automatic fix. The rewrite replaces the loop around the call. Make the change by hand.

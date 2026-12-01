@@ -1,10 +1,3 @@
-# Some encoders add random noise to the codes of the training rows, and without random_state
-# they draw it from a new seed on every run. On 2.11.2 two fit_transform calls on the same 400
-# rows differed by up to 0.15 with WOEEncoder(randomized=True), 0.13 with JamesSteinEncoder, 0.15
-# with MEstimateEncoder, 0.15 with LeaveOneOutEncoder(sigma=0.05) and 0.15 with
-# CatBoostEncoder(sigma=0.05). With random_state=0 the two calls were equal. A seed does not move
-# the expected score, so the rule is info, as missing-random-state of the scikit-learn pack is. A
-# file that calls np.random.seed is left alone, because the encoders then draw from that seed.
 id: encoder-noise-without-seed
 language: python
 severity: info
@@ -29,8 +22,6 @@ rule:
 fix: $C($$$ARGS, random_state=0)
 metadata: { fix: unsafe }
 ---
-# LeaveOneOutEncoder and CatBoostEncoder have no randomized keyword. A sigma that is not None
-# turns their noise on.
 id: encoder-noise-without-seed
 language: python
 severity: info
@@ -55,9 +46,6 @@ rule:
 fix: $C($$$ARGS, random_state=0)
 metadata: { fix: unsafe }
 ---
-# NestedCVWrapper builds StratifiedKFold(shuffle=True) from a whole-number cv, 5 by default, so
-# its folds change from run to run: two fit_transform calls differed by up to 0.10. With
-# random_state=0 or shuffle=False they were equal. A splitter passed as cv brings its own seed.
 id: encoder-noise-without-seed
 language: python
 severity: info
@@ -72,7 +60,6 @@ rule:
           - has: { field: arguments, has: { kind: keyword_argument, has: { field: name, regex: '^random_state$' } } }
           - has: { field: arguments, has: { kind: keyword_argument, regex: '^shuffle\s*=\s*False$' } }
           - has: { field: arguments, has: { kind: keyword_argument, all: [{ has: { field: name, regex: '^cv$' } }, { not: { has: { field: value, kind: integer } } }] } }
-          # cv is the second positional parameter.
           - has: { field: arguments, has: { nthChild: 2, not: { any: [{ kind: keyword_argument }, { kind: integer }] } } }
           - has: { field: arguments, has: { nthChild: 3, not: { kind: keyword_argument } } }
           - has: { field: arguments, has: { any: [{ kind: dictionary_splat }, { kind: list_splat }] } }

@@ -1,10 +1,3 @@
-# seed is a keyword of the bootstraps, the tests and the distributions since arch 5.0: on 4.19
-# IIDBootstrap(x, seed=0) raised TypeError and on 5.0 it ran. Every document carries since.
-
-# The bootstraps. A file that still calls seed on the object, which arch removed in 8.0, is
-# reported by removed-in-arch and not here, and a file that assigns the object's state or its
-# generator has set the generator and is left alone. On arch 9.0.0, 8.0.0 and 5.0, bs.generator =
-# np.random.default_rng(0) gave the same interval as seed=0.
 id: arch-unseeded-draws
 language: python
 severity: info
@@ -33,8 +26,6 @@ utils:
 fix: $C($$$ARGS, seed=0)
 metadata: { since: "5.0", fix: unsafe }
 ---
-# SPA, StepM, MCS and RealityCheck run a bootstrap of their own. The names are short, so the
-# file must import them from arch.bootstrap.
 id: arch-unseeded-draws
 language: python
 severity: info
@@ -71,10 +62,6 @@ utils:
                 - { kind: assignment, has: { field: left, kind: attribute, all: [{ has: { field: attribute, regex: '^(state|generator)$' } }, { has: { field: object, pattern: $B } }] } }
 metadata: { since: "5.0" }
 ---
-# forecast with method="simulation" draws from the model's distribution. Two calls gave 2.671
-# and 2.601 for the same step, and a model whose distribution was Normal(seed=0) gave 2.571
-# twice. A file that builds a seeded distribution anywhere is left alone, because the pattern
-# cannot see which model gets it.
 id: arch-unseeded-draws
 language: python
 severity: info
@@ -99,9 +86,6 @@ utils:
           - has: { field: arguments, has: { kind: keyword_argument, has: { field: name, regex: '^seed$' } } }
 metadata: { since: "5.0" }
 ---
-# forecast with method="bootstrap" draws past residuals with a RandomState of its own. Two
-# calls gave 2.587 and 2.578, and random_state=np.random.RandomState(0) gave 2.595 twice. A
-# call that passes rng is reported by arch-ignored-argument.
 id: arch-unseeded-draws
 language: python
 severity: info
@@ -114,9 +98,6 @@ rule:
     - not: { has: { field: arguments, has: { any: [{ kind: keyword_argument, has: { field: name, regex: '^(rng|random_state)$' } }, { kind: dictionary_splat }] } } }
 metadata: { since: "5.0" }
 ---
-# simulate on a model that the file builds from arch_model or a mean class. Two runs gave -1.24
-# and 0.07 as the last value, and a model whose distribution was Normal(seed=0) gave 0.097
-# twice.
 id: arch-unseeded-draws
 language: python
 severity: info
