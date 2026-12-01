@@ -15,7 +15,7 @@ PAIR_LENGTH = 2
 MIN_ARGV = 2
 
 
-def _type_label(annotation: object) -> str:
+def type_label(annotation: object) -> str:
     if annotation is None:
         return "Any"
     if isinstance(annotation, type):
@@ -23,17 +23,17 @@ def _type_label(annotation: object) -> str:
     return str(annotation)
 
 
-def _signature_fields(fields: object) -> dict[str, str]:
+def signature_fields(fields: object) -> dict[str, str]:
     if not isinstance(fields, dict):
         return {}
     result: dict[str, str] = {}
     for field_name, field_info in fields.items():
         annotation = getattr(field_info, "annotation", None)
-        result[str(field_name)] = _type_label(annotation)
+        result[str(field_name)] = type_label(annotation)
     return result
 
 
-def _interpreter_name(module: object) -> str | None:
+def interpreter_name(module: object) -> str | None:
     for attr in ("interpreter_factory", "interpreter"):
         value = getattr(module, attr, None)
         if value is not None:
@@ -50,11 +50,11 @@ def _interpreter_name(module: object) -> str | None:
     return None
 
 
-def _inspect_predictor(name: str, predictor: object) -> dict[str, Any]:
+def inspect_predictor(name: str, predictor: object) -> dict[str, Any]:
     signature = getattr(predictor, "signature", None)
     instructions = getattr(signature, "instructions", "") if signature is not None else ""
-    input_fields = _signature_fields(getattr(signature, "input_fields", None))
-    output_fields = _signature_fields(getattr(signature, "output_fields", None))
+    input_fields = signature_fields(getattr(signature, "input_fields", None))
+    output_fields = signature_fields(getattr(signature, "output_fields", None))
     lm = getattr(predictor, "lm", None)
     return {
         "name": name,
@@ -66,12 +66,12 @@ def _inspect_predictor(name: str, predictor: object) -> dict[str, Any]:
     }
 
 
-def _inspect_module(name: str, module: object) -> dict[str, Any]:
+def inspect_module(name: str, module: object) -> dict[str, Any]:
     named_predictors = getattr(module, "named_predictors", None)
     predictors: list[dict[str, Any]] = []
     if callable(named_predictors):
         for pred_name, predictor in named_predictors():
-            predictors.append(_inspect_predictor(str(pred_name), predictor))
+            predictors.append(inspect_predictor(str(pred_name), predictor))
     lm_bound_count = sum(1 for item in predictors if item["lm_bound"])
     return {
         "name": name,
@@ -79,12 +79,12 @@ def _inspect_module(name: str, module: object) -> dict[str, Any]:
         "module": type(module).__module__,
         "predictor_count": len(predictors),
         "lm_bound_count": lm_bound_count,
-        "interpreter_factory": _interpreter_name(module),
+        "interpreter_factory": interpreter_name(module),
         "predictors": predictors,
     }
 
 
-def _normalize_entries(raw: object) -> list[tuple[str, object]]:
+def normalize_entries(raw: object) -> list[tuple[str, object]]:
     if isinstance(raw, dict):
         return [(str(key), value) for key, value in raw.items()]
     if isinstance(raw, list):
@@ -100,7 +100,7 @@ def _normalize_entries(raw: object) -> list[tuple[str, object]]:
     return [(type(raw).__qualname__, raw)]
 
 
-def _active_adapter_name() -> str:
+def active_adapter_name() -> str:
     try:
         dspy_module = importlib.import_module("dspy")
     except ImportError:
@@ -109,7 +109,7 @@ def _active_adapter_name() -> str:
     return type(adapter).__name__ if adapter is not None else "default"
 
 
-def _dspy_version() -> str | None:
+def dspy_version() -> str | None:
     with suppress(PackageNotFoundError):
         return version("dspy")
     return None
@@ -131,11 +131,11 @@ def main() -> int:
                 )
                 return 1
             raw_programs = factory()
-            entries = _normalize_entries(raw_programs)
-            inspected = [_inspect_module(name, mod) for name, mod in entries]
+            entries = normalize_entries(raw_programs)
+            inspected = [inspect_module(name, mod) for name, mod in entries]
             payload = {
-                "dspy_version": _dspy_version(),
-                "active_adapter": _active_adapter_name(),
+                "dspy_version": dspy_version(),
+                "active_adapter": active_adapter_name(),
                 "programs": inspected,
             }
     except Exception as exc:  # noqa: BLE001
