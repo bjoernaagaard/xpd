@@ -26,7 +26,7 @@ use super::profile::{self, Exception, LockStyle, Presence, Profile, Scope, Value
 use super::pytest::{self, Release};
 use super::ruff;
 use super::ty;
-use super::validate;
+use super::validate::{self, dotted};
 use crate::toml::{self, Toml};
 
 /// The file that holds the profile's settings.
@@ -3361,20 +3361,4 @@ fn command_line<'a>(args: impl Iterator<Item = &'a str>) -> String {
     })
     .collect::<Vec<_>>()
     .join(" ")
-}
-
-pub(crate) fn dotted(path: &[&str]) -> String {
-    path.iter()
-        .map(|part| {
-            if part
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'))
-            {
-                (*part).to_owned()
-            } else {
-                format!("{part:?}")
-            }
-        })
-        .collect::<Vec<_>>()
-        .join(".")
 }

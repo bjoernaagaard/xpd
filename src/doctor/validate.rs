@@ -12,7 +12,6 @@ use std::process::{Command, Stdio};
 use toml_edit::{Item, TableLike};
 
 use super::catalog::{self, Catalog, Key, Kind, Surface, Tool};
-use super::plan::dotted;
 use super::probe::Checker;
 use super::profile::Scope;
 use super::ruff;
@@ -479,4 +478,21 @@ fn run(command: &mut Command, root: &Path, folder: &Path) -> Verdict {
     } else {
         Verdict::Unverified(lines.join(" "))
     }
+}
+
+/// Formats a TOML key path as dotted segments, quoting segments with special characters.
+pub(crate) fn dotted(path: &[&str]) -> String {
+    path.iter()
+        .map(|part| {
+            if part
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'))
+            {
+                (*part).to_owned()
+            } else {
+                format!("{part:?}")
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(".")
 }
