@@ -12,7 +12,7 @@ use crate::workspace::Workspace;
 use super::{
     AgGridColumn, AgGridDialect, Figure, Finding, Kind, LineFindingSink, inspect_ag_grid_columns,
     inspect_ag_grid_options_text, inspect_table_headers, is_all_caps, is_rainbow_scale,
-    legend_inside_plot, route_for,
+    legend_inside_plot, looks_like_identifier, route_for,
 };
 
 const PYTHON_AG_GRID_DIALECT: AgGridDialect = AgGridDialect {
@@ -53,6 +53,93 @@ pub(crate) struct PythonSurvey {
     pub(crate) findings: Vec<Finding>,
 }
 
+const SYM_SETS_TEMPLATE: u16 = 1 << 0;
+const SYM_HIDES_LEGEND: u16 = 1 << 1;
+const SYM_DIRECT_LABELS: u16 = 1 << 2;
+const SYM_CLEAN_X_TITLE: u16 = 1 << 3;
+const SYM_CLEAN_Y_TITLE: u16 = 1 << 4;
+const SYM_BAR_OR_AREA: u16 = 1 << 5;
+const SYM_MPL_MARK: u16 = 1 << 6;
+const SYM_REPORTED_MPL_BOX: u16 = 1 << 7;
+const SYM_REPORTED_PLOTLY_TEMPLATE: u16 = 1 << 8;
+
+const FILE_MODULE_TEMPLATE: u8 = 1 << 0;
+const FILE_LOCAL_TEMPLATE: u8 = 1 << 1;
+const FILE_STREAMLIT: u8 = 1 << 2;
+const FILE_MPL_DESPINE: u8 = 1 << 3;
+const FILE_PACK_TEMPLATE: u8 = 1 << 4;
+
+/// Per-symbol static context collected in one pass before inspecting individual chart calls.
+#[derive(Default)]
+struct SymbolContext {
+    flags: u16,
+}
+
+impl SymbolContext {
+    fn has(&self, flag: u16) -> bool {
+        (self.flags & flag) != 0
+    }
+
+    fn set(&mut self, flag: u16) {
+        self.flags |= flag;
+    }
+}
+
+/// File-wide static context needed to avoid false positives when another symbol sets defaults.
+struct FileContext {
+    flags: u8,
+    symbols: HashMap<String, SymbolContext>,
+}
+
+impl FileContext {
+    fn has(&self, flag: u8) -> bool {
+        (self.flags & flag) != 0
+    }
+
+    fn set(&mut self, flag: u8) {
+        self.flags |= flag;
+    }
+
+    fn sym_has(&self, symbol: &str, flag: u16) -> bool {
+        self.symbols.get(symbol).is_some_and(|sym| sym.has(flag))
+    }
+}
+
+fn collect_pack_findings(
+    path: &Path,
+    shown: &str,
+    tracked: &str,
+    text: &str,
+    workspace: Option<&Workspace>,
+    findings: &mut Vec<Finding>,
+) -> HashSet<(Kind, usize)> {
+    let mut pack_lines: HashSet<(Kind, usize)> = HashSet::new();
+    let Some(workspace) = workspace else {
+        return pack_lines;
+    };
+    let linted = workspace.analyze(source::File::on_disk(path), text);
+    for found in &linted.found {
+        let issue = found.issue();
+        let rule_id = issue.id.to_string();
+        let Some(rule_name) = rule_id.strip_prefix("plotly/") else {
+            continue;
+        };
+        let Some(kind) = Kind::of_plotly_rule(rule_name) else {
+            continue;
+        };
+        let line = issue.position.map_or(1, |pos| pos.line);
+        pack_lines.insert((kind, line));
+        findings.push(Finding {
+            kind,
+            key: format!("{tracked}\nplotly/{rule_name}\n{}", issue.message),
+            places: vec![FindingPlace::line(shown, line)],
+            evidence: format!("`plotly/{rule_name}`: {}", issue.message),
+            weight: 3,
+        });
+    }
+    pack_lines
+}
+
 /// Surveys one Python file for figures, plotly pack rule issues, and cross-library static findings.
 pub(crate) fn survey_file(
     path: &Path,
@@ -72,6 +159,14 @@ pub(crate) fn survey_file(
     let mut findings = Vec::new();
     let mut symbol_ordinals: HashMap<(String, &'static str), usize> = HashMap::new();
     let hidden_legend_receivers = collect_hidden_legend_receivers(root, &modules);
+    let mut file_ctx = collect_file_context(root, &modules, text);
+    let pack_lines = collect_pack_findings(path, shown, tracked, text, workspace, &mut findings);
+    if pack_lines
+        .iter()
+        .any(|(kind, _)| *kind == Kind::DefaultTemplate)
+    {
+        file_ctx.set(FILE_PACK_TEMPLATE);
+    }
 
     for call in root.root().dfs().filter(|node| node.kind() == "call") {
         let Some(function) = call.field("function") else {
@@ -106,6 +201,7 @@ pub(crate) fn survey_file(
             });
         }
 
+        let before = findings.len();
         inspect_call(
             &written,
             resolved.as_deref(),
@@ -113,32 +209,24 @@ pub(crate) fn survey_file(
             &modules,
             &symbol,
             &hidden_legend_receivers,
+            &mut file_ctx,
             shown,
             tracked,
             line,
             &mut findings,
         );
-    }
-
-    if let Some(workspace) = workspace {
-        let linted = workspace.analyze(source::File::on_disk(path), text);
-        for found in &linted.found {
-            let issue = found.issue();
-            let rule_id = issue.id.to_string();
-            let Some(rule_name) = rule_id.strip_prefix("plotly/") else {
-                continue;
-            };
-            let Some(kind) = Kind::of_plotly_rule(rule_name) else {
-                continue;
-            };
-            let line = issue.position.map_or(1, |pos| pos.line);
-            findings.push(Finding {
-                kind,
-                key: format!("{tracked}\nplotly/{rule_name}\n{}", issue.message),
-                places: vec![FindingPlace::line(shown, line)],
-                evidence: format!("`plotly/{rule_name}`: {}", issue.message),
-                weight: 3,
-            });
+        let mut idx = before;
+        while idx < findings.len() {
+            let finding_line = findings[idx]
+                .places
+                .first()
+                .and_then(|place| place.line)
+                .unwrap_or(line);
+            if pack_lines.contains(&(findings[idx].kind, finding_line)) {
+                findings.remove(idx);
+            } else {
+                idx += 1;
+            }
         }
     }
 
@@ -160,6 +248,145 @@ pub(crate) fn survey_file(
         figures,
         findings,
     }
+}
+
+fn collect_file_context(root: &Root, modules: &BTreeSet<&str>, text: &str) -> FileContext {
+    let mut ctx = FileContext {
+        flags: 0,
+        symbols: HashMap::new(),
+    };
+    if modules.contains("streamlit") || text.contains("streamlit") {
+        ctx.set(FILE_STREAMLIT);
+    }
+    if text.contains(".spines") || text.contains("despine") {
+        ctx.set(FILE_MPL_DESPINE);
+    }
+    for node in root.root().dfs() {
+        if node.kind() == "assignment"
+            && let Some(left) = node.field("left")
+        {
+            let lhs: String = left.text().chars().filter(|c| !c.is_whitespace()).collect();
+            if lhs.ends_with(".templates.default") || lhs.ends_with(".defaults.template") {
+                ctx.set(FILE_MODULE_TEMPLATE);
+            }
+        } else if node.kind() == "call" {
+            record_call_context(&node, modules, &mut ctx);
+        }
+    }
+    ctx
+}
+
+fn record_call_context(node: &Node<'_>, modules: &BTreeSet<&str>, ctx: &mut FileContext) {
+    let Some(function) = node.field("function") else {
+        return;
+    };
+    let written: String = function
+        .text()
+        .chars()
+        .filter(|ch| !ch.is_whitespace())
+        .collect();
+    let method = written.rsplit('.').next().unwrap_or(&written);
+    let symbol = enclosing_symbol(node);
+    let mut sets_local_template = false;
+    let entry = ctx.symbols.entry(symbol).or_default();
+
+    if syntax::keyword_arg(node, "template").is_some()
+        || syntax::keyword_arg(node, "layout_template").is_some()
+        || syntax::keyword_arg(node, "plot_bgcolor").is_some()
+    {
+        entry.set(SYM_SETS_TEMPLATE);
+        sets_local_template = true;
+    }
+    if py_mapping_value(node, "showlegend").is_some_and(|v| v.text().trim() == "False")
+        || py_mapping_value(node, "legend")
+            .and_then(|legend| py_mapping_value(&legend, "visible"))
+            .is_some_and(|v| v.text().trim() == "False")
+    {
+        entry.set(SYM_HIDES_LEGEND);
+    }
+    if matches!(method, "add_annotation" | "annotate" | "text" | "figtext")
+        || syntax::keyword_arg(node, "text").is_some()
+        || syntax::keyword_arg(node, "text_auto").is_some()
+        || syntax::keyword_arg(node, "texttemplate").is_some()
+        || syntax::keyword_arg(node, "textposition").is_some()
+        || syntax::keyword_arg(node, "mode")
+            .and_then(|v| syntax::string_literal(&v))
+            .is_some_and(|m| m.contains("text"))
+    {
+        entry.set(SYM_DIRECT_LABELS);
+    }
+    if matches!(method, "update_layout" | "Layout" | "Figure") {
+        if py_mapping_value(node, "xaxis_title")
+            .and_then(|v| syntax::string_literal(&v))
+            .is_some_and(|title| !looks_like_identifier(&title))
+        {
+            entry.set(SYM_CLEAN_X_TITLE);
+        }
+        if py_mapping_value(node, "yaxis_title")
+            .and_then(|v| syntax::string_literal(&v))
+            .is_some_and(|title| !looks_like_identifier(&title))
+        {
+            entry.set(SYM_CLEAN_Y_TITLE);
+        }
+    }
+    if method == "update_xaxes"
+        && py_mapping_value(node, "title_text")
+            .or_else(|| py_mapping_value(node, "title"))
+            .and_then(|v| syntax::string_literal(&v))
+            .is_some_and(|title| !looks_like_identifier(&title))
+    {
+        entry.set(SYM_CLEAN_X_TITLE);
+    }
+    if method == "update_yaxes"
+        && py_mapping_value(node, "title_text")
+            .or_else(|| py_mapping_value(node, "title"))
+            .and_then(|v| syntax::string_literal(&v))
+            .is_some_and(|title| !looks_like_identifier(&title))
+    {
+        entry.set(SYM_CLEAN_Y_TITLE);
+    }
+    if matches!(
+        method,
+        "bar" | "barh" | "Bar" | "hist" | "histogram" | "fill_between" | "stackplot" | "area"
+    ) {
+        entry.set(SYM_BAR_OR_AREA);
+    }
+    if (modules.contains("matplotlib") || modules.contains("seaborn"))
+        && matches!(
+            method,
+            "plot"
+                | "bar"
+                | "barh"
+                | "hist"
+                | "scatter"
+                | "boxplot"
+                | "violinplot"
+                | "fill_between"
+                | "stackplot"
+                | "errorbar"
+                | "lineplot"
+                | "barplot"
+                | "scatterplot"
+                | "histplot"
+        )
+    {
+        entry.set(SYM_MPL_MARK);
+    }
+    if sets_local_template {
+        ctx.set(FILE_LOCAL_TEMPLATE);
+    }
+}
+
+fn is_inside_loop(node: &Node<'_>) -> bool {
+    let mut current = node.parent();
+    while let Some(parent) = current {
+        match parent.kind().as_ref() {
+            "for_statement" | "while_statement" => return true,
+            "function_definition" | "class_definition" => return false,
+            _ => current = parent.parent(),
+        }
+    }
+    false
 }
 
 /// Name of the nearest enclosing Python function or class, or `<module>` at top level.
@@ -327,6 +554,7 @@ fn inspect_call(
     modules: &BTreeSet<&str>,
     symbol: &str,
     hidden_legend_receivers: &HashSet<(String, String)>,
+    file_ctx: &mut FileContext,
     shown: &str,
     tracked: &str,
     line: usize,
@@ -345,7 +573,9 @@ fn inspect_call(
         return;
     }
     if modules.contains("plotly") && resolved.is_none_or(|name| name.starts_with("plotly.")) {
-        inspect_plotly_call(written, method, call, shown, tracked, line, findings);
+        inspect_plotly_call(
+            written, resolved, method, call, symbol, file_ctx, shown, tracked, line, findings,
+        );
         if let Some(evidence) = inspect_plotly_legend_placement(
             written,
             resolved,
@@ -376,7 +606,9 @@ fn inspect_call(
     });
     if is_mpl_or_pd {
         inspect_mpl_encoding(written, method, call, shown, tracked, line, findings);
-        inspect_mpl_layout(written, method, call, shown, tracked, line, findings);
+        inspect_mpl_layout(
+            written, resolved, method, call, symbol, file_ctx, shown, tracked, line, findings,
+        );
         if method == "legend"
             && is_mpl_axes_legend_call(written, resolved)
             && py_mapping_value(call, "loc")
@@ -494,11 +726,51 @@ fn inspect_plotly_legend_placement(
         .then(|| format!("Plotly legend is explicitly positioned inside the plot at ({x}, {y})."))
 }
 
-/// Checks Plotly Python calls for dynamite plots, stacked histograms, log-scale bars, and non-equal-area choropleths.
+fn is_px_plot_area_call(resolved: Option<&str>) -> bool {
+    resolved.is_some_and(|name| {
+        name.strip_prefix("plotly.express.").is_some_and(|func| {
+            !matches!(
+                func,
+                "pie"
+                    | "treemap"
+                    | "sunburst"
+                    | "icicle"
+                    | "funnel_area"
+                    | "parallel_coordinates"
+                    | "parallel_categories"
+                    | "get_trendline_results"
+                    | "set_mapbox_access_token"
+            )
+        })
+    })
+}
+
+fn is_go_figure_call(resolved: Option<&str>) -> bool {
+    resolved.is_some_and(|name| {
+        matches!(
+            name,
+            "plotly.graph_objects.Figure"
+                | "plotly.graph_objs.Figure"
+                | "plotly.graph_objects.FigureWidget"
+                | "plotly.graph_objs.FigureWidget"
+                | "plotly.subplots.make_subplots"
+        )
+    })
+}
+
+/// Checks Plotly Python calls for dynamite plots, stacked histograms, log-scale bars,
+/// non-equal-area choropleths, and symbol-scoped template, label, and legend gaps.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "internal per-call Plotly AST inspector sharing symbol context"
+)]
 fn inspect_plotly_call(
     written: &str,
+    resolved: Option<&str>,
     method: &str,
     call: &Node<'_>,
+    symbol: &str,
+    file_ctx: &mut FileContext,
     shown: &str,
     tracked: &str,
     line: usize,
@@ -509,6 +781,191 @@ fn inspect_plotly_call(
         tracked,
         findings,
     };
+    inspect_plotly_template_and_labels(
+        written, resolved, method, call, symbol, file_ctx, line, &mut sink,
+    );
+    inspect_plotly_legend_and_marks(
+        written, resolved, method, call, symbol, file_ctx, line, &mut sink,
+    );
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "internal helper sharing symbol context and finding sink"
+)]
+fn inspect_plotly_template_and_labels(
+    written: &str,
+    resolved: Option<&str>,
+    method: &str,
+    call: &Node<'_>,
+    symbol: &str,
+    file_ctx: &mut FileContext,
+    line: usize,
+    sink: &mut LineFindingSink<'_>,
+) {
+    let is_px_plot_area = is_px_plot_area_call(resolved);
+    if (is_px_plot_area || is_go_figure_call(resolved))
+        && !file_ctx.has(FILE_PACK_TEMPLATE)
+        && !file_ctx.has(FILE_MODULE_TEMPLATE)
+        && !file_ctx.has(FILE_STREAMLIT)
+        && file_ctx.has(FILE_LOCAL_TEMPLATE)
+        && let Some(sym) = file_ctx.symbols.get_mut(symbol)
+        && !sym.has(SYM_SETS_TEMPLATE)
+        && !sym.has(SYM_REPORTED_PLOTLY_TEMPLATE)
+    {
+        sym.set(SYM_REPORTED_PLOTLY_TEMPLATE);
+        sink.push(
+            Kind::DefaultTemplate,
+            &format!("plotly-local-default-template\n{symbol}"),
+            line,
+            format!(
+                "`{written}` in `{symbol}` sets no template while another function styles locally, leaving this figure on Plotly's `#E5ECF6` default. Set `pio.templates.default = \"simple_white+editorial\"` once or pass a template here."
+            ),
+            2,
+        );
+    }
+    if matches!(method, "update_layout" | "Layout" | "Figure") {
+        for (axis_key, attr) in [("xaxis", "xaxis_title"), ("yaxis", "yaxis_title")] {
+            if let Some(title) =
+                py_mapping_value(call, attr).and_then(|v| syntax::string_literal(&v))
+                && looks_like_identifier(&title)
+            {
+                sink.push(
+                    Kind::ColumnNameLabel,
+                    &format!("plotly-explicit-title\n{axis_key}\n{title}"),
+                    line,
+                    format!(
+                        "`{attr}=\"{title}\"` uses a raw code identifier as an axis title. Spell out axis labels in plain words with units."
+                    ),
+                    2,
+                );
+            }
+            if let Some(axis_map) = py_mapping_value(call, axis_key)
+                && let Some(title_node) = py_mapping_value(&axis_map, "title")
+                && let Some(title) = syntax::string_literal(&title_node).or_else(|| {
+                    py_mapping_value(&title_node, "text").and_then(|v| syntax::string_literal(&v))
+                })
+                && looks_like_identifier(&title)
+            {
+                sink.push(
+                    Kind::ColumnNameLabel,
+                    &format!("plotly-axis-dict-title\n{axis_key}\n{title}"),
+                    line,
+                    format!(
+                        "`{axis_key}.title` `{title}` looks like a raw code identifier. Spell out axis labels in plain words with units."
+                    ),
+                    2,
+                );
+            }
+        }
+    }
+    if matches!(method, "update_xaxes" | "update_yaxes")
+        && let Some(title) = py_mapping_value(call, "title_text")
+            .or_else(|| py_mapping_value(call, "title"))
+            .and_then(|v| syntax::string_literal(&v))
+        && looks_like_identifier(&title)
+    {
+        sink.push(
+            Kind::ColumnNameLabel,
+            &format!("plotly-update-axes-title\n{method}\n{title}"),
+            line,
+            format!(
+                "`{written}` sets axis title to raw identifier `{title}`. Spell out axis labels in plain words with units."
+            ),
+            2,
+        );
+    }
+    if is_px_plot_area && syntax::keyword_arg(call, "labels").is_none() {
+        for (kw, flag) in [("x", SYM_CLEAN_X_TITLE), ("y", SYM_CLEAN_Y_TITLE)] {
+            if !file_ctx.sym_has(symbol, flag)
+                && let Some(col) =
+                    syntax::keyword_arg(call, kw).and_then(|v| syntax::string_literal(&v))
+                && looks_like_identifier(&col)
+            {
+                sink.push(
+                    Kind::ColumnNameLabel,
+                    &format!("plotly-px-col-label\n{symbol}\n{kw}\n{col}"),
+                    line,
+                    format!(
+                        "`{written}({kw}=\"{col}\")` puts raw column identifier `{col}` on the axis without `labels={{...}}` or a clean title override."
+                    ),
+                    2,
+                );
+            }
+        }
+    }
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "internal helper sharing symbol context and finding sink"
+)]
+fn inspect_plotly_legend_and_marks(
+    written: &str,
+    resolved: Option<&str>,
+    method: &str,
+    call: &Node<'_>,
+    symbol: &str,
+    file_ctx: &FileContext,
+    line: usize,
+    sink: &mut LineFindingSink<'_>,
+) {
+    if !file_ctx.sym_has(symbol, SYM_HIDES_LEGEND) && !file_ctx.sym_has(symbol, SYM_DIRECT_LABELS) {
+        if method == "add_trace"
+            && is_inside_loop(call)
+            && let Some(first) = first_positional_arg(call)
+            && first.kind() == "call"
+            && first
+                .field("function")
+                .is_some_and(|f| f.text().contains("Scatter"))
+            && syntax::keyword_arg(&first, "name").is_some()
+            && syntax::keyword_arg(&first, "mode")
+                .and_then(|v| syntax::string_literal(&v))
+                .as_deref()
+                != Some("markers")
+        {
+            sink.push(
+                Kind::LegendInsteadOfLabels,
+                &format!("plotly-loop-legend\n{symbol}"),
+                line,
+                format!(
+                    "`{written}` adds named traces in a loop without direct labels or `showlegend=False`. Label series directly on the chart."
+                ),
+                2,
+            );
+        }
+        if resolved.is_some_and(|name| {
+            matches!(
+                name,
+                "plotly.express.line" | "plotly.express.area" | "plotly.express.bar"
+            )
+        }) && syntax::keyword_arg(call, "color").is_some()
+            && syntax::keyword_arg(call, "line_group").is_none()
+        {
+            sink.push(
+                Kind::LegendInsteadOfLabels,
+                &format!("plotly-px-color-legend\n{symbol}\n{method}"),
+                line,
+                format!(
+                    "`{written}(..., color=...)` creates a multi-series legend without direct labels or `showlegend=False`. Label series directly on the chart."
+                ),
+                2,
+            );
+        }
+        if method == "update_layout"
+            && py_mapping_value(call, "showlegend").is_some_and(|v| v.text().trim() == "True")
+        {
+            sink.push(
+                Kind::LegendInsteadOfLabels,
+                &format!("plotly-explicit-showlegend\n{symbol}"),
+                line,
+                format!(
+                    "`{written}(showlegend=True)` relies on a legend with no direct labels in `{symbol}`. Label series directly on the chart and set `showlegend=False`."
+                ),
+                2,
+            );
+        }
+    }
     if matches!(method, "bar" | "Bar") {
         if syntax::keyword_arg(call, "error_y").is_some()
             || syntax::keyword_arg(call, "error_x").is_some()
@@ -537,14 +994,7 @@ fn inspect_plotly_call(
             );
         }
     }
-    inspect_stacked_histogram(
-        method,
-        written,
-        call,
-        line,
-        "plotly-multi-histogram",
-        &mut sink,
-    );
+    inspect_stacked_histogram(method, written, call, line, "plotly-multi-histogram", sink);
     if method == "choropleth"
         && syntax::keyword_arg(call, "projection")
             .and_then(|v| syntax::string_literal(&v))
@@ -689,11 +1139,19 @@ fn inspect_mpl_encoding(
     }
 }
 
-/// Checks Matplotlib and Seaborn calls for rotated ticks, all-caps titles, vertical figsize, and thick lines.
+/// Checks Matplotlib and Seaborn calls for grids, spines, legends, labels, baselines, rotated ticks,
+/// all-caps titles, vertical figsize, tiny fonts, and thick lines.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "internal per-call Matplotlib AST inspector sharing symbol context"
+)]
 fn inspect_mpl_layout(
     written: &str,
+    resolved: Option<&str>,
     method: &str,
     call: &Node<'_>,
+    symbol: &str,
+    file_ctx: &mut FileContext,
     shown: &str,
     tracked: &str,
     line: usize,
@@ -704,6 +1162,177 @@ fn inspect_mpl_layout(
         tracked,
         findings,
     };
+    inspect_mpl_chrome_and_scales(
+        written, resolved, method, call, symbol, file_ctx, line, &mut sink,
+    );
+    inspect_mpl_ticks_and_lines(written, method, call, line, &mut sink);
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "internal helper sharing symbol context and finding sink"
+)]
+fn inspect_mpl_chrome_and_scales(
+    written: &str,
+    resolved: Option<&str>,
+    method: &str,
+    call: &Node<'_>,
+    symbol: &str,
+    file_ctx: &mut FileContext,
+    line: usize,
+    sink: &mut LineFindingSink<'_>,
+) {
+    if method == "grid" {
+        let disabled = first_positional_arg(call).is_some_and(|v| v.text().trim() == "False")
+            || syntax::keyword_arg(call, "visible").is_some_and(|v| v.text().trim() == "False");
+        let faint_alpha = syntax::keyword_arg(call, "alpha")
+            .and_then(|v| parse_number(&v))
+            .is_some_and(|a| a <= 0.25);
+        let single_axis = syntax::keyword_arg(call, "axis")
+            .and_then(|v| syntax::string_literal(&v))
+            .is_some_and(|axis| matches!(axis.as_str(), "x" | "y"));
+        if !disabled && (!single_axis || !faint_alpha) {
+            sink.push(
+                Kind::HeavyGrid,
+                &format!("mpl-grid\n{written}"),
+                line,
+                format!(
+                    "`{written}` enables a heavy or two-way grid. Remove the grid or restrict it to one faint axis (`axis=\"y\", alpha=0.2`)."
+                ),
+                2,
+            );
+        }
+    }
+    if matches!(method, "set_xlabel" | "set_ylabel" | "xlabel" | "ylabel")
+        && let Some(label_node) = first_positional_arg(call)
+            .or_else(|| syntax::keyword_arg(call, "xlabel"))
+            .or_else(|| syntax::keyword_arg(call, "ylabel"))
+        && let Some(label) = syntax::string_literal(&label_node)
+        && looks_like_identifier(&label)
+    {
+        sink.push(
+            Kind::ColumnNameLabel,
+            &format!("mpl-col-label\n{written}\n{label}"),
+            line,
+            format!(
+                "`{written}(\"{label}\")` uses a raw column identifier as an axis label. Spell out labels in plain words with units."
+            ),
+            2,
+        );
+    }
+    if method == "legend"
+        && is_mpl_axes_legend_call(written, resolved)
+        && !file_ctx.sym_has(symbol, SYM_DIRECT_LABELS)
+    {
+        sink.push(
+            Kind::LegendInsteadOfLabels,
+            &format!("mpl-legend\n{symbol}"),
+            line,
+            format!(
+                "`{written}` relies on a legend with no direct annotations in `{symbol}`. Label series directly on the axes instead."
+            ),
+            2,
+        );
+    }
+    if matches!(method, "subplots" | "add_subplot" | "figure")
+        && !file_ctx.has(FILE_MPL_DESPINE)
+        && let Some(sym) = file_ctx.symbols.get_mut(symbol)
+        && sym.has(SYM_MPL_MARK)
+        && !sym.has(SYM_REPORTED_MPL_BOX)
+    {
+        sym.set(SYM_REPORTED_MPL_BOX);
+        sink.push(
+            Kind::BoxedFrame,
+            &format!("mpl-box-frame\n{symbol}"),
+            line,
+            format!(
+                "`{written}` leaves Matplotlib's default four-sided box frame intact. Hide the top and right spines (`ax.spines[['top', 'right']].set_visible(False)` or `sns.despine()`)."
+            ),
+            1,
+        );
+    }
+    inspect_mpl_bar_scales(written, method, call, symbol, file_ctx, line, sink);
+}
+
+fn inspect_mpl_bar_scales(
+    written: &str,
+    method: &str,
+    call: &Node<'_>,
+    symbol: &str,
+    file_ctx: &FileContext,
+    line: usize,
+    sink: &mut LineFindingSink<'_>,
+) {
+    if matches!(method, "set_ylim" | "ylim") && file_ctx.sym_has(symbol, SYM_BAR_OR_AREA) {
+        let lo = syntax::keyword_arg(call, "bottom")
+            .and_then(|v| parse_number(&v))
+            .or_else(|| {
+                first_positional_arg(call).and_then(|arg| {
+                    parse_number(&arg).or_else(|| parse_number_pair(&arg).map(|(l, _)| l))
+                })
+            });
+        if let Some(low) = lo
+            && low > 0.0
+        {
+            sink.push(
+                Kind::NonZeroBaseline,
+                &format!("mpl-nonzero-ylim\n{symbol}"),
+                line,
+                format!(
+                    "`{written}` starts bar or area y-axis at {low} instead of zero, distorting bar lengths."
+                ),
+                3,
+            );
+        }
+    }
+    if matches!(method, "set_yscale" | "yscale")
+        && file_ctx.sym_has(symbol, SYM_BAR_OR_AREA)
+        && first_positional_arg(call)
+            .and_then(|v| syntax::string_literal(&v))
+            .as_deref()
+            == Some("log")
+    {
+        sink.push(
+            Kind::LogScaleBars,
+            &format!("mpl-log-bars\n{symbol}"),
+            line,
+            format!(
+                "`{written}(\"log\")` plots bars on a logarithmic axis. Use dots or points on log scales."
+            ),
+            3,
+        );
+    }
+}
+
+fn inspect_mpl_ticks_and_lines(
+    written: &str,
+    method: &str,
+    call: &Node<'_>,
+    line: usize,
+    sink: &mut LineFindingSink<'_>,
+) {
+    if matches!(
+        method,
+        "tick_params" | "set_xlabel" | "set_ylabel" | "xlabel" | "ylabel" | "xticks" | "yticks"
+    ) {
+        let size = syntax::keyword_arg(call, "labelsize")
+            .or_else(|| syntax::keyword_arg(call, "fontsize"))
+            .and_then(|n| parse_number(&n));
+        if let Some(pt) = size
+            && pt > 0.0
+            && pt < 9.0
+        {
+            sink.push(
+                Kind::TinyAxisLabels,
+                &format!("mpl-tiny-font\n{written}"),
+                line,
+                format!(
+                    "`{written}` sets label font size to {pt} pt (below 9 pt minimum for legibility)."
+                ),
+                2,
+            );
+        }
+    }
     if matches!(method, "xticks" | "tick_params" | "set_xticklabels") {
         let angle_node = syntax::keyword_arg(call, "rotation")
             .or_else(|| syntax::keyword_arg(call, "labelrotation"));

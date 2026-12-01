@@ -69,8 +69,8 @@ pub(crate) enum ChecklistPolicy {
     ModuleQuestions,
     /// Pipeline or series questions with soft-fail when finishing with an open fix.
     PipelineQuestions,
-    /// Per-figure questions allowed without a `design` goal and strict finding removal.
-    FigureQuestions,
+    /// Per-figure questions with required non-empty inventory, no `design` goal needed, and strict removal.
+    RequiredFigureInventory { empty_error: &'static str },
     /// Per-feature questions with strict finding removal and soft-fail open fix on finish.
     FeatureQuestions,
     /// Non-empty checklist inventory required on `start`, strict removal, and soft-fail finish.
@@ -82,13 +82,15 @@ impl ChecklistPolicy {
     pub(crate) fn strict_finding_removal(self) -> bool {
         matches!(
             self,
-            Self::FigureQuestions | Self::FeatureQuestions | Self::RequiredInventory { .. }
+            Self::RequiredFigureInventory { .. }
+                | Self::FeatureQuestions
+                | Self::RequiredInventory { .. }
         )
     }
 
     /// Whether a plan fix may cite checklist questions without setting `goal: "design"`.
     pub(crate) fn allows_questions_without_design_goal(self) -> bool {
-        matches!(self, Self::FigureQuestions)
+        matches!(self, Self::RequiredFigureInventory { .. })
     }
 
     /// Whether `finish` returns exit 1 with a status line instead of an error when a fix is open.
@@ -102,11 +104,9 @@ impl ChecklistPolicy {
     /// Error message when `start` discovers zero checklist items in a required-inventory workflow.
     pub(crate) fn empty_inventory_error(self) -> Option<&'static str> {
         match self {
-            Self::RequiredInventory { empty_error } => Some(empty_error),
-            Self::ModuleQuestions
-            | Self::PipelineQuestions
-            | Self::FigureQuestions
-            | Self::FeatureQuestions => None,
+            Self::RequiredInventory { empty_error }
+            | Self::RequiredFigureInventory { empty_error } => Some(empty_error),
+            Self::ModuleQuestions | Self::PipelineQuestions | Self::FeatureQuestions => None,
         }
     }
 }
@@ -145,6 +145,13 @@ pub(crate) enum ModelEvidencePolicy {
     ModelFacts,
 }
 
+/// Whether a workflow validates chart checklist verdicts, exceptions, and unresolved findings.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ChartEvidencePolicy {
+    None,
+    ChartFacts,
+}
+
 /// How strictly a gate rejects benchmark slowdowns on `--bench`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum BenchmarkPolicy {
@@ -171,6 +178,7 @@ pub(crate) struct WorkflowSpec {
     pub(crate) head: HeadMeasurementPolicy,
     pub(crate) feature_evidence: FeatureEvidencePolicy,
     pub(crate) model_evidence: ModelEvidencePolicy,
+    pub(crate) chart_evidence: ChartEvidencePolicy,
     pub(crate) benchmark: BenchmarkPolicy,
     pub(crate) check_determinism: CheckDeterminismPolicy,
 }
@@ -186,6 +194,7 @@ impl WorkflowSpec {
             head: HeadMeasurementPolicy::WorkingTree,
             feature_evidence: FeatureEvidencePolicy::None,
             model_evidence: ModelEvidencePolicy::None,
+            chart_evidence: ChartEvidencePolicy::None,
             benchmark: BenchmarkPolicy::NonOverlappingSlowdown,
             check_determinism: CheckDeterminismPolicy::SinglePass,
         }
@@ -213,6 +222,11 @@ impl WorkflowSpec {
 
     const fn with_model_evidence(mut self, model_evidence: ModelEvidencePolicy) -> Self {
         self.model_evidence = model_evidence;
+        self
+    }
+
+    const fn with_chart_evidence(mut self, chart_evidence: ChartEvidencePolicy) -> Self {
+        self.chart_evidence = chart_evidence;
         self
     }
 
@@ -274,7 +288,12 @@ impl WorkflowId {
     pub(crate) const fn spec(self) -> WorkflowSpec {
         let base = WorkflowSpec::standard(self);
         match self {
-            Self::Charts => base.with_checklist(ChecklistPolicy::FigureQuestions),
+            Self::Charts => base
+                .with_adapter(WorkflowAdapterPolicy::CommittedPython)
+                .with_checklist(ChecklistPolicy::RequiredFigureInventory {
+                    empty_error: "no charts or presentation tables found in the selected files",
+                })
+                .with_chart_evidence(ChartEvidencePolicy::ChartFacts),
             Self::DataPrep => base
                 .with_adapter(WorkflowAdapterPolicy::DataPrepTarget)
                 .with_checklist(ChecklistPolicy::PipelineQuestions),

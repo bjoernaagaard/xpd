@@ -11,6 +11,7 @@ use serde::Serialize;
 
 use crate::output::Format;
 
+use super::chart_evidence::ChartEvidence;
 #[cfg(feature = "ledger-distributed")]
 use super::durable::ProviderConfig;
 use super::durable::start_command;
@@ -32,11 +33,11 @@ use super::packets::ReviewCoverage;
 use super::question_catalog::QuestionCatalog;
 use super::run_journal::{RunJournal, plan_text, read_plan};
 use super::run_probes::{
-    ModuleReviewScope, Renamed, RunWorkspace, SurveyProbe, SurveyedFindings, build_initial_journal,
-    require_locked_feature_head, validate_start_adapter,
+    ModuleReviewScope, Renamed, RunWorkspace, StageEvidence, SurveyProbe, SurveyedFindings,
+    build_initial_journal, require_locked_feature_head, validate_start_adapter,
 };
 use super::workflow_registry::{
-    ChecklistPolicy, FeatureEvidencePolicy, ModelEvidencePolicy, WorkflowId,
+    ChartEvidencePolicy, ChecklistPolicy, FeatureEvidencePolicy, ModelEvidencePolicy, WorkflowId,
 };
 use super::{AdapterPolicy, LedgerKind, SurveyOutput, Tree, at_commit};
 
@@ -192,9 +193,9 @@ pub(super) fn run_ledger_action<K: LedgerKind, R: Serialize>(
         if let Some(empty_error) = spec.checklist.empty_inventory_error() {
             ensure!(!starting || !checklist.is_empty(), "{empty_error}");
         }
+        let evidence = extract_stage_evidence(spec, &output.read, &output.findings)?;
         let ids = output.findings.into_iter().map(|entry| entry.id).collect();
-        let (feature_evidence, model_evidence) = extract_stage_evidence(spec, &output.read)?;
-        Ok((ids, checklist, feature_evidence, model_evidence))
+        Ok((ids, checklist, evidence))
     };
     let renamed =
         |journal: &RunJournal, commit: Option<&str>| -> Result<BTreeMap<String, String>> {
@@ -287,23 +288,35 @@ fn print_stage_result(
     Ok(())
 }
 
-fn extract_stage_evidence<R: Serialize>(
+fn extract_stage_evidence<K: LedgerKind, R: Serialize>(
     spec: super::workflow_registry::WorkflowSpec,
     read: &R,
-) -> Result<(Option<FeatureEvidence>, Option<ModelEvidence>)> {
+    findings: &[super::LedgerEntry<K>],
+) -> Result<StageEvidence> {
     let want_feature = spec.feature_evidence == FeatureEvidencePolicy::FoldAblation;
     let want_model = spec.model_evidence == ModelEvidencePolicy::ModelFacts;
-    if !want_feature && !want_model {
-        return Ok((None, None));
+    let want_chart = spec.chart_evidence == ChartEvidencePolicy::ChartFacts;
+    if !want_feature && !want_model && !want_chart {
+        return Ok(StageEvidence::default());
     }
     let read_json = serde_json::to_value(read)?;
-    let feature_evidence = want_feature
+    let feature = want_feature
         .then(|| FeatureEvidence::from_read(&read_json))
         .transpose()?;
-    let model_evidence = want_model
+    let model = want_model
         .then(|| ModelEvidence::from_read(&read_json))
         .transpose()?;
-    Ok((feature_evidence, model_evidence))
+    let chart = if want_chart {
+        let findings_json = serde_json::to_value(findings)?;
+        Some(ChartEvidence::from_survey(&read_json, &findings_json)?)
+    } else {
+        None
+    };
+    Ok(StageEvidence {
+        feature,
+        model,
+        chart,
+    })
 }
 
 /// Runs one stage on the run in the durable store. Returns the run and whether the stage
@@ -487,13 +500,14 @@ fn plan_run<K: LedgerKind>(
 ) -> Result<(RunJournal, bool)> {
     let plan = read_plan::<K>(&at.journal, text, at.store.workflow)?;
     require_locked_feature_head(&at.journal, at.workspace)?;
-    let (known, checklist, feature_evidence, model_evidence) = found(&at.journal, None)?;
+    let (known, checklist, evidence) = found(&at.journal, None)?;
     let measurements = LocalMeasurements {
         known: Some(ValidatePlanOutput {
             known,
             checklist: crate::ledger::checklist_files(checklist),
-            feature_evidence,
-            model_evidence,
+            feature_evidence: evidence.feature,
+            model_evidence: evidence.model,
+            chart_evidence: evidence.chart,
         }),
         ..at.measurements()
     };
@@ -586,6 +600,7 @@ fn finish_run(at: RunHandle<'_>, found: SurveyProbe<'_>) -> Result<(RunJournal, 
             current_lines: surveyed.current_lines,
             feature_evidence: surveyed.feature_evidence.clone(),
             model_evidence: surveyed.model_evidence.clone(),
+            chart_evidence: surveyed.chart_evidence.clone(),
         }),
         ..at.measurements()
     };
@@ -597,7 +612,7 @@ fn finish_run(at: RunHandle<'_>, found: SurveyProbe<'_>) -> Result<(RunJournal, 
     }
     let unexplained = unexplained_findings(&journal, &surveyed);
     if !unexplained.is_empty() {
-        report_unexplained(&unexplained);
+        report_unexplained(&surveyed, &unexplained);
         return Ok((journal, false));
     }
     let unanswered = unanswered_checklist(&journal, &surveyed);

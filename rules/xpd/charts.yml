@@ -3603,6 +3603,9 @@ findings:
   - id: legend-inside-plot
     questions: [keep-plot-text-clear]
     group: data-ink-and-chartjunk
+  - id: missing-labels
+    questions: [labels]
+    group: words-and-layout
 conflicts:
   - question: grid
     positions:

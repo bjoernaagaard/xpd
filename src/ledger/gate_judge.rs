@@ -6,6 +6,7 @@ use anyhow::{Result, bail, ensure};
 use serde::Serialize;
 
 use super::ChecklistOwners;
+use super::chart_evidence::{self, ChartEvidence};
 use super::feature_evidence::{FeatureEvidence, plan_invalidation};
 use super::model_evidence::{self, ModelEvidence};
 use super::run_journal::{AnswerRecord, Goal, RunJournal, Timing, format_speedup};
@@ -228,6 +229,10 @@ pub(super) struct MeasuredGate {
     pub(super) model_before: Option<ModelEvidence>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) model_after: Option<ModelEvidence>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) chart_before: Option<ChartEvidence>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) chart_after: Option<ChartEvidence>,
 }
 
 /// Measures the commit that is checked out against the commit the run stands at.
@@ -251,9 +256,8 @@ pub(super) fn measure_gate(
             .iter()
             .map(|check| (check.command.as_str(), check.passed)),
     );
-    let (before, checklist_before, feature_before, model_before) =
-        found(journal, Some(&journal.current))?;
-    let (after, checklist_after, feature_after, model_after) = found(journal, None)?;
+    let (before, checklist_before, evidence_before) = found(journal, Some(&journal.current))?;
+    let (after, checklist_after, evidence_after) = found(journal, None)?;
     let changed = diff_changed_files(&workspace.top, &journal.current, &commit)?;
     let lines_before = journal.current_lines;
     let lines_after = count_lines(&journal.paths);
@@ -280,10 +284,12 @@ pub(super) fn measure_gate(
             &changed,
         ),
         changed_files: changed,
-        feature_before,
-        feature_after,
-        model_before,
-        model_after,
+        feature_before: evidence_before.feature,
+        feature_after: evidence_after.feature,
+        model_before: evidence_before.model,
+        model_after: evidence_after.model,
+        chart_before: evidence_before.chart,
+        chart_after: evidence_after.chart,
     })
 }
 
@@ -318,6 +324,7 @@ pub(super) struct MeasuredFinish {
     pub(super) checklist_after: ChecklistOwners,
     pub(super) feature_evidence: Option<FeatureEvidence>,
     pub(super) model_evidence: Option<ModelEvidence>,
+    pub(super) chart_evidence: Option<ChartEvidence>,
     pub(super) stale: BTreeSet<String>,
 }
 
@@ -331,16 +338,22 @@ pub(super) fn measure_finish(
         bail!("the fix {} is still open", open.id);
     }
     workspace.clean()?;
-    let (before, _, _, _) = found(journal, Some(&journal.base))?;
-    let (after, checklist, feature_evidence, model_evidence) = found(journal, None)?;
+    let (before, _, _) = found(journal, Some(&journal.base))?;
+    let (after, checklist, evidence) = found(journal, None)?;
     let mut stale = plan_invalidation(
         journal.feature_evidence.as_ref(),
-        feature_evidence.as_ref(),
+        evidence.feature.as_ref(),
         &[],
     )?;
     stale.extend(model_evidence::plan_invalidation(
         journal.model_evidence.as_ref(),
-        model_evidence.as_ref(),
+        evidence.model.as_ref(),
+        &[],
+    )?);
+    stale.extend(chart_evidence::plan_invalidation(
+        journal.chart_evidence.as_ref(),
+        evidence.chart.as_ref(),
+        &[],
         &[],
     )?);
     Ok(MeasuredFinish {
@@ -348,21 +361,34 @@ pub(super) fn measure_finish(
         after,
         current_lines: count_lines(&journal.paths),
         checklist_after: checklist,
-        feature_evidence,
-        model_evidence,
+        feature_evidence: evidence.feature,
+        model_evidence: evidence.model,
+        chart_evidence: evidence.chart,
         stale,
     })
 }
 
-/// The findings that are new since the start and have no reason.
+/// The findings that block `finish` because they lack a recorded exception.
+///
+/// For `charts` runs (where `chart_evidence` is present), every remaining mechanical finding in
+/// `after` must be fixed or explicitly accepted; other workflows block on newly introduced findings.
 pub(super) fn unexplained_findings<'s>(
     journal: &RunJournal,
     surveyed: &'s MeasuredFinish,
 ) -> Vec<&'s str> {
-    (surveyed.after.difference(&surveyed.before))
-        .filter(|id| !journal.accepted.contains_key(*id))
-        .map(String::as_str)
-        .collect()
+    if surveyed.chart_evidence.is_some() {
+        surveyed
+            .after
+            .iter()
+            .filter(|id| !journal.accepted.contains_key(*id))
+            .map(String::as_str)
+            .collect()
+    } else {
+        (surveyed.after.difference(&surveyed.before))
+            .filter(|id| !journal.accepted.contains_key(*id))
+            .map(String::as_str)
+            .collect()
+    }
 }
 
 /// The checklist items of today that have no recorded fix or verdict.
@@ -388,10 +414,15 @@ pub(super) fn unanswered_checklist<'s>(
         .collect()
 }
 
-/// Prints new findings without recorded reasons to stderr.
-pub(super) fn report_unexplained(unexplained: &[&str]) {
+/// Prints unexplained findings without recorded reasons to stderr.
+pub(super) fn report_unexplained(surveyed: &MeasuredFinish, unexplained: &[&str]) {
+    let prefix = if surveyed.chart_evidence.is_some() {
+        "xpd: these chart findings remain unresolved and have no accepted reason"
+    } else {
+        "xpd: these findings are new since the start and have no reason"
+    };
     eprintln!(
-        "xpd: these findings are new since the start and have no reason: {}. Remove them, or accept them in a plan",
+        "{prefix}: {}. Remove them, or accept them in a plan",
         unexplained.join(", ")
     );
 }

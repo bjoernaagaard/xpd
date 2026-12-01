@@ -563,9 +563,25 @@ fn format_text(report: &AuditReport) -> String {
                 debt.status, debt.accepted_findings, debt.accepted_checklist, debt.open_fixes
             )
         });
+        let kinds_note = if workflow.by_kind.is_empty() {
+            String::new()
+        } else {
+            let parts: Vec<String> = workflow
+                .by_kind
+                .iter()
+                .take(5)
+                .map(|(kind, count)| format!("{kind}: {count}"))
+                .collect();
+            let more = workflow.by_kind.len().saturating_sub(5);
+            if more > 0 {
+                format!(" [{} + {more} more]", parts.join(", "))
+            } else {
+                format!(" [{}]", parts.join(", "))
+            }
+        };
         let _ = writeln!(
             out,
-            "  {}: {} findings, {} checklist items{delta}{debt_note}",
+            "  {}: {} findings{kinds_note}, {} checklist items{delta}{debt_note}",
             workflow.workflow.as_str(),
             workflow.findings,
             workflow.checklist_items

@@ -14,7 +14,9 @@ use crate::ledger::adapter_runner::invoke_adapter;
 use crate::ledger::{AdapterPolicy, FindingPlace};
 
 use super::color::{self, Rgb};
-use super::{Finding, Kind, is_all_caps, legend_inside_plot, looks_like_identifier};
+use super::{
+    Finding, Kind, is_all_caps, is_rainbow_scale, legend_inside_plot, looks_like_identifier,
+};
 
 /// The Python extractor embedded in xpd for `.py` adapters.
 const FIGURE_FACTS_PY: &str = include_str!("../../py/figure_facts.py");
@@ -63,6 +65,11 @@ static NONNEG_DOMAIN_RE: LazyLock<Regex> = LazyLock::new(|| {
 
 /// Minimum observations per violin trace before smooth density estimates are justified.
 const MIN_VIOLIN_POINTS: usize = 15;
+/// Plotly's stock colorway used when a trace omits an explicit color and `to_dict()` fallback runs.
+const PLOTLY_DEFAULT_COLORWAY: [&str; 10] = [
+    "#636efa", "#ef553b", "#00cc96", "#ab63fa", "#ffa15a", "#19d3f3", "#ff6692", "#b6e880",
+    "#ff97ff", "#fecb52",
+];
 
 /// Outcome of running an adapter and analyzing its figures.
 #[derive(Debug)]
@@ -317,6 +324,9 @@ struct PlotlyAcc {
     x_summaries: Vec<Value>,
     any_years_span: Option<i32>,
     has_bar_or_area: bool,
+    has_plot_area: bool,
+    has_cartesian: bool,
+    legend_series: usize,
     max_trace_points: usize,
     two_point_year_traces: Vec<String>,
     y_bounds: BTreeMap<String, (f64, f64)>,
@@ -381,6 +391,20 @@ fn analyze_plotly(ctx: &FigureCtx<'_>, spec: &Value, findings: &mut Vec<Finding>
             );
         }
     }
+    if spec
+        .get("frames")
+        .and_then(Value::as_array)
+        .is_some_and(|frames| !frames.is_empty())
+    {
+        ctx.push(
+            findings,
+            Kind::AnimationInsteadOfMultiples,
+            "animation-frames",
+            "Figure animates across frames instead of showing small multiples side by side for direct comparison.",
+            2,
+        );
+    }
+    check_plotly_template_and_coloraxis(ctx, layout, &acc, findings);
     check_plotly_canvas_and_colors(ctx, layout, canvas, &acc, findings);
     check_plotly_legend_inside_plot(ctx, layout, &traces, findings);
     let (title, axis_titles, annotations) = check_plotly_layout_axes(ctx, layout, &acc, findings);
@@ -414,6 +438,76 @@ fn analyze_plotly(ctx: &FigureCtx<'_>, spec: &Value, findings: &mut Vec<Finding>
     })
 }
 
+fn record_plotly_trace_metadata(
+    idx: usize,
+    trace: &Value,
+    trace_type: &str,
+    trace_name: &str,
+    count: usize,
+    acc: &mut PlotlyAcc,
+) {
+    acc.total_values += count;
+    if matches!(trace_type, "pie" | "sunburst") {
+        acc.pie_slices += count;
+    }
+    if matches!(trace_type, "bar" | "histogram")
+        || trace
+            .get("fill")
+            .and_then(Value::as_str)
+            .is_some_and(|f| f != "none")
+    {
+        acc.has_bar_or_area = true;
+    }
+    if !matches!(
+        trace_type,
+        "pie"
+            | "sunburst"
+            | "treemap"
+            | "icicle"
+            | "funnelarea"
+            | "parcoords"
+            | "parcats"
+            | "sankey"
+            | "table"
+            | "indicator"
+    ) {
+        acc.has_plot_area = true;
+    }
+    if matches!(
+        trace_type,
+        "scatter"
+            | "scattergl"
+            | "bar"
+            | "histogram"
+            | "box"
+            | "violin"
+            | "heatmap"
+            | "contour"
+            | "area"
+            | "candlestick"
+            | "ohlc"
+            | "waterfall"
+            | "funnel"
+    ) {
+        acc.has_cartesian = true;
+    }
+    if trace.get("showlegend").and_then(Value::as_bool) != Some(false) {
+        acc.legend_series += 1;
+    }
+    acc.marks
+        .push(json!({"trace": trace_name, "mark": trace_type, "values": count}));
+    if matches!(
+        trace_type,
+        "pie" | "sunburst" | "treemap" | "funnelarea" | "indicator"
+    ) {
+        acc.panels.insert(("domain".to_owned(), format!("{idx}")));
+    } else {
+        let xa = trace.get("xaxis").and_then(Value::as_str).unwrap_or("x");
+        let ya = trace.get("yaxis").and_then(Value::as_str).unwrap_or("y");
+        acc.panels.insert((xa.to_owned(), ya.to_owned()));
+    }
+}
+
 fn collect_plotly_trace(
     ctx: &FigureCtx<'_>,
     idx: usize,
@@ -444,32 +538,20 @@ fn collect_plotly_trace(
     let mode = trace.get("mode").and_then(Value::as_str).unwrap_or("");
     let is_line = trace_type == "scatter" && (mode.is_empty() || mode.contains("lines"));
     let count = plotly_trace_count(trace, trace_type);
-    acc.total_values += count;
-    if matches!(trace_type, "pie" | "sunburst") {
-        acc.pie_slices += count;
-    }
-    if matches!(trace_type, "bar" | "histogram")
-        || trace
-            .get("fill")
-            .and_then(Value::as_str)
-            .is_some_and(|f| f != "none")
-    {
-        acc.has_bar_or_area = true;
-    }
-    acc.marks
-        .push(json!({"trace": trace_name, "mark": trace_type, "values": count}));
-    if matches!(
-        trace_type,
-        "pie" | "sunburst" | "treemap" | "funnelarea" | "indicator"
-    ) {
-        acc.panels.insert(("domain".to_owned(), format!("{idx}")));
-    } else {
-        let xa = trace.get("xaxis").and_then(Value::as_str).unwrap_or("x");
-        let ya = trace.get("yaxis").and_then(Value::as_str).unwrap_or("y");
-        acc.panels.insert((xa.to_owned(), ya.to_owned()));
-    }
+    record_plotly_trace_metadata(idx, trace, trace_type, &trace_name, count, acc);
 
-    record_plotly_style(ctx, trace, trace_type, &trace_name, mode, acc, findings);
+    check_plotly_trace_form(ctx, trace, trace_type, &trace_name, mode, findings);
+    record_plotly_style(
+        ctx,
+        idx,
+        trace,
+        layout,
+        trace_type,
+        &trace_name,
+        mode,
+        acc,
+        findings,
+    );
 
     if let Some(lw) = trace.pointer("/line/width").and_then(Value::as_f64)
         && lw >= 4.0
@@ -657,9 +739,181 @@ fn check_plotly_trace_data(
     }
 }
 
-fn record_plotly_style(
+fn check_plotly_trace_form(
     ctx: &FigureCtx<'_>,
     trace: &Value,
+    trace_type: &str,
+    trace_name: &str,
+    mode: &str,
+    findings: &mut Vec<Finding>,
+) {
+    if matches!(
+        trace_type,
+        "scatter3d" | "surface" | "mesh3d" | "bar3d" | "cone" | "streamtube"
+    ) {
+        ctx.push(
+            findings,
+            Kind::ExtraDimensions,
+            &format!("3d-{trace_name}"),
+            &format!(
+                "Trace `{trace_name}` uses 3D `{trace_type}` projection. Prefer 2D encodings or small multiples."
+            ),
+            3,
+        );
+    }
+    if trace_type == "indicator" && mode.contains("gauge") {
+        ctx.push(
+            findings,
+            Kind::DecorativeGauge,
+            &format!("gauge-{trace_name}"),
+            &format!(
+                "Trace `{trace_name}` draws a decorative gauge indicator. Show the number directly or use a bullet chart or sparkline."
+            ),
+            3,
+        );
+    }
+    if trace_type == "barpolar"
+        || (trace.pointer("/marker/sizemode").and_then(Value::as_str) == Some("diameter")
+            && trace.pointer("/marker/size").is_some_and(Value::is_array))
+    {
+        ctx.push(
+            findings,
+            Kind::DistortedSize,
+            &format!("distorted-size-{trace_name}"),
+            &format!(
+                "Trace `{trace_name}` scales area non-proportionally (`sizemode=\"diameter\"` or polar bar wedges). Use `sizemode=\"area\"` or Cartesian bars."
+            ),
+            3,
+        );
+    }
+    if trace.pointer("/line/shape").and_then(Value::as_str) == Some("spline") {
+        ctx.push(
+            findings,
+            Kind::SmoothedData,
+            &format!("spline-{trace_name}"),
+            &format!(
+                "Trace `{trace_name}` uses `line.shape=\"spline\"` cosmetic interpolation. Connect points linearly and overlay any statistical smoother as a separate trace."
+            ),
+            2,
+        );
+    }
+    if trace_type == "heatmap"
+        && trace
+            .get("zsmooth")
+            .and_then(Value::as_str)
+            .is_some_and(|s| matches!(s, "best" | "fast"))
+    {
+        ctx.push(
+            findings,
+            Kind::SmoothedData,
+            &format!("zsmooth-{trace_name}"),
+            &format!(
+                "Heatmap `{trace_name}` enables `zsmooth`, blurring discrete cells. Remove smoothing to show actual cell values."
+            ),
+            2,
+        );
+    }
+    if trace
+        .pointer("/marker/pattern/shape")
+        .and_then(Value::as_str)
+        .is_some_and(|shape| !shape.is_empty())
+    {
+        ctx.push(
+            findings,
+            Kind::PatternFill,
+            &format!("pattern-{trace_name}"),
+            &format!(
+                "Trace `{trace_name}` uses patterned fill (`marker.pattern`), creating moire vibration. Use flat muted fills or direct labels."
+            ),
+            2,
+        );
+    }
+}
+
+fn check_plotly_template_and_coloraxis(
+    ctx: &FigureCtx<'_>,
+    layout: &Value,
+    acc: &PlotlyAcc,
+    findings: &mut Vec<Finding>,
+) {
+    if acc.has_plot_area {
+        let raw_bg = layout
+            .get("plot_bgcolor")
+            .or_else(|| layout.pointer("/template/layout/plot_bgcolor"))
+            .and_then(Value::as_str);
+        let tinted_bg = raw_bg.is_some_and(|bg| {
+            let norm: String = bg
+                .chars()
+                .filter(|c| !c.is_whitespace())
+                .map(|c| c.to_ascii_lowercase())
+                .collect();
+            matches!(
+                norm.as_str(),
+                "#e5ecf6" | "rgb(229,236,246)" | "rgb(237,237,237)" | "rgb(234,234,242)"
+            )
+        });
+        let stock_template = layout
+            .get("template")
+            .and_then(Value::as_str)
+            .is_some_and(|name| matches!(name, "plotly" | "ggplot2" | "seaborn"));
+        let missing_template =
+            layout.get("template").is_none() && layout.get("plot_bgcolor").is_none();
+        if tinted_bg || stock_template || missing_template {
+            ctx.push(
+                findings,
+                Kind::DefaultTemplate,
+                "default-template",
+                "Figure uses Plotly's default tinted background or unstyled template. Layer an editorial theme onto `simple_white` (with a CVD-safe colorway, typography, and muted axes) or set an intentional non-tinted theme.",
+                2,
+            );
+        }
+    }
+    if let Some(scale_name) = layout
+        .pointer("/coloraxis/colorscale")
+        .and_then(Value::as_str)
+        && is_rainbow_scale(scale_name)
+    {
+        ctx.push(
+            findings,
+            Kind::RainbowColorscale,
+            "coloraxis-rainbow",
+            &format!(
+                "Layout `coloraxis` uses unordered rainbow scale `{scale_name}`. Use a perceptually ordered lightness scale."
+            ),
+            2,
+        );
+    }
+    if let Some(entries) = layout
+        .pointer("/coloraxis/colorscale")
+        .and_then(Value::as_array)
+    {
+        check_colorscale_stops(ctx, entries, "coloraxis", findings);
+    }
+}
+
+fn default_color_for_trace(layout: &Value, idx: usize) -> String {
+    let colorway = layout
+        .get("colorway")
+        .or_else(|| layout.pointer("/template/layout/colorway"))
+        .and_then(Value::as_array);
+    if let Some(arr) = colorway {
+        let colors: Vec<&str> = arr.iter().filter_map(Value::as_str).collect();
+        if !colors.is_empty() {
+            return colors[idx % colors.len()].to_owned();
+        }
+    }
+    PLOTLY_DEFAULT_COLORWAY[idx % PLOTLY_DEFAULT_COLORWAY.len()].to_owned()
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "internal per-trace style collector sharing figure layout and accumulator"
+)]
+fn record_plotly_style(
+    ctx: &FigureCtx<'_>,
+    idx: usize,
+    trace: &Value,
+    layout: &Value,
     trace_type: &str,
     trace_name: &str,
     mode: &str,
@@ -672,7 +926,9 @@ fn record_plotly_style(
     } else {
         "/marker/color"
     };
-    let color = record_plotly_colors(ctx, trace, trace_type, trace_name, color_ptr, acc, findings);
+    let color = record_plotly_colors(
+        ctx, idx, trace, layout, trace_type, trace_name, color_ptr, acc, findings,
+    );
     let show_in_legend = trace
         .get("showlegend")
         .and_then(Value::as_bool)
@@ -700,9 +956,15 @@ fn record_plotly_style(
     });
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "internal color collector sharing figure layout and accumulator"
+)]
 fn record_plotly_colors(
     ctx: &FigureCtx<'_>,
+    idx: usize,
     trace: &Value,
+    layout: &Value,
     trace_type: &str,
     trace_name: &str,
     color_ptr: &str,
@@ -712,7 +974,14 @@ fn record_plotly_colors(
     let color = trace
         .pointer(color_ptr)
         .and_then(Value::as_str)
-        .map(str::to_owned);
+        .map(str::to_owned)
+        .or_else(|| {
+            trace
+                .pointer("/marker/color")
+                .and_then(Value::as_array)
+                .is_none()
+                .then(|| default_color_for_trace(layout, idx))
+        });
     if let Some(ref c) = color {
         acc.discrete_colors.insert(c.trim().to_ascii_lowercase());
         let is_filled = matches!(trace_type, "bar" | "histogram")
@@ -750,13 +1019,37 @@ fn check_custom_colorscale(
     trace_name: &str,
     findings: &mut Vec<Finding>,
 ) {
+    for ptr in ["/colorscale", "/marker/colorscale", "/line/colorscale"] {
+        if let Some(name) = trace.pointer(ptr).and_then(Value::as_str)
+            && is_rainbow_scale(name)
+        {
+            ctx.push(
+                findings,
+                Kind::RainbowColorscale,
+                &format!("rainbow-scale-{trace_name}"),
+                &format!(
+                    "Trace `{trace_name}` uses unordered rainbow colorscale `{name}`. Use a perceptually ordered lightness scale."
+                ),
+                2,
+            );
+            return;
+        }
+    }
     let scale = trace
         .get("colorscale")
         .or_else(|| trace.pointer("/marker/colorscale"))
         .and_then(Value::as_array);
-    let Some(entries) = scale else {
-        return;
-    };
+    if let Some(entries) = scale {
+        check_colorscale_stops(ctx, entries, trace_name, findings);
+    }
+}
+
+fn check_colorscale_stops(
+    ctx: &FigureCtx<'_>,
+    entries: &[Value],
+    target_name: &str,
+    findings: &mut Vec<Finding>,
+) {
     let stops: Vec<Rgb> = entries
         .iter()
         .filter_map(|item| {
@@ -771,9 +1064,9 @@ fn check_custom_colorscale(
         ctx.push(
             findings,
             Kind::RainbowColorscale,
-            &format!("nonmonotonic-scale-{trace_name}"),
+            &format!("nonmonotonic-scale-{target_name}"),
             &format!(
-                "Trace `{trace_name}` uses a nonmonotonic continuous colorscale. Use a perceptually ordered lightness scale."
+                "`{target_name}` uses a nonmonotonic continuous colorscale. Use a perceptually ordered lightness scale."
             ),
             2,
         );
@@ -781,11 +1074,20 @@ fn check_custom_colorscale(
 }
 
 fn has_direct_labels(layout: &Value, acc: &PlotlyAcc) -> bool {
-    let has_annotations = layout
+    let has_data_annotations = layout
         .get("annotations")
         .and_then(Value::as_array)
-        .is_some_and(|arr| arr.iter().any(|a| !plain_text(a.get("text")).is_empty()));
-    has_annotations || acc.styles.iter().any(|s| s.direct_labels)
+        .is_some_and(|arr| {
+            arr.iter().any(|a| {
+                if plain_text(a.get("text")).is_empty() {
+                    return false;
+                }
+                let xref = a.get("xref").and_then(Value::as_str).unwrap_or("x");
+                let yref = a.get("yref").and_then(Value::as_str).unwrap_or("y");
+                !(xref == "paper" && yref == "paper")
+            })
+        });
+    has_data_annotations || acc.styles.iter().any(|s| s.direct_labels)
 }
 
 fn check_plotly_color_and_legend(
@@ -850,8 +1152,20 @@ fn check_plotly_color_and_legend(
     let show_legend = layout
         .get("showlegend")
         .and_then(Value::as_bool)
-        .unwrap_or(acc.styles.len() > 1);
+        .unwrap_or(acc.legend_series > 1);
     if show_legend && !any_direct {
+        if (2..=6).contains(&acc.legend_series) {
+            ctx.push(
+                findings,
+                Kind::LegendInsteadOfLabels,
+                "legend-instead-of-labels",
+                &format!(
+                    "Figure relies on a legend for {} series without direct labels. Label series directly on the chart and set `showlegend=False`.",
+                    acc.legend_series
+                ),
+                2,
+            );
+        }
         let ys: Vec<f64> = acc
             .styles
             .iter()
@@ -1019,29 +1333,25 @@ fn check_plotly_layout_axes(
         })
         .unwrap_or_default();
     let mut axis_titles = Vec::new();
-    if let Some(layout_map) = layout.as_object() {
-        for (key, axis) in layout_map {
-            if key.starts_with("yaxis")
-                && key != "yaxis"
-                && axis
-                    .get("overlaying")
-                    .and_then(Value::as_str)
-                    .is_some_and(|ov| ov.starts_with('y'))
-            {
-                ctx.push(
-                    findings,
-                    Kind::DualAxis,
-                    key,
-                    &format!("Figure defines an overlaying secondary vertical axis `{key}`."),
-                    3,
-                );
-            }
-            if !(key.starts_with("xaxis") || key.starts_with("yaxis")) {
-                continue;
-            }
-            check_plotly_single_axis(ctx, key, axis, acc, &mut axis_titles, findings);
-        }
+    let (x_grid_visible, y_grid_visible, y_ranges_by_title) =
+        collect_plotly_layout_axes(ctx, layout, acc, &mut axis_titles, findings);
+    if x_grid_visible && y_grid_visible {
+        ctx.push(
+            findings,
+            Kind::HeavyGrid,
+            "two-way-grid",
+            "Figure enables gridlines on both x and y axes. Suppress the grid or keep only faint gridlines perpendicular to the value axis.",
+            2,
+        );
     }
+    check_plotly_free_facets_and_missing_labels(
+        ctx,
+        acc,
+        &title,
+        &axis_titles,
+        &y_ranges_by_title,
+        findings,
+    );
     let words = format!(
         "{title} {} {}",
         axis_titles.join(" "),
@@ -1067,6 +1377,113 @@ fn check_plotly_layout_axes(
         );
     }
     (title, axis_titles, annotations)
+}
+
+type AxisRangesByTitle = BTreeMap<String, Vec<(String, f64, f64)>>;
+
+fn collect_plotly_layout_axes(
+    ctx: &FigureCtx<'_>,
+    layout: &Value,
+    acc: &PlotlyAcc,
+    axis_titles: &mut Vec<String>,
+    findings: &mut Vec<Finding>,
+) -> (bool, bool, AxisRangesByTitle) {
+    let mut x_grid_visible = false;
+    let mut y_grid_visible = false;
+    let mut y_ranges_by_title: AxisRangesByTitle = BTreeMap::new();
+    if let Some(layout_map) = layout.as_object() {
+        for (key, axis) in layout_map {
+            let is_overlay_y = key.starts_with("yaxis")
+                && key != "yaxis"
+                && axis
+                    .get("overlaying")
+                    .and_then(Value::as_str)
+                    .is_some_and(|ov| ov.starts_with('y'));
+            if is_overlay_y {
+                ctx.push(
+                    findings,
+                    Kind::DualAxis,
+                    key,
+                    &format!("Figure defines an overlaying secondary vertical axis `{key}`."),
+                    3,
+                );
+            }
+            if !(key.starts_with("xaxis") || key.starts_with("yaxis")) {
+                continue;
+            }
+            if check_plotly_single_axis(ctx, key, axis, acc, axis_titles, findings) {
+                if key.starts_with("xaxis") {
+                    x_grid_visible = true;
+                } else {
+                    y_grid_visible = true;
+                }
+            }
+            if key.starts_with("yaxis")
+                && !is_overlay_y
+                && axis.get("matches").is_none()
+                && let Some(range) = axis.get("range").and_then(Value::as_array)
+                && range.len() == 2
+                && let (Some(lo), Some(hi)) = (range[0].as_f64(), range[1].as_f64())
+                && hi > lo
+            {
+                let axis_title =
+                    plain_text(axis.pointer("/title/text").or_else(|| axis.get("title")));
+                y_ranges_by_title
+                    .entry(axis_title)
+                    .or_default()
+                    .push((key.clone(), lo, hi));
+            }
+        }
+    }
+    (x_grid_visible, y_grid_visible, y_ranges_by_title)
+}
+
+fn check_plotly_free_facets_and_missing_labels(
+    ctx: &FigureCtx<'_>,
+    acc: &PlotlyAcc,
+    title: &str,
+    axis_titles: &[String],
+    y_ranges_by_title: &BTreeMap<String, Vec<(String, f64, f64)>>,
+    findings: &mut Vec<Finding>,
+) {
+    if acc.panels.len() >= 2 {
+        for ranges in y_ranges_by_title.values() {
+            if ranges.len() >= 2 {
+                let first_span = ranges[0].2 - ranges[0].1;
+                let diverges = ranges[1..].iter().any(|(_, lo, hi)| {
+                    let span = hi - lo;
+                    let max_span = first_span.max(span);
+                    max_span > 0.0
+                        && ((lo - ranges[0].1).abs() > max_span * 0.15
+                            || (hi - ranges[0].2).abs() > max_span * 0.15)
+                });
+                if diverges {
+                    ctx.push(
+                        findings,
+                        Kind::FreeFacetScales,
+                        "free-facet-y-scales",
+                        "Multi-panel figure uses mismatched y-axis ranges across panels without `matches`. Share scales across small multiples for direct comparison.",
+                        2,
+                    );
+                    break;
+                }
+            }
+        }
+    }
+    if acc.has_cartesian && axis_titles.is_empty() {
+        let message = if title.is_empty() {
+            "Figure has no title and no axis titles. Add a clear title and label axes with spelled-out names and units."
+        } else {
+            "Cartesian figure has no axis titles. Label axes with spelled-out names and units."
+        };
+        ctx.push(
+            findings,
+            Kind::MissingLabels,
+            "missing-axis-titles",
+            message,
+            2,
+        );
+    }
 }
 
 fn has_error_bar_field(trace: &Value, key: &str) -> bool {
@@ -1587,6 +2004,31 @@ fn check_plotly_annotations(
     }
 }
 
+fn is_dark_or_heavy_grid(axis: &Value) -> bool {
+    let width = axis.get("gridwidth").and_then(Value::as_f64).unwrap_or(1.0);
+    if width >= 1.5 {
+        return true;
+    }
+    let Some(color_str) = axis.get("gridcolor").and_then(Value::as_str) else {
+        return true;
+    };
+    let lower = color_str.trim().to_ascii_lowercase();
+    if lower.starts_with("rgba(")
+        && let Some(alpha) = lower
+            .trim_end_matches(')')
+            .rsplit(',')
+            .next()
+            .and_then(|part| part.trim().parse::<f64>().ok())
+        && alpha <= 0.25
+    {
+        return false;
+    }
+    color::parse_color(&lower).is_some_and(|rgb| {
+        let lum = 0.2126 * rgb.r + 0.7152 * rgb.g + 0.0722 * rgb.b;
+        lum < 0.75
+    })
+}
+
 fn check_plotly_single_axis(
     ctx: &FigureCtx<'_>,
     key: &str,
@@ -1594,10 +2036,49 @@ fn check_plotly_single_axis(
     acc: &PlotlyAcc,
     axis_titles: &mut Vec<String>,
     findings: &mut Vec<Finding>,
-) {
+) -> bool {
     let axis_title = plain_text(axis.pointer("/title/text").or_else(|| axis.get("title")));
     if !axis_title.is_empty() {
+        if looks_like_identifier(&axis_title) {
+            ctx.push(
+                findings,
+                Kind::ColumnNameLabel,
+                &format!("col-label-{key}"),
+                &format!(
+                    "`{key}` title `{axis_title}` looks like a raw column identifier. Spell out axis labels in plain words with units."
+                ),
+                2,
+            );
+        }
         axis_titles.push(axis_title);
+    }
+    let mirror_boxed = axis.get("mirror").and_then(Value::as_bool) == Some(true)
+        || axis
+            .get("mirror")
+            .and_then(Value::as_str)
+            .is_some_and(|m| matches!(m, "true" | "all" | "ticks" | "allticks"));
+    if mirror_boxed {
+        ctx.push(
+            findings,
+            Kind::BoxedFrame,
+            &format!("mirror-{key}"),
+            &format!(
+                "`{key}.mirror` encloses the chart in a non-data box frame. Use open axes or a range frame."
+            ),
+            1,
+        );
+    }
+    let grid_on = axis.get("showgrid").and_then(Value::as_bool) == Some(true);
+    if grid_on && is_dark_or_heavy_grid(axis) {
+        ctx.push(
+            findings,
+            Kind::HeavyGrid,
+            &format!("heavy-grid-{key}"),
+            &format!(
+                "`{key}` enables an unmuted or heavy grid. Suppress the grid or style it faintly with low contrast."
+            ),
+            2,
+        );
     }
     if let Some(angle) = axis.get("tickangle").and_then(Value::as_f64)
         && angle.abs() > 0.0
@@ -1643,6 +2124,7 @@ fn check_plotly_single_axis(
             2,
         );
     }
+    grid_on
 }
 
 fn plotly_trace_count(trace: &Value, trace_type: &str) -> usize {
@@ -2283,6 +2765,54 @@ fn check_mpl_cvd_pairs(ctx: &FigureCtx<'_>, raw: &Value, findings: &mut Vec<Find
         .pointer("/texts/annotations")
         .and_then(Value::as_array)
         .is_some_and(|a| !a.is_empty());
+    let mut discrete_colors: BTreeSet<String> = BTreeSet::new();
+    for style in &styles {
+        let name = style
+            .get("trace")
+            .and_then(Value::as_str)
+            .unwrap_or("trace");
+        if let Some(lw) = style.get("width").and_then(Value::as_f64)
+            && lw >= 4.0
+        {
+            ctx.push(
+                findings,
+                Kind::ThickLine,
+                &format!("mpl-thick-{name}"),
+                &format!("Line `{name}` has width {lw:.1} pt. Keep data lines thin and delicate."),
+                1,
+            );
+        }
+        if let Some(c) = style.get("color").and_then(Value::as_str) {
+            discrete_colors.insert(c.trim().to_ascii_lowercase());
+        }
+    }
+    if discrete_colors.len() > 8 {
+        ctx.push(
+            findings,
+            Kind::TooManyColors,
+            "mpl-too-many-colors",
+            &format!(
+                "Figure encodes {} distinct colors; keep categorical palettes to 8 or fewer.",
+                discrete_colors.len()
+            ),
+            2,
+        );
+    }
+    if raw.get("legend").and_then(Value::as_bool) == Some(true)
+        && !annotations_nonempty
+        && (2..=6).contains(&styles.len())
+    {
+        ctx.push(
+            findings,
+            Kind::LegendInsteadOfLabels,
+            "mpl-legend-instead-of-labels",
+            &format!(
+                "Matplotlib figure relies on a legend for {} series without direct labels. Label series directly on the axes and remove the legend.",
+                styles.len()
+            ),
+            2,
+        );
+    }
     if annotations_nonempty {
         return;
     }
@@ -2333,6 +2863,33 @@ fn check_mpl_colors_and_axes(
     findings: &mut Vec<Finding>,
 ) -> Option<i32> {
     check_mpl_cvd_pairs(ctx, raw, findings);
+    if raw.get("has_box_spines").and_then(Value::as_bool) == Some(true) {
+        ctx.push(
+            findings,
+            Kind::BoxedFrame,
+            "mpl-box-spines",
+            "Matplotlib axes keep all four box spines visible. Hide top and right spines (`ax.spines[['top', 'right']].set_visible(False)`).",
+            1,
+        );
+    }
+    if raw.get("has_grid").and_then(Value::as_bool) == Some(true) {
+        ctx.push(
+            findings,
+            Kind::HeavyGrid,
+            "mpl-two-way-grid",
+            "Matplotlib axes enable gridlines on both x and y axes. Suppress the grid or keep only faint gridlines perpendicular to the value axis.",
+            2,
+        );
+    }
+    if raw.get("has_log_bars").and_then(Value::as_bool) == Some(true) {
+        ctx.push(
+            findings,
+            Kind::LogScaleBars,
+            "mpl-log-bars",
+            "Matplotlib draws bars on a logarithmic axis, distorting bar lengths. Use dots or points on log scales.",
+            3,
+        );
+    }
     if raw.get("has_twin").and_then(Value::as_bool) == Some(true) {
         ctx.push(
             findings,
@@ -2360,6 +2917,21 @@ fn check_mpl_colors_and_axes(
             3,
         );
     }
+    check_mpl_xs_series(ctx, raw, marks, findings)
+}
+
+fn check_mpl_xs_series(
+    ctx: &FigureCtx<'_>,
+    raw: &Value,
+    marks: &[Value],
+    findings: &mut Vec<Finding>,
+) -> Option<i32> {
+    let canvas_w = raw.pointer("/canvas/width").and_then(Value::as_f64);
+    let canvas_h = raw.pointer("/canvas/height").and_then(Value::as_f64);
+    let mark_by_trace: BTreeMap<&str, &str> = marks
+        .iter()
+        .filter_map(|m| Some((m.get("trace")?.as_str()?, m.get("mark")?.as_str()?)))
+        .collect();
     let mut any_span: Option<i32> = None;
     if let Some(xs_list) = raw.get("xs").and_then(Value::as_array) {
         for trace in xs_list {
@@ -2367,6 +2939,7 @@ fn check_mpl_colors_and_axes(
                 .get("trace")
                 .and_then(Value::as_str)
                 .unwrap_or("trace");
+            let mark = mark_by_trace.get(tname).copied().unwrap_or("");
             if let Some(xs) = trace.get("x").and_then(Value::as_array) {
                 let years: BTreeSet<i32> = xs.iter().filter_map(year_of).collect();
                 if xs.len() == 2 {
@@ -2382,6 +2955,43 @@ fn check_mpl_colors_and_axes(
                 {
                     let span = last - first + 1;
                     any_span = Some(any_span.map_or(span, |p| p.max(span)));
+                }
+                if mark == "bar"
+                    && let Some(ys) = trace.get("y").and_then(Value::as_array)
+                {
+                    let labels: Vec<String> = xs
+                        .iter()
+                        .filter_map(Value::as_str)
+                        .map(str::to_owned)
+                        .collect();
+                    let nums: Vec<f64> = ys.iter().filter_map(Value::as_f64).collect();
+                    if is_alpha_with_unsorted_values(&labels, &nums) {
+                        ctx.push(
+                            findings,
+                            Kind::AlphabeticalOrder,
+                            &format!("mpl-alpha-{tname}"),
+                            &format!(
+                                "Bars in `{tname}` are ordered alphabetically while values are unsorted."
+                            ),
+                            2,
+                        );
+                    }
+                }
+                if mark == "lines"
+                    && let (Some(w), Some(h)) = (canvas_w, canvas_h)
+                    && let Some(ys) = trace.get("y").and_then(Value::as_array)
+                    && let Some(angle) = median_banking_angle(xs, ys, w, h, (None, None))
+                    && !(15.0..=75.0).contains(&angle)
+                {
+                    ctx.push(
+                        findings,
+                        Kind::PoorBanking,
+                        &format!("mpl-banking-{tname}"),
+                        &format!(
+                            "Line `{tname}` has median absolute slope angle {angle:.0} degrees (bank near 45 degrees)."
+                        ),
+                        1,
+                    );
                 }
             }
         }
@@ -2427,6 +3037,7 @@ fn check_mpl_texts(
         .and_then(Value::as_array)
         .map(|a| a.iter().filter_map(Value::as_str).collect())
         .unwrap_or_default();
+    check_mpl_axis_labels(ctx, raw, title, &axis_titles, findings);
     let annotations: Vec<&str> = raw
         .pointer("/texts/annotations")
         .and_then(Value::as_array)
@@ -2471,6 +3082,49 @@ fn check_mpl_texts(
                 "Figure shows money (`{}`){span_note} without nominal, real, or constant basis.",
                 matched.as_str()
             ),
+            2,
+        );
+    }
+}
+
+fn check_mpl_axis_labels(
+    ctx: &FigureCtx<'_>,
+    raw: &Value,
+    title: &str,
+    axis_titles: &[&str],
+    findings: &mut Vec<Finding>,
+) {
+    for axis_title in axis_titles {
+        if looks_like_identifier(axis_title) {
+            ctx.push(
+                findings,
+                Kind::ColumnNameLabel,
+                &format!("mpl-col-label-{axis_title}"),
+                &format!(
+                    "Axis label `{axis_title}` looks like a raw column identifier. Spell out axis labels in plain words with units."
+                ),
+                2,
+            );
+        }
+    }
+    let has_non_pie_marks = raw
+        .get("marks")
+        .and_then(Value::as_array)
+        .is_some_and(|arr| {
+            arr.iter()
+                .any(|m| m.get("mark").and_then(Value::as_str) != Some("pie"))
+        });
+    if has_non_pie_marks && axis_titles.is_empty() {
+        let message = if title.is_empty() {
+            "Matplotlib figure has no title and no axis labels. Add a clear title and label axes with spelled-out names and units."
+        } else {
+            "Matplotlib figure has no axis labels. Label axes with spelled-out names and units."
+        };
+        ctx.push(
+            findings,
+            Kind::MissingLabels,
+            "mpl-missing-labels",
+            message,
             2,
         );
     }

@@ -22,7 +22,7 @@
 id: default-template
 language: python
 severity: info
-message: 'This file sets no template, and plotly then draws with its default "plotly", which fills the plot area with #E5ECF6 and drew 10 white grid lines on a scatter plot. That ink shows no data, and Tufte asks to erase non-data-ink. Set pio.templates.default = "simple_white" once, which drew a white plot area with axis lines and no grid, or pass template="simple_white" to each figure.'
+message: 'This file sets no template, and plotly then draws with its default "plotly", which fills the plot area with #E5ECF6 and drew 10 white grid lines on a scatter plot. That ink shows no data, and Tufte asks to erase non-data-ink. Layer an editorial template onto "simple_white" (see `xpd api xpd/recipe/plotly-chart` for a colorway, typography, and muted axis ink) and set pio.templates.default once, or pass template="simple_white" as a base to each figure.'
 rule:
   any: [{ kind: import_statement }, { kind: import_from_statement }]
   all:
@@ -72,7 +72,7 @@ metadata: { style: house, unlessImported: { matches: sets-template } }
 id: default-template
 language: python
 severity: info
-message: 'This file sets no template, and plotly then draws with its default "plotly", which fills the plot area with #E5ECF6 and drew 10 white grid lines on a scatter plot. That ink shows no data, and Tufte asks to erase non-data-ink. Set pio.templates.default = "simple_white" once, which drew a white plot area with axis lines and no grid, or pass layout_template="simple_white" to each go.Figure.'
+message: 'This file sets no template, and plotly then draws with its default "plotly", which fills the plot area with #E5ECF6 and drew 10 white grid lines on a scatter plot. That ink shows no data, and Tufte asks to erase non-data-ink. Layer an editorial template onto "simple_white" (see `xpd api xpd/recipe/plotly-chart` for a colorway, typography, and muted axis ink) and set pio.templates.default once, or pass layout_template="simple_white" as a base to each go.Figure.'
 rule:
   any: [{ kind: import_statement }, { kind: import_from_statement }]
   all:
@@ -188,7 +188,7 @@ metadata: { style: house, unlessImported: { matches: sets-template } }
 id: default-template
 language: python
 severity: info
-message: The template $T fills the plot area with a tint and drew 10 white grid lines on a scatter plot. That ink shows no data, and Tufte asks to erase non-data-ink. template="simple_white" drew the same plot on a white plot area with axis lines and no grid.
+message: The template $T fills the plot area with a tint and drew 10 white grid lines on a scatter plot. That ink shows no data, and Tufte asks to erase non-data-ink. Use "simple_white" as a clean base and layer an editorial template onto it (see `xpd api xpd/recipe/plotly-chart`) for colorway, typography, and muted axis ink.
 rule:
   kind: string
   pattern: $T

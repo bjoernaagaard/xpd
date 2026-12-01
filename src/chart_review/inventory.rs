@@ -119,6 +119,13 @@ pub(crate) struct Conflict {
     pub(crate) chosen: String,
 }
 
+/// Source language family of a surveyed figure, used to determine which static checks ran.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum FigureHost {
+    Python,
+    JavaScript,
+}
+
 /// Whether runtime measurements ran alongside static checks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum RuntimeCoverage {
@@ -188,15 +195,81 @@ impl Question {
             .any(|kind| kind == figure_kind || (!is_table && kind == ANY_CHART))
     }
 
-    /// Whether this question enters the manual per-figure checklist when mechanical detectors ran.
-    pub(crate) fn needs_checklist(&self, coverage: RuntimeCoverage, inv: &Inventory) -> bool {
+    /// Whether this question enters the manual per-figure checklist for a figure of `library`
+    /// and `host` under `coverage`.
+    pub(crate) fn needs_checklist(
+        &self,
+        library: &str,
+        host: FigureHost,
+        coverage: RuntimeCoverage,
+        inv: &Inventory,
+    ) -> bool {
         match self.mode {
             CheckMode::Judgment | CheckMode::Hybrid => true,
             CheckMode::Mechanical => {
-                coverage == RuntimeCoverage::StaticOnly
-                    && inv.rules_of_question(&self.id).is_empty()
-                    && !self.facts.is_empty()
+                if self.has_static_detector(library, host, inv) {
+                    return false;
+                }
+                if coverage == RuntimeCoverage::WithRuntime && !self.facts.is_empty() {
+                    return false;
+                }
+                true
             }
+        }
+    }
+
+    fn has_static_detector(&self, library: &str, host: FigureHost, inv: &Inventory) -> bool {
+        match (library, host) {
+            ("plotly", FigureHost::Python) => {
+                !inv.rules_of_question(&self.id).is_empty()
+                    || matches!(
+                        self.id.as_str(),
+                        "dynamite-plot"
+                            | "stacked-or-overlapping-histogram"
+                            | "log-scale-bars"
+                            | "equal-area-choropleth"
+                    )
+            }
+            ("plotly", FigureHost::JavaScript) => matches!(
+                self.id.as_str(),
+                "zero-baseline"
+                    | "dimensions"
+                    | "vibration"
+                    | "duck"
+                    | "color-use"
+                    | "pie"
+                    | "words-spelled-out"
+                    | "horizontal-type"
+                    | "type-case"
+                    | "dynamite-plot"
+                    | "stacked-or-overlapping-histogram"
+                    | "log-scale-bars"
+                    | "equal-area-choropleth"
+                    | "tiny-axis-labels"
+            ),
+            ("matplotlib" | "seaborn" | "pandas", FigureHost::Python) => matches!(
+                self.id.as_str(),
+                "zero-baseline"
+                    | "dimensions"
+                    | "vibration"
+                    | "duck"
+                    | "color-use"
+                    | "pie"
+                    | "words-spelled-out"
+                    | "horizontal-type"
+                    | "type-case"
+                    | "dynamite-plot"
+                    | "stacked-or-overlapping-histogram"
+                    | "log-scale-bars"
+                    | "tiny-axis-labels"
+            ),
+            ("ag-grid", _) => matches!(
+                self.id.as_str(),
+                "table-alignment-and-precision"
+                    | "table-rules-and-borders"
+                    | "table-header-clarity"
+            ),
+            _ => false,
         }
     }
 

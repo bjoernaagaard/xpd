@@ -11,6 +11,7 @@ use anyhow::{Context, Result, ensure};
 use crate::git;
 
 use super::ChecklistOwners;
+use super::chart_evidence::ChartEvidence;
 use super::feature_evidence::FeatureEvidence;
 use super::model_evidence::ModelEvidence;
 use super::run_journal::{JournalBench, JournalCheck, RunJournal, Timing};
@@ -20,13 +21,16 @@ use super::{git_repository, walk_code_files};
 /// How much of the output of a failed check the journal keeps.
 const OUTPUT_KEPT: usize = 1500;
 
-/// Surveyed finding IDs, checklist item owners, and optional feature/model evidence.
-pub(super) type SurveyedFindings = (
-    BTreeSet<String>,
-    ChecklistOwners,
-    Option<FeatureEvidence>,
-    Option<ModelEvidence>,
-);
+/// Optional workflow-specific evidence captured during a recorded ledger survey.
+#[derive(Debug, Default)]
+pub(super) struct StageEvidence {
+    pub(super) feature: Option<FeatureEvidence>,
+    pub(super) model: Option<ModelEvidence>,
+    pub(super) chart: Option<ChartEvidence>,
+}
+
+/// Surveyed finding IDs, checklist item owners, and optional workflow evidence.
+pub(super) type SurveyedFindings = (BTreeSet<String>, ChecklistOwners, StageEvidence);
 
 /// The findings and checklist owners of a run at a commit, or of the working tree for `None`.
 pub(super) type SurveyProbe<'f> = &'f dyn Fn(&RunJournal, Option<&str>) -> Result<SurveyedFindings>;
@@ -389,6 +393,7 @@ pub(super) fn build_initial_journal(
         review_all_modules: review_scope == ModuleReviewScope::AllModules,
         feature_evidence: None,
         model_evidence: None,
+        chart_evidence: None,
         was: 0,
         was_lines: lines,
         current_lines: lines,
@@ -397,10 +402,11 @@ pub(super) fn build_initial_journal(
         answered: BTreeMap::new(),
         finished: false,
     };
-    let (findings, _, evidence, model_evidence) = found(&journal, None)?;
+    let (findings, _, evidence) = found(&journal, None)?;
     journal.was = findings.len();
-    journal.feature_evidence = evidence;
-    journal.model_evidence = model_evidence;
+    journal.feature_evidence = evidence.feature;
+    journal.model_evidence = evidence.model;
+    journal.chart_evidence = evidence.chart;
     Ok(journal)
 }
 

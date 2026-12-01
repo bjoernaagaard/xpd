@@ -10,6 +10,7 @@ use crate::syntax::{Node, Root};
 use super::{
     AgGridColumn, AgGridDialect, Figure, Finding, Kind, LineFindingSink, inspect_ag_grid_columns,
     inspect_ag_grid_options_text, inspect_table_headers, is_all_caps, is_rainbow_scale,
+    legend_inside_plot, looks_like_identifier,
 };
 
 const TS_AG_GRID_DIALECT: AgGridDialect = AgGridDialect {
@@ -562,6 +563,30 @@ fn plotly_data_kinds(data: Option<&Node<'_>>) -> Vec<&'static str> {
     }
 }
 
+const TRACE_DIRECT_TEXT: u8 = 1 << 0;
+const TRACE_PLOT_AREA: u8 = 1 << 1;
+const TRACE_BAR_OR_AREA: u8 = 1 << 2;
+const TRACE_VBAR: u8 = 1 << 3;
+const TRACE_HBAR: u8 = 1 << 4;
+
+/// Summary of trace properties extracted from a JS/TS Plotly `data` array literal.
+#[derive(Default)]
+struct TraceSummary {
+    trace_count: usize,
+    histogram_count: usize,
+    flags: u8,
+}
+
+impl TraceSummary {
+    fn has(&self, flag: u8) -> bool {
+        (self.flags & flag) != 0
+    }
+
+    fn set(&mut self, flag: u8) {
+        self.flags |= flag;
+    }
+}
+
 /// Static Tufte checks on JS/TS Plotly `data` and `layout` expressions.
 fn inspect_plotly_spec(
     data: Option<&Node<'_>>,
@@ -571,40 +596,53 @@ fn inspect_plotly_spec(
     line: usize,
     findings: &mut Vec<Finding>,
 ) {
-    let (trace_count, has_direct_text) = data.map_or((0, false), |node| {
+    let traces = data.map_or_else(TraceSummary::default, |node| {
         inspect_plotly_traces(node, shown, tracked, findings)
     });
     if let Some(layout_obj) = layout.filter(|node| node.kind() == "object") {
-        inspect_plotly_layout(
-            layout_obj,
-            trace_count,
-            has_direct_text,
+        inspect_plotly_layout(layout_obj, &traces, shown, tracked, line, findings);
+    } else if traces.has(TRACE_PLOT_AREA) {
+        let mut sink = LineFindingSink {
             shown,
             tracked,
-            line,
             findings,
+        };
+        sink.push(
+            Kind::DefaultTemplate,
+            "ts-plotly-default-template",
+            line,
+            "Plotly chart sets no `layout.template` or `plot_bgcolor`, leaving Plotly's `#E5ECF6` default background and grid. Layer an editorial theme onto `simple_white` or set a non-tinted template.",
+            2,
         );
+        if (2..=6).contains(&traces.trace_count) && !traces.has(TRACE_DIRECT_TEXT) {
+            sink.push(
+                Kind::LegendInsteadOfLabels,
+                "ts-plotly-legend",
+                line,
+                "Multi-series Plotly chart relies on a default legend with no direct labels. Label series directly and set `showlegend: false`.",
+                2,
+            );
+        }
     }
 }
 
-/// Inspects a JS/TS Plotly `data` array expression, returning `(trace_count, has_direct_text)`.
+/// Inspects a JS/TS Plotly `data` array expression, returning trace summary metadata.
 fn inspect_plotly_traces(
     data: &Node<'_>,
     shown: &str,
     tracked: &str,
     findings: &mut Vec<Finding>,
-) -> (usize, bool) {
+) -> TraceSummary {
     if data.kind() != "array" {
-        return (0, false);
+        return TraceSummary::default();
     }
-    let mut trace_count = 0usize;
-    let mut has_direct_text = false;
+    let mut summary = TraceSummary::default();
     for trace in data.named_children() {
         let trace = unwrap_expr(trace);
         if trace.kind() != "object" {
             continue;
         }
-        trace_count += 1;
+        summary.trace_count += 1;
         let trace_line = trace.start_pos().line() + 1;
         let trace_type = js_object_prop(&trace, "type")
             .and_then(|v| javascript::string_literal(&v))
@@ -613,8 +651,47 @@ fn inspect_plotly_traces(
             .and_then(|v| javascript::string_literal(&v))
             .unwrap_or_default();
 
-        if mode.contains("text") || js_object_prop(&trace, "texttemplate").is_some() {
-            has_direct_text = true;
+        if mode.contains("text")
+            || js_object_prop(&trace, "texttemplate").is_some()
+            || (trace_type == "bar" && js_object_prop(&trace, "text").is_some())
+        {
+            summary.set(TRACE_DIRECT_TEXT);
+        }
+        if !matches!(
+            trace_type.as_str(),
+            "pie"
+                | "sunburst"
+                | "treemap"
+                | "icicle"
+                | "funnelarea"
+                | "parcoords"
+                | "parcats"
+                | "sankey"
+                | "table"
+                | "indicator"
+        ) {
+            summary.set(TRACE_PLOT_AREA);
+        }
+        if matches!(trace_type.as_str(), "bar" | "histogram")
+            || js_object_prop(&trace, "fill")
+                .and_then(|v| javascript::string_literal(&v))
+                .is_some_and(|f| f != "none")
+        {
+            summary.set(TRACE_BAR_OR_AREA);
+        }
+        if trace_type == "bar" {
+            if js_object_prop(&trace, "orientation")
+                .and_then(|v| javascript::string_literal(&v))
+                .as_deref()
+                == Some("h")
+            {
+                summary.set(TRACE_HBAR);
+            } else {
+                summary.set(TRACE_VBAR);
+            }
+        }
+        if trace_type == "histogram" {
+            summary.histogram_count += 1;
         }
         inspect_plotly_trace_fields(
             &trace,
@@ -626,7 +703,7 @@ fn inspect_plotly_traces(
             findings,
         );
     }
-    (trace_count, has_direct_text)
+    summary
 }
 
 /// Checks one JS/TS Plotly trace object literal for Tufte violations.
@@ -776,14 +853,9 @@ fn inspect_plotly_trace_style(trace: &Node<'_>, trace_line: usize, sink: &mut Li
 }
 
 /// Checks a JS/TS Plotly `layout` object literal for Tufte violations.
-#[expect(
-    clippy::fn_params_excessive_bools,
-    reason = "private helper invoked once from inspect_plotly_spec"
-)]
 fn inspect_plotly_layout(
     layout_obj: &Node<'_>,
-    trace_count: usize,
-    has_direct_text: bool,
+    traces: &TraceSummary,
     shown: &str,
     tracked: &str,
     line: usize,
@@ -794,6 +866,23 @@ fn inspect_plotly_layout(
         tracked,
         findings,
     };
+    if traces.has(TRACE_PLOT_AREA) {
+        let template_prop = js_object_prop(layout_obj, "template");
+        let bg_prop = js_object_prop(layout_obj, "plot_bgcolor");
+        let stock_template = template_prop
+            .as_ref()
+            .and_then(javascript::string_literal)
+            .is_some_and(|name| matches!(name.as_str(), "plotly" | "ggplot2" | "seaborn"));
+        if stock_template || (template_prop.is_none() && bg_prop.is_none()) {
+            sink.push(
+                Kind::DefaultTemplate,
+                "ts-plotly-default-template",
+                line,
+                "Plotly layout leaves Plotly's default tinted background and grid. Layer an editorial theme onto `simple_white` or set a non-tinted template.",
+                2,
+            );
+        }
+    }
     if js_object_prop(layout_obj, "yaxis2").is_some() {
         sink.push(
             Kind::DualAxis,
@@ -821,7 +910,7 @@ fn inspect_plotly_layout(
     }
     for axis_key in ["xaxis", "yaxis"] {
         if let Some(axis_obj) = js_object_prop(layout_obj, axis_key) {
-            inspect_plotly_axis(&axis_obj, axis_key, line, &mut sink);
+            inspect_plotly_axis(&axis_obj, axis_key, traces, line, &mut sink);
         }
     }
     if let (Some(w), Some(h)) = (
@@ -855,9 +944,51 @@ fn inspect_plotly_layout(
             3,
         );
     }
-    if trace_count >= 2
-        && !has_direct_text
-        && js_object_prop(layout_obj, "showlegend").is_some_and(|v| v.text().trim() == "true")
+    inspect_plotly_legend_and_histograms(layout_obj, traces, line, &mut sink);
+}
+
+fn inspect_plotly_legend_and_histograms(
+    layout_obj: &Node<'_>,
+    traces: &TraceSummary,
+    line: usize,
+    sink: &mut LineFindingSink<'_>,
+) {
+    if traces.histogram_count >= 2 {
+        let barmode =
+            js_object_prop(layout_obj, "barmode").and_then(|v| javascript::string_literal(&v));
+        if barmode
+            .as_deref()
+            .is_none_or(|m| matches!(m, "stack" | "overlay"))
+        {
+            sink.push(
+                Kind::StackedOrOverlappingHistogram,
+                "ts-plotly-multi-histogram",
+                line,
+                "Multi-group Plotly histograms stack or overlap bars. Use density curves, mirrored pyramids, or small multiples.",
+                2,
+            );
+        }
+    }
+    let hides_legend =
+        js_object_prop(layout_obj, "showlegend").is_some_and(|v| v.text().trim() == "false");
+    let has_data_annotations = js_object_prop(layout_obj, "annotations")
+        .filter(|node| node.kind() == "array")
+        .is_some_and(|arr| {
+            arr.named_children().any(|item| {
+                let obj = unwrap_expr(item);
+                let xref = js_object_prop(&obj, "xref")
+                    .and_then(|v| javascript::string_literal(&v))
+                    .unwrap_or_else(|| "x".to_owned());
+                let yref = js_object_prop(&obj, "yref")
+                    .and_then(|v| javascript::string_literal(&v))
+                    .unwrap_or_else(|| "y".to_owned());
+                !(xref == "paper" && yref == "paper")
+            })
+        });
+    if (2..=6).contains(&traces.trace_count)
+        && !traces.has(TRACE_DIRECT_TEXT)
+        && !has_data_annotations
+        && !hides_legend
     {
         sink.push(
             Kind::LegendInsteadOfLabels,
@@ -867,15 +998,46 @@ fn inspect_plotly_layout(
             2,
         );
     }
+    if !hides_legend
+        && let Some(legend) = js_object_prop(layout_obj, "legend")
+        && legend.kind() == "object"
+        && js_object_prop(&legend, "visible").is_none_or(|v| v.text().trim() != "false")
+        && !["xref", "yref"].iter().any(|key| {
+            js_object_prop(&legend, key)
+                .and_then(|v| javascript::string_literal(&v))
+                .as_deref()
+                == Some("container")
+        })
+        && let (Some(x), Some(y)) = (
+            js_object_prop(&legend, "x").and_then(|v| js_number(&v)),
+            js_object_prop(&legend, "y").and_then(|v| js_number(&v)),
+        )
+    {
+        let xanchor =
+            js_object_prop(&legend, "xanchor").and_then(|v| javascript::string_literal(&v));
+        let yanchor =
+            js_object_prop(&legend, "yanchor").and_then(|v| javascript::string_literal(&v));
+        if legend_inside_plot((x, y), (xanchor.as_deref(), yanchor.as_deref())) {
+            sink.push(
+                Kind::LegendInsidePlot,
+                "ts-plotly-legend-inside",
+                line,
+                format!("Plotly legend is positioned inside the plot at ({x}, {y})."),
+                2,
+            );
+        }
+    }
 }
 
 /// Checks one `xaxis` or `yaxis` object in a JS/TS Plotly layout.
 fn inspect_plotly_axis(
     axis_obj: &Node<'_>,
     axis_key: &str,
+    traces: &TraceSummary,
     line: usize,
     sink: &mut LineFindingSink<'_>,
 ) {
+    inspect_plotly_axis_title_and_scale(axis_obj, axis_key, traces, line, sink);
     if let Some(angle) = js_object_prop(axis_obj, "tickangle").and_then(|v| js_number(&v))
         && angle.abs() > 0.0
         && (angle.abs() % 180.0) > 0.0
@@ -927,6 +1089,71 @@ fn inspect_plotly_axis(
             line,
             format!("Plotly `{axis_key}.mirror` encloses the chart in a non-data box frame."),
             1,
+        );
+    }
+}
+
+fn inspect_plotly_axis_title_and_scale(
+    axis_obj: &Node<'_>,
+    axis_key: &str,
+    traces: &TraceSummary,
+    line: usize,
+    sink: &mut LineFindingSink<'_>,
+) {
+    if let Some(title_node) = js_object_prop(axis_obj, "title") {
+        let title_text = javascript::string_literal(&title_node).or_else(|| {
+            js_object_prop(&title_node, "text").and_then(|v| javascript::string_literal(&v))
+        });
+        if let Some(title) = title_text
+            && looks_like_identifier(&title)
+        {
+            sink.push(
+                Kind::ColumnNameLabel,
+                &format!("ts-plotly-col-label\n{axis_key}\n{title}"),
+                line,
+                format!(
+                    "Plotly `{axis_key}.title` `{title}` looks like a raw code identifier. Spell out axis labels in plain words with units."
+                ),
+                2,
+            );
+        }
+    }
+    if axis_key == "yaxis"
+        && traces.has(TRACE_BAR_OR_AREA)
+        && let Some(range) = js_object_prop(axis_obj, "range").filter(|n| n.kind() == "array")
+    {
+        let nums: Vec<f64> = range
+            .named_children()
+            .filter_map(|child| js_number(&unwrap_expr(child)))
+            .collect();
+        if let [lo, hi] = nums.as_slice()
+            && *lo > 0.0
+            && *hi > *lo
+        {
+            sink.push(
+                Kind::NonZeroBaseline,
+                "ts-plotly-nonzero-y",
+                line,
+                format!("Plotly bar or area `yaxis.range` starts at {lo} instead of zero."),
+                3,
+            );
+        }
+    }
+    if ((axis_key == "yaxis" && traces.has(TRACE_VBAR))
+        || (axis_key == "xaxis" && traces.has(TRACE_HBAR)))
+        && js_object_prop(axis_obj, "type")
+            .and_then(|v| javascript::string_literal(&v))
+            .as_deref()
+            == Some("log")
+    {
+        sink.push(
+            Kind::LogScaleBars,
+            &format!("ts-plotly-log-bars\n{axis_key}"),
+            line,
+            format!(
+                "Plotly draws bars on logarithmic `{axis_key}`, distorting bar lengths. Use dots or points on log scales."
+            ),
+            3,
         );
     }
 }

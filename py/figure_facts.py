@@ -209,6 +209,8 @@ def matplotlib_entry(name: str, figure: object) -> dict:
     found = {"marks": [], "styles": [], "xs": []}
     y_ranges = []
     has_box_spines = False
+    has_grid = False
+    has_log_bars = False
     has_errorbars = False
     has_bar_errorbars = False
     errorbar_type = importlib.import_module("matplotlib.container").ErrorbarContainer
@@ -221,6 +223,13 @@ def matplotlib_entry(name: str, figure: object) -> dict:
         y_ranges.append([float(v) for v in ax.get_ylim()])
         if all(spine.get_visible() for spine in ax.spines.values()):
             has_box_spines = True
+        if any(line.get_visible() for line in ax.get_xgridlines()) and any(
+            line.get_visible() for line in ax.get_ygridlines()
+        ):
+            has_grid = True
+        has_bars_on_ax = any(isinstance(container, bar_type) for container in ax.containers)
+        if has_bars_on_ax and (ax.get_yscale() == "log" or ax.get_xscale() == "log"):
+            has_log_bars = True
         for container in ax.containers:
             if isinstance(container, errorbar_type):
                 has_errorbars = True
@@ -246,6 +255,8 @@ def matplotlib_entry(name: str, figure: object) -> dict:
             "y_ranges": y_ranges,
             "has_twin": has_twin,
             "has_box_spines": has_box_spines,
+            "has_grid": has_grid,
+            "has_log_bars": has_log_bars,
             "has_errorbars": has_errorbars,
             "has_bar_errorbars": has_bar_errorbars,
         },

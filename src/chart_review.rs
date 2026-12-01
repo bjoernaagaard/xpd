@@ -112,6 +112,7 @@ pub(crate) enum Kind {
     TableRawHeader,
     TableMissingZeroAmbiguity,
     LegendInsidePlot,
+    MissingLabels,
 }
 
 impl ledger::LedgerKind for Kind {
@@ -251,73 +252,6 @@ impl ChartReviewArgs {
             );
         }
 
-        let header = |ledger: &Ledger<Kind, Read>| {
-            let Read {
-                files,
-                python,
-                typescript,
-                libraries,
-                figures,
-                facts,
-                ..
-            } = &ledger.read;
-            let mut out = String::new();
-            let file_word = if *files == 1 { "file" } else { "files" };
-            let fig_word = if figures.len() == 1 {
-                "figure"
-            } else {
-                "figures"
-            };
-            let item_word = if ledger.checklist.len() == 1 {
-                "item"
-            } else {
-                "items"
-            };
-            let _ = writeln!(
-                out,
-                "xpd charts: {} in {files} {file_word} ({python} Python, {typescript} JS/TS), {} {fig_word}, {} checklist {item_word}",
-                ledger.count(),
-                figures.len(),
-                ledger.checklist.len(),
-            );
-            if !libraries.is_empty() {
-                let _ = writeln!(out, "Libraries: {}", libraries.join(", "));
-            }
-            if !figures.is_empty() {
-                out.push_str("Figures:\n");
-                for fig in figures {
-                    let _ = writeln!(
-                        out,
-                        "  {}  {}:{}  {} ({} in {}, route: {})",
-                        fig.id, fig.file, fig.line, fig.call, fig.kind, fig.library, fig.route
-                    );
-                }
-            }
-            if let Some(facts) = facts {
-                if let Some(error) = facts.get("error").and_then(Value::as_str) {
-                    let _ = writeln!(out, "Adapter error: {error}");
-                } else if let Some(measured) = facts.get("figures").and_then(Value::as_array) {
-                    let names: Vec<&str> = measured
-                        .iter()
-                        .filter_map(|f| f.get("name").and_then(Value::as_str))
-                        .collect();
-                    let measured_word = if names.len() == 1 {
-                        "figure"
-                    } else {
-                        "figures"
-                    };
-                    let _ = writeln!(
-                        out,
-                        "Adapter `{}` measured {} {measured_word}: {}",
-                        facts.get("adapter").and_then(Value::as_str).unwrap_or(""),
-                        names.len(),
-                        names.join(", ")
-                    );
-                }
-            }
-            out
-        };
-
         let adapter = self.adapter;
         self.select.print_with_package_probe(
             default,
@@ -333,10 +267,98 @@ impl ChartReviewArgs {
                     &tiers_filter,
                 )
             },
-            header,
+            format_charts_header,
             |read| read.python > 0 || read.typescript == 0,
         )
     }
+}
+
+fn format_charts_header(ledger: &Ledger<Kind, Read>) -> String {
+    let Read {
+        files,
+        python,
+        typescript,
+        libraries,
+        figures,
+        facts,
+        ..
+    } = &ledger.read;
+    let mut out = String::new();
+    let file_word = if *files == 1 { "file" } else { "files" };
+    let fig_word = if figures.len() == 1 {
+        "figure"
+    } else {
+        "figures"
+    };
+    let item_word = if ledger.checklist.len() == 1 {
+        "item"
+    } else {
+        "items"
+    };
+    let mut wrong_count = 0usize;
+    let mut bad_count = 0usize;
+    let mut ugly_count = 0usize;
+    for (kind, count) in ledger.summary.kind_counts() {
+        match catalog().tier_of(kind) {
+            Tier::Wrong => wrong_count += count,
+            Tier::Bad => bad_count += count,
+            Tier::Ugly => ugly_count += count,
+        }
+    }
+    let tier_note = if wrong_count + bad_count + ugly_count > 0 {
+        format!(" ({wrong_count} wrong, {bad_count} bad, {ugly_count} ugly)")
+    } else {
+        String::new()
+    };
+    let _ = writeln!(
+        out,
+        "xpd charts: {}{tier_note} in {files} {file_word} ({python} Python, {typescript} JS/TS), {} {fig_word}, {} checklist {item_word}",
+        ledger.count(),
+        figures.len(),
+        ledger.checklist.len(),
+    );
+    if facts.is_none() && !figures.is_empty() {
+        let _ = writeln!(
+            out,
+            "Note: static-only scan; pass --adapter to run runtime checks (CVD color, banking, density, typography, and table formatting)."
+        );
+    }
+    if !libraries.is_empty() {
+        let _ = writeln!(out, "Libraries: {}", libraries.join(", "));
+    }
+    if !figures.is_empty() {
+        out.push_str("Figures:\n");
+        for fig in figures {
+            let _ = writeln!(
+                out,
+                "  {}  {}:{}  {} ({} in {}, route: {})",
+                fig.id, fig.file, fig.line, fig.call, fig.kind, fig.library, fig.route
+            );
+        }
+    }
+    if let Some(facts) = facts {
+        if let Some(error) = facts.get("error").and_then(Value::as_str) {
+            let _ = writeln!(out, "Adapter error: {error}");
+        } else if let Some(measured) = facts.get("figures").and_then(Value::as_array) {
+            let names: Vec<&str> = measured
+                .iter()
+                .filter_map(|f| f.get("name").and_then(Value::as_str))
+                .collect();
+            let measured_word = if names.len() == 1 {
+                "figure"
+            } else {
+                "figures"
+            };
+            let _ = writeln!(
+                out,
+                "Adapter `{}` measured {} {measured_word}: {}",
+                facts.get("adapter").and_then(Value::as_str).unwrap_or(""),
+                names.len(),
+                names.join(", ")
+            );
+        }
+    }
+    out
 }
 
 /// Runs a static chart-review survey without runtime adapters for `xpd audit`.
@@ -597,6 +619,15 @@ fn build_checklist(
     let mut checklist = Vec::new();
     let mut page_questions_asked: BTreeSet<(&str, &str)> = BTreeSet::new();
     for fig in figures {
+        let host = if Path::new(&fig.file)
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .is_some_and(|ext| matches!(ext, "js" | "jsx" | "mjs" | "cjs" | "ts" | "tsx"))
+        {
+            inventory::FigureHost::JavaScript
+        } else {
+            inventory::FigureHost::Python
+        };
         for q in &inv.questions {
             if !books_filter.is_empty() && !books_filter.iter().any(|book| q.has_book(book)) {
                 continue;
@@ -604,7 +635,7 @@ fn build_checklist(
             if !tiers_filter.is_empty() && !tiers_filter.contains(&q.tier) {
                 continue;
             }
-            if !q.applies_to(fig.kind) || !q.needs_checklist(coverage, inv) {
+            if !q.applies_to(fig.kind) || !q.needs_checklist(fig.library, host, coverage, inv) {
                 continue;
             }
             if q.scope == inventory::Scope::Page

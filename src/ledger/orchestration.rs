@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 
 use duroxide::{OrchestrationContext, RetryPolicy};
 
+use super::chart_evidence::{self, ChartEvidence};
 use super::feature_evidence::{
     FeatureEvidence, gate_invalidation, invalidate_answers, plan_invalidation,
 };
@@ -141,6 +142,8 @@ pub(crate) struct JournalState {
     pub(super) feature_evidence: Option<FeatureEvidence>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) model_evidence: Option<ModelEvidence>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) chart_evidence: Option<ChartEvidence>,
 }
 
 /// The stage that comes next, with what to do in it.
@@ -299,6 +302,8 @@ pub(crate) struct BaselineOutput {
     pub(super) feature_evidence: Option<FeatureEvidence>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) model_evidence: Option<ModelEvidence>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) chart_evidence: Option<ChartEvidence>,
 }
 
 /// What `ValidatePlan` returns: the finding ids and per-figure checklist items of the working tree.
@@ -311,6 +316,8 @@ pub(crate) struct ValidatePlanOutput {
     pub(super) feature_evidence: Option<FeatureEvidence>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) model_evidence: Option<ModelEvidence>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) chart_evidence: Option<ChartEvidence>,
 }
 
 /// What `GateFix` measures for one fix. The judgment itself stays pure, in
@@ -342,6 +349,10 @@ pub(crate) struct GateOutput {
     pub(super) model_before: Option<ModelEvidence>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) model_after: Option<ModelEvidence>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) chart_before: Option<ChartEvidence>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) chart_after: Option<ChartEvidence>,
 }
 
 /// What `FinishRun` surveys at the end of a run.
@@ -358,6 +369,8 @@ pub(crate) struct FinishOutput {
     pub(super) feature_evidence: Option<FeatureEvidence>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) model_evidence: Option<ModelEvidence>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) chart_evidence: Option<ChartEvidence>,
 }
 
 /// One mutating command on the `commands` queue.
@@ -464,42 +477,15 @@ fn transient() -> RetryPolicy {
     RetryPolicy::new(3)
 }
 
-async fn apply_plan(
-    ctx: &OrchestrationContext,
-    state: &mut JournalState,
-    fixes: Vec<FixState>,
-    accepted: Vec<AcceptedState>,
-    answered: Vec<Answered>,
+fn validate_plan_entries(
+    state: &JournalState,
+    known: &ValidatePlanOutput,
+    fixes: &[FixState],
+    accepted: &[AcceptedState],
+    answered: &[Answered],
 ) -> Result<(), String> {
-    if state.finished {
-        return Err("the run is finished".to_owned());
-    }
-    if let Some(open) = state.open() {
-        return Err(format!(
-            "the fix {} is still open. Gate it or drop it before the next plan",
-            open.id
-        ));
-    }
-    let known: ValidatePlanOutput = ctx
-        .schedule_activity_with_retry_typed(ACT_VALIDATE_PLAN, &state.paths, transient())
-        .await
-        .map_err(|error| format!("the plan survey failed: {error}"))?;
-    let mut invalidated = plan_invalidation(
-        state.feature_evidence.as_ref(),
-        known.feature_evidence.as_ref(),
-        &answered,
-    )
-    .map_err(|error| error.to_string())?;
-    invalidated.extend(
-        model_evidence::plan_invalidation(
-            state.model_evidence.as_ref(),
-            known.model_evidence.as_ref(),
-            &answered,
-        )
-        .map_err(|error| error.to_string())?,
-    );
     let mut named: BTreeSet<&str> = state.fixes().map(|fix| fix.id.as_str()).collect();
-    for fix in &fixes {
+    for fix in fixes {
         if !named.insert(fix.id.as_str()) {
             return Err(format!("two fixes are named {}", fix.id));
         }
@@ -542,7 +528,7 @@ async fn apply_plan(
             return Err(format!("the checklist of today has no item {item}"));
         }
     }
-    for item in &accepted {
+    for item in accepted {
         if item.reason.trim().is_empty() {
             return Err(format!(
                 "the accepted finding {} has no reason",
@@ -550,14 +536,62 @@ async fn apply_plan(
             ));
         }
     }
-    for item in &answered {
+    for item in answered {
         if item.reason.trim().is_empty() {
             return Err(format!("the answered item {} has no reason", item.item));
         }
     }
+    Ok(())
+}
+
+async fn apply_plan(
+    ctx: &OrchestrationContext,
+    state: &mut JournalState,
+    fixes: Vec<FixState>,
+    accepted: Vec<AcceptedState>,
+    answered: Vec<Answered>,
+) -> Result<(), String> {
+    if state.finished {
+        return Err("the run is finished".to_owned());
+    }
+    if let Some(open) = state.open() {
+        return Err(format!(
+            "the fix {} is still open. Gate it or drop it before the next plan",
+            open.id
+        ));
+    }
+    let known: ValidatePlanOutput = ctx
+        .schedule_activity_with_retry_typed(ACT_VALIDATE_PLAN, &state.paths, transient())
+        .await
+        .map_err(|error| format!("the plan survey failed: {error}"))?;
+    let mut invalidated = plan_invalidation(
+        state.feature_evidence.as_ref(),
+        known.feature_evidence.as_ref(),
+        &answered,
+    )
+    .map_err(|error| error.to_string())?;
+    invalidated.extend(
+        model_evidence::plan_invalidation(
+            state.model_evidence.as_ref(),
+            known.model_evidence.as_ref(),
+            &answered,
+        )
+        .map_err(|error| error.to_string())?,
+    );
+    invalidated.extend(
+        chart_evidence::plan_invalidation(
+            state.chart_evidence.as_ref(),
+            known.chart_evidence.as_ref(),
+            &answered,
+            &accepted,
+        )
+        .map_err(|error| error.to_string())?,
+    );
+    validate_plan_entries(state, &known, &fixes, &accepted, &answered)?;
     invalidate_answers(&mut state.answered, &invalidated);
     state.feature_evidence = known.feature_evidence;
     state.model_evidence = known.model_evidence;
+    state.chart_evidence = known.chart_evidence;
     for item in accepted {
         state.accepted.insert(item.finding, item.reason);
     }
@@ -625,6 +659,12 @@ async fn apply_gate(
         output.model_after.as_ref(),
         &output.changed_files,
     ));
+    invalidated.extend(chart_evidence::gate_invalidation(
+        state.chart_evidence.as_ref(),
+        output.chart_before.as_ref(),
+        output.chart_after.as_ref(),
+        &output.changed_files,
+    ));
     let judged = {
         let fix = state.fix_mut(id)?;
         judge(workflow, fix, &output)
@@ -674,6 +714,10 @@ fn apply_kept_gate_state(
         invalidate_answers(&mut state.answered, invalidated);
         state.model_evidence = output.model_after;
     }
+    if output.chart_after.is_some() {
+        invalidate_answers(&mut state.answered, invalidated);
+        state.chart_evidence = output.chart_after;
+    }
     for item in questions
         .into_iter()
         .filter(|_| workflow.spec().feature_evidence != FeatureEvidencePolicy::FoldAblation)
@@ -700,15 +744,26 @@ async fn apply_finish(ctx: &OrchestrationContext, state: &mut JournalState) -> R
         .schedule_activity_with_retry_typed(ACT_FINISH_RUN, &state.paths, transient())
         .await
         .map_err(|error| format!("the finish survey failed: {error}"))?;
-    let unexplained: Vec<&str> = (output.after.difference(&output.before))
-        .filter(|id| !state.accepted.contains_key(*id))
-        .map(String::as_str)
-        .collect();
+    let unexplained: Vec<&str> = if output.chart_evidence.is_some() {
+        output
+            .after
+            .iter()
+            .filter(|id| !state.accepted.contains_key(*id))
+            .map(String::as_str)
+            .collect()
+    } else {
+        (output.after.difference(&output.before))
+            .filter(|id| !state.accepted.contains_key(*id))
+            .map(String::as_str)
+            .collect()
+    };
     if !unexplained.is_empty() {
-        return Err(format!(
-            "these findings are new since the start and have no reason: {}",
-            unexplained.join(", ")
-        ));
+        let label = if output.chart_evidence.is_some() {
+            "these chart findings remain unresolved and have no accepted reason"
+        } else {
+            "these findings are new since the start and have no reason"
+        };
+        return Err(format!("{label}: {}", unexplained.join(", ")));
     }
     let mut invalidated = plan_invalidation(
         state.feature_evidence.as_ref(),
@@ -720,6 +775,15 @@ async fn apply_finish(ctx: &OrchestrationContext, state: &mut JournalState) -> R
         model_evidence::plan_invalidation(
             state.model_evidence.as_ref(),
             output.model_evidence.as_ref(),
+            &[],
+        )
+        .map_err(|error| error.to_string())?,
+    );
+    invalidated.extend(
+        chart_evidence::plan_invalidation(
+            state.chart_evidence.as_ref(),
+            output.chart_evidence.as_ref(),
+            &[],
             &[],
         )
         .map_err(|error| error.to_string())?,
@@ -747,6 +811,7 @@ async fn apply_finish(ctx: &OrchestrationContext, state: &mut JournalState) -> R
     state.current_lines = output.current_lines;
     state.feature_evidence = output.feature_evidence;
     state.model_evidence = output.model_evidence;
+    state.chart_evidence = output.chart_evidence;
     state.finished = true;
     Ok(())
 }
@@ -773,6 +838,7 @@ pub(crate) async fn ledger_run(ctx: OrchestrationContext, input: String) -> Resu
             review_all_modules: baseline.review_all_modules,
             feature_evidence: baseline.feature_evidence,
             model_evidence: baseline.model_evidence,
+            chart_evidence: baseline.chart_evidence,
             was: baseline.was,
             was_lines: baseline.was_lines,
             current_lines: baseline.was_lines,

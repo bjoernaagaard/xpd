@@ -24,6 +24,7 @@ use crate::style::Style;
 use crate::workspace::Workspace;
 
 pub(crate) mod adapter_runner;
+mod chart_evidence;
 pub(crate) mod durable;
 mod durable_store;
 mod feature_evidence;
@@ -447,6 +448,15 @@ pub(crate) struct Summary<K: LedgerKind> {
     #[serde(skip_serializing_if = "Option::is_none")]
     fixed: Option<usize>,
     groups: Vec<GroupCount<K>>,
+}
+
+impl<K: LedgerKind> Summary<K> {
+    /// Iterates over `(kind, count)` across all groups in this summary.
+    pub(crate) fn kind_counts(&self) -> impl Iterator<Item = (K, usize)> + '_ {
+        self.groups
+            .iter()
+            .flat_map(|group| group.kinds.iter().map(|entry| (entry.kind, entry.count)))
+    }
 }
 
 /// The count of each kind and group, with the counts of `before` beside them.
