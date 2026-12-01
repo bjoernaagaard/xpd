@@ -367,6 +367,18 @@ fn positional_args<'tree>(call: &Node<'tree>) -> Vec<Node<'tree>> {
         .unwrap_or_default()
 }
 
+fn has_integer_or_default_periods(call: &Node<'_>, pos: &[Node<'_>]) -> bool {
+    if let Some(first) = pos.first() {
+        is_integer_arg(first)
+    } else if let Some(periods) =
+        syntax::keyword_arg(call, "periods").or_else(|| syntax::keyword_arg(call, "n"))
+    {
+        is_integer_arg(&periods)
+    } else {
+        true
+    }
+}
+
 fn is_row_counted_lag(call: &Node<'_>) -> bool {
     let Some(method) = called(call) else {
         return false;
@@ -377,15 +389,7 @@ fn is_row_counted_lag(call: &Node<'_>) -> bool {
             if syntax::keyword_arg(call, "freq").is_some() || pos.len() >= 2 {
                 return false;
             }
-            if let Some(first) = pos.first() {
-                is_integer_arg(first)
-            } else if let Some(periods) =
-                syntax::keyword_arg(call, "periods").or_else(|| syntax::keyword_arg(call, "n"))
-            {
-                is_integer_arg(&periods)
-            } else {
-                true
-            }
+            has_integer_or_default_periods(call, &pos)
         }
         "rolling" => {
             if let Some(first) = pos.first() {
@@ -395,18 +399,8 @@ fn is_row_counted_lag(call: &Node<'_>) -> bool {
             }
         }
         "diff" | "pct_change" => {
-            if syntax::keyword_arg(call, "freq").is_some() {
-                return false;
-            }
-            if let Some(first) = pos.first() {
-                is_integer_arg(first)
-            } else if let Some(periods) =
-                syntax::keyword_arg(call, "periods").or_else(|| syntax::keyword_arg(call, "n"))
-            {
-                is_integer_arg(&periods)
-            } else {
-                true
-            }
+            syntax::keyword_arg(call, "freq").is_none()
+                && has_integer_or_default_periods(call, &pos)
         }
         "ewm" => syntax::keyword_arg(call, "times").is_none(),
         name if name.starts_with("rolling_") && !name.ends_with("_by") => {

@@ -192,23 +192,16 @@ fn check_error_message_prefix(node: &Node<'_>, found: &mut Vec<(Kind, usize, Str
             }
             expr
         }
-        "new_expression" => {
-            let Some(ctor) = node.field("constructor") else {
+        kind @ ("new_expression" | "call_expression") => {
+            let field_name = if kind == "new_expression" {
+                "constructor"
+            } else {
+                "function"
+            };
+            let Some(callee) = node.field(field_name) else {
                 return;
             };
-            if !ctor.text().ends_with("Error") {
-                return;
-            }
-            let Some(first) = javascript::call_arguments(node).next() else {
-                return;
-            };
-            first
-        }
-        "call_expression" => {
-            let Some(func) = node.field("function") else {
-                return;
-            };
-            if !func.text().ends_with("Error") {
+            if !callee.text().ends_with("Error") {
                 return;
             }
             let Some(first) = javascript::call_arguments(node).next() else {
