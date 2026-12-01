@@ -1,7 +1,8 @@
 ---
 name: xpd
 description: >-
-  Lint Python library habits, audit repositories, search bundled APIs, profile data, prove data
+  Lint Python data and Plotly code (pandas, NumPy, scikit-learn, Polars, Plotly, DSPy), audit
+  branch static quality and reliability regressions, search bundled APIs, profile data, prove
   refactors equivalent, and run recorded xpd review ledgers for charts, data-prep, time-series,
   feature-engineering, modeling, math-opt, dspy, enhance (untangle, harden, discover), and
   optimize.
@@ -12,24 +13,20 @@ description: >-
 Use `xpd` to lint Python library habits, audit repositories, look up bundled APIs and playbooks,
 profile data files, prove data refactors equivalent, or run recorded Duroxide review ledgers.
 Check `xpd <command> -h`, `xpd <workflow> --questions --format json`, `xpd find "<task>"`, and
-`xpd api <symbol>` for exact flags, checklists, and library signatures instead of guessing.
+`xpd api <symbol>` (one symbol per call) for exact flags, checklists, and signatures.
 
 ## Everyday commands
 
-- `xpd check <paths> --format json`: static lint without running Python. Fix every `error`; fix
-  every `warning` or justify it above with `# ast-grep-ignore: <pack>/<rule>`. Use `--fix` (and
-  `--unsafe-fixes` when reviewing diffs). Set `style = "strict"` in `[tool.xpd]` for house style.
-- `xpd audit <paths> [--since <commit>] [--workflows all] [--fail-on-regression]`: read-only
-  rollup of `check`, static workflows, `--since` regression deltas, and ledger debt.
+- `xpd check <paths> --fail-on warning --format json`: static lint without running Python. Always
+  pass `--fail-on warning` and fix every `error` and `warning` (or justify an intentional warning
+  above with `# ast-grep-ignore: <pack>/<rule>`). Use `--fix` (`--unsafe-fixes` with diff review).
+  Set `style = "strict"` in `[tool.xpd]` for house style.
 - `xpd find "<task>" [--package <pkg>]` and `xpd api <symbol>`: search bundled symbols, rules,
-  and recipes (such as `xpd api xpd/recipe/dspy-program`) before picking an API.
-- `xpd rules --format json`, `xpd rules outline <paths> --format json`, and
-  `xpd rules run --pattern '<code>' <paths> --json`: read rules, map files, and search ASTs.
-- `xpd enhance <paths> --format json` and `xpd enhance start <paths>`: triage and run `harden`,
-  `discover`, `untangle`, and `optimize` (Python, Go, Rust, JS, TS).
+  and recipes (`xpd api xpd/recipe/dspy-program`); pass one symbol per `xpd api` call.
 - `xpd profile <data-file>`: inspect dtypes, nulls, cardinality, and memory (needs pandas).
-- `xpd equiv script.py --since HEAD` (or `old.py new.py`): prove refactors preserve `result`.
-- `xpd doctor --format json`: audit Ruff, ty, and pytest config (`--apply` only when asked).
+- `xpd audit`, `xpd enhance`, `xpd rules`, `xpd equiv`, `xpd doctor [--tools ruff,ty,pytest]`:
+  read [references/enhance-and-audit.md](references/enhance-and-audit.md) first (`--apply` on
+  `doctor` only when asked).
 - `xpd quest start ["<goal>"] --format json`: open-ended workflow triage (`xpd-quest`).
 - `xpd animate catalog|inspect|guide|start`: ManimGX motion videos (`xpd-animate`).
 

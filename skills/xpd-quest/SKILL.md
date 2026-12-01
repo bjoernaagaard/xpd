@@ -1,10 +1,10 @@
 ---
 name: xpd-quest
 description: >-
-  Start and guide an RPG-style xpd quest when the user has a goal or rough notes and does not
-  know which xpd commands or workflows to run. Clarifies intent step by step, maps objectives
-  to concrete xpd workflows (data-prep, time-series, feature-engineering, modeling, charts,
-  math-opt, optimize, enhance, animate), and tracks progress in a durable Duroxide quest.
+  Start and guide an RPG-style xpd quest for open-ended analytics, modeling, or codebase cleanup
+  goals when the user starts from rough notes, wants to explore where data, features, models, or
+  charts could improve, or does not know which xpd workflows to run in what order. Clarifies
+  intent step by step, sequences xpd workflows, and tracks progress in a durable Duroxide quest.
 ---
 
 # xpd quest

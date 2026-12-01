@@ -42,5 +42,6 @@ Go, Rust, JavaScript, and TypeScript use source analysis without Python `xpd che
   (also `xpd rules new` and `xpd rules test` for custom packs).
 - `xpd equiv script.py --since HEAD` (or `old.py new.py`): execute both versions and prove the
   resulting pandas `DataFrame` or `Series` named `result` matches.
-- `xpd doctor --format json`: audit `pyproject.toml` Ruff, ty, and pytest settings against xpd's
-  profile; pass `--apply` only when the user asks to edit config.
+- `xpd doctor [--kind <kind>] [--tools ruff,ty,pytest] [--check] --format json`: audit
+  `pyproject.toml` Ruff, ty, and pytest settings against xpd's profile (`--tools` scopes to a
+  subset, `--check` exits 1 on drift, and `--apply` runs only when the user asks to edit config).
