@@ -1,12 +1,3 @@
-# Each document finds a NumPy form that warns on NumPy 2.5, mostly with a DeprecationWarning,
-# and will raise in a later release. The release notes of 2.0 to 2.5 announce each one.
-
-# numpy.core became the private numpy._core in NumPy 2.0. Its old names still work, with a
-# DeprecationWarning on the first use. On NumPy 1, numpy.core is where these names live, so the
-# documents apply from 2.0. _multiarray_umath and multiarray._reconstruct stay silent
-# because pickles from NumPy 1 name them, so they are left alone.
-# The import of public names from numpy.core gets numpy as its module. Unsafe, because numpy.core
-# also held names that the main namespace does not export, such as the private submodules.
 id: deprecated-in-numpy-2
 language: python
 severity: warning
@@ -17,7 +8,6 @@ rule:
       inside: { kind: import_from_statement, field: module_name, matches: public-import }
     - not: { matches: compat-code }
 utils:
-  # from numpy.core, or one of its public submodules, import of public names only.
   public-import:
     kind: import_from_statement
     has: { field: module_name, regex: '^numpy\.core(\.(multiarray|numeric|umath|fromnumeric|numerictypes|shape_base|function_base|einsumfunc|arrayprint|getlimits))?$' }
@@ -29,9 +19,6 @@ utils:
 fix: numpy
 metadata: { fix: unsafe, since: "2.0" }
 ---
-# No fix for an import statement, a private name, normalize_axis_index and normalize_axis_tuple,
-# which live in numpy.lib.array_utils, or another submodule, whose names the code reads through
-# the module.
 id: deprecated-in-numpy-2
 language: python
 severity: warning
@@ -48,7 +35,6 @@ rule:
     - not: { inside: { kind: import_from_statement, field: module_name, matches: public-import } }
     - not: { matches: compat-code }
 utils:
-  # from numpy.core, or one of its public submodules, import of public names only.
   public-import:
     kind: import_from_statement
     has: { field: module_name, regex: '^numpy\.core(\.(multiarray|numeric|umath|fromnumeric|numerictypes|shape_base|function_base|einsumfunc|arrayprint|getlimits))?$' }
@@ -59,7 +45,6 @@ utils:
         - has: { field: name, kind: aliased_import, has: { field: name, regex: '^(_|normalize_axis_)' } }
 metadata: { since: "2.0" }
 ---
-# No fix, because the code that reads core.<name> has to change too.
 id: deprecated-in-numpy-2
 language: python
 severity: warning
@@ -77,8 +62,6 @@ rule:
     - not: { matches: compat-code }
 metadata: { since: "2.0" }
 ---
-# np.core.<name> was the same object as np.<name> for the public names. The fix is unsafe,
-# because np.core also held private names that the main namespace does not export.
 id: deprecated-in-numpy-2
 language: python
 severity: warning
@@ -94,9 +77,6 @@ constraints:
 fix: $NP.$N
 metadata: { fix: unsafe, since: "2.0" }
 ---
-# np.core.records is np.rec and np.core.defchararray is np.char.
-# Unsafe: np.rec and np.char export fewer names than the old modules did, so an attribute such
-# as np.core.records.ndarray is missing after the fix.
 id: deprecated-in-numpy-2
 language: python
 severity: warning
@@ -115,8 +95,6 @@ transform:
 fix: $NP.$NEW
 metadata: { fix: unsafe, since: "2.0" }
 ---
-# A name read through a public submodule of numpy.core, as in np.core.numeric.isclose, is the same
-# object as np.isclose. Unsafe for the same reason as np.core.<name>.
 id: deprecated-in-numpy-2
 language: python
 severity: warning
@@ -139,8 +117,6 @@ constraints:
 fix: $NP.$M
 metadata: { fix: unsafe, since: "2.0" }
 ---
-# No fix for the module itself, a private name, or normalize_axis_index and normalize_axis_tuple,
-# which live in numpy.lib.array_utils.
 id: deprecated-in-numpy-2
 language: python
 severity: warning
@@ -163,8 +139,6 @@ constraints:
   N: { regex: '^(multiarray|numeric|umath|fromnumeric|numerictypes|shape_base|function_base|einsumfunc|arrayprint|getlimits|overrides)$' }
 metadata: { since: "2.0" }
 ---
-# NumPy 2.5 deprecated fix. trunc rounds toward zero too, and returns the same values and dtype
-# on every input that was tried, from bool to object arrays.
 id: deprecated-in-numpy-2
 language: python
 severity: warning
@@ -175,7 +149,6 @@ rule:
       not:
         any:
           - inside: { kind: assignment, field: left }
-          # trunc takes its input by position only, so fix(x=...) is left alone.
           - inside: { kind: call, field: function, has: { field: arguments, has: { kind: keyword_argument } } }
     - not: { matches: compat-code }
 constraints:
@@ -196,8 +169,6 @@ constraints:
 fix: $NP.ma.round
 metadata: { fix: safe }
 ---
-# typename returned names such as "double precision", which no dtype attribute gives, so there
-# is no fix.
 id: deprecated-in-numpy-2
 language: python
 severity: warning
@@ -209,10 +180,6 @@ rule:
 constraints:
   NP: { regex: '^(np|numpy)$' }
 ---
-# NumPy 2.5 deprecated the chararray class and the char functions that build one. An array with
-# a str or bytes dtype and the functions of np.strings replace it. No fix, because chararray
-# takes a shape where np.array takes the values, and the chararray methods that the code calls
-# have to become np.strings functions.
 id: deprecated-in-numpy-2
 language: python
 severity: warning
@@ -228,7 +195,6 @@ transform:
   NEW: { replace: { source: $N, replace: '^chararray$', by: array } }
 metadata: { since: "2.0" }
 ---
-# No fix, for the same reasons as the attribute form.
 id: deprecated-in-numpy-2
 language: python
 severity: warning
@@ -249,8 +215,6 @@ transform:
   NEW: { replace: { source: $N, replace: '^chararray$', by: array } }
 metadata: { since: "2.0" }
 ---
-# NumPy 2.4 deprecated the warning helpers of numpy.testing. No fix, because the message names two
-# replacements, and both are used as a with block where the old helpers could also be called.
 id: deprecated-in-numpy-2
 language: python
 severity: warning
@@ -276,8 +240,6 @@ transform:
   T1: { replace: { source: $N, replace: '^assert_warns$', by: pytest.warns or warnings.catch_warnings(record=True) } }
   NEW: { replace: { source: $T1, replace: '^suppress_warnings$', by: warnings.catch_warnings with warnings.filterwarnings } }
 ---
-# A third argument by position is the output array, which out= names. NumPy 2.4 deprecated the
-# positional form for maximum and minimum only.
 id: deprecated-in-numpy-2
 language: python
 severity: warning
@@ -294,12 +256,6 @@ constraints:
 fix: $F($A, $B, out=$C)
 metadata: { fix: safe }
 ---
-# random_integers(low, high, size) draws what randint(low, high + 1, size) draws from the same
-# state. Without a size it returns a NumPy integer where randint returns a Python int, so that
-# fix is unsafe. The fix applies when high is a name, a number, an attribute, a call or a
-# subscript, so that adding 1 needs no brackets.
-# Unsafe: the pattern cannot tell a RandomState from another object with a random_integers
-# method.
 id: deprecated-in-numpy-2
 language: python
 severity: warning
@@ -328,7 +284,6 @@ constraints:
 fix: $R.randint($LO, $HI + 1)
 metadata: { fix: unsafe }
 ---
-# Unsafe for the same reasons, when high is an expression that needs brackets before 1 is added.
 id: deprecated-in-numpy-2
 language: python
 severity: warning
@@ -358,7 +313,6 @@ constraints:
 fix: $R.randint($LO, ($HI) + 1, $SIZE)
 metadata: { fix: unsafe }
 ---
-# With one argument, random_integers(high) draws from 1 to high.
 id: deprecated-in-numpy-2
 language: python
 severity: warning
@@ -381,7 +335,6 @@ transform:
 fix: $R.randint(1, $PHI + 1)
 metadata: { fix: unsafe }
 ---
-# No fix for keywords for low or high, or a splat, which the documents above do not rebuild.
 id: deprecated-in-numpy-2
 language: python
 severity: warning
@@ -408,8 +361,6 @@ rule:
               - not: { has: { field: arguments, has: { any: [{ kind: list_splat }, { kind: keyword_argument }, { kind: dictionary_splat }] } } }
     - not: { matches: compat-code }
 ---
-# NumPy 2.5 deprecated the generic timedelta64 unit, which a bare number or "NaT" gets. No fix,
-# because the unit is not in the file.
 id: deprecated-in-numpy-2
 language: python
 severity: warning
@@ -425,7 +376,6 @@ rule:
 constraints:
   NP: { regex: '^(np|numpy)$' }
 ---
-# No fix, because the unit is not in the file.
 id: deprecated-in-numpy-2
 language: python
 severity: warning
@@ -443,8 +393,6 @@ rule:
                 inside: { kind: call, has: { field: function, regex: '^((np|numpy)\.dtype|.*\.astype)$' } }
     - not: { matches: compat-code }
 ---
-# NumPy stores no time zone and warns when the string has one. "Z" means UTC, which is what the
-# value already is without it.
 id: deprecated-in-numpy-2
 language: python
 severity: warning
@@ -462,7 +410,6 @@ transform:
 fix: $NEW
 metadata: { fix: safe }
 ---
-# No fix, because the time in UTC is not in the file, and a fix cannot add the offset to it.
 id: deprecated-in-numpy-2
 language: python
 severity: warning
@@ -475,10 +422,6 @@ rule:
       inside: { kind: argument_list, inside: { kind: call, has: { field: function, regex: '^(np|numpy)\.datetime64$' } } }
     - not: { matches: compat-code }
 ---
-# NumPy 2.0 deprecated s= without axes= on the n-dimensional transforms. Today s applies to the
-# last len(s) axes, and a later release will apply it to the axes given. The fix passes
-# axes=range(-len(s), 0), the axes that s applies to today, when s calls nothing. Unsafe, because
-# the fix reads s twice, so an iterator in a name runs out before the transform reads it.
 id: deprecated-in-numpy-2
 language: python
 severity: warning
@@ -501,7 +444,6 @@ constraints:
 fix: $F($$$ARGS, axes=range(-len($S), 0))
 metadata: { fix: unsafe }
 ---
-# No fix when s calls a function, because the fix would call it twice.
 id: deprecated-in-numpy-2
 language: python
 severity: warning
@@ -523,10 +465,6 @@ constraints:
 utils:
   calls: { any: [{ kind: call }, { has: { stopBy: end, kind: call } }] }
 ---
-# Setting shape, dtype or strides on an array warns since NumPy 2.4 and 2.5, because another
-# thread or view can share the array. The rule needs the name to be bound from an np call in the
-# same function, which proves it holds an array. The view fixes are unsafe, because other names
-# that share the old array keep its shape or dtype.
 id: deprecated-in-numpy-2
 language: python
 severity: warning
@@ -577,8 +515,6 @@ constraints:
 fix: $X = $X.view($V)
 metadata: { fix: unsafe }
 ---
-# No fix, because np.lib.stride_tricks.as_strided does not check the bounds that the assignment
-# checked, so a wrong stride would read memory outside the array.
 id: deprecated-in-numpy-2
 language: python
 severity: warning

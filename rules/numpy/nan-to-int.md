@@ -12,3 +12,5 @@ The rule reports `np.where(m, x, np.nan).astype(int)`, which turns each NaN into
 ## How to fix it
 
 With `--unsafe-fixes`, xpd removes a bare integer cast to keep the NaNs. If your code requires integers, decide how to represent the missing values.
+
+The cast can also issue a `RuntimeWarning`, and the integer it gives for NaN depends on the platform and dtype.

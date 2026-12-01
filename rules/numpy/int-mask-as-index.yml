@@ -1,8 +1,3 @@
-# A mask cast to whole numbers holds 0 and 1, and an index of 0s and 1s picks the first and the
-# second element again and again. When the mask is computed from the array it indexes, as in
-# y[(y > 15).astype(int)], a filter was meant. A lookup such as classes[(score > t).astype(int)],
-# which maps each mask value to one of two labels, is left alone. ~ on those numbers gives -1 and
-# -2, not the opposite mask.
 id: int-mask-as-index
 language: python
 severity: error
@@ -33,7 +28,6 @@ utils:
 fix: $X[$M]
 metadata: { fix: unsafe }
 ---
-# No fix, because the code does not show whether the opposite mask or numbers were meant.
 id: int-mask-as-index
 language: python
 severity: error

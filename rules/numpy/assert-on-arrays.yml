@@ -1,11 +1,3 @@
-# NumPy's testing guidelines name assert_allclose for near equality and assert_equal or
-# assert_array_equal for exact equality. A plain assert on np.allclose reports only False, while
-# these functions report the mismatched elements and their largest difference:
-# https://numpy.org/doc/stable/reference/testing.html
-# The fix writes np.allclose's tolerances, which differ from assert_allclose's defaults.
-# Unsafe: assert_allclose fails on shapes that np.allclose broadcasts, such as (3,) against
-# (1,), and the call still runs under python -O, where the assert statement was skipped. An
-# assert with a message has no fix, because err_msg must be a string.
 id: assert-on-arrays
 language: python
 severity: info
@@ -20,8 +12,6 @@ constraints:
 fix: $NP.testing.assert_allclose($A, $B, rtol=1e-05, atol=1e-08, equal_nan=False)
 metadata: { fix: unsafe }
 ---
-# Unsafe for the same reasons. The fix writes the default of a tolerance that the call leaves out,
-# and equal_nan=False.
 id: assert-on-arrays
 language: python
 severity: info
@@ -157,8 +147,6 @@ utils:
 fix: $NP.testing.assert_allclose($A, $B, rtol=$R, atol=$T, equal_nan=False)
 metadata: { fix: unsafe }
 ---
-# Unsafe for the same reasons, and the message is built on every call where the assert built it
-# only on failure. err_msg must be a string, so the message must be written as one.
 id: assert-on-arrays
 language: python
 severity: info
@@ -202,8 +190,6 @@ utils:
 fix: $NP.testing.assert_allclose($A, $B, rtol=1e-05, atol=1e-08, equal_nan=False, err_msg=$M)
 metadata: { fix: unsafe }
 ---
-# No fix for the other forms, such as equal_nan, a splat or a message that is not written as a
-# string, because err_msg must be a string and the documents above rebuild only rtol and atol.
 id: assert-on-arrays
 language: python
 severity: info
@@ -252,8 +238,6 @@ utils:
       - has: { nthChild: 2, any: [{ kind: string }, { kind: concatenated_string }] }
       - matches: first-two-plain
 ---
-# Unsafe: assert_array_equal treats NaN in the same place as equal, compares an array with a
-# scalar where np.array_equal returns False, and fails on shapes that == broadcasts.
 id: assert-on-arrays
 language: python
 severity: info
@@ -280,8 +264,6 @@ rule:
 fix: np.testing.assert_array_equal($A, $B)
 metadata: { fix: unsafe }
 ---
-# Unsafe for the same reasons, and the message is built on every call where the assert built it
-# only on failure. err_msg must be a string, so the message must be written as one.
 id: assert-on-arrays
 language: python
 severity: info
@@ -336,8 +318,6 @@ utils:
 fix: np.testing.assert_array_equal($A, $B, err_msg=$M)
 metadata: { fix: unsafe }
 ---
-# No fix for a message that is not written as a string, which err_msg needs, or for more
-# arguments, such as equal_nan.
 id: assert-on-arrays
 language: python
 severity: info

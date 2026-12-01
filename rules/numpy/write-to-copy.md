@@ -16,3 +16,5 @@ The rule leaves `x[1:4][0] = v` and `m[0][mask] = v` alone, because indexing wit
 `xpd check --fix --unsafe-fixes` applies the fixes of this rule. Check the result, because an unsafe fix can change what the code does.
 
 The unsafe fix writes `x[0] = 9` for `x.astype(int)[0] = 9` and `x.copy()[0] = 9`, so the write reaches `x`, cast to the dtype of `x`. A mask or a list of positions, and `flatten`, have no fix.
+
+`flatten` also has no fix because the second index counts flattened values, while indexing the original array can select a row.

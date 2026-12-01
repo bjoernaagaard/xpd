@@ -14,3 +14,5 @@ The rule reports `np.exp(x) - 1`, `1 - np.exp(x)`, `np.log(1 + x)`, `np.log(x + 
 `xpd check --fix --unsafe-fixes` applies the fixes of this rule. Check the result, because an unsafe fix can change what the code does.
 
 The unsafe fix writes `np.expm1(x)`, `-np.expm1(x)`, `np.log1p(x)`, `np.log1p(-p)`.
+
+The last bits can change. [`logaddexp`](logaddexp.md) covers the related form `np.log(1 + np.exp(x))`.

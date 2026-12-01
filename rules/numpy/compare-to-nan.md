@@ -9,6 +9,8 @@ A comparison with NaN is False for every value, NaN included. Use `np.isnan` to 
 
 The rule reports `x == np.nan`, `x != np.nan`, `x == float("nan")`, `x == math.nan` and `np.nan in np.unique(x)`. None of them finds NaN, because NaN equals nothing.
 
+The membership rule requires a NumPy call on the right. Membership in a Python list can succeed when the list holds the same NaN object.
+
 ## How to fix it
 
 `xpd check --fix --unsafe-fixes` applies the fixes of this rule. Check the result, because an unsafe fix can change what the code does.

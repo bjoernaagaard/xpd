@@ -1,7 +1,3 @@
-# A program that writes a file and reads the same file back. A text file that another tool
-# reads, or that the program only reads, is left alone, because only the same file argument in
-# a save and a load in one source file shows the program owns the format. np.save adds .npy to a
-# name without it, so there is no fix.
 id: file-roundtrip
 language: python
 severity: warning
@@ -9,8 +5,6 @@ message: This program writes $FILE as text with np.savetxt and parses it back wi
 rule:
   all:
     - any: [{ pattern: $NP.$LOAD($FILE) }, { pattern: '$NP.$LOAD($FILE, $$$REST)' }]
-    # Checked before the search of the whole file below, which would otherwise run for every
-    # call with one argument.
     - has: { field: function, regex: '^(np|numpy)\s*\.\s*(loadtxt|genfromtxt)$' }
     - inside:
         kind: module
@@ -22,14 +16,6 @@ constraints:
   NP: { regex: '^(np|numpy)$' }
   LOAD: { regex: '^(loadtxt|genfromtxt)$' }
 ---
-# The docs of numpy.fromfile say: "Do not rely on the combination of tofile and fromfile for data
-# storage, as the binary files generated are not platform independent. In particular, no
-# byte-order or data-type information is saved. Data can be stored in the platform independent
-# .npy format using save and load instead."
-# https://numpy.org/doc/stable/reference/generated/numpy.fromfile.html
-# A raw file that another tool writes is read with fromfile alone, and is left alone. So is a
-# file object held on self, as in scipy.io.FortranFile, which writes a format other programs read.
-# No fix, because the tofile call that writes the file has to change too.
 id: file-roundtrip
 language: python
 severity: warning

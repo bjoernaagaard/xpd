@@ -1,9 +1,3 @@
-# A loop that repeats the same draws, `for _ in range(units)`, calls the Generator once per
-# pass for each number. A Generator method takes size= and draws all of them in one call, and
-# the arithmetic after it then runs on arrays with one more axis. The numbers change, because
-# the draws come in another order, so results that are compared with an earlier run have to be
-# made again. The rule reports only a loop whose variable is `_`, which says that no pass
-# depends on its position, and it has no fix, because every line of the body gets a new axis.
 id: random-draw-loop
 language: python
 severity: warning

@@ -15,3 +15,5 @@ The rule reports a seed taken from `time.time()`, `time.time_ns()`, `time.perf_c
 `xpd check --fix --unsafe-fixes` applies the fixes of this rule. Check the result, because an unsafe fix can change what the code does.
 
 The unsafe fix writes `np.random.default_rng()`, `np.random.RandomState()`, `np.random.SeedSequence()`. The numbers change, and a seed recovered from a logged start time no longer repeats the run. `np.random.seed` has no fix.
+
+`RandomState` has no public attribute for retrieving the entropy it drew. Replacing the global generator seeded by `np.random.seed` also requires changing the callers that draw from it.

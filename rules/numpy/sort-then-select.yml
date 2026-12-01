@@ -1,10 +1,3 @@
-# A full sort read at one end. The speedups are the lower of two runs at 1,000,000 values in
-# research/numpy-rules/math/runs/bench.jsonl, bench-repeat.jsonl and bench3.jsonl, one thread,
-# NumPy 2.5.4. At 1,000 values every form here ran 1.6 to 6.3 times faster in alternate.jsonl.
-
-# Unsafe: on a 2-D array np.sort sorts each row, so [0] is the first sorted row and np.min is
-# one value. With NaN, [0] is the smallest number and np.min is NaN. -0.0 and 0.0 can trade
-# places.
 id: sort-then-select
 language: python
 severity: warning
@@ -15,7 +8,6 @@ constraints:
 fix: $NP.min($X)
 metadata: { fix: unsafe }
 ---
-# Unsafe: on a 2-D array [-1] is the last sorted row, and -0.0 and 0.0 can trade places.
 id: sort-then-select
 language: python
 severity: warning
@@ -26,9 +18,6 @@ constraints:
 fix: $NP.max($X)
 metadata: { fix: unsafe }
 ---
-# Only a literal count under 100. With k at half the length the partition ran 0.9 times as fast
-# on 1,000 values. Unsafe: partition raises when k is not smaller than the length, and on a 2-D
-# array the slice takes rows.
 id: sort-then-select
 language: python
 severity: warning
@@ -62,7 +51,6 @@ constraints:
 fix: $NP.sort($NP.partition($X, -$K)[-$K:])[::-1]
 metadata: { fix: unsafe }
 ---
-# Unsafe: on a 2-D array the old form picks whole rows, and -0.0 and 0.0 can trade places.
 id: sort-then-select
 language: python
 severity: warning
@@ -73,9 +61,6 @@ constraints:
 fix: $NP.sort($X)
 metadata: { fix: unsafe }
 ---
-# Unsafe: argsort does not keep ties in order, and argmin returns the first of them. With NaN,
-# argsort puts NaN last and argmin returns the position of the first NaN. On a 2-D array argsort
-# sorts each row.
 id: sort-then-select
 language: python
 severity: warning
@@ -96,7 +81,6 @@ constraints:
 fix: $NP.argmax($X)
 metadata: { fix: unsafe }
 ---
-# The fix needs a second statement, so there is none.
 id: sort-then-select
 language: python
 severity: warning
@@ -106,7 +90,6 @@ constraints:
   NP: { regex: '^(np|numpy)$' }
   K: { kind: integer, regex: '^[1-9][0-9]?$' }
 ---
-# The fix needs a second statement, so there is none.
 id: sort-then-select
 language: python
 severity: warning
@@ -121,7 +104,6 @@ constraints:
   NP: { regex: '^(np|numpy)$' }
   K: { kind: integer, regex: '^[1-9][0-9]?$' }
 ---
-# The fix needs a second statement, so there is none.
 id: sort-then-select
 language: python
 severity: warning

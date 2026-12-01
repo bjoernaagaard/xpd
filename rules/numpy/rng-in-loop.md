@@ -10,6 +10,8 @@
 
 The rule reports `np.random.default_rng()` without a seed inside a `for` or `while` body or a comprehension. Each call gathers entropy, the random bits for a seed, from the operating system, which takes about 5 microseconds. The rule leaves a loop alone that seeds each pass from its loop variable.
 
+A constant seed is also left alone. It repeats the same stream on each pass.
+
 ## How to fix it
 
 xpd has no automatic fix, so make the change by hand.

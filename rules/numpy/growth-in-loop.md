@@ -11,6 +11,8 @@ Growing an array with `np.append` or `np.concatenate` in a loop copies every ear
 
 The rule reports `out = np.append(out, x)`, `out = np.concatenate((out, x))` and the same with `vstack`, `hstack`, `column_stack`, `dstack` and `stack` inside a loop that doesn't reset `out` or read it elsewhere. Each call copies every earlier value.
 
+The rule leaves assignments such as `rows = np.vstack(parts_of_this_row)` alone because they build a fresh array. It also leaves an append next to an assignment that updates the same array, such as a preceding `np.delete`, alone.
+
 ## How to fix it
 
 xpd has no automatic fix, so make the change by hand.

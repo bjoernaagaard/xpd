@@ -16,3 +16,5 @@ The rule leaves alone a lookup such as `labels[(score > t).astype(int)]`, where 
 `xpd check --fix --unsafe-fixes` applies the fixes of this rule. Check the result, because an unsafe fix can change what the code does.
 
 The unsafe fix writes `y[y > 15]`. The `~` form has no fix.
+
+For the `~` form, decide whether the code meant to invert the mask or produce integers.

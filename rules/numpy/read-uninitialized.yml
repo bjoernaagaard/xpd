@@ -1,8 +1,3 @@
-# np.empty and np.empty_like leave the memory as they found it, so an expression that reads the
-# new array at once computes with leftover bytes. np.empty(n) * np.nan is left alone, because
-# every value becomes NaN whatever the bytes held. The fix writes $Z with the same arguments.
-# Unsafe on purpose, because the result becomes a computation on zeros where it was on leftover
-# bytes.
 id: read-uninitialized
 language: python
 severity: error
@@ -20,7 +15,6 @@ rule:
           all:
             - has: { field: operator, regex: '^\*$' }
             - has: { regex: '^(np|numpy)\.nan$' }
-      # An empty array has no values to read.
       - has: { field: arguments, has: { nthChild: 1, any: [{ regex: '^0$' }, { kind: tuple, has: { regex: '^0$' } }] } }
 constraints:
   F: { regex: '^(np|numpy)\.(empty|empty_like)$' }

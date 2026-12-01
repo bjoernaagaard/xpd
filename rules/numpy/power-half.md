@@ -14,3 +14,5 @@ The rule reports `np.power(x, 0.5)`.
 `xpd check --fix --unsafe-fixes` applies the fixes of this rule. Check the result, because an unsafe fix can change what the code does.
 
 The unsafe fix writes `np.sqrt(x)`.
+
+`np.sqrt` can return float16 or float32 on small integer dtypes where `np.power(x, 0.5)` returns float64.

@@ -21,6 +21,8 @@ comprehension is arithmetic on each value, as in `[v * 2 for v in values]`,
 [`per-value-comprehension`](per-value-comprehension.md) then reports the list, because the same
 arithmetic on the whole array runs faster.
 
+The rule leaves `.keys()` alone because pandas objects can return an Index from that method.
+
 ## How to fix it
 
 `xpd check --fix --unsafe-fixes` applies the fixes of this rule. Check the result, because an unsafe fix can change what the code does.

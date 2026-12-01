@@ -9,6 +9,8 @@
 
 The rule reports `kind="mergesort"` in `np.sort`, `np.argsort` and the `sort` and `argsort` methods. The docs keep `"mergesort"` only for backwards compatibility, and both names select the same stable sort.
 
+Calls through other array libraries, such as `jnp.sort` and `cupy.sort`, are left alone.
+
 ## How to fix it
 
 `xpd check --fix --unsafe-fixes` applies the fixes of this rule. Check the result, because an unsafe fix can change what the code does.

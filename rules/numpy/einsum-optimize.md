@@ -14,3 +14,5 @@ The rule reports `np.einsum` with three or more 2-D operands and a 2-D result, s
 `xpd check --fix --unsafe-fixes` applies the fixes of this rule. Check the result, because an unsafe fix can change what the code does.
 
 The unsafe fix adds `optimize=True`.
+
+The contraction order can change the last bits. The rule leaves a scalar result such as `"ij,jk,ki->"` alone, since optimizing that contraction can be slower.

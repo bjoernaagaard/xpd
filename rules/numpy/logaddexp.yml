@@ -1,7 +1,3 @@
-# A sum of exponentials overflows to inf above 709 and underflows to 0 below -745. The probes in
-# research/numpy-rules/math/runs/probe.jsonl gave inf and -inf where logaddexp gave the value to
-# the last bit. logaddexp ran 1.6 times slower on 1,000,000 float64 values, so the messages
-# claim only accuracy. Unsafe: the last bits change, and inf and 0 become numbers.
 id: logaddexp
 language: python
 severity: warning
@@ -12,8 +8,6 @@ constraints:
 fix: $NP.logaddexp($A, $B)
 metadata: { fix: unsafe }
 ---
-# The softplus. At x = 1000 the old form gave inf, and at x = -40 it gave 0 where the answer is
-# 4.2e-18.
 id: logaddexp
 language: python
 severity: warning
@@ -29,10 +23,6 @@ constraints:
 fix: $NP.logaddexp(0, $X)
 metadata: { fix: unsafe }
 ---
-# np.logaddexp.reduce is exact but ran 8 times slower, so the message names the shift by the
-# maximum, which ran 1.7 times slower than the old form. The fix writes $X three times, so it
-# applies only when $X calls nothing. Unsafe: the last bits change, inf becomes a number, an
-# array of only -inf gives NaN where the old form gave -inf, and an empty array raises.
 id: logaddexp
 language: python
 severity: warning
@@ -44,8 +34,6 @@ constraints:
 fix: $NP.max($X) + $NP.log($NP.sum($NP.exp($X - $NP.max($X))))
 metadata: { fix: unsafe }
 ---
-# No fix, because $X calls a function that the rewrite would call three times, and a name for
-# its value is not in the file.
 id: logaddexp
 language: python
 severity: warning
@@ -55,9 +43,6 @@ constraints:
   NP: { regex: '^(np|numpy)$' }
   X: { not: { regex: '\bmax\b' }, any: [{ kind: call }, { has: { stopBy: end, kind: call } }] }
 ---
-# The softmax. At [1000, 1000, 999] the old form gave nan for every value. The fix writes $X
-# four times, so it applies only when $X calls nothing. Unsafe: the last bits change, and an
-# array of only -inf gives NaN as before but an empty array raises.
 id: logaddexp
 language: python
 severity: warning
@@ -69,9 +54,6 @@ constraints:
 fix: $NP.exp($X - $NP.max($X)) / $NP.sum($NP.exp($X - $NP.max($X)))
 metadata: { fix: unsafe }
 ---
-# No fix when the sum runs along an axis, where the maximum must run along the same axis with
-# keepdims, which the code does not show, or when $X calls a function that the rewrite would
-# call four times.
 id: logaddexp
 language: python
 severity: warning

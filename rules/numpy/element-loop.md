@@ -11,6 +11,8 @@ A loop that computes one element of an array per pass runs Python once for every
 
 The rule reports a `for` loop over `range`, `np.arange` or `np.ndindex`, and a `while i < n` loop with `i += 1`, when the loop's only statement writes one element of a NumPy array from arithmetic on the loop position. It also reports a loop over `np.nditer` or `np.ndenumerate` without `external_loop`. The rule leaves a loop alone whose body calls another function, reads the array it writes, or writes a slice.
 
+The rule looks for a NumPy call that creates the output before the loop or a NumPy call inside it. It also leaves nested subscripts and lookups in the assignment index alone.
+
 ## How to fix it
 
 xpd has no automatic fix, so make the change by hand.

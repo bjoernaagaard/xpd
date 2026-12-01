@@ -1,8 +1,3 @@
-# A whole matrix product read only on its diagonal. einsum computes the n diagonal values without
-# the other n * n. The speedups are from research/numpy-rules/math/runs/bench.jsonl and
-# bench2.jsonl on 1,000 by 1,000 matrices, the lower of two runs. np.vecdot was faster still, but it conjugates a
-# complex first array, so the fixes use einsum. Unsafe: the last bits change, np.diag of a 1-D
-# product builds a matrix where einsum raises, and a product that is not square raises.
 id: matmul-diagonal
 language: python
 severity: warning

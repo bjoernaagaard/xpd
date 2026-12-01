@@ -1,8 +1,3 @@
-# Arrays built from a Python list, or built and then changed by a second full pass, where one
-# NumPy call writes the values once. Probes in research/numpy-rules/loops/probes.
-
-# Unsafe: an empty range gives a float64 array and np.arange an int64 one, and np.arange takes a
-# float where range raises.
 id: array-construction
 language: python
 severity: warning
@@ -17,8 +12,6 @@ constraints:
 fix: $NP.arange($$$A)
 metadata: { fix: unsafe }
 ---
-# Unsafe: when the count is 0 or less, the list form gives an empty float64 array, where
-# np.full gives the dtype of the value or raises.
 id: array-construction
 language: python
 severity: warning
@@ -34,10 +27,6 @@ constraints:
 fix: $NP.full($N, $C)
 metadata: { fix: unsafe }
 ---
-# np.ones(n) * c writes the array twice. A number written in the code gives the same float64
-# values from np.full in every case the probe tried, -0.0 and overflow included.
-# Unsafe: with the empty shape () the product is a NumPy scalar, where np.full gives a zero
-# dimensional array.
 id: array-construction
 language: python
 severity: warning
@@ -53,8 +42,6 @@ constraints:
 fix: $NP.full($N, $C, dtype=$NP.float64)
 metadata: { fix: unsafe }
 ---
-# np.zeros(n).astype(T) writes a float64 array and then converts every value. For a numeric
-# dtype the probe found the same values in every case.
 id: array-construction
 language: python
 severity: warning
@@ -68,9 +55,6 @@ constraints:
 fix: $NP.$F($N, dtype=$T)
 metadata: { fix: safe }
 ---
-# Unsafe: np.arange computes the values in the new dtype, so a bool dtype raises and an unsigned
-# dtype raises on a negative start. A float step, or a division in the arguments, gives other
-# values in an integer dtype, so those calls are left alone.
 id: array-construction
 language: python
 severity: warning

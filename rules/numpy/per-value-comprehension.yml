@@ -1,12 +1,3 @@
-# An array built from a comprehension whose element is arithmetic on the loop variable, with
-# calls only to functions that work on each element. Such a comprehension is the same
-# expression on the whole array. An element that calls any other function, a filter with `if`,
-# a second `for`, and a loop over zip are left alone, and so is a power with the loop variable
-# in the exponent.
-# The fix writes the expression with $X replaced by np.asarray($IT). It applies when $IT is a name
-# or an attribute, so reading it again gives the same values. Unsafe: Python ints do not wrap
-# where int64 does, a list of lists is a list of rows where the comprehension saw each row as a
-# list, and a division by zero gives inf where Python raised.
 id: per-value-comprehension
 language: python
 severity: warning
@@ -42,8 +33,6 @@ utils:
     all:
       - not: { any: [{ matches: not-arithmetic }, { has: { stopBy: end, matches: not-arithmetic } }] }
       - not: { any: [{ matches: power-of-x }, { has: { stopBy: end, matches: power-of-x } }] }
-  # x**i builds a row per pass when x is an array, and 2**i overflows int64 where Python ints
-  # do not.
   power-of-x:
     kind: binary_operator
     all:
@@ -71,7 +60,6 @@ utils:
       - regex: '^(np|numpy)\.(sqrt|cbrt|square|exp|exp2|expm1|log|log2|log10|log1p|sin|cos|tan|arcsin|arccos|arctan|arctan2|hypot|sinh|cosh|tanh|arcsinh|arccosh|arctanh|floor|ceil|trunc|rint|round|sign|abs|absolute|fabs|power|maximum|minimum|fmax|fmin|clip|isnan|isfinite|isinf|degrees|radians|deg2rad|rad2deg|logaddexp|mod|fmod|remainder)$'
       - regex: '^math\.(sqrt|cbrt|exp|exp2|expm1|log|log2|log10|log1p|sin|cos|tan|asin|acos|atan|atan2|hypot|sinh|cosh|tanh|asinh|acosh|atanh|floor|ceil|trunc|fabs|pow|degrees|radians|fmod|copysign)$'
       - regex: '^(abs|min|max)$'
-  # Forms that work on one value and raise or differ on a whole array.
   whole-array-breaker:
     any:
       - kind: conditional_expression
@@ -85,7 +73,6 @@ utils:
       has:
         kind: list_comprehension
         has: { field: body, not: { any: [{ matches: whole-array-breaker }, { has: { stopBy: end, matches: whole-array-breaker } }] } }
-  # A place where the expression can stand without parentheses of its own.
   loose-context:
     any:
       - inside: { kind: assignment, field: right }
@@ -103,8 +90,6 @@ transform:
 fix: $NEW
 metadata: { fix: unsafe }
 ---
-# Unsafe for the same reasons, with parentheses around the expression where it is part of a
-# larger one.
 id: per-value-comprehension
 language: python
 severity: warning
@@ -140,8 +125,6 @@ utils:
     all:
       - not: { any: [{ matches: not-arithmetic }, { has: { stopBy: end, matches: not-arithmetic } }] }
       - not: { any: [{ matches: power-of-x }, { has: { stopBy: end, matches: power-of-x } }] }
-  # x**i builds a row per pass when x is an array, and 2**i overflows int64 where Python ints
-  # do not.
   power-of-x:
     kind: binary_operator
     all:
@@ -169,7 +152,6 @@ utils:
       - regex: '^(np|numpy)\.(sqrt|cbrt|square|exp|exp2|expm1|log|log2|log10|log1p|sin|cos|tan|arcsin|arccos|arctan|arctan2|hypot|sinh|cosh|tanh|arcsinh|arccosh|arctanh|floor|ceil|trunc|rint|round|sign|abs|absolute|fabs|power|maximum|minimum|fmax|fmin|clip|isnan|isfinite|isinf|degrees|radians|deg2rad|rad2deg|logaddexp|mod|fmod|remainder)$'
       - regex: '^math\.(sqrt|cbrt|exp|exp2|expm1|log|log2|log10|log1p|sin|cos|tan|asin|acos|atan|atan2|hypot|sinh|cosh|tanh|asinh|acosh|atanh|floor|ceil|trunc|fabs|pow|degrees|radians|fmod|copysign)$'
       - regex: '^(abs|min|max)$'
-  # Forms that work on one value and raise or differ on a whole array.
   whole-array-breaker:
     any:
       - kind: conditional_expression
@@ -183,7 +165,6 @@ utils:
       has:
         kind: list_comprehension
         has: { field: body, not: { any: [{ matches: whole-array-breaker }, { has: { stopBy: end, matches: whole-array-breaker } }] } }
-  # A place where the expression can stand without parentheses of its own.
   loose-context:
     any:
       - inside: { kind: assignment, field: right }
@@ -201,9 +182,6 @@ transform:
 fix: ($NEW)
 metadata: { fix: unsafe }
 ---
-# No fix when the element uses if, and, or, not, a chained comparison, min, max or a math
-# function, which do not work on a whole array, or when $IT is a call or another expression
-# that the fix would compute more than once.
 id: per-value-comprehension
 language: python
 severity: warning
@@ -233,8 +211,6 @@ utils:
     all:
       - not: { any: [{ matches: not-arithmetic }, { has: { stopBy: end, matches: not-arithmetic } }] }
       - not: { any: [{ matches: power-of-x }, { has: { stopBy: end, matches: power-of-x } }] }
-  # x**i builds a row per pass when x is an array, and 2**i overflows int64 where Python ints
-  # do not.
   power-of-x:
     kind: binary_operator
     all:
@@ -262,7 +238,6 @@ utils:
       - regex: '^(np|numpy)\.(sqrt|cbrt|square|exp|exp2|expm1|log|log2|log10|log1p|sin|cos|tan|arcsin|arccos|arctan|arctan2|hypot|sinh|cosh|tanh|arcsinh|arccosh|arctanh|floor|ceil|trunc|rint|round|sign|abs|absolute|fabs|power|maximum|minimum|fmax|fmin|clip|isnan|isfinite|isinf|degrees|radians|deg2rad|rad2deg|logaddexp|mod|fmod|remainder)$'
       - regex: '^math\.(sqrt|cbrt|exp|exp2|expm1|log|log2|log10|log1p|sin|cos|tan|asin|acos|atan|atan2|hypot|sinh|cosh|tanh|asinh|acosh|atanh|floor|ceil|trunc|fabs|pow|degrees|radians|fmod|copysign)$'
       - regex: '^(abs|min|max)$'
-  # Forms that work on one value and raise or differ on a whole array.
   whole-array-breaker:
     any:
       - kind: conditional_expression
@@ -276,7 +251,6 @@ utils:
       has:
         kind: list_comprehension
         has: { field: body, not: { any: [{ matches: whole-array-breaker }, { has: { stopBy: end, matches: whole-array-breaker } }] } }
-  # A place where the expression can stand without parentheses of its own.
   loose-context:
     any:
       - inside: { kind: assignment, field: right }
@@ -290,11 +264,6 @@ utils:
       - has: { field: arguments, has: { kind: list_comprehension, all: [{ has: { kind: for_in_clause, has: { field: right, any: [{ kind: identifier }, { kind: attribute }], not: { regex: '\.(shape|strides)$' } } } }] } }
       - matches: whole-array-body
 ---
-# The same comprehension over range, which np.arange replaces.
-# The fix writes the expression with $X replaced by np.arange($$$R). It applies when the range
-# calls nothing but len. Unsafe: Python ints do not wrap where int64 does, an empty range gave
-# a float64 array where the fix keeps the dtype of the expression, and a division by zero gives
-# inf where Python raised.
 id: per-value-comprehension
 language: python
 severity: warning
@@ -330,8 +299,6 @@ utils:
     all:
       - not: { any: [{ matches: not-arithmetic }, { has: { stopBy: end, matches: not-arithmetic } }] }
       - not: { any: [{ matches: power-of-x }, { has: { stopBy: end, matches: power-of-x } }] }
-  # x**i builds a row per pass when x is an array, and 2**i overflows int64 where Python ints
-  # do not.
   power-of-x:
     kind: binary_operator
     all:
@@ -359,7 +326,6 @@ utils:
       - regex: '^(np|numpy)\.(sqrt|cbrt|square|exp|exp2|expm1|log|log2|log10|log1p|sin|cos|tan|arcsin|arccos|arctan|arctan2|hypot|sinh|cosh|tanh|arcsinh|arccosh|arctanh|floor|ceil|trunc|rint|round|sign|abs|absolute|fabs|power|maximum|minimum|fmax|fmin|clip|isnan|isfinite|isinf|degrees|radians|deg2rad|rad2deg|logaddexp|mod|fmod|remainder)$'
       - regex: '^math\.(sqrt|cbrt|exp|exp2|expm1|log|log2|log10|log1p|sin|cos|tan|asin|acos|atan|atan2|hypot|sinh|cosh|tanh|asinh|acosh|atanh|floor|ceil|trunc|fabs|pow|degrees|radians|fmod|copysign)$'
       - regex: '^(abs|min|max)$'
-  # Forms that work on one value and raise or differ on a whole array.
   whole-array-breaker:
     any:
       - kind: conditional_expression
@@ -373,7 +339,6 @@ utils:
       has:
         kind: list_comprehension
         has: { field: body, not: { any: [{ matches: whole-array-breaker }, { has: { stopBy: end, matches: whole-array-breaker } }] } }
-  # A place where the expression can stand without parentheses of its own.
   loose-context:
     any:
       - inside: { kind: assignment, field: right }
@@ -391,8 +356,6 @@ transform:
 fix: $NEW
 metadata: { fix: unsafe }
 ---
-# Unsafe for the same reasons, with parentheses around the expression where it is part of a
-# larger one.
 id: per-value-comprehension
 language: python
 severity: warning
@@ -428,8 +391,6 @@ utils:
     all:
       - not: { any: [{ matches: not-arithmetic }, { has: { stopBy: end, matches: not-arithmetic } }] }
       - not: { any: [{ matches: power-of-x }, { has: { stopBy: end, matches: power-of-x } }] }
-  # x**i builds a row per pass when x is an array, and 2**i overflows int64 where Python ints
-  # do not.
   power-of-x:
     kind: binary_operator
     all:
@@ -457,7 +418,6 @@ utils:
       - regex: '^(np|numpy)\.(sqrt|cbrt|square|exp|exp2|expm1|log|log2|log10|log1p|sin|cos|tan|arcsin|arccos|arctan|arctan2|hypot|sinh|cosh|tanh|arcsinh|arccosh|arctanh|floor|ceil|trunc|rint|round|sign|abs|absolute|fabs|power|maximum|minimum|fmax|fmin|clip|isnan|isfinite|isinf|degrees|radians|deg2rad|rad2deg|logaddexp|mod|fmod|remainder)$'
       - regex: '^math\.(sqrt|cbrt|exp|exp2|expm1|log|log2|log10|log1p|sin|cos|tan|asin|acos|atan|atan2|hypot|sinh|cosh|tanh|asinh|acosh|atanh|floor|ceil|trunc|fabs|pow|degrees|radians|fmod|copysign)$'
       - regex: '^(abs|min|max)$'
-  # Forms that work on one value and raise or differ on a whole array.
   whole-array-breaker:
     any:
       - kind: conditional_expression
@@ -471,7 +431,6 @@ utils:
       has:
         kind: list_comprehension
         has: { field: body, not: { any: [{ matches: whole-array-breaker }, { has: { stopBy: end, matches: whole-array-breaker } }] } }
-  # A place where the expression can stand without parentheses of its own.
   loose-context:
     any:
       - inside: { kind: assignment, field: right }
@@ -489,9 +448,6 @@ transform:
 fix: ($NEW)
 metadata: { fix: unsafe }
 ---
-# No fix when the element uses if, and, or, not, a chained comparison, min, max or a math
-# function, which do not work on a whole array, or when the range calls a function other than
-# len, which the fix would call more than once.
 id: per-value-comprehension
 language: python
 severity: warning
@@ -521,8 +477,6 @@ utils:
     all:
       - not: { any: [{ matches: not-arithmetic }, { has: { stopBy: end, matches: not-arithmetic } }] }
       - not: { any: [{ matches: power-of-x }, { has: { stopBy: end, matches: power-of-x } }] }
-  # x**i builds a row per pass when x is an array, and 2**i overflows int64 where Python ints
-  # do not.
   power-of-x:
     kind: binary_operator
     all:
@@ -550,7 +504,6 @@ utils:
       - regex: '^(np|numpy)\.(sqrt|cbrt|square|exp|exp2|expm1|log|log2|log10|log1p|sin|cos|tan|arcsin|arccos|arctan|arctan2|hypot|sinh|cosh|tanh|arcsinh|arccosh|arctanh|floor|ceil|trunc|rint|round|sign|abs|absolute|fabs|power|maximum|minimum|fmax|fmin|clip|isnan|isfinite|isinf|degrees|radians|deg2rad|rad2deg|logaddexp|mod|fmod|remainder)$'
       - regex: '^math\.(sqrt|cbrt|exp|exp2|expm1|log|log2|log10|log1p|sin|cos|tan|asin|acos|atan|atan2|hypot|sinh|cosh|tanh|asinh|acosh|atanh|floor|ceil|trunc|fabs|pow|degrees|radians|fmod|copysign)$'
       - regex: '^(abs|min|max)$'
-  # Forms that work on one value and raise or differ on a whole array.
   whole-array-breaker:
     any:
       - kind: conditional_expression
@@ -564,7 +517,6 @@ utils:
       has:
         kind: list_comprehension
         has: { field: body, not: { any: [{ matches: whole-array-breaker }, { has: { stopBy: end, matches: whole-array-breaker } }] } }
-  # A place where the expression can stand without parentheses of its own.
   loose-context:
     any:
       - inside: { kind: assignment, field: right }
@@ -578,17 +530,12 @@ utils:
       - has: { field: arguments, has: { kind: list_comprehension, has: { kind: for_in_clause, has: { field: right, pattern: range($$$R), not: { has: { stopBy: end, kind: call, not: { regex: '^len\(' } } } } } } }
       - matches: whole-array-body
 ---
-# map with a NumPy or math function that works on each element calls it once per value.
-# Unsafe: the fix returns an array where map returned an iterator, which next() reads and a
-# second loop finds empty, and a math function returns a Python number or raises where NumPy
-# returns a float or NaN.
 id: per-value-comprehension
 language: python
 severity: warning
 message: map calls $F once per value of $IT. Call the NumPy function on the whole array, as in np.$N(np.asarray($IT)), which ran 56 to 170 times faster on 1,000,000 values of an array and 2.2 times faster on a list.
 rule:
   pattern: map($F, $IT)
-  # A tuple or list written out, as in map(np.log, (a, b)), holds whole arrays.
   not: { has: { field: arguments, has: { nthChild: 2, any: [{ kind: tuple }, { kind: list }] } } }
 constraints:
   F: { regex: '^(np\.|numpy\.|math\.)(sqrt|cbrt|square|exp|exp2|expm1|log|log2|log10|log1p|sin|cos|tan|arcsin|arccos|arctan|asin|acos|atan|sinh|cosh|tanh|arcsinh|arccosh|arctanh|asinh|acosh|atanh|floor|ceil|trunc|rint|sign|abs|absolute|fabs|isnan|isfinite|isinf|degrees|radians|deg2rad|rad2deg)$' }

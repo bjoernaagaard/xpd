@@ -1,9 +1,3 @@
-# A loop whose whole body writes one element of a NumPy array from arithmetic on the loop
-# position. A body that calls a function of its own, reads the array it writes, writes a slice,
-# reads through a lookup table, or does more than one thing is left alone, because such a loop
-# is often meant. The array must come from a NumPy call before the loop, or the body must call
-# NumPy, so that a loop over a Python list is not reported. No document has a fix, because the
-# expression on whole arrays depends on what the body computes.
 id: element-loop
 language: python
 severity: warning
@@ -23,7 +17,6 @@ constraints:
 utils:
   only-statement:
     all: [{ nthChild: 1 }, { nthChild: { position: 1, reverse: true } }]
-  # $OUT[$I] = arithmetic, where the right side does not read $OUT.
   element-write:
     kind: expression_statement
     has:
@@ -40,7 +33,6 @@ utils:
             field: right
             matches: arithmetic
             not: { has: { stopBy: end, pattern: $OUT } }
-  # $OUT comes from a NumPy call before the loop, or the loop body calls NumPy.
   numpy-proof:
     any:
       - follows: { stopBy: end, matches: numpy-array }
@@ -49,12 +41,8 @@ utils:
   numpy-array:
     kind: expression_statement
     has: { pattern: $OUT = $NP.$MAKE($$$) }
-  # A slice, a nested subscript or a call in an index writes more than one element, or writes
-  # through a lookup table.
   not-element:
     any: [{ kind: slice }, { kind: subscript }, { kind: call }, { kind: tuple }, { kind: list }, { kind: dictionary }]
-  # Names, numbers, element reads and operators, with calls only to functions that work on each
-  # element, so the same expression on whole arrays gives the same values.
   arithmetic:
     not: { any: [{ matches: not-arithmetic }, { has: { stopBy: end, matches: not-arithmetic } }] }
   not-arithmetic:
@@ -77,7 +65,6 @@ utils:
       - regex: '^math\.(sqrt|cbrt|exp|exp2|expm1|log|log2|log10|log1p|sin|cos|tan|asin|acos|atan|atan2|hypot|sinh|cosh|tanh|asinh|acosh|atanh|floor|ceil|trunc|fabs|pow|degrees|radians|fmod|copysign)$'
       - regex: '^(abs|min|max)$'
 ---
-# The same loop written with a counter: `while i < n:`, the element write, and `i += 1`.
 id: element-loop
 language: python
 severity: warning
@@ -100,7 +87,6 @@ constraints:
 utils:
   only-statement:
     all: [{ nthChild: 1 }, { nthChild: { position: 1, reverse: true } }]
-  # $OUT[$I] = arithmetic, where the right side does not read $OUT.
   element-write:
     kind: expression_statement
     has:
@@ -117,7 +103,6 @@ utils:
             field: right
             matches: arithmetic
             not: { has: { stopBy: end, pattern: $OUT } }
-  # $OUT comes from a NumPy call before the loop, or the loop body calls NumPy.
   numpy-proof:
     any:
       - follows: { stopBy: end, matches: numpy-array }
@@ -126,12 +111,8 @@ utils:
   numpy-array:
     kind: expression_statement
     has: { pattern: $OUT = $NP.$MAKE($$$) }
-  # A slice, a nested subscript or a call in an index writes more than one element, or writes
-  # through a lookup table.
   not-element:
     any: [{ kind: slice }, { kind: subscript }, { kind: call }, { kind: tuple }, { kind: list }, { kind: dictionary }]
-  # Names, numbers, element reads and operators, with calls only to functions that work on each
-  # element, so the same expression on whole arrays gives the same values.
   arithmetic:
     not: { any: [{ matches: not-arithmetic }, { has: { stopBy: end, matches: not-arithmetic } }] }
   not-arithmetic:
@@ -154,8 +135,6 @@ utils:
       - regex: '^math\.(sqrt|cbrt|exp|exp2|expm1|log|log2|log10|log1p|sin|cos|tan|asin|acos|atan|atan2|hypot|sinh|cosh|tanh|asinh|acosh|atanh|floor|ceil|trunc|fabs|pow|degrees|radians|fmod|copysign)$'
       - regex: '^(abs|min|max)$'
 ---
-# np.nditer and np.ndenumerate hand Python one element per pass. With the external_loop flag,
-# nditer hands over whole chunks, and that loop is left alone.
 id: element-loop
 language: python
 severity: warning
@@ -174,7 +153,6 @@ constraints:
 utils:
   only-statement:
     all: [{ nthChild: 1 }, { nthChild: { position: 1, reverse: true } }]
-  # $OUT[$I] = arithmetic, where the right side does not read $OUT.
   element-write:
     kind: expression_statement
     has:
@@ -191,7 +169,6 @@ utils:
             field: right
             matches: arithmetic
             not: { has: { stopBy: end, pattern: $OUT } }
-  # $OUT comes from a NumPy call before the loop, or the loop body calls NumPy.
   numpy-proof:
     any:
       - follows: { stopBy: end, matches: numpy-array }
@@ -200,12 +177,8 @@ utils:
   numpy-array:
     kind: expression_statement
     has: { pattern: $OUT = $NP.$MAKE($$$) }
-  # A slice, a nested subscript or a call in an index writes more than one element, or writes
-  # through a lookup table.
   not-element:
     any: [{ kind: slice }, { kind: subscript }, { kind: call }, { kind: tuple }, { kind: list }, { kind: dictionary }]
-  # Names, numbers, element reads and operators, with calls only to functions that work on each
-  # element, so the same expression on whole arrays gives the same values.
   arithmetic:
     not: { any: [{ matches: not-arithmetic }, { has: { stopBy: end, matches: not-arithmetic } }] }
   not-arithmetic:

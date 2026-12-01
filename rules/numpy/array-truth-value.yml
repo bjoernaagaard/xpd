@@ -1,10 +1,3 @@
-# and, or, not and a chained comparison ask Python for the truth of an array, which raises
-# ValueError for an array of more than one value. Inside an index on the same array, as in
-# x[(x > 2) and (x < 8)], the operands are masks of that array, so the mistake is certain. A
-# chained comparison with & or | in the middle is left to mask-operator-precedence.
-# Two comparisons joined by and or or, the negation of one, and a chained comparison of names
-# and numbers. Unsafe on purpose, because the fix gives the mask where the old form raised, and on
-# an array of one value the old form indexed with one bool.
 id: array-truth-value
 language: python
 severity: error
@@ -244,8 +237,6 @@ transform:
 fix: $X[$SPLIT]
 metadata: { fix: unsafe }
 ---
-# No fix for other operands, such as a mask held in a name, three comparisons or a chain with a
-# call in it, which the fixes above do not rebuild.
 id: array-truth-value
 language: python
 severity: error

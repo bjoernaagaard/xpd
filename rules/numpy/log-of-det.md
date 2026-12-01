@@ -14,3 +14,5 @@ The rule reports `np.log(np.linalg.det(a))` and `np.log(np.abs(np.linalg.det(a))
 `xpd check --fix --unsafe-fixes` applies the fixes of this rule. Check the result, because an unsafe fix can change what the code does.
 
 The unsafe fix writes `np.linalg.slogdet(a).logabsdet`. Needs NumPy 2.0.
+
+For a negative determinant the replacement returns the log of its absolute value, while the original returns NaN.

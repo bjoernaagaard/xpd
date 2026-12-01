@@ -14,3 +14,5 @@ The rule reports `np.linalg.inv(a) @ b`, `np.linalg.inv(a).dot(b)`, `np.dot(np.l
 `xpd check --fix --unsafe-fixes` applies the fixes of this rule. Check the result, because an unsafe fix can change what the code does.
 
 The unsafe fix writes `np.linalg.solve(a, b)`, `np.linalg.solve(a, b @ c)`.
+
+Solving can change the last bits. With a stack of matrices, check how the right-hand side is broadcast, since `solve` and matrix multiplication can interpret a two-dimensional operand differently.

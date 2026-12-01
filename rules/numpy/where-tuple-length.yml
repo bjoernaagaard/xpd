@@ -1,7 +1,3 @@
-# np.where with one argument and np.nonzero return a tuple with one array of positions per
-# dimension. Its length is the number of dimensions, 1 for a flat array, and a tuple that holds
-# an array is always true, even when no value matched. The fix is unsafe on purpose, because it
-# changes the result to the one the code meant.
 id: where-tuple-length
 language: python
 severity: error

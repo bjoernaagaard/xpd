@@ -1,12 +1,3 @@
-# A sum of products computed through a temporary array. np.vdot flattens both arrays and adds
-# the products in one BLAS pass. The speedups are from research/numpy-rules/math/runs/bench2.jsonl,
-# one thread, NumPy 2.5.4, the lower of two runs.
-
-# Unsafe: vdot conjugates a complex first array, raises where the old form broadcasts a scalar
-# or a column against a row, returns a bool for two bool arrays and an int8 for two int8 arrays
-# where np.sum returns an int64, and changes the last bits of a float. Operands that are
-# comparisons, conjugates or new axes are left alone, because those break the fix most often.
-# The square root of a sum of squares is norm-by-hand.
 id: sum-of-products
 language: python
 severity: warning
@@ -21,7 +12,6 @@ constraints:
 fix: $NP.vdot($A, $B)
 metadata: { fix: unsafe }
 ---
-# Unsafe for the same reasons as the document above.
 id: sum-of-products
 language: python
 severity: warning
@@ -33,12 +23,10 @@ rule:
   not: { inside: { kind: argument_list, inside: { pattern: $S.sqrt($E) }, stopBy: neighbor } }
 constraints:
   NP: { regex: '^(np|numpy)$' }
-  # The fix writes $X twice, so a call in it would run twice.
   X: { not: { any: [{ kind: call }, { has: { stopBy: end, kind: call } }] } }
 fix: $NP.vdot($X, $X)
 metadata: { fix: unsafe }
 ---
-# The fix needs a second statement, so there is none.
 id: sum-of-products
 language: python
 severity: warning

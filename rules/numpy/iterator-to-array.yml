@@ -1,10 +1,3 @@
-# NumPy does not consume an iterator. np.array wraps a generator, a map, a zip, a filter, a dict
-# view or a set in a zero dimensional array of dtype object. np.max, np.min, np.prod, np.nansum
-# and their kin return the iterator itself, np.argmax returns 0, np.any and np.all return True,
-# and the rest raise TypeError. The fixes give the result the code meant, so they are unsafe on
-# purpose. dict.keys() is left out, because pandas objects have a keys() that returns an Index.
-
-# A generator passed alone, as in np.array(v * 2 for v in y).
 id: iterator-to-array
 language: python
 severity: error
@@ -23,7 +16,6 @@ transform:
 fix: $F([$BODY])
 metadata: { fix: unsafe }
 ---
-# An iterator as the first argument, as in np.array(map(float, y)) or np.array(zip(a, b), dtype=float).
 id: iterator-to-array
 language: python
 severity: error
@@ -69,8 +61,6 @@ utils:
 fix: $F(list($I), $$$REST)
 metadata: { fix: unsafe }
 ---
-# A set has no order, so the fix sorts it. Unsafe on purpose, and sorted raises on values that
-# do not compare, such as a mix of numbers and text.
 id: iterator-to-array
 language: python
 severity: error

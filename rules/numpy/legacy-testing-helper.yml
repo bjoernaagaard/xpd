@@ -1,9 +1,3 @@
-# NumPy's testing guidelines call numpy.testing.assert_ the legacy variant of the assert
-# statement, which pytest rewrites to show the values, and prefer pytest.raises over
-# numpy.testing.assert_raises: https://numpy.org/doc/stable/reference/testing.html
-# Unsafe: the assert statement is skipped under python -O, and its message is built only when
-# the test fails, where assert_ built it on every call. The parentheses of the call let its
-# arguments run over several lines, so an argument on more than one line keeps a pair.
 id: legacy-testing-helper
 language: python
 severity: info
@@ -63,9 +57,6 @@ constraints:
 fix: assert ($X), ($MSG)
 metadata: { fix: unsafe }
 ---
-# No fix, because pytest may not be imported and the call form has to become a with block.
-# SciPy's tests import pytest.raises under the name assert_raises, so a bare name counts only in
-# a file that imports it from numpy.testing at the top level.
 id: legacy-testing-helper
 language: python
 severity: info

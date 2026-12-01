@@ -9,6 +9,8 @@ The upper bound of `randint` is excluded, so `randint(0, 1)` always returns 0. R
 
 The rule reports `np.random.randint(0, 1, n)`, `np.random.randint(1)` and `rng.integers(0, 1)`. Each call always returns 0, because the upper bound is excluded.
 
+The rule leaves `Generator.integers` calls with an explicit `endpoint` keyword alone. With `endpoint=True`, the upper bound is included.
+
 ## How to fix it
 
 `xpd check --fix --unsafe-fixes` applies the fixes of this rule. Check the result, because an unsafe fix can change what the code does.

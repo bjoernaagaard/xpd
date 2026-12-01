@@ -1,6 +1,3 @@
-# The speedup is from research/numpy-rules/math/runs/bench.jsonl, one thread, NumPy 2.5.4.
-# x ** 0.5 already runs as fast as np.sqrt, but np.power does not take that path. Unsafe: on an
-# integer array of 8 or 16 bits np.sqrt returns float16 or float32 and np.power float64.
 id: power-half
 language: python
 severity: warning

@@ -1,12 +1,3 @@
-# Each document finds a NumPy name, method, module or keyword that raises on NumPy 2.5. Most
-# went in 2.0 (see the migration guide, numpy.org/doc/stable/numpy_2_0_migration_guide.html),
-# the rest in 1.24, 2.3, 2.4 and 2.5. A safe fix gives what the old form gave on the last NumPy
-# that had it. An assignment such as `np.float_ = float` is a shim for old libraries and is left
-# alone.
-
-# These were the Python builtins under another name, so the builtin is the same object.
-# Safe: on NumPy 1.23.5 np.int, np.float, np.complex, np.object, np.str and np.unicode are the
-# builtins themselves.
 id: removed-in-numpy-2
 language: python
 severity: error
@@ -30,8 +21,6 @@ transform:
 fix: $NEW
 metadata: { fix: safe }
 ---
-# Each old name was the same type object as the new one.
-# Safe: on NumPy 1.26.4 each old name is the new type itself, such as np.float_ is np.float64.
 id: removed-in-numpy-2
 language: python
 severity: error
@@ -68,8 +57,6 @@ transform:
 fix: $NP.$NEW
 metadata: { fix: safe }
 ---
-# The old constants held the same Python floats as np.nan, np.inf, 0.0, -np.inf and -0.0.
-# Safe: on NumPy 1.26.4 each old name is the same object as the new one, such as np.NaN is np.nan.
 id: removed-in-numpy-2
 language: python
 severity: error
@@ -94,7 +81,6 @@ transform:
 fix: $NP.$NEW
 metadata: { fix: safe }
 ---
-# Safe: on NumPy 1.26.4 np.PZERO and 0.0 have equal pickles.
 id: removed-in-numpy-2
 language: python
 severity: error
@@ -116,9 +102,6 @@ constraints:
 fix: "0.0"
 metadata: { fix: safe }
 ---
-# A leading minus binds less tightly than an attribute, a call, a subscript or a power, so the
-# fix applies only where the name is not the left side of one of those.
-# Safe: on NumPy 1.26.4 np.NINF and -np.inf have equal pickles.
 id: removed-in-numpy-2
 language: python
 severity: error
@@ -147,7 +130,6 @@ constraints:
 fix: -$NP.inf
 metadata: { fix: safe }
 ---
-# Safe: on NumPy 1.26.4 np.NZERO and -0.0 have equal pickles, with the same sign.
 id: removed-in-numpy-2
 language: python
 severity: error
@@ -176,7 +158,6 @@ constraints:
 fix: "-0.0"
 metadata: { fix: safe }
 ---
-# Unsafe, because the old form raises on NumPy 2.5. The parentheses keep the minus with inf.
 id: removed-in-numpy-2
 language: python
 severity: error
@@ -204,7 +185,6 @@ constraints:
 fix: (-$NP.inf)
 metadata: { fix: unsafe }
 ---
-# Unsafe, because the old form raises on NumPy 2.5.
 id: removed-in-numpy-2
 language: python
 severity: error
@@ -232,9 +212,6 @@ constraints:
 fix: (-0.0)
 metadata: { fix: unsafe }
 ---
-# Each old function called the new one with the same arguments, or was the same object.
-# Safe: on NumPy 1.26.4 each old name is the same function as the new one, such as np.row_stack is
-# np.vstack.
 id: removed-in-numpy-2
 language: python
 severity: error
@@ -269,8 +246,6 @@ transform:
 fix: $NP.$NEW
 metadata: { fix: safe }
 ---
-# np.exceptions arrived in NumPy 1.25 and holds the same classes.
-# Safe: on NumPy 1.26.4 each of the five classes is the same object under np.exceptions.
 id: removed-in-numpy-2
 language: python
 severity: error
@@ -293,8 +268,6 @@ constraints:
 fix: $NP.exceptions.$N
 metadata: { fix: safe, since: "1.25" }
 ---
-# Unsafe: no NumPy release has both np.DTypePromotionError and np.exceptions.DTypePromotionError,
-# so the two cannot be compared.
 id: removed-in-numpy-2
 language: python
 severity: error
@@ -317,10 +290,6 @@ constraints:
 fix: $NP.exceptions.$N
 metadata: { fix: unsafe, since: "1.25" }
 ---
-# RankWarning joined np.exceptions in NumPy 2.0. It used to live at np.RankWarning and in
-# np.lib.polynomial, which np.lib re-exported.
-# Unsafe: no NumPy release has both the old place and np.exceptions.RankWarning, so the two
-# cannot be compared.
 id: removed-in-numpy-2
 language: python
 severity: error
@@ -338,10 +307,6 @@ constraints:
 fix: $NP.exceptions.RankWarning
 metadata: { fix: unsafe, since: "2.0" }
 ---
-# trapezoid and np.lib.array_utils arrived in NumPy 2.0. trapz called trapezoid with the same
-# arguments.
-# Safe: on NumPy 1.26.4 np.product, np.cumproduct, np.sometrue, np.alltrue and np.round_ give
-# results with equal pickles to np.prod, np.cumprod, np.any, np.all and np.round.
 id: removed-in-numpy-2
 language: python
 severity: error
@@ -366,8 +331,6 @@ transform:
 fix: $NP.$NEW
 metadata: { fix: safe, since: "2.0" }
 ---
-# msort(a) was np.sort(a, axis=0).
-# Safe: on NumPy 1.26.4 np.msort(a) and np.sort(a, axis=0) give results with equal pickles.
 id: removed-in-numpy-2
 language: python
 severity: error
@@ -381,9 +344,6 @@ constraints:
 fix: $NP.sort($A, axis=0)
 metadata: { fix: safe }
 ---
-# asscalar(a) was a.item(). The fix applies when a is a name, an attribute, a call or a
-# subscript, so the method call binds to all of it.
-# Safe: on NumPy 1.22.4 np.asscalar(a) and a.item() give results with equal pickles.
 id: removed-in-numpy-2
 language: python
 severity: error
@@ -398,7 +358,6 @@ constraints:
 fix: $A.item()
 metadata: { fix: safe }
 ---
-# Safe: on NumPy 1.22.4 np.asscalar(a) and a.item() give results with equal pickles.
 id: removed-in-numpy-2
 language: python
 severity: error
@@ -413,7 +372,6 @@ constraints:
 fix: $A.item()
 metadata: { fix: safe }
 ---
-# Unsafe, because the old form raises on NumPy 2.5.
 id: removed-in-numpy-2
 language: python
 severity: error
@@ -428,8 +386,6 @@ constraints:
 fix: ($A).item()
 metadata: { fix: unsafe }
 ---
-# in1d flattened its result, and isin keeps the shape of its first argument, so the fix is
-# unsafe on an input with more than one dimension. isin(...).ravel() is what in1d gave.
 id: removed-in-numpy-2
 language: python
 severity: error
@@ -443,9 +399,6 @@ constraints:
 fix: $NP.isin($$$A)
 metadata: { fix: unsafe }
 ---
-# Names with no one-to-one replacement. HINT gives the advice of NumPy's migration guide for
-# each. A `from numpy import` of a removed name is reported here too, with the same advice,
-# except for names whose replacement needs a newer NumPy, which follow.
 id: removed-in-numpy-2
 language: python
 severity: error
@@ -548,7 +501,6 @@ transform:
   H74: { replace: { source: $H73, replace: '^Datetime64$', by: Use np.datetime64. } }
   HINT: { replace: { source: $H74, replace: '^[A-Z_]+$', by: It was an internal constant with no replacement. } }
 ---
-# np.exceptions arrived in NumPy 1.25. Unsafe, because the old import raises on NumPy 2.5.
 id: removed-in-numpy-2
 language: python
 severity: error
@@ -559,7 +511,6 @@ rule:
       pattern: $S
     - not: { matches: compat-code }
 utils:
-  # A statement on one line that imports only these names from numpy.
   moved-import:
     kind: import_from_statement
     not: { regex: '\n' }
@@ -573,8 +524,6 @@ transform:
 fix: $NEW
 metadata: { fix: unsafe, since: "1.25" }
 ---
-# No fix when the statement spans lines or imports other names too, because the import has to
-# become two statements.
 id: removed-in-numpy-2
 language: python
 severity: error
@@ -593,7 +542,6 @@ rule:
     - not: { inside: { stopBy: end, kind: import_from_statement, matches: moved-import } }
     - not: { matches: compat-code }
 utils:
-  # A statement on one line that imports only these names from numpy.
   moved-import:
     kind: import_from_statement
     not: { regex: '\n' }
@@ -604,8 +552,6 @@ utils:
       - not: { has: { kind: aliased_import, not: { has: { field: name, regex: '^(AxisError|ComplexWarning|VisibleDeprecationWarning|TooHardError|ModuleDeprecationWarning|DTypePromotionError)$' } } } }
 metadata: { since: "1.25" }
 ---
-# trapezoid, np.lib.array_utils and np.exceptions.RankWarning arrived in NumPy 2.0.
-# Unsafe, because the old import raises on NumPy 2.5.
 id: removed-in-numpy-2
 language: python
 severity: error
@@ -615,11 +561,9 @@ rule:
     - matches: moved-import
       pattern: $S
       has: { field: name, any: [{ kind: dotted_name, pattern: $N }, { kind: aliased_import, has: { field: name, pattern: $N } }] }
-      # The two names go to different modules, so the statement must import one name.
       not: { has: { nthChild: 3 } }
     - not: { matches: compat-code }
 utils:
-  # A statement on one line that imports only these names from numpy.
   moved-import:
     kind: import_from_statement
     not: { regex: '\n' }
@@ -634,8 +578,6 @@ transform:
 fix: $NEW
 metadata: { fix: unsafe, since: "2.0" }
 ---
-# No fix for trapz, whose new name trapezoid the code would have to use too, or when the
-# statement spans lines or imports other names, because the import has to become two statements.
 id: removed-in-numpy-2
 language: python
 severity: error
@@ -654,7 +596,6 @@ rule:
     - not: { inside: { stopBy: end, kind: import_from_statement, all: [{ matches: moved-import }, { not: { has: { nthChild: 3 } } }] } }
     - not: { matches: compat-code }
 utils:
-  # A statement on one line that imports only these names from numpy.
   moved-import:
     kind: import_from_statement
     not: { regex: '\n' }
@@ -669,9 +610,6 @@ transform:
   HINT: { replace: { source: $H2, replace: '^byte_bounds$', by: Import it from numpy.lib.array_utils. } }
 metadata: { since: "2.0" }
 ---
-# np.lib re-exported these functions before NumPy 2. np.lib.<name> was the same object as
-# np.<name>. np.lib.polynomial was a module, not np.polynomial, so it is not in the list.
-# Safe: on NumPy 1.26.4 np.lib.<name> is np.<name> for each of the 147 names.
 id: removed-in-numpy-2
 language: python
 severity: error
@@ -688,8 +626,6 @@ constraints:
 fix: $NP.$N
 metadata: { fix: safe }
 ---
-# The same names imported from numpy.lib. The fix applies when every imported name moved.
-# Safe: on NumPy 1.26.4 np.lib.<name> is np.<name> for each of the 147 names.
 id: removed-in-numpy-2
 language: python
 severity: error
@@ -714,8 +650,6 @@ utils:
 fix: from numpy import $$$NAMES
 metadata: { fix: safe }
 ---
-# A moved name imported together with a name that numpy.lib keeps, such as NumpyVersion. No fix,
-# because the import has to become two statements.
 id: removed-in-numpy-2
 language: python
 severity: error
@@ -745,9 +679,6 @@ utils:
         - { kind: aliased_import, not: { has: { field: name, matches: moved-name } } }
         - kind: wildcard_import
 ---
-# Modules that NumPy removed or made private. HINT names where their public names live now. No
-# fix, because these modules have no one to one replacement, or the code that reads the module
-# has to change with the import.
 id: removed-in-numpy-2
 language: python
 severity: error
@@ -783,8 +714,6 @@ transform:
   H11: { replace: { source: $H10, replace: '^numpy\.(linalg|fft|testing)\.\w+$', by: 'Import from numpy.$1.' } }
   HINT: { replace: { source: $H11, replace: '^numpy\.lib\.\w+$', by: Import its public names from numpy. } }
 ---
-# from numpy.linalg.linalg import norm becomes from numpy.linalg import norm. The fix is unsafe,
-# because the old module also held private names that the new one does not export.
 id: removed-in-numpy-2
 language: python
 severity: error
@@ -802,8 +731,6 @@ transform:
 fix: $NEW
 metadata: { fix: unsafe }
 ---
-# The modules whose public names live on in one module. Unsafe, because the old module also held
-# private names that the new one does not export.
 id: removed-in-numpy-2
 language: python
 severity: error
@@ -821,8 +748,6 @@ transform:
 fix: $NEW
 metadata: { fix: unsafe }
 ---
-# The other modules reached by attribute, and the nose helpers of numpy.testing. No fix for the
-# modules with no one to one replacement.
 id: removed-in-numpy-2
 language: python
 severity: error
@@ -848,8 +773,6 @@ transform:
   H11: { replace: { source: $H10, replace: '^(np|numpy)\.dual$', by: Use the functions of numpy or scipy. } }
   HINT: { replace: { source: $H11, replace: '^(np|numpy)\.(oldnumeric|numarray)$', by: Port the code to numpy. } }
 ---
-# The nose helpers imported from numpy.testing. No fix, because pytest has no function of the
-# same shape.
 id: removed-in-numpy-2
 language: python
 severity: error
@@ -867,9 +790,6 @@ rule:
             inside: { kind: import_from_statement, has: { field: module_name, regex: '^numpy\.testing$' } }
     - not: { matches: compat-code }
 ---
-# np.ptp(a) calls a.ptp for a masked array and computes the same range for an ndarray. A module
-# such as np or ma has a ptp function, not a method, so it is left alone.
-# Unsafe: the pattern cannot tell an array from another object with a method of this name.
 id: removed-in-numpy-2
 language: python
 severity: error
@@ -885,7 +805,6 @@ utils:
 fix: np.ptp($X)
 metadata: { fix: unsafe }
 ---
-# Unsafe: the pattern cannot tell an array from another object with a method of this name.
 id: removed-in-numpy-2
 language: python
 severity: error
@@ -904,10 +823,6 @@ utils:
 fix: np.ptp($X, $$$A)
 metadata: { fix: unsafe }
 ---
-# tostring returned what tobytes returns. array.array and PIL images renamed the method to
-# tobytes too. A call with a positional argument, such as ET.tostring(root), is a function of
-# another library.
-# Unsafe: the pattern cannot tell an array from another object with a method of this name.
 id: removed-in-numpy-2
 language: python
 severity: error
@@ -919,7 +834,6 @@ rule:
 fix: $X.tobytes()
 metadata: { fix: unsafe }
 ---
-# Unsafe: the pattern cannot tell an array from another object with a method of this name.
 id: removed-in-numpy-2
 language: python
 severity: error
@@ -931,8 +845,6 @@ rule:
 fix: $X.tobytes(order=$O)
 metadata: { fix: unsafe }
 ---
-# a.itemset((i, j), v) and a.itemset(i, j, v) set a[i, j]. The fix applies to a statement.
-# Unsafe: the pattern cannot tell an array from another object with a method of this name.
 id: removed-in-numpy-2
 language: python
 severity: error
@@ -949,7 +861,6 @@ transform:
 fix: $X[$INDEX] = $V
 metadata: { fix: unsafe }
 ---
-# Unsafe: the pattern cannot tell an array from another object with a method of this name.
 id: removed-in-numpy-2
 language: python
 severity: error
@@ -963,7 +874,6 @@ rule:
 fix: $X[$I, $J] = $V
 metadata: { fix: unsafe }
 ---
-# Unsafe: the pattern cannot tell an array from another object with a method of this name.
 id: removed-in-numpy-2
 language: python
 severity: error
@@ -977,10 +887,6 @@ rule:
 fix: $X[$I, $J, $K] = $V
 metadata: { fix: unsafe }
 ---
-# A single integer index set the element at that flat position, so a.itemset(4, v) is
-# a.flat[4] = v, which differs from a[4] = v on more than one dimension. The fix applies to a
-# statement whose index is a number or arithmetic, because a name can hold a tuple. Unsafe: the
-# pattern cannot tell an array from another object with a method of this name.
 id: removed-in-numpy-2
 language: python
 severity: error
@@ -996,8 +902,6 @@ constraints:
 fix: $X.flat[$I] = $V
 metadata: { fix: unsafe }
 ---
-# No fix for an index held in a name, which can be a tuple or a flat position, or for a call
-# whose value is used.
 id: removed-in-numpy-2
 language: python
 severity: error
@@ -1022,9 +926,6 @@ rule:
                   - not: { has: { field: arguments, has: { any: [{ kind: list_splat }, { kind: keyword_argument }] } } }
     - not: { matches: compat-code }
 ---
-# reshape lost newshape= in NumPy 2.4. The shape by position works on every version, and shape=
-# only from 2.1.
-# Safe: on NumPy 1.26.4 reshape(a, newshape=s) and reshape(a, s) give results with equal pickles.
 id: removed-in-numpy-2
 language: python
 severity: error
@@ -1039,8 +940,6 @@ constraints:
 fix: $NP.reshape($A, $S)
 metadata: { fix: safe }
 ---
-# Safe: on NumPy 1.26.4 reshape(a, newshape=s, order=o) and reshape(a, s, order=o) give results
-# with equal pickles.
 id: removed-in-numpy-2
 language: python
 severity: error
@@ -1055,8 +954,6 @@ constraints:
 fix: $NP.reshape($A, $S, order=$O)
 metadata: { fix: safe }
 ---
-# The fix passes the shape by position and keeps the other keywords. Unsafe, because the old form
-# raises on NumPy 2.4 and later.
 id: removed-in-numpy-2
 language: python
 severity: error
@@ -1074,7 +971,6 @@ rule:
 constraints:
   NP: { regex: '^(np|numpy)$' }
 utils:
-  # The array by position and every other argument a keyword.
   rebuildable:
     has:
       field: arguments
@@ -1094,7 +990,6 @@ transform:
 fix: $NP.reshape($A, $S, $KEPT)
 metadata: { fix: unsafe }
 ---
-# No fix for an array passed by keyword or a splat, which the fix cannot place.
 id: removed-in-numpy-2
 language: python
 severity: error
@@ -1112,7 +1007,6 @@ rule:
 constraints:
   NP: { regex: '^(np|numpy)$' }
 utils:
-  # The array by position and every other argument a keyword.
   rebuildable:
     has:
       field: arguments
@@ -1120,10 +1014,6 @@ utils:
         - has: { nthChild: 1, not: { any: [{ kind: keyword_argument }, { kind: list_splat }, { kind: dictionary_splat }] } }
         - not: { has: { all: [{ pattern: $POS }, { not: { nthChild: 1 } }, { not: { any: [{ kind: keyword_argument }, { kind: dictionary_splat }, { kind: comment }] } }] } }
 ---
-# method= replaced interpolation= in NumPy 1.22 and takes the same values. NumPy 2.4 removed
-# interpolation=. pandas keeps interpolation= on its own quantile, which is not matched.
-# Safe: on NumPy 1.26.4 interpolation=v and method=v give results with equal pickles in 80 calls
-# of the quantile functions.
 id: removed-in-numpy-2
 language: python
 severity: error
@@ -1142,9 +1032,6 @@ rule:
 fix: method=$V
 metadata: { fix: safe, since: "1.22" }
 ---
-# These keywords did nothing before they were removed. np.save ignored fix_imports since 1.17,
-# and np.corrcoef and np.ma.corrcoef ignored bias and ddof since 1.10.
-# Unsafe: the deleted keyword's value is no longer evaluated, so a call in it no longer runs.
 id: removed-in-numpy-2
 language: python
 severity: error
@@ -1179,8 +1066,6 @@ transform:
 fix: $F($REST)
 metadata: { fix: unsafe }
 ---
-# style= did nothing since NumPy 1.14, except under np.set_printoptions(legacy="1.13"), which
-# used it for zero-dimensional arrays. So the fix is unsafe.
 id: removed-in-numpy-2
 language: python
 severity: error
@@ -1214,8 +1099,6 @@ transform:
 fix: $F($REST)
 metadata: { fix: unsafe }
 ---
-# normed= gave wrong densities on bins of unequal width, where density= is right, so the fix is
-# unsafe.
 id: removed-in-numpy-2
 language: python
 severity: error
@@ -1233,8 +1116,6 @@ rule:
 fix: density=$V
 metadata: { fix: unsafe }
 ---
-# Safe: on NumPy 2.2.6 bincount(x, minlength=None) and bincount(x, minlength=0) give results
-# with equal pickles.
 id: removed-in-numpy-2
 language: python
 severity: error
@@ -1252,11 +1133,6 @@ rule:
 fix: minlength=0
 metadata: { fix: safe }
 ---
-# On NumPy 2, copy=False means never copy, so np.array([1, 2], copy=False) raises ValueError.
-# Old code meant copy only when needed, which np.asarray does on every version. The fix is
-# unsafe, because code that counted on the error to prove no copy was made loses that check.
-# Code under pytest.raises, or next to copy=True in the same function, tests the keyword
-# itself, so it is left alone.
 id: removed-in-numpy-2
 language: python
 severity: error
@@ -1317,8 +1193,6 @@ constraints:
 fix: $NP.asarray($X, dtype=$D)
 metadata: { fix: unsafe }
 ---
-# The fix writes copy=None and keeps the other arguments. Unsafe, because the old form raised where
-# a copy was needed.
 id: removed-in-numpy-2
 language: python
 severity: error
@@ -1373,8 +1247,6 @@ transform:
 fix: $NP.array($NEW)
 metadata: { fix: unsafe }
 ---
-# NumPy 2.5 removed the dtype code "a", which was another name for "S".
-# Unsafe: a dtype= keyword of a function that is not NumPy's can give the text another meaning.
 id: removed-in-numpy-2
 language: python
 severity: error
@@ -1408,9 +1280,6 @@ transform:
 fix: $NEW
 metadata: { fix: unsafe }
 ---
-# fromstring without sep= read raw bytes, which NumPy 2.3 removed. frombuffer reads the same
-# values, but returns a read-only view of the bytes where fromstring returned a writable copy,
-# and it rejects a str. So the fix is unsafe.
 id: removed-in-numpy-2
 language: python
 severity: error

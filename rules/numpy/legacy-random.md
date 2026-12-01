@@ -18,6 +18,8 @@ The rule reports `np.random.seed`, `np.random.rand`, `np.random.randint`, `np.ra
 | `exponential` | 2.4 times |
 | `choice(..., replace=False)` | 280 times |
 
+`RandomState` is left alone in files that import scikit-learn because its `random_state` parameter accepts a `RandomState`. The deprecated `random_integers` spelling is covered by [`deprecated-in-numpy-2`](deprecated-in-numpy-2.md).
+
 ## How to fix it
 
 xpd has no automatic fix. A Generator draws a different stream from the same seed, and `np.random.seed` elsewhere would no longer reach the rewritten call. Make the change by hand.

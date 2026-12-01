@@ -1,6 +1,5 @@
 id: clock-argument
 language: python
-# A call whose arguments read a clock, such as default_rng(int(time.time())).
 rule:
   has:
     field: arguments

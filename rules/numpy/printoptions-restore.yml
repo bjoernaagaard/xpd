@@ -1,5 +1,3 @@
-# The set_printoptions docs say "Use printoptions as a context manager to set the values
-# temporarily": https://numpy.org/doc/stable/reference/generated/numpy.set_printoptions.html
 id: printoptions-restore
 language: python
 severity: info

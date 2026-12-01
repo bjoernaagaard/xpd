@@ -1,6 +1,3 @@
-# The high end of np.random.randint and Generator.integers is exclusive, so randint(0, 1) and
-# randint(1) can only return 0. The fixes write a high end of 2 and keep the other arguments.
-# They are unsafe on purpose, because the result becomes a 0 or a 1 where it was always 0.
 id: randint-single-value
 language: python
 severity: error
@@ -18,7 +15,6 @@ transform:
 fix: $NP.random.randint($NEW)
 metadata: { fix: unsafe }
 ---
-# Generator.integers, unless endpoint=True makes the high end inclusive.
 id: randint-single-value
 language: python
 severity: error

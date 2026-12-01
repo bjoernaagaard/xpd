@@ -9,6 +9,8 @@
 
 The rule reports `.flatten()` on the result of a NumPy call that returns a new array, `x.copy().astype(t)` and `np.array(x).copy()`. Each one copies an array that is already a new copy.
 
+The rule leaves calls with an explicit output array or copy keyword alone because they can return an existing array.
+
 ## How to fix it
 
 `xpd check --fix --unsafe-fixes` applies the fixes of this rule. Check the result, because an unsafe fix can change what the code does.

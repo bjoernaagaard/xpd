@@ -1,5 +1,3 @@
-# a.all() == b.all() compares two single booleans, so it is True for many pairs of different
-# arrays. The fix is unsafe on purpose, because it changes the result to the one the code meant.
 id: compare-reductions
 language: python
 severity: error

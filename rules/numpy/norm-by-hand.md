@@ -14,3 +14,5 @@ The rule reports `np.sqrt(np.sum(x ** 2))`, `np.sqrt(np.sum(x * x))`, `np.sqrt(n
 `xpd check --fix --unsafe-fixes` applies the fixes of this rule. Check the result, because an unsafe fix can change what the code does.
 
 The unsafe fix writes `np.linalg.norm(x)`.
+
+The two forms can round differently. For complex numbers the norm squares magnitudes, and it can overflow when squaring large values.

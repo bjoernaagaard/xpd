@@ -1,8 +1,3 @@
-# NumPy's docs recommend that a program seed from operating system entropy and log that
-# entropy to repeat a run, and they advise against seeds below 32 bits:
-# https://numpy.org/doc/stable/reference/random/bit_generators/index.html#seeding-and-entropy
-# Unsafe: the numbers change, as they would on the next run anyway, and a seed recovered from a
-# logged start time no longer repeats the run.
 id: clock-seed
 language: python
 severity: warning
@@ -23,9 +18,6 @@ constraints:
 fix: $F()
 metadata: { fix: unsafe }
 ---
-# A RandomState has no public attribute that holds the entropy it drew. numpy/legacy-random
-# reports RandomState on its own, outside files that import scikit-learn, whose random_state
-# takes a RandomState and rejects a Generator.
 id: clock-seed
 language: python
 severity: warning
@@ -36,8 +28,6 @@ constraints:
 fix: $F()
 metadata: { fix: unsafe }
 ---
-# np.random.seed() has no entropy to log, and numpy/legacy-random reports it. A Generator in its
-# place changes the calls that draw from the global state, so this document has no fix.
 id: clock-seed
 language: python
 severity: warning

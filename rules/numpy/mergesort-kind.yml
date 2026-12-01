@@ -1,6 +1,3 @@
-# The np.sort docs say "The 'mergesort' option is retained for backwards compatibility", and
-# both names select the same stable sort:
-# https://numpy.org/doc/stable/reference/generated/numpy.sort.html
 id: mergesort-kind
 language: python
 severity: info
@@ -20,10 +17,6 @@ rule:
 fix: kind="stable"
 metadata: { fix: safe }
 ---
-# The method form covers arrays and pandas objects, which pass kind on to NumPy. A sort function
-# of another array library, such as jnp.sort or cupy.sort, is left alone, because those treat
-# kind differently. Unsafe: the pattern cannot tell an array from another object with a sort
-# method that takes kind.
 id: mergesort-kind
 language: python
 severity: info

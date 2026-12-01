@@ -14,3 +14,5 @@ The rule reports `np.log(np.prod(x))`.
 `xpd check --fix --unsafe-fixes` applies the fixes of this rule. Check the result, because an unsafe fix can change what the code does.
 
 The unsafe fix writes `np.sum(np.log(x))`.
+
+The last bits can change. An even number of negative inputs can yield a positive product with a real logarithm, while taking the individual logs yields NaN.

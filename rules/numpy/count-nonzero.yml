@@ -1,9 +1,3 @@
-# Counting the True values of a mask by a sum or by the length of a selection. The speedups are
-# from research/numpy-rules/math/runs/bench.jsonl and bench2.jsonl, one thread, NumPy 2.5.4, the lower of two runs.
-
-# Unsafe: np.sum skips the masked values of a masked array and count_nonzero does not, and
-# count_nonzero raises on a pandas column with missing values. The sum compared with 0 has its
-# own document below.
 id: count-nonzero
 language: python
 severity: warning
@@ -17,8 +11,6 @@ constraints:
 fix: $NP.count_nonzero($C)
 metadata: { fix: unsafe }
 ---
-# Unsafe: len returns a Python int and count_nonzero a NumPy integer. On a 0-d array np.where
-# of one argument raises and count_nonzero does not.
 id: count-nonzero
 language: python
 severity: warning
@@ -34,10 +26,6 @@ constraints:
 fix: $NP.count_nonzero($C)
 metadata: { fix: unsafe }
 ---
-# Unsafe: len returns a Python int and count_nonzero a NumPy integer, and when $X is a dict,
-# len counted the value that the comparison looked up. A file that imports pandas is left to
-# the pandas rule len-of-filter, because $X may be a frame or a series, where count_nonzero
-# raises on missing values, and its fix int((mask).sum()) also counts an array.
 id: count-nonzero
 language: python
 severity: warning
@@ -50,13 +38,10 @@ constraints:
 fix: np.count_nonzero($C)
 metadata: { fix: unsafe }
 ---
-# np.sum returns a NumPy integer, so the comparison gives a NumPy bool, as np.any does. Masked
-# arrays and pandas columns with missing values gave the same result in runs/safety-pandas.txt.
 id: count-nonzero
 language: python
 severity: warning
 message: This counts every True value to learn whether there is one, which ran 2.6 times slower on 1,000,000 values. Write $NP.any($C).
-# A chained comparison such as np.sum(c) > 0 == flag is left alone.
 rule:
   pattern: $NP.sum($C) > 0
   not: { has: { nthChild: 3 } }

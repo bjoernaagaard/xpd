@@ -14,3 +14,5 @@ The rule reports `np.zeros(3, 4)`, `np.full(3, 4, 0)`, `np.reshape(a, 2, 3)`, `n
 `xpd check --fix --unsafe-fixes` applies the fixes of this rule. Check the result, because an unsafe fix can change what the code does.
 
 The unsafe fix writes `np.zeros((3, 4))`, `np.hstack((a, b, a))` with any keywords after the tuple, and `np.percentile` with the same arguments for a quantile call with more arguments. The linspace form has no fix, because the code does not show whether a count or a step was meant.
+
+The stack rewrite drops comments between arguments as it collects them into a tuple.

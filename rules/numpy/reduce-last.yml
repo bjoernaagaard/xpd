@@ -1,10 +1,3 @@
-# A running total read at its end. The speedups are from
-# research/numpy-rules/math/runs/bench.jsonl and bench2.jsonl, one thread, NumPy 2.5.4, the lower of two runs.
-
-# cumsum adds in order and np.sum adds in pairs, so the sum is also closer. On ten million
-# float32 values of 0.1, cumsum was off by 1.4 million units in the last place and np.sum by 2.
-# Unsafe: the last bits of a float change, and on an empty array [-1] raises where np.sum
-# returns 0.
 id: reduce-last
 language: python
 severity: warning

@@ -1,7 +1,3 @@
-# exp(x) - 1 and log(1 + x) lose the digits of a small x to rounding. At x = 1e-10 both forms
-# were off by 6.4e8 units in the last place and expm1 and log1p by 0, in
-# research/numpy-rules/math/runs/probe.jsonl. They are not faster, so the messages claim only
-# accuracy. Unsafe: the last bits of every value change.
 id: expm1-log1p
 language: python
 severity: warning
@@ -30,7 +26,6 @@ constraints:
 fix: -$NP.expm1($X)
 metadata: { fix: unsafe }
 ---
-# log(1 + exp(x)) has its own document in logaddexp.
 id: expm1-log1p
 language: python
 severity: warning
@@ -53,7 +48,6 @@ constraints:
 fix: $NP.log1p($X)
 metadata: { fix: unsafe }
 ---
-# Only a name, attribute, call, subscript or parentheses, so that -$X keeps its meaning.
 id: expm1-log1p
 language: python
 severity: warning

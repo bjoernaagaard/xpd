@@ -1,9 +1,3 @@
-# The np.dot docs prefer matmul or `a @ b` when both arrays are 2-D:
-# https://numpy.org/doc/stable/reference/generated/numpy.dot.html
-# Unsafe: @ raises on a scalar and on two Python lists, and for arrays of more than two
-# dimensions it broadcasts stacks of matrices where np.dot sums over the last axis of the
-# first array and the second to last of the second. An operand that binds less tightly than @,
-# such as a + 1, gets parentheses, and the call stands where @ needs no parentheses of its own.
 id: dot-on-matrices
 language: python
 severity: info
@@ -16,7 +10,6 @@ constraints:
   A: { not: { kind: keyword_argument } }
   B: { not: { kind: keyword_argument } }
 utils:
-  # A place where `a @ b` would be read as part of a larger operand, as in np.dot(a, b).T.
   tight-context:
     any:
       - inside: { kind: attribute, field: object }
@@ -38,7 +31,6 @@ transform:
 fix: $PA @ $PB
 metadata: { fix: unsafe }
 ---
-# Unsafe for the same reasons, and the product gets parentheses of its own.
 id: dot-on-matrices
 language: python
 severity: info

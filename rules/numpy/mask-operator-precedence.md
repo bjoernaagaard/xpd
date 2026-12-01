@@ -9,6 +9,8 @@ Python applies `&` and `|` before comparisons, so `x > 2 & x < 8` compares again
 
 The rule reports `x > 2 & x < 8`. Python applies `&` before the comparisons, so the code compares `x` with `2 & x`.
 
+The rule requires a chained comparison. A single comparison such as `x == A | B` can be ordinary flag arithmetic and is left alone.
+
 ## How to fix it
 
 `xpd check --fix --unsafe-fixes` applies the fixes of this rule. Check the result, because an unsafe fix can change what the code does.

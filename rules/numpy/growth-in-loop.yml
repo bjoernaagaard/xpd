@@ -1,8 +1,3 @@
-# The slow form is an array that grows inside a loop, as in `out = np.append(out, x)`, which
-# copies every earlier value on each pass. A call that builds the array from other arrays, such
-# as `rows = np.vstack(parts_of_this_row)`, copies each value once and is left alone, and so is
-# an array that the same pass set before it grows, because it starts again on every pass. No fix,
-# because the list and the call after the loop are in other statements than the match.
 id: growth-in-loop
 language: python
 severity: warning
@@ -22,8 +17,6 @@ rule:
     - inside:
         stopBy: end
         any: [{ kind: for_statement }, { kind: while_statement }]
-    # A neighbor statement that also sets $OUT, as in np.delete followed by np.append to keep
-    # the size, is not growth.
     - not:
         inside:
           kind: expression_statement
@@ -36,14 +29,10 @@ constraints:
   F: { regex: '^(append|concatenate|vstack|hstack|row_stack|column_stack|dstack|stack)$' }
   OUT: { any: [{ kind: identifier }, { kind: attribute }, { kind: subscript }] }
 utils:
-  # np.append takes the array first, and the other functions take a list or tuple of pieces.
   grows-out:
     any:
       - all: [{ pattern: $OUT }, { inside: { kind: argument_list, inside: { kind: call, regex: '^(np|numpy)\.append\b' } } }]
       - { any: [{ kind: list }, { kind: tuple }], has: { pattern: $OUT } }
-  # A loop that sets $OUT afresh on each pass, either as its loop variable or with an
-  # assignment that does not read $OUT, and a loop that reads $OUT as it grows, as in
-  # `np.isin(x, seen)`, where a list collected for later would not do.
   loop-resets-out:
     all:
       - any: [{ kind: for_statement }, { kind: while_statement }]
@@ -64,6 +53,5 @@ utils:
                 all:
                   - has: { field: left, pattern: $OUT }
                   - has: { field: right, not: { any: [{ matches: reads-out }, { has: { stopBy: end, matches: reads-out } }] } }
-  # $OUT itself, and not an attribute of the same name, as in `sf.surv_times`.
   reads-out:
     all: [{ pattern: $OUT }, { not: { inside: { kind: attribute, field: attribute } } }]

@@ -1,11 +1,3 @@
-# A copy whose result nothing else can see. ravel copies only when it must, and these calls
-# already return a new array, so the copy is wasted.
-
-# The call returns a new array that no other name holds, so ravel gives the same values in the
-# same order, and a view of it changes nothing. A call with out= returns that array, and
-# np.array with copy= can return its input, so both are left alone.
-# Unsafe: a second positional argument of a function such as np.sqrt(a, out) is the output
-# array, and ravel then returns a view of it where flatten returned a copy.
 id: needless-copy
 language: python
 severity: warning
@@ -19,9 +11,6 @@ constraints:
 fix: $NP.$F($$$ARGS).ravel()
 metadata: { fix: unsafe }
 ---
-# Unsafe: copy() makes a C-ordered array, and astype keeps the order of its input, so a
-# Fortran-ordered $X gives the same values in another memory order. A call with copy= is left
-# alone, because astype(copy=False) can return $X itself.
 id: needless-copy
 language: python
 severity: warning
@@ -32,7 +21,6 @@ rule:
 fix: $X.astype($$$A)
 metadata: { fix: unsafe }
 ---
-# Unsafe: copy() makes a C-ordered array, and np.array keeps the order of its input.
 id: needless-copy
 language: python
 severity: warning

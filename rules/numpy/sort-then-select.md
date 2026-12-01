@@ -14,3 +14,5 @@ The rule reports `np.sort(x)[0]`, `np.sort(x)[-1]`, `np.sort(x)[:5]`, `np.sort(x
 `xpd check --fix --unsafe-fixes` applies the fixes of this rule. Check the result, because an unsafe fix can change what the code does.
 
 The unsafe fix writes `np.min(x)`, `np.max(x)`, `np.sort(np.partition(x, 5)[:5])`, `np.sort(np.partition(x, -5)[-5:])`, `np.sort(x)`, `np.argmin(x)`, `np.argmax(x)`. The positions of the k smallest or largest and the rank by a double argsort have no fix.
+
+The reductions can propagate NaNs that sorting put last. They can also change which tied position is chosen or the sign of a zero. On multidimensional arrays, the original indexing can select a row. Check that the input has more than `k` elements before using `partition`.
