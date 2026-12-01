@@ -27,10 +27,13 @@ def percentile(sorted_samples: list[float], fraction: float) -> float:
     return sorted_samples[index]
 
 
-def time_callable(fn: Callable[[], object], runs: int = 5) -> dict[str, object]:
+TIMING_RUNS = 5
+
+
+def time_callable(fn: Callable[[], object]) -> dict[str, object]:
     fn()
     elapsed: list[float] = []
-    for _ in range(runs):
+    for _ in range(TIMING_RUNS):
         started = time.perf_counter()
         fn()
         elapsed.append((time.perf_counter() - started) * 1000.0)
@@ -40,7 +43,7 @@ def time_callable(fn: Callable[[], object], runs: int = 5) -> dict[str, object]:
         "p95_ms": percentile(ordered, 0.95),
         "min_ms": ordered[0],
         "max_ms": ordered[-1],
-        "runs": runs,
+        "runs": TIMING_RUNS,
     }
 
 
@@ -90,7 +93,7 @@ def measure(
     comparators: dict[str, Callable[[], object]] | None = None,
 ) -> dict[str, object]:
     project = Path.cwd().resolve()
-    timing = time_callable(workload, runs=5)
+    timing = time_callable(workload)
     median_ms = float(timing["median_ms"])
 
     profiler = cProfile.Profile(time.process_time)
@@ -127,7 +130,7 @@ def measure(
 
     comparator_rows = []
     for comp_name, comp_fn in (comparators or {}).items():
-        comp_timing = time_callable(comp_fn, runs=5)
+        comp_timing = time_callable(comp_fn)
         comp_median = float(comp_timing["median_ms"])
         comparator_rows.append(
             {
