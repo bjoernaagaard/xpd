@@ -1,22 +1,3 @@
-# Tufte, vdqi.md line 3829, printed page 96: "Erase non-data-ink, within reason." Line 4531,
-# printed page 112: "the grid should usually be muted or completely suppressed so that its
-# presence is only implicit".
-# plotly 7.1.0 draws with the template "plotly" unless told otherwise. A scatter plot resolved to
-# plot_bgcolor #E5ECF6 with white grid lines on both axes, 10 lines in the drawn figure, no axis
-# lines and no ticks. With template="simple_white" the same plot resolved to a white plot area,
-# showgrid=False, 0 grid lines, axis lines and outside ticks (runs/behavior.txt).
-# The template is a choice for the whole file, so the rule reports once, on the first import of
-# plotly.express, in a file that calls a px function and never names a template or a plot_bgcolor.
-# hovertemplate and texttemplate are other attributes and do not count as a template. The px
-# function must be one that draws a plot area: px.pie, treemap, sunburst, icicle, funnel_area and
-# the two parallel plots drew no tint and no grid line with either template. A file that names
-# streamlit is left alone, because st.plotly_chart draws with the theme of Streamlit unless it is
-# told not to. A module that the file imports can set the default for it, so the rule is also
-# silent when one of them assigns pio.templates.default or px.defaults.template: the __init__.py
-# of a package the file is in, a module of the project that the file imports, or a module that one
-# of those imports. A module that imports this file is not read. The rule has no fix, because each
-# message names two places for the template, once for the file or in each figure, and the code does
-# not show which one is meant.
 id: default-template
 language: python
 severity: info
@@ -32,7 +13,6 @@ rule:
         kind: module
         all:
           - not: { regex: '(^|[^-a-zA-Z])template|plot_bgcolor|streamlit' }
-          # A figure with no plot area, such as a treemap or a pie, shows neither the tint nor the grid.
           - has: { stopBy: end, kind: call, has: { field: function, kind: attribute, all: [{ has: { field: object, matches: { px: { ALIAS: { pattern: $PX } } } } }, { has: { field: attribute, regex: '^[a-z]', not: { regex: '^(pie|treemap|sunburst|icicle|funnel_area|parallel_coordinates|parallel_categories|get_trendline_results|set_mapbox_access_token)$' } } }] } }
 utils:
   pio:
@@ -51,7 +31,6 @@ utils:
               - any:
                   - has: { field: name, regex: '^plotly\.io$' }
                   - all: [{ has: { field: name, regex: '^io$' } }, { inside: { kind: import_from_statement, has: { field: module_name, regex: '^plotly$' } } }]
-  # A statement that sets the template of the figures that the process draws from then on.
   sets-template:
     kind: assignment
     has:
@@ -62,10 +41,6 @@ utils:
         - all: [{ has: { field: attribute, regex: '^template$' } }, { has: { field: object, kind: attribute, all: [{ has: { field: attribute, regex: '^defaults$' } }, { has: { field: object, matches: { px: { ALIAS: { pattern: $PX } } } } }] } }]
 metadata: { style: house, unlessImported: { matches: sets-template } }
 ---
-# The same report for a file that builds its figures with go.Figure and does not import
-# plotly.express. It is reported on the import of plotly.graph_objects. A module that the file
-# imports silences it by assigning pio.templates.default. px.defaults.template does not, because a
-# go.Figure still resolved to #E5ECF6 with it.
 id: default-template
 language: python
 severity: info
@@ -83,7 +58,6 @@ rule:
           - not: { regex: '(^|[^-a-zA-Z])template|plot_bgcolor|streamlit' }
           - not: { has: { stopBy: end, any: [{ kind: import_statement }, { kind: import_from_statement }], regex: 'plotly\.express|from plotly import [^\n]*express' } }
           - has: { stopBy: end, kind: call, has: { field: function, kind: attribute, all: [{ has: { field: attribute, regex: '^(Figure|FigureWidget)$' } }, { has: { field: object, matches: { go: { ALIAS: { pattern: $GO } } } } }] } }
-          # A file whose only go traces have no plot area, such as a treemap or a pie, is left alone.
           - not:
               all:
                 - has: { stopBy: end, kind: attribute, all: [{ has: { field: attribute, regex: '^(Pie|Treemap|Sunburst|Icicle|Funnelarea|Parcoords|Parcats|Sankey|Table|Indicator)$' } }, { has: { field: object, matches: { go: { ALIAS: { pattern: $GO } } } } }] }
@@ -106,7 +80,6 @@ utils:
               - any:
                   - has: { field: name, regex: '^plotly\.io$' }
                   - all: [{ has: { field: name, regex: '^io$' } }, { inside: { kind: import_from_statement, has: { field: module_name, regex: '^plotly$' } } }]
-  # A statement that sets the template of the figures that the process draws from then on.
   sets-template:
     kind: assignment
     has:
@@ -116,12 +89,6 @@ utils:
         - all: [{ has: { field: attribute, regex: '^default$' } }, { has: { field: object, kind: attribute, all: [{ has: { field: attribute, regex: '^templates$' } }, { has: { field: object, matches: pio } }] } }]
 metadata: { style: house, unlessImported: { matches: sets-template } }
 ---
-# The same report for a file that draws through pandas and imports no plotly module. It is
-# reported on the statement that makes plotly the plotting backend, in a file that calls a plot
-# method of the accessor, as in df.plot.bar(...). On pandas 3.1.1 with plotly 7.1.0,
-# df.plot.bar(x="team", y="score") was equal to px.bar(df, x="team", y="score") as JSON, so it
-# carries the same default template, and with template="simple_white" it resolved to the template
-# that px.bar resolved to (research/modern-pandas/probes/backend.txt).
 id: default-template
 language: python
 severity: info
@@ -161,7 +128,6 @@ utils:
               - any:
                   - has: { field: name, regex: '^plotly\.io$' }
                   - all: [{ has: { field: name, regex: '^io$' } }, { inside: { kind: import_from_statement, has: { field: module_name, regex: '^plotly$' } } }]
-  # A statement that sets the template of the figures that the process draws from then on.
   sets-template:
     kind: assignment
     has:
@@ -172,13 +138,6 @@ utils:
         - all: [{ has: { field: attribute, regex: '^template$' } }, { has: { field: object, kind: attribute, all: [{ has: { field: attribute, regex: '^defaults$' } }, { has: { field: object, matches: { px: { ALIAS: { pattern: $PX } } } } }] } }]
 metadata: { style: house, unlessImported: { matches: sets-template } }
 ---
-# Three named templates draw the same tinted panel. On plotly 7.1.0 "plotly" resolved to the
-# plot_bgcolor #E5ECF6, "ggplot2" to rgb(237,237,237) and "seaborn" to rgb(234,234,242), each with
-# white grid lines, 10 of them on a scatter plot (runs/behavior.txt). The other eight templates
-# resolved to a white or a dark plot area and are left alone. The rule reads the template only as
-# a string, in a px call, in go.Layout, in update_layout on a plotly figure and in
-# pio.templates.default.
-# The fix is unsafe: "simple_white" also changes the colors of the marks and adds axis lines.
 id: default-template
 language: python
 severity: info
@@ -231,12 +190,6 @@ utils:
         all:
           - has: { field: function, kind: attribute, has: { field: attribute, regex: '^(update_|add_|for_each_)' } }
           - has: { stopBy: { not: { any: [{ kind: call }, { kind: attribute }] } }, matches: { new-figure: { PX: { matches: { px: { ALIAS: { pattern: $PX } } } }, GO: { matches: { go: { ALIAS: { pattern: $GO } } } } } } }
-  # What a method is called on: the figure itself, or a variable. xpd keeps a match on a
-  # variable only when `holds` in the metadata of this document proves what it holds: the
-  # nearest earlier statement that binds $FIG is `$FIG = <figure>`, however far back, or $FIG is
-  # a parameter and every call of its function in the file passes a figure. Any other binding
-  # of the name on the way, such as a loop variable, a `with ... as` or an import, ends the
-  # proof, so the rule is silent there.
   figure:
     any:
       - matches: figure-expr

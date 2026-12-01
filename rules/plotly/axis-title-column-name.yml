@@ -1,16 +1,3 @@
-# Tufte, vdqi.md line 7966, printed page 183, lists as friendly "words are spelled out, mysterious
-# and elaborate encoding avoided" and as unfriendly "abbreviations abound, requiring the viewer to
-# sort through text to decode abbreviations".
-# px titles an axis with the column name that x or y gives. On plotly 7.1.0,
-# px.scatter(x="gdpPercap", y="lifeExp") resolved the axis titles "gdpPercap" and "lifeExp",
-# px.histogram(x="total_bill") resolved "total_bill", and labels={"gdpPercap": "GDP per person",
-# ...} or a later update_xaxes(title_text=...) or update_layout(xaxis_title=...) replaced them
-# (runs/v2/B5/axis-title.txt). The rule reads a written column name that is code and not words:
-# one with an underscore, or with a capital inside a word, as in lifeExp. A plain word such as
-# "day" is left alone, and so is a list of columns, which px titles "value". A call with labels=
-# or ** is left alone, and so is a file that sets an axis title or an axis dict anywhere, because
-# the title may be set on the figure afterwards. The rule is info and has no fix, because only the
-# author knows the words.
 id: axis-title-column-name
 language: python
 severity: info

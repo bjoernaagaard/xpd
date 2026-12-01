@@ -1,21 +1,3 @@
-# Tufte, vdqi.md line 5939, printed page 154: "the mind's eye does not readily give a visual
-# ordering to colors, except possibly for red to reflect higher levels than other colors". Line
-# 5943, printed page 154: "Because they do have a natural visual hierarchy, varying shades of gray
-# show varying quantities better than color."
-# The test of order is lightness. Each of the 94 named scales of plotly 7.1.0 was resolved by
-# plotly.js on a go.Heatmap and sampled at 21 even steps, and the CIELAB lightness of each step
-# was computed (runs/v2/B1/probe.txt). 61 of the scales, such as "Greys", "Blues" and "Viridis",
-# never changed direction. Jet changed direction 3 times, Rainbow 2 times, HSV 3 times and Turbo
-# once, with its lightest color in the middle, so a low and a high value come out equally dark.
-# The rule reads these four spectrum scales. Earth, mrybm and mygbm change direction too and
-# appear in no file of the corpus. Blackbody, Bluered, Portland and Picnic change once, near one
-# end or at a midpoint as the two-sided RdBu does, and are left alone.
-# The rule reads the name as a string in any case, with or without "_r", and as the attribute of
-# px.colors.sequential, px.colors.cyclical or px.colors.plotlyjs, given to colorscale,
-# color_continuous_scale or a setting that ends in _colorscale, inside a plotly call, and assigned
-# to px.defaults.color_continuous_scale. A px.imshow with "jet", a go.Scatter marker with "Jet"
-# and update_layout with coloraxis_colorscale="Jet" all resolved to the same six stops of Jet. The
-# rule has no fix, because the scale to use depends on whether the data has a midpoint.
 id: rainbow-colorscale
 language: python
 severity: warning
@@ -51,26 +33,16 @@ utils:
         all:
           - has: { field: function, kind: attribute, has: { field: attribute, regex: '^(update_|add_|for_each_)' } }
           - has: { stopBy: { not: { any: [{ kind: call }, { kind: attribute }] } }, matches: { new-figure: { PX: { matches: { px: { ALIAS: { pattern: $PX } } } }, GO: { matches: { go: { ALIAS: { pattern: $GO } } } } } } }
-  # What a method is called on: the figure itself, or a variable. xpd keeps a match on a
-  # variable only when `holds` in the metadata of this document proves what it holds: the
-  # nearest earlier statement that binds $FIG is `$FIG = <figure>`, however far back, or $FIG is
-  # a parameter and every call of its function in the file passes a figure. Any other binding
-  # of the name on the way, such as a loop variable, a `with ... as` or an import, ends the
-  # proof, so the rule is silent there.
   figure:
     any:
       - matches: figure-expr
       - { kind: identifier, pattern: $FIG }
-  # A call that proves plotly: a px function, a go class at any depth such as go.layout.XAxis,
-  # make_subplots, or a method of a plotly figure.
   plotly-call:
     kind: call
     any:
       - matches: { new-figure: { PX: { matches: { px: { ALIAS: { pattern: $PX } } } }, GO: { matches: { go: { ALIAS: { pattern: $GO } } } } } }
       - has: { field: function, kind: attribute, has: { field: object, any: [{ matches: { go: { ALIAS: { pattern: $GO } } } }, { kind: attribute, has: { field: object, matches: { go: { ALIAS: { pattern: $GO } } } } }] } }
       - has: { field: function, kind: attribute, all: [{ has: { field: attribute, regex: '^(update_|add_|for_each_)' } }, { has: { field: object, matches: figure } }] }
-  # A spectrum scale written by name: a string in any case, with or without _r, or the attribute
-  # of a px.colors module that holds it.
   spectrum-scale:
     any:
       - { kind: string, regex: '^[rRuU]?["''](?i:jet)(_r)?["'']$' }
@@ -81,7 +53,6 @@ transform:
 fix: $FIXED
 metadata: { holds: { FIG: { any: [{ matches: figure-expr }, { matches: figure-type }] } }, fix: unsafe }
 ---
-# The same test for Rainbow.
 id: rainbow-colorscale
 language: python
 severity: warning
@@ -117,26 +88,16 @@ utils:
         all:
           - has: { field: function, kind: attribute, has: { field: attribute, regex: '^(update_|add_|for_each_)' } }
           - has: { stopBy: { not: { any: [{ kind: call }, { kind: attribute }] } }, matches: { new-figure: { PX: { matches: { px: { ALIAS: { pattern: $PX } } } }, GO: { matches: { go: { ALIAS: { pattern: $GO } } } } } } }
-  # What a method is called on: the figure itself, or a variable. xpd keeps a match on a
-  # variable only when `holds` in the metadata of this document proves what it holds: the
-  # nearest earlier statement that binds $FIG is `$FIG = <figure>`, however far back, or $FIG is
-  # a parameter and every call of its function in the file passes a figure. Any other binding
-  # of the name on the way, such as a loop variable, a `with ... as` or an import, ends the
-  # proof, so the rule is silent there.
   figure:
     any:
       - matches: figure-expr
       - { kind: identifier, pattern: $FIG }
-  # A call that proves plotly: a px function, a go class at any depth such as go.layout.XAxis,
-  # make_subplots, or a method of a plotly figure.
   plotly-call:
     kind: call
     any:
       - matches: { new-figure: { PX: { matches: { px: { ALIAS: { pattern: $PX } } } }, GO: { matches: { go: { ALIAS: { pattern: $GO } } } } } }
       - has: { field: function, kind: attribute, has: { field: object, any: [{ matches: { go: { ALIAS: { pattern: $GO } } } }, { kind: attribute, has: { field: object, matches: { go: { ALIAS: { pattern: $GO } } } } }] } }
       - has: { field: function, kind: attribute, all: [{ has: { field: attribute, regex: '^(update_|add_|for_each_)' } }, { has: { field: object, matches: figure } }] }
-  # A spectrum scale written by name: a string in any case, with or without _r, or the attribute
-  # of a px.colors module that holds it.
   spectrum-scale:
     any:
       - { kind: string, regex: '^[rRuU]?["''](?i:rainbow)(_r)?["'']$' }
@@ -147,7 +108,6 @@ transform:
 fix: $FIXED
 metadata: { holds: { FIG: { any: [{ matches: figure-expr }, { matches: figure-type }] } }, fix: unsafe }
 ---
-# The same test for Turbo.
 id: rainbow-colorscale
 language: python
 severity: warning
@@ -183,26 +143,16 @@ utils:
         all:
           - has: { field: function, kind: attribute, has: { field: attribute, regex: '^(update_|add_|for_each_)' } }
           - has: { stopBy: { not: { any: [{ kind: call }, { kind: attribute }] } }, matches: { new-figure: { PX: { matches: { px: { ALIAS: { pattern: $PX } } } }, GO: { matches: { go: { ALIAS: { pattern: $GO } } } } } } }
-  # What a method is called on: the figure itself, or a variable. xpd keeps a match on a
-  # variable only when `holds` in the metadata of this document proves what it holds: the
-  # nearest earlier statement that binds $FIG is `$FIG = <figure>`, however far back, or $FIG is
-  # a parameter and every call of its function in the file passes a figure. Any other binding
-  # of the name on the way, such as a loop variable, a `with ... as` or an import, ends the
-  # proof, so the rule is silent there.
   figure:
     any:
       - matches: figure-expr
       - { kind: identifier, pattern: $FIG }
-  # A call that proves plotly: a px function, a go class at any depth such as go.layout.XAxis,
-  # make_subplots, or a method of a plotly figure.
   plotly-call:
     kind: call
     any:
       - matches: { new-figure: { PX: { matches: { px: { ALIAS: { pattern: $PX } } } }, GO: { matches: { go: { ALIAS: { pattern: $GO } } } } } }
       - has: { field: function, kind: attribute, has: { field: object, any: [{ matches: { go: { ALIAS: { pattern: $GO } } } }, { kind: attribute, has: { field: object, matches: { go: { ALIAS: { pattern: $GO } } } } }] } }
       - has: { field: function, kind: attribute, all: [{ has: { field: attribute, regex: '^(update_|add_|for_each_)' } }, { has: { field: object, matches: figure } }] }
-  # A spectrum scale written by name: a string in any case, with or without _r, or the attribute
-  # of a px.colors module that holds it.
   spectrum-scale:
     any:
       - { kind: string, regex: '^[rRuU]?["''](?i:turbo)(_r)?["'']$' }
@@ -213,7 +163,6 @@ transform:
 fix: $FIXED
 metadata: { holds: { FIG: { any: [{ matches: figure-expr }, { matches: figure-type }] } }, fix: unsafe }
 ---
-# The same test for HSV.
 id: rainbow-colorscale
 language: python
 severity: warning
@@ -249,26 +198,16 @@ utils:
         all:
           - has: { field: function, kind: attribute, has: { field: attribute, regex: '^(update_|add_|for_each_)' } }
           - has: { stopBy: { not: { any: [{ kind: call }, { kind: attribute }] } }, matches: { new-figure: { PX: { matches: { px: { ALIAS: { pattern: $PX } } } }, GO: { matches: { go: { ALIAS: { pattern: $GO } } } } } } }
-  # What a method is called on: the figure itself, or a variable. xpd keeps a match on a
-  # variable only when `holds` in the metadata of this document proves what it holds: the
-  # nearest earlier statement that binds $FIG is `$FIG = <figure>`, however far back, or $FIG is
-  # a parameter and every call of its function in the file passes a figure. Any other binding
-  # of the name on the way, such as a loop variable, a `with ... as` or an import, ends the
-  # proof, so the rule is silent there.
   figure:
     any:
       - matches: figure-expr
       - { kind: identifier, pattern: $FIG }
-  # A call that proves plotly: a px function, a go class at any depth such as go.layout.XAxis,
-  # make_subplots, or a method of a plotly figure.
   plotly-call:
     kind: call
     any:
       - matches: { new-figure: { PX: { matches: { px: { ALIAS: { pattern: $PX } } } }, GO: { matches: { go: { ALIAS: { pattern: $GO } } } } } }
       - has: { field: function, kind: attribute, has: { field: object, any: [{ matches: { go: { ALIAS: { pattern: $GO } } } }, { kind: attribute, has: { field: object, matches: { go: { ALIAS: { pattern: $GO } } } } }] } }
       - has: { field: function, kind: attribute, all: [{ has: { field: attribute, regex: '^(update_|add_|for_each_)' } }, { has: { field: object, matches: figure } }] }
-  # A spectrum scale written by name: a string in any case, with or without _r, or the attribute
-  # of a px.colors module that holds it.
   spectrum-scale:
     any:
       - { kind: string, regex: '^[rRuU]?["''](?i:hsv)(_r)?["'']$' }

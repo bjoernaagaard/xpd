@@ -1,12 +1,3 @@
-# Tufte, vdqi.md line 7970, printed page 183, lists as friendly "words run from left to right, the
-# usual direction for reading occidental languages" and as unfriendly "words run vertically,
-# particularly along the Y-axis; words run in several different directions". Line 4001, printed
-# page 105, turns a vertical label "to read from left to right rather than bottom to top".
-# plotly 7.1.0 keeps a tickangle as written: update_xaxes(tickangle=-90) resolved to -90 and the
-# two category labels of a bar chart were drawn rotated, where px.bar(orientation="h") with the
-# categories on y drew every tick label level (runs/behavior.txt). The rule reads a number other
-# than 0 on an x or y axis of a plotly figure. It is info and has no fix, because tickangle=0 can
-# make long labels run into each other, and the level layout swaps x and y.
 id: rotated-tick-labels
 language: python
 severity: info
@@ -55,23 +46,15 @@ utils:
         all:
           - has: { field: function, kind: attribute, has: { field: attribute, regex: '^(update_|add_|for_each_)' } }
           - has: { stopBy: { not: { any: [{ kind: call }, { kind: attribute }] } }, matches: { new-figure: { PX: { matches: { px: { ALIAS: { pattern: $PX } } } }, GO: { matches: { go: { ALIAS: { pattern: $GO } } } } } } }
-  # What a method is called on: the figure itself, or a variable. xpd keeps a match on a
-  # variable only when `holds` in the metadata of this document proves what it holds: the
-  # nearest earlier statement that binds $FIG is `$FIG = <figure>`, however far back, or $FIG is
-  # a parameter and every call of its function in the file passes a figure. Any other binding
-  # of the name on the way, such as a loop variable, a `with ... as` or an import, ends the
-  # proof, so the rule is silent there.
   figure:
     any:
       - matches: figure-expr
       - { kind: identifier, pattern: $FIG }
-  # A call that sets layout: update_layout on a plotly figure, go.Layout or go.Figure.
   layout-call:
     kind: call
     any:
       - has: { field: function, kind: attribute, all: [{ has: { field: attribute, regex: '^update_layout$' } }, { has: { field: object, matches: figure } }] }
       - has: { field: function, kind: attribute, all: [{ has: { field: attribute, regex: '^(Layout|Figure|FigureWidget)$' } }, { has: { field: object, matches: { go: { ALIAS: { pattern: $GO } } } } }] }
-  # A written angle that is not level: any number but 0, 180 and 360, with or without a sign.
   tilted:
     any:
       - any: [{ kind: integer }, { kind: float }]

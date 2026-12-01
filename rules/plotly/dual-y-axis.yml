@@ -1,15 +1,3 @@
-# Tufte, vdqi.md line 1863, printed page 61: "Show data variation, not design variation." The book
-# opens its account of bad graphics, at line 299, with a chart of solar radiation and stock prices
-# drawn on three scales.
-# Two y axes in one plot have two free scales, and where the lines cross depends on the two
-# ranges. On plotly 7.1.0 a figure from make_subplots(specs=[[{"secondary_y": True}]]) resolved
-# yaxis2 to overlaying="y", side="right" and no matches, with the ranges (8.6, 31.4) and (393,
-# 507) for the two traces. The lines crossed at x=1.67. After update_yaxes(range=[0, 1000],
-# secondary_y=True) the same data crossed at x=1.81 (runs/behavior.txt). The crossing is design,
-# not data, so the rule is info and names the choice. It has no fix, because the two panels or the
-# common index are another figure.
-# This document reads "secondary_y": True in the specs of make_subplots. It reports the cell and
-# not each add_trace, so one figure gets one report for each cell with two axes.
 id: dual-y-axis
 language: python
 severity: info
@@ -39,10 +27,6 @@ rule:
               - inside: { stopBy: end, kind: module, has: { stopBy: end, any: [{ kind: import_statement }, { kind: import_from_statement }], regex: 'plotly\.(subplots|tools)|from plotly import [^\n]*(subplots|tools)' } }
 metadata: { style: house }
 ---
-# The same two scales written by hand: an axis with overlaying="y" or overlaying="x". With
-# yaxis2=dict(overlaying="y", side="right") the two axes resolved to the ranges (0.93, 2.07) and
-# (46.5, 103.5). An axis that also sets matches shares its range with the first axis, as measured,
-# so it is left alone.
 id: dual-y-axis
 language: python
 severity: info
@@ -71,17 +55,10 @@ utils:
         all:
           - has: { field: function, kind: attribute, has: { field: attribute, regex: '^(update_|add_|for_each_)' } }
           - has: { stopBy: { not: { any: [{ kind: call }, { kind: attribute }] } }, matches: { new-figure: { PX: { matches: { px: { ALIAS: { pattern: $PX } } } }, GO: { matches: { go: { ALIAS: { pattern: $GO } } } } } } }
-  # What a method is called on: the figure itself, or a variable. xpd keeps a match on a
-  # variable only when `holds` in the metadata of this document proves what it holds: the
-  # nearest earlier statement that binds $FIG is `$FIG = <figure>`, however far back, or $FIG is
-  # a parameter and every call of its function in the file passes a figure. Any other binding
-  # of the name on the way, such as a loop variable, a `with ... as` or an import, ends the
-  # proof, so the rule is silent there.
   figure:
     any:
       - matches: figure-expr
       - { kind: identifier, pattern: $FIG }
-  # A call that sets layout: update_layout on a plotly figure, go.Layout or go.Figure.
   layout-call:
     kind: call
     any:

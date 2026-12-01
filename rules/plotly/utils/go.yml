@@ -1,4 +1,3 @@
-# The name the file binds to plotly.graph_objects or plotly.graph_objs: the dotted module itself, or the alias of its import.
 id: go
 language: python
 arguments: [ALIAS]

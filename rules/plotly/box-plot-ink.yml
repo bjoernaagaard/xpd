@@ -1,15 +1,3 @@
-# Tufte, vdqi.md line 4877, printed page 124: "The revised design, a quartile plot, shows the same
-# five numbers." Lines 4885 to 4893 prefer offsetting the middle half and require "reasonable
-# data-ink maximizing", with statistical and aesthetic criteria.
-# Plotly 7.1.0 drew 36 straight segments and 15241.7 square pixels of filled box area for four
-# default boxes, against 16 segments and zero filled box area for the offset quartile drawing in
-# go.Scatter (runs/v2/fix-R5/box-ink.txt). This measures drawing, not statistical equivalence.
-# Default Box whiskers use fences, not necessarily the minimum and maximum in the book. Outlier
-# points and hover information can matter.
-# Limit this advice to single-axis raw-data constructors without written box styling, notches,
-# means, precomputed statistics, point settings or unknown splats. Express grouping by color or
-# facets is outside this narrow form. No fix can choose the statistic or replace the trace while
-# preserving all its behavior.
 id: box-plot-ink
 language: python
 severity: info

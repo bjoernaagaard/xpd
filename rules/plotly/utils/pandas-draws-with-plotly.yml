@@ -1,5 +1,3 @@
-# A file that makes plotly the plotting backend of pandas and names no other backend. There
-# df.plot.bar(...) returned the same figure as px.bar(df, ...) on pandas 3.1.1 with plotly 7.1.0.
 id: pandas-draws-with-plotly
 language: python
 rule:

@@ -1,15 +1,3 @@
-# Tufte, vdqi.md line 7884, printed page 180: "integrate the caption and legend into the design so
-# that the eye is not required to dart back and forth between textual material and the graphic."
-# Line 7978, printed page 183, on friendly graphics: "labels are placed on the graphic itself; no
-# legend is required".
-# A go.Figure with two named traces resolved to showlegend=True on plotly 7.1.0 and drew a legend
-# of two entries. The same two lines with mode="lines+text", a text label at the last point and
-# showlegend=False drew no legend and the names beside the lines (runs/behavior.txt).
-# The rule cannot count traces at run time, so it reads the one form where the code shows the
-# count: a go.Figure whose data is a written list of two to four go.Scatter calls, each with a
-# name. It is silent when the file names showlegend, an annotation or a text mode anywhere,
-# because the labels may then be on the graphic. It is info and has no fix, because where a label
-# fits depends on the data.
 id: legend-instead-of-labels
 language: python
 severity: info
@@ -26,7 +14,6 @@ rule:
     - not: { inside: { stopBy: end, kind: module, regex: 'showlegend|annotation|textposition|[+]text|text[+]' } }
     - not: { inside: { stopBy: end, kind: module, has: { stopBy: end, kind: call, all: [{ has: { field: function, kind: attribute, has: { field: attribute, regex: '^update_traces$' } } }, has: { field: arguments, has: { kind: keyword_argument, all: [{ has: { field: name, regex: '^(mode)$' } }, { has: { field: value, regex: '^["'']markers["'']$'  } }] } }] } } }
 utils:
-  # A list of two to four go.Scatter calls, each with a name and none drawn as markers alone.
   named-lines:
     kind: list
     all:
@@ -44,15 +31,6 @@ utils:
       - not: { has: { field: arguments, has: { kind: dictionary_splat } } }
 metadata: { style: house }
 ---
-# The same few lines added one by one: fig = go.Figure() with nothing in it, then two to four
-# statements in a row of fig.add_trace(go.Scatter(name=...)). On plotly 7.1.0 two lines added that
-# way resolved to showlegend=True and drew a legend of two entries, the same figure as the written
-# list of the first document (runs/v2/A/probe_a.txt). The statements count when no assignment of
-# the name comes between them. A figure that also gets a trace in another way, such as add_bar,
-# add_traces, an add_trace of another trace or an add_trace in a loop or a condition, is left
-# alone, because the code then does not show how many entries the legend has. So is an add_trace
-# with row, col or secondary_y, a statement in a loop, and a file that calls
-# update_traces(mode="markers"), as the dot plot of the plotly docs does.
 id: legend-instead-of-labels
 language: python
 severity: info
@@ -71,14 +49,12 @@ rule:
     - not: { inside: { stopBy: end, kind: module, regex: 'showlegend|annotation|textposition|[+]text|text[+]' } }
     - not: { inside: { stopBy: end, kind: module, has: { stopBy: end, kind: call, all: [{ has: { field: function, kind: attribute, has: { field: attribute, regex: '^update_traces$' } } }, has: { field: arguments, has: { kind: keyword_argument, all: [{ has: { field: name, regex: '^(mode)$' } }, { has: { field: value, regex: '^["'']markers["'']$'  } }] } }] } } }
 utils:
-  # An empty go.Figure, so every trace it draws is added later.
   new-empty-figure:
     kind: call
     all:
       - has: { field: function, kind: attribute, all: [{ has: { field: attribute, regex: '^(Figure|FigureWidget)$' } }, { has: { field: object, matches: { go: { ALIAS: { pattern: $GO } } } } }] }
       - not: { has: { field: arguments, has: { nthChild: { position: 1, ofRule: { not: { any: [{ kind: comment }, { kind: line_continuation }] } } }, not: { kind: keyword_argument } } } }
       - not: { has: { field: arguments, has: { kind: keyword_argument, has: { field: name, regex: '^(data)$' } } } }
-  # A statement that adds one named line to $FIG and puts it in no cell or second axis.
   line-add:
     kind: expression_statement
     has:
@@ -87,7 +63,6 @@ utils:
         - has: { field: function, kind: attribute, all: [{ has: { field: attribute, regex: '^add_trace$' } }, { has: { field: object, pattern: $FIG } }] }
         - has: { field: arguments, has: { nthChild: { position: 1, ofRule: { not: { any: [{ kind: comment }, { kind: line_continuation }] } } }, matches: named-line } }
         - not: { has: { field: arguments, has: { nthChild: { position: 2, ofRule: { not: { any: [{ kind: comment }, { kind: line_continuation }] } } } } } }
-  # A statement that adds any other trace to $FIG.
   other-add:
     not: { matches: line-add }
     has: { stopBy: end, kind: call, has: { field: function, kind: attribute, all: [{ has: { field: object, pattern: $FIG } }, { has: { field: attribute, regex: '^add_', not: { regex: '^add_(annotation|shape|layout_image|vline|hline|vrect|hrect)$' } } }] } }
@@ -98,17 +73,10 @@ utils:
         all:
           - has: { field: function, kind: attribute, has: { field: attribute, regex: '^(update_|add_|for_each_)' } }
           - has: { stopBy: { not: { any: [{ kind: call }, { kind: attribute }] } }, matches: new-empty-figure }
-  # What a method is called on: the figure itself, or a variable. xpd keeps a match on a
-  # variable only when `holds` in the metadata of this document proves what it holds: the
-  # nearest earlier statement that binds $FIG is `$FIG = <figure>`, however far back, or $FIG is
-  # a parameter and every call of its function in the file passes a figure. Any other binding
-  # of the name on the way, such as a loop variable, a `with ... as` or an import, ends the
-  # proof, so the rule is silent there.
   figure:
     any:
       - matches: figure-expr
       - { kind: identifier, pattern: $FIG }
-  # A list of two to four go.Scatter calls, each with a name and none drawn as markers alone.
   named-lines:
     kind: list
     all:
@@ -138,12 +106,6 @@ utils:
   holds-binder: { any: [{ matches: binder }, { has: { stopBy: end, matches: binder } }] }
 metadata: { style: house, holds: { FIG: { matches: figure-expr } } }
 ---
-# The same legend on px.line: color= with a column name draws one line for each value of the
-# column, and y= with a written list of two to four column names draws one line for each column.
-# On plotly 7.1.0 px.line(color="sex") of the tips data resolved to two traces with
-# showlegend=True and drew a legend of two entries, and px.line(y=["a", "b"]) drew a legend of two
-# entries titled "variable" (runs/v2/A/probe_a.txt). The number of values in a column is known
-# only at run time, so a call with line_group, where many lines share one entry, is left alone.
 id: legend-instead-of-labels
 language: python
 severity: info

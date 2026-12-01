@@ -9,6 +9,8 @@ A title in capitals only is wider and slower to read, because every word has the
 
 The rule reports a title written in capitals only, with at least two words of four or more capitals, inside a plotly call. A title is a `title`, a `title_text`, a setting that ends in `_title` or `_title_text`, the `text` of a title dict, a value of the `labels` of a px call, or an item of `subplot_titles`.
 
+The rule skips escaped characters when checking whether the string contains lowercase text.
+
 ## How to fix it
 
 xpd has no automatic fix, so make the change by hand.

@@ -1,15 +1,3 @@
-# Tufte, vdqi.md line 4531, printed page 112: "the grid should usually be muted or completely
-# suppressed so that its presence is only implicit". Line 4535, printed page 113: "Dark grid lines
-# are chartjunk. They carry no information, clutter up the graphic, and generate graphic activity
-# unrelated to data information."
-# showgrid=True asks for a grid line at every tick. On plotly 7.1.0 the templates "plotly" and
-# "none" draw that grid already: a scatter plot had 10 grid lines with and without the argument.
-# Under "simple_white", which has no grid, the argument added 10 lines in rgb(232,232,232)
-# (runs/behavior.txt). So the argument either does nothing or brings back the ink that the
-# template erased. A call that also sets gridcolor or gridwidth has muted the grid on purpose and
-# is left alone. The rule reads the literal True on an x or y axis of a plotly figure, so the
-# graticule of a map is left alone.
-# The fix is unsafe: showgrid=False removes the grid lines from the figure.
 id: explicit-grid
 language: python
 severity: info
@@ -63,17 +51,10 @@ utils:
         all:
           - has: { field: function, kind: attribute, has: { field: attribute, regex: '^(update_|add_|for_each_)' } }
           - has: { stopBy: { not: { any: [{ kind: call }, { kind: attribute }] } }, matches: { new-figure: { PX: { matches: { px: { ALIAS: { pattern: $PX } } } }, GO: { matches: { go: { ALIAS: { pattern: $GO } } } } } } }
-  # What a method is called on: the figure itself, or a variable. xpd keeps a match on a
-  # variable only when `holds` in the metadata of this document proves what it holds: the
-  # nearest earlier statement that binds $FIG is `$FIG = <figure>`, however far back, or $FIG is
-  # a parameter and every call of its function in the file passes a figure. Any other binding
-  # of the name on the way, such as a loop variable, a `with ... as` or an import, ends the
-  # proof, so the rule is silent there.
   figure:
     any:
       - matches: figure-expr
       - { kind: identifier, pattern: $FIG }
-  # A call that sets layout: update_layout on a plotly figure, go.Layout or go.Figure.
   layout-call:
     kind: call
     any:
@@ -82,11 +63,6 @@ utils:
 fix: 'False'
 metadata: { style: house, fix: unsafe, holds: { FIG: { any: [{ matches: figure-expr }, { matches: figure-type }] } } }
 ---
-# A grid in black is the dark grid the book names. plotly 7.1.0 kept gridcolor="black" as written
-# (runs/behavior.txt). The rule reads black in its four spellings, on an x or y axis of a plotly
-# figure. How dark another color is against the background cannot be read from the code, so every
-# other color is left alone. A call that also sets showgrid=False draws no grid and is left alone.
-# The rule has no fix, because the pale color to use depends on the background.
 id: explicit-grid
 language: python
 severity: info

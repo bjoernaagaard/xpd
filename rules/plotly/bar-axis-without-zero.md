@@ -17,6 +17,9 @@ The rule reports a bar chart whose value axis is given a range that starts above
 | `go.Figure(data=[go.Bar(...)], layout=...)` | `yaxis=dict(range=...)` in the layout, or `layout_yaxis_range=...` |
 | a `go.Figure()` that gets its bars from `fig.add_trace(go.Bar(...))` or `fig.add_bar(...)` | the same three settings afterwards |
 
+For `px.histogram`, the `range_y` check requires an `x` keyword and leaves calls with a `y`
+keyword alone. This limits the check to histograms whose bars rise along the y axis.
+
 ## How to fix it
 
 `xpd check --fix --unsafe-fixes` resets the lower bound of the explicit range list to `0` (for example `[90, 101]` -> `[0, 101]`). It is unsafe because switching to `px.scatter` or dropping the range altogether may be preferred.

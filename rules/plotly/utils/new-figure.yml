@@ -1,4 +1,3 @@
-# A call that makes a plotly figure.
 id: new-figure
 language: python
 arguments: [PX, GO]

@@ -1,12 +1,3 @@
-# Tufte, vdqi.md line 4092, printed page 108: "This moiré vibration, probably the most common form
-# of graphical clutter, is inevitably bad art and bad data graphics." Line 4430, printed page 111:
-# "Cross-hatching should be replaced with tint screens of shades of gray. Specific areas on a
-# graphic should be labeled with words rather than encoded with hatching."
-# px.bar(pattern_shape="sex") resolved the marker.pattern.shape of its two traces to "" and "/" on
-# plotly 7.1.0, and the drawn figure held two pattern images, where the same chart without
-# pattern_shape held none (runs/behavior.txt). The five px functions are the ones whose signature
-# has pattern_shape (runs/lists.txt). The rule reads a column name written as a string. It has no
-# fix, because the shades or the labels that replace the hatching are not in the file.
 id: pattern-fill
 language: python
 severity: warning
@@ -17,10 +8,6 @@ rule:
     - has: { field: function, kind: attribute, all: [{ has: { field: attribute, regex: '^(area|bar|bar_polar|histogram|timeline)$' } }, { has: { field: object, matches: { px: { ALIAS: { pattern: $PX } } } } }] }
     - has: { field: arguments, has: { kind: keyword_argument, all: [{ has: { field: name, regex: '^(pattern_shape)$' } }, { has: { field: value, kind: string, pattern: $P } }] } }
 ---
-# The same hatching on a go trace: marker_pattern_shape, or shape inside marker.pattern. The eight
-# trace types are the ones with marker.pattern on plotly 7.1.0 (runs/lists.txt).
-# go.Bar(marker_pattern_shape="/") resolved to the shape "/" with one pattern image drawn, and the
-# shape "" drew none, so an empty string is left alone, and so is a name.
 id: pattern-fill
 language: python
 severity: warning
@@ -42,8 +29,6 @@ rule:
                     stopBy: { kind: argument_list }
                     any: [{ kind: keyword_argument, has: { field: name, regex: '^(pattern|marker_pattern)$' } }, { kind: pair, has: { field: key, regex: '^["'']pattern["'']$' } }]
 ---
-# A filled go.Scatter takes the hatching as fillpattern. go.Scatter(fillpattern=dict(shape="x"))
-# resolved to the shape "x" with one pattern image drawn (runs/behavior.txt).
 id: pattern-fill
 language: python
 severity: warning

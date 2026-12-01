@@ -1,16 +1,3 @@
-# Tufte on small multiples, vdqi.md line 6842, printed page 170: "Small multiples resemble the
-# frames of a movie: a series of graphics, showing the same combination of variables, indexed by
-# changes in another variable." Line 7041, printed page 175, lists them as "inevitably
-# comparative". Line 6797, printed page 168: "Maximize data density and the size of the data
-# matrix, within reason."
-# animation_frame shows one frame at a time. On plotly 7.1.0, px.scatter of the gapminder data
-# with animation_frame="year" made 12 frames and drew 142 of the 1,704 rows at once. The same call
-# with facet_col="year" and facet_col_wrap=4 drew 12 panels with all 1,704 rows
-# (runs/behavior.txt). The 28 px functions are the ones whose signature has animation_frame
-# (runs/lists.txt). 17 of them have facet_col as well, and this document reads those. The other 11
-# raise TypeError for facet_col, as px.scatter_3d and px.scatter_map did, so the second document
-# names make_subplots for them. The rule is info and has no fix, because the panels need room, and
-# with many frames an animation can be the better choice.
 id: animation-frame
 language: python
 severity: info
@@ -22,7 +9,6 @@ rule:
     - has: { field: arguments, has: { kind: keyword_argument, pattern: $F, all: [{ has: { field: name, regex: '^animation_frame$' } }, { has: { field: value, kind: string } }] } }
 metadata: { style: house }
 ---
-# The 11 px functions with animation_frame and without facet_col.
 id: animation-frame
 language: python
 severity: info
@@ -34,13 +20,6 @@ rule:
     - has: { field: arguments, has: { kind: keyword_argument, pattern: $F, all: [{ has: { field: name, regex: '^animation_frame$' } }, { has: { field: value, kind: string } }] } }
 metadata: { style: house }
 ---
-# The same animation built from go.Frame objects: frames= in go.Figure or in update on a plotly
-# figure, or fig.frames = ... after it is made. On plotly 7.1.0 a go.Figure with three frames of
-# one point each held the 3 frames and drew 1 point, and the page that to_html wrote passed the
-# three frames to Plotly.addFrames, so the reader sees them one after another. The same three
-# points in make_subplots(rows=1, cols=3) drew all 3 (runs/v2/A/probe_a.txt). Frames copied from
-# another figure, as frames=fig.frames, are left alone, because the figure they come from is
-# reported where it is made.
 id: animation-frame
 language: python
 severity: info
@@ -73,18 +52,10 @@ utils:
         all:
           - has: { field: function, kind: attribute, has: { field: attribute, regex: '^(update_|add_|for_each_)' } }
           - has: { stopBy: { not: { any: [{ kind: call }, { kind: attribute }] } }, matches: { new-figure: { PX: { matches: { px: { ALIAS: { pattern: $PX } } } }, GO: { matches: { go: { ALIAS: { pattern: $GO } } } } } } }
-  # What a method is called on: the figure itself, or a variable. xpd keeps a match on a
-  # variable only when `holds` in the metadata of this document proves what it holds: the
-  # nearest earlier statement that binds $FIG is `$FIG = <figure>`, however far back, or $FIG is
-  # a parameter and every call of its function in the file passes a figure. Any other binding
-  # of the name on the way, such as a loop variable, a `with ... as` or an import, ends the
-  # proof, so the rule is silent there.
   figure:
     any:
       - matches: figure-expr
       - { kind: identifier, pattern: $FIG }
-  # Frames that the code makes itself: not None, not an empty list and not the frames of
-  # another figure.
   own-frames:
     not:
       any:

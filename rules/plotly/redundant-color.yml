@@ -1,13 +1,3 @@
-# Tufte, vdqi.md line 3877, printed page 100: "Erase redundant data-ink, within reason."
-# color= with the column that x= or y= already shows encodes one variable twice. On plotly 7.1.0,
-# px.bar(x="day", y="tip") drew one trace and no legend. With color="day" as well it drew four
-# traces and a legend of four entries, Fri, Sat, Sun and Thur, the same four words as the tick
-# labels of the x axis. With color="tip" it drew a colorbar for the numbers that the bar heights
-# show (runs/behavior.txt). The rule compares the two column names as written strings. The 13 px
-# functions are the ones whose signature has color, x and y (runs/lists.txt). The rule is info.
-# Unsafe: the fixed chart draws every mark in one color and no legend, where one color for each
-# category can be meant to match another chart. The fix drops the comments inside the
-# parentheses.
 id: redundant-color
 language: python
 severity: info
@@ -41,13 +31,6 @@ transform:
 fix: $FN($REST)
 metadata: { style: house, fix: unsafe }
 ---
-# The same double encoding on go.Bar: marker_color, or color in marker, set to the same expression
-# as x or y. On plotly 7.1.0 go.Bar(x=["a", "b", "c"], y=v, marker_color=v) with v = [1, 2, 4]
-# resolved marker.color to (1, 2, 4) on the colorscale from #0d0887 to #f0f921, and drew the bars
-# in rgb(13, 8, 135), rgb(156, 23, 158) and rgb(240, 249, 33), where the same bars without
-# marker_color were all rgb(99, 110, 250) (runs/v2/A/probe_a.txt). The bar length already shows
-# the values, so the colors repeat them. A written string or number is left alone. No fix, because
-# the one color to use is not in the file.
 id: redundant-color
 language: python
 severity: info
