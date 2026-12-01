@@ -189,7 +189,7 @@ def variance_and_breaks(y: pd.Series) -> tuple[Fact | None, Fact]:
             "half_variance_ratio": variance_ratio,
         }
     lag = np.column_stack((np.ones(len(values) - 1), values[:-1]))
-    residual = values[1:] - lag @ np.linalg.lstsq(lag, values[1:], rcond=None)[0]
+    residual = values[1:] - lag @ np.linalg.lstsq(lag, values[1:])[0]
     return {
         "arch_p": p_value(het_arch, values - values.mean()),
         "lag1_squared_residual_arch_p": p_value(het_arch, residual**2),
@@ -531,7 +531,7 @@ def measure_panel(data: PanelSource) -> Fact:
         measure_series(
             str(entity), group, claims.get(str(entity), []) if isinstance(claims, dict) else claims
         )
-        for entity, group in panel.groupby("unique_id", sort=True)
+        for entity, group in panel.groupby("unique_id")
     ]
     reserved = {
         "unique_id",

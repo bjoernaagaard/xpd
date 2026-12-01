@@ -547,7 +547,7 @@ def pooled_probabilities(
         terms = observed * np.log(clipped) + (1.0 - observed) * np.log(1.0 - clipped)
         logloss = float(-np.mean(terms))
     else:
-        stacked = np.concatenate([item[3] for item in events], axis=0)
+        stacked = np.concatenate([item[3] for item in events])
         probs, one_hot = stacked[:, :, 0], stacked[:, :, 1]
         brier = float(np.mean(np.square(probs - one_hot)))
         clipped = np.clip(probs, eps, 1.0 - eps)
@@ -1009,11 +1009,7 @@ def build_fold_settings(model: dict) -> FoldSettings:
     estimator = model["estimator"]
     baseline = model.get("baseline")
     if baseline is None:
-        baseline = (
-            DummyClassifier(strategy="prior")
-            if is_classifier(estimator)
-            else DummyRegressor(strategy="mean")
-        )
+        baseline = DummyClassifier() if is_classifier(estimator) else DummyRegressor()
     size = len(model["y"])
     shape = getattr(model["X"], "shape", None)
     if (shape[0] if shape is not None else len(model["X"])) != size:

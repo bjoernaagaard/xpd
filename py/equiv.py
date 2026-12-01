@@ -216,7 +216,6 @@ def compare_column(old: pd.Series, new: pl.Series, expected: str, contract: Cont
             old.to_numpy(dtype="float64", na_value=np.nan),
             rtol=0,
             atol=contract.float_atol.get(new.name, 0),
-            equal_nan=True,
             err_msg=label,
         )
         return

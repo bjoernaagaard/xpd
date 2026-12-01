@@ -23,7 +23,7 @@ except ImportError as e:
 
 def unique_count(s: pd.Series) -> int | None:
     try:
-        return s.nunique(dropna=True)
+        return s.nunique()
     except TypeError:  # cells hold unhashable values such as lists or dicts
         return None
 
