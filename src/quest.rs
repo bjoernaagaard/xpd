@@ -12,16 +12,16 @@ use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::Duration;
 
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result, ensure};
 use clap::Subcommand;
 use duroxide::providers::sqlite::SqliteProvider;
 use duroxide::runtime::Runtime;
 use duroxide::runtime::registry::{ActivityRegistry, OrchestrationRegistry};
 use duroxide::{Client, OrchestrationContext, OrchestrationStatus};
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
+use crate::ledger::durable;
 use crate::ledger::{self, WorkflowId};
 use crate::output::Format;
 use crate::source;
@@ -189,12 +189,6 @@ enum Decision {
         note: Option<String>,
     },
     Resume,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-struct Request {
-    receipt: String,
-    decision: Decision,
 }
 
 impl QuestCommand {
@@ -706,30 +700,22 @@ async fn orchestrate(ctx: OrchestrationContext, start: StartInput) -> Result<Que
         Err(error) => {
             state.stage = QuestStage::Error;
             state.error = Some(error);
-            ctx.set_custom_status(serde_json::to_string(&state).map_err(|err| err.to_string())?);
-            ctx.set_kv_value_typed(&start.receipt, &state.error);
+            durable::publish_workflow_error(&ctx, &start.receipt, &state, state.error.as_deref())?;
             return Ok(state);
         }
     }
     refresh_plan(&mut state);
 
-    let mut receipt = start.receipt;
-    let mut rejection = None::<String>;
-    loop {
-        ctx.set_custom_status(serde_json::to_string(&state).map_err(|err| err.to_string())?);
-        ctx.set_kv_value_typed(&receipt, &rejection);
-        if state.stage == QuestStage::Complete {
-            return Ok(state);
-        }
-        let raw = ctx.dequeue_event(DECISIONS).await;
-        let request: Request = serde_json::from_str(&raw).map_err(|err| err.to_string())?;
-        ctx.clear_kv_value(receipt);
-        receipt = request.receipt;
-        rejection = apply_decision(&ctx, &mut state, request.decision)
-            .await
-            .err()
-            .map(|err| err.to_string());
-    }
+    durable::run_workflow_decision_loop(
+        &ctx,
+        DECISIONS,
+        start.receipt,
+        &mut state,
+        |current| current.stage == QuestStage::Complete,
+        apply_decision,
+    )
+    .await?;
+    Ok(state)
 }
 
 async fn apply_decision(
@@ -908,30 +894,12 @@ async fn execute(command: QuestCommand, root: PathBuf, run_id: &str) -> Result<Q
 }
 
 async fn enqueue(client: &Client, run_id: &str, receipt: &str, decision: Decision) -> Result<()> {
-    let payload = serde_json::to_string(&Request {
-        receipt: receipt.to_owned(),
-        decision,
-    })?;
-    client
-        .enqueue_event(run_id, DECISIONS, payload)
-        .await
-        .context("cannot send decision to quest run")
+    durable::enqueue_workflow_decision(client, run_id, DECISIONS, receipt, decision, "quest").await
 }
 
 async fn wait_for_receipt(client: &Client, run_id: &str, receipt: &str) -> Result<QuestRun> {
-    tokio::select! {
-        biased;
-        reply = client.wait_for_kv_value_typed::<Option<String>>(run_id, receipt, WAIT_TIMEOUT) => {
-            if let Some(rejected) = reply? {
-                bail!("{rejected}");
-            }
-            read_state(client.get_orchestration_status(run_id).await?)?
-                .context("missing quest state after receipt")
-        }
-        done = client.wait_for_orchestration(run_id, WAIT_TIMEOUT) => {
-            read_state(done?)?.context("missing completed quest")
-        }
-    }
+    durable::wait_for_workflow_receipt(client, run_id, receipt, WAIT_TIMEOUT, "quest", "quest")
+        .await
 }
 
 async fn start_worker(provider: Arc<SqliteProvider>, root: Arc<Path>) -> Arc<Runtime> {
@@ -959,44 +927,15 @@ async fn start_worker(provider: Arc<SqliteProvider>, root: Arc<Path>) -> Arc<Run
 }
 
 fn read_state(status: OrchestrationStatus) -> Result<Option<QuestRun>> {
-    match status {
-        OrchestrationStatus::Failed { details, .. } => {
-            bail!("quest workflow failed: {details:?}")
-        }
-        OrchestrationStatus::Completed { output, .. }
-        | OrchestrationStatus::Running {
-            custom_status: Some(output),
-            ..
-        } => Ok(Some(serde_json::from_str(&output)?)),
-        _ => Ok(None),
-    }
+    durable::read_workflow_state(status, "quest")
 }
 
 fn store_path(root: &Path, run: &str, mode: StoreMode) -> Result<PathBuf> {
-    let state = env::var_os("XDG_STATE_HOME")
-        .map(PathBuf::from)
-        .filter(|path| path.is_absolute())
-        .or_else(|| env::home_dir().map(|path| path.join(".local/state")))
-        .context("cannot find the user state directory for quest runs")?;
-    let namespace = Sha256::digest(root.as_os_str().as_encoded_bytes());
-    let runs = state.join("xpd/quests").join(format!("{namespace:x}"));
-    if mode == StoreMode::Create {
-        let mut builder = fs::DirBuilder::new();
-        #[cfg(unix)]
-        std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
-        builder.recursive(true).create(&runs)?;
-    }
-    let path = runs.join(format!("{run}.sqlite"));
-    ensure!(
-        !path.is_symlink(),
-        "invalid quest database {}",
-        path.display()
-    );
-    ensure!(
-        mode == StoreMode::Create || path.is_file(),
-        "unknown quest {run}"
-    );
-    Ok(path)
+    let store_mode = match mode {
+        StoreMode::Create => durable::LocalStoreMode::Create,
+        StoreMode::Existing => durable::LocalStoreMode::Existing,
+    };
+    durable::local_run_store_path(root, "xpd/quests", run, store_mode, "quest", "quest")
 }
 
 fn print_quest(state: &QuestRun, format: Format) -> Result<()> {

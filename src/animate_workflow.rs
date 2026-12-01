@@ -18,6 +18,7 @@ use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use crate::animate::runner;
+use crate::ledger::durable;
 
 const ORCHESTRATION: &str = "xpd.animate.workflow";
 const RENDER: &str = "xpd.animate.render";
@@ -438,43 +439,24 @@ async fn worker(provider: Arc<SqliteProvider>) -> Arc<Runtime> {
 }
 
 fn read_state(status: OrchestrationStatus) -> Result<Option<AnimationRun>> {
-    match status {
-        OrchestrationStatus::Failed { details, .. } => {
-            bail!("animation workflow failed: {details:?}")
-        }
-        OrchestrationStatus::Completed { output, .. }
-        | OrchestrationStatus::Running {
-            custom_status: Some(output),
-            ..
-        } => Ok(Some(serde_json::from_str(&output)?)),
-        _ => Ok(None),
-    }
+    durable::read_workflow_state(status, "animation")
 }
 
 fn store_path(run: &str, action: &Workflow) -> Result<PathBuf> {
-    let create = matches!(action, Workflow::Start { .. });
-    let state = env::var_os("XDG_STATE_HOME")
-        .map(PathBuf::from)
-        .filter(|p| p.is_absolute())
-        .or_else(|| env::home_dir().map(|p| p.join(".local/state")))
-        .context("cannot find the user state directory for animation runs")?;
+    let mode = if matches!(action, Workflow::Start { .. }) {
+        durable::LocalStoreMode::Create
+    } else {
+        durable::LocalStoreMode::Existing
+    };
     let project = env::current_dir()?.canonicalize()?;
-    let namespace = Sha256::digest(project.as_os_str().as_encoded_bytes());
-    let runs = state.join("xpd/animate").join(format!("{namespace:x}"));
-    if create {
-        let mut builder = fs::DirBuilder::new();
-        #[cfg(unix)]
-        std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
-        builder.recursive(true).create(&runs)?;
-    }
-    let path = runs.join(format!("{run}.sqlite"));
-    ensure!(
-        !path.is_symlink(),
-        "invalid animation database {}",
-        path.display()
-    );
-    ensure!(create || path.is_file(), "unknown animation run {run}");
-    Ok(path)
+    durable::local_run_store_path(
+        &project,
+        "xpd/animate",
+        run,
+        mode,
+        "animation",
+        "animation run",
+    )
 }
 
 impl Workflow {

@@ -24,7 +24,7 @@ use crate::style::Style;
 use crate::workspace::Workspace;
 
 pub(crate) mod adapter_runner;
-mod durable;
+pub(crate) mod durable;
 mod durable_store;
 mod feature_evidence;
 mod gate_judge;

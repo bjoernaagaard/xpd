@@ -16,12 +16,14 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail, ensure};
 use duroxide::providers::Provider;
 use duroxide::providers::sqlite::SqliteProvider;
 use duroxide::runtime::Runtime;
 use duroxide::runtime::registry::{ActivityRegistry, OrchestrationRegistry};
-use duroxide::{Client, OrchestrationStatus};
+use duroxide::{Client, OrchestrationContext, OrchestrationStatus};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use sha2::{Digest, Sha256};
 
 #[cfg(feature = "ledger-distributed")]
 use super::orchestration::Command;
@@ -220,7 +222,7 @@ pub(crate) async fn start_local_runtime(
 ///
 /// The `Debug` view names only the instance, so no store detail leaks into a
 /// log line.
-pub(crate) struct LedgerOrchestratorClient {
+pub(super) struct LedgerOrchestratorClient {
     client: Client,
     instance_id: String,
 }
@@ -410,7 +412,7 @@ fn dispatch(
 /// own receipt, and both runtimes shut down before the snapshot returns. A
 /// receipt that says the command was rejected still returns its snapshot, so
 /// the caller can print the stage that comes next and choose its exit code.
-pub(crate) fn run_command(
+pub(super) fn run_command(
     config: &ProviderConfig,
     instance_id: &str,
     activities: ActivityRegistry,
@@ -427,7 +429,7 @@ pub(crate) fn run_command(
 }
 
 /// Starts a run on a runtime built only for it, and waits for its receipt.
-pub(crate) fn start_command(
+pub(super) fn start_command(
     config: &ProviderConfig,
     instance_id: &str,
     activities: ActivityRegistry,
@@ -627,5 +629,160 @@ mod publish {
         Ok(git::output(&scratch.0, &["rev-parse", "HEAD"])?
             .trim()
             .to_owned())
+    }
+}
+
+/// Envelope pairing one workflow decision with its receipt key in Duroxide's KV store.
+#[derive(Serialize, Deserialize)]
+struct WorkflowDecisionEnvelope<D> {
+    receipt: String,
+    decision: D,
+}
+
+/// Whether opening a local workflow SQLite database creates a new file or requires an existing one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum LocalStoreMode {
+    Create,
+    Existing,
+}
+
+/// Resolves the per-project SQLite database path for a local Duroxide workflow run.
+pub(crate) fn local_run_store_path(
+    root: &Path,
+    subdir: &str,
+    run: &str,
+    mode: LocalStoreMode,
+    kind_label: &str,
+    unknown_label: &str,
+) -> Result<PathBuf> {
+    let create = mode == LocalStoreMode::Create;
+    let state = std::env::var_os("XDG_STATE_HOME")
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
+        .or_else(|| std::env::home_dir().map(|path| path.join(".local/state")))
+        .with_context(|| format!("cannot find the user state directory for {kind_label} runs"))?;
+    let namespace = Sha256::digest(root.as_os_str().as_encoded_bytes());
+    let runs = state.join(subdir).join(format!("{namespace:x}"));
+    if create {
+        let mut builder = std::fs::DirBuilder::new();
+        #[cfg(unix)]
+        std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+        builder.recursive(true).create(&runs)?;
+    }
+    let path = runs.join(format!("{run}.sqlite"));
+    ensure!(
+        !path.is_symlink(),
+        "invalid {kind_label} database {}",
+        path.display()
+    );
+    ensure!(create || path.is_file(), "unknown {unknown_label} {run}");
+    Ok(path)
+}
+
+/// Decodes a workflow's serialized JSON state from a Duroxide orchestration status.
+pub(crate) fn read_workflow_state<T: DeserializeOwned>(
+    status: OrchestrationStatus,
+    workflow_label: &str,
+) -> Result<Option<T>> {
+    match status {
+        OrchestrationStatus::Failed { details, .. } => {
+            bail!("{workflow_label} workflow failed: {details:?}")
+        }
+        OrchestrationStatus::Completed { output, .. }
+        | OrchestrationStatus::Running {
+            custom_status: Some(output),
+            ..
+        } => Ok(Some(serde_json::from_str(&output)?)),
+        _ => Ok(None),
+    }
+}
+
+/// Enqueues a serialized receipt-tagged decision event onto a Duroxide workflow instance.
+pub(crate) async fn enqueue_workflow_decision<D: Serialize>(
+    client: &Client,
+    run_id: &str,
+    queue: &str,
+    receipt: &str,
+    decision: D,
+    workflow_label: &str,
+) -> Result<()> {
+    let payload = serde_json::to_string(&WorkflowDecisionEnvelope {
+        receipt: receipt.to_owned(),
+        decision,
+    })?;
+    client
+        .enqueue_event(run_id, queue, payload)
+        .await
+        .with_context(|| format!("cannot send decision to {workflow_label} run"))
+}
+
+/// Waits for a workflow receipt acknowledgement or completion and returns the latest state.
+pub(crate) async fn wait_for_workflow_receipt<T: DeserializeOwned>(
+    client: &Client,
+    run_id: &str,
+    receipt: &str,
+    timeout: Duration,
+    workflow_label: &str,
+    completed_label: &str,
+) -> Result<T> {
+    tokio::select! {
+        biased;
+        reply = client.wait_for_kv_value_typed::<Option<String>>(run_id, receipt, timeout) => {
+            if let Some(rejected) = reply? {
+                bail!("{rejected}");
+            }
+            read_workflow_state(client.get_orchestration_status(run_id).await?, workflow_label)?
+                .with_context(|| format!("missing {workflow_label} state after receipt"))
+        }
+        done = client.wait_for_orchestration(run_id, timeout) => {
+            read_workflow_state(done?, workflow_label)?
+                .with_context(|| format!("missing completed {completed_label}"))
+        }
+    }
+}
+
+/// Publishes a startup failure state and error receipt from a Duroxide orchestration.
+pub(crate) fn publish_workflow_error<S: Serialize>(
+    ctx: &OrchestrationContext,
+    receipt: &str,
+    state: &S,
+    error: Option<&str>,
+) -> std::result::Result<(), String> {
+    ctx.set_custom_status(serde_json::to_string(state).map_err(|err| err.to_string())?);
+    ctx.set_kv_value_typed(receipt, &error);
+    Ok(())
+}
+
+/// Runs the shared custom-status / KV-receipt / decision-queue loop for interactive Duroxide workflows.
+pub(crate) async fn run_workflow_decision_loop<S, D, F>(
+    ctx: &OrchestrationContext,
+    queue: &str,
+    initial_receipt: String,
+    state: &mut S,
+    is_complete: impl Fn(&S) -> bool,
+    mut apply: F,
+) -> std::result::Result<(), String>
+where
+    S: Serialize,
+    D: DeserializeOwned,
+    F: AsyncFnMut(&OrchestrationContext, &mut S, D) -> Result<()>,
+{
+    let mut receipt = initial_receipt;
+    let mut rejection = None::<String>;
+    loop {
+        ctx.set_custom_status(serde_json::to_string(state).map_err(|err| err.to_string())?);
+        ctx.set_kv_value_typed(&receipt, &rejection);
+        if is_complete(state) {
+            return Ok(());
+        }
+        let raw = ctx.dequeue_event(queue).await;
+        let request: WorkflowDecisionEnvelope<D> =
+            serde_json::from_str(&raw).map_err(|err| err.to_string())?;
+        ctx.clear_kv_value(receipt);
+        receipt = request.receipt;
+        rejection = apply(ctx, state, request.decision)
+            .await
+            .err()
+            .map(|err| err.to_string());
     }
 }
