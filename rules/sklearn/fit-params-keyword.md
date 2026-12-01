@@ -16,6 +16,9 @@ The rule reports `fit_params=` on `cross_val_score`, `cross_validate`, `cross_va
 
 The unsafe fix writes `params=` for `fit_params=` on the cross-validation functions, because the old form raises. The search form has no fix.
 
+When the call already passes `params=` or has a `**` argument that can supply it, the rule reports
+the call and leaves the merge of the arguments to the caller.
+
 xpd applies the replacement with `--fix --unsafe-fixes`.
 
 The keyword raises TypeError on scikit-learn 1.9.1. The documents for `cross_val_score`,

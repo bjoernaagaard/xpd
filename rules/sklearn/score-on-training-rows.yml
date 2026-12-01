@@ -1,8 +1,3 @@
-# A model scored on the rows it was fitted on reports how well it remembers them. The rule
-# reports such a score only when no held-out rows are scored in the function around it, in the
-# functions next to that one, or in the file when the score sits outside a function. Held-out
-# rows are a predict or score on a name with test, val or holdout in it, or a cross-validation
-# or search. The rule reads variable names. No fix, because the held-out rows are not in the file.
 id: score-on-training-rows
 language: python
 severity: error
@@ -24,7 +19,6 @@ utils:
           any: [{ kind: function_definition }, { kind: module }]
           stopBy: { kind: function_definition }
           has: { stopBy: end, matches: held-out-call }
-      # A helper that scores the training rows often sits next to one that scores the test rows.
       - inside:
           kind: function_definition
           stopBy: { kind: function_definition }

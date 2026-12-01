@@ -26,6 +26,9 @@ and `sklearn.feature_extraction.stop_words`. It also reports the following forms
 - positional arguments past the keyword-only marker
 - splitters given the data the way `sklearn.cross_validation` took it
 
+The rule leaves compatibility paths guarded by a version check or a matching exception handler
+alone. A file that defines its own `get_feature_names` is also excluded from that check.
+
 ## How to fix it
 
 The unsafe fixes for `multi_class="ovr"` and `cv="prefit"` can import their wrappers when the names are available.

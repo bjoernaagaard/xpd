@@ -1,15 +1,3 @@
-# Each document finds a scikit-learn form that raises on 1.9.1: a module or name that was
-# removed, a keyword that the signature no longer has, a value that parameter validation refuses,
-# or a positional argument that the signature takes only by keyword. Code inside a try block that
-# catches the error, or behind a version check, is a compatibility path and stays silent.
-# A fix here turns code that raises into code that runs. A fix is safe when an older release ran
-# both forms and the new form gave the same object, or a fit and an output with equal pickles, on
-# real data. The comment above a safe fix names that release. The fitted model keeps the value it
-# was given, so a renamed keyword or value still reads differently as a parameter. Where the
-# source documents a keyword as renamed, the message says so.
-# The long name lists come from scikit-learn 1.9.1 itself: its public modules, the names each
-# subpackage exports, and the signatures that take arguments only by keyword.
-
 id: removed-in-sklearn
 language: python
 severity: error
@@ -26,9 +14,6 @@ rule:
 fix: sklearn.model_selection
 metadata: { fix: unsafe }
 ---
-# The same modules, where a name has no twin in sklearn.model_selection, such as LabelKFold, or
-# where the module itself is imported. No fix, because the code that reads those names is
-# elsewhere.
 id: removed-in-sklearn
 language: python
 severity: error
@@ -45,7 +30,6 @@ rule:
           regex: '^from\s+sklearn\s+import\b[^#]*\b(cross_validation|grid_search|learning_curve)\b'
     - not: { matches: compat-code }
 ---
-# joblib is a dependency of scikit-learn, listed in its pyproject.toml, so it is installed.
 id: removed-in-sklearn
 language: python
 severity: error
@@ -57,8 +41,6 @@ rule:
 fix: import joblib
 metadata: { fix: unsafe }
 ---
-# Safe: on scikit-learn 0.22.2 with joblib 0.14.1 each of these names in sklearn.externals.joblib
-# was the same object as in joblib.
 id: removed-in-sklearn
 language: python
 severity: error
@@ -74,8 +56,6 @@ rule:
 fix: joblib
 metadata: { fix: safe }
 ---
-# Unsafe: on scikit-learn 0.22.2 the module sklearn.externals.joblib was not the module joblib,
-# and it also held sys, warnings and msg.
 id: removed-in-sklearn
 language: python
 severity: error
@@ -93,8 +73,6 @@ rule:
 fix: joblib
 metadata: { fix: unsafe }
 ---
-# No fix, because the import binds another name too, or the code reads the module by its full name
-# elsewhere.
 id: removed-in-sklearn
 language: python
 severity: error
@@ -108,8 +86,6 @@ rule:
       not: { regex: '^from\s+sklearn\.externals\s+import\s+joblib\s*$' }
   not: { matches: compat-code }
 ---
-# No fix, because each name of six has its own Python 3 name, and the code that uses it is
-# elsewhere.
 id: removed-in-sklearn
 language: python
 severity: error
@@ -124,7 +100,6 @@ rule:
       regex: '^from\s+sklearn\.externals\s+import\b[^#]*\bsix\b'
   not: { matches: compat-code }
 ---
-# No fix, because the advice is another dataset.
 id: removed-in-sklearn
 language: python
 severity: error
@@ -137,8 +112,6 @@ rule:
       regex: '^(sklearn\.)?datasets\.'
   not: { matches: compat-code }
 ---
-# No fix, because SimpleImputer is in another module, the code that uses the name is elsewhere,
-# and axis has no counterpart.
 id: removed-in-sklearn
 language: python
 severity: error
@@ -151,11 +124,6 @@ rule:
       regex: '^(sklearn\.)?preprocessing\.'
   not: { matches: compat-code }
 ---
-# A dotted path to a submodule that 1.9.1 does not have, such as sklearn.linear_model.logistic,
-# which older releases had before the module was made private. The fix applies when every name
-# the statement imports is exported by the subpackage.
-# Safe: on scikit-learn 0.19.2, 0.20.4, 0.21.3, 0.22.2 and 0.23.2 each listed name was the same
-# object in each listed module as in its subpackage.
 id: removed-in-sklearn
 language: python
 severity: error
@@ -178,9 +146,6 @@ transform:
 fix: $P
 metadata: { fix: safe }
 ---
-# The same dotted paths, where a module was not in scikit-learn 0.19.2 to 0.23.2, or the import
-# brings in VALID_METRICS from a neighbors module or all_estimators from sklearn.utils.testing.
-# Unsafe: on scikit-learn 0.23.2 neither name was the same object as the one in its subpackage.
 id: removed-in-sklearn
 language: python
 severity: error
@@ -206,8 +171,6 @@ transform:
 fix: $P
 metadata: { fix: unsafe }
 ---
-# No fix, because the names come from more than one public module, or the module itself is
-# imported.
 id: removed-in-sklearn
 language: python
 severity: error
@@ -229,7 +192,6 @@ rule:
     - inside: { kind: import_statement }
     - inside: { kind: aliased_import, inside: { kind: import_statement } }
 ---
-# No fix, because private names, such as BaseForest or _tree, have no public home to point to.
 id: removed-in-sklearn
 language: python
 severity: error
@@ -249,8 +211,6 @@ rule:
     regex: '\bimport\b[^#]*\b(_\w+|Base[A-Z]\w*)'
     not: { any: [{ regex: '^from\s+sklearn\.base\.\w+\s+import\s+\(?[\s,]*((AttrsDict|BaseEstimator|BiclusterMixin|ClassNamePrefixFeaturesOutMixin|ClassifierMixin|ClassifierTags|ClusterMixin|DensityMixin|InconsistentVersionWarning|MetaEstimatorMixin|MultiOutputMixin|OneToOneFeatureMixin|OutlierMixin|ParamsDict|RegressorMixin|RegressorTags|ReprHTMLMixin|Tags|TargetTags|TransformerMixin|TransformerTags|check_array|check_is_fitted|clone|config_context|copy|defaultdict|estimator_html_repr|functools|get_config|get_tags|inspect|is_classifier|is_clusterer|is_outlier_detector|is_pandas_na|is_regressor|is_scalar_nan|np|numbers|platform|re|validate_parameter_constraints|warnings)(\s+as\s+\w+)?[\s,]*)+\)?\s*$' }, { regex: '^from\s+sklearn\.calibration\.\w+\s+import\s+\(?[\s,]*((BaseEstimator|CalibratedClassifierCV|CalibrationDisplay|ClassifierMixin|FrozenEstimator|HalfBinomialLoss|HalfMultinomialLoss|HalfMultinomialLossArrayAPI|HasMethods|Integral|Interval|IsotonicRegression|LabelEncoder|LeaveOneOut|LinearSVC|MetaEstimatorMixin|MetadataRouter|MethodMapping|Parallel|Real|RegressorMixin|StrOptions|calibration_curve|check_array|check_classification_targets|check_consistent_length|check_cv|check_is_fitted|clone|column_or_1d|cross_val_predict|delayed|expit|get_namespace|get_namespace_and_device|get_tags|indexable|label_binarize|log|minimize|minimize_scalar|move_to|np|process_routing|signature|softmax|validate_params|warnings|xpx)(\s+as\s+\w+)?[\s,]*)+\)?\s*$' }, { regex: '^from\s+sklearn\.callback\.\w+\s+import\s+\(?[\s,]*((AutoPropagatedCallback|CallbackContext|CallbackSupportMixin|FitCallback|ProgressBar|ScoringMonitor|ScoringMonitorLog|with_callbacks)(\s+as\s+\w+)?[\s,]*)+\)?\s*$' }, { regex: '^from\s+sklearn\.cluster\.\w+\s+import\s+\(?[\s,]*((AffinityPropagation|AgglomerativeClustering|Birch|BisectingKMeans|DBSCAN|FeatureAgglomeration|HDBSCAN|KMeans|MeanShift|MiniBatchKMeans|OPTICS|SpectralBiclustering|SpectralClustering|SpectralCoclustering|affinity_propagation|cluster_optics_dbscan|cluster_optics_xi|compute_optics_graph|dbscan|estimate_bandwidth|get_bin_seeds|k_means|kmeans_plusplus|linkage_tree|mean_shift|spectral_clustering|ward_tree)(\s+as\s+\w+)?[\s,]*)+\)?\s*$' }, { regex: '^from\s+sklearn\.compose\.\w+\s+import\s+\(?[\s,]*((ColumnTransformer|TransformedTargetRegressor|make_column_selector|make_column_transformer)(\s+as\s+\w+)?[\s,]*)+\)?\s*$' }, { regex: '^from\s+sklearn\.covariance\.\w+\s+import\s+\(?[\s,]*((EllipticEnvelope|EmpiricalCovariance|GraphicalLasso|GraphicalLassoCV|LedoitWolf|MinCovDet|OAS|ShrunkCovariance|empirical_covariance|fast_mcd|graphical_lasso|ledoit_wolf|ledoit_wolf_shrinkage|log_likelihood|oas|shrunk_covariance)(\s+as\s+\w+)?[\s,]*)+\)?\s*$' }, { regex: '^from\s+sklearn\.cross_decomposition\.\w+\s+import\s+\(?[\s,]*((CCA|PLSCanonical|PLSRegression|PLSSVD)(\s+as\s+\w+)?[\s,]*)+\)?\s*$' }, { regex: '^from\s+sklearn\.datasets\.\w+\s+import\s+\(?[\s,]*((clear_data_home|dump_svmlight_file|fetch_20newsgroups|fetch_20newsgroups_vectorized|fetch_california_housing|fetch_covtype|fetch_file|fetch_kddcup99|fetch_lfw_pairs|fetch_lfw_people|fetch_olivetti_faces|fetch_openml|fetch_rcv1|fetch_species_distributions|get_data_home|load_breast_cancer|load_diabetes|load_digits|load_files|load_iris|load_linnerud|load_sample_image|load_sample_images|load_svmlight_file|load_svmlight_files|load_wine|make_biclusters|make_blobs|make_checkerboard|make_circles|make_classification|make_friedman1|make_friedman2|make_friedman3|make_gaussian_quantiles|make_hastie_10_2|make_low_rank_matrix|make_moons|make_multilabel_classification|make_regression|make_s_curve|make_sparse_coded_signal|make_sparse_spd_matrix|make_sparse_uncorrelated|make_spd_matrix|make_swiss_roll)(\s+as\s+\w+)?[\s,]*)+\)?\s*$' }, { regex: '^from\s+sklearn\.decomposition\.\w+\s+import\s+\(?[\s,]*((DictionaryLearning|FactorAnalysis|FastICA|IncrementalPCA|KernelPCA|LatentDirichletAllocation|MiniBatchDictionaryLearning|MiniBatchNMF|MiniBatchSparsePCA|NMF|PCA|SparseCoder|SparsePCA|TruncatedSVD|dict_learning|dict_learning_online|fastica|non_negative_factorization|randomized_svd|sparse_encode)(\s+as\s+\w+)?[\s,]*)+\)?\s*$' }, { regex: '^from\s+sklearn\.discriminant_analysis\.\w+\s+import\s+\(?[\s,]*((LinearDiscriminantAnalysis|QuadraticDiscriminantAnalysis)(\s+as\s+\w+)?[\s,]*)+\)?\s*$' }, { regex: '^from\s+sklearn\.dummy\.\w+\s+import\s+\(?[\s,]*((BaseEstimator|ClassifierMixin|DummyClassifier|DummyRegressor|Integral|Interval|MultiOutputMixin|Real|RegressorMixin|StrOptions|check_array|check_consistent_length|check_is_fitted|check_random_state|class_distribution|np|sp|validate_data|warnings)(\s+as\s+\w+)?[\s,]*)+\)?\s*$' }, { regex: '^from\s+sklearn\.ensemble\.\w+\s+import\s+\(?[\s,]*((AdaBoostClassifier|AdaBoostRegressor|BaggingClassifier|BaggingRegressor|BaseEnsemble|ExtraTreesClassifier|ExtraTreesRegressor|GradientBoostingClassifier|GradientBoostingRegressor|HistGradientBoostingClassifier|HistGradientBoostingRegressor|IsolationForest|RandomForestClassifier|RandomForestRegressor|RandomTreesEmbedding|StackingClassifier|StackingRegressor|VotingClassifier|VotingRegressor)(\s+as\s+\w+)?[\s,]*)+\)?\s*$' }, { regex: '^from\s+sklearn\.exceptions\.\w+\s+import\s+\(?[\s,]*((ConvergenceWarning|DataConversionWarning|DataDimensionalityWarning|EfficiencyWarning|EstimatorCheckFailedWarning|FitFailedWarning|NotFittedError|PositiveSpectrumWarning|SkipTestWarning|UndefinedMetricWarning|UnsetMetadataPassedError)(\s+as\s+\w+)?[\s,]*)+\)?\s*$' }, { regex: '^from\s+sklearn\.experimental\.\w+\s+import\s+\(?[\s,]*((enable_halving_search_cv|enable_iterative_imputer)(\s+as\s+\w+)?[\s,]*)+\)?\s*$' }, { regex: '^from\s+sklearn\.externals\.\w+\s+import\s+\(?[\s,]*((array_api_compat|array_api_extra)(\s+as\s+\w+)?[\s,]*)+\)?\s*$' }, { regex: '^from\s+sklearn\.feature_extraction\.\w+\s+import\s+\(?[\s,]*((DictVectorizer|FeatureHasher|grid_to_graph|image|img_to_graph|text)(\s+as\s+\w+)?[\s,]*)+\)?\s*$' }, { regex: '^from\s+sklearn\.feature_selection\.\w+\s+import\s+\(?[\s,]*((GenericUnivariateSelect|RFE|RFECV|SelectFdr|SelectFpr|SelectFromModel|SelectFwe|SelectKBest|SelectPercentile|SelectorMixin|SequentialFeatureSelector|VarianceThreshold|chi2|f_classif|f_oneway|f_regression|mutual_info_classif|mutual_info_regression|r_regression)(\s+as\s+\w+)?[\s,]*)+\)?\s*$' }, { regex: '^from\s+sklearn\.frozen\.\w+\s+import\s+\(?[\s,]*((FrozenEstimator)(\s+as\s+\w+)?[\s,]*)+\)?\s*$' }, { regex: '^from\s+sklearn\.gaussian_process\.\w+\s+import\s+\(?[\s,]*((GaussianProcessClassifier|GaussianProcessRegressor|kernels)(\s+as\s+\w+)?[\s,]*)+\)?\s*$' }, { regex: '^from\s+sklearn\.impute\.\w+\s+import\s+\(?[\s,]*((IterativeImputer|KNNImputer|MissingIndicator|SimpleImputer)(\s+as\s+\w+)?[\s,]*)+\)?\s*$' }, { regex: '^from\s+sklearn\.inspection\.\w+\s+import\s+\(?[\s,]*((DecisionBoundaryDisplay|PartialDependenceDisplay|partial_dependence|permutation_importance)(\s+as\s+\w+)?[\s,]*)+\)?\s*$' }, { regex: '^from\s+sklearn\.isotonic\.\w+\s+import\s+\(?[\s,]*((IsotonicRegression|check_increasing|isotonic_regression)(\s+as\s+\w+)?[\s,]*)+\)?\s*$' }, { regex: '^from\s+sklearn\.kernel_approximation\.\w+\s+import\s+\(?[\s,]*((AdditiveChi2Sampler|BaseEstimator|ClassNamePrefixFeaturesOutMixin|Integral|Interval|KERNEL_PARAMS|Nystroem|PAIRWISE_KERNEL_FUNCTIONS|PolynomialCountSketch|RBFSampler|Real|SkewedChi2Sampler|StrOptions|TransformerMixin|check_is_fitted|check_random_state|fft|get_namespace_and_device|ifft|np|pairwise_kernels|safe_sparse_dot|sp|validate_data|warnings)(\s+as\s+\w+)?[\s,]*)+\)?\s*$' }, { regex: '^from\s+sklearn\.kernel_ridge\.\w+\s+import\s+\(?[\s,]*((BaseEstimator|Interval|KernelRidge|MultiOutputMixin|PAIRWISE_KERNEL_FUNCTIONS|Real|RegressorMixin|StrOptions|check_is_fitted|np|pairwise_kernels|validate_data)(\s+as\s+\w+)?[\s,]*)+\)?\s*$' }, { regex: '^from\s+sklearn\.linear_model\.\w+\s+import\s+\(?[\s,]*((ARDRegression|BayesianRidge|ElasticNet|ElasticNetCV|GammaRegressor|HuberRegressor|Lars|LarsCV|Lasso|LassoCV|LassoLars|LassoLarsCV|LassoLarsIC|LinearRegression|LogisticRegression|LogisticRegressionCV|MultiTaskElasticNet|MultiTaskElasticNetCV|MultiTaskLasso|MultiTaskLassoCV|OrthogonalMatchingPursuit|OrthogonalMatchingPursuitCV|PassiveAggressiveClassifier|PassiveAggressiveRegressor|Perceptron|PoissonRegressor|QuantileRegressor|RANSACRegressor|Ridge|RidgeCV|RidgeClassifier|RidgeClassifierCV|SGDClassifier|SGDOneClassSVM|SGDRegressor|TheilSenRegressor|TweedieRegressor|enet_path|lars_path|lars_path_gram|lasso_path|orthogonal_mp|orthogonal_mp_gram|ridge_regression)(\s+as\s+\w+)?[\s,]*)+\)?\s*$' }, { regex: '^from\s+sklearn\.manifold\.\w+\s+import\s+\(?[\s,]*((ClassicalMDS|Isomap|LocallyLinearEmbedding|MDS|SpectralEmbedding|TSNE|locally_linear_embedding|smacof|spectral_embedding|trustworthiness)(\s+as\s+\w+)?[\s,]*)+\)?\s*$' }, { regex: '^from\s+sklearn\.metrics\.\w+\s+import\s+\(?[\s,]*((ConfusionMatrixDisplay|DetCurveDisplay|DistanceMetric|PrecisionRecallDisplay|PredictionErrorDisplay|RocCurveDisplay|accuracy_score|adjusted_mutual_info_score|adjusted_rand_score|auc|average_precision_score|balanced_accuracy_score|brier_score_loss|calinski_harabasz_score|check_scoring|class_likelihood_ratios|classification_report|cluster|cohen_kappa_score|completeness_score|confusion_matrix|confusion_matrix_at_thresholds|consensus_score|coverage_error|d2_absolute_error_score|d2_brier_score|d2_log_loss_score|d2_pinball_score|d2_tweedie_score|davies_bouldin_score|dcg_score|det_curve|euclidean_distances|explained_variance_score|f1_score|fbeta_score|fowlkes_mallows_score|get_scorer|get_scorer_names|hamming_loss|hinge_loss|homogeneity_completeness_v_measure|homogeneity_score|jaccard_score|label_ranking_average_precision_score|label_ranking_loss|log_loss|make_scorer|matthews_corrcoef|max_error|mean_absolute_error|mean_absolute_percentage_error|mean_gamma_deviance|mean_pinball_loss|mean_poisson_deviance|mean_squared_error|mean_squared_log_error|mean_tweedie_deviance|median_absolute_error|metric_at_thresholds|multilabel_confusion_matrix|mutual_info_score|nan_euclidean_distances|ndcg_score|normalized_mutual_info_score|pair_confusion_matrix|pairwise_distances|pairwise_distances_argmin|pairwise_distances_argmin_min|pairwise_distances_chunked|pairwise_kernels|precision_recall_curve|precision_recall_fscore_support|precision_score|r2_score|rand_score|recall_score|roc_auc_score|roc_curve|root_mean_squared_error|root_mean_squared_log_error|silhouette_samples|silhouette_score|top_k_accuracy_score|v_measure_score|zero_one_loss)(\s+as\s+\w+)?[\s,]*)+\)?\s*$' }, { regex: '^from\s+sklearn\.mixture\.\w+\s+import\s+\(?[\s,]*((BayesianGaussianMixture|GaussianMixture)(\s+as\s+\w+)?[\s,]*)+\)?\s*$' }, { regex: '^from\s+sklearn\.model_selection\.\w+\s+import\s+\(?[\s,]*((BaseCrossValidator|BaseShuffleSplit|FixedThresholdClassifier|GridSearchCV|GroupKFold|GroupShuffleSplit|HalvingGridSearchCV|HalvingRandomSearchCV|KFold|LearningCurveDisplay|LeaveOneGroupOut|LeaveOneOut|LeavePGroupsOut|LeavePOut|ParameterGrid|ParameterSampler|PredefinedSplit|RandomizedSearchCV|RepeatedKFold|RepeatedStratifiedKFold|ShuffleSplit|StratifiedGroupKFold|StratifiedKFold|StratifiedShuffleSplit|TimeSeriesSplit|TunedThresholdClassifierCV|ValidationCurveDisplay|check_cv|cross_val_predict|cross_val_score|cross_validate|learning_curve|permutation_test_score|train_test_split|validation_curve)(\s+as\s+\w+)?[\s,]*)+\)?\s*$' }, { regex: '^from\s+sklearn\.multiclass\.\w+\s+import\s+\(?[\s,]*((OneVsOneClassifier|OneVsRestClassifier|OutputCodeClassifier)(\s+as\s+\w+)?[\s,]*)+\)?\s*$' }, { regex: '^from\s+sklearn\.multioutput\.\w+\s+import\s+\(?[\s,]*((ClassifierChain|MultiOutputClassifier|MultiOutputRegressor|RegressorChain)(\s+as\s+\w+)?[\s,]*)+\)?\s*$' }, { regex: '^from\s+sklearn\.naive_bayes\.\w+\s+import\s+\(?[\s,]*((BernoulliNB|CategoricalNB|ComplementNB|GaussianNB|MultinomialNB)(\s+as\s+\w+)?[\s,]*)+\)?\s*$' }, { regex: '^from\s+sklearn\.neighbors\.\w+\s+import\s+\(?[\s,]*((BallTree|KDTree|KNeighborsClassifier|KNeighborsRegressor|KNeighborsTransformer|KernelDensity|LocalOutlierFactor|NearestCentroid|NearestNeighbors|NeighborhoodComponentsAnalysis|RadiusNeighborsClassifier|RadiusNeighborsRegressor|RadiusNeighborsTransformer|VALID_METRICS|VALID_METRICS_SPARSE|kneighbors_graph|radius_neighbors_graph|sort_graph_by_row_values)(\s+as\s+\w+)?[\s,]*)+\)?\s*$' }, { regex: '^from\s+sklearn\.neural_network\.\w+\s+import\s+\(?[\s,]*((BernoulliRBM|MLPClassifier|MLPRegressor)(\s+as\s+\w+)?[\s,]*)+\)?\s*$' }, { regex: '^from\s+sklearn\.pipeline\.\w+\s+import\s+\(?[\s,]*((FeatureUnion|Pipeline|make_pipeline|make_union)(\s+as\s+\w+)?[\s,]*)+\)?\s*$' }, { regex: '^from\s+sklearn\.preprocessing\.\w+\s+import\s+\(?[\s,]*((Binarizer|FunctionTransformer|KBinsDiscretizer|KernelCenterer|LabelBinarizer|LabelEncoder|MaxAbsScaler|MinMaxScaler|MultiLabelBinarizer|Normalizer|OneHotEncoder|OrdinalEncoder|PolynomialFeatures|PowerTransformer|QuantileTransformer|RobustScaler|SplineTransformer|StandardScaler|TargetEncoder|add_dummy_feature|binarize|label_binarize|maxabs_scale|minmax_scale|normalize|power_transform|quantile_transform|robust_scale|scale)(\s+as\s+\w+)?[\s,]*)+\)?\s*$' }, { regex: '^from\s+sklearn\.random_projection\.\w+\s+import\s+\(?[\s,]*((GaussianRandomProjection|SparseRandomProjection|johnson_lindenstrauss_min_dim)(\s+as\s+\w+)?[\s,]*)+\)?\s*$' }, { regex: '^from\s+sklearn\.semi_supervised\.\w+\s+import\s+\(?[\s,]*((LabelPropagation|LabelSpreading|SelfTrainingClassifier)(\s+as\s+\w+)?[\s,]*)+\)?\s*$' }, { regex: '^from\s+sklearn\.svm\.\w+\s+import\s+\(?[\s,]*((LinearSVC|LinearSVR|NuSVC|NuSVR|OneClassSVM|SVC|SVR|l1_min_c)(\s+as\s+\w+)?[\s,]*)+\)?\s*$' }, { regex: '^from\s+sklearn\.tree\.\w+\s+import\s+\(?[\s,]*((BaseDecisionTree|DecisionTreeClassifier|DecisionTreeRegressor|ExtraTreeClassifier|ExtraTreeRegressor|export_graphviz|export_text|plot_tree)(\s+as\s+\w+)?[\s,]*)+\)?\s*$' }, { regex: '^from\s+sklearn\.utils\.\w+\s+import\s+\(?[\s,]*((Bunch|ClassifierTags|DataConversionWarning|InputTags|RegressorTags|Tags|TargetTags|TransformerTags|_align_api_if_sparse|_safe_indexing|all_estimators|as_float_array|assert_all_finite|check_X_y|check_array|check_consistent_length|check_random_state|check_scalar|check_symmetric|column_or_1d|compute_class_weight|compute_sample_weight|deprecated|estimator_html_repr|gen_batches|gen_even_slices|get_tags|indexable|metadata_routing|murmurhash3_32|resample|safe_mask|safe_sqr|shuffle)(\s+as\s+\w+)?[\s,]*)+\)?\s*$' }] }
 ---
-# Safe: on scikit-learn 0.19.2 to 0.23.2 sklearn.feature_extraction.stop_words.ENGLISH_STOP_WORDS
-# was the same object as sklearn.feature_extraction.text.ENGLISH_STOP_WORDS.
 id: removed-in-sklearn
 language: python
 severity: error
@@ -266,9 +226,6 @@ rule:
 fix: sklearn.feature_extraction.text
 metadata: { fix: safe }
 ---
-# get_feature_names returned a list. get_feature_names_out returns an array, and on a frame it
-# names the input columns where get_feature_names named them x0, x1 and so on. A file that
-# defines its own get_feature_names is left alone, because the call may reach that method.
 id: removed-in-sklearn
 language: python
 severity: error
@@ -282,9 +239,6 @@ rule:
 fix: $X.get_feature_names_out($$$A)
 metadata: { fix: unsafe, since: "1.0" }
 ---
-# The 1.9.1 docstring says sparse was renamed sparse_output in 1.2.
-# Safe: on scikit-learn 1.3.2 sparse= and sparse_output= gave equal pickles of fit_transform and
-# the fitted attributes.
 id: removed-in-sklearn
 language: python
 severity: error
@@ -305,9 +259,6 @@ rule:
 fix: sparse_output
 metadata: { fix: safe, since: "1.2" }
 ---
-# The 1.9.1 docstring says base_estimator was renamed estimator in 1.2.
-# Safe: on scikit-learn 1.3.2 base_estimator= and estimator= gave equal pickles of predict and the
-# fitted attributes for all four classes.
 id: removed-in-sklearn
 language: python
 severity: error
@@ -328,9 +279,6 @@ rule:
 fix: estimator
 metadata: { fix: safe, since: "1.2" }
 ---
-# The 1.9.1 docstring adds estimator in 1.2. It takes the same object.
-# Safe: on scikit-learn 1.3.2 base_estimator= and estimator= gave equal pickles of predict_proba
-# and the fitted attributes.
 id: removed-in-sklearn
 language: python
 severity: error
@@ -351,9 +299,6 @@ rule:
 fix: estimator
 metadata: { fix: safe, since: "1.2" }
 ---
-# The 1.9.1 docstring says n_iter was renamed max_iter in 1.5.
-# Safe: on scikit-learn 1.6.1 n_iter= and max_iter= gave equal pickles of the embedding and the
-# fitted attributes.
 id: removed-in-sklearn
 language: python
 severity: error
@@ -374,9 +319,6 @@ rule:
 fix: max_iter
 metadata: { fix: safe, since: "1.5" }
 ---
-# The 1.9.1 docstring says store_cv_values was renamed store_cv_results in 1.5.
-# Safe: on scikit-learn 1.6.1 store_cv_values= and store_cv_results= gave equal pickles of predict
-# and the fitted attributes for both classes.
 id: removed-in-sklearn
 language: python
 severity: error
@@ -397,9 +339,6 @@ rule:
 fix: store_cv_results
 metadata: { fix: safe, since: "1.5" }
 ---
-# The 1.9.1 docstring says force_all_finite was renamed ensure_all_finite in 1.6.
-# Safe: on scikit-learn 1.7.2 force_all_finite= and ensure_all_finite= gave equal pickles of the
-# result, or the same error, for True, False and "allow-nan".
 id: removed-in-sklearn
 language: python
 severity: error
@@ -420,9 +359,6 @@ rule:
 fix: ensure_all_finite
 metadata: { fix: safe, since: "1.6" }
 ---
-# The 1.9.1 docstring adds metric in 1.2. It takes the same object.
-# Safe: on scikit-learn 1.3.2 affinity= and metric= gave equal pickles of the fit and its output
-# for both classes.
 id: removed-in-sklearn
 language: python
 severity: error
@@ -443,9 +379,6 @@ rule:
 fix: metric
 metadata: { fix: safe, since: "1.2" }
 ---
-# The 1.9.1 docstring says alphas takes an integer since 1.7, which removes the need for n_alphas.
-# Safe: on scikit-learn 1.8.0 n_alphas= and alphas= gave equal pickles of predict and the fitted
-# attributes for all four classes.
 id: removed-in-sklearn
 language: python
 severity: error
@@ -510,8 +443,6 @@ rule:
 fix: n_splits
 metadata: { fix: unsafe }
 ---
-# Safe: on scikit-learn 0.24.2 KMeans with each n_jobs and without it gave equal pickles of predict
-# and the fitted attributes.
 id: removed-in-sklearn
 language: python
 severity: error
@@ -544,8 +475,6 @@ transform:
 fix: $C($REST)
 metadata: { fix: safe }
 ---
-# Unsafe: MiniBatchKMeans took no n_jobs in scikit-learn 0.19.2 to 0.24.2, so no release ran both
-# forms.
 id: removed-in-sklearn
 language: python
 severity: error
@@ -578,8 +507,6 @@ transform:
 fix: $C($REST)
 metadata: { fix: unsafe }
 ---
-# Safe: on scikit-learn 0.23.2 behaviour="new" and behaviour="deprecated" gave the same
-# decision_function and fitted attributes as no behaviour, in equal pickles.
 id: removed-in-sklearn
 language: python
 severity: error
@@ -612,8 +539,6 @@ transform:
 fix: $C($REST)
 metadata: { fix: safe }
 ---
-# Unsafe: behaviour="old" ran another algorithm, which 0.23.2 refuses and the default does not run,
-# and a value from a variable may hold it.
 id: removed-in-sklearn
 language: python
 severity: error
@@ -649,8 +574,6 @@ transform:
 fix: $C($REST)
 metadata: { fix: unsafe }
 ---
-# Safe: on scikit-learn 1.7.2 algorithm="SAMME" and no algorithm gave equal pickles of
-# predict_proba and the fitted attributes.
 id: removed-in-sklearn
 language: python
 severity: error
@@ -683,8 +606,6 @@ transform:
 fix: $C($REST)
 metadata: { fix: safe }
 ---
-# Unsafe: algorithm="SAMME.R" was another algorithm than the SAMME that 1.9.1 runs without the
-# keyword, and a value from a variable may hold it.
 id: removed-in-sklearn
 language: python
 severity: error
@@ -720,8 +641,6 @@ transform:
 fix: $C($REST)
 metadata: { fix: unsafe }
 ---
-# Safe: on scikit-learn 0.23.2 iid=False and no iid gave equal pickles of cv_results_ without the
-# times, best_score_ and predict_proba for both classes.
 id: removed-in-sklearn
 language: python
 severity: error
@@ -754,8 +673,6 @@ transform:
 fix: $C($REST)
 metadata: { fix: safe }
 ---
-# Unsafe: on scikit-learn 0.23.2 iid=True weighted the fold scores, so cv_results_ and best_score_
-# differed from the call without iid, and a value from a variable may be True.
 id: removed-in-sklearn
 language: python
 severity: error
@@ -791,8 +708,6 @@ transform:
 fix: $C($REST)
 metadata: { fix: unsafe }
 ---
-# Safe: on scikit-learn 0.24.2 dropping min_impurity_split=None gave equal pickles of the output
-# and the fitted attributes for all ten classes.
 id: removed-in-sklearn
 language: python
 severity: error
@@ -825,8 +740,6 @@ transform:
 fix: $C($REST)
 metadata: { fix: safe }
 ---
-# Safe: on scikit-learn 1.1.3 normalize=False and no normalize gave equal pickles of predict and the
-# fitted attributes for all fifteen classes.
 id: removed-in-sklearn
 language: python
 severity: error
@@ -859,8 +772,6 @@ transform:
 fix: $C($REST)
 metadata: { fix: safe }
 ---
-# Unsafe: on scikit-learn 1.1.3 the Lars and orthogonal matching pursuit classes still defaulted to
-# normalize=True, so the call without normalize fitted another model.
 id: removed-in-sklearn
 language: python
 severity: error
@@ -893,10 +804,6 @@ transform:
 fix: $C($REST)
 metadata: { fix: unsafe }
 ---
-# multi_class="multinomial" is what 1.9.1 always fits for three or more classes, and "auto" chose
-# it too, except for binary targets and liblinear, where 1.9.1 fits the binary model itself.
-# Safe: on scikit-learn 1.7.2 multi_class="auto" and no multi_class gave equal pickles of
-# predict_proba and the fitted attributes for both classes, every solver, and two and three classes.
 id: removed-in-sklearn
 language: python
 severity: error
@@ -929,8 +836,6 @@ transform:
 fix: $C($REST)
 metadata: { fix: safe }
 ---
-# Unsafe: on scikit-learn 1.7.2 multi_class="multinomial" on a binary target fitted another model
-# than the call without multi_class.
 id: removed-in-sklearn
 language: python
 severity: error
@@ -963,12 +868,6 @@ transform:
 fix: $C($REST)
 metadata: { fix: unsafe }
 ---
-# multi_class="ovr" fitted one binary model per class, which OneVsRestClassifier does. The fix
-# rewrites the whole call, so it holds only when multi_class is on the first line of the call,
-# where the report is.
-# Unsafe: the old form raises on 1.9.1. The fixed model is a OneVsRestClassifier, so code that
-# reads coef_ or a grid that names a parameter such as logisticregression__C must read the
-# estimators_ or put estimator__ in front.
 id: removed-in-sklearn
 language: python
 severity: error
@@ -997,8 +896,6 @@ transform:
 fix: OneVsRestClassifier($C($REST))
 metadata: { fix: unsafe, fixImports: [OneVsRestClassifier] }
 ---
-# No fix, because the value of multi_class is not in the file, or it is on a later line than the
-# call, and the fix rewrites the whole call.
 id: removed-in-sklearn
 language: python
 severity: error
@@ -1017,7 +914,6 @@ rule:
     kind: argument_list
     inside: { kind: call, field: arguments, has: { field: function, regex: '(^|\.)LogisticRegression(CV)?$' } }
 ---
-# No fix, because min_impurity_decrease measures another quantity, so its value is not in the file.
 id: removed-in-sklearn
 language: python
 severity: error
@@ -1033,7 +929,6 @@ rule:
     kind: argument_list
     inside: { kind: call, field: arguments, has: { field: function, pattern: $C, regex: '(^|\.)(DecisionTreeClassifier|DecisionTreeRegressor|ExtraTreeClassifier|ExtraTreeRegressor|RandomForestClassifier|RandomForestRegressor|ExtraTreesClassifier|ExtraTreesRegressor|GradientBoostingClassifier|GradientBoostingRegressor)$' } }
 ---
-# No fix, because the message gives the scaler only as an example.
 id: removed-in-sklearn
 language: python
 severity: error
@@ -1049,9 +944,6 @@ rule:
     kind: argument_list
     inside: { kind: call, field: arguments, has: { field: function, pattern: $C, regex: '(^|\.)(LinearRegression|Ridge|RidgeCV|RidgeClassifier|RidgeClassifierCV|Lasso|LassoCV|ElasticNet|ElasticNetCV|Lars|LarsCV|LassoLars|LassoLarsCV|LassoLarsIC|OrthogonalMatchingPursuit|OrthogonalMatchingPursuitCV|BayesianRidge|ARDRegression|MultiTaskLasso|MultiTaskElasticNet|MultiTaskLassoCV|MultiTaskElasticNetCV)$' } }
 ---
-# Safe: on scikit-learn 0.20.4 n_iter=$V and max_iter=$V, tol=None gave equal pickles of predict
-# and the fitted attributes for all five classes. The fix holds only when max_iter and tol are not
-# passed, because the fixed form would then repeat them.
 id: removed-in-sklearn
 language: python
 severity: error
@@ -1067,7 +959,6 @@ rule:
 fix: max_iter=$V, tol=None
 metadata: { fix: safe }
 ---
-# No fix, because max_iter or tol is already passed, or ** can hold them.
 id: removed-in-sklearn
 language: python
 severity: error
@@ -1083,11 +974,6 @@ rule:
     kind: argument_list
     inside: { kind: call, field: arguments, has: { field: function, pattern: $C, regex: '(^|\.)(SGDClassifier|SGDRegressor|Perceptron|PassiveAggressiveClassifier|PassiveAggressiveRegressor)$' } }
 ---
-# With alphas=None the number of alphas came from n_alphas, and alphas takes that number since
-# 1.7. The fix rewrites the whole call, so it holds only when n_alphas is on the first line of the
-# call, where the report is.
-# Safe: on scikit-learn 1.8.0 n_alphas=$V, alphas=None and alphas=$V gave equal pickles of predict
-# and the fitted attributes for all four classes.
 id: removed-in-sklearn
 language: python
 severity: error
@@ -1124,8 +1010,6 @@ transform:
 fix: $C($REST)
 metadata: { fix: safe }
 ---
-# No fix, because alphas may hold a list, or n_alphas is on a later line than the call, and the
-# fix rewrites the whole call.
 id: removed-in-sklearn
 language: python
 severity: error
@@ -1146,10 +1030,6 @@ rule:
     has: { kind: keyword_argument, has: { field: name, regex: ^alphas$ } }
     inside: { kind: call, field: arguments, has: { field: function, pattern: $C, regex: '(^|\.)(LassoCV|ElasticNetCV|MultiTaskLassoCV|MultiTaskElasticNetCV)$' } }
 ---
-# The docstrings of the forest and extra-tree classes say the default of max_features changed
-# from "auto" to "sqrt" for classifiers and to 1.0 for regressors in 1.1.
-# Safe: on scikit-learn 1.2.2 max_features="auto" and "sqrt" gave equal pickles of predict_proba
-# and the fitted attributes for all three classes.
 id: removed-in-sklearn
 language: python
 severity: error
@@ -1164,8 +1044,6 @@ rule:
 fix: max_features="sqrt"
 metadata: { fix: safe, since: "1.1" }
 ---
-# Safe: on scikit-learn 1.2.2 max_features="auto" and 1.0 gave equal pickles of predict and the
-# fitted attributes for all three classes.
 id: removed-in-sklearn
 language: python
 severity: error
@@ -1180,7 +1058,6 @@ rule:
 fix: max_features=1.0
 metadata: { fix: safe, since: "1.1" }
 ---
-# No fix, because the message names several values, and the code does not show which one is meant.
 id: removed-in-sklearn
 language: python
 severity: error
@@ -1193,9 +1070,6 @@ rule:
     kind: argument_list
     inside: { kind: call, field: arguments, has: { field: function, regex: '(^|\.)(DecisionTreeClassifier|DecisionTreeRegressor|GradientBoostingClassifier|GradientBoostingRegressor)$' } }
 ---
-# A search grid whose max_features list holds "auto". Every tree and forest in 1.9.1 refuses the
-# value, so each candidate with it fails to fit and scores nan. No fix, because the grid does not
-# show whether the model is a classifier or a regressor.
 id: removed-in-sklearn
 language: python
 severity: error
@@ -1210,8 +1084,6 @@ rule:
       field: value
       has: { field: key, regex: '^["''](\w+__)?max_features["'']$' }
 ---
-# Safe: on scikit-learn 1.2.2 loss="log" and loss="log_loss" gave equal pickles of predict_proba
-# and the fitted attributes.
 id: removed-in-sklearn
 language: python
 severity: error
@@ -1226,8 +1098,6 @@ rule:
 fix: loss="log_loss"
 metadata: { fix: safe }
 ---
-# Safe: on scikit-learn 1.1.3 criterion="mse" and "squared_error" gave equal pickles of predict
-# and the fitted attributes for all four classes.
 id: removed-in-sklearn
 language: python
 severity: error
@@ -1242,8 +1112,6 @@ rule:
 fix: criterion="squared_error"
 metadata: { fix: safe }
 ---
-# Safe: on scikit-learn 1.1.3 criterion="mae" and "absolute_error" gave equal pickles of predict
-# and the fitted attributes for all four classes.
 id: removed-in-sklearn
 language: python
 severity: error
@@ -1258,8 +1126,6 @@ rule:
 fix: criterion="absolute_error"
 metadata: { fix: safe }
 ---
-# Safe: on scikit-learn 1.1.3 loss="ls" and loss="squared_error" gave equal pickles of predict and
-# the fitted attributes.
 id: removed-in-sklearn
 language: python
 severity: error
@@ -1274,8 +1140,6 @@ rule:
 fix: loss="squared_error"
 metadata: { fix: safe }
 ---
-# Safe: on scikit-learn 1.2.2 loss="deviance" and loss="log_loss" gave equal pickles of
-# predict_proba and the fitted attributes.
 id: removed-in-sklearn
 language: python
 severity: error
@@ -1290,10 +1154,6 @@ rule:
 fix: loss="log_loss"
 metadata: { fix: safe }
 ---
-# A frozen estimator is not fitted again, which is what cv="prefit" did. The fix rewrites the whole
-# call, so it holds only when cv is on the first line of the call, where the report is, and the
-# model is the first argument or estimator=.
-# Unsafe: the old form raises on 1.9.1.
 id: removed-in-sklearn
 language: python
 severity: error
@@ -1340,8 +1200,6 @@ transform:
 fix: $C($REST)
 metadata: { fix: unsafe, fixImports: [FrozenEstimator], since: "1.6" }
 ---
-# No fix, because the model is not passed in the call, or cv is on a later line than the call, and
-# the fix rewrites the whole call.
 id: removed-in-sklearn
 language: python
 severity: error
@@ -1366,10 +1224,6 @@ rule:
     inside: { kind: call, field: arguments, has: { field: function, regex: '(^|\.)CalibratedClassifierCV$' } }
 metadata: { since: "1.6" }
 ---
-# Safe: on scikit-learn 1.3.2 penalty="none" and C=np.inf gave equal pickles of predict_proba and
-# the fitted attributes with every solver that took "none", and the same random_state. The fix
-# holds only when C and l1_ratio are not passed, because the fixed form would then repeat C or let
-# l1_ratio pick a penalty.
 id: removed-in-sklearn
 language: python
 severity: error
@@ -1385,7 +1239,6 @@ rule:
 fix: C=np.inf
 metadata: { fix: safe, since: "1.8" }
 ---
-# No fix, because C or l1_ratio is already passed, or ** can hold them.
 id: removed-in-sklearn
 language: python
 severity: error
@@ -1402,8 +1255,6 @@ rule:
     inside: { kind: call, field: arguments, has: { field: function, regex: '(^|\.)LogisticRegression$' } }
 metadata: { since: "1.8" }
 ---
-# Safe: on scikit-learn 0.17.1 min_samples_split=1 and 2 gave equal pickles of predict and of
-# every fitted tree for all ten classes.
 id: removed-in-sklearn
 language: python
 severity: error
@@ -1418,9 +1269,6 @@ rule:
 fix: min_samples_split=2
 metadata: { fix: safe }
 ---
-# A splitter called the way the removed sklearn.cross_validation module took it, with the data or
-# its length first. model_selection splitters take n_splits first and get the data in split. No fix,
-# because the data moves to a split call that the code does not have.
 id: removed-in-sklearn
 language: python
 severity: error
@@ -1439,10 +1287,6 @@ rule:
 constraints:
   C: { regex: '(^|\.)(KFold|StratifiedKFold|ShuffleSplit|StratifiedShuffleSplit|LeaveOneOut|LeavePOut)$' }
 ---
-# None of the four documents below has a fix, because the names of the parameters are not in the
-# file. The test for an import from sklearn reads the whole file, so the four documents test the
-# name of the call first in all, which keeps its order. ast-grep checks constraints only after the
-# whole rule has matched.
 id: removed-in-sklearn
 language: python
 severity: error

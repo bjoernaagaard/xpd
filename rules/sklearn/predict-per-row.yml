@@ -1,8 +1,3 @@
-# A scikit-learn predict call validates its input and sets up the computation each time, so one
-# call per row repeats that work for every row. The rule reports a call whose rows come from the
-# loop variable: the row itself, or the data indexed by it. any stops at the first form that
-# matches, so a longer form comes before a shorter form it contains. Neither document has a fix,
-# because the rewrite replaces the loop around the call.
 id: predict-per-row
 language: python
 severity: warning
@@ -26,7 +21,6 @@ message: $M.$P runs once per row here, and each call checks the input and sets u
 rule:
   kind: call
   pattern: $M.$P($$$A)
-  # all reads the argument first, so the loop is read with $R bound.
   all:
     - has:
         field: arguments
@@ -65,8 +59,6 @@ rule:
 constraints:
   P: { regex: '^(predict|predict_proba|predict_log_proba|decision_function)$' }
 ---
-# A loop that writes into the data it predicts from builds the rows as it goes, as recursive
-# forecasting does, and is left alone.
 id: predict-per-row
 language: python
 severity: warning
@@ -74,7 +66,6 @@ message: $M.$P runs once per row here, and each call checks the input and sets u
 rule:
   kind: call
   pattern: $M.$P($$$A)
-  # all reads the argument first, so the loop is read with $R bound.
   all:
     - has:
         field: arguments

@@ -1,7 +1,3 @@
-# OneHotEncoder returns a sparse matrix unless sparse_output=False, and pandas output raises
-# ValueError on a sparse matrix. set_output on a Pipeline or ColumnTransformer reaches every
-# step inside it. No fix, because the OneHotEncoder is built in another statement or deeper in
-# the call.
 id: pandas-output-sparse
 language: python
 severity: error
@@ -35,8 +31,6 @@ utils:
           - has: { field: function, regex: '(^|\.)(Pipeline|make_pipeline|ColumnTransformer|make_column_transformer|FeatureUnion|make_union)$' }
           - has: { field: arguments, stopBy: end, matches: sparse-encoder }
 ---
-# set_config and config_context set pandas output for every transformer in the program.
-# Unsafe: the old form raises.
 id: pandas-output-sparse
 language: python
 severity: error

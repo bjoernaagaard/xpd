@@ -24,6 +24,10 @@ removes each form, from the warning text:
 
 The safe fix writes `log_loss(y_test, y_proba=proba)`, `PrecisionRecallDisplay(precision=precision, recall=recall, name="model")`, `y_score=` for `y_pred=` on `PrecisionRecallDisplay.from_predictions` and `DetCurveDisplay.from_predictions`, and `curve_kwargs={"color": "red"}` for `color="red"` on `PrecisionRecallDisplay`, which already used those keywords as `curve_kwargs`. The other forms have no fix.
 
+The `y_pred` rename needs a clear slot for `y_score`, and the matplotlib keyword rewrite needs
+a clear slot for `curve_kwargs`. An explicit argument or a `**` argument that can fill the slot
+leaves the change manual.
+
 The four display forms passed in the first run with matplotlib 3.11.2, and the saved rerun had no
 matplotlib. The two fixes rename a keyword and gave bit equal results, the `log_loss` rename in 12
 of 12 runs and the `PrecisionRecallDisplay` rename in 2 of 2 with the same plot label.

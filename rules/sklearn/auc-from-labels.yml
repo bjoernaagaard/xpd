@@ -1,10 +1,3 @@
-# Ranking metrics need a score per row. predict returns class labels on a scikit-learn
-# classifier, so the metric ranks two values. On data with no signal the labels and the
-# probabilities both give 0.5, so no proof can show the loss, and these two documents are info.
-# Files that import keras, tensorflow or torch are left
-# alone, and so is a Booster that xgboost or lightgbm trained, because predict returns
-# probabilities there. Neither document has a fix, because the first names two rewrites and the
-# second reports an assignment whose name the metric reads elsewhere.
 id: auc-from-labels
 language: python
 severity: info
@@ -23,7 +16,6 @@ utils:
       any:
         - has: { any: [{ kind: import_statement }, { kind: import_from_statement }], regex: 'keras|tensorflow|torch' }
         - has: { stopBy: end, pattern: '$M = $BOOSTER($$$TRAIN)', has: { field: right, has: { field: function, regex: '^(xgb|xgboost|lgb|lightgbm)\.(train|Booster)$' } } }
-  # A calibrator's predict takes predictions and returns probabilities.
   predict-of-predictions:
     has: { field: arguments, has: { nthChild: 1, regex: '(?i)pred|prob|score' } }
 ---
@@ -35,13 +27,11 @@ rule:
   pattern: $V = $M.predict($$$X)
   not:
     any:
-      # A calibrator's predict takes predictions and returns probabilities.
       - has: { stopBy: end, kind: argument_list, has: { nthChild: 1, regex: '(?i)pred|prob|score' } }
       - matches: predict-returns-scores
   inside:
     kind: expression_statement
     precedes: { stopBy: end, has: { stopBy: end, matches: metric-of-v } }
-    # A name assigned again and then scored is reported at the later assignment.
     not:
       precedes:
         stopBy: end
@@ -64,7 +54,6 @@ utils:
         - has: { stopBy: end, pattern: '$M = $BOOSTER($$$TRAIN)', has: { field: right, has: { field: function, regex: '^(xgb|xgboost|lgb|lightgbm)\.(train|Booster)$' } } }
 
 ---
-# Unsafe: the fix changes the loss on purpose, and predict_proba raises on a model that has none.
 id: auc-from-labels
 language: python
 severity: error
@@ -88,7 +77,6 @@ utils:
 fix: $M.predict_proba($$$X)
 metadata: { fix: unsafe }
 ---
-# Unsafe: the loss changes on purpose, and on more than two classes column 1 is one class only.
 id: auc-from-labels
 language: python
 severity: error
@@ -127,7 +115,6 @@ utils:
     has: { field: arguments, has: { nthChild: 1, regex: '(?i)pred|prob|score' } }
 metadata: { fix: unsafe }
 ---
-# No fix, because the metric reads the name in another statement.
 id: auc-from-labels
 language: python
 severity: error
@@ -136,13 +123,11 @@ rule:
   pattern: $V = $M.predict($$$X)
   not:
     any:
-      # A calibrator's predict takes predictions and returns probabilities.
       - has: { stopBy: end, kind: argument_list, has: { nthChild: 1, regex: '(?i)pred|prob|score' } }
       - matches: predict-returns-scores
   inside:
     kind: expression_statement
     precedes: { stopBy: end, has: { stopBy: end, matches: metric-of-v } }
-    # A name assigned again and then scored is reported at the later assignment.
     not:
       precedes:
         stopBy: end
@@ -165,10 +150,6 @@ utils:
         - has: { stopBy: end, pattern: '$M = $BOOSTER($$$TRAIN)', has: { field: right, has: { field: function, regex: '^(xgb|xgboost|lgb|lightgbm)\.(train|Booster)$' } } }
 
 ---
-# multi_class says the target has more than two classes, and there roc_auc_score raises on one
-# label per row.
-# Unsafe: the score changes on purpose, and on a target with two classes the fixed form raises,
-# because roc_auc_score then takes one score per row.
 id: auc-from-labels
 language: python
 severity: error
@@ -207,10 +188,6 @@ utils:
         - has: { stopBy: end, pattern: '$M = $BOOSTER($$$TRAIN)', has: { field: right, has: { field: function, regex: '^(xgb|xgboost|lgb|lightgbm)\.(train|Booster)$' } } }
 metadata: { fix: unsafe }
 ---
-# predict_proba returns one column per class. These functions take one score per row, and
-# roc_auc_score takes the whole matrix only with multi_class. The curves take two classes only, so
-# column 1 is the score of the positive class.
-# Unsafe: the old form raises.
 id: auc-from-labels
 language: python
 severity: error
@@ -240,7 +217,6 @@ transform:
 fix: $F($REST)
 metadata: { fix: unsafe }
 ---
-# No fix, because the message names two rewrites, and the number of classes decides.
 id: auc-from-labels
 language: python
 severity: error
@@ -252,7 +228,6 @@ rule:
 constraints:
   F: { regex: '(^|\.)roc_auc_score$' }
 ---
-# Unsafe: the old form raises.
 id: auc-from-labels
 language: python
 severity: error
@@ -281,10 +256,6 @@ transform:
 fix: $F($REST)
 metadata: { fix: unsafe }
 ---
-# Column 0 of predict_proba is the probability of the first class. On data with no signal both
-# columns give 0.5, so no proof can show the loss, and the documents are info.
-# Unsafe: the score changes on purpose. A call with pos_label can mean the first class, so it has
-# no fix.
 id: auc-from-labels
 language: python
 severity: info
@@ -314,7 +285,6 @@ transform:
 fix: $F($REST)
 metadata: { fix: unsafe }
 ---
-# No fix, because pos_label may name the first class, and then column 0 is right.
 id: auc-from-labels
 language: python
 severity: info
@@ -327,9 +297,6 @@ rule:
 constraints:
   F: { regex: '(^|\.)(roc_auc_score|average_precision_score|roc_curve|precision_recall_curve|det_curve)$' }
 ---
-# make_scorer calls predict unless response_method says otherwise, so the scorer ranks labels.
-# On data with no signal both forms give 0.5, so the document is info. No fix, because the message
-# names two rewrites.
 id: auc-from-labels
 language: python
 severity: info

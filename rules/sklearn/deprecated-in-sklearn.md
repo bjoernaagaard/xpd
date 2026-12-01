@@ -37,6 +37,9 @@ release that removes each form or changes its default:
 | a negative `power_t` | 1.10 | a value of 0 or more |
 | `sklearn.utils.extmath.stable_cumsum` | 1.10 | `np.cumulative_sum` |
 
+The rule leaves deliberate compatibility paths alone when the code is guarded by a version
+check or a matching `try` block that catches `TypeError` or `ValueError`.
+
 ## How to fix it
 
 `xpd check --fix --unsafe-fixes` applies the fixes of this rule. Check the result, because an unsafe fix can change what the code does.
@@ -70,6 +73,11 @@ The three unsafe fixes were bit equal in 48 runs, 32 runs and 8 runs. They diffe
 | `l1_ratio=1` for `penalty="l1"`, with liblinear | The fixed form raises where the old form ran. |
 | dropping `penalty="l2"`, with liblinear | The fixed form raises ValueError where the old form didn't finish in 60 s. |
 | `l1_ratio=0` for `l1_ratio=None`, with saga | The fixed form runs where the old form raised TypeError. |
+
+The automatic elasticnet fix requires a literal `l1_ratio` strictly between 0 and 1.
+The `penalty=None` fix requires both `C` and `l1_ratio` to be absent.
+The `CalibratedClassifierCV` replacement wraps the SVM. Read `support_vectors_` from the fitted
+SVM inside the wrapper, and use `estimator__C` in a grid that targets the wrapped SVM's `C`.
 
 Of 101 held-back reports, 57 were labelled, and reader A called 3 wrong. Recall was 274 of 308. Of
 the misses, 12 were `sklearn.metrics.cluster.entropy`, which

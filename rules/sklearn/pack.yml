@@ -28,17 +28,11 @@ categoryPrefixes:
   sklearn.utils.metadata_routing: workflow
   sklearn.utils.sparsefuncs: numerics
 
-# The scikit-learn pack. Every other .yml file in this folder is a rule.
-
 alsoImports: [xgboost, lightgbm, catboost]
 
-# A fix that writes `np.` applies only in a file with `import numpy as np`.
 aliases:
   np: numpy
 
-# Names a fix may write bare, each with the module it must be imported from. A fix that writes
-# `CalibratedClassifierCV(` applies only in a file with
-# `from sklearn.calibration import CalibratedClassifierCV`. Elsewhere the issue has no fix.
 members:
   CalibratedClassifierCV: sklearn.calibration
   SGDClassifier: sklearn.linear_model

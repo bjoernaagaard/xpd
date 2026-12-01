@@ -17,6 +17,11 @@ The rule leaves alone `PermutationImportance` and `permutation_importance`, a fi
 test rows joined, a `LabelBinarizer` or `MultiLabelBinarizer`, and a `LabelEncoder` whose result
 goes straight into another call, such as a plot.
 
+The binarizer exceptions cover a constructor in the expression or assigned in the same block.
+The `LabelEncoder` exception covers an inline constructor used inside an argument list. A
+`fit_transform` step constructed in the expression needs a manual change because there is no
+previously fitted object to call `transform` on.
+
 ## How to fix it
 
 `xpd check --fix --unsafe-fixes` applies the fixes of this rule. Check the result, because an unsafe fix can change what the code does.

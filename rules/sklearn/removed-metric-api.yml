@@ -1,7 +1,3 @@
-# Each document finds one metric API that scikit-learn removed. Every form raises on 1.9.1. A fix
-# is safe when an older release ran both forms and they gave equal pickles on real data, and the
-# comment above it names that release.
-# No fix, because the message names two calls, one for the names and one for a scorer.
 id: removed-metric-api
 language: python
 severity: error
@@ -14,9 +10,6 @@ rule:
         - has: { stopBy: end, kind: identifier, regex: ^SCORERS$ }
     - { kind: attribute, regex: '^(sklearn\.)?metrics\.SCORERS$' }
 ---
-# The Display classes took over in scikit-learn 1.0. Each removed function took the arguments of
-# from_estimator on its class, in the same order.
-# Unsafe: the old form raises on 1.9.1.
 id: removed-metric-api
 language: python
 severity: error
@@ -38,7 +31,6 @@ transform:
 fix: $NEW
 metadata: { fix: unsafe, since: "1.0" }
 ---
-# No fix, because the code that calls the imported name is elsewhere.
 id: removed-metric-api
 language: python
 severity: error
@@ -50,7 +42,6 @@ rule:
     - has: { stopBy: end, kind: identifier, regex: '^plot_(confusion_matrix|roc_curve|precision_recall_curve|det_curve)$', pattern: $NAME, not: { inside: { kind: aliased_import, field: alias } } }
 metadata: { since: "1.0" }
 ---
-# No fix, because average= depends on the number of classes, which the file does not show.
 id: removed-metric-api
 language: python
 severity: error
@@ -63,11 +54,6 @@ rule:
         - has: { stopBy: end, kind: identifier, regex: ^jaccard_similarity_score$ }
     - { kind: attribute, regex: '^(sklearn\.)?metrics\.jaccard_similarity_score$' }
 ---
-# from-sklearn-metrics reads the whole file for a bare name, so each document that uses it tests
-# the keyword first in all, which keeps its order. ast-grep checks the name in constraints only
-# after the whole rule.
-# Safe: on scikit-learn 1.5.2 squared=False and root_$F gave equal pickles for one and two outputs
-# and both multioutput values.
 id: removed-metric-api
 language: python
 severity: error
@@ -116,7 +102,6 @@ transform:
 fix: $ROOT($REST)
 metadata: { fix: safe, since: "1.4" }
 ---
-# Safe: on scikit-learn 1.5.2 squared=True and the call without it gave equal pickles.
 id: removed-metric-api
 language: python
 severity: error
@@ -163,7 +148,6 @@ transform:
 fix: $FN($REST)
 metadata: { fix: safe, since: "1.4" }
 ---
-# No fix, because the value of squared is not in the file.
 id: removed-metric-api
 language: python
 severity: error
@@ -197,8 +181,6 @@ utils:
               - has: { kind: wildcard_import }
 metadata: { since: "1.4" }
 ---
-# make_scorer passes every keyword it does not know to the metric when the scorer runs. No fix,
-# because the message names two rewrites.
 id: removed-metric-api
 language: python
 severity: error
@@ -229,7 +211,6 @@ utils:
               - has: { kind: wildcard_import }
 metadata: { since: "1.4" }
 ---
-# Safe: on scikit-learn 1.4.2 eps="auto" and no eps gave equal pickles of the loss.
 id: removed-metric-api
 language: python
 severity: error
@@ -275,8 +256,6 @@ transform:
 fix: $FN($REST)
 metadata: { fix: safe }
 ---
-# Unsafe: on scikit-learn 1.4.2 a number for eps clipped the probabilities at another bound than the
-# call without eps, so the loss differed where a probability was 0 or 1.
 id: removed-metric-api
 language: python
 severity: error
@@ -323,8 +302,6 @@ transform:
 fix: $FN($REST)
 metadata: { fix: unsafe }
 ---
-# Safe: on scikit-learn 1.5.2 the old and the fixed make_scorer gave equal pickles of the scorer and
-# its score.
 id: removed-metric-api
 language: python
 severity: error
@@ -374,7 +351,6 @@ transform:
 fix: $FN($REST)
 metadata: { fix: safe, since: "1.4" }
 ---
-# No fix, because the value of needs_proba is not in the file, or response_method is already passed.
 id: removed-metric-api
 language: python
 severity: error
@@ -408,8 +384,6 @@ utils:
               - has: { kind: wildcard_import }
 metadata: { since: "1.4" }
 ---
-# Safe: on scikit-learn 1.5.2 the old and the fixed make_scorer gave equal pickles of the scorer and
-# its score, on a LogisticRegression and a LinearSVC.
 id: removed-metric-api
 language: python
 severity: error
@@ -459,7 +433,6 @@ transform:
 fix: $FN($REST)
 metadata: { fix: safe, since: "1.4" }
 ---
-# No fix, because the value of needs_threshold is not in the file, or response_method is already passed.
 id: removed-metric-api
 language: python
 severity: error
@@ -493,8 +466,6 @@ utils:
               - has: { kind: wildcard_import }
 metadata: { since: "1.4" }
 ---
-# Safe: on scikit-learn 1.8.0 estimator_name= and name= drew the same pixels and gave equal pickles
-# of the display data, the lines and the labels.
 id: removed-metric-api
 language: python
 severity: error
@@ -523,7 +494,6 @@ transform:
 fix: $FN($REST)
 metadata: { fix: safe, since: "1.7" }
 ---
-# No fix, because name= is already passed, or ** can hold it.
 id: removed-metric-api
 language: python
 severity: error
@@ -536,8 +506,6 @@ rule:
     - has: { field: arguments, has: { any: [{ kind: dictionary_splat }, { kind: keyword_argument, has: { field: name, regex: ^name$ } }] } }
 metadata: { since: "1.7" }
 ---
-# Safe: on scikit-learn 1.8.0 y_pred= and y_score= drew the same pixels and gave equal pickles of
-# the display data, the lines and the labels.
 id: removed-metric-api
 language: python
 severity: error
@@ -566,7 +534,6 @@ transform:
 fix: $FN($REST)
 metadata: { fix: safe, since: "1.7" }
 ---
-# No fix, because y_score= is already passed, or ** can hold it.
 id: removed-metric-api
 language: python
 severity: error
@@ -579,11 +546,6 @@ rule:
     - has: { field: arguments, has: { any: [{ kind: dictionary_splat }, { kind: keyword_argument, has: { field: name, regex: ^y_score$ } }] } }
 metadata: { since: "1.7" }
 ---
-# The keywords below are the ones the three methods take on 1.9.1. Any other keyword was a
-# matplotlib argument, which these methods no longer pass on. The fix holds only without label=,
-# which the message moves to name= instead.
-# Safe: on scikit-learn 1.8.0 the matplotlib keywords and the same keywords in curve_kwargs drew the
-# same pixels and gave equal pickles of the display data, the lines and the labels.
 id: removed-metric-api
 language: python
 severity: error
@@ -631,8 +593,6 @@ transform:
 fix: $FN($KEPTcurve_kwargs={$DICT})
 metadata: { fix: safe, since: "1.7" }
 ---
-# Unsafe: from_cv_results took no matplotlib keywords in scikit-learn 1.7.2 or 1.8.0, so no release
-# ran both forms.
 id: removed-metric-api
 language: python
 severity: error
@@ -680,8 +640,6 @@ transform:
 fix: $FN($KEPTcurve_kwargs={$DICT})
 metadata: { fix: unsafe, since: "1.7" }
 ---
-# No fix, because label= goes to name= and the rest to curve_kwargs, or curve_kwargs is already
-# passed, or ** can hold it.
 id: removed-metric-api
 language: python
 severity: error

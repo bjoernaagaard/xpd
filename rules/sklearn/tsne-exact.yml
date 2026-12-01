@@ -1,6 +1,3 @@
-# The default Barnes-Hut method approximates the forces between distant points, so its embedding
-# is another one, no speed proof applies, and the rule is info.
-# Unsafe: the default method gives another embedding.
 id: tsne-exact
 language: python
 severity: info

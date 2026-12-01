@@ -1,8 +1,3 @@
-# A loop that builds one model per setting, scores each on the test rows and keeps the scores
-# picks the setting by the test score. The best of 30 such scores was 0.597 accuracy on noise.
-# The rule needs a score, predict or predict_proba on a name with test in it, and the loop
-# variable as a keyword of the call that built that model. No fix, because the advice is another
-# design, a search on the training rows.
 id: tune-on-test
 language: python
 severity: error
@@ -23,19 +18,11 @@ rule:
         kind: assignment
         all:
           - has: { field: left, pattern: $N }
-          # The model's own constructor takes the variable, as in Ridge(alpha=alpha) or
-          # Ridge(alpha=alpha).fit(X, y). A loop over methods or seeds compares or averages, and
-          # is left alone.
           - has:
               field: right
               any:
                 - { kind: call, has: { field: arguments, has: { kind: keyword_argument, has: { field: value, pattern: $V }, not: { has: { field: name, regex: '(?i)method|alg|model|name|random_state|seed' } } } } }
                 - has: { field: function, has: { field: object, kind: call, has: { field: arguments, has: { kind: keyword_argument, has: { field: value, pattern: $V }, not: { has: { field: name, regex: '(?i)method|alg|model|name|random_state|seed' } } } } } }
-    # The loop picks: it compares a score with > against the best so far, or in a branch that
-    # records or prints the setting, or a later max or argmax reads the list the loop appends to.
-    # The best so far is a name with best or max in it, read by the comparison or assigned in its
-    # branch. A loop that only draws a curve per setting, or prints whether the train score is
-    # far above the test score, is left alone.
     - any:
         - has:
             field: body

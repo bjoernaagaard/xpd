@@ -1,7 +1,3 @@
-# scikit-learn metrics take the true values first. Swapped, precision becomes recall. The rule
-# reads the names of the two arguments. accuracy_score, f1_score, matthews_corrcoef,
-# cohen_kappa_score, jaccard_score and the error metrics such as mean_squared_error return the
-# same number in either order, so they are left alone. Unsafe: a name can mislead.
 id: metric-arguments-swapped
 language: python
 severity: error
@@ -28,8 +24,6 @@ constraints:
 fix: $F($T, $P, $$$REST)
 metadata: { fix: unsafe }
 ---
-# These return another number with the two swapped, but on data with no signal the swapped
-# number is not above the honest one, so no proof can show it, and the documents are info.
 id: metric-arguments-swapped
 language: python
 severity: info
@@ -56,9 +50,6 @@ constraints:
 fix: $F($T, $P, $$$REST)
 metadata: { fix: unsafe }
 ---
-# Scores or probabilities first make the true values continuous, and these metrics raise on a
-# continuous target.
-# Unsafe: the old form raises, and a name can mislead.
 id: metric-arguments-swapped
 language: python
 severity: error

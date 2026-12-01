@@ -41,7 +41,8 @@ about the same. The following forms raise ValueError:
 - `decision_function` given to `log_loss` or `brier_score_loss`
 
 The rule also reports `y_pred = model.predict(X_test)` when a later line passes `y_pred` to the
-metric. The rule leaves alone a `predict` on a Booster that `xgb.train` or `lgb.train` returned,
+metric. If the code assigns new predictions to that name before scoring it, the rule reports
+the later assignment. The rule leaves alone a `predict` on a Booster that `xgb.train` or `lgb.train` returned,
 and a `predict` whose argument is named like predictions or probabilities, as on a calibrator. It
 also leaves alone files that import keras, tensorflow or torch, because `predict` returns
 probabilities there.

@@ -18,6 +18,12 @@ The rule leaves alone a label encoder on the target, when the result is named `y
 `labels`, or the encoder's name holds `label`. The target mean and the `df.corr()` forms need the
 same column to become the target later in the block, as in `y = df["target"]`.
 
+The correlation check looks for an assignment that selects columns, for example with
+`nlargest`, `head` or a threshold, and a later subscript on the same data frame using a variable.
+The sampler check leaves `RandomUnderSampler`, `NearMiss` and `TomekLinks` alone when the
+sampler is constructed in the expression or assigned in the same block, and treats `rus` the
+same way.
+
 ## How to fix it
 
 xpd has no automatic fix, so make the change by hand.

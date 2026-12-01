@@ -1,8 +1,3 @@
-# groups= reaches the splitter, and these splitters ignore it with a UserWarning. When cv is
-# missing or an integer, cross_val_score splits with KFold or StratifiedKFold, which ignore it too.
-# A cv given as a name is left alone, because the name can hold a group splitter.
-# GroupKFold takes the same arguments as KFold, so the fix keeps them.
-# Unsafe: the folds change on purpose.
 id: groups-ignored
 language: python
 severity: error
@@ -34,7 +29,6 @@ transform:
 fix: $F($REST)
 metadata: { fix: unsafe }
 ---
-# No fix, because GroupKFold takes other arguments than $K.
 id: groups-ignored
 language: python
 severity: error
@@ -48,8 +42,6 @@ constraints:
   F: { regex: '(^|\.)(cross_val_score|cross_validate|cross_val_predict|learning_curve|validation_curve|permutation_test_score)$' }
   K: { regex: '(^|\.)(StratifiedKFold|ShuffleSplit|StratifiedShuffleSplit|RepeatedKFold|RepeatedStratifiedKFold|TimeSeriesSplit|LeaveOneOut|LeavePOut|PredefinedSplit)$' }
 ---
-# With cv missing, the fix adds cv=GroupKFold(), which splits into 5 folds, the default number.
-# Unsafe: the folds change on purpose.
 id: groups-ignored
 language: python
 severity: error
@@ -72,7 +64,6 @@ transform:
 fix: $F($KEPTcv=GroupKFold())
 metadata: { fix: unsafe }
 ---
-# Unsafe: the folds change on purpose.
 id: groups-ignored
 language: python
 severity: error
@@ -102,7 +93,6 @@ transform:
 fix: $F($REST)
 metadata: { fix: unsafe }
 ---
-# No fix, because the message names two splitters, and the code does not show which one is meant.
 id: groups-ignored
 language: python
 severity: error
@@ -114,7 +104,6 @@ rule:
 constraints:
   K: { regex: '(^|\.)(KFold|StratifiedKFold|ShuffleSplit|StratifiedShuffleSplit|RepeatedKFold|RepeatedStratifiedKFold|TimeSeriesSplit|LeaveOneOut|LeavePOut)$' }
 ---
-# No fix, because the message names two splitters, and the splitter is built in another statement.
 id: groups-ignored
 language: python
 severity: error
@@ -130,7 +119,6 @@ constraints:
   V: { kind: identifier }
   K: { regex: '(^|\.)(KFold|StratifiedKFold|ShuffleSplit|StratifiedShuffleSplit|RepeatedKFold|RepeatedStratifiedKFold|TimeSeriesSplit|LeaveOneOut|LeavePOut)$' }
 ---
-# No fix, because the splitter is built in another statement.
 id: groups-ignored
 language: python
 severity: error
@@ -148,9 +136,6 @@ constraints:
   V: { kind: identifier }
   K: { regex: '(^|\.)(KFold|StratifiedKFold|ShuffleSplit|StratifiedShuffleSplit|RepeatedKFold|RepeatedStratifiedKFold|TimeSeriesSplit|LeaveOneOut|LeavePOut|PredefinedSplit)$' }
 ---
-# The search built in the fit call itself with no cv. GroupKFold(n_splits=5) splits into 5 folds,
-# the default number.
-# Unsafe: the folds change on purpose.
 id: groups-ignored
 language: python
 severity: error
@@ -177,9 +162,6 @@ transform:
 fix: $G($KEPTcv=GroupKFold(n_splits=5)).fit($$$A)
 metadata: { fix: unsafe }
 ---
-# The search built in the same block with no cv, an int cv, or a splitter that drops groups,
-# and fitted with groups=. No fix, because the search is built in another statement, or its cv
-# is already passed.
 id: groups-ignored
 language: python
 severity: error

@@ -1,11 +1,3 @@
-# Each document finds a scikit-learn form that raises FutureWarning on 1.9.1 and will raise an
-# error in a later release. The warning text names the release, and the message repeats it.
-# Code inside a try block that catches TypeError or a version check is a compatibility path and
-# stays silent.
-
-# Unsafe: the calibrated model is another object. Its probabilities and its predictions can
-# differ from those of the SVC, and code that reads an SVC attribute such as support_vectors_, or
-# a grid that names a parameter such as svc__C, needs estimator_ or estimator__ in front.
 id: deprecated-in-sklearn
 language: python
 severity: warning
@@ -38,7 +30,6 @@ transform:
 fix: CalibratedClassifierCV($C($REST), ensemble=False)
 metadata: { fix: unsafe, since: "1.9" }
 ---
-# No fix, because the value of probability is not in the file.
 id: deprecated-in-sklearn
 language: python
 severity: warning
@@ -54,8 +45,6 @@ constraints:
   C: { regex: '(^|\.)(SVC|NuSVC)$' }
 metadata: { since: "1.9" }
 ---
-# probability=False is what the default does, so the keyword can go. The parameter that the
-# estimator stores changes from False to "deprecated", and the fitted model stays the same.
 id: deprecated-in-sklearn
 language: python
 severity: warning
@@ -88,7 +77,6 @@ transform:
 fix: $C($REST)
 metadata: { fix: safe, since: "1.9" }
 ---
-# No fix, because the advice is another design, a calibrated wrapper whose calibrators the code reads.
 id: deprecated-in-sklearn
 language: python
 severity: warning
@@ -98,12 +86,6 @@ rule:
   regex: '\.prob[AB]_$'
 metadata: { since: "1.9" }
 ---
-# penalty= on LogisticRegression. Since 1.8 l1_ratio picks the penalty, and its default 0.0
-# gives the L2 penalty. The fixes below hold only when l1_ratio is not passed, because a passed
-# l1_ratio would then pick the penalty instead.
-# Unsafe: with C=np.inf and solver="liblinear" the old form runs and the fixed form raises
-# ValueError, because liblinear needs a penalty. On every other input the fitted model and its
-# predictions were bit equal.
 id: deprecated-in-sklearn
 language: python
 severity: warning
@@ -139,8 +121,6 @@ transform:
 fix: $C($REST)
 metadata: { fix: unsafe, since: "1.8" }
 ---
-# Unsafe: with C=np.inf and solver="liblinear" the old form runs and the fixed form raises
-# ValueError. On every other input the fitted model and its predictions were bit equal.
 id: deprecated-in-sklearn
 language: python
 severity: warning
@@ -158,8 +138,6 @@ rule:
 fix: l1_ratio=1
 metadata: { fix: unsafe, since: "1.8" }
 ---
-# The fix holds only for an l1_ratio written as a number strictly between 0 and 1. At 0 or 1 the
-# deprecated default would pick the L2 or L1 penalty instead of elasticnet.
 id: deprecated-in-sklearn
 language: python
 severity: warning
@@ -194,9 +172,6 @@ transform:
 fix: $C($REST)
 metadata: { fix: safe, since: "1.8" }
 ---
-# penalty=None and C=np.inf both fit with no penalty. The fix holds only when C and l1_ratio are
-# not passed, because the fixed form would then repeat C or let l1_ratio pick a penalty. The
-# fitted model and its predictions were bit equal for every solver, and liblinear raises on both.
 id: deprecated-in-sklearn
 language: python
 severity: warning
@@ -211,8 +186,6 @@ rule:
 fix: C=np.inf
 metadata: { fix: safe, since: "1.8" }
 ---
-# Any other penalty=, such as a value held in a name or l2 next to an l1_ratio. No fix, because
-# the l1_ratio to write depends on a value that the file does not show.
 id: deprecated-in-sklearn
 language: python
 severity: warning
@@ -240,9 +213,6 @@ rule:
           - inside: { kind: argument_list, not: { has: { any: [{ kind: dictionary_splat }, { kind: keyword_argument, has: { field: name, regex: ^(C|l1_ratio)$ } }] } } }
 metadata: { since: "1.8" }
 ---
-# l1_ratio=None with the default penalty gives the L2 penalty, the same as l1_ratio=0.
-# Unsafe: with C=np.inf and solver="saga" the old form raises TypeError and the fixed form
-# runs. On every other input the fitted model and its predictions were bit equal.
 id: deprecated-in-sklearn
 language: python
 severity: warning
@@ -257,7 +227,6 @@ rule:
 fix: l1_ratio=0
 metadata: { fix: unsafe, since: "1.8" }
 ---
-# n_jobs=None is the default and gives no warning on 1.9.1.
 id: deprecated-in-sklearn
 language: python
 severity: warning
@@ -291,10 +260,6 @@ transform:
 fix: $C($REST)
 metadata: { fix: safe, since: "1.8" }
 ---
-# Unsafe: an L1 fit with liblinear moved a coefficient by 3e-9. The L2 fit and its predictions
-# stayed bit equal, but l1_ratio_ and l1_ratios_ hold the number in place of None, and scores_,
-# coefs_paths_ and n_iter_ get an axis for it. The fix holds only when l1_ratios is not passed,
-# because the fixed form would then repeat it.
 id: deprecated-in-sklearn
 language: python
 severity: warning
@@ -315,8 +280,6 @@ transform:
 fix: $NEW
 metadata: { fix: unsafe, since: "1.8" }
 ---
-# Any other penalty=, such as elasticnet or a value held in a name. No fix, because the
-# l1_ratios to write are not in the file.
 id: deprecated-in-sklearn
 language: python
 severity: warning
@@ -332,12 +295,6 @@ rule:
     inside: { kind: argument_list, not: { has: { any: [{ kind: dictionary_splat }, { kind: keyword_argument, has: { field: name, regex: ^l1_ratios$ } }] } } }
 metadata: { since: "1.8" }
 ---
-# Three defaults of LogisticRegressionCV each give a FutureWarning on fit: l1_ratios, scoring and
-# use_legacy_attributes. The source names no release for use_legacy_attributes, so the documents
-# apply from 1.9, the release measured.
-# Unsafe: the fitted model and its predictions stay bit equal, but l1_ratio_ and l1_ratios_ hold 0
-# in place of None, and scores_, coefs_paths_ and n_iter_ get an axis for the l1 ratio. The fix
-# holds only when none of the three and no penalty is passed.
 id: deprecated-in-sklearn
 language: python
 severity: warning
@@ -366,7 +323,6 @@ transform:
 fix: $C($KEPTl1_ratios=(0,), scoring="accuracy", use_legacy_attributes=True)
 metadata: { fix: unsafe, since: "1.9" }
 ---
-# No fix, because one of the three or penalty is already passed, and the values to add depend on it.
 id: deprecated-in-sklearn
 language: python
 severity: warning
@@ -387,8 +343,6 @@ constraints:
   C: { regex: '(^|\.)LogisticRegressionCV$' }
 metadata: { since: "1.9" }
 ---
-# The regressors map "friedman_mse" to "squared_error" in __init__, so the stored parameter and
-# the fitted trees are the same.
 id: deprecated-in-sklearn
 language: python
 severity: warning
@@ -436,11 +390,6 @@ transform:
 fix: $C($REST)
 metadata: { fix: safe, since: "1.9" }
 ---
-# PassiveAggressiveClassifier fits through SGDClassifier with these settings, and eta0 takes the place of
-# C. The fix holds only when C and loss are not passed, and every other keyword has the same
-# name and meaning in SGDClassifier.
-# Unsafe: the fitted coefficients and the predictions were bit equal, but the model is another
-# class, so a test of its class or a read of its C sees another model.
 id: deprecated-in-sklearn
 language: python
 severity: warning
@@ -474,7 +423,6 @@ transform:
 fix: $NEW($KEPTloss="hinge", penalty=None, learning_rate="pa1", eta0=1.0)
 metadata: { fix: unsafe, since: "1.8" }
 ---
-# No fix, because C, loss or a positional argument needs another SGDClassifier setting.
 id: deprecated-in-sklearn
 language: python
 severity: warning
@@ -495,11 +443,6 @@ constraints:
   C: { regex: '(^|\.)PassiveAggressiveClassifier$' }
 metadata: { since: "1.8" }
 ---
-# PassiveAggressiveRegressor fits through SGDRegressor with these settings, and eta0 takes the place of
-# C. The fix holds only when C and loss are not passed, and every other keyword has the same
-# name and meaning in SGDRegressor.
-# Unsafe: the fitted coefficients and the predictions were bit equal, but the model is another
-# class, so a test of its class or a read of its C sees another model.
 id: deprecated-in-sklearn
 language: python
 severity: warning
@@ -533,7 +476,6 @@ transform:
 fix: $NEW($KEPTloss="epsilon_insensitive", penalty=None, learning_rate="pa1", eta0=1.0)
 metadata: { fix: unsafe, since: "1.8" }
 ---
-# No fix, because C, loss or a positional argument needs another SGDRegressor setting.
 id: deprecated-in-sklearn
 language: python
 severity: warning
@@ -554,10 +496,6 @@ constraints:
   C: { regex: '(^|\.)PassiveAggressiveRegressor$' }
 metadata: { since: "1.8" }
 ---
-# No fix, because the splitter for cv depends on the type of the target, which the file does not
-# show. category_encoders has a TargetEncoder too, so the document needs the class imported from
-# sklearn in the same file. That import test reads the whole file, so the class name is tested
-# first in all, which keeps its order. ast-grep checks constraints only after the whole rule.
 id: deprecated-in-sklearn
 language: python
 severity: warning
@@ -610,7 +548,6 @@ rule:
 fix: metric_mds
 metadata: { fix: safe, since: "1.8" }
 ---
-# init="random" is the current default, so the fitted embedding stays the same.
 id: deprecated-in-sklearn
 language: python
 severity: warning
@@ -635,10 +572,6 @@ transform:
 fix: $C($KEPTinit="random")
 metadata: { fix: safe, since: "1.8" }
 ---
-# No fix, because the message names two values of copy, and the code does not show which one is
-# meant. The hdbscan package has an HDBSCAN class too, so the document needs the class imported
-# from sklearn in the same file. That import test reads the whole file, so the class name is tested
-# first in all, which keeps its order.
 id: deprecated-in-sklearn
 language: python
 severity: warning
@@ -675,9 +608,6 @@ rule:
 fix: alphas
 metadata: { fix: safe, since: "1.9" }
 ---
-# With alphas=None the path takes the number of alphas from n_alphas, and alphas takes that number
-# since 1.7, so the fixed call computes the same alphas. The fix rewrites the whole call, so it
-# holds only when n_alphas is on the first line of the call, where the report is.
 id: deprecated-in-sklearn
 language: python
 severity: warning
@@ -713,7 +643,6 @@ transform:
 fix: $F($REST)
 metadata: { fix: safe, since: "1.9" }
 ---
-# No fix, because n_alphas is on a later line than the call, and the fix rewrites the whole call.
 id: deprecated-in-sklearn
 language: python
 severity: warning
@@ -732,7 +661,6 @@ rule:
       has: { field: function, regex: '(^|\.)(lasso_path|enet_path)$' }
 metadata: { since: "1.9" }
 ---
-# No fix, because alphas may hold None, and then n_alphas sets the number of alphas.
 id: deprecated-in-sklearn
 language: python
 severity: warning
@@ -747,7 +675,6 @@ rule:
     inside: { kind: call, field: arguments, has: { field: function, regex: '(^|\.)(lasso_path|enet_path)$' } }
 metadata: { since: "1.9" }
 ---
-# With n_alphas left out, alphas=None computes 100 alphas, the same as alphas=100.
 id: deprecated-in-sklearn
 language: python
 severity: warning
@@ -762,7 +689,6 @@ rule:
 fix: alphas=100
 metadata: { fix: safe, since: "1.9" }
 ---
-# No fix, because the message names no value to write.
 id: deprecated-in-sklearn
 language: python
 severity: warning
@@ -775,7 +701,6 @@ rule:
     inside: { kind: call, field: arguments, has: { field: function, regex: '(^|\.)(SGDClassifier|SGDRegressor|SGDOneClassSVM)$' } }
 metadata: { since: "1.8" }
 ---
-# No fix, because the dtype to pass is not in the file.
 id: deprecated-in-sklearn
 language: python
 severity: warning

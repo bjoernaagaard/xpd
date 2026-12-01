@@ -1,6 +1,3 @@
-# The seed test reads the whole file, so a rule that starts from every call tests the class name
-# first in all, which keeps its order. ast-grep checks constraints only after the whole rule has
-# matched, so a name test there would come after the file test.
 id: missing-random-state
 language: python
 severity: info
@@ -82,9 +79,6 @@ utils:
 fix: $C($$$ARGS, random_state=0)
 metadata: { fix: unsafe }
 ---
-# These draw random numbers only with the argument shown: TSNE(init="random"),
-# SVC(probability=True), HistGradientBoosting with early_stopping=True, and a mixture with more
-# than one component.
 id: missing-random-state
 language: python
 severity: info
@@ -114,9 +108,6 @@ utils:
             - not: { has: { stopBy: end, kind: function_definition, has: { field: name, pattern: $HELPER } } }
             - not: { has: { stopBy: end, kind: import_from_statement, all: [{ has: { field: module_name, regex: '^(tensorflow|torch|random)(\.|$)' } }, { has: { kind: dotted_name, pattern: $HELPER } }] } }
 ---
-# With more than 10000 rows HistGradientBoosting stops early on a validation part it draws at
-# random, so from that size the result changes. A pattern cannot see the number of rows. A call
-# that only reads get_params fits nothing and is left alone.
 id: missing-random-state
 language: python
 severity: info

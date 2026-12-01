@@ -15,7 +15,7 @@ without `random_state`.
 The rule leaves alone a file that calls `np.random.seed`, or a seed helper such as `set_seed` or
 `seed_everything` that the file doesn't define and doesn't import from TensorFlow, PyTorch or
 `random`. It also leaves alone a call with `shuffle=False` or `**`, a `train_test_split` whose
-result is thrown away, and a constructor that only `isinstance` reads. Of 527 held-back reports,
+result is thrown away, and a constructor used only by `isinstance` or `get_params`. Of 527 held-back reports,
 52 were labelled, and each reader called 1 wrong. Recall was 79 of 80.
 
 ## How to fix it

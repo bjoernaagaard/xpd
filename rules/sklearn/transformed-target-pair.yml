@@ -1,6 +1,3 @@
-# TransformedTargetRegressor takes either a transformer or both functions, and fit raises
-# ValueError on any other mix.
-# Unsafe: the old form raises at fit.
 id: transformed-target-pair
 language: python
 severity: error
@@ -23,7 +20,6 @@ transform:
 fix: $C($KEPTinverse_func=np.expm1)
 metadata: { fix: unsafe }
 ---
-# No fix, because the inverse of this function is not in the file.
 id: transformed-target-pair
 language: python
 severity: error
@@ -38,7 +34,6 @@ rule:
 constraints:
   C: { regex: '(^|\.)TransformedTargetRegressor$' }
 ---
-# No fix, because func is not in the file.
 id: transformed-target-pair
 language: python
 severity: error
@@ -50,7 +45,6 @@ rule:
 constraints:
   C: { regex: '(^|\.)TransformedTargetRegressor$' }
 ---
-# No fix, because the message names two rewrites.
 id: transformed-target-pair
 language: python
 severity: error

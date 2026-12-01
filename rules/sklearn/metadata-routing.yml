@@ -1,10 +1,3 @@
-# Metadata routing is off unless the code turns it on with set_config or config_context. The
-# file counts as routed when any call in it passes enable_metadata_routing with a value other
-# than False. Each form below raises on scikit-learn 1.9.1.
-# The routed-file test reads the whole file, so each rule tests the name of the call first in all,
-# which keeps its order. A test in constraints would come too late, because ast-grep checks
-# constraints only after the whole rule has matched.
-# No fix, because the set_config call belongs in another statement, before the estimator is built.
 id: metadata-routing
 language: python
 severity: error
@@ -21,7 +14,6 @@ utils:
       stopBy: end
       has: { stopBy: end, kind: keyword_argument, has: { field: name, regex: ^enable_metadata_routing$ }, not: { has: { field: value, regex: ^False$ } } }
 ---
-# No fix, because the message names two rewrites.
 id: metadata-routing
 language: python
 severity: error
@@ -39,8 +31,6 @@ utils:
       stopBy: end
       has: { stopBy: end, kind: keyword_argument, has: { field: name, regex: ^enable_metadata_routing$ }, not: { has: { field: value, regex: ^False$ } } }
 ---
-# Unsafe: the old form raises. The fix holds only when params is not passed, because the fixed
-# call would repeat it.
 id: metadata-routing
 language: python
 severity: error
@@ -75,7 +65,6 @@ transform:
 fix: $F($REST)
 metadata: { fix: unsafe }
 ---
-# No fix, because params is passed too, or ** can hold it, and the groups must join it.
 id: metadata-routing
 language: python
 severity: error
@@ -94,9 +83,6 @@ utils:
       stopBy: end
       has: { stopBy: end, kind: keyword_argument, has: { field: name, regex: ^enable_metadata_routing$ }, not: { has: { field: value, regex: ^False$ } } }
 ---
-# The step__param form belongs to routing being off. With routing on, Pipeline.fit routes a
-# plain name to every step that requested it. No fix, because the set_fit_request call belongs in
-# another statement.
 id: metadata-routing
 language: python
 severity: error
@@ -115,9 +101,6 @@ utils:
       stopBy: end
       has: { stopBy: end, kind: keyword_argument, has: { field: name, regex: ^enable_metadata_routing$ }, not: { has: { field: value, regex: ^False$ } } }
 ---
-# With routing on, metadata reaches an estimator only after it asks for it. A function or a
-# script that never calls a set_*_request method has asked for nothing, so params raises
-# UnsetMetadataPassedError. No fix, because the request calls belong in other statements.
 id: metadata-routing
 language: python
 severity: error

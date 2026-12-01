@@ -1,5 +1,3 @@
-# Each document finds one metric API that scikit-learn 1.9.1 warns about with a FutureWarning.
-# The old form still runs and gives the same result as the new one.
 id: deprecated-metric-api
 language: python
 severity: warning
@@ -53,8 +51,6 @@ rule:
 fix: name=$V
 metadata: { fix: safe, since: "1.8" }
 ---
-# from_predictions takes the value of y_pred as y_score, so the fixed call draws the same curve.
-# The fix holds only when y_score is not passed, by name or as the second argument.
 id: deprecated-metric-api
 language: python
 severity: warning
@@ -83,7 +79,6 @@ transform:
 fix: $FN($REST)
 metadata: { fix: safe, since: "1.8" }
 ---
-# No fix, because y_score is passed too, which raises, or ** can hold it.
 id: deprecated-metric-api
 language: python
 severity: warning
@@ -96,9 +91,6 @@ rule:
     - has: { field: arguments, has: { any: [{ kind: dictionary_splat }, { kind: list_splat }, { kind: keyword_argument, has: { field: name, regex: ^y_score$ } }, { nthChild: { position: 2, ofRule: { not: { any: [{ kind: comment }, { kind: line_continuation }] } } }, not: { any: [{ kind: keyword_argument }, { kind: comment }, { kind: line_continuation }] } }] } }
 metadata: { since: "1.8" }
 ---
-# The keywords below are the ones these methods take on 1.9.1. Any other keyword is a
-# matplotlib argument, which they pass on with a FutureWarning. The methods use those keywords as
-# curve_kwargs, so the fixed call draws the same curve.
 id: deprecated-metric-api
 language: python
 severity: warning
@@ -146,7 +138,6 @@ transform:
 fix: $FN($KEPTcurve_kwargs={$DICT})
 metadata: { fix: safe, since: "1.9" }
 ---
-# No fix, because curve_kwargs is already passed, or ** can hold it.
 id: deprecated-metric-api
 language: python
 severity: warning
@@ -166,7 +157,6 @@ rule:
         not: { regex: '^(estimator|X|y|y_true|y_score|y_pred|sample_weight|drop_intermediate|response_method|pos_label|name|ax|curve_kwargs|plot_chance_level|chance_level_kw|despine)$' }
 metadata: { since: "1.9" }
 ---
-# No fix, because the counts to pass are computed in another call that the code does not have.
 id: deprecated-metric-api
 language: python
 severity: warning

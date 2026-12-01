@@ -1,7 +1,3 @@
-# fit on CountVectorizer and TfidfVectorizer runs fit_transform and drops the matrix, so a
-# transform of the same documents tokenizes them a second time. Unsafe: fit_transform leaves the
-# column indices of each row unsorted where transform sorts them, and TfidfVectorizer values can
-# differ in the last bit, so a model fitted on the matrix can differ in the last bits.
 id: vectorizer-fit-then-transform
 language: python
 severity: warning
@@ -31,7 +27,6 @@ rule:
 fix: $V.fit_transform($X)
 metadata: { fix: unsafe }
 ---
-# The fit and the transform are two statements, so the rewrite removes a line and has no fix.
 id: vectorizer-fit-then-transform
 language: python
 severity: warning

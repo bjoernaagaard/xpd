@@ -12,6 +12,11 @@ A step that learned from the target on every row before cross-validation lets ea
 The rule reports a step that learns from the target, or `fit_resample`, run on every row before
 `cross_val_score`, another cross-validation function, or a search fitted on the result.
 
+The rule leaves alone steps whose names indicate that they learn from the inputs alone, such as a
+scaler. It also leaves alone `RandomUnderSampler`, `NearMiss` and `TomekLinks` when the sampler
+is constructed in the expression or assigned in the same block, and treats the name `rus` the
+same way. It still reports `EditedNearestNeighbours`.
+
 ## How to fix it
 
 xpd has no automatic fix, so make the change by hand.
