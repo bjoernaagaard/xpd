@@ -147,17 +147,12 @@ pub(super) fn rust_findings(
             .map(|&idx| FindingPlace::file(&graph.modules[idx].shown))
             .collect();
         places.sort();
-        let names: Vec<&str> = places.iter().map(|place| place.path.as_str()).collect();
-        findings.push(Finding {
-            kind: UntangleKind::ImportCycle,
-            key: format!("rust-cycle\n{}", names.join("\n")),
-            evidence: format!(
-                "Rust modules form a dependency cycle: {}.",
-                names.join(", ")
-            ),
-            weight: places.len() * 100,
+        findings.push(module_graph::import_cycle_finding(
+            "rust-cycle",
+            None,
+            "Rust",
             places,
-        });
+        ));
     }
     for &idx in &graph.orphan_nodes {
         let module = &graph.modules[idx];

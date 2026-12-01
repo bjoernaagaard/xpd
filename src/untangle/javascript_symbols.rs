@@ -4,9 +4,9 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::Path;
 
 use crate::javascript;
-use crate::ledger::FindingPlace;
 use crate::syntax::{Node, Root};
 
+use super::symbol_reach;
 use super::{Finding, UntangleKind};
 
 /// Intent classification for a JavaScript or TypeScript file.
@@ -785,13 +785,15 @@ fn collect_pass_through_findings(
                 pt.name, pt.callee
             )
         };
-        findings.push(Finding {
-            kind: UntangleKind::PassThrough,
-            key: format!("{}\n{}", module.key(), pt.name),
-            places: vec![FindingPlace::line(&module.shown, pt.line)],
+        symbol_reach::push_symbol_finding(
+            findings,
+            UntangleKind::PassThrough,
+            module.key(),
+            &module.shown,
+            &pt.name,
+            pt.line,
             evidence,
-            weight: 1,
-        });
+        );
     }
 }
 
@@ -858,7 +860,7 @@ fn collect_unreferenced_findings(
         }
     }
 
-    propagate_js_refs(defs, &by_name, &mut prod_live, &mut prod_queue);
+    symbol_reach::propagate_name_refs(defs, js_def_refs, &by_name, &mut prod_live, &mut prod_queue);
     let mut test_live = prod_live.clone();
     let mut test_queue = VecDeque::new();
     for (def_idx, &is_test_root) in direct_test_ref.iter().enumerate() {
@@ -867,71 +869,50 @@ fn collect_unreferenced_findings(
             test_queue.push_back(def_idx);
         }
     }
-    propagate_js_refs(defs, &by_name, &mut test_live, &mut test_queue);
+    symbol_reach::propagate_name_refs(defs, js_def_refs, &by_name, &mut test_live, &mut test_queue);
 
     for (def_idx, def) in defs.iter().enumerate() {
         if prod_live[def_idx] {
             continue;
         }
-        if direct_test_ref[def_idx] {
-            findings.push(Finding {
-                kind: UntangleKind::TestOnlyHelper,
-                key: format!("{}\n{}", module.key(), def.name),
-                places: vec![FindingPlace::line(&module.shown, def.line)],
-                evidence: format!(
+        let (kind, evidence) = if direct_test_ref[def_idx] {
+            (
+                UntangleKind::TestOnlyHelper,
+                format!(
                     "Production export `{}` is only referenced by test files.",
                     def.name
                 ),
-                weight: 1,
-            });
+            )
         } else if !test_live[def_idx] {
             let scope_note = match def.exported {
                 ExportKind::Private => "in this module",
                 ExportKind::Named | ExportKind::Default => "in the surveyed JS/TS files",
             };
-            findings.push(Finding {
-                kind: UntangleKind::Unreferenced,
-                key: format!("{}\n{}", module.key(), def.name),
-                places: vec![FindingPlace::line(&module.shown, def.line)],
-                evidence: format!("No live code path {scope_note} reaches `{}`.", def.name),
-                weight: 1,
-            });
-        }
+            (
+                UntangleKind::Unreferenced,
+                format!("No live code path {scope_note} reaches `{}`.", def.name),
+            )
+        } else {
+            continue;
+        };
+        symbol_reach::push_symbol_finding(
+            findings,
+            kind,
+            module.key(),
+            &module.shown,
+            &def.name,
+            def.line,
+            evidence,
+        );
     }
 }
 
-fn propagate_js_refs(
-    defs: &[JsDefinition],
-    by_name: &HashMap<&str, Vec<usize>>,
-    live: &mut [bool],
-    queue: &mut VecDeque<usize>,
-) {
-    while let Some(def_idx) = queue.pop_front() {
-        for reference in &defs[def_idx].references {
-            if let Some(targets) = by_name.get(reference.as_str()) {
-                for &target in targets {
-                    if !live[target] {
-                        live[target] = true;
-                        queue.push_back(target);
-                    }
-                }
-            }
-        }
-    }
+fn js_def_refs(def: &JsDefinition) -> &HashSet<String> {
+    &def.references
 }
 
 fn collect_symbol_refs(node: &Node<'_>, skip_id: Option<usize>, out: &mut HashSet<String>) {
-    for item in node.dfs() {
-        if skip_id.is_some_and(|id| item.node_id() == id) {
-            continue;
-        }
-        if matches!(
-            item.kind().as_ref(),
-            "identifier" | "type_identifier" | "shorthand_property_identifier"
-        ) {
-            out.insert(item.text().into_owned());
-        }
-    }
+    symbol_reach::collect_identifier_refs(node, skip_id, "shorthand_property_identifier", out);
 }
 
 struct JsParam {
@@ -1068,27 +1049,13 @@ fn unwrap_parens(mut node: Node<'_>) -> Option<Node<'_>> {
 }
 
 fn arguments_match_params(call: &Node<'_>, params: &[JsParam]) -> bool {
-    let Some(args_node) = call.field("arguments") else {
-        return false;
-    };
-    let args: Vec<_> = args_node
-        .named_children()
-        .filter(|child| child.kind() != "comment")
-        .collect();
-    if args.len() != params.len() {
-        return false;
-    }
-    params.iter().zip(&args).all(|(param, arg)| {
-        if param.is_rest {
-            arg.kind() == "spread_element"
-                && arg
-                    .named_children()
-                    .find(|child| child.kind() != "comment")
-                    .is_some_and(|inner| inner.kind() == "identifier" && inner.text() == param.name)
-        } else {
-            arg.kind() == "identifier" && arg.text() == param.name
-        }
-    })
+    symbol_reach::call_args_match_named_params(
+        call,
+        params
+            .iter()
+            .map(|param| (param.name.as_str(), param.is_rest)),
+        "spread_element",
+    )
 }
 
 fn has_type_predicate_return(func: &Node<'_>) -> bool {
@@ -1222,11 +1189,7 @@ fn collect_class_method_pass_throughs(class_node: &Node<'_>, out: &mut Vec<JsPas
 }
 
 fn root_object<'t>(node: &Node<'t>) -> Option<Node<'t>> {
-    let mut current = node.clone();
-    while current.kind() == "member_expression" {
-        current = current.field("object")?;
-    }
-    Some(current)
+    symbol_reach::root_chain_node(node, "member_expression", "object")
 }
 
 fn record_imported_bindings(import_stmt: &Node<'_>, out: &mut HashSet<String>) {

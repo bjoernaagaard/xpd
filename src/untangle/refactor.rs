@@ -118,18 +118,7 @@ pub(super) fn move_module(
             .with_context(|| format!("cannot remove {}", from_abs.display()))?;
     }
 
-    let mut changes = Vec::new();
-    let mut total_rewrites = 0;
-    for (path, (original, updated, count)) in &planned {
-        let shown = display_rel(&root, path);
-        let diff = unified_diff(&shown, original, updated);
-        total_rewrites += *count;
-        changes.push(FileChange {
-            path: shown,
-            rewrites: *count,
-            diff,
-        });
-    }
+    let (changes, total_rewrites) = collect_file_changes(&root, &planned);
     let report = RefactorReport {
         action: "move".to_owned(),
         applied: mode == RefactorMode::Apply,
@@ -198,18 +187,7 @@ pub(super) fn inline_facade(
             .with_context(|| format!("cannot remove facade {}", facade_abs.display()))?;
     }
 
-    let mut changes = Vec::new();
-    let mut total_rewrites = 0;
-    for (path, (original, updated, count)) in &planned {
-        let shown = display_rel(&root, path);
-        let diff = unified_diff(&shown, original, updated);
-        total_rewrites += *count;
-        changes.push(FileChange {
-            path: shown,
-            rewrites: *count,
-            diff,
-        });
-    }
+    let (changes, total_rewrites) = collect_file_changes(&root, &planned);
     let report = RefactorReport {
         action: "inline-facade".to_owned(),
         applied: mode == RefactorMode::Apply,
@@ -220,6 +198,25 @@ pub(super) fn inline_facade(
         changes,
     };
     print_report(&report, format)
+}
+
+fn collect_file_changes(
+    root: &Path,
+    planned: &BTreeMap<PathBuf, (String, String, usize)>,
+) -> (Vec<FileChange>, usize) {
+    let mut changes = Vec::new();
+    let mut total_rewrites = 0;
+    for (path, (original, updated, count)) in planned {
+        let shown = display_rel(root, path);
+        let diff = unified_diff(&shown, original, updated);
+        total_rewrites += *count;
+        changes.push(FileChange {
+            path: shown,
+            rewrites: *count,
+            diff,
+        });
+    }
+    (changes, total_rewrites)
 }
 
 fn validate_python_syntax(path: &Path, source: &str) -> Result<()> {

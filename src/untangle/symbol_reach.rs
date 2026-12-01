@@ -3,6 +3,7 @@
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 
 use crate::ledger::FindingPlace;
+use crate::syntax::Node;
 
 use super::python_facts::{FunctionParameter, ParsedCall, SurveyedModule, is_init_py};
 use super::zones::{EntryPoints, Zone};
@@ -154,7 +155,13 @@ impl<'m> ProjectSymbolIndex<'m> {
                     direct_test_ref[idx] = true;
                 }
             }
-            propagate_local_refs(defs, &by_name, &mut prod_live, &mut prod_queue);
+            propagate_name_refs(
+                defs,
+                |def| &def.references,
+                &by_name,
+                &mut prod_live,
+                &mut prod_queue,
+            );
             let mut test_live = prod_live.clone();
             let mut test_queue = VecDeque::new();
             for (idx, &is_test_root) in direct_test_ref.iter().enumerate() {
@@ -163,32 +170,38 @@ impl<'m> ProjectSymbolIndex<'m> {
                     test_queue.push_back(idx);
                 }
             }
-            propagate_local_refs(defs, &by_name, &mut test_live, &mut test_queue);
+            propagate_name_refs(
+                defs,
+                |def| &def.references,
+                &by_name,
+                &mut test_live,
+                &mut test_queue,
+            );
             for (idx, definition) in defs.iter().enumerate() {
                 if prod_live[idx] {
                     continue;
                 }
                 let name = definition.name.as_str();
                 if direct_test_ref[idx] {
-                    findings.push(Finding {
-                        kind: UntangleKind::TestOnlyHelper,
-                        key: format!("{}\n{name}", module.key()),
-                        places: vec![FindingPlace::line(&module.shown, definition.line)],
-                        evidence: format!(
-                            "Production definition {name} is only referenced by test files."
-                        ),
-                        weight: 1,
-                    });
+                    push_symbol_finding(
+                        &mut findings,
+                        UntangleKind::TestOnlyHelper,
+                        module.key(),
+                        &module.shown,
+                        name,
+                        definition.line,
+                        format!("Production definition {name} is only referenced by test files."),
+                    );
                 } else if !test_live[idx] {
-                    findings.push(Finding {
-                        kind: UntangleKind::Unreferenced,
-                        key: format!("{}\n{name}", module.key()),
-                        places: vec![FindingPlace::line(&module.shown, definition.line)],
-                        evidence: format!(
-                            "No live code path in the surveyed Python files reaches {name}."
-                        ),
-                        weight: 1,
-                    });
+                    push_symbol_finding(
+                        &mut findings,
+                        UntangleKind::Unreferenced,
+                        module.key(),
+                        &module.shown,
+                        name,
+                        definition.line,
+                        format!("No live code path in the surveyed Python files reaches {name}."),
+                    );
                 }
             }
         }
@@ -272,14 +285,35 @@ impl<'m> ProjectSymbolIndex<'m> {
 /// One call that passes a parameter: the index of the call, and the literal it passes.
 type PassedArg = (usize, Option<String>);
 
-fn propagate_local_refs(
-    defs: &[super::python_facts::TopLevelDefinition],
+/// Appends a single-symbol line finding (`PassThrough`, `TestOnlyHelper`, or `Unreferenced`).
+pub(super) fn push_symbol_finding(
+    findings: &mut Vec<Finding>,
+    kind: UntangleKind,
+    module_key: &str,
+    shown: &str,
+    name: &str,
+    line: usize,
+    evidence: String,
+) {
+    findings.push(Finding {
+        kind,
+        key: format!("{module_key}\n{name}"),
+        places: vec![FindingPlace::line(shown, line)],
+        evidence,
+        weight: 1,
+    });
+}
+
+/// Propagates reachability across definitions indexed by symbol name.
+pub(super) fn propagate_name_refs<T>(
+    defs: &[T],
+    refs_of: impl Fn(&T) -> &HashSet<String>,
     by_name: &HashMap<&str, Vec<usize>>,
     live: &mut [bool],
     queue: &mut VecDeque<usize>,
 ) {
     while let Some(idx) = queue.pop_front() {
-        for reference in &defs[idx].references {
+        for reference in refs_of(&defs[idx]) {
             if let Some(targets) = by_name.get(reference.as_str()) {
                 for &target in targets {
                     if !live[target] {
@@ -290,6 +324,66 @@ fn propagate_local_refs(
             }
         }
     }
+}
+
+/// Collects identifier, type identifier, and one language-specific extra identifier kind under `node`.
+pub(super) fn collect_identifier_refs(
+    node: &Node<'_>,
+    skip_id: Option<usize>,
+    extra_kind: &str,
+    out: &mut HashSet<String>,
+) {
+    for item in node.dfs() {
+        if skip_id.is_some_and(|id| item.node_id() == id) {
+            continue;
+        }
+        let kind = item.kind();
+        if matches!(kind.as_ref(), "identifier" | "type_identifier") || kind == extra_kind {
+            out.insert(item.text().into_owned());
+        }
+    }
+}
+
+/// Walks down nested field access nodes (e.g. `selector_expression` or `member_expression`) to their root.
+pub(super) fn root_chain_node<'t>(
+    node: &Node<'t>,
+    parent_kind: &str,
+    child_field: &str,
+) -> Option<Node<'t>> {
+    let mut current = node.clone();
+    while current.kind() == parent_kind {
+        current = current.field(child_field)?;
+    }
+    Some(current)
+}
+
+/// Checks whether a call's non-comment arguments forward each `(name, is_variadic)` parameter in order.
+pub(super) fn call_args_match_named_params<'a>(
+    call: &Node<'_>,
+    params: impl ExactSizeIterator<Item = (&'a str, bool)>,
+    variadic_arg_kind: &str,
+) -> bool {
+    let Some(args_node) = call.field("arguments") else {
+        return false;
+    };
+    let args: Vec<_> = args_node
+        .named_children()
+        .filter(|child| child.kind() != "comment")
+        .collect();
+    if args.len() != params.len() {
+        return false;
+    }
+    params.zip(&args).all(|((name, is_variadic), arg)| {
+        if is_variadic {
+            arg.kind() == variadic_arg_kind
+                && arg
+                    .named_children()
+                    .find(|child| child.kind() != "comment")
+                    .is_some_and(|inner| inner.kind() == "identifier" && inner.text() == name)
+        } else {
+            arg.kind() == "identifier" && arg.text() == name
+        }
+    })
 }
 
 /// For each parameter, the calls that pass it. `None` when a call cannot be matched to the parameters.

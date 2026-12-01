@@ -3,10 +3,10 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 
-use crate::ledger::FindingPlace;
 use crate::native_code;
 use crate::syntax::{Node, Root};
 
+use super::symbol_reach;
 use super::{Finding, UntangleKind};
 
 /// Whether a Go file is production code or a `*_test.go` file.
@@ -484,13 +484,15 @@ fn collect_package_pass_throughs(
                     pt.name, pt.callee
                 )
             };
-            findings.push(Finding {
-                kind: UntangleKind::PassThrough,
-                key: format!("{}\n{}", file.key(), pt.name),
-                places: vec![FindingPlace::line(&file.shown, pt.line)],
+            symbol_reach::push_symbol_finding(
+                findings,
+                UntangleKind::PassThrough,
+                file.key(),
+                &file.shown,
+                &pt.name,
+                pt.line,
                 evidence,
-                weight: 1,
-            });
+            );
         }
     }
 }
@@ -582,29 +584,33 @@ fn collect_package_unreferenced<'a>(
         }
         let file = &files[*file_idx];
         if direct_test_ref[slot] {
-            findings.push(Finding {
-                kind: UntangleKind::TestOnlyHelper,
-                key: format!("{}\n{}", file.key(), def.name),
-                places: vec![FindingPlace::line(&file.shown, def.line)],
-                evidence: format!(
+            symbol_reach::push_symbol_finding(
+                findings,
+                UntangleKind::TestOnlyHelper,
+                file.key(),
+                &file.shown,
+                &def.name,
+                def.line,
+                format!(
                     "Production definition `{}` is only referenced by test files.",
                     def.name
                 ),
-                weight: 1,
-            });
+            );
         } else if !test_live[slot] {
             let scope_note = if def.is_exported && scope != PackageExportScope::Main {
                 "in the surveyed Go packages"
             } else {
                 "in this Go package"
             };
-            findings.push(Finding {
-                kind: UntangleKind::Unreferenced,
-                key: format!("{}\n{}", file.key(), def.name),
-                places: vec![FindingPlace::line(&file.shown, def.line)],
-                evidence: format!("No live code path {scope_note} reaches `{}`.", def.name),
-                weight: 1,
-            });
+            symbol_reach::push_symbol_finding(
+                findings,
+                UntangleKind::Unreferenced,
+                file.key(),
+                &file.shown,
+                &def.name,
+                def.line,
+                format!("No live code path {scope_note} reaches `{}`.", def.name),
+            );
         }
     }
 }
@@ -704,17 +710,7 @@ fn collect_directive_identifiers(comment: &str, out: &mut HashSet<String>) {
 }
 
 fn collect_go_refs(node: &Node<'_>, skip_id: Option<usize>, out: &mut HashSet<String>) {
-    for item in node.dfs() {
-        if skip_id.is_some_and(|id| item.node_id() == id) {
-            continue;
-        }
-        if matches!(
-            item.kind().as_ref(),
-            "identifier" | "type_identifier" | "field_identifier"
-        ) {
-            out.insert(item.text().into_owned());
-        }
-    }
+    symbol_reach::collect_identifier_refs(node, skip_id, "field_identifier", out);
 }
 
 fn receiver_type_name(method: &Node<'_>) -> Option<String> {
@@ -840,27 +836,13 @@ fn single_go_body_call<'t>(func: &Node<'t>) -> Option<Node<'t>> {
 }
 
 fn go_args_match_params(call: &Node<'_>, params: &[GoParam]) -> bool {
-    let Some(args_node) = call.field("arguments") else {
-        return false;
-    };
-    let args: Vec<_> = args_node
-        .named_children()
-        .filter(|child| child.kind() != "comment")
-        .collect();
-    if args.len() != params.len() {
-        return false;
-    }
-    params.iter().zip(&args).all(|(param, arg)| {
-        if param.is_variadic {
-            arg.kind() == "variadic_argument"
-                && arg
-                    .named_children()
-                    .find(|child| child.kind() != "comment")
-                    .is_some_and(|inner| inner.kind() == "identifier" && inner.text() == param.name)
-        } else {
-            arg.kind() == "identifier" && arg.text() == param.name
-        }
-    })
+    symbol_reach::call_args_match_named_params(
+        call,
+        params
+            .iter()
+            .map(|param| (param.name.as_str(), param.is_variadic)),
+        "variadic_argument",
+    )
 }
 
 fn go_import_aliases(source: &Node<'_>) -> HashSet<String> {
@@ -985,9 +967,5 @@ fn detect_method_pass_through(method: &Node<'_>) -> Option<GoPassThrough> {
 }
 
 fn go_root_operand<'t>(node: &Node<'t>) -> Option<Node<'t>> {
-    let mut current = node.clone();
-    while current.kind() == "selector_expression" {
-        current = current.field("operand")?;
-    }
-    Some(current)
+    symbol_reach::root_chain_node(node, "selector_expression", "operand")
 }

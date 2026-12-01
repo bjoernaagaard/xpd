@@ -284,16 +284,12 @@ impl<'m> ModuleImportGraph<'m> {
             {
                 continue;
             }
-            findings.push(Finding {
-                kind: UntangleKind::OrphanedModule,
-                key: module.key().to_owned(),
-                places: vec![FindingPlace::file(&module.shown)],
-                evidence: format!(
-                    "No surveyed Python file imports {} ({} lines).",
-                    module.shown, facts.loc
-                ),
-                weight: facts.loc,
-            });
+            findings.push(orphaned_module_finding(
+                module.key(),
+                &module.shown,
+                facts.loc,
+                "Python",
+            ));
         }
         findings
     }
@@ -325,22 +321,12 @@ impl<'m> ModuleImportGraph<'m> {
             {
                 continue;
             }
-            findings.push(Finding {
-                kind: UntangleKind::FacadeModule,
-                key: module.key().to_owned(),
-                places: vec![FindingPlace::file(&module.shown)],
-                evidence: format!(
-                    "{} only re-exports names from other modules and has {} {}.",
-                    module.shown,
-                    importers,
-                    if importers == 1 {
-                        "importer"
-                    } else {
-                        "importers"
-                    }
-                ),
-                weight: facts.loc + (FACADE_MAX_IMPORTERS + 1).saturating_sub(importers),
-            });
+            findings.push(facade_module_finding(
+                module.key(),
+                &module.shown,
+                facts.loc,
+                importers,
+            ));
         }
         findings
     }
@@ -457,19 +443,12 @@ impl<'m> ModuleImportGraph<'m> {
             {
                 continue;
             }
-            findings.push(Finding {
-                kind: UntangleKind::SingleUseModule,
-                key: module.key().to_owned(),
-                places: vec![
-                    FindingPlace::file(&module.shown),
-                    FindingPlace::file(&sole.shown),
-                ],
-                evidence: format!(
-                    "Only {} imports {} ({} lines), so it may belong in its sole caller.",
-                    sole.shown, module.shown, facts.loc
-                ),
-                weight: facts.loc,
-            });
+            findings.push(single_use_module_finding(
+                module.key(),
+                &module.shown,
+                &sole.shown,
+                facts.loc,
+            ));
         }
         findings
     }
@@ -518,5 +497,114 @@ impl Tarjan<'_> {
             }
             self.parts.push(part);
         }
+    }
+}
+
+/// Builds a `VagueModule` finding for a production file whose path name is too generic.
+pub(super) fn vague_module_finding(key: &str, shown: &str) -> Finding {
+    Finding {
+        kind: UntangleKind::VagueModule,
+        key: format!("{key}\nvague-module"),
+        places: vec![FindingPlace::line(shown, 1)],
+        evidence: "This module's name does not say what it holds. Name it after its contents, and split it when the contents have no single name.".to_owned(),
+        weight: 1,
+    }
+}
+
+/// Builds an optional `VolatileEdge` when both caller and target have tracked git paths.
+pub(super) fn volatile_edge<'a>(
+    caller_shown: &'a str,
+    caller_key: &'a str,
+    caller_tracked: Option<&'a str>,
+    target_shown: &'a str,
+    target_key: &'a str,
+    target_tracked: Option<&'a str>,
+) -> Option<VolatileEdge<'a>> {
+    Some(VolatileEdge {
+        importer_shown: caller_shown,
+        importer_key: caller_key,
+        importer_tracked: caller_tracked?,
+        imported_shown: target_shown,
+        imported_key: target_key,
+        imported_tracked: target_tracked?,
+        line: None,
+    })
+}
+
+/// Builds an `ImportCycle` finding from sorted places, optional custom keys, and language label.
+pub(super) fn import_cycle_finding(
+    prefix: &str,
+    keys: Option<&[&str]>,
+    language_label: &str,
+    places: Vec<FindingPlace>,
+) -> Finding {
+    let names: Vec<&str> = places.iter().map(|place| place.path.as_str()).collect();
+    let key_parts = keys.unwrap_or(&names);
+    Finding {
+        kind: UntangleKind::ImportCycle,
+        key: format!("{prefix}\n{}", key_parts.join("\n")),
+        evidence: format!(
+            "{language_label} modules form a dependency cycle: {}.",
+            names.join(", ")
+        ),
+        weight: places.len() * 100,
+        places,
+    }
+}
+
+/// Builds an `OrphanedModule` finding for an unimported production file.
+pub(super) fn orphaned_module_finding(
+    key: &str,
+    shown: &str,
+    lines: usize,
+    language_label: &str,
+) -> Finding {
+    Finding {
+        kind: UntangleKind::OrphanedModule,
+        key: key.to_owned(),
+        places: vec![FindingPlace::file(shown)],
+        evidence: format!("No surveyed {language_label} file imports {shown} ({lines} lines)."),
+        weight: lines,
+    }
+}
+
+/// Builds a `FacadeModule` finding for a pure re-export module with few importers.
+pub(super) fn facade_module_finding(
+    key: &str,
+    shown: &str,
+    lines: usize,
+    importer_count: usize,
+) -> Finding {
+    Finding {
+        kind: UntangleKind::FacadeModule,
+        key: key.to_owned(),
+        places: vec![FindingPlace::file(shown)],
+        evidence: format!(
+            "{shown} only re-exports names from other modules and has {importer_count} {}.",
+            if importer_count == 1 {
+                "importer"
+            } else {
+                "importers"
+            }
+        ),
+        weight: lines + (FACADE_MAX_IMPORTERS + 1).saturating_sub(importer_count),
+    }
+}
+
+/// Builds a `SingleUseModule` finding for a small module imported by only one caller.
+pub(super) fn single_use_module_finding(
+    key: &str,
+    shown: &str,
+    sole_shown: &str,
+    lines: usize,
+) -> Finding {
+    Finding {
+        kind: UntangleKind::SingleUseModule,
+        key: key.to_owned(),
+        places: vec![FindingPlace::file(shown), FindingPlace::file(sole_shown)],
+        evidence: format!(
+            "Only {sole_shown} imports {shown} ({lines} lines), so it may belong in its sole caller."
+        ),
+        weight: lines,
     }
 }

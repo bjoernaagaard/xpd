@@ -42,12 +42,8 @@ impl Role {
 
     fn badge(self) -> Option<&'static str> {
         match self {
-            Self::Cycle => Some("cycle"),
-            Self::Mixed => Some("mixed"),
-            Self::Orphan => Some("orphan"),
-            Self::Facade => Some("facade"),
             Self::SingleUse => Some("single-use"),
-            Self::Normal => None,
+            other => other.class_name(),
         }
     }
 }

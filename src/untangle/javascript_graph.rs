@@ -15,7 +15,7 @@ use super::javascript_symbols::{
 use super::{
     Finding, UntangleKind,
     dependency_cycles::dependency_cycles,
-    module_graph::{self, ModuleImportEdge, VolatileEdge},
+    module_graph::{self, ModuleImportEdge},
 };
 
 const JS_EXTENSIONS: &[&str] = &["ts", "tsx", "js", "jsx", "mts", "mjs", "cts", "cjs"];
@@ -220,13 +220,7 @@ fn vague_module_findings(modules: &[Module]) -> Vec<Finding> {
             module.facts.zone == JsZone::Production
                 && crate::discover::conventions::is_vague_module_path(&module.path)
         })
-        .map(|module| Finding {
-            kind: UntangleKind::VagueModule,
-            key: format!("{}\nvague-module", module.key()),
-            places: vec![FindingPlace::line(&module.shown, 1)],
-            evidence: "This module's name does not say what it holds. Name it after its contents, and split it when the contents have no single name.".to_owned(),
-            weight: 1,
-        })
+        .map(|module| module_graph::vague_module_finding(module.key(), &module.shown))
         .collect()
 }
 
@@ -241,15 +235,14 @@ fn volatile_findings(
         if caller.facts.zone != JsZone::Production || is_index_module(&caller.path) {
             return None;
         }
-        Some(VolatileEdge {
-            importer_shown: &caller.shown,
-            importer_key: caller.key(),
-            importer_tracked: caller.tracked.as_deref()?,
-            imported_shown: &target.shown,
-            imported_key: target.key(),
-            imported_tracked: target.tracked.as_deref()?,
-            line: None,
-        })
+        module_graph::volatile_edge(
+            &caller.shown,
+            caller.key(),
+            caller.tracked.as_deref(),
+            &target.shown,
+            target.key(),
+            target.tracked.as_deref(),
+        )
     });
     module_graph::volatile_edges(volatile_input, changes)
 }
@@ -368,17 +361,12 @@ fn cycle_findings(modules: &[Module], edges: &[ModuleImportEdge]) -> Vec<Finding
                 .map(|&index| FindingPlace::file(&modules[index].shown))
                 .collect();
             places.sort();
-            let names: Vec<_> = places.iter().map(|place| place.path.as_str()).collect();
-            Finding {
-                kind: UntangleKind::ImportCycle,
-                key: format!("javascript-cycle\n{}", keys.join("\n")),
-                evidence: format!(
-                    "JavaScript or TypeScript modules form a dependency cycle: {}.",
-                    names.join(", ")
-                ),
-                weight: places.len() * 100,
+            module_graph::import_cycle_finding(
+                "javascript-cycle",
+                Some(&keys),
+                "JavaScript or TypeScript",
                 places,
-            }
+            )
         })
         .collect()
 }
@@ -409,16 +397,12 @@ fn orphaned_findings(
         {
             continue;
         }
-        findings.push(Finding {
-            kind: UntangleKind::OrphanedModule,
-            key: module.key().to_owned(),
-            places: vec![FindingPlace::file(&module.shown)],
-            evidence: format!(
-                "No surveyed JavaScript or TypeScript file imports {} ({} lines).",
-                module.shown, module.lines
-            ),
-            weight: module.lines,
-        });
+        findings.push(module_graph::orphaned_module_finding(
+            module.key(),
+            &module.shown,
+            module.lines,
+            "JavaScript or TypeScript",
+        ));
     }
     findings
 }
@@ -453,18 +437,12 @@ fn facade_findings(
         {
             continue;
         }
-        findings.push(Finding {
-            kind: UntangleKind::FacadeModule,
-            key: module.key().to_owned(),
-            places: vec![FindingPlace::file(&module.shown)],
-            evidence: format!(
-                "{} only re-exports names from other modules and has {} {}.",
-                module.shown,
-                count,
-                if count == 1 { "importer" } else { "importers" }
-            ),
-            weight: module.lines + (FACADE_MAX_IMPORTERS + 1).saturating_sub(count),
-        });
+        findings.push(module_graph::facade_module_finding(
+            module.key(),
+            &module.shown,
+            module.lines,
+            count,
+        ));
     }
     findings
 }
@@ -504,19 +482,12 @@ fn single_use_findings(
         {
             continue;
         }
-        findings.push(Finding {
-            kind: UntangleKind::SingleUseModule,
-            key: module.key().to_owned(),
-            places: vec![
-                FindingPlace::file(&module.shown),
-                FindingPlace::file(&sole.shown),
-            ],
-            evidence: format!(
-                "Only {} imports {} ({} lines), so it may belong in its sole caller.",
-                sole.shown, module.shown, module.lines
-            ),
-            weight: module.lines,
-        });
+        findings.push(module_graph::single_use_module_finding(
+            module.key(),
+            &module.shown,
+            &sole.shown,
+            module.lines,
+        ));
     }
     findings
 }

@@ -11,7 +11,7 @@ use super::go_symbols::{self, GoFileFacts, GoFileRole, GoPackageMeta};
 use super::{
     Finding, UntangleKind,
     dependency_cycles::dependency_cycles,
-    module_graph::{self, ModuleImportEdge, VolatileEdge},
+    module_graph::{self, ModuleImportEdge},
 };
 
 /// Minimum production lines before an unimported internal Go package is flagged as orphaned.
@@ -175,13 +175,7 @@ fn go_vague_module_findings(files: &[GoFile]) -> Vec<Finding> {
                 && !file.facts.generated_or_vendor
                 && crate::discover::conventions::is_vague_module_path(Path::new(&file.shown))
         })
-        .map(|file| Finding {
-            kind: UntangleKind::VagueModule,
-            key: format!("{}\nvague-module", file.key()),
-            places: vec![FindingPlace::line(&file.shown, 1)],
-            evidence: "This module's name does not say what it holds. Name it after its contents, and split it when the contents have no single name.".to_owned(),
-            weight: 1,
-        })
+        .map(|file| module_graph::vague_module_finding(file.key(), &file.shown))
         .collect()
 }
 
@@ -196,15 +190,14 @@ fn go_volatile_findings(
         if !caller.production || caller.facts.generated_or_vendor {
             return None;
         }
-        Some(VolatileEdge {
-            importer_shown: &caller.shown,
-            importer_key: caller.key(),
-            importer_tracked: caller.tracked.as_deref()?,
-            imported_shown: &target.shown,
-            imported_key: target.key(),
-            imported_tracked: target.tracked.as_deref()?,
-            line: None,
-        })
+        module_graph::volatile_edge(
+            &caller.shown,
+            caller.key(),
+            caller.tracked.as_deref(),
+            &target.shown,
+            target.key(),
+            target.tracked.as_deref(),
+        )
     });
     module_graph::volatile_edges(volatile_input, changes)
 }
