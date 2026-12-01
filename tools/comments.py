@@ -14,12 +14,10 @@ import subprocess
 import tokenize
 import tomllib
 from bisect import bisect_left
-from collections.abc import Iterable, Iterator
-from difflib import SequenceMatcher
+from collections.abc import Iterator
 from functools import cache
 from importlib import import_module
 from io import BytesIO
-from itertools import groupby
 from pathlib import Path
 from typing import Any
 
@@ -41,8 +39,6 @@ LANGUAGES = {
     ".yml": "yaml",
     ".svg": "xml",
 }
-BASELINE = Path(__file__).with_name("legacy.json")
-REVISION = "8f1403be577f03c577f03432b3cf15871ffb3b76"
 
 
 @cache
@@ -253,159 +249,25 @@ def sources() -> Iterator[Path]:
             yield path
 
 
-def unchanged_lines(path: Path, line_count: int) -> dict[int, int]:
-    patch = subprocess.check_output(
-        [
-            "git",
-            "diff",
-            "--no-color",
-            "--no-ext-diff",
-            "--no-textconv",
-            "--no-renames",
-            "--unified=0",
-            REVISION,
-            "--",
-            str(path),
-        ],
-        cwd=ROOT,
-    )
-    mapping: dict[int, int] = {}
-    old = new = 1
-    for match in re.finditer(rb"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@", patch, re.M):
-        old_line, old_count, new_line, new_count = (
-            int(x if x is not None else 1) for x in match.groups()
-        )
-        old_start = old_line if old_count else old_line + 1
-        new_start = new_line if new_count else new_line + 1
-        mapping.update(zip(range(new, new_start), range(old, old_start), strict=True))
-        old, new = old_start + old_count, new_start + new_count
-    mapping.update((i, old + i - new) for i in range(new, line_count + 1))
-    return mapping
-
-
-def code_lines(data: bytes, comments: list[dict[str, Any]]) -> list[tuple[int, bytes]]:
-    only = {line for row in comments for line in row["only"]}
-    return [
-        (n, text) for n, text in enumerate(data.split(b"\n"), 1) if text.strip() and n not in only
-    ]
-
-
-def matched_code(
-    before: list[tuple[int, bytes]], after: list[tuple[int, bytes]]
-) -> tuple[list[int], list[int]]:
-    matcher = SequenceMatcher(None, [text for _, text in before], [text for _, text in after])
-    old: list[int] = []
-    new: list[int] = []
-    for a, b, size in matcher.get_matching_blocks():
-        old.extend(n for n, _ in before[a : a + size])
-        new.extend(n for n, _ in after[b : b + size])
-    return old, new
-
-
-def ranges(lines: Iterable[int]) -> str:
-    parts = []
-    for _, run in groupby(enumerate(sorted(lines)), lambda item: item[1] - item[0]):
-        group = [n for _, n in run]
-        parts.append(str(group[0]) if len(group) == 1 else f"{group[0]}-{group[-1]}")
-    return ",".join(parts)
-
-
-def expand(value: str) -> set[int]:
-    result: set[int] = set()
-    for part in filter(None, value.split(",")):
-        bounds = list(map(int, part.split("-")))
-        result.update(range(bounds[0], bounds[-1] + 1))
-    return result
-
-
-def audit(*, retire: bool) -> tuple[list[str], dict[str, str], int]:
-    changed = subprocess.run(
-        ["git", "diff", "--no-renames", "--name-only", "-z", REVISION],
-        capture_output=True,
-        check=False,
-        cwd=ROOT,
-    )
-    if changed.returncode:
-        return (
-            [f"Cannot compare the audit revision. Fetch it with git fetch origin {REVISION}"],
-            {},
-            0,
-        )
-    modified = set(changed.stdout.decode().split("\0"))
-    baseline: dict[str, str] = json.loads(BASELINE.read_text())
-    retained: dict[str, str] = {}
+def audit() -> tuple[list[str], int]:
     errors: list[str] = []
     total = 0
     for path in sources():
-        name = str(path)
-        data = (ROOT / path).read_bytes()
-        allowed = expand(baseline[name]) if name in baseline else set()
-        kept: set[int] = set()
-        matched: set[tuple[int, int, str]] = set()
-        rows = list(inventory(path, data))
-        mapping: dict[int, int] | None = None
-        original: set[tuple[int, int, str]] | None = None
-        if name in modified and allowed:
-            mapping = unchanged_lines(path, data.count(b"\n") + 1)
-            before = subprocess.check_output(["git", "show", f"{REVISION}:{name}"], cwd=ROOT)
-            previous = list(inventory(path, before))
-            before_code = code_lines(before, previous)
-            old_code, new_code = matched_code(before_code, code_lines(data, rows))
-            anchor_rows = [n for n, _ in before_code]
-            surviving = set(old_code)
-            attached = {
-                r["line"]
-                for r in previous
-                if anchor_rows
-                and anchor_rows[min(bisect_left(anchor_rows, r["line"]), len(anchor_rows) - 1)]
-                in surviving
-            }
-            mapping = {
-                new: old
-                for new, old in mapping.items()
-                if old in attached and bisect_left(old_code, old) == bisect_left(new_code, new)
-            }
-            original = {(r["line"], r["column"], r["text"]) for r in previous}
-        for row in rows:
+        for row in inventory(path, (ROOT / path).read_bytes()):
+            total += 1
             if row["protected"]:
                 continue
-            line = row["line"]
-            old = line if mapping is None else mapping.get(line)
-            key = (old, row["column"], row["text"]) if old is not None else None
-            if (
-                old in allowed
-                and key is not None
-                and key not in matched
-                and (original is None or key in original)
-            ):
-                matched.add(key)
-                kept.add(old)
-            else:
-                fix = (
-                    f"keep {row['directive']} and remove or migrate its rationale"
-                    if "directive" in row
-                    else "remove it or document its required consumer"
-                )
-                errors.append(f"{path}:{line}: ordinary comment: {fix}")
-        if kept:
-            retained[name] = ranges(kept)
-            total += len(kept)
-    if not retire:
-        for name, value in baseline.items():
-            if value != retained.get(name):
-                errors.append(
-                    f"{name}: legacy occurrences disappeared: run uv run tools/comments.py retire"
-                )
-    return errors, retained, total
+            fix = (
+                f"keep {row['directive']} and remove or migrate its rationale"
+                if "directive" in row
+                else "remove it or document its required consumer"
+            )
+            errors.append(f"{path}:{row['line']}: ordinary comment: {fix}")
+    return errors, total
 
 
-def strip_comments(
-    path: Path, data: bytes, original_lines: set[int] | None
-) -> tuple[bytes, list[dict[str, Any]]]:
+def strip_comments(path: Path, data: bytes) -> tuple[bytes, list[dict[str, Any]]]:
     rows = [row for row in inventory(path, data) if not row["protected"]]
-    if original_lines is not None:
-        mapping = unchanged_lines(path, data.count(b"\n") + 1)
-        rows = [row for row in rows if mapping.get(row["line"]) in original_lines]
     starts = [0, *(m.end() for m in re.finditer(b"\n", data))]
     lines = data.split(b"\n")
     touched: set[int] = set()
@@ -443,13 +305,9 @@ def queue() -> Iterator[tuple[int, Path]]:
             yield count, path
 
 
-def strip(targets: list[str]) -> None:
-    for target in targets:
-        name, _, original = target.partition(":")
-        path = Path(name)
-        stripped, removed = strip_comments(
-            path, (ROOT / path).read_bytes(), expand(original) if original else None
-        )
+def strip(paths: list[Path]) -> None:
+    for path in paths:
+        stripped, removed = strip_comments(path, (ROOT / path).read_bytes())
         (ROOT / path).write_bytes(stripped)
         for row in removed:
             print(json.dumps({k: row[k] for k in ("path", "line", "text")}, ensure_ascii=False))
@@ -459,15 +317,13 @@ def main() -> int:
     args = argparse.ArgumentParser(
         description=(
             "Audit repository comments: scan emits JSON lines, files lists checked paths, "
-            "lint enforces the comment policy, retire updates tools/legacy.json, queue lists "
-            "each file that still holds an ordinary comment with its count, and strip deletes "
-            "every ordinary comment in the named files and prints each one as a JSON line. "
-            "strip takes FILE for the whole file, or FILE:RANGES for the comments on those "
-            f"lines of the file at revision {REVISION[:7]}, such as rules/a.yml:3-5,9."
+            "lint rejects every ordinary comment, queue lists each file that holds an ordinary "
+            "comment with its count, and strip deletes every ordinary comment in the named "
+            "files and prints each one as a JSON line."
         )
     )
-    args.add_argument("command", choices=["scan", "files", "lint", "retire", "queue", "strip"])
-    args.add_argument("paths", nargs="*", help="FILE or FILE:RANGES for strip")
+    args.add_argument("command", choices=["scan", "files", "lint", "queue", "strip"])
+    args.add_argument("paths", nargs="*", type=Path, help="files for strip")
     parsed = args.parse_args()
     command = parsed.command
     if command == "queue":
@@ -477,14 +333,11 @@ def main() -> int:
     if command == "strip":
         strip(parsed.paths)
         return 0
-    if command in {"lint", "retire"}:
-        retire = command == "retire"
-        errors, retained, total = audit(retire=retire)
+    if command == "lint":
+        errors, total = audit()
         if errors:
             print("\n".join(errors))
             return 1
-        if retire:
-            BASELINE.write_text(json.dumps(retained, indent=2) + "\n")
         print(f"Comment policy passed ({total} reviewed occurrences).")
         return 0
     for path in sources():

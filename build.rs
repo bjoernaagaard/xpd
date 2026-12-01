@@ -80,7 +80,6 @@ fn plugin_version() -> Result<()> {
     if !manifest.contains(&format!("\"version\": \"{version}\"")) {
         bail!("{PLUGIN} must have \"version\": \"{version}\", as Cargo.toml does");
     }
-    // An unpinned uvx would run whatever older xpd its cache holds.
     let servers =
         fs::read_to_string(PLUGIN_MCP).with_context(|| format!("cannot read {PLUGIN_MCP}"))?;
     if !servers.contains(&format!("\"xpd@{version}\"")) {
@@ -93,7 +92,6 @@ fn main() -> Result<()> {
     let out =
         PathBuf::from(env::var_os("OUT_DIR").context("cargo sets OUT_DIR for build scripts")?);
     let root = Path::new("rules");
-    // Cargo rescans a directory given here for changes to any file inside it.
     println!("cargo:rerun-if-changed={}", root.display());
     println!("cargo:rerun-if-changed=skills");
     println!("cargo:rerun-if-changed={PLUGIN}");
@@ -342,7 +340,6 @@ fn rule_markdown(pack: &Path, ids: &[String]) -> Result<BTreeMap<String, String>
         if line.trim_start().starts_with("```") {
             in_code = !in_code;
         }
-        // A list item that is a bare rule id puts the rule in the group of the heading above.
         let Some(item) = line.strip_prefix("- ").filter(|item| {
             !in_code
                 && item
@@ -369,7 +366,6 @@ fn rule_markdown(pack: &Path, ids: &[String]) -> Result<BTreeMap<String, String>
 /// The `DocSource` literals of the Markdown of a pack.
 fn doc_sources(docs: &BTreeMap<String, String>) -> String {
     docs.iter().fold(String::new(), |mut out, (id, text)| {
-        // Writing to a String cannot fail.
         let _ = writeln!(
             out,
             "            DocSource {{ id: {id:?}, text: {text:?} }},"

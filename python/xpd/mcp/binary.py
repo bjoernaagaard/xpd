@@ -111,7 +111,7 @@ class Xpd(NamedTuple):
 
     def run_now[T](self, command: Command[T]) -> T:
         """Runs a command that answers at once, for what the server needs before it starts."""
-        done = subprocess.run(  # noqa: S603  the binary and its arguments come from this module
+        done = subprocess.run(  # noqa: S603
             [self.binary, *command.args],
             stdin=subprocess.DEVNULL,
             capture_output=True,
@@ -120,7 +120,7 @@ class Xpd(NamedTuple):
         return self._parse(command, (), done.returncode, done.stdout, done.stderr)
 
     def version(self) -> str:
-        done = subprocess.run(  # noqa: S603  the binary comes from find_binary
+        done = subprocess.run(  # noqa: S603
             [self.binary, "--version"], capture_output=True, text=True, check=True
         )
         return done.stdout.split()[-1]

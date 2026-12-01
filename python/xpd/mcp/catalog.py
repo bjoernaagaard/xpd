@@ -28,12 +28,10 @@ RULES_URI = "xpd://rules"
 PACK_URI = "xpd://rules/{package}"
 RULE_URI = "xpd://rules/{package}/{rule}"
 FOR_AGENT = Annotations(audience=["assistant"], priority=0.5)
-# The files of a rule project, as the binary looks for them in the root and each folder above.
 CONFIG_NAMES = ("sgconfig.yml", "sgconfig.yaml")
 MANIFEST_NAME = "xpd.yml"
 RULE_SUFFIXES = {".yml", ".yaml"}
 
-# Each file `xpd rules` reads in one root, with its modification time and size.
 Inputs = tuple[tuple[str, int, int], ...]
 
 

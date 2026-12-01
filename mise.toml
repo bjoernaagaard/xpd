@@ -8,18 +8,12 @@ ruff = "0.17.6"
 ty = "0.0.113"
 "aqua:Kitware/CMake" = "4.5.0"
 node = "26.13.1"
-# The Starlight build starts the MCP server with uv to list its tools for the reference.
 uv = "0.13.9"
 
 [env]
 CARGO_BUILD_JOBS = "6"
 CMAKE_BUILD_PARALLEL_LEVEL = "6"
 
-# Builds the Starlight site in website/ into site/, the folder that GitHub Pages publishes. The
-# build runs `cargo run -- rules` first and writes a page for each rule from that catalog. It then
-# writes the command reference from `xpd commands` and the MCP reference from the server that uv
-# starts in website/.mcp-venv. The docs-preview daemon in pitchfork.toml serves the site under
-# /xpd/, the path it has on Pages.
 [tasks.docs]
 description = "Build the documentation site into site/"
 dir = "website"
@@ -28,12 +22,6 @@ npm ci
 npm run build
 """
 
-# Builds the wheels this machine can build, to try a build before pushing a tag. zig cross-compiles
-# the C and C++ code of tree-sitter and llama.cpp for Linux. llama.cpp links Apple's frameworks on
-# macOS, which only a Mac has, and it does not link for Windows with zig, so GitHub's Windows
-# runner builds that wheel with MSVC. The task adds the Rust targets it needs, so CI and other
-# tasks skip downloading them. A pushed v* tag builds and publishes the release on GitHub's
-# runners.
 [tasks.wheels]
 description = "Build the sdist and the Linux wheels into dist/, and the macOS wheels on a Mac"
 run = """

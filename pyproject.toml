@@ -17,7 +17,6 @@ classifiers = [
 dynamic = ["version", "description", "readme", "keywords"]
 dependencies = [
   "fastmcp[tasks]~=4.2.0",
-  # The server reads sgconfig.yml and xpd.yml to learn which rule files a project has.
   "pyyaml>=6",
 ]
 
@@ -27,7 +26,6 @@ Repository = "https://github.com/bjoernaagaard/xpd"
 
 [tool.maturin]
 bindings = "bin"
-# The wheel also installs the `xpd` Python package, which holds the MCP server.
 python-source = "python"
 
 [tool.ruff]
@@ -35,7 +33,6 @@ line-length = 100
 
 [tool.ruff.lint]
 select = ["ALL"]
-# D: docstrings; COM812, ISC001: clash with ruff format; CPY: no copyright headers;
 ignore = ["D", "COM812", "ISC001", "CPY"]
 
 [tool.ruff.lint.per-file-ignores]

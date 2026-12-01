@@ -17,7 +17,6 @@ from mcp.types import (
 )
 from mcp_types.version import MODERN_PROTOCOL_VERSIONS
 
-# The key of the client's roots in a round of the modern protocol.
 ROOTS = "project_roots"
 NO_ROOTS = (
     "xpd does not know the project root, because the client names no folder as a root. "

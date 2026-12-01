@@ -920,7 +920,6 @@ impl Report {
             }
         }
         for record in records {
-            // The external inventories cover Ruff and ty. Pytest has a policy catalog.
             if record.key.tool != Tool::Pytest && !seen.contains(&record.key) {
                 self.changed
                     .push(format!("{} is packaged and in no inventory", record.key));
