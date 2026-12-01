@@ -298,6 +298,7 @@ fn survey_workspace(root: &Path) -> WorkspaceSnapshot {
             || lower.contains("interpret")
             || lower.contains("venn_abers")
             || lower.contains("model_diagnostics")
+            || lower.contains("pymc")
         {
             domains.insert("modeling".to_owned());
         }

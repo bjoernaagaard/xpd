@@ -5,11 +5,11 @@ sidebar:
   order: 11
 ---
 
-Run `xpd modeling <paths>` before trusting a reported model score. It discovers models, evaluation reports, and CV wrappers across scikit-learn, `glum`, `interpret` (`ExplainableBoostingClassifier`/`Regressor`, `APLR*`), `optbinning` (`Scorecard`), `quantile_forest`, `skore`, `model_diagnostics`, scikit-lego, MAPIE, `venn_abers`, LightGBM, XGBoost, Optuna, `optuna_integration`, skfolio, `skrub`, Nixtla (`MLForecast`, `StatsForecast`), `statsmodels`, and `linearmodels`, checks post-fit explanation code across `shap`, `fippy`, `effector`, `interpret`, and `model_diagnostics`, measures paired development folds against baselines and candidate families (including per-fold Kish `ESS` `weight_diagnostics`), and enforces every selection, grouping, metric, uncertainty, and explanation decision in a gated ledger.
+Run `xpd modeling <paths>` before trusting a reported model score. It discovers models, evaluation reports, and CV wrappers across scikit-learn, `glum`, `interpret` (`ExplainableBoostingClassifier`/`Regressor`, `APLR*`), `optbinning` (`Scorecard`), `quantile_forest`, `skore`, `model_diagnostics`, scikit-lego, MAPIE, `venn_abers`, `pymc` (`pm.Model`, `pymc.gp.HSGP`, `nutpie`), LightGBM, XGBoost, Optuna, `optuna_integration`, skfolio, `skrub`, Nixtla (`MLForecast`, `StatsForecast`), `statsmodels`, and `linearmodels`, checks post-fit explanation code across `shap`, `fippy`, `effector`, `interpret`, and `model_diagnostics`, measures paired development folds against baselines and candidate families (including per-fold Kish `ESS` `weight_diagnostics`), and enforces every selection, grouping, metric, uncertainty, and explanation decision in a gated ledger.
 
 ```mermaid
 flowchart LR
-    Code["Model, tuning & explanation code"] --> Static["Check scaling, splitters, CV search, scoring, glum, interpret, optbinning, quantile_forest, skore, shap, fippy, effector, Optuna, MAPIE & venn_abers rules"]
+    Code["Model, tuning & explanation code"] --> Static["Check scaling, splitters, CV search, scoring, glum, interpret, optbinning, quantile_forest, skore, shap, fippy, effector, Optuna, MAPIE, venn_abers & PyMC rules"]
     Adapter["Development fold --adapter"] --> Folds["Measure candidates, estimator profile, residuals, groups, calibration & conformal/quantile coverage"]
     Static --> Ledger["Finding ledger and per-model checklist"]
     Folds --> Ledger

@@ -1,0 +1,48 @@
+id: deprecated-nuts-sampler-kwargs
+language: python
+severity: error
+message: Passing both nuts_sampler_kwargs= and nuts= to pm.sample raises ValueError in PyMC 6. Merge all NUTS options into nuts={...}.
+rule:
+  kind: keyword_argument
+  all:
+    - has: { field: name, regex: '^nuts_sampler_kwargs$' }
+    - inside:
+        kind: argument_list
+        all:
+          - has: { kind: keyword_argument, has: { field: name, regex: '^nuts$' } }
+          - inside:
+              kind: call
+              has:
+                field: function
+                kind: attribute
+                all:
+                  - has: { field: object, regex: '^(pm|pymc)$' }
+                  - has: { field: attribute, regex: '^sample$' }
+metadata:
+  since: "6.0"
+---
+id: deprecated-nuts-sampler-kwargs
+language: python
+severity: warning
+message: nuts_sampler_kwargs= is deprecated in PyMC 6. Pass NUTS options via nuts=$V instead.
+rule:
+  kind: keyword_argument
+  all:
+    - has: { field: name, regex: '^nuts_sampler_kwargs$' }
+    - has: { field: value, pattern: $V }
+    - inside:
+        kind: argument_list
+        all:
+          - not: { has: { kind: keyword_argument, has: { field: name, regex: '^nuts$' } } }
+          - inside:
+              kind: call
+              has:
+                field: function
+                kind: attribute
+                all:
+                  - has: { field: object, regex: '^(pm|pymc)$' }
+                  - has: { field: attribute, regex: '^sample$' }
+fix: nuts=$V
+metadata:
+  fix: safe
+  since: "6.0"

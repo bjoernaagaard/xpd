@@ -1820,6 +1820,41 @@
     "wheel": "https://files.pythonhosted.org/packages/d5/d4/e696a46c74ec8cac6434764deaf72f7edcc2e91c2145a9b3f61900a7aa7a/polars-2.1.0-py3-none-any.whl",
     "wheel_sha256": "63c50ce3533f5a03d17c3a2a24f1d0e0c7eda98fbde4268a3cba900d34060e67"
   },
+  "pymc": {
+    "distribution": "pymc",
+    "evidence": "PyPI wheel pymc-6.4.0-py3-none-any.whl (SHA-256 fa0dd3574b4465662f7aa70e8f1bd02dc2081e05a99ba65fb33c3f3614271f86): pymc/{__init__,model,distributions,dims,sampling,gp,smc,variational,stats}.py. Bayesian probabilistic programming, MCMC/NUTS/SMC/VI inference, and Gaussian process modeling package with no input feature preprocessors.",
+    "excluded": {
+      "pymc.Data": {
+        "evidence": [
+          "pymc/__init__.py",
+          "pymc/model/core.py"
+        ],
+        "outside_features": true,
+        "reason": "Wraps observed arrays as mutable PyTensor shared containers inside a PyMC Model rather than preprocessing input features."
+      },
+      "pymc.Model": {
+        "evidence": [
+          "pymc/__init__.py",
+          "pymc/model/core.py"
+        ],
+        "outside_features": true,
+        "reason": "Defines a probabilistic graphical model context for Bayesian inference rather than transforming input features."
+      },
+      "pymc.sample": {
+        "evidence": [
+          "pymc/__init__.py",
+          "pymc/sampling/mcmc.py"
+        ],
+        "outside_features": true,
+        "reason": "Runs posterior MCMC sampling (nutpie, PyMC NUTS, NumPyro, or BlackJAX) rather than preprocessing input features."
+      }
+    },
+    "source": "https://github.com/pymc-devs/pymc/tree/v6.4.0",
+    "symbols": {},
+    "version": "6.4.0",
+    "wheel": "https://files.pythonhosted.org/packages/a6/9f/71ea589b6cab96142b078569f0d5ba6a27a99f39329a5f1d75c3149991ff/pymc-6.4.0-py3-none-any.whl",
+    "wheel_sha256": "fa0dd3574b4465662f7aa70e8f1bd02dc2081e05a99ba65fb33c3f3614271f86"
+  },
   "pymoo": {
     "distribution": "pymoo",
     "evidence": "pymoo/operators and docs/source and tests",

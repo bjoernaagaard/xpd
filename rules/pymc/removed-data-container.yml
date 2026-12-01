@@ -1,0 +1,24 @@
+id: removed-data-container
+language: python
+severity: error
+message: $C was removed in PyMC 6 and raises AttributeError. Use $M.Data(...) instead.
+rule:
+  kind: attribute
+  pattern: $M.$C
+  all:
+    - has: { field: object, regex: '^(pm|pymc)$' }
+    - has: { field: attribute, regex: '^(MutableData|ConstantData)$' }
+fix: $M.Data
+metadata:
+  fix: unsafe
+  since: "6.0"
+---
+id: removed-data-container
+language: python
+severity: error
+message: MutableData and ConstantData were removed in PyMC 6 and raise ImportError. Import Data from pymc instead.
+rule:
+  kind: import_from_statement
+  regex: '^from\s+pymc(\.\w+)*\s+import\b[^#]*\b(MutableData|ConstantData)\b'
+metadata:
+  since: "6.0"

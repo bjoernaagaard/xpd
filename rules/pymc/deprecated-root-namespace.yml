@@ -1,0 +1,58 @@
+id: deprecated-root-namespace
+language: python
+severity: warning
+message: $M.$NAME moved out of the pymc root namespace in PyMC 6 and will be removed in 2027. Use $M.math.$NAME instead.
+rule:
+  kind: attribute
+  pattern: $M.$NAME
+  all:
+    - has: { field: object, regex: '^(pm|pymc)$' }
+    - has: { field: attribute, regex: '^(invlogit|logit|probit|invprobit|logsumexp|logaddexp|expand_packed_triangular)$' }
+fix: $M.math.$NAME
+metadata:
+  fix: safe
+  since: "6.0"
+---
+id: deprecated-root-namespace
+language: python
+severity: warning
+message: $M.compute_log_prior moved out of the pymc root namespace in PyMC 6 and will be removed in 2027. Use $M.stats.compute_log_prior instead.
+rule:
+  kind: attribute
+  pattern: $M.compute_log_prior
+  all:
+    - has: { field: object, regex: '^(pm|pymc)$' }
+fix: $M.stats.compute_log_prior
+metadata:
+  fix: safe
+  since: "6.0"
+---
+id: deprecated-root-namespace
+language: python
+severity: warning
+message: $M.$NAME moved out of the pymc root namespace in PyMC 6 and will be removed in 2027. Use $M.exceptions.$NAME instead.
+rule:
+  kind: attribute
+  pattern: $M.$NAME
+  all:
+    - has: { field: object, regex: '^(pm|pymc)$' }
+    - has: { field: attribute, regex: '^(SamplingError|ShapeError|ShapeWarning|ImputationWarning|TruncationError|DtypeError|BlockModelAccessError|IncorrectArgumentsError|NotConstantValueError|TraceDirectoryError|UndefinedMomentException)$' }
+fix: $M.exceptions.$NAME
+metadata:
+  fix: safe
+  since: "6.0"
+---
+id: deprecated-root-namespace
+language: python
+severity: warning
+message: $M.$NAME moved out of the pymc root namespace in PyMC 6 and will be removed in 2027. Use $M.pytensorf.$NAME instead.
+rule:
+  kind: attribute
+  pattern: $M.$NAME
+  all:
+    - has: { field: object, regex: '^(pm|pymc)$' }
+    - has: { field: attribute, regex: '^(gradient|hessian|hessian_diag|jacobian|floatX|intX|cont_inputs|inputvars|convert_data|convert_observed_data)$' }
+fix: $M.pytensorf.$NAME
+metadata:
+  fix: safe
+  since: "6.0"

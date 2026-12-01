@@ -1,0 +1,33 @@
+defaultCategory: models
+workflows: [modeling, time-series, math-opt]
+categoryPrefixes:
+  pymc.backends: workflow
+  pymc.blocking: numerics
+  pymc.data: data
+  pymc.dims: statistics
+  pymc.distributions: statistics
+  pymc.exceptions: workflow
+  pymc.gp: models
+  pymc.initial_point: models
+  pymc.logprob: statistics
+  pymc.math: numerics
+  pymc.model: models
+  pymc.model_graph: visualization
+  pymc.ode: models
+  pymc.plots: visualization
+  pymc.printing: workflow
+  pymc.progress_bar: workflow
+  pymc.pytensorf: numerics
+  pymc.sampling: models
+  pymc.smc: models
+  pymc.stats: evaluation
+  pymc.step_methods: models
+  pymc.testing: evaluation
+  pymc.tuning: optimization
+  pymc.util: workflow
+  pymc.variational: models
+  pymc.vartypes: workflow
+
+aliases: {}
+members: {}
+packages: []

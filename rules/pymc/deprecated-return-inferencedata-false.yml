@@ -1,0 +1,26 @@
+id: deprecated-return-inferencedata-false
+language: python
+severity: warning
+message: return_inferencedata=False is deprecated in PyMC 6 and raises with nutpie, numpyro, and blackjax samplers. Keep the default DataTree output (return_inferencedata=True).
+rule:
+  kind: keyword_argument
+  all:
+    - has: { field: name, regex: '^return_inferencedata$' }
+    - has: { field: value, regex: '^False$' }
+    - inside:
+        kind: argument_list
+        inside:
+          kind: call
+          has:
+            field: function
+            any:
+              - kind: attribute
+                all:
+                  - has: { field: object, regex: '^(pm|pymc)$' }
+                  - has: { field: attribute, regex: '^(sample|sample_prior_predictive|sample_posterior_predictive|sample_smc|find_MAP)$' }
+              - kind: identifier
+                regex: '^(sample_prior_predictive|sample_posterior_predictive|sample_smc|find_MAP)$'
+fix: return_inferencedata=True
+metadata:
+  fix: unsafe
+  since: "6.0"

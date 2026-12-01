@@ -1,0 +1,45 @@
+id: single-chain-or-unchecked-convergence
+language: python
+severity: warning
+message: chains=$N cannot compute split R-hat convergence diagnostics across independent chains. Use at least 2 chains (4 is standard).
+rule:
+  kind: keyword_argument
+  all:
+    - has: { field: name, regex: '^chains$' }
+    - has: { field: value, pattern: $N, regex: '^[01]$' }
+    - inside:
+        kind: argument_list
+        inside:
+          kind: call
+          has:
+            field: function
+            any:
+              - kind: attribute
+                all:
+                  - has: { field: object, regex: '^(pm|pymc)$' }
+                  - has: { field: attribute, regex: '^(sample|sample_smc)$' }
+              - kind: identifier
+                regex: '^sample_smc$'
+---
+id: single-chain-or-unchecked-convergence
+language: python
+severity: warning
+message: compute_convergence_checks=False suppresses R-hat, ESS, and divergence warnings in PyMC. Keep convergence checks enabled so sampling failures surface immediately.
+rule:
+  kind: keyword_argument
+  all:
+    - has: { field: name, regex: '^compute_convergence_checks$' }
+    - has: { field: value, regex: '^False$' }
+    - inside:
+        kind: argument_list
+        inside:
+          kind: call
+          has:
+            field: function
+            any:
+              - kind: attribute
+                all:
+                  - has: { field: object, regex: '^(pm|pymc)$' }
+                  - has: { field: attribute, regex: '^(sample|sample_smc)$' }
+              - kind: identifier
+                regex: '^sample_smc$'

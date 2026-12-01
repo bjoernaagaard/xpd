@@ -19,6 +19,7 @@ export const PACKS = [
   'quantile_forest',
   'mapie',
   'venn_abers',
+  'pymc',
   'skore',
   'model_diagnostics',
   'shap',

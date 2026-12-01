@@ -1,0 +1,28 @@
+id: removed-sd-parameter
+language: python
+severity: error
+message: PyMC distributions removed the sd= keyword argument and raise TypeError. Use sigma=$V instead.
+rule:
+  kind: keyword_argument
+  all:
+    - has: { field: name, regex: '^sd$' }
+    - has: { field: value, pattern: $V }
+    - inside:
+        kind: argument_list
+        all:
+          - not: { has: { kind: keyword_argument, has: { field: name, regex: '^sigma$' } } }
+          - inside:
+              kind: call
+              has:
+                field: function
+                any:
+                  - kind: attribute
+                    has:
+                      field: attribute
+                      regex: '^(Normal|HalfNormal|LogNormal|Lognormal|StudentT|TruncatedNormal|ZeroSumNormal|GaussianRandomWalk|MvGaussianRandomWalk|AR|SkewNormal|LogitNormal|ExGaussian|Rice|InverseGaussian)$'
+                  - kind: identifier
+                    regex: '^(Normal|HalfNormal|LogNormal|Lognormal|StudentT|TruncatedNormal|ZeroSumNormal|GaussianRandomWalk|MvGaussianRandomWalk|AR|SkewNormal|LogitNormal|ExGaussian|Rice|InverseGaussian)$'
+fix: sigma=$V
+metadata:
+  fix: safe
+  since: "5.0"

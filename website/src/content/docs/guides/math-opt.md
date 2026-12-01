@@ -23,7 +23,7 @@ flowchart LR
 | Formulation | `non-dcp-problem`, `constraint-unit-mismatch` | Non-DCP CVXPY expressions and mismatched constraint units |
 | Solving | `unchecked-solver-status` | Reading `problem.value` without checking `problem.status` |
 | Portfolio validation | `fit-on-holdout` | Fitting a skfolio estimator on holdout returns |
-| Pack rules | `pack-rule` | Built-in `cvxpy`, `pymoo`, and `skfolio` pack findings |
+| Pack rules | `pack-rule` | Built-in `cvxpy`, `pymoo`, `skfolio`, and `pymc` pack findings |
 
 ## Measure an actual solution
 

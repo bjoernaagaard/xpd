@@ -94,7 +94,7 @@ questions:
     source: "pymoo Part IV Analysis of Convergence, https://pymoo.org/getting_started/part_4.html"
   - id: "diagnostic-coverage"
     text: "Is the solve evidence sufficient for this problem?"
-    look: "Inspect adapter coverage and metric reasons, verify input and solver versions, and cite a project check or independent evidence for material gaps."
+    look: "Inspect adapter coverage and metric reasons, verify input and solver versions, confirm stochastic or CVaR scenario matrices (for example PyMC 6 posterior predictive draws from pm.sample_posterior_predictive(..., predictions=True)) are seeded and generated without future leakage, and cite a project check or independent evidence for material gaps."
     source: "Task brief, Adapter"
   - id: "discover-api"
     text: "What indexed call or rule supports this choice?"
@@ -156,3 +156,10 @@ rules:
   skfolio/skfolio-unchecked-failed-portfolio: pack-rule
   skfolio/skfolio-unseeded-estimator: pack-rule
   skfolio/skfolio-weight-drift-uncompounded: pack-rule
+  pymc/unseeded-sampling: pack-rule
+  pymc/single-chain-or-unchecked-convergence: pack-rule
+  pymc/removed-data-container: pack-rule
+  pymc/removed-sd-parameter: pack-rule
+  pymc/deprecated-return-inferencedata-false: pack-rule
+  pymc/deprecated-nuts-sampler-kwargs: pack-rule
+  pymc/deprecated-root-namespace: pack-rule

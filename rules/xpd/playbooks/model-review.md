@@ -14,15 +14,17 @@ Use `xpd modeling` after `xpd feature-engineering` to choose model families, com
 - fit monotonic glassbox models with interpret ExplainableBoostingClassifier/Regressor or optbinning Scorecard
 - calibrate binary, multiclass, or regression predictions with standalone venn_abers VennAbersCalibrator and VennAbers
 - decompose weighted proper scores into miscalibration, discrimination, and uncertainty and plot Murphy or reliability diagrams with model_diagnostics
+- fit Bayesian hierarchical or Gaussian-process models with PyMC 6 (pymc[nutpie]) and draw held-out posterior predictive uncertainty via pm.set_data and pm.sample_posterior_predictive
 
 ## Code
 
 ```python
-"""Model family comparison, purged time-series splitting, asymmetric loss, Optuna and MAPIE."""
+"""Model family comparison, purged time-series splitting, asymmetric loss, Optuna, MAPIE, and PyMC."""
 
 import numpy as np
 import optuna
 import pandas as pd
+import pymc as pm
 from glum import GeneralizedLinearRegressor, GeneralizedLinearRegressorCV
 from interpret.glassbox import ExplainableBoostingClassifier, ExplainableBoostingRegressor
 from mapie.classification import SplitConformalClassifier
@@ -276,12 +278,46 @@ def score_decomposition_and_diagnostics(
     plot_murphy_diagram(y_val, y_pred_val, weights=w_val, functional="mean")
     plot_reliability_diagram(y_val, y_pred_val, weights=w_val, functional="mean")
     return (score_table, quantile_table), bias_table
+
+
+def pymc_hierarchical_posterior_predictive(
+    X_fit: np.ndarray,
+    y_fit: np.ndarray,
+    group_fit: np.ndarray,
+    X_val: np.ndarray,
+    group_val: np.ndarray,
+    n_groups: int,
+) -> tuple[object, object]:
+    """Fit a non-centered hierarchical PyMC 6 model with nutpie and draw held-out predictive samples."""
+    coords = {"group": np.arange(n_groups), "obs": np.arange(len(y_fit))}
+    with pm.Model(coords=coords) as model:
+        x = pm.Data("x", X_fit, dims="obs")
+        g = pm.Data("group_idx", group_fit, dims="obs")
+        mu_a = pm.Normal("mu_a", mu=0.0, sigma=1.0)
+        sigma_a = pm.HalfNormal("sigma_a", sigma=1.0)
+        z_a = pm.Normal("z_a", mu=0.0, sigma=1.0, dims="group")
+        a = pm.Deterministic("a", mu_a + z_a * sigma_a, dims="group")
+        beta = pm.Normal("beta", mu=0.0, sigma=1.0)
+        sigma = pm.HalfNormal("sigma", sigma=1.0)
+        pm.Normal("y", mu=a[g] + beta * x, sigma=sigma, observed=y_fit, dims="obs")
+        idata = pm.sample(
+            draws=1000,
+            tune=400,
+            chains=4,
+            nuts_sampler="nutpie",
+            nuts={"backend": "numba"},
+            random_seed=0,
+        )
+    with model:
+        pm.set_data({"x": X_val, "group_idx": group_val}, coords={"obs": np.arange(len(X_val))})
+        preds = pm.sample_posterior_predictive(idata, predictions=True, random_seed=0)
+    return idata, preds
 ```
 
 ## Commands
 
 1. Run `xpd modeling --questions --format json` to inspect the checklist, including the scoring and feature exclusion questions.
-2. Run `xpd modeling <paths> --limit 0 --format json --adapter adapter.py` to measure `estimator_profile`, multi-family `candidates`, `residuals` (bias, heteroscedasticity, extrapolation), `group_performance`, `weight_diagnostics` (Kish `ess`, `ess_share`, `max_to_median_ratio`, `eval_weighted`), `purge_gap`, Brier/log-loss/ECE calibration, and MAPIE conformal or quantile-forest coverage (MWI and SSC). Inspect `packages.installed` and `packages.missing` in the ledger output first; when a missing recommended package (`glum`, `interpret`, `optbinning`, `skore`, `model-diagnostics`, `optuna-integration`, `mapie`, `quantile-forest`, `venn-abers`, `shap`, `fippy`, `effector`, etc.) fits the task, ask the user whether to add it (for example `uv add <package>`) before falling back to hand-rolled manual code. For local prediction attribution, held-out predictive feature importance, and feature-response curves, see `xpd api xpd/recipe/model-explanation`. Keep the final test set out of the adapter.
+2. Run `xpd modeling <paths> --limit 0 --format json --adapter adapter.py` to measure `estimator_profile`, multi-family `candidates`, `residuals` (bias, heteroscedasticity, extrapolation), `group_performance`, `weight_diagnostics` (Kish `ess`, `ess_share`, `max_to_median_ratio`, `eval_weighted`), `purge_gap`, Brier/log-loss/ECE calibration, and MAPIE conformal or quantile-forest coverage (MWI and SSC). Inspect `packages.installed` and `packages.missing` in the ledger output first; when a missing recommended package (`glum`, `interpret`, `optbinning`, `skore`, `model-diagnostics`, `optuna-integration`, `mapie`, `quantile-forest`, `venn-abers`, `pymc`, `shap`, `fippy`, `effector`, etc.) fits the task, ask the user whether to add it (for example `uv add <package>` or `uv add "pymc[nutpie]"`) before falling back to hand-rolled manual code. For local prediction attribution, held-out predictive feature importance, and feature-response curves, see `xpd api xpd/recipe/model-explanation`. Keep the final test set out of the adapter.
 3. Commit the code and adapter, run `xpd modeling start <paths> --check "git diff --check" --adapter adapter.py`, then iterate through `plan -> approve -> gate -> status -> finish`.
 
 For compatible pipelines, cite the `xpd check`, `xpd equiv`, and MCP `discovery_gate` results at the reviewed commit.
@@ -337,3 +373,10 @@ For compatible pipelines, cite the `xpd check`, `xpd equiv`, and MCP `discovery_
 - model_diagnostics/invalid-functional-or-level
 - model_diagnostics/diagnostics-on-training-rows
 - model_diagnostics/unseeded-stochastic-diagnostics
+- pymc/unseeded-sampling
+- pymc/single-chain-or-unchecked-convergence
+- pymc/removed-data-container
+- pymc/removed-sd-parameter
+- pymc/deprecated-return-inferencedata-false
+- pymc/deprecated-nuts-sampler-kwargs
+- pymc/deprecated-root-namespace

@@ -285,6 +285,14 @@ fn estimator(name: &str) -> bool {
     if module.starts_with("skrub") && symbol == "tabular_pipeline" {
         return true;
     }
+    if module.starts_with("pymc")
+        && matches!(
+            symbol,
+            "Model" | "HSGP" | "HSGPPeriodic" | "Marginal" | "Latent"
+        )
+    {
+        return true;
+    }
     (module.starts_with("xgboost")
         && matches!(
             symbol,

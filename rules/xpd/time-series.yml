@@ -50,7 +50,7 @@ questions:
     look: "The cadence and not-a-series facts, plus missing-stamp gap counts. Answer na with the reason when ds is an id or an unordered category, and the series then leaves every other question. When missing stamps exist, confirm lags and rolling windows regularize the calendar grid (pandas asfreq/resample or freq=/time-offset windows, or Polars upsample/rolling_*_by) rather than counting raw rows."
   - id: break-cause
     text: "What caused each candidate break in this entity, and should the model train before it, after it, or with a break term?"
-    look: "The breaks fact stamps and the code or calendar at those stamps. Pass only when each candidate break over the threshold has a named cause or is marked accepted as unexplained with its training window stated."
+    look: "The breaks fact stamps and the code or calendar at those stamps. Pass only when each candidate break over the threshold has a named cause or is marked accepted as unexplained with its training window stated. For unknown or gradual regime shifts with uncertainty over changepoint timing, consider a Bayesian PyMC 6 changepoint or state-space model (pm.Model with pymc.GaussianRandomWalk or pm.math.switch)."
   - id: intermittency-strategy
     text: "Given the ADI and CV squared class of this entity, is the planned method fit for intermittent or lumpy demand?"
     look: "The intermittency fact and class. Pass when the plan names a count or intermittent method (Croston family, TSB, ADIDA, or a hurdle model) or accepted with why a mean method still serves; MAPE scoring on this entity fails the pass."
@@ -59,7 +59,7 @@ questions:
     look: "The stationarity fact on level and difference. Pass when differencing, detrending, causal seasonal-rolling centering/scaling (mlforecast SeasonalRollingMean / SeasonalRollingStd, coreforecast LocalRobustScaler), or a unit-root model matches the reading, or accepted when the model handles the root itself (for example SARIMAX with d chosen by test). Look up candidate transforms with xpd find --category features. Fit per-series or pooled target transforms using only rows before each cutoff and check that their inverse restores predictions in the original units."
   - id: variance-strategy
     text: "Does the plan handle the changing variance or ARCH effects in this entity?"
-    look: "The heteroscedasticity fact. Pass when the plan names a variance model (arch GARCH family), a domain-safe variance-stabilizing transform (log or Box-Cox on strictly positive series, Yeo-Johnson or feature_engine.transformation.ArcSinhTransformer asinh on signed/negative-valued series such as power prices), causal seasonal-rolling scaling (mlforecast SeasonalRollingMean / SeasonalRollingStd or coreforecast LocalRobustScaler), or weighted fit, or na when het_arch p is at least 0.05 and the half variance ratio is under 1.5. If weights decay by position, check chronological order within each fitted series, especially for interleaved panels. Compare the weighted and unweighted fit on the same cutoffs and verify the estimator receives the weights."
+    look: "The heteroscedasticity fact. Pass when the plan names a variance model (arch GARCH family or PyMC 6 pymc.GARCH11 / stochastic volatility via pymc.GaussianRandomWalk), a domain-safe variance-stabilizing transform (log or Box-Cox on strictly positive series, Yeo-Johnson or feature_engine.transformation.ArcSinhTransformer asinh on signed/negative-valued series such as power prices), causal seasonal-rolling scaling (mlforecast SeasonalRollingMean / SeasonalRollingStd or coreforecast LocalRobustScaler), or weighted fit, or na when het_arch p is at least 0.05 and the half variance ratio is under 1.5. If weights decay by position, check chronological order within each fitted series, especially for interleaved panels. Compare the weighted and unweighted fit on the same cutoffs and verify the estimator receives the weights."
   - id: exogenous-future
     text: "Which exogenous drivers does this entity need, and are their future values known or must they be forecast?"
     look: "The static missing-future-exog findings, the metadata columns, and calendar features in the code. Pass only when every retained driver is known ahead (calendar, price, planned promotion) or itself forecast in the plan. For discarded drivers, record what signal could be lost and why the exclusion makes sense."
@@ -71,7 +71,9 @@ questions:
     look: >-
       The group-coherence fact, hierarchy fact, series length and intermittency class.
       Independent when the group is incoherent or the series is long and idiosyncratic.
-      Pooled when the group is coherent and series are short. Hierarchical when a summing
+      Pooled when the group is coherent and series are short (including Bayesian hierarchical
+      partial pooling via PyMC 6 pm.Model with pymc.AR, pymc.GaussianRandomWalk, or
+      pymc.gp.HSGPPeriodic). Hierarchical when a summing
       hierarchy exists and coherence passes. For reconciliation, verify that forecast and
       holdout keys match one to one and parents equal their leaf sums at each date.
       For MLForecast and StatsForecast cross_validation and AutoMLForecast.fit, review the

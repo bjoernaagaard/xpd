@@ -1065,5 +1065,29 @@
   {
     "query": "scikit-learn class_weight balanced distorts log_loss and brier_score_loss without calibration",
     "expected": "sklearn/class-weight-balanced-uncalibrated"
+  },
+  {
+    "query": "draw samples from the posterior using MCMC step methods in PyMC",
+    "expected": "pymc.sample"
+  },
+  {
+    "query": "draw out-of-sample posterior predictive distribution from fitted PyMC model",
+    "expected": "pymc.sample_posterior_predictive"
+  },
+  {
+    "query": "Hilbert space Gaussian process approximation HSGP in PyMC",
+    "expected": "pymc.gp.HSGP"
+  },
+  {
+    "query": "Bayesian Gaussian random walk state space prior for time series in PyMC",
+    "expected": "pymc.GaussianRandomWalk"
+  },
+  {
+    "query": "MutableData and ConstantData were removed in PyMC 6 replace with Data",
+    "expected": "pymc/removed-data-container"
+  },
+  {
+    "query": "unseeded PyMC sampling without random_seed draws different chains across runs",
+    "expected": "pymc/unseeded-sampling"
   }
 ]

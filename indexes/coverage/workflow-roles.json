@@ -1642,6 +1642,131 @@
         }
       }
     },
+    "pymc": {
+      "version": "6.4.0",
+      "symbols": {
+        "pymc.ADVI": {
+          "role": "meta_estimators",
+          "callable": "class"
+        },
+        "pymc.AR": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "pymc.Data": {
+          "role": "meta_estimators",
+          "callable": "function"
+        },
+        "pymc.Deterministic": {
+          "role": "meta_estimators",
+          "callable": "function"
+        },
+        "pymc.EulerMaruyama": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "pymc.FullRankADVI": {
+          "role": "meta_estimators",
+          "callable": "class"
+        },
+        "pymc.GARCH11": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "pymc.GaussianRandomWalk": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "pymc.Model": {
+          "role": "meta_estimators",
+          "callable": "class"
+        },
+        "pymc.MvGaussianRandomWalk": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "pymc.MvStudentTRandomWalk": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "pymc.NUTS": {
+          "role": "meta_estimators",
+          "callable": "class"
+        },
+        "pymc.Potential": {
+          "role": "meta_estimators",
+          "callable": "function"
+        },
+        "pymc.RandomWalk": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "pymc.compute_log_likelihood": {
+          "role": "evaluation",
+          "callable": "function"
+        },
+        "pymc.do": {
+          "role": "explanation",
+          "callable": "function"
+        },
+        "pymc.find_MAP": {
+          "role": "meta_estimators",
+          "callable": "function"
+        },
+        "pymc.find_constrained_prior": {
+          "role": "calibration",
+          "callable": "function"
+        },
+        "pymc.fit": {
+          "role": "meta_estimators",
+          "callable": "function"
+        },
+        "pymc.gp.HSGP": {
+          "role": "regression",
+          "callable": "class"
+        },
+        "pymc.gp.HSGPPeriodic": {
+          "role": "forecasting",
+          "callable": "class"
+        },
+        "pymc.gp.Latent": {
+          "role": "regression",
+          "callable": "class"
+        },
+        "pymc.gp.Marginal": {
+          "role": "regression",
+          "callable": "class"
+        },
+        "pymc.observe": {
+          "role": "explanation",
+          "callable": "function"
+        },
+        "pymc.sample": {
+          "role": "meta_estimators",
+          "callable": "function"
+        },
+        "pymc.sample_posterior_predictive": {
+          "role": "calibration",
+          "callable": "function"
+        },
+        "pymc.sample_prior_predictive": {
+          "role": "calibration",
+          "callable": "function"
+        },
+        "pymc.sample_smc": {
+          "role": "meta_estimators",
+          "callable": "function"
+        },
+        "pymc.set_data": {
+          "role": "meta_estimators",
+          "callable": "function"
+        },
+        "pymc.stats.compute_log_prior": {
+          "role": "evaluation",
+          "callable": "function"
+        }
+      }
+    },
     "quantile_forest": {
       "version": "1.5.0",
       "symbols": {

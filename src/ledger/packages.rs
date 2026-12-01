@@ -219,6 +219,11 @@ const MATH_OPT_PACKAGES: &[RecommendedPackage] = &[
         import: "scipy",
         purpose: "numerical optimization and linear algebra conditioning",
     },
+    RecommendedPackage {
+        package: "pymc",
+        import: "pymc",
+        purpose: "Bayesian posterior predictive scenario generation (pymc[nutpie]) for stochastic programming, CVaR, and chance-constrained optimization",
+    },
 ];
 
 const MODELING_PACKAGES: &[RecommendedPackage] = &[
@@ -286,6 +291,11 @@ const MODELING_PACKAGES: &[RecommendedPackage] = &[
         package: "venn-abers",
         import: "venn_abers",
         purpose: "standalone Venn-Abers probability calibration",
+    },
+    RecommendedPackage {
+        package: "pymc",
+        import: "pymc",
+        purpose: "Bayesian hierarchical models, Gaussian processes (HSGP), MCMC/NUTS (pymc[nutpie]), and posterior predictive uncertainty via ArviZ DataTree",
     },
     RecommendedPackage {
         package: "skfolio",
@@ -394,6 +404,11 @@ const TIME_SERIES_PACKAGES: &[RecommendedPackage] = &[
         package: "tslearn",
         import: "tslearn",
         purpose: "DTW/Soft-DTW curve alignment, analog-day neighbor retrieval, time-series clustering, and resampling",
+    },
+    RecommendedPackage {
+        package: "pymc",
+        import: "pymc",
+        purpose: "Bayesian state-space, random-walk, AR/GARCH11, HSGP, changepoint, and hierarchically pooled probabilistic time-series models (pymc[nutpie])",
     },
 ];
 
