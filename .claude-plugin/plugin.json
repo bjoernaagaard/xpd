@@ -1,6 +1,6 @@
 {
   "name": "xpd",
-  "version": "4.0.0",
+  "version": "4.0.1",
   "description": "Static linter, 41-pack library index, unified repo audit, 10 recorded review ledgers, and ManimGX animation tools for Python (pandas, Polars, NumPy, SciPy, scikit-learn, skrub, Feature-engine, scikit-lego, optbinning, glum, InterpretML, quantile-forest, MAPIE, venn-abers, PyMC, skore, model-diagnostics, SHAP, fippy, effector, Optuna, LightGBM, XGBoost, statsmodels, tslearn, CVXPY, skfolio, pymoo, Nixtla, plotly, Hamilton, DSPy) over LSP and 4 MCP tools.",
   "author": {
     "name": "Bjørn Aagaard",
