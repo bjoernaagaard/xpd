@@ -1,9 +1,3 @@
-// Writes one page for each rule, one page for each pack and the rules overview into
-// src/content/docs/rules/, from the catalog of the xpd that this checkout builds.
-// The rule text lives in rules/<pack>/<id>.md, which Cargo embeds in xpd. This script reads it
-// back from `xpd rules --builtin --format json`, so the site shows what an installed xpd prints.
-// The pack pages come from rules/<pack>/pack.md, and the overview from rules/README.md.
-
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -16,7 +10,6 @@ const repository = join(website, '..');
 const rulesFolder = join(repository, 'rules');
 const out = join(website, 'src', 'content', 'docs', 'rules');
 
-/** The first sentence of the first paragraph of a rule's Markdown, as plain text. */
 const summary = (doc) => firstSentence(doc).replaceAll('`', '');
 
 function fixText(rule) {
@@ -30,7 +23,6 @@ function fixText(rule) {
   }
 }
 
-/** The severity of a rule, and for a rule of the house style the one under the strict setting. */
 function severityText(rule) {
   if (rule.style !== 'house') return rule.severity;
   const strict = rule.severities.strict === rule.severities.default ? '' : `, and ${rule.severities.strict} with \`style = "strict"\``;
@@ -76,10 +68,6 @@ export function generateRules(xpd, exampleIds = new Set()) {
   const packs = orderedPacks(grouped.keys());
   const ruleIdsByPack = new Map(packs.map((pack) => [pack, new Set(grouped.get(pack).map((r) => r.rule))]));
 
-  /**
-   * Turns relative links between rule/pack Markdown files into links between site pages,
-   * matching only packs and rule ids reported by `xpd rules`.
-   */
   function siteLinks(markdown, currentPack, depth) {
     const up = '../'.repeat(depth);
     const fromPack = depth === 1 ? './' : '../';

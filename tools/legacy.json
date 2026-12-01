@@ -18,19 +18,5 @@
   "pyproject.toml": "23,33,41",
   "python/xpd/mcp/binary.py": "124,133",
   "python/xpd/mcp/catalog.py": "32,37",
-  "python/xpd/mcp/root.py": "20",
-  "website/astro.config.mjs": "50,55-56,80",
-  "website/ec.config.mjs": "4-5",
-  "website/scripts/examples.mjs": "40,57,73,76,88",
-  "website/scripts/exec.mjs": "1",
-  "website/scripts/generate.mjs": "1",
-  "website/scripts/mcp_listing.py": "43",
-  "website/scripts/mcp_server.py": "12-14",
-  "website/scripts/reference.mjs": "27-28,34-37,42,49,123",
-  "website/scripts/rules.mjs": "1-2,4-6,20,34,60",
-  "website/src/legacy.mjs": "1-2,4-7,13,35,118",
-  "website/src/markdown.mjs": "1-2",
-  "website/src/packs.mjs": "1-2",
-  "website/src/pages/[chapter]/index.html.js": "1",
-  "website/src/pages/[name].html.js": "1"
+  "python/xpd/mcp/root.py": "20"
 }

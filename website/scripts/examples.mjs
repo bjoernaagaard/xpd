@@ -15,7 +15,6 @@ const CONSOLE_TIMEOUT_MS = 300_000;
 
 const metaValue = (meta, key) => meta.match(new RegExp(`\\b${key}=(?:"([^"]*)"|(\\S+))`))?.slice(1).find(Boolean);
 
-/** The commands of a console block, each with the output lines that the page shows below it. */
 function consoleCases(block) {
   const cases = [];
   for (const line of block.lines) {
@@ -32,7 +31,6 @@ const trimmed = (lines) => {
   return kept;
 };
 
-/** Whether `real` matches `shown`, where `ANY` in `shown` matches zero or more elements. */
 function sequenceMatches(shown, real, itemMatches) {
   const reach = new Set([0]);
   for (const item of shown) {
@@ -48,10 +46,8 @@ function sequenceMatches(shown, real, itemMatches) {
   return reach.has(real.length);
 }
 
-/** Whether the real lines are the shown lines, where a shown `...` is any number of real lines. */
 const linesMatch = (shown, real) => sequenceMatches(shown, real, (a, b) => a === b);
 
-/** Whether the real value holds what the page shows of it. */
 function valueMatches(shown, real) {
   if (shown === ANY) return true;
   if (Array.isArray(shown)) {
@@ -63,7 +59,6 @@ function valueMatches(shown, real) {
   return shown === real;
 }
 
-/** What a tool call returned: its JSON, or `{"error": "<message>"}` when the call failed. */
 function answerValue(text, failed) {
   if (failed) return { error: text };
   try {

@@ -16,13 +16,10 @@ function rulePackSidebar() {
   return PACKS.map((pack) => ({ label: packPage(pack).title, link: `/rules/${pack}/` }));
 }
 
-// GitHub Pages serves the project site at https://bjoernaagaard.github.io/xpd/.
 export default defineConfig({
   site: 'https://bjoernaagaard.github.io',
   base: '/xpd',
   output: 'static',
-  // `mise run docs` builds the site into site/ at the root of the repository, which the Pages
-  // workflow uploads.
   outDir: '../site',
   markdown: {
     processor: satteri({
@@ -94,7 +91,6 @@ export default defineConfig({
             ...rulePackSidebar(),
           ],
         },
-        // scripts/reference.mjs writes these pages from the CLI and the MCP server.
         { label: 'Commands', collapsed: true, items: [{ autogenerate: { directory: 'commands' } }] },
         { label: 'MCP server', collapsed: true, items: [{ autogenerate: { directory: 'mcp' } }] },
       ],

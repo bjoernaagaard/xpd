@@ -1,6 +1,3 @@
-// Shared Markdown scanning, frontmatter formatting and repository URL helpers used by the site
-// configuration and build scripts.
-
 export const REPO_URL = 'https://github.com/bjoernaagaard/xpd';
 
 export const editUrl = (path) => `${REPO_URL}/edit/main/${path}`;

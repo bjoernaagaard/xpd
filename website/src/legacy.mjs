@@ -1,16 +1,7 @@
-// The addresses of the mdBook site that this site replaced, and where each one leads now. Released
-// versions of xpd, editors and bookmarks still link to them, such as rules.html#chained-assignment.
-// GitHub Pages can't redirect, and a browser never sends the part after # to the server, so each
-// old page is a small HTML page whose script reads the fragment and opens the new page. The
-// fragments are the heading ids of the old chapters, and a fragment that isn't listed opens the
-// chapter's new page.
-
 import { getCollection, render } from 'astro:content';
 
 const headingSlug = (title) => title.toLowerCase().replace(/\s+/g, '-');
 
-/** The new page of each old fragment of `rules.html`, derived from the pages scripts/rules.mjs
- * wrote from `xpd rules`. */
 function rulesFragments(docs) {
   const fragments = {};
   const packs = [];
@@ -31,8 +22,6 @@ function rulesFragments(docs) {
   };
 }
 
-/** The new page of each old fragment of `commands.html`, with top-level commands derived from the
- * pages scripts/reference.mjs wrote from `xpd commands`. */
 function commandsFragments(docs) {
   const commands = {};
   for (const { id, data } of docs) {
@@ -100,7 +89,6 @@ const lspFragments = {
   'another-editor': 'guides/editors/#another-editor',
 };
 
-/** Verifies that every page and `#heading` target in `pages` exists in the generated docs. */
 async function verifyTargets(docs, pages) {
   const byPath = new Map(docs.map((entry) => [entry.id ? `${entry.id}/` : '', entry]));
   const headingSets = new Map();

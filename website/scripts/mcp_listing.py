@@ -35,7 +35,6 @@ async def listing(root: str) -> dict[str, Any]:
 
 
 def main() -> None:
-    # An empty root, so the listing holds no rules of the project that builds the site.
     with tempfile.TemporaryDirectory() as root:
         default = asyncio.run(listing(root))
     help_text = subprocess.run(

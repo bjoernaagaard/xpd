@@ -15,17 +15,11 @@ const website = join(dirname(fileURLToPath(import.meta.url)), '..');
 const repository = join(website, '..');
 const authored = join(website, 'reference');
 const docs = join(website, 'src', 'content', 'docs');
-// The Python that runs the MCP server for the listing. Python 3.14 is the newest release that uv
-// offers with the global interpreter lock on every platform it supports.
 const venv = join(website, '.mcp-venv');
 const PYTHON_VERSION = '3.14';
 
 const run = (command, args, options = {}) => exec(command, args, { cwd: repository, ...options });
 
-// The libraries that the scripts in samples/ import, which the examples of `check`, `equiv`,
-// `profile` and `refit` read or run. The pins keep an example's output the same from build to
-// build. The weekly build sets XPD_NEWEST_LIBRARIES, which drops the pins, so it shows when a new
-// release of a library changes what an example prints.
 const SAMPLE_LIBRARIES = ['pandas==3.1.1', 'pyarrow==26.0.1', 'scikit-learn==1.9.1', 'joblib==1.6.0', 'numpy==2.5.5'].map((pin) =>
   process.env.XPD_NEWEST_LIBRARIES ? pin.split('==')[0] : pin,
 );
@@ -33,14 +27,12 @@ const CHART_LIBRARIES = ['matplotlib==3.11.2', 'seaborn==0.13.2', 'plotly==7.1.0
 
 const SOLVER_LIBRARIES = ['cvxpy==1.9.3', 'scs==3.3.2'].map((pin) => (process.env.XPD_NEWEST_LIBRARIES ? pin.split('==')[0] : pin));
 
-/** The Python of an environment with the MCP server's dependencies and the samples' libraries. */
 function serverPython() {
   run('uv', ['venv', '--quiet', '--allow-existing', '--python', PYTHON_VERSION, venv]);
   run('uv', ['pip', 'install', '--quiet', '--upgrade', '--python', venv, '-r', join(repository, 'pyproject.toml'), ...SAMPLE_LIBRARIES, ...CHART_LIBRARIES, ...SOLVER_LIBRARIES]);
   return join(venv, process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
 }
 
-/** What the MCP server lists. */
 function mcpListing(xpd, python) {
   return JSON.parse(
     run(python, [join(website, 'scripts', 'mcp_listing.py')], {
@@ -50,7 +42,6 @@ function mcpListing(xpd, python) {
   );
 }
 
-// Why the page of a command or a tool runs no example of it.
 const NO_EXAMPLE = {
   'xpd lsp': 'It speaks the Language Server Protocol on stdin, which no shell line shows.',
   animate_render: 'It needs the managed ManimGX runtime.',

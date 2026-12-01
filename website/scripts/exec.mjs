@@ -1,5 +1,3 @@
-// Shared subprocess execution defaults and binary builder for the documentation build scripts.
-
 import { execFileSync } from 'node:child_process';
 
 export const MAX_BUFFER = 64 * 1024 * 1024;

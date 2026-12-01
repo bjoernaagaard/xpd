@@ -1,6 +1,3 @@
-// The rule packs in the curated order that the sidebar and the rules overview list them, and the
-// single reader of rules/<pack>/pack.md shared by astro.config.mjs and scripts/rules.mjs.
-
 import { readFileSync } from 'node:fs';
 import { splitTitle } from './markdown.mjs';
 

@@ -1,5 +1,3 @@
-// Builds xpd once and generates all rule, command and MCP documentation pages from that binary.
-
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
