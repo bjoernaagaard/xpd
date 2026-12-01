@@ -1,15 +1,3 @@
-# The panel models default to cov_type="unadjusted", the covariance for errors that are
-# homoskedastic and unrelated over time. Errors of one entity usually are related, and then the
-# default standard errors are too small. On linearmodels 7.1, 1,000 draws of 200 entities over 8
-# periods, with an AR(1) regressor and an AR(1) error within each entity, both with coefficient
-# 0.8, and a true slope of 0, gave p below 0.05 in 17.3% of the draws for the default, 16.4% for
-# cov_type="robust" and 5.7% for cov_type="clustered" with cluster_entity=True, on PanelOLS with
-# entity effects.
-# That is one simulation, and how far the default is off depends on the data, so the rule is info.
-# It reports a fit call with no cov_type on PanelOLS, PooledOLS, RandomEffects and
-# FirstDifferenceOLS. BetweenOLS has one row for each entity, and FamaMacBeth has its own
-# covariance, so both are left alone.
-# No fix, because the code does not show whether the errors of one entity are related.
 id: panel-default-covariance
 language: python
 severity: info

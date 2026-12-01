@@ -1,5 +1,3 @@
-# A result is a fit call on a model of CLASS, or a name assigned from such calls and from nothing
-# else.
 id: lm-result
 language: python
 arguments: [CLASS]

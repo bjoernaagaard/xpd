@@ -16,6 +16,8 @@ an instrument block in brackets. linearmodels adds no intercept to such formulas
 and R add one. `"y ~ x"` is therefore a regression through the origin in linearmodels and a
 regression with an intercept in statsmodels.
 
+The rule checks literal formulas. It leaves out computed formulas, `FirstDifferenceOLS`, which refuses a constant, and factor models, which use their own formula syntax.
+
 ## How to fix it
 
 `xpd check --fix --unsafe-fixes` inserts `1 + ` right after the first `~` in literal formula strings. It is unsafe because a regression through the origin (`- 1`) may have been intended.

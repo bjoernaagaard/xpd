@@ -18,6 +18,8 @@ The rule reports an index that takes the wrong axis of `x` for the class.
 
 The rule leaves alone a `Problem` class that passes `elementwise=` with any value but `False`, or passes `**kwargs` on to `__init__`, because it can be built with `elementwise=True` and then gets one solution.
 
+For an `ElementwiseProblem`, the rule leaves out a class whose `elementwise=` setting can turn off evaluation one solution at a time.
+
 ## How to fix it
 
 `xpd check --fix --unsafe-fixes` rewrites `x[:, i]` to `x[i]` inside `ElementwiseProblem._evaluate` and `x[i]` to `x[:, i]` inside `Problem._evaluate`. It is unsafe because changing the base class instead is also a valid fix.

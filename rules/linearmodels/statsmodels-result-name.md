@@ -15,6 +15,8 @@ called, `bse`, `tvalues`, `resid`, `fittedvalues`, `aic`, `bic`, `llf`, `fvalue`
 `ssr`, `mse_resid`, `cov_params`, `t_test`, `f_test`, `get_robustcov_results`, `summary2`, `save`
 and 36 more.
 
+The rule follows a direct fit call or a name assigned exclusively from linearmodels fits. It skips parameters and names with other bindings, such as loop targets.
+
 ## How to fix it
 
 `xpd check --fix --unsafe-fixes` applies the fixes of this rule. Check the result, because an unsafe fix can change what the code does.

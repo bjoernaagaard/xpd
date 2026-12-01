@@ -1,11 +1,3 @@
-# Each document finds a form that raises DeprecationWarning on pymoo 0.6.2. Each was run with
-# warnings recorded, where the old form warned and the new form did not, and both gave the same
-# object or the same array. Code inside pytest.warns is meant to warn and stays silent.
-
-# pymoo 0.6.1.6 moved StarmapParallelization to pymoo.parallelization, and on that release the
-# old import raises ImportError. 0.6.2 brought the old path back with a DeprecationWarning. The
-# two paths give the same class on 0.6.2. The fix rewrites a statement that imports only this
-# name.
 id: deprecated-in-pymoo
 language: python
 severity: warning
@@ -17,8 +9,6 @@ rule:
 fix: from pymoo.parallelization import StarmapParallelization
 metadata: { fix: safe, since: "0.6.1.6" }
 ---
-# The same name in a statement that imports other names too. No fix, because the fix would have to
-# split the statement in two.
 id: deprecated-in-pymoo
 language: python
 severity: warning
@@ -38,11 +28,6 @@ rule:
       - matches: deprecated-compat-code
 metadata: { since: "0.6.1.6" }
 ---
-# Population.get("feasible") reads the feasible property of every individual, which warns since
-# pymoo 0.6.1.2. A population of 20 raised 40 warnings. get("FEAS") returned an equal array of
-# the same shape and dtype on 0.6.0 and on 0.6.2, with no warning. This document needs the
-# population of a result: res.pop, res.opt or res.off, where res is a name the file binds to the
-# minimize it imports from pymoo.optimize and to nothing else.
 id: deprecated-in-pymoo
 language: python
 severity: warning
@@ -90,10 +75,6 @@ utils:
 fix: '"FEAS"'
 metadata: { fix: safe, since: "0.6.1.2" }
 ---
-# The same key on a population that the file does not tie to a result. ast-grep sees no types,
-# so this document reads the name of the object: a variable or an attribute named pop, opt, off
-# or population. A name that the file assigns a dictionary is left alone. A dictionary that comes
-# from somewhere else still gets a wrong report, so the document has no fix.
 id: deprecated-in-pymoo
 language: python
 severity: warning
@@ -116,7 +97,6 @@ rule:
                       - has: { field: attribute, regex: '^get$' }
                       - has: { field: object, regex: '(^|\.)(pop|opt|off|population)$' }
                 - not: { matches: get-on-a-result }
-                # A name that the file assigns a dictionary is not a population.
                 - not:
                     has:
                       field: function

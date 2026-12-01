@@ -1,4 +1,3 @@
-# A call of from_formula on CLASS.
 id: lm-from-formula
 language: python
 arguments: [CLASS]

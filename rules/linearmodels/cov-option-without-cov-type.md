@@ -13,6 +13,8 @@ The rule reports `cluster_entity`, `cluster_time` or `clusters` in a `fit` call 
 absent or is a name other than `"clustered"`. It also reports `bandwidth` or `kernel` in a call
 whose `cov_type` is absent or is not a kernel covariance.
 
+The rule checks calls with an omitted or literal `cov_type`. It skips unpacked arguments and positional covariance choices on `FamaMacBeth`. It also skips error-handling paths for models that reject unsupported options.
+
 ## How to fix it
 
 `xpd check --fix --unsafe-fixes` applies the fixes of this rule. Check the result, because an unsafe fix can change what the code does.

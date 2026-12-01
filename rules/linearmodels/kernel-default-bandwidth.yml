@@ -1,13 +1,3 @@
-# The kernel estimators of IVGMM, IVGMMCUE and IVSystemGMM took nobs - 2 as the bandwidth until
-# 7.0, and 7.1 selects it from the data. The same code gives other numbers on the two releases:
-# IVGMM(..., weight_type="kernel") on the mroz data had a J statistic of 0.8022 and a first
-# standard error of 0.43964 on 7.0, and 0.3794 and 0.43137 on 7.1, where it also gave
-# DefaultBandwidthWarning. With optimal_bw=True both releases gave 0.3794 and 0.43137, and with
-# bandwidth=4 both gave 0.43117. IVSystemGMM changed in the same way.
-# The rule stays silent when either keyword is given, whatever its value, and when the call
-# unpacks keywords from a dictionary.
-# On 7.1 optimal_bw=True gave estimates and standard errors bit equal to the default, without the
-# warning. Unsafe: on 7.0 the fix changes the bandwidth from nobs - 2 to one selected from the data.
 id: kernel-default-bandwidth
 language: python
 severity: warning
@@ -30,13 +20,8 @@ transform:
 fix: $C($KEPToptimal_bw=True)
 metadata: { fix: unsafe }
 utils:
-  # The class names that another library also has count only with proof of the import.
   lm-class: { any: [{ regex: '(^|\.)(IVGMMCUE|IVSystemGMM)$' }, { all: [{ regex: '(^|\.)(IVGMM)$' }, { matches: from-linearmodels }] }] }
 ---
-# The kernel covariance of IVGMM.fit changed in the same way: 0.35929 on 7.0 and 0.4658 on 7.1,
-# with the warning, and 0.46795 on both with bandwidth=4. IVSystemGMM.fit(cov_type="kernel") gave
-# 0.4658 on both releases with no warning, and IV2SLS always selected its bandwidth, so neither is
-# reported. The fix is unsafe for the same reason as the first document.
 id: kernel-default-bandwidth
 language: python
 severity: warning
@@ -59,5 +44,4 @@ transform:
 fix: $C($KEPToptimal_bw=True)
 metadata: { fix: unsafe }
 utils:
-  # The class names that another library also has count only with proof of the import.
   lm-class: { any: [{ regex: '(^|\.)(IVGMMCUE)$' }, { all: [{ regex: '(^|\.)(IVGMM)$' }, { matches: from-linearmodels }] }] }

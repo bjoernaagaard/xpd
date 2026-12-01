@@ -13,6 +13,8 @@ The rule reports a `1` term in a formula of `FirstDifferenceOLS`, and `add_const
 `exog`. A first difference removes everything that is constant over time, so the model refuses a
 constant.
 
+The rule skips error-handling paths such as `pytest.raises` and `try` blocks with an `except` clause.
+
 ## How to fix it
 
 `xpd check --fix --unsafe-fixes` applies the fixes of this rule. Check the result, because an unsafe fix can change what the code does.

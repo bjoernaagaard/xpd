@@ -14,6 +14,8 @@ The rule reports `prob=` on `PM`, `PolynomialMutation`, `BitflipMutation`, `BFM`
 | individuals changed by `prob=1/30` | 63 percent | 2 percent |
 | individuals changed by `prob_var=1/30` | not run | 57 percent |
 
+The default for `prob_var` is `min(0.5, 1 / n_var)`. The rule is a warning because a low mutation probability per individual can be intentional.
+
 ## How to fix it
 
 `xpd check --fix --unsafe-fixes` applies the fixes of this rule. Check the result, because an unsafe fix can change what the code does.

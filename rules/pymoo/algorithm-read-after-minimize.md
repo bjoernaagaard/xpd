@@ -20,6 +20,8 @@ The rule reports `pop`, `opt`, `off`, `n_gen`, `n_iter`, `history`, `callback` a
 
 The rule leaves alone a call with `copy_algorithm`, and a name that is assigned again after the run or bound by a walrus, as in `(algorithm := res.algorithm)`. It also leaves alone a file that drives the same name with `setup` or `next`.
 
+The read must follow the call in the same block or in a statement nested in that block.
+
 ## How to fix it
 
 `xpd check --fix --unsafe-fixes` applies the fixes of this rule. Check the result, because an unsafe fix can change what the code does.

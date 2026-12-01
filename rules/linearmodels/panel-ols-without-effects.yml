@@ -1,10 +1,3 @@
-# entity_effects, time_effects and other_effects of PanelOLS default to no effects, and the name of
-# the class reads like a fixed effects estimator. On linearmodels 7.1 and 7.0, PanelOLS(y, X).fit()
-# and PooledOLS(y, X).fit() returned the same coefficients on the wage panel, exper 0.0349, and
-# PanelOLS(y, X, entity_effects=True) returned 0.0698.
-# A call that passes any of the three keywords is left alone, also when the value is False, and so
-# is a call that unpacks its keywords from a dictionary.
-# No fix, because the message names two rewrites, effects or PooledOLS, and the code does not show which is meant.
 id: panel-ols-without-effects
 language: python
 severity: warning
@@ -16,11 +9,8 @@ rule:
     - not: { has: { field: arguments, has: { kind: keyword_argument, all: [{ has: { field: name, regex: '^(entity_effects|time_effects|other_effects)$' } }] } } }
     - not: { has: { field: arguments, has: { any: [{ kind: dictionary_splat }, { kind: list_splat }] } } }
 utils:
-  # The class names that another library also has count only with proof of the import.
   lm-class: { any: [{ regex: '(^|\.)(PanelOLS)$' }] }
 ---
-# The same with a formula, which holds the effects as terms. A formula with a C() term may hold the effects as dummies and is left alone.
-# No fix, for the same reason as the first document.
 id: panel-ols-without-effects
 language: python
 severity: warning
@@ -38,5 +28,4 @@ rule:
         - { inside: { kind: keyword_argument, has: { field: name, regex: '^formula$' }, inside: { kind: argument_list, inside: { kind: call, matches: { lm-from-formula: { CLASS: { matches: lm-class } } } } } } }
         - { inside: { kind: pair, inside: { kind: dictionary, nthChild: { position: 1, ofRule: { not: { any: [{ kind: comment }, { kind: line_continuation }] } } }, inside: { kind: argument_list, inside: { kind: call, matches: { lm-from-formula: { CLASS: { matches: lm-class } } } } } } } }
 utils:
-  # The class names that another library also has count only with proof of the import.
   lm-class: { any: [{ regex: '(^|\.)(PanelOLS)$' }] }

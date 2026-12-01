@@ -1,10 +1,3 @@
-# statsmodels and R take the weights of a formula model as a column of the data. linearmodels
-# takes an array. On 7.1, PooledOLS.from_formula("lwage ~ 1 + exper", data, weights="hours") raised
-# "TypeError: weights must be array_like ... Got str. To use a column of a DataFrame, pass the
-# values of the column", and IV2SLS.from_formula did the same. On 7.0 both raised
-# "AttributeError: 'str' object has no attribute 'ndim'".
-# Unsafe: the call raised before the fix. The fix reads the column from the frame that from_formula
-# is given as a name.
 id: weights-column-name
 language: python
 severity: error
@@ -32,11 +25,8 @@ transform:
 fix: $C($REST)
 metadata: { fix: unsafe }
 utils:
-  # The class names that another library also has count only with proof of the import.
   lm-class: { any: [{ regex: '(^|\.)(PanelOLS|PooledOLS|RandomEffects|BetweenOLS|FirstDifferenceOLS|FamaMacBeth|IVLIML|IVGMMCUE|IVJIVE|AbsorbingLS|IV3SLS|IVSystemGMM|TradedFactorModel|LinearFactorModel|LinearFactorModelGMM)$' }, { all: [{ regex: '(^|\.)(OLS|IV2SLS|IVGMM|SUR)$' }, { matches: from-linearmodels }] }] }
 ---
-# A model built from arrays, or a formula whose data is not a name, has no fix, because the frame
-# that holds the column is not in the call.
 id: weights-column-name
 language: python
 severity: error
@@ -49,5 +39,4 @@ rule:
     - has: { field: arguments, has: { kind: keyword_argument, all: [{ has: { field: name, regex: '^weights$' } }, { has: { field: value, kind: string, pattern: $W, not: { has: { kind: interpolation } } } }] } }
     - not: { matches: expected-to-raise }
 utils:
-  # The class names that another library also has count only with proof of the import.
   lm-class: { any: [{ regex: '(^|\.)(PanelOLS|PooledOLS|RandomEffects|BetweenOLS|FirstDifferenceOLS|FamaMacBeth|IVLIML|IVGMMCUE|IVJIVE|AbsorbingLS|IV3SLS|IVSystemGMM|TradedFactorModel|LinearFactorModel|LinearFactorModelGMM)$' }, { all: [{ regex: '(^|\.)(OLS|IV2SLS|IVGMM|SUR)$' }, { matches: from-linearmodels }] }] }

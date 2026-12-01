@@ -22,6 +22,8 @@ result of `minimize`, and it has the fix. The other reads the name of the object
 an attribute named `pop`, `opt`, `off` or `population`, and it has no fix. It gives a wrong
 report on `get` of a dictionary with such a name.
 
+The rule skips warning checks such as `pytest.warns`. For the name-based population match, it also skips a name that the file assigns a dictionary.
+
 ## How to fix it
 
 `xpd check --fix` applies the fix of this rule.

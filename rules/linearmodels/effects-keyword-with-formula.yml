@@ -1,9 +1,3 @@
-# PanelOLS takes entity_effects and time_effects, and PanelOLS.from_formula does not. It reads the
-# effects from the formula. On linearmodels 7.1 and 7.0,
-# PanelOLS.from_formula("lwage ~ 1 + exper", data, entity_effects=True) raised "TypeError:
-# PanelOLS.from_formula() got an unexpected keyword argument 'entity_effects'".
-# Unsafe: the call raised before the fix. The fix writes the term into a formula written as a
-# string, when the call passes entity_effects=True or time_effects=True and not both.
 id: effects-keyword-with-formula
 language: python
 severity: error
@@ -38,10 +32,8 @@ transform:
 fix: $C($REST)
 metadata: { fix: unsafe }
 utils:
-  # The class names that another library also has count only with proof of the import.
   lm-class: { any: [{ regex: '(^|\.)(PanelOLS)$' }] }
 ---
-# The same with time_effects=True and the term TimeEffects.
 id: effects-keyword-with-formula
 language: python
 severity: error
@@ -76,11 +68,8 @@ transform:
 fix: $C($REST)
 metadata: { fix: unsafe }
 utils:
-  # The class names that another library also has count only with proof of the import.
   lm-class: { any: [{ regex: '(^|\.)(PanelOLS)$' }] }
 ---
-# Any other call has no fix, because the formula is not a string in the call, the keyword is not
-# True, or the call passes both keywords.
 id: effects-keyword-with-formula
 language: python
 severity: error
@@ -96,5 +85,4 @@ rule:
           - all: [{ has: { field: arguments, has: { kind: keyword_argument, regex: '^time_effects\s*=\s*True$' } } }, { not: { has: { field: arguments, has: { kind: keyword_argument, has: { field: name, regex: '^entity_effects$' } } } } }, { has: { field: arguments, has: { nthChild: { position: 1, ofRule: { not: { any: [{ kind: comment }, { kind: line_continuation }] } } }, kind: string, all: [{ not: { has: { kind: interpolation } } }, { not: { regex: '\b(TimeEffects)\b' } }] } } }]
     - not: { matches: expected-to-raise }
 utils:
-  # The class names that another library also has count only with proof of the import.
   lm-class: { any: [{ regex: '(^|\.)(PanelOLS)$' }] }

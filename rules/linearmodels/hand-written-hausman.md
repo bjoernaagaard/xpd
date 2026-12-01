@@ -16,6 +16,8 @@ which show results or prepare data. 7.1 added the Hausman test of random effects
 effects as a method of the random effects result, and the instrument results have had
 `wu_hausman()` for longer.
 
+The rule requires a linearmodels import and version 7.1 or later.
+
 ## How to fix it
 
 xpd has no automatic fix. Needs linearmodels 7.1. Make the change by hand.

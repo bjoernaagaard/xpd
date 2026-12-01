@@ -1,6 +1,3 @@
-# A model of CLASS is a build call, or a name that its function, or the module outside any
-# function, assigns from build calls and from nothing else. A name that a loop, a with
-# statement, an except clause, a walrus or a lambda parameter also binds is left alone.
 id: lm-model
 language: python
 arguments: [CLASS]

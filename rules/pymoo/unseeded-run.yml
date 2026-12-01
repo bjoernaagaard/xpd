@@ -1,7 +1,3 @@
-# minimize without seed builds numpy.random.default_rng(None), so every run starts from another
-# state. On pymoo 0.6.2 two runs of NSGA2 on ZDT1 without a seed returned different fronts, and
-# two runs with seed=1 returned the same front. A seed does not make a run better, so the rule
-# is info.
 id: unseeded-run
 language: python
 severity: info

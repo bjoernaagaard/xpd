@@ -1,11 +1,3 @@
-# Algorithm.setup took the termination as its second positional argument up to pymoo 0.5.0. In
-# 0.6.0 to 0.6.1.5 that call raises TypeError, "Algorithm.setup() takes 2 positional arguments
-# but 3 were given". Since 0.6.1.6 the second parameter is verbose, so the tuple is read as a
-# true verbose and no termination is set. On pymoo 0.6.2, NSGA2 set up with ("n_gen", 7) printed
-# a line for every generation, had a DefaultMultiObjectiveTermination, and was still running
-# after 30 generations.
-# The object must be a name that the file binds to a pymoo algorithm class and to nothing else,
-# and the second argument must be a tuple that starts with a text, or a get_termination call.
 id: setup-positional-termination
 language: python
 severity: error
@@ -36,6 +28,5 @@ rule:
 constraints:
   P: { not: { kind: keyword_argument } }
   A: { kind: identifier }
-# Unsafe: the fixed call stops where the tuple says, and the old one did not.
 fix: $A.setup($P, termination=$T, $$$REST)
 metadata: { fix: unsafe, since: "0.6" }

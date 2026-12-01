@@ -16,6 +16,8 @@ The rule reports an `elementwise_runner=` that pymoo cannot call or never calls.
 
 A call that also passes `elementwise=` or `**kwargs` is left alone. `StarmapParallelization` is in `pymoo.core.problem` on 0.6.0 to 0.6.1.5 and in `pymoo.parallelization` from 0.6.1.6 on, and the message names the module of the release in the venv.
 
+For the finding about an unused runner, the rule also skips a subclass that supplies its own `elementwise=` setting.
+
 ## How to fix it
 
 With `--unsafe-fixes`, xpd wraps a bare starmap and imports `StarmapParallelization` on pymoo 0.6.1.6 and later.

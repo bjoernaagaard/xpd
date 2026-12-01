@@ -1,13 +1,3 @@
-# The checkpoint recipe of pymoo 0.4 and 0.5 loaded a finished algorithm and set
-# has_terminated = False to let it run on. Since 0.6.0 nothing reads that attribute, and the
-# termination object decides. On pymoo 0.6.2 an NSGA2 that had finished its 5 generations ran 0
-# more generations after has_terminated = False, and 15 more after it got
-# MaximumGenerationTermination(20) as its termination.
-# The object must be a name that the file assigns from np.load, pickle.load or dill.load, as the
-# recipe does, also as one name of a tuple, as in checkpoint, = np.load(...).flatten(). Another
-# object with an attribute of this name, such as a game, is left alone, and so is an attribute
-# of self, which is the class's own. The rule has no fix, because the total number of generations
-# is not in the file.
 id: has-terminated-assignment
 language: python
 severity: error

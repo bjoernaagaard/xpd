@@ -15,6 +15,8 @@ The rule reports `out["F"]`, `out["G"]` or `out["H"]` set to `np.array`, `np.asa
 
 The rule leaves alone an `ElementwiseProblem`, where a list of numbers is right, and a stack followed by `.T`. It also leaves alone a class that passes `elementwise=` with any value but `False`, such as `elementwise=elementwise`, or passes `**kwargs` on to `__init__`, because the caller can then build it with `elementwise=True`.
 
+The rule checks calls that pass a single list. A stack with an explicit `axis=` is left alone.
+
 ## How to fix it
 
 `xpd check --fix --unsafe-fixes` applies the fixes of this rule. Check the result, because an unsafe fix can change what the code does.

@@ -1,13 +1,3 @@
-# A clustered covariance needs to be told the clusters. Without them linearmodels gives every
-# observation its own cluster and raises nothing, and the result is the heteroskedasticity robust
-# covariance under the name clustered. On linearmodels 7.1 and 7.0, PanelOLS with entity effects
-# on the wage panel gave the first standard error 0.041301 for cov_type="clustered", 0.041301 for
-# cov_type="robust" and 0.049385 for cov_type="clustered" with cluster_entity=True. PooledOLS,
-# RandomEffects and FirstDifferenceOLS gave equal pairs in the same way.
-# The rule reads cov_type only when it is written as a string, and it stays silent when the call
-# unpacks keywords from a dictionary. BetweenOLS is left out: it refuses cluster_entity, and its
-# rows are the entities already.
-# No fix, because the code does not show whether to cluster by entity or by time.
 id: clustered-without-clusters
 language: python
 severity: error
@@ -20,13 +10,8 @@ rule:
     - not: { has: { field: arguments, has: { kind: keyword_argument, all: [{ has: { field: name, regex: '^(cluster_entity|cluster_time|clusters)$' } }] } } }
     - not: { has: { field: arguments, has: { any: [{ kind: dictionary_splat }, { kind: list_splat }] } } }
 utils:
-  # The class names that another library also has count only with proof of the import.
   lm-class: { any: [{ regex: '(^|\.)(PanelOLS|PooledOLS|RandomEffects|FirstDifferenceOLS)$' }] }
 ---
-# The same on OLS, IV2SLS, IVLIML, AbsorbingLS, SUR and IV3SLS, which take the groups as clusters.
-# On 7.1 and 7.0 each gave the same first standard error for cov_type="clustered" as for
-# cov_type="robust": 0.427716 on IV2SLS, 0.072291 on AbsorbingLS and 0.074153 on SUR.
-# No fix, because the group of each observation is not in the file.
 id: clustered-without-clusters
 language: python
 severity: error
@@ -39,13 +24,8 @@ rule:
     - not: { has: { field: arguments, has: { kind: keyword_argument, all: [{ has: { field: name, regex: '^(cluster_entity|cluster_time|clusters)$' } }] } } }
     - not: { has: { field: arguments, has: { any: [{ kind: dictionary_splat }, { kind: list_splat }] } } }
 utils:
-  # The class names that another library also has count only with proof of the import.
   lm-class: { any: [{ regex: '(^|\.)(IVLIML|AbsorbingLS|IV3SLS)$' }, { all: [{ regex: '(^|\.)(OLS|IV2SLS|SUR)$' }, { matches: from-linearmodels }] }] }
 ---
-# IVGMM, IVGMMCUE and IVJIVE raise instead. On 7.1, fit(cov_type="clustered") raised "TypeError:
-# OneWayClusteredWeightMatrix.__init__() missing 1 required positional argument: 'clusters'" on
-# IVGMM and IVGMMCUE, and a TypeError on IVJIVE. 7.0 raised the same on the two it has.
-# No fix, because the group of each observation is not in the file.
 id: clustered-without-clusters
 language: python
 severity: error
@@ -59,5 +39,4 @@ rule:
     - not: { has: { field: arguments, has: { any: [{ kind: dictionary_splat }, { kind: list_splat }] } } }
     - not: { matches: expected-to-raise }
 utils:
-  # The class names that another library also has count only with proof of the import.
   lm-class: { any: [{ regex: '(^|\.)(IVGMMCUE|IVJIVE)$' }, { all: [{ regex: '(^|\.)(IVGMM)$' }, { matches: from-linearmodels }] }] }

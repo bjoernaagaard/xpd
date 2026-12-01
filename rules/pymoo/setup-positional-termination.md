@@ -16,6 +16,8 @@ The rule reports a termination given to `setup` as the second positional argumen
 | 0.6.0 to 0.6.1.5 | TypeError |
 | 0.6.1.6 and later | the second parameter is `verbose`, and `NSGA2` printed a line for every generation and was still running after 30 |
 
+The second argument must be a tuple starting with a string or a `get_termination` call.
+
 ## How to fix it
 
 `xpd check --fix --unsafe-fixes` applies the fixes of this rule. Check the result, because an unsafe fix can change what the code does.

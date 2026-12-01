@@ -1,11 +1,3 @@
-# Each document finds a form that linearmodels 7.1 warns about and 8.0 removes. Each was run under
-# python -W error on the release before and the release at the version it names.
-# linearmodels 4.31 sorted the variables of a formula, and this import turned the sorting off.
-# 5.0 made that the default. With "y ~ 1 + z + x + w", 4.31 gave the order Intercept, w, x, z
-# without the import and Intercept, z, x, w with it, and 5.0, 7.0 and 7.1 gave Intercept, z, x, w
-# both ways. 7.1 raised "FutureWarning: linearmodels.__future__.ordering has no effect and will be
-# removed in linearmodels 8.0". The fix deletes a line that does nothing from 5.0 on, so it is
-# safe, and since keeps it away from a project on 4.31, where the line still does something.
 id: deprecated-in-linearmodels
 language: python
 severity: warning
@@ -18,13 +10,10 @@ rule:
       regex: '^import\s+linearmodels\.__future__\.ordering\s*$'
   inside: { kind: module }
 utils:
-  # The class names that another library also has count only with proof of the import.
   lm-class: { any: [{ regex: '(^|\.)(PanelOLS|PooledOLS|RandomEffects|BetweenOLS|FirstDifferenceOLS|FamaMacBeth|IVLIML|IVGMMCUE|IVJIVE|AbsorbingLS|IV3SLS|IVSystemGMM|TradedFactorModel|LinearFactorModel|LinearFactorModelGMM)$' }, { all: [{ regex: '(^|\.)(OLS|IV2SLS|IVGMM|SUR)$' }, { matches: from-linearmodels }] }] }
 fix: ''
 metadata: { fix: safe, since: "5.0" }
 ---
-# The same import inside a function, a try block or any other block has no fix, because the import
-# may be the only statement of the block, and a block cannot be left empty.
 id: deprecated-in-linearmodels
 language: python
 severity: warning
@@ -37,18 +26,9 @@ rule:
       regex: '^import\s+linearmodels\.__future__\.ordering\s*$'
   not: { inside: { kind: module } }
 utils:
-  # The class names that another library also has count only with proof of the import.
   lm-class: { any: [{ regex: '(^|\.)(PanelOLS|PooledOLS|RandomEffects|BetweenOLS|FirstDifferenceOLS|FamaMacBeth|IVLIML|IVGMMCUE|IVJIVE|AbsorbingLS|IV3SLS|IVSystemGMM|TradedFactorModel|LinearFactorModel|LinearFactorModelGMM)$' }, { all: [{ regex: '(^|\.)(OLS|IV2SLS|IVGMM|SUR)$' }, { matches: from-linearmodels }] }] }
 metadata: { since: "5.0" }
 ---
-# AbsorbingLS.fit got absorb_options and method in 4.18. On 4.17, fit(method="lsmr",
-# absorb_options={...}) raised TypeError, and on 4.18 it ran. fit(lsmr_options={...}) raised
-# "FutureWarning: lsmr_options is deprecated" on 4.31, 5.0, 7.0 and 7.1, and 7.1 added that 8.0
-# removes it. The new form needs method="lsmr" next to the options, because the default method may
-# pick another algorithm that does not take them. On 7.1 fit turns the default method into "lsmr"
-# when lsmr_options is a dictionary that is not empty, and passes it on as absorb_options.
-# Safe: on linearmodels 7.1 a dictionary written with at least one key gave equal results in the
-# old and the fixed call.
 id: deprecated-in-linearmodels
 language: python
 severity: warning
@@ -72,13 +52,9 @@ transform:
     rewrite: { source: $$$ARGS, rewriters: [rename, keep], joinBy: "" }
 fix: $C($KEPTmethod="lsmr")
 utils:
-  # The class names that another library also has count only with proof of the import.
   lm-class: { any: [{ regex: '(^|\.)(AbsorbingLS)$' }] }
 metadata: { fix: safe, since: "4.18" }
 ---
-# The same call with any other value, such as None, an empty dictionary or a name.
-# Unsafe: with lsmr_options=None or an empty dictionary the old call kept the default method,
-# which may pick HDFE, and the fixed call always uses LSMR.
 id: deprecated-in-linearmodels
 language: python
 severity: warning
@@ -102,12 +78,9 @@ transform:
     rewrite: { source: $$$ARGS, rewriters: [rename, keep], joinBy: "" }
 fix: $C($KEPTmethod="lsmr")
 utils:
-  # The class names that another library also has count only with proof of the import.
   lm-class: { any: [{ regex: '(^|\.)(AbsorbingLS)$' }] }
 metadata: { fix: unsafe, since: "4.18" }
 ---
-# A call that also passes method, absorb_options or unpacked keywords has no fix, because the
-# new arguments could clash with them.
 id: deprecated-in-linearmodels
 language: python
 severity: warning
@@ -119,14 +92,9 @@ rule:
     - matches: { lm-fit: { CLASS: { matches: lm-class } } }
     - { has: { field: arguments, has: { any: [{ kind: keyword_argument, has: { field: name, regex: '^(method|absorb_options)$' } }, { kind: dictionary_splat }, { kind: list_splat }] } } }
 utils:
-  # The class names that another library also has count only with proof of the import.
   lm-class: { any: [{ regex: '(^|\.)(AbsorbingLS)$' }] }
 metadata: { since: "4.18" }
 ---
-# On 7.1, "from linearmodels import DROP_MISSING" and reading linearmodels.DROP_MISSING raised
-# "FutureWarning: linearmodels.DROP_MISSING has no effect and will be removed in linearmodels
-# 8.0", and on 7.0 both ran clean. The message takes "has no effect" from that warning.
-# No fix, because the name may be used in other places of the file that the match does not reach.
 id: deprecated-in-linearmodels
 language: python
 severity: warning
@@ -141,6 +109,5 @@ rule:
       pattern: $LMMOD.DROP_MISSING
       inside: { kind: module, stopBy: end, has: { stopBy: end, kind: aliased_import, all: [{ has: { field: name, regex: '^linearmodels$' } }, { has: { field: alias, pattern: $LMMOD } }] } }
 utils:
-  # The class names that another library also has count only with proof of the import.
   lm-class: { any: [{ regex: '(^|\.)(PanelOLS|PooledOLS|RandomEffects|BetweenOLS|FirstDifferenceOLS|FamaMacBeth|IVLIML|IVGMMCUE|IVJIVE|AbsorbingLS|IV3SLS|IVSystemGMM|TradedFactorModel|LinearFactorModel|LinearFactorModelGMM)$' }, { all: [{ regex: '(^|\.)(OLS|IV2SLS|IVGMM|SUR)$' }, { matches: from-linearmodels }] }] }
 metadata: { since: "7.1" }

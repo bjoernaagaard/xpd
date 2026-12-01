@@ -1,15 +1,3 @@
-# minimize runs a deep copy of the algorithm and returns it as res.algorithm. The object given to
-# minimize is never set up. On pymoo 0.6.2, after minimize(problem, algorithm, ("n_gen", 10)),
-# algorithm.pop, algorithm.opt and algorithm.n_gen were None, algorithm.result() raised
-# TypeError, and a callback given to the constructor had recorded 0 generations, where
-# res.algorithm held 20 solutions, n_gen 11 and a callback with 10 records.
-# The name must be the second argument of a minimize, imported from pymoo.optimize, that does
-# not pass copy_algorithm, and the read must come in a later statement of the same block or
-# inside one. The rule is silent when the name is assigned again after the run, in a file that
-# binds the name with a walrus, and in a file that also drives the same name with setup or next.
-# Unsafe: the fixed read gets the algorithm that ran, where the old read got the one that never
-# ran. A name that the code binds again between the run and the read makes the fix read another
-# result.
 id: algorithm-read-after-minimize
 language: python
 severity: error
@@ -57,7 +45,6 @@ rule:
           kind: module
           stopBy: end
           has: { stopBy: end, kind: call, has: { field: function, kind: attribute, all: [{ has: { field: attribute, regex: '^(setup|next|infill|advance|ask|tell)$' } }, { has: { field: object, pattern: $ALG } }] } }
-    # A walrus binds the name again, as in (algorithm := res.algorithm).
     - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, kind: named_expression, has: { field: name, pattern: $ALG } } } }
 utils:
   run-of-alg:

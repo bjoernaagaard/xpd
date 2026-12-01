@@ -42,6 +42,8 @@ message names what took its place where there is one.
 
 An import inside a `try` block that catches the error, or behind a version check, is left alone.
 
+The rule skips compatibility and error checks such as `pytest.raises`. It reports `calc` on a pymoo indicator constructed in the call or traced to an indicator assignment. A class defined in the file with the same name is left alone.
+
 ## How to fix it
 
 `xpd check --fix --unsafe-fixes` applies the fixes of this rule. Check the result, because an unsafe fix can change what the code does.

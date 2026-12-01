@@ -15,6 +15,8 @@ The rule reports an import of `linearmodels.utility`, which 4.18 split into the 
 `linearmodels.shared`. It also reports `test_linear_constraint` on a result of `OLS`, `IV2SLS`,
 `IVLIML` or `IVGMM`, which 4.12 renamed `wald_test` and 4.15 removed.
 
+The rule also skips calls and imports inside `pytest.raises`.
+
 ## How to fix it
 
 `xpd check --fix --unsafe-fixes` applies the fixes of this rule. Check the result, because an unsafe fix can change what the code does.

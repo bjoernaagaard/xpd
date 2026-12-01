@@ -1,15 +1,3 @@
-# save_history=True stores a deep copy of the algorithm after every generation. On pymoo 0.6.2,
-# NSGA2 with 100 solutions and 200 generations took 2.6 times as long with it, 1.17 against 0.45
-# seconds, and its result pickled to 20.3 MB against 0.13 MB. Both runs returned the same F.
-# The keyword must be given to the minimize that the file imports from pymoo.optimize, in a
-# statement outside every function, so that no caller gets the result. The file must never name
-# history, as an attribute or in a text, and must not use pickle, dill or joblib, which can store
-# the result for another file to read. So a file that plots the convergence from res.history is
-# left alone. Another file can still read the history of a run, which the rule cannot see, so it
-# is info.
-# Unsafe: the result's history is empty after the fix, where it held one algorithm for each
-# generation. The fix takes the keyword out with the comma before it, or with the comma after it
-# when it is the first argument.
 id: unread-history
 language: python
 severity: info

@@ -1,15 +1,3 @@
-# Two stage least squares by hand fits the endogenous regressor on the instruments and then the
-# outcome on the fitted values. The second regression gives the right coefficient and computes its
-# standard errors from residuals that use the fitted values in place of the regressor. On
-# linearmodels 7.1 the mroz data gave educ 0.0664 both ways, with an unadjusted standard error of
-# 0.0327 by hand and 0.0311 from IV2SLS. Over 2,000 draws of 500 rows with one strong instrument,
-# the 95% interval of the hand-made second stage covered the true coefficient in 99.6% of the
-# draws and the interval of IV2SLS in 95.7%, and the hand-made standard error was 1.37 times the
-# other on average. Which way the error goes depends on the data.
-# The rule reports a model whose exog argument holds .fitted_values, the name linearmodels gives
-# them. The model is OLS or a panel class, or IV2SLS, IVLIML or IVGMM with None for endog and for
-# instruments, which is how linearmodels itself runs least squares. A second stage that reads the fitted values from a column it stored earlier is not seen.
-# No fix, because the advice is another model in place of the two regressions.
 id: manual-two-stage
 language: python
 severity: warning
@@ -19,7 +7,6 @@ rule:
   all:
     - any:
         - has: { field: function, matches: lm-class }
-        # An instrument model with None for endog and for instruments is least squares.
         - all:
             - has: { field: function, matches: iv-class }
             - has: { field: arguments, any: [{ has: { nthChild: { position: 3, ofRule: { not: { any: [{ kind: comment }, { kind: line_continuation }] } } }, regex: '^None$' } }, { has: { kind: keyword_argument, regex: '^endog\s*=\s*None$' } }] }
@@ -33,5 +20,4 @@ rule:
           has: { stopBy: end, kind: attribute, has: { field: attribute, regex: '^fitted_values$' } }
 utils:
   iv-class: { any: [{ regex: '(^|\.)(IVLIML)$' }, { all: [{ regex: '(^|\.)(IV2SLS|IVGMM)$' }, { matches: from-linearmodels }] }] }
-  # The class names that another library also has count only with proof of the import.
   lm-class: { any: [{ regex: '(^|\.)(PooledOLS|PanelOLS|RandomEffects|FirstDifferenceOLS|BetweenOLS)$' }, { all: [{ regex: '(^|\.)(OLS)$' }, { matches: from-linearmodels }] }] }

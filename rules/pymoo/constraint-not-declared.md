@@ -15,6 +15,8 @@ Writing `out["G"]` or `out["H"]` without declaring the number of constraints rai
 
 The rule reports `out["G"]` written in a class that never passes `n_ieq_constr`, and `out["H"]` in a class that never passes `n_eq_constr`. Both counts default to 0, and the first evaluation raises Exception, "Problem Error: G can not be set, expected shape (2, 0) but provided (2,)". pymoo 0.5.0 ignored such a constraint without an error. The class must call `super().__init__` with keywords only, so a class that passes `**kwargs` on is left alone.
 
+The rule skips classes without an explicit superclass initializer. For inequality constraints, either `n_ieq_constr` or the legacy `n_constr` name suppresses the finding.
+
 ## How to fix it
 
 xpd has no automatic fix, so make the change by hand.

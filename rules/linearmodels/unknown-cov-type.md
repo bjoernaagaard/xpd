@@ -13,6 +13,8 @@ The rule reports a `cov_type` string that the model doesn't take, such as `"HC1"
 `"cluster"` or `"nonrobust"` of statsmodels, `"clustered"` on `FamaMacBeth` or `IVSystemGMM`,
 `"kernel"` on `BetweenOLS`, and `"unadjusted"` on a factor model.
 
+The rule skips error-handling paths such as `pytest.raises` and `try` blocks with an `except` clause.
+
 ## How to fix it
 
 `xpd check --fix --unsafe-fixes` applies the fixes of this rule. Check the result, because an unsafe fix can change what the code does.

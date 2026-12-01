@@ -1,14 +1,3 @@
-# Each document finds an import or a call that raises on pymoo 0.6.2 because a release removed
-# the module, the name or the option. Every list here was read from the installed wheels of the
-# eleven releases from 0.4.2.2 to 0.6.2, and each form was run on the last release that has it
-# and on the first release without it, which is the release that since names. xpd skips a
-# document when the project's venv holds an older pymoo. Code inside a try block that catches the
-# error, behind a version check, or inside pytest.raises is a compatibility path and stays silent.
-# A fix here turns code that raises into code that runs, so no fix can be compared with the old
-# form and every fix is unsafe.
-
-# pymoo.factory. The three functions below still worked on 0.6.0, with a DeprecationWarning, and
-# the module is gone since 0.6.1. Each fix rewrites a statement that imports that one name.
 id: removed-in-pymoo
 language: python
 severity: error
@@ -42,8 +31,6 @@ rule:
 fix: from pymoo.util.ref_dirs import get_reference_directions
 metadata: { fix: unsafe, since: "0.6.1" }
 ---
-# The same three names in a statement that imports more than one name. No fix, because the fix
-# would have to split the statement into one import for each module.
 id: removed-in-pymoo
 language: python
 severity: error
@@ -62,10 +49,6 @@ rule:
       - matches: compat-code
 metadata: { since: "0.6.1" }
 ---
-# The functions that built an operator or another object from a name. Each raises an Exception
-# when called on 0.6.0, and the module is gone since 0.6.1. The classes named in each message
-# were imported on 0.6.2 from the modules given. These documents have no fix, because the class to
-# build depends on the name that each call passes, and the calls are other statements.
 id: removed-in-pymoo
 language: python
 severity: error
@@ -77,7 +60,6 @@ rule:
   not: { any: [{ inside: { kind: aliased_import, field: alias } }, { matches: compat-code }] }
 metadata: { since: "0.6" }
 ---
-# No fix, because the class depends on the name that each call of get_crossover passes.
 id: removed-in-pymoo
 language: python
 severity: error
@@ -89,7 +71,6 @@ rule:
   not: { any: [{ inside: { kind: aliased_import, field: alias } }, { matches: compat-code }] }
 metadata: { since: "0.6" }
 ---
-# No fix, because the class depends on the name that each call of get_mutation passes.
 id: removed-in-pymoo
 language: python
 severity: error
@@ -101,7 +82,6 @@ rule:
   not: { any: [{ inside: { kind: aliased_import, field: alias } }, { matches: compat-code }] }
 metadata: { since: "0.6" }
 ---
-# No fix, because the class depends on the name that each call of get_selection passes.
 id: removed-in-pymoo
 language: python
 severity: error
@@ -113,7 +93,6 @@ rule:
   not: { any: [{ inside: { kind: aliased_import, field: alias } }, { matches: compat-code }] }
 metadata: { since: "0.6" }
 ---
-# No fix, because the class depends on the name that each call of get_algorithm passes.
 id: removed-in-pymoo
 language: python
 severity: error
@@ -125,7 +104,6 @@ rule:
   not: { any: [{ inside: { kind: aliased_import, field: alias } }, { matches: compat-code }] }
 metadata: { since: "0.6" }
 ---
-# No fix, because the class depends on the name that each call of get_performance_indicator passes.
 id: removed-in-pymoo
 language: python
 severity: error
@@ -137,7 +115,6 @@ rule:
   not: { any: [{ inside: { kind: aliased_import, field: alias } }, { matches: compat-code }] }
 metadata: { since: "0.6" }
 ---
-# No fix, because the class depends on the name that each call of get_decision_making passes.
 id: removed-in-pymoo
 language: python
 severity: error
@@ -149,7 +126,6 @@ rule:
   not: { any: [{ inside: { kind: aliased_import, field: alias } }, { matches: compat-code }] }
 metadata: { since: "0.6" }
 ---
-# No fix, because the class depends on the name that each call of get_decomposition passes.
 id: removed-in-pymoo
 language: python
 severity: error
@@ -161,7 +137,6 @@ rule:
   not: { any: [{ inside: { kind: aliased_import, field: alias } }, { matches: compat-code }] }
 metadata: { since: "0.6" }
 ---
-# No fix, because the class depends on the name that each call of get_visualization passes.
 id: removed-in-pymoo
 language: python
 severity: error
@@ -173,8 +148,6 @@ rule:
   not: { any: [{ inside: { kind: aliased_import, field: alias } }, { matches: compat-code }] }
 metadata: { since: "0.6" }
 ---
-# Any other name of pymoo.factory, such as the functions that listed the options, and the module
-# imported as a whole. No fix, because these names have no replacement.
 id: removed-in-pymoo
 language: python
 severity: error
@@ -198,8 +171,6 @@ rule:
   not: { matches: compat-code }
 metadata: { since: "0.6.1" }
 ---
-# One document for each removed module that 0.6.2 has a module for. The fix writes the new module
-# when every imported name is one that was imported from it on pymoo 0.6.2.
 id: removed-in-pymoo
 language: python
 severity: error
@@ -410,8 +381,6 @@ rule:
 fix: pymoo.algorithms.base.local
 metadata: { fix: unsafe, since: "0.5" }
 ---
-# pymoo 0.5.0 has this module as soo.nonconvex.nelder_mead, and 0.6.0 renamed it to nelder, so the
-# advice and the fix differ by release. This document is for 0.5, and the next one is from 0.6 on.
 id: removed-in-pymoo
 language: python
 severity: error
@@ -442,8 +411,6 @@ rule:
 fix: pymoo.algorithms.soo.nonconvex.nelder
 metadata: { fix: unsafe, since: "0.6" }
 ---
-# pymoo 0.5.0 has this module as soo.nonconvex.pattern_search, and 0.6.0 renamed it to pattern, so the
-# advice and the fix differ by release. This document is for 0.5, and the next one is from 0.6 on.
 id: removed-in-pymoo
 language: python
 severity: error
@@ -1569,10 +1536,6 @@ rule:
 fix: pymoo.functions.standard.non_dominated_sorting
 metadata: { fix: unsafe, since: "0.6.2" }
 ---
-# Every module that pymoo 0.5.0 removed. These are the 89 module files that the release
-# before it has and that this release and 0.6.2 do not have. An import that a document above
-# rewrites is left to that document. No fix, because these modules have no one replacement for
-# every name they held.
 id: removed-in-pymoo
 language: python
 severity: error
@@ -1664,10 +1627,6 @@ rule:
             - regex: '^from\s+pymoo\.performance_indicator\.rmetric\s+import\s+\(?[\s,]*((RMetric)(\s+as\s+\w+)?[\s,]*)+\)?\s*$'
 metadata: { since: "0.5" }
 ---
-# Every module that pymoo 0.6.0 removed. These are the 25 module files that the release
-# before it has and that this release and 0.6.2 do not have. An import that a document above
-# rewrites is left to that document. No fix, because these modules have no one replacement for
-# every name they held.
 id: removed-in-pymoo
 language: python
 severity: error
@@ -1699,10 +1658,6 @@ rule:
             - regex: '^from\s+pymoo\.util\.termination\.no_termination\s+import\s+\(?[\s,]*((NoTermination)(\s+as\s+\w+)?[\s,]*)+\)?\s*$'
 metadata: { since: "0.6" }
 ---
-# Every module that pymoo 0.6.1.6 removed. These are the 7 module files that the release
-# before it has and that this release and 0.6.2 do not have. An import that a document above
-# rewrites is left to that document. No fix, because these modules have no one replacement for
-# every name they held.
 id: removed-in-pymoo
 language: python
 severity: error
@@ -1729,10 +1684,6 @@ rule:
             - regex: '^from\s+pymoo\.util\.stochastic_ranking\s+import\s+\(?[\s,]*((stochastic_ranking)(\s+as\s+\w+)?[\s,]*)+\)?\s*$'
 metadata: { since: "0.6.1.6" }
 ---
-# Every module that pymoo 0.6.2 removed. These are the 9 module files that the release
-# before it has and that this release and 0.6.2 do not have. An import that a document above
-# rewrites is left to that document. No fix, because these modules have no one replacement for
-# every name they held.
 id: removed-in-pymoo
 language: python
 severity: error
@@ -1758,10 +1709,6 @@ rule:
             - regex: '^from\s+pymoo\.util\.nds\.tree_based_non_dominated_sort\s+import\s+\(?[\s,]*((Tree|check_tree|tree_based_non_dominated_sort|update_tree)(\s+as\s+\w+)?[\s,]*)+\)?\s*$'
 metadata: { since: "0.6.2" }
 ---
-# Names that a module of 0.6.2 no longer has. Each was imported from the last release that has
-# it, and raised ImportError on the next release and on 0.6.2.
-# A statement on one line that imports only names that moved to
-# pymoo.operators.survival.rank_and_crowding.metrics. The fix writes the new module.
 id: removed-in-pymoo
 language: python
 severity: error
@@ -1777,8 +1724,6 @@ transform:
 fix: $FIXED
 metadata: { fix: unsafe, since: "0.6.1" }
 ---
-# The same names in any other statement. No fix, because the statement spans lines or imports
-# a name that did not move there.
 id: removed-in-pymoo
 language: python
 severity: error
@@ -1799,7 +1744,6 @@ rule:
       - matches: compat-code
 metadata: { since: "0.6.1" }
 ---
-# No fix, because pymoo 0.6.2 has no replacement for the name.
 id: removed-in-pymoo
 language: python
 severity: error
@@ -1819,8 +1763,6 @@ rule:
       - matches: compat-code
 metadata: { since: "0.6" }
 ---
-# pymoo 0.6.0 to 0.6.1.6 have no module that holds DES. No fix, because the module that the
-# message names came with pymoo 0.6.2.
 id: removed-in-pymoo
 language: python
 severity: error
@@ -1840,8 +1782,6 @@ rule:
       - matches: compat-code
 metadata: { since: "0.6", until: "0.6.2" }
 ---
-# From pymoo 0.6.2 on, a statement on one line that imports only DES from
-# pymoo.algorithms.soo.nonconvex.de. The fix writes pymoo.operators.selection.des.
 id: removed-in-pymoo
 language: python
 severity: error
@@ -1857,8 +1797,6 @@ transform:
 fix: $FIXED
 metadata: { fix: unsafe, since: "0.6.2" }
 ---
-# From pymoo 0.6.2 on, DES in any other statement. No fix, because the statement spans lines or
-# imports a name that did not move there.
 id: removed-in-pymoo
 language: python
 severity: error
@@ -1879,7 +1817,6 @@ rule:
       - matches: compat-code
 metadata: { since: "0.6.2" }
 ---
-# No fix, because pymoo 0.6.2 has no replacement for the name.
 id: removed-in-pymoo
 language: python
 severity: error
@@ -1899,7 +1836,6 @@ rule:
       - matches: compat-code
 metadata: { since: "0.6" }
 ---
-# No fix, because pymoo 0.6.2 has no replacement for the name.
 id: removed-in-pymoo
 language: python
 severity: error
@@ -1919,8 +1855,6 @@ rule:
       - matches: compat-code
 metadata: { since: "0.6" }
 ---
-# A statement on one line that imports only names that moved to pymoo.visualization.app.pso. The
-# fix writes the new module.
 id: removed-in-pymoo
 language: python
 severity: error
@@ -1936,8 +1870,6 @@ transform:
 fix: $FIXED
 metadata: { fix: unsafe, since: "0.6.1.6" }
 ---
-# The same names in any other statement. No fix, because the statement spans lines or imports
-# a name that did not move there.
 id: removed-in-pymoo
 language: python
 severity: error
@@ -1958,7 +1890,6 @@ rule:
       - matches: compat-code
 metadata: { since: "0.6.1.6" }
 ---
-# No fix, because pymoo 0.6.2 has no replacement for the name.
 id: removed-in-pymoo
 language: python
 severity: error
@@ -1978,7 +1909,6 @@ rule:
       - matches: compat-code
 metadata: { since: "0.6" }
 ---
-# No fix, because pymoo 0.6.2 has no replacement for the name.
 id: removed-in-pymoo
 language: python
 severity: error
@@ -1998,7 +1928,6 @@ rule:
       - matches: compat-code
 metadata: { since: "0.6" }
 ---
-# No fix, because pymoo 0.6.2 has no replacement for the name.
 id: removed-in-pymoo
 language: python
 severity: error
@@ -2018,7 +1947,6 @@ rule:
       - matches: compat-code
 metadata: { since: "0.6" }
 ---
-# No fix, because the replacement is an argument of the problem, which another statement builds.
 id: removed-in-pymoo
 language: python
 severity: error
@@ -2038,8 +1966,6 @@ rule:
       - matches: compat-code
 metadata: { since: "0.6", until: "0.6.1.6" }
 ---
-# The same form from pymoo 0.6.1.6 on, which moved DaskParallelization to pymoo.parallelization. No
-# fix, because the replacement is an argument of the problem, which another statement builds.
 id: removed-in-pymoo
 language: python
 severity: error
@@ -2059,7 +1985,6 @@ rule:
       - matches: compat-code
 metadata: { since: "0.6.1.6" }
 ---
-# No fix, because the replacement is an argument of the problem, which another statement builds.
 id: removed-in-pymoo
 language: python
 severity: error
@@ -2079,8 +2004,6 @@ rule:
       - matches: compat-code
 metadata: { since: "0.6", until: "0.6.1.6" }
 ---
-# The same form from pymoo 0.6.1.6 on, which moved StarmapParallelization to pymoo.parallelization.
-# No fix, because the replacement is an argument of the problem, which another statement builds.
 id: removed-in-pymoo
 language: python
 severity: error
@@ -2100,8 +2023,6 @@ rule:
       - matches: compat-code
 metadata: { since: "0.6.1.6" }
 ---
-# A statement on one line that imports only names that moved to pymoo.parallelization.dask. The
-# fix writes the new module.
 id: removed-in-pymoo
 language: python
 severity: error
@@ -2117,8 +2038,6 @@ transform:
 fix: $FIXED
 metadata: { fix: unsafe, since: "0.6.1.6" }
 ---
-# The same names in any other statement. No fix, because the statement spans lines or imports
-# a name that did not move there.
 id: removed-in-pymoo
 language: python
 severity: error
@@ -2139,8 +2058,6 @@ rule:
       - matches: compat-code
 metadata: { since: "0.6.1.6" }
 ---
-# A statement on one line that imports only names that moved to pymoo.parallelization.joblib. The
-# fix writes the new module.
 id: removed-in-pymoo
 language: python
 severity: error
@@ -2156,8 +2073,6 @@ transform:
 fix: $FIXED
 metadata: { fix: unsafe, since: "0.6.1.6" }
 ---
-# The same names in any other statement. No fix, because the statement spans lines or imports
-# a name that did not move there.
 id: removed-in-pymoo
 language: python
 severity: error
@@ -2178,8 +2093,6 @@ rule:
       - matches: compat-code
 metadata: { since: "0.6.1.6" }
 ---
-# A statement on one line that imports only names that moved to pymoo.parallelization.ray. The fix
-# writes the new module.
 id: removed-in-pymoo
 language: python
 severity: error
@@ -2195,8 +2108,6 @@ transform:
 fix: $FIXED
 metadata: { fix: unsafe, since: "0.6.1.6" }
 ---
-# The same names in any other statement. No fix, because the statement spans lines or imports
-# a name that did not move there.
 id: removed-in-pymoo
 language: python
 severity: error
@@ -2217,7 +2128,6 @@ rule:
       - matches: compat-code
 metadata: { since: "0.6.1.6" }
 ---
-# No fix, because pymoo 0.6.2 has no replacement for the name.
 id: removed-in-pymoo
 language: python
 severity: error
@@ -2237,7 +2147,6 @@ rule:
       - matches: compat-code
 metadata: { since: "0.6" }
 ---
-# No fix, because pymoo 0.6.2 has no replacement for the name.
 id: removed-in-pymoo
 language: python
 severity: error
@@ -2257,7 +2166,6 @@ rule:
       - matches: compat-code
 metadata: { since: "0.6.1.6" }
 ---
-# No fix, because pymoo 0.6.2 has no replacement for the name.
 id: removed-in-pymoo
 language: python
 severity: error
@@ -2277,7 +2185,6 @@ rule:
       - matches: compat-code
 metadata: { since: "0.6" }
 ---
-# No fix, because pymoo 0.6.2 has no replacement for the name.
 id: removed-in-pymoo
 language: python
 severity: error
@@ -2297,7 +2204,6 @@ rule:
       - matches: compat-code
 metadata: { since: "0.6.2" }
 ---
-# No fix, because pymoo 0.6.2 has no replacement for the name.
 id: removed-in-pymoo
 language: python
 severity: error
@@ -2317,7 +2223,6 @@ rule:
       - matches: compat-code
 metadata: { since: "0.6.2" }
 ---
-# No fix, because pymoo 0.6.2 has no replacement for the name.
 id: removed-in-pymoo
 language: python
 severity: error
@@ -2337,7 +2242,6 @@ rule:
       - matches: compat-code
 metadata: { since: "0.6" }
 ---
-# No fix, because the code uses the old name in other statements, which the import does not reach.
 id: removed-in-pymoo
 language: python
 severity: error
@@ -2357,7 +2261,6 @@ rule:
       - matches: compat-code
 metadata: { since: "0.6" }
 ---
-# No fix, because pymoo 0.6.2 has no replacement for the name.
 id: removed-in-pymoo
 language: python
 severity: error
@@ -2377,8 +2280,6 @@ rule:
       - matches: compat-code
 metadata: { since: "0.6.1" }
 ---
-# A statement on one line that imports only names that moved to pymoo.core.algorithm. The fix
-# writes the new module.
 id: removed-in-pymoo
 language: python
 severity: error
@@ -2394,8 +2295,6 @@ transform:
 fix: $FIXED
 metadata: { fix: unsafe, since: "0.6" }
 ---
-# The same names in any other statement. No fix, because the statement spans lines or imports
-# a name that did not move there.
 id: removed-in-pymoo
 language: python
 severity: error
@@ -2416,7 +2315,6 @@ rule:
       - matches: compat-code
 metadata: { since: "0.6" }
 ---
-# No fix, because pymoo 0.6.2 has no replacement for the name.
 id: removed-in-pymoo
 language: python
 severity: error
@@ -2436,8 +2334,6 @@ rule:
       - matches: compat-code
 metadata: { since: "0.6" }
 ---
-# A statement on one line that imports only names that moved to pymoo.util.display.output. The fix
-# writes the new module.
 id: removed-in-pymoo
 language: python
 severity: error
@@ -2453,8 +2349,6 @@ transform:
 fix: $FIXED
 metadata: { fix: unsafe, since: "0.6" }
 ---
-# The same names in any other statement. No fix, because the statement spans lines or imports
-# a name that did not move there.
 id: removed-in-pymoo
 language: python
 severity: error
@@ -2475,7 +2369,6 @@ rule:
       - matches: compat-code
 metadata: { since: "0.6" }
 ---
-# No fix, because the replacement is a class that the code has to define.
 id: removed-in-pymoo
 language: python
 severity: error
@@ -2495,7 +2388,6 @@ rule:
       - matches: compat-code
 metadata: { since: "0.6" }
 ---
-# No fix, because the replacement is a class that the code has to define.
 id: removed-in-pymoo
 language: python
 severity: error
@@ -2515,7 +2407,6 @@ rule:
       - matches: compat-code
 metadata: { since: "0.6" }
 ---
-# No fix, because the replacement is a class that the code has to define.
 id: removed-in-pymoo
 language: python
 severity: error
@@ -2535,7 +2426,6 @@ rule:
       - matches: compat-code
 metadata: { since: "0.6" }
 ---
-# No fix, because pymoo 0.6.2 has no replacement for the name.
 id: removed-in-pymoo
 language: python
 severity: error
@@ -2555,8 +2445,6 @@ rule:
       - matches: compat-code
 metadata: { since: "0.5" }
 ---
-# A statement on one line that imports only names that moved to
-# pymoo.indicators.distance_indicator. The fix writes the new module.
 id: removed-in-pymoo
 language: python
 severity: error
@@ -2572,8 +2460,6 @@ transform:
 fix: $FIXED
 metadata: { fix: unsafe, since: "0.5" }
 ---
-# The same names in any other statement. No fix, because the statement spans lines or imports
-# a name that did not move there.
 id: removed-in-pymoo
 language: python
 severity: error
@@ -2594,7 +2480,6 @@ rule:
       - matches: compat-code
 metadata: { since: "0.5" }
 ---
-# No fix, because pymoo 0.6.2 has no replacement for the name.
 id: removed-in-pymoo
 language: python
 severity: error
@@ -2614,8 +2499,6 @@ rule:
       - matches: compat-code
 metadata: { since: "0.6.1.5" }
 ---
-# A statement on one line that imports only names that moved to
-# pymoo.functions.standard.calc_perpendicular_distance. The fix writes the new module.
 id: removed-in-pymoo
 language: python
 severity: error
@@ -2631,8 +2514,6 @@ transform:
 fix: $FIXED
 metadata: { fix: unsafe, since: "0.6.1.6" }
 ---
-# The same names in any other statement. No fix, because the statement spans lines or imports
-# a name that did not move there.
 id: removed-in-pymoo
 language: python
 severity: error
@@ -2653,11 +2534,6 @@ rule:
       - matches: compat-code
 metadata: { since: "0.6.1.6" }
 ---
-# The termination names that get_termination and the tuple form took up to 0.5.0. Each of the ten
-# built a termination on 0.5.0 and raises Exception on 0.6.0 and 0.6.2, with the text
-# "Termination not found." The string must be the first argument of get_termination, or the first
-# item of a tuple given to the minimize that the file imports from pymoo.optimize. No fix, because
-# the message names several replacements, and the tolerance to use is not in the file.
 id: removed-in-pymoo
 language: python
 severity: error
@@ -2677,12 +2553,6 @@ rule:
   not: { matches: compat-code }
 metadata: { since: "0.6" }
 ---
-# An indicator is run with do since 0.5.0, and can be called since 0.6.0. calc raises
-# AttributeError on 0.5.0 and on 0.6.2, and calling the object raised TypeError on 0.5.0. The
-# object must be built in the same expression, or be a name that the file binds to an indicator
-# class and to no other class. The file must import the class from pymoo.indicators,
-# pymoo.performance_indicator or pymoo.factory and must not define a class of that name, because
-# a project's own IGD may well have a calc method.
 id: removed-in-pymoo
 language: python
 severity: error

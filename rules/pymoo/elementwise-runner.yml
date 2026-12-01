@@ -19,11 +19,6 @@ rule:
 fix: elementwise_runner=StarmapParallelization($R)
 metadata: { since: "0.6.1.6", fix: unsafe, fixImports: [StarmapParallelization] }
 ---
-# A Problem evaluates the whole population in one call of _evaluate and never calls the runner.
-# In 3 generations a Problem given a runner called it 0 times, where an ElementwiseProblem called
-# it 3 times. The class must be one the file defines with the Problem it imports from pymoo as
-# its base, and without an elementwise keyword in the class or in the call. No fix, because the
-# base class and the method are other places than the keyword.
 id: elementwise-runner
 language: python
 severity: error
@@ -37,7 +32,6 @@ rule:
       kind: call
       all:
         - has: { field: function, kind: identifier, pattern: $C }
-        # The call can turn the flag on itself when the class passes its keywords on.
         - not: { has: { field: arguments, has: { any: [{ kind: keyword_argument, regex: '^elementwise\s*=' }, { kind: dictionary_splat }] } } }
         - inside:
             kind: module

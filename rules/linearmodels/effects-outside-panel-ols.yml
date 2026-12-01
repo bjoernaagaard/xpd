@@ -1,10 +1,3 @@
-# Every panel model parses its formula with the parser of PanelOLS, which takes EntityEffects,
-# FixedEffects and TimeEffects out of the formula. Only PanelOLS then uses them. On linearmodels
-# 7.1 and 7.0, "lwage ~ 1 + hours + EntityEffects" and "lwage ~ 1 + hours" gave the same
-# coefficients on PooledOLS, RandomEffects, BetweenOLS and FamaMacBeth, and so did the two forms
-# without the 1 on FirstDifferenceOLS, each for all three effect names. No error and no warning
-# was raised, so the reader of the formula sees fixed effects that the model does not have.
-# No fix, because the message names two rewrites, PanelOLS or no term, and the code does not show which is meant.
 id: effects-outside-panel-ols
 language: python
 severity: error
@@ -20,5 +13,4 @@ rule:
         - { inside: { kind: keyword_argument, has: { field: name, regex: '^formula$' }, inside: { kind: argument_list, inside: { kind: call, matches: { lm-from-formula: { CLASS: { matches: lm-class } } } } } } }
         - { inside: { kind: pair, inside: { kind: dictionary, nthChild: { position: 1, ofRule: { not: { any: [{ kind: comment }, { kind: line_continuation }] } } }, inside: { kind: argument_list, inside: { kind: call, matches: { lm-from-formula: { CLASS: { matches: lm-class } } } } } } } }
 utils:
-  # The class names that another library also has count only with proof of the import.
   lm-class: { any: [{ regex: '(^|\.)(PooledOLS|RandomEffects|BetweenOLS|FirstDifferenceOLS|FamaMacBeth)$' }] }

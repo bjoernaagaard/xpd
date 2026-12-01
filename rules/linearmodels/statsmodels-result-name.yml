@@ -1,12 +1,3 @@
-# The results of linearmodels are not the results of statsmodels, and code that moves from one to
-# the other keeps the old names. On linearmodels 7.1 and 7.0, summary() raised "TypeError:
-# 'Summary' object is not callable" on the results of the panel, instrument, system and factor
-# models, and each attribute below raised AttributeError.
-# Every document reads a name only on a result it can prove: a fit call on a linearmodels model,
-# or a name that its function assigns from such fit calls and from nothing else. A name that is
-# also assigned from anything else, bound by a loop, or passed in as an argument is left alone,
-# and so is a result of statsmodels in the same file. The fixes turn code that raises into code
-# that runs, so they are unsafe.
 id: statsmodels-result-name
 language: python
 severity: error
@@ -18,7 +9,6 @@ rule:
 constraints:
   R: { matches: { lm-result: { CLASS: { matches: lm-class } } } }
 utils:
-  # The class names that another library also has count only with proof of the import.
   lm-class: { any: [{ regex: '(^|\.)(PanelOLS|PooledOLS|RandomEffects|BetweenOLS|FirstDifferenceOLS|FamaMacBeth|IVLIML|IVGMMCUE|IVJIVE|AbsorbingLS|IV3SLS|IVSystemGMM|TradedFactorModel|LinearFactorModel|LinearFactorModelGMM)$' }, { all: [{ regex: '(^|\.)(OLS|IV2SLS|IVGMM|SUR)$' }, { matches: from-linearmodels }] }] }
 fix: $R.summary
 metadata: { fix: unsafe }
@@ -34,7 +24,6 @@ rule:
 constraints:
   R: { matches: { lm-result: { CLASS: { matches: lm-class } } } }
 utils:
-  # The class names that another library also has count only with proof of the import.
   lm-class: { any: [{ regex: '(^|\.)(PanelOLS|PooledOLS|RandomEffects|BetweenOLS|FirstDifferenceOLS|FamaMacBeth|IVLIML|IVGMMCUE|IVJIVE|AbsorbingLS|IV3SLS|IVSystemGMM|TradedFactorModel|LinearFactorModel|LinearFactorModelGMM)$' }, { all: [{ regex: '(^|\.)(OLS|IV2SLS|IVGMM|SUR)$' }, { matches: from-linearmodels }] }] }
 fix: $R.std_errors
 metadata: { fix: unsafe }
@@ -50,12 +39,10 @@ rule:
 constraints:
   R: { matches: { lm-result: { CLASS: { matches: lm-class } } } }
 utils:
-  # The class names that another library also has count only with proof of the import.
   lm-class: { any: [{ regex: '(^|\.)(PanelOLS|PooledOLS|RandomEffects|BetweenOLS|FirstDifferenceOLS|FamaMacBeth|IVLIML|IVGMMCUE|IVJIVE|AbsorbingLS|IV3SLS|IVSystemGMM|TradedFactorModel|LinearFactorModel|LinearFactorModelGMM)$' }, { all: [{ regex: '(^|\.)(OLS|IV2SLS|IVGMM|SUR)$' }, { matches: from-linearmodels }] }] }
 fix: $R.tstats
 metadata: { fix: unsafe }
 ---
-# The results of the factor models have no residuals under either name, so the two documents with resids and fitted_values leave them out.
 id: statsmodels-result-name
 language: python
 severity: error
@@ -67,7 +54,6 @@ rule:
 constraints:
   R: { matches: { lm-result: { CLASS: { matches: lm-class } } } }
 utils:
-  # The class names that another library also has count only with proof of the import.
   lm-class: { any: [{ regex: '(^|\.)(PanelOLS|PooledOLS|RandomEffects|BetweenOLS|FirstDifferenceOLS|FamaMacBeth|IVLIML|IVGMMCUE|IVJIVE|AbsorbingLS|IV3SLS|IVSystemGMM)$' }, { all: [{ regex: '(^|\.)(OLS|IV2SLS|IVGMM|SUR)$' }, { matches: from-linearmodels }] }] }
 fix: $R.resids
 metadata: { fix: unsafe }
@@ -83,20 +69,10 @@ rule:
 constraints:
   R: { matches: { lm-result: { CLASS: { matches: lm-class } } } }
 utils:
-  # The class names that another library also has count only with proof of the import.
   lm-class: { any: [{ regex: '(^|\.)(PanelOLS|PooledOLS|RandomEffects|BetweenOLS|FirstDifferenceOLS|FamaMacBeth|IVLIML|IVGMMCUE|IVJIVE|AbsorbingLS|IV3SLS|IVSystemGMM)$' }, { all: [{ regex: '(^|\.)(OLS|IV2SLS|IVGMM|SUR)$' }, { matches: from-linearmodels }] }] }
 fix: $R.fitted_values
 metadata: { fix: unsafe }
 ---
-# The names in this document are the 49 public names of a statsmodels 0.15.0 OLS result that no
-# linearmodels 7.1 result has, less the four names above. The list was made by running dir() on
-# the statsmodels result and hasattr on a result of each of the 19 model classes of
-# linearmodels.__all__. On OLS with the mroz data, cov, resid_ss, s2, f_statistic.stat and
-# f_statistic.pval of an unadjusted fit with debiased=True were equal to cov_params(), ssr,
-# mse_resid, fvalue and f_pvalue of statsmodels to 1e-11, and loglik of PooledOLS was equal to
-# llf.
-# ssr, mse_resid, fvalue and f_pvalue have one linearmodels name each on the results of the panel
-# models, OLS, IV2SLS, IVLIML, IVGMM, IVGMMCUE, IVJIVE and AbsorbingLS, and the fix writes it.
 id: statsmodels-result-name
 language: python
 severity: error
@@ -115,11 +91,8 @@ transform:
 fix: $R.$NEW
 metadata: { fix: unsafe }
 utils:
-  # The class names that another library also has count only with proof of the import.
   lm-class: { any: [{ regex: '(^|\.)(PanelOLS|PooledOLS|RandomEffects|BetweenOLS|FirstDifferenceOLS|FamaMacBeth|IVLIML|IVGMMCUE|IVJIVE|AbsorbingLS)$' }, { all: [{ regex: '(^|\.)(OLS|IV2SLS|IVGMM)$' }, { matches: from-linearmodels }] }] }
 ---
-# The other names have no fix, because linearmodels has no name for them, or a name that is read
-# in another way, such as cov for the method cov_params().
 id: statsmodels-result-name
 language: python
 severity: error
@@ -131,11 +104,8 @@ rule:
     - has: { field: object, matches: { lm-result: { CLASS: { matches: lm-class } } } }
     - not: { matches: expected-to-raise }
 utils:
-  # The class names that another library also has count only with proof of the import.
   lm-class: { any: [{ regex: '(^|\.)(PanelOLS|PooledOLS|RandomEffects|BetweenOLS|FirstDifferenceOLS|FamaMacBeth|IVLIML|IVGMMCUE|IVJIVE|AbsorbingLS|IV3SLS|IVSystemGMM|TradedFactorModel|LinearFactorModel|LinearFactorModelGMM)$' }, { all: [{ regex: '(^|\.)(OLS|IV2SLS|IVGMM|SUR)$' }, { matches: from-linearmodels }] }] }
 ---
-# The same four names on the results of SUR, IV3SLS, IVSystemGMM and the factor models have no fix,
-# because those results lack s2 and f_statistic, and the factor results also lack resid_ss.
 id: statsmodels-result-name
 language: python
 severity: error
@@ -148,7 +118,6 @@ rule:
     - not: { has: { field: object, matches: lm-result-fixed } }
     - not: { matches: expected-to-raise }
 utils:
-  # The classes whose results have the four linearmodels names.
   lm-class-fixed: { any: [{ regex: '(^|\.)(PanelOLS|PooledOLS|RandomEffects|BetweenOLS|FirstDifferenceOLS|FamaMacBeth|IVLIML|IVGMMCUE|IVJIVE|AbsorbingLS)$' }, { all: [{ regex: '(^|\.)(OLS|IV2SLS|IVGMM)$' }, { matches: from-linearmodels }] }] }
   lm-build-fixed:
     kind: call
@@ -158,5 +127,4 @@ utils:
   lm-model-fixed: { any: [{ matches: lm-build-fixed }, { kind: identifier, pattern: $LMVF, inside: { stopBy: { kind: function_definition }, any: [{ kind: function_definition }, { kind: module }], all: [{ has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $LMVF } }, { has: { field: right, matches: lm-build-fixed } }] } }, { not: { has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $LMVF } }, { not: { has: { field: right, matches: lm-build-fixed } } }] } } }, { not: { has: { stopBy: end, any: [{ kind: assignment, has: { field: left, not: { kind: identifier }, has: { stopBy: end, kind: identifier, pattern: $LMVF } } }, { kind: augmented_assignment, has: { field: left, pattern: $LMVF } }, { kind: for_statement, has: { field: left, any: [{ pattern: $LMVF }, { has: { stopBy: end, kind: identifier, pattern: $LMVF } }] } }, { kind: for_in_clause, has: { field: left, any: [{ pattern: $LMVF }, { has: { stopBy: end, kind: identifier, pattern: $LMVF } }] } }, { kind: as_pattern_target, any: [{ pattern: $LMVF }, { has: { stopBy: end, kind: identifier, pattern: $LMVF } }] }, { kind: named_expression, has: { field: name, pattern: $LMVF } }, { kind: lambda, has: { field: parameters, has: { stopBy: end, kind: identifier, pattern: $LMVF } } }] } } }] } }] }
   lm-fit-fixed: { kind: call, has: { field: function, kind: attribute, all: [{ has: { field: attribute, regex: '^fit$' } }, { has: { field: object, matches: lm-model-fixed } }] } }
   lm-result-fixed: { any: [{ matches: lm-fit-fixed }, { kind: identifier, pattern: $LMRF, inside: { stopBy: { kind: function_definition }, any: [{ kind: function_definition }, { kind: module }], all: [{ has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $LMRF } }, { has: { field: right, matches: lm-fit-fixed } }] } }, { not: { has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $LMRF } }, { not: { has: { field: right, matches: lm-fit-fixed } } }] } } }, { not: { has: { stopBy: end, any: [{ kind: assignment, has: { field: left, not: { kind: identifier }, has: { stopBy: end, kind: identifier, pattern: $LMRF } } }, { kind: augmented_assignment, has: { field: left, pattern: $LMRF } }, { kind: for_statement, has: { field: left, any: [{ pattern: $LMRF }, { has: { stopBy: end, kind: identifier, pattern: $LMRF } }] } }, { kind: for_in_clause, has: { field: left, any: [{ pattern: $LMRF }, { has: { stopBy: end, kind: identifier, pattern: $LMRF } }] } }, { kind: as_pattern_target, any: [{ pattern: $LMRF }, { has: { stopBy: end, kind: identifier, pattern: $LMRF } }] }, { kind: named_expression, has: { field: name, pattern: $LMRF } }, { kind: lambda, has: { field: parameters, has: { stopBy: end, kind: identifier, pattern: $LMRF } } }] } } }] } }] }
-  # The class names that another library also has count only with proof of the import.
   lm-class: { any: [{ regex: '(^|\.)(PanelOLS|PooledOLS|RandomEffects|BetweenOLS|FirstDifferenceOLS|FamaMacBeth|IVLIML|IVGMMCUE|IVJIVE|AbsorbingLS|IV3SLS|IVSystemGMM|TradedFactorModel|LinearFactorModel|LinearFactorModelGMM)$' }, { all: [{ regex: '(^|\.)(OLS|IV2SLS|IVGMM|SUR)$' }, { matches: from-linearmodels }] }] }

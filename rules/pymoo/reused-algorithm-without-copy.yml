@@ -1,14 +1,3 @@
-# With copy_algorithm=False, minimize sets the algorithm up only when it has no problem yet. A
-# second minimize on the same object skips the setup, finds the termination already met, and
-# returns the first result. On pymoo 0.6.2 a second call with another problem, ("n_gen", 30) and
-# another seed returned the F of the first call, still at generation 11 and still on the first
-# problem.
-# Both calls must be the minimize the file imports from pymoo.optimize, name the same algorithm
-# and pass copy_algorithm=False. The first document needs the two calls in one block with no
-# assignment to the name after the first. The second needs the call in a loop that never binds
-# the name: not by an assignment, not as the loop variable, as in for algorithm in [NSGA2(),
-# SMSEMOA()], where each pass runs another object, and not by a walrus. The rule has no fix,
-# because each message names two rewrites, and the code does not show which one is meant.
 id: reused-algorithm-without-copy
 language: python
 severity: error

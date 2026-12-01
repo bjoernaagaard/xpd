@@ -1,8 +1,3 @@
-# A first difference removes everything that is constant over time, the intercept included, so
-# FirstDifferenceOLS refuses a constant column. On linearmodels 7.1 and 7.0 both forms below raised
-# "ValueError: Constants are not allowed in first difference regressions." Code inside
-# pytest.raises or a try block with an except clause expects the error and stays silent.
-# Unsafe: the call raised before the fix.
 id: first-difference-constant
 language: python
 severity: error
@@ -26,10 +21,8 @@ transform:
 fix: $NEW
 metadata: { fix: unsafe }
 utils:
-  # The class names that another library also has count only with proof of the import.
   lm-class: { any: [{ regex: '(^|\.)(FirstDifferenceOLS)$' }] }
 ---
-# A formula whose only term is the 1 has no fix, because taking it out leaves no regressor.
 id: first-difference-constant
 language: python
 severity: error
@@ -47,11 +40,8 @@ rule:
         - { inside: { kind: keyword_argument, has: { field: name, regex: '^formula$' }, inside: { kind: argument_list, inside: { kind: call, matches: { lm-from-formula: { CLASS: { matches: lm-class } } } } } } }
         - { inside: { kind: pair, inside: { kind: dictionary, nthChild: { position: 1, ofRule: { not: { any: [{ kind: comment }, { kind: line_continuation }] } } }, inside: { kind: argument_list, inside: { kind: call, matches: { lm-from-formula: { CLASS: { matches: lm-class } } } } } } } }
 utils:
-  # The class names that another library also has count only with proof of the import.
   lm-class: { any: [{ regex: '(^|\.)(FirstDifferenceOLS)$' }] }
 ---
-# The same model built from arrays, with add_constant of statsmodels around exog.
-# Unsafe: the call raised before the fix.
 id: first-difference-constant
 language: python
 severity: error
@@ -94,5 +84,4 @@ transform:
 fix: $C($REST)
 metadata: { fix: unsafe }
 utils:
-  # The class names that another library also has count only with proof of the import.
   lm-class: { any: [{ regex: '(^|\.)(FirstDifferenceOLS)$' }] }

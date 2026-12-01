@@ -1,12 +1,3 @@
-# compare of linearmodels.panel and of linearmodels.iv puts one number under each coefficient, and
-# precision picks it. On linearmodels 7.1 and 7.0 both functions took "tstats", "std_errors",
-# "std-errors" and "pvalues", in any case, and raised "ValueError: Unknown precision value. Must
-# be one of 'tstats', 'std_errors' or 'pvalues'." for "se", "stderr", "t", "p", "tstat",
-# "std_err", "pvalue", "t-stats" and "bse". The rule reads compare only when the file imports it
-# from linearmodels or calls it through the module.
-# The names that the error lists were taken as standard errors, t statistics and p-values, and
-# the fix writes the name compare takes for each.
-# Unsafe: the call raised before the fix.
 id: invalid-compare-precision
 language: python
 severity: error
@@ -25,10 +16,8 @@ transform:
 fix: $NEW
 metadata: { fix: unsafe }
 utils:
-  # The class names that another library also has count only with proof of the import.
   lm-class: { any: [{ regex: '(^|\.)(PanelOLS|PooledOLS|RandomEffects|BetweenOLS|FirstDifferenceOLS|FamaMacBeth|IVLIML|IVGMMCUE|IVJIVE|AbsorbingLS|IV3SLS|IVSystemGMM|TradedFactorModel|LinearFactorModel|LinearFactorModelGMM)$' }, { all: [{ regex: '(^|\.)(OLS|IV2SLS|IVGMM|SUR)$' }, { matches: from-linearmodels }] }] }
 ---
-# Any other name has no fix, because the code does not show which of the three numbers is meant.
 id: invalid-compare-precision
 language: python
 severity: error
@@ -40,5 +29,4 @@ rule:
     - has: { field: arguments, has: { kind: keyword_argument, all: [{ has: { field: name, regex: '^precision$' } }, { has: { field: value, kind: string, pattern: $P, all: [{ not: { has: { kind: interpolation } } }, { not: { regex: '^[a-zA-Z]*["'']+(?i:tstats|std_errors|std-errors|pvalues)["'']+$' } }, { not: { regex: '^[a-zA-Z]*["'']+(?i:se|stderr|std_err|bse|t|tstat|t-stats|p|pvalue)["'']+$' } }] } }] } }
     - not: { matches: expected-to-raise }
 utils:
-  # The class names that another library also has count only with proof of the import.
   lm-class: { any: [{ regex: '(^|\.)(PanelOLS|PooledOLS|RandomEffects|BetweenOLS|FirstDifferenceOLS|FamaMacBeth|IVLIML|IVGMMCUE|IVJIVE|AbsorbingLS|IV3SLS|IVSystemGMM|TradedFactorModel|LinearFactorModel|LinearFactorModelGMM)$' }, { all: [{ regex: '(^|\.)(OLS|IV2SLS|IVGMM|SUR)$' }, { matches: from-linearmodels }] }] }

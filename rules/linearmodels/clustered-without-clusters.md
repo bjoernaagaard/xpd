@@ -11,6 +11,8 @@ The rule reports `fit(cov_type="clustered")` with none of `cluster_entity`, `clu
 `clusters`. Models that accept omitted groups put each observation in its own cluster,
 which gives the heteroskedasticity robust covariance. `IVGMM`, `IVGMMCUE` and `IVJIVE` require groups.
 
+The rule reads `cov_type` when it is a string literal and skips calls that unpack arguments.
+
 ## How to fix it
 
 xpd has no automatic fix. Because the code does not show whether to cluster by entity or by time, and the groups for `clusters=` are not in the file. Make the change by hand.

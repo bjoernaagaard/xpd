@@ -1,12 +1,3 @@
-# Picking one solution from a front by weights. Both documents were run on pymoo 0.6.2.
-
-# ASF divides each objective by its weight, so a larger weight makes that objective count less.
-# The pymoo guide passes 1 / weights. With the weights (0.2, 0.8) on five solutions, ASF picked
-# (0.1, 0.9), the one best in the first objective, and with 1 / weights it picked (0.9, 0.1),
-# the one best in the second. The weights must be an array written out in the call, with values
-# that are not all the same, and the object must be built from the ASF that the file imports.
-# Unsafe: the fixed call picks another solution. It is the one the code means when a larger
-# weight stands for a more important objective, as in the pymoo guide.
 id: decision-weights
 language: python
 severity: warning
@@ -34,11 +25,6 @@ rule:
 fix: ASF($$$ARGS).do($F, 1 / $W)
 metadata: { fix: unsafe }
 ---
-# PseudoWeights turns each solution into weights that sum to 1 and picks the solution nearest to
-# the weights given. With (0.2, 0.8) it picked row 3 of five solutions, and with (2, 8) and
-# (20, 80) it picked row 0. A weight above 1 cannot belong to weights that sum to 1. The class
-# must be the PseudoWeights that the file imports from pymoo. No fix, because the sum needs every
-# weight of the list, and the document matches one number of it.
 id: decision-weights
 language: python
 severity: warning

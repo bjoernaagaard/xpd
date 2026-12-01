@@ -1,12 +1,3 @@
-# MOEAD keeps one solution per reference direction, and it sets pop_size itself. Both forms ran
-# on pymoo 0.4.2.2 and raised on 0.5.0 and on 0.6.2. The class must be the MOEAD that the file
-# imports from pymoo.
-
-# MOEAD(ref_dirs, pop_size=50) raised TypeError when it was built, "got multiple values for
-# keyword argument 'pop_size'".
-# Unsafe: the old call raised, and the fixed MOEAD runs with one solution for each reference
-# direction. The fix takes the keyword out with the comma before it, or with the comma after it
-# when it is the first argument.
 id: moead-arguments
 language: python
 severity: error
@@ -30,14 +21,6 @@ fix:
   expandEnd: { regex: '^,$', follows: { follows: { regex: '^[(]$' } } }
 metadata: { fix: unsafe, since: "0.5" }
 ---
-# pymoo 0.4 took the decomposition as a text such as "pbi". Since 0.5.0 it must be an object,
-# and a text raised AttributeError in the first generation, "'str' object has no attribute 'do'".
-# pymoo 0.4.2.2 built the object from the text with get_decomposition, which knew six texts.
-# This document reads the five whose class pymoo 0.6.2 builds with no argument: "pbi" is PBI,
-# "tchebi" is Tchebicheff, "weighted-sum" is WeightedSum, "asf" is ASF and "perp_dist" is
-# PerpendicularDistance, each in the module of pymoo.decomposition that the message names.
-# Unsafe: the old call raised, and the fixed MOEAD runs. The class is a name that pack.yml lists
-# as a member, so the fix applies only in a file that imports it.
 id: moead-arguments
 language: python
 severity: error
@@ -66,9 +49,6 @@ transform:
 fix: decomposition=$OBJ
 metadata: { fix: unsafe, since: "0.5" }
 ---
-# Any other text, such as "auto", which chose the class by the number of objectives, or "aasf",
-# whose class needs rho or beta. No fix, because the text names no class that pymoo 0.6.2 builds
-# with no argument.
 id: moead-arguments
 language: python
 severity: error

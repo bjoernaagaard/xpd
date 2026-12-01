@@ -1,10 +1,3 @@
-# The order of linearmodels is dependent, exog, endog, instruments. statsmodels calls the
-# dependent variable endog and puts it first, so the two names are easy to cross. Nothing checks
-# the roles: on linearmodels 7.1, IV2SLS(lwage, educ, [const, exper], [fatheduc, motheduc]) on the
-# mroz data ran without an error and gave educ 0.2021, where the right order gave 0.0664.
-# The rule knows the roles only from the names. It reports when the second argument has endog in
-# its name and the third has exog, and no other case.
-# Unsafe: the fix trusts the names, and it changes the estimates on purpose.
 id: iv-arguments-swapped
 language: python
 severity: warning
@@ -20,5 +13,4 @@ constraints:
 fix: $C($Y, $B, $A, $$$REST)
 metadata: { fix: unsafe }
 utils:
-  # The class names that another library also has count only with proof of the import.
   lm-class: { any: [{ regex: '(^|\.)(IVLIML|IVGMMCUE|IVJIVE)$' }, { all: [{ regex: '(^|\.)(IV2SLS|IVGMM)$' }, { matches: from-linearmodels }] }] }

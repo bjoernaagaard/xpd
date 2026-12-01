@@ -1,14 +1,3 @@
-# The options of a covariance go to fit as keywords next to cov_type, and each cov_type takes its
-# own. cluster_entity, cluster_time and clusters belong to cov_type="clustered". On linearmodels
-# 7.1, fit(cluster_entity=True) with no cov_type raised "ValueError: The keyword argument
-# 'cluster_entity' is not accepted with cov_type='unadjusted'" on PanelOLS, and the same error with
-# 'robust' on IV2SLS, AbsorbingLS and SUR. 7.0 raised ValueError on the panel models and TypeError
-# on the others. Every class but FamaMacBeth and the factor models was run with each of the three
-# keywords against no cov_type, "unadjusted", "robust" and "kernel", and each raised.
-# The rule reads cov_type only when it is absent or written as a string, and it stays silent when
-# the call unpacks keywords from a dictionary. Code inside pytest.raises or a try block with an
-# except clause expects the error and stays silent.
-# Unsafe: the call raised before the fix.
 id: cov-option-without-cov-type
 language: python
 severity: error
@@ -32,11 +21,8 @@ transform:
 fix: $C($KEPTcov_type="clustered")
 metadata: { fix: unsafe }
 utils:
-  # The class names that another library also has count only with proof of the import.
   lm-class: { any: [{ regex: '(^|\.)(PanelOLS|PooledOLS|RandomEffects|BetweenOLS|FirstDifferenceOLS|IVLIML|IVGMMCUE|IVJIVE|AbsorbingLS|IV3SLS|IVSystemGMM)$' }, { all: [{ regex: '(^|\.)(OLS|IV2SLS|IVGMM|SUR)$' }, { matches: from-linearmodels }] }] }
 ---
-# The same keyword next to another cov_type has no fix, because the code does not show which
-# of the two covariances is meant.
 id: cov-option-without-cov-type
 language: python
 severity: error
@@ -50,13 +36,8 @@ rule:
     - not: { has: { field: arguments, has: { any: [{ kind: dictionary_splat }, { kind: list_splat }] } } }
     - not: { matches: expected-to-raise }
 utils:
-  # The class names that another library also has count only with proof of the import.
   lm-class: { any: [{ regex: '(^|\.)(PanelOLS|PooledOLS|RandomEffects|BetweenOLS|FirstDifferenceOLS|IVLIML|IVGMMCUE|IVJIVE|AbsorbingLS|IV3SLS|IVSystemGMM)$' }, { all: [{ regex: '(^|\.)(OLS|IV2SLS|IVGMM|SUR)$' }, { matches: from-linearmodels }] }] }
 ---
-# bandwidth and kernel belong to cov_type="kernel". The same classes were run with both keywords
-# against no cov_type, "unadjusted", "robust" and "clustered", and each raised: ValueError on 7.1,
-# and ValueError or TypeError on 7.0.
-# Unsafe: the call raised before the fix.
 id: cov-option-without-cov-type
 language: python
 severity: error
@@ -80,11 +61,8 @@ transform:
 fix: $C($KEPTcov_type="kernel")
 metadata: { fix: unsafe }
 utils:
-  # The class names that another library also has count only with proof of the import.
   lm-class: { any: [{ regex: '(^|\.)(PanelOLS|PooledOLS|RandomEffects|BetweenOLS|FirstDifferenceOLS|IVLIML|IVGMMCUE|IVJIVE|AbsorbingLS|IV3SLS|IVSystemGMM)$' }, { all: [{ regex: '(^|\.)(OLS|IV2SLS|IVGMM|SUR)$' }, { matches: from-linearmodels }] }] }
 ---
-# The same keyword next to another cov_type has no fix, because the code does not show which
-# of the two covariances is meant.
 id: cov-option-without-cov-type
 language: python
 severity: error
@@ -98,15 +76,8 @@ rule:
     - not: { has: { field: arguments, has: { any: [{ kind: dictionary_splat }, { kind: list_splat }] } } }
     - not: { matches: expected-to-raise }
 utils:
-  # The class names that another library also has count only with proof of the import.
   lm-class: { any: [{ regex: '(^|\.)(PanelOLS|PooledOLS|RandomEffects|BetweenOLS|FirstDifferenceOLS|IVLIML|IVGMMCUE|IVJIVE|AbsorbingLS|IV3SLS|IVSystemGMM)$' }, { all: [{ regex: '(^|\.)(OLS|IV2SLS|IVGMM|SUR)$' }, { matches: from-linearmodels }] }] }
 ---
-# FamaMacBeth.fit names bandwidth and kernel in its signature, so it takes them with any cov_type
-# and reads them only with "kernel". On 7.1 and 7.0 the first standard error on the wage panel was
-# 0.203664 with no option, with bandwidth=3 and with kernel="parzen", and 0.300158 with
-# cov_type="kernel" and bandwidth=3. Its cov_type may also be given by position, and then the rule
-# stays silent.
-# Unsafe: the fix turns on the kernel covariance, which changes the standard errors on purpose.
 id: cov-option-without-cov-type
 language: python
 severity: error
@@ -130,11 +101,8 @@ transform:
 fix: $C($KEPTcov_type="kernel")
 metadata: { fix: unsafe }
 utils:
-  # The class names that another library also has count only with proof of the import.
   lm-class: { any: [{ regex: '(^|\.)(FamaMacBeth)$' }] }
 ---
-# The same keyword next to another cov_type has no fix, because the code does not show which
-# of the two covariances is meant.
 id: cov-option-without-cov-type
 language: python
 severity: error
@@ -148,13 +116,8 @@ rule:
     - not: { has: { field: arguments, has: { any: [{ kind: dictionary_splat }, { kind: list_splat }] } } }
     - not: { has: { field: arguments, has: { nthChild: { position: 1, ofRule: { not: { any: [{ kind: comment }, { kind: line_continuation }] } } }, not: { kind: keyword_argument } } } }
 utils:
-  # The class names that another library also has count only with proof of the import.
   lm-class: { any: [{ regex: '(^|\.)(FamaMacBeth)$' }] }
 ---
-# The factor models of 7.0 took any keyword and ignored what they did not know: on
-# TradedFactorModel, fit(bandwidth=3) returned the first standard error 0.001017 of the default.
-# 7.1 raises "ValueError: The keyword argument 'bandwidth' is not accepted with cov_type='robust'".
-# Unsafe: the call raised on 7.1 before the fix, and on 7.0 it returned the robust standard errors.
 id: cov-option-without-cov-type
 language: python
 severity: error
@@ -179,11 +142,8 @@ transform:
 fix: $C($KEPTcov_type="kernel")
 metadata: { fix: unsafe }
 utils:
-  # The class names that another library also has count only with proof of the import.
   lm-class: { any: [{ regex: '(^|\.)(TradedFactorModel|LinearFactorModel|LinearFactorModelGMM)$' }] }
 ---
-# The same keyword next to another cov_type has no fix, because the code does not show which
-# of the two covariances is meant.
 id: cov-option-without-cov-type
 language: python
 severity: error
@@ -198,5 +158,4 @@ rule:
     - not: { has: { field: arguments, has: { nthChild: { position: 1, ofRule: { not: { any: [{ kind: comment }, { kind: line_continuation }] } } }, not: { kind: keyword_argument } } } }
     - not: { matches: expected-to-raise }
 utils:
-  # The class names that another library also has count only with proof of the import.
   lm-class: { any: [{ regex: '(^|\.)(TradedFactorModel|LinearFactorModel|LinearFactorModelGMM)$' }] }
