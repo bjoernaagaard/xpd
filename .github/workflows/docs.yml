@@ -1,10 +1,3 @@
-# Builds the documentation site with `mise run docs` and publishes site/ to GitHub Pages. A pull
-# request only builds the site, so a broken page or reference fails the check before it merges.
-# A push to main builds and deploys. The site reads the rule catalog, the command tree and the MCP
-# server of the xpd that this checkout builds, so their sources are inputs too. The build also runs
-# every example on the pages and in the README with that xpd, on the files in samples/, and fails
-# when an example differs from what xpd does. Each Monday it runs the examples with the newest
-# release of the libraries that the samples import, so a change in a library shows within a week.
 name: Documentation
 on:
   pull_request:
@@ -90,7 +83,6 @@ jobs:
     permissions:
       pages: write
       id-token: write
-    # A new push waits for a running deploy instead of cancelling it halfway.
     concurrency:
       group: pages
       cancel-in-progress: false

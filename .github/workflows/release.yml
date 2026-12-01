@@ -231,7 +231,6 @@ jobs:
           name: wheels-sdist
           path: dist
 
-  # Only this job may mint a PyPI token, as the uv publishing guide recommends.
   publish:
     name: Publish to PyPI
     runs-on: ubuntu-latest
@@ -251,9 +250,7 @@ jobs:
           test -f "$expected" || { echo "version $RELEASE_VERSION does not match $(ls wheels-sdist)"; exit 1; }
       - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
         with:
-          # A cache restored here could slip into what gets published.
           enable-cache: false
-      # A failure is repeated as an annotation, which shows on the run page without opening the log.
       - name: Publish
         run: |
           set -o pipefail
@@ -262,7 +259,6 @@ jobs:
             exit 1
           }
 
-  # As the uv package guide does: install the published version from PyPI and run it.
   install-from-pypi:
     name: Install from PyPI
     runs-on: ubuntu-latest
@@ -276,7 +272,6 @@ jobs:
       - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
         with:
           enable-cache: false
-      # The PyPI index can take a minute to list a new version, so the install tries a few times.
       - run: |
           for _ in 1 2 3 4 5 6; do
             uv run --isolated --no-project --python 3.13 --refresh-package xpd --with "xpd==${RELEASE_VERSION}" \
@@ -298,7 +293,6 @@ jobs:
     if: ${{ needs.plan.outputs.publish == 'true' }}
     needs: [plan, wheels, sdist, publish]
     permissions:
-      # actions/attest signs with an OIDC token and stores the attestation.
       id-token: write
       attestations: write
       contents: write

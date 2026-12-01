@@ -1,9 +1,5 @@
 {
   ".cargo/config.toml": "1-3",
-  ".github/dependabot.yml": "1,8",
-  ".github/workflows/ci.yml": "1,21",
-  ".github/workflows/docs.yml": "1-7,73",
-  ".github/workflows/release.yml": "210,233,235,244,257,275",
   ".gitignore": "3,6,11,14,17,21,23-24",
   "build.rs": "59,72,218,245",
   "clippy.toml": "1,3-5",
