@@ -1,17 +1,3 @@
-# Hamilton calls each function once and hands its result, the same object, to every node that
-# names it as a parameter. A node that writes to a parameter changes what the other nodes get,
-# so a result depends on which outputs were asked for and in which order. Measured on
-# sf-hamilton 1.90.0 with pandas 3.1.1: total_uk was 2.0 alone and 4.0 after a node that clips
-# the frame in place.
-# A node is a function at module level with a return hint and no leading underscore. These are
-# left alone: a parameter the function rebinds, as in `raw = raw.copy()`; a function under
-# @load_from or @dataloader, whose frame no other node can take; and @mutate and
-# @hamilton_exclude functions. `inplace=True` is reported by pandas/no-inplace.
-# In each document the write is the matched node, so its pattern binds $P before `inside` reads it.
-# No document has a fix, because the copy goes into another statement, at the start of the node or
-# where the second name is bound, which the match on the write does not reach.
-
-# raw["c"] = ..., raw.loc[mask, "c"] = ..., raw.columns = ..., raw["c"] += ..., del raw["c"]
 id: node-mutates-input
 language: python
 severity: error
@@ -49,7 +35,6 @@ utils:
                 - { kind: typed_parameter, has: { kind: identifier, pattern: $P } }
                 - { kind: default_parameter, has: { field: name, pattern: $P } }
                 - { kind: typed_default_parameter, has: { field: name, pattern: $P } }
-        # A parameter that the function rebinds, as in `raw = raw.copy()`, is a local name after that.
         - not:
             has:
               stopBy: end
@@ -64,8 +49,6 @@ utils:
                 inside: { kind: module }
                 not: { has: { kind: decorator, regex: '^@(\w+\.)*(load_from|hamilton_exclude|mutate|dataloader)\b' } }
 ---
-# raw.pop("c") anywhere, and update, append, insert and the like as a statement of their own.
-# `state.update(...)` whose result is used returns a new object and is left alone.
 id: node-mutates-input
 language: python
 severity: error
@@ -110,7 +93,6 @@ utils:
                 inside: { kind: module }
                 not: { has: { kind: decorator, regex: '^@(\w+\.)*(load_from|hamilton_exclude|mutate|dataloader)\b' } }
 ---
-# A second name for the input: gdf = buildings, and then gdf["area"] = ...
 id: node-mutates-input
 language: python
 severity: error

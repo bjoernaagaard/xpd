@@ -50,7 +50,6 @@
   "rules/category_encoders/transform-with-test-target.yml": "1-8,15,28-33,40",
   "rules/category_encoders/wrapper-fit-returns-none.yml": "1-6,18,29-31",
   "rules/category_encoders/zero-regularization.yml": "1-5,18-20",
-  "rules/hamilton/node-mutates-input.yml": "1-5,7-10,12-14,16,54,69-70,115",
   "rules/linearmodels/absorb-not-categorical.yml": "1-6,8-11,23",
   "rules/linearmodels/clustered-without-clusters.yml": "1-6,8-10,12,25,28-31,44,47-50,64",
   "rules/linearmodels/cov-option-without-cov-type.yml": "1-7,9-12,36,39-40,54,57-60,84,87-88,102,105-110,134,137-138,152,155-158,183,186-187,202",

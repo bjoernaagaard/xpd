@@ -14,6 +14,8 @@ A Hamilton node that writes to its input changes an object that other nodes also
 ## What the rule reports
 
 The rule reports a node that writes to one of its parameters, such as `raw["uk"] = ...`, `raw.loc[mask, "uk"] = 0`, `raw.columns = ...`, `del raw["dk"]`, `raw.pop("uk")` and `rows.append(...)`.
+The rule also reports an augmented assignment such as `raw["uk"] += 1`. A `pop` call can remove an item even when the code uses its return value, so the rule reports it in either case.
+
 
 ## How to fix it
 
