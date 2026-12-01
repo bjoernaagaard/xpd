@@ -171,8 +171,11 @@ def main(path: Path) -> None:
     sys.modules[spec.name] = module
     with redirect_stdout(sys.stderr):
         spec.loader.exec_module(module)
-        targets = module.targets() if hasattr(module, "targets") else {}
-        all_comparators = module.comparators() if hasattr(module, "comparators") else {}
+        namespace = vars(module)
+        targets_fn = namespace.get("targets")
+        targets = targets_fn() if callable(targets_fn) else {}
+        comparators_fn = namespace.get("comparators")
+        all_comparators = comparators_fn() if callable(comparators_fn) else {}
         workloads = [
             measure_workload(
                 name,
