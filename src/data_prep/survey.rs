@@ -11,8 +11,7 @@ use crate::catalog::Filters;
 use crate::graph::Graph;
 use crate::ledger::gix_source::Listing;
 use crate::ledger::{
-    self, AdapterPolicy, FindingPlace, LedgerFinding, QuestionCatalog, SurveyOutput, Tree,
-    WorkflowId,
+    self, AdapterPolicy, LedgerFinding, QuestionCatalog, SurveyOutput, Tree, WorkflowId,
 };
 use crate::pack::packs_for_workflow;
 use crate::source;
@@ -199,16 +198,7 @@ fn check_file(
                 "polars-silent-dtype-coercion" => Kind::SilentDtypeCoercion,
                 _ => Kind::from_str(name, false).ok()?,
             };
-            Some(LedgerFinding {
-                kind,
-                key: format!("{tracked}\n{rule}\n{}", issue.message),
-                places: vec![FindingPlace::line(
-                    shown,
-                    issue.position.map_or(1, |pos| pos.line),
-                )],
-                evidence: format!("`{rule}` ({}): {}", issue.severity, issue.message),
-                weight: 1,
-            })
+            Some(ledger::finding_from_issue(kind, shown, tracked, &issue))
         })
         .collect()
 }

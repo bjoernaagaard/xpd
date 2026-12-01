@@ -58,30 +58,27 @@ pub(super) fn file_imports_dspy(root: &Node<'_>) -> bool {
     })
 }
 
-/// Returns whether `class_node` inherits directly from `dspy.Module`.
-fn is_dspy_module_class(class_node: &Node<'_>) -> bool {
+fn is_dspy_base_class(class_node: &Node<'_>, suffix: &str) -> bool {
+    let direct = format!("dspy.{suffix}");
+    let nested = format!(".{suffix}");
     class_node.kind() == "class_definition"
         && class_node.field("superclasses").is_some_and(|bases| {
             bases.named_children().any(|base| {
                 resolved_name(&base).is_some_and(|name| {
-                    name == "dspy.Module"
-                        || (name.starts_with("dspy.") && name.ends_with(".Module"))
+                    name == direct || (name.starts_with("dspy.") && name.ends_with(&nested))
                 })
             })
         })
 }
 
+/// Returns whether `class_node` inherits directly from `dspy.Module`.
+fn is_dspy_module_class(class_node: &Node<'_>) -> bool {
+    is_dspy_base_class(class_node, "Module")
+}
+
 /// Returns whether `class_node` inherits directly from `dspy.Signature`.
 fn is_dspy_signature_class(class_node: &Node<'_>) -> bool {
-    class_node.kind() == "class_definition"
-        && class_node.field("superclasses").is_some_and(|bases| {
-            bases.named_children().any(|base| {
-                resolved_name(&base).is_some_and(|name| {
-                    name == "dspy.Signature"
-                        || (name.starts_with("dspy.") && name.ends_with(".Signature"))
-                })
-            })
-        })
+    is_dspy_base_class(class_node, "Signature")
 }
 
 /// Returns whether `call` constructs a `DSPy` predictor or stateful module.

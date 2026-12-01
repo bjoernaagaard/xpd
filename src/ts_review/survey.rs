@@ -179,16 +179,7 @@ fn check_catalog(
                 return None;
             }
             let kind = Kind::from_str(rule.name(), false).ok()?;
-            Some(LedgerFinding {
-                kind,
-                key: format!("{tracked}\n{rule}\n{}", issue.message),
-                places: vec![FindingPlace::line(
-                    shown,
-                    issue.position.map_or(1, |position| position.line),
-                )],
-                evidence: format!("`{rule}` ({}): {}", issue.severity, issue.message),
-                weight: 1,
-            })
+            Some(ledger::finding_from_issue(kind, shown, tracked, &issue))
         })
         .collect()
 }

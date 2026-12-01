@@ -17,11 +17,11 @@ use serde_json::Value;
 use crate::catalog::Filters;
 use crate::ledger::gix_source::Listing;
 use crate::ledger::{
-    self, AdapterPolicy, FindingPlace, Goal, LedgerFinding, QuestionCatalog, Select, SurveyOutput,
-    Tree, WorkflowId, WorkflowPackages,
+    self, AdapterPolicy, Goal, PackScanTarget, QuestionCatalog, Select, SurveyOutput, Tree,
+    WorkflowId,
 };
 use crate::output::Format;
-use crate::syntax::{self, Node};
+use crate::syntax;
 use crate::workspace::Workspace;
 
 use static_review::{ModuleSummary, SignatureSummary};
@@ -148,14 +148,7 @@ pub(crate) fn audit_survey(
     top: Option<&Path>,
     commit: &str,
 ) -> Result<ledger::AuditSurvey> {
-    Ok(ledger::AuditSurvey::from_output(survey_programs(
-        paths,
-        tree,
-        top,
-        commit,
-        None,
-        AdapterPolicy::BestEffort,
-    )?))
+    ledger::audit_survey_with(paths, tree, top, commit, survey_programs)
 }
 
 impl DspyReviewArgs {
@@ -195,97 +188,13 @@ impl DspyReviewArgs {
 
 fn print_questions(format: Format) -> Result<ExitCode> {
     let catalog: DspyCatalog = serde_saphyr::from_str(DSPY_CATALOG)?;
-    let cwd = std::env::current_dir().unwrap_or_default();
-    let packages = WorkflowPackages::probe(WorkflowId::Dspy, &cwd);
-    if matches!(format, Format::Json) {
-        #[derive(Serialize)]
-        struct DspyCatalogOutput<'a> {
-            #[serde(flatten)]
-            catalog: &'a DspyCatalog,
-            #[serde(skip_serializing_if = "Option::is_none")]
-            packages: Option<WorkflowPackages>,
-        }
-        println!(
-            "{}",
-            serde_json::to_string(&DspyCatalogOutput {
-                catalog: &catalog,
-                packages,
-            })?
-        );
-        return Ok(ExitCode::SUCCESS);
-    }
-    let _ = catalog.checklist.print(format)?;
-    println!(
-        "Rules\n  {}",
-        catalog
-            .rules
-            .keys()
-            .cloned()
-            .collect::<Vec<_>>()
-            .join("\n  ")
-    );
-    if let Some(packages) = packages {
-        let mut text = String::new();
-        packages.write_text(&mut text);
-        print!("{text}");
-    }
-    Ok(ExitCode::SUCCESS)
-}
-
-fn scan_pack_findings(
-    workspace: &Workspace,
-    catalog: &DspyCatalog,
-    parsed: &Node<'_>,
-    file: &str,
-    shown: &str,
-    absolute: &Path,
-    text: &str,
-) -> Vec<(LedgerFinding<Kind>, String)> {
-    let linted = workspace.analyze(
-        crate::source::File {
-            path: Path::new(file),
-            disk: Some(absolute),
-        },
-        text,
-    );
-    linted
-        .found
-        .into_iter()
-        .filter_map(|found| {
-            let range = found.range.clone();
-            let issue = found.into_issue();
-            let rule = issue.id.to_string();
-            let kind = *catalog.rules.get(&rule)?;
-            let anchor = parsed
-                .dfs()
-                .find(|node| node.range() == range && node.is_named())
-                .map_or_else(
-                    || text[range.clone()].to_owned(),
-                    |node| {
-                        let syntax = node
-                            .dfs()
-                            .filter(|part| part.children().len() == 0 && part.kind() != "comment")
-                            .map(|part| part.text().into_owned())
-                            .collect::<Vec<_>>()
-                            .join(" ");
-                        ledger::python_ast::scope_qualified_name(&node, &syntax)
-                    },
-                );
-            let mut place = FindingPlace::file(shown);
-            if let Some(position) = issue.position {
-                place.line = Some(position.line);
-                place.column = Some(position.column);
-            }
-            let finding = LedgerFinding {
-                kind,
-                key: format!("{file}\n{rule}\n{anchor}"),
-                places: vec![place],
-                evidence: issue.message,
-                weight: 2,
-            };
-            Some((finding, rule))
-        })
-        .collect()
+    ledger::print_catalog_questions(
+        WorkflowId::Dspy,
+        &catalog,
+        &catalog.checklist,
+        catalog.rules.keys(),
+        format,
+    )
 }
 
 fn run_adapter(
@@ -367,15 +276,16 @@ fn survey_programs(
             &file,
             &shown,
         ));
-        for (finding, rule) in scan_pack_findings(
-            &workspace,
-            &catalog,
-            &parsed.root(),
-            &file,
-            &shown,
-            &absolute,
-            &text,
-        ) {
+        let target = PackScanTarget {
+            file: &file,
+            shown: &shown,
+            absolute: &absolute,
+            text: &text,
+            weight: 2,
+        };
+        for (finding, rule) in
+            ledger::scan_pack_rule_findings(&workspace, &catalog.rules, &parsed.root(), &target)
+        {
             source_rules.insert(finding.key.clone(), rule);
             findings.push(finding);
         }

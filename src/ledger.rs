@@ -1231,3 +1231,155 @@ fn rules_workspace_root(paths: &[PathBuf], tree: Tree<'_>) -> PathBuf {
         })
         .unwrap_or_else(|| PathBuf::from("."))
 }
+
+/// Runs a static adapter-less survey function and converts its output for `xpd audit`.
+pub(crate) fn audit_survey_with<K, R, F>(
+    paths: &[PathBuf],
+    tree: Tree<'_>,
+    top: Option<&Path>,
+    commit: &str,
+    survey: F,
+) -> Result<AuditSurvey>
+where
+    K: LedgerKind,
+    F: FnOnce(
+        &[PathBuf],
+        Tree<'_>,
+        Option<&Path>,
+        &str,
+        Option<&str>,
+        AdapterPolicy,
+    ) -> Result<SurveyOutput<K, R>>,
+{
+    Ok(AuditSurvey::from_output(survey(
+        paths,
+        tree,
+        top,
+        commit,
+        None,
+        AdapterPolicy::BestEffort,
+    )?))
+}
+
+/// Prints a workflow's YAML checklist catalog, rule IDs, and package readiness in text or JSON.
+pub(crate) fn print_catalog_questions<C, I, S>(
+    workflow: WorkflowId,
+    catalog: &C,
+    checklist: &QuestionCatalog,
+    rules: I,
+    format: Format,
+) -> Result<ExitCode>
+where
+    C: Serialize,
+    I: IntoIterator<Item = S>,
+    S: AsRef<str>,
+{
+    let cwd = std::env::current_dir().unwrap_or_default();
+    let packages = WorkflowPackages::probe(workflow, &cwd);
+    if matches!(format, Format::Json) {
+        #[derive(Serialize)]
+        struct CatalogQuestionsOutput<'a, T: Serialize> {
+            #[serde(flatten)]
+            catalog: &'a T,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            packages: Option<WorkflowPackages>,
+        }
+        println!(
+            "{}",
+            serde_json::to_string(&CatalogQuestionsOutput { catalog, packages })?
+        );
+        return Ok(ExitCode::SUCCESS);
+    }
+    let _ = checklist.print(format)?;
+    let rule_names: Vec<_> = rules.into_iter().map(|r| r.as_ref().to_owned()).collect();
+    println!("Rules\n  {}", rule_names.join("\n  "));
+    if let Some(packages) = packages {
+        let mut text = String::new();
+        packages.write_text(&mut text);
+        print!("{text}");
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+/// Parameters for scanning one Python file against a pack's rule-to-kind mapping.
+pub(crate) struct PackScanTarget<'a> {
+    pub(crate) file: &'a str,
+    pub(crate) shown: &'a str,
+    pub(crate) absolute: &'a Path,
+    pub(crate) text: &'a str,
+    pub(crate) weight: usize,
+}
+
+/// Runs rule-pack analysis on one Python file and converts mapped matches into scope-anchored ledger findings.
+pub(crate) fn scan_pack_rule_findings<K: Copy>(
+    workspace: &Workspace,
+    rules: &BTreeMap<String, K>,
+    parsed: &crate::syntax::Node<'_>,
+    target: &PackScanTarget<'_>,
+) -> Vec<(LedgerFinding<K>, String)> {
+    let linted = workspace.analyze(
+        crate::source::File {
+            path: Path::new(target.file),
+            disk: Some(target.absolute),
+        },
+        target.text,
+    );
+    linted
+        .found
+        .into_iter()
+        .filter_map(|found| {
+            let range = found.range.clone();
+            let issue = found.into_issue();
+            let rule = issue.id.to_string();
+            let kind = *rules.get(&rule)?;
+            let anchor = parsed
+                .dfs()
+                .find(|node| node.range() == range && node.is_named())
+                .map_or_else(
+                    || target.text[range.clone()].to_owned(),
+                    |node| {
+                        let syntax = node
+                            .dfs()
+                            .filter(|part| part.children().len() == 0 && part.kind() != "comment")
+                            .map(|part| part.text().into_owned())
+                            .collect::<Vec<_>>()
+                            .join(" ");
+                        python_ast::scope_qualified_name(&node, &syntax)
+                    },
+                );
+            let mut place = FindingPlace::file(target.shown);
+            if let Some(position) = issue.position {
+                place.line = Some(position.line);
+                place.column = Some(position.column);
+            }
+            let finding = LedgerFinding {
+                kind,
+                key: format!("{}\n{rule}\n{anchor}", target.file),
+                places: vec![place],
+                evidence: issue.message,
+                weight: target.weight,
+            };
+            Some((finding, rule))
+        })
+        .collect()
+}
+
+/// Converts a single lint issue into a line-anchored ledger finding.
+pub(crate) fn finding_from_issue<K>(
+    kind: K,
+    shown: &str,
+    tracked: &str,
+    issue: &crate::report::Issue,
+) -> LedgerFinding<K> {
+    let rule = &issue.id;
+    LedgerFinding {
+        kind,
+        key: format!("{tracked}\n{rule}\n{}", issue.message),
+        places: vec![FindingPlace::line(
+            shown,
+            issue.position.map_or(1, |position| position.line),
+        )],
+        evidence: format!("`{rule}` ({}): {}", issue.severity, issue.message),
+        weight: 1,
+    }
+}

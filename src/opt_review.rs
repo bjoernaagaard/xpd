@@ -14,8 +14,8 @@ use serde_json::Value;
 use crate::catalog::Filters;
 use crate::ledger::gix_source::Listing;
 use crate::ledger::{
-    self, AdapterPolicy, FindingPlace, Goal, LedgerFinding, QuestionCatalog, Select, SurveyOutput,
-    Tree, WorkflowId, WorkflowPackages,
+    self, AdapterPolicy, Goal, PackScanTarget, QuestionCatalog, Select, SurveyOutput, Tree,
+    WorkflowId,
 };
 use crate::output::Format;
 use crate::syntax::{self, Node};
@@ -115,14 +115,7 @@ pub(crate) fn audit_survey(
     top: Option<&Path>,
     commit: &str,
 ) -> Result<ledger::AuditSurvey> {
-    Ok(ledger::AuditSurvey::from_output(survey_problems(
-        paths,
-        tree,
-        top,
-        commit,
-        None,
-        AdapterPolicy::BestEffort,
-    )?))
+    ledger::audit_survey_with(paths, tree, top, commit, survey_problems)
 }
 
 impl OptReviewArgs {
@@ -130,41 +123,13 @@ impl OptReviewArgs {
         if self.questions {
             let catalog: OptCatalog = serde_saphyr::from_str(OPT_CATALOG)?;
             let format = self.select.format_override().unwrap_or(default);
-            let cwd = std::env::current_dir().unwrap_or_default();
-            let packages = WorkflowPackages::probe(WorkflowId::MathOpt, &cwd);
-            if matches!(format, Format::Json) {
-                #[derive(Serialize)]
-                struct OptCatalogOutput<'a> {
-                    #[serde(flatten)]
-                    catalog: &'a OptCatalog,
-                    #[serde(skip_serializing_if = "Option::is_none")]
-                    packages: Option<WorkflowPackages>,
-                }
-                println!(
-                    "{}",
-                    serde_json::to_string(&OptCatalogOutput {
-                        catalog: &catalog,
-                        packages,
-                    })?
-                );
-                return Ok(ExitCode::SUCCESS);
-            }
-            let _ = catalog.checklist.print(format)?;
-            println!(
-                "Rules\n  {}",
-                catalog
-                    .rules
-                    .keys()
-                    .cloned()
-                    .collect::<Vec<_>>()
-                    .join("\n  ")
+            return ledger::print_catalog_questions(
+                WorkflowId::MathOpt,
+                &catalog,
+                &catalog.checklist,
+                catalog.rules.keys(),
+                format,
             );
-            if let Some(packages) = packages {
-                let mut text = String::new();
-                packages.write_text(&mut text);
-                print!("{text}");
-            }
-            return Ok(ExitCode::SUCCESS);
         }
         self.select.print_with(
             default,
@@ -287,61 +252,6 @@ fn inventory_file(root: &Node<'_>, file: &str) -> Vec<Problem> {
         .collect()
 }
 
-fn scan_problem_findings(
-    workspace: &Workspace,
-    catalog: &OptCatalog,
-    parsed: &Node<'_>,
-    file: &str,
-    absolute: &Path,
-    text: &str,
-) -> Vec<(LedgerFinding<Kind>, String)> {
-    let linted = workspace.analyze(
-        crate::source::File {
-            path: Path::new(file),
-            disk: Some(absolute),
-        },
-        text,
-    );
-    linted
-        .found
-        .into_iter()
-        .filter_map(|found| {
-            let range = found.range.clone();
-            let issue = found.into_issue();
-            let rule = issue.id.to_string();
-            let kind = *catalog.rules.get(&rule)?;
-            let anchor = parsed
-                .dfs()
-                .find(|node| node.range() == range && node.is_named())
-                .map_or_else(
-                    || text[range.clone()].to_owned(),
-                    |node| {
-                        let syntax = node
-                            .dfs()
-                            .filter(|part| part.children().len() == 0 && part.kind() != "comment")
-                            .map(|part| part.text().into_owned())
-                            .collect::<Vec<_>>()
-                            .join(" ");
-                        ledger::python_ast::scope_qualified_name(&node, &syntax)
-                    },
-                );
-            let mut place = FindingPlace::file(file);
-            if let Some(position) = issue.position {
-                place.line = Some(position.line);
-                place.column = Some(position.column);
-            }
-            let finding = LedgerFinding {
-                kind,
-                key: format!("{file}\n{rule}\n{anchor}"),
-                places: vec![place],
-                evidence: issue.message,
-                weight: 1,
-            };
-            Some((finding, rule))
-        })
-        .collect()
-}
-
 fn survey_problems(
     paths: &[PathBuf],
     tree: Tree<'_>,
@@ -383,14 +293,16 @@ fn survey_problems(
             .unwrap_or_else(|| tree.shown(path));
         let parsed = syntax::parse(&text);
         problems.extend(inventory_file(&parsed.root(), &file));
-        for (finding, rule) in scan_problem_findings(
-            &workspace,
-            &catalog,
-            &parsed.root(),
-            &file,
-            &absolute,
-            &text,
-        ) {
+        let target = PackScanTarget {
+            file: &file,
+            shown: &file,
+            absolute: &absolute,
+            text: &text,
+            weight: 1,
+        };
+        for (finding, rule) in
+            ledger::scan_pack_rule_findings(&workspace, &catalog.rules, &parsed.root(), &target)
+        {
             source_rules.insert(finding.key.clone(), rule);
             findings.push(finding);
         }

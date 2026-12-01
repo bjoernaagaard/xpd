@@ -146,14 +146,7 @@ pub(crate) fn audit_survey(
     top: Option<&std::path::Path>,
     commit: &str,
 ) -> Result<ledger::AuditSurvey> {
-    Ok(ledger::AuditSurvey::from_output(survey::survey(
-        paths,
-        tree,
-        top,
-        commit,
-        None,
-        ledger::AdapterPolicy::BestEffort,
-    )?))
+    ledger::audit_survey_with(paths, tree, top, commit, survey::survey)
 }
 
 impl TsReviewArgs {
