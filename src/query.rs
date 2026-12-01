@@ -268,8 +268,6 @@ impl RunArgs {
         option("lang", self.lang.map(|lang| lang.aliases()[0].to_owned()));
         option("debug-query", self.debug_query.as_ref().map(name));
         option("json", json.as_ref().map(name));
-        // ast-grep sees a flag with its default value as given, and rejects --after with
-        // --context, so a default is left out.
         option("color", Some(name(&self.color)).filter(|c| c != "auto"));
         option("heading", Some(name(&self.heading)).filter(|h| h != "auto"));
         for (flag, count) in [
@@ -298,7 +296,6 @@ impl RunArgs {
                 args.push(flag.to_owned());
             }
         }
-        // The paths go last, after `--`, so that a path that starts with a dash is no flag.
         if !self.stdin {
             args.push("--".to_owned());
             args.extend(self.paths.iter().map(|path| path.display().to_string()));

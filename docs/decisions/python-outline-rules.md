@@ -7,3 +7,5 @@ Status. Accepted.
 Consequences. A `field` on `inside` checks only the first child of that field, so the import rules exclude the module name instead of selecting the imported names through `inside`.
 
 Evidence. See `src/outline/python.yml` and `src/outline.rs`.
+
+The index uses a separate callable outline in `src/outline/python-callables.yml`. It matches decorated definitions from the first decorator to agree with the source line Griffe reports. It includes the full parameter nodes and the positional and keyword separators so the index can recover signature text, including annotations and default values.

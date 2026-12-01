@@ -213,7 +213,6 @@ struct StepBody {
 pub(crate) fn read(src: &str) -> Vec<Pipeline> {
     let root = syntax::parse(src);
     let module = root.root();
-    // Python binds each name to its last definition.
     let outline::Module {
         functions,
         assignments,
@@ -242,8 +241,6 @@ pub(crate) fn read(src: &str) -> Vec<Pipeline> {
             order.len() >= MIN_STEPS && order.iter().any(|s| matches!(s, StepRef::Link(_)))
         })
         .collect();
-    // A function that another pipeline runs as a step is read as that step, so its own chain
-    // links are no steps of a second pipeline.
     let run_as_step: BTreeSet<String> = orders
         .iter()
         .flat_map(|(_, _, order)| order)
@@ -275,7 +272,6 @@ pub(crate) fn read(src: &str) -> Vec<Pipeline> {
     let mut with_functions: Vec<&mut Pipeline> =
         (pipelines.iter_mut().filter(|p| p.runs_functions())).collect();
     if let ([only], Some(tree)) = (with_functions.as_mut_slice(), tree) {
-        // The tree lists functions, so the links of a chain are left out of the comparison.
         let ran: Vec<&str> = (only.steps.iter().filter(|s| s.kind == StepKind::Function))
             .map(|s| s.name.as_str())
             .collect();
@@ -493,7 +489,6 @@ fn pipeline<'r>(
             } else if let Some((later, write)) = writers.first()
                 && write.way == Way::Join
             {
-                // A joined column cannot exist before its step, so this read finds nothing.
                 findings.push(Finding {
                     line: body.step.line,
                     level: Level::Error,
@@ -555,7 +550,6 @@ fn source_columns(bodies: &[StepBody]) -> Vec<String> {
                 && !(body.formulas.iter()).any(|f| {
                     f.is_column && f.name == *column && f.text.contains(&format!("col[{column}]"))
                 });
-            // A column that a later step joins cannot be in the frame at the start.
             let joined_later = (bodies[index + 1..].iter()).any(|b| {
                 b.writes
                     .iter()
@@ -1250,7 +1244,6 @@ impl<'r, 'a> Reader<'r, 'a> {
                 if self.frames.contains(name.as_ref()) {
                     return false;
                 }
-                // A local name stands for its value. Any other name is a frame from elsewhere.
                 self.locals
                     .get(name.as_ref())
                     .is_none_or(|value| self.returned(value, joined, found, depth + 1))
@@ -1315,7 +1308,6 @@ impl<'r, 'a> Reader<'r, 'a> {
             self.record(node, Way::Join, found);
             return false;
         }
-        // frame.where(mask) and the like keep the columns of the frame they are called on.
         let kept = node
             .field("function")
             .filter(|f| f.kind() == "attribute")
@@ -1380,7 +1372,6 @@ impl<'r, 'a> Reader<'r, 'a> {
             },
             "binary_operator" => {
                 let operator = node.field("operator").map(|o| o.text().into_owned());
-                // a + b equals b + a, and a * b equals b * a, so their terms are sorted.
                 if let Some(commutative) = operator.as_deref().filter(|o| matches!(*o, "+" | "*")) {
                     let mut terms = Vec::new();
                     self.terms(node, commutative, depth, &mut terms);

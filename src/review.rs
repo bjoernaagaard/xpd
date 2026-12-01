@@ -27,7 +27,6 @@ pub(crate) fn apply(
         if quit {
             break;
         }
-        // The scan after the review names and counts a file that cannot be read.
         let disk = workspace.root.join(path);
         let Ok(source) = fs::read_to_string(&disk) else {
             continue;

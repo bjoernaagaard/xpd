@@ -224,15 +224,12 @@ impl Sources {
                     receiver,
                 } => (parameters.as_slice(), *receiver),
             };
-            // The receiver is the first parameter whatever its name is, and `*args` takes it
-            // together with the arguments of the call.
             if receiver
                 && let [first, rest @ ..] = read
                 && first.name.is_some()
                 && !first.written.starts_with('*')
             {
                 read = rest;
-                // `def method(self, /, value)` leaves a `/` with no parameter before it.
                 if let [slash, rest @ ..] = read
                     && slash.written == "/"
                 {
@@ -240,7 +237,6 @@ impl Sources {
                 }
             }
             for parameter in read {
-                // A `*` or `/` that stands alone has no name, and a definition writes it once.
                 let known = (parameter.name.as_ref())
                     .is_some_and(|name| parameters.iter().any(|p| p.name.as_ref() == Some(name)));
                 if !known {

@@ -60,7 +60,6 @@ impl Venv {
             .flatten()
             .map(|entry| entry.path())
             .collect();
-        // In name order, so a module that two distributions provide always resolves the same way.
         dist_infos.sort();
         let found = dist_infos
             .into_iter()

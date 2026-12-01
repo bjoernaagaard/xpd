@@ -115,8 +115,6 @@ pub(crate) fn read(src: &str) -> Module {
         let decorators: Vec<Decorator<'_>> = function.decorators.iter().map(decorator).collect();
         let name = function.name.clone();
         let line = function.definition.start_pos().line() + 1;
-        // A @mutate function is no node of its own, with or without an underscore: Hamilton
-        // applies it to the nodes the decorator names.
         if decorators.iter().any(|d| d.name == "mutate") {
             module.findings.push(Finding {
                 line,
@@ -134,7 +132,6 @@ pub(crate) fn read(src: &str) -> Module {
         let (nodes, findings) = function_nodes(line, function, &decorators);
         kept.push((name, nodes, findings));
     }
-    // Python binds a name to its last `def`, so an earlier one never reaches Hamilton.
     for (index, (name, nodes, findings)) in kept.into_iter().enumerate() {
         let lines: Vec<usize> = defined
             .iter()
@@ -366,7 +363,6 @@ fn function_nodes(
         .iter()
         .find(|d| d.has_part("config"))
         .map(|d| d.text.clone());
-    // Hamilton drops what follows the last `__` of a function under @config.
     let own_name = match (&config, name.rfind("__")) {
         (Some(_), Some(at)) if at > 0 => &name[..at],
         _ => name,
@@ -428,7 +424,6 @@ fn parameterized(d: &Decorator<'_>) -> Option<Vec<Variant>> {
         return None;
     }
     if d.name == "parameterize_values" {
-        // parameterize_values(parameter="n", assigned_output={("name", "doc"): value})
         let parameter =
             positional_or_keyword(&arguments, 0, "parameter").and_then(|v| string_literal(&v))?;
         let outputs = positional_or_keyword(&arguments, 1, "assigned_output")
@@ -557,7 +552,6 @@ fn literal_names(arguments: &[syntax::Node<'_>]) -> (Vec<String>, bool) {
                 Some(found) => names.extend(found.into_iter().map(|(name, _)| name)),
                 None => complete = false,
             },
-            // extract_fields(fields={...}) names the nodes. fill_with= and the like name none.
             "keyword_argument" => {
                 let is_fields = argument.field("name").is_some_and(|n| n.text() == "fields");
                 if let Some(value) = argument.field("value").filter(|_| is_fields) {

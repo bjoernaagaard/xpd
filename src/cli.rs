@@ -609,7 +609,6 @@ fn rules(options: RulesOptions, default: Format) -> Result<ExitCode> {
     }
     let format = format.unwrap_or(default);
     let filters = Filters { rules, severity };
-    // Without a working directory there is no project folder, so only the embedded rules.
     let project = std::env::current_dir().unwrap_or_default();
     let catalog = if builtin {
         Catalog::embedded_filtered(None, Style::Default, &filters)?
@@ -893,7 +892,6 @@ fn print_entries(entries: &[index::Entry], format: Format, detail: Detail) -> Re
                                 .collect::<Vec<_>>()
                                 .join(", ")
                         ),
-                        // A function that only overloads declare has no written list.
                         Detail::Full if !entry.parameters_written.is_empty() => {
                             entry.parameters_written.join(", ")
                         }
@@ -954,7 +952,6 @@ fn print_entries(entries: &[index::Entry], format: Format, detail: Detail) -> Re
                     }
                 }
                 for member in &entry.members {
-                    // A property is read and not called, so it has no parameter list.
                     if member.property {
                         println!("  {} {}", member.name, member.summary);
                     } else {
@@ -1018,8 +1015,6 @@ fn check_ranking(index: Option<&std::path::Path>, path: &std::path::Path) -> Res
         ("keywords", &keywords),
         ("keywords and the embedding model", &with_model),
     ];
-    // An open question records what a user asked and the answer they expect. Search cannot
-    // answer it yet, so it is kept as data and not checked.
     let (open, questions): (Vec<_>, Vec<_>) = questions
         .into_iter()
         .partition(|question| question["open"] == true);

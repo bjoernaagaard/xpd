@@ -17,7 +17,6 @@ const INIT: &str = "__init__.py";
 /// Whether `found` holds for a module that the file at `path` loads. `root` is the parsed file,
 /// which may be newer than the one on disk. The nearest modules are read first.
 pub(crate) fn any_loaded(path: &Path, root: &Root, found: impl Fn(&Root) -> bool) -> bool {
-    // Every path below is built from this one, so that one file has one path.
     let path = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
     let mut open = VecDeque::from(loaded_by(&path, root));
     let mut seen = HashSet::from([path]);
@@ -91,7 +90,6 @@ fn loaded_by(path: &Path, root: &Root) -> Vec<PathBuf> {
                     continue;
                 };
                 loaded.extend(module_files(base, &module));
-                // A name that `from` imports can be a module of the package.
                 for name in import.field_children("name") {
                     module.extend(parts(&name));
                     loaded.extend(module_files(base, &module));

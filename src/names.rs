@@ -66,8 +66,6 @@ pub(crate) struct Parameter<'t> {
 /// of `library`, and there is at least one.
 pub(crate) fn holds<M: Matcher>(usage: &Node<'_>, proof: &M, library: Library<'_>) -> bool {
     let mut proven = false;
-    // A function that passes its own parameter on to itself adds no value, so a variable that
-    // was followed once is not followed again.
     let mut followed = HashSet::new();
     let mut open = vec![usage.clone()];
     while let Some(value) = open.pop() {
@@ -200,8 +198,6 @@ impl<'t> LibraryNames<'t> {
             .filter(|node| node.kind() == "identifier" && node.text() == name)
             .filter(|node| is_bound(node) || is_parameter_name(node))
             .collect();
-        // With one import at the top of the module and no other binding, every use after the
-        // import reads it, also a use in a function or a class.
         if let [only] = binders.as_slice()
             && from_library(only)
             && let Some(statement) = statement_around(only.clone())
@@ -368,7 +364,6 @@ pub(crate) fn imported_at(usage: &Node<'_>, alias: &Node<'_>) -> bool {
         let Some(outer) = statement_around(owner) else {
             return false;
         };
-        // A free name is read when the function runs, which can be after a later rebinding.
         if statement
             .ancestors()
             .any(|node| node.kind() == "function_definition")
@@ -519,7 +514,6 @@ fn binds(statement: &Node<'_>, name: &str) -> bool {
 /// capture of a `case`, or a name of `global`, `nonlocal` or `del`. A parameter of a `def` is
 /// not counted, because it belongs to the function and not to the code around it.
 pub(crate) fn is_bound(identifier: &Node<'_>) -> bool {
-    // A target can stand inside a tuple or a list of targets, as in `fig, ax = ...`.
     let mut target = identifier.clone();
     let parent = loop {
         let Some(parent) = target.parent() else {
@@ -558,7 +552,6 @@ pub(crate) fn is_bound(identifier: &Node<'_>) -> bool {
         "expression_list" => parent
             .parent()
             .is_some_and(|p| p.kind() == "delete_statement"),
-        // `import fig` and `from module import fig`. In `import a.b`, only `a` is bound.
         "dotted_name" => {
             parent
                 .child(0)
@@ -572,7 +565,6 @@ pub(crate) fn is_bound(identifier: &Node<'_>) -> bool {
         }
         _ => false,
     };
-    // In `with ... as (a, b)` and in a `case` pattern the name can stand at any depth.
     directly
         || identifier
             .ancestors()
@@ -613,7 +605,6 @@ fn parameter<'t>(function: &Node<'t>, name: &str) -> Option<Origin<'t>> {
                 (declared.field("name"), declared.field("type"))
             }
             "typed_parameter" => (declared.child(0), declared.field("type")),
-            // After `*` or `*args`, a call fills a parameter by keyword only.
             "list_splat_pattern" | "keyword_separator" => (None, None),
             _ => continue,
         };
@@ -663,7 +654,6 @@ fn passed<'t>(parameter: &Parameter<'t>) -> Option<Vec<Node<'t>>> {
             "call" if field_is(&parent, "function", &node) => {
                 arguments.push(argument(&parent, parameter)?);
             }
-            // An attribute or a keyword of the same name is not the function.
             "attribute" if field_is(&parent, "attribute", &node) => {}
             "keyword_argument" if field_is(&parent, "name", &node) => {}
             _ => return None,

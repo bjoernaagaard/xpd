@@ -763,7 +763,6 @@ fn write_text(out: &mut impl Write, files: &[File], view: View) -> io::Result<()
             writeln!(out, "{}", line(&item.entry, width, ""))?;
             match view {
                 View::Digest => {
-                    // Public members first, as ast-grep's digest lists them.
                     let members = (item.members.iter().filter(|m| m.is_public))
                         .chain(item.members.iter().filter(|m| !m.is_public))
                         .map(|member| &member.entry);

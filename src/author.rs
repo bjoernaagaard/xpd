@@ -382,7 +382,6 @@ fn destination(directory: Option<&Path>, mode: Mode, default: &Path) -> Result<P
             PathBuf::from(ask_text_default("Project folder:", &default)?)
         }
     };
-    // `absolute` also drops the `.` of `--directory .`, so the paths that `new` prints hold none.
     std::path::absolute(&chosen).with_context(|| format!("cannot read {}", chosen.display()))
 }
 

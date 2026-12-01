@@ -30,8 +30,6 @@ pub(crate) fn connect() -> io::Result<(Connection, Stdio)> {
             let mut stdin = io::stdin().lock();
             while let Some(message) = read_message(&mut stdin)? {
                 let is_exit = matches!(&message, Message::Notification(n) if n.method == "exit");
-                // A failed send means the server stopped reading, and then nothing is left
-                // to do.
                 if sender.send(message).is_err() || is_exit {
                     break;
                 }
@@ -97,8 +95,6 @@ fn read_message(input: &mut impl BufRead) -> io::Result<Option<Message>> {
             "Content-Length {length} is over the limit of {MAX_CONTENT_LENGTH} bytes"
         )));
     }
-    // The buffer grows with what arrives, so a length that the body does not fill takes no
-    // memory.
     let mut body = Vec::new();
     input.take(length).read_to_end(&mut body)?;
     if u64::try_from(body.len()).ok() != Some(length) {

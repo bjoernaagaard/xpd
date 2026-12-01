@@ -1,4 +1,3 @@
-# Utility rules that the evidence rules in evidence.yml name with `matches`.
 id: any-type
 language: python
 rule:

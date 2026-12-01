@@ -379,8 +379,6 @@ fn ty_verdict(
     {
         return Verdict::of(Outcome::Unsupported(rule.clone()));
     }
-    // An override that turns the rule down for some files stays visible, whether or not the
-    // rest of the project gets a suggestion.
     let mut kept: Vec<(String, Location)> = state
         .overrides
         .iter()

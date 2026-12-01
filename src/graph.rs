@@ -89,7 +89,6 @@ impl Graph {
                     pipeline,
                 });
             }
-            // The steps of a pipeline are no Hamilton nodes, unless the file says it is both.
             if is_step_code && !imports_hamilton(&src) {
                 continue;
             }
@@ -303,7 +302,6 @@ fn near_misses(nodes: &[Placed], inputs: &[ExternalInput]) -> Vec<Problem> {
         if input.name.chars().count() < SHORTEST_NAME_TO_COMPARE {
             continue;
         }
-        // A trailing underscore is a way to name an input after a node on purpose.
         let Some(near) = names.iter().find(|name| {
             one_edit_apart(&input.name, name) && input.name.trim_end_matches('_') != **name
         }) else {

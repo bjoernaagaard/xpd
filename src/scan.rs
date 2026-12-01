@@ -597,7 +597,6 @@ fn imports(root: &Root, language: SupportLang) -> Option<Vec<Import>> {
                 let (Some(module), Some(alias)) = (node.field("name"), node.field("alias")) else {
                     continue;
                 };
-                // `from m import a as b` binds neither `a` nor the module `m` under an alias.
                 if node
                     .parent()
                     .is_some_and(|p| p.kind() == "import_statement")

@@ -87,7 +87,6 @@ impl<'t> Lines<'t> {
             .rev()
             .take_while(|byte| matches!(byte, b'\n' | b'\r'))
             .count();
-        // Only the last line can lack an ending, and then it has nothing to cut.
         start..end - if next.is_some() { ending } else { 0 }
     }
 

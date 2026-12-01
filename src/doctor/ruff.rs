@@ -103,7 +103,6 @@ fn config_for(dir: &Path) -> Option<PathBuf> {
         if pyproject.is_file() {
             match toml::read(&pyproject) {
                 Ok(Some(doc)) if toml::get(&doc, &["tool", "ruff"]).is_none() => {}
-                // A pyproject that does not parse stops Ruff too, so its error is shown.
                 _ => return Some(pyproject),
             }
         }

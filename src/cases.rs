@@ -102,7 +102,6 @@ pub(crate) fn run(options: &Options) -> Result<ExitCode> {
             .and_then(Path::parent)
             .unwrap_or(&root),
     );
-    // Snapshots use the default house style regardless of the user's settings.
     let workspace = Workspace::load(
         root,
         options.config.as_deref(),

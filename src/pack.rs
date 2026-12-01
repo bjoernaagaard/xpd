@@ -384,7 +384,6 @@ impl Pack {
         } else if manifest.every_file {
             Gate::EveryFile
         } else {
-            // Only a Python file can import the module, so another rule would never run.
             if let Some(rule) =
                 (rules.iter()).find(|rule| rule.config.language != SupportLang::Python)
             {
@@ -725,8 +724,6 @@ pub(crate) fn symbol_rules(module: &str) -> Result<BTreeMap<String, Vec<String>>
                 if let Some(holds) = value.pointer("/metadata/holds") {
                     pattern_names(holds, &mut tokens);
                 }
-                // The pack's utility rules that the document names count as its own, as they
-                // did when each document held a copy of them.
                 let mut named = BTreeSet::new();
                 let mut open = vec![&value];
                 while let Some(part) = open.pop() {

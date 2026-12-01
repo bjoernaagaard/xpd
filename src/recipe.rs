@@ -45,7 +45,6 @@ impl Recipe {
 /// states the house style, so its code has none.
 pub(crate) fn playbook_issues(recipe: &Recipe) -> Result<Vec<String>> {
     let workspace = Workspace::bundled(Style::Strict)?;
-    // A recipe is in no file, so no import of it is followed.
     let file = source::File {
         path: Path::new("playbook.py"),
         disk: None,
@@ -498,7 +497,6 @@ fn validate(code: String, package: &str, workspace: &Workspace) -> Option<Verifi
     {
         return None;
     }
-    // A recipe is in no file, so no import of it is followed.
     let file = source::File {
         path: Path::new("recipe.py"),
         disk: None,

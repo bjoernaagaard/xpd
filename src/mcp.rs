@@ -24,7 +24,6 @@ const NOT_STARTED: u8 = 2;
 /// Runs `python -m xpd.mcp ARGS...` with `XPD_BIN` set to this binary, and passes on its exit
 /// code. The arguments pass through untouched, so `xpd mcp -h` prints the server's help.
 pub(crate) fn run(args: &[OsString]) -> ExitCode {
-    // An installer may link the binary from another folder, and the Python is beside the target.
     let exe = match env::current_exe().and_then(fs::canonicalize) {
         Ok(exe) => exe,
         Err(e) => {

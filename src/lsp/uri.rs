@@ -13,7 +13,6 @@ pub(crate) fn to_path(uri: &Uri) -> Option<PathBuf> {
     if !cfg!(windows) {
         return Some(PathBuf::from(path.into_owned()));
     }
-    // `file://server/share/a.py` is `\\server\share\a.py`, and `file:///C:/a.py` is `C:\a.py`.
     let host = uri
         .authority()
         .map(|authority| authority.host().as_str())
@@ -43,7 +42,6 @@ pub(crate) fn from_path(path: &Path) -> Option<Uri> {
     } else {
         path.to_owned()
     };
-    // `C:/a.py` becomes `file:///C:/a.py`, and `//server/share` becomes `file://server/share`.
     let mut uri = String::from(match path.strip_prefix("//") {
         Some(_) if cfg!(windows) => "file:",
         _ if path.starts_with('/') => "file://",

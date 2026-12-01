@@ -84,8 +84,6 @@ impl Model {
     }
 
     fn embed(&self, texts: &[String]) -> Result<Vec<Vec<f32>>> {
-        // llama.cpp's default of four threads. More threads slow a short query down many times
-        // over on a machine that is busy with other work.
         let params = LlamaContextParams::default()
             .with_embeddings(true)
             .with_n_ctx(NonZeroU32::new(TOKENS))
@@ -194,7 +192,6 @@ fn download(path: &Path) -> Result<()> {
                 .with_context(|| format!("cannot move the embedding model to {}", path.display()))
         });
     if result.is_err() {
-        // Python may have stopped before it created the file.
         let _ = fs::remove_file(&part);
     }
     result

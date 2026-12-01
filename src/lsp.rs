@@ -75,7 +75,6 @@ pub(crate) fn run() -> ExitCode {
         Ok(code) => code,
         Err(e) => {
             eprintln!("xpd lsp: {e:#}");
-            // The thread that reads stdin may wait for a client that sends nothing more.
             return ExitCode::FAILURE;
         }
     };
@@ -153,10 +152,6 @@ fn serve(connection: &Connection) -> Result<ExitCode> {
     if let Some(e) = invalid_options {
         server.show(MessageType::WARNING, format!("xpd: {e:#}"));
     }
-    // A lint of a long file takes seconds, and the client sends more in that time. The server
-    // takes every message that waits before it handles the next one, so it sees a request
-    // that was cancelled, and it lints a document only when nothing waits or a request needs
-    // the issues. Ten changes that wait cost one lint.
     let mut waiting = VecDeque::new();
     let mut handled_since_publish = 0usize;
     loop {
@@ -174,7 +169,6 @@ fn serve(connection: &Connection) -> Result<ExitCode> {
             }
             match connection.receiver.recv() {
                 Ok(message) => server.queue(&mut waiting, message),
-                // The client closed the stream without `shutdown` and `exit`.
                 Err(_) => return Ok(ExitCode::FAILURE),
             }
             continue;
@@ -208,7 +202,6 @@ fn wait_for_exit(connection: &Connection, waiting: VecDeque<Message>) -> ExitCod
                     id: request.id,
                     response_result: Err(refusal),
                 };
-                // A failed send means the client is gone, and then the loop ends.
                 let _ = connection.sender.send(response.into());
             }
             Message::Notification(_) | Message::Response(_) => {}
@@ -443,7 +436,6 @@ fn severity(severity: Severity) -> DiagnosticSeverity {
         Severity::Error => DiagnosticSeverity::ERROR,
         Severity::Warning => DiagnosticSeverity::WARNING,
         Severity::Info => DiagnosticSeverity::INFORMATION,
-        // A rule that is off is not loaded, so no issue has that severity.
         Severity::Hint | Severity::Off => DiagnosticSeverity::HINT,
     }
 }
@@ -606,7 +598,6 @@ impl<'c> Server<'c> {
             })),
             diagnostic_provider: Some(DiagnosticServerCapabilities::Options(DiagnosticOptions {
                 identifier: Some(SOURCE.to_owned()),
-                // A rule reads one file at a time.
                 inter_file_dependencies: false,
                 workspace_diagnostics: false,
                 ..DiagnosticOptions::default()
@@ -732,7 +723,6 @@ impl<'c> Server<'c> {
             DidChangeWorkspaceFolders::METHOD => {
                 self.handle(params, Self::did_change_workspace_folders)
             }
-            // The protocol lets a server ignore a notification it does not know.
             _ => Ok(()),
         };
         if let Err(e) = handled {
@@ -778,7 +768,6 @@ impl<'c> Server<'c> {
         }
         document.version = Some(params.text_document.version);
         document.linted = None;
-        // The issues go out when no message waits, so one lint serves every change that does.
         if self.client.delivery == Delivery::Push {
             self.unpublished.insert(key.to_owned());
         }
@@ -808,7 +797,6 @@ impl<'c> Server<'c> {
             return Ok(());
         };
         self.unpublished.remove(uri.as_str());
-        // The issues are about the editor's text, so they go when the editor lets go of it.
         if self.client.delivery == Delivery::Push {
             self.notify::<PublishDiagnostics>(PublishDiagnosticsParams::new(uri, Vec::new(), None));
         }
@@ -987,8 +975,6 @@ impl<'c> Server<'c> {
             .get_or_load_project(root)?
             .workspace
             .package_issues(&calls)?;
-        // Without a `pyproject.toml`, `xpd check` names the venv's folder, and an editor
-        // cannot show an issue on a folder.
         let file = issues
             .first()
             .map(|issue| root.join(&issue.file))

@@ -274,7 +274,6 @@ impl Rule {
         let frames = frame_roles(metadata.frame, &config)?;
         let files = config.files.as_ref().map(glob_set).transpose()?;
         let ignores = config.ignores.as_ref().map(glob_set).transpose()?;
-        // The document's own environment, so that a shape can say `matches: <one of its utils>`.
         let env = config.matcher.get_env(config.language);
         let shape = |rule: SerializableRule| -> Result<Shape> {
             let shape = env.deserialize_rule(rule)?;
