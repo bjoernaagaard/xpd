@@ -19,10 +19,7 @@ use super::feature_evidence::{
     FeatureEvidence, gate_invalidation, invalidate_answers, plan_invalidation,
 };
 use super::gate_judge::{Compared, GateEvidence, judge_fix};
-use super::model_evidence::{
-    ModelEvidence, gate_invalidation as model_gate_invalidation,
-    plan_invalidation as model_plan_invalidation,
-};
+use super::model_evidence::{self, ModelEvidence};
 pub(super) use super::run_journal::{AnswerRecord, Answered, Goal, Timing};
 use super::workflow_registry::{FeatureEvidencePolicy, WorkflowId};
 
@@ -494,7 +491,7 @@ async fn apply_plan(
     )
     .map_err(|error| error.to_string())?;
     invalidated.extend(
-        model_plan_invalidation(
+        model_evidence::plan_invalidation(
             state.model_evidence.as_ref(),
             known.model_evidence.as_ref(),
             &answered,
@@ -622,7 +619,7 @@ async fn apply_gate(
         &output.changed_files,
     )
     .map_err(|error| error.to_string())?;
-    invalidated.extend(model_gate_invalidation(
+    invalidated.extend(model_evidence::gate_invalidation(
         state.model_evidence.as_ref(),
         output.model_before.as_ref(),
         output.model_after.as_ref(),
@@ -720,7 +717,7 @@ async fn apply_finish(ctx: &OrchestrationContext, state: &mut JournalState) -> R
     )
     .map_err(|error| error.to_string())?;
     invalidated.extend(
-        model_plan_invalidation(
+        model_evidence::plan_invalidation(
             state.model_evidence.as_ref(),
             output.model_evidence.as_ref(),
             &[],

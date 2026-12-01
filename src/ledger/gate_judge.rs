@@ -7,7 +7,7 @@ use serde::Serialize;
 
 use super::ChecklistOwners;
 use super::feature_evidence::{FeatureEvidence, plan_invalidation};
-use super::model_evidence::{ModelEvidence, plan_invalidation as model_plan_invalidation};
+use super::model_evidence::{self, ModelEvidence};
 use super::run_journal::{AnswerRecord, Goal, RunJournal, Timing, format_speedup};
 use super::run_probes::{
     RunWorkspace, SurveyProbe, broken_checks, count_lines, diff_changed_files, measure_bench,
@@ -338,7 +338,7 @@ pub(super) fn measure_finish(
         feature_evidence.as_ref(),
         &[],
     )?;
-    stale.extend(model_plan_invalidation(
+    stale.extend(model_evidence::plan_invalidation(
         journal.model_evidence.as_ref(),
         model_evidence.as_ref(),
         &[],

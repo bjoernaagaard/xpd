@@ -11,7 +11,7 @@ use ast_grep_core::Node;
 
 use crate::graph_diagnostic::{Finding, Level};
 use crate::outline::{self, Function, Parameter};
-use crate::syntax::{self, Node as Syntax, string_literal};
+use crate::syntax::{self, string_literal};
 
 /// Decorators that build nodes in a way this module does not read.
 const UNREAD: &[&str] = &[
@@ -101,7 +101,7 @@ struct Decorator<'r> {
     name: String,
     /// The dotted name, such as `config.when` or `load_from.csv`.
     path: String,
-    call: Option<Syntax<'r>>,
+    call: Option<syntax::Node<'r>>,
     text: String,
 }
 
@@ -186,7 +186,7 @@ impl<'r> Decorator<'r> {
     }
 
     /// The arguments of the call, without the punctuation between them.
-    fn arguments(&self) -> Vec<Syntax<'r>> {
+    fn arguments(&self) -> Vec<syntax::Node<'r>> {
         self.call
             .as_ref()
             .and_then(|call| call.field("arguments"))
@@ -483,7 +483,7 @@ fn parameterized(d: &Decorator<'_>) -> Option<Vec<Variant>> {
 
 /// The `dict(...)` call or `{...}` literal that maps parameters to what they get. The value
 /// may also be a tuple of that mapping and a docstring.
-fn assignment_of<'r>(value: &Syntax<'r>) -> Option<Syntax<'r>> {
+fn assignment_of<'r>(value: &syntax::Node<'r>) -> Option<syntax::Node<'r>> {
     match value.kind().as_ref() {
         "dictionary" => Some(value.clone()),
         "call" if value.field("function")?.text() == "dict" => Some(value.clone()),
@@ -496,7 +496,7 @@ fn assignment_of<'r>(value: &Syntax<'r>) -> Option<Syntax<'r>> {
 }
 
 /// The `name: value` pairs of a `dict(...)` call or a `{...}` literal with literal keys.
-fn pairs<'r>(mapping: &Syntax<'r>) -> Option<Vec<(String, Syntax<'r>)>> {
+fn pairs<'r>(mapping: &syntax::Node<'r>) -> Option<Vec<(String, syntax::Node<'r>)>> {
     if mapping.kind() == "dictionary" {
         return mapping
             .children()
@@ -529,7 +529,7 @@ fn pairs<'r>(mapping: &Syntax<'r>) -> Option<Vec<(String, Syntax<'r>)>> {
 }
 
 /// The names in `source("name")` calls anywhere inside `node`.
-fn source_names(node: &Syntax<'_>) -> Vec<String> {
+fn source_names(node: &syntax::Node<'_>) -> Vec<String> {
     node.dfs()
         .filter(|n| n.kind() == "call")
         .filter(|call| {
@@ -546,7 +546,7 @@ fn source_names(node: &Syntax<'_>) -> Vec<String> {
 
 /// The literal names among the arguments of `@extract_columns("a", "b")` and of
 /// `@extract_fields({"a": int})`, and whether every argument was one.
-fn literal_names(arguments: &[Syntax<'_>]) -> (Vec<String>, bool) {
+fn literal_names(arguments: &[syntax::Node<'_>]) -> (Vec<String>, bool) {
     let mut names = Vec::new();
     let mut complete = true;
     for argument in arguments {
@@ -575,7 +575,7 @@ fn literal_names(arguments: &[Syntax<'_>]) -> (Vec<String>, bool) {
 }
 
 /// The value of the keyword argument `name`.
-fn keyword<'r>(arguments: &[Syntax<'r>], name: &str) -> Option<Syntax<'r>> {
+fn keyword<'r>(arguments: &[syntax::Node<'r>], name: &str) -> Option<syntax::Node<'r>> {
     arguments
         .iter()
         .filter(|a| a.kind() == "keyword_argument")
@@ -585,10 +585,10 @@ fn keyword<'r>(arguments: &[Syntax<'r>], name: &str) -> Option<Syntax<'r>> {
 
 /// The argument at `position`, or else the keyword argument `name`.
 fn positional_or_keyword<'r>(
-    arguments: &[Syntax<'r>],
+    arguments: &[syntax::Node<'r>],
     position: usize,
     name: &str,
-) -> Option<Syntax<'r>> {
+) -> Option<syntax::Node<'r>> {
     arguments
         .iter()
         .filter(|a| a.kind() != "keyword_argument")

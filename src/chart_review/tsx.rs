@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeSet, HashMap};
 
-use crate::javascript::{self, JsBindings, string_literal as js_string};
+use crate::javascript::{self, JsBindings};
 use crate::ledger;
 use crate::syntax::{Node, Root};
 
@@ -495,7 +495,7 @@ fn js_object_prop<'t>(obj: &Node<'t>, key: &str) -> Option<Node<'t>> {
         let Some(k) = prop.field("key") else {
             continue;
         };
-        let key_text = js_string(&k).unwrap_or_else(|| k.text().to_string());
+        let key_text = javascript::string_literal(&k).unwrap_or_else(|| k.text().to_string());
         if key_text == key {
             return prop.field("value").map(unwrap_expr);
         }
@@ -512,7 +512,7 @@ fn js_string_array(node: &Node<'_>) -> Vec<String> {
         return Vec::new();
     }
     node.named_children()
-        .filter_map(|child| js_string(&unwrap_expr(child)))
+        .filter_map(|child| javascript::string_literal(&unwrap_expr(child)))
         .collect()
 }
 
@@ -526,7 +526,7 @@ fn plotly_data_kinds(data: Option<&Node<'_>>) -> Vec<&'static str> {
                 continue;
             }
             let kind = js_object_prop(&trace, "type")
-                .and_then(|v| js_string(&v))
+                .and_then(|v| javascript::string_literal(&v))
                 .map(|t| t.to_ascii_lowercase());
             let mapped = match kind.as_deref() {
                 Some("table") => "table",
@@ -540,7 +540,8 @@ fn plotly_data_kinds(data: Option<&Node<'_>>) -> Vec<&'static str> {
                     | "scattermap" | "scattermapbox" | "densitymap" | "densitymapbox",
                 ) => "map",
                 _ => {
-                    let mode = js_object_prop(&trace, "mode").and_then(|v| js_string(&v));
+                    let mode =
+                        js_object_prop(&trace, "mode").and_then(|v| javascript::string_literal(&v));
                     if mode
                         .as_deref()
                         .is_some_and(|m| m.contains("markers") && !m.contains("lines"))
@@ -606,10 +607,10 @@ fn inspect_plotly_traces(
         trace_count += 1;
         let trace_line = trace.start_pos().line() + 1;
         let trace_type = js_object_prop(&trace, "type")
-            .and_then(|v| js_string(&v))
+            .and_then(|v| javascript::string_literal(&v))
             .map_or_else(|| "scatter".to_owned(), |s| s.to_ascii_lowercase());
         let mode = js_object_prop(&trace, "mode")
-            .and_then(|v| js_string(&v))
+            .and_then(|v| javascript::string_literal(&v))
             .unwrap_or_default();
 
         if mode.contains("text") || js_object_prop(&trace, "texttemplate").is_some() {
@@ -675,7 +676,7 @@ fn inspect_plotly_trace_fields(
         );
     }
     if js_object_prop(trace, "yaxis")
-        .and_then(|v| js_string(&v))
+        .and_then(|v| javascript::string_literal(&v))
         .is_some_and(|y| y == "y2")
     {
         sink.push(
@@ -686,7 +687,8 @@ fn inspect_plotly_trace_fields(
             3,
         );
     }
-    if let Some(scale) = js_object_prop(trace, "colorscale").and_then(|v| js_string(&v))
+    if let Some(scale) =
+        js_object_prop(trace, "colorscale").and_then(|v| javascript::string_literal(&v))
         && is_rainbow_scale(&scale)
     {
         sink.push(
@@ -721,7 +723,7 @@ fn inspect_plotly_trace_fields(
 fn inspect_plotly_trace_style(trace: &Node<'_>, trace_line: usize, sink: &mut LineFindingSink<'_>) {
     if let Some(line_obj) = js_object_prop(trace, "line") {
         if js_object_prop(&line_obj, "shape")
-            .and_then(|v| js_string(&v))
+            .and_then(|v| javascript::string_literal(&v))
             .as_deref()
             == Some("spline")
         {
@@ -749,7 +751,7 @@ fn inspect_plotly_trace_style(trace: &Node<'_>, trace_line: usize, sink: &mut Li
     }
     if let Some(marker_obj) = js_object_prop(trace, "marker") {
         if js_object_prop(&marker_obj, "sizemode")
-            .and_then(|v| js_string(&v))
+            .and_then(|v| javascript::string_literal(&v))
             .as_deref()
             == Some("diameter")
         {
@@ -802,8 +804,9 @@ fn inspect_plotly_layout(
         );
     }
     if let Some(title_node) = js_object_prop(layout_obj, "title") {
-        let title_text = js_string(&title_node)
-            .or_else(|| js_object_prop(&title_node, "text").and_then(|v| js_string(&v)));
+        let title_text = javascript::string_literal(&title_node).or_else(|| {
+            js_object_prop(&title_node, "text").and_then(|v| javascript::string_literal(&v))
+        });
         if let Some(title) = title_text
             && is_all_caps(&title)
         {
@@ -838,7 +841,8 @@ fn inspect_plotly_layout(
     }
     if let Some(geo_obj) = js_object_prop(layout_obj, "geo")
         && let Some(proj_obj) = js_object_prop(&geo_obj, "projection")
-        && let Some(proj) = js_object_prop(&proj_obj, "type").and_then(|v| js_string(&v))
+        && let Some(proj) =
+            js_object_prop(&proj_obj, "type").and_then(|v| javascript::string_literal(&v))
         && matches!(proj.as_str(), "mercator" | "equirectangular")
     {
         sink.push(
@@ -913,7 +917,7 @@ fn inspect_plotly_axis(
         );
     }
     if js_object_prop(axis_obj, "mirror")
-        .and_then(|v| js_string(&v))
+        .and_then(|v| javascript::string_literal(&v))
         .is_some_and(|m| m == "true" || m == "all" || m == "ticks")
         || js_object_prop(axis_obj, "mirror").is_some_and(|v| v.text().trim() == "true")
     {
@@ -997,14 +1001,17 @@ fn inspect_ag_grid_props(
             .filter(|item| item.kind() == "object")
             .map(|item| AgGridColumn {
                 line: item.start_pos().line() + 1,
-                field: js_object_prop(&item, "field").and_then(|v| js_string(&v)),
-                header: js_object_prop(&item, "headerName").and_then(|v| js_string(&v)),
-                col_type: js_object_prop(&item, "type").and_then(|v| js_string(&v)),
-                data_type: js_object_prop(&item, "cellDataType").and_then(|v| js_string(&v)),
+                field: js_object_prop(&item, "field").and_then(|v| javascript::string_literal(&v)),
+                header: js_object_prop(&item, "headerName")
+                    .and_then(|v| javascript::string_literal(&v)),
+                col_type: js_object_prop(&item, "type")
+                    .and_then(|v| javascript::string_literal(&v)),
+                data_type: js_object_prop(&item, "cellDataType")
+                    .and_then(|v| javascript::string_literal(&v)),
                 has_formatter: js_object_prop(&item, "valueFormatter").is_some(),
                 has_right_cell_style: js_object_prop(&item, "cellStyle")
                     .is_some_and(|style| style.text().contains("right")),
-                sort: js_object_prop(&item, "sort").and_then(|v| js_string(&v)),
+                sort: js_object_prop(&item, "sort").and_then(|v| javascript::string_literal(&v)),
             })
             .collect();
         inspect_ag_grid_columns(columns, &TS_AG_GRID_DIALECT, &mut sink);

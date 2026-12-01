@@ -1,6 +1,5 @@
 use std::fmt;
 
-use ast_grep_config::Severity as AstSeverity;
 use clap::{ValueEnum, builder::PossibleValue};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -49,14 +48,14 @@ impl fmt::Display for Severity {
     }
 }
 
-impl From<&AstSeverity> for Severity {
-    fn from(severity: &AstSeverity) -> Self {
+impl From<&ast_grep_config::Severity> for Severity {
+    fn from(severity: &ast_grep_config::Severity) -> Self {
         match severity {
-            AstSeverity::Off => Self::Off,
-            AstSeverity::Hint => Self::Hint,
-            AstSeverity::Info => Self::Info,
-            AstSeverity::Warning => Self::Warning,
-            AstSeverity::Error => Self::Error,
+            ast_grep_config::Severity::Off => Self::Off,
+            ast_grep_config::Severity::Hint => Self::Hint,
+            ast_grep_config::Severity::Info => Self::Info,
+            ast_grep_config::Severity::Warning => Self::Warning,
+            ast_grep_config::Severity::Error => Self::Error,
         }
     }
 }

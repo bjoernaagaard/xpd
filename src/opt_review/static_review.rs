@@ -1,7 +1,6 @@
 use crate::ledger::python_ast::{
-    assignments, call_receiver as receiver, called_method_name as called, enclosing_scope as owner,
-    identifier, is_python_scope as scope, local_nodes, positional_call_args as args, resolved_call,
-    resolved_name, scope_qualified_name as qualified,
+    assignments, call_receiver, called_method_name, enclosing_scope, identifier, is_python_scope,
+    local_nodes, positional_call_args, resolved_call, resolved_name, scope_qualified_name,
 };
 use crate::names::{Binding, is_bound, is_parameter_name, origin};
 use crate::syntax::{Node, keyword_arg, string_literal};
@@ -17,7 +16,11 @@ pub(super) fn problem_kind(call: &Node<'_>) -> Option<&'static str> {
     if module.starts_with("pymoo.") && matches!(symbol, "Problem" | "ElementwiseProblem") {
         return Some("pymoo");
     }
-    if name == "pymoo.problems.get_problem" && args(call).first().and_then(string_literal).is_some()
+    if name == "pymoo.problems.get_problem"
+        && positional_call_args(call)
+            .first()
+            .and_then(string_literal)
+            .is_some()
     {
         return Some("pymoo");
     }
@@ -47,7 +50,7 @@ pub(super) fn problem_kind(call: &Node<'_>) -> Option<&'static str> {
 fn pymoo_subclass<'t>(call: &Node<'t>) -> Option<Node<'t>> {
     let function = call.field("function")?;
     let name = identifier(&function)?;
-    for enclosing in call.ancestors().filter(scope) {
+    for enclosing in call.ancestors().filter(is_python_scope) {
         let mut definitions = local_nodes(&enclosing).filter(|node| {
             matches!(
                 node.kind().as_ref(),
@@ -86,11 +89,11 @@ fn pymoo_subclass<'t>(call: &Node<'t>) -> Option<Node<'t>> {
 
 fn local_pymoo_problem(call: &Node<'_>) -> bool {
     pymoo_subclass(call).is_some()
-        && owner(call).is_some_and(|owner| {
+        && enclosing_scope(call).is_some_and(|owner| {
             local_nodes(&owner).any(|node| {
                 resolved_call(&node).as_deref() == Some("pymoo.optimize.minimize")
                     && keyword_arg(&node, "problem")
-                        .or_else(|| args(&node).first().cloned())
+                        .or_else(|| positional_call_args(&node).first().cloned())
                         .is_some_and(|problem| {
                             problem.node_id() == call.node_id()
                                 || assigned_value(&problem)
@@ -135,12 +138,12 @@ pub(super) fn definition_name(call: &Node<'_>) -> String {
                 })
                 .map_or_else(|| "expression".to_owned(), |node| node.kind().into_owned())
         });
-    qualified(call, &name)
+    scope_qualified_name(call, &name)
 }
 
 pub(super) fn front_applies(call: &Node<'_>) -> bool {
     keyword_arg(call, "n_obj").is_none_or(|count| count.text() != "1")
-        && !args(call)
+        && !positional_call_args(call)
             .first()
             .and_then(string_literal)
             .is_some_and(|name| {
@@ -169,8 +172,8 @@ fn local_value<'t>(node: &Node<'t>) -> Option<Node<'t>> {
         return Some(node.clone());
     }
     let value = assigned_value(node)?;
-    let scope = owner(node)?;
-    let value_scope = owner(&value)?;
+    let scope = enclosing_scope(node)?;
+    let value_scope = enclosing_scope(&value)?;
     (scope.node_id() == value_scope.node_id()).then_some(value)
 }
 
@@ -184,12 +187,15 @@ fn call_is(call: &Node<'_>, symbol: &str) -> bool {
 }
 
 fn objective<'t>(problem: &Node<'t>) -> Option<Node<'t>> {
-    local_value(&keyword_arg(problem, "objective").or_else(|| args(problem).first().cloned())?)
+    local_value(
+        &keyword_arg(problem, "objective")
+            .or_else(|| positional_call_args(problem).first().cloned())?,
+    )
 }
 
 fn constraints<'t>(problem: &Node<'t>) -> Option<Node<'t>> {
-    let constraint_list =
-        keyword_arg(problem, "constraints").or_else(|| args(problem).get(1).cloned())?;
+    let constraint_list = keyword_arg(problem, "constraints")
+        .or_else(|| positional_call_args(problem).get(1).cloned())?;
     let constraint_list = local_value(&constraint_list)?;
     matches!(constraint_list.kind().as_ref(), "list" | "tuple").then_some(constraint_list)
 }
@@ -226,7 +232,7 @@ pub(super) fn unit_mismatch<'t>(node: &Node<'t>) -> Option<Node<'t>> {
     let (left, _, right) = comparison(node)?;
     let list = node.parent()?;
     (unit_label(&left)? != unit_label(&right)?
-        && crate::ledger::python_ast::local_nodes(&owner(node)?).any(|problem| {
+        && crate::ledger::python_ast::local_nodes(&enclosing_scope(node)?).any(|problem| {
             call_is(&problem, "Problem")
                 && constraints(&problem).is_some_and(|owned| owned.node_id() == list.node_id())
         }))
@@ -245,12 +251,12 @@ use Curvature::{Affine, Concave, Convex, Invalid};
 fn curvature(node: &Node<'_>) -> Option<Curvature> {
     let value = local_value(node)?;
     if (call_is(&value, "Variable") || call_is(&value, "Parameter"))
-        && args(&value).is_empty()
+        && positional_call_args(&value).is_empty()
         && keyword_arg(&value, "shape").is_none()
     {
         return Some(Affine);
     }
-    let argument = args(&value).first()?.clone();
+    let argument = positional_call_args(&value).first()?.clone();
     let argument_curvature = curvature(&argument)?;
     if call_is(&value, "square") && argument_curvature == Affine {
         return Some(Convex);
@@ -261,7 +267,9 @@ fn curvature(node: &Node<'_>) -> Option<Curvature> {
         }
         let argument = local_value(&argument)?;
         if call_is(&argument, "square")
-            && let Some(leaf) = args(&argument).first().and_then(local_value)
+            && let Some(leaf) = positional_call_args(&argument)
+                .first()
+                .and_then(local_value)
             && call_is(&leaf, "Variable")
             && leaf.field("arguments").is_some_and(|arguments| {
                 arguments.named_children().all(|arg| {
@@ -282,7 +290,7 @@ fn cvxpy_problem<'t>(receiver: &Node<'t>) -> Option<Node<'t>> {
 }
 
 fn default_dcp_solve(solve: &Node<'_>) -> bool {
-    called(solve).as_deref() == Some("solve")
+    called_method_name(solve).as_deref() == Some("solve")
         && solve.field("arguments").is_some_and(|arguments| {
             arguments.named_children().all(|arg| {
                 if arg.kind() == "comment" {
@@ -334,16 +342,16 @@ pub(super) fn non_dcp<'t>(node: &Node<'t>) -> Option<Node<'t>> {
     if !valid_anchor {
         return None;
     }
-    let scope = owner(node)?;
+    let scope = enclosing_scope(node)?;
     crate::ledger::python_ast::local_nodes(&scope)
         .filter(default_dcp_solve)
-        .filter_map(|solve| cvxpy_problem(&receiver(&solve)?))
+        .filter_map(|solve| cvxpy_problem(&call_receiver(&solve)?))
         .any(|problem| {
-            args(&problem)
+            positional_call_args(&problem)
                 .first()
                 .and_then(local_value)
                 .is_some_and(|objective| {
-                    args(&objective)
+                    positional_call_args(&objective)
                         .first()
                         .is_some_and(|value| value.node_id() == node.node_id())
                 })
@@ -373,10 +381,11 @@ fn attribute_of(node: &Node<'_>, attr: &str) -> Option<String> {
 
 pub(super) fn unchecked_status<'t>(solve: &Node<'t>) -> Option<Node<'t>> {
     let statement = solve.parent()?;
-    if statement.kind() != "expression_statement" || called(solve)?.as_str() != "solve" {
+    if statement.kind() != "expression_statement" || called_method_name(solve)?.as_str() != "solve"
+    {
         return None;
     }
-    let binding = receiver(solve)?;
+    let binding = call_receiver(solve)?;
     let name = identifier(&binding)?;
     let problem = cvxpy_problem(&binding)?;
     let mut owned = std::collections::BTreeSet::new();
@@ -394,7 +403,7 @@ pub(super) fn unchecked_status<'t>(solve: &Node<'t>) -> Option<Node<'t>> {
         for node in next.dfs() {
             if attribute_of(&node, "status").as_deref() == Some(&name)
                 || (node.kind() == "call"
-                    && called(&node).as_deref() == Some("solve")
+                    && called_method_name(&node).as_deref() == Some("solve")
                     && receiver_name(&node).as_deref() == Some(&name))
             {
                 return None;
@@ -419,19 +428,19 @@ pub(super) fn unchecked_status<'t>(solve: &Node<'t>) -> Option<Node<'t>> {
 }
 
 fn receiver_name(call: &Node<'_>) -> Option<String> {
-    identifier(&receiver(call)?)
+    identifier(&call_receiver(call)?)
 }
 
 pub(super) fn fit_on_holdout<'t>(fit: &Node<'t>) -> Option<Node<'t>> {
-    if called(fit)?.as_str() != "fit" {
+    if called_method_name(fit)?.as_str() != "fit" {
         return None;
     }
-    let target = receiver(fit)?;
+    let target = call_receiver(fit)?;
     let constructor = local_value(&target)?;
     if problem_kind(&constructor)? != "skfolio" {
         return None;
     }
-    let data = identifier(args(fit).first()?)?;
+    let data = identifier(positional_call_args(fit).first()?)?;
     let parent = fit.parent()?;
     let (name, statement) = if let Some((left, right)) = assignments(&parent) {
         if right.node_id() != fit.node_id() {
@@ -455,13 +464,13 @@ pub(super) fn fit_on_holdout<'t>(fit: &Node<'t>) -> Option<Node<'t>> {
                 }
                 if resolved_call(&right).as_deref()
                     == Some("sklearn.model_selection.train_test_split")
-                    && args(&right)
+                    && positional_call_args(&right)
                         .as_slice()
                         .first()
                         .and_then(identifier)
                         .as_deref()
                         == Some(&data)
-                    && args(&right).len() == 1
+                    && positional_call_args(&right).len() == 1
                     && matches!(left.kind().as_ref(), "pattern_list" | "tuple_pattern")
                 {
                     holdout = left.named_children().nth(1).as_ref().and_then(identifier);
@@ -470,10 +479,15 @@ pub(super) fn fit_on_holdout<'t>(fit: &Node<'t>) -> Option<Node<'t>> {
             if node.kind() != "call" {
                 continue;
             }
-            let Some(method) = called(&node) else {
+            let Some(method) = called_method_name(&node) else {
                 continue;
             };
-            if receiver(&node).as_ref().and_then(identifier).as_deref() != Some(&name) {
+            if call_receiver(&node)
+                .as_ref()
+                .and_then(identifier)
+                .as_deref()
+                != Some(&name)
+            {
                 continue;
             }
             if method == "fit" {
@@ -481,7 +495,7 @@ pub(super) fn fit_on_holdout<'t>(fit: &Node<'t>) -> Option<Node<'t>> {
             }
             if matches!(method.as_str(), "predict" | "score")
                 && holdout.is_some()
-                && args(&node).first().and_then(identifier) == holdout
+                && positional_call_args(&node).first().and_then(identifier) == holdout
             {
                 return Some(fit.clone());
             }

@@ -1,10 +1,9 @@
 use std::collections::BTreeMap;
 
 use crate::ledger::python_ast::{
-    assignments, call_receiver as receiver, called_method_name as called, enclosing_scope as owner,
-    identifier, is_cv_search_estimator, is_optuna_integration_symbol, is_optuna_search_cv,
-    is_python_scope as scope, local_nodes, positional_call_args as args, resolved_call,
-    scope_qualified_name as qualified,
+    assignments, call_receiver, called_method_name, enclosing_scope, identifier,
+    is_cv_search_estimator, is_optuna_integration_symbol, is_optuna_search_cv, is_python_scope,
+    local_nodes, positional_call_args, resolved_call, scope_qualified_name,
 };
 use crate::ledger::{FindingPlace, LedgerFinding};
 use crate::names::{is_bound, is_parameter_name};
@@ -35,7 +34,7 @@ fn split_pair(left: &Node<'_>, right: &Node<'_>) -> Option<(Pair, Pair)> {
 }
 
 fn same_local_binding(use_site: &Node<'_>, name: &str, definition: &Node<'_>) -> bool {
-    owner(use_site).is_some_and(|scope| {
+    enclosing_scope(use_site).is_some_and(|scope| {
         let mut binds = local_nodes(&scope).filter(|node| {
             node.kind() == "identifier"
                 && node.text() == name
@@ -50,10 +49,10 @@ fn same_local_binding(use_site: &Node<'_>, name: &str, definition: &Node<'_>) ->
 
 fn constructor_key(call: &Node<'_>) -> Option<String> {
     if matches!(
-        called(call)?.as_str(),
+        called_method_name(call)?.as_str(),
         "fit" | "conformalize" | "fit_conformalize"
     ) {
-        return constructor_key(&receiver(call)?);
+        return constructor_key(&call_receiver(call)?);
     }
     resolved_call(call)
 }
@@ -357,7 +356,7 @@ fn grouped_splitter(name: &str) -> bool {
 
 fn local_assignment_value<'t>(node: &Node<'t>) -> Option<Node<'t>> {
     let name = identifier(node)?;
-    local_nodes(&owner(node)?)
+    local_nodes(&enclosing_scope(node)?)
         .filter_map(|item| assignments(&item))
         .find_map(|(left, right)| {
             (left.text() == name && same_local_binding(node, &name, &left)).then_some(right)
@@ -418,8 +417,8 @@ fn cv_parameter_write<'t>(node: &Node<'t>, search_name: &str) -> CvParameterUpda
     {
         return CvParameterUpdate::Known(value);
     }
-    if called(node).as_deref() == Some("set_params")
-        && receiver(node)
+    if called_method_name(node).as_deref() == Some("set_params")
+        && call_receiver(node)
             .and_then(|object| identifier(&object))
             .as_deref()
             == Some(search_name)
@@ -439,11 +438,11 @@ fn standalone_cv_update_before_fit(update: &Node<'_>, fit: &Node<'_>) -> bool {
 
 fn cv_parameter_chain(mut call: Node<'_>) -> Option<(Node<'_>, CvParameterUpdate<'_>)> {
     let mut update = CvParameterUpdate::Unchanged;
-    while called(&call).as_deref() == Some("set_params") {
+    while called_method_name(&call).as_deref() == Some("set_params") {
         if matches!(update, CvParameterUpdate::Unchanged) {
             update = cv_parameter_update(&call);
         }
-        call = receiver(&call)?;
+        call = call_receiver(&call)?;
     }
     Some((call, update))
 }
@@ -459,7 +458,7 @@ fn optuna_search_cv_splitter<'t>(fit: &Node<'t>, search: &Node<'t>) -> Option<No
     if matches!(fit_update, CvParameterUpdate::Unchanged)
         && let Some(name) = identifier(&search)
     {
-        for update in local_nodes(&owner(fit)?).filter(|node| {
+        for update in local_nodes(&enclosing_scope(fit)?).filter(|node| {
             let start = node.range().start;
             start > constructor.range().start
                 && start < fit.range().start
@@ -482,7 +481,7 @@ fn optuna_search_cv_splitter<'t>(fit: &Node<'t>, search: &Node<'t>) -> Option<No
 
 /// Checks whether OptunaSearchCV.fit omits the group labels required by its splitter.
 pub(crate) fn optuna_search_cv_missing_groups(fit: &Node<'_>) -> bool {
-    if args(fit)
+    if positional_call_args(fit)
         .get(2)
         .is_some_and(|groups| groups.kind() != "none")
         || keyword_arg(fit, "groups").is_some_and(|groups| groups.kind() != "none")
@@ -490,7 +489,7 @@ pub(crate) fn optuna_search_cv_missing_groups(fit: &Node<'_>) -> bool {
     {
         return false;
     }
-    let Some(search) = receiver(fit) else {
+    let Some(search) = call_receiver(fit) else {
         return false;
     };
     optuna_search_cv_splitter(fit, &search)
@@ -505,21 +504,23 @@ pub(crate) fn optuna_search_cv_missing_groups(fit: &Node<'_>) -> bool {
 
 fn split_conflict(call: &Node<'_>, nodes: &[Node<'_>]) -> bool {
     if keyword_arg(call, "shuffle").is_some_and(|value| value.kind() != "true")
-        || args(call).iter().any(|arg| arg.kind().ends_with("splat"))
+        || positional_call_args(call)
+            .iter()
+            .any(|arg| arg.kind().ends_with("splat"))
     {
         return false;
     }
-    let Some(original) = pair(&args(call)) else {
+    let Some(original) = pair(&positional_call_args(call)) else {
         return false;
     };
     nodes
         .iter()
-        .filter(|other| called(other).as_deref() == Some("split"))
+        .filter(|other| called_method_name(other).as_deref() == Some("split"))
         .any(|other| {
-            let Some(splitter) = receiver(other) else {
+            let Some(splitter) = call_receiver(other) else {
                 return false;
             };
-            let argument = args(other);
+            let argument = positional_call_args(other);
             if pair(&argument).is_some_and(|pair| pair != original)
                 || argument.first().and_then(identifier).as_deref() != Some(original.0.as_str())
                 || (argument.get(1).is_some() && pair(&argument).is_none())
@@ -602,23 +603,23 @@ fn model_pair_prediction<'t>(
     } else {
         value.clone()
     };
-    let method = called(&prediction)?;
+    let method = called_method_name(&prediction)?;
     if !matches!(
         method.as_str(),
         "predict" | "predict_proba" | "decision_function"
     ) {
         return None;
     }
-    let model = identifier(&receiver(&prediction)?)?;
-    let features = identifier(args(&prediction).first()?)?;
+    let model = identifier(&call_receiver(&prediction)?)?;
+    let features = identifier(positional_call_args(&prediction).first()?)?;
     Some((model, features, method))
 }
 
 fn metric_score<'t>(call: &Node<'t>, nodes: &[Node<'t>]) -> Option<(String, Pair, String)> {
-    if called(call).as_deref() == Some("score") {
+    if called_method_name(call).as_deref() == Some("score") {
         return Some((
-            identifier(&receiver(call)?)?,
-            pair(&args(call))?,
+            identifier(&call_receiver(call)?)?,
+            pair(&positional_call_args(call))?,
             "score".to_owned(),
         ));
     }
@@ -626,7 +627,7 @@ fn metric_score<'t>(call: &Node<'t>, nodes: &[Node<'t>]) -> Option<(String, Pair
     if !name.starts_with("sklearn.metrics.") {
         return None;
     }
-    let args = args(call);
+    let args = positional_call_args(call);
     let target = identifier(args.first()?)?;
     let (model, features, method) = model_pair_prediction(args.get(1)?, nodes)?;
     let options: Vec<_> = call
@@ -646,9 +647,12 @@ fn fitted_on(call: &Node<'_>, nodes: &[Node<'_>], model: &str, train: &Pair) -> 
     nodes.iter().any(|fit| {
         fit.kind() == "call"
             && fit.range().start < call.range().start
-            && called(fit).as_deref() == Some("fit")
-            && receiver(fit).and_then(|node| identifier(&node)).as_deref() == Some(model)
-            && pair(&args(fit)).as_ref() == Some(train)
+            && called_method_name(fit).as_deref() == Some("fit")
+            && call_receiver(fit)
+                .and_then(|node| identifier(&node))
+                .as_deref()
+                == Some(model)
+            && pair(&positional_call_args(fit)).as_ref() == Some(train)
     })
 }
 
@@ -693,7 +697,7 @@ impl<'t> LocalReview<'_, 't> {
         let Some(constructor) = constructor else {
             return;
         };
-        let binding = qualified(call, &model);
+        let binding = scope_qualified_name(call, &model);
         if resolved_call(call).as_deref() == Some("sklearn.metrics.mean_pinball_loss")
             && let Some(alpha) = numeric(call, "alpha")
             && let Some(quantile) = quantile_fit(&constructor)
@@ -702,7 +706,7 @@ impl<'t> LocalReview<'_, 't> {
             self.record(call, Kind::MetricLossMismatch, Some(binding.clone()),
                 format!("mean_pinball_loss uses alpha {alpha} for {model}, trained at quantile {quantile}. Score the intended quantile."));
         }
-        let Some(model_scope) = owner(call) else {
+        let Some(model_scope) = enclosing_scope(call) else {
             return;
         };
         if model_constructor(&constructor, &model_scope).is_none() {
@@ -750,10 +754,10 @@ impl<'t> LocalReview<'_, 't> {
     }
 
     fn unscaled_fit(&mut self, call: &Node<'t>) {
-        if called(call).as_deref() != Some("fit") {
+        if called_method_name(call).as_deref() != Some("fit") {
             return;
         }
-        let Some(target) = receiver(call) else {
+        let Some(target) = call_receiver(call) else {
             return;
         };
         let (binding, constructor_node, constructor_name) = if let Some(model) = identifier(&target)
@@ -771,7 +775,7 @@ impl<'t> LocalReview<'_, 't> {
             let Some(name) = constructor_key(&constructor) else {
                 return;
             };
-            (Some(qualified(call, &model)), constructor, name)
+            (Some(scope_qualified_name(call, &model)), constructor, name)
         } else {
             let Some(name) = constructor_key(&target) else {
                 return;
@@ -862,7 +866,7 @@ fn loop_call_flags(body: &Node<'_>) -> (bool, bool, bool) {
         if node.kind() != "call" {
             continue;
         }
-        match called(&node).as_deref() {
+        match called_method_name(&node).as_deref() {
             Some("fit" | "fit_transform") => has_fit = true,
             Some("predict" | "predict_proba" | "decision_function" | "score") => {
                 has_eval = true;
@@ -879,7 +883,7 @@ fn loop_call_flags(body: &Node<'_>) -> (bool, bool, bool) {
 }
 
 fn split_loop_target<'t>(left: &Node<'t>, right: &Node<'t>) -> Option<(Node<'t>, String)> {
-    if called(right).as_deref() == Some("split") {
+    if called_method_name(right).as_deref() == Some("split") {
         let names: Vec<_> = left.named_children().collect();
         let train = (names.len() == 2)
             .then(|| identifier(&names[0]))
@@ -892,8 +896,8 @@ fn split_loop_target<'t>(left: &Node<'t>, right: &Node<'t>) -> Option<(Node<'t>,
             .and_then(|f| identifier(&f))
             .as_deref()
             == Some("enumerate")
-        && let Some(inner) = args(right).into_iter().next()
-        && called(&inner).as_deref() == Some("split")
+        && let Some(inner) = positional_call_args(right).into_iter().next()
+        && called_method_name(&inner).as_deref() == Some("split")
     {
         let outer: Vec<_> = left.named_children().collect();
         let train = outer
@@ -907,7 +911,7 @@ fn split_loop_target<'t>(left: &Node<'t>, right: &Node<'t>) -> Option<(Node<'t>,
 }
 
 fn is_expanding_walk_forward(split_call: &Node<'_>) -> bool {
-    receiver(split_call).is_some_and(|recv| {
+    call_receiver(split_call).is_some_and(|recv| {
         recv.kind() == "call"
             && recv.field("function").is_some_and(|f| {
                 f.text().as_ref() == "WalkForward" || f.text().as_ref().ends_with(".WalkForward")
@@ -948,7 +952,7 @@ pub(super) struct ModelStaticReview {
 pub(super) fn inspect_models(root: &Node<'_>, file: &str) -> ModelStaticReview {
     let mut bindings: BTreeMap<String, Vec<usize>> = BTreeMap::new();
     let mut findings = Vec::new();
-    for scope in root.dfs().filter(scope) {
+    for scope in root.dfs().filter(is_python_scope) {
         let mut review = LocalReview {
             file,
             nodes: local_nodes(&scope).collect(),
@@ -960,7 +964,7 @@ pub(super) fn inspect_models(root: &Node<'_>, file: &str) -> ModelStaticReview {
                 && model_constructor(&right, &scope).is_some()
             {
                 bindings
-                    .entry(qualified(&item, &name))
+                    .entry(scope_qualified_name(&item, &name))
                     .or_default()
                     .push(item.start_pos().line() + 1);
             }
@@ -1017,12 +1021,12 @@ fn evaluation_pair(fit: &Node<'_>, library: &str) -> Option<Pair> {
 
 /// Returns the resolved test pair when a booster fit uses it for stopping and later scores it.
 pub(crate) fn early_stop_test_pair(fit: &Node<'_>, library: &str) -> Option<(String, String)> {
-    let model = identifier(&receiver(fit)?)?;
+    let model = identifier(&call_receiver(fit)?)?;
     let test = evaluation_pair(fit, library)?;
     if !test_named(&test.0) || !test_named(&test.1) {
         return None;
     }
-    let scope = owner(fit)?;
+    let scope = enclosing_scope(fit)?;
     let nodes: Vec<_> = local_nodes(&scope).collect();
     let constructor = nodes
         .iter()
@@ -1065,9 +1069,12 @@ pub(crate) fn early_stop_test_pair(fit: &Node<'_>, library: &str) -> Option<(Str
     });
     let scores_test = nodes.iter().any(|call| {
         call.range().start > fit.range().start
-            && called(call).as_deref() == Some("score")
-            && receiver(call).and_then(|node| identifier(&node)).as_deref() == Some(&model)
-            && pair(&args(call)).as_ref() == Some(&test)
+            && called_method_name(call).as_deref() == Some("score")
+            && call_receiver(call)
+                .and_then(|node| identifier(&node))
+                .as_deref()
+                == Some(&model)
+            && pair(&positional_call_args(call)).as_ref() == Some(&test)
     });
     (split && scores_test).then_some(test)
 }
@@ -1078,5 +1085,8 @@ pub(super) fn model_binding_at(root: &Node<'_>, line: usize, column: usize) -> O
             && node.start_pos().line() + 1 == line
             && node.start_pos().column(node) + 1 == column
     })?;
-    Some(qualified(&call, &identifier(&receiver(&call)?)?))
+    Some(scope_qualified_name(
+        &call,
+        &identifier(&call_receiver(&call)?)?,
+    ))
 }

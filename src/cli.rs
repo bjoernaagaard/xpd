@@ -604,7 +604,7 @@ fn rules(options: RulesOptions, default: Format) -> Result<ExitCode> {
         .then(|| catalog::load_categories(project))
         .transpose()?;
     let entries = catalog.entries();
-    let review = crate::chart_review::inventory()?;
+    let review = crate::chart_review::load()?;
     let selected = entries.iter().filter_map(|entry| {
         let labels = policy.as_ref().map(|policy| entry.categories(policy));
         category

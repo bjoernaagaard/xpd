@@ -37,7 +37,7 @@ use crate::output::Format;
 use crate::syntax;
 use crate::workspace::Workspace;
 
-pub(crate) use inventory::{Inventory, Tier, catalog, load as inventory};
+pub(crate) use inventory::{Inventory, Tier, catalog, load};
 
 pub(crate) type Finding = ledger::LedgerFinding<Kind>;
 
@@ -241,7 +241,7 @@ pub(crate) struct ChartReviewArgs {
 impl ChartReviewArgs {
     pub(crate) fn run(self, default: Format) -> Result<ExitCode> {
         let books_filter = self.book;
-        inventory()?.check_book_keys(&books_filter)?;
+        load()?.check_book_keys(&books_filter)?;
         let tiers_filter = self.tier;
         if self.questions {
             return print_questions(
@@ -364,7 +364,7 @@ fn print_questions(
     books_filter: &[String],
     tiers_filter: &[Tier],
 ) -> Result<ExitCode> {
-    let inv = inventory()?;
+    let inv = load()?;
     let filtered: Vec<&inventory::Question> = inv
         .questions
         .iter()
@@ -504,7 +504,7 @@ fn survey(
     books_filter: &[String],
     tiers_filter: &[Tier],
 ) -> Result<SurveyOutput<Kind, Read>> {
-    let inv = inventory()?;
+    let inv = load()?;
     let files = &listing.files;
     let workspace = files
         .iter()

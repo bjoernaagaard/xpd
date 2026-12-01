@@ -24,9 +24,9 @@ use super::durable::{
     start_command,
 };
 use super::orchestration::{
-    ACT_FINISH_RUN, ACT_GATE_FIX, ACT_INIT_BASELINE, ACT_VALIDATE_PLAN, BaselineOutput,
-    Command as RunCommand, CommandEnvelope, FinishOutput, FixOutcome, GateOutput, JournalState,
-    Receipt, ReceiptOutcome, RunStartInput, Snapshot, ValidatePlanOutput,
+    ACT_FINISH_RUN, ACT_GATE_FIX, ACT_INIT_BASELINE, ACT_VALIDATE_PLAN, BaselineOutput, Command,
+    CommandEnvelope, FinishOutput, FixOutcome, GateOutput, JournalState, Receipt, ReceiptOutcome,
+    RunStartInput, Snapshot, ValidatePlanOutput,
 };
 use super::run_journal::{AnswerRecord, RunJournal};
 use super::run_probes::{Renamed, RunWorkspace};
@@ -193,7 +193,7 @@ impl WorktreeRunStore {
         generation: u64,
         measurements: LocalMeasurements,
         kind: &str,
-        command: RunCommand,
+        command: Command,
     ) -> Result<(RunJournal, Receipt)> {
         let envelope = CommandEnvelope {
             command_id: command_id(kind),

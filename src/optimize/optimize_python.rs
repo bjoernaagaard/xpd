@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::Path;
 
-use crate::ledger::python_ast::{called_method_name as called, imports_of, root_name};
+use crate::ledger::python_ast::{called_method_name, imports_of, root_name};
 use crate::source;
 use crate::syntax::{Node, Root};
 
@@ -304,7 +304,8 @@ fn writes(node: &Node<'_>) -> Vec<String> {
             names.extend(object.and_then(|function| root_name(&function)));
         }
         "call" => {
-            let changes = called(node).is_some_and(|name| IMPURE.contains(&name.as_str()));
+            let changes =
+                called_method_name(node).is_some_and(|name| IMPURE.contains(&name.as_str()));
             let object = (node.field("function")).filter(|function| function.kind() == "attribute");
             if changes {
                 names.extend(object.and_then(|function| root_name(&function)));
@@ -344,7 +345,7 @@ fn reads(node: &Node<'_>) -> HashSet<String> {
 /// caller, as a class does, and its name does not say that its result changes from one call to
 /// the next.
 fn pure(call: &Node<'_>) -> bool {
-    let Some(name) = called(call) else {
+    let Some(name) = called_method_name(call) else {
         return false;
     };
     let written = call
@@ -452,7 +453,7 @@ fn is_mask_expr(node: &Node<'_>) -> bool {
             .children()
             .find(Node::is_named)
             .is_some_and(|inner| is_mask_expr(&inner)),
-        "call" => called(node).is_some_and(|name| MASK_CALLS.contains(&name.as_str())),
+        "call" => called_method_name(node).is_some_and(|name| MASK_CALLS.contains(&name.as_str())),
         _ => false,
     }
 }
@@ -461,7 +462,9 @@ fn is_mask_expr(node: &Node<'_>) -> bool {
 fn is_list_expr(node: &Node<'_>) -> bool {
     match node.kind().as_ref() {
         "list" | "list_comprehension" => true,
-        "call" => called(node).is_some_and(|name| matches!(name.as_str(), "list" | "tolist")),
+        "call" => {
+            called_method_name(node).is_some_and(|name| matches!(name.as_str(), "list" | "tolist"))
+        }
         _ => false,
     }
 }
@@ -782,7 +785,7 @@ impl<'t> Function<'t> {
                 };
                 let idx_text = one_line(&idx);
                 let reason = if value.kind() == "call" {
-                    match (called(&value).as_deref(), idx_text.as_str()) {
+                    match (called_method_name(&value).as_deref(), idx_text.as_str()) {
                         (Some("diff"), "0" | "-1") => Some(format!(
                             "builds the full diff array only to take element {idx_text}"
                         )),
@@ -803,7 +806,8 @@ impl<'t> Function<'t> {
                         .field("attribute")
                         .is_some_and(|attr| attr.text().as_ref() == "iloc")
                     && value.field("object").is_some_and(|obj| {
-                        obj.kind() == "call" && called(&obj).as_deref() == Some("sort_values")
+                        obj.kind() == "call"
+                            && called_method_name(&obj).as_deref() == Some("sort_values")
                     })
                     && matches!(idx_text.as_str(), "0" | "-1")
                 {
@@ -817,11 +821,12 @@ impl<'t> Function<'t> {
                     found.push(self.materialized_finding(node, &reason));
                 }
             } else if node.kind() == "call"
-                && matches!(called(node).as_deref(), Some("head" | "tail"))
+                && matches!(called_method_name(node).as_deref(), Some("head" | "tail"))
                 && let Some(function) = node.field("function")
                 && function.kind() == "attribute"
                 && function.field("object").is_some_and(|obj| {
-                    obj.kind() == "call" && called(&obj).as_deref() == Some("sort_values")
+                    obj.kind() == "call"
+                        && called_method_name(&obj).as_deref() == Some("sort_values")
                 })
                 && let Some(args) = node.field("arguments")
             {
@@ -992,7 +997,7 @@ impl<'t> Function<'t> {
                 Some(true)
             }
             "call" => {
-                let name = called(node)?;
+                let name = called_method_name(node)?;
                 if CONTRACTORS.contains(&name.as_str()) {
                     return Some(true);
                 }
@@ -1071,7 +1076,7 @@ fn preserves_matrix(rhs: &Node<'_>, name: &str) -> bool {
         | "comparison_operator"
         | "subscript"
         | "parenthesized_expression" => true,
-        "call" => !called(rhs).is_some_and(|c| {
+        "call" => !called_method_name(rhs).is_some_and(|c| {
             matches!(
                 c.as_str(),
                 "least_squares"

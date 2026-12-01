@@ -19,10 +19,10 @@ use lsp_server::{Connection, ErrorCode, Message, Notification, Request, RequestI
 use lsp_types::notification::{
     Cancel, DidChangeConfiguration, DidChangeTextDocument, DidChangeWatchedFiles,
     DidChangeWorkspaceFolders, DidCloseTextDocument, DidOpenTextDocument, DidSaveTextDocument,
-    Exit, Notification as NotificationType, PublishDiagnostics, ShowMessage,
+    Exit, Notification as _, PublishDiagnostics, ShowMessage,
 };
 use lsp_types::request::{
-    CodeActionRequest, DocumentDiagnosticRequest, HoverRequest, Request as RequestType, Shutdown,
+    CodeActionRequest, DocumentDiagnosticRequest, HoverRequest, Request as _, Shutdown,
     WorkspaceDiagnosticRefresh,
 };
 use lsp_types::{
@@ -627,7 +627,7 @@ impl<'c> Server<'c> {
         let _ = self.connection.sender.send(message);
     }
 
-    fn notify<N: NotificationType>(&self, params: N::Params) {
+    fn notify<N: lsp_types::notification::Notification>(&self, params: N::Params) {
         self.send(Notification::new(N::METHOD.to_owned(), params).into());
     }
 

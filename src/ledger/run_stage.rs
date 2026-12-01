@@ -26,7 +26,7 @@ use super::gate_judge::{
 };
 use super::model_evidence::ModelEvidence;
 use super::orchestration::{
-    Command as RunCommand, FinishOutput, Receipt, ReceiptOutcome, RunStartInput, ValidatePlanOutput,
+    Command, FinishOutput, Receipt, ReceiptOutcome, RunStartInput, ValidatePlanOutput,
 };
 use super::packets::ReviewCoverage;
 use super::question_catalog::QuestionCatalog;
@@ -396,7 +396,7 @@ impl RunHandle<'_> {
         &self,
         measurements: LocalMeasurements,
         kind: &str,
-        command: RunCommand,
+        command: Command,
     ) -> Result<(RunJournal, Receipt)> {
         self.store
             .send(self.generation, measurements, kind, command)
@@ -497,7 +497,7 @@ fn plan_run<K: LedgerKind>(
         }),
         ..at.measurements()
     };
-    let planned = RunCommand::Plan {
+    let planned = Command::Plan {
         fixes: convert_json_shape(&plan.fixes)?,
         accepted: convert_json_shape(&plan.accepted)?,
         answered: plan.answered,
@@ -509,7 +509,7 @@ fn plan_run<K: LedgerKind>(
 
 fn approve_run(mut at: RunHandle<'_>, fix: String) -> Result<(RunJournal, bool)> {
     at.journal.fix_mut(&fix)?;
-    let (journal, receipt) = at.send(at.measurements(), "approve", RunCommand::Approve { fix })?;
+    let (journal, receipt) = at.send(at.measurements(), "approve", Command::Approve { fix })?;
     require_applied_receipt(&receipt)?;
     Ok((journal, true))
 }
@@ -522,7 +522,7 @@ fn drop_run(mut at: RunHandle<'_>, fix: String, reason: String) -> Result<(RunJo
         "the commit is not {current}, where the run stands. Restore it with `git reset --hard {current}`"
     );
     at.journal.fix_mut(&fix)?;
-    let dropped = RunCommand::Drop { fix, reason, head };
+    let dropped = Command::Drop { fix, reason, head };
     let (journal, receipt) = at.send(at.measurements(), "drop", dropped)?;
     require_applied_receipt(&receipt)?;
     Ok((journal, true))
@@ -539,7 +539,7 @@ fn gate_run(at: &RunHandle<'_>, fix: &str, found: SurveyProbe<'_>) -> Result<(Ru
         gate: Some((fix.to_owned(), convert_json_shape(&measured)?)),
         ..at.measurements()
     };
-    let gated = RunCommand::Gate {
+    let gated = Command::Gate {
         fix: fix.to_owned(),
         head,
     };
@@ -589,7 +589,7 @@ fn finish_run(at: RunHandle<'_>, found: SurveyProbe<'_>) -> Result<(RunJournal, 
         }),
         ..at.measurements()
     };
-    let (journal, receipt) = at.send(measurements, "finish", RunCommand::Finish)?;
+    let (journal, receipt) = at.send(measurements, "finish", Command::Finish)?;
     if receipt.outcome == ReceiptOutcome::Applied {
         report_finish(&journal, &surveyed);
         remove_if_present(&migrated_path(&at.workspace.journal))?;
