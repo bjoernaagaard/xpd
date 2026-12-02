@@ -462,6 +462,30 @@ fn optuna_integration_rule_applies(rule_name: &str, call: &Node<'_>) -> bool {
     }
 }
 
+fn resolve_rule_message(rule: &Rule, m: &NodeMatch<'_, StrDoc<SupportLang>>) -> Option<String> {
+    let detector = crate::math_opt::opt_rule_detector(rule.id.package(), rule.id.name());
+    if detector.is_some_and(|detect| detect(m).is_none()) {
+        return None;
+    }
+    if rule.id.package() == "optuna_integration"
+        && !optuna_integration_rule_applies(rule.id.name(), m)
+    {
+        return None;
+    }
+    if rule.id.name() == "early-stop-on-test" && matches!(rule.id.package(), "xgboost" | "lightgbm")
+    {
+        let (x, y) = crate::modeling::early_stop_test_pair(m, rule.id.package())?;
+        return Some(format!(
+            "{} Held-out pair: {x}, {y}.",
+            rule.config.get_message(m)
+        ));
+    }
+    if rule.id.package() == "python" && rule.id.name() == "repeated-block" {
+        return crate::bloat::repeated_block_message(m);
+    }
+    Some(rule.config.get_message(m))
+}
+
 pub(crate) fn analyze(file: File<'_>, src: &str, catalog: &Catalog, edits: Edits) -> Linted {
     let language = language_of(file.path);
     if !catalog
@@ -503,25 +527,8 @@ pub(crate) fn analyze(file: File<'_>, src: &str, catalog: &Catalog, edits: Edits
         }
         let unbound = unbound_names(pack, imports.as_deref());
         for m in matches {
-            let detector = crate::math_opt::opt_rule_detector(rule.id.package(), rule.id.name());
-            if detector.is_some_and(|detect| detect(&m).is_none()) {
+            let Some(message) = resolve_rule_message(rule, &m) else {
                 continue;
-            }
-            if rule.id.package() == "optuna_integration"
-                && !optuna_integration_rule_applies(rule.id.name(), &m)
-            {
-                continue;
-            }
-            let message = if rule.id.name() == "early-stop-on-test"
-                && matches!(rule.id.package(), "xgboost" | "lightgbm")
-            {
-                let Some((x, y)) = crate::modeling::early_stop_test_pair(&m, rule.id.package())
-                else {
-                    continue;
-                };
-                format!("{} Held-out pair: {x}, {y}.", rule.config.get_message(&m))
-            } else {
-                rule.config.get_message(&m)
             };
             let start = m.start_pos();
             let fix = level.and_then(|level| context.build(rule, &m, pack, &unbound, level));

@@ -1,0 +1,6 @@
+id: repeated-block
+language: python
+severity: warning
+message: This function repeats three or more structurally identical statement groups that differ in one name part. Replace them with one for loop over the varying part that builds each name from it and updates one dict with derived |= ....
+rule:
+  kind: function_definition

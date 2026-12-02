@@ -5,6 +5,7 @@ mod animate;
 mod animate_workflow;
 mod audit;
 mod author;
+mod bloat;
 mod cases;
 mod catalog;
 mod category;

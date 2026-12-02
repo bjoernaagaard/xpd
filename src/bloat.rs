@@ -1,0 +1,453 @@
+//! Proactive Python bloat detectors wired into `xpd check`.
+
+use std::collections::{HashMap, HashSet};
+use std::hash::{DefaultHasher, Hash, Hasher};
+
+use crate::syntax::Node;
+
+/// Fewest repeated occurrences of a structurally identical statement group to flag.
+const MIN_REPEATED_GROUPS: usize = 3;
+/// Maximum distinct varying parts printed in a `python/repeated-block` message.
+const MAX_PARTS_SHOWN: usize = 4;
+
+/// A leaf token captured from a statement for structural comparison.
+#[derive(Debug)]
+struct LeafToken {
+    kind_id: u16,
+    text: String,
+    may_vary: bool,
+}
+
+/// Canonical tree skeleton and tokens for one executable statement.
+#[derive(Debug)]
+struct StmtTokens {
+    skeleton: Vec<(u16, usize)>,
+    leaves: Vec<LeafToken>,
+    fingerprint: u64,
+}
+
+/// Best repeated-block match found inside one function.
+#[derive(Debug)]
+struct RepeatedGroup {
+    occurrences: usize,
+    group_size: usize,
+    parts: Vec<String>,
+}
+
+/// Returns the diagnostic message if `func` repeats three or more structurally identical
+/// statement groups that differ in one name part.
+pub(crate) fn repeated_block_message(func: &Node<'_>) -> Option<String> {
+    let body = func.field("body")?;
+    let mut blocks = Vec::new();
+    collect_owned_blocks(&body, &mut blocks);
+    let mut best: Option<RepeatedGroup> = None;
+    for block in blocks {
+        if let Some(group) = find_repeated_group_in_block(&block) {
+            let score = group.occurrences * group.group_size;
+            let better = best
+                .as_ref()
+                .is_none_or(|prev| score > prev.occurrences * prev.group_size);
+            if better {
+                best = Some(group);
+            }
+        }
+    }
+    let group = best?;
+    let shown = group
+        .parts
+        .iter()
+        .take(MAX_PARTS_SHOWN)
+        .map(|part| format!("`{part}`"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let extra = if group.parts.len() > MAX_PARTS_SHOWN {
+        format!(", and {} more", group.parts.len() - MAX_PARTS_SHOWN)
+    } else {
+        String::new()
+    };
+    let label = if group.group_size == 1 {
+        "1-statement".to_owned()
+    } else {
+        format!("{}-statement", group.group_size)
+    };
+    Some(format!(
+        "This function repeats {} structurally identical {label} blocks that differ only in {shown}{extra}. Replace them with one for loop over the varying part that builds each name from it and updates one dict with derived |= ....",
+        group.occurrences
+    ))
+}
+
+/// Collects every statement `block` owned by a function body, excluding nested definitions.
+fn collect_owned_blocks<'r>(node: &Node<'r>, blocks: &mut Vec<Node<'r>>) {
+    if node.kind() == "block" {
+        blocks.push(node.clone());
+    }
+    for child in node.children() {
+        if matches!(&*child.kind(), "function_definition" | "class_definition") {
+            continue;
+        }
+        collect_owned_blocks(&child, blocks);
+    }
+}
+
+/// Whether `statement` is a standalone string expression used as a docstring.
+fn is_docstring_statement(statement: &Node<'_>) -> bool {
+    if statement.kind() != "expression_statement" {
+        return false;
+    }
+    let Some(value) = statement.named_children().next() else {
+        return false;
+    };
+    matches!(&*value.kind(), "string" | "concatenated_string") && !has_interpolation(&value)
+}
+
+/// Whether `node` contains an f-string `interpolation` descendant.
+fn has_interpolation(node: &Node<'_>) -> bool {
+    node.dfs().any(|part| part.kind() == "interpolation")
+}
+
+/// Extracts the inner content of a plain string literal without quotes.
+fn unquote_string(raw: &str) -> String {
+    let body = raw
+        .trim_start_matches(['r', 'R', 'u', 'U', 'b', 'B', 'f', 'F'])
+        .trim();
+    for quote in ["\"\"\"", "'''", "\"", "'"] {
+        if let Some(inner) = body
+            .strip_prefix(quote)
+            .and_then(|rest| rest.strip_suffix(quote))
+        {
+            return inner.to_owned();
+        }
+    }
+    body.to_owned()
+}
+
+/// Whether an identifier node may vary across structurally identical blocks.
+fn identifier_may_vary(node: &Node<'_>) -> bool {
+    let Some(parent) = node.parent() else {
+        return true;
+    };
+    match &*parent.kind() {
+        "call" => parent
+            .field("function")
+            .is_none_or(|callee| callee.node_id() != node.node_id()),
+        "attribute" => parent
+            .field("attribute")
+            .is_none_or(|attr| attr.node_id() != node.node_id()),
+        "keyword_argument" => parent
+            .field("name")
+            .is_none_or(|name| name.node_id() != node.node_id()),
+        _ => true,
+    }
+}
+
+/// Walks `node` to populate `skeleton` and `leaves`.
+fn visit_statement(node: &Node<'_>, skeleton: &mut Vec<(u16, usize)>, leaves: &mut Vec<LeafToken>) {
+    let kind = node.kind();
+    if kind.contains("comment") {
+        return;
+    }
+    if kind == "string" && !has_interpolation(node) {
+        skeleton.push((node.kind_id(), 0));
+        leaves.push(LeafToken {
+            kind_id: node.kind_id(),
+            text: unquote_string(&node.text()),
+            may_vary: true,
+        });
+        return;
+    }
+    let children: Vec<_> = node
+        .children()
+        .filter(|child| !child.kind().contains("comment"))
+        .collect();
+    skeleton.push((node.kind_id(), children.len()));
+    if children.is_empty() {
+        let may_vary = match &*kind {
+            "identifier" => identifier_may_vary(node),
+            "string_content" => true,
+            _ => false,
+        };
+        leaves.push(LeafToken {
+            kind_id: node.kind_id(),
+            text: node.text().into_owned(),
+            may_vary,
+        });
+        return;
+    }
+    for child in &children {
+        visit_statement(child, skeleton, leaves);
+    }
+}
+
+/// Builds the structural representation and fingerprint of one statement.
+fn tokenize_statement(statement: &Node<'_>) -> StmtTokens {
+    let mut skeleton = Vec::new();
+    let mut leaves = Vec::new();
+    visit_statement(statement, &mut skeleton, &mut leaves);
+    let mut hasher = DefaultHasher::new();
+    skeleton.hash(&mut hasher);
+    for leaf in &leaves {
+        leaf.kind_id.hash(&mut hasher);
+        leaf.may_vary.hash(&mut hasher);
+        if !leaf.may_vary {
+            leaf.text.hash(&mut hasher);
+        }
+    }
+    StmtTokens {
+        skeleton,
+        leaves,
+        fingerprint: hasher.finish(),
+    }
+}
+
+/// Whether two statements have the exact same tree skeleton and identical fixed tokens.
+fn same_structure(a: &StmtTokens, b: &StmtTokens) -> bool {
+    a.fingerprint == b.fingerprint
+        && a.skeleton == b.skeleton
+        && a.leaves.len() == b.leaves.len()
+        && a.leaves.iter().zip(&b.leaves).all(|(left, right)| {
+            left.kind_id == right.kind_id
+                && left.may_vary == right.may_vary
+                && (left.may_vary || left.text == right.text)
+        })
+}
+
+/// Scans one `block` for the strongest repeated statement group differing in one name part.
+fn find_repeated_group_in_block(block: &Node<'_>) -> Option<RepeatedGroup> {
+    let mut stmts = Vec::new();
+    for (index, child) in block.named_children().enumerate() {
+        if child.kind().contains("comment") {
+            continue;
+        }
+        if index == 0 && is_docstring_statement(&child) {
+            continue;
+        }
+        stmts.push(tokenize_statement(&child));
+    }
+    let total = stmts.len();
+    if total < MIN_REPEATED_GROUPS {
+        return None;
+    }
+    let mut by_fp: HashMap<u64, Vec<usize>> = HashMap::new();
+    for (index, stmt) in stmts.iter().enumerate() {
+        by_fp.entry(stmt.fingerprint).or_default().push(index);
+    }
+    let mut covered = vec![false; total];
+    let mut best: Option<RepeatedGroup> = None;
+    for group_size in (1..=total / MIN_REPEATED_GROUPS).rev() {
+        for start in 0..=total - MIN_REPEATED_GROUPS * group_size {
+            if covered[start..start + group_size].iter().any(|&used| used) {
+                continue;
+            }
+            let Some(candidates) = by_fp.get(&stmts[start].fingerprint) else {
+                continue;
+            };
+            if candidates.len() < MIN_REPEATED_GROUPS {
+                continue;
+            }
+            let mut starts = vec![start];
+            let mut min_next = start + group_size;
+            for &pos in candidates {
+                if pos < min_next || pos + group_size > total {
+                    continue;
+                }
+                if covered[pos..pos + group_size].iter().any(|&used| used) {
+                    continue;
+                }
+                let matches = (0..group_size)
+                    .all(|offset| same_structure(&stmts[start + offset], &stmts[pos + offset]));
+                if matches {
+                    starts.push(pos);
+                    min_next = pos + group_size;
+                }
+            }
+            if starts.len() < MIN_REPEATED_GROUPS {
+                continue;
+            }
+            let matched = match_starts(&stmts, &starts, group_size);
+            if let Some((used_starts, parts)) = matched {
+                for &pos in &used_starts {
+                    covered[pos..pos + group_size].fill(true);
+                }
+                let group = RepeatedGroup {
+                    occurrences: used_starts.len(),
+                    group_size,
+                    parts,
+                };
+                let score = group.occurrences * group.group_size;
+                let better = best
+                    .as_ref()
+                    .is_none_or(|prev| score > prev.occurrences * prev.group_size);
+                if better {
+                    best = Some(group);
+                }
+            }
+        }
+    }
+    best
+}
+
+/// Checks `starts` as a whole, then falls back to contiguous runs of `starts` spaced by
+/// `group_size` so an unrelated same-shape statement elsewhere does not hide a repeated run.
+fn match_starts(
+    stmts: &[StmtTokens],
+    starts: &[usize],
+    group_size: usize,
+) -> Option<(Vec<usize>, Vec<String>)> {
+    if let Some(parts) = single_varying_part(stmts, starts, group_size) {
+        return Some((starts.to_vec(), parts));
+    }
+    if starts.len() <= MIN_REPEATED_GROUPS {
+        return None;
+    }
+    let mut run_start = 0;
+    while run_start < starts.len() {
+        let mut run_end = run_start + 1;
+        while run_end < starts.len() && starts[run_end] == starts[run_end - 1] + group_size {
+            run_end += 1;
+        }
+        let run = &starts[run_start..run_end];
+        if run.len() >= MIN_REPEATED_GROUPS
+            && let Some(parts) = single_varying_part(stmts, run, group_size)
+        {
+            return Some((run.to_vec(), parts));
+        }
+        run_start = run_end;
+    }
+    None
+}
+
+/// Verifies that every differing leaf across `starts` yields the exact same sequence of
+/// distinct non-empty varying parts.
+fn single_varying_part(
+    stmts: &[StmtTokens],
+    starts: &[usize],
+    group_size: usize,
+) -> Option<Vec<String>> {
+    let mut expected_parts: Option<Vec<String>> = None;
+    let mut differing_positions = 0usize;
+    let mut has_affix = false;
+    for offset in 0..group_size {
+        let leaf_count = stmts[starts[0] + offset].leaves.len();
+        for leaf_idx in 0..leaf_count {
+            let texts: Vec<&str> = starts
+                .iter()
+                .map(|&pos| stmts[pos + offset].leaves[leaf_idx].text.as_str())
+                .collect();
+            if texts.iter().all(|&text| text == texts[0]) {
+                continue;
+            }
+            if !stmts[starts[0] + offset].leaves[leaf_idx].may_vary {
+                return None;
+            }
+            differing_positions += 1;
+            let (parts, affix) = extract_varying_parts(&texts)?;
+            has_affix |= affix;
+            match &expected_parts {
+                Some(expected) if *expected != parts => return None,
+                Some(_) => {}
+                None => expected_parts = Some(parts),
+            }
+        }
+    }
+    let parts = expected_parts?;
+    if !has_affix || (group_size == 1 && differing_positions < 2) {
+        return None;
+    }
+    Some(parts)
+}
+
+/// Strips the longest common prefix and suffix of `texts`, returning the distinct non-empty
+/// middle parts and whether a non-empty prefix or suffix was shared.
+fn extract_varying_parts(texts: &[&str]) -> Option<(Vec<String>, bool)> {
+    let first = texts.first()?;
+    let min_bytes = texts.iter().map(|text| text.len()).min()?;
+    let mut prefix = longest_common_prefix(texts, min_bytes);
+    let mut suffix = longest_common_suffix(texts, min_bytes.saturating_sub(prefix));
+    if prefix + suffix >= min_bytes {
+        let backed_prefix = back_off_to_separator(&first[..prefix]);
+        if backed_prefix < prefix {
+            prefix = backed_prefix;
+            suffix = longest_common_suffix(texts, min_bytes.saturating_sub(prefix));
+        }
+    }
+    if prefix + suffix >= min_bytes {
+        let suffix_slice = &first[first.len() - suffix..];
+        let backed_suffix = back_off_suffix_to_separator(suffix_slice);
+        if backed_suffix < suffix {
+            suffix = backed_suffix;
+        }
+    }
+    let mut parts = Vec::with_capacity(texts.len());
+    let mut unique = HashSet::with_capacity(texts.len());
+    for &text in texts {
+        let end = text.len().checked_sub(suffix)?;
+        if prefix >= end || !text.is_char_boundary(prefix) || !text.is_char_boundary(end) {
+            return None;
+        }
+        let part = &text[prefix..end];
+        if part.is_empty() || !unique.insert(part) {
+            return None;
+        }
+        parts.push(part.to_owned());
+    }
+    Some((parts, prefix > 0 || suffix > 0))
+}
+
+/// Byte length of the longest common UTF-8 prefix across `texts`, capped at `max_bytes`.
+fn longest_common_prefix(texts: &[&str], max_bytes: usize) -> usize {
+    let Some((first, rest)) = texts.split_first() else {
+        return 0;
+    };
+    let mut len = 0;
+    for (byte_idx, ch) in first.char_indices() {
+        let next = byte_idx + ch.len_utf8();
+        if next > max_bytes {
+            break;
+        }
+        let slice = &first[..next];
+        if rest.iter().all(|text| text.starts_with(slice)) {
+            len = next;
+        } else {
+            break;
+        }
+    }
+    len
+}
+
+/// Byte length of the longest common UTF-8 suffix across `texts`, capped at `max_bytes`.
+fn longest_common_suffix(texts: &[&str], max_bytes: usize) -> usize {
+    let Some((first, rest)) = texts.split_first() else {
+        return 0;
+    };
+    let mut len = 0;
+    for (byte_idx, _) in first.char_indices().rev() {
+        let candidate = first.len() - byte_idx;
+        if candidate > max_bytes {
+            break;
+        }
+        let slice = &first[byte_idx..];
+        if rest.iter().all(|text| text.ends_with(slice)) {
+            len = candidate;
+        } else {
+            break;
+        }
+    }
+    len
+}
+
+/// Trims a prefix back to the end of its last separator character, if any.
+fn back_off_to_separator(prefix: &str) -> usize {
+    prefix
+        .char_indices()
+        .rev()
+        .find(|(_, ch)| matches!(ch, '_' | '-' | '.' | '/'))
+        .map_or(0, |(idx, ch)| idx + ch.len_utf8())
+}
+
+/// Trims a suffix back to the start of its first separator character, if any.
+fn back_off_suffix_to_separator(suffix: &str) -> usize {
+    suffix
+        .char_indices()
+        .find(|(_, ch)| matches!(ch, '_' | '-' | '.' | '/'))
+        .map_or(0, |(idx, _)| suffix.len() - idx)
+}
