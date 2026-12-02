@@ -63,6 +63,14 @@ pub(crate) enum DefinitionKind {
 }
 
 impl DefinitionKind {
+    fn singular(self) -> &'static str {
+        match self {
+            Self::Function => "function",
+            Self::Class => "class",
+            Self::Module => "module",
+        }
+    }
+
     fn plural(self) -> &'static str {
         match self {
             Self::Function => "functions",
@@ -137,14 +145,36 @@ fn parameters_of(node: &Node<'_>) -> Vec<String> {
         .collect()
 }
 
+/// Whether a leaf is formatting-only punctuation that a formatter may add or remove without
+/// changing syntax meaning (a trailing comma or grouping parentheses around a tuple/expression).
+fn is_formatting_punctuation(node: &Node<'_>) -> bool {
+    let text = node.text();
+    if text == "," {
+        let mut next = node.next();
+        while let Some(sibling) = next {
+            if !sibling.kind().contains("comment") {
+                return matches!(&*sibling.text(), ")" | "]" | "}");
+            }
+            next = sibling.next();
+        }
+        return false;
+    }
+    if matches!(&*text, "(" | ")") {
+        return node
+            .parent()
+            .is_some_and(|parent| matches!(&*parent.kind(), "tuple" | "parenthesized_expression"));
+    }
+    false
+}
+
 fn collect_spans(node: &Node<'_>, leaves: &mut Vec<Leaf>, spans: &mut Vec<Span>) {
-    if twins::is_docstring(node) {
+    if twins::is_docstring(node) || node.kind() == "type" {
         return;
     }
     let children = node.children();
     if children.len() == 0 {
         let kind = node.kind();
-        if !kind.contains("comment") {
+        if !kind.contains("comment") && !is_formatting_punctuation(node) {
             leaves.push(Leaf {
                 text: node.text().into_owned(),
                 kind: node.kind_id(),
@@ -425,7 +455,12 @@ impl Files<'_> {
                 (0..definitions.len()).map(move |index| (file, index))
             })
             .collect();
-        let mut alike: Vec<(At, At, Likeness)> = (candidate_pairs(self.files, &compared)
+        self.alike_pairs_for(&compared)
+    }
+
+    /// Computes look-alike pairs among `compared`, dropping pairs nested inside outer pairs.
+    fn alike_pairs_for(&self, compared: &[At]) -> Vec<(At, At, Likeness)> {
+        let mut alike: Vec<(At, At, Likeness)> = (candidate_pairs(self.files, compared)
             .into_iter())
         .filter(|&(first, other)| !self.contains(first, other) && !self.contains(other, first))
         .filter_map(|(first, other)| {
@@ -489,6 +524,32 @@ impl Files<'_> {
     }
 }
 
+/// One pair of look-alike definitions paired with their likeness score.
+type AlikePair = (At, At, Likeness);
+
+/// Groups look-alike pairs into connected components, paired with each component's closest pair.
+fn group_alike_pairs(alike: &[AlikePair]) -> Vec<(BTreeSet<At>, &AlikePair)> {
+    let mut groups = BTreeMap::new();
+    for &(first, other, _) in alike {
+        let (a, b) = (group_of(&mut groups, first), group_of(&mut groups, other));
+        groups.insert(a.max(b), a.min(b));
+    }
+    let mut members: BTreeMap<At, BTreeSet<At>> = BTreeMap::new();
+    let mut closest: BTreeMap<At, &AlikePair> = BTreeMap::new();
+    for pair in alike {
+        let root = group_of(&mut groups, pair.0);
+        members.entry(root).or_default().extend([pair.0, pair.1]);
+        let best = closest.entry(root).or_insert(pair);
+        if pair.2.code > best.2.code {
+            *best = pair;
+        }
+    }
+    members
+        .into_iter()
+        .map(|(root, set)| (set, closest[&root]))
+        .collect()
+}
+
 /// The look-alikes among the files people write. Tests repeat their setup on purpose, and
 /// generated and vendored files are not refactored by hand.
 pub(super) fn look_alike_findings(files: &[(&str, &[Definition])]) -> Vec<Finding> {
@@ -500,22 +561,54 @@ pub(super) fn look_alike_findings(files: &[(&str, &[Definition])]) -> Vec<Findin
         .collect();
     let surveyed = Files { files, stems };
     let alike = surveyed.alike_pairs();
-    let mut groups = BTreeMap::new();
-    for &(first, other, _) in &alike {
-        let (a, b) = (group_of(&mut groups, first), group_of(&mut groups, other));
-        groups.insert(a.max(b), a.min(b));
-    }
-    let mut members: BTreeMap<At, BTreeSet<At>> = BTreeMap::new();
-    let mut closest: BTreeMap<At, &(At, At, Likeness)> = BTreeMap::new();
-    for pair in &alike {
-        let root = group_of(&mut groups, pair.0);
-        members.entry(root).or_default().extend([pair.0, pair.1]);
-        let best = closest.entry(root).or_insert(pair);
-        if pair.2.code > best.2.code {
-            *best = pair;
-        }
-    }
-    (members.iter())
-        .map(|(root, members)| surveyed.finding(members, closest[root]))
+    group_alike_pairs(&alike)
+        .into_iter()
+        .map(|(members, closest)| surveyed.finding(&members, closest))
         .collect()
+}
+
+/// Runs the look-alike detector on definitions within a single parsed file and maps each
+/// look-alike group's earliest definition line (1-indexed) to its commit-time diagnostic message.
+pub(crate) fn same_file_look_alike_messages(root: &Node<'_>) -> HashMap<usize, String> {
+    let defs = definitions(root);
+    let compared: Vec<At> = (0..defs.len())
+        .filter(|&index| defs[index].kind != DefinitionKind::Module)
+        .map(|index| (0, index))
+        .collect();
+    if compared.len() < 2 {
+        return HashMap::new();
+    }
+    let files = [("", defs.as_slice())];
+    let surveyed = Files {
+        files: &files,
+        stems: vec![String::new()],
+    };
+    let alike = surveyed.alike_pairs_for(&compared);
+    let mut messages = HashMap::new();
+    for (members, closest) in group_alike_pairs(&alike) {
+        let mut ordered: Vec<At> = members.iter().copied().collect();
+        ordered.sort_by_key(|&at| surveyed.definition(at).lines);
+        let Some(&first) = ordered.first() else {
+            continue;
+        };
+        let kind = surveyed.definition(first).kind;
+        let mut names: Vec<String> = ordered
+            .iter()
+            .take(NAMES_SHOWN)
+            .map(|&at| format!("`{}`", surveyed.name_of(at)))
+            .collect();
+        if ordered.len() > NAMES_SHOWN {
+            names.push(format!("{} more", ordered.len() - NAMES_SHOWN));
+        }
+        let message = format!(
+            "These {} {} do much the same work ({}, {}% shared code). Merge them into one {} parameterized by what differs.",
+            ordered.len(),
+            kind.plural(),
+            names.join(", "),
+            closest.2.code,
+            kind.singular(),
+        );
+        messages.insert(surveyed.definition(first).lines.0, message);
+    }
+    messages
 }

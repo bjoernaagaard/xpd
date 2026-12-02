@@ -114,7 +114,7 @@ def fit_on_train():
 
 
 @case
-def fit_before_split():
+def fit_before_split():  # xpd: look-alike-definition
     df = frame()
     X = df[["x1", "x2"]]
     y = df["y"]

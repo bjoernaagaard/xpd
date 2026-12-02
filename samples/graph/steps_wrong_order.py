@@ -15,7 +15,7 @@ def margin(orders: pd.DataFrame) -> pd.DataFrame:
     return orders.join(new)
 
 
-def costs(orders: pd.DataFrame) -> pd.DataFrame:
+def costs(orders: pd.DataFrame) -> pd.DataFrame:  # xpd: look-alike-definition
     new = pd.DataFrame(index=orders.index).assign(
         total_cost=orders["unit_cost"] * orders["quantity"],
     )

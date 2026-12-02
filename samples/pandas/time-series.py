@@ -308,7 +308,7 @@ def day_frequency_that_stays(df):
 
 
 @case
-def removed_frequency_in_more_calls(df):
+def removed_frequency_in_more_calls(df):  # xpd: look-alike-definition
     ts = df.set_index("d").sort_index()[["b"]]
     return (
         ts.pct_change(freq="H"),  # xpd: removed-in-pandas-3
@@ -334,7 +334,7 @@ def frequency_in_more_calls_that_stays(df):
 
 
 @case
-def removed_timedelta_units(df):
+def removed_timedelta_units(df):  # xpd: look-alike-definition
     ts = df.set_index("d").sort_index()[["b"]]
     return (
         pd.Timedelta(1, unit="T"),  # xpd: removed-in-pandas-3

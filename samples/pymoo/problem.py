@@ -22,7 +22,7 @@ def case(fn):
     return fn
 
 
-class RowsPerObjective(Problem):
+class RowsPerObjective(Problem):  # xpd: look-alike-definition
     def __init__(self):
         super().__init__(n_var=2, n_obj=2, n_ieq_constr=2, xl=0.0, xu=1.0)
 
@@ -49,7 +49,7 @@ class OneSolution(ElementwiseProblem):
     def __init__(self, **kwargs):
         super().__init__(n_var=2, n_obj=2, xl=0.0, xu=1.0, **kwargs)
 
-    def _evaluate(self, x, out, *args, **kwargs):
+    def _evaluate(self, x, out, *args, **kwargs):  # xpd: look-alike-definition
         out["F"] = np.array([x[0], 10 + x[1]])
 
 
@@ -59,7 +59,7 @@ def objectives_by_row_and_by_column():
     return RowsPerObjective().evaluate(X), ColumnsPerObjective().evaluate(X), OneSolution().evaluate(X)
 
 
-class ReturnsTheValue(Problem):
+class ReturnsTheValue(Problem):  # xpd: look-alike-definition
     def __init__(self):
         super().__init__(n_var=2, n_obj=1, xl=0.0, xu=1.0)
 
@@ -101,7 +101,7 @@ def value_returned_and_value_written():
     return ReturnsTheValue().evaluate(X), WritesTheValue().evaluate(X), HandsOutToAHelper().evaluate(X), NotAProblem()._evaluate(X, {})
 
 
-class ConstraintNotCounted(Problem):
+class ConstraintNotCounted(Problem):  # xpd: look-alike-definition
     def __init__(self):
         super().__init__(n_var=2, n_obj=1, xl=0.0, xu=1.0)
 
@@ -115,7 +115,7 @@ class ConstraintCounted(Problem):
     def __init__(self):
         super().__init__(n_var=2, n_obj=1, n_ieq_constr=1, n_eq_constr=1, xl=0.0, xu=1.0)
 
-    def _evaluate(self, x, out, *args, **kwargs):
+    def _evaluate(self, x, out, *args, **kwargs):  # xpd: look-alike-definition
         out["F"] = (x**2).sum(axis=1)
         out["G"] = 0.5 - x[:, 0]
         out["H"] = x[:, 1] - 0.25
@@ -198,7 +198,7 @@ def constraint_count_under_its_old_name():
     return res.X, res.F, res.G, OldCount().n_ieq_constr, OldCount().n_constr, both.F
 
 
-class ColumnsOfOneSolution(ElementwiseProblem):
+class ColumnsOfOneSolution(ElementwiseProblem):  # xpd: look-alike-definition
     def __init__(self):
         super().__init__(n_var=2, n_obj=1, xl=0.0, xu=1.0)
 
@@ -254,7 +254,7 @@ def indexing_that_fits_the_class():
     return RightIndexing().evaluate(X), RightElementwise().evaluate(X), LoopsOverSolutions().evaluate(X), FlagFromTheCaller().evaluate(X)
 
 
-class BoundsByPosition(Problem):
+class BoundsByPosition(Problem):  # xpd: look-alike-definition
     def __init__(self):
         super().__init__(2, 1, 0, np.zeros(2), np.ones(2))  # xpd: positional-problem-bounds
 

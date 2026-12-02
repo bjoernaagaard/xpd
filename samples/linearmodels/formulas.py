@@ -59,7 +59,7 @@ def no_intercept_instruments():
 
 
 @case
-def dropped_effects():
+def dropped_effects():  # xpd: look-alike-definition
     data = panel()
     pooled = PooledOLS.from_formula("lwage ~ 1 + hours + EntityEffects", data).fit(cov_type="robust")  # xpd: effects-outside-panel-ols
     random = RandomEffects.from_formula("lwage ~ 1 + hours + TimeEffects", data).fit(cov_type="robust")  # xpd: effects-outside-panel-ols

@@ -128,7 +128,7 @@ def sorted_for_display():
 
 
 @case
-def leave_one_out_score():
+def leave_one_out_score():  # xpd: look-alike-definition
     r = np.random.default_rng(0)
     X = r.normal(size=(30, 2))
     y = X[:, 0] + r.normal(size=30)
@@ -153,7 +153,7 @@ def leave_one_out_by_row():
 
 
 @case
-def manual_cv_loop():
+def manual_cv_loop():  # xpd: look-alike-definition
     X, y, _ = visits()
     splitter = KFold(3, shuffle=True, random_state=0)
     model = LogisticRegression()

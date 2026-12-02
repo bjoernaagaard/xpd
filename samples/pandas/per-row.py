@@ -59,7 +59,7 @@ def apply_that_stays(df):
 
 
 @case
-def literal_contains(df):
+def literal_contains(df):  # xpd: look-alike-definition
     return (
         df["s"].str.contains("ta_"),  # xpd: literal-contains
         df["s"].str.contains("alpha", case=False),  # xpd: literal-contains

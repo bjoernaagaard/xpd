@@ -28,7 +28,7 @@ def table(n=400, seed=0):
 
 
 @case
-def without_a_seed():
+def without_a_seed():  # xpd: look-alike-definition
     X, y = table()
     labels = np.digitize(y, [-0.5, 0.5])
     parts = train_conformalize_test_split(X, y, train_size=0.6, conformalize_size=0.2, test_size=0.2)  # xpd: unseeded-resampling

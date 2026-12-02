@@ -85,7 +85,7 @@ def read_json_that_stays(_):
 
 
 @case
-def to_csv_append_header(_):
+def to_csv_append_header(_):  # xpd: look-alike-definition
     part = pd.read_csv(io.StringIO(TEXT))
     with tempfile.TemporaryDirectory() as folder:
         path = os.path.join(folder, "log.csv")

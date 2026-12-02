@@ -35,7 +35,7 @@ def ml_intervals(train):
     return forecast, forecaster.predict(h=7, level=[95])
 
 
-def fitted_for_reconciliation(train):
+def fitted_for_reconciliation(train):  # xpd: look-alike-definition
     forecaster = StatsForecast(models=[SeasonalNaive(season_length=7)], freq="D")
     base = forecaster.forecast(df=train, h=7, fitted=False)
     fitted = forecaster.forecast_fitted_values()  # xpd: fitted-values-without-fitted

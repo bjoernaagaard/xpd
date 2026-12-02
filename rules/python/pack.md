@@ -12,7 +12,7 @@ and the read-only Python review workflow.
 | Shims and aliases | `pass-through-function`, `symbol-alias`, `getattr-shim`, `parameter-alias`, `defensive-type-coercion`, `import-fallback`, `dual-key-fallback`, `fallback-on-exception` |
 | Modules | `import-side-effect`, `module-too-large` |
 | Types | `typing-cast`, `dict-str-any`, `id-without-newtype`, `record-without-namedtuple`, `json-without-type`, `same-type-conversion`, `float-around-number` |
-| Functions | `multi-line-call-argument`, `repeated-block`, `function-too-large` |
+| Functions | `multi-line-call-argument`, `repeated-block`, `function-too-large`, `look-alike-definition` |
 | Tests | `mock-import`, `test-skip`, `test-rerun`, `test-sleep`, `test-suppressed-health-check` |
 | Comprehensions | `comprehension-merges-dicts`, `unpacked-comprehension`, `comprehension-two-fors`, `comprehension-multi-line`, `comprehension-among-arguments` |
 | Standard library | `setdefault-without-defaultdict`, `counting-loop-without-counter`, `strptime-without-fromisoformat`, `elapsed-without-perf-counter`, `toml-without-tomllib` |
@@ -76,6 +76,7 @@ Keep multi-line expressions out of call argument lists so each step has a name, 
 - multi-line-call-argument
 - repeated-block
 - function-too-large
+- look-alike-definition
 
 ## Tests
 

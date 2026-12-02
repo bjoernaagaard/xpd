@@ -147,7 +147,7 @@ def weights_in_fit_params():
 
 
 @case
-def deprecated_risk_class():
+def deprecated_risk_class():  # xpd: look-alike-definition
     X, y = table()
     labels = (y > 0).astype(int)
     model = LogisticRegression().fit(X[:200], labels[:200])
@@ -177,7 +177,7 @@ def current_risk_class():
 
 
 @case
-def deprecated_predict_keywords():
+def deprecated_predict_keywords():  # xpd: look-alike-definition
     X, y = table()
     cross = CrossConformalRegressor(LinearRegression(), cv=5, random_state=0).fit_conformalize(X[:400], y[:400])
     median = cross.predict_interval(X[400:], aggregate_predictions="median")  # xpd: deprecated-in-mapie

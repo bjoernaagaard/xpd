@@ -2,7 +2,7 @@ from sklearn.model_selection import train_test_split
 from xgboost import XGBClassifier
 
 
-def stop_on_test(X, y):
+def stop_on_test(X, y):  # xpd: look-alike-definition
     X_train, X_test, y_train, y_test = train_test_split(X, y, random_state=7)
     model = XGBClassifier(early_stopping_rounds=5, random_state=7)
     model.fit(X_train, y_train, eval_set=[(X_test, y_test)])  # xpd: early-stop-on-test

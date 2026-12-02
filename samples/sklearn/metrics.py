@@ -285,7 +285,7 @@ def known_scoring_names():
 
 
 @case
-def score_on_training_rows():
+def score_on_training_rows():  # xpd: look-alike-definition
     from sklearn.tree import DecisionTreeClassifier
 
     def report():

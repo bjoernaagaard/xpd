@@ -7,7 +7,7 @@ from fippy.samplers import GaussianSampler
 from sklearn.metrics import mean_absolute_error, mean_squared_error
 
 
-def bad_config(model, learner, X_train, y_train, X_val, y_val):
+def bad_config(model, learner, X_train, y_train, X_val, y_val):  # xpd: look-alike-definition
     bad_scalar_kw = fippy.Explainer(model.predict, X_train, loss=mean_absolute_error)  # xpd: scalar-loss-function
     bad_scalar_pos = Explainer(model.predict, X_train, mean_squared_error)  # xpd: scalar-loss-function
 

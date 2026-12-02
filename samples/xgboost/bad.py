@@ -103,7 +103,7 @@ def inline_training_matrix(X, y):
     xgb.train({}, DMatrix(X, y), evals=[(valid, "valid")])  # xpd: quantile-eval-without-train-ref
 
 
-def wrong_reference(X, y):
+def wrong_reference(X, y):  # xpd: look-alike-definition
     data = DMatrix(X, y)
     other = DMatrix(X, y)
     xgb.train(

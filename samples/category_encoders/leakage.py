@@ -56,7 +56,7 @@ def other_encoders_with_test_target():
 
 
 @case
-def encoded_before_split():
+def encoded_before_split():  # xpd: look-alike-definition
     X, y = frame()
     X_encoded = TargetEncoder(cols=["city"], smoothing=5.0).fit_transform(X, y)  # xpd: encode-before-split
     X_train, X_test, y_train, y_test = train_test_split(X_encoded, y, random_state=0)

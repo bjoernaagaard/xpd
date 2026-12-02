@@ -38,7 +38,7 @@ def native_predictions(train, validation, features, replacement):
     return model.predict(features)
 
 
-def fresh_callbacks(train, validation, parameter_grid):
+def fresh_callbacks(train, validation, parameter_grid):  # xpd: look-alike-definition
     for params in parameter_grid:
         stop = EarlyStopping(rounds=3)
         xgb.train(params, train, evals=[(validation, "valid")], callbacks=[stop])
@@ -98,13 +98,13 @@ def checked_quantile_error(data, features):
         return xgb.train({}, data, evals=[(QuantileDMatrix(features, ref=data), "valid")])
 
 
-def equivalent_matrix_reference(features, labels):
+def equivalent_matrix_reference(features, labels):  # xpd: look-alike-definition
     train = DMatrix(features, labels)
     alias = train
     return xgb.train({}, train, evals=[(QuantileDMatrix(features, ref=alias), "valid")])
 
 
-def linear_predictions(train, batches):
+def linear_predictions(train, batches):  # xpd: look-alike-definition
     model = xgb.train(params={"booster": "gblinear"}, dtrain=train)
     for batch in batches:
         yield model.predict(DMatrix(batch))

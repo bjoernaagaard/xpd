@@ -479,6 +479,7 @@ fn resolve_rule_message(
     file: File<'_>,
     ratchet: &SizeRatchet,
     file_sizes: &OnceCell<FileSizeSummary>,
+    look_alikes: &OnceCell<HashMap<usize, String>>,
 ) -> Option<String> {
     let detector = crate::math_opt::opt_rule_detector(rule.id.package(), rule.id.name());
     if detector.is_some_and(|detect| detect(m).is_none()) {
@@ -509,6 +510,12 @@ fn resolve_rule_message(
                 let summary =
                     file_sizes.get_or_init(|| crate::bloat::summarize_file_sizes(&root.root()));
                 return crate::bloat::function_size_message(m, summary, file, ratchet);
+            }
+            "look-alike-definition" => {
+                let messages = look_alikes.get_or_init(|| {
+                    crate::untangle::lookalikes::same_file_look_alike_messages(&root.root())
+                });
+                return messages.get(&(m.start_pos().line() + 1)).cloned();
             }
             _ => {}
         }
@@ -551,6 +558,7 @@ pub(crate) fn analyze(
     };
     let parsed = Parsed::new(src, language, &root);
     let file_sizes = OnceCell::new();
+    let look_alikes = OnceCell::new();
     let mut found = Vec::new();
     for MatchedRule {
         pack,
@@ -564,7 +572,8 @@ pub(crate) fn analyze(
         }
         let unbound = unbound_names(pack, imports.as_deref());
         for m in matches {
-            let Some(message) = resolve_rule_message(rule, &m, &root, file, ratchet, &file_sizes)
+            let Some(message) =
+                resolve_rule_message(rule, &m, &root, file, ratchet, &file_sizes, &look_alikes)
             else {
                 continue;
             };

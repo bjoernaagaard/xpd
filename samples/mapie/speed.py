@@ -31,7 +31,7 @@ def conformal_regressor(X, y):
 
 
 @case
-def predict_then_predict_interval():
+def predict_then_predict_interval():  # xpd: look-alike-definition
     X, y = table()
     conformal = conformal_regressor(X, y)
     X_new = X[450:]
