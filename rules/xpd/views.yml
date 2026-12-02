@@ -24,3 +24,21 @@ core_questions:
   - type-case
   - choropleth-rates-not-counts
   - dashboard-single-screen
+create_forms:
+  - form: panels
+    summary: "Small multiples, one line panel per group on shared axes"
+    tasks: [multipanel, time-series]
+    roles: [x, y, panel]
+  - form: map
+    summary: "An equal-area choropleth of a rate by ISO 3166-1 alpha-3 country code"
+    tasks: [geospatial]
+    roles: [location, value]
+  - form: hierarchy
+    summary: "A treemap whose areas add up to their parents"
+    tasks: [proportions]
+    roles: [value]
+    list_roles: [levels]
+  - form: flow
+    summary: "A Sankey diagram whose link widths are proportional to a value"
+    tasks: [amounts]
+    roles: [source, target, value]

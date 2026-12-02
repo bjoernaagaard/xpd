@@ -71,6 +71,10 @@ stateDiagram-v2
 
 Judgment-based improvements with no mechanical finding ID may set `"goal": "design"` with `"questions": ["<figure-id>/<question-id>"]` in the plan. Use [`start`](./start/), [`plan`](./plan/), [`approve`](./approve/), [`gate`](./gate/), [`drop`](./drop/), [`status`](./status/), and [`finish`](./finish/) to drive each stage.
 
+## Create from a spec
+
+`xpd charts create start <spec.json>` makes a new chart from a declared spec as a durable run that routes the reader task to a form, scaffolds the file, renders and measures it, and asks the scoped review questions. See [`xpd charts create`](./create/).
+
 ## Exit status
 
 | Exit code | Meaning |

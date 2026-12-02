@@ -47,4 +47,6 @@ Use `xpd present start`, `select`, `advance`, `status`, and `resume` to track pr
 1. Run `xpd present start <paths>` to scan all four tracks and record a durable coordination run.
 2. Run `xpd present select <run> --workflows charts,tables` (or `--all`) to lock the tracks for the session.
 3. Work through the active track using its own command (`xpd charts start`, `xpd tables start`, `xpd views start`, or `xpd animate start`).
-4. Run `xpd present advance <run>` (with optional `--skip` or `--note`) after each track completes to move to the next track.
+4. Run `xpd present advance <run>` (with optional `--skip` or `--note`) after each track completes to move to the next track. `advance` refuses a track whose recorded ledger is still running, so finish the ledger first or pass `--skip` with `--note`.
+
+A selected track with no chart, table, or view in the files points at `xpd <track> create start <spec.json>`, which scaffolds a new one from a declared spec. See [Create a chart from a spec](../charts/#create-a-chart-from-a-spec).

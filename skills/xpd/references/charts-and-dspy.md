@@ -17,6 +17,12 @@ that match detected artifacts or open ledgers, and coordinates durable multi-tra
 | `views` | `xpd views` | Multi-panel layouts, Dash dashboards, geospatial maps, networks, hierarchies, flows, and report narrative (69 principles) |
 | `animate` | `xpd animate` | Editable `ManimGX` motion explainers, previews, and final renders (see `xpd-animate`) |
 
+- **New figure**: create a chart, table, or view with `xpd <track> create start <spec.json>`, never
+  by free-hand code. Run `xpd <track> create forms` for the forms, tasks, and column roles, declare
+  `name`, `message`, `task`, `data`, `columns`, `labels`, `source`, and `output`, then follow the
+  `next_command` of each reply (`route`, `render`, `answer`, `finish`). Open the printed page or
+  screenshot before answering. Cite a measured `fact` wherever a question lists facts, and fix a
+  finding or accept it with a reason. Networks and Dash dashboards have no form.
 - **Playbook**: run `xpd api xpd/recipe/plotly-chart` before building or revising Plotly figures.
 - **Theme guidance**: default to **Warm Editorial** (`pio.templates["warm_editorial"]` in `xpd api xpd/recipe/plotly-chart`) instead of bare `"simple_white"` or Plotly's tinted stock theme. Users expect proactive help choosing a look: if the user has not picked a theme or dislikes Warm Editorial or the other passing presets (Slate Dark `"plotly_dark+xgridoff"`, Soft Grid `"plotly_white+xgridoff"`, Transparent host-matched `rgba(0,0,0,0)`), suggest fitting options and tailor a custom non-tinted theme with them.
 - **Cross-track hints**: each workflow scans only its own artifacts (`xpd charts` skips tables and maps and prints a hint to run `xpd tables` or `xpd views`).

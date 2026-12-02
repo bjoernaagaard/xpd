@@ -85,6 +85,26 @@ pub(crate) struct WorkflowManifest {
     pub(crate) figure_kinds: Vec<String>,
     pub(crate) groups: Vec<String>,
     pub(crate) core_questions: Vec<String>,
+    pub(crate) create_forms: Vec<CreateForm>,
+}
+
+/// One figure form that `xpd {charts,tables,views} create` scaffolds from a declared spec.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct CreateForm {
+    /// The figure kind the scaffold draws, one of the manifest's `figure_kinds`.
+    pub(crate) form: String,
+    pub(crate) summary: String,
+    /// The reader tasks of `rules/xpd/present.yml` this form answers.
+    pub(crate) tasks: Vec<String>,
+    /// Column roles the spec must bind to exactly one column each.
+    pub(crate) roles: Vec<String>,
+    /// Column roles the spec must bind to a list of columns.
+    #[serde(default)]
+    pub(crate) list_roles: Vec<String>,
+    /// Single-column roles the spec may leave out.
+    #[serde(default)]
+    pub(crate) optional_roles: Vec<String>,
 }
 
 /// Wilke's three-tier figure defect classification (Fundamentals of Data Visualization, Ch. 1).
@@ -235,6 +255,16 @@ pub(crate) struct Question {
     pub(crate) mode: CheckMode,
     #[serde(default)]
     pub(crate) scope: Scope,
+}
+
+impl CreateForm {
+    /// Every role of the form: required single-column roles, list roles, then optional roles.
+    pub(crate) fn all_roles(&self) -> impl Iterator<Item = &str> {
+        (self.roles.iter())
+            .chain(&self.list_roles)
+            .chain(&self.optional_roles)
+            .map(String::as_str)
+    }
 }
 
 impl Question {
@@ -753,6 +783,47 @@ fn validate_manifests(inv: &Inventory, group_ids: &HashSet<&str>) -> Result<()> 
                 );
             }
         }
+        validate_create_forms(inv, wf, manifest)?;
+    }
+    Ok(())
+}
+
+/// Checks that every create form of `manifest` names a known figure kind, known reader tasks,
+/// distinct roles, and a scaffold template that binds exactly those roles.
+fn validate_create_forms(
+    inv: &Inventory,
+    wf: PresentationWorkflow,
+    manifest: &WorkflowManifest,
+) -> Result<()> {
+    let tasks: HashSet<&str> = (inv.questions.iter().map(|q| q.task.as_str())).collect();
+    let kinds: HashSet<&str> = manifest.figure_kinds.iter().map(String::as_str).collect();
+    let mut seen = HashSet::new();
+    for entry in &manifest.create_forms {
+        let form = entry.form.as_str();
+        let at = format!("rules/xpd/{}.yml create_forms `{form}`", wf.as_str());
+        let fail = |reason: &str| anyhow!("create form in {at} {reason}");
+        if !seen.insert(form) {
+            return Err(fail("is listed twice"));
+        }
+        if !kinds.contains(form) {
+            return Err(fail("is no figure kind of the workflow"));
+        }
+        if entry.tasks.is_empty() {
+            return Err(fail("names no reader task"));
+        }
+        for task in &entry.tasks {
+            if !tasks.contains(task.as_str()) {
+                return Err(fail(&format!("names unknown reader task `{task}`")));
+            }
+        }
+        let mut roles = HashSet::new();
+        for role in entry.all_roles() {
+            if !roles.insert(role) {
+                return Err(fail(&format!("names the role `{role}` twice")));
+            }
+        }
+        super::create::check_scaffold_template(entry)
+            .with_context(|| format!("create form in {at}"))?;
     }
     Ok(())
 }

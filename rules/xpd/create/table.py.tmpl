@@ -1,0 +1,74 @@
+"""Presentation table scaffolded by `xpd tables create`.
+
+Edit this file, then run `xpd tables create render <run>` to measure it again.
+"""
+
+import pandas as pd
+from great_tables import GT, loc, style
+
+DATA = "__DATA__"
+ROWS = "__COL_ROWS__"
+VALUES = "__COLS_VALUES__"
+LABELS = "__LABELS__"
+MESSAGE = "__MESSAGE__"
+SOURCE = "__SOURCE__"
+WIDTH = "__WIDTH__"
+INK = "#1C1917"
+MUTED = "#57534E"
+RULE = "#E7DDD2"
+CANVAS = "#FFF7ED"
+
+
+def __NAME__() -> GT:
+    """Return a table sorted by its first value column, with numbers right-aligned."""
+    frame = pd.__READ__(DATA)[[ROWS, *VALUES]].sort_values(VALUES[0], ascending=False)
+    kinds = frame[VALUES].dtypes.map(pd.api.types.is_integer_dtype)
+    whole = kinds.index[kinds].tolist()
+    decimal = kinds.index[~kinds].tolist()
+    value_labels = {name: LABELS[name] for name in VALUES}
+    table = (
+        GT(frame, rowname_col=ROWS)
+        .tab_header(title=MESSAGE)
+        .tab_stubhead(label=LABELS[ROWS])
+        .cols_label(**value_labels)
+        .cols_align(align="right", columns=VALUES)
+        .sub_missing(missing_text="not reported")
+        .tab_source_note(SOURCE)
+        .opt_align_table_header(align="left")
+        .opt_table_font(font=["Inter", "Noto Sans", "system-ui", "sans-serif"])
+        .tab_options(
+            table_width=f"{WIDTH}px",
+            table_background_color=CANVAS,
+            table_font_color=INK,
+            table_font_size="15px",
+            table_border_top_style="none",
+            table_border_bottom_color=RULE,
+            heading_title_font_size="18px",
+            heading_border_bottom_style="none",
+            column_labels_font_weight="600",
+            column_labels_border_top_style="none",
+            column_labels_border_bottom_color=INK,
+            column_labels_border_bottom_width="1px",
+            column_labels_vlines_style="none",
+            table_body_hlines_color=RULE,
+            table_body_vlines_style="none",
+            table_body_border_bottom_color=RULE,
+            stub_border_style="none",
+            source_notes_font_size="12px",
+        )
+        .tab_style(
+            style=style.css("font-variant-numeric: tabular-nums;"),
+            locations=loc.body(columns=VALUES),
+        )
+        .tab_style(style=style.text(color=MUTED), locations=loc.source_notes())
+    )
+    if whole:
+        table = table.fmt_integer(columns=whole)
+    if decimal:
+        table = table.fmt_number(columns=decimal, decimals=1)
+    return table
+
+
+def figures() -> dict[str, GT]:
+    """Return the tables that xpd measures and renders."""
+    return {"__NAME__": __NAME__()}

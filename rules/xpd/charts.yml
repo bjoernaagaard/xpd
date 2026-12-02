@@ -27,3 +27,35 @@ core_questions:
   - horizontal-shape
   - words-spelled-out
   - type-case
+create_forms:
+  - form: bar
+    summary: "Horizontal bars sorted by value on a zero baseline"
+    tasks: [amounts, proportions]
+    roles: [category, value]
+  - form: line
+    summary: "One line per series in x order, each named at its right end"
+    tasks: [time-series]
+    roles: [x, y]
+    optional_roles: [series]
+  - form: area
+    summary: "Areas stacked from a zero baseline, for parts of a total over time"
+    tasks: [time-series]
+    roles: [x, y]
+    optional_roles: [series]
+  - form: scatter
+    summary: "One open point per row, for the relation between two measures"
+    tasks: [associations]
+    roles: [x, y]
+    optional_roles: [series]
+  - form: histogram
+    summary: "Counts of one measure in bins on a zero baseline"
+    tasks: [distributions]
+    roles: [value]
+  - form: box
+    summary: "One thin box per category ordered by median, with every observation drawn"
+    tasks: [distributions, uncertainty]
+    roles: [category, value]
+  - form: heatmap
+    summary: "A grid of cells shaded on one sequential scale"
+    tasks: [amounts, associations]
+    roles: [x, y, value]

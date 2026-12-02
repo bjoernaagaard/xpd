@@ -1,0 +1,47 @@
+"""Treemap scaffolded by `xpd views create`.
+
+Edit this file, then run `xpd views create render <run>` to measure it again.
+"""
+
+import pandas as pd
+import plotly.express as px
+import plotly.graph_objects as go
+import plotly.io as pio
+
+DATA = "__DATA__"
+LEVELS = "__COLS_LEVELS__"
+VALUE = "__COL_VALUE__"
+VALUE_LABEL = "__LABEL_VALUE__"
+MESSAGE = "__MESSAGE__"
+SOURCE = "__SOURCE__"
+WIDTH = "__WIDTH__"
+HEIGHT = "__HEIGHT__"
+"__HOUSE_STYLE__"
+
+FILL = "#F5E6D3"
+
+
+def __NAME__() -> go.Figure:
+    """Return a treemap whose areas add up to their parents, labeled with name and value."""
+    frame = pd.__READ__(DATA)
+    figure = px.treemap(
+        frame,
+        path=LEVELS,
+        values=VALUE,
+        labels={VALUE: VALUE_LABEL},
+        template="warm_editorial",
+        color_discrete_sequence=[FILL],
+    )
+    figure.update_traces(
+        textinfo="label+value",
+        root_color=CANVAS,
+        marker={"line": {"width": 1, "color": CANVAS}},
+        textfont={"size": 13, "color": INK},
+    )
+    figure.data[0].marker.colors = [FILL] * len(figure.data[0].ids)
+    return frame_headline_and_source(figure)
+
+
+def figures() -> dict[str, go.Figure]:
+    """Return the figures that xpd measures and renders."""
+    return {"__NAME__": __NAME__()}

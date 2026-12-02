@@ -120,6 +120,66 @@ Adapter `figures.py` measured 1 figure: prices
 | `table-numbers` | Numeric formatting, header and cell alignment, and zero versus missing values | Unformatted decimals, misaligned headers or numeric cells, mixed zeros and nulls |
 | `table-structure` | Row count, topical grouping, header clarity, and row ordering | Raw or all-caps headers, alphabetical row order, more than 12 flat rows |
 
+## Create a chart from a spec
+
+Run `xpd charts create` to make a new chart as a durable run in which xpd owns the order of work. You declare the chart in a JSON spec, and xpd routes, scaffolds, renders, measures, and gates it. Run `xpd charts create forms` to list the seven forms with their reader tasks and column roles.
+
+```mermaid
+flowchart LR
+    Spec["Spec: message, task, data, column roles"] --> Route["Route the task to a form"]
+    Route --> Scaffold["Scaffold the file in the house style"]
+    Scaffold --> Render["Render a page and a screenshot"]
+    Render --> Measure["Measure findings and facts"]
+    Measure --> Answer["Answer scoped questions with measured facts"]
+    Answer -->|edit the file| Render
+    Answer --> Finish["Finish"]
+```
+
+```json title="revenue.json"
+{
+  "name": "revenue_by_region",
+  "message": "North earns twice the revenue of West",
+  "task": "amounts",
+  "data": "data/revenue.csv",
+  "columns": {"category": "region", "value": "revenue"},
+  "labels": {"region": "Region", "revenue": "Revenue in million euro"},
+  "source": "Source: finance ledger, 2026.",
+  "output": "figures/revenue_by_region.py"
+}
+```
+
+| Spec key | What it declares | What xpd checks |
+| --- | --- | --- |
+| `name` | Python function name of the figure | `snake_case`, and not `figures` |
+| `message` | The one sentence a reader should take away, used as the headline | 15 to 110 characters, sentence case, at least three words |
+| `task` | The reader task | One of the tasks printed by `create forms` |
+| `data` | A `.csv` or `.parquet` file inside the project | The file exists, and a CSV holds every bound column |
+| `columns` | Each column role of the form bound to a column | Exactly the roles of the form |
+| `labels` | A reader-facing label with its unit for each drawn column | Present, and no raw identifier or all capitals |
+| `source` | The source note under the figure | At least 8 characters |
+| `output` | The Python file to scaffold | A `.py` path inside the project that does not exist yet |
+| `width`, `height`, `form`, `form_reason` | Optional canvas size in pixels (default 800 by 450) and an explicit form | A form outside the candidates of the task needs `form_reason` |
+
+1. Run `xpd charts create start revenue.json`. When only one form of the task fits the declared columns, xpd scaffolds it at once. Otherwise the run stops at routing and names the candidates for `xpd charts create route <run> --form <form>`.
+2. Open the page or the screenshot the run prints and look at the chart before you read its code.
+3. Edit the file when a finding or the picture calls for it, then run `xpd charts create render <run>`. A changed file voids the recorded answers.
+4. Write `answers.json` and run `xpd charts create answer <run> answers.json`. Each answer names what you saw in at least 25 characters, and an answer to a question that lists measured facts must cite one in `fact`. Core principles cannot be answered `na`, and a finding stays open until it is fixed or listed under `accepted` with a reason.
+5. Run `xpd charts create finish <run>`. It fails while the file differs from its last render, while the file draws another form than the run routed to, or while a finding or question is open.
+
+```json title="answers.json"
+{
+  "answers": [
+    {"question": "labels", "verdict": "pass", "fact": "text",
+     "reason": "The headline states the takeaway and the value axis reads Revenue in million euro."},
+    {"question": "order", "verdict": "pass",
+     "reason": "Bars are sorted by revenue with North at the top and Islands at the bottom."}
+  ],
+  "accepted": []
+}
+```
+
+The run asks only the core principles of `xpd charts` and the questions of the declared task, 13 for this bar chart against 67 in a full review. Rendered pages are written under `$XDG_STATE_HOME/xpd/create/`, and a screenshot is added when `chrome`, `google-chrome`, `chromium`, or `chromium-browser` is on `PATH`.
+
 ## List all chart principles
 
 Run `xpd charts --questions --format json` (with optional `--book <book>` and `--tier wrong|bad|ugly`) to inspect all 110 chart principles from `rules/xpd/present.yml` with book citations, severity tiers, check modes (`mechanical`, `hybrid`, `judgment`), figure kinds, runtime facts, and linked [plotly rules](../../rules/plotly/).

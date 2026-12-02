@@ -11,6 +11,10 @@ $ xpd tables --questions --format json | jq '{workflow, questions: (.questions |
 }
 ```
 
+## Create from a spec
+
+`xpd tables create start <spec.json>` makes a new table from a declared spec as a durable run that routes the reader task to a form, scaffolds the file, renders and measures it, and asks the scoped review questions. See [`xpd tables create`](./create/).
+
 ## Exit status
 
 | Exit code | Meaning |

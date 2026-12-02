@@ -4,14 +4,16 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
+use std::process::{Command, Stdio};
 use std::sync::LazyLock;
 
-use anyhow::{Result, bail};
+use anyhow::{Context as _, Result, bail};
 use regex::Regex;
 use serde_json::{Value, json};
 
 use crate::ledger::adapter_runner::invoke_adapter;
 use crate::ledger::{AdapterPolicy, FindingPlace};
+use crate::venv;
 
 use super::color::{self, Rgb};
 use super::html_table;
@@ -86,6 +88,8 @@ struct TraceStyle {
     color: Option<String>,
     dash: Option<String>,
     markers: bool,
+    /// The marker symbol, a secondary channel that tells series apart without color.
+    symbol: Option<String>,
     direct_labels: bool,
     legend_line_end: Option<f64>,
 }
@@ -113,6 +117,35 @@ impl FigureCtx<'_> {
             weight,
         });
     }
+}
+
+/// Writes every figure of the Python file `adapter` into `folder` as a self-contained HTML page,
+/// and returns the page path of each figure name.
+pub(crate) fn write_figure_pages(
+    adapter: &str,
+    work_dir: &Path,
+    folder: &Path,
+) -> Result<BTreeMap<String, String>> {
+    let output = Command::new(venv::project_python_at(work_dir))
+        .arg("-c")
+        .arg(FIGURE_FACTS_PY)
+        .arg(work_dir.join(adapter))
+        .arg(folder)
+        .current_dir(work_dir)
+        .stdin(Stdio::null())
+        .output()
+        .with_context(|| format!("cannot start Python to render `{adapter}`"))?;
+    let payload: Value = serde_json::from_slice(&output.stdout).with_context(|| {
+        format!(
+            "rendering `{adapter}` printed no JSON: {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        )
+    })?;
+    if let Some(error) = payload.get("error").and_then(Value::as_str) {
+        bail!("cannot render `{adapter}`: {error}");
+    }
+    serde_json::from_value(payload["pages"].clone())
+        .with_context(|| format!("rendering `{adapter}` returned no pages"))
 }
 
 /// Runs `adapter` in `work_dir` and evaluates every returned figure into facts and findings.
@@ -990,6 +1023,10 @@ fn record_plotly_style(
             .and_then(Value::as_str)
             .map(str::to_owned),
         markers: mode.contains("markers"),
+        symbol: trace
+            .pointer("/marker/symbol")
+            .and_then(Value::as_str)
+            .map(str::to_owned),
         direct_labels: mode.contains("text")
             || trace.get("texttemplate").and_then(Value::as_str).is_some()
             || (trace_type == "bar" && trace.get("text").is_some_and(|v| !v.is_null())),
@@ -1144,7 +1181,9 @@ fn check_plotly_color_and_legend(
             continue;
         };
         for second in &acc.styles[idx + 1..] {
-            let same_shape = first.dash == second.dash && first.markers == second.markers;
+            let same_shape = first.dash == second.dash
+                && first.markers == second.markers
+                && first.symbol == second.symbol;
             if !same_shape || any_direct {
                 continue;
             }

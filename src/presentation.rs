@@ -9,6 +9,7 @@
 
 mod chart_python;
 pub(crate) mod color;
+pub(crate) mod create;
 mod html_table;
 mod inventory;
 pub(crate) mod runtime;
@@ -502,7 +503,7 @@ struct Read {
   xpd charts --questions --format json")]
 pub(crate) struct ChartsArgs {
     #[command(flatten)]
-    select: Select<ChartKind>,
+    select: Select<ChartKind, PresentationStage>,
     /// A Python adapter file or shell command that emits rendered figure specs for runtime checks.
     #[arg(long, value_name = "ADAPTER")]
     adapter: Option<String>,
@@ -550,7 +551,7 @@ impl ChartsArgs {
   xpd tables --questions --format json")]
 pub(crate) struct TablesArgs {
     #[command(flatten)]
-    select: Select<TableKind>,
+    select: Select<TableKind, PresentationStage>,
     /// A Python adapter file or shell command that emits rendered table specs for runtime checks.
     #[arg(long, value_name = "ADAPTER")]
     adapter: Option<String>,
@@ -597,7 +598,7 @@ impl TablesArgs {
   xpd views --questions --format json")]
 pub(crate) struct ViewsArgs {
     #[command(flatten)]
-    select: Select<ViewKind>,
+    select: Select<ViewKind, PresentationStage>,
     /// A Python adapter file or shell command that emits rendered view specs for runtime checks.
     #[arg(long, value_name = "ADAPTER")]
     adapter: Option<String>,
@@ -631,6 +632,20 @@ impl ViewsArgs {
     }
 }
 
+/// A stage of `xpd charts`, `xpd tables`, or `xpd views`: a recorded review stage, or a stage
+/// of creating a new figure.
+#[derive(Debug, clap::Subcommand)]
+pub(crate) enum PresentationStage {
+    #[command(flatten)]
+    Ledger(ledger::run_stage::Action),
+    /// Create a new chart, table, or view from a declared spec: xpd routes the reader task to
+    /// a form, scaffolds the file, renders and measures it, and asks scoped review questions.
+    Create {
+        #[command(subcommand)]
+        step: create::CreateCommand,
+    },
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum CliMode {
     Questions,
@@ -638,7 +653,7 @@ enum CliMode {
 }
 
 fn run_presentation_cli<K: PresentationKind>(
-    select: Select<K>,
+    select: Select<K, PresentationStage>,
     adapter: Option<&str>,
     mode: CliMode,
     books_filter: &[String],
@@ -646,6 +661,14 @@ fn run_presentation_cli<K: PresentationKind>(
     default: Format,
 ) -> Result<ExitCode> {
     load()?.check_book_keys(books_filter)?;
+    let (created, select) = select.split_stage(|stage| match stage {
+        PresentationStage::Ledger(action) => Ok(action),
+        PresentationStage::Create { step } => Err(step),
+    });
+    if let Some(step) = created {
+        let format = select.format_override().unwrap_or(default);
+        return create::run_create(K::PRESENTATION, step, format);
+    }
     if mode == CliMode::Questions {
         return print_questions::<K>(
             select.format_override().unwrap_or(default),
@@ -850,6 +873,51 @@ fn audit_survey_for<K: PresentationKind>(
         &[],
         &[],
     )?))
+}
+
+/// What one runtime survey of a scaffolded figure file found, free of the workflow's kind type.
+#[derive(Debug)]
+struct CreatedSurvey {
+    figures: Vec<Figure>,
+    facts: Option<Value>,
+    findings: Vec<ledger::AuditFinding>,
+    checklist: Vec<ChecklistEntry>,
+}
+
+/// Surveys the scaffolded figure file `output` for `workflow`, measuring it through its own
+/// `figures()` function. `output` is relative to the current directory, the project root.
+fn survey_created_file(workflow: PresentationWorkflow, output: &Path) -> Result<CreatedSurvey> {
+    match workflow {
+        PresentationWorkflow::Charts => survey_created_file_for::<ChartKind>(output),
+        PresentationWorkflow::Tables => survey_created_file_for::<TableKind>(output),
+        PresentationWorkflow::Views => survey_created_file_for::<ViewKind>(output),
+    }
+}
+
+fn survey_created_file_for<K: PresentationKind>(output: &Path) -> Result<CreatedSurvey> {
+    let paths = [output.to_path_buf()];
+    let top = ledger::git_repository(output);
+    let tree = Tree {
+        top: top.as_deref(),
+        shown_from: None,
+    };
+    let listing = Listing::of(&paths, tree, top.as_deref(), "HEAD")?;
+    let adapter = output.to_string_lossy();
+    let mut surveyed = survey_for::<K>(
+        &paths,
+        tree,
+        &listing,
+        Some(&adapter),
+        AdapterPolicy::Required,
+        &[],
+        &[],
+    )?;
+    Ok(CreatedSurvey {
+        figures: std::mem::take(&mut surveyed.read.figures),
+        facts: surveyed.read.facts.take(),
+        checklist: std::mem::take(&mut surveyed.checklist),
+        findings: ledger::AuditSurvey::from_output(surveyed).findings,
+    })
 }
 
 /// Prints `xpd {charts,tables,views} --questions`, filtered by workflow plus optional book and tier flags.

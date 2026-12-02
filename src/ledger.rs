@@ -25,6 +25,7 @@ use crate::workspace::Workspace;
 
 pub(crate) mod adapter_runner;
 mod chart_evidence;
+pub(crate) use chart_evidence::{MIN_REASON_LEN, MIN_WRONG_EXCEPTION_LEN, is_substantive_reason};
 pub(crate) mod durable;
 mod durable_store;
 mod feature_evidence;
@@ -39,7 +40,7 @@ pub(crate) mod python_ast;
 mod question_catalog;
 mod run_journal;
 mod run_probes;
-mod run_stage;
+pub(crate) mod run_stage;
 pub(crate) use durable_store::{RecordedDebt, recorded_ledger_debt};
 pub(crate) use question_catalog::QuestionCatalog;
 pub(crate) use run_journal::Goal;
@@ -527,10 +528,10 @@ impl<K: LedgerKind> Listed<'_, K> {
 /// The arguments of a command of the ledger.
 #[derive(Debug, clap::Args)]
 #[command(args_conflicts_with_subcommands = true)]
-pub(crate) struct Select<K: LedgerKind> {
+pub(crate) struct Select<K: LedgerKind, A: clap::Subcommand = run_stage::Action> {
     /// A stage of a refactor run, which xpd records in the git folder of the repository.
     #[command(subcommand)]
-    action: Option<run_stage::Action>,
+    action: Option<A>,
     /// Files or directories (directories respect .gitignore).
     #[arg(default_value = ".")]
     paths: Vec<PathBuf>,
@@ -566,6 +567,34 @@ pub(crate) struct Select<K: LedgerKind> {
 pub(crate) enum AdapterPolicy {
     BestEffort,
     Required,
+}
+
+impl<K: LedgerKind, A: clap::Subcommand> Select<K, A> {
+    /// Splits the arguments into the stage the command line names, if any, and the same
+    /// arguments with a ledger stage that `ledger_stage` picks out of it.
+    pub(crate) fn split_stage<B>(
+        self,
+        ledger_stage: impl FnOnce(A) -> Result<run_stage::Action, B>,
+    ) -> (Option<B>, Select<K>) {
+        let (other, action) = match self.action.map(ledger_stage) {
+            Some(Ok(action)) => (None, Some(action)),
+            Some(Err(other)) => (Some(other), None),
+            None => (None, None),
+        };
+        let ledger = Select {
+            action,
+            paths: self.paths,
+            kind: self.kind,
+            limit: self.limit,
+            since: self.since,
+            group_by: self.group_by,
+            packet: self.packet,
+            budget_lines: self.budget_lines,
+            all_modules: self.all_modules,
+            format: self.format,
+        };
+        (other, ledger)
+    }
 }
 
 impl<K: LedgerKind> Select<K> {

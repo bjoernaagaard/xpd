@@ -1,0 +1,52 @@
+"""Scatter plot scaffolded by `xpd charts create`.
+
+Edit this file, then run `xpd charts create render <run>` to measure it again.
+"""
+
+import pandas as pd
+import plotly.express as px
+import plotly.graph_objects as go
+import plotly.io as pio
+
+DATA = "__DATA__"
+X = "__COL_X__"
+Y = "__COL_Y__"
+SERIES = "__COL_SERIES__"
+X_LABEL = "__LABEL_X__"
+Y_LABEL = "__LABEL_Y__"
+MESSAGE = "__MESSAGE__"
+SOURCE = "__SOURCE__"
+WIDTH = "__WIDTH__"
+HEIGHT = "__HEIGHT__"
+"__HOUSE_STYLE__"
+
+OPEN_SYMBOLS = ["circle-open", "square-open", "diamond-open", "cross-open", "x-open"]
+
+
+def __NAME__() -> go.Figure:
+    """Return one open point per row, each series in its own color and marker shape."""
+    frame = pd.__READ__(DATA)
+    figure = px.scatter(
+        frame,
+        x=X,
+        y=Y,
+        color=SERIES,
+        labels={X: X_LABEL, Y: Y_LABEL},
+        template="warm_editorial",
+        symbol=SERIES,
+        color_discrete_sequence=WARM_EDITORIAL_PALETTE,
+        symbol_sequence=OPEN_SYMBOLS,
+    )
+    figure.update_traces(marker={"size": 8, "line": {"width": 1.5}})
+    figure.update_xaxes(showgrid=False, title_font_size=14, tickfont_size=13)
+    figure.update_yaxes(title_font_size=14, tickfont_size=13)
+    figure.update_layout(
+        showlegend=SERIES is not None,
+        legend={"orientation": "h", "x": 0, "y": 1.02, "yanchor": "bottom", "title_text": ""},
+    )
+    return frame_headline_and_source(figure)
+
+
+def figures() -> dict[str, go.Figure]:
+    """Return the figures that xpd measures and renders."""
+    return {"__NAME__": __NAME__()}

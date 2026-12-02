@@ -15,9 +15,15 @@ use super::run_journal::{Answered, ChecklistVerdict};
 use super::workflow_registry::WorkflowId;
 
 /// Minimum character length for substantive presentation checklist reasons and finding exceptions.
-const MIN_REASON_LEN: usize = 25;
+pub(crate) const MIN_REASON_LEN: usize = 25;
 /// Minimum character length when accepting a `wrong`-tier distortion finding without fixing it.
-const MIN_WRONG_EXCEPTION_LEN: usize = 40;
+pub(crate) const MIN_WRONG_EXCEPTION_LEN: usize = 40;
+
+/// Whether `reason` holds at least `min_len` characters and is no generic approval such as "ok".
+pub(crate) fn is_substantive_reason(reason: &str, min_len: usize) -> bool {
+    let reason = reason.trim();
+    reason.len() >= min_len && !RUBBER_STAMP_RE.is_match(reason)
+}
 
 fn default_charts_workflow() -> PresentationWorkflow {
     PresentationWorkflow::Charts
@@ -156,9 +162,8 @@ impl ChartEvidence {
             .item
             .split_once('/')
             .ok_or_else(|| anyhow::anyhow!("invalid chart checklist ID {}", answer.item))?;
-        let reason = answer.reason.trim();
         ensure!(
-            reason.len() >= MIN_REASON_LEN && !RUBBER_STAMP_RE.is_match(reason),
+            is_substantive_reason(&answer.reason, MIN_REASON_LEN),
             "chart checklist violation: {} needs concrete visual or measured evidence (at least {MIN_REASON_LEN} characters, not generic boilerplate)",
             answer.item
         );
@@ -215,7 +220,7 @@ impl ChartEvidence {
     pub(super) fn validate_accepted(&self, item: &AcceptedState) -> Result<()> {
         let reason = item.reason.trim();
         ensure!(
-            reason.len() >= MIN_REASON_LEN && !RUBBER_STAMP_RE.is_match(reason),
+            is_substantive_reason(reason, MIN_REASON_LEN),
             "chart finding exception {} needs a concrete domain justification (at least {MIN_REASON_LEN} characters, not generic boilerplate)",
             item.finding
         );

@@ -1,0 +1,50 @@
+"""Heatmap scaffolded by `xpd charts create`.
+
+Edit this file, then run `xpd charts create render <run>` to measure it again.
+"""
+
+import pandas as pd
+import plotly.express as px
+import plotly.graph_objects as go
+import plotly.io as pio
+
+DATA = "__DATA__"
+X = "__COL_X__"
+Y = "__COL_Y__"
+VALUE = "__COL_VALUE__"
+X_LABEL = "__LABEL_X__"
+Y_LABEL = "__LABEL_Y__"
+VALUE_LABEL = "__LABEL_VALUE__"
+MESSAGE = "__MESSAGE__"
+SOURCE = "__SOURCE__"
+WIDTH = "__WIDTH__"
+HEIGHT = "__HEIGHT__"
+"__HOUSE_STYLE__"
+
+
+def __NAME__() -> go.Figure:
+    """Return a grid of cells shaded on one sequential scale, light for low and dark for high."""
+    frame = pd.__READ__(DATA)
+    grid = frame.pivot_table(index=Y, columns=X, values=VALUE, aggfunc="mean", sort=False)
+    figure = px.imshow(
+        grid,
+        labels={"x": X_LABEL, "y": Y_LABEL, "color": VALUE_LABEL},
+        color_continuous_scale="Teal",
+        aspect="auto",
+        template="warm_editorial",
+    )
+    figure.update_xaxes(
+        showgrid=False, ticks="", showline=False, title_font_size=14, tickfont_size=13
+    )
+    figure.update_yaxes(
+        showgrid=False, ticks="", showline=False, title_font_size=14, tickfont_size=13
+    )
+    figure.update_coloraxes(
+        colorbar={"title": {"text": VALUE_LABEL, "side": "right"}, "thickness": 12}
+    )
+    return frame_headline_and_source(figure)
+
+
+def figures() -> dict[str, go.Figure]:
+    """Return the figures that xpd measures and renders."""
+    return {"__NAME__": __NAME__()}

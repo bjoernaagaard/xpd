@@ -1,0 +1,48 @@
+"""Box plot scaffolded by `xpd charts create`.
+
+Edit this file, then run `xpd charts create render <run>` to measure it again.
+"""
+
+import pandas as pd
+import plotly.express as px
+import plotly.graph_objects as go
+import plotly.io as pio
+
+DATA = "__DATA__"
+CATEGORY = "__COL_CATEGORY__"
+VALUE = "__COL_VALUE__"
+CATEGORY_LABEL = "__LABEL_CATEGORY__"
+VALUE_LABEL = "__LABEL_VALUE__"
+MESSAGE = "__MESSAGE__"
+SOURCE = "__SOURCE__"
+WIDTH = "__WIDTH__"
+HEIGHT = "__HEIGHT__"
+"__HOUSE_STYLE__"
+
+
+def __NAME__() -> go.Figure:
+    """Return one thin box per category, ordered by median, with every observation drawn."""
+    frame = pd.__READ__(DATA)
+    order = frame.groupby(CATEGORY)[VALUE].median().sort_values().index.tolist()
+    figure = px.box(
+        frame,
+        x=VALUE,
+        y=CATEGORY,
+        points="all",
+        category_orders={CATEGORY: order},
+        labels={VALUE: VALUE_LABEL, CATEGORY: CATEGORY_LABEL},
+        template="warm_editorial",
+        color_discrete_sequence=WARM_EDITORIAL_PALETTE[:1],
+    )
+    figure.update_traces(
+        line_width=1, marker={"size": 4, "opacity": 0.6}, fillcolor="rgba(0,0,0,0)"
+    )
+    figure.update_xaxes(showgrid=False, title_font_size=14, tickfont_size=13)
+    figure.update_yaxes(title_text="", ticks="", ticksuffix="  ", showgrid=False, tickfont_size=13)
+    figure.update_layout(showlegend=False)
+    return frame_headline_and_source(figure)
+
+
+def figures() -> dict[str, go.Figure]:
+    """Return the figures that xpd measures and renders."""
+    return {"__NAME__": __NAME__()}

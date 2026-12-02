@@ -605,7 +605,16 @@ fn compute_next_command(state: &PresentRun) -> Option<String> {
                         (None, None) => "xpd animate guide".to_owned(),
                     }
                 }
-                _ => format!("{} start {paths}", item.command),
+                Track::Charts | Track::Tables | Track::Views => {
+                    let has_artifacts = (state.signals.iter())
+                        .find(|signal| signal.track == item.track)
+                        .is_some_and(|signal| signal.findings > 0 || signal.checklist_items > 0);
+                    if has_artifacts {
+                        format!("{} start {paths}", item.command)
+                    } else {
+                        format!("{} create start <spec.json>", item.command)
+                    }
+                }
             }),
         PresentStage::Scanning | PresentStage::Complete | PresentStage::Error => None,
     }
@@ -702,6 +711,14 @@ async fn apply_decision(
                     .position(|item| item.status == TrackStatus::Active)
                     .context("no active track left to advance")?,
             };
+            refresh_signals(ctx, state).await?;
+            let settled = &state.selected[target_idx];
+            ensure!(
+                skip || settled.ledger_status.as_deref() != Some("running"),
+                "the recorded `{}` ledger is still running; finish it with `{} finish`, or pass --skip with --note",
+                settled.track.as_str(),
+                settled.command
+            );
             state.selected[target_idx].status = if skip {
                 TrackStatus::Skipped
             } else {
@@ -710,7 +727,6 @@ async fn apply_decision(
             if note.is_some() {
                 state.selected[target_idx].note = note;
             }
-            refresh_signals(ctx, state).await?;
             if let Some(next_idx) = state
                 .selected
                 .iter()

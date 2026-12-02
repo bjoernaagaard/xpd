@@ -16,3 +16,9 @@ core_questions:
   - words-spelled-out
   - type-case
   - tabular-figures-in-columns
+create_forms:
+  - form: table
+    summary: "A great-tables table sorted by its first value column, with numbers right-aligned"
+    tasks: [tables, amounts, proportions]
+    roles: [rows]
+    list_roles: [values]

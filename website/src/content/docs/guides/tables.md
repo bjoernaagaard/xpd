@@ -54,6 +54,25 @@ The adapter's `figures()` may return a great-tables `GT`, a pandas `Styler`, or 
 
 Start a new presentation table from the great-tables recipe with `xpd api xpd/recipe/great-table`, which draws a `GT` in the Warm Editorial theme and passes every check above.
 
+## Create a table from a spec
+
+Run `xpd tables create start <spec.json>` to scaffold a great-tables `GT` in the Warm Editorial theme from a declared spec, then render, measure, and gate it as a durable run. The stages, the spec keys, and the answer file are those of [`xpd charts create`](../charts/#create-a-chart-from-a-spec). The `table` form binds `rows` to the column that names each row and `values` to a list of value columns.
+
+```json title="summary.json"
+{
+  "name": "revenue_summary",
+  "message": "North leads on revenue, cost, and orders",
+  "task": "tables",
+  "data": "data/revenue.csv",
+  "columns": {"rows": "region", "values": ["revenue", "cost", "orders"]},
+  "labels": {"region": "Region", "revenue": "Revenue, million euro", "cost": "Cost, million euro", "orders": "Orders"},
+  "source": "Source: finance ledger, 2026.",
+  "output": "figures/revenue_summary.py"
+}
+```
+
+The scaffold sorts rows by the first value column, right-aligns numbers in tabular figures, formats whole and decimal columns apart, and prints `not reported` for a missing value. The two labels above repeat `million euro`, so the first render reports `table-flattened-heading-hierarchy`. Move the shared unit into a `tab_spanner` and run `xpd tables create render <run>` to clear it.
+
 ## List all table principles
 
 ```console
