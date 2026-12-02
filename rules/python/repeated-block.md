@@ -1,4 +1,4 @@
-Three or more structurally identical statement groups in one function that differ in one name part repeat the same logic by copy-paste. Replace them with one `for` loop over the varying part that builds each name from it and updates one dict with `derived |= ...`.
+Three or more structurally identical groups of at least two statements in one function that differ in one name part repeat the same logic by copy-paste. Replace them with one `for` loop over the varying part that builds each name from it and updates one dict with `derived |= ...`.
 
 ```diff lang="python"
 -def build_features(base):
@@ -35,9 +35,11 @@ Three or more structurally identical statement groups in one function that diffe
 
 ## What the rule reports
 
-The rule inspects each statement block inside a function and reports when three or more structurally identical statement groups differ only in one varying name part across identifiers and string keys.
+The rule inspects each statement block inside a function and reports when three or more structurally identical groups of at least two statements (`k >= 3` groups of `s >= 2` statements) differ only in one varying name part across identifiers and string keys. Requiring at least two statements per group guarantees that replacing the `k * s` repeated statements with `derived = {}` and one `for` loop (`2 + s` statements) is strictly shorter than the code it replaces.
 
-The rule leaves alone blocks that call different functions or methods, statements that vary in more than one independent name, and single statements without a shared name prefix or suffix.
+Common prefixes and suffixes are trimmed only at separator boundaries (`_`, `-`, `.`, `/`) so varying parts are reported as whole name parts or whole identifiers rather than mid-word fragments.
+
+The rule leaves alone repeated single statements, blocks that call different functions or methods, statements that vary in more than one independent name, and groups without a shared separator-bounded prefix or suffix.
 
 ## How to fix it
 

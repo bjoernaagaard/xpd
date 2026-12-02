@@ -38,6 +38,17 @@ valid:
         b = base["b"]
         c = base["c"]
         return a, b, c
+  - |
+    def single_statement_regions(base):
+        north_net = base["north_import"] - base["north_export"]
+        south_net = base["south_import"] - base["south_export"]
+        east_net = base["east_import"] - base["east_export"]
+        return north_net, south_net, east_net
+  - |
+    def validate_params(demand_slope, choke_price, ramp_slope):
+        require_positive(demand_slope, "demand_slope")
+        require_positive(choke_price, "choke_price")
+        require_positive(ramp_slope, "ramp_slope")
 invalid:
   - |
     def build_features(base):
@@ -49,8 +60,18 @@ invalid:
         east_total = base["east_import"] + base["east_export"]
         return north_net, north_total, south_net, south_total, east_net, east_total
   - |
-    def interleaved_regions(base):
-        north_net = base["north_import"] - base["north_export"]
-        south_net = base["south_import"] - base["south_export"]
-        east_net = base["east_import"] - base["east_export"]
-        return north_net, south_net, east_net
+    def shared_trailing_letters(base):
+        demand_slope_lo = base["demand_slope"] - 1
+        demand_slope_hi = base["demand_slope"] + 1
+        choke_price_lo = base["choke_price"] - 1
+        choke_price_hi = base["choke_price"] + 1
+        ramp_slope_lo = base["ramp_slope"] - 1
+        ramp_slope_hi = base["ramp_slope"] + 1
+        return (
+            demand_slope_lo,
+            demand_slope_hi,
+            choke_price_lo,
+            choke_price_hi,
+            ramp_slope_lo,
+            ramp_slope_hi,
+        )

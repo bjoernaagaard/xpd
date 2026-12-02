@@ -13,6 +13,9 @@ pub(crate) const MAX_FUNCTION_STATEMENTS: usize = 50;
 pub(crate) const MAX_MODULE_STATEMENTS: usize = 300;
 /// Fewest repeated occurrences of a structurally identical statement group to flag.
 const MIN_REPEATED_GROUPS: usize = 3;
+/// Fewest statements per repeated group so replacing `k` groups (`k >= 3`) with `derived = {}`
+/// plus one `for` loop (`2 + s` statements) is strictly shorter than the `k * s` statements replaced.
+const MIN_GROUP_STATEMENTS: usize = 2;
 /// Maximum distinct varying parts printed in a `python/repeated-block` message.
 const MAX_PARTS_SHOWN: usize = 4;
 
@@ -357,11 +360,7 @@ pub(crate) fn repeated_block_message(func: &Node<'_>) -> Option<String> {
     } else {
         String::new()
     };
-    let label = if group.group_size == 1 {
-        "1-statement".to_owned()
-    } else {
-        format!("{}-statement", group.group_size)
-    };
+    let label = format!("{}-statement", group.group_size);
     Some(format!(
         "This function repeats {} structurally identical {label} blocks that differ only in {shown}{extra}. Replace them with one for loop over the varying part that builds each name from it and updates one dict with derived |= ....",
         group.occurrences
@@ -516,7 +515,7 @@ fn find_repeated_group_in_block(block: &Node<'_>) -> Option<RepeatedGroup> {
         stmts.push(tokenize_statement(&child));
     }
     let total = stmts.len();
-    if total < MIN_REPEATED_GROUPS {
+    if total < MIN_REPEATED_GROUPS * MIN_GROUP_STATEMENTS {
         return None;
     }
     let mut by_fp: HashMap<u64, Vec<usize>> = HashMap::new();
@@ -525,7 +524,7 @@ fn find_repeated_group_in_block(block: &Node<'_>) -> Option<RepeatedGroup> {
     }
     let mut covered = vec![false; total];
     let mut best: Option<RepeatedGroup> = None;
-    for group_size in (1..=total / MIN_REPEATED_GROUPS).rev() {
+    for group_size in (MIN_GROUP_STATEMENTS..=total / MIN_REPEATED_GROUPS).rev() {
         for start in 0..=total - MIN_REPEATED_GROUPS * group_size {
             if covered[start..start + group_size].iter().any(|&used| used) {
                 continue;
@@ -616,7 +615,6 @@ fn single_varying_part(
     group_size: usize,
 ) -> Option<Vec<String>> {
     let mut expected_parts: Option<Vec<String>> = None;
-    let mut differing_positions = 0usize;
     let mut has_affix = false;
     for offset in 0..group_size {
         let leaf_count = stmts[starts[0] + offset].leaves.len();
@@ -631,7 +629,6 @@ fn single_varying_part(
             if !stmts[starts[0] + offset].leaves[leaf_idx].may_vary {
                 return None;
             }
-            differing_positions += 1;
             let (parts, affix) = extract_varying_parts(&texts)?;
             has_affix |= affix;
             match &expected_parts {
@@ -642,32 +639,27 @@ fn single_varying_part(
         }
     }
     let parts = expected_parts?;
-    if !has_affix || (group_size == 1 && differing_positions < 2) {
+    if !has_affix {
         return None;
     }
     Some(parts)
 }
 
-/// Strips the longest common prefix and suffix of `texts`, returning the distinct non-empty
-/// middle parts and whether a non-empty prefix or suffix was shared.
+/// Strips the longest common separator-bounded prefix and suffix of `texts`, returning the
+/// distinct non-empty whole middle parts (or whole identifiers when no separator-bounded affix is
+/// shared) and whether a non-empty affix was shared.
 fn extract_varying_parts(texts: &[&str]) -> Option<(Vec<String>, bool)> {
     let first = texts.first()?;
     let min_bytes = texts.iter().map(|text| text.len()).min()?;
-    let mut prefix = longest_common_prefix(texts, min_bytes);
-    let mut suffix = longest_common_suffix(texts, min_bytes.saturating_sub(prefix));
-    if prefix + suffix >= min_bytes {
-        let backed_prefix = back_off_to_separator(&first[..prefix]);
-        if backed_prefix < prefix {
-            prefix = backed_prefix;
-            suffix = longest_common_suffix(texts, min_bytes.saturating_sub(prefix));
-        }
+    let raw_prefix = longest_common_prefix(texts, min_bytes);
+    let mut prefix = back_off_to_separator(&first[..raw_prefix]);
+    if prefix >= min_bytes && prefix > 0 {
+        prefix = back_off_to_separator(&first[..prefix - 1]);
     }
-    if prefix + suffix >= min_bytes {
-        let suffix_slice = &first[first.len() - suffix..];
-        let backed_suffix = back_off_suffix_to_separator(suffix_slice);
-        if backed_suffix < suffix {
-            suffix = backed_suffix;
-        }
+    let raw_suffix = longest_common_suffix(texts, min_bytes.saturating_sub(prefix));
+    let mut suffix = back_off_suffix_to_separator(&first[first.len() - raw_suffix..]);
+    if prefix + suffix >= min_bytes && suffix > 0 {
+        suffix = back_off_suffix_to_separator(&first[first.len() - suffix + 1..]);
     }
     let mut parts = Vec::with_capacity(texts.len());
     let mut unique = HashSet::with_capacity(texts.len());
