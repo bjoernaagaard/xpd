@@ -24,6 +24,9 @@ pub(crate) struct Rules {
     /// Each build backend, with the file at the project root that calls for it. An empty file
     /// names the backend of a pure Python package.
     pub(crate) backends: Vec<(String, String)>,
+    /// Each build backend, with the table of `pyproject.toml`, by its dotted path, that holds
+    /// its settings. A project with that table keeps the backend, with no file at the root.
+    pub(crate) backend_tables: Vec<(String, String)>,
     /// The settings of `[tool.uv]` that keep uv's own behavior, with the value each must have.
     pub(crate) uv: Vec<(String, Value)>,
     /// Old files at the project root, as names or patterns with `*`, with the way to move each.
@@ -82,20 +85,39 @@ impl Rules {
             cooldown: text("cooldown")?,
             floor: text("python-floor")?,
             backends: pairs("backends")?,
+            backend_tables: pairs("backend-tables")?,
             uv,
             migrate_files: pairs("migrate.files")?,
             migrate_tables: pairs("migrate.tables")?,
         })
     }
 
-    /// The backend that the project at `root` needs: the first whose file is at the root, or
-    /// else the one for a pure Python package.
-    pub(crate) fn backend(&self, root: &Path) -> Option<&str> {
-        self.backends
+    /// The backend that the project at `root` with the `pyproject.toml` `doc` needs, with the
+    /// reason: the first whose file is at the root, or else the first whose table `doc` holds,
+    /// or else the one for a pure Python package.
+    pub(crate) fn backend(&self, root: &Path, doc: Option<&Toml>) -> Option<(&str, String)> {
+        let by_file = self
+            .backends
             .iter()
             .find(|(_, file)| !file.is_empty() && root.join(file).is_file())
-            .or_else(|| self.backends.iter().find(|(_, file)| file.is_empty()))
-            .map(|(backend, _)| backend.as_str())
+            .map(|(backend, file)| (backend.as_str(), format!("a project with {file}")));
+        let by_table = || {
+            let doc = doc?;
+            self.backend_tables
+                .iter()
+                .find(|(_, table)| {
+                    let keys: Vec<&str> = table.split('.').collect();
+                    toml::get(doc, &keys).is_some()
+                })
+                .map(|(backend, table)| (backend.as_str(), format!("a project with [{table}]")))
+        };
+        let pure = || {
+            self.backends
+                .iter()
+                .find(|(_, file)| file.is_empty())
+                .map(|(backend, _)| (backend.as_str(), "a pure Python package".to_owned()))
+        };
+        by_file.or_else(by_table).or_else(pure)
     }
 }
 
@@ -231,24 +253,13 @@ fn backend(root: &Path, doc: &Toml, rules: &Rules, found: &mut Vec<Finding>) {
     let Some(system) = toml::get(doc, &["build-system"]) else {
         return;
     };
-    let Some(wanted) = rules.backend(root) else {
+    let Some((wanted, why)) = rules.backend(root, Some(doc)) else {
         return;
     };
     let named = system
         .as_table_like()
         .and_then(|table| table.get("build-backend"))
         .and_then(Item::as_str);
-    let why = rules
-        .backends
-        .iter()
-        .find(|(backend, _)| backend == wanted)
-        .map_or_else(String::new, |(_, file)| {
-            if file.is_empty() {
-                "a pure Python package".to_owned()
-            } else {
-                format!("a project with {file}")
-            }
-        });
     match named {
         Some(named) if named == wanted => {}
         Some(named) => found.push(finding(

@@ -617,7 +617,10 @@ impl Plan {
     /// The owned files of the kind that differ from their templates, each with a change, and a
     /// conflict for each other place where the tool of an owned file would read its settings.
     fn owned_files(&mut self, root: &Path, profile: &Profile, doc: Option<&Toml>) -> Result<()> {
-        let backend = profile.packaging.backend(root);
+        let backend = profile
+            .packaging
+            .backend(root, doc)
+            .map(|(backend, _)| backend);
         for owned in profile.owned(self.kind.as_deref(), &self.scope) {
             if owned
                 .backend

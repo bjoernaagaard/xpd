@@ -77,6 +77,9 @@ python-floor = "3.14"
 maturin = "Cargo.toml"
 "scikit_build_core.build" = "CMakeLists.txt"
 
+[packaging.backend-tables]
+"scikit_build_core.build" = "tool.scikit-build"
+
 [packaging.uv]
 index-strategy = "first-index"
 no-build-isolation = false
