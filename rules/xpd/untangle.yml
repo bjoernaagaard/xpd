@@ -17,7 +17,7 @@ questions:
     look: "Unreferenced, test-only-helper, orphaned-module, facade-module, single-use-module, constant-parameter, one-caller-parameter, pass-through, symbol-alias, getattr-shim and parameter-alias findings in the module."
   - id: copies-together
     text: "Is any code in this module written again in another module?"
-    look: "Copy and near-copy findings that name this module and the other places."
+    look: "Copy, near-copy and look-alike findings that name this module and the other places."
   - id: imports-stable
     text: "Does this module import only modules that change less often than it does?"
     look: "Volatile-import, import-cycle, private-reach and reexport-hop findings on its imports."

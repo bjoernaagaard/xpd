@@ -1049,6 +1049,7 @@ fn verify_bundled_skills() -> Result<String> {
     );
     for (cluster, expected_name) in [
         ("skills/xpd-animate/SKILL.md", "name: xpd-animate"),
+        ("skills/xpd-enhance/SKILL.md", "name: xpd-enhance"),
         ("skills/xpd-look/SKILL.md", "name: xpd-look"),
         ("skills/xpd-quest/SKILL.md", "name: xpd-quest"),
     ] {

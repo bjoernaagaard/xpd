@@ -85,6 +85,7 @@ pub(super) enum AnswerRecord {
 
 /// One checklist verdict submitted in a round plan.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub(super) struct Answered {
     pub(super) item: String,
     pub(super) verdict: ChecklistVerdict,

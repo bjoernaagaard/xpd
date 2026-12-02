@@ -2,7 +2,7 @@ Run `xpd enhance untangle` to find pieces that change together in separate modul
 
 | Group | Finding kinds |
 | --- | --- |
-| Hidden links | `copy`, `near-copy`, `changes-together`, `shared-state` |
+| Hidden links | `copy`, `near-copy`, `look-alike`, `changes-together`, `shared-state` |
 | Needless links | `volatile-import`, `import-cycle`, `private-reach`, `vague-module`, `mixed-responsibilities`, `reexport-hop` |
 | Surplus | `pass-through`, `symbol-alias`, `getattr-shim`, `parameter-alias`, `default-argument`, `unreferenced`, `constant-parameter`, `orphaned-module`, `facade-module`, `single-use-module` |
 | Special cases | `one-value-branch`, `one-caller-parameter`, `defensive-coercion` |

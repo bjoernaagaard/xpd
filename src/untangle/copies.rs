@@ -6,6 +6,8 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 
 use crate::syntax::Node;
 
+use super::lookalikes;
+
 /// The fewest tokens of a copy. A shorter stretch, such as a call with a few arguments, repeats
 /// by chance.
 const TOKENS: usize = 60;
@@ -118,6 +120,8 @@ pub(crate) struct UntangleFileSummary {
     pub(crate) blocks: Vec<TokenBlock>,
     /// The stretches of the file that are long enough to be a near copy.
     pub(crate) shapes: twins::Shapes,
+    /// The functions and classes of the file, and the file as a module, for look-alikes.
+    pub(crate) definitions: Vec<lookalikes::Definition>,
 }
 
 /// The facts of one file for `xpd untangle`, as a tracked query with a memory cap. Only the
@@ -133,6 +137,7 @@ pub(crate) fn untangle_file_facts(
         lines: text.lines().count(),
         blocks: blocks(&root.root()),
         shapes: twins::shapes(&root.root()),
+        definitions: lookalikes::definitions(&root.root()),
     })
 }
 

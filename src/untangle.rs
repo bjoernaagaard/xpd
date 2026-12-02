@@ -6,6 +6,7 @@ mod go_symbols;
 mod history;
 mod javascript_graph;
 mod javascript_symbols;
+pub(crate) mod lookalikes;
 mod module_graph;
 mod python_facts;
 mod redundancy;
@@ -89,6 +90,8 @@ pub(crate) enum UntangleKind {
     /// One call alone passes a parameter that has a default.
     OneCallerParameter,
     NearCopy,
+    /// Functions, classes or modules that are no copy and still do much the same work.
+    LookAlike,
     DefaultArgument,
     /// A production module that no other surveyed file imports.
     OrphanedModule,
@@ -120,9 +123,11 @@ impl LedgerKind for UntangleKind {
 
     fn group(self) -> UntangleGroup {
         match self {
-            Self::Copy | Self::NearCopy | Self::ChangesTogether | Self::SharedState => {
-                UntangleGroup::HiddenLink
-            }
+            Self::Copy
+            | Self::NearCopy
+            | Self::LookAlike
+            | Self::ChangesTogether
+            | Self::SharedState => UntangleGroup::HiddenLink,
             Self::VolatileImport
             | Self::ImportCycle
             | Self::PrivateReach
@@ -319,6 +324,7 @@ struct Surveyed {
     tracked: Option<String>,
     blocks: Vec<copies::TokenBlock>,
     shapes: twins::Shapes,
+    definitions: Vec<lookalikes::Definition>,
     defaults: Option<redundancy::DefaultArgFacts>,
     python: Option<(PathBuf, python_facts::ModuleFacts)>,
     javascript: Option<javascript_graph::Module>,
@@ -373,6 +379,7 @@ fn read(
         tracked,
         blocks: summary.blocks.clone(),
         shapes: summary.shapes.clone(),
+        definitions: summary.definitions.clone(),
         defaults: (language == SupportLang::Python)
             .then(|| redundancy::extract_default_arg_facts(&root)),
         python,
@@ -514,6 +521,11 @@ fn collect(tree: Tree<'_>, listing: &Listing, history: &History) -> Result<Colle
         .map(|file| (file.shown.as_str(), std::mem::take(&mut file.shapes)))
         .collect();
     findings.extend(redundancy::near_copies(&shapes));
+    let definitions: Vec<_> = surveyed
+        .iter()
+        .map(|file| (file.shown.as_str(), file.definitions.as_slice()))
+        .collect();
+    findings.extend(lookalikes::look_alike_findings(&definitions));
     let tracked: HashMap<_, _> = surveyed
         .iter()
         .map(|file| {
@@ -770,6 +782,7 @@ fn kind_slug(kind: UntangleKind) -> &'static str {
         UntangleKind::OneValueBranch => "one-value-branch",
         UntangleKind::OneCallerParameter => "one-caller-parameter",
         UntangleKind::NearCopy => "near-copy",
+        UntangleKind::LookAlike => "look-alike",
         UntangleKind::DefaultArgument => "default-argument",
         UntangleKind::OrphanedModule => "orphaned-module",
         UntangleKind::FacadeModule => "facade-module",

@@ -81,8 +81,12 @@ pub(crate) enum Action {
     /// `{"fixes": [{"id": "one-price-rule", "title": "...", "findings": ["d81b64d1"],
     /// "changes_interface": false}], "accepted": [{"finding": "cc6bc6e7", "reason": "..."}]}`.
     /// A fix with no static finding id may set `"goal": "shorter"`, `"faster"` or `"both"` so
-    /// the gate measures line count and `--bench` timing. A design goal names checklist items
-    /// in `"questions"`, and `"answered"` records verdicts with reasons.
+    /// the gate measures line count and `--bench` timing. A fix that settles checklist items
+    /// sets `"goal": "design"` and names the items in `"questions"`. Every other checklist item
+    /// needs a verdict before `finish`, as in
+    /// `"answered": [{"item": "pkg/prices.py/copies-together", "verdict": "pass", "reason": "..."}]`,
+    /// where the verdict is `pass`, `na` or `accepted`. Record the plan before you edit, since
+    /// it names findings of the tree as it is now.
     Plan {
         /// The JSON file of the plan, or `-` for stdin.
         file: PathBuf,

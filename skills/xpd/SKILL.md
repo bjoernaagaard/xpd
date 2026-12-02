@@ -31,6 +31,8 @@ Check `xpd <command> -h`, `xpd <workflow> --questions --format json`, `xpd find 
 - `xpd animate catalog|inspect|guide|start`: ManimGX motion videos (`xpd-animate`).
 - `xpd charts|tables|views create start <spec.json>`: make a new chart, table, or view from a
   declared spec as a durable run that scaffolds, renders, measures, and gates it.
+- For a full enhance of a codebase, use `xpd-enhance`: every track in order, each fix gated,
+  with dead, copied and look-alike code removed first.
 - To improve how a dashboard, chart, or table looks, use `xpd-look`: render it, look at the
   picture, and fix what you see, with no ledger.
 

@@ -47,7 +47,7 @@ pub(crate) fn shapes(root: &Node<'_>) -> Shapes {
 
 /// Whether `node` is a docstring: the first named statement of a module, class or function body
 /// holding only a string literal. Skipping docstrings keeps prose out of the swap budget.
-fn is_docstring(node: &Node<'_>) -> bool {
+pub(crate) fn is_docstring(node: &Node<'_>) -> bool {
     if node.kind() != "expression_statement" {
         return false;
     }
