@@ -163,25 +163,29 @@ pub(super) fn run_ledger_action<K: LedgerKind, R: Serialize>(
         let measured_head = (spec.head.measures_committed_head() && commit.is_none())
             .then(|| workspace.head())
             .transpose()?;
+        let survey_at = |paths: &[PathBuf], files: Tree<'_>, at: &str| {
+            let mut output = survey(paths, files, top, at, adapter, AdapterPolicy::Required)?;
+            if journal.review_all_modules {
+                QuestionCatalog::expand_all_modules(
+                    workflow,
+                    paths,
+                    files,
+                    top,
+                    at,
+                    &mut output.checklist,
+                )?;
+            }
+            Ok(output)
+        };
         match commit.or(measured_head.as_deref()) {
             None => {
                 let files = Tree {
                     top,
                     shown_from: None,
                 };
-                survey(
-                    &journal.paths,
-                    files,
-                    top,
-                    "HEAD",
-                    adapter,
-                    AdapterPolicy::Required,
-                )
+                survey_at(&journal.paths, files, "HEAD")
             }
-            Some(commit) => {
-                at_commit(&journal.paths, &workspace.top, commit, |then, files, at| {
-                    survey(then, files, top, at, adapter, AdapterPolicy::Required)
-                })?
+            Some(commit) => at_commit(&journal.paths, &workspace.top, commit, survey_at)?
                 .map_or_else(
                     || {
                         anyhow::bail!(
@@ -190,13 +194,11 @@ pub(super) fn run_ledger_action<K: LedgerKind, R: Serialize>(
                         )
                     },
                     Ok,
-                )
-            }
+                ),
         }
     };
     let found = |journal: &RunJournal, commit: Option<&str>| -> Result<SurveyedFindings> {
-        let mut output = surveyed(journal, commit)?;
-        expand_journal_checklist(workflow, &workspace, journal, commit, &mut output.checklist)?;
+        let output = surveyed(journal, commit)?;
         let checklist = output.checklist_owners();
         if let Some(empty_error) = spec.checklist.empty_inventory_error() {
             ensure!(!starting || !checklist.is_empty(), "{empty_error}");
@@ -213,7 +215,7 @@ pub(super) fn run_ledger_action<K: LedgerKind, R: Serialize>(
         };
     let (journal, kept) =
         execute_durable_stage::<K>(action, &workspace, &here, workflow, &found, &renamed)?;
-    let coverage = compute_stage_coverage(workflow, &workspace, &journal, &surveyed);
+    let coverage = compute_stage_coverage(workflow, &journal, &surveyed);
     print_stage_result(workflow, format, &journal, coverage)?;
     Ok(if kept {
         ExitCode::SUCCESS
@@ -222,42 +224,15 @@ pub(super) fn run_ledger_action<K: LedgerKind, R: Serialize>(
     })
 }
 
-fn expand_journal_checklist(
-    workflow: WorkflowId,
-    workspace: &RunWorkspace,
-    journal: &RunJournal,
-    commit: Option<&str>,
-    checklist: &mut Vec<super::ChecklistEntry>,
-) -> Result<()> {
-    if !journal.review_all_modules {
-        return Ok(());
-    }
-    let top = Some(workspace.top.as_path());
-    let files = Tree {
-        top,
-        shown_from: None,
-    };
-    QuestionCatalog::expand_all_modules(
-        workflow,
-        &journal.paths,
-        files,
-        top,
-        commit.unwrap_or("HEAD"),
-        checklist,
-    )
-}
-
 fn compute_stage_coverage<K: LedgerKind, R>(
     workflow: WorkflowId,
-    workspace: &RunWorkspace,
     journal: &RunJournal,
     surveyed: &impl Fn(&RunJournal, Option<&str>) -> Result<SurveyOutput<K, R>>,
 ) -> Option<ReviewCoverage> {
     if workflow.spec().checklist != ChecklistPolicy::ModuleQuestions {
         return None;
     }
-    let mut output = surveyed(journal, None).ok()?;
-    expand_journal_checklist(workflow, workspace, journal, None, &mut output.checklist).ok()?;
+    let output = surveyed(journal, None).ok()?;
     let answered_ids: BTreeSet<String> = journal.answered.keys().cloned().collect();
     ReviewCoverage::from_checklist(&output.checklist, &answered_ids)
 }
