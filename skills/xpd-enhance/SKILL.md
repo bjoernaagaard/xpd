@@ -41,28 +41,30 @@ another order, so settle each track by name with
 | 4 | `optimize` | Only what a benchmark can show. Pass `--bench "<workload>"` |
 
 Settle a track whose scan shows no finding with
-`xpd enhance advance <run> --track harden --skip --note "no findings"`.
+`xpd enhance advance <run> --track harden --skip --note "no findings"`, without starting it.
 
 The steps below name `untangle`. `harden` and `discover` take the same subcommands, and the
 last track is `xpd optimize` with the same subcommands.
 
 1. `xpd enhance untangle start <paths> --check "<command>"`.
-2. List with `xpd enhance untangle <paths> --format json`. It gives the findings and the
+2. List with `xpd enhance untangle <paths> --format json`. It gives the findings and any
    checklist items of each module.
 3. Before any edit, write one `plan.json` for the round and record it with
    `xpd enhance untangle plan plan.json`. `xpd enhance untangle plan --help` gives the fields.
    - Every finding is in a fix, or under `accepted` with a reason a reviewer could check.
+   - A fix must clear every place of the findings it names. When it can clear only some,
+     give it `"goal": "shorter"` with no finding, and accept the finding with what is left.
    - Every checklist item is named in the `questions` of a fix with `"goal": "design"`, or
      has a verdict under `answered`. `finish` fails while one is unanswered.
 4. For each fix in order: edit, commit that fix alone, run
-   `xpd enhance untangle gate <fix-id>`. When the gate fails, repair it once, and otherwise
-   restore the files and run `xpd enhance untangle drop <fix-id> --reason "<why>"`.
+   `xpd enhance untangle gate <fix-id>`. When the gate fails, repair it once by amending that commit, and
+   otherwise restore the files and run `xpd enhance untangle drop <fix-id> --reason "<why>"`.
 5. List again. A fix often clears or uncovers other findings, so plan another round until no
    finding is open.
 6. `xpd enhance untangle finish`, then settle the track with `advance` as above.
 
-After the last track, run `xpd enhance <paths> --format json` once more. Report a finding
-that your own commits caused in the reply. Do not reopen a finished track for it.
+After the last track, list each track once more. Report a finding that your own commits
+caused in the reply. Do not reopen a finished track for it.
 
 ## Code that looks alike
 
@@ -88,5 +90,6 @@ so the run can finish. Ask about all such fixes in the reply.
 ## The reply
 
 Lead with the result. Then give, per track, the findings at start and at finish, the fixes
-kept and dropped, and the change in lines. List every accepted finding with its reason, and
+kept and dropped, and the change in lines. `finish` counts lines in the surveyed paths only,
+so give the change for the whole repository from `git diff --shortstat <start-commit>`. List every accepted finding with its reason, and
 every fix that waits for approval.
