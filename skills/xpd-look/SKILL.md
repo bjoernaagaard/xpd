@@ -21,7 +21,8 @@ picture as the reason for every change.
    the size and theme the user views it in, and save an image of every page, tab, and state.
    Screenshot a Dash or web dashboard in a browser. Save a Plotly figure with
    `fig.write_image`, or write it to HTML and screenshot that. Save a Matplotlib figure with
-   `savefig`. Write a table to HTML and screenshot it.
+   `savefig`. Write a table to HTML and screenshot it. With no browser, pass a self-contained
+   HTML page to the host's `html_preview` when it has one, and look at the image it returns.
 2. **Look before you read the code.** Open the image and read it as the person it was made
    for. Note what you see first, what the display is trying to say, and how long that takes to
    find. Then look for what gets in the way: text that is tiny, clipped, overlapping, or
@@ -37,7 +38,8 @@ picture as the reason for every change.
    when the new picture is better, and undo it when it is not. Go back to step 2 until a fresh
    look finds nothing worth fixing.
 6. **Show the result.** Give the user the before and after images and say what changed in
-   terms of what they will see.
+   terms of what they will see. Embed an image with Markdown image syntax and its absolute
+   path. Show an interactive page with the host's `html_render` when it has one.
 
 ## When you cannot render
 

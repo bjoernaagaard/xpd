@@ -763,7 +763,8 @@ fn find_browser() -> Option<PathBuf> {
 fn screenshot_page(page: &Path, image: &Path, width: u32, height: u32) -> Option<String> {
     let Some(browser) = find_browser() else {
         return Some(format!(
-            "no browser on PATH ({}), so only the HTML page was written",
+            "no browser on PATH ({}), so only the HTML page was written; look at the page with \
+             the host's HTML preview tool, such as html_preview",
             BROWSERS.join(", ")
         ));
     };

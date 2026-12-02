@@ -161,7 +161,7 @@ flowchart LR
 | `width`, `height`, `form`, `form_reason` | Optional canvas size in pixels (default 800 by 450) and an explicit form | A form outside the candidates of the task needs `form_reason` |
 
 1. Run `xpd charts create start revenue.json`. When only one form of the task fits the declared columns, xpd scaffolds it at once. Otherwise the run stops at routing and names the candidates for `xpd charts create route <run> --form <form>`.
-2. Open the page or the screenshot the run prints and look at the chart before you read its code.
+2. Open the page or the screenshot the run prints and look at the chart before you read its code. The screenshot needs a browser on `PATH`. An agent host with `html_preview` and `html_render`, such as T3 Code, reads the page without one: the page keeps the figure at its declared size and scales it down in a narrower frame.
 3. Edit the file when a finding or the picture calls for it, then run `xpd charts create render <run>`. A changed file voids the recorded answers.
 4. Write `answers.json` and run `xpd charts create answer <run> answers.json`. Each answer names what you saw in at least 25 characters, and an answer to a question that lists measured facts must cite one in `fact`. Core principles cannot be answered `na`, and a finding stays open until it is fixed or listed under `accepted` with a reason.
 5. Run `xpd charts create finish <run>`. It fails while the file differs from its last render, while the file draws another form than the run routed to, or while a finding or question is open.

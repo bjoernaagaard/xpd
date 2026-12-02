@@ -21,7 +21,10 @@ that match detected artifacts or open ledgers, and coordinates durable multi-tra
   by free-hand code. Run `xpd <track> create forms` for the forms, tasks, and column roles, declare
   `name`, `message`, `task`, `data`, `columns`, `labels`, `source`, and `output`, then follow the
   `next_command` of each reply (`route`, `render`, `answer`, `finish`). Open the printed page or
-  screenshot before answering. Cite a measured `fact` wherever a question lists facts, and fix a
+  screenshot before answering. A host with `html_preview` and `html_render` needs no browser:
+  pass the page path to `html_preview` to look at the figure, and to `html_render` with the
+  returned `contentHeight` to show it to the user. Show a screenshot with Markdown image syntax
+  and its absolute path. Cite a measured `fact` wherever a question lists facts, and fix a
   finding or accept it with a reason. Networks and Dash dashboards have no form.
 - **Playbook**: run `xpd api xpd/recipe/plotly-chart` before building or revising Plotly figures.
 - **Theme guidance**: default to **Warm Editorial** (`pio.templates["warm_editorial"]` in `xpd api xpd/recipe/plotly-chart`) instead of bare `"simple_white"` or Plotly's tinted stock theme. Users expect proactive help choosing a look: if the user has not picked a theme or dislikes Warm Editorial or the other passing presets (Slate Dark `"plotly_dark+xgridoff"`, Soft Grid `"plotly_white+xgridoff"`, Transparent host-matched `rgba(0,0,0,0)`), suggest fitting options and tailor a custom non-tinted theme with them.

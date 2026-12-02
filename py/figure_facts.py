@@ -331,17 +331,46 @@ def adapter_figures(adapter: Path) -> dict:
     return figures
 
 
+FIGURE_PAGE = """<!doctype html>
+<meta charset="utf-8">
+<title>{name}</title>
+<style>body {{ margin: 0; }} #xpd-figure {{ width: {width}; }}</style>
+<div id="xpd-figure">{body}</div>
+<script>
+(function () {{
+  var figure = document.getElementById("xpd-figure");
+  function fitFigureToFrame() {{
+    figure.style.zoom = 1;
+    var room = document.body.clientWidth;
+    figure.style.zoom = figure.offsetWidth > room ? room / figure.offsetWidth : 1;
+  }}
+  window.addEventListener("load", fitFigureToFrame);
+  window.addEventListener("resize", fitFigureToFrame);
+}})();
+</script>
+"""
+
+
 def figure_page_html(name: str, figure: object) -> str:
-    """Render one figure returned by `figures()` as a self-contained HTML page."""
+    """Render one figure returned by `figures()` as a self-contained HTML page.
+
+    The figure keeps its declared size, and a frame narrower than the figure, such as a chat
+    thread or a phone, shows all of it scaled down. The page sets no height on `html` or `body`,
+    so a host that fits its frame to the content gets the figure's height. The room is the width
+    of `body`, which leaves out a gutter the host puts on `html`. A Plotly figure without a
+    declared width fills its frame.
+    """
     with redirect_stdout(sys.stderr):
         if is_plotly_figure(figure):
-            return figure.to_html(
-                include_plotlyjs=True, full_html=True, config={"displayModeBar": False}
+            body = figure.to_html(
+                include_plotlyjs=True, full_html=False, config={"displayModeBar": False}
             )
+            width = "auto" if figure.layout.width is None else "max-content"
+            return FIGURE_PAGE.format(name=name, width=width, body=body)
         table = html_table_entry(name, figure)
         if table is not None:
             body = table["spec"]["html"]
-            return f'<!doctype html><meta charset="utf-8"><title>{name}</title>{body}'
+            return FIGURE_PAGE.format(name=name, width="max-content", body=body)
     kind = type(figure).__name__
     fail_figure_facts(f"{name} is a {kind}, which xpd cannot render as an HTML page")
 
