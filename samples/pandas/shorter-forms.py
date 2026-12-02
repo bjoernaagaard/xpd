@@ -153,7 +153,7 @@ def named_agg(df):
 
 
 @case
-def merge_indicator_anti_join(df):  # xpd: look-alike-definition
+def merge_indicator_anti_join(df):
     other = df[df["a"] > 50][["k"]].drop_duplicates()
     m = df.merge(other, on="k", how="left", indicator=True, validate="many_to_one")
     return m[m["_merge"] == "left_only"]  # xpd: merge-indicator-anti-join

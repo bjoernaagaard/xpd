@@ -177,7 +177,7 @@ def current_risk_class():
 
 
 @case
-def deprecated_predict_keywords():  # xpd: look-alike-definition
+def deprecated_predict_keywords():
     X, y = table()
     cross = CrossConformalRegressor(LinearRegression(), cv=5, random_state=0).fit_conformalize(X[:400], y[:400])
     median = cross.predict_interval(X[400:], aggregate_predictions="median")  # xpd: deprecated-in-mapie

@@ -21,7 +21,7 @@ def frame():
 
 
 @case
-def merge_without_on(df):  # xpd: look-alike-definition
+def merge_without_on(df):
     other = pd.DataFrame({"k": ["a", "b"], "w": [10, 20]})
     return df.merge(other, validate="one_to_one")  # xpd: merge-without-on
 

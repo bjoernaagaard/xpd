@@ -18,6 +18,11 @@ use super::{Finding, UntangleKind};
 /// The fewest tokens of a function or class that can be a look-alike. A shorter one resembles
 /// another by chance.
 const TOKENS: usize = 40;
+/// The fewest tokens of a function or class for commit-time `python/look-alike-definition`
+/// reporting. Twice the advisory floor so merging two definitions into one parameterized
+/// definition plus callers deletes code instead of adding wrapper overhead, while remaining
+/// invariant to line wrapping by formatters.
+const COMMIT_TOKENS: usize = 80;
 /// The fewest tokens of a module that can be a look-alike.
 const MODULE_TOKENS: usize = 200;
 /// How many tokens in a row make one piece of code that two definitions can share.
@@ -80,12 +85,24 @@ impl DefinitionKind {
     }
 }
 
+/// How strictly two definitions must match to be reported as look-alikes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum MatchMode {
+    /// Advisory `xpd untangle` report: uses both the plain and name/parameter similarity bars.
+    Advisory,
+    /// Commit-time `python/look-alike-definition` check: uses only `ALIKE_PERCENT`, skips
+    /// same-named methods on different classes, and requires `COMMIT_TOKENS`.
+    CommitTime,
+}
+
 /// One function, class or module of a file, as far as look-alikes need it.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct Definition {
     kind: DefinitionKind,
     /// The name as the code writes it. Empty for a module, whose name is its file.
     name: String,
+    /// Line span of the enclosing class when this definition is a direct method of a class.
+    enclosing_class: Option<(usize, usize)>,
     /// The parameter names in order, without the receiver of a method.
     parameters: Vec<String>,
     /// The first and the last line, counted from 1.
@@ -112,6 +129,7 @@ struct Leaf {
 struct Span {
     kind: DefinitionKind,
     name: String,
+    enclosing_class: Option<(usize, usize)>,
     parameters: Vec<String>,
     lines: (usize, usize),
     leaves: (usize, usize),
@@ -167,7 +185,12 @@ fn is_formatting_punctuation(node: &Node<'_>) -> bool {
     false
 }
 
-fn collect_spans(node: &Node<'_>, leaves: &mut Vec<Leaf>, spans: &mut Vec<Span>) {
+fn collect_spans(
+    node: &Node<'_>,
+    leaves: &mut Vec<Leaf>,
+    spans: &mut Vec<Span>,
+    enclosing_class: Option<(usize, usize)>,
+) {
     if twins::is_docstring(node) || node.kind() == "type" {
         return;
     }
@@ -195,8 +218,14 @@ fn collect_spans(node: &Node<'_>, leaves: &mut Vec<Leaf>, spans: &mut Vec<Span>)
         None
     };
     let first = leaves.len();
+    let span_lines = (node.start_pos().line() + 1, node.end_pos().line() + 1);
+    let child_enclosing_class = match defined {
+        Some(DefinitionKind::Class) => Some(span_lines),
+        Some(DefinitionKind::Function) => None,
+        _ => enclosing_class,
+    };
     for child in children {
-        collect_spans(&child, leaves, spans);
+        collect_spans(&child, leaves, spans, child_enclosing_class);
     }
     let (Some(kind), Some(name)) = (defined, node.field("name")) else {
         return;
@@ -204,8 +233,11 @@ fn collect_spans(node: &Node<'_>, leaves: &mut Vec<Leaf>, spans: &mut Vec<Span>)
     spans.push(Span {
         kind,
         name: name.text().into_owned(),
+        enclosing_class: (kind == DefinitionKind::Function)
+            .then_some(enclosing_class)
+            .flatten(),
         parameters: parameters_of(node),
-        lines: (node.start_pos().line() + 1, node.end_pos().line() + 1),
+        lines: span_lines,
         leaves: (first, leaves.len()),
     });
 }
@@ -251,10 +283,11 @@ pub(crate) fn definitions(root: &Node<'_>) -> Vec<Definition> {
     }
     let mut leaves = Vec::new();
     let mut spans = Vec::new();
-    collect_spans(root, &mut leaves, &mut spans);
+    collect_spans(root, &mut leaves, &mut spans, None);
     spans.push(Span {
         kind: DefinitionKind::Module,
         name: String::new(),
+        enclosing_class: None,
         parameters: Vec::new(),
         lines: (1, root.end_pos().line() + 1),
         leaves: (0, leaves.len()),
@@ -285,6 +318,7 @@ pub(crate) fn definitions(root: &Node<'_>) -> Vec<Definition> {
             Some(Definition {
                 kind: span.kind,
                 name: span.name,
+                enclosing_class: span.enclosing_class,
                 parameters: span.parameters,
                 lines: span.lines,
                 tokens: end - first,
@@ -356,7 +390,24 @@ struct Likeness {
     words: Vec<String>,
 }
 
-fn likeness(a: &Definition, name_a: &str, b: &Definition, name_b: &str) -> Option<Likeness> {
+/// Whether `a` and `b` are same-named methods on different classes implementing one interface.
+fn same_named_methods_of_different_classes(a: &Definition, b: &Definition) -> bool {
+    a.kind == DefinitionKind::Function
+        && b.kind == DefinitionKind::Function
+        && a.name == b.name
+        && matches!(
+            (a.enclosing_class, b.enclosing_class),
+            (Some(class_a), Some(class_b)) if class_a != class_b
+        )
+}
+
+fn likeness(
+    a: &Definition,
+    name_a: &str,
+    b: &Definition,
+    name_b: &str,
+    mode: MatchMode,
+) -> Option<Likeness> {
     if a.exact == b.exact {
         return None;
     }
@@ -371,8 +422,13 @@ fn likeness(a: &Definition, name_a: &str, b: &Definition, name_b: &str) -> Optio
     } else {
         Vec::new()
     };
-    let alike = code >= ALIKE_PERCENT
-        || (code >= ALIKE_WITH_NAME_PERCENT && (same_parameters || !words.is_empty()));
+    let alike = match mode {
+        MatchMode::Advisory => {
+            code >= ALIKE_PERCENT
+                || (code >= ALIKE_WITH_NAME_PERCENT && (same_parameters || !words.is_empty()))
+        }
+        MatchMode::CommitTime => code >= ALIKE_PERCENT,
+    };
     alike.then_some(Likeness {
         code,
         same_parameters,
@@ -455,19 +511,23 @@ impl Files<'_> {
                 (0..definitions.len()).map(move |index| (file, index))
             })
             .collect();
-        self.alike_pairs_for(&compared)
+        self.alike_pairs_for(&compared, MatchMode::Advisory)
     }
 
     /// Computes look-alike pairs among `compared`, dropping pairs nested inside outer pairs.
-    fn alike_pairs_for(&self, compared: &[At]) -> Vec<(At, At, Likeness)> {
+    fn alike_pairs_for(&self, compared: &[At], mode: MatchMode) -> Vec<(At, At, Likeness)> {
         let mut alike: Vec<(At, At, Likeness)> = (candidate_pairs(self.files, compared)
             .into_iter())
         .filter(|&(first, other)| !self.contains(first, other) && !self.contains(other, first))
         .filter_map(|(first, other)| {
             let (a, b) = (self.definition(first), self.definition(other));
-            let found = (a.kind == b.kind)
-                .then(|| likeness(a, self.name_of(first), b, self.name_of(other)))
-                .flatten()?;
+            if a.kind != b.kind {
+                return None;
+            }
+            if mode == MatchMode::CommitTime && same_named_methods_of_different_classes(a, b) {
+                return None;
+            }
+            let found = likeness(a, self.name_of(first), b, self.name_of(other), mode)?;
             Some((first, other, found))
         })
         .collect();
@@ -572,7 +632,9 @@ pub(super) fn look_alike_findings(files: &[(&str, &[Definition])]) -> Vec<Findin
 pub(crate) fn same_file_look_alike_messages(root: &Node<'_>) -> HashMap<usize, String> {
     let defs = definitions(root);
     let compared: Vec<At> = (0..defs.len())
-        .filter(|&index| defs[index].kind != DefinitionKind::Module)
+        .filter(|&index| {
+            defs[index].kind != DefinitionKind::Module && defs[index].tokens >= COMMIT_TOKENS
+        })
         .map(|index| (0, index))
         .collect();
     if compared.len() < 2 {
@@ -583,7 +645,7 @@ pub(crate) fn same_file_look_alike_messages(root: &Node<'_>) -> HashMap<usize, S
         files: &files,
         stems: vec![String::new()],
     };
-    let alike = surveyed.alike_pairs_for(&compared);
+    let alike = surveyed.alike_pairs_for(&compared, MatchMode::CommitTime);
     let mut messages = HashMap::new();
     for (members, closest) in group_alike_pairs(&alike) {
         let mut ordered: Vec<At> = members.iter().copied().collect();

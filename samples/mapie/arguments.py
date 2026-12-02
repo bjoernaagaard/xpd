@@ -117,7 +117,7 @@ def controller_given_probabilities():
     return controller.best_predict_param, model.predict(X[450:])
 
 
-def method_that_does_not_fit_the_risk():  # xpd: look-alike-definition
+def method_that_does_not_fit_the_risk():
     X, Y = label_table()
     model = MultiOutputClassifier(LogisticRegression()).fit(X[:300], Y[:300])
     precise = MultiLabelClassificationController(model.predict_proba, risk="precision", method="crc")  # xpd: risk-control-method

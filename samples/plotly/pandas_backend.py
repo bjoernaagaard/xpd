@@ -28,7 +28,7 @@ def sales():
 
 
 @case
-def bars_that_start_above_zero():  # xpd: look-alike-definition
+def bars_that_start_above_zero():
     df = sales()
     fig = df.plot.bar(x="year", y="sold", color="team", barmode="group")
     fig.update_yaxes(range=[85, 105])  # xpd: bar-axis-without-zero

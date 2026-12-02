@@ -30,6 +30,60 @@ valid:
 
     def dot_item(scale: float, sigmas: NDArray[np.float64], dw: NDArray[np.float64]) -> float:
         return scale * np.vdot(sigmas, dw).item()
+  - |
+    class FirstEstimator:
+        def fit(self, data, target=None):
+            if self.n_units < 1:
+                msg = f"n_units must be at least 1, got {self.n_units}"
+                raise ValueError(msg)
+            self.n_units_ = self.n_units
+            self.scale_ = self.scale
+            return self
+
+
+    class SecondEstimator:
+        def fit(self, data, target=None):
+            if self.n_units < 1:
+                msg = f"n_units must be at least 1, got {self.n_units}"
+                raise ValueError(msg)
+            if self.epsilon <= 0.0:
+                msg = f"epsilon must be positive, got {self.epsilon}"
+                raise ValueError(msg)
+            self.n_units_ = self.n_units
+            self.scale_ = self.scale
+            return self
+  - |
+    def clear_first_price(bids, reserve=0.0):
+        arr = [float(b) for b in bids]
+        eligible = [b for b in arr if b >= reserve]
+        if not eligible:
+            return None, 0.0
+        winner = max(range(len(arr)), key=lambda i: arr[i])
+        payment = arr[winner]
+        return winner, payment
+
+
+    def clear_second_price(bids, reserve=0.0):
+        arr = [float(b) for b in bids]
+        eligible = [b for b in arr if b >= reserve]
+        if not eligible:
+            return None, 0.0
+        ordered = sorted(range(len(arr)), key=lambda i: arr[i], reverse=True)
+        winner = ordered[0]
+        payment = arr[ordered[1]] if len(ordered) > 1 else reserve
+        return winner, max(payment, reserve)
+  - |
+    def equivalent_matrix_reference(features, labels):
+        train = make_matrix(features, labels)
+        alias = train
+        return train_model({}, train, evals=[(make_quantile(features, ref=alias), "valid")])
+
+
+    def rebound_to_same_matrix(features, labels):
+        train = make_matrix(features, labels)
+        alias = make_matrix(features, labels)
+        alias = train
+        return train_model({}, train, evals=[(make_quantile(features, ref=alias), "valid")])
 invalid:
   - |
     import pandas as pd

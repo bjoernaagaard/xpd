@@ -153,7 +153,7 @@ def leave_one_out_by_row():
 
 
 @case
-def manual_cv_loop():  # xpd: look-alike-definition
+def manual_cv_loop():
     X, y, _ = visits()
     splitter = KFold(3, shuffle=True, random_state=0)
     model = LogisticRegression()

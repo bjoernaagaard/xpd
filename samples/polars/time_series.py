@@ -1,7 +1,7 @@
 import polars as pl
 
 
-def unregularized_time_lags(df: pl.DataFrame) -> pl.DataFrame:  # xpd: look-alike-definition
+def unregularized_time_lags(df: pl.DataFrame) -> pl.DataFrame:
     return df.sort("timestamp").with_columns(
         lag=pl.col("y").shift(1),  # xpd: polars-row-lag-on-time-series
         avg=pl.col("y").rolling_mean(7),  # xpd: polars-row-lag-on-time-series
