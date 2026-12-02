@@ -140,6 +140,7 @@ The pandas pack catches broken pandas 3 copy-on-write code, slow Python row loop
 - repeat-rows-by-index
 - numpy-round-trip
 - frame-rebuilt-from-columns
+- assign-echo-keywords
 - empty-guard
 - astype-then-to-numpy
 - merge-without-validate

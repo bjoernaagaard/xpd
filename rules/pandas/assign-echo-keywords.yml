@@ -1,0 +1,31 @@
+id: assign-echo-keywords
+language: python
+severity: warning
+message: This assign call passes three or more local variables as name=name keywords. Inline each expression.
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        kind: attribute
+        has: { field: attribute, regex: ^assign$ }
+    - has:
+        field: arguments
+        kind: argument_list
+        has:
+          kind: keyword_argument
+          all:
+            - has: { field: name, kind: identifier, pattern: $K3 }
+            - has: { field: value, kind: identifier, pattern: $K3 }
+          follows:
+            stopBy: end
+            kind: keyword_argument
+            all:
+              - has: { field: name, kind: identifier, pattern: $K2 }
+              - has: { field: value, kind: identifier, pattern: $K2 }
+            follows:
+              stopBy: end
+              kind: keyword_argument
+              all:
+                - has: { field: name, kind: identifier, pattern: $K1 }
+                - has: { field: value, kind: identifier, pattern: $K1 }

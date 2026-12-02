@@ -1,7 +1,7 @@
 id: frame-column-write
 language: python
 severity: info
-message: $F[$K] = ... changes the frame that the caller passed in, so the caller's frame gets the column too. Return a new frame instead, as in return $F.assign(name=value) with one keyword for each column, which leaves the caller's frame as it was.
+message: $F[$K] = ... changes the frame that the caller passed in, so the caller's frame gets the column too. Return a new frame instead with return $F.assign(name=expr) with each expression inline, which leaves the caller's frame as it was.
 rule:
   kind: expression_statement
   all:
@@ -21,7 +21,7 @@ metadata: { style: house, frame: { F: parameter } }
 id: frame-column-write
 language: python
 severity: info
-message: $F gets three or more columns in a row, each in its own statement, so every line leaves a half-built frame under the final name. Add them in one call, as in $F = $F.assign(name=value, ...) with one keyword for each column.
+message: $F gets three or more columns in a row, each in its own statement, so every line leaves a half-built frame under the final name. Add them in one $F = $F.assign(...) call with each expression inline.
 rule:
   kind: expression_statement
   not: { inside: { kind: block } }
