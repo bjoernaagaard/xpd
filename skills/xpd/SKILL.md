@@ -54,7 +54,9 @@ MCP exposes only four tools (`discovery_gate`, `animate_status`, `animate_render
    `pass`/`na`/`accepted`, `reason`; never `not-applicable`). Record via `xpd <workflow> plan
    plan.json` before editing.
 4. **Approve**: run `xpd <workflow> approve <fix-id>` after user approval when
-   `"changes_interface": true`.
+   `"changes_interface": true`, or when the fix names files outside the run's paths in
+   `"outside": ["<file>"]`. The gate fails a commit that changes an outside file the plan did
+   not name.
 5. **Gate**: commit one fix cleanly and run `xpd <workflow> gate <fix-id>`.
 6. **Drop**: reset to the last kept commit and run `xpd <workflow> drop <fix-id> --reason "<why>"`.
 7. **Status and finish**: run `xpd <workflow> status --format json` after every gate, finish with

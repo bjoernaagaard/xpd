@@ -19,7 +19,7 @@ use super::chart_evidence::{self, ChartEvidence};
 use super::feature_evidence::{
     FeatureEvidence, gate_invalidation, invalidate_answers, plan_invalidation,
 };
-use super::gate_judge::{Compared, GateEvidence, judge_fix};
+use super::gate_judge::{Compared, GateEvidence, approval_reason, is_repository_file, judge_fix};
 use super::model_evidence::{self, ModelEvidence};
 pub(super) use super::run_journal::{AnswerRecord, Answered, Goal, Timing};
 use super::workflow_registry::{FeatureEvidencePolicy, WorkflowId};
@@ -100,6 +100,10 @@ pub(crate) struct FixState {
     pub(crate) goal: Option<Goal>,
     #[serde(default)]
     pub(crate) changes_interface: bool,
+    /// Files outside the paths of the run that the fix may change, from the top of the
+    /// repository. A fix that names one waits for the user's yes.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) outside: Vec<String>,
     #[serde(default)]
     pub(crate) approved: bool,
     #[serde(default)]
@@ -209,14 +213,15 @@ impl JournalState {
             };
         };
         let id = &fix.id;
-        if fix.changes_interface && !fix.approved {
+        if (fix.changes_interface || !fix.outside.is_empty()) && !fix.approved {
             return NextState {
                 stage: "ask".to_owned(),
                 text: format!(
-                    "The fix {id}, \"{}\", changes what callers or users see. Ask the \
+                    "The fix {id}, \"{}\", {}. Ask the \
                      user. After a yes run `xpd {cli} approve {id}`, and after a no \
                      run `xpd {cli} drop {id} --reason \"the user said no\"`.",
-                    fix.title
+                    fix.title,
+                    approval_reason(&fix.outside)
                 ),
             };
         }
@@ -447,9 +452,16 @@ impl Receipt {
 }
 
 /// Whether a fix is kept, with the exact rules of the journal gate.
-fn judge(workflow: WorkflowId, fix: &FixState, output: &GateOutput) -> Result<Compared, String> {
+fn judge(
+    workflow: WorkflowId,
+    paths: &[String],
+    fix: &FixState,
+    output: &GateOutput,
+) -> Result<Compared, String> {
     judge_fix(&GateEvidence {
         workflow,
+        paths,
+        outside: &fix.outside,
         findings: &fix.findings,
         questions: &fix.questions,
         goal: fix.goal,
@@ -494,6 +506,14 @@ fn validate_plan_entries(
                 "the fix {} names no finding, names no checklist question and sets no goal",
                 fix.id
             ));
+        }
+        for file in &fix.outside {
+            if !is_repository_file(file) {
+                return Err(format!(
+                    "the fix {} names the outside file {file:?}, which is no path from the top of the repository",
+                    fix.id
+                ));
+            }
         }
         if fix.goal == Some(Goal::Design) && fix.questions.is_empty() {
             return Err(format!(
@@ -619,12 +639,12 @@ async fn apply_gate(
             open.as_deref().unwrap_or("none")
         ));
     }
-    let asked = state
-        .open()
-        .is_some_and(|fix| fix.changes_interface && !fix.approved);
-    if asked {
+    let asked = (state.open())
+        .filter(|fix| (fix.changes_interface || !fix.outside.is_empty()) && !fix.approved)
+        .map(|fix| approval_reason(&fix.outside));
+    if let Some(reason) = asked {
         return Err(format!(
-            "the fix {id} changes what callers or users see, and the user has not said yes"
+            "the fix {id} {reason}, and the user has not said yes"
         ));
     }
     if head == state.current {
@@ -666,8 +686,9 @@ async fn apply_gate(
         &output.changed_files,
     ));
     let judged = {
+        let paths = state.paths.clone();
         let fix = state.fix_mut(id)?;
-        judge(workflow, fix, &output)
+        judge(workflow, &paths, fix, &output)
     };
     let questions = {
         let fix = state.fix_mut(id)?;

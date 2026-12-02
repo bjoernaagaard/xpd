@@ -47,6 +47,10 @@ pub(super) struct Compared {
 #[derive(Debug)]
 pub(super) struct GateEvidence<'a> {
     pub(super) workflow: WorkflowId,
+    /// The paths of the run, from the top of the repository.
+    pub(super) paths: &'a [String],
+    /// Files outside `paths` that the plan declared for this fix.
+    pub(super) outside: &'a [String],
     pub(super) findings: &'a [String],
     pub(super) questions: &'a [String],
     pub(super) goal: Option<Goal>,
@@ -57,6 +61,57 @@ pub(super) struct GateEvidence<'a> {
     pub(super) timing: Option<(Timing, Timing)>,
     pub(super) changed_files: &'a BTreeSet<String>,
     pub(super) checklist_before: &'a BTreeMap<String, String>,
+}
+
+/// A path from the top of the repository without `./` in front or `/` behind.
+fn trimmed_path(path: &str) -> &str {
+    let path = path.trim_end_matches('/');
+    path.strip_prefix("./").unwrap_or(path)
+}
+
+/// Whether `file` is a relative path that stays inside the repository.
+pub(super) fn is_repository_file(file: &str) -> bool {
+    let file = trimmed_path(file);
+    !file.is_empty()
+        && !file.starts_with('/')
+        && file.split('/').all(|part| !part.is_empty() && part != "..")
+}
+
+/// Whether `file` is `path` or lies under the folder `path`. The path `.` holds every file.
+fn is_under_path(file: &str, path: &str) -> bool {
+    let (file, path) = (trimmed_path(file), trimmed_path(path));
+    path.is_empty()
+        || path == "."
+        || file == path
+        || file
+            .strip_prefix(path)
+            .is_some_and(|rest| rest.starts_with('/'))
+}
+
+/// The changed files that lie outside every path of the run and that the fix did not declare.
+fn undeclared_outside_files<'a>(evidence: &GateEvidence<'a>) -> Vec<&'a str> {
+    (evidence.changed_files.iter())
+        .map(String::as_str)
+        .filter(|file| !evidence.paths.iter().any(|path| is_under_path(file, path)))
+        .filter(|file| {
+            !evidence
+                .outside
+                .iter()
+                .any(|path| is_under_path(file, path))
+        })
+        .collect()
+}
+
+/// What to tell the user a fix that waits for approval does.
+pub(super) fn approval_reason(outside: &[String]) -> String {
+    if outside.is_empty() {
+        "changes what callers or users see".to_owned()
+    } else {
+        format!(
+            "changes files outside the paths of the run ({})",
+            outside.join(", ")
+        )
+    }
 }
 
 /// Verifies that every cited checklist item existed before the fix and, for a design fix,
@@ -109,6 +164,13 @@ pub(super) fn judge_fix(evidence: &GateEvidence<'_>) -> Result<Compared, String>
         return Err(format!(
             "These checks passed at the start and fail now: {}.",
             evidence.broken.join("; ")
+        ));
+    }
+    let undeclared = undeclared_outside_files(evidence);
+    if !undeclared.is_empty() {
+        return Err(format!(
+            "The commit changes files outside the paths of the run that the fix did not declare: {}. Restore them, or drop the fix and plan it again with these files in `\"outside\"`.",
+            undeclared.join(", ")
         ));
     }
     if let Some(reason) = cited_missing(evidence.findings, evidence.before) {
@@ -196,13 +258,12 @@ pub(super) fn check_gate(journal: &RunJournal, id: &str) -> Result<()> {
         "the fix that is open is {}",
         open.as_deref().unwrap_or("none")
     );
-    let asked = journal
-        .open()
-        .is_some_and(|fix| fix.changes_interface && !fix.approved);
-    ensure!(
-        !asked,
-        "the fix {id} changes what callers or users see, and the user has not said yes. Ask the user first"
-    );
+    let asked = (journal.open())
+        .filter(|fix| (fix.changes_interface || !fix.outside.is_empty()) && !fix.approved)
+        .map(|fix| approval_reason(&fix.outside));
+    if let Some(reason) = asked {
+        bail!("the fix {id} {reason}, and the user has not said yes. Ask the user first");
+    }
     Ok(())
 }
 

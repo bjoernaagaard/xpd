@@ -85,13 +85,17 @@ pub(crate) enum Action {
     /// sets `"goal": "design"` and names the items in `"questions"`. Every other checklist item
     /// needs a verdict before `finish`, as in
     /// `"answered": [{"item": "pkg/prices.py/copies-together", "verdict": "pass", "reason": "..."}]`,
-    /// where the verdict is `pass`, `na` or `accepted`. Record the plan before you edit, since
+    /// where the verdict is `pass`, `na` or `accepted`. A fix may change only files under the
+    /// paths of the run. Name any other file it must change in `"outside": ["tests/test_prices.py"]`,
+    /// from the top of the repository. Such a fix waits for `approve`, and the gate fails a commit
+    /// that changes an outside file the plan did not name. Record the plan before you edit, since
     /// it names findings of the tree as it is now.
     Plan {
         /// The JSON file of the plan, or `-` for stdin.
         file: PathBuf,
     },
-    /// Record that the user said yes to a fix that changes what callers or users see.
+    /// Record that the user said yes to a fix that changes what callers or users see, or that
+    /// changes files outside the paths of the run.
     Approve { fix: String },
     /// Gate a fix that is committed: run the checks, time `--bench` when set, count lines and
     /// compare the findings with the commit before it. Exit 1 when the fix is not kept.

@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use super::LedgerKind;
 use super::chart_evidence::ChartEvidence;
 use super::feature_evidence::FeatureEvidence;
+use super::gate_judge::approval_reason;
 use super::model_evidence::ModelEvidence;
 use super::orchestration::{FixOutcome, MAX_GATE_ATTEMPTS};
 use super::workflow_registry::WorkflowId;
@@ -127,6 +128,10 @@ pub(super) struct PlannedFix {
     /// The fix changes what code outside the paths can call, or what a user sees.
     #[serde(default)]
     pub(super) changes_interface: bool,
+    /// Files outside the paths of the run that the fix may change, from the top of the
+    /// repository. A fix that names one waits for the user's yes.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(super) outside: Vec<String>,
     #[serde(default)]
     pub(super) approved: bool,
     /// Why each failed gate did not keep the fix.
@@ -249,14 +254,15 @@ impl RunJournal {
             };
         };
         let id = &fix.id;
-        if fix.changes_interface && !fix.approved {
+        if (fix.changes_interface || !fix.outside.is_empty()) && !fix.approved {
             return NextStage {
                 stage: "ask",
                 text: format!(
-                    "The fix {id}, \"{}\", changes what callers or users see. Ask the user. \
+                    "The fix {id}, \"{}\", {}. Ask the user. \
                      After a yes run `xpd {cli} approve {id}`, and after a no run \
                      `xpd {cli} drop {id} --reason \"the user said no\"`.",
-                    fix.title
+                    fix.title,
+                    approval_reason(&fix.outside)
                 ),
             };
         }
