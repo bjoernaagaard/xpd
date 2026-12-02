@@ -1,14 +1,306 @@
 //! Proactive Python bloat detectors wired into `xpd check`.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
 
+use crate::settings::SizeRatchet;
+use crate::source::File;
 use crate::syntax::Node;
 
+/// Fixed maximum executable statements permitted in a single Python function.
+pub(crate) const MAX_FUNCTION_STATEMENTS: usize = 50;
+/// Fixed maximum executable statements permitted in a single Python module.
+pub(crate) const MAX_MODULE_STATEMENTS: usize = 300;
 /// Fewest repeated occurrences of a structurally identical statement group to flag.
 const MIN_REPEATED_GROUPS: usize = 3;
 /// Maximum distinct varying parts printed in a `python/repeated-block` message.
 const MAX_PARTS_SHOWN: usize = 4;
+
+/// Statement counts computed once per Python file for size-ratchet rules.
+#[derive(Debug)]
+pub(crate) struct FileSizeSummary {
+    pub(crate) module_statements: usize,
+    pub(crate) functions: BTreeMap<String, usize>,
+}
+
+/// Whether a container's first string statement is a docstring excluded from statement counts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum LeadingDocstring {
+    Skip,
+    Count,
+}
+
+/// Computes module and per-function executable statement counts for `root`.
+pub(crate) fn summarize_file_sizes(root: &Node<'_>) -> FileSizeSummary {
+    let module_statements = count_statements_in_container(root, LeadingDocstring::Skip);
+    let mut functions: BTreeMap<String, usize> = BTreeMap::new();
+    for node in root.dfs() {
+        if node.kind() == "function_definition"
+            && let Some(key) = function_key(&node)
+        {
+            let count = count_function_statements(&node);
+            functions
+                .entry(key)
+                .and_modify(|existing| *existing = (*existing).max(count))
+                .or_insert(count);
+        }
+    }
+    FileSizeSummary {
+        module_statements,
+        functions,
+    }
+}
+
+/// Returns the qualified name of `func` within its module (for example `ClassName.method`).
+pub(crate) fn function_key(func: &Node<'_>) -> Option<String> {
+    let mut parts = vec![func.field("name")?.text().into_owned()];
+    for ancestor in func.ancestors() {
+        if matches!(
+            &*ancestor.kind(),
+            "class_definition" | "function_definition"
+        ) && let Some(name) = ancestor.field("name")
+        {
+            parts.push(name.text().into_owned());
+        }
+    }
+    parts.reverse();
+    Some(parts.join("."))
+}
+
+/// Counts all executable statements inside `func`'s body, including nested blocks and functions,
+/// excluding comments and leading docstrings.
+pub(crate) fn count_function_statements(func: &Node<'_>) -> usize {
+    func.field("body").map_or(0, |body| {
+        count_statements_in_container(&body, LeadingDocstring::Skip)
+    })
+}
+
+/// Whether `kind` is an executable Python statement node in tree-sitter-python.
+fn is_statement_kind(kind: &str) -> bool {
+    matches!(
+        kind,
+        "expression_statement"
+            | "return_statement"
+            | "delete_statement"
+            | "raise_statement"
+            | "pass_statement"
+            | "break_statement"
+            | "continue_statement"
+            | "global_statement"
+            | "nonlocal_statement"
+            | "assert_statement"
+            | "import_statement"
+            | "import_from_statement"
+            | "future_import_statement"
+            | "type_alias_statement"
+            | "exec_statement"
+            | "print_statement"
+            | "if_statement"
+            | "for_statement"
+            | "while_statement"
+            | "with_statement"
+            | "try_statement"
+            | "match_statement"
+            | "function_definition"
+            | "class_definition"
+    )
+}
+
+/// Recursively counts executable statements inside a `module` or `block` container.
+fn count_statements_in_container(container: &Node<'_>, docstring: LeadingDocstring) -> usize {
+    let mut total = 0;
+    let mut seen_code = false;
+    for child in container.named_children() {
+        let kind = child.kind();
+        if kind.contains("comment") {
+            continue;
+        }
+        if !seen_code && docstring == LeadingDocstring::Skip && is_docstring_statement(&child) {
+            seen_code = true;
+            continue;
+        }
+        seen_code = true;
+        total += count_statement_node(&child);
+    }
+    total
+}
+
+/// Counts one statement node and any nested statements inside its clauses or bodies.
+fn count_statement_node(node: &Node<'_>) -> usize {
+    let kind = node.kind();
+    if kind == "decorated_definition" {
+        return node
+            .named_children()
+            .filter(|child| matches!(&*child.kind(), "function_definition" | "class_definition"))
+            .map(|child| count_statement_node(&child))
+            .sum();
+    }
+    if !is_statement_kind(&kind) {
+        return 0;
+    }
+    let mut total = 1;
+    let body_docstring = if matches!(&*kind, "function_definition" | "class_definition") {
+        LeadingDocstring::Skip
+    } else {
+        LeadingDocstring::Count
+    };
+    for child in node.named_children() {
+        let child_kind = child.kind();
+        if child_kind == "block" {
+            total += count_statements_in_container(&child, body_docstring);
+        } else if matches!(
+            &*child_kind,
+            "elif_clause"
+                | "else_clause"
+                | "except_clause"
+                | "except_group_clause"
+                | "finally_clause"
+                | "case_clause"
+                | "case_block"
+        ) {
+            for grand in child.named_children() {
+                if grand.kind() == "block" {
+                    total += count_statements_in_container(&grand, LeadingDocstring::Count);
+                } else if grand.kind() == "case_clause" {
+                    for part in grand.named_children() {
+                        if part.kind() == "block" {
+                            total += count_statements_in_container(&part, LeadingDocstring::Count);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    total
+}
+
+/// Returns the diagnostic message for `python/module-too-large` under fixed limits and `ratchet`.
+pub(crate) fn module_size_message(
+    summary: &FileSizeSummary,
+    file: File<'_>,
+    ratchet: &SizeRatchet,
+) -> Option<String> {
+    let cur_mod = summary.module_statements;
+    let Some(rec) = ratchet.entry_for(file.path, file.disk) else {
+        return (cur_mod > MAX_MODULE_STATEMENTS).then(|| {
+            format!(
+                "This module has {cur_mod} statements (limit {MAX_MODULE_STATEMENTS}). Delete repeated or dead code until the module fits within the limit."
+            )
+        });
+    };
+    if let Some(violation) = ratchet.head_violation_for(file.path, file.disk) {
+        if violation.added_entry {
+            return Some(format!(
+                "This module was added to [tool.xpd.ratchet] after the ratchet was established ({cur_mod} statements, limit {MAX_MODULE_STATEMENTS}). Remove its ratchet entry and delete statements until the module fits within the limit."
+            ));
+        }
+        if let Some((was, now)) = violation.raised_module {
+            return Some(format!(
+                "This module's [tool.xpd.ratchet] statements ceiling was raised from {was} to {now}. Restore the ceiling to at most {was} and delete statements until it fits."
+            ));
+        }
+    }
+    if cur_mod > rec.statements {
+        return Some(format!(
+            "This module has {cur_mod} statements, above its recorded ratchet ceiling of {} (limit {MAX_MODULE_STATEMENTS}). Delete statements until it is at or below {}.",
+            rec.statements, rec.statements
+        ));
+    }
+    if cur_mod >= rec.statements
+        && let Some((fn_name, &cap_fn)) = rec
+            .functions
+            .iter()
+            .find(|(name, _)| !summary.functions.contains_key(*name))
+    {
+        return Some(format!(
+            "Recorded oversized function `{fn_name}` ({cap_fn} statements) was removed or split without shrinking the module ({cur_mod} statements vs {} recorded). Delete statements instead of moving them into helpers.",
+            rec.statements
+        ));
+    }
+    if cur_mod < rec.statements {
+        let any_fn_over = summary
+            .functions
+            .values()
+            .any(|&count| count > MAX_FUNCTION_STATEMENTS);
+        if cur_mod <= MAX_MODULE_STATEMENTS && !any_fn_over {
+            return Some(format!(
+                "This module shrank to {cur_mod} statements and now fits within all size limits. Remove its [tool.xpd.ratchet] entry in pyproject.toml."
+            ));
+        }
+        return Some(format!(
+            "This module shrank to {cur_mod} statements below its recorded ratchet ceiling of {}. Lower its [tool.xpd.ratchet] statements ceiling to {cur_mod}.",
+            rec.statements
+        ));
+    }
+    None
+}
+
+/// Returns the diagnostic message for `python/function-too-large` under fixed limits and `ratchet`.
+pub(crate) fn function_size_message(
+    func: &Node<'_>,
+    summary: &FileSizeSummary,
+    file: File<'_>,
+    ratchet: &SizeRatchet,
+) -> Option<String> {
+    let fn_name = function_key(func)?;
+    let cur_fn = count_function_statements(func);
+    let Some(rec) = ratchet.entry_for(file.path, file.disk) else {
+        return (cur_fn > MAX_FUNCTION_STATEMENTS).then(|| {
+            format!(
+                "Function `{fn_name}` has {cur_fn} statements (limit {MAX_FUNCTION_STATEMENTS}). Collapse repeated work into loops or data-driven mappings instead of moving statements into helpers."
+            )
+        });
+    };
+    if let Some(violation) = ratchet.head_violation_for(file.path, file.disk)
+        && let Some((was, now)) = violation.raised_functions.get(&fn_name)
+    {
+        return Some(match was {
+            Some(was) => format!(
+                "Function `{fn_name}` had its [tool.xpd.ratchet] ceiling raised from {was} to {now}. Restore the ceiling to at most {was} and delete statements until it fits."
+            ),
+            None => format!(
+                "Function `{fn_name}` was added to [tool.xpd.ratchet] at {now} statements after the ratchet was established. Remove its ratchet entry and collapse repeated work into loops or data-driven mappings."
+            ),
+        });
+    }
+    let cur_mod = summary.module_statements;
+    let Some(&cap_fn) = rec.functions.get(&fn_name) else {
+        return (cur_fn > MAX_FUNCTION_STATEMENTS).then(|| {
+            format!(
+                "Function `{fn_name}` has {cur_fn} statements (limit {MAX_FUNCTION_STATEMENTS}). Collapse repeated work into loops or data-driven mappings instead of moving statements into helpers."
+            )
+        });
+    };
+    if cur_fn > cap_fn {
+        return Some(format!(
+            "Function `{fn_name}` has {cur_fn} statements, above its recorded ratchet ceiling of {cap_fn} (limit {MAX_FUNCTION_STATEMENTS}). Delete statements until it is at or below {cap_fn}."
+        ));
+    }
+    if cur_fn < cap_fn {
+        if cur_mod >= rec.statements {
+            return Some(format!(
+                "Function `{fn_name}` shrank from {cap_fn} to {cur_fn} statements without shrinking the module ({cur_mod} statements vs {} recorded). Delete statements instead of moving them into helpers.",
+                rec.statements
+            ));
+        }
+        if cur_fn <= MAX_FUNCTION_STATEMENTS {
+            let any_fn_over = summary
+                .functions
+                .values()
+                .any(|&count| count > MAX_FUNCTION_STATEMENTS);
+            if cur_mod <= MAX_MODULE_STATEMENTS && !any_fn_over {
+                return None;
+            }
+            return Some(format!(
+                "Function `{fn_name}` shrank to {cur_fn} statements and now fits within the limit ({MAX_FUNCTION_STATEMENTS}). Remove `{fn_name}` from its [tool.xpd.ratchet] functions table."
+            ));
+        }
+        return Some(format!(
+            "Function `{fn_name}` shrank to {cur_fn} statements below its recorded ratchet ceiling of {cap_fn}. Lower its [tool.xpd.ratchet] ceiling to {cur_fn}."
+        ));
+    }
+    None
+}
 
 /// A leaf token captured from a statement for structural comparison.
 #[derive(Debug)]

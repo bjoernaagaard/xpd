@@ -1,3 +1,4 @@
+# xpd: module-too-large
 """Style that xpd reports in any Python file, and the same code without it.
 
 A line that xpd reports ends with a comment that names the rule.

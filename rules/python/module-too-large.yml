@@ -1,0 +1,19 @@
+id: module-too-large
+language: python
+severity: warning
+message: This module exceeds the fixed 300-statement limit. Delete repeated or dead code until the module fits within the limit.
+ignores:
+  - "**/tests/**"
+  - "**/test_*.py"
+  - "**/*_test.py"
+  - "**/conftest.py"
+  - "**/vendor/**"
+  - "**/third_party/**"
+  - "**/vendored/**"
+  - "**/generated/**"
+  - "**/__generated__/**"
+  - "**/migrations/**"
+  - "**/*_pb2.py"
+  - "**/*_pb2_grpc.py"
+rule:
+  kind: module

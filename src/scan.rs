@@ -12,6 +12,7 @@ use ast_grep_core::tree_sitter::StrDoc;
 use ast_grep_core::{Language, NodeMatch};
 use ast_grep_language::SupportLang;
 
+use crate::bloat::FileSizeSummary;
 use crate::catalog::Catalog;
 use crate::fix_safety::Applicability;
 use crate::ledger::python_ast::{is_optuna_integration_symbol, is_optuna_search_cv, resolved_call};
@@ -21,6 +22,7 @@ use crate::package_check::Calls;
 use crate::report::{Issue, Position};
 use crate::rule::Rule;
 use crate::rule_id::RuleId;
+use crate::settings::SizeRatchet;
 use crate::severity::Severity;
 use crate::source::{File, files_under, is_python, language_of, read_source};
 use crate::syntax::{Node, Root, parse_as, parses_python_cells};
@@ -111,6 +113,7 @@ pub(crate) fn scan(
     root: &Path,
     files: &[PathBuf],
     catalog: &Catalog,
+    ratchet: &SizeRatchet,
     fix: Option<Applicability>,
 ) -> Result<Scanned> {
     use rayon::iter::{IntoParallelRefIterator, ParallelIterator};
@@ -149,7 +152,7 @@ pub(crate) fn scan(
                 }
             }
             Ok(Some((
-                analyze(file, &src, catalog, Edits::Report),
+                analyze(file, &src, catalog, ratchet, Edits::Report),
                 fixed,
                 hit_limit,
             )))
@@ -396,8 +399,15 @@ pub(crate) fn fix_source(
 ) -> Fixed {
     let language = language_of(file.path);
     let mut count = 0;
+    let empty_ratchet = SizeRatchet::default();
     for _ in 0..MAX_FIX_PASSES {
-        let analysis = analyze(file, &source, catalog, Edits::Apply(allowed));
+        let analysis = analyze(
+            file,
+            &source,
+            catalog,
+            &empty_ratchet,
+            Edits::Apply(allowed),
+        );
         let mut edits = EditBatch::default();
         for (_, fix) in analysis.proposals(allowed) {
             if edits.fits(fix) {
@@ -462,7 +472,14 @@ fn optuna_integration_rule_applies(rule_name: &str, call: &Node<'_>) -> bool {
     }
 }
 
-fn resolve_rule_message(rule: &Rule, m: &NodeMatch<'_, StrDoc<SupportLang>>) -> Option<String> {
+fn resolve_rule_message(
+    rule: &Rule,
+    m: &NodeMatch<'_, StrDoc<SupportLang>>,
+    root: &Root,
+    file: File<'_>,
+    ratchet: &SizeRatchet,
+    file_sizes: &OnceCell<FileSizeSummary>,
+) -> Option<String> {
     let detector = crate::math_opt::opt_rule_detector(rule.id.package(), rule.id.name());
     if detector.is_some_and(|detect| detect(m).is_none()) {
         return None;
@@ -480,13 +497,32 @@ fn resolve_rule_message(rule: &Rule, m: &NodeMatch<'_, StrDoc<SupportLang>>) -> 
             rule.config.get_message(m)
         ));
     }
-    if rule.id.package() == "python" && rule.id.name() == "repeated-block" {
-        return crate::bloat::repeated_block_message(m);
+    if rule.id.package() == "python" {
+        match rule.id.name() {
+            "repeated-block" => return crate::bloat::repeated_block_message(m),
+            "module-too-large" => {
+                let summary =
+                    file_sizes.get_or_init(|| crate::bloat::summarize_file_sizes(&root.root()));
+                return crate::bloat::module_size_message(summary, file, ratchet);
+            }
+            "function-too-large" => {
+                let summary =
+                    file_sizes.get_or_init(|| crate::bloat::summarize_file_sizes(&root.root()));
+                return crate::bloat::function_size_message(m, summary, file, ratchet);
+            }
+            _ => {}
+        }
     }
     Some(rule.config.get_message(m))
 }
 
-pub(crate) fn analyze(file: File<'_>, src: &str, catalog: &Catalog, edits: Edits) -> Linted {
+pub(crate) fn analyze(
+    file: File<'_>,
+    src: &str,
+    catalog: &Catalog,
+    ratchet: &SizeRatchet,
+    edits: Edits,
+) -> Linted {
     let language = language_of(file.path);
     if !catalog
         .packs
@@ -514,6 +550,7 @@ pub(crate) fn analyze(file: File<'_>, src: &str, catalog: &Catalog, edits: Edits
         import_offset: OnceCell::new(),
     };
     let parsed = Parsed::new(src, language, &root);
+    let file_sizes = OnceCell::new();
     let mut found = Vec::new();
     for MatchedRule {
         pack,
@@ -527,7 +564,8 @@ pub(crate) fn analyze(file: File<'_>, src: &str, catalog: &Catalog, edits: Edits
         }
         let unbound = unbound_names(pack, imports.as_deref());
         for m in matches {
-            let Some(message) = resolve_rule_message(rule, &m) else {
+            let Some(message) = resolve_rule_message(rule, &m, &root, file, ratchet, &file_sizes)
+            else {
                 continue;
             };
             let start = m.start_pos();

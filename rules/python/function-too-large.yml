@@ -1,0 +1,19 @@
+id: function-too-large
+language: python
+severity: warning
+message: This function exceeds the fixed 50-statement limit. Collapse repeated work into loops or data-driven mappings instead of moving statements into helpers.
+ignores:
+  - "**/tests/**"
+  - "**/test_*.py"
+  - "**/*_test.py"
+  - "**/conftest.py"
+  - "**/vendor/**"
+  - "**/third_party/**"
+  - "**/vendored/**"
+  - "**/generated/**"
+  - "**/__generated__/**"
+  - "**/migrations/**"
+  - "**/*_pb2.py"
+  - "**/*_pb2_grpc.py"
+rule:
+  kind: function_definition

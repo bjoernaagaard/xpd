@@ -10,9 +10,9 @@ and the read-only Python review workflow.
 | Names | `module-private-name`, `vague-module-name`, `generic-verb-name`, `import-alias`, `wildcard-import` |
 | Search | `error-message-prefix`, `deprecated-without-decorator`, `interpolated-key`, `hasattr-probe` |
 | Shims and aliases | `pass-through-function`, `symbol-alias`, `getattr-shim`, `parameter-alias`, `defensive-type-coercion`, `import-fallback`, `dual-key-fallback`, `fallback-on-exception` |
-| Modules | `import-side-effect` |
+| Modules | `import-side-effect`, `module-too-large` |
 | Types | `typing-cast`, `dict-str-any`, `id-without-newtype`, `record-without-namedtuple`, `json-without-type`, `same-type-conversion`, `float-around-number` |
-| Functions | `multi-line-call-argument`, `repeated-block` |
+| Functions | `multi-line-call-argument`, `repeated-block`, `function-too-large` |
 | Tests | `mock-import`, `test-skip`, `test-rerun`, `test-sleep`, `test-suppressed-health-check` |
 | Comprehensions | `comprehension-merges-dicts`, `unpacked-comprehension`, `comprehension-two-fors`, `comprehension-multi-line`, `comprehension-among-arguments` |
 | Standard library | `setdefault-without-defaultdict`, `counting-loop-without-counter`, `strptime-without-fromisoformat`, `elapsed-without-perf-counter`, `toml-without-tomllib` |
@@ -52,9 +52,10 @@ Keep one name, one import path, and one key per concept. Delete pass-through wra
 
 ## Modules
 
-Keep calls and environment reads out of the top level of a module, so an import runs no work.
+Keep calls and environment reads out of the top level of a module so an import runs no work, and keep module statement counts under the size ratchet.
 
 - import-side-effect
+- module-too-large
 
 ## Types
 
@@ -70,10 +71,11 @@ State the real type in a signature, so the type checker can check the keys and t
 
 ## Functions
 
-Keep multi-line expressions out of call argument lists so each step has a name, and collapse repeated statement groups into a loop over the varying part.
+Keep multi-line expressions out of call argument lists so each step has a name, collapse repeated statement groups into a loop over the varying part, and keep function statement counts under the size ratchet.
 
 - multi-line-call-argument
 - repeated-block
+- function-too-large
 
 ## Tests
 

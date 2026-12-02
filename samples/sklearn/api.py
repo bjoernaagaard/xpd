@@ -328,7 +328,7 @@ def refused_values():
     )
 
 
-def removed_forms(model, X, y, X_test, y_test, grid):
+def removed_forms(model, X, y, X_test, y_test, grid):  # xpd: function-too-large
     from sklearn import grid_search  # xpd: removed-in-sklearn
     from sklearn import datasets, metrics
     from sklearn.calibration import CalibratedClassifierCV

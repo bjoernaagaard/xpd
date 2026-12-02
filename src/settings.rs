@@ -9,14 +9,17 @@
 //!
 //! The user's file holds the same keys at its top, as in `style = "strict"`. A key that the
 //! project file sets wins over the user's file. The project file also holds the record of
-//! `xpd doctor`'s profile, the `[tool.xpd.profile]` table, which doctor reads and checks.
+//! `xpd doctor`'s profile, the `[tool.xpd.profile]` table, and any recorded size ratchet
+//! ceilings in `[tool.xpd.ratchet]`.
 
+use std::collections::BTreeMap;
 use std::env;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Result, anyhow, bail};
+use anyhow::{Result, anyhow, bail, ensure};
 use toml_edit::TableLike;
 
+use crate::bloat::{MAX_FUNCTION_STATEMENTS, MAX_MODULE_STATEMENTS};
 use crate::style::Style;
 use crate::toml;
 
@@ -28,11 +31,81 @@ const PROJECT_TABLE: [&str; 2] = ["tool", "xpd"];
 const STYLE: &str = "style";
 /// The key of the profile record, which only the project file holds.
 const PROFILE: &str = "profile";
+/// The key of the recorded size ratchet, which only the project file holds.
+const RATCHET: &str = "ratchet";
+
+/// Recorded statement ceilings for one existing oversized file in `[tool.xpd.ratchet]`.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct FileRatchet {
+    pub(crate) statements: usize,
+    pub(crate) functions: BTreeMap<String, usize>,
+}
+
+/// Ways a working-tree `[tool.xpd.ratchet]` entry regressed relative to git `HEAD`.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct HeadFileViolation {
+    pub(crate) added_entry: bool,
+    pub(crate) raised_module: Option<(usize, usize)>,
+    pub(crate) raised_functions: BTreeMap<String, (Option<usize>, usize)>,
+}
+
+impl HeadFileViolation {
+    fn is_empty(&self) -> bool {
+        !self.added_entry && self.raised_module.is_none() && self.raised_functions.is_empty()
+    }
+}
+
+/// Recorded size ratchet loaded from `[tool.xpd.ratchet]` in the project's `pyproject.toml`.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct SizeRatchet {
+    /// Directory containing the `pyproject.toml` that defines this ratchet.
+    pub(crate) root: Option<PathBuf>,
+    /// Recorded file ceilings keyed by normalized forward-slash path relative to `root`.
+    pub(crate) files: BTreeMap<String, FileRatchet>,
+    /// Any ratchet entries added or raised relative to git `HEAD`.
+    pub(crate) head_violations: BTreeMap<String, HeadFileViolation>,
+}
+
+impl SizeRatchet {
+    /// Resolves `path` (and optional `disk` path) to its normalized key relative to `root`.
+    pub(crate) fn key_for(&self, path: &Path, disk: Option<&Path>) -> Option<String> {
+        let root = self.root.as_deref()?;
+        let candidate = disk.unwrap_or(path);
+        let abs = std::fs::canonicalize(candidate)
+            .or_else(|_| std::path::absolute(candidate))
+            .ok()?;
+        let rel = abs.strip_prefix(root).ok()?;
+        Some(normalize_rel_path(&rel.to_string_lossy()))
+    }
+
+    /// Returns the recorded ratchet entry for `path`, if any.
+    pub(crate) fn entry_for(&self, path: &Path, disk: Option<&Path>) -> Option<&FileRatchet> {
+        if self.files.is_empty() {
+            return None;
+        }
+        let key = self.key_for(path, disk)?;
+        self.files.get(&key)
+    }
+
+    /// Returns any git-`HEAD` monotonicity violation recorded for `path`.
+    pub(crate) fn head_violation_for(
+        &self,
+        path: &Path,
+        disk: Option<&Path>,
+    ) -> Option<&HeadFileViolation> {
+        if self.head_violations.is_empty() {
+            return None;
+        }
+        let key = self.key_for(path, disk)?;
+        self.head_violations.get(&key)
+    }
+}
 
 /// What the settings files say for one project.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct Settings {
     pub(crate) style: Style,
+    pub(crate) ratchet: SizeRatchet,
 }
 
 impl Settings {
@@ -44,15 +117,19 @@ impl Settings {
     }
 
     pub(crate) fn find_in(project: &Path, invocation_dir: &Path) -> Result<Self> {
-        let project_style = match project_table(project)? {
+        let (project_style, ratchet) = match project_table(project)? {
             Some((file, doc)) => {
                 let table = toml::get(&doc, &PROJECT_TABLE).and_then(|item| item.as_table_like());
                 match table {
-                    Some(table) => style(table, &file, &[STYLE, PROFILE])?,
-                    None => None,
+                    Some(table) => {
+                        let style = style(table, &file, &[STYLE, PROFILE, RATCHET])?;
+                        let ratchet = load_ratchet(table, &file)?;
+                        (style, ratchet)
+                    }
+                    None => (None, SizeRatchet::default()),
                 }
             }
-            None => None,
+            None => (None, SizeRatchet::default()),
         };
         let style = match project_style {
             Some(style) => Some(style),
@@ -60,6 +137,7 @@ impl Settings {
         };
         Ok(Self {
             style: style.unwrap_or_default(),
+            ratchet,
         })
     }
 }
@@ -136,4 +214,168 @@ fn style(table: &dyn TableLike, file: &Path, keys: &[&str]) -> Result<Option<Sty
         "invalid setting value in {file}: {STYLE} is {found}, and the allowed values are {}",
         allowed.join(" and ")
     )
+}
+
+/// Loads `[tool.xpd.ratchet]` from `table` in `file` and checks git `HEAD` monotonicity.
+fn load_ratchet(table: &dyn TableLike, file: &Path) -> Result<SizeRatchet> {
+    let Some(item) = table.get(RATCHET) else {
+        return Ok(SizeRatchet::default());
+    };
+    let files = parse_ratchet_table(item, file)?;
+    if files.is_empty() {
+        return Ok(SizeRatchet::default());
+    }
+    let root = file.parent().unwrap_or_else(|| Path::new("."));
+    let root = std::fs::canonicalize(root).or_else(|_| std::path::absolute(root))?;
+    let head_violations = git_head_ratchet_violations(file, &files);
+    Ok(SizeRatchet {
+        root: Some(root),
+        files,
+        head_violations,
+    })
+}
+
+/// Parses `[tool.xpd.ratchet]` into a map of normalized relative paths to ceilings.
+fn parse_ratchet_table(
+    item: &toml_edit::Item,
+    file: &Path,
+) -> Result<BTreeMap<String, FileRatchet>> {
+    let display = file.display();
+    let Some(ratchet_table) = item.as_table_like() else {
+        bail!("invalid setting value in {display}: [tool.xpd.ratchet] must be a table");
+    };
+    let mut files = BTreeMap::new();
+    for (raw_path, entry_item) in ratchet_table.iter() {
+        let key = normalize_rel_path(raw_path);
+        ensure!(
+            !key.is_empty() && !key.starts_with('/') && !key.split('/').any(|seg| seg == ".."),
+            "invalid ratchet path in {display}: {raw_path:?} must be a relative path inside the project"
+        );
+        let Some(entry_table) = entry_item.as_table_like() else {
+            bail!(
+                "invalid ratchet entry in {display}: [tool.xpd.ratchet.{raw_path:?}] must be a table"
+            );
+        };
+        if let Some((unknown, _)) = entry_table
+            .iter()
+            .find(|(k, _)| !matches!(*k, "statements" | "functions"))
+        {
+            bail!(
+                "unknown key in {display} [tool.xpd.ratchet.{raw_path:?}]: {unknown}. Allowed keys are statements and functions"
+            );
+        }
+        let statements = parse_positive_usize(
+            entry_table.get("statements"),
+            &format!("{display} [tool.xpd.ratchet.{raw_path:?}].statements"),
+        )?;
+        let mut functions = BTreeMap::new();
+        if let Some(fn_item) = entry_table.get("functions") {
+            let Some(fn_table) = fn_item.as_table_like() else {
+                bail!(
+                    "invalid ratchet entry in {display}: [tool.xpd.ratchet.{raw_path:?}].functions must be a table"
+                );
+            };
+            for (fn_name, cap_item) in fn_table.iter() {
+                let cap = parse_positive_usize(
+                    Some(cap_item),
+                    &format!("{display} [tool.xpd.ratchet.{raw_path:?}].functions.{fn_name}"),
+                )?;
+                ensure!(
+                    cap > MAX_FUNCTION_STATEMENTS,
+                    "invalid ratchet entry in {display}: function `{fn_name}` in {raw_path:?} has ceiling {cap}, which is at or below the fixed limit {MAX_FUNCTION_STATEMENTS}"
+                );
+                functions.insert(fn_name.to_owned(), cap);
+            }
+        }
+        ensure!(
+            statements > MAX_MODULE_STATEMENTS || !functions.is_empty(),
+            "invalid ratchet entry in {display}: {raw_path:?} has {statements} statements and no oversized functions, which is already within the fixed limit {MAX_MODULE_STATEMENTS}"
+        );
+        files.insert(
+            key,
+            FileRatchet {
+                statements,
+                functions,
+            },
+        );
+    }
+    Ok(files)
+}
+
+/// Parses a strictly positive integer ceiling from a TOML item.
+fn parse_positive_usize(item: Option<&toml_edit::Item>, label: &str) -> Result<usize> {
+    let Some(raw) = item.and_then(toml_edit::Item::as_integer) else {
+        bail!("{label} must be a positive integer");
+    };
+    ensure!(raw > 0, "{label} must be a positive integer");
+    usize::try_from(raw).map_err(|_| anyhow!("{label} is out of range"))
+}
+
+/// Normalizes a relative path key to forward slashes without a leading `./`.
+fn normalize_rel_path(raw: &str) -> String {
+    let normalized = raw.replace('\\', "/");
+    normalized
+        .strip_prefix("./")
+        .unwrap_or(&normalized)
+        .to_owned()
+}
+
+/// Compares working-tree `[tool.xpd.ratchet]` against git `HEAD`'s `pyproject.toml`.
+fn git_head_ratchet_violations(
+    file: &Path,
+    current: &BTreeMap<String, FileRatchet>,
+) -> BTreeMap<String, HeadFileViolation> {
+    let Some(head_files) = read_head_ratchet(file) else {
+        return BTreeMap::new();
+    };
+    if head_files.is_empty() {
+        return BTreeMap::new();
+    }
+    let mut violations = BTreeMap::new();
+    for (path, entry) in current {
+        let mut violation = HeadFileViolation::default();
+        match head_files.get(path) {
+            None => {
+                violation.added_entry = true;
+            }
+            Some(head) => {
+                if entry.statements > head.statements {
+                    violation.raised_module = Some((head.statements, entry.statements));
+                }
+                for (fn_name, &cap) in &entry.functions {
+                    match head.functions.get(fn_name) {
+                        None => {
+                            violation
+                                .raised_functions
+                                .insert(fn_name.clone(), (None, cap));
+                        }
+                        Some(&head_cap) if cap > head_cap => {
+                            violation
+                                .raised_functions
+                                .insert(fn_name.clone(), (Some(head_cap), cap));
+                        }
+                        Some(_) => {}
+                    }
+                }
+            }
+        }
+        if !violation.is_empty() {
+            violations.insert(path.clone(), violation);
+        }
+    }
+    violations
+}
+
+/// Reads `[tool.xpd.ratchet]` from `HEAD`'s copy of `file`, if the project is inside git.
+fn read_head_ratchet(file: &Path) -> Option<BTreeMap<String, FileRatchet>> {
+    let dir = file.parent()?;
+    let top_raw = crate::git::output(dir, &["rev-parse", "--show-toplevel"]).ok()?;
+    let top = std::fs::canonicalize(Path::new(top_raw.trim())).ok()?;
+    let abs_file = std::fs::canonicalize(file).ok()?;
+    let rel_file = abs_file.strip_prefix(&top).ok()?;
+    let git_spec = format!("HEAD:{}", normalize_rel_path(&rel_file.to_string_lossy()));
+    let head_text = crate::git::output(&top, &["show", &git_spec]).ok()?;
+    let doc: toml::Toml = head_text.parse().ok()?;
+    let item = toml::get(&doc, &["tool", "xpd", "ratchet"])?;
+    parse_ratchet_table(item, file).ok()
 }
