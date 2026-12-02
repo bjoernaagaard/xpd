@@ -1,0 +1,27 @@
+id: python/repeated-block
+snapshots:
+  "def build_features(base):\n    north_net = base[\"north_import\"] - base[\"north_export\"]\n    north_total = base[\"north_import\"] + base[\"north_export\"]\n    south_net = base[\"south_import\"] - base[\"south_export\"]\n    south_total = base[\"south_import\"] + base[\"south_export\"]\n    east_net = base[\"east_import\"] - base[\"east_export\"]\n    east_total = base[\"east_import\"] + base[\"east_export\"]\n    return north_net, north_total, south_net, south_total, east_net, east_total\n":
+    labels:
+    - end: 465
+      source: |-
+        def build_features(base):
+            north_net = base["north_import"] - base["north_export"]
+            north_total = base["north_import"] + base["north_export"]
+            south_net = base["south_import"] - base["south_export"]
+            south_total = base["south_import"] + base["south_export"]
+            east_net = base["east_import"] - base["east_export"]
+            east_total = base["east_import"] + base["east_export"]
+            return north_net, north_total, south_net, south_total, east_net, east_total
+      start: 0
+      style: primary
+  "def interleaved_regions(base):\n    north_net = base[\"north_import\"] - base[\"north_export\"]\n    south_net = base[\"south_import\"] - base[\"south_export\"]\n    east_net = base[\"east_import\"] - base[\"east_export\"]\n    return north_net, south_net, east_net\n":
+    labels:
+    - end: 249
+      source: |-
+        def interleaved_regions(base):
+            north_net = base["north_import"] - base["north_export"]
+            south_net = base["south_import"] - base["south_export"]
+            east_net = base["east_import"] - base["east_export"]
+            return north_net, south_net, east_net
+      start: 0
+      style: primary

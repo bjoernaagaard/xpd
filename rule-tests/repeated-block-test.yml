@@ -1,0 +1,56 @@
+id: python/repeated-block
+valid:
+  - |
+    import pandas as pd
+
+    REGIONS = ("north", "south", "east", "west")
+
+
+    def region_features(base: pd.DataFrame, region: str) -> dict[str, pd.Series]:
+        load = base[f"{region}_load"]
+        return {
+            f"{region}_net": base[f"{region}_import"] - base[f"{region}_export"],
+            f"{region}_total": base[f"{region}_import"] + base[f"{region}_export"],
+        }
+
+
+    def build_features(base: pd.DataFrame) -> pd.DataFrame:
+        derived: dict[str, pd.Series] = {}
+        for region in REGIONS:
+            derived |= region_features(base, region)
+        return pd.concat([base, pd.DataFrame(derived, index=base.index)], axis=1, join="inner")
+  - |
+    def two_regions(base):
+        north_net = base["north_import"] - base["north_export"]
+        north_total = base["north_import"] + base["north_export"]
+        south_net = base["south_import"] - base["south_export"]
+        south_total = base["south_import"] + base["south_export"]
+        return north_net, north_total, south_net, south_total
+  - |
+    def load_inputs():
+        price = load_price()
+        volume = load_volume()
+        weather = load_weather()
+        return price, volume, weather
+  - |
+    def select_three(base):
+        a = base["a"]
+        b = base["b"]
+        c = base["c"]
+        return a, b, c
+invalid:
+  - |
+    def build_features(base):
+        north_net = base["north_import"] - base["north_export"]
+        north_total = base["north_import"] + base["north_export"]
+        south_net = base["south_import"] - base["south_export"]
+        south_total = base["south_import"] + base["south_export"]
+        east_net = base["east_import"] - base["east_export"]
+        east_total = base["east_import"] + base["east_export"]
+        return north_net, north_total, south_net, south_total, east_net, east_total
+  - |
+    def interleaved_regions(base):
+        north_net = base["north_import"] - base["north_export"]
+        south_net = base["south_import"] - base["south_export"]
+        east_net = base["east_import"] - base["east_export"]
+        return north_net, south_net, east_net

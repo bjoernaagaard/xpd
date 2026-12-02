@@ -1,0 +1,75 @@
+id: python/look-alike-definition
+valid:
+  - |
+    import pandas as pd
+
+    REGIONS = ("north", "south", "east", "west")
+
+
+    def region_features(base: pd.DataFrame, region: str) -> dict[str, pd.Series]:
+        load = base[f"{region}_load"]
+        return {
+            f"{region}_net": base[f"{region}_import"] - base[f"{region}_export"],
+            f"{region}_total": base[f"{region}_import"] + base[f"{region}_export"],
+        }
+
+
+    def build_features(base: pd.DataFrame) -> pd.DataFrame:
+        derived: dict[str, pd.Series] = {}
+        for region in REGIONS:
+            derived |= region_features(base, region)
+        return pd.concat([base, pd.DataFrame(derived, index=base.index)], axis=1, join="inner")
+  - |
+    from numpy.typing import NDArray
+    import numpy as np
+
+
+    def dot_return(scale: float, sigmas: NDArray[np.float64], dw: NDArray[np.float64]) -> float:
+        return float(scale * np.vdot(sigmas, dw))
+
+
+    def dot_item(scale: float, sigmas: NDArray[np.float64], dw: NDArray[np.float64]) -> float:
+        return scale * np.vdot(sigmas, dw).item()
+invalid:
+  - |
+    import pandas as pd
+
+
+    async def load_wind_forecast(client, start: pd.Timestamp, end: pd.Timestamp) -> pd.DataFrame:
+        cached = await client.cache_get("wind_forecast", start, end)
+        if cached is not None:
+            return cached
+        rows = await client.fetch("wind_forecast", start=start, end=end)
+        frame = pd.DataFrame.from_records(rows).set_index("timestamp").sort_index()
+        await client.cache_put("wind_forecast", start, end, frame)
+        return frame
+
+
+    async def load_solar_forecast(client, start: pd.Timestamp, end: pd.Timestamp) -> pd.DataFrame:
+        cached = await client.cache_get("solar_forecast", start, end)
+        if cached is not None:
+            return cached
+        rows = await client.fetch("solar_forecast", start=start, end=end)
+        frame = pd.DataFrame.from_records(rows).set_index("timestamp").sort_index()
+        await client.cache_put("solar_forecast", start, end, frame)
+        return frame
+  - |
+    import pandas as pd
+
+
+    def north_features(base: pd.DataFrame) -> dict[str, pd.Series]:
+        return {
+            "north_net": base["north_import"] - base["north_export"],
+            "north_total": base["north_import"] + base["north_export"],
+            "north_residual": base["north_load"] - base["north_wind"] - base["north_solar"],
+            "north_share": base["north_wind"] / base["north_load"],
+        }
+
+
+    def south_features(base: pd.DataFrame) -> dict[str, pd.Series]:
+        return {
+            "south_net": base["south_import"] - base["south_export"],
+            "south_total": base["south_import"] + base["south_export"],
+            "south_residual": base["south_load"] - base["south_wind"] - base["south_solar"],
+            "south_share": base["south_wind"] / base["south_load"],
+        }

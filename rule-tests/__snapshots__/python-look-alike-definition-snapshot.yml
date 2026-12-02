@@ -1,0 +1,29 @@
+id: python/look-alike-definition
+snapshots:
+  "import pandas as pd\n\n\nasync def load_wind_forecast(client, start: pd.Timestamp, end: pd.Timestamp) -> pd.DataFrame:\n    cached = await client.cache_get(\"wind_forecast\", start, end)\n    if cached is not None:\n        return cached\n    rows = await client.fetch(\"wind_forecast\", start=start, end=end)\n    frame = pd.DataFrame.from_records(rows).set_index(\"timestamp\").sort_index()\n    await client.cache_put(\"wind_forecast\", start, end, frame)\n    return frame\n\n\nasync def load_solar_forecast(client, start: pd.Timestamp, end: pd.Timestamp) -> pd.DataFrame:\n    cached = await client.cache_get(\"solar_forecast\", start, end)\n    if cached is not None:\n        return cached\n    rows = await client.fetch(\"solar_forecast\", start=start, end=end)\n    frame = pd.DataFrame.from_records(rows).set_index(\"timestamp\").sort_index()\n    await client.cache_put(\"solar_forecast\", start, end, frame)\n    return frame\n":
+    labels:
+    - end: 458
+      source: |-
+        async def load_wind_forecast(client, start: pd.Timestamp, end: pd.Timestamp) -> pd.DataFrame:
+            cached = await client.cache_get("wind_forecast", start, end)
+            if cached is not None:
+                return cached
+            rows = await client.fetch("wind_forecast", start=start, end=end)
+            frame = pd.DataFrame.from_records(rows).set_index("timestamp").sort_index()
+            await client.cache_put("wind_forecast", start, end, frame)
+            return frame
+      start: 22
+      style: primary
+  "import pandas as pd\n\n\ndef north_features(base: pd.DataFrame) -> dict[str, pd.Series]:\n    return {\n        \"north_net\": base[\"north_import\"] - base[\"north_export\"],\n        \"north_total\": base[\"north_import\"] + base[\"north_export\"],\n        \"north_residual\": base[\"north_load\"] - base[\"north_wind\"] - base[\"north_solar\"],\n        \"north_share\": base[\"north_wind\"] / base[\"north_load\"],\n    }\n\n\ndef south_features(base: pd.DataFrame) -> dict[str, pd.Series]:\n    return {\n        \"south_net\": base[\"south_import\"] - base[\"south_export\"],\n        \"south_total\": base[\"south_import\"] + base[\"south_export\"],\n        \"south_residual\": base[\"south_load\"] - base[\"south_wind\"] - base[\"south_solar\"],\n        \"south_share\": base[\"south_wind\"] / base[\"south_load\"],\n    }\n":
+    labels:
+    - end: 391
+      source: |-
+        def north_features(base: pd.DataFrame) -> dict[str, pd.Series]:
+            return {
+                "north_net": base["north_import"] - base["north_export"],
+                "north_total": base["north_import"] + base["north_export"],
+                "north_residual": base["north_load"] - base["north_wind"] - base["north_solar"],
+                "north_share": base["north_wind"] / base["north_load"],
+            }
+      start: 22
+      style: primary
