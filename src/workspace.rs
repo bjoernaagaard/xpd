@@ -42,7 +42,7 @@ impl Workspace {
     }
 
     /// Collects files using local rule languages, then loads the bundled packs their text can activate.
-    pub(crate) fn scan_check(
+    pub(crate) fn scan_check_with_fix(
         root: PathBuf,
         config: Option<&Path>,
         filters: &Filters,

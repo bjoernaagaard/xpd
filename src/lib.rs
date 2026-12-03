@@ -20,6 +20,7 @@ mod dspy;
 mod embed;
 mod enhance;
 mod feature_engineering;
+mod fix_driver;
 mod fix_safety;
 mod frames;
 mod git;

@@ -17,7 +17,7 @@ mod evidence;
 mod packaging;
 mod placement;
 mod plan;
-mod probe;
+pub(crate) mod probe;
 mod profile;
 mod pytest;
 mod ruff;

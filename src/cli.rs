@@ -234,7 +234,9 @@ enum Cmd {
   xpd check . --fix --unsafe-fixes")]
     #[command(visible_alias = "scan")]
     Check(CheckArgs),
-    /// Report warnings and errors after an agent edits a Python file.
+    /// Apply Ruff, xpd and ty fixes, then format the changed Python files.
+    Fix(crate::fix_driver::FixOptions),
+    /// Apply safe fixes and report remaining warnings and errors after a Python edit.
     Hook,
     /// Profile a data file (csv, parquet, feather, json, xlsx). Needs pandas.
     Profile {
@@ -385,6 +387,7 @@ pub fn run() -> ExitCode {
     if uses_thread_pool(&cli.cmd) {
         let requested_jobs = match &cli.cmd {
             Cmd::Check(args) => args.jobs,
+            Cmd::Fix(args) => args.jobs,
             Cmd::Audit(args) => args.jobs,
             _ => None,
         };
@@ -395,6 +398,7 @@ pub fn run() -> ExitCode {
     }
     match cli.cmd {
         Cmd::Check(args) => command_result(check(args, default_format)),
+        Cmd::Fix(args) => command_result(crate::fix_driver::run(&args, default_format)),
         Cmd::Hook => {
             crate::hook::run();
             ExitCode::SUCCESS
@@ -716,7 +720,7 @@ fn check(args: CheckArgs, default_format: Format) -> Result<ExitCode> {
     let filters = Filters { rules, severity };
     let (workspace, report) = if let FixMode::Apply(fix) = fixes {
         let (workspace, scanned) =
-            Workspace::scan_check(root, config.as_deref(), &filters, &paths, fix)?;
+            Workspace::scan_check_with_fix(root, config.as_deref(), &filters, &paths, fix)?;
         let report = if workspace_fixes {
             workspace.fix_workspace(&paths, scanned.fixed)?
         } else {
@@ -1120,6 +1124,8 @@ fn check_ranking(index: Option<&std::path::Path>, path: &std::path::Path) -> Res
 fn uses_thread_pool(cmd: &Cmd) -> bool {
     match cmd {
         Cmd::Check(_)
+        | Cmd::Fix(_)
+        | Cmd::Hook
         | Cmd::Audit(_)
         | Cmd::Present(_)
         | Cmd::Charts(_)
@@ -1139,8 +1145,7 @@ fn uses_thread_pool(cmd: &Cmd) -> bool {
         | Cmd::Lsp => true,
         #[cfg(feature = "ledger-distributed")]
         Cmd::Ledger(_) => true,
-        Cmd::Hook
-        | Cmd::Find(_)
+        Cmd::Find(_)
         | Cmd::Api { .. }
         | Cmd::Profile { .. }
         | Cmd::Equiv { .. }

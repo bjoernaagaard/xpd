@@ -17,10 +17,10 @@ use crate::workspace::Workspace;
 type Sources = BTreeMap<PathBuf, Root>;
 type Edits = BTreeMap<PathBuf, Vec<ByteEdit>>;
 
-fn project_root(workspace: &Workspace, paths: &[PathBuf]) -> Result<PathBuf> {
+pub(crate) fn project_root(workspace_root: &Path, paths: &[PathBuf]) -> Result<PathBuf> {
     let mut roots = paths
         .iter()
-        .map(|p| fs::canonicalize(workspace.root.join(p)))
+        .map(|p| fs::canonicalize(workspace_root.join(p)))
         .collect::<std::io::Result<Vec<_>>>()?;
     let first = roots.pop().context("missing workspace path")?;
     let directory = if first.is_file() {
@@ -32,8 +32,8 @@ fn project_root(workspace: &Workspace, paths: &[PathBuf]) -> Result<PathBuf> {
         .ancestors()
         .find(|p| roots.iter().all(|other| other.starts_with(p)))
         .context("paths must share a workspace")?;
-    let root = if common.starts_with(&workspace.root) {
-        workspace.root.as_path()
+    let root = if common.starts_with(workspace_root) {
+        workspace_root
     } else {
         common
             .ancestors()
@@ -49,7 +49,7 @@ fn project_root(workspace: &Workspace, paths: &[PathBuf]) -> Result<PathBuf> {
 
 pub(crate) fn apply(workspace: &Workspace, paths: &[PathBuf]) -> Result<usize> {
     let selected = workspace.collect_files(paths)?;
-    let root = project_root(workspace, paths)?;
+    let root = project_root(&workspace.root, paths)?;
     let original = collect_python_files(&root)?
         .into_iter()
         .map(|p| {

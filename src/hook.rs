@@ -1,7 +1,9 @@
-use std::env;
+use crate::catalog::Filters;
+use crate::fix_safety::Applicability;
+use crate::severity::Severity;
+use crate::workspace::Workspace;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use serde::Deserialize;
 use serde_json::json;
@@ -139,21 +141,29 @@ pub(crate) fn run() {
     if files.is_empty() {
         return;
     }
-    let Ok(binary) = env::current_exe() else {
+    let Ok((workspace, scanned)) = Workspace::scan_check_with_fix(
+        cwd,
+        None,
+        &Filters::default(),
+        &files,
+        Some(Applicability::Safe),
+    ) else {
         return;
     };
-    let Ok(check) = Command::new(binary)
-        .current_dir(cwd)
-        .args(["check", "--fail-on", "warning", "--format", "text", "--"])
-        .args(files)
-        .output()
-    else {
+    let fixed = scanned.fixed;
+    let Ok(report) = workspace.check_report(scanned, fixed) else {
         return;
     };
-    if check.status.code() == Some(1) {
-        println!(
-            "{}",
-            event.answer(String::from_utf8_lossy(&check.stdout).trim_end())
-        );
+    let mut lines: Vec<_> = report
+        .issues
+        .iter()
+        .filter(|issue| issue.severity >= Severity::Warning)
+        .map(|issue| issue.line(Applicability::Safe))
+        .collect();
+    if !lines.is_empty() {
+        if fixed > 0 {
+            lines.insert(0, format!("xpd: auto-fixed {fixed} safe issue(s)"));
+        }
+        println!("{}", event.answer(&lines.join("\n")));
     }
 }
