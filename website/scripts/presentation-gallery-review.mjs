@@ -85,7 +85,7 @@ function validateMember(question, variants, members, shared) {
   const counts = [before.relevant.length, before.failed.length, after.unexpected.length, after.failed.length];
   const judgment = measured ? '' : ` | Judgment. ${question.look}`;
   console.log(`${question.id} | ${counts.join(' | ')}${judgment}`);
-  const missing = [...kinds].filter((kind) => !before.relevant.some((finding) => finding.kind === kind));
+  const missing = (question.workflow_finding_kinds ?? [...kinds]).filter((kind) => !before.relevant.some((finding) => finding.kind === kind));
   if (shared && (missing.length || after.relevant.length || (predicate && !before.failed.length))) {
     throw new Error(`${question.id} failed the review contract: missing before kinds ${JSON.stringify(missing)}, retained after findings ${JSON.stringify(after.relevant)}`);
   }

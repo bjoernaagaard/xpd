@@ -14,7 +14,8 @@ Choose one to five principles from the same workflow. Remove their old
 files from `../charts/` in the same commit. The catalog checks ownership
 across both directories. Each principle keeps its gallery card and URL.
 
-The before must trigger every member finding kind and fail each applicable
+The before must trigger every member finding kind that its workflow can report
+(`xpd <workflow> --questions` lists them under `findings`) and fail each applicable
 principle's predicate. The after must clear those findings, pass all predicates
 and satisfy the gallery's other review checks. Member exemptions apply to the
 pair. For a judgment principle, describe the visible defect and its correction

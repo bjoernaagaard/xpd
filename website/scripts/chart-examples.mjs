@@ -79,8 +79,10 @@ function readCatalog(xpd, python, ids) {
   for (const { workflow } of WORKFLOW_GALLERIES) {
     const payload = JSON.parse(step(xpd, [workflow, '--questions', '--format', 'json']));
     books = { ...books, ...payload.books };
+    const emitted = new Set(payload.findings.map(({ id }) => id));
     for (const question of payload.questions) {
       if (question.primary_workflow === workflow) {
+        question.workflow_finding_kinds = question.finding_kinds.filter((kind) => emitted.has(kind));
         questions.push(question);
       }
     }
