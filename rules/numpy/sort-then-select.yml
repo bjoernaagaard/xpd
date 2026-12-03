@@ -89,6 +89,7 @@ rule: { pattern: "$NP.argsort($X)[:$K]" }
 constraints:
   NP: { regex: '^(np|numpy)$' }
   K: { kind: integer, regex: '^[1-9][0-9]?$' }
+metadata: { fix: unsafe, structuralFix: smallest }
 ---
 id: sort-then-select
 language: python
@@ -103,6 +104,7 @@ rule:
 constraints:
   NP: { regex: '^(np|numpy)$' }
   K: { kind: integer, regex: '^[1-9][0-9]?$' }
+metadata: { fix: unsafe, structuralFix: largest }
 ---
 id: sort-then-select
 language: python
@@ -111,3 +113,4 @@ message: argsort of an argsort sorts twice to rank the values, which ran 1.9 tim
 rule: { pattern: "$NP.argsort($NP.argsort($X))" }
 constraints:
   NP: { regex: '^(np|numpy)$' }
+metadata: { fix: unsafe, structuralFix: ranks }

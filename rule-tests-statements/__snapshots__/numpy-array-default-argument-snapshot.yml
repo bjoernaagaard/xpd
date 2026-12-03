@@ -1,0 +1,190 @@
+id: numpy/array-default-argument
+snapshots:
+  "import numpy as np\ndef f(p: np.ndarray = np.zeros(2)):\n    \"\"\"Fill.\"\"\"\n    p.fill(1)\n":
+    fixed: |
+      import numpy as np
+      def f(p: np.ndarray | None = None):
+          """Fill."""
+          if p is None:
+              p = np.zeros(2)
+          p.fill(1)
+    labels:
+    - end: 84
+      source: |-
+        def f(p: np.ndarray = np.zeros(2)):
+            """Fill."""
+            p.fill(1)
+      start: 19
+      style: secondary
+    - end: 26
+      source: p
+      start: 25
+      style: secondary
+    - end: 52
+      source: "p: np.ndarray = np.zeros(2)"
+      start: 25
+      style: primary
+    - end: 49
+      source: np.zeros
+      start: 41
+      style: secondary
+    - end: 52
+      source: np.zeros(2)
+      start: 41
+      style: secondary
+    - end: 76
+      source: p
+      start: 75
+      style: secondary
+    - end: 81
+      source: p.fill
+      start: 75
+      style: secondary
+    - end: 84
+      source: p.fill(1)
+      start: 75
+      style: secondary
+    - end: 84
+      source: p.fill(1)
+      start: 75
+      style: secondary
+    - end: 81
+      source: fill
+      start: 77
+      style: secondary
+  "import numpy as np\ndef f(p=np.zeros(size())):\n    p.fill(1)\n":
+    labels:
+    - end: 59
+      source: |-
+        def f(p=np.zeros(size())):
+            p.fill(1)
+      start: 19
+      style: secondary
+    - end: 26
+      source: p
+      start: 25
+      style: secondary
+    - end: 43
+      source: p=np.zeros(size())
+      start: 25
+      style: primary
+    - end: 35
+      source: np.zeros
+      start: 27
+      style: secondary
+    - end: 43
+      source: np.zeros(size())
+      start: 27
+      style: secondary
+    - end: 51
+      source: p
+      start: 50
+      style: secondary
+    - end: 56
+      source: p.fill
+      start: 50
+      style: secondary
+    - end: 59
+      source: p.fill(1)
+      start: 50
+      style: secondary
+    - end: 59
+      source: p.fill(1)
+      start: 50
+      style: secondary
+    - end: 56
+      source: fill
+      start: 52
+      style: secondary
+  "import numpy as np\ndef touch(np, p=np.ones(3)):\n    p.fill(1)\n":
+    labels:
+    - end: 61
+      source: |-
+        def touch(np, p=np.ones(3)):
+            p.fill(1)
+      start: 19
+      style: secondary
+    - end: 34
+      source: p
+      start: 33
+      style: secondary
+    - end: 45
+      source: p=np.ones(3)
+      start: 33
+      style: primary
+    - end: 42
+      source: np.ones
+      start: 35
+      style: secondary
+    - end: 45
+      source: np.ones(3)
+      start: 35
+      style: secondary
+    - end: 53
+      source: p
+      start: 52
+      style: secondary
+    - end: 58
+      source: p.fill
+      start: 52
+      style: secondary
+    - end: 61
+      source: p.fill(1)
+      start: 52
+      style: secondary
+    - end: 61
+      source: p.fill(1)
+      start: 52
+      style: secondary
+    - end: 58
+      source: fill
+      start: 54
+      style: secondary
+  "import numpy as np\ndef touch(p=np.ones(3)):\n    \"\"\"Defaults.\"\"\"\n\n    # First mutation\n    p[0] = 4\n":
+    fixed: |
+      import numpy as np
+      def touch(p=None):
+          """Defaults."""
+
+          # First mutation
+          if p is None:
+              p = np.ones(3)
+          p[0] = 4
+    labels:
+    - end: 98
+      source: |-
+        def touch(p=np.ones(3)):
+            """Defaults."""
+
+            # First mutation
+            p[0] = 4
+      start: 19
+      style: secondary
+    - end: 30
+      source: p
+      start: 29
+      style: secondary
+    - end: 41
+      source: p=np.ones(3)
+      start: 29
+      style: primary
+    - end: 38
+      source: np.ones
+      start: 31
+      style: secondary
+    - end: 41
+      source: np.ones(3)
+      start: 31
+      style: secondary
+    - end: 94
+      source: p[0]
+      start: 90
+      style: secondary
+    - end: 98
+      source: p[0] = 4
+      start: 90
+      style: secondary
+    - end: 98
+      source: p[0] = 4
+      start: 90
+      style: secondary

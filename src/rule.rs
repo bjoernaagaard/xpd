@@ -94,7 +94,7 @@ macro_rules! metadata {
 
 metadata! {
     fix: Option<Applicability>,
-    statement_fix: Option<crate::comprehension::Rewrite> => "statementFix",
+    structural_fix: Option<crate::rewrite::StructuralFix> => "structuralFix",
     #[serde(default)]
     fix_imports: Vec<String> => "fixImports",
     /// Several documents can report under the same name while keeping distinct IDs in ast-grep.
@@ -157,7 +157,7 @@ pub(crate) struct Rule {
     pub(crate) config: RuleConfig<SupportLang>,
     /// `None` when the rule has no fix.
     pub(crate) fix: Option<Applicability>,
-    pub(crate) statement_fix: Option<crate::comprehension::Rewrite>,
+    pub(crate) structural_fix: Option<crate::rewrite::StructuralFix>,
     pub(crate) fix_imports: Vec<String>,
     /// The first library version the rule applies to.
     pub(crate) since: Option<Version>,
@@ -255,15 +255,14 @@ impl Rule {
     ) -> Result<Self> {
         let metadata = Metadata::read(&config, origin)?;
         ensure!(
-            metadata.statement_fix.is_none()
+            metadata.structural_fix.is_none()
                 || (config.language == SupportLang::Python
                     && config.fixer.is_empty()
-                    && metadata.fix_imports.is_empty()
                     && metadata.fix == Some(Applicability::Unsafe)),
-            "metadata.statementFix requires an unsafe Python fix without a template or imports"
+            "metadata.structuralFix requires an unsafe Python fix without a template"
         );
         let fix = origin.fix_policy().resolve(
-            config.fixer.len() + usize::from(metadata.statement_fix.is_some()),
+            config.fixer.len() + usize::from(metadata.structural_fix.is_some()),
             metadata.fix,
         )?;
         let python_checks = origin != Origin::Structural && config.language == SupportLang::Python;
@@ -318,7 +317,7 @@ impl Rule {
             declared_id,
             config,
             fix,
-            statement_fix: metadata.statement_fix,
+            structural_fix: metadata.structural_fix,
             fix_imports: metadata.fix_imports,
             since: metadata.since,
             until: metadata.until,

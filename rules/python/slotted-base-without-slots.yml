@@ -77,3 +77,6 @@ rule:
                             - has: { field: name, pattern: $MIDDLE }
                             - has: { field: body, matches: slots-without-dict }
                             - matches: bases-without-dict
+metadata:
+  fix: unsafe
+  structuralFix: slots

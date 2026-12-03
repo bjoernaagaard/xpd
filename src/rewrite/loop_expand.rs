@@ -1,0 +1,292 @@
+use super::StructuralFix;
+use super::scope::{fresh_name, replace_ranges};
+use crate::names::FileIndex;
+use crate::syntax::Node;
+pub(super) fn inline_loop(
+    index: &FileIndex<'_>,
+    expr: &Node<'_>,
+    source: &str,
+    scope: &Node<'_>,
+    result: &str,
+    rewrite: StructuralFix,
+    indent: &str,
+) -> Option<Vec<String>> {
+    let body = expr.field("body")?;
+    if body.text().starts_with('*')
+        || (expr.kind() == "dictionary_comprehension" && body.kind() != "pair")
+    {
+        return None;
+    }
+    if expr
+        .dfs()
+        .any(|n| n.kind() == "string" && n.text().contains('\n'))
+    {
+        return None;
+    }
+    if expr.dfs().skip(1).any(|n| {
+        matches!(
+            n.kind().as_ref(),
+            "list_comprehension"
+                | "dictionary_comprehension"
+                | "generator_expression"
+                | "set_comprehension"
+                | "yield"
+        )
+    }) {
+        return None;
+    }
+    let mut names = std::collections::BTreeMap::new();
+    let mut lines = Vec::new();
+    let mut loops = 0;
+    for (depth, clause) in expr.named_children().skip(1).enumerate() {
+        let line = match clause.kind().as_ref() {
+            "for_in_clause" => {
+                loops += 1;
+                for_header(index, expr, &clause, scope, source, loops, &mut names)?
+            }
+            "if_clause" if !clause.text().contains('\n') => {
+                format!("{}:", renamed(&clause, &names, source))
+            }
+            _ => return None,
+        };
+        lines.push(format!("{}{line}", "    ".repeat(depth)));
+    }
+    if loops == 0 || matches!(rewrite, StructuralFix::NestedLoop) == (loops == 1) {
+        return None;
+    }
+    let pad = "    ".repeat(lines.len());
+    let expression = |n: &Node<'_>| {
+        let text = renamed(n, &names, source);
+        if text.contains('\n')
+            && !matches!(
+                n.kind().as_ref(),
+                "call" | "tuple" | "list" | "dictionary" | "parenthesized_expression"
+            )
+        {
+            let continuation = format!("\n{indent}{pad}    ");
+            let expression = text
+                .lines()
+                .map(str::trim_start)
+                .collect::<Vec<_>>()
+                .join(&continuation);
+            format!("({continuation}{expression}\n{indent}{pad})")
+        } else {
+            text
+        }
+    };
+    if body.kind() == "pair" {
+        let key = fresh_name(index, "item_key");
+        lines.push(format!("{pad}{key} = {}", expression(&body.field("key")?)));
+        let value = body.field("value")?;
+        let value = if matches!(rewrite, StructuralFix::MergeDicts) {
+            let merged = fresh_name(index, "merged");
+            lines.extend(merge_item(&value, &merged, &pad, expression)?);
+            merged
+        } else {
+            expression(&value)
+        };
+        lines.push(format!("{pad}{result}[{key}] = {value}"));
+    } else {
+        let item = fresh_name(index, "item");
+        if matches!(rewrite, StructuralFix::MergeDicts) {
+            lines.extend(merge_item(&body, &item, &pad, expression)?);
+        } else {
+            lines.push(format!("{pad}{item} = {}", expression(&body)));
+        }
+        lines.push(format!("{pad}{result}.append({item})"));
+    }
+    Some(lines)
+}
+
+pub(super) fn accumulator_target<'t>(
+    assignment: &Node<'t>,
+    statement: &Node<'_>,
+    scope: &Node<'_>,
+) -> Option<Node<'t>> {
+    let target = assignment.field("left")?;
+    if target.kind() != "identifier"
+        || statement
+            .ancestors()
+            .take_while(|node| node.range() != scope.range())
+            .any(|node| matches!(node.kind().as_ref(), "try_statement" | "with_statement"))
+    {
+        return None;
+    }
+    let used = scope
+        .dfs()
+        .filter(|node| {
+            node.range() != target.range()
+                && crate::names::is_identifier_named(node, &target.text())
+        })
+        .any(|node| {
+            node.range().start < statement.range().end
+                || node
+                    .ancestors()
+                    .take_while(|parent| parent.range() != scope.range())
+                    .any(|parent| {
+                        matches!(
+                            parent.kind().as_ref(),
+                            "function_definition" | "lambda" | "generator_expression"
+                        )
+                    })
+        });
+    (!used).then_some(target)
+}
+
+fn renamed(
+    node: &Node<'_>,
+    names: &std::collections::BTreeMap<String, String>,
+    source: &str,
+) -> String {
+    let edits = node
+        .dfs()
+        .filter(|n| n.kind() == "identifier")
+        .filter_map(|n| {
+            let replacement = names.get(n.text().as_ref())?;
+            if n.parent().is_some_and(|p| {
+                ["attribute", "name"]
+                    .into_iter()
+                    .any(|key| p.field(key).is_some_and(|attr| attr.range() == n.range()))
+            }) {
+                return None;
+            }
+            Some((n.range(), replacement.clone()))
+        })
+        .collect::<Vec<_>>();
+    replace_ranges(source, node.range(), &edits)
+}
+
+fn for_header(
+    index: &FileIndex<'_>,
+    expr: &Node<'_>,
+    clause: &Node<'_>,
+    scope: &Node<'_>,
+    source: &str,
+    loops: usize,
+    names: &mut std::collections::BTreeMap<String, String>,
+) -> Option<String> {
+    let left = clause.field("left")?;
+    let right = clause.field("right")?;
+    if !matches!(
+        left.kind().as_ref(),
+        "identifier" | "pattern_list" | "tuple_pattern"
+    ) || left.dfs().filter(Node::is_named).any(|n| {
+        !matches!(
+            n.kind().as_ref(),
+            "identifier" | "pattern_list" | "tuple_pattern"
+        )
+    }) {
+        return None;
+    }
+    let mut iterable = renamed(&right, names, source);
+    if iterable.contains('\n') {
+        iterable = format!("({iterable})");
+    }
+    for name in left.dfs().filter(|n| n.kind() == "identifier") {
+        let original = name.text().into_owned();
+        if loops > 1
+            && expr
+                .named_children()
+                .skip(1)
+                .take_while(|prev| prev.range().start <= clause.range().start)
+                .any(|prev| {
+                    prev.dfs().any(|n| {
+                        crate::names::is_identifier_named(&n, &original)
+                            && !left.range().contains(&n.range().start)
+                    })
+                })
+        {
+            return None;
+        }
+        let collision = scope.dfs().any(|n| {
+            crate::names::is_identifier_named(&n, &original)
+                && (!expr.range().contains(&n.range().start)
+                    || right.range().contains(&n.range().start))
+        });
+        if !collision {
+            continue;
+        }
+        if expr.dfs().any(|n| n.kind() == "interpolation") {
+            return None;
+        }
+        let base = match original.as_str() {
+            "_" => "_unused".to_owned(),
+            "collected" | "item" | "item_key" | "call_target" => {
+                format!("loop_{original}")
+            }
+            _ if original.starts_with("argument_") => format!("loop_{original}"),
+            _ => original.clone(),
+        };
+        let replacement = fresh_name(index, &base);
+        if names.values().any(|used| used == &replacement) {
+            return None;
+        }
+        names.insert(original, replacement);
+    }
+    Some(format!(
+        "for {} in {iterable}:",
+        renamed(&left, names, source)
+    ))
+}
+
+pub(super) fn unpack(
+    expr: &Node<'_>,
+    source: &str,
+    index: &FileIndex<'_>,
+) -> Option<Vec<crate::scan::Replacement>> {
+    use super::scope::{direct_value, enclosing_statement};
+    let dict = expr.parent()?;
+    let (stmt, scope, indent) = enclosing_statement(&dict, source)?;
+    if dict.kind() != "dictionary"
+        || direct_value(&stmt)?.range() != dict.range()
+        || dict.named_children().last()?.range() != expr.range()
+    {
+        return None;
+    }
+    let comp = expr.named_children().next()?;
+    let result = fresh_name(index, "collected");
+    let prefix = &source[dict.range().start + 1..expr.range().start];
+    let mut lines = vec![format!(
+        "{result} = {{{}}}",
+        prefix.trim().trim_end_matches(',')
+    )];
+    lines.extend(inline_loop(
+        index,
+        &comp,
+        source,
+        &scope,
+        &result,
+        StructuralFix::SingleLoop,
+        indent,
+    )?);
+    lines.push(replace_ranges(
+        source,
+        stmt.range(),
+        &[(dict.range(), result)],
+    ));
+    Some(vec![crate::scan::Replacement {
+        range: stmt.range(),
+        text: lines.join(&format!("\n{indent}")),
+    }])
+}
+
+fn merge_item(
+    dict: &Node<'_>,
+    merged: &str,
+    pad: &str,
+    expression: impl Fn(&Node<'_>) -> String,
+) -> Option<Vec<String>> {
+    if dict.kind() != "dictionary" {
+        return None;
+    }
+    let mut lines = vec![format!("{pad}{merged} = {{}}")];
+    for entry in dict.named_children() {
+        let update = match entry.kind().as_ref() {
+            "dictionary_splat" => expression(&entry.named_children().next()?),
+            "pair" => format!("{{{}}}", expression(&entry)),
+            _ => return None,
+        };
+        lines.push(format!("{pad}{merged}.update({update})"));
+    }
+    Some(lines)
+}

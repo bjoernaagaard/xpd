@@ -1,0 +1,87 @@
+id: python/multi-line-call-argument
+snapshots:
+  "def f(x):\n    result = emit(prior(), make(\n        x\n    ), tail())\n":
+    fixed: |
+      def f(x):
+          call_target = emit
+          argument_1 = prior()
+          collected = make(
+              x
+          )
+          result = call_target(argument_1, collected, tail())
+    labels:
+    - end: 67
+      source: |-
+        emit(prior(), make(
+                x
+            ), tail())
+      start: 23
+      style: secondary
+    - end: 67
+      source: |-
+        (prior(), make(
+                x
+            ), tail())
+      start: 27
+      style: secondary
+    - end: 58
+      source: |-
+        make(
+                x
+            )
+      start: 37
+      style: primary
+  "def f(x):\n    return emit(prior(), make(\n        x\n    ), tail())\n":
+    fixed: |
+      def f(x):
+          call_target = emit
+          argument_1 = prior()
+          collected = make(
+              x
+          )
+          return call_target(argument_1, collected, tail())
+    labels:
+    - end: 65
+      source: |-
+        emit(prior(), make(
+                x
+            ), tail())
+      start: 21
+      style: secondary
+    - end: 65
+      source: |-
+        (prior(), make(
+                x
+            ), tail())
+      start: 25
+      style: secondary
+    - end: 56
+      source: |-
+        make(
+                x
+            )
+      start: 35
+      style: primary
+  "def f(x):\n    return ready and emit(make(\n        x\n    ))\n":
+    labels:
+    - end: 58
+      source: |-
+        emit(make(
+                x
+            ))
+      start: 31
+      style: secondary
+    - end: 58
+      source: |-
+        (make(
+                x
+            ))
+      start: 35
+      style: secondary
+    - end: 57
+      source: |-
+        make(
+                x
+            )
+      start: 36
+      style: primary

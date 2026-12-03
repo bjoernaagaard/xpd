@@ -5,3 +5,6 @@ message: This dict literal unpacks a comprehension with **. Build the dict first
 rule:
   kind: dictionary_splat
   has: { kind: dictionary_comprehension }
+metadata:
+  fix: unsafe
+  structuralFix: unpack-dict

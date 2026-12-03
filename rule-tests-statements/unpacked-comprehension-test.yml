@@ -1,0 +1,6 @@
+id: python/unpacked-comprehension
+valid:
+  - "result = {**base}\n"
+invalid:
+  - "def f(rows):\n    return {\"first\": one(), **{key(x): value(x) for x in rows}}\n"
+  - "def f(rows):\n    return {**{x: x for x in rows}, \"last\": tail()}\n"

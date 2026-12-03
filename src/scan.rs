@@ -476,7 +476,7 @@ pub(crate) struct Label {
 #[derive(Debug)]
 pub(crate) struct Fix {
     pub(crate) level: Applicability,
-    pub(crate) replacement: Replacement,
+    pub(crate) replacements: Vec<Replacement>,
     pub(crate) import_offset: usize,
     imports: BTreeMap<String, String>,
 }
@@ -489,7 +489,7 @@ impl Fix {
             let lines: Vec<&str> = self.imports.values().map(String::as_str).collect();
             out.push(import_replacement(src, self.import_offset, &lines));
         }
-        out.push(self.replacement.clone());
+        out.extend_from_slice(&self.replacements);
         out.sort_by_key(|edit| (edit.range.start, edit.range.end));
         out
     }
@@ -677,7 +677,7 @@ impl Linted {
                 Some((found, fix))
             })
             .collect();
-        edits.sort_by_key(|(_, fix)| fix.replacement.range.start);
+        edits.sort_by_key(|(_, fix)| fix.replacements[0].range.start);
         edits
     }
 }
@@ -1183,13 +1183,14 @@ impl<'s> Parsed<'s> {
 
     fn touches_imports(&self, fixes: &[&Fix]) -> bool {
         fixes.iter().any(|fix| {
-            let range = &fix.replacement.range;
             !fix.imports.is_empty()
-                || fix.replacement.text.contains("import")
-                || self.src[range.clone()].contains("import")
-                || self.index().import_nodes.iter().any(|node| {
-                    let statement = node.range();
-                    statement.start <= range.end && range.start <= statement.end
+                || fix.replacements.iter().any(|edit| {
+                    edit.text.contains("import")
+                        || self.src[edit.range.clone()].contains("import")
+                        || self.index().import_nodes.iter().any(|node| {
+                            let statement = node.range();
+                            statement.start <= edit.range.end && edit.range.start <= statement.end
+                        })
                 })
         })
     }
@@ -1198,7 +1199,7 @@ impl<'s> Parsed<'s> {
     fn validate<'f>(&self, fixes: impl Iterator<Item = &'f mut Option<Fix>>) {
         let mut ordered: Vec<_> = fixes.filter(|slot| slot.is_some()).collect();
         ordered.sort_by_key(|slot| {
-            let r = &fix_in(slot.as_ref()).replacement.range;
+            let r = &fix_in(slot.as_ref()).replacements[0].range;
             (r.start, r.end)
         });
         let mut layers: Vec<Vec<&mut Option<Fix>>> = Vec::new();
@@ -1237,25 +1238,26 @@ fn fix_in(slot: Option<&Fix>) -> &Fix {
 }
 
 fn nonoverlapping(prev: &Fix, next: &Fix) -> bool {
-    if prev.replacement.range.end > next.replacement.range.start {
-        return false;
-    }
-    if !next.imports.is_empty()
-        && prev.replacement.range.start < next.import_offset
-        && next.import_offset < prev.replacement.range.end
-    {
-        return false;
-    }
-    prev.imports
-        .iter()
-        .all(|(name, line)| next.imports.get(name).is_none_or(|other| line == other))
+    let hits_import = |edit: &Replacement, fix: &Fix| {
+        !fix.imports.is_empty()
+            && edit.range.start < fix.import_offset
+            && fix.import_offset < edit.range.end
+    };
+    prev.replacements.iter().all(|a| {
+        !hits_import(a, next)
+            && next.replacements.iter().all(|b| {
+                !(a.range.start < b.range.end && b.range.start < a.range.end
+                    || a.range.is_empty() && a.range == b.range)
+            })
+    }) && next.replacements.iter().all(|b| !hits_import(b, prev))
+        && prev
+            .imports
+            .iter()
+            .all(|(name, line)| next.imports.get(name).is_none_or(|other| other == line))
 }
 
-fn fits_after<'a>(mut previous: impl DoubleEndedIterator<Item = &'a Fix>, next: &Fix) -> bool {
-    previous
-        .next_back()
-        .is_none_or(|last| nonoverlapping(last, next))
-        && (next.imports.is_empty() || previous.all(|fix| nonoverlapping(fix, next)))
+fn fits_after<'a>(mut previous: impl Iterator<Item = &'a Fix>, next: &Fix) -> bool {
+    previous.all(|fix| nonoverlapping(fix, next))
 }
 
 #[derive(Default)]
@@ -1304,7 +1306,7 @@ fn apply_fixes(src: &str, fixes: &[&Fix]) -> String {
         all.push(edit);
     }
     for fix in fixes {
-        all.push(&fix.replacement);
+        all.extend(&fix.replacements);
     }
     all.sort_by_key(|edit| (edit.range.start, edit.range.end));
     splice(src, &all)
@@ -1337,27 +1339,36 @@ impl FixContext<'_, '_> {
         unbound: &[Unbound<'_>],
         level: Applicability,
     ) -> Option<Fix> {
-        if let Some(rewrite) = rule.statement_fix {
-            return Some(Fix {
-                level,
-                replacement: rewrite.statement(matched, self.parsed.src, self.parsed.index())?,
-                import_offset: 0,
-                imports: BTreeMap::new(),
-            });
-        }
-        let fixer = rule.config.fixer.first()?;
-        let edit = matched.make_edit(&rule.config.matcher, fixer);
-        let range = edit.position..edit.position + edit.deleted_length;
-        let original = &self.parsed.src.as_bytes()[range.clone()];
-        if edit.inserted_text == original {
+        let mut replacements = if let Some(spec) = rule.structural_fix {
+            crate::rewrite::build_fix(spec, matched, self.parsed.src, self.parsed.index())?
+        } else {
+            let edit = matched.make_edit(&rule.config.matcher, rule.config.fixer.first()?);
+            let range = edit.position..edit.position + edit.deleted_length;
+            let text = String::from_utf8(edit.inserted_text).ok()?;
+            if self.parsed.src[range.clone()] == text {
+                return None;
+            }
+            vec![Replacement { range, text }]
+        };
+        replacements.sort_by_key(|r| (r.range.start, r.range.end));
+        let before = replacements.first()?.range.start;
+        if replacements
+            .windows(2)
+            .any(|w| w[0].range.end > w[1].range.start)
+        {
             return None;
         }
+        let written = |name: &Unbound<'_>| {
+            replacements
+                .iter()
+                .any(|r| name.written_in(r.text.as_bytes()))
+        };
         if unbound.iter().any(|name| {
             !rule
                 .fix_imports
                 .iter()
                 .any(|requested| name.name == requested)
-                && name.written_in(&edit.inserted_text)
+                && written(name)
         }) {
             return None;
         }
@@ -1374,24 +1385,23 @@ impl FixContext<'_, '_> {
                 module,
                 binding,
             };
-            if !name.written_in(&edit.inserted_text) {
+            if !written(&name) {
                 continue;
             }
             let root = matched.root();
-            if requires_import(self.parsed.index(), &name, range.start)? {
+            if requires_import(self.parsed.index(), &name, before)? {
                 import_offset = (*self
                     .import_offset
                     .get_or_init(|| import_insertion_offset(root, self.parsed.src)))?;
-                if import_offset > range.start {
+                if import_offset > before {
                     return None;
                 }
                 imports.insert(requested.clone(), name.import_statement());
             }
         }
-        let text = String::from_utf8(edit.inserted_text).expect("a fix writes UTF-8 text");
         Some(Fix {
             level,
-            replacement: Replacement { range, text },
+            replacements,
             import_offset,
             imports,
         })

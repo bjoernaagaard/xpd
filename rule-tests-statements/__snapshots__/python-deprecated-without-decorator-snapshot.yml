@@ -1,0 +1,116 @@
+id: python/deprecated-without-decorator
+snapshots:
+  "import warnings\ndef f():\n    \"\"\"Old.\"\"\"\n    warnings.warn(\"old\", DeprecationWarning)\n    return 3\n":
+    fixed: |
+      import warnings
+      from warnings import deprecated
+      @deprecated("old")
+      def f():
+          """Old."""
+          return 3
+    labels:
+    - end: 97
+      source: |-
+        def f():
+            """Old."""
+            warnings.warn("old", DeprecationWarning)
+            return 3
+      start: 16
+      style: secondary
+    - end: 97
+      source: |-
+        """Old."""
+            warnings.warn("old", DeprecationWarning)
+            return 3
+      start: 29
+      style: secondary
+    - end: 57
+      source: warnings.warn
+      start: 44
+      style: secondary
+    - end: 84
+      source: warnings.warn("old", DeprecationWarning)
+      start: 44
+      style: primary
+    - end: 84
+      source: warnings.warn("old", DeprecationWarning)
+      start: 44
+      style: secondary
+    - end: 83
+      source: DeprecationWarning
+      start: 65
+      style: secondary
+    - end: 83
+      source: DeprecationWarning
+      start: 65
+      style: secondary
+  "import warnings\ndef f(message):\n    warnings.warn(message, DeprecationWarning)\n    return 3\n":
+    labels:
+    - end: 91
+      source: |-
+        def f(message):
+            warnings.warn(message, DeprecationWarning)
+            return 3
+      start: 16
+      style: secondary
+    - end: 49
+      source: warnings.warn
+      start: 36
+      style: secondary
+    - end: 78
+      source: warnings.warn(message, DeprecationWarning)
+      start: 36
+      style: primary
+    - end: 78
+      source: warnings.warn(message, DeprecationWarning)
+      start: 36
+      style: secondary
+    - end: 91
+      source: |-
+        warnings.warn(message, DeprecationWarning)
+            return 3
+      start: 36
+      style: secondary
+    - end: 77
+      source: DeprecationWarning
+      start: 59
+      style: secondary
+    - end: 77
+      source: DeprecationWarning
+      start: 59
+      style: secondary
+  "import warnings\ndeprecated = logger\ndef f():\n    warnings.warn(\"old\", DeprecationWarning)\n    return 3\n":
+    labels:
+    - end: 102
+      source: |-
+        def f():
+            warnings.warn("old", DeprecationWarning)
+            return 3
+      start: 36
+      style: secondary
+    - end: 62
+      source: warnings.warn
+      start: 49
+      style: secondary
+    - end: 89
+      source: warnings.warn("old", DeprecationWarning)
+      start: 49
+      style: primary
+    - end: 89
+      source: warnings.warn("old", DeprecationWarning)
+      start: 49
+      style: secondary
+    - end: 102
+      source: |-
+        warnings.warn("old", DeprecationWarning)
+            return 3
+      start: 49
+      style: secondary
+    - end: 88
+      source: DeprecationWarning
+      start: 70
+      style: secondary
+    - end: 88
+      source: DeprecationWarning
+      start: 70
+      style: secondary

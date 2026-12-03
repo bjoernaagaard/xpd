@@ -1,0 +1,120 @@
+use crate::names::FileIndex;
+use crate::syntax::Node;
+pub(super) fn fresh_name(index: &FileIndex<'_>, base: &str) -> String {
+    let mut name = base.to_owned();
+    let mut suffix = 1;
+    while !index.occurrences(&name).is_empty() {
+        suffix += 1;
+        name = format!("{base}_{suffix}");
+    }
+    name
+}
+
+pub(super) fn replace_ranges(
+    source: &str,
+    range: std::ops::Range<usize>,
+    edits: &[(std::ops::Range<usize>, String)],
+) -> String {
+    let mut text = source[range.clone()].to_owned();
+    for (part, replacement) in edits.iter().rev() {
+        text.replace_range(
+            part.start - range.start..part.end - range.start,
+            replacement,
+        );
+    }
+    text
+}
+
+pub(super) fn enclosing_statement<'t, 's>(
+    expr: &Node<'t>,
+    source: &'s str,
+) -> Option<(Node<'t>, Node<'t>, &'s str)> {
+    let statement = expr.ancestors().find(|node| {
+        matches!(
+            node.kind().as_ref(),
+            "return_statement" | "expression_statement"
+        )
+    })?;
+    let block = statement.parent()?;
+    if block.kind() != "block" {
+        return None;
+    }
+    let scope = enclosing_scope(&block)?;
+    if scope.kind() != "function_definition" {
+        return None;
+    }
+    let indent = indent_of(source, &statement)?;
+    if indent.is_empty() {
+        return None;
+    }
+    if expr.dfs().any(|node| {
+        matches!(
+            node.kind().as_ref(),
+            "lambda" | "named_expression" | "comment" | "async" | "await"
+        )
+    }) {
+        return None;
+    }
+    scope_allows_rewrite(&scope)?;
+    Some((statement, scope, indent))
+}
+
+pub(super) fn indent_of<'s>(source: &'s str, node: &Node<'_>) -> Option<&'s str> {
+    let indent = source[..node.range().start].rsplit('\n').next()?;
+    indent.bytes().all(|byte| byte == b' ').then_some(indent)
+}
+
+pub(super) fn enclosing_scope<'t>(node: &Node<'t>) -> Option<Node<'t>> {
+    node.ancestors().find(|ancestor| {
+        matches!(
+            ancestor.kind().as_ref(),
+            "function_definition" | "class_definition"
+        )
+    })
+}
+
+pub(super) fn body_insertion_point<'t>(scope: &Node<'t>) -> Option<Node<'t>> {
+    let block = scope.field("body")?;
+    let mut statements = block.named_children().filter(|n| n.kind() != "comment");
+    let first = statements.next()?;
+    if first.kind() == "expression_statement"
+        && first
+            .named_children()
+            .next()
+            .is_some_and(|n| matches!(n.kind().as_ref(), "string" | "concatenated_string"))
+    {
+        statements.next()
+    } else {
+        Some(first)
+    }
+}
+
+pub(super) fn direct_value<'t>(statement: &Node<'t>) -> Option<Node<'t>> {
+    let first = statement.named_children().next()?;
+    if first.kind() == "assignment" {
+        first.field("right")
+    } else {
+        Some(first)
+    }
+}
+
+pub(super) fn scope_allows_rewrite(scope: &Node<'_>) -> Option<()> {
+    if scope
+        .root()
+        .root()
+        .dfs()
+        .any(|node| node.kind() == "identifier" && !node.text().is_ascii())
+    {
+        return None;
+    }
+    if scope.dfs().any(|n| {
+        n.kind() == "identifier"
+            && matches!(
+                n.text().as_ref(),
+                "locals" | "vars" | "exec" | "eval" | "_getframe" | "currentframe"
+            )
+    }) {
+        return None;
+    }
+    Some(())
+}

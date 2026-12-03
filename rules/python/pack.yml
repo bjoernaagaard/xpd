@@ -3,3 +3,4 @@ defaultCategory: workflow
 everyFile: true
 members:
   Counter: collections
+  deprecated: warnings

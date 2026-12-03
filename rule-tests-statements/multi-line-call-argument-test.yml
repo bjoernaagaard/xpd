@@ -1,0 +1,7 @@
+id: python/multi-line-call-argument
+valid:
+  - "emit(make(x))\n"
+invalid:
+  - "def f(x):\n    result = emit(prior(), make(\n        x\n    ), tail())\n"
+  - "def f(x):\n    return ready and emit(make(\n        x\n    ))\n"
+  - "def f(x):\n    return emit(prior(), make(\n        x\n    ), tail())\n"

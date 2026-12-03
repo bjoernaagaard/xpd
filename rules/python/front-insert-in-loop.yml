@@ -41,3 +41,6 @@ rule:
                       - pattern: "$L: $TYPE = list()"
 constraints:
   L: { kind: identifier }
+metadata:
+  fix: unsafe
+  structuralFix: front-insert

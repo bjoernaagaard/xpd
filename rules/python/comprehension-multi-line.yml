@@ -11,4 +11,4 @@ rule:
   regex: "\n"
 metadata:
   fix: unsafe
-  statementFix: single-loop
+  structuralFix: single-loop

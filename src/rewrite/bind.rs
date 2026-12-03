@@ -1,0 +1,151 @@
+use super::scope::fresh_name;
+use crate::names::FileIndex;
+use crate::syntax::Node;
+pub(super) fn bind_call_arguments(
+    index: &FileIndex<'_>,
+    expr: &Node<'_>,
+    value: &Node<'_>,
+    statement: &Node<'_>,
+    collected: &str,
+    lines: &mut Vec<String>,
+    replacements: &mut Vec<(std::ops::Range<usize>, String)>,
+) -> Option<()> {
+    let argument = match expr.parent()? {
+        keyword if keyword.kind() == "keyword_argument" => keyword,
+        _ => expr.clone(),
+    };
+    let args = argument.parent()?;
+    let call = args.parent()?;
+    if args.kind() != "argument_list"
+        || call.kind() != "call"
+        || args.named_children().any(|arg| {
+            matches!(
+                arg.kind().as_ref(),
+                "list_splat" | "dictionary_splat" | "comment"
+            )
+        })
+    {
+        return None;
+    }
+    let mut receiver = value.clone();
+    while receiver.kind() == "attribute" {
+        receiver = receiver.field("object")?;
+    }
+    if receiver.range() != call.range() {
+        return None;
+    }
+    let callable = call.field("function")?;
+    if !matches!(callable.kind().as_ref(), "identifier" | "attribute")
+        || callable.text().contains(char::is_whitespace)
+    {
+        return None;
+    }
+    let target = fresh_name(index, "call_target");
+    lines.push(format!("{target} = {}", callable.text()));
+    replacements.push((callable.range(), target));
+    for (position, earlier) in args
+        .named_children()
+        .take_while(|node| node.range() != argument.range())
+        .enumerate()
+    {
+        if (statement.kind() == "return_statement" && expr.kind() != "call")
+            || matches!(
+                earlier.kind().as_ref(),
+                "dictionary_splat" | "list_splat" | "comment"
+            )
+        {
+            return None;
+        }
+        let prior = if earlier.kind() == "keyword_argument" {
+            earlier.field("value")?
+        } else {
+            earlier
+        };
+        if crate::syntax::string_literal(&prior).is_some()
+            || matches!(prior.kind().as_ref(), "integer" | "true" | "false" | "none")
+        {
+            continue;
+        }
+        let name = fresh_name(index, &format!("argument_{}", position + 1));
+        lines.push(format!("{name} = {}", prior.text()));
+        replacements.push((prior.range(), name));
+    }
+    if args.named_children().count() == 1 && argument.range() == expr.range() {
+        replacements.push((args.range(), format!("({collected})")));
+    } else {
+        replacements.push((expr.range(), collected.to_owned()));
+    }
+    Some(())
+}
+
+pub(super) fn sort(
+    spec: super::StructuralFix,
+    matched: &ast_grep_core::NodeMatch<
+        '_,
+        ast_grep_core::tree_sitter::StrDoc<ast_grep_language::SupportLang>,
+    >,
+    source: &str,
+    index: &FileIndex<'_>,
+) -> Option<Vec<crate::scan::Replacement>> {
+    use super::StructuralFix;
+    use super::scope::{direct_value, enclosing_statement};
+    use crate::scan::Replacement;
+    let (stmt, _, indent) = enclosing_statement(matched, source)?;
+    if direct_value(&stmt)?.range() != matched.range() {
+        return None;
+    }
+    let env = matched.get_env();
+    let x = env.get_match("X")?;
+    if x.kind() != "identifier" {
+        return None;
+    }
+    let x = x.text();
+    let np = env.get_match("NP")?.text();
+    let (prefix, value) = if matches!(spec, StructuralFix::Ranks) {
+        let order = fresh_name(index, "order");
+        let ranks = fresh_name(index, "ranks");
+        (
+            format!(
+                "{order} = {np}.argsort({x})\n{indent}if {order}.ndim == 1:\n{indent}    {ranks} = {np}.empty_like({order})\n{indent}    {ranks}[{order}] = {np}.arange({order}.size)\n{indent}else:\n{indent}    {ranks} = {np}.argsort({order})"
+            ),
+            ranks,
+        )
+    } else {
+        let k = env.get_match("K")?.text().parse::<usize>().ok()?;
+        let idx = fresh_name(index, "idx");
+        let values = fresh_name(index, "values");
+        let smallest = matches!(spec, StructuralFix::Smallest);
+        let (kth, slice) = if smallest {
+            (k.checked_sub(1)?.to_string(), format!(":{k}"))
+        } else {
+            (format!("-{k}"), format!("-{k}:"))
+        };
+        let call = matched.dfs().find(|n| n.kind() == "call")?;
+        let suffix = &source[call.range().end..matched.range().end];
+        let reverse = if suffix
+            .split_whitespace()
+            .collect::<String>()
+            .contains("[::-1]")
+        {
+            "[::-1]"
+        } else {
+            ""
+        };
+        (
+            format!(
+                "{values} = {np}.asarray({x})\n{indent}if {values}.ndim == 1 and {values}.size > {k}:\n{indent}    {idx} = {np}.argpartition({values}, {kth})[{slice}]\n{indent}    {idx} = {idx}[{np}.argsort({values}[{idx}])]{reverse}\n{indent}else:\n{indent}    {idx} = {np}.argsort({values})\n{indent}    {idx} = {idx}{suffix}"
+            ),
+            idx,
+        )
+    };
+    Some(vec![
+        Replacement {
+            range: stmt.range().start..stmt.range().start,
+            text: format!("{prefix}\n{indent}"),
+        },
+        Replacement {
+            range: matched.range(),
+            text: value,
+        },
+    ])
+}

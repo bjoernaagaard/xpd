@@ -14,3 +14,7 @@ rule:
     inside:
       kind: block
       inside: { kind: function_definition }
+metadata:
+  fix: unsafe
+  structuralFix: deprecated
+  fixImports: [deprecated]

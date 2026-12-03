@@ -1,0 +1,234 @@
+id: python/slotted-base-without-slots
+snapshots:
+  "class Base:\n    __slots__ = (\"x\",)\nclass Child(Base):\n    def __init__(self):\n        self.x = 1\n        self.y = 2\n":
+    fixed: |
+      class Base:
+          __slots__ = ("x",)
+      class Child(Base):
+          __slots__ = ('y',)
+          def __init__(self):
+              self.x = 1
+              self.y = 2
+    labels:
+    - end: 34
+      source: |-
+        class Base:
+            __slots__ = ("x",)
+      start: 0
+      style: secondary
+    - end: 116
+      source: |
+        class Base:
+            __slots__ = ("x",)
+        class Child(Base):
+            def __init__(self):
+                self.x = 1
+                self.y = 2
+      start: 0
+      style: secondary
+    - end: 10
+      source: Base
+      start: 6
+      style: secondary
+    - end: 25
+      source: __slots__
+      start: 16
+      style: secondary
+    - end: 34
+      source: __slots__ = ("x",)
+      start: 16
+      style: secondary
+    - end: 34
+      source: __slots__ = ("x",)
+      start: 16
+      style: secondary
+    - end: 34
+      source: __slots__ = ("x",)
+      start: 16
+      style: secondary
+    - end: 115
+      source: |-
+        class Child(Base):
+            def __init__(self):
+                self.x = 1
+                self.y = 2
+      start: 35
+      style: primary
+    - end: 52
+      source: (Base)
+      start: 46
+      style: secondary
+    - end: 51
+      source: Base
+      start: 47
+      style: secondary
+  "class Base:\n    __slots__ = (\"x\",)\nclass Child(Base):\n    pass\n":
+    fixed: |
+      class Base:
+          __slots__ = ("x",)
+      class Child(Base):
+          __slots__ = ()
+          pass
+    labels:
+    - end: 34
+      source: |-
+        class Base:
+            __slots__ = ("x",)
+      start: 0
+      style: secondary
+    - end: 63
+      source: |
+        class Base:
+            __slots__ = ("x",)
+        class Child(Base):
+            pass
+      start: 0
+      style: secondary
+    - end: 10
+      source: Base
+      start: 6
+      style: secondary
+    - end: 25
+      source: __slots__
+      start: 16
+      style: secondary
+    - end: 34
+      source: __slots__ = ("x",)
+      start: 16
+      style: secondary
+    - end: 34
+      source: __slots__ = ("x",)
+      start: 16
+      style: secondary
+    - end: 34
+      source: __slots__ = ("x",)
+      start: 16
+      style: secondary
+    - end: 62
+      source: |-
+        class Child(Base):
+            pass
+      start: 35
+      style: primary
+    - end: 52
+      source: (Base)
+      start: 46
+      style: secondary
+    - end: 51
+      source: Base
+      start: 47
+      style: secondary
+  "class Base:\n    __slots__ = ()\nclass Child(Base):\n    \"\"\"Child.\"\"\"\n    def __init__(self, x):\n        self.x = x\n":
+    fixed: |
+      class Base:
+          __slots__ = ()
+      class Child(Base):
+          """Child."""
+          __slots__ = ('x',)
+          def __init__(self, x):
+              self.x = x
+    labels:
+    - end: 30
+      source: |-
+        class Base:
+            __slots__ = ()
+      start: 0
+      style: secondary
+    - end: 113
+      source: |
+        class Base:
+            __slots__ = ()
+        class Child(Base):
+            """Child."""
+            def __init__(self, x):
+                self.x = x
+      start: 0
+      style: secondary
+    - end: 10
+      source: Base
+      start: 6
+      style: secondary
+    - end: 25
+      source: __slots__
+      start: 16
+      style: secondary
+    - end: 30
+      source: __slots__ = ()
+      start: 16
+      style: secondary
+    - end: 30
+      source: __slots__ = ()
+      start: 16
+      style: secondary
+    - end: 30
+      source: __slots__ = ()
+      start: 16
+      style: secondary
+    - end: 112
+      source: |-
+        class Child(Base):
+            """Child."""
+            def __init__(self, x):
+                self.x = x
+      start: 31
+      style: primary
+    - end: 48
+      source: (Base)
+      start: 42
+      style: secondary
+    - end: 47
+      source: Base
+      start: 43
+      style: secondary
+  "class Base:\n    __slots__ = ()\nclass Child(Base):\n    def put(self, k, v):\n        setattr(self, k, v)\n":
+    labels:
+    - end: 30
+      source: |-
+        class Base:
+            __slots__ = ()
+      start: 0
+      style: secondary
+    - end: 103
+      source: |
+        class Base:
+            __slots__ = ()
+        class Child(Base):
+            def put(self, k, v):
+                setattr(self, k, v)
+      start: 0
+      style: secondary
+    - end: 10
+      source: Base
+      start: 6
+      style: secondary
+    - end: 25
+      source: __slots__
+      start: 16
+      style: secondary
+    - end: 30
+      source: __slots__ = ()
+      start: 16
+      style: secondary
+    - end: 30
+      source: __slots__ = ()
+      start: 16
+      style: secondary
+    - end: 30
+      source: __slots__ = ()
+      start: 16
+      style: secondary
+    - end: 102
+      source: |-
+        class Child(Base):
+            def put(self, k, v):
+                setattr(self, k, v)
+      start: 31
+      style: primary
+    - end: 48
+      source: (Base)
+      start: 42
+      style: secondary
+    - end: 47
+      source: Base
+      start: 43
+      style: secondary

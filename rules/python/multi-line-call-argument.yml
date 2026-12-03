@@ -8,3 +8,6 @@ rule:
   inside:
     kind: argument_list
     inside: { kind: call }
+metadata:
+  fix: unsafe
+  structuralFix: multi-line-argument

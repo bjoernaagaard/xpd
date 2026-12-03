@@ -12,3 +12,6 @@ rule:
     stopBy: end
     kind: dictionary_splat
     not: { has: { kind: dictionary_comprehension } }
+metadata:
+  fix: unsafe
+  structuralFix: merge-dicts

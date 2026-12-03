@@ -23,3 +23,6 @@ rule:
                 has: { field: left, pattern: "$P[$I]" }
               - kind: call
                 has: { field: function, kind: attribute, all: [{ has: { field: object, pattern: $P } }, { has: { field: attribute, regex: '^(fill|sort|resize|put|itemset|setfield|partition)$' } }] }
+metadata:
+  fix: unsafe
+  structuralFix: array-default

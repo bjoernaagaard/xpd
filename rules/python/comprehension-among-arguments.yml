@@ -18,4 +18,4 @@ rule:
           has: { nthChild: 2 }
 metadata:
   fix: unsafe
-  statementFix: bind-argument
+  structuralFix: bind-argument
