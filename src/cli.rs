@@ -146,6 +146,10 @@ struct CheckArgs {
     format: Option<CheckFormat>,
     #[command(flatten)]
     fixes: FixArgs,
+    /// Apply workspace Python codemods across local callers after single-file fixes.
+    /// Requires --fix and --unsafe-fixes.
+    #[arg(long, requires_all = ["fix", "unsafe_fixes"], conflicts_with = "review")]
+    workspace: bool,
     /// Run only this package or rule, as `pandas`, `chained-assignment` or
     /// `pandas/chained-assignment`. Repeat it to name several.
     #[arg(long = "rule", value_name = "NAME")]
@@ -691,6 +695,7 @@ fn check(args: CheckArgs, default_format: Format) -> Result<ExitCode> {
         fail_on,
         config,
         category_summary,
+        workspace: workspace_fixes,
         jobs: _,
     } = args;
     let format = format.unwrap_or(match default_format {
@@ -712,8 +717,12 @@ fn check(args: CheckArgs, default_format: Format) -> Result<ExitCode> {
     let (workspace, report) = if let FixMode::Apply(fix) = fixes {
         let (workspace, scanned) =
             Workspace::scan_check(root, config.as_deref(), &filters, &paths, fix)?;
-        let count = scanned.fixed;
-        let report = workspace.check_report(scanned, count)?;
+        let report = if workspace_fixes {
+            workspace.fix_workspace(&paths, scanned.fixed)?
+        } else {
+            let count = scanned.fixed;
+            workspace.check_report(scanned, count)?
+        };
         (workspace, report)
     } else {
         let workspace = Workspace::open(root, config.as_deref(), &filters)?;

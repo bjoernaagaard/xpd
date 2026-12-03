@@ -631,7 +631,7 @@ impl ScanCache<'_> {
         Some((Fixed::PassLimit { source, count }, linted))
     }
 
-    fn report(&self, file: File<'_>, src: &str, settings: &Settings) -> Linted {
+    pub(crate) fn report(&self, file: File<'_>, src: &str, settings: &Settings) -> Linted {
         let language = language_of(file.path);
         if !self
             .catalog

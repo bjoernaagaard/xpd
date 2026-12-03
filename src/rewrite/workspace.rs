@@ -1,0 +1,686 @@
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
+use std::ops::Range;
+use std::path::{Path, PathBuf};
+
+use anyhow::{Context, Result, ensure};
+
+use super::files::{
+    ByteEdit, FileEdit, apply_byte_edits, collect_python_files, write_python_files,
+};
+use crate::imports;
+use crate::names::{is_bound, is_parameter_name};
+use crate::source::File;
+use crate::syntax::{self, Node, Root};
+use crate::workspace::Workspace;
+
+type Sources = BTreeMap<PathBuf, Root>;
+type Edits = BTreeMap<PathBuf, Vec<ByteEdit>>;
+
+fn project_root(workspace: &Workspace, paths: &[PathBuf]) -> Result<PathBuf> {
+    let mut roots = paths
+        .iter()
+        .map(|p| fs::canonicalize(workspace.root.join(p)))
+        .collect::<std::io::Result<Vec<_>>>()?;
+    let first = roots.pop().context("missing workspace path")?;
+    let directory = if first.is_file() {
+        first.parent().context("missing parent directory")?
+    } else {
+        &first
+    };
+    let common = directory
+        .ancestors()
+        .find(|p| roots.iter().all(|other| other.starts_with(p)))
+        .context("paths must share a workspace")?;
+    let root = if common.starts_with(&workspace.root) {
+        workspace.root.as_path()
+    } else {
+        common
+            .ancestors()
+            .find(|p| !p.join("__init__.py").is_file())
+            .unwrap_or(common)
+    };
+    ensure!(
+        root.parent().is_some(),
+        "workspace paths must share a project directory"
+    );
+    Ok(root.to_owned())
+}
+
+pub(crate) fn apply(workspace: &Workspace, paths: &[PathBuf]) -> Result<usize> {
+    let selected = workspace.collect_files(paths)?;
+    let root = project_root(workspace, paths)?;
+    let original = collect_python_files(&root)?
+        .into_iter()
+        .map(|p| {
+            Ok((
+                p.clone(),
+                fs::read_to_string(&p).with_context(|| format!("cannot read {}", p.display()))?,
+            ))
+        })
+        .collect::<Result<BTreeMap<_, _>>>()?;
+    let mut sources: Sources = original
+        .iter()
+        .map(|(p, s)| (p.clone(), syntax::parse(s)))
+        .collect();
+    let cache = crate::scan::ScanCache::new(&workspace.catalog);
+    let mut fixed = 0;
+    for _ in 0..10 {
+        let start = fixed;
+        for path in &selected {
+            let disk = fs::canonicalize(workspace.root.join(path))?;
+            while let Some(tree) = sources.get(&disk) {
+                let found = cache.report(
+                    File {
+                        path,
+                        disk: Some(&disk),
+                    },
+                    tree.source(),
+                    &workspace.settings,
+                );
+                let Some(edits) = found
+                    .found
+                    .iter()
+                    .filter(|f| f.id().package() == "python")
+                    .find_map(|f| {
+                        let matched = tree.root().dfs().find(|n| {
+                            n.range() == f.range
+                                && matches!(
+                                    n.kind().as_ref(),
+                                    "aliased_import"
+                                        | "assignment"
+                                        | "function_definition"
+                                        | "class_definition"
+                                        | "import_from_statement"
+                                )
+                        })?;
+                        plan(&sources, &disk, tree, f.id().name(), &matched)
+                    })
+                else {
+                    break;
+                };
+                for (file, changes) in edits {
+                    let before = sources.get_mut(&file).context("missing workspace source")?;
+                    *before = syntax::parse(&apply_byte_edits(before.source(), changes));
+                }
+                fixed += 1;
+            }
+        }
+        if start == fixed {
+            break;
+        }
+    }
+    let changes: Vec<_> = sources
+        .iter()
+        .filter_map(|(path, after)| {
+            let after = after.source();
+            let before = original.get(path)?;
+            (before != after).then_some(FileEdit {
+                path,
+                before: Some(before),
+                after: Some(after),
+            })
+        })
+        .collect();
+    if !changes.is_empty() {
+        write_python_files(&root, &changes)?;
+    }
+    Ok(fixed)
+}
+
+fn edit(node: &Node<'_>, replacement: &str) -> ByteEdit {
+    ByteEdit {
+        start: node.range().start,
+        end: node.range().end,
+        replacement: replacement.to_owned(),
+    }
+}
+
+fn top(node: &Node<'_>) -> bool {
+    node.parent().is_some_and(|p| p.kind() == "module")
+}
+
+fn dynamic(tree: &Root) -> bool {
+    tree.root().dfs().any(|n| {
+        n.is_error()
+            || n.is_missing()
+            || n.kind() == "identifier"
+                && matches!(
+                    n.text().as_ref(),
+                    "eval" | "exec" | "locals" | "globals" | "vars"
+                )
+    })
+}
+
+fn binds(n: &Node<'_>) -> bool {
+    is_bound(n) || is_parameter_name(n)
+}
+
+fn identifiers<'a>(tree: &'a Root, name: &str) -> std::vec::IntoIter<Node<'a>> {
+    tree.root()
+        .dfs()
+        .filter(|n| n.kind() == "identifier" && n.text() == name)
+        .collect::<Vec<_>>()
+        .into_iter()
+}
+
+fn label(n: &Node<'_>) -> bool {
+    n.parent().is_some_and(|p| match p.kind().as_ref() {
+        "attribute" => p.field("attribute").is_some_and(|a| a.range() == n.range()),
+        "keyword_argument" => p.field("name").is_some_and(|a| a.range() == n.range()),
+        _ => false,
+    })
+}
+
+fn imported_name(n: &Node<'_>) -> bool {
+    n.ancestors().take_while(|p| p.kind() != "block").any(|p| {
+        matches!(
+            p.kind().as_ref(),
+            "import_statement" | "import_from_statement"
+        )
+    })
+}
+
+fn references(tree: &Root, old: &str, new: &str, except: &Range<usize>) -> Option<Vec<ByteEdit>> {
+    let mut edits = Vec::new();
+    for n in identifiers(tree, old).filter(|n| !except.contains(&n.range().start) && !label(n)) {
+        if binds(&n) {
+            return None;
+        }
+        if !imported_name(&n) {
+            edits.push(edit(&n, new));
+        }
+    }
+    Some(edits)
+}
+
+fn collides(tree: &Root, new: &str, except: &Range<usize>) -> bool {
+    identifiers(tree, new).any(|n| {
+        !except.contains(&n.range().start) && !label(&n) && (!imported_name(&n) || binds(&n))
+    })
+}
+
+fn plan(sources: &Sources, path: &Path, tree: &Root, rule: &str, n: &Node<'_>) -> Option<Edits> {
+    if dynamic(tree) {
+        return None;
+    }
+    match (rule, n.kind().as_ref()) {
+        ("wildcard-import", "import_from_statement") => {
+            let edits = wildcard(sources, path, tree, n)?;
+            Some(BTreeMap::from([(path.to_owned(), edits)]))
+        }
+        ("import-alias", "aliased_import") => {
+            if !top(&n.parent()?) {
+                return None;
+            }
+            let old = n.field("alias")?.text().into_owned();
+            let new = n.field("name")?.text().into_owned();
+            if new.contains('.')
+                || new == old
+                || collides(tree, &new, &n.range())
+                || tree.root().dfs().any(|x| x.kind() == "wildcard_import")
+            {
+                return None;
+            }
+            let mut edits = references(tree, &old, &new, &n.range())?;
+            edits.push(edit(n, &new));
+            export_strings(tree, &old, &new, &mut edits)?;
+            if imported_elsewhere(sources, path, &old) {
+                return None;
+            }
+            Some(BTreeMap::from([(path.to_owned(), edits)]))
+        }
+        ("symbol-alias", "assignment")
+        | ("module-private-name", "assignment" | "function_definition" | "class_definition")
+        | ("pass-through-function", "function_definition") => {
+            rename_definition(sources, path, tree, rule, n)
+        }
+        _ => None,
+    }
+}
+
+fn rename_definition(
+    sources: &Sources,
+    path: &Path,
+    tree: &Root,
+    rule: &str,
+    n: &Node<'_>,
+) -> Option<Edits> {
+    if tree
+        .root()
+        .dfs()
+        .any(|node| node.kind() == "wildcard_import")
+    {
+        return None;
+    }
+    let owner = statement(n)?;
+    let name = n.field("left").or_else(|| n.field("name"))?;
+    let old = name.text().into_owned();
+    let new = match rule {
+        "symbol-alias" => n
+            .field("right")
+            .filter(|r| r.kind() == "identifier")?
+            .text()
+            .into_owned(),
+        "pass-through-function" => forwarding(n)?,
+        _ => old.strip_prefix('_')?.to_owned(),
+    };
+    let private = rule == "module-private-name";
+    if new == old
+        || new.is_empty()
+        || private
+            && (new.starts_with('_')
+                || libcst_native::parse_module(&format!("{new} = None\n"), None).is_err())
+    {
+        return None;
+    }
+    if private {
+        if collides(tree, &new, &name.range()) {
+            return None;
+        }
+    } else if !stable_target(
+        tree,
+        &new,
+        (rule == "symbol-alias").then(|| owner.range().start),
+    ) {
+        return None;
+    }
+    let except = if private { name.range() } else { owner.range() };
+    let mut edits = references(tree, &old, &new, &except)?;
+    if private {
+        edits.push(edit(&name, &new));
+        if identifiers(tree, "__all__").next().is_none() {
+            let exports = implicit_exports(tree)?;
+            let names = exports
+                .iter()
+                .map(|s| format!("\"{s}\""))
+                .collect::<Vec<_>>()
+                .join(", ");
+            let end = tree.source().len();
+            edits.push(ByteEdit {
+                start: end,
+                end,
+                replacement: format!("\n__all__ = [{names}]\n"),
+            });
+        }
+    } else {
+        if tree.source()[owner.range().end..]
+            .lines()
+            .next()
+            .is_some_and(|s| !s.trim().is_empty())
+        {
+            return None;
+        }
+        edits.push(edit(&owner, ""));
+    }
+    export_strings(tree, &old, &new, &mut edits)?;
+    let mut changes = BTreeMap::from([(path.to_owned(), edits)]);
+    for (file, caller) in sources {
+        let edits = caller_edits(sources, file, caller, path, &old, &new)?;
+        if !edits.is_empty() {
+            changes.entry(file.clone()).or_default().extend(edits);
+        }
+    }
+    Some(changes)
+}
+
+fn statement<'a>(n: &Node<'a>) -> Option<Node<'a>> {
+    let p = n.parent()?;
+    let stmt = if matches!(
+        p.kind().as_ref(),
+        "expression_statement" | "decorated_definition"
+    ) {
+        p
+    } else {
+        n.clone()
+    };
+    top(&stmt).then_some(stmt)
+}
+
+fn forwarding(n: &Node<'_>) -> Option<String> {
+    if n.children().any(|c| c.kind() == "async") {
+        return None;
+    }
+    let body = n.field("body")?;
+    let mut stmts = body.named_children();
+    let ret = stmts.next()?;
+    if ret.kind() != "return_statement" || stmts.next().is_some() {
+        return None;
+    }
+    let call = ret.named_children().next()?;
+    let target = call
+        .field("function")
+        .filter(|f| f.kind() == "identifier")?;
+    let params = forwarded_parameters(n)?;
+    let args = call.field("arguments")?;
+    if !params.iter().map(String::as_str).eq(args
+        .named_children()
+        .map(|arg| &n.root().source()[arg.range()]))
+        || params
+            .iter()
+            .any(|p| p.trim_start_matches('*') == target.text())
+    {
+        return None;
+    }
+    let target_name = target.text();
+    let target_def = n.root().root().named_children().find(|stmt| {
+        stmt.kind() == "function_definition"
+            && stmt
+                .field("name")
+                .is_some_and(|id| id.text() == target_name)
+    });
+    if let Some(def) = target_def
+        && forwarded_parameters(&def)? != params
+    {
+        return None;
+    }
+    Some(target_name.into_owned())
+}
+
+fn forwarded_parameters(function: &Node<'_>) -> Option<Vec<String>> {
+    function
+        .field("parameters")?
+        .named_children()
+        .map(|p| {
+            let parameter = if p.kind() == "typed_parameter" {
+                p.named_children().next()?
+            } else {
+                p
+            };
+            matches!(
+                parameter.kind().as_ref(),
+                "identifier" | "list_splat_pattern" | "dictionary_splat_pattern"
+            )
+            .then(|| parameter.text().into_owned())
+        })
+        .collect()
+}
+
+fn stable_target(tree: &Root, new: &str, before: Option<usize>) -> bool {
+    let mut bindings = identifiers(tree, new).filter(binds);
+    let Some(binding) = bindings.next() else {
+        return false;
+    };
+    if bindings.next().is_some() || before.is_some_and(|end| binding.range().start >= end) {
+        return false;
+    }
+    if is_parameter_name(&binding) {
+        return false;
+    }
+    binding
+        .ancestors()
+        .take_while(|p| p.kind() != "block")
+        .any(|p| {
+            top(&p)
+                && matches!(
+                    p.kind().as_ref(),
+                    "expression_statement"
+                        | "function_definition"
+                        | "class_definition"
+                        | "decorated_definition"
+                        | "import_statement"
+                        | "import_from_statement"
+                )
+        })
+}
+
+fn literal_exports(tree: &Root) -> Option<Vec<Node<'_>>> {
+    let mut uses = identifiers(tree, "__all__");
+    let left = uses.next()?;
+    let assignment = left.parent()?;
+    if uses.next().is_some()
+        || assignment.kind() != "assignment"
+        || statement(&assignment).is_none()
+        || assignment.field("left")?.range() != left.range()
+    {
+        return None;
+    }
+    let value = assignment.field("right")?;
+    if !matches!(value.kind().as_ref(), "list" | "tuple") {
+        return None;
+    }
+    let items = value.named_children().collect::<Vec<_>>();
+    items
+        .iter()
+        .all(|n| syntax::string_literal(n).is_some())
+        .then_some(items)
+}
+
+fn export_strings(tree: &Root, old: &str, new: &str, edits: &mut Vec<ByteEdit>) -> Option<()> {
+    let exports = if identifiers(tree, "__all__").next().is_some() {
+        literal_exports(tree)?
+    } else {
+        Vec::new()
+    };
+    for n in tree.root().dfs().filter(|n| {
+        n.kind() == "string"
+            && n.text()
+                .split(|c: char| !c.is_alphanumeric() && c != '_')
+                .any(|word| word == old)
+    }) {
+        if !exports.iter().any(|e| e.range() == n.range())
+            || syntax::string_literal(&n)?.as_str() != old
+        {
+            return None;
+        }
+        edits.push(edit(&n, &n.text().replace(old, new)));
+    }
+    Some(())
+}
+
+fn implicit_exports(tree: &Root) -> Option<BTreeSet<String>> {
+    let mut names = BTreeSet::new();
+    for stmt in tree.root().named_children() {
+        let n = if stmt.kind() == "decorated_definition" {
+            stmt.field("definition")?
+        } else {
+            stmt
+        };
+        let name = match n.kind().as_ref() {
+            "function_definition" | "class_definition" => n.field("name")?,
+            "comment" | "pass_statement" => continue,
+            "expression_statement" => {
+                let value = n.named_children().next()?;
+                if value.kind() == "string" {
+                    continue;
+                }
+                let left = value.field("left")?;
+                if value.kind() != "assignment"
+                    || left.kind() != "identifier"
+                    || value.field("right")?.kind() == "assignment"
+                {
+                    return None;
+                }
+                left
+            }
+            "import_statement" | "import_from_statement" => {
+                if n.children().any(|c| c.kind() == "wildcard_import") {
+                    return None;
+                }
+                if n.field("module_name")
+                    .is_some_and(|m| m.text() == "__future__")
+                {
+                    continue;
+                }
+                for item in n.field_children("name") {
+                    let bound = item.field("alias").unwrap_or(item);
+                    let text = bound.text();
+                    let first = text.split('.').next()?;
+                    if !first.starts_with('_') {
+                        names.insert(first.to_owned());
+                    }
+                }
+                continue;
+            }
+            _ => return None,
+        };
+        if !name.text().starts_with('_') {
+            names.insert(name.text().into_owned());
+        }
+    }
+    Some(names)
+}
+
+fn wildcard(sources: &Sources, path: &Path, tree: &Root, n: &Node<'_>) -> Option<Vec<ByteEdit>> {
+    if !top(n)
+        || tree
+            .root()
+            .dfs()
+            .filter(|child| child.kind() == "wildcard_import")
+            .count()
+            != 1
+        || identifiers(tree, "__all__").next().is_some()
+    {
+        return None;
+    }
+    let star = n.children().find(|c| c.kind() == "wildcard_import")?;
+    let module = imports::resolve_from_module(path, n, &|p| sources.contains_key(p))?;
+    let defs = sources.get(&module)?;
+    if dynamic(defs) {
+        return None;
+    }
+    let exports = if identifiers(defs, "__all__").next().is_some() {
+        literal_exports(defs)?
+            .iter()
+            .map(syntax::string_literal)
+            .collect::<Option<BTreeSet<_>>>()?
+    } else {
+        implicit_exports(defs)?
+    };
+    let mut used = Vec::new();
+    for name in exports {
+        let mut read = false;
+        for id in identifiers(tree, &name).filter(|id| !label(id)) {
+            if binds(&id) {
+                return None;
+            }
+            read |= !imported_name(&id);
+        }
+        if read {
+            used.push(name);
+        } else if imported_elsewhere(sources, path, &name) {
+            return None;
+        }
+    }
+    (!used.is_empty()).then(|| vec![edit(&star, &used.join(", "))])
+}
+
+fn imported_elsewhere(sources: &Sources, module: &Path, name: &str) -> bool {
+    sources
+        .iter()
+        .filter(|(p, _)| p.as_path() != module)
+        .any(|(path, tree)| {
+            imports::imported_with(path, tree, |p| sources.contains_key(p))
+                .iter()
+                .any(|i| {
+                    i.module == module
+                        && (i.name.as_deref() == Some(name)
+                            || i.name.is_none() && identifiers(tree, name).any(|n| label(&n)))
+                })
+                || tree
+                    .root()
+                    .dfs()
+                    .filter(|n| {
+                        n.kind() == "import_from_statement"
+                            && n.children().any(|c| c.kind() == "wildcard_import")
+                    })
+                    .any(|n| {
+                        imports::resolve_from_module(path, &n, &|p| sources.contains_key(p))
+                            .as_deref()
+                            == Some(module)
+                    })
+        })
+}
+
+fn caller_edits(
+    sources: &Sources,
+    file: &Path,
+    tree: &Root,
+    module: &Path,
+    old: &str,
+    new: &str,
+) -> Option<Vec<ByteEdit>> {
+    let mut edits = Vec::new();
+    for stmt in tree
+        .root()
+        .dfs()
+        .filter(|n| n.kind() == "import_from_statement")
+    {
+        if imports::resolve_from_module(file, &stmt, &|p| sources.contains_key(p)).as_deref()
+            != Some(module)
+        {
+            continue;
+        }
+        if stmt.children().any(|c| c.kind() == "wildcard_import") {
+            return None;
+        }
+        for item in stmt.field_children("name") {
+            let name = item.field("name").unwrap_or_else(|| item.clone());
+            if name.text() != old {
+                continue;
+            }
+            if !top(&stmt) || dynamic(tree) {
+                return None;
+            }
+            if item.field("alias").is_none() {
+                if collides(tree, new, &item.range())
+                    || imported_elsewhere(sources, file, old)
+                    || tree.root().dfs().any(|n| n.kind() == "wildcard_import")
+                {
+                    return None;
+                }
+                edits.extend(references(tree, old, new, &item.range())?);
+                export_strings(tree, old, new, &mut edits)?;
+            }
+            edits.push(edit(&name, new));
+        }
+    }
+    let mut resolved_members = BTreeSet::new();
+    for i in imports::imported_with(file, tree, |p| sources.contains_key(p))
+        .iter()
+        .filter(|i| i.module == module && i.name.is_none())
+    {
+        if dynamic(tree)
+            || tree
+                .root()
+                .dfs()
+                .any(|n| syntax::string_literal(&n).as_deref() == Some(old))
+        {
+            return None;
+        }
+        let head = i.bound.split('.').next()?;
+        if identifiers(tree, head)
+            .any(|n| binds(&n) && (!imported_name(&n) || n.start_pos().line() + 1 != i.line))
+        {
+            return None;
+        }
+        for n in identifiers(tree, old).filter(|n| {
+            n.parent().is_some_and(|p| {
+                p.kind() == "attribute"
+                    && p.field("object").is_some_and(|obj| obj.text() == i.bound)
+            }) && label(n)
+        }) {
+            if i.scope != imports::ImportScope::TopLevel {
+                return None;
+            }
+            let attr = n.parent()?;
+            if attr.parent().is_some_and(|p| {
+                p.kind() == "delete_statement"
+                    || p.field("left")
+                        .is_some_and(|left| left.range() == attr.range())
+            }) {
+                return None;
+            }
+            resolved_members.insert(n.range().start);
+            edits.push(edit(&n, new));
+        }
+    }
+    if identifiers(tree, old).any(|n| {
+        n.parent().is_some_and(|p| p.kind() == "attribute")
+            && label(&n)
+            && !resolved_members.contains(&n.range().start)
+    }) {
+        return None;
+    }
+    Some(edits)
+}

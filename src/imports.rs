@@ -229,6 +229,24 @@ fn resolve_absolute_module(
     None
 }
 
+pub(crate) fn resolve_from_module(
+    path: &Path,
+    import: &Node<'_>,
+    is_file: &impl Fn(&Path) -> bool,
+) -> Option<PathBuf> {
+    let package = path.parent()?;
+    let top = import_root(package, is_file);
+    let (base, module) = from_module(import, package, top)?;
+    if import.field("module_name")?.kind() == "relative_import" {
+        if module.is_empty() {
+            return Some(base.join(INIT)).filter(|init| is_file(init));
+        }
+        module_file(base, &module, is_file)
+    } else {
+        resolve_absolute_module(package, top, &module, is_file)
+    }
+}
+
 /// Every import of a module of the same project in the file at `path`, resolving module
 /// existence with `is_file` so callers can pass an in-memory file set instead of reading disk.
 pub(crate) fn imported_with(
@@ -261,30 +279,14 @@ pub(crate) fn imported_with(
             }
             "import_from_statement" => {
                 let scope = import_scope(&import);
-                let relative = import
-                    .field("module_name")
-                    .is_some_and(|node| node.kind() == "relative_import");
                 let Some((base, mut module)) = from_module(&import, package, top) else {
                     continue;
                 };
-                let (resolved_base, package_file) = if relative {
-                    let file = if module.is_empty() {
-                        Some(base.join(INIT)).filter(|init| is_file(init))
-                    } else {
-                        module_file(base, &module, &is_file)
-                    };
-                    (base.to_path_buf(), file)
-                } else {
-                    let file = resolve_absolute_module(package, top, &module, &is_file);
-                    let root_dir = file
-                        .as_ref()
-                        .and_then(|resolved| base_for_module(resolved, &module))
-                        .unwrap_or_else(|| top.to_path_buf());
-                    (root_dir, file)
-                };
-                let Some(package_file) = package_file else {
+                let Some(package_file) = resolve_from_module(path, &import, &is_file) else {
                     continue;
                 };
+                let resolved_base =
+                    base_for_module(&package_file, &module).unwrap_or_else(|| base.to_path_buf());
                 for name in import.field_children("name") {
                     let taken = parts(&name);
                     module.extend(taken.iter().cloned());

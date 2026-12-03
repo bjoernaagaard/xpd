@@ -1,18 +1,21 @@
 //! Format-preserving mechanical Python refactors validated with `libcst`:
 //! `xpd untangle --move <from> <to>` and `xpd untangle --inline-facade <facade>`.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail, ensure};
-use ast_grep_language::SupportLang;
+
 use serde::Serialize;
 use similar::TextDiff;
 
 use crate::imports;
-use crate::ledger::walk_code_files;
 use crate::output::Format;
+use crate::rewrite::files::{
+    ByteEdit, FileEdit, apply_byte_edits, collect_python_files, validate_python_syntax,
+    write_python_files,
+};
 use crate::syntax::{self, Node};
 
 /// Whether a mechanical refactor writes changes to disk or only prints a preview diff.
@@ -38,13 +41,6 @@ struct RefactorReport {
     files_changed: usize,
     total_rewrites: usize,
     changes: Vec<FileChange>,
-}
-
-#[derive(Debug, Clone)]
-struct ByteEdit {
-    start: usize,
-    end: usize,
-    replacement: String,
 }
 
 /// Moves a Python module from `from` to `to` and rewrites every absolute and relative import
@@ -85,7 +81,7 @@ pub(super) fn move_module(
         .with_context(|| format!("cannot infer Python module name for {}", from_abs.display()))?;
     let new_mod = infer_destination_module(&root, &from_abs, &to_abs)?;
 
-    let py_files = collect_python_files(&root);
+    let py_files = collect_python_files(&root)?;
     let mut planned: BTreeMap<PathBuf, (String, String, usize)> = BTreeMap::new();
     for file in &py_files {
         let original =
@@ -93,7 +89,9 @@ pub(super) fn move_module(
         let (updated, count) =
             rewrite_imports_for_move(file, &from_abs, &old_mod, &new_mod, &original);
         if count > 0 && updated != original {
-            validate_python_syntax(file, &updated)?;
+            if mode == RefactorMode::DryRun {
+                validate_python_syntax(file, &updated)?;
+            }
             planned.insert(file.clone(), (original, updated, count));
         }
     }
@@ -103,19 +101,28 @@ pub(super) fn move_module(
             fs::create_dir_all(parent)
                 .with_context(|| format!("cannot create directory {}", parent.display()))?;
         }
-        let moved_content = if let Some((_, updated, _)) = planned.remove(&from_abs) {
-            updated
-        } else {
-            fs::read_to_string(&from_abs)
-                .with_context(|| format!("cannot read {}", from_abs.display()))?
-        };
-        for (path, (_, updated, _)) in &planned {
-            fs::write(path, updated).with_context(|| format!("cannot write {}", path.display()))?;
-        }
-        fs::write(&to_abs, moved_content)
-            .with_context(|| format!("cannot write {}", to_abs.display()))?;
-        fs::remove_file(&from_abs)
-            .with_context(|| format!("cannot remove {}", from_abs.display()))?;
+        let original = fs::read_to_string(&from_abs)?;
+        let moved = planned.remove(&from_abs);
+        let mut edits = file_edits(&planned);
+        edits.push(FileEdit {
+            path: &to_abs,
+            before: None,
+            after: Some(
+                moved
+                    .as_ref()
+                    .map_or(original.as_str(), |(_, updated, _)| updated),
+            ),
+        });
+        edits.push(FileEdit {
+            path: &from_abs,
+            before: Some(
+                moved
+                    .as_ref()
+                    .map_or(original.as_str(), |(before, _, _)| before),
+            ),
+            after: None,
+        });
+        write_python_files(&root, &edits)?;
     }
 
     let (changes, total_rewrites) = collect_file_changes(&root, &planned);
@@ -163,7 +170,7 @@ pub(super) fn inline_facade(
         facade.display()
     );
 
-    let py_files = collect_python_files(&root);
+    let py_files = collect_python_files(&root)?;
     let mut planned: BTreeMap<PathBuf, (String, String, usize)> = BTreeMap::new();
     for file in &py_files {
         if *file == facade_abs {
@@ -174,17 +181,21 @@ pub(super) fn inline_facade(
         let (updated, count) =
             rewrite_callers_for_facade(file, &facade_abs, &facade_mod, &reexports, &original)?;
         if count > 0 && updated != original {
-            validate_python_syntax(file, &updated)?;
+            if mode == RefactorMode::DryRun {
+                validate_python_syntax(file, &updated)?;
+            }
             planned.insert(file.clone(), (original, updated, count));
         }
     }
 
     if mode == RefactorMode::Apply {
-        for (path, (_, updated, _)) in &planned {
-            fs::write(path, updated).with_context(|| format!("cannot write {}", path.display()))?;
-        }
-        fs::remove_file(&facade_abs)
-            .with_context(|| format!("cannot remove facade {}", facade_abs.display()))?;
+        let mut edits = file_edits(&planned);
+        edits.push(FileEdit {
+            path: &facade_abs,
+            before: Some(&facade_text),
+            after: None,
+        });
+        write_python_files(&root, &edits)?;
     }
 
     let (changes, total_rewrites) = collect_file_changes(&root, &planned);
@@ -198,6 +209,17 @@ pub(super) fn inline_facade(
         changes,
     };
     print_report(&report, format)
+}
+
+fn file_edits(planned: &BTreeMap<PathBuf, (String, String, usize)>) -> Vec<FileEdit<'_>> {
+    planned
+        .iter()
+        .map(|(path, (before, after, _))| FileEdit {
+            path,
+            before: Some(before),
+            after: Some(after),
+        })
+        .collect()
 }
 
 fn collect_file_changes(
@@ -217,24 +239,6 @@ fn collect_file_changes(
         });
     }
     (changes, total_rewrites)
-}
-
-fn validate_python_syntax(path: &Path, source: &str) -> Result<()> {
-    libcst_native::parse_module(source, None).map_err(|error| {
-        anyhow::anyhow!(
-            "rewritten {} failed libcst syntax validation: {error:?}",
-            path.display()
-        )
-    })?;
-    Ok(())
-}
-
-fn collect_python_files(root: &Path) -> Vec<PathBuf> {
-    walk_code_files(&[root.to_path_buf()])
-        .into_iter()
-        .filter(|(_, lang)| *lang == SupportLang::Python)
-        .filter_map(|(path, _)| fs::canonicalize(&path).ok().or(Some(path)))
-        .collect()
 }
 
 fn infer_destination_module(root: &Path, from_abs: &Path, to_abs: &Path) -> Result<String> {
@@ -457,6 +461,13 @@ fn resolve_from_target(
     module_node: &Node<'_>,
     _fallback_dir: &Path,
 ) -> Option<String> {
+    if let Some(statement) = module_node.parent()
+        && let Some(target) = imports::resolve_from_module(file, &statement, &Path::is_file)
+        && let Some(name) = imports::module_name(&target, Path::is_file)
+        && module_node.kind() == "relative_import"
+    {
+        return Some(name);
+    }
     if module_node.kind() != "relative_import" {
         return Some(module_node.text().into_owned());
     }
@@ -676,22 +687,6 @@ fn rewrite_callers_for_facade(
 
     let count = edits.len();
     Ok((apply_byte_edits(source, edits), count))
-}
-
-fn apply_byte_edits(source: &str, mut edits: Vec<ByteEdit>) -> String {
-    if edits.is_empty() {
-        return source.to_owned();
-    }
-    edits.sort_by(|a, b| b.start.cmp(&a.start).then_with(|| b.end.cmp(&a.end)));
-    let mut seen = BTreeSet::new();
-    let mut updated = source.to_owned();
-    for edit in edits {
-        if !seen.insert((edit.start, edit.end)) {
-            continue;
-        }
-        updated.replace_range(edit.start..edit.end, &edit.replacement);
-    }
-    updated
 }
 
 fn display_rel(root: &Path, path: &Path) -> String {

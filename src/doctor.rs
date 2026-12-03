@@ -11,7 +11,6 @@
 
 mod advice;
 mod apply;
-pub(crate) use apply::replace as replace_project_file;
 pub mod catalog;
 mod edit;
 mod evidence;

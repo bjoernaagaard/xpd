@@ -484,7 +484,7 @@ impl SizeRatchet {
             std::fs::read_to_string(&path)? == before,
             "project file changed during check"
         );
-        crate::doctor::replace_project_file(&path, &after)?;
+        crate::journal::replace(&path, &after)?;
         *self = candidate;
         Ok(true)
     }

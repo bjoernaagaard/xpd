@@ -1,7 +1,9 @@
 mod bind;
+pub(crate) mod files;
 mod loop_expand;
 mod multi_site;
 mod scope;
+pub(crate) mod workspace;
 use crate::names::FileIndex;
 use crate::scan::Replacement;
 use crate::syntax::Node;

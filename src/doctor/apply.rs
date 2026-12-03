@@ -7,26 +7,18 @@
 //! A journal that a dead process left behind is restored by the next apply before it plans.
 //! Apply never syncs an environment, installs hooks, runs project scripts or publishes.
 
-use std::collections::BTreeMap;
+use crate::journal::{Journal, read, replace};
 use std::fmt::Write as _;
 use std::fs;
-use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use anyhow::{Context, Result, bail, ensure};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
 use super::catalog::Catalog;
 use super::plan::{self, Change, Lock, PYPROJECT, Plan, Request};
 use super::profile::Profile;
-
-/// The journal folder at the project root.
-const JOURNAL: &str = ".xpd-apply";
-/// The file in the journal that names the process writing.
-const OWNER: &str = "owner";
-/// The file in the journal that holds the prior content of each file.
-const MANIFEST: &str = "manifest.json";
 
 /// What one apply did.
 #[derive(Debug, Serialize)]
@@ -152,29 +144,19 @@ pub(crate) fn run(
     let mut touched = vec![PathBuf::from(PYPROJECT)];
     touched.extend(settings.owned.iter().map(|owned| owned.path.clone()));
     touched.extend(locks.iter().map(|lock| lock.file.clone()));
-    let journal = Journal::begin(root, &touched)?;
-    let result = write(
-        root, catalog, profile, files, request, &full, &settings, &locks,
-    );
-    match result {
-        Ok(()) => {
-            journal.finish()?;
-            Ok(Applied {
-                revision: full.revision,
-                kind: full.kind,
-                tools: full.tools,
-                changes: full.changes,
-                locks,
-                recovered,
-            })
-        }
-        Err(error) => {
-            journal
-                .restore()
-                .context("the prior content could not be put back")?;
-            Err(error.context("doctor put back the prior content of every file"))
-        }
-    }
+    Journal::transaction(root, &touched, || {
+        write(
+            root, catalog, profile, files, request, &full, &settings, &locks,
+        )
+    })?;
+    Ok(Applied {
+        revision: full.revision,
+        kind: full.kind,
+        tools: full.tools,
+        changes: full.changes,
+        locks,
+        recovered,
+    })
 }
 
 /// The writes of one apply, inside its journal.
@@ -363,157 +345,5 @@ fn uv_runs() -> Result<()> {
             String::from_utf8_lossy(&output.stderr).trim()
         ),
         Err(error) => bail!("doctor needs uv on PATH to write the lock files: {error}"),
-    }
-}
-
-/// The text of `file`, `None` when it does not exist.
-fn read(file: &Path) -> Result<Option<String>> {
-    match fs::read_to_string(file) {
-        Ok(text) => Ok(Some(text)),
-        Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(error).with_context(|| format!("cannot read {}", file.display())),
-    }
-}
-
-/// Replaces `file` with `text` in one rename, so a reader sees the old or the new file. The new
-/// file is written with mode 0600, so no other user reads it while it is written, and then takes
-/// the permissions of the old one.
-pub(crate) fn replace(file: &Path, text: &str) -> Result<()> {
-    let name = file
-        .file_name()
-        .context("a file has a name")?
-        .to_string_lossy();
-    let temporary = file.with_file_name(format!(".{name}.xpd-{}", std::process::id()));
-    let _ = fs::remove_file(&temporary);
-    crate::private::write_new(&temporary, text)
-        .with_context(|| format!("cannot write {}", temporary.display()))?;
-    if let Ok(metadata) = fs::metadata(file) {
-        fs::set_permissions(&temporary, metadata.permissions())
-            .with_context(|| format!("cannot set the permissions of {}", temporary.display()))?;
-    }
-    fs::rename(&temporary, file).with_context(|| format!("cannot replace {}", file.display()))
-}
-
-/// The prior content of each file an apply touches. `None` for a file that did not exist.
-#[derive(Debug, Serialize, Deserialize)]
-struct Manifest {
-    files: BTreeMap<PathBuf, Option<String>>,
-}
-
-/// The journal of one apply, at the root of the project it writes.
-#[derive(Debug)]
-struct Journal {
-    root: PathBuf,
-    folder: PathBuf,
-}
-
-impl Journal {
-    /// Makes the journal, which fails while another apply holds it, and saves the prior content
-    /// of `files`, each relative to `root`.
-    fn begin(root: &Path, files: &[PathBuf]) -> Result<Self> {
-        let folder = root.join(JOURNAL);
-        match crate::private::create_dir(&folder) {
-            Ok(()) => {}
-            Err(error) if error.kind() == ErrorKind::AlreadyExists => bail!(
-                "doctor apply lock exists: {} exists, so another xpd doctor --apply is writing this project",
-                folder.display()
-            ),
-            Err(error) => {
-                return Err(error).with_context(|| format!("cannot make {}", folder.display()));
-            }
-        }
-        let journal = Self {
-            root: root.to_path_buf(),
-            folder,
-        };
-        crate::private::write_new(&journal.folder.join(OWNER), &std::process::id().to_string())?;
-        let mut manifest = Manifest {
-            files: BTreeMap::new(),
-        };
-        for file in files {
-            manifest.files.insert(file.clone(), read(&root.join(file))?);
-        }
-        replace(
-            &journal.folder.join(MANIFEST),
-            &serde_json::to_string(&manifest)?,
-        )?;
-        Ok(journal)
-    }
-
-    /// Restores the files of a journal whose process is gone. Fails while that process runs.
-    fn recover(root: &Path) -> Result<Vec<PathBuf>> {
-        let folder = root.join(JOURNAL);
-        if !folder.is_dir() {
-            return Ok(Vec::new());
-        }
-        let owner = fs::read_to_string(folder.join(OWNER))
-            .ok()
-            .and_then(|text| text.trim().parse::<u32>().ok());
-        if let Some(owner) = owner
-            && alive(owner)
-        {
-            bail!(
-                "process {owner} is writing this project with xpd doctor --apply. Wait for it to end"
-            );
-        }
-        let journal = Self {
-            root: root.to_path_buf(),
-            folder,
-        };
-        let restored = journal.restore()?;
-        Ok(restored)
-    }
-
-    /// Puts back the prior content of every file, removes the journal and returns the files.
-    fn restore(&self) -> Result<Vec<PathBuf>> {
-        let manifest = match fs::read_to_string(self.folder.join(MANIFEST)) {
-            Ok(text) => serde_json::from_str::<Manifest>(&text)
-                .with_context(|| format!("{} does not parse", self.folder.display()))?,
-            Err(error) if error.kind() == ErrorKind::NotFound => Manifest {
-                files: BTreeMap::new(),
-            },
-            Err(error) => return Err(error.into()),
-        };
-        for (file, content) in &manifest.files {
-            let path = self.root.join(file);
-            match content {
-                Some(text) => replace(&path, text)?,
-                None => match fs::remove_file(&path) {
-                    Ok(()) => {}
-                    Err(error) if error.kind() == ErrorKind::NotFound => {}
-                    Err(error) => return Err(error.into()),
-                },
-            }
-        }
-        fs::remove_dir_all(&self.folder)
-            .with_context(|| format!("cannot remove {}", self.folder.display()))?;
-        Ok(manifest.files.into_keys().collect())
-    }
-
-    fn finish(self) -> Result<()> {
-        fs::remove_dir_all(&self.folder)
-            .with_context(|| format!("cannot remove {}", self.folder.display()))
-    }
-}
-
-/// Whether the process `pid` runs.
-fn alive(pid: u32) -> bool {
-    if pid == std::process::id() {
-        return true;
-    }
-    if cfg!(windows) {
-        let filter = format!("PID eq {pid}");
-        Command::new("tasklist")
-            .args(["/FI", &filter, "/NH"])
-            .stdin(Stdio::null())
-            .output()
-            .is_ok_and(|output| String::from_utf8_lossy(&output.stdout).contains(&pid.to_string()))
-    } else {
-        Command::new("kill")
-            .args(["-0", &pid.to_string()])
-            .stdin(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
-            .is_ok_and(|status| status.success())
     }
 }

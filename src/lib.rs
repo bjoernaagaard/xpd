@@ -30,6 +30,7 @@ mod hook;
 mod imports;
 mod index;
 mod javascript;
+mod journal;
 mod ledger;
 mod lsp;
 mod math_opt;
