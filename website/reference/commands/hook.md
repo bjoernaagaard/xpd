@@ -1,4 +1,4 @@
-Read one PostToolUse event from standard input. For Claude Code Edit and Write calls and Codex patches, check the edited Python files in the current project. Return warning and error diagnostics as additional context for the agent.
+Read one PostToolUse event from standard input. For file edits and writes from Claude Code, Grok and Antigravity and for Codex patches, check the edited Python files in the current project. Return warning and error diagnostics to the agent, as additional context or, for Antigravity, appended to the tool result.
 
 ## Example
 

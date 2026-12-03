@@ -18,6 +18,10 @@ function hook(tool_name, tool_input, hook_event_name = 'PostToolUse') {
   return JSON.stringify({ cwd, hook_event_name, tool_name, tool_input });
 }
 
+function antigravity(name, Path) {
+  return JSON.stringify({ cwd, hookEventName: 'PostToolUse', result: 'Created file.', toolCall: { id: 'call_1', name, args: { Path } } });
+}
+
 function answer(input) {
   const { status, stderr, stdout } = run(['hook'], input);
   assert.equal(status, 0, stderr);
@@ -38,11 +42,21 @@ try {
   const expected = check.stdout.trimEnd();
   assert.match(expected, /comprehension-among-arguments/);
   const command = '*** Begin Patch\n*** Update File: example.py\n@@\n-total = 1\n+' + source.trim().replaceAll('\n', '\n+') + '\n*** End Patch';
-  for (const payload of [hook('Edit', { file_path: path }), hook('Write', { file_path: path }), hook('apply_patch', { command })]) {
+  const claudeCodeAndCodex = [hook('Edit', { file_path: path }), hook('Write', { file_path: path }), hook('apply_patch', { command })];
+  const grok = ['write', 'search_replace'].map((toolName) =>
+    JSON.stringify({ cwd, hookEventName: 'post_tool_use', hook_event_name: 'PostToolUse', toolName, tool_name: toolName, toolInput: { file_path: path }, tool_input: { file_path: path } })
+  );
+  for (const payload of [...claudeCodeAndCodex, ...grok]) {
     const { hookSpecificOutput } = JSON.parse(answer(payload));
     assert.equal(hookSpecificOutput.hookEventName, 'PostToolUse');
     assert.equal(hookSpecificOutput.additionalContext, expected);
   }
+  for (const name of ['write_file', 'edit_file']) {
+    const { overwriteResult } = JSON.parse(answer(antigravity(name, path)));
+    assert.equal(overwriteResult, 'Created file.\n\n' + expected);
+  }
+  assert.equal(answer(antigravity('write_file', join(cwd, 'clean.py'))), '');
+  assert.equal(answer(antigravity('read_file', path)), '');
   for (const file_path of ['clean.py', 'example.txt', '../outside.py', 'link.py', 'deleted.py']) {
     assert.equal(answer(hook('Write', { file_path })), '');
   }
