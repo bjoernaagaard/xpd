@@ -122,7 +122,7 @@ Adapter `figures.py` measured 1 figure: prices
 
 ## Create a chart from a spec
 
-Run `xpd charts create` to make a new chart as a durable run in which xpd owns the order of work. You declare the chart in a JSON spec, and xpd routes, scaffolds, renders, measures, and gates it. Run `xpd charts create forms` to list the seven forms with their reader tasks and column roles.
+Run `xpd charts create` to make a new chart as a durable run in which xpd owns the order of work. You declare the chart in a JSON spec, and xpd routes, scaffolds, renders, measures, and gates it. Run `xpd charts create forms` to list the forms with their reader tasks and column roles. For the `proportions` task, the `pie` form sums values by category and labels each bar with its share of the total.
 
 ```mermaid
 flowchart LR

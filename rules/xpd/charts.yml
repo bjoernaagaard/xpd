@@ -55,6 +55,10 @@ create_forms:
     summary: "One thin box per category ordered by median, with every observation drawn"
     tasks: [distributions, uncertainty]
     roles: [category, value]
+  - form: pie
+    summary: "Category shares shown as sorted bars with percentage labels"
+    tasks: [proportions]
+    roles: [category, value]
   - form: heatmap
     summary: "A grid of cells shaded on one sequential scale"
     tasks: [amounts, associations]

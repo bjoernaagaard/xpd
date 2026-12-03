@@ -123,7 +123,7 @@ pub(crate) enum CreateCommand {
         /// The run id returned by `create start`.
         run: Uuid,
     },
-    /// Print the forms this workflow can scaffold, with their reader tasks and column roles.
+    /// List forms with their tasks and column roles. The pie chart form draws percentage bars.
     Forms,
 }
 
@@ -373,6 +373,7 @@ fn scaffold_template(form: &str) -> Option<&'static str> {
         "line" => include_str!("../../rules/xpd/create/line.py.tmpl"),
         "map" => include_str!("../../rules/xpd/create/map.py.tmpl"),
         "panels" => include_str!("../../rules/xpd/create/panels.py.tmpl"),
+        "pie" => include_str!("../../rules/xpd/create/pie.py.tmpl"),
         "scatter" => include_str!("../../rules/xpd/create/scatter.py.tmpl"),
         "table" => include_str!("../../rules/xpd/create/table.py.tmpl"),
         _ => return None,
@@ -840,14 +841,18 @@ fn measure_revision(root: &Path, pages: &Path, input: &RenderInput) -> Result<Re
     let survey = survey_created_file(input.workflow, Path::new(&spec.output))?;
 
     let mut problems = Vec::new();
+    let expected_kind = match input.form.as_str() {
+        "pie" => "bar",
+        form => form,
+    };
     if !survey
         .figures
         .iter()
-        .any(|figure| figure.kind == input.form)
+        .any(|figure| figure.kind == expected_kind)
     {
         let found: BTreeSet<&str> = survey.figures.iter().map(|figure| figure.kind).collect();
         problems.push(format!(
-            "the file draws no `{}`, the form this run routed to (found: {})",
+            "the file draws no `{expected_kind}` for the routed form `{}` (found: {})",
             input.form,
             if found.is_empty() {
                 "nothing".to_owned()

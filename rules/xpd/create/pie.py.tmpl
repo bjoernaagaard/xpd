@@ -1,0 +1,51 @@
+"""Category shares scaffolded by `xpd charts create`.
+
+Edit this file, then run `xpd charts create render <run>` to measure it again.
+"""
+
+import pandas as pd
+import plotly.express as px
+import plotly.graph_objects as go
+import plotly.io as pio
+
+DATA = "__DATA__"
+CATEGORY = "__COL_CATEGORY__"
+VALUE = "__COL_VALUE__"
+CATEGORY_LABEL = "__LABEL_CATEGORY__"
+VALUE_LABEL = "__LABEL_VALUE__"
+MESSAGE = "__MESSAGE__"
+SOURCE = "__SOURCE__"
+WIDTH = "__WIDTH__"
+HEIGHT = "__HEIGHT__"
+"__HOUSE_STYLE__"
+
+
+def __NAME__() -> go.Figure:
+    """Return each category’s share of the total, largest at the top."""
+    data = pd.__READ__(DATA)
+    frame = data.groupby(CATEGORY, as_index=False, sort=False)[VALUE].sum().sort_values(VALUE)
+    total = frame[VALUE].sum()
+    if total <= 0 or (data[VALUE] < 0).any():
+        raise ValueError("Category shares require nonnegative values with a positive total")
+    frame[VALUE] = frame[VALUE] / total
+    figure = px.bar(
+        frame,
+        x=VALUE,
+        y=CATEGORY,
+        text=VALUE,
+        orientation="h",
+        labels={VALUE: f"Share of {VALUE_LABEL}", CATEGORY: CATEGORY_LABEL},
+        template="warm_editorial",
+        color_discrete_sequence=WARM_EDITORIAL_PALETTE[:1],
+    )
+    figure.update_traces(texttemplate="%{text:.1%}", textposition="auto")
+    figure.update_xaxes(tickformat=".0%")
+    figure.update_xaxes(rangemode="tozero", showgrid=False, title_font_size=14, tickfont_size=13)
+    figure.update_yaxes(type="category", title_text="", ticks="", ticksuffix="  ", showgrid=False, tickfont_size=13)
+    figure.update_layout(showlegend=False)
+    return frame_headline_and_source(figure)
+
+
+def figures() -> dict[str, go.Figure]:
+    """Return the figures that xpd measures and renders."""
+    return {"__NAME__": __NAME__()}
