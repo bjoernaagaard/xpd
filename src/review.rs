@@ -1,88 +1,613 @@
 //! Reviews proposed rule fixes before writing the accepted edits.
 
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::io::{self, IsTerminal as _, Write as _};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::mpsc;
 
 use anyhow::{Context as _, Result, ensure};
+use rayon::prelude::*;
 
+use crate::catalog::Catalog;
+use crate::check_cache::CheckCache;
 use crate::fix_safety::Applicability;
-use crate::scan::EditBatch;
+use crate::pack::Pack;
+use crate::scan::{self, EditBatch, Fix, Linted, ScanCache, Scanned, ScannedFile};
+use crate::settings::Settings;
 use crate::source::File;
-use crate::workspace::Workspace;
+use crate::venv::Distributions;
 
-pub(crate) fn apply(
-    files: &[PathBuf],
-    workspace: &Workspace,
-    allowed: Applicability,
-) -> Result<usize> {
+/// Context needed to lazily activate newly imported packs after reviewed writes.
+pub(crate) struct LazyPacks<'a> {
+    pub(crate) local: &'a [Arc<Pack>],
+    pub(crate) needed: &'a mut HashSet<&'static str>,
+    pub(crate) selected: Option<&'a HashSet<&'static str>>,
+    pub(crate) installed: Option<&'a Distributions>,
+    pub(crate) corpus_tokens: Option<&'a HashSet<&'a str>>,
+}
+
+/// Ensures stdin is attached to an interactive terminal before doing review work.
+pub(crate) fn ensure_terminal() -> Result<()> {
     ensure!(
         io::stdin().is_terminal(),
         "--review needs an interactive terminal"
     );
-    let mut fixed = 0;
-    let mut accept_all = false;
-    let mut quit = false;
-    for path in files {
-        if quit {
-            break;
+    Ok(())
+}
+
+/// Interactively reviews pre-read `sources` and returns the post-review scan without re-scanning
+/// unmodified files.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "threads pre-loaded cache and lazy pack context across the review lifecycle"
+)]
+pub(crate) fn review_with_lazy_packs(
+    root: &Path,
+    files: &[PathBuf],
+    sources: &[Option<String>],
+    preloaded: Vec<Option<Linted>>,
+    cache_keys: &[Option<String>],
+    check_cache: &mut CheckCache,
+    catalog: &mut Catalog,
+    settings: &Settings,
+    allowed: Applicability,
+    lazy: &mut LazyPacks<'_>,
+) -> Result<Scanned> {
+    let was_cached: Vec<bool> = preloaded.iter().map(Option::is_some).collect();
+    let had_all_hits = !preloaded.is_empty() && was_cached.iter().all(|&hit| hit);
+    let mut outcome = {
+        let cache = ScanCache::for_env(catalog, lazy.installed);
+        let mut outcome =
+            run_review_loop(root, files, sources, preloaded, &cache, settings, allowed)?;
+        if outcome.modified.is_empty() {
+            save_review_cache(check_cache, files, cache_keys, &was_cached, &outcome, &[]);
+            return Ok(assemble_scanned(outcome.results, outcome.fixed));
         }
-        let disk = workspace.root.join(path);
-        let Ok(source) = fs::read_to_string(&disk) else {
+        let needs_reload = had_all_hits || needs_pack_reload(&outcome.modified, lazy);
+        if !needs_reload {
+            rescan_modified(
+                root,
+                files,
+                &outcome.modified,
+                &cache,
+                settings,
+                &mut outcome.results,
+            );
+            save_review_cache(
+                check_cache,
+                files,
+                cache_keys,
+                &was_cached,
+                &outcome,
+                &outcome.modified,
+            );
+            return Ok(assemble_scanned(outcome.results, outcome.fixed));
+        }
+        outcome
+    };
+    let mut expanded_tokens: Option<HashSet<&str>> = if had_all_hits {
+        Some(HashSet::new())
+    } else {
+        lazy.corpus_tokens.cloned()
+    };
+    for (_, rewritten) in &outcome.modified {
+        if rewritten.contains("ast-grep-ignore") {
+            expanded_tokens = None;
+        }
+        for module in crate::pack::source_modules(rewritten) {
+            if lazy.selected.is_none_or(|s| s.contains(module)) {
+                lazy.needed.insert(module);
+            }
+        }
+        if let Some(tokens) = expanded_tokens.as_mut() {
+            scan::collect_ident_tokens(rewritten, tokens);
+        }
+    }
+    catalog.reload_check_packs_for_corpus(
+        lazy.local,
+        lazy.needed,
+        lazy.selected,
+        lazy.installed,
+        if had_all_hits {
+            None
+        } else {
+            lazy.corpus_tokens
+        },
+        expanded_tokens.as_ref(),
+    )?;
+    let cache = ScanCache::for_env(catalog, lazy.installed);
+    rescan_modified(
+        root,
+        files,
+        &outcome.modified,
+        &cache,
+        settings,
+        &mut outcome.results,
+    );
+    save_review_cache(
+        check_cache,
+        files,
+        cache_keys,
+        &was_cached,
+        &outcome,
+        &outcome.modified,
+    );
+    Ok(assemble_scanned(outcome.results, outcome.fixed))
+}
+
+fn save_review_cache(
+    check_cache: &mut CheckCache,
+    files: &[PathBuf],
+    cache_keys: &[Option<String>],
+    was_cached: &[bool],
+    outcome: &ReviewOutcome,
+    modified: &[(usize, String)],
+) {
+    if !check_cache.is_enabled() {
+        return;
+    }
+    let modified_map: HashMap<usize, &str> = modified
+        .iter()
+        .map(|(idx, text)| (*idx, text.as_str()))
+        .collect();
+    let mut updates: Vec<(String, &Linted)> = Vec::new();
+    for (idx, result) in outcome.results.iter().enumerate() {
+        let Some(linted) = result.as_ref() else {
             continue;
         };
-        let analysis = workspace.analyze(
-            File {
-                path,
-                disk: Some(&disk),
-            },
-            &source,
-        );
+        if let Some(rewritten) = modified_map.get(&idx) {
+            updates.push((CheckCache::key_for(&files[idx], rewritten), linted));
+        } else if !was_cached.get(idx).copied().unwrap_or(false)
+            && let Some(key) = cache_keys.get(idx).and_then(Option::as_ref)
+        {
+            updates.push((key.clone(), linted));
+        }
+    }
+    check_cache.save_updates(updates);
+}
+
+fn needs_pack_reload(modified: &[(usize, String)], lazy: &LazyPacks<'_>) -> bool {
+    modified.iter().any(|(_, rewritten)| {
+        rewritten.contains("ast-grep-ignore")
+            || crate::pack::source_modules(rewritten).any(|module| {
+                !lazy.needed.contains(module) && lazy.selected.is_none_or(|s| s.contains(module))
+            })
+            || lazy.corpus_tokens.is_some_and(|before| {
+                let mut after = HashSet::new();
+                scan::collect_ident_tokens(rewritten, &mut after);
+                crate::pack::corpus_needs_recompile(lazy.needed, lazy.selected, before, &after)
+            })
+    })
+}
+
+fn rescan_modified(
+    root: &Path,
+    files: &[PathBuf],
+    modified: &[(usize, String)],
+    cache: &ScanCache<'_>,
+    settings: &Settings,
+    results: &mut [Option<Linted>],
+) {
+    let rescanned: Vec<(usize, Linted)> = modified
+        .par_iter()
+        .map(|(idx, rewritten)| {
+            let path = &files[*idx];
+            let disk = root.join(path);
+            let linted = cache.report_known_python(
+                File {
+                    path,
+                    disk: Some(&disk),
+                },
+                rewritten,
+                settings,
+            );
+            (*idx, linted)
+        })
+        .collect();
+    for (idx, linted) in rescanned {
+        results[idx] = Some(linted);
+    }
+}
+
+struct ReviewOutcome {
+    results: Vec<Option<Linted>>,
+    modified: Vec<(usize, String)>,
+    fixed: usize,
+}
+
+struct ReviewState {
+    accept_all: bool,
+    quit: bool,
+    results: Vec<Option<Linted>>,
+    modified: Vec<(usize, String)>,
+    pending_apply: Vec<usize>,
+    fixed: usize,
+}
+
+impl ReviewState {
+    fn new(file_count: usize) -> Self {
+        Self {
+            accept_all: false,
+            quit: false,
+            results: (0..file_count).map(|_| None).collect(),
+            modified: Vec::new(),
+            pending_apply: Vec::new(),
+            fixed: 0,
+        }
+    }
+
+    fn process_file(
+        &mut self,
+        idx: usize,
+        path: &Path,
+        disk: &Path,
+        source: &str,
+        linted: Linted,
+        allowed: Applicability,
+    ) -> Result<()> {
+        if self.quit || !linted.has_proposals(allowed) {
+            self.results[idx] = Some(linted);
+            return Ok(());
+        }
+        if self.accept_all {
+            self.results[idx] = Some(linted);
+            self.pending_apply.push(idx);
+            return Ok(());
+        }
         let mut accepted = EditBatch::default();
-        for (found, fix) in analysis.proposals(allowed) {
+        for (found, fix) in linted.proposals(allowed) {
             if !accepted.fits(fix) {
                 continue;
             }
-            if !accept_all {
-                let proposed = fix.apply(&source);
+            if !self.accept_all {
                 let name = path.to_string_lossy();
                 eprintln!("{}", found.issue().line(allowed));
-                eprint!(
-                    "{}",
-                    similar::TextDiff::from_lines(&source, &proposed)
-                        .unified_diff()
-                        .header(&name, &name)
-                );
+                print_fix_diff(&name, source, fix);
                 match answer()? {
                     Answer::No => continue,
                     Answer::Quit => {
-                        quit = true;
+                        self.quit = true;
                         break;
                     }
-                    Answer::All => accept_all = true,
+                    Answer::All => self.accept_all = true,
                     Answer::Yes => {}
                 }
             }
             accepted.push(fix);
         }
         if accepted.is_empty() {
-            continue;
+            self.results[idx] = Some(linted);
+            return Ok(());
         }
-        ensure!(
-            fs::read_to_string(&disk)? == source,
-            "{} changed during review; no reviewed edits were written to it",
-            path.display()
-        );
-        let rewritten = accepted.apply(&source);
-        ensure!(
-            crate::scan::accepts_rewrite(path, &source, &rewritten),
-            "{} accepted fixes combine into invalid syntax; no reviewed edits were written to it",
-            path.display()
-        );
-        fs::write(&disk, rewritten).with_context(|| format!("cannot write {}", path.display()))?;
-        fixed += accepted.len();
+        let rewritten = write_accepted(path, disk, source, &accepted)?;
+        self.fixed += accepted.len();
+        self.modified.push((idx, rewritten));
+        Ok(())
     }
-    Ok(fixed)
+
+    fn apply_pending(
+        &mut self,
+        root: &Path,
+        files: &[PathBuf],
+        sources: &[Option<String>],
+        allowed: Applicability,
+    ) -> Result<()> {
+        if self.pending_apply.is_empty() {
+            return Ok(());
+        }
+        let applied: Vec<(usize, String, usize)> = self
+            .pending_apply
+            .par_iter()
+            .map(|&idx| {
+                let path = &files[idx];
+                let disk = root.join(path);
+                let source = sources[idx].as_deref().expect("pending file has source");
+                let linted = self.results[idx]
+                    .as_ref()
+                    .expect("pending file was scanned");
+                let mut accepted = EditBatch::default();
+                for (_, fix) in linted.proposals(allowed) {
+                    if accepted.fits(fix) {
+                        accepted.push(fix);
+                    }
+                }
+                let rewritten = write_accepted(path, &disk, source, &accepted)?;
+                Ok((idx, rewritten, accepted.len()))
+            })
+            .collect::<Result<Vec<_>>>()?;
+        for (idx, rewritten, count) in applied {
+            self.fixed += count;
+            self.modified.push((idx, rewritten));
+        }
+        Ok(())
+    }
+}
+
+fn run_review_loop(
+    root: &Path,
+    files: &[PathBuf],
+    sources: &[Option<String>],
+    mut preloaded: Vec<Option<Linted>>,
+    cache: &ScanCache<'_>,
+    settings: &Settings,
+    allowed: Applicability,
+) -> Result<ReviewOutcome> {
+    if preloaded.len() < files.len() {
+        preloaded.resize_with(files.len(), || None);
+    }
+    let mut state = ReviewState::new(files.len());
+    let miss_indices: Vec<usize> = (0..files.len())
+        .filter(|&idx| sources[idx].is_some() && preloaded[idx].is_none())
+        .collect();
+    if miss_indices.len() <= 1 || rayon::current_thread_index().is_some() {
+        run_review_inline(
+            root,
+            files,
+            sources,
+            &mut preloaded,
+            cache,
+            settings,
+            allowed,
+            &mut state,
+        )?;
+    } else {
+        run_review_streaming(
+            root,
+            files,
+            sources,
+            &mut preloaded,
+            &miss_indices,
+            cache,
+            settings,
+            allowed,
+            &mut state,
+        )?;
+    }
+    state.apply_pending(root, files, sources, allowed)?;
+    Ok(ReviewOutcome {
+        results: state.results,
+        modified: state.modified,
+        fixed: state.fixed,
+    })
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "shares review context with the streaming worker loop"
+)]
+fn run_review_inline(
+    root: &Path,
+    files: &[PathBuf],
+    sources: &[Option<String>],
+    preloaded: &mut [Option<Linted>],
+    cache: &ScanCache<'_>,
+    settings: &Settings,
+    allowed: Applicability,
+    state: &mut ReviewState,
+) -> Result<()> {
+    for (idx, path) in files.iter().enumerate() {
+        let Some(source) = sources[idx].as_deref() else {
+            continue;
+        };
+        let disk = root.join(path);
+        let linted = preloaded[idx].take().unwrap_or_else(|| {
+            cache.report(
+                File {
+                    path,
+                    disk: Some(&disk),
+                },
+                source,
+                settings,
+            )
+        });
+        state.process_file(idx, path, &disk, source, linted, allowed)?;
+    }
+    Ok(())
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "threads worker slices and prompt state into rayon::scope"
+)]
+fn run_review_streaming(
+    root: &Path,
+    files: &[PathBuf],
+    sources: &[Option<String>],
+    preloaded: &mut [Option<Linted>],
+    miss_indices: &[usize],
+    cache: &ScanCache<'_>,
+    settings: &Settings,
+    allowed: Applicability,
+    state: &mut ReviewState,
+) -> Result<()> {
+    let next_pos = AtomicUsize::new(0);
+    let cancelled = AtomicBool::new(false);
+    let (tx, rx) = mpsc::channel::<(usize, Linted)>();
+    let workers = rayon::current_num_threads().min(miss_indices.len());
+    rayon::scope(|scope| {
+        for _ in 0..workers {
+            let tx = tx.clone();
+            let next_pos = &next_pos;
+            let cancelled = &cancelled;
+            scope.spawn(move |_| {
+                while !cancelled.load(Ordering::Relaxed) {
+                    let pos = next_pos.fetch_add(1, Ordering::Relaxed);
+                    let Some(&idx) = miss_indices.get(pos) else {
+                        break;
+                    };
+                    let source = sources[idx].as_deref().expect("miss index has source");
+                    let path = &files[idx];
+                    let disk = root.join(path);
+                    let linted = cache.report(
+                        File {
+                            path,
+                            disk: Some(&disk),
+                        },
+                        source,
+                        settings,
+                    );
+                    if tx.send((idx, linted)).is_err() {
+                        break;
+                    }
+                }
+            });
+        }
+        drop(tx);
+
+        let mut buffered: BTreeMap<usize, Linted> = BTreeMap::new();
+        for (idx, path) in files.iter().enumerate() {
+            let Some(source) = sources[idx].as_deref() else {
+                continue;
+            };
+            let linted = if let Some(cached) = preloaded[idx].take() {
+                cached
+            } else {
+                recv_ordered_linted(idx, &rx, &mut buffered)
+            };
+            let disk = root.join(path);
+            if let Err(error) = state.process_file(idx, path, &disk, source, linted, allowed) {
+                cancelled.store(true, Ordering::Relaxed);
+                drop(rx);
+                return Err(error);
+            }
+        }
+        Ok(())
+    })
+}
+
+fn recv_ordered_linted(
+    idx: usize,
+    rx: &mpsc::Receiver<(usize, Linted)>,
+    buffered: &mut BTreeMap<usize, Linted>,
+) -> Linted {
+    loop {
+        if let Some(ready) = buffered.remove(&idx) {
+            return ready;
+        }
+        let (ready_idx, ready_linted) = rx
+            .recv()
+            .expect("worker channel stays open until all miss files finish");
+        if ready_idx == idx {
+            return ready_linted;
+        }
+        buffered.insert(ready_idx, ready_linted);
+    }
+}
+
+fn write_accepted(
+    path: &Path,
+    disk: &Path,
+    source: &str,
+    accepted: &EditBatch<'_>,
+) -> Result<String> {
+    ensure!(
+        fs::read_to_string(disk)? == source,
+        "{} changed during review; no reviewed edits were written to it",
+        path.display()
+    );
+    let rewritten = accepted.apply(source);
+    ensure!(
+        accepted.is_prevalidated() || scan::accepts_rewrite(path, source, &rewritten),
+        "{} accepted fixes combine into invalid syntax; no reviewed edits were written to it",
+        path.display()
+    );
+    fs::write(disk, &rewritten).with_context(|| format!("cannot write {}", path.display()))?;
+    Ok(rewritten)
+}
+
+fn assemble_scanned(results: Vec<Option<Linted>>, fixed: usize) -> Scanned {
+    let per_file: Vec<ScannedFile> = results
+        .into_iter()
+        .map(|linted| linted.map(|l| (l, 0, None)))
+        .collect();
+    let mut scanned = scan::collect_scanned(per_file);
+    scanned.fixed = fixed;
+    scanned
+}
+
+fn print_fix_diff(name: &str, source: &str, fix: &Fix) {
+    const CONTEXT_LINES: usize = 3;
+    const WINDOW_LIMIT_BYTES: usize = 16_384;
+    let edits = fix.edits(source);
+    let (Some(first), Some(last)) = (edits.first(), edits.last()) else {
+        return;
+    };
+    if last.range.end.saturating_sub(first.range.start) <= WINDOW_LIMIT_BYTES
+        && source.len() > WINDOW_LIMIT_BYTES
+    {
+        let start = line_context_start(source, first.range.start, CONTEXT_LINES);
+        let end = line_context_end(source, last.range.end, CONTEXT_LINES);
+        let line_offset = source[..start].bytes().filter(|&b| b == b'\n').count();
+        let before_slice = &source[start..end];
+        let mut after_slice = String::with_capacity(before_slice.len());
+        let mut copied = start;
+        for edit in &edits {
+            after_slice.push_str(&source[copied..edit.range.start]);
+            after_slice.push_str(&edit.text);
+            copied = edit.range.end;
+        }
+        after_slice.push_str(&source[copied..end]);
+        let diff = similar::TextDiff::from_lines(before_slice, &after_slice);
+        eprintln!("--- {name}");
+        eprintln!("+++ {name}");
+        for group in diff.grouped_ops(CONTEXT_LINES) {
+            let old_start = group.first().map_or(0, |op| op.old_range().start) + line_offset + 1;
+            let old_len: usize = group.iter().map(|op| op.old_range().len()).sum();
+            let new_start = group.first().map_or(0, |op| op.new_range().start) + line_offset + 1;
+            let new_len: usize = group.iter().map(|op| op.new_range().len()).sum();
+            eprintln!("@@ -{old_start},{old_len} +{new_start},{new_len} @@");
+            for op in &group {
+                for change in diff.iter_changes(op) {
+                    let sign = match change.tag() {
+                        similar::ChangeTag::Delete => "-",
+                        similar::ChangeTag::Insert => "+",
+                        similar::ChangeTag::Equal => " ",
+                    };
+                    eprint!("{sign}{change}");
+                    if change.missing_newline() {
+                        eprintln!();
+                    }
+                }
+            }
+        }
+        return;
+    }
+    let proposed = fix.apply(source);
+    eprint!(
+        "{}",
+        similar::TextDiff::from_lines(source, &proposed)
+            .unified_diff()
+            .header(name, name)
+    );
+}
+
+fn line_context_start(source: &str, offset: usize, context: usize) -> usize {
+    let mut pos = source[..offset].rfind('\n').map_or(0, |i| i + 1);
+    for _ in 0..context {
+        if pos == 0 {
+            break;
+        }
+        pos = source[..pos - 1].rfind('\n').map_or(0, |i| i + 1);
+    }
+    pos
+}
+
+fn line_context_end(source: &str, offset: usize, context: usize) -> usize {
+    let mut pos = source[offset..]
+        .find('\n')
+        .map_or(source.len(), |i| offset + i + 1);
+    for _ in 0..context {
+        if pos >= source.len() {
+            break;
+        }
+        pos = source[pos..]
+            .find('\n')
+            .map_or(source.len(), |i| pos + i + 1);
+    }
+    pos
 }
 
 enum Answer {

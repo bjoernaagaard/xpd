@@ -1,8 +1,9 @@
 use std::fmt;
 
 use clap::{ValueEnum, builder::PossibleValue};
+use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub(crate) enum Severity {
     Off,
     Hint,

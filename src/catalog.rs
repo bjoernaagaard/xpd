@@ -285,15 +285,48 @@ impl Catalog {
         Ok((catalog, (!filters.rules.is_empty()).then_some(selected)))
     }
 
-    pub(crate) fn add_check_packs(
+    pub(crate) fn add_manifest_package_checks(
+        &mut self,
+        selected: Option<&HashSet<&str>>,
+        installed: Option<&Distributions>,
+    ) -> Result<()> {
+        let packs =
+            pack::manifest_package_checks(selected, installed).context("invalid embedded rules")?;
+        self.versions
+            .extend(installed_pack_versions(&packs, installed));
+        self.packs = packs;
+        Ok(())
+    }
+
+    pub(crate) fn add_check_packs_for_corpus(
         &mut self,
         local: &[Arc<Pack>],
         needed: &HashSet<&str>,
         selected: Option<&HashSet<&str>>,
         installed: Option<&Distributions>,
+        corpus_tokens: Option<&HashSet<&str>>,
     ) -> Result<()> {
-        let mut packs =
-            pack::check_packs(needed, selected, installed).context("invalid embedded rules")?;
+        self.reload_check_packs_for_corpus(local, needed, selected, installed, None, corpus_tokens)
+    }
+
+    pub(crate) fn reload_check_packs_for_corpus(
+        &mut self,
+        local: &[Arc<Pack>],
+        needed: &HashSet<&str>,
+        selected: Option<&HashSet<&str>>,
+        installed: Option<&Distributions>,
+        before_tokens: Option<&HashSet<&str>>,
+        after_tokens: Option<&HashSet<&str>>,
+    ) -> Result<()> {
+        let mut packs = pack::reload_check_packs_for_corpus(
+            &self.packs,
+            needed,
+            selected,
+            installed,
+            before_tokens,
+            after_tokens,
+        )
+        .context("invalid embedded rules")?;
         self.versions
             .extend(installed_pack_versions(&packs, installed));
         packs.extend_from_slice(local);

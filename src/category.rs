@@ -234,7 +234,7 @@ type RuleModules = (&'static str, &'static [RuleSymbol<'static>]);
 const RULE_MODULES: &[RuleModules] = include!(concat!(env!("OUT_DIR"), "/rule_modules.rs"));
 
 /// Only bundled rules have a shared symbol graph. Local rules and package checks use their owner.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 pub(crate) enum RuleCategory {
     Bundled,
     Default(Category),

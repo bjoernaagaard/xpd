@@ -6,6 +6,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
+use serde::{Deserialize, Serialize};
 
 use crate::catalog::Catalog;
 use crate::pack::{Pack, PackageCheck, PackageCheckCondition};
@@ -53,11 +54,11 @@ fn report(
 pub(crate) struct Calls(BTreeMap<(String, String), Seen>);
 
 /// The matches of one check's `onlyWhere`.
-#[derive(Debug, Clone)]
-struct Seen {
-    count: usize,
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub(crate) struct Seen {
+    pub(crate) count: usize,
     /// The file and line of the first match, by path and then by line.
-    first: (PathBuf, usize),
+    pub(crate) first: (PathBuf, usize),
 }
 
 impl Seen {
@@ -68,11 +69,23 @@ impl Seen {
 }
 
 impl Calls {
-    pub(crate) fn find(path: &Path, root: &Root, applicable: &[&Pack], catalog: &Catalog) -> Self {
+    pub(crate) fn find(
+        path: &Path,
+        root: &Root,
+        applicable: &[&Pack],
+        catalog: &Catalog,
+        installed: Option<&Distributions>,
+    ) -> Self {
         let mut calls = Self::default();
         for pack in applicable {
+            if let Some(installed) = installed
+                && installed.version(&pack.module).is_none()
+            {
+                continue;
+            }
             let shaped = catalog
                 .active_package_checks(pack)
+                .filter(|check| installed.is_none_or(|dist| dist.version(&check.package).is_none()))
                 .filter_map(|check| Some((check, check.when.only_where.as_ref()?)));
             for (check, only_where) in shaped {
                 let lines: Vec<usize> = (root.root().find_all(&only_where.shape))
@@ -106,6 +119,21 @@ impl Calls {
         if seen.first < known.first {
             known.first = seen.first;
         }
+    }
+
+    pub(crate) fn entries(&self) -> Vec<(String, String, Seen)> {
+        self.0
+            .iter()
+            .map(|((pack, id), seen)| (pack.clone(), id.clone(), seen.clone()))
+            .collect()
+    }
+
+    pub(crate) fn from_entries(entries: Vec<(String, String, Seen)>) -> Self {
+        let mut calls = Self::default();
+        for (pack, id, seen) in entries {
+            calls.add((pack, id), seen);
+        }
+        calls
     }
 
     fn get(&self, pack: &Pack, check: &PackageCheck) -> Option<&Seen> {

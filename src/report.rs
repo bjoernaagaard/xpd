@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use crate::severity::Severity;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::category::RuleCategory;
@@ -11,7 +12,7 @@ use crate::fix_safety::Applicability;
 use crate::rule_id::RuleId;
 
 /// Where in a file an issue starts. Lines and columns count from 1.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub(crate) struct Position {
     pub(crate) line: usize,
     pub(crate) column: usize,

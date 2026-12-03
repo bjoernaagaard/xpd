@@ -10,6 +10,7 @@ mod cases;
 mod catalog;
 mod category;
 mod check;
+mod check_cache;
 mod cli;
 mod commands;
 mod data_prep;

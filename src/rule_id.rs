@@ -2,17 +2,18 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, ensure};
+use serde::{Deserialize, Serialize};
 
 const LOCAL_PACKAGE: &str = "local";
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 struct Document {
     path: PathBuf,
     number: usize,
 }
 
 /// The name of a rule, optionally tied to a particular document that implements it.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub(crate) struct RuleId {
     pack: Option<String>,
     name: String,

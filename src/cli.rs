@@ -725,20 +725,30 @@ fn check(args: CheckArgs, default_format: Format) -> Result<ExitCode> {
     };
     let root = std::env::current_dir()?;
     let filters = Filters { rules, severity };
-    let (workspace, report) = if let FixMode::Apply(fix) = fixes {
-        let (workspace, scanned) =
-            Workspace::scan_check_with_fix(root, config.as_deref(), &filters, &paths, fix)?;
-        let report = if workspace_fixes {
-            workspace.fix_workspace(&paths, scanned.fixed)?
-        } else {
+    let (workspace, report) = match fixes {
+        FixMode::Apply(fix) => {
+            let (workspace, scanned) =
+                Workspace::scan_check_with_fix(root, config.as_deref(), &filters, &paths, fix)?;
+            let report = if workspace_fixes {
+                workspace.fix_workspace(&paths, scanned.fixed)?
+            } else {
+                let count = scanned.fixed;
+                workspace.check_report(scanned, count)?
+            };
+            (workspace, report)
+        }
+        FixMode::Review(allowed) => {
+            let (workspace, scanned) = Workspace::scan_check_with_review(
+                root,
+                config.as_deref(),
+                &filters,
+                &paths,
+                allowed,
+            )?;
             let count = scanned.fixed;
-            workspace.check_report(scanned, count)?
-        };
-        (workspace, report)
-    } else {
-        let workspace = Workspace::open(root, config.as_deref(), &filters)?;
-        let report = workspace.check(&paths, fixes)?;
-        (workspace, report)
+            let report = workspace.check_report(scanned, count)?;
+            (workspace, report)
+        }
     };
     let policy = category_summary
         .then(|| {
@@ -767,19 +777,7 @@ fn check(args: CheckArgs, default_format: Format) -> Result<ExitCode> {
         }
     }
     if let Some(policy) = policy {
-        let mut counts = std::collections::BTreeMap::new();
-        for issue in &report.issues {
-            for category in issue.category.resolve(&policy, &issue.id) {
-                *counts.entry(category).or_insert(0) += 1;
-            }
-        }
-        eprintln!(
-            "xpd: {} remaining issues by category (categories can overlap)",
-            report.issues.len()
-        );
-        for (category, count) in counts {
-            eprintln!("  {category}: {count}");
-        }
+        print_category_summary(&policy, &report);
     }
     if report.skipped > 0 {
         Ok(ExitCode::from(CHECK_FAILED))
@@ -787,6 +785,22 @@ fn check(args: CheckArgs, default_format: Format) -> Result<ExitCode> {
         Ok(ExitCode::FAILURE)
     } else {
         Ok(ExitCode::SUCCESS)
+    }
+}
+
+fn print_category_summary(policy: &crate::category::Categories, report: &crate::report::Report) {
+    let mut counts = std::collections::BTreeMap::new();
+    for issue in &report.issues {
+        for category in issue.category.resolve(policy, &issue.id) {
+            *counts.entry(category).or_insert(0) += 1;
+        }
+    }
+    eprintln!(
+        "xpd: {} remaining issues by category (categories can overlap)",
+        report.issues.len()
+    );
+    for (category, count) in counts {
+        eprintln!("  {category}: {count}");
     }
 }
 

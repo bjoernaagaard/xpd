@@ -1,6 +1,6 @@
 //! One lint rule: an ast-grep rule, plus the settings xpd reads from its `metadata`.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::fmt;
 use std::path::{Path, PathBuf};
 
@@ -194,6 +194,8 @@ pub(crate) struct Rule {
     /// From `metadata.frameScript`: the fewest frame statements at the top of a module that
     /// make it a script, which `frames::script_start` counts.
     frame_script: Option<usize>,
+    /// Conservative CNF identifier groups required in source text for this rule to match.
+    pub(crate) required_tokens: &'static [&'static [&'static str]],
 }
 
 /// One entry of a rule's `files:` or `ignores:`, as ast-grep writes it.
@@ -350,6 +352,7 @@ impl Rule {
             style: metadata.style,
             frames,
             frame_script: metadata.frame_script,
+            required_tokens: &[],
         })
     }
 
@@ -379,6 +382,16 @@ impl Rule {
 }
 
 impl Rule {
+    pub(crate) fn matches_tokens(&self, tokens: &HashSet<&str>) -> bool {
+        self.required_tokens
+            .iter()
+            .all(|group| group.iter().any(|token| tokens.contains(token)))
+    }
+
+    pub(crate) fn has_unless_imported(&self) -> bool {
+        self.unless_imported.is_some()
+    }
+
     pub(crate) fn path_restricted(&self) -> bool {
         self.files.is_some() || self.ignores.is_some()
     }

@@ -27,22 +27,6 @@ impl Workspace {
         )
     }
 
-    pub(crate) fn check(&self, paths: &[PathBuf], mode: FixMode) -> Result<Report> {
-        let files = self.collect_files(paths)?;
-        let (scanned, fixed) = match mode {
-            FixMode::Apply(fix) => {
-                let scanned = self.scan_files(&files, fix)?;
-                let fixed = scanned.fixed;
-                (scanned, fixed)
-            }
-            FixMode::Review(allowed) => {
-                let fixed = crate::review::apply(&files, self, allowed)?;
-                (self.scan_files(&files, None)?, fixed)
-            }
-        };
-        self.check_report(scanned, fixed)
-    }
-
     pub(crate) fn check_report(
         &self,
         scanned: crate::scan::Scanned,

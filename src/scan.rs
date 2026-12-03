@@ -9,9 +9,11 @@ use std::sync::{Arc, RwLock};
 
 use anyhow::{Context, Result};
 use ast_grep_config::CombinedScan;
+use ast_grep_core::matcher::MatcherExt;
 use ast_grep_core::tree_sitter::StrDoc;
-use ast_grep_core::{Language, NodeMatch};
+use ast_grep_core::{Language, Matcher, NodeMatch};
 use ast_grep_language::SupportLang;
+use serde::{Deserialize, Serialize};
 
 use crate::bloat::FileSizeSummary;
 use crate::catalog::Catalog;
@@ -28,6 +30,7 @@ use crate::settings::Settings;
 use crate::severity::Severity;
 use crate::source::{File, files_under, is_python, language_of, read_source};
 use crate::syntax::{Node, Root, parse_as, parses_python_cells};
+use crate::venv::Distributions;
 
 /// How a file binds a name that it imports.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -260,13 +263,50 @@ struct ScanKey {
     paths: Vec<bool>,
 }
 
+enum Scanner<'c> {
+    Combined(CombinedScan<'c, SupportLang>),
+    Direct {
+        rule_kinds: Vec<Vec<usize>>,
+        max_kind: usize,
+    },
+}
+
 struct ScanPlan<'c> {
     selected: Vec<(&'c Pack, &'c Rule)>,
-    combined: CombinedScan<'c, SupportLang>,
+    scanner: Scanner<'c>,
+}
+
+/// Collects maximal ASCII identifier tokens of length at least 2 from `src`.
+pub(crate) fn collect_ident_tokens<'a>(src: &'a str, out: &mut HashSet<&'a str>) {
+    let bytes = src.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i].is_ascii_alphabetic() || bytes[i] == b'_' {
+            let start = i;
+            i += 1;
+            while i < bytes.len() && (bytes[i].is_ascii_alphanumeric() || bytes[i] == b'_') {
+                i += 1;
+            }
+            if i - start >= 2 {
+                out.insert(&src[start..i]);
+            }
+        } else {
+            i += 1;
+        }
+    }
+}
+
+/// Which package checks need `onlyWhere` AST matching during a scan.
+#[derive(Clone, Copy)]
+pub(crate) enum PackageCheckScope<'c> {
+    All,
+    None,
+    Installed(&'c Distributions),
 }
 
 pub(crate) struct ScanCache<'c> {
     catalog: &'c Catalog,
+    package_checks: PackageCheckScope<'c>,
     unused: Option<(&'c Pack, &'c Rule)>,
     restricted: Vec<(&'c Pack, &'c Rule)>,
     plans: RwLock<HashMap<ScanKey, Arc<ScanPlan<'c>>>>,
@@ -274,6 +314,15 @@ pub(crate) struct ScanCache<'c> {
 
 impl<'c> ScanCache<'c> {
     pub(crate) fn new(catalog: &'c Catalog) -> Self {
+        Self::with_package_checks(catalog, PackageCheckScope::All)
+    }
+
+    pub(crate) fn for_env(catalog: &'c Catalog, installed: Option<&'c Distributions>) -> Self {
+        let scope = installed.map_or(PackageCheckScope::None, PackageCheckScope::Installed);
+        Self::with_package_checks(catalog, scope)
+    }
+
+    fn with_package_checks(catalog: &'c Catalog, package_checks: PackageCheckScope<'c>) -> Self {
         let restricted = catalog
             .packs
             .iter()
@@ -286,6 +335,7 @@ impl<'c> ScanCache<'c> {
             .collect();
         Self {
             catalog,
+            package_checks,
             unused: catalog
                 .packs
                 .iter()
@@ -352,26 +402,48 @@ impl<'c> ScanCache<'c> {
                 );
             }
         }
-        let mut combined = CombinedScan::new(
-            selected
+        let scanner = if key.suppressions {
+            let mut combined = CombinedScan::new(
+                selected
+                    .iter()
+                    .map(|(_, rule)| &rule.config)
+                    .chain(inactive)
+                    .collect(),
+            );
+            if key.edits == Edits::Report
+                && let Some((pack, rule)) = self.unused
+            {
+                combined.set_unused_suppression_rule(&rule.config);
+                selected.push((pack, rule));
+            }
+            Scanner::Combined(combined)
+        } else {
+            let mut max_kind = 0usize;
+            let rule_kinds: Vec<Vec<usize>> = selected
                 .iter()
-                .map(|(_, rule)| &rule.config)
-                .chain(inactive)
-                .collect(),
-        );
-        if key.suppressions
-            && key.edits == Edits::Report
-            && let Some((pack, rule)) = self.unused
-        {
-            combined.set_unused_suppression_rule(&rule.config);
-            selected.push((pack, rule));
-        }
+                .map(|(_, rule)| {
+                    let Some(kinds) = rule.config.matcher.potential_kinds() else {
+                        return Vec::new();
+                    };
+                    let mut list = Vec::new();
+                    for kind in &kinds {
+                        max_kind = max_kind.max(kind);
+                        list.push(kind);
+                    }
+                    list
+                })
+                .collect();
+            Scanner::Direct {
+                rule_kinds,
+                max_kind,
+            }
+        };
         Arc::clone(
             self.plans
                 .write()
                 .expect("scan cache write lock")
                 .entry(key)
-                .or_insert_with(|| Arc::new(ScanPlan { selected, combined })),
+                .or_insert_with(|| Arc::new(ScanPlan { selected, scanner })),
         )
     }
 }
@@ -397,29 +469,103 @@ fn matched_rules<'p, 'r>(
     parsed: &Parsed<'r>,
     plan: &ScanPlan<'p>,
     file: File<'_>,
-) -> Vec<MatchedRule<'p, 'r>> {
+) -> (Vec<MatchedRule<'p, 'r>>, bool) {
     let root = parsed.root;
-    let mut matches: HashMap<_, _> = plan
-        .combined
-        .scan(root, false)
-        .matches
-        .into_iter()
-        .map(|(config, matches)| (std::ptr::from_ref(config), matches))
-        .collect();
-    plan.selected
-        .iter()
-        .copied()
-        .filter_map(|(pack, rule)| {
-            let raw = matches.remove(&std::ptr::from_ref(&rule.config))?;
-            let matches =
-                rule.retain_matches(root, raw, file.disk, pack.library_in(root, parsed.index()));
-            (!matches.is_empty()).then_some(MatchedRule {
-                pack,
-                rule,
-                matches,
-            })
-        })
-        .collect()
+    let mut cross_file = false;
+    match &plan.scanner {
+        Scanner::Combined(combined) => {
+            let mut matches: HashMap<_, _> = combined
+                .scan(root, false)
+                .matches
+                .into_iter()
+                .map(|(config, matches)| (std::ptr::from_ref(config), matches))
+                .collect();
+            let found = plan
+                .selected
+                .iter()
+                .copied()
+                .filter_map(|(pack, rule)| {
+                    let raw = matches.remove(&std::ptr::from_ref(&rule.config))?;
+                    if rule.has_unless_imported() {
+                        cross_file = true;
+                    }
+                    let matches = rule.retain_matches(
+                        root,
+                        raw,
+                        file.disk,
+                        pack.library_in(root, parsed.src, parsed.index()),
+                    );
+                    (!matches.is_empty()).then_some(MatchedRule {
+                        pack,
+                        rule,
+                        matches,
+                    })
+                })
+                .collect();
+            (found, cross_file)
+        }
+        Scanner::Direct {
+            rule_kinds,
+            max_kind,
+        } => {
+            let tokens = parsed.ident_tokens();
+            let mut active_by_kind: Vec<Vec<usize>> = vec![Vec::new(); max_kind + 1];
+            let mut any_active = false;
+            for (idx, (_, rule)) in plan.selected.iter().enumerate() {
+                if !rule.matches_tokens(tokens) {
+                    continue;
+                }
+                for &kind in &rule_kinds[idx] {
+                    active_by_kind[kind].push(idx);
+                    any_active = true;
+                }
+            }
+            if !any_active {
+                return (Vec::new(), false);
+            }
+            let mut raw_by_rule: Vec<Vec<NodeMatch<'r, StrDoc<SupportLang>>>> =
+                (0..plan.selected.len()).map(|_| Vec::new()).collect();
+            for node in root.root().dfs() {
+                let kind = usize::from(node.kind_id());
+                let Some(rule_indices) = active_by_kind.get(kind) else {
+                    continue;
+                };
+                for &idx in rule_indices {
+                    if let Some(matched) =
+                        plan.selected[idx].1.config.matcher.match_node(node.clone())
+                    {
+                        raw_by_rule[idx].push(matched);
+                    }
+                }
+            }
+            let found = plan
+                .selected
+                .iter()
+                .copied()
+                .zip(raw_by_rule)
+                .filter_map(|((pack, rule), raw)| {
+                    if raw.is_empty() {
+                        return None;
+                    }
+                    if rule.has_unless_imported() {
+                        cross_file = true;
+                    }
+                    let matches = rule.retain_matches(
+                        root,
+                        raw,
+                        file.disk,
+                        pack.library_in(root, parsed.src, parsed.index()),
+                    );
+                    (!matches.is_empty()).then_some(MatchedRule {
+                        pack,
+                        rule,
+                        matches,
+                    })
+                })
+                .collect();
+            (found, cross_file)
+        }
+    }
 }
 
 /// One issue with the place of its match in the source, which a caller that edits the text
@@ -439,6 +585,20 @@ pub(crate) struct Found {
 impl Found {
     pub(crate) fn id(&self) -> &RuleId {
         &self.issue.id
+    }
+
+    pub(crate) fn raw_issue(&self) -> &Issue {
+        &self.issue
+    }
+
+    pub(crate) fn from_cached(issue: Issue, range: Range<usize>, fix: Option<Fix>) -> Self {
+        Self {
+            issue,
+            labels: Vec::new(),
+            range,
+            fix,
+            fix_plan: None,
+        }
     }
 
     pub(crate) fn issue(&self) -> Issue {
@@ -483,12 +643,13 @@ pub(crate) struct Label {
     pub(crate) message: Option<String>,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub(crate) struct Fix {
     pub(crate) level: Applicability,
     pub(crate) replacements: Vec<Replacement>,
     pub(crate) import_offset: usize,
     imports: BTreeMap<String, String>,
+    validated_layer: Option<(usize, usize)>,
 }
 
 impl Fix {
@@ -513,7 +674,7 @@ impl Fix {
 }
 
 /// New text for a range of bytes of the source.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub(crate) struct Replacement {
     pub(crate) range: Range<usize>,
     pub(crate) text: String,
@@ -657,6 +818,25 @@ impl ScanCache<'_> {
     }
 
     pub(crate) fn report(&self, file: File<'_>, src: &str, settings: &Settings) -> Linted {
+        self.report_with_python_hint(file, src, settings, PythonHint::Unknown)
+    }
+
+    pub(crate) fn report_known_python(
+        &self,
+        file: File<'_>,
+        src: &str,
+        settings: &Settings,
+    ) -> Linted {
+        self.report_with_python_hint(file, src, settings, PythonHint::Valid)
+    }
+
+    fn report_with_python_hint(
+        &self,
+        file: File<'_>,
+        src: &str,
+        settings: &Settings,
+        python_hint: PythonHint,
+    ) -> Linted {
         let language = language_of(file.path);
         if !self
             .catalog
@@ -667,7 +847,19 @@ impl ScanCache<'_> {
             return Linted::default();
         }
         let root = parse_as(src, language);
-        self.report_parsed(file, src, &root, settings, ReportMode::Full)
+        let parsed = Parsed::new(src, language, &root);
+        if python_hint == PythonHint::Valid && language == SupportLang::Python {
+            let _ = parsed.python.set(true);
+        }
+        analyze_parsed(
+            file,
+            &parsed,
+            self,
+            settings,
+            Edits::Report,
+            ReportMode::Full,
+        )
+        .in_source_order()
     }
 
     /// Lints an already-parsed file, optionally skipping fixes, labels, and package-check calls.
@@ -700,6 +892,12 @@ impl ScanCache<'_> {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum PythonHint {
+    Unknown,
+    Valid,
+}
+
 /// How much diagnostic metadata a report scan computes per matched rule.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ReportMode {
@@ -716,12 +914,20 @@ pub(crate) struct Linted {
     pub(crate) found: Vec<Found>,
     /// What the `onlyWhere` shapes of the package checks matched.
     pub(crate) calls: Calls,
+    /// True when any matched rule inspected imported sibling files via `unlessImported`.
+    pub(crate) cross_file: bool,
 }
 
 impl Linted {
     fn in_source_order(mut self) -> Self {
         self.found.sort_by_key(|found| found.issue.position);
         self
+    }
+
+    pub(crate) fn has_proposals(&self, allowed: Applicability) -> bool {
+        self.found
+            .iter()
+            .any(|found| found.fix.as_ref().is_some_and(|fix| fix.level <= allowed))
     }
 
     pub(crate) fn proposals(&self, allowed: Applicability) -> Vec<(&Found, &Fix)> {
@@ -891,10 +1097,7 @@ fn analyze_parsed(
         file,
         settings,
     );
-    let calls = match (edits, mode) {
-        (Edits::Report, ReportMode::Full) => Calls::find(file.path, root, &applicable, catalog),
-        _ => Calls::default(),
-    };
+    let calls = find_package_calls(file.path, root, &applicable, cache, edits, mode);
 
     let context = FixContext {
         parsed,
@@ -903,11 +1106,12 @@ fn analyze_parsed(
     let file_sizes = OnceCell::new();
     let look_alikes = OnceCell::new();
     let mut found = Vec::new();
+    let (matched, cross_file) = matched_rules(parsed, &plan, file);
     for MatchedRule {
         pack,
         rule,
         matches,
-    } in matched_rules(parsed, &plan, file)
+    } in matched
     {
         let level = (mode == ReportMode::Full)
             .then(|| rule.fix.filter(|level| edits.includes(*level)))
@@ -965,7 +1169,30 @@ fn analyze_parsed(
     if matches!(edits, Edits::Report) && mode == ReportMode::Full {
         parsed.validate(found.iter_mut().map(|finding| &mut finding.fix));
     }
-    Linted { found, calls }
+    Linted {
+        found,
+        calls,
+        cross_file,
+    }
+}
+
+fn find_package_calls(
+    path: &Path,
+    root: &Root,
+    applicable: &[&Pack],
+    cache: &ScanCache<'_>,
+    edits: Edits,
+    mode: ReportMode,
+) -> Calls {
+    match (edits, mode, cache.package_checks) {
+        (Edits::Report, ReportMode::Full, PackageCheckScope::All) => {
+            Calls::find(path, root, applicable, cache.catalog, None)
+        }
+        (Edits::Report, ReportMode::Full, PackageCheckScope::Installed(installed)) => {
+            Calls::find(path, root, applicable, cache.catalog, Some(installed))
+        }
+        _ => Calls::default(),
+    }
 }
 
 fn push_matched_found(
@@ -1212,7 +1439,9 @@ fn repeated_imports(root: &Root) -> usize {
 struct Parsed<'s> {
     root: &'s Root,
     packs: OnceCell<Vec<usize>>,
+    imported: OnceCell<Vec<String>>,
     index: OnceCell<FileIndex<'s>>,
+    tokens: OnceCell<HashSet<&'s str>>,
     imports: OnceCell<Option<Vec<Import>>>,
     src: &'s str,
     language: SupportLang,
@@ -1229,7 +1458,9 @@ impl<'s> Parsed<'s> {
         Self {
             root,
             packs: OnceCell::new(),
+            imported: OnceCell::new(),
             index: OnceCell::new(),
+            tokens: OnceCell::new(),
             imports: OnceCell::new(),
             src,
             language,
@@ -1239,14 +1470,50 @@ impl<'s> Parsed<'s> {
         }
     }
 
+    fn imported_modules(&self) -> &[String] {
+        self.imported.get_or_init(|| {
+            if self.language != SupportLang::Python || !self.src.contains("import") {
+                return Vec::new();
+            }
+            let mut modules = Vec::new();
+            for node in self.root.root().dfs() {
+                match &*node.kind() {
+                    "import_statement" => {
+                        for child in node.field_children("name") {
+                            match &*child.kind() {
+                                "dotted_name" => modules.push(child.text().into_owned()),
+                                "aliased_import" => {
+                                    if let Some(name) = child.field("name") {
+                                        modules.push(name.text().into_owned());
+                                    }
+                                }
+                                _ => {}
+                            }
+                        }
+                    }
+                    "import_from_statement" => {
+                        if let Some(module) = node.field("module_name")
+                            && module.kind() == "dotted_name"
+                        {
+                            modules.push(module.text().into_owned());
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            modules
+        })
+    }
+
     fn applicable_packs(&self, catalog: &Catalog) -> &[usize] {
         self.packs.get_or_init(|| {
+            let imported = self.imported_modules();
             catalog
                 .packs
                 .iter()
                 .enumerate()
                 .filter_map(|(i, pack)| {
-                    pack.applies(self.root, self.src, self.language)
+                    pack.applies(self.root, self.src, self.language, imported)
                         .then_some(i)
                 })
                 .collect()
@@ -1255,6 +1522,14 @@ impl<'s> Parsed<'s> {
 
     fn index(&self) -> &FileIndex<'s> {
         self.index.get_or_init(|| FileIndex::new(self.root))
+    }
+
+    fn ident_tokens(&self) -> &HashSet<&'s str> {
+        self.tokens.get_or_init(|| {
+            let mut out = HashSet::new();
+            collect_ident_tokens(self.src, &mut out);
+            out
+        })
     }
 
     /// Whether `after`, the file with some fixes applied, is still valid code. Python is parsed
@@ -1308,22 +1583,30 @@ impl<'s> Parsed<'s> {
                 None => layers.push(vec![slot]),
             }
         }
-        for mut layer in layers {
-            self.validate_group(&mut layer);
+        for (layer_id, mut layer) in layers.into_iter().enumerate() {
+            self.validate_group(&mut layer, Some(layer_id));
         }
     }
 
-    fn validate_group(&self, group: &mut [&mut Option<Fix>]) {
+    fn validate_group(&self, group: &mut [&mut Option<Fix>], whole_layer: Option<usize>) {
         let applied: Vec<_> = group.iter().map(|slot| fix_in(slot.as_ref())).collect();
         if self.accepts(&apply_fixes(self.src, &applied), Some(&applied)) {
+            if let Some(layer_id) = whole_layer {
+                let len = group.len();
+                for slot in group.iter_mut() {
+                    if let Some(fix) = slot.as_mut() {
+                        fix.validated_layer = Some((layer_id, len));
+                    }
+                }
+            }
             return;
         }
         if let [slot] = group {
             **slot = None;
         } else {
             let (first, second) = group.split_at_mut(group.len() / 2);
-            self.validate_group(first);
-            self.validate_group(second);
+            self.validate_group(first, None);
+            self.validate_group(second, None);
         }
     }
 }
@@ -1373,6 +1656,20 @@ impl<'s> EditBatch<'s> {
 
     pub(crate) fn len(&self) -> usize {
         self.0.len()
+    }
+
+    pub(crate) fn is_prevalidated(&self) -> bool {
+        if self.0.len() <= 1 {
+            return true;
+        }
+        let Some((layer_id, layer_len)) = self.0[0].validated_layer else {
+            return false;
+        };
+        layer_len == self.0.len()
+            && self
+                .0
+                .iter()
+                .all(|fix| fix.validated_layer == Some((layer_id, layer_len)))
     }
 
     pub(crate) fn apply(&self, source: &str) -> String {
@@ -1506,6 +1803,7 @@ impl FixContext<'_, '_> {
             replacements,
             import_offset,
             imports,
+            validated_layer: None,
         })
     }
 }
