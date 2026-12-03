@@ -15,14 +15,48 @@ use ast_grep_core::tree_sitter::StrDoc;
 use ast_grep_core::{Matcher, NodeMatch};
 use ast_grep_language::SupportLang;
 
-use crate::syntax::Node;
+use crate::syntax::{Node, Root};
 
 /// A shape of code that a pack's manifest or rule metadata names, as an ast-grep rule.
 pub(crate) type Shape = ast_grep_config::Rule;
 
+/// Identifier occurrences and import statements in one parsed source snapshot.
+#[derive(Default)]
+pub(crate) struct FileIndex<'t> {
+    identifiers: HashMap<&'t str, Vec<Node<'t>>>,
+    pub(crate) import_nodes: Vec<Node<'t>>,
+    pub(crate) wildcard: bool,
+}
+
+impl<'t> FileIndex<'t> {
+    pub(crate) fn new(root: &'t Root) -> Self {
+        let mut index = Self::default();
+        for node in root.root().dfs() {
+            match node.kind().as_ref() {
+                "identifier" => index
+                    .identifiers
+                    .entry(&root.source()[node.range()])
+                    .or_default()
+                    .push(node),
+                "wildcard_import" => index.wildcard = true,
+                "import_statement" | "aliased_import" | "import_from_statement" => {
+                    index.import_nodes.push(node);
+                }
+                _ => {}
+            }
+        }
+        index
+    }
+
+    pub(crate) fn occurrences(&self, name: &str) -> &[Node<'t>] {
+        self.identifiers.get(name).map_or(&[], Vec::as_slice)
+    }
+}
+
 /// A pack's library as one file uses it, which a value proof starts from.
 #[derive(Clone, Copy)]
-pub(crate) struct Library<'p> {
+pub(crate) struct Library<'p, 't> {
+    pub(crate) index: &'p FileIndex<'t>,
     /// The name the library is imported by.
     pub(crate) module: &'p str,
     /// The expression that stands for the library's module in this file. `None` in a file
@@ -64,7 +98,7 @@ pub(crate) struct Parameter<'t> {
 /// annotation that `proof` matches, as in `fig: go.Figure`, stands for the value. The variable
 /// is proven when `proof` matches each of them, its constructor or type is bound to an import
 /// of `library`, and there is at least one.
-pub(crate) fn holds<M: Matcher>(usage: &Node<'_>, proof: &M, library: Library<'_>) -> bool {
+pub(crate) fn holds<M: Matcher>(usage: &Node<'_>, proof: &M, library: Library<'_, '_>) -> bool {
     let mut proven = false;
     let mut followed = HashSet::new();
     let mut open = vec![usage.clone()];
@@ -102,7 +136,7 @@ pub(crate) fn holds<M: Matcher>(usage: &Node<'_>, proof: &M, library: Library<'_
 }
 
 /// Matches a value only when the imports captured by the shape still bind its aliases.
-fn matches<M: Matcher>(value: &Node<'_>, proof: &M, library: Library<'_>) -> bool {
+fn matches<M: Matcher>(value: &Node<'_>, proof: &M, library: Library<'_, '_>) -> bool {
     proof
         .match_node(value.clone())
         .is_some_and(|found| imports_match(&found, value) && library_value(value, library))
@@ -111,7 +145,7 @@ fn matches<M: Matcher>(value: &Node<'_>, proof: &M, library: Library<'_>) -> boo
 /// The constructor or annotation must start at a name currently imported from this library, or
 /// at the expression that stands for its module in this file. Follow method chains to their
 /// constructor, without treating data arguments as imports.
-fn library_value(value: &Node<'_>, library: Library<'_>) -> bool {
+fn library_value(value: &Node<'_>, library: Library<'_, '_>) -> bool {
     if (library.stand_in).is_some_and(|stand_in| stand_in.match_node(value.clone()).is_some()) {
         return true;
     }
@@ -126,23 +160,25 @@ fn library_value(value: &Node<'_>, library: Library<'_>) -> bool {
             .named_children()
             .next()
             .is_some_and(|child| library_value(&child, library)),
-        "identifier" => value.root().root().dfs().any(|bound| {
-            bound.kind() == "identifier"
-                && bound.text() == value.text()
-                && import_binding(&bound).is_some_and(|module| {
+        "identifier" => library
+            .index
+            .occurrences(&value.text())
+            .iter()
+            .any(|bound| {
+                import_binding(bound).is_some_and(|module| {
                     (module == library.module
                         || module
                             .strip_prefix(library.module)
                             .is_some_and(|tail| tail.starts_with('.')))
-                        && imported_at(value, &bound)
+                        && imported_at(value, bound)
                 })
-        }),
+            }),
         _ => false,
     }
 }
 
 /// The names of one file that imports of one library bind, found once for the many uses that a
-/// proof asks about. [`library_value`] walks the whole file for each use.
+/// proof asks about.
 pub(crate) struct LibraryNames<'t> {
     /// The name the library is imported by.
     module: &'static str,

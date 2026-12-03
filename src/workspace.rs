@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -9,7 +9,7 @@ use crate::fix_safety::Applicability;
 use crate::pack;
 use crate::package_check::{self, Calls};
 use crate::report::Issue;
-use crate::scan::{self, Edits, Fixed, Linted, Scanned};
+use crate::scan::{self, Fixed, Linted, Scanned};
 use crate::settings::Settings;
 use crate::source::File;
 use crate::style::Style;
@@ -47,6 +47,7 @@ impl Workspace {
         config: Option<&Path>,
         filters: &Filters,
         paths: &[PathBuf],
+        fix: Option<Applicability>,
     ) -> Result<(Self, Scanned)> {
         use rayon::prelude::*;
         let settings = Settings::find(&root)?;
@@ -56,25 +57,75 @@ impl Workspace {
         let (mut catalog, selected) =
             Catalog::check_local(config.as_deref(), installed, settings.style, filters)?;
         let files = scan::collect_files(&root, paths, &catalog)?;
-        let sources: Vec<_> = files
-            .into_par_iter()
+        let mut sources: Vec<_> = files
+            .par_iter()
             .map(|path| {
-                let disk = root.join(&path);
+                let disk = root.join(path);
                 let source = crate::source::read_source(File {
-                    path: &path,
+                    path,
                     disk: Some(&disk),
                 });
                 (path, source)
             })
             .collect();
-        let needed = sources
+        let mut needed: HashSet<_> = sources
             .par_iter()
             .flat_map_iter(|(_, source)| {
                 pack::source_modules(source.as_deref().unwrap_or_default())
             })
             .collect();
-        catalog.add_check_packs(&needed, selected.as_ref(), installed)?;
-        let scanned = scan::scan_sources(&root, sources, &catalog, &settings);
+        let local = catalog.packs.clone();
+        let mut results = Vec::with_capacity(files.len());
+        loop {
+            catalog.add_check_packs(&local, &needed, selected.as_ref(), installed)?;
+            let cache = scan::ScanCache::new(&catalog);
+            let pass = sources
+                .into_par_iter()
+                .map(|(path, source)| {
+                    let disk = root.join(path);
+                    let file = File {
+                        path,
+                        disk: Some(&disk),
+                    };
+                    let mut missing = HashSet::new();
+                    let scanned = scan::scan_source(
+                        file,
+                        source.as_deref(),
+                        &cache,
+                        &settings,
+                        fix,
+                        |after| {
+                            missing.extend(pack::source_modules(after).filter(|module| {
+                                !needed.contains(module)
+                                    && selected.as_ref().is_none_or(|s| s.contains(module))
+                            }));
+                            missing.is_empty()
+                        },
+                    )?;
+                    Ok((path, source, missing, scanned))
+                })
+                .collect::<Result<Vec<_>>>()?;
+            sources = Vec::new();
+            for (path, source, missing, scanned) in pass {
+                if missing.is_empty() {
+                    results.push(scanned);
+                } else {
+                    needed.extend(missing);
+                    sources.push((path, source));
+                }
+            }
+            if sources.is_empty() {
+                break;
+            }
+        }
+        let scanned = scan::finish_scan(
+            &root,
+            &files,
+            &catalog,
+            &settings,
+            fix,
+            scan::collect_scanned(results),
+        )?;
         Ok((
             Self {
                 root,
@@ -180,7 +231,7 @@ impl Workspace {
     }
 
     pub(crate) fn analyze(&self, file: File<'_>, source: &str) -> Linted {
-        scan::analyze(file, source, &self.catalog, &self.settings, Edits::Report)
+        scan::analyze(file, source, &self.catalog, &self.settings)
     }
 
     pub(crate) fn fix(&self, file: File<'_>, source: String, allowed: Applicability) -> Fixed {

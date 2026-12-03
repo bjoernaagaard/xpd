@@ -709,10 +709,11 @@ fn check(args: CheckArgs, default_format: Format) -> Result<ExitCode> {
     };
     let root = std::env::current_dir()?;
     let filters = Filters { rules, severity };
-    let (workspace, report) = if matches!(fixes, FixMode::Apply(None)) {
+    let (workspace, report) = if let FixMode::Apply(fix) = fixes {
         let (workspace, scanned) =
-            Workspace::scan_check(root, config.as_deref(), &filters, &paths)?;
-        let report = workspace.check_report(scanned, 0)?;
+            Workspace::scan_check(root, config.as_deref(), &filters, &paths, fix)?;
+        let count = scanned.fixed;
+        let report = workspace.check_report(scanned, count)?;
         (workspace, report)
     } else {
         let workspace = Workspace::open(root, config.as_deref(), &filters)?;

@@ -709,8 +709,13 @@ impl Pack {
     }
 
     /// The pack's library as the parsed file uses it.
-    pub(crate) fn library_in(&self, root: &Root) -> Library<'_> {
+    pub(crate) fn library_in<'p, 't>(
+        &'p self,
+        root: &Root,
+        index: &'p crate::names::FileIndex<'t>,
+    ) -> Library<'p, 't> {
         Library {
+            index,
             module: &self.module,
             stand_in: self.stand_in(root),
         }

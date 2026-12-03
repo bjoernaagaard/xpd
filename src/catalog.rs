@@ -222,6 +222,7 @@ impl Catalog {
 
     pub(crate) fn add_check_packs(
         &mut self,
+        local: &[Arc<Pack>],
         needed: &HashSet<&str>,
         selected: Option<&HashSet<&str>>,
         installed: Option<&Distributions>,
@@ -230,7 +231,7 @@ impl Catalog {
             pack::check_packs(needed, selected, installed).context("invalid embedded rules")?;
         self.versions
             .extend(installed_pack_versions(&packs, installed));
-        packs.append(&mut self.packs);
+        packs.extend_from_slice(local);
         if self.filters.is_empty() {
             packs.push(Pack::suppressions()?);
         }

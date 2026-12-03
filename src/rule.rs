@@ -360,6 +360,10 @@ impl Rule {
 }
 
 impl Rule {
+    pub(crate) fn path_restricted(&self) -> bool {
+        self.files.is_some() || self.ignores.is_some()
+    }
+
     /// Whether the rule runs on the file at `path`, by its `files:` and `ignores:` globs. A glob
     /// matches the path as it was given, so it starts with `**/` to match at any depth.
     pub(crate) fn runs_on(&self, path: &Path) -> bool {
@@ -378,7 +382,7 @@ impl Rule {
         root: &'r Root,
         matches: Vec<NodeMatch<'r, StrDoc<SupportLang>>>,
         disk: Option<&Path>,
-        library: Library<'_>,
+        library: Library<'_, '_>,
     ) -> Vec<NodeMatch<'r, StrDoc<SupportLang>>> {
         if !self.python_checks {
             return matches;

@@ -1,3 +1,4 @@
+use crate::names::FileIndex;
 use crate::scan::Replacement;
 use crate::syntax::Node;
 use serde::Deserialize;
@@ -11,7 +12,12 @@ pub(crate) enum Rewrite {
 }
 
 impl Rewrite {
-    pub(crate) fn statement(self, expr: &Node<'_>, source: &str) -> Option<Replacement> {
+    pub(crate) fn statement(
+        self,
+        expr: &Node<'_>,
+        source: &str,
+        index: &FileIndex<'_>,
+    ) -> Option<Replacement> {
         let (statement, scope, indent) = enclosing_statement(expr, source)?;
         let returned = statement.named_children().next()?;
         let assignment = (returned.kind() == "assignment").then_some(&returned);
@@ -19,12 +25,13 @@ impl Rewrite {
             Some(assign) => assign.field("right")?,
             None => returned.clone(),
         };
-        let collected = fresh_name(expr, "collected");
+        let collected = fresh_name(index, "collected");
         let mut lines = Vec::new();
         let direct = expr.range() == value.range();
         let mut replacements = Vec::new();
         if !direct {
             bind_call_arguments(
+                index,
                 expr,
                 &value,
                 &statement,
@@ -69,7 +76,9 @@ impl Rewrite {
                 } else {
                     lines.push(format!("{result} = {init}"));
                 }
-                lines.extend(inline_loop(expr, source, &scope, &result, self, indent)?);
+                lines.extend(inline_loop(
+                    index, expr, source, &scope, &result, self, indent,
+                )?);
                 if direct_target.is_none() {
                     if direct {
                         replacements.push((expr.range(), collected));
@@ -86,14 +95,10 @@ impl Rewrite {
     }
 }
 
-fn fresh_name(expr: &Node<'_>, base: &str) -> String {
-    let root = expr.root().root();
+fn fresh_name(index: &FileIndex<'_>, base: &str) -> String {
     let mut name = base.to_owned();
     let mut suffix = 1;
-    while root
-        .dfs()
-        .any(|node| crate::names::is_identifier_named(&node, &name))
-    {
+    while !index.occurrences(&name).is_empty() {
         suffix += 1;
         name = format!("{base}_{suffix}");
     }
@@ -116,6 +121,7 @@ fn replace_ranges(
 }
 
 fn inline_loop(
+    index: &FileIndex<'_>,
     expr: &Node<'_>,
     source: &str,
     scope: &Node<'_>,
@@ -154,7 +160,7 @@ fn inline_loop(
         let line = match clause.kind().as_ref() {
             "for_in_clause" => {
                 loops += 1;
-                for_header(expr, &clause, scope, source, loops, &mut names)?
+                for_header(index, expr, &clause, scope, source, loops, &mut names)?
             }
             "if_clause" if !clause.text().contains('\n') => {
                 format!("{}:", renamed(&clause, &names, source))
@@ -187,14 +193,14 @@ fn inline_loop(
         }
     };
     if body.kind() == "pair" {
-        let key = fresh_name(expr, "item_key");
+        let key = fresh_name(index, "item_key");
         lines.push(format!("{pad}{key} = {}", expression(&body.field("key")?)));
         lines.push(format!(
             "{pad}{result}[{key}] = {}",
             expression(&body.field("value")?)
         ));
     } else {
-        let item = fresh_name(expr, "item");
+        let item = fresh_name(index, "item");
         lines.push(format!("{pad}{item} = {}", expression(&body)));
         lines.push(format!("{pad}{result}.append({item})"));
     }
@@ -202,6 +208,7 @@ fn inline_loop(
 }
 
 fn bind_call_arguments(
+    index: &FileIndex<'_>,
     expr: &Node<'_>,
     value: &Node<'_>,
     statement: &Node<'_>,
@@ -239,10 +246,10 @@ fn bind_call_arguments(
     {
         return None;
     }
-    let target = fresh_name(expr, "call_target");
+    let target = fresh_name(index, "call_target");
     lines.push(format!("{target} = {}", callable.text()));
     replacements.push((callable.range(), target));
-    for (index, earlier) in args
+    for (position, earlier) in args
         .named_children()
         .take_while(|node| node.range() != argument.range())
         .enumerate()
@@ -265,7 +272,7 @@ fn bind_call_arguments(
         {
             continue;
         }
-        let name = fresh_name(expr, &format!("argument_{}", index + 1));
+        let name = fresh_name(index, &format!("argument_{}", position + 1));
         lines.push(format!("{name} = {}", prior.text()));
         replacements.push((prior.range(), name));
     }
@@ -349,8 +356,9 @@ fn enclosing_statement<'t, 's>(
     if indent.is_empty() || !indent.bytes().all(|byte| byte == b' ') {
         return None;
     }
-    let root = expr.root().root();
-    if root
+    if expr
+        .root()
+        .root()
         .dfs()
         .any(|node| node.kind() == "identifier" && !node.text().is_ascii())
     {
@@ -400,6 +408,7 @@ fn renamed(
 }
 
 fn for_header(
+    index: &FileIndex<'_>,
     expr: &Node<'_>,
     clause: &Node<'_>,
     scope: &Node<'_>,
@@ -459,7 +468,7 @@ fn for_header(
             _ if original.starts_with("argument_") => format!("loop_{original}"),
             _ => original.clone(),
         };
-        let replacement = fresh_name(expr, &base);
+        let replacement = fresh_name(index, &base);
         if names.values().any(|used| used == &replacement) {
             return None;
         }
