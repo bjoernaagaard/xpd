@@ -372,6 +372,7 @@ fn scaffold_template(form: &str) -> Option<&'static str> {
         "histogram" => include_str!("../../rules/xpd/create/histogram.py.tmpl"),
         "line" => include_str!("../../rules/xpd/create/line.py.tmpl"),
         "map" => include_str!("../../rules/xpd/create/map.py.tmpl"),
+        "network" => include_str!("../../rules/xpd/create/network.py.tmpl"),
         "panels" => include_str!("../../rules/xpd/create/panels.py.tmpl"),
         "pie" => include_str!("../../rules/xpd/create/pie.py.tmpl"),
         "scatter" => include_str!("../../rules/xpd/create/scatter.py.tmpl"),

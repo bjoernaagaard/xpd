@@ -1,4 +1,4 @@
-Create a new view from a declared spec as a durable Duroxide run. You declare what the view must say, the reader task, the data file, and the column roles. xpd routes the task to a form (small multiples, an equal-area choropleth map, a treemap, and a Sankey flow diagram), scaffolds the file in the Warm Editorial house style, renders and measures every revision, and closes the run only when each mechanical finding is gone or accepted and each scoped review question is answered against the measured revision.
+Create a new view from a declared spec as a durable Duroxide run. You declare what the view must say, the reader task, the data file, and the column roles. xpd routes the task to a form (small multiples, an equal-area choropleth map, a treemap, a Sankey flow diagram, and a node-link network for associations), scaffolds the file in the Warm Editorial house style, renders and measures every revision, and closes the run only when each mechanical finding is gone or accepted and each scoped review question is answered against the measured revision.
 
 | Stage | Command | What xpd does |
 | --- | --- | --- |

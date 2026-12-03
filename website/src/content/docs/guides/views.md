@@ -48,8 +48,9 @@ Run `xpd views create start <spec.json>` to scaffold a view in the Warm Editoria
 | `map` | `geospatial` | `location`, `value` | An equal-area choropleth of a rate by ISO 3166-1 alpha-3 country code |
 | `hierarchy` | `proportions` | `value`, `levels` (list) | A treemap whose areas add up to their parents |
 | `flow` | `amounts` | `source`, `target`, `value` | A Sankey diagram whose link widths are proportional to a value |
+| `network` | `associations` | `source`, `target` | A labeled node-link diagram with a seeded NetworkX layout |
 
-Networks and Dash dashboards have no form. Write those by hand and review them with `xpd views start`.
+The `network` scaffold uses NetworkX in the project Python environment. Write Dash dashboards by hand and review them with `xpd views start`.
 
 ## List all view principles
 

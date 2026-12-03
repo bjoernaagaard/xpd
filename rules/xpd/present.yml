@@ -3476,7 +3476,7 @@ questions:
     mode: "judgment"
   - id: network-form-by-task
     tier: bad
-    task: color-and-encoding
+    task: associations
     primary_workflow: views
     workflows: ["views"]
     sources:
@@ -3775,7 +3775,7 @@ questions:
     mode: "judgment"
   - id: traceable-network-layout
     tier: bad
-    task: color-and-encoding
+    task: associations
     primary_workflow: views
     workflows: ["views"]
     sources:
@@ -3951,7 +3951,7 @@ questions:
     mode: "judgment"
   - id: network-density-reduction
     tier: bad
-    task: color-and-encoding
+    task: associations
     primary_workflow: views
     workflows: ["views"]
     sources:

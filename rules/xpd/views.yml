@@ -42,3 +42,7 @@ create_forms:
     summary: "A Sankey diagram whose link widths are proportional to a value"
     tasks: [amounts]
     roles: [source, target, value]
+  - form: network
+    summary: "A node-link diagram showing which entities connect"
+    tasks: [associations]
+    roles: [source, target]
