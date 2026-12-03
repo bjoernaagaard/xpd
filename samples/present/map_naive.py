@@ -12,4 +12,4 @@ POPULATION = pd.DataFrame({"iso3": ["NOR", "SWE", "FIN"], "population": [5.5, 10
 
 
 def figures():
-    return {"population": px.choropleth(POPULATION, locations="iso3", color="population")}
+    return {"population": px.choropleth(POPULATION, locations="iso3", color="population")}  # xpd: mercator-choropleth

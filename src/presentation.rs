@@ -120,6 +120,8 @@ pub(crate) enum Kind {
     TableCrampedCells,
     LegendInsidePlot,
     MissingLabels,
+    MissingTitle,
+    MissingSource,
 }
 
 impl Kind {
@@ -196,6 +198,8 @@ pub(crate) enum ChartKind {
     PoorBanking,
     LegendInsidePlot,
     MissingLabels,
+    MissingTitle,
+    MissingSource,
 }
 
 /// Mechanical finding kinds scoped to `xpd tables`.
@@ -249,6 +253,8 @@ pub(crate) enum ViewKind {
     TinyAxisLabels,
     LegendInsidePlot,
     MissingLabels,
+    MissingTitle,
+    MissingSource,
 }
 
 trait PresentationKind: LedgerKind<Group = Group> + Into<Kind> + TryFrom<Kind> {
@@ -362,6 +368,8 @@ impl_presentation_kind!(
         PoorBanking,
         LegendInsidePlot,
         MissingLabels,
+        MissingTitle,
+        MissingSource,
     ]
 );
 
@@ -426,6 +434,8 @@ impl_presentation_kind!(
         TinyAxisLabels,
         LegendInsidePlot,
         MissingLabels,
+        MissingTitle,
+        MissingSource,
     ]
 );
 
@@ -1394,6 +1404,7 @@ pub(crate) fn route_for(kind: &str) -> &'static str {
         "map" => "px.choropleth",
         "hierarchy" => "px.treemap or px.icicle",
         "flow" => "go.Sankey or px.parallel_categories",
+        "network" => "go.Scatter node and edge traces placed with a networkx layout",
         "view" => "make_subplots, facet_col, or structured report layout",
         _ => "facet_col, or make_subplots",
     }

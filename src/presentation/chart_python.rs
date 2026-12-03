@@ -3,6 +3,9 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::Path;
+use std::sync::LazyLock;
+
+use regex::Regex;
 
 use crate::ledger::{self, FindingPlace};
 use crate::source;
@@ -62,12 +65,20 @@ const SYM_BAR_OR_AREA: u16 = 1 << 5;
 const SYM_MPL_MARK: u16 = 1 << 6;
 const SYM_REPORTED_MPL_BOX: u16 = 1 << 7;
 const SYM_REPORTED_PLOTLY_TEMPLATE: u16 = 1 << 8;
+const SYM_SETS_TITLE: u16 = 1 << 9;
+const SYM_REPORTED_TITLE: u16 = 1 << 10;
 
 const FILE_MODULE_TEMPLATE: u8 = 1 << 0;
 const FILE_LOCAL_TEMPLATE: u8 = 1 << 1;
 const FILE_STREAMLIT: u8 = 1 << 2;
 const FILE_MPL_DESPINE: u8 = 1 << 3;
 const FILE_PACK_TEMPLATE: u8 = 1 << 4;
+const FILE_SOURCE_NOTE: u8 = 1 << 5;
+/// A string literal that reads as a source note, such as "Source: finance ledger" or "Data: ONS".
+static SOURCE_NOTE_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)\b(?:sources?|data)\s*:").expect("valid source note regex"));
+const FILE_PAGE_HOST: u8 = 1 << 6;
+const FILE_REPORTED_SOURCE: u8 = 1 << 7;
 
 /// Per-symbol static context collected in one pass before inspecting individual chart calls.
 #[derive(Default)]
@@ -199,6 +210,7 @@ pub(crate) fn survey_file(
                 library,
                 route: route_for(kind),
             });
+            inspect_headline_and_source(&figures[figures.len() - 1], &mut file_ctx, &mut findings);
         }
 
         let before = findings.len();
@@ -250,6 +262,56 @@ pub(crate) fn survey_file(
     }
 }
 
+/// Reports a chart drawn in a symbol that sets no title, once per symbol, and a file whose charts
+/// name no data source, once per file. Page hosts such as Dash and Streamlit set headlines in the
+/// page, so their charts are not asked for a title, and tables have checks of their own.
+fn inspect_headline_and_source(
+    figure: &Figure,
+    file_ctx: &mut FileContext,
+    findings: &mut Vec<Finding>,
+) {
+    if figure.kind == "table"
+        || !matches!(
+            figure.library,
+            "plotly" | "matplotlib" | "seaborn" | "pandas"
+        )
+    {
+        return;
+    }
+    let (written, symbol) = (&figure.call, &figure.symbol);
+    let place = || vec![FindingPlace::line(&figure.file, figure.line)];
+    if !file_ctx.has(FILE_PAGE_HOST)
+        && let Some(sym) = file_ctx
+            .symbols
+            .get_mut(symbol)
+            .filter(|sym| !sym.has(SYM_SETS_TITLE))
+        && !sym.has(SYM_REPORTED_TITLE)
+    {
+        sym.set(SYM_REPORTED_TITLE);
+        findings.push(Finding {
+            kind: Kind::MissingTitle,
+            key: format!("{}\nmissing-title\n{symbol}", figure.tracked),
+            places: place(),
+            evidence: format!(
+                "`{written}` in `{symbol}` draws a figure with no title. Put the takeaway in a headline, with `title=\"...\"` in plotly or pandas and `ax.set_title(\"...\")` in Matplotlib, so the reader knows what to see first."
+            ),
+            weight: 2,
+        });
+    }
+    if !file_ctx.has(FILE_REPORTED_SOURCE) && !file_ctx.has(FILE_SOURCE_NOTE) {
+        file_ctx.set(FILE_REPORTED_SOURCE);
+        findings.push(Finding {
+            kind: Kind::MissingSource,
+            key: format!("{}\nmissing-source", figure.tracked),
+            places: place(),
+            evidence: format!(
+                "`{written}` draws a figure, and no text in this file names the data source. Add a source note such as an annotation reading \"Source: ...\" below the figure."
+            ),
+            weight: 2,
+        });
+    }
+}
+
 fn collect_file_context(root: &Root, modules: &BTreeSet<&str>, text: &str) -> FileContext {
     let mut ctx = FileContext {
         flags: 0,
@@ -262,6 +324,9 @@ fn collect_file_context(root: &Root, modules: &BTreeSet<&str>, text: &str) -> Fi
     if text.contains(".spines") || text.contains("despine") {
         ctx.set(FILE_MPL_DESPINE);
     }
+    if modules.contains("dash") || ctx.has(FILE_STREAMLIT) {
+        ctx.set(FILE_PAGE_HOST);
+    }
     for node in root.root().dfs() {
         if node.kind() == "assignment"
             && let Some(left) = node.field("left")
@@ -272,13 +337,18 @@ fn collect_file_context(root: &Root, modules: &BTreeSet<&str>, text: &str) -> Fi
             }
         } else if node.kind() == "call" {
             record_call_context(&node, modules, &mut ctx, &mut callees);
+        } else if node.kind() == "string" && SOURCE_NOTE_RE.is_match(&node.text()) {
+            ctx.set(FILE_SOURCE_NOTE);
         }
     }
-    propagate_helper_templates(&mut ctx, &callees);
+    propagate_helper_flag(&mut ctx, &callees, SYM_SETS_TEMPLATE);
+    propagate_helper_flag(&mut ctx, &callees, SYM_SETS_TITLE);
     ctx
 }
 
-fn propagate_helper_templates(ctx: &mut FileContext, callees: &HashMap<String, Vec<String>>) {
+/// Marks a caller with `flag` when a helper it calls has it, and a helper with `flag` when every
+/// caller of it has it, until nothing changes.
+fn propagate_helper_flag(ctx: &mut FileContext, callees: &HashMap<String, Vec<String>>, flag: u16) {
     let mut callers_of: HashMap<String, Vec<String>> = HashMap::new();
     for (caller, targets) in callees {
         for callee in targets {
@@ -291,30 +361,26 @@ fn propagate_helper_templates(ctx: &mut FileContext, callees: &HashMap<String, V
     loop {
         let mut changed = false;
         for (caller, targets) in callees {
-            let calls_template_helper = targets.iter().any(|callee| {
-                ctx.symbols
-                    .get(callee)
-                    .is_some_and(|sym| sym.has(SYM_SETS_TEMPLATE))
-            });
-            if calls_template_helper {
+            let calls_flagged_helper = targets
+                .iter()
+                .any(|callee| ctx.symbols.get(callee).is_some_and(|sym| sym.has(flag)));
+            if calls_flagged_helper {
                 let entry = ctx.symbols.entry(caller.clone()).or_default();
-                if !entry.has(SYM_SETS_TEMPLATE) {
-                    entry.set(SYM_SETS_TEMPLATE);
+                if !entry.has(flag) {
+                    entry.set(flag);
                     changed = true;
                 }
             }
         }
         for (callee, callers) in &callers_of {
-            let all_callers_styled = !callers.is_empty()
-                && callers.iter().all(|caller| {
-                    ctx.symbols
-                        .get(caller)
-                        .is_some_and(|sym| sym.has(SYM_SETS_TEMPLATE))
-                });
-            if all_callers_styled {
+            let all_callers_flagged = !callers.is_empty()
+                && callers
+                    .iter()
+                    .all(|caller| ctx.symbols.get(caller).is_some_and(|sym| sym.has(flag)));
+            if all_callers_flagged {
                 let entry = ctx.symbols.entry(callee.clone()).or_default();
-                if !entry.has(SYM_SETS_TEMPLATE) {
-                    entry.set(SYM_SETS_TEMPLATE);
+                if !entry.has(flag) {
+                    entry.set(flag);
                     changed = true;
                 }
             }
@@ -323,6 +389,54 @@ fn propagate_helper_templates(ctx: &mut FileContext, callees: &HashMap<String, V
             break;
         }
     }
+}
+
+/// The title flags the call `node`, whose method is `method`, sets: `SYM_SETS_TITLE` when it gives
+/// a figure its title, and `SYM_CLEAN_X_TITLE` or `SYM_CLEAN_Y_TITLE` when it names an axis in
+/// words. A figure title is a `title` keyword on a figure or layout call (not on an axis, trace
+/// or legend update), Matplotlib `set_title`, `title` or `suptitle`, or `title_text` or
+/// `layout_title_text`.
+fn title_flags(node: &Node<'_>, method: &str) -> u16 {
+    let mut flags = 0;
+    if matches!(method, "set_title" | "title" | "suptitle")
+        || ((!method.starts_with("update_") || method == "update_layout")
+            && ["title", "title_text", "layout_title_text"]
+                .iter()
+                .any(|key| syntax::keyword_arg(node, key).is_some()))
+    {
+        flags |= SYM_SETS_TITLE;
+    }
+    if matches!(method, "update_layout" | "Layout" | "Figure") {
+        if py_mapping_value(node, "xaxis_title")
+            .and_then(|v| syntax::string_literal(&v))
+            .is_some_and(|title| !looks_like_identifier(&title))
+        {
+            flags |= SYM_CLEAN_X_TITLE;
+        }
+        if py_mapping_value(node, "yaxis_title")
+            .and_then(|v| syntax::string_literal(&v))
+            .is_some_and(|title| !looks_like_identifier(&title))
+        {
+            flags |= SYM_CLEAN_Y_TITLE;
+        }
+    }
+    if method == "update_xaxes"
+        && py_mapping_value(node, "title_text")
+            .or_else(|| py_mapping_value(node, "title"))
+            .and_then(|v| syntax::string_literal(&v))
+            .is_some_and(|title| !looks_like_identifier(&title))
+    {
+        flags |= SYM_CLEAN_X_TITLE;
+    }
+    if method == "update_yaxes"
+        && py_mapping_value(node, "title_text")
+            .or_else(|| py_mapping_value(node, "title"))
+            .and_then(|v| syntax::string_literal(&v))
+            .is_some_and(|title| !looks_like_identifier(&title))
+    {
+        flags |= SYM_CLEAN_Y_TITLE;
+    }
+    flags
 }
 
 fn record_callee(callees: &mut HashMap<String, Vec<String>>, symbol: &str, written: &str) {
@@ -386,36 +500,7 @@ fn record_call_context(
     {
         entry.set(SYM_DIRECT_LABELS);
     }
-    if matches!(method, "update_layout" | "Layout" | "Figure") {
-        if py_mapping_value(node, "xaxis_title")
-            .and_then(|v| syntax::string_literal(&v))
-            .is_some_and(|title| !looks_like_identifier(&title))
-        {
-            entry.set(SYM_CLEAN_X_TITLE);
-        }
-        if py_mapping_value(node, "yaxis_title")
-            .and_then(|v| syntax::string_literal(&v))
-            .is_some_and(|title| !looks_like_identifier(&title))
-        {
-            entry.set(SYM_CLEAN_Y_TITLE);
-        }
-    }
-    if method == "update_xaxes"
-        && py_mapping_value(node, "title_text")
-            .or_else(|| py_mapping_value(node, "title"))
-            .and_then(|v| syntax::string_literal(&v))
-            .is_some_and(|title| !looks_like_identifier(&title))
-    {
-        entry.set(SYM_CLEAN_X_TITLE);
-    }
-    if method == "update_yaxes"
-        && py_mapping_value(node, "title_text")
-            .or_else(|| py_mapping_value(node, "title"))
-            .and_then(|v| syntax::string_literal(&v))
-            .is_some_and(|title| !looks_like_identifier(&title))
-    {
-        entry.set(SYM_CLEAN_Y_TITLE);
-    }
+    entry.set(title_flags(node, method));
     if matches!(
         method,
         "bar" | "barh" | "Bar" | "hist" | "histogram" | "fill_between" | "stackplot" | "area"
@@ -559,8 +644,10 @@ fn classify(
             || name.starts_with("plotly.graph_objs.")
         {
             if let Some(kind) = trace_kind(&last.to_lowercase(), call) {
-                found.push((kind, "plotly"));
+                found.push((graph_layout_kind(kind, modules), "plotly"));
             }
+        } else if name.starts_with("networkx.draw") {
+            found.push(("network", "matplotlib"));
         } else if name == "plotly.subplots.make_subplots" {
             found.push(("panels", "plotly"));
         } else if name == "dash.Dash" || name == "dash.dcc.Graph" {
@@ -588,7 +675,7 @@ fn classify(
             .strip_prefix("add_")
             .and_then(|trace| trace_kind(trace, call))
     {
-        found.push((kind, "plotly"));
+        found.push((graph_layout_kind(kind, modules), "plotly"));
         return found;
     }
     if modules.contains("pandas")
@@ -640,7 +727,7 @@ fn inspect_call(
         name == "plotly.graph_objects.Table" || name == "plotly.graph_objs.Table"
     }) || (modules.contains("plotly") && method == "add_table")
     {
-        inspect_plotly_table(call, shown, tracked, line, findings);
+        inspect_plotly_table(call, symbol, file_ctx, shown, tracked, line, findings);
         return;
     }
     if resolved == Some("dash_ag_grid.AgGrid") {
@@ -1486,6 +1573,8 @@ fn inspect_mpl_ticks_and_lines(
 /// Static checks on `go.Table(header=..., cells=...)`.
 fn inspect_plotly_table(
     call: &Node<'_>,
+    symbol: &str,
+    file_ctx: &FileContext,
     shown: &str,
     tracked: &str,
     line: usize,
@@ -1510,9 +1599,23 @@ fn inspect_plotly_table(
             line,
             &mut sink,
         );
+        let written = values.text();
+        if written.contains(".columns") {
+            sink.push(
+                Kind::TableRawHeader,
+                "go-table-header-columns",
+                line,
+                format!(
+                    "`go.Table` takes its header from the frame's column names as they are (`{written}`). Spell out headers in sentence case with units."
+                ),
+                2,
+            );
+        }
     }
+    inspect_plotly_table_notes(symbol, file_ctx, line, &mut sink);
 
     if let Some(cells) = syntax::keyword_arg(call, "cells") {
+        inspect_plotly_table_cell_format(&cells, line, &mut sink);
         if let Some(fill) = py_mapping_value(&cells, "fill_color").or_else(|| {
             py_mapping_value(&cells, "fill").and_then(|f| py_mapping_value(&f, "color"))
         }) && has_nested_alternating_colors(&fill)
@@ -1544,6 +1647,66 @@ fn inspect_plotly_table(
                 2,
             );
         }
+    }
+}
+
+/// Static `go.Table` checks on the words around a table: a title in its symbol and a source note
+/// in its file.
+fn inspect_plotly_table_notes(
+    symbol: &str,
+    file_ctx: &FileContext,
+    line: usize,
+    sink: &mut LineFindingSink<'_>,
+) {
+    if !file_ctx.has(FILE_PAGE_HOST) && !file_ctx.sym_has(symbol, SYM_SETS_TITLE) {
+        sink.push(
+            Kind::TableMissingTitle,
+            &format!("go-table-missing-title\n{symbol}"),
+            line,
+            format!(
+                "`go.Table` in `{symbol}` has no title. State what the table shows, with its units and scope, in `title=\"...\"`."
+            ),
+            2,
+        );
+    }
+    if !file_ctx.has(FILE_SOURCE_NOTE) {
+        sink.push(
+            Kind::TableMissingSource,
+            "go-table-missing-source",
+            line,
+            "`go.Table` names no data source, and no text in this file does. Add a source note below the table.",
+            2,
+        );
+    }
+}
+
+/// Static `go.Table` checks on how the cells print numbers: plotly centers every cell and prints
+/// every stored decimal unless `align` and `format` say otherwise.
+fn inspect_plotly_table_cell_format(cells: &Node<'_>, line: usize, sink: &mut LineFindingSink<'_>) {
+    if py_mapping_value(cells, "align").is_none() {
+        sink.push(
+            Kind::TableNumberAlignment,
+            "go-table-default-align",
+            line,
+            "`go.Table` cells set no `align`, and plotly centers every cell, so the digits of a number column do not line up. Right-align number columns, for example `align=[\"left\", \"right\"]`.",
+            2,
+        );
+    }
+    let literal_text = py_mapping_value(cells, "values").is_some_and(|values| {
+        values.kind() == "list"
+            && values.named_children().all(|column| {
+                column.kind() == "list"
+                    && column.named_children().all(|cell| cell.kind() == "string")
+            })
+    });
+    if py_mapping_value(cells, "format").is_none() && !literal_text {
+        sink.push(
+            Kind::TableUnformattedNumbers,
+            "go-table-no-format",
+            line,
+            "`go.Table` cells set no `format`, so numbers print with every stored decimal. Round each number column to the precision the reader needs, for example `format=[None, \",.1f\"]`.",
+            2,
+        );
     }
 }
 
@@ -1696,6 +1859,20 @@ fn trace_kind(trace: &str, call: &Node<'_>) -> Option<&'static str> {
         | "scattermapbox" | "densitymap" | "densitymapbox" => "map",
         _ => return None,
     })
+}
+
+/// Graph libraries whose node positions a file draws as scatter and line traces.
+const GRAPH_LIBRARIES: [&str; 3] = ["networkx", "igraph", "graph_tool"];
+
+/// The kind of a scatter or line trace in a file that imports a graph library: such traces draw
+/// the nodes and edges of a network, so they are reviewed as one.
+fn graph_layout_kind(kind: &'static str, modules: &BTreeSet<&str>) -> &'static str {
+    if matches!(kind, "scatter" | "line") && GRAPH_LIBRARIES.iter().any(|lib| modules.contains(lib))
+    {
+        "network"
+    } else {
+        kind
+    }
 }
 
 fn seaborn_kind(function: &str) -> Option<&'static str> {

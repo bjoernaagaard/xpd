@@ -3396,7 +3396,7 @@ questions:
     principle: "Make connected paths readable"
     text: "Do the marks show which stages, events or locations are connected and make relevant flow direction and magnitude readable?"
     look: "Trace a path from source to destination. Verify that branching, signed contributions, direction, magnitude or dependencies are visible where they carry meaning."
-    kinds: ["any"]
+    kinds: ["flow", "network"]
     facts: []
     plotly: "Choose marks and channels that match the variable types and comparison task in Plotly."
     mode: "judgment"
@@ -3416,7 +3416,7 @@ questions:
     principle: "Expose hierarchy and useful depth"
     text: "Does the hierarchy view reveal the levels, memberships and comparisons that matter?"
     look: "Check tree or nested boundaries for clear depth, actual containment and accessible leaf comparisons, and whether shared subdivisions are shown as such."
-    kinds: ["any"]
+    kinds: ["hierarchy"]
     facts: []
     plotly: "Choose marks and channels that match the variable types and comparison task in Plotly."
     mode: "judgment"
@@ -3487,7 +3487,7 @@ questions:
     principle: "Choose network form by task"
     text: "Does the network representation support the intended route, adjacency or link-value reading at the displayed density?"
     look: "Compare whether a node-link view makes routes traceable or a matrix makes dense links and relevant cell values easier to look up."
-    kinds: ["any"]
+    kinds: ["network"]
     facts: []
     plotly: "Choose marks and channels that match the variable types and comparison task in Plotly."
     mode: "judgment"
@@ -3721,7 +3721,7 @@ questions:
     principle: "Include useful geographic context"
     text: "Does the thematic map provide the geographic references readers need to orient themselves and judge location or extent?"
     look: "Look for suitable background layers and landmark detail, and check whether direction or distance can be read where it matters."
-    kinds: ["any"]
+    kinds: ["map"]
     facts: []
     plotly: "Choose marks and channels that match the variable types and comparison task in Plotly."
     mode: "judgment"
@@ -3792,7 +3792,7 @@ questions:
     principle: "Reduce obstacles to path tracing"
     text: "Can readers trace the relevant links in a network or flow display through its actual layout?"
     look: "Look for avoidable crossings, bends, overlaps and ambiguous endpoints. Check that any repeated node is identifiably the same entity."
-    kinds: ["any"]
+    kinds: ["network", "flow"]
     facts: []
     plotly: "Choose marks and channels that match the variable types and comparison task in Plotly."
     mode: "judgment"
@@ -3961,7 +3961,7 @@ questions:
     principle: "Filter a dense network before drawing it"
     text: "Is a dense network filtered or grouped down to the nodes and links the question needs, instead of drawing every link at once?"
     look: "A hairball where links cover the canvas, and whether a threshold on link weight or node degree would leave the structure readable."
-    kinds: ["any"]
+    kinds: ["network"]
     facts: []
     plotly: "Filter links by weight or nodes by degree before building the go.Scatter edge traces."
     mode: "judgment"
@@ -4171,6 +4171,12 @@ findings:
     group: data-ink-and-chartjunk
   - id: missing-labels
     questions: [labels]
+    group: words-and-layout
+  - id: missing-title
+    questions: [labels, headline-states-takeaway]
+    group: words-and-layout
+  - id: missing-source
+    questions: [labels, display-provenance-and-method]
     group: words-and-layout
 conflicts:
   - question: grid

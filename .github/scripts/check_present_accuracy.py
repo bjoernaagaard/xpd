@@ -89,22 +89,16 @@ def review(command: list[str], path: Path, label: Label) -> Result:
         )
 
     reported = {finding["kind"] for finding in report["findings"]}
-    result.errors.extend(
-        ("missed", f"{kind} not reported") for kind in sorted(label.defects - reported)
-    )
-    result.errors.extend(
-        ("false", f"{kind} reported on a figure without it")
-        for kind in sorted(reported - label.defects)
-    )
+    for kind in sorted(label.defects - reported):
+        result.errors.append(("missed", f"{kind} not reported"))
+    for kind in sorted(reported - label.defects):
+        result.errors.append(("false", f"{kind} reported on a figure without it"))
 
     scoped = {item["question"] for item in report["checklist"]}
-    result.errors.extend(
-        ("scoping", f"question {name} not scoped") for name in sorted(label.require - scoped)
-    )
-    result.errors.extend(
-        ("scoping", f"question {name} scoped to a {label.kind}")
-        for name in sorted(label.forbid & scoped)
-    )
+    for name in sorted(label.require - scoped):
+        result.errors.append(("scoping", f"question {name} not scoped"))
+    for name in sorted(label.forbid & scoped):
+        result.errors.append(("scoping", f"question {name} scoped to a {label.kind}"))
     return result
 
 
@@ -118,14 +112,13 @@ def main() -> int:
     )
     args = parser.parse_args()
 
-    results = [
-        review(args.command, path, parse_label(path)) for path in sorted(CORPUS.glob("*.py"))
-    ]
+    paths = sorted(CORPUS.glob("*.py"))
+    results = [review(args.command, path, parse_label(path)) for path in paths]
     for result in results:
         for error_kind, detail in result.errors:
             sys.stdout.write(f"{result.path}: {error_kind}: {detail}\n")
 
-    totals = {error_kind: 0 for error_kind in ERROR_KINDS}
+    totals = dict.fromkeys(ERROR_KINDS, 0)
     for result in results:
         for error_kind, _ in result.errors:
             totals[error_kind] += 1

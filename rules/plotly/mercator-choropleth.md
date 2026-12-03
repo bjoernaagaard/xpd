@@ -12,6 +12,7 @@ The rule reports a shaded map drawn on a projection that does not keep areas.
 | Setting | Calls |
 | --- | --- |
 | `projection="mercator"` or `projection="equirectangular"` | `px.choropleth` |
+| No `projection` argument, and no projection set anywhere in the file, so plotly draws `equirectangular` | `px.choropleth` |
 
 ## How to fix it
 
@@ -24,6 +25,7 @@ equivalent or equal-area, allow the mapmaker to preserve areal" relationships, a
 interpretation". `"eckert4"` keeps areas for a world map and `"albers usa"` for the United
 States.
 
-The rule reads the `projection` argument of `px.choropleth` only. A projection set later with
-`fig.update_geos(projection_type=...)`, or on `go.Choropleth`, is measured by `xpd views` when
-it draws the figure.
+The rule reads the `projection` argument of `px.choropleth`, and treats a call without one as
+equirectangular unless the file sets a projection elsewhere, such as with
+`fig.update_geos(projection_type=...)`. A projection on `go.Choropleth` is measured by
+`xpd views` when it draws the figure.
