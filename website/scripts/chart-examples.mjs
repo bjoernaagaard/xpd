@@ -1,7 +1,7 @@
 import { execFile, spawn } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, relative, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { parseArgs, promisify } from 'node:util';
@@ -15,6 +15,7 @@ const script = fileURLToPath(import.meta.url);
 const website = resolve(dirname(script), '..');
 const repository = dirname(website);
 const sources = join(website, 'examples', 'charts');
+const sharedSources = join(website, 'examples', 'gallery');
 const astro = join(website, '.astro');
 const pythonHelper = join(website, 'scripts', 'chart-example.py');
 const extractor = join(repository, 'py', 'figure_facts.py');
@@ -72,7 +73,7 @@ async function stepAsync(command, args) {
   return stdout;
 }
 
-function readCatalog(xpd, ids) {
+function readCatalog(xpd, python, ids) {
   let books = {};
   const questions = [];
   for (const { workflow } of WORKFLOW_GALLERIES) {
@@ -84,20 +85,28 @@ function readCatalog(xpd, ids) {
       }
     }
   }
-  const files = readdirSync(sources, { withFileTypes: true });
-  const names = new Set(files.filter((file) => file.isFile()).map(({ name }) => name));
-  const known = new Set(questions.map(({ id }) => id));
-  const duplicates = questions.filter(({ id }, index) => questions.findIndex((question) => question.id === id) !== index).map(({ id }) => id);
-  const missing = [...known].filter((id) => !names.has(`${id}.py`));
-  const extra = files.filter(({ name }) => !names.has(name) || !name.endsWith('.py') || !known.has(name.slice(0, -3))).map(({ name }) => name);
-  console.log(`Presentation gallery coverage\nmissing: ${JSON.stringify(missing)}\nextra: ${JSON.stringify(extra)}\nduplicates: ${JSON.stringify(duplicates)}`);
-  if (extra.length || duplicates.length || (ids ? ids.some((id) => !known.has(id) || missing.includes(id)) : missing.length)) {
-    throw new Error('Presentation example coverage failed');
+  const byId = new Map(questions.map((question) => [question.id, question]));
+  const owners = new Map();
+  const problems = [];
+  function register(source, members, shared) {
+    const workflows = new Set();
+    for (const id of members) {
+      const question = byId.get(id);
+      if (!question) problems.push(`unknown principle ${id} in ${source}`);
+      else workflows.add(question.primary_workflow);
+      if (owners.has(id)) problems.push(`double coverage: ${id} in ${owners.get(id).source} and ${source}`);
+      owners.set(id, { source, members, shared });
+    }
+    if (workflows.size > 1) problems.push(`wrong gallery: ${members.map((id) => `${id} (${byId.get(id)?.gallery})`).join(', ')} in ${source}`);
   }
-  return {
-    books,
-    questions: ids ? questions.filter(({ id }) => ids.includes(id)) : questions,
-  };
+  for (const file of readdirSync(sources)) register(join(sources, file), [file.replace(/\.py$/, '')], false);
+  const shared = JSON.parse(step(python, [pythonHelper, 'catalog', sharedSources]));
+  for (const [file, members] of Object.entries(shared)) register(join(sharedSources, file), members, true);
+  for (const id of byId.keys()) if (!owners.has(id)) problems.push(`missing principle: ${id}`);
+  for (const id of ids ?? []) if (!byId.has(id)) problems.push(`unknown principle: ${id}`);
+  if (problems.length) throw new Error(`Presentation example coverage failed\n${problems.join('\n')}`);
+  return { books, questions, owners };
+
 }
 
 function startPythonWorker(python) {
@@ -187,17 +196,17 @@ function resolveQuotedBook(question, example, booksMeta) {
   throw new Error(`example quote on p. ${page} for ${question.id} does not match any source in charts.yml`);
 }
 
-async function generateExample(worker, question, booksMeta, paths, xpd, version, order) {
-  const { id } = question;
-  const workflow = question.primary_workflow ?? 'charts';
-  const source = join(sources, `${id}.py`);
+async function generateExample(worker, group, booksMeta, paths, xpd, version, orders) {
+  const { source, members, shared } = group;
+  const id = basename(source, '.py');
+  const workflow = members[0].primary_workflow;
+  const color = members.some((question) => question.id === 'color-deficient');
   try {
     const work = join(paths.work, id);
     const assets = join(paths.assets, id);
     mkdirSync(work);
     mkdirSync(assets);
-    const { cached, example, table } = await worker.call({ id, source, work, assets });
-    checkMetadata(example, source);
+    const { cached, example: metadata, table } = await worker.call({ id, source, work, assets, color });
     const reports = {};
     for (const variant of variants) {
       try {
@@ -209,7 +218,7 @@ async function generateExample(worker, question, booksMeta, paths, xpd, version,
     const extraLogs = [];
     for (const variant of variants) {
       copyFileSync(join(work, `${variant}.py`), join(assets, `${variant}.py`));
-      if (id === 'color-deficient' && variant === 'before') {
+      if (color && variant === 'before') {
         const publicReport = await measureFigure(xpd, workflow, variant, join(work, 'before.py'), join(work, 'public-before.adapter.json'));
         if (publicReport.findings.some(({ kind }) => kind === 'cvd-collision')) {
           throw new Error(`public before color gate: ${JSON.stringify(publicReport.findings)}`);
@@ -219,44 +228,53 @@ async function generateExample(worker, question, booksMeta, paths, xpd, version,
         copyFileSync(join(work, `${variant}.json`), join(assets, `${variant}.json`));
       }
     }
-    const citationList = (question.sources ?? []).map((src) => ({
-      book: src.book,
-      short: booksMeta?.[src.book]?.short ?? src.book,
-      title: booksMeta?.[src.book]?.title ?? src.book,
-      page: src.page,
-      chapter: src.chapter,
-    }));
-    const quotedBook = resolveQuotedBook(question, example, booksMeta);
-    const props = {
-      id,
-      example,
-      table,
-      version,
-      csv: existsSync(join(assets, 'values.csv')),
-      rules: question.rules,
-      tier: question.tier,
-      task: question.task,
-      mode: question.mode,
-      sources: citationList,
-      quotedBook,
-      primaryBook: booksMeta?.[quotedBook]?.title ?? booksMeta?.tufte?.title ?? '',
-      gallery: galleryOf(workflow),
-    };
-    const pagesDir = paths.pagesByWorkflow[workflow];
-    writeFileSync(join(pagesDir, `${id}.mdx`), page({
-      title: yaml(question.principle),
-      description: yaml(example.after.caption),
-      editUrl: yaml(editUrl(`website/examples/charts/${id}.py`)),
-      sidebar: { order },
-    }, `import ChartExample from '../../../../components/ChartExample.astro';\n\n<ChartExample {...${JSON.stringify(props)}} />`));
-    return {
-      question,
-      workflow,
-      cached,
-      reports,
-      extraLogs,
-      item: {
-        id,
+    validateReview(members, reports, shared);
+    for (const line of extraLogs) console.log(line);
+    const items = members.map((question) => {
+      const member = metadata.principles?.[question.id];
+      const example = shared ? {
+        source: metadata.source, question: member.question, book: member.book,
+        before: { caption: member.before?.caption, summary: metadata.before?.summary },
+        after: { caption: member.after?.caption, summary: metadata.after?.summary },
+      } : metadata;
+      checkMetadata(example, source);
+      const related = members.filter((other) => other.id !== question.id)
+        .map(({ id, principle }) => ({ id, principle }));
+      const citationList = (question.sources ?? []).map((src) => ({
+        book: src.book,
+        short: booksMeta?.[src.book]?.short ?? src.book,
+        title: booksMeta?.[src.book]?.title ?? src.book,
+        page: src.page,
+        chapter: src.chapter,
+      }));
+      const quotedBook = resolveQuotedBook(question, example, booksMeta);
+      const props = {
+        id: question.id,
+        assetId: id,
+        related,
+        example,
+        table,
+        version,
+        csv: existsSync(join(assets, 'values.csv')),
+        rules: question.rules,
+        tier: question.tier,
+        task: question.task,
+        mode: question.mode,
+        sources: citationList,
+        quotedBook,
+        primaryBook: booksMeta?.[quotedBook]?.title ?? booksMeta?.tufte?.title ?? '',
+        gallery: galleryOf(workflow),
+      };
+      const pagesDir = paths.pagesByWorkflow[workflow];
+      writeFileSync(join(pagesDir, `${question.id}.mdx`), page({
+        title: yaml(question.principle),
+        description: yaml(example.after.caption),
+        editUrl: yaml(editUrl(relative(repository, source))),
+        sidebar: { order: orders.get(question.id) },
+      }, `import ChartExample from '../../../../components/ChartExample.astro';\n\n<ChartExample {...${JSON.stringify(props)}} />`));
+      return {
+        id: question.id,
+        assetId: id,
         principle: question.principle,
         page: example.book.page,
         book: question.book,
@@ -267,17 +285,18 @@ async function generateExample(worker, question, booksMeta, paths, xpd, version,
         question: example.question,
         beforeCaption: example.before.caption,
         afterCaption: example.after.caption,
-      },
-    };
+      };
+    });
+    return { id, cached, workflow, items };
   } catch (error) {
     throw new Error(`${id} (${source}): ${error.message}`, { cause: error });
   }
 }
 
 export async function generateChartExamples(xpd, python, ids) {
-  const { books, questions: rawQuestions } = readCatalog(xpd, ids);
+  const { books, questions: rawQuestions, owners } = readCatalog(xpd, python, ids);
   const questions = [...rawQuestions].sort(questionComparator(rawQuestions));
-  const exampleGalleries = new Map(questions.map(({ id, gallery }) => [id, gallery ?? 'chart-examples']));
+  const exampleGalleries = new Map();
   mkdirSync(astro, { recursive: true });
   const staging = mkdtempSync(join(astro, 'chart-stage-'));
   const pagesByWorkflow = Object.fromEntries(
@@ -291,47 +310,51 @@ export async function generateChartExamples(xpd, python, ids) {
     mkdirSync(paths.work);
     const version = step(python, [pythonHelper, 'bundle', paths.assets]).trim();
     console.log('Principle | Before findings | Before failed facts | After findings | After failed facts');
-    const workerCount = Math.max(1, Math.min(availableParallelism(), 4, questions.length));
-    const workers = Array.from({ length: workerCount }, () => startPythonWorker(python));
-    const results = new Array(questions.length);
+    const results = [];
     const workflowOrders = { charts: 0, tables: 0, views: 0 };
-    const assignedOrders = questions.map((q) => {
-      const wf = q.primary_workflow ?? 'charts';
-      workflowOrders[wf] = (workflowOrders[wf] ?? 0) + 1;
-      return workflowOrders[wf];
-    });
+    const orders = new Map(questions.map(({ id, primary_workflow }) => [id, ++workflowOrders[primary_workflow]]));
+    const byId = new Map(questions.map((question) => [question.id, question]));
+    const groups = new Map();
+    for (const question of questions) {
+      if (ids && !ids.includes(question.id)) continue;
+      const owner = owners.get(question.id);
+      if (groups.has(owner.source)) continue;
+      groups.set(owner.source, { ...owner, members: owner.members.map((id) => byId.get(id)) });
+    }
+    const jobs = [...groups.values()];
+    const workerCount = Math.max(1, Math.min(availableParallelism(), 4, jobs.length));
+    const workers = Array.from({ length: workerCount }, () => startPythonWorker(python));
     let cursor = 0;
     try {
-      await Promise.all(
+      const outcomes = await Promise.allSettled(
         workers.map(async (worker) => {
-          while (cursor < questions.length) {
+          while (cursor < jobs.length) {
             const index = cursor;
             cursor += 1;
             results[index] = await generateExample(
               worker,
-              questions[index],
+              jobs[index],
               books,
               paths,
               xpd,
               version,
-              assignedOrders[index],
+              orders,
             );
           }
         }),
       );
+      const failure = outcomes.find(({ status }) => status === 'rejected');
+      if (failure) throw failure.reason;
     } finally {
       await Promise.all(workers.map((worker) => worker.close()));
     }
-    const rendered = results.filter(({ cached }) => !cached).map(({ question }) => question.id);
+    const rendered = results.filter(({ cached }) => !cached).map(({ id }) => id);
     console.log(`Presentation gallery cache: ${results.length - rendered.length} hits, ${rendered.length} renders${rendered.length === 1 ? ` (${rendered[0]})` : ''}`);
     const itemsByWorkflow = { charts: [], tables: [], views: [] };
-    for (const { question, workflow, reports, extraLogs, item } of results) {
-      validateReview(question, reports);
-      for (const line of extraLogs) console.log(line);
-      itemsByWorkflow[workflow].push(item);
-    }
+    for (const { workflow, items } of results) itemsByWorkflow[workflow].push(...items);
     for (const { workflow, slug, title, sidebarLabel, description } of WORKFLOW_GALLERIES) {
-      const items = itemsByWorkflow[workflow];
+      const items = itemsByWorkflow[workflow].sort((a, b) => orders.get(a.id) - orders.get(b.id));
+      for (const { id } of items) exampleGalleries.set(id, slug);
       const intro = description(items.length);
       writeFileSync(join(pagesByWorkflow[workflow], 'index.mdx'), page({
         title: yaml(title),

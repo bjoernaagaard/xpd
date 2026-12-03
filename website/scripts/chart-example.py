@@ -79,7 +79,9 @@ def _build_metadata(
         case _:
             raise ValueError(METADATA_ASSIGNMENT_ERROR)
     functions = runpy.run_path(str(preamble))
-    table = functions["value_table"](functions["load_data"]())
+    table = (
+        functions["value_table"](functions["load_data"]()) if "value_table" in functions else None
+    )
     if table is not None:
         columns, rows = table["columns"], table["rows"]
         if (
@@ -140,6 +142,7 @@ def process_chart(
     source: Path,
     work: Path,
     assets: Path,
+    color: bool,
 ) -> dict[str, Any]:
     sections = split_sections(source)
     preamble = work / "preamble.py"
@@ -184,9 +187,12 @@ def process_chart(
         payload_path.write_text(
             _make_adapter_payload(decode_bdata, raw_spec, variant), encoding="utf-8"
         )
-        if chart_id == "color-deficient" and variant == "before":
-            apple = next(trace for trace in raw_spec["data"] if trace.get("name") == "AAPL")
-            apple["line"]["dash"] = "dash"
+        if color and variant == "before":
+            for index, trace in enumerate(raw_spec["data"]):
+                if trace.get("type") == "scatter" and index:
+                    trace.setdefault("line", {})["dash"] = ("solid", "dash", "dot", "dashdot")[
+                        index % 4
+                    ]
             public_path = assets / "before.json"
             public_path.write_text(json.dumps(raw_spec), encoding="utf-8")
             (work / "public-before.adapter.json").write_text(
@@ -209,9 +215,9 @@ def chart_render_fingerprint(extractor: Path) -> bytes:
     ).digest()
 
 
-def chart_render_files(chart_id: str, work: Path, assets: Path) -> dict[str, Path]:
+def chart_render_files(color: bool, work: Path, assets: Path) -> dict[str, Path]:
     files = {f"work/{name}": work / name for name in CHART_WORK_FILES}
-    if chart_id == "color-deficient":
+    if color:
         files["work/public-before.adapter.json"] = work / "public-before.adapter.json"
         files["assets/before.json"] = assets / "before.json"
     return files
@@ -268,12 +274,12 @@ def run_worker(extractor: Path) -> None:
             source, work, assets = (Path(job[key]) for key in ("source", "work", "assets"))
             key = sha256(fingerprint + chart_id.encode() + b"\0" + source.read_bytes()).hexdigest()
             cache_file = chart_cache / key
-            files = chart_render_files(chart_id, work, assets)
+            files = chart_render_files(job["color"], work, assets)
             csv_path = assets / "values.csv"
             result = restore_chart_render(cache_file, files, csv_path)
             cached = result is not None
             if result is None:
-                result = process_chart(decode_bdata, chart_id, source, work, assets)
+                result = process_chart(decode_bdata, chart_id, source, work, assets, job["color"])
                 save_chart_render(cache_file, files, csv_path, result)
             response: dict[str, Any] = {"ok": True, "cached": cached, **result}
         except Exception as error:  # noqa: BLE001
@@ -284,7 +290,31 @@ def run_worker(extractor: Path) -> None:
 
 def main() -> None:
     mode, *args = sys.argv[1:]
-    if mode == "split":
+    if mode == "catalog":
+        catalog = {}
+        for source in sorted(Path(args[0]).glob("*.py")):
+            metadata = ast.parse(split_sections(source)[3]).body[0]
+            example = ast.literal_eval(metadata.value)
+            kind = example.get("kind")
+            members = example.get("principles")
+            if (
+                not isinstance(members, dict)
+                or not 1 <= len(members) <= 5
+                or not isinstance(kind, str)
+                or not kind.strip()
+            ):
+                msg = f"{source}: EXAMPLE needs kind and one to five principles"
+                raise ValueError(msg)
+            for node in ast.walk(metadata):
+                if isinstance(node, ast.Dict):
+                    keys = [ast.literal_eval(key) for key in node.keys]
+                    if len(set(keys)) != len(keys):
+                        repeated = [key for index, key in enumerate(keys) if key in keys[:index]]
+                        msg = f"{source}: duplicate metadata keys {repeated}"
+                        raise ValueError(msg)
+            catalog[source.name] = list(members)
+        sys.stdout.write(json.dumps(catalog))
+    elif mode == "split":
         split_example(Path(args[0]))
     elif mode == "metadata":
         inspect_example(*map(Path, args))

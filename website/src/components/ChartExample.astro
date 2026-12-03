@@ -14,10 +14,12 @@ interface Gallery {
 }
 
 const {
-  id, example, table, version, csv, rules, tier, task, mode, sources = [], quotedBook, primaryBook,
+  id, assetId, related, example, table, version, csv, rules, tier, task, mode, sources = [], quotedBook, primaryBook,
   gallery = { slug: 'chart-examples', title: 'Chart gallery', workflow: 'charts' },
 } = Astro.props as {
   id: string;
+  assetId: string;
+  related: { id: string; principle: string }[];
   example: any;
   table: any;
   version: string;
@@ -107,18 +109,22 @@ for (const row of (table?.rows ?? []) as Cell[][]) {
   <section>
     <h2 id={variant}>{variant === 'before' ? 'Before' : 'After'}</h2>
     <figure aria-labelledby={variant} aria-describedby={`${variant}-caption example-values`}>
-      <div class="chart" data-plotly-spec={`${assets}/${id}/${variant}.json`}
+      <div class="chart" data-plotly-spec={`${assets}/${assetId}/${variant}.json`}
         data-plotly-bundle={`${assets}/plotly-${version}.min.js`}
         data-plotly-variant={variant} aria-hidden="true"></div>
       <label data-plotly-frames hidden>Frame <select></select></label>
       <p data-plotly-error hidden>Interactive chart unavailable.</p>
       <figcaption id={`${variant}-caption`}>{example[variant].caption}</figcaption>
     </figure>
-    <p><a href={`${assets}/${id}/${variant}.py`} download>Download {variant} Python code</a></p>
+    <p><a href={`${assets}/${assetId}/${variant}.py`} download>Download {variant} Python code</a></p>
   </section>
 ))}
 </div>
 
+{related.length > 0 && <nav aria-label="Other principles in this example">
+  <h2>Other principles in this example</h2>
+  <ul>{related.map((other) => <li><a href={`${base}/guides/${gallery.slug}/${other.id}/`}>{other.principle}</a></li>)}</ul>
+</nav>}
 <h2 id="values">Values</h2>
 <div id="example-values">
   <p>{example.before.summary}</p>
@@ -138,7 +144,7 @@ for (const row of (table?.rows ?? []) as Cell[][]) {
     ))}
   </table>
 )}
-{csv && <p><a href={`${assets}/${id}/values.csv`} download>Download all values as CSV</a></p>}
+{csv && <p><a href={`${assets}/${assetId}/values.csv`} download>Download all values as CSV</a></p>}
 
 {rules.length > 0 && (
   <>

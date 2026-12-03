@@ -49,10 +49,10 @@ const predicates = {
 const twoPointAllowed = new Set(['deflate-money', 'lie-factor']);
 const pageSupplied = new Set(['missing-title', 'missing-source', 'table-missing-title', 'table-missing-source']);
 
-function unexpectedAfterFindings(question, findings) {
-  const allowSmall = smallDataChartAllowed.has(question.id);
-  const allowTwoPoint = twoPointAllowed.has(question.id);
-  const answered = new Set(question.finding_kinds);
+function unexpectedAfterFindings(members, findings) {
+  const allowSmall = members.some(({ id }) => smallDataChartAllowed.has(id));
+  const allowTwoPoint = members.some(({ id }) => twoPointAllowed.has(id));
+  const answered = new Set(members.flatMap((member) => member.finding_kinds));
   return findings.filter(
     ({ kind }) =>
       !(allowSmall && kind === 'small-data-chart') &&
@@ -61,7 +61,11 @@ function unexpectedAfterFindings(question, findings) {
   );
 }
 
-export function validateReview(question, variants) {
+export function validateReview(members, variants, shared) {
+  for (const question of members) validateMember(question, variants, members, shared);
+}
+
+function validateMember(question, variants, members, shared) {
   const kinds = new Set(question.finding_kinds);
   const predicate = predicates[question.id];
   const results = Object.entries(variants).map(([variant, report]) => {
@@ -70,9 +74,9 @@ export function validateReview(question, variants) {
       .filter(([, passed]) => !passed)
       .map(([name]) => name);
     const relevant = report.findings.filter(({ kind }) => kinds.has(kind));
-    const unexpected = variant === 'after' ? unexpectedAfterFindings(question, report.findings) : [];
+    const unexpected = variant === 'after' ? unexpectedAfterFindings(members, report.findings) : [];
     const colorFailure = report.findings.some(({ kind }) => kind === 'cvd-collision');
-    const expectedColorFailure = question.id === 'color-deficient' && variant === 'before';
+    const expectedColorFailure = members.some(({ id }) => id === 'color-deficient') && variant === 'before';
     if (colorFailure !== expectedColorFailure) throw new Error(`${variant} color gate: ${JSON.stringify(report.findings)}`);
     return { failed, relevant, unexpected };
   });
@@ -81,6 +85,10 @@ export function validateReview(question, variants) {
   const counts = [before.relevant.length, before.failed.length, after.unexpected.length, after.failed.length];
   const judgment = measured ? '' : ` | Judgment. ${question.look}`;
   console.log(`${question.id} | ${counts.join(' | ')}${judgment}`);
+  const missing = [...kinds].filter((kind) => !before.relevant.some((finding) => finding.kind === kind));
+  if (shared && (missing.length || after.relevant.length || (predicate && !before.failed.length))) {
+    throw new Error(`${question.id} failed the review contract: missing before kinds ${JSON.stringify(missing)}, retained after findings ${JSON.stringify(after.relevant)}`);
+  }
   if ((measured && !counts[0] && !counts[1]) || counts[2] || counts[3]) {
     throw new Error(`before or after failed the review contract: ${JSON.stringify({ before, after, reports: Object.values(variants).map(({ findings }) => findings) })}`);
   }

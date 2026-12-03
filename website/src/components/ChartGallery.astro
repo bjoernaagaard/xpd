@@ -7,6 +7,7 @@ interface SourceBadge {
 
 interface GalleryItem {
   id: string;
+  assetId: string;
   principle: string;
   page: number;
   book: string;
@@ -130,12 +131,12 @@ const books = [...bookCounts]
       <div class="gallery-pair">
         <figure>
           <span class="variant-label">Before</span>
-          <div class="chart" data-plotly-spec={`${assets}/${item.id}/before.json`} data-plotly-variant="before" aria-hidden="true"></div>
+          <div class="chart" data-plotly-spec={`${assets}/${item.assetId}/before.json`} data-plotly-variant="before" aria-hidden="true"></div>
           <figcaption>{item.beforeCaption}</figcaption>
         </figure>
         <figure>
           <span class="variant-label">After</span>
-          <div class="chart" data-plotly-spec={`${assets}/${item.id}/after.json`} data-plotly-variant="after" aria-hidden="true"></div>
+          <div class="chart" data-plotly-spec={`${assets}/${item.assetId}/after.json`} data-plotly-variant="after" aria-hidden="true"></div>
           <figcaption>{item.afterCaption}</figcaption>
         </figure>
       </div>
