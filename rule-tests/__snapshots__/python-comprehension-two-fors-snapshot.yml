@@ -15,7 +15,7 @@ snapshots:
       start: 57
       style: secondary
   "def values(rows):\n    return [cell for row in rows for cell in row]\n":
-    fixed: "def values(rows):\n    iterable = rows\n    collected = []\n    append_item = collected.append\n\n    def collect_items() -> None:\n        for row in iterable:\n            for cell in row:\n                append_item(cell)\n\n    collect_items()\n    return collected\n"
+    fixed: "def values(rows):\n    collected = []\n    for row in rows:\n        for cell in row:\n            item = cell\n            collected.append(item)\n    return collected\n"
     labels:
     - end: 67
       source: "[cell for row in rows for cell in row]"

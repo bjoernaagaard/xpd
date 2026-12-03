@@ -29,7 +29,7 @@ snapshots:
       start: 29
       style: primary
   "def values(rows):\n    return [\n        row.value for row in rows\n    ]\n":
-    fixed: "def values(rows):\n    iterable = rows\n    collected = []\n    append_item = collected.append\n\n    def collect_items() -> None:\n        for row in iterable:\n            append_item(row.value)\n\n    collect_items()\n    return collected\n"
+    fixed: "def values(rows):\n    collected = []\n    for row in rows:\n        item = row.value\n        collected.append(item)\n    return collected\n"
     labels:
     - end: 70
       source: |-

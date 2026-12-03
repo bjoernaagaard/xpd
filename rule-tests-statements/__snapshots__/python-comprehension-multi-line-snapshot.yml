@@ -1,0 +1,151 @@
+id: python/comprehension-multi-line
+snapshots:
+  "def flatten(rows):\n    return [\n        *row for row in rows\n    ]\n":
+    labels:
+    - end: 66
+      source: |-
+        [
+                *row for row in rows
+            ]
+      start: 30
+      style: primary
+  "def project(groups):\n    return sum(\n        read(row) for row in groups\n    )\n":
+    labels:
+    - end: 78
+      source: |-
+        (
+                read(row) for row in groups
+            )
+      start: 35
+      style: primary
+  "def project(groups):\n    vals = [\n        inner for group in groups for inner in inner\n    ]\n    return vals\n":
+    labels:
+    - end: 92
+      source: |-
+        [
+                inner for group in groups for inner in inner
+            ]
+      start: 32
+      style: primary
+  "def project(rows):\n    result = [\n        transform(row) for row in rows\n    ]\n    return result\n":
+    fixed: |
+      def project(rows):
+          result = []
+          for row in rows:
+              item = transform(row)
+              result.append(item)
+          return result
+    labels:
+    - end: 78
+      source: |-
+        [
+                transform(row) for row in rows
+            ]
+      start: 32
+      style: primary
+  "def project(rows):\n    result = [\"original\"]\n    try:\n        result = [\n            read(row) for row in rows\n        ]\n    except ValueError:\n        return result\n    return result\n":
+    fixed: |
+      def project(rows):
+          result = ["original"]
+          try:
+              collected = []
+              for row in rows:
+                  item = read(row)
+                  collected.append(item)
+              result = collected
+          except ValueError:
+              return result
+          return result
+    labels:
+    - end: 120
+      source: |-
+        [
+                    read(row) for row in rows
+                ]
+      start: 71
+      style: primary
+  "def project(rows):\n    return {\n        key(row): value(row)\n        for row in rows if keep(row)\n    }\n":
+    fixed: |
+      def project(rows):
+          collected = {}
+          for row in rows:
+              if keep(row):
+                  item_key = key(row)
+                  collected[item_key] = value(row)
+          return collected
+    labels:
+    - end: 103
+      source: |-
+        {
+                key(row): value(row)
+                for row in rows if keep(row)
+            }
+      start: 30
+      style: primary
+  "def project(rows):\n    return {\n        key(row): value(row) for row in rows\n    }\n":
+    fixed: |
+      def project(rows):
+          collected = {}
+          for row in rows:
+              item_key = key(row)
+              collected[item_key] = value(row)
+          return collected
+    labels:
+    - end: 82
+      source: |-
+        {
+                key(row): value(row) for row in rows
+            }
+      start: 30
+      style: primary
+  "def project(rows):\n    table[index()] = [\n        read(row) for row in rows\n    ]\n    return table\n":
+    fixed: |
+      def project(rows):
+          collected = []
+          for row in rows:
+              item = read(row)
+              collected.append(item)
+          table[index()] = collected
+          return table
+    labels:
+    - end: 81
+      source: |-
+        [
+                read(row) for row in rows
+            ]
+      start: 40
+      style: primary
+  "def project(rows):\n    values = convert([\n        transform(row) for row in rows\n    ])\n    return values\n":
+    fixed: |
+      def project(rows):
+          call_target = convert
+          collected = []
+          for row in rows:
+              item = transform(row)
+              collected.append(item)
+          values = call_target(collected)
+          return values
+    labels:
+    - end: 86
+      source: |-
+        [
+                transform(row) for row in rows
+            ]
+      start: 40
+      style: primary
+  "def project(rows, row):\n    values = [\n        read(row) for row in rows\n    ]\n    return values, row\n":
+    fixed: |
+      def project(rows, row):
+          values = []
+          for row_2 in rows:
+              item = read(row_2)
+              values.append(item)
+          return values, row
+    labels:
+    - end: 78
+      source: |-
+        [
+                read(row) for row in rows
+            ]
+      start: 37
+      style: primary

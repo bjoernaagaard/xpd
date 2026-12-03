@@ -1,0 +1,12 @@
+id: python/comprehension-multi-line
+invalid:
+  - "def project(rows):\n    result = [\n        transform(row) for row in rows\n    ]\n    return result\n"
+  - "def project(rows):\n    return {\n        key(row): value(row) for row in rows\n    }\n"
+  - "def project(rows):\n    values = convert([\n        transform(row) for row in rows\n    ])\n    return values\n"
+  - "def project(rows, row):\n    values = [\n        read(row) for row in rows\n    ]\n    return values, row\n"
+  - "def project(rows):\n    result = [\"original\"]\n    try:\n        result = [\n            read(row) for row in rows\n        ]\n    except ValueError:\n        return result\n    return result\n"
+  - "def project(rows):\n    table[index()] = [\n        read(row) for row in rows\n    ]\n    return table\n"
+  - "def project(groups):\n    return sum(\n        read(row) for row in groups\n    )\n"
+  - "def project(rows):\n    return {\n        key(row): value(row)\n        for row in rows if keep(row)\n    }\n"
+  - "def project(groups):\n    vals = [\n        inner for group in groups for inner in inner\n    ]\n    return vals\n"
+  - "def flatten(rows):\n    return [\n        *row for row in rows\n    ]\n"
