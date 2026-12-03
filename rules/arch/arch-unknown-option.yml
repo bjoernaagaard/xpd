@@ -19,6 +19,12 @@ rule:
             kind: call
             has: { field: function, pattern: $C, regex: '(^|\.)(arch_model)$' }
   not: { matches: expected-to-raise }
+metadata:
+  fixPlan:
+    kind: chooseKwargEnum
+    kwarg: mean
+    replaceExisting: true
+    choices: ['"zero"', '"constant"', '"harx"', '"har"', '"ar"', '"arx"', '"ls"']
 ---
 id: arch-unknown-option
 language: python
@@ -41,6 +47,12 @@ rule:
             kind: call
             has: { field: function, pattern: $C, regex: '(^|\.)(arch_model)$' }
   not: { matches: expected-to-raise }
+metadata:
+  fixPlan:
+    kind: chooseKwargEnum
+    kwarg: vol
+    replaceExisting: true
+    choices: ['"arch"', '"figarch"', '"fiaparch"', '"aparch"', '"garch"', '"harch"', '"constant"', '"egarch"', '"ngarch"']
 ---
 id: arch-unknown-option
 language: python
@@ -63,6 +75,12 @@ rule:
             kind: call
             has: { field: function, pattern: $C, regex: '(^|\.)(arch_model)$' }
   not: { matches: expected-to-raise }
+metadata:
+  fixPlan:
+    kind: chooseKwargEnum
+    kwarg: dist
+    replaceExisting: true
+    choices: ['"normal"', '"gaussian"', '"studentst"', '"t"', '"skewstudent"', '"skewt"', '"ged"', '"generalized error"']
 ---
 id: arch-unknown-option
 language: python

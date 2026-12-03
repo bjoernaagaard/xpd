@@ -432,6 +432,8 @@ pub(crate) struct Found {
     pub(crate) range: Range<usize>,
     /// What the rule's fix writes for this match. `None` when the issue has no fix.
     pub(crate) fix: Option<Fix>,
+    /// Typed-hole fix plan declared by the rule, populated only in `ReportMode::Full`.
+    pub(crate) fix_plan: Option<crate::rewrite::plan::FixPlanSpec>,
 }
 
 impl Found {
@@ -464,10 +466,12 @@ impl Found {
                 severity: Severity::Error,
                 message,
                 fix: None,
+                fix_plan: None,
                 help: None,
             },
             range: 0..text.lines().next().map_or(0, str::len),
             fix: None,
+            fix_plan: None,
         }
     }
 }
@@ -835,6 +839,7 @@ fn citation_findings(node: &Node<'_>, source: &str, issue: &Issue) -> Vec<Found>
                 }],
                 range,
                 fix: None,
+                fix_plan: None,
             }
         })
         .collect()
@@ -940,6 +945,13 @@ fn analyze_parsed(
                 fix: (mode == ReportMode::Full)
                     .then(|| module_ratchet_fix(rule, file, settings, &file_sizes))
                     .flatten(),
+                fix_plan: (mode == ReportMode::Full)
+                    .then(|| {
+                        rule.fix_plan
+                            .as_ref()
+                            .map(crate::rewrite::plan::FixPlanSpec::kind_name)
+                    })
+                    .flatten(),
                 help: match mode {
                     ReportMode::Full => pack
                         .page(rule.id.name())
@@ -987,6 +999,9 @@ fn push_matched_found(
         labels,
         range: m.range(),
         fix,
+        fix_plan: (mode == ReportMode::Full)
+            .then(|| rule.fix_plan.clone())
+            .flatten(),
     });
 }
 
@@ -1421,6 +1436,13 @@ impl FixContext<'_, '_> {
     ) -> Option<Fix> {
         let mut replacements = if let Some(spec) = rule.structural_fix {
             crate::rewrite::build_fix(spec, matched, self.parsed.src, self.parsed.index())?
+        } else if let Some(spec) = &rule.rewrite {
+            crate::rewrite::algebra::build_rewrite(
+                spec,
+                matched,
+                self.parsed.src,
+                self.parsed.index(),
+            )?
         } else {
             let edit = matched.make_edit(&rule.config.matcher, rule.config.fixer.first()?);
             let range = edit.position..edit.position + edit.deleted_length;

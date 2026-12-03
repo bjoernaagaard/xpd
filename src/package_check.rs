@@ -157,6 +157,7 @@ pub(crate) fn missing(
                 severity: SEVERITY,
                 message,
                 fix: None,
+                fix_plan: None,
                 help: pack.page(&check.id),
             })
         })

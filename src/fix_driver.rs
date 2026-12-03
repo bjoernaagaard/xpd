@@ -41,6 +41,15 @@ pub(crate) struct FixOptions {
     /// Apply xpd workspace codemods across local callers. Requires --unsafe-fixes.
     #[arg(long, requires = "unsafe_fixes")]
     workspace: bool,
+    /// Emit parameterized fix plans (JSON) for domain-judgment rules without editing files.
+    #[arg(long, conflicts_with = "apply_plan")]
+    plan: bool,
+    /// Apply answered fix plans from a JSON file (`-` reads stdin) atomically via rollback journal.
+    #[arg(long, value_name = "PATH", conflicts_with = "plan")]
+    apply_plan: Option<PathBuf>,
+    /// Select a rule or package when running `--plan` or `--apply-plan`.
+    #[arg(long = "rule", value_name = "NAME")]
+    rules: Vec<String>,
     /// Select checkers. They always run in Ruff, xpd, ty order.
     #[arg(long, value_enum, value_delimiter = ',', default_value = "ruff,xpd,ty")]
     tools: Vec<FixTool>,
@@ -260,8 +269,75 @@ fn format_step(ruff: Option<&Path>, touched: &[PathBuf]) -> Result<Step> {
     Ok(Step::completed("ruff format"))
 }
 
+fn run_plan(root: &Path, options: &FixOptions) -> Result<ExitCode> {
+    let filters = Filters {
+        rules: options.rules.clone(),
+        severity: None,
+    };
+    let bundle = crate::rewrite::plan::collect_plans(root, None, &filters, &options.paths)?;
+    match options.format.unwrap_or(Format::Json) {
+        Format::Json => println!("{}", serde_json::to_string_pretty(&bundle)?),
+        Format::Text => {
+            println!("{} fix plan(s) found", bundle.total_plans);
+            for item in &bundle.plans {
+                println!(
+                    "{}:{}:{} [{}] ({}) id={}",
+                    item.file.display(),
+                    item.line,
+                    item.column,
+                    item.rule,
+                    item.kind,
+                    item.plan_id
+                );
+            }
+        }
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+fn run_apply_plan(
+    root: &Path,
+    plan_path: &Path,
+    options: &FixOptions,
+    default_format: Format,
+) -> Result<ExitCode> {
+    let raw = if plan_path == Path::new("-") {
+        use std::io::Read as _;
+        let mut buf = String::new();
+        std::io::stdin().read_to_string(&mut buf)?;
+        buf
+    } else {
+        fs::read_to_string(plan_path)
+            .with_context(|| format!("cannot read plan answers {}", plan_path.display()))?
+    };
+    let bundle: crate::rewrite::plan::AnswerBundle =
+        serde_json::from_str(&raw).context("invalid plan answers JSON")?;
+    let filters = Filters {
+        rules: options.rules.clone(),
+        severity: None,
+    };
+    let report =
+        crate::rewrite::plan_apply::apply_answers(root, None, &filters, &options.paths, &bundle)?;
+    match options.format.unwrap_or(default_format) {
+        Format::Json => println!("{}", serde_json::to_string_pretty(&report)?),
+        Format::Text => {
+            println!(
+                "Applied {} plan(s) across {} file(s)",
+                report.applied, report.files_changed
+            );
+        }
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
 pub(crate) fn run(options: &FixOptions, default_format: Format) -> Result<ExitCode> {
     let root = std::env::current_dir()?;
+    if options.plan {
+        return run_plan(&root, options);
+    }
+    if let Some(plan_path) = &options.apply_plan {
+        return run_apply_plan(&root, plan_path, options, default_format);
+    }
     let files = crate::source::python_files(&options.paths)?;
     let mut tracked = files
         .iter()

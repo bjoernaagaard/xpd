@@ -16,6 +16,9 @@ rule:
         - regex: (^|\.)_?register
         - regex: \.(include_router|add_typer|add_middleware|mount)$
         - regex: ^pytest\.importorskip$
+metadata:
+  fixPlan:
+    kind: deferImportSideEffect
 ---
 id: import-side-effect
 language: python
@@ -33,3 +36,6 @@ rule:
     inside: { matches: importable-module }
   not:
     inside: { stopBy: end, kind: lambda }
+metadata:
+  fixPlan:
+    kind: deferImportSideEffect

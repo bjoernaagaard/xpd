@@ -7,3 +7,6 @@ files:
   - "**/{util,utils,helper,helpers,common,misc,config,types,constants,handlers}/__init__.py"
 rule:
   kind: module
+metadata:
+  fixPlan:
+    kind: renameModule

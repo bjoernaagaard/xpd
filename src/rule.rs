@@ -95,6 +95,8 @@ macro_rules! metadata {
 metadata! {
     fix: Option<Applicability>,
     structural_fix: Option<crate::rewrite::StructuralFix> => "structuralFix",
+    rewrite: Option<crate::rewrite::algebra::RewriteSpec> => "rewrite",
+    fix_plan: Option<crate::rewrite::plan::FixPlanSpec> => "fixPlan",
     #[serde(default)]
     fix_imports: Vec<String> => "fixImports",
     /// Several documents can report under the same name while keeping distinct IDs in ast-grep.
@@ -158,6 +160,8 @@ pub(crate) struct Rule {
     /// `None` when the rule has no fix.
     pub(crate) fix: Option<Applicability>,
     pub(crate) structural_fix: Option<crate::rewrite::StructuralFix>,
+    pub(crate) rewrite: Option<crate::rewrite::algebra::RewriteSpec>,
+    pub(crate) fix_plan: Option<crate::rewrite::plan::FixPlanSpec>,
     pub(crate) fix_imports: Vec<String>,
     /// The first library version the rule applies to.
     pub(crate) since: Option<Version>,
@@ -258,11 +262,25 @@ impl Rule {
             metadata.structural_fix.is_none()
                 || (config.language == SupportLang::Python
                     && config.fixer.is_empty()
+                    && metadata.rewrite.is_none()
                     && metadata.fix == Some(Applicability::Unsafe)),
             "metadata.structuralFix requires an unsafe Python fix without a template"
         );
+        ensure!(
+            metadata.rewrite.is_none()
+                || (config.language == SupportLang::Python
+                    && config.fixer.is_empty()
+                    && metadata.structural_fix.is_none()),
+            "metadata.rewrite requires a Python rule without fix: or metadata.structuralFix"
+        );
+        ensure!(
+            metadata.fix_plan.is_none() || config.language == SupportLang::Python,
+            "metadata.fixPlan works only in Python rules"
+        );
         let fix = origin.fix_policy().resolve(
-            config.fixer.len() + usize::from(metadata.structural_fix.is_some()),
+            config.fixer.len()
+                + usize::from(metadata.structural_fix.is_some())
+                + usize::from(metadata.rewrite.is_some()),
             metadata.fix,
         )?;
         let python_checks = origin != Origin::Structural && config.language == SupportLang::Python;
@@ -318,6 +336,8 @@ impl Rule {
             config,
             fix,
             structural_fix: metadata.structural_fix,
+            rewrite: metadata.rewrite,
+            fix_plan: metadata.fix_plan,
             fix_imports: metadata.fix_imports,
             since: metadata.since,
             until: metadata.until,

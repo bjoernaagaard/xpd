@@ -29,6 +29,8 @@ pub(crate) struct Issue {
     pub(crate) message: String,
     /// `None` when the rule has no fix.
     pub(crate) fix: Option<Applicability>,
+    /// Typed-hole fix plan kind when the rule declares `metadata.fixPlan`.
+    pub(crate) fix_plan: Option<&'static str>,
     pub(crate) help: Option<String>,
 }
 
@@ -51,7 +53,7 @@ impl Issue {
     }
 
     fn to_json(&self) -> Value {
-        json!({
+        let mut obj = json!({
             "package": self.id.package(),
             "rule": self.id.name(),
             "file": self.file.display().to_string(),
@@ -60,7 +62,11 @@ impl Issue {
             "severity": self.severity.as_str(),
             "message": self.message,
             "fix": self.fix.map(Applicability::as_str),
-        })
+        });
+        if let Some(plan) = self.fix_plan {
+            obj["fix_plan"] = json!(plan);
+        }
+        obj
     }
 }
 

@@ -1,7 +1,14 @@
+pub(crate) mod algebra;
 mod bind;
+pub(crate) mod call_edit;
 pub(crate) mod files;
+pub(crate) mod import_move;
 mod loop_expand;
+pub(crate) mod move_module;
 mod multi_site;
+pub(crate) mod plan;
+pub(crate) mod plan_apply;
+pub(crate) mod rng_migrate;
 mod scope;
 pub(crate) mod workspace;
 use crate::names::FileIndex;

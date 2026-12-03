@@ -1128,33 +1128,51 @@ impl<'c> Server<'c> {
         let asked = lines.offset(range.start)..lines.offset(range.end);
         let mut actions = Vec::new();
         if wants(only, &CodeActionKind::QUICKFIX) {
+            let disk = document.place.disk();
+            let file = source::File {
+                path: &document.place.path,
+                disk: Some(&disk),
+            };
+            let plans_for_doc = collect_doc_plans(linted, file, &document.text);
             for found in &linted.analysis.found {
                 let marked = marked(found, &lines);
-                let Some(fix) = &found.fix else {
-                    continue;
-                };
                 if marked.start > asked.end || asked.start > marked.end {
                     continue;
                 }
                 let name = found.id().to_string();
-                let changes = fix.edits(&document.text);
-                actions.push(CodeAction {
-                    title: match fix.level {
-                        Applicability::Safe => format!("xpd: fix {name}"),
-                        Applicability::Unsafe => {
-                            format!("xpd: fix {name} (unsafe fix, may change behavior)")
-                        }
-                    },
-                    kind: Some(CodeActionKind::QUICKFIX),
-                    diagnostics: Some(vec![found_diagnostic(
-                        &linted.workspace.catalog,
+                if let Some(fix) = &found.fix {
+                    let changes = fix.edits(&document.text);
+                    actions.push(CodeAction {
+                        title: match fix.level {
+                            Applicability::Safe => format!("xpd: fix {name}"),
+                            Applicability::Unsafe => {
+                                format!("xpd: fix {name} (unsafe fix, may change behavior)")
+                            }
+                        },
+                        kind: Some(CodeActionKind::QUICKFIX),
+                        diagnostics: Some(vec![found_diagnostic(
+                            &linted.workspace.catalog,
+                            found,
+                            lsp_range(&lines, &marked),
+                        )]),
+                        edit: Some(edit(form, document, &lines, &changes)),
+                        is_preferred: Some(fix.level == Applicability::Safe),
+                        ..CodeAction::default()
+                    });
+                } else if let Some(spec) = &found.fix_plan {
+                    push_plan_quick_fixes(
+                        &mut actions,
+                        form,
+                        document,
+                        linted,
+                        &lines,
+                        file,
                         found,
-                        lsp_range(&lines, &marked),
-                    )]),
-                    edit: Some(edit(form, document, &lines, &changes)),
-                    is_preferred: Some(fix.level == Applicability::Safe),
-                    ..CodeAction::default()
-                });
+                        &marked,
+                        spec,
+                        plans_for_doc.as_deref(),
+                    );
+                }
             }
         }
         let allowed = self.settings.allowed();
@@ -1192,6 +1210,103 @@ impl<'c> Server<'c> {
             }
         }
         Ok(actions.into_iter().map(CodeActionOrCommand::from).collect())
+    }
+}
+
+fn collect_doc_plans(
+    linted: &Linted,
+    file: source::File<'_>,
+    text: &str,
+) -> Option<Vec<crate::rewrite::plan::PlanItem>> {
+    linted
+        .analysis
+        .found
+        .iter()
+        .any(|f| f.fix.is_none() && f.fix_plan.is_some())
+        .then(|| {
+            let cache = linted.workspace.scan_cache();
+            crate::rewrite::plan::extract_file_plans(
+                &linted.workspace.root,
+                file,
+                text,
+                &cache,
+                &linted.workspace.settings,
+            )
+        })
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "LSP quick-fix builder shares document state"
+)]
+fn push_plan_quick_fixes(
+    actions: &mut Vec<CodeAction>,
+    form: EditForm,
+    document: &Document,
+    linted: &Linted,
+    lines: &Lines<'_>,
+    file: source::File<'_>,
+    found: &Found,
+    marked: &Range<usize>,
+    spec: &crate::rewrite::plan::FixPlanSpec,
+    plans: Option<&[crate::rewrite::plan::PlanItem]>,
+) {
+    if matches!(
+        spec,
+        crate::rewrite::plan::FixPlanSpec::RenameModule
+            | crate::rewrite::plan::FixPlanSpec::RefactorBrief { .. }
+    ) {
+        return;
+    }
+    let name = found.id().to_string();
+    let Some(item) = plans.and_then(|items| {
+        items
+            .iter()
+            .find(|p| p.range == found.range && p.rule == name)
+    }) else {
+        return;
+    };
+    for candidate in item.candidates.iter().take(4) {
+        let Some(obj) = candidate.as_object() else {
+            continue;
+        };
+        let params = obj.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
+        let answer = crate::rewrite::plan::PlanAnswer {
+            plan_id: item.plan_id.clone(),
+            file_sha256: Some(item.file_sha256.clone()),
+            params,
+        };
+        let Ok(after) = crate::rewrite::plan_apply::apply_plan_in_memory(
+            spec,
+            file,
+            &document.text,
+            &found.range,
+            &answer,
+        ) else {
+            continue;
+        };
+        if after == document.text {
+            continue;
+        }
+        let summary = obj
+            .iter()
+            .filter(|(k, _)| k.as_str() != "fields")
+            .map(|(k, v)| format!("{k}={v}"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let change = changed_part(&document.text, &after);
+        actions.push(CodeAction {
+            title: format!("xpd: fix {name} ({summary})"),
+            kind: Some(CodeActionKind::QUICKFIX),
+            diagnostics: Some(vec![found_diagnostic(
+                &linted.workspace.catalog,
+                found,
+                lsp_range(lines, marked),
+            )]),
+            edit: Some(edit(form, document, lines, &[change])),
+            is_preferred: Some(false),
+            ..CodeAction::default()
+        });
     }
 }
 

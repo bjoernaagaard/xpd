@@ -47,7 +47,16 @@ rule:
     any:
       - inside: { kind: aliased_import, field: alias }
       - matches: compat-code
-metadata: { since: "0.6.1" }
+metadata:
+  since: "0.6.1"
+  fix: unsafe
+  rewrite:
+    op: importMove
+    fromModule: pymoo.factory
+    symbolMap:
+      get_problem: pymoo.problems
+      get_termination: pymoo.termination
+      get_reference_directions: pymoo.util.ref_dirs
 ---
 id: removed-in-pymoo
 language: python

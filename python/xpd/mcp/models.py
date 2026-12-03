@@ -44,6 +44,57 @@ class SkillSource(Output):
     files: list[SkillFile]
 
 
+class PlanHole(Output):
+    """One typed decision slot required by a parameterized fix plan."""
+
+    name: str
+    kind: str
+    choices: list[str] = Field(default_factory=list)
+    default: object | None = None
+
+
+class PlanEntry(Output):
+    """One parameterized fix plan extracted by `xpd fix --plan`."""
+
+    plan_id: str
+    kind: str
+    rule: str
+    file: str
+    file_sha256: str
+    line: int
+    column: int
+    message: str
+    holes: list[PlanHole] = Field(default_factory=list)
+    evidence: object = None
+    candidates: list[object] = Field(default_factory=list)
+
+
+class PlanBundle(Output):
+    """Output of `xpd fix --plan --format json`."""
+
+    root: str
+    total_plans: int
+    plans: list[PlanEntry] = Field(default_factory=list)
+
+
+class PlanAnswer(BaseModel):
+    """One caller-supplied answer filling a fix plan's holes."""
+
+    model_config = ConfigDict(frozen=True)
+
+    plan_id: str
+    params: dict[str, object]
+    file_sha256: str | None = None
+
+
+class ApplyPlanReport(Output):
+    """Output of `xpd fix --apply-plan - --format json`."""
+
+    applied: int
+    files_changed: int
+    moved: list[tuple[str, str]] = Field(default_factory=list)
+
+
 Stage = Literal["discovery"]
 Evidence = Literal["api", "source"]
 

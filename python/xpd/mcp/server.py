@@ -8,7 +8,7 @@ from fastmcp.skills import Skill
 from fastmcp.skills.provider import SkillCatalogProvider
 from fastmcp_tasks import TasksExtension
 
-from xpd.mcp import animation, catalog, discovery, prompts
+from xpd.mcp import animation, catalog, discovery, fix_plan, prompts
 from xpd.mcp.binary import BUILTIN_RULES, SKILLS, Xpd, find_binary
 from xpd.mcp.names import ToolName
 from xpd.mcp.root import Project, Root
@@ -82,6 +82,7 @@ def build_server(settings: Settings) -> FastMCP:
     )
     mcp.add_extension(TasksExtension())
     discovery.register_discovery(mcp, xpd, project)
+    fix_plan.register_fix_plan(mcp, xpd, project)
     catalog.register_catalog(mcp, fallback_rules, xpd, project)
     prompts.register_prompts(mcp, skill_uris["xpd"])
     animation.register_animation(mcp, xpd, project, local=is_local)

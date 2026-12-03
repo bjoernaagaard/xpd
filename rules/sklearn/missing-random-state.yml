@@ -50,6 +50,11 @@ utils:
             - has: { stopBy: end, kind: call, has: { field: function, pattern: $HELPER, any: [{ kind: identifier, regex: '^(set_\w*seed|fix_\w*seed|seed_\w+)$' }, { kind: attribute, regex: '\.seed_everything$' }] } }
             - not: { has: { stopBy: end, kind: function_definition, has: { field: name, pattern: $HELPER } } }
             - not: { has: { stopBy: end, kind: import_from_statement, all: [{ has: { field: module_name, regex: '^(tensorflow|torch|random)(\.|$)' } }, { has: { kind: dotted_name, pattern: $HELPER } }] } }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    addKwarg: { name: random_state, value: "0" }
 ---
 id: missing-random-state
 language: python
@@ -107,6 +112,11 @@ utils:
             - has: { stopBy: end, kind: call, has: { field: function, pattern: $HELPER, any: [{ kind: identifier, regex: '^(set_\w*seed|fix_\w*seed|seed_\w+)$' }, { kind: attribute, regex: '\.seed_everything$' }] } }
             - not: { has: { stopBy: end, kind: function_definition, has: { field: name, pattern: $HELPER } } }
             - not: { has: { stopBy: end, kind: import_from_statement, all: [{ has: { field: module_name, regex: '^(tensorflow|torch|random)(\.|$)' } }, { has: { kind: dotted_name, pattern: $HELPER } }] } }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    addKwarg: { name: random_state, value: "0" }
 ---
 id: missing-random-state
 language: python
@@ -134,3 +144,8 @@ utils:
             - has: { stopBy: end, kind: call, has: { field: function, pattern: $HELPER, any: [{ kind: identifier, regex: '^(set_\w*seed|fix_\w*seed|seed_\w+)$' }, { kind: attribute, regex: '\.seed_everything$' }] } }
             - not: { has: { stopBy: end, kind: function_definition, has: { field: name, pattern: $HELPER } } }
             - not: { has: { stopBy: end, kind: import_from_statement, all: [{ has: { field: module_name, regex: '^(tensorflow|torch|random)(\.|$)' } }, { has: { kind: dotted_name, pattern: $HELPER } }] } }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    addKwarg: { name: random_state, value: "0" }

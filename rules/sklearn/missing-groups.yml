@@ -10,6 +10,11 @@ rule:
 constraints:
   F: { regex: '(^|\.)(cross_val_score|cross_validate|cross_val_predict|learning_curve|validation_curve|permutation_test_score)$' }
   K: { regex: '(^|\.)(GroupKFold|StratifiedGroupKFold|GroupShuffleSplit|LeaveOneGroupOut|LeavePGroupsOut)$' }
+metadata:
+  fixPlan:
+    kind: injectCallArg
+    targetKwarg: groups
+    evidence: groupCandidates
 ---
 id: missing-groups
 language: python
@@ -22,6 +27,11 @@ rule:
   not: { has: { field: arguments, has: { any: [{ kind: keyword_argument, has: { field: name, regex: '^groups$' } }, { kind: dictionary_splat }, { kind: list_splat }] } } }
 constraints:
   K: { regex: '(^|\.)(GroupKFold|StratifiedGroupKFold|GroupShuffleSplit|LeaveOneGroupOut|LeavePGroupsOut)$' }
+metadata:
+  fixPlan:
+    kind: injectCallArg
+    targetKwarg: groups
+    evidence: groupCandidates
 ---
 id: missing-groups
 language: python
@@ -38,6 +48,11 @@ rule:
 constraints:
   V: { kind: identifier }
   K: { regex: '(^|\.)(GroupKFold|StratifiedGroupKFold|GroupShuffleSplit|LeaveOneGroupOut|LeavePGroupsOut)$' }
+metadata:
+  fixPlan:
+    kind: injectCallArg
+    targetKwarg: groups
+    evidence: groupCandidates
 ---
 id: missing-groups
 language: python
@@ -58,6 +73,11 @@ constraints:
   S: { kind: identifier }
   G: { regex: '(^|\.)(GridSearchCV|RandomizedSearchCV|HalvingGridSearchCV|HalvingRandomSearchCV|RFECV)$' }
   K: { regex: '(^|\.)(GroupKFold|StratifiedGroupKFold|GroupShuffleSplit|LeaveOneGroupOut|LeavePGroupsOut)$' }
+metadata:
+  fixPlan:
+    kind: injectCallArg
+    targetKwarg: groups
+    evidence: groupCandidates
 ---
 id: missing-groups
 language: python
@@ -76,3 +96,8 @@ constraints:
   F: { regex: '(^|\.)(cross_val_score|cross_validate|cross_val_predict|learning_curve|validation_curve|permutation_test_score)$' }
   V: { kind: identifier }
   K: { regex: '(^|\.)(GroupKFold|StratifiedGroupKFold|GroupShuffleSplit|LeaveOneGroupOut|LeavePGroupsOut)$' }
+metadata:
+  fixPlan:
+    kind: injectCallArg
+    targetKwarg: groups
+    evidence: groupCandidates

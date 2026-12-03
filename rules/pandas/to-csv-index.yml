@@ -41,3 +41,8 @@ rule:
             - kind: list_splat
             - kind: comment
             - kind: line_continuation
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    addKwarg: { name: index, value: "False" }

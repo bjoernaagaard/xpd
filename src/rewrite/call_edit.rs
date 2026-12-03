@@ -1,0 +1,471 @@
+//! Declarative, format-preserving Python call and argument rewrites.
+
+use std::collections::BTreeMap;
+use std::ops::Range;
+
+use serde::Deserialize;
+
+use crate::scan::Replacement;
+use crate::syntax::Node;
+
+/// Keyword argument to insert into a call.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct KwargInsert {
+    pub(crate) name: String,
+    pub(crate) value: String,
+}
+
+/// Maps literal values of one keyword argument to replacement expressions.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct KwargValueMap {
+    #[serde(default)]
+    pub(crate) target: Option<String>,
+    pub(crate) values: BTreeMap<String, String>,
+}
+
+/// Renames a boolean keyword argument and logically inverts its value.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct KwargInvert {
+    pub(crate) from: String,
+    pub(crate) to: String,
+}
+
+/// Converts a positional argument at `index` into keyword `name`.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct PositionalToKwarg {
+    pub(crate) index: usize,
+    pub(crate) name: String,
+}
+
+/// Declarative AST edits applied to a Python `call` expression.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct CallEditSpec {
+    #[serde(default)]
+    pub(crate) rename_call: Option<String>,
+    #[serde(default)]
+    pub(crate) add_kwarg: Option<KwargInsert>,
+    #[serde(default)]
+    pub(crate) rename_kwarg: BTreeMap<String, String>,
+    #[serde(default)]
+    pub(crate) delete_kwarg: Vec<String>,
+    #[serde(default)]
+    pub(crate) map_kwarg_value: BTreeMap<String, KwargValueMap>,
+    #[serde(default)]
+    pub(crate) invert_bool_kwarg: Option<KwargInvert>,
+    #[serde(default)]
+    pub(crate) positional_to_kwarg: Option<PositionalToKwarg>,
+}
+
+/// Finds the enclosing `call` node for a matched call, callee attribute, or argument node.
+pub(crate) fn target_call<'t>(node: &Node<'t>) -> Option<Node<'t>> {
+    if node.kind() == "call" {
+        return Some(node.clone());
+    }
+    if node.kind() == "expression_statement"
+        && let Some(inner) = node.named_children().next()
+        && inner.kind() == "call"
+    {
+        return Some(inner);
+    }
+    if node.kind() == "keyword_argument" {
+        let args = node.parent()?;
+        let call = args.parent()?;
+        return (args.kind() == "argument_list" && call.kind() == "call").then_some(call);
+    }
+    let parent = node.parent()?;
+    if parent.kind() == "call"
+        && parent
+            .field("function")
+            .is_some_and(|f| f.range() == node.range())
+    {
+        return Some(parent);
+    }
+    if parent.kind() == "argument_list" {
+        let call = parent.parent()?;
+        return (call.kind() == "call").then_some(call);
+    }
+    if parent.kind() == "keyword_argument" {
+        let args = parent.parent()?;
+        let call = args.parent()?;
+        return (args.kind() == "argument_list" && call.kind() == "call").then_some(call);
+    }
+    None
+}
+
+/// Applies a declarative [`CallEditSpec`] to the call associated with `matched`.
+pub(crate) fn apply_call_edit(
+    spec: &CallEditSpec,
+    matched: &Node<'_>,
+    source: &str,
+) -> Option<Vec<Replacement>> {
+    let call = target_call(matched)?;
+    let args = call.field("arguments")?;
+    if args.kind() != "argument_list" {
+        return None;
+    }
+    let items: Vec<Node<'_>> = args
+        .named_children()
+        .filter(|n| n.kind() != "comment")
+        .collect();
+    let existing_kwargs: Vec<String> = items
+        .iter()
+        .filter(|n| n.kind() == "keyword_argument")
+        .filter_map(|n| n.field("name").map(|k| k.text().into_owned()))
+        .collect();
+    let has_dict_splat = items.iter().any(|n| n.kind() == "dictionary_splat");
+    let mut edits = Vec::new();
+    apply_callee_and_kwarg_updates(spec, &call, &items, &existing_kwargs, &mut edits)?;
+    apply_positional_and_deletes(spec, &args, &items, &existing_kwargs, source, &mut edits)?;
+    if let Some(insert) = &spec.add_kwarg {
+        if has_dict_splat || existing_kwargs.iter().any(|k| k == &insert.name) {
+            return None;
+        }
+        edits.push(insert_kwarg(&call, source, &insert.name, &insert.value)?);
+    }
+    if edits.is_empty() {
+        return None;
+    }
+    edits.sort_by_key(|r| (r.range.start, r.range.end));
+    if edits.windows(2).any(|w| w[0].range.end > w[1].range.start) {
+        return None;
+    }
+    Some(edits)
+}
+
+fn apply_callee_and_kwarg_updates(
+    spec: &CallEditSpec,
+    call: &Node<'_>,
+    items: &[Node<'_>],
+    existing_kwargs: &[String],
+    edits: &mut Vec<Replacement>,
+) -> Option<()> {
+    if let Some(new_name) = &spec.rename_call {
+        let func = call.field("function")?;
+        if func.kind() == "attribute" && !new_name.contains('.') {
+            let attr = func.field("attribute")?;
+            if attr.text() != *new_name {
+                edits.push(Replacement {
+                    range: attr.range(),
+                    text: new_name.clone(),
+                });
+            }
+        } else if func.text() != *new_name {
+            edits.push(Replacement {
+                range: func.range(),
+                text: new_name.clone(),
+            });
+        }
+    }
+    for (old, new) in &spec.rename_kwarg {
+        if existing_kwargs.iter().any(|k| k == new) {
+            return None;
+        }
+        for kw in items.iter().filter(|n| n.kind() == "keyword_argument") {
+            if let Some(name_node) = kw.field("name")
+                && name_node.text() == *old
+            {
+                edits.push(Replacement {
+                    range: name_node.range(),
+                    text: new.clone(),
+                });
+            }
+        }
+    }
+    for (kw_name, mapping) in &spec.map_kwarg_value {
+        let dest = mapping.target.as_deref().unwrap_or(kw_name.as_str());
+        if dest != kw_name && existing_kwargs.iter().any(|k| k == dest) {
+            return None;
+        }
+        for kw in items.iter().filter(|n| n.kind() == "keyword_argument") {
+            let (Some(name_node), Some(val_node)) = (kw.field("name"), kw.field("value")) else {
+                continue;
+            };
+            if name_node.text() != *kw_name {
+                continue;
+            }
+            let key = val_node.text();
+            let replacement = mapping.values.get(key.as_ref())?;
+            edits.push(Replacement {
+                range: kw.range(),
+                text: format!("{dest}={replacement}"),
+            });
+        }
+    }
+    if let Some(invert) = &spec.invert_bool_kwarg {
+        if invert.to != invert.from && existing_kwargs.iter().any(|k| k == &invert.to) {
+            return None;
+        }
+        for kw in items.iter().filter(|n| n.kind() == "keyword_argument") {
+            let (Some(name_node), Some(val_node)) = (kw.field("name"), kw.field("value")) else {
+                continue;
+            };
+            if name_node.text() != invert.from {
+                continue;
+            }
+            let inverted = invert_python_bool(&val_node);
+            edits.push(Replacement {
+                range: kw.range(),
+                text: format!("{}={inverted}", invert.to),
+            });
+        }
+    }
+    Some(())
+}
+
+fn apply_positional_and_deletes(
+    spec: &CallEditSpec,
+    args: &Node<'_>,
+    items: &[Node<'_>],
+    existing_kwargs: &[String],
+    source: &str,
+    edits: &mut Vec<Replacement>,
+) -> Option<()> {
+    if let Some(pos) = &spec.positional_to_kwarg {
+        if existing_kwargs.iter().any(|k| k == &pos.name) {
+            return None;
+        }
+        let positional: Vec<&Node<'_>> = items
+            .iter()
+            .take_while(|n| {
+                !matches!(
+                    n.kind().as_ref(),
+                    "keyword_argument" | "list_splat" | "dictionary_splat"
+                )
+            })
+            .collect();
+        let arg = positional.get(pos.index)?;
+        edits.push(Replacement {
+            range: arg.range().start..arg.range().start,
+            text: format!("{}=", pos.name),
+        });
+    }
+    for kw_name in &spec.delete_kwarg {
+        for (idx, item) in items.iter().enumerate() {
+            if item.kind() != "keyword_argument" {
+                continue;
+            }
+            if item.field("name").is_some_and(|n| n.text() == *kw_name) {
+                edits.push(delete_argument_range(args, items, idx, source)?);
+            }
+        }
+    }
+    Some(())
+}
+
+/// Inserts `name=value` into `call`, preserving formatting, trailing commas, comments, and splats.
+pub(crate) fn insert_kwarg(
+    call: &Node<'_>,
+    source: &str,
+    name: &str,
+    value: &str,
+) -> Option<Replacement> {
+    let args = call.field("arguments")?;
+    if args.kind() != "argument_list" {
+        return None;
+    }
+    let items: Vec<Node<'_>> = args
+        .named_children()
+        .filter(|n| n.kind() != "comment")
+        .collect();
+    if items.iter().any(|n| {
+        n.kind() == "dictionary_splat"
+            || n.kind() == "keyword_argument" && n.field("name").is_some_and(|k| k.text() == name)
+    }) {
+        return None;
+    }
+    let binding = format!("{name}={value}");
+    insert_at_end_of_args(&args, &items, source, &binding)
+}
+
+/// Replaces the value of an existing keyword argument `name` in `call`.
+pub(crate) fn replace_kwarg_value(call: &Node<'_>, name: &str, value: &str) -> Option<Replacement> {
+    let args = call.field("arguments")?;
+    let kw = args.named_children().find(|n| {
+        n.kind() == "keyword_argument" && n.field("name").is_some_and(|k| k.text() == name)
+    })?;
+    let val = kw.field("value")?;
+    if val.text() == value {
+        return None;
+    }
+    Some(Replacement {
+        range: val.range(),
+        text: value.to_owned(),
+    })
+}
+
+/// Inserts a positional expression `expr` at `index` (or at the end of positional arguments).
+pub(crate) fn insert_positional_arg(
+    call: &Node<'_>,
+    source: &str,
+    index: usize,
+    expr: &str,
+) -> Option<Replacement> {
+    let args = call.field("arguments")?;
+    if args.kind() != "argument_list" {
+        return None;
+    }
+    let items: Vec<Node<'_>> = args
+        .named_children()
+        .filter(|n| n.kind() != "comment")
+        .collect();
+    let positional_count = items
+        .iter()
+        .take_while(|n| !matches!(n.kind().as_ref(), "keyword_argument" | "dictionary_splat"))
+        .count();
+    if index >= items.len() {
+        return insert_at_end_of_args(&args, &items, source, expr);
+    }
+    let pos = index.min(positional_count);
+    let target = &items[pos];
+    Some(Replacement {
+        range: target.range().start..target.range().start,
+        text: format!("{expr}, "),
+    })
+}
+
+fn insert_at_end_of_args(
+    args: &Node<'_>,
+    items: &[Node<'_>],
+    source: &str,
+    entry: &str,
+) -> Option<Replacement> {
+    let args_range = args.range();
+    let close = args_range.end.checked_sub(1)?;
+    if source.as_bytes().get(close) != Some(&b')') {
+        return None;
+    }
+    let Some(last) = items.last() else {
+        let open = args_range.start.checked_add(1)?;
+        if source[open..close].contains('#') {
+            return None;
+        }
+        return Some(Replacement {
+            range: open..close,
+            text: entry.to_owned(),
+        });
+    };
+    let tail = &source[last.range().end..close];
+    let has_trailing_comma = strip_comments(tail).contains(',');
+    let multiline = source[args_range].contains('\n');
+    if multiline {
+        let item_indent = line_indent(source, last.range().start);
+        let insert_pos = if has_trailing_comma {
+            let comma = tail.find(',')?;
+            last.range().end + comma + 1
+        } else {
+            last.range().end
+        };
+        let prefix = if has_trailing_comma { "" } else { "," };
+        let trailing = if has_trailing_comma { "," } else { "" };
+        return Some(Replacement {
+            range: insert_pos..insert_pos,
+            text: format!("{prefix}\n{item_indent}{entry}{trailing}"),
+        });
+    }
+    if has_trailing_comma {
+        let comma = tail.find(',')?;
+        let insert_pos = last.range().end + comma + 1;
+        Some(Replacement {
+            range: insert_pos..insert_pos,
+            text: format!(" {entry},"),
+        })
+    } else {
+        Some(Replacement {
+            range: last.range().end..last.range().end,
+            text: format!(", {entry}"),
+        })
+    }
+}
+
+fn delete_argument_range(
+    args: &Node<'_>,
+    items: &[Node<'_>],
+    idx: usize,
+    source: &str,
+) -> Option<Replacement> {
+    let item = &items[idx];
+    let range = item.range();
+    let args_range = args.range();
+    let close = args_range.end.checked_sub(1)?;
+    if items.len() == 1 {
+        let open = args_range.start.checked_add(1)?;
+        if source[open..close].contains('#') {
+            return None;
+        }
+        return Some(Replacement {
+            range: open..close,
+            text: String::new(),
+        });
+    }
+    if idx + 1 < items.len() {
+        let next_start = items[idx + 1].range().start;
+        if source[range.end..next_start].contains('#') {
+            return None;
+        }
+        return Some(Replacement {
+            range: range.start..next_start,
+            text: String::new(),
+        });
+    }
+    let prev_end = items[idx - 1].range().end;
+    let between = &source[prev_end..range.start];
+    if between.contains('#') {
+        return None;
+    }
+    let comma = between.find(',')?;
+    let tail = &source[range.end..close];
+    let end = if let Some(trailing_comma) = tail.find(',')
+        && !tail[..trailing_comma].contains('#')
+    {
+        range.end + trailing_comma + 1
+    } else {
+        range.end
+    };
+    let start = if source[args_range].contains('\n') && tail.contains(',') {
+        prev_end + comma + 1
+    } else {
+        prev_end + comma
+    };
+    let delete_range: Range<usize> = start..end;
+    Some(Replacement {
+        range: delete_range,
+        text: String::new(),
+    })
+}
+
+fn invert_python_bool(val: &Node<'_>) -> String {
+    match val.kind().as_ref() {
+        "true" => "False".to_owned(),
+        "false" => "True".to_owned(),
+        "not_operator" => val.field("argument").map_or_else(
+            || format!("not ({})", val.text()),
+            |arg| arg.text().into_owned(),
+        ),
+        _ => format!("not ({})", val.text()),
+    }
+}
+
+fn strip_comments(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for line in text.split('\n') {
+        let part = line.split('#').next().unwrap_or("");
+        out.push_str(part);
+        out.push('\n');
+    }
+    out
+}
+
+fn line_indent(source: &str, offset: usize) -> &str {
+    let line_start = source[..offset].rfind('\n').map_or(0, |pos| pos + 1);
+    let prefix = &source[line_start..offset];
+    let spaces = prefix
+        .bytes()
+        .take_while(|b| *b == b' ' || *b == b'\t')
+        .count();
+    &prefix[..spaces]
+}

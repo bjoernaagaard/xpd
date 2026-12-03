@@ -13,3 +13,6 @@ rule:
       - inside: { kind: typed_parameter }
       - inside: { kind: typed_default_parameter }
       - inside: { kind: function_definition, field: return_type }
+metadata:
+  fixPlan:
+    kind: extractTypedSchema

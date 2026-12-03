@@ -8,6 +8,11 @@ rule:
   inside:
     any: [{ kind: for_statement }, { kind: for_in_clause }]
     field: right
+metadata:
+  fixPlan:
+    kind: refactorBrief
+    contract: Replace row-by-row iterrows() loop with vectorized column operations on the DataFrame.
+    verify: xpd equiv
 ---
 id: row-loop
 language: python
@@ -46,6 +51,11 @@ utils:
       - has:
           field: arguments
           has: { stopBy: end, kind: identifier, pattern: $ROW }
+metadata:
+  fixPlan:
+    kind: refactorBrief
+    contract: Replace row-by-row DataFrame iteration with vectorized column operations.
+    verify: xpd equiv
 ---
 id: row-loop
 language: python
@@ -65,3 +75,8 @@ rule:
           - pattern: $DF.at[$$$]
           - pattern: $DF.iat[$$$]
           - pattern: $DF[$C][$I]
+metadata:
+  fixPlan:
+    kind: refactorBrief
+    contract: Replace index-by-index range(len(df)) loop with vectorized column operations.
+    verify: xpd equiv

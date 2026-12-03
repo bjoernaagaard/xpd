@@ -5,6 +5,10 @@ message: $NP.random.seed sets the hidden global RandomState, which NumPy keeps o
 rule: { pattern: $NP.random.seed($$$ARGS) }
 constraints:
   NP: { regex: '^(np|numpy)$' }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: scopeRngMigrate
 ---
 id: legacy-random
 language: python
@@ -31,6 +35,9 @@ rule: { pattern: $NP.random.$F($$$ARGS) }
 constraints:
   NP: { regex: '^(np|numpy)$' }
   F: { regex: '^(rand|random|random_sample|sample|ranf)$' }
+metadata:
+  fixPlan:
+    kind: migrateScopeRng
 ---
 id: legacy-random
 language: python
@@ -39,6 +46,9 @@ message: $NP.random.randint draws from the hidden global RandomState, which NumP
 rule: { pattern: $NP.random.randint($$$ARGS) }
 constraints:
   NP: { regex: '^(np|numpy)$' }
+metadata:
+  fixPlan:
+    kind: migrateScopeRng
 ---
 id: legacy-random
 language: python
@@ -47,6 +57,9 @@ message: $NP.random.randn draws from the hidden global RandomState, which NumPy 
 rule: { pattern: $NP.random.randn($$$ARGS) }
 constraints:
   NP: { regex: '^(np|numpy)$' }
+metadata:
+  fixPlan:
+    kind: migrateScopeRng
 ---
 id: legacy-random
 language: python
@@ -57,6 +70,9 @@ rule:
   has: { field: arguments, has: { kind: keyword_argument, regex: '^replace\s*=\s*False$' } }
 constraints:
   NP: { regex: '^(np|numpy)$' }
+metadata:
+  fixPlan:
+    kind: migrateScopeRng
 ---
 id: legacy-random
 language: python
@@ -65,6 +81,9 @@ message: $NP.random.exponential draws from the hidden global RandomState, which 
 rule: { pattern: $NP.random.exponential($$$ARGS) }
 constraints:
   NP: { regex: '^(np|numpy)$' }
+metadata:
+  fixPlan:
+    kind: migrateScopeRng
 ---
 id: legacy-random
 language: python
@@ -76,6 +95,9 @@ rule:
 constraints:
   NP: { regex: '^(np|numpy)$' }
   F: { regex: '^(beta|binomial|bytes|chisquare|choice|dirichlet|f|gamma|geometric|gumbel|hypergeometric|laplace|logistic|lognormal|logseries|multinomial|multivariate_normal|negative_binomial|noncentral_chisquare|noncentral_f|normal|pareto|permutation|poisson|power|rayleigh|shuffle|standard_cauchy|standard_exponential|standard_gamma|standard_normal|standard_t|triangular|uniform|vonmises|wald|weibull|zipf)$' }
+metadata:
+  fixPlan:
+    kind: migrateScopeRng
 ---
 id: legacy-random
 language: python
