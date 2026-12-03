@@ -194,8 +194,11 @@ impl<'t> LibraryNames<'t> {
                         .is_some_and(|tail| tail.starts_with('.'))
             })
         };
-        let binders: Vec<Node<'t>> = (usage.root().root().dfs())
-            .filter(|node| node.kind() == "identifier" && node.text() == name)
+        let binders: Vec<Node<'t>> = usage
+            .root()
+            .root()
+            .dfs()
+            .filter(|node| is_identifier_named(node, name))
             .filter(|node| is_bound(node) || is_parameter_name(node))
             .collect();
         if let [only] = binders.as_slice()
@@ -207,6 +210,10 @@ impl<'t> LibraryNames<'t> {
         }
         Bound::Imports(binders.into_iter().filter(from_library).collect())
     }
+}
+
+pub(crate) fn is_identifier_named(node: &Node<'_>, name: &str) -> bool {
+    node.kind() == "identifier" && node.text() == name
 }
 
 /// Whether the identifier is the name of a parameter of a `def`, as `frame` is in

@@ -14,7 +14,7 @@ call. It leaves a comprehension alone that is the only argument, as in `sum(x.co
 
 ## How to fix it
 
-xpd has no automatic fix, so make the change by hand.
+For a direct return call, xpd can bind the callable first, then bind its first positional argument and pass that name. This keeps callable lookup ahead of the comprehension. The fix is unsafe because the new local names and the lifetime of their values are observable. Apply it with `xpd check --fix --unsafe-fixes`. Other shapes require a manual rewrite.
 
 The call holds a loop, and a reader has to find where the loop ends before the other arguments
 make sense. The name on the line above says what the loop builds, and the call then fits on one

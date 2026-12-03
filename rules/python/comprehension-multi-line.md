@@ -20,7 +20,7 @@ The rule reports a comprehension or generator expression that runs over more tha
 
 ## How to fix it
 
-xpd has no automatic fix, so make the change by hand.
+For a directly returned list comprehension with a simple loop target, xpd can build the list in a loop inside a local function. The loop variable stays private. The fix is unsafe because the additional local names and function frame are observable. Apply it with `xpd check --fix --unsafe-fixes`. Other shapes require a manual rewrite.
 
 A comprehension that needs several lines holds more than one step, and its result stands before
 the loop that makes it, so a reader goes through it twice. The loop gives each step its own line

@@ -1,0 +1,49 @@
+id: python/comprehension-multi-line
+snapshots:
+  "async def values(rows):\n    return [\n        row.value async for row in rows\n    ]\n":
+    labels:
+    - end: 82
+      source: |-
+        [
+                row.value async for row in rows
+            ]
+      start: 35
+      style: primary
+  "def values(rows):\n    return [\n        (last := row.value) for row in rows\n    ]\n":
+    labels:
+    - end: 80
+      source: |-
+        [
+                (last := row.value) for row in rows
+            ]
+      start: 29
+      style: primary
+  "def values(rows):\n    return [\n        row.value  # retain this explanation\n        for row in rows\n    ]\n":
+    labels:
+    - end: 105
+      source: |-
+        [
+                row.value  # retain this explanation
+                for row in rows
+            ]
+      start: 29
+      style: primary
+  "def values(rows):\n    return [\n        row.value for row in rows\n    ]\n":
+    fixed: "def values(rows):\n    iterable = rows\n    collected = []\n    append_item = collected.append\n\n    def collect_items() -> None:\n        for row in iterable:\n            append_item(row.value)\n\n    collect_items()\n    return collected\n"
+    labels:
+    - end: 70
+      source: |-
+        [
+                row.value for row in rows
+            ]
+      start: 29
+      style: primary
+  "def values(rows):\n    return tuple(\n        row.value for row in rows\n    )\n":
+    labels:
+    - end: 75
+      source: |-
+        (
+                row.value for row in rows
+            )
+      start: 34
+      style: primary

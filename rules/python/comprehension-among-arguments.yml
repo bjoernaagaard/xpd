@@ -16,3 +16,6 @@ rule:
         inside:
           kind: argument_list
           has: { nthChild: 2 }
+metadata:
+  fix: unsafe
+  statementFix: bind-argument

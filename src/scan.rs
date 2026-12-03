@@ -1046,6 +1046,14 @@ impl FixContext<'_> {
         unbound: &[Unbound<'_>],
         level: Applicability,
     ) -> Option<Fix> {
+        if let Some(rewrite) = rule.statement_fix {
+            return Some(Fix {
+                level,
+                replacement: rewrite.statement(matched, self.source)?,
+                import_offset: 0,
+                imports: BTreeMap::new(),
+            });
+        }
         let fixer = rule.config.fixer.first()?;
         let edit = matched.make_edit(&rule.config.matcher, fixer);
         let range = edit.position..edit.position + edit.deleted_length;

@@ -1,0 +1,126 @@
+id: python/comprehension-among-arguments
+snapshots:
+  "@emit([row.value for row in rows], flush=True)\ndef send():\n    pass\n":
+    labels:
+    - end: 46
+      source: ([row.value for row in rows], flush=True)
+      start: 5
+      style: secondary
+    - end: 33
+      source: "[row.value for row in rows]"
+      start: 6
+      style: primary
+    - end: 45
+      source: flush=True
+      start: 35
+      style: secondary
+  "class Batch:\n    result = emit([row.value for row in rows], flush=True)\n":
+    labels:
+    - end: 71
+      source: ([row.value for row in rows], flush=True)
+      start: 30
+      style: secondary
+    - end: 58
+      source: "[row.value for row in rows]"
+      start: 31
+      style: primary
+    - end: 70
+      source: flush=True
+      start: 60
+      style: secondary
+  "def send(batch=emit([row.value for row in rows], flush=True)):\n    return batch\n":
+    labels:
+    - end: 60
+      source: ([row.value for row in rows], flush=True)
+      start: 19
+      style: secondary
+    - end: 47
+      source: "[row.value for row in rows]"
+      start: 20
+      style: primary
+    - end: 59
+      source: flush=True
+      start: 49
+      style: secondary
+  "def send(collected, call_target, collected_2):\n    def nested():\n        return collected_2\n    return call_target([row.value for row in collected], callback=nested)\n":
+    fixed: |
+      def send(collected, call_target, collected_2):
+          def nested():
+              return collected_2
+          call_target_2 = call_target
+          collected_3 = [row.value for row in collected]
+          return call_target_2(collected_3, callback=nested)
+    labels:
+    - end: 165
+      source: ([row.value for row in collected], callback=nested)
+      start: 114
+      style: secondary
+    - end: 147
+      source: "[row.value for row in collected]"
+      start: 115
+      style: primary
+    - end: 164
+      source: callback=nested
+      start: 149
+      style: secondary
+  "def send(rows, emit):\n    return emit([row.value for row in rows], flush=True)\n":
+    fixed: |
+      def send(rows, emit):
+          call_target = emit
+          collected = [row.value for row in rows]
+          return call_target(collected, flush=True)
+    labels:
+    - end: 78
+      source: ([row.value for row in rows], flush=True)
+      start: 37
+      style: secondary
+    - end: 65
+      source: "[row.value for row in rows]"
+      start: 38
+      style: primary
+    - end: 77
+      source: flush=True
+      start: 67
+      style: secondary
+  "def send(rows, emit):\n    return emit(before(), [row.value for row in rows])\n":
+    labels:
+    - end: 76
+      source: (before(), [row.value for row in rows])
+      start: 37
+      style: secondary
+    - end: 75
+      source: "[row.value for row in rows]"
+      start: 48
+      style: primary
+    - end: 75
+      source: "[row.value for row in rows]"
+      start: 48
+      style: secondary
+  "def send(rows, emit):\n    return enabled and emit([row.value for row in rows], flush=True)\n":
+    labels:
+    - end: 90
+      source: ([row.value for row in rows], flush=True)
+      start: 49
+      style: secondary
+    - end: 77
+      source: "[row.value for row in rows]"
+      start: 50
+      style: primary
+    - end: 89
+      source: flush=True
+      start: 79
+      style: secondary
+  "def send(rows, emit):\n    return lambda: emit([row.value for row in rows], flush=True)\n":
+    labels:
+    - end: 86
+      source: ([row.value for row in rows], flush=True)
+      start: 45
+      style: secondary
+    - end: 73
+      source: "[row.value for row in rows]"
+      start: 46
+      style: primary
+    - end: 85
+      source: flush=True
+      start: 75
+      style: secondary

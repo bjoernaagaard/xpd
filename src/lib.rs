@@ -12,6 +12,7 @@ mod category;
 mod check;
 mod cli;
 mod commands;
+mod comprehension;
 mod data_prep;
 mod discover;
 mod docs;

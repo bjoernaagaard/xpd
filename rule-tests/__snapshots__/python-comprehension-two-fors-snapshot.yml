@@ -1,0 +1,59 @@
+id: python/comprehension-two-fors
+snapshots:
+  "def values(rows):\n    return (cell.value for row in rows for cell in row)\n":
+    labels:
+    - end: 73
+      source: (cell.value for row in rows for cell in row)
+      start: 29
+      style: primary
+    - end: 56
+      source: for row in rows
+      start: 41
+      style: secondary
+    - end: 72
+      source: for cell in row
+      start: 57
+      style: secondary
+  "def values(rows):\n    return [cell for row in rows for cell in row]\n":
+    fixed: "def values(rows):\n    iterable = rows\n    collected = []\n    append_item = collected.append\n\n    def collect_items() -> None:\n        for row in iterable:\n            for cell in row:\n                append_item(cell)\n\n    collect_items()\n    return collected\n"
+    labels:
+    - end: 67
+      source: "[cell for row in rows for cell in row]"
+      start: 29
+      style: primary
+    - end: 50
+      source: for row in rows
+      start: 35
+      style: secondary
+    - end: 66
+      source: for cell in row
+      start: 51
+      style: secondary
+  "def values(rows):\n    return [cell.value for row in rows for cell in row]\n":
+    labels:
+    - end: 73
+      source: "[cell.value for row in rows for cell in row]"
+      start: 29
+      style: primary
+    - end: 56
+      source: for row in rows
+      start: 41
+      style: secondary
+    - end: 72
+      source: for cell in row
+      start: 57
+      style: secondary
+  "def values(rows):\n    return [lambda: cell for row in rows for cell in row]\n":
+    labels:
+    - end: 75
+      source: "[lambda: cell for row in rows for cell in row]"
+      start: 29
+      style: primary
+    - end: 58
+      source: for row in rows
+      start: 43
+      style: secondary
+    - end: 74
+      source: for cell in row
+      start: 59
+      style: secondary

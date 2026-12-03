@@ -15,7 +15,7 @@ The rule reports a comprehension or generator expression with more than one `for
 
 ## How to fix it
 
-xpd has no automatic fix, so make the change by hand.
+For a returned list comprehension with two simple loops, xpd can put the loops in a local function that collects the items. The loop variables stay local to that function. The fix is unsafe because the new function and its frame are observable. Apply it with `xpd check --fix --unsafe-fixes`. Other shapes require a manual rewrite.
 
 The clauses run in the order of a nested loop, but the result stands before both of them. A
 reader has to reorder the expression to follow it. On Python 3.15,

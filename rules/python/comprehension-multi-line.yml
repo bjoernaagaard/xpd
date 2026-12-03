@@ -9,3 +9,6 @@ rule:
     - kind: set_comprehension
     - kind: generator_expression
   regex: "\n"
+metadata:
+  fix: unsafe
+  statementFix: single-loop

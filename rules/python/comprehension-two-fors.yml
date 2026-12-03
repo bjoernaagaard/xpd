@@ -11,3 +11,6 @@ rule:
   has:
     kind: for_in_clause
     follows: { stopBy: end, kind: for_in_clause }
+metadata:
+  fix: unsafe
+  statementFix: nested-loop
