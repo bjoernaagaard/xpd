@@ -75,8 +75,10 @@ const FILE_MPL_DESPINE: u8 = 1 << 3;
 const FILE_PACK_TEMPLATE: u8 = 1 << 4;
 const FILE_SOURCE_NOTE: u8 = 1 << 5;
 /// A string literal that reads as a source note, such as "Source: finance ledger" or "Data: ONS".
-static SOURCE_NOTE_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(?i)\b(?:sources?|data)\s*:").expect("valid source note regex"));
+static SOURCE_NOTE_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)\b(?:sources?|data|method|notes?|credits?)\s*:")
+        .expect("valid source note regex")
+});
 const FILE_PAGE_HOST: u8 = 1 << 6;
 const FILE_REPORTED_SOURCE: u8 = 1 << 7;
 
@@ -100,6 +102,9 @@ impl SymbolContext {
 struct FileContext {
     flags: u8,
     symbols: HashMap<String, SymbolContext>,
+    /// The first float literal with three or more decimal places inside a `DataFrame(...)` call,
+    /// which a table of that frame prints in full unless its cells set a `format`.
+    long_decimal: Option<String>,
 }
 
 impl FileContext {
@@ -312,10 +317,38 @@ fn inspect_headline_and_source(
     }
 }
 
+/// Whether `node` is a float literal with three or more decimal places, such as `3.14159`.
+fn is_long_decimal(node: &Node<'_>) -> bool {
+    node.kind() == "float"
+        && node.text().split_once('.').is_some_and(|(_, decimals)| {
+            decimals.chars().take_while(char::is_ascii_digit).count() >= 3
+        })
+}
+
+/// Whether `node` sits inside the arguments of a `DataFrame(...)` call.
+fn in_data_frame(node: &Node<'_>) -> bool {
+    let mut current = node.parent();
+    while let Some(parent) = current {
+        match &*parent.kind() {
+            "call"
+                if parent
+                    .field("function")
+                    .is_some_and(|f| f.text().ends_with("DataFrame")) =>
+            {
+                return true;
+            }
+            "function_definition" | "module" => return false,
+            _ => current = parent.parent(),
+        }
+    }
+    false
+}
+
 fn collect_file_context(root: &Root, modules: &BTreeSet<&str>, text: &str) -> FileContext {
     let mut ctx = FileContext {
         flags: 0,
         symbols: HashMap::new(),
+        long_decimal: None,
     };
     let mut callees: HashMap<String, Vec<String>> = HashMap::new();
     if modules.contains("streamlit") || text.contains("streamlit") {
@@ -339,6 +372,8 @@ fn collect_file_context(root: &Root, modules: &BTreeSet<&str>, text: &str) -> Fi
             record_call_context(&node, modules, &mut ctx, &mut callees);
         } else if node.kind() == "string" && SOURCE_NOTE_RE.is_match(&node.text()) {
             ctx.set(FILE_SOURCE_NOTE);
+        } else if ctx.long_decimal.is_none() && is_long_decimal(&node) && in_data_frame(&node) {
+            ctx.long_decimal = Some(node.text().to_string());
         }
     }
     propagate_helper_flag(&mut ctx, &callees, SYM_SETS_TEMPLATE);
@@ -1615,7 +1650,7 @@ fn inspect_plotly_table(
     inspect_plotly_table_notes(symbol, file_ctx, line, &mut sink);
 
     if let Some(cells) = syntax::keyword_arg(call, "cells") {
-        inspect_plotly_table_cell_format(&cells, line, &mut sink);
+        inspect_plotly_table_cell_format(&cells, file_ctx.long_decimal.as_deref(), line, &mut sink);
         if let Some(fill) = py_mapping_value(&cells, "fill_color").or_else(|| {
             py_mapping_value(&cells, "fill").and_then(|f| py_mapping_value(&f, "color"))
         }) && has_nested_alternating_colors(&fill)
@@ -1680,9 +1715,17 @@ fn inspect_plotly_table_notes(
     }
 }
 
-/// Static `go.Table` checks on how the cells print numbers: plotly centers every cell and prints
-/// every stored decimal unless `align` and `format` say otherwise.
-fn inspect_plotly_table_cell_format(cells: &Node<'_>, line: usize, sink: &mut LineFindingSink<'_>) {
+/// Static `go.Table` checks on how the cells print numbers: plotly centers every cell unless
+/// `align` says otherwise, and prints every stored decimal unless `format` says otherwise. The
+/// cell values or a frame literal of the file, `long_decimal`, have to hold a number with three
+/// or more decimal places for the second check to fire, since the precision of loaded data is
+/// unknown.
+fn inspect_plotly_table_cell_format(
+    cells: &Node<'_>,
+    long_decimal: Option<&str>,
+    line: usize,
+    sink: &mut LineFindingSink<'_>,
+) {
     if py_mapping_value(cells, "align").is_none() {
         sink.push(
             Kind::TableNumberAlignment,
@@ -1699,12 +1742,23 @@ fn inspect_plotly_table_cell_format(cells: &Node<'_>, line: usize, sink: &mut Li
                     && column.named_children().all(|cell| cell.kind() == "string")
             })
     });
-    if py_mapping_value(cells, "format").is_none() && !literal_text {
+    let cell_decimal = py_mapping_value(cells, "values").and_then(|values| {
+        values
+            .dfs()
+            .find(is_long_decimal)
+            .map(|node| node.text().to_string())
+    });
+    if py_mapping_value(cells, "format").is_none()
+        && !literal_text
+        && let Some(number) = cell_decimal.as_deref().or(long_decimal)
+    {
         sink.push(
             Kind::TableUnformattedNumbers,
             "go-table-no-format",
             line,
-            "`go.Table` cells set no `format`, so numbers print with every stored decimal. Round each number column to the precision the reader needs, for example `format=[None, \",.1f\"]`.",
+            format!(
+                "`go.Table` cells set no `format`, so a number such as `{number}` in this file prints with every stored decimal. Round each number column to the precision the reader needs, for example `format=[None, \",.1f\"]`."
+            ),
             2,
         );
     }

@@ -26,7 +26,7 @@ def region_table():
 
 ```console
 $ xpd tables summary_table.py --format text
-xpd tables: 2 findings (0 wrong, 0 bad, 2 ugly) in 1 file (1 Python, 0 JS/TS), 1 table, 43 checklist items
+xpd tables: 6 findings (0 wrong, 4 bad, 2 ugly) in 1 file (1 Python, 0 JS/TS), 1 table, 43 checklist items
 Note: static-only scan; pass --adapter to run runtime checks (table borders, decimal formatting, alignment, ordering, and grouping).
 Libraries: plotly
 Tables:

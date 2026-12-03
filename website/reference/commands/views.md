@@ -7,7 +7,7 @@ $ xpd views --questions --format json | jq '{workflow, questions: (.questions | 
 {
   "workflow": "views",
   "questions": 69,
-  "findings": 27
+  "findings": 29
 }
 ```
 

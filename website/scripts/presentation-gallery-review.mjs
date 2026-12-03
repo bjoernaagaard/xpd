@@ -47,12 +47,17 @@ const predicates = {
 };
 
 const twoPointAllowed = new Set(['deflate-money', 'lie-factor']);
+const pageSupplied = new Set(['missing-title', 'missing-source', 'table-missing-title', 'table-missing-source']);
 
-function unexpectedAfterFindings(questionId, findings) {
-  const allowSmall = smallDataChartAllowed.has(questionId);
-  const allowTwoPoint = twoPointAllowed.has(questionId);
+function unexpectedAfterFindings(question, findings) {
+  const allowSmall = smallDataChartAllowed.has(question.id);
+  const allowTwoPoint = twoPointAllowed.has(question.id);
+  const answered = new Set(question.finding_kinds);
   return findings.filter(
-    ({ kind }) => !(allowSmall && kind === 'small-data-chart') && !(allowTwoPoint && kind === 'missing-context'),
+    ({ kind }) =>
+      !(allowSmall && kind === 'small-data-chart') &&
+      !(allowTwoPoint && kind === 'missing-context') &&
+      !(pageSupplied.has(kind) && !answered.has(kind)),
   );
 }
 
@@ -65,7 +70,7 @@ export function validateReview(question, variants) {
       .filter(([, passed]) => !passed)
       .map(([name]) => name);
     const relevant = report.findings.filter(({ kind }) => kinds.has(kind));
-    const unexpected = variant === 'after' ? unexpectedAfterFindings(question.id, report.findings) : [];
+    const unexpected = variant === 'after' ? unexpectedAfterFindings(question, report.findings) : [];
     const colorFailure = report.findings.some(({ kind }) => kind === 'cvd-collision');
     const expectedColorFailure = question.id === 'color-deficient' && variant === 'before';
     if (colorFailure !== expectedColorFailure) throw new Error(`${variant} color gate: ${JSON.stringify(report.findings)}`);

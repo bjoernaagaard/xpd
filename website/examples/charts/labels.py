@@ -50,10 +50,20 @@ def make_after(data) -> go.Figure:
         xaxis_title="Deadline",
         yaxis_title="Miles per gallon",
         yaxis_range=[16, 30],
-        margin={"l": 64, "r": 32, "t": 84, "b": 64},
+        margin={"l": 64, "r": 32, "t": 84, "b": 96},
     )
     fig.add_annotation(x=1978, y=18, text="1978 deadline (18 mpg)", xanchor="left", ay=-28)
     fig.add_annotation(x=1985, y=27.5, text="1985 deadline (27.5 mpg)", xanchor="right", ay=28)
+    fig.add_annotation(
+        text="Source: federal fuel economy standards, as reproduced by Tufte.",
+        xref="paper",
+        yref="paper",
+        x=0,
+        y=-0.22,
+        xanchor="left",
+        showarrow=False,
+        font={"size": 12, "color": "#6b7280"},
+    )
     return fig
 
 

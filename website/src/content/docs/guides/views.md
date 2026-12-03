@@ -26,7 +26,7 @@ def region_panels():
 
 ```console
 $ xpd views dashboard.py --format text
-xpd views: 2 findings (1 wrong, 0 bad, 1 ugly) in 1 file (1 Python, 0 JS/TS), 2 views, 105 checklist items
+xpd views: 5 findings (1 wrong, 3 bad, 1 ugly) in 1 file (1 Python, 0 JS/TS), 2 views, 94 checklist items
 Note: static-only scan; pass --adapter to run runtime checks (compound panel colors, facet scales, choropleth projections, and typography).
 Libraries: plotly
 Views:
@@ -58,6 +58,6 @@ $ xpd views --questions --format json | jq '{workflow, questions: (.questions | 
 {
   "workflow": "views",
   "questions": 69,
-  "findings": 27
+  "findings": 29
 }
 ```

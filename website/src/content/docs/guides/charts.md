@@ -46,7 +46,7 @@ def price_line(years, prices):
 
 ```console
 $ xpd charts sales.py --format text
-xpd charts: 4 findings (0 wrong, 1 bad, 3 ugly) in 1 file (1 Python, 0 JS/TS), 2 figures, 136 checklist items
+xpd charts: 6 findings (0 wrong, 3 bad, 3 ugly) in 1 file (1 Python, 0 JS/TS), 2 figures, 136 checklist items
 Note: static-only scan; pass --adapter to run runtime checks (CVD color, banking, density, typography, and axis ranges).
 Libraries: plotly
 Figures:
@@ -89,7 +89,7 @@ def figures():
 
 ```console
 $ xpd charts prices.py --adapter figures.py --format text
-xpd charts: 13 findings (3 wrong, 5 bad, 5 ugly) in 1 file (1 Python, 0 JS/TS), 2 figures, 140 checklist items
+xpd charts: 14 findings (3 wrong, 6 bad, 5 ugly) in 1 file (1 Python, 0 JS/TS), 2 figures, 140 checklist items
 Libraries: matplotlib
 Figures:
   7be371d4  prices.py:6  ax.plot (line in matplotlib, route: px.line)

@@ -4173,7 +4173,7 @@ findings:
     questions: [labels]
     group: words-and-layout
   - id: missing-title
-    questions: [labels, headline-states-takeaway]
+    questions: [labels]
     group: words-and-layout
   - id: missing-source
     questions: [labels, display-provenance-and-method]
