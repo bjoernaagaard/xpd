@@ -61,7 +61,7 @@ pre-commit:
                 - name: sample marks
                   run: python3 .github/scripts/check_sample_marks.py ./target/debug/xpd
                 - name: present accuracy
-                  run: python3 .github/scripts/check_present_accuracy.py ./target/debug/xpd --max-errors 0 --max-create-errors 1
+                  run: python3 .github/scripts/check_present_accuracy.py ./target/debug/xpd --max-errors 0 --max-create-errors 0
                 - name: clippy
                   glob: "*.rs"
                   run: cargo clippy --all-targets --all-features -- -D warnings

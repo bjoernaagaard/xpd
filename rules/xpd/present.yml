@@ -3824,7 +3824,7 @@ questions:
     mode: "judgment"
   - id: dashboard-single-screen
     tier: bad
-    task: multipanel
+    task: layout-and-type
     primary_workflow: views
     workflows: ["views"]
     sources:

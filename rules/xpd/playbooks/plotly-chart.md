@@ -159,7 +159,7 @@ def summary_table(rows: list[tuple[str, float, float]]) -> go.Figure:
 ## Commands
 
 1. `xpd present <paths> --format json` surveys `charts`, `tables`, `views`, and `animate` in parallel and recommends which tracks fit the files.
-2. `xpd charts <file> --format json` reviews single-panel statistical charts; `xpd tables <file> --format json` reviews presentation tables and AG Grid; `xpd views <file> --format json` reviews multi-panel layouts, maps, networks, hierarchies, flows, and report narrative.
+2. `xpd charts <file> --format json` reviews single-panel statistical charts; `xpd tables <file> --format json` reviews presentation tables and AG Grid; `xpd views <file> --format json` reviews multi-panel layouts, maps, networks, hierarchies, flows, and report narrative. To scaffold a report page from category and value columns, use `xpd views create start <spec.json>` with form `view` and task `layout-and-type`.
 3. Pass `--adapter <adapter.py>` to `xpd charts`, `xpd tables`, or `xpd views` to measure rendered figures and tables across all 14 runtime facts in Rust.
 4. `xpd charts start <paths> --check "<tests>" --adapter <adapter.py>` (or `xpd tables start` / `xpd views start`) starts a recorded review ledger so `plan`, `gate`, and `finish` verify every fix and every checklist item.
 5. `xpd rules --rule plotly --format json` gives the documentation of each plotly rule, with the page of the book, the plotly code to write, and the review questions that the rule reports.

@@ -49,6 +49,7 @@ Run `xpd views create start <spec.json>` to scaffold a view in the Warm Editoria
 | `hierarchy` | `proportions` | `value`, `levels` (list) | A treemap whose areas add up to their parents |
 | `flow` | `amounts` | `source`, `target`, `value` | A Sankey diagram whose link widths are proportional to a value |
 | `network` | `associations` | `source`, `target` | A labeled node-link diagram with a seeded NetworkX layout |
+| `view` | `layout-and-type` | `category`, `value` | Sorted category totals and a box plot showing every observation |
 
 The `network` scaffold uses NetworkX in the project Python environment. Write Dash dashboards by hand and review them with `xpd views start`.
 

@@ -26,7 +26,7 @@ that match detected artifacts or open ledgers, and coordinates durable multi-tra
   pass the page path to `html_preview` to look at the figure, and to `html_render` with the
   returned `contentHeight` to show it to the user. Show a screenshot with Markdown image syntax
   and its absolute path. Cite a measured `fact` wherever a question lists facts, and fix a
-  finding or accept it with a reason. For connections between entities, use the `network` form with task `associations` and roles `source` and `target`. Write Dash dashboards by hand.
+  finding or accept it with a reason. For connections between entities, use the `network` form with task `associations` and roles `source` and `target`. For a report page, use the `view` form with task `layout-and-type` and roles `category` and `value`. Write Dash dashboards by hand.
 - **Playbook**: run `xpd api xpd/recipe/plotly-chart` before building or revising Plotly figures.
 - **Theme guidance**: default to **Warm Editorial** (`pio.templates["warm_editorial"]` in `xpd api xpd/recipe/plotly-chart`) instead of bare `"simple_white"` or Plotly's tinted stock theme. Users expect proactive help choosing a look: if the user has not picked a theme or dislikes Warm Editorial or the other passing presets (Slate Dark `"plotly_dark+xgridoff"`, Soft Grid `"plotly_white+xgridoff"`, Transparent host-matched `rgba(0,0,0,0)`), suggest fitting options and tailor a custom non-tinted theme with them.
 - **Cross-track hints**: each workflow scans only its own artifacts (`xpd charts` skips tables and maps and prints a hint to run `xpd tables` or `xpd views`).
