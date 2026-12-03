@@ -11,4 +11,4 @@ $ printf '{"hook_event_name":"PostToolUse","cwd":"%s/hook-example","tool_name":"
 
 ## Exit status
 
-The hook exits successfully for findings, clean files, ignored paths and malformed input. It applies no fixes.
+The hook exits successfully for findings, clean files, ignored paths and malformed input. It applies safe xpd fixes to the edited files and reports how many it fixed before the remaining warnings and errors.
