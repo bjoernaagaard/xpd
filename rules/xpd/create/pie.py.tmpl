@@ -39,9 +39,12 @@ def __NAME__() -> go.Figure:
         color_discrete_sequence=WARM_EDITORIAL_PALETTE[:1],
     )
     figure.update_traces(texttemplate="%{text:.1%}", textposition="auto")
-    figure.update_xaxes(tickformat=".0%")
-    figure.update_xaxes(rangemode="tozero", showgrid=False, title_font_size=14, tickfont_size=13)
-    figure.update_yaxes(type="category", title_text="", ticks="", ticksuffix="  ", showgrid=False, tickfont_size=13)
+    figure.update_xaxes(
+        tickformat=".0%", rangemode="tozero", showgrid=False, title_font_size=14, tickfont_size=13
+    )
+    figure.update_yaxes(
+        type="category", title_text="", ticks="", ticksuffix="  ", showgrid=False, tickfont_size=13
+    )
     figure.update_layout(showlegend=False)
     return frame_headline_and_source(figure)
 

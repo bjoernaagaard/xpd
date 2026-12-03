@@ -123,7 +123,7 @@ pub(crate) enum CreateCommand {
         /// The run id returned by `create start`.
         run: Uuid,
     },
-    /// List forms with their tasks and column roles. The pie chart form draws percentage bars.
+    /// Print the forms this workflow can scaffold, with their reader tasks and column roles.
     Forms,
 }
 
