@@ -108,18 +108,31 @@ def review(command: list[str], path: Path, label: Label, cwd: Path | None = None
     return result
 
 
+def isolated_env(root: Path) -> dict[str, str]:
+    """Return the environment for git and xpd runs inside the temporary repository at root.
+
+    A hook run from a worktree exports that worktree's GIT_DIR, and `git init` with it set
+    writes core.bare = true into the shared config of the real repository, so every GIT_
+    variable is dropped.
+    """
+    env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+    env["XDG_STATE_HOME"] = str(root / ".state")
+    return env
+
+
 def check_create_spec(command: list[str], path: Path, root: Path) -> list[str]:
     workflow = path.parent.parent.name
     spec = json.loads(path.read_text())
     shutil.copyfile(path, root / path.name)
     shutil.copyfile(path.parent / spec["data"], root / spec["data"])
-    subprocess.run(["git", "init", "--quiet"], cwd=root, check=True)  # noqa: S607
+    env = isolated_env(root)
+    subprocess.run(["git", "init", "--quiet"], cwd=root, env=env, check=True)  # noqa: S607
 
     def create(*arguments: str) -> str:
         completed = subprocess.run(  # noqa: S603
             [*command, workflow, "create", *arguments, "--format", "json"],
             cwd=root,
-            env={**os.environ, "XDG_STATE_HOME": str(root / ".state")},
+            env=env,
             check=True,
             capture_output=True,
             text=True,
