@@ -248,13 +248,80 @@ fn run_tree_audit(
             Ok::<_, anyhow::Error>(summarize_issues(&check_report.issues, tree))
         },
         || {
-            workflows
-                .par_iter()
-                .map(|&workflow| {
-                    let result = run_static_workflow(workflow, paths, tree, top, commit)?;
-                    Ok((workflow, result))
-                })
-                .collect::<Result<Vec<(WorkflowId, AuditSurvey)>>>()
+            let mut enhance_tracks = Vec::new();
+            let mut other_workflows = Vec::new();
+            for &workflow in workflows {
+                match workflow {
+                    WorkflowId::Harden => enhance_tracks.push(crate::enhance::Track::Harden),
+                    WorkflowId::Discover => enhance_tracks.push(crate::enhance::Track::Discover),
+                    WorkflowId::Untangle => enhance_tracks.push(crate::enhance::Track::Untangle),
+                    WorkflowId::Optimize => enhance_tracks.push(crate::enhance::Track::Optimize),
+                    _ => other_workflows.push(workflow),
+                }
+            }
+            if enhance_tracks.len() >= 2 {
+                let (enhance_res, other_res) = rayon::join(
+                    || {
+                        let need_history =
+                            enhance_tracks.contains(&crate::enhance::Track::Untangle);
+                        let (history, snapshot) = rayon::join(
+                            || {
+                                if need_history {
+                                    top.map_or_else(crate::untangle::History::default, |repo| {
+                                        crate::untangle::History::read(repo, commit)
+                                    })
+                                } else {
+                                    crate::untangle::History::default()
+                                }
+                            },
+                            || {
+                                crate::ledger::survey_snapshot::SurveySnapshot::load(
+                                    paths, tree, top, commit,
+                                )
+                            },
+                        );
+                        crate::enhance::survey_tracks_on_snapshot(
+                            paths,
+                            tree,
+                            &snapshot?,
+                            &history,
+                            &enhance_tracks,
+                        )
+                    },
+                    || {
+                        other_workflows
+                            .par_iter()
+                            .map(|&workflow| {
+                                let result =
+                                    run_static_workflow(workflow, paths, tree, top, commit)?;
+                                Ok((workflow, result))
+                            })
+                            .collect::<Result<Vec<(WorkflowId, AuditSurvey)>>>()
+                    },
+                );
+                let mut by_workflow = BTreeMap::new();
+                for (track, survey) in enhance_res? {
+                    by_workflow.insert(track.workflow(), survey);
+                }
+                for (workflow, survey) in other_res? {
+                    by_workflow.insert(workflow, survey);
+                }
+                let mut ordered = Vec::with_capacity(workflows.len());
+                for &workflow in workflows {
+                    if let Some(survey) = by_workflow.remove(&workflow) {
+                        ordered.push((workflow, survey));
+                    }
+                }
+                Ok(ordered)
+            } else {
+                workflows
+                    .par_iter()
+                    .map(|&workflow| {
+                        let result = run_static_workflow(workflow, paths, tree, top, commit)?;
+                        Ok((workflow, result))
+                    })
+                    .collect::<Result<Vec<(WorkflowId, AuditSurvey)>>>()
+            }
         },
     );
     let (issues, severities) = check_res?;

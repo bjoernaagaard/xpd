@@ -1,5 +1,6 @@
 //! CLI stage subcommands and stage execution glue for recorded ledger runs.
 
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -19,6 +20,9 @@ use super::durable_store::{
     LatestRun, LocalMeasurements, RunStanding, WAIT, WorktreeRunStore, command_id,
     convert_json_shape, journal_of, migrate_legacy_journal, migrated_path, open_run,
     quiet_runtime_logs, remove_if_present, require_applied_receipt,
+};
+use super::fact_cache::{
+    ChecklistScope, CommitSurveySnapshot, load_commit_snapshot, save_commit_snapshot,
 };
 use super::feature_evidence::FeatureEvidence;
 use super::gate_judge::{
@@ -114,6 +118,87 @@ pub(crate) enum Action {
     Finish,
 }
 
+fn validate_action_flags(workflow: WorkflowId, action: &Action) -> Result<()> {
+    let spec = workflow.spec();
+    ensure!(
+        spec.adapter.allows_target_flag()
+            || !matches!(
+                action,
+                Action::Start {
+                    target: Some(_),
+                    ..
+                }
+            ),
+        "--target is only available for xpd data-prep"
+    );
+    ensure!(
+        spec.checklist == ChecklistPolicy::ModuleQuestions
+            || !matches!(
+                action,
+                Action::Start {
+                    all_modules: true,
+                    ..
+                }
+            ),
+        "--all-modules is only available for module-question workflows (discover, dspy, harden, untangle, optimize)"
+    );
+    Ok(())
+}
+
+fn survey_for_stage<K: LedgerKind, R>(
+    workflow: WorkflowId,
+    workspace: &RunWorkspace,
+    journal: &RunJournal,
+    commit: Option<&str>,
+    survey: &impl Fn(
+        &[PathBuf],
+        Tree<'_>,
+        Option<&Path>,
+        &str,
+        Option<&str>,
+        AdapterPolicy,
+    ) -> Result<SurveyOutput<K, R>>,
+) -> Result<SurveyOutput<K, R>> {
+    let spec = workflow.spec();
+    let top = Some(workspace.top.as_path());
+    let adapter = journal.adapter.as_deref();
+    let measured_head = (spec.head.measures_committed_head() && commit.is_none())
+        .then(|| workspace.head())
+        .transpose()?;
+    let survey_at = |paths: &[PathBuf], files: Tree<'_>, at: &str| {
+        let mut output = survey(paths, files, top, at, adapter, AdapterPolicy::Required)?;
+        if journal.review_all_modules {
+            QuestionCatalog::expand_all_modules(
+                workflow,
+                paths,
+                files,
+                top,
+                at,
+                &mut output.checklist,
+            )?;
+        }
+        Ok(output)
+    };
+    match commit.or(measured_head.as_deref()) {
+        None => {
+            let files = Tree {
+                top,
+                shown_from: None,
+            };
+            survey_at(&journal.paths, files, "HEAD")
+        }
+        Some(commit) => at_commit(&journal.paths, &workspace.top, commit, survey_at)?.map_or_else(
+            || {
+                anyhow::bail!(
+                    "commit {commit} holds none of the paths recorded for this {} run",
+                    workflow.as_str()
+                )
+            },
+            Ok,
+        ),
+    }
+}
+
 /// Runs one stage of a recorded run for `K::WORKFLOW`, and prints the run with its next stage.
 pub(super) fn run_ledger_action<K: LedgerKind, R: Serialize>(
     action: Action,
@@ -129,28 +214,7 @@ pub(super) fn run_ledger_action<K: LedgerKind, R: Serialize>(
 ) -> Result<ExitCode> {
     let workflow = K::WORKFLOW;
     let spec = workflow.spec();
-    ensure!(
-        spec.adapter.allows_target_flag()
-            || !matches!(
-                &action,
-                Action::Start {
-                    target: Some(_),
-                    ..
-                }
-            ),
-        "--target is only available for xpd data-prep"
-    );
-    ensure!(
-        spec.checklist == ChecklistPolicy::ModuleQuestions
-            || !matches!(
-                &action,
-                Action::Start {
-                    all_modules: true,
-                    ..
-                }
-            ),
-        "--all-modules is only available for module-question workflows (discover, dspy, harden, untangle, optimize)"
-    );
+    validate_action_flags(workflow, &action)?;
     let here = std::env::current_dir()?;
     let workspace = RunWorkspace::find(workflow)?;
     let starting = matches!(action, Action::Start { .. });
@@ -158,53 +222,46 @@ pub(super) fn run_ledger_action<K: LedgerKind, R: Serialize>(
         validate_start_adapter(workflow, &workspace, &here, adapter.as_deref())?;
     }
     let surveyed = |journal: &RunJournal, commit: Option<&str>| -> Result<SurveyOutput<K, R>> {
-        let top = Some(workspace.top.as_path());
-        let adapter = journal.adapter.as_deref();
-        let measured_head = (spec.head.measures_committed_head() && commit.is_none())
-            .then(|| workspace.head())
-            .transpose()?;
-        let survey_at = |paths: &[PathBuf], files: Tree<'_>, at: &str| {
-            let mut output = survey(paths, files, top, at, adapter, AdapterPolicy::Required)?;
-            if journal.review_all_modules {
-                QuestionCatalog::expand_all_modules(
-                    workflow,
-                    paths,
-                    files,
-                    top,
-                    at,
-                    &mut output.checklist,
-                )?;
-            }
-            Ok(output)
-        };
-        match commit.or(measured_head.as_deref()) {
-            None => {
-                let files = Tree {
-                    top,
-                    shown_from: None,
-                };
-                survey_at(&journal.paths, files, "HEAD")
-            }
-            Some(commit) => at_commit(&journal.paths, &workspace.top, commit, survey_at)?
-                .map_or_else(
-                    || {
-                        anyhow::bail!(
-                            "commit {commit} holds none of the paths recorded for this {} run",
-                            workflow.as_str()
-                        )
-                    },
-                    Ok,
-                ),
-        }
+        survey_for_stage(workflow, &workspace, journal, commit, &survey)
     };
+    let last_head_checklist: RefCell<Option<Vec<(String, String)>>> = RefCell::new(None);
     let found = |journal: &RunJournal, commit: Option<&str>| -> Result<SurveyedFindings> {
+        let target_commit = cacheable_target_commit(workflow, journal, commit, &workspace);
+        if let Some(target_commit) = target_commit.as_deref()
+            && let Some((ids, checklist, evidence)) = load_cached_found(
+                &workspace.top,
+                workflow,
+                target_commit,
+                journal,
+                commit,
+                &last_head_checklist,
+            )
+        {
+            if let Some(empty_error) = spec.checklist.empty_inventory_error() {
+                ensure!(!starting || !checklist.is_empty(), "{empty_error}");
+            }
+            return Ok((ids, checklist, evidence));
+        }
         let output = surveyed(journal, commit)?;
         let checklist = output.checklist_owners();
         if let Some(empty_error) = spec.checklist.empty_inventory_error() {
             ensure!(!starting || !checklist.is_empty(), "{empty_error}");
         }
         let evidence = extract_stage_evidence(spec, &output.read, &output.findings)?;
-        let ids = output.findings.into_iter().map(|entry| entry.id).collect();
+        let ids: BTreeSet<String> = output.findings.into_iter().map(|entry| entry.id).collect();
+        if commit.is_none() {
+            record_head_checklist(&last_head_checklist, &checklist);
+        }
+        if let Some(target_commit) = target_commit.as_deref() {
+            persist_cached_found(
+                &workspace.top,
+                workflow,
+                target_commit,
+                journal,
+                &ids,
+                &checklist,
+            );
+        }
         Ok((ids, checklist, evidence))
     };
     let renamed =
@@ -215,7 +272,14 @@ pub(super) fn run_ledger_action<K: LedgerKind, R: Serialize>(
         };
     let (journal, kept) =
         execute_durable_stage::<K>(action, &workspace, &here, workflow, &found, &renamed)?;
-    let coverage = compute_stage_coverage(workflow, &journal, &surveyed);
+    let cached_pairs = last_head_checklist.into_inner();
+    let coverage = compute_stage_coverage(
+        workflow,
+        &workspace,
+        &journal,
+        cached_pairs.as_deref(),
+        &surveyed,
+    );
     print_stage_result(workflow, format, &journal, coverage)?;
     Ok(if kept {
         ExitCode::SUCCESS
@@ -224,16 +288,129 @@ pub(super) fn run_ledger_action<K: LedgerKind, R: Serialize>(
     })
 }
 
-fn compute_stage_coverage<K: LedgerKind, R>(
+fn checklist_scope(journal: &RunJournal) -> ChecklistScope {
+    if journal.review_all_modules {
+        ChecklistScope::AllModules
+    } else {
+        ChecklistScope::Active
+    }
+}
+
+fn cacheable_target_commit(
     workflow: WorkflowId,
     journal: &RunJournal,
+    commit: Option<&str>,
+    workspace: &RunWorkspace,
+) -> Option<String> {
+    let spec = workflow.spec();
+    let can_cache = spec.feature_evidence == FeatureEvidencePolicy::None
+        && spec.model_evidence == ModelEvidencePolicy::None
+        && spec.chart_evidence == ChartEvidencePolicy::None;
+    if !can_cache || journal.adapter.is_some() {
+        return None;
+    }
+    if let Some(commit) = commit {
+        return Some(commit.to_owned());
+    }
+    workspace.clean().ok()?;
+    workspace.head().ok()
+}
+
+fn record_head_checklist(
+    slot: &RefCell<Option<Vec<(String, String)>>>,
+    checklist: &super::ChecklistOwners,
+) {
+    let pairs: Vec<(String, String)> = checklist
+        .iter()
+        .map(|(id, owner)| (id.clone(), owner.file.clone()))
+        .collect();
+    *slot.borrow_mut() = Some(pairs);
+}
+
+fn load_cached_found(
+    top: &Path,
+    workflow: WorkflowId,
+    target_commit: &str,
+    journal: &RunJournal,
+    commit: Option<&str>,
+    last_head_checklist: &RefCell<Option<Vec<(String, String)>>>,
+) -> Option<SurveyedFindings> {
+    let cached = load_commit_snapshot(
+        top,
+        workflow,
+        target_commit,
+        &journal.paths,
+        checklist_scope(journal),
+    )?;
+    let checklist: super::ChecklistOwners = cached
+        .checklist_owners
+        .into_iter()
+        .map(|(id, (file, requires_na))| (id, super::ChecklistOwner { file, requires_na }))
+        .collect();
+    if commit.is_none() {
+        record_head_checklist(last_head_checklist, &checklist);
+    }
+    Some((cached.findings, checklist, StageEvidence::default()))
+}
+
+fn persist_cached_found(
+    top: &Path,
+    workflow: WorkflowId,
+    target_commit: &str,
+    journal: &RunJournal,
+    ids: &BTreeSet<String>,
+    checklist: &super::ChecklistOwners,
+) {
+    let owners = checklist
+        .iter()
+        .map(|(id, owner)| (id.clone(), (owner.file.clone(), owner.requires_na)))
+        .collect();
+    save_commit_snapshot(
+        top,
+        workflow,
+        target_commit,
+        &journal.paths,
+        checklist_scope(journal),
+        &CommitSurveySnapshot {
+            findings: ids.clone(),
+            checklist_owners: owners,
+        },
+    );
+}
+
+fn compute_stage_coverage<K: LedgerKind, R>(
+    workflow: WorkflowId,
+    workspace: &RunWorkspace,
+    journal: &RunJournal,
+    already_surveyed: Option<&[(String, String)]>,
     surveyed: &impl Fn(&RunJournal, Option<&str>) -> Result<SurveyOutput<K, R>>,
 ) -> Option<ReviewCoverage> {
     if workflow.spec().checklist != ChecklistPolicy::ModuleQuestions {
         return None;
     }
-    let output = surveyed(journal, None).ok()?;
     let answered_ids: BTreeSet<String> = journal.answered.keys().cloned().collect();
+    if let Some(items) = already_surveyed {
+        return ReviewCoverage::from_item_files(items, &answered_ids);
+    }
+    if journal.adapter.is_none()
+        && workspace.clean().is_ok()
+        && let Ok(head) = workspace.head()
+        && let Some(cached) = load_commit_snapshot(
+            &workspace.top,
+            workflow,
+            &head,
+            &journal.paths,
+            checklist_scope(journal),
+        )
+    {
+        let items: Vec<(String, String)> = cached
+            .checklist_owners
+            .into_iter()
+            .map(|(id, (file, _))| (id, file))
+            .collect();
+        return ReviewCoverage::from_item_files(&items, &answered_ids);
+    }
+    let output = surveyed(journal, None).ok()?;
     ReviewCoverage::from_checklist(&output.checklist, &answered_ids)
 }
 

@@ -92,6 +92,14 @@ impl Listing {
         })
     }
 
+    /// The git blob object id of `path` when reading from a commit snapshot, or `None` on disk.
+    pub(crate) fn blob_oid(&self, path: &Path) -> Option<&str> {
+        match &self.origin {
+            Origin::Disk { .. } => None,
+            Origin::Commit { blobs, .. } => blobs.get(path).map(|(_, blob)| blob.as_str()),
+        }
+    }
+
     /// The text of the file at `path`. `None` for a file that cannot be read or is not UTF-8.
     pub(crate) fn text(&self, path: &Path) -> Option<Arc<str>> {
         match &self.origin {

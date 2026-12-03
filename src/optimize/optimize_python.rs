@@ -4,6 +4,8 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::Path;
 
+use serde::{Deserialize, Serialize};
+
 use crate::ledger::python_ast::{called_method_name, imports_of, root_name};
 use crate::source;
 use crate::syntax::{Node, Root};
@@ -203,7 +205,7 @@ const MASK_CALLS: &[&str] = &[
 const LINEAR_LIST_LEN: usize = 4;
 
 /// A finding that one file holds on its own.
-#[derive(Debug)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub(super) struct Local {
     pub(super) kind: Kind,
     /// The lines of its places, the first of them first.
@@ -214,7 +216,7 @@ pub(super) struct Local {
     pub(super) weight: usize,
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone, Serialize, Deserialize)]
 pub(super) struct Facts {
     pub(super) local: Vec<Local>,
     pub(super) functions: Vec<(String, usize, usize)>,

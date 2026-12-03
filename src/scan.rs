@@ -618,7 +618,8 @@ impl ScanCache<'_> {
                 let _ = parsed.python.set(true);
             }
             let mode = self.fix_mode(allowed, &source);
-            let mut analysis = analyze_parsed(file, &parsed, self, &settings, mode);
+            let mut analysis =
+                analyze_parsed(file, &parsed, self, &settings, mode, ReportMode::Full);
             let Some((next, applied)) =
                 validated_batch(&parsed, &mut analysis, allowed, &mut record)
             else {
@@ -627,10 +628,15 @@ impl ScanCache<'_> {
                     Some(requested) if mode == Edits::Report && requested == &settings => {
                         analysis.in_source_order()
                     }
-                    Some(requested) => {
-                        analyze_parsed(file, &parsed, self, requested, Edits::Report)
-                            .in_source_order()
-                    }
+                    Some(requested) => analyze_parsed(
+                        file,
+                        &parsed,
+                        self,
+                        requested,
+                        Edits::Report,
+                        ReportMode::Full,
+                    )
+                    .in_source_order(),
                 };
                 return Some((Fixed::Converged { source, count }, linted));
             };
@@ -657,15 +663,46 @@ impl ScanCache<'_> {
             return Linted::default();
         }
         let root = parse_as(src, language);
+        self.report_parsed(file, src, &root, settings, ReportMode::Full)
+    }
+
+    /// Lints an already-parsed file, optionally skipping fixes, labels, and package-check calls.
+    pub(crate) fn report_parsed(
+        &self,
+        file: File<'_>,
+        src: &str,
+        root: &Root,
+        settings: &Settings,
+        mode: ReportMode,
+    ) -> Linted {
+        let language = language_of(file.path);
+        if !self
+            .catalog
+            .packs
+            .iter()
+            .any(|pack| pack.may_apply(src, language))
+        {
+            return Linted::default();
+        }
         analyze_parsed(
             file,
-            &Parsed::new(src, language, &root),
+            &Parsed::new(src, language, root),
             self,
             settings,
             Edits::Report,
+            mode,
         )
         .in_source_order()
     }
+}
+
+/// How much diagnostic metadata a report scan computes per matched rule.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ReportMode {
+    /// Compute autofixes, libcst validation, labels, and package-check calls.
+    Full,
+    /// Compute only issue IDs, positions, severities, and messages for ledger surveys.
+    FindingsOnly,
 }
 
 /// What one file's source holds for a run.
@@ -829,6 +866,7 @@ fn analyze_parsed(
     cache: &ScanCache<'_>,
     settings: &Settings,
     edits: Edits,
+    mode: ReportMode,
 ) -> Linted {
     let catalog = cache.catalog;
     let root = parsed.root;
@@ -848,9 +886,9 @@ fn analyze_parsed(
         file,
         settings,
     );
-    let calls = match edits {
-        Edits::Report => Calls::find(file.path, root, &applicable, catalog),
-        Edits::Apply(_) => Calls::default(),
+    let calls = match (edits, mode) {
+        (Edits::Report, ReportMode::Full) => Calls::find(file.path, root, &applicable, catalog),
+        _ => Calls::default(),
     };
 
     let context = FixContext {
@@ -866,15 +904,21 @@ fn analyze_parsed(
         matches,
     } in matched_rules(parsed, &plan, file)
     {
-        let level = rule.fix.filter(|level| edits.includes(*level));
+        let level = (mode == ReportMode::Full)
+            .then(|| rule.fix.filter(|level| edits.includes(*level)))
+            .flatten();
 
-        let unbound = unbound_names(
-            pack,
-            parsed
-                .imports
-                .get_or_init(|| imports(parsed.index(), language))
-                .as_deref(),
-        );
+        let unbound = if level.is_some() {
+            unbound_names(
+                pack,
+                parsed
+                    .imports
+                    .get_or_init(|| imports(parsed.index(), language))
+                    .as_deref(),
+            )
+        } else {
+            Vec::new()
+        };
         for m in matches {
             let Some(message) =
                 resolve_rule_message(rule, &m, root, file, settings, &file_sizes, &look_alikes)
@@ -893,36 +937,57 @@ fn analyze_parsed(
                 }),
                 severity: rule.severity_under(catalog.style),
                 message,
-                fix: module_ratchet_fix(rule, file, settings, &file_sizes),
-                help: pack
-                    .page(rule.id.name())
-                    .or_else(|| rule.config.url.clone()),
+                fix: (mode == ReportMode::Full)
+                    .then(|| module_ratchet_fix(rule, file, settings, &file_sizes))
+                    .flatten(),
+                help: match mode {
+                    ReportMode::Full => pack
+                        .page(rule.id.name())
+                        .or_else(|| rule.config.url.clone()),
+                    ReportMode::FindingsOnly => None,
+                },
             };
-            if rule.id.package() == "python" && rule.id.name() == "citation-outside-references" {
-                found.extend(citation_findings(&m, src, &issue));
-                continue;
-            }
-            found.push(Found {
-                issue,
-                labels: rule
-                    .config
-                    .get_labels(&m)
-                    .into_iter()
-                    .map(|label| Label {
-                        range: label.range(),
-                        style: label.style,
-                        message: label.message.map(str::to_owned),
-                    })
-                    .collect(),
-                range: m.range(),
-                fix,
-            });
+            push_matched_found(&mut found, rule, &m, src, issue, fix, mode);
         }
     }
-    if matches!(edits, Edits::Report) {
+    if matches!(edits, Edits::Report) && mode == ReportMode::Full {
         parsed.validate(found.iter_mut().map(|finding| &mut finding.fix));
     }
     Linted { found, calls }
+}
+
+fn push_matched_found(
+    found: &mut Vec<Found>,
+    rule: &Rule,
+    m: &NodeMatch<'_, StrDoc<SupportLang>>,
+    src: &str,
+    issue: Issue,
+    fix: Option<Fix>,
+    mode: ReportMode,
+) {
+    if rule.id.package() == "python" && rule.id.name() == "citation-outside-references" {
+        found.extend(citation_findings(m, src, &issue));
+        return;
+    }
+    let labels = match mode {
+        ReportMode::Full => rule
+            .config
+            .get_labels(m)
+            .into_iter()
+            .map(|label| Label {
+                range: label.range(),
+                style: label.style,
+                message: label.message.map(str::to_owned),
+            })
+            .collect(),
+        ReportMode::FindingsOnly => Vec::new(),
+    };
+    found.push(Found {
+        issue,
+        labels,
+        range: m.range(),
+        fix,
+    });
 }
 
 /// Every import in the file that binds a name a fix can write anywhere in the file. An import

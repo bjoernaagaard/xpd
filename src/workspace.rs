@@ -228,6 +228,57 @@ impl Workspace {
         })
     }
 
+    /// Opens a rule workspace compiled only for the rules of `track` and modules in `needed`.
+    pub(crate) fn open_track_rules(
+        root: PathBuf,
+        languages: LocalRuleLanguages,
+        track: pack::TrackRuleSet,
+        needed: Option<&HashSet<&str>>,
+    ) -> Result<Self> {
+        let settings = Settings::find(&root)?;
+        let environment = inventory(Venv::find_from(&root));
+        let config = Catalog::config(&root, None)?;
+        let catalog = Catalog::load_track_rules(
+            config.as_deref(),
+            distributions(&environment),
+            settings.style,
+            languages,
+            track,
+            needed,
+        )?;
+        Ok(Self {
+            root,
+            settings,
+            catalog: Arc::new(catalog),
+            environment,
+        })
+    }
+
+    /// Opens a bundled-only rule workspace compiled only for `track` and modules in `needed`.
+    pub(crate) fn bundled_track(
+        style: Style,
+        track: pack::TrackRuleSet,
+        needed: Option<&HashSet<&str>>,
+    ) -> Result<Self> {
+        let catalog = Catalog::load_track_rules(
+            None,
+            None,
+            style,
+            LocalRuleLanguages::Ledger,
+            track,
+            needed,
+        )?;
+        Ok(Self {
+            root: PathBuf::new(),
+            settings: Settings {
+                style,
+                ..Settings::default()
+            },
+            catalog: Arc::new(catalog),
+            environment: None,
+        })
+    }
+
     pub(crate) fn bundled(style: Style) -> Result<Self> {
         Ok(Self {
             root: PathBuf::new(),
@@ -254,6 +305,11 @@ impl Workspace {
 
     pub(crate) fn analyze(&self, file: File<'_>, source: &str) -> Linted {
         scan::analyze(file, source, &self.catalog, &self.settings)
+    }
+
+    /// Creates a reusable scanner cache shared across all files in one survey.
+    pub(crate) fn scan_cache(&self) -> scan::ScanCache<'_> {
+        scan::ScanCache::new(&self.catalog)
     }
 
     pub(crate) fn fix(&self, file: File<'_>, source: String, allowed: Applicability) -> Fixed {

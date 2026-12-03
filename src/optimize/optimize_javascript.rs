@@ -1,5 +1,7 @@
 //! Source-level evidence about JavaScript and TypeScript work done before selecting a result.
 
+use std::borrow::Cow;
+
 use crate::javascript::{JsBindings, is_function};
 use crate::syntax::{Node, Root};
 
@@ -30,7 +32,7 @@ pub(super) fn findings(root: &Root) -> Vec<SourceFinding> {
                     .find(is_function)
                     .and_then(|scope| function_name(&scope)),
                 expression: node.text().split_whitespace().collect::<Vec<_>>().join(" "),
-                evidence,
+                evidence: Cow::Borrowed(evidence),
             })
         })
         .collect()

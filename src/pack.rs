@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, LazyLock, OnceLock, RwLock};
 
 use anyhow::{Context, Error, Result, anyhow, bail, ensure};
 use ast_grep_config::{
@@ -68,8 +68,112 @@ struct DocSource {
 #[derive(Debug)]
 struct RuleSource {
     document_offsets: &'static [usize],
+    public_id: &'static str,
+    has_error: bool,
     path: &'static str,
     yaml: &'static str,
+}
+
+/// Which embedded rules an enhancement track can emit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) enum TrackRuleSet {
+    Harden,
+    Discover,
+    Untangle,
+    Optimize,
+}
+
+/// Python-pack rules that `xpd enhance harden` maps to reliability kinds regardless of severity.
+pub(crate) const HARDEN_EXTRA_RULES: &[&str] = &[
+    "import-fallback",
+    "dual-key-fallback",
+    "fallback-on-exception",
+    "test-skip",
+    "test-sleep",
+    "test-rerun",
+    "test-suppressed-health-check",
+    "mock-import",
+];
+
+/// Python-pack rules excluded from `xpd enhance harden` even when severity is error.
+pub(crate) const HARDEN_EXCLUDED_RULES: &[&str] = &[
+    "pass-through-function",
+    "vague-module-name",
+    "symbol-alias",
+    "getattr-shim",
+    "parameter-alias",
+    "defensive-type-coercion",
+    "import-alias",
+    "wildcard-import",
+    "hasattr-probe",
+];
+
+/// Python-pack rules that `xpd enhance discover` maps to searchability kinds.
+pub(crate) const DISCOVER_RULES: &[&str] = &[
+    "generic-verb-name",
+    "vague-module-name",
+    "module-private-name",
+    "import-alias",
+    "wildcard-import",
+    "interpolated-key",
+    "hasattr-probe",
+    "error-message-prefix",
+    "deprecated-without-decorator",
+    "id-without-newtype",
+];
+
+/// Python-pack rules that `xpd enhance untangle` maps to structural kinds.
+pub(crate) const UNTANGLE_RULES: &[&str] = &[
+    "pass-through-function",
+    "symbol-alias",
+    "getattr-shim",
+    "parameter-alias",
+    "defensive-type-coercion",
+    "vague-module-name",
+];
+
+impl TrackRuleSet {
+    fn matches_source(self, module: &str, rule: &RuleSource) -> bool {
+        match self {
+            Self::Harden => {
+                if module == "python" {
+                    if HARDEN_EXCLUDED_RULES.contains(&rule.public_id) {
+                        return false;
+                    }
+                    if HARDEN_EXTRA_RULES.contains(&rule.public_id) {
+                        return true;
+                    }
+                }
+                rule.has_error
+            }
+            Self::Discover => module == "python" && DISCOVER_RULES.contains(&rule.public_id),
+            Self::Untangle => module == "python" && UNTANGLE_RULES.contains(&rule.public_id),
+            Self::Optimize => crate::optimize::PERFORMANCE_RULES.iter().any(|qualified| {
+                qualified
+                    .split_once('/')
+                    .is_some_and(|(pkg, id)| pkg == module && id == rule.public_id)
+            }),
+        }
+    }
+
+    fn matches_compiled(self, rule: &Rule) -> bool {
+        match self {
+            Self::Harden => {
+                let package = rule.id.package();
+                let name = rule.id.name();
+                if package == "python" {
+                    if HARDEN_EXCLUDED_RULES.contains(&name) {
+                        return false;
+                    }
+                    if HARDEN_EXTRA_RULES.contains(&name) {
+                        return true;
+                    }
+                }
+                rule.config.severity == Severity::Error
+            }
+            Self::Discover | Self::Untangle | Self::Optimize => true,
+        }
+    }
 }
 
 impl RuleSource {
@@ -82,6 +186,10 @@ impl RuleSource {
 
 /// Every pack under `rules/`, in name order.
 const SOURCES: &[PackSource] = include!(concat!(env!("OUT_DIR"), "/packs.rs"));
+
+/// Compile-time digest over all embedded rule packs, used to key persistent survey caches.
+pub(crate) const EMBEDDED_RULES_DIGEST: &str =
+    include!(concat!(env!("OUT_DIR"), "/rules_digest.rs"));
 
 /// Embedded library packs declaring membership in `workflow` via `pack.yml`.
 pub(crate) fn packs_for_workflow(workflow: crate::ledger::WorkflowId) -> &'static [&'static str] {
@@ -397,6 +505,59 @@ impl PackSource {
             Pack::library(self.module, manifest, rules, &globals, None).context("pack.yml")?;
         pack.docs = self.docs;
         Ok(pack)
+    }
+
+    fn compile_track(&self, track: TrackRuleSet) -> Result<Option<Pack>> {
+        let selected: Vec<&RuleSource> = self
+            .rules
+            .iter()
+            .filter(|rule| track.matches_source(self.module, rule))
+            .collect();
+        if selected.is_empty() {
+            return Ok(None);
+        }
+        let globals = global_utils(
+            self.utils
+                .iter()
+                .map(|file| (Path::new(file.path), file.yaml)),
+        )?;
+        let compile = |file: &&RuleSource| {
+            let path = Path::new(file.path);
+            let pack = Some(self.module);
+            if !file.document_offsets.is_empty() {
+                let count = file.document_offsets.len() - 1;
+                let parts: Result<Vec<Vec<Rule>>> = file
+                    .document_offsets
+                    .par_windows(2)
+                    .enumerate()
+                    .map(|(index, range)| {
+                        let yaml = &file.yaml[range[0]..range[1]];
+                        let configs = ast_grep_config::from_yaml_string(yaml, &globals)?;
+                        compile_documents(path, configs, Origin::Embedded, pack, index, count)
+                    })
+                    .collect();
+                return parts
+                    .map(|parts| parts.into_iter().flatten().collect())
+                    .with_context(|| format!("{}.yml", file.id()));
+            }
+            compile_rules(path, file.yaml, &globals, Origin::Embedded, pack)
+                .with_context(|| format!("{}.yml", file.id()))
+        };
+        let per_file: Vec<Vec<Rule>> = selected.par_iter().map(compile).collect::<Result<_>>()?;
+        let rules: Vec<Rule> = per_file
+            .into_iter()
+            .flatten()
+            .filter(|rule| track.matches_compiled(rule))
+            .collect();
+        if rules.is_empty() {
+            return Ok(None);
+        }
+        let mut manifest = self.read_manifest()?;
+        manifest.packages.clear();
+        let mut pack =
+            Pack::library(self.module, manifest, rules, &globals, None).context("pack.yml")?;
+        pack.docs = self.docs;
+        Ok(Some(pack))
     }
 
     fn read_manifest(&self) -> Result<Manifest> {
@@ -807,6 +968,54 @@ pub(crate) fn category_policies() -> Result<BTreeMap<String, Policy>> {
 type CachedPackSlot = OnceLock<Result<Arc<Pack>, String>>;
 
 static EMBEDDED_SLOTS: [CachedPackSlot; SOURCES.len()] = [const { OnceLock::new() }; SOURCES.len()];
+
+type TrackPackKey = (TrackRuleSet, usize);
+type TrackPackCache = HashMap<TrackPackKey, Option<Arc<Pack>>>;
+
+static TRACK_PACKS: LazyLock<RwLock<TrackPackCache>> =
+    LazyLock::new(|| RwLock::new(HashMap::new()));
+
+fn compile_cached_track_source(track: TrackRuleSet, index: usize) -> Result<Option<Arc<Pack>>> {
+    if let Some(cached) = TRACK_PACKS
+        .read()
+        .expect("track pack cache read lock")
+        .get(&(track, index))
+    {
+        return Ok(cached.as_ref().map(Arc::clone));
+    }
+    let compiled = SOURCES[index]
+        .compile_track(track)
+        .with_context(|| format!("rules/{}", SOURCES[index].module))?
+        .map(Arc::new);
+    let mut guard = TRACK_PACKS.write().expect("track pack cache write lock");
+    let entry = guard.entry((track, index)).or_insert(compiled);
+    Ok(entry.as_ref().map(Arc::clone))
+}
+
+/// Embedded packs narrowed to the rules of `track` and optionally to modules referenced in `needed`.
+pub(crate) fn track_packs(
+    track: TrackRuleSet,
+    needed: Option<&HashSet<&str>>,
+) -> Result<Vec<Arc<Pack>>> {
+    let indices: Vec<usize> = SOURCES
+        .iter()
+        .enumerate()
+        .filter_map(|(index, source)| {
+            let module_active =
+                source.every_file || needed.is_none_or(|modules| modules.contains(source.module));
+            let has_track_rule = source
+                .rules
+                .iter()
+                .any(|rule| track.matches_source(source.module, rule));
+            (module_active && has_track_rule).then_some(index)
+        })
+        .collect();
+    let packs: Vec<Option<Arc<Pack>>> = indices
+        .par_iter()
+        .map(|&index| compile_cached_track_source(track, index))
+        .collect::<Result<_>>()?;
+    Ok(packs.into_iter().flatten().collect())
+}
 
 fn compile_cached_source(index: usize) -> Result<Arc<Pack>> {
     let source = &SOURCES[index];

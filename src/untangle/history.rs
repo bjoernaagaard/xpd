@@ -15,7 +15,7 @@ const SHARED_COMMITS: usize = 5;
 
 /// The files that each commit changed, as paths below the top of the repository with `/`.
 #[derive(Debug, Default)]
-pub(super) struct History {
+pub(crate) struct History {
     commits: Vec<Vec<String>>,
 }
 
@@ -33,7 +33,7 @@ pub(super) struct CochangePair {
 impl History {
     /// The non-merge history for `revision` in the repository at `top`. Empty when it cannot
     /// be read.
-    pub(super) fn read(top: &Path, revision: &str) -> Self {
+    pub(crate) fn read(top: &Path, revision: &str) -> Self {
         Self::read_gix(top, revision)
     }
 
@@ -45,6 +45,8 @@ impl History {
         use gix::bstr::ByteSlice;
         use gix::revision::walk::{CommitTimeOrder, Sorting};
 
+        let (cache_path, mut cached_diffs) = crate::ledger::fact_cache::load_history_cache(top);
+        let mut cache_dirty = false;
         let repo = gix::open(top)?;
         let tip = repo
             .rev_parse_single(revision)?
@@ -61,31 +63,38 @@ impl History {
             if entry.parent_ids.len() > 1 {
                 continue;
             }
-
-            let tree = repo.find_commit(entry.id)?.tree()?;
-            let parent_tree = entry
-                .parent_ids
-                .first()
-                .map(|id| repo.find_commit(*id)?.tree())
-                .transpose()?;
-            let diff = repo.diff_tree_to_tree(parent_tree.as_ref(), &tree, None)?;
-            let mut paths: Vec<_> = diff
-                .iter()
-                .filter(|change| !change.entry_mode().is_tree())
-                .map(gix::object::tree::diff::ChangeDetached::location)
-                .collect();
-            paths.sort_unstable();
-            paths.dedup();
-            let files: Vec<_> = paths
-                .into_iter()
-                .map(|path| {
-                    gix::quote::ansi_c::quote(path)
-                        .to_str_lossy()
-                        .trim()
-                        .to_owned()
-                })
-                .filter(|path| !path.is_empty())
-                .collect();
+            let oid_hex = entry.id.to_hex().to_string();
+            let files = if let Some(cached) = cached_diffs.get(&oid_hex) {
+                cached.clone()
+            } else {
+                let tree = repo.find_commit(entry.id)?.tree()?;
+                let parent_tree = entry
+                    .parent_ids
+                    .first()
+                    .map(|id| repo.find_commit(*id)?.tree())
+                    .transpose()?;
+                let diff = repo.diff_tree_to_tree(parent_tree.as_ref(), &tree, None)?;
+                let mut paths: Vec<_> = diff
+                    .iter()
+                    .filter(|change| !change.entry_mode().is_tree())
+                    .map(gix::object::tree::diff::ChangeDetached::location)
+                    .collect();
+                paths.sort_unstable();
+                paths.dedup();
+                let files: Vec<_> = paths
+                    .into_iter()
+                    .map(|path| {
+                        gix::quote::ansi_c::quote(path)
+                            .to_str_lossy()
+                            .trim()
+                            .to_owned()
+                    })
+                    .filter(|path| !path.is_empty())
+                    .collect();
+                cached_diffs.insert(oid_hex, files.clone());
+                cache_dirty = true;
+                files
+            };
             if !files.is_empty() {
                 commits.push(files);
             }
@@ -93,6 +102,9 @@ impl History {
             if remaining == 0 {
                 break;
             }
+        }
+        if cache_dirty && let Some(path) = cache_path {
+            crate::ledger::fact_cache::save_history_cache(&path, &cached_diffs);
         }
         Ok(Self { commits })
     }

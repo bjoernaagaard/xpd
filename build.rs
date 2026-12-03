@@ -105,6 +105,7 @@ fn main() -> Result<()> {
     let mut own = None;
     let mut owners = BTreeMap::new();
     let mut workflow_packs: BTreeMap<workflow_registry::WorkflowId, Vec<String>> = BTreeMap::new();
+    let mut rules_digest: u64 = 0xcbf2_9ce4_8422_2325;
     for pack in sorted_entries(root)?.iter().filter(|path| path.is_dir()) {
         let module = utf8_name(pack)?;
         if module == OWN_PACK {
@@ -113,6 +114,7 @@ fn main() -> Result<()> {
             continue;
         }
         let built = pack_source(pack, &mut owners, &mut workflow_packs)?;
+        rules_digest = text_hash(&format!("{rules_digest:016x}:{module}"), &built.source);
         packs.push(built.source);
         docs.insert(module.to_owned(), built.docs);
         if built.requires_index {
@@ -122,6 +124,10 @@ fn main() -> Result<()> {
     let own = own.with_context(|| format!("rules/{OWN_PACK} is missing"))?;
     discovery_source(&out, &docs, &library_packs)?;
     write(&out.join("packs.rs"), &format!("&[\n{}]", packs.concat()))?;
+    write(
+        &out.join("rules_digest.rs"),
+        &format!("\"{rules_digest:016x}\""),
+    )?;
     write(
         &out.join("pack_workflows.rs"),
         &pack_workflows_source(&workflow_packs),
@@ -269,10 +275,13 @@ fn pack_source<'a>(
                 documents.iter().all(|doc| public_id(doc) == public),
                 "rules/{module}/{name}: publicId must agree across documents"
             );
+            let has_error = documents
+                .iter()
+                .any(|doc| doc["severity"].as_str() == Some("error"));
             selectors.push(rule_selector(&documents, &public, &path)?);
             let offsets = document_offsets(&yaml, &documents);
             rules.push(format!(
-                "            RuleSource {{ document_offsets: &[{offsets}], path: {path:?}, yaml: {include} }},\n"
+                "            RuleSource {{ document_offsets: &[{offsets}], public_id: {public:?}, has_error: {has_error}, path: {path:?}, yaml: {include} }},\n"
             ));
             if let Some(first) = owners.insert(id.to_owned(), module) {
                 bail!("rules/{module}: the id {id} is also a rule of rules/{first}");
@@ -481,7 +490,7 @@ fn util_sources(module: &str, utils: &Path) -> Result<Vec<String>> {
         );
         let include = include(&format!("/{path}"));
         sources.push(format!(
-            "            RuleSource {{ document_offsets: &[], path: {path:?}, yaml: {include} }},\n"
+            "            RuleSource {{ document_offsets: &[], public_id: \"\", has_error: false, path: {path:?}, yaml: {include} }},\n"
         ));
     }
     Ok(sources)

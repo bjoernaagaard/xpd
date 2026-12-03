@@ -10,29 +10,50 @@ use super::Kind;
 
 pub(super) fn findings(root: &Root, path: &Path) -> Vec<(Kind, usize, String)> {
     let module = root.root();
-    let bindings = JsBindings::read(&module);
-    let mut test_imports = HashMap::new();
-    javascript::import_bindings(&module, |source, local, name, call| {
-        let framework = match source {
-            "node:test" => TestFramework::Node,
-            "@playwright/test" => TestFramework::Playwright,
-            "vitest" | "jest" | "@jest/globals" | "mocha" | "bun:test" => TestFramework::Other,
-            _ => return,
-        };
-        if !call.is_some_and(|call| bindings.is_local_require(call)) {
-            let import = match name {
-                "describe" | "it" | "test" => TestImport::Function(framework),
-                "default" if source == "node:test" => TestImport::Function(framework),
-                "*" => TestImport::Namespace {
-                    framework,
-                    callable: source == "node:test" && call.is_some(),
-                },
-                _ => return,
-            };
-            test_imports.insert(local.range().start, import);
-        }
-    });
     let in_test = javascript::is_test_file(path);
+    let source = module.text();
+    let may_have_test_import = [
+        "node:test",
+        "@playwright/test",
+        "vitest",
+        "jest",
+        "mocha",
+        "bun:test",
+    ]
+    .iter()
+    .any(|framework| source.contains(framework));
+    let mut test_imports = HashMap::new();
+    let bindings = if in_test || may_have_test_import {
+        let bindings = JsBindings::read(&module);
+        if may_have_test_import {
+            javascript::import_bindings(&module, |source, local, name, call| {
+                let framework = match source {
+                    "node:test" => TestFramework::Node,
+                    "@playwright/test" => TestFramework::Playwright,
+                    "vitest" | "jest" | "@jest/globals" | "mocha" | "bun:test" => {
+                        TestFramework::Other
+                    }
+                    _ => return,
+                };
+                if !call.is_some_and(|call| bindings.is_local_require(call)) {
+                    let import = match name {
+                        "describe" | "it" | "test" => TestImport::Function(framework),
+                        "default" if source == "node:test" => TestImport::Function(framework),
+                        "*" => TestImport::Namespace {
+                            framework,
+                            callable: source == "node:test" && call.is_some(),
+                        },
+                        _ => return,
+                    };
+                    test_imports.insert(local.range().start, import);
+                }
+            });
+        }
+        Some(bindings)
+    } else {
+        None
+    };
+    let check_tests = in_test || !test_imports.is_empty();
     module
         .dfs()
         .filter_map(|node| {
@@ -47,7 +68,10 @@ pub(super) fn findings(root: &Root, path: &Path) -> Vec<(Kind, usize, String)> {
                         "An empty catch block discards the exception.".to_owned(),
                     )
                 }
-                "call_expression" => test_control(&node, &bindings, &test_imports, path)
+                "call_expression" => bindings
+                    .as_ref()
+                    .filter(|_| check_tests)
+                    .and_then(|bindings| test_control(&node, bindings, &test_imports, path))
                     .or_else(|| fixed_timer(&node))
                     .or_else(|| in_test.then(|| private_test_assertion(&node)).flatten())?,
                 "assignment_expression" if in_test => private_test_mutation(&node)?,

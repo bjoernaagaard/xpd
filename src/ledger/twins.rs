@@ -5,6 +5,8 @@
 use std::collections::{BTreeSet, HashMap};
 use std::hash::{DefaultHasher, Hash, Hasher};
 
+use serde::{Deserialize, Serialize};
+
 use crate::syntax::Node;
 
 /// The fewest tokens of a near copy. A shorter stretch has the structure of another by chance.
@@ -18,7 +20,7 @@ const SWAPS: usize = 4;
 const DIFFERENT_PERCENT: usize = 25;
 
 /// A stretch of one file that is long enough to be a near copy.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub(crate) struct ShapeBlock {
     /// The same for two stretches with the same kinds of tokens in the same structure.
     pub(crate) shape: u64,
@@ -32,7 +34,7 @@ pub(crate) struct ShapeBlock {
 }
 
 /// The stretches of one file, and the text of each of its tokens.
-#[derive(Debug, Default, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Default, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub(crate) struct Shapes {
     blocks: Vec<ShapeBlock>,
     leaves: Vec<String>,
@@ -41,7 +43,8 @@ pub(crate) struct Shapes {
 /// The stretches of the tree below `root` that are long enough to be a near copy.
 pub(crate) fn shapes(root: &Node<'_>) -> Shapes {
     let mut shapes = Shapes::default();
-    visit(root, &mut shapes);
+    let mut nearest = Vec::new();
+    visit(root, &mut shapes, &mut nearest);
     shapes
 }
 
@@ -67,41 +70,41 @@ pub(crate) fn is_docstring(node: &Node<'_>) -> bool {
         .is_some_and(|first| first.range() == node.range())
 }
 
-/// The token count and the shape of `node`. Adds each stretch below it to `shapes`, and returns
-/// the indexes of the nearest ones so that the caller can name itself as their parent.
-fn visit(node: &Node<'_>, shapes: &mut Shapes) -> (usize, u64, Vec<usize>) {
+/// The token count and the shape of `node`. Adds each stretch below it to `shapes`, pushing
+/// the indexes of the nearest ones onto `nearest` so that the caller can name itself as their
+/// parent without allocating a vector per AST node.
+fn visit(node: &Node<'_>, shapes: &mut Shapes, nearest: &mut Vec<usize>) -> (usize, u64) {
     if is_docstring(node) {
-        return (0, 0, Vec::new());
+        return (0, 0);
     }
     let mut hasher = DefaultHasher::new();
     let children = node.children();
     if children.len() == 0 {
         if node.kind().contains("comment") {
-            return (0, 0, Vec::new());
+            return (0, 0);
         }
         node.kind_id().hash(&mut hasher);
         shapes.leaves.push(node.text().into_owned());
-        return (1, hasher.finish(), Vec::new());
+        return (1, hasher.finish());
     }
     let first = shapes.leaves.len();
+    let mark = nearest.len();
     let mut tokens = 0;
-    let mut nearest = Vec::new();
     for child in children {
-        let (count, shape, below) = visit(&child, shapes);
+        let (count, shape) = visit(&child, shapes, nearest);
         if count > 0 {
             tokens += count;
             shape.hash(&mut hasher);
         }
-        nearest.extend(below);
     }
     node.kind_id().hash(&mut hasher);
     let shape = hasher.finish();
     let lines = (node.start_pos().line() + 1, node.end_pos().line() + 1);
     if tokens < TOKENS || lines.1 - lines.0 + 1 < LINES {
-        return (tokens, shape, nearest);
+        return (tokens, shape);
     }
     let index = shapes.blocks.len();
-    for inner in nearest {
+    for inner in nearest.drain(mark..) {
         shapes.blocks[inner].parent = Some(index);
     }
     shapes.blocks.push(ShapeBlock {
@@ -111,7 +114,8 @@ fn visit(node: &Node<'_>, shapes: &mut Shapes) -> (usize, u64, Vec<usize>) {
         lines,
         leaves: (first, shapes.leaves.len()),
     });
-    (tokens, shape, vec![index])
+    nearest.push(index);
+    (tokens, shape)
 }
 
 /// A stretch by the index of its file and its index among the stretches of that file.

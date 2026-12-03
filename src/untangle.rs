@@ -14,7 +14,7 @@ mod refactor;
 mod rust_graph;
 mod shared_state;
 mod symbol_reach;
-mod zones;
+pub(crate) mod zones;
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fmt::Write as _;
@@ -25,21 +25,25 @@ use anyhow::Result;
 use ast_grep_language::SupportLang;
 use clap::ValueEnum;
 use rayon::prelude::*;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::javascript;
+use crate::ledger::fact_cache::TrackFileCache;
 use crate::ledger::{
     self, FindingPlace, Ledger, LedgerFinding, LedgerKind, QuestionCatalog, Select, SurveyOutput,
     Tree, WorkflowId, twins,
 };
 use crate::output::Format;
+use crate::pack::TrackRuleSet;
+use crate::scan::{ReportMode, ScanCache};
 use crate::source;
 use crate::style::Style;
 use crate::syntax;
 use crate::workspace::Workspace;
 
 use crate::ledger::gix_source::Listing;
-use history::History;
+use crate::ledger::survey_snapshot::{SurveyFile, SurveySnapshot};
+pub(crate) use history::History;
 
 type Finding = LedgerFinding<UntangleKind>;
 
@@ -54,7 +58,9 @@ pub(crate) enum UntangleGroup {
 }
 
 /// What a finding is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, ValueEnum)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, ValueEnum,
+)]
 #[serde(rename_all = "kebab-case")]
 pub(crate) enum UntangleKind {
     /// The same code is written out in more than one place.
@@ -265,11 +271,15 @@ impl UntangleArgs {
                 top: top.as_deref(),
                 shown_from: None,
             };
-            let history = top
-                .as_deref()
-                .map_or_else(History::default, |top| History::read(top, "HEAD"));
-            let listing = Listing::of(paths, files, top.as_deref(), "HEAD")?;
-            let collected = collect(files, &listing, &history)?;
+            let (history, snapshot) = rayon::join(
+                || {
+                    top.as_deref()
+                        .map_or_else(History::default, |top| History::read(top, "HEAD"))
+                },
+                || SurveySnapshot::load(paths, files, top.as_deref(), "HEAD"),
+            );
+            let snapshot = snapshot?;
+            let collected = collect_snapshot(paths, files, &snapshot, &history)?;
             if collected.modules.is_empty()
                 && collected.javascript.is_empty()
                 && collected.go.is_empty()
@@ -287,13 +297,11 @@ impl UntangleArgs {
                       commit: &str,
                       _: Option<&str>,
                       _| {
-            let history = top.map_or_else(History::default, |top| History::read(top, commit));
-            survey(
-                files,
-                &Listing::of(paths, files, top, commit)?,
-                &history,
-                &catalog,
-            )
+            let (history, snapshot) = rayon::join(
+                || top.map_or_else(History::default, |top| History::read(top, commit)),
+                || SurveySnapshot::load(paths, files, top, commit),
+            );
+            survey_snapshot(paths, files, &snapshot?, &history, &catalog)
         };
         self.select.print_with(default, None, survey, header)
     }
@@ -319,7 +327,7 @@ fn header(ledger: &Ledger<UntangleKind, Read>) -> String {
 }
 
 /// What one file gives the ledger.
-struct Surveyed {
+pub(crate) struct Surveyed {
     shown: String,
     tracked: Option<String>,
     blocks: Vec<copies::TokenBlock>,
@@ -329,64 +337,225 @@ struct Surveyed {
     python: Option<(PathBuf, python_facts::ModuleFacts)>,
     javascript: Option<javascript_graph::Module>,
     go: Option<go_graph::GoFile>,
+    rust: Option<rust_graph::RustModule>,
     /// The findings that rules of `xpd check` report.
     ruled: Vec<python_facts::LocalUntangleFinding>,
 }
 
-/// One file as the ledger needs it. `None` for a file that cannot be read.
-fn read(
-    path: &Path,
-    language: SupportLang,
-    tree: Tree<'_>,
+/// Syntax-level untangle facts cached only when they avoid re-parsing the file on cache hit.
+#[derive(Clone, Serialize, Deserialize)]
+struct CachedSyntaxFacts {
+    blocks: Vec<copies::TokenBlock>,
+    shapes: twins::Shapes,
+    definitions: Vec<lookalikes::Definition>,
+    defaults: Option<redundancy::DefaultArgFacts>,
+}
+
+/// Serializable per-file untangle facts persisted across runs.
+#[derive(Clone, Serialize, Deserialize)]
+pub(crate) struct CachedUntangleFile {
+    syntax: Option<CachedSyntaxFacts>,
+    rust: Option<rust_graph::RustModule>,
+    ruled: Vec<python_facts::LocalUntangleFinding>,
+}
+
+/// Opens the persistent file-fact cache for `untangle`.
+pub(crate) fn open_cache(paths: &[PathBuf], tree: Tree<'_>) -> TrackFileCache<CachedUntangleFile> {
+    TrackFileCache::open(paths, tree, TrackRuleSet::Untangle)
+}
+
+/// Opens the narrowed untangle rule workspace.
+pub(crate) fn open_workspace() -> Result<Workspace> {
+    Workspace::bundled_track(Style::Default, TrackRuleSet::Untangle, None)
+}
+
+/// Whether `file` still requires an AST parse when its cached untangle facts hit.
+pub(crate) fn needs_parse_on_cache_hit(file: &SurveyFile) -> bool {
+    file.language == SupportLang::Python
+        || javascript::is_js_ts(file.language)
+        || file.language == SupportLang::Go
+}
+
+fn extract_syntax_facts(
+    file: &SurveyFile,
+    root: &syntax::Root,
+) -> (
+    Vec<copies::TokenBlock>,
+    twins::Shapes,
+    Vec<lookalikes::Definition>,
+    Option<redundancy::DefaultArgFacts>,
+) {
+    let root_node = root.root();
+    let (blocks, shapes, definitions) = if file.generated {
+        (Vec::new(), twins::Shapes::default(), Vec::new())
+    } else {
+        (
+            copies::blocks(&root_node),
+            twins::shapes(&root_node),
+            lookalikes::definitions(&root_node),
+        )
+    };
+    let defaults =
+        (file.language == SupportLang::Python).then(|| redundancy::extract_default_arg_facts(root));
+    (blocks, shapes, definitions, defaults)
+}
+
+/// Builds [`Surveyed`] from cached per-file untangle facts, parsing only for non-Rust module graphs.
+pub(crate) fn survey_file_from_cache(
+    file: &SurveyFile,
+    root: Option<&syntax::Root>,
     listing: &Listing,
-    workspace: Option<&Workspace>,
-) -> Option<Surveyed> {
-    let text = listing.text(path)?;
-    let absolute = listing.absolute(path)?;
-    let tracked = tree.tracked(&absolute);
-    let root = syntax::parse_as(&text, language);
-    let mut ruled = Vec::new();
-    let python = workspace.map(|workspace| {
-        let linted = workspace.analyze(source::File::on_disk(path), &text);
-        for found in &linted.found {
-            let issue = found.issue();
-            if let Some(kind) = UntangleKind::of_rule(&issue.id.to_string()) {
-                let line = issue.position.map_or(1, |at| at.line);
-                ruled.push((kind, line, issue.message, 1));
-            }
-        }
-        let facts = python_facts::extract_module_facts(&absolute, &root, &text, |candidate| {
+    cached: CachedUntangleFile,
+) -> Surveyed {
+    let language = file.language;
+    let text = file.text.as_ref();
+    let absolute = &file.absolute;
+    let tracked = file.tracked.clone();
+    let shown = file.shown.clone();
+    let (blocks, shapes, definitions, defaults) = if let Some(syntax) = cached.syntax {
+        (
+            syntax.blocks,
+            syntax.shapes,
+            syntax.definitions,
+            syntax.defaults,
+        )
+    } else {
+        let parsed = root.expect("non-Rust cache hits parse for graph and syntax facts");
+        extract_syntax_facts(file, parsed)
+    };
+    let python = (language == SupportLang::Python).then(|| {
+        let parsed = root.expect("Python files parse for cross-module graph facts");
+        let facts = python_facts::extract_module_facts(absolute, parsed, text, |candidate| {
             listing.exists(candidate)
         });
         (absolute.clone(), facts)
     });
-    let shown = tree.shown(path);
-    let summary = crate::ledger::salsa_db::cached_untangle_facts(&shown, &text, language);
     let javascript = javascript::is_js_ts(language).then(|| {
+        let parsed = root.expect("JS/TS files parse for cross-module graph facts");
         javascript_graph::Module::read(
             shown.clone(),
             tracked.clone(),
             absolute.clone(),
-            &text,
-            &root,
+            text,
+            parsed,
         )
     });
     let go = (language == SupportLang::Go)
-        .then(|| go_graph::GoFile::read(shown.clone(), tracked.clone(), &absolute, &text, &root))
+        .then(|| {
+            let parsed = root.expect("Go files parse for package graph facts");
+            go_graph::GoFile::read(shown.clone(), tracked.clone(), absolute, text, parsed)
+        })
         .flatten();
-    Some(Surveyed {
+    Surveyed {
         shown,
         tracked,
-        blocks: summary.blocks.clone(),
-        shapes: summary.shapes.clone(),
-        definitions: summary.definitions.clone(),
-        defaults: (language == SupportLang::Python)
-            .then(|| redundancy::extract_default_arg_facts(&root)),
+        blocks,
+        shapes,
+        definitions,
+        defaults,
         python,
         javascript,
         go,
-        ruled,
-    })
+        rust: cached.rust,
+        ruled: cached.ruled,
+    }
+}
+
+/// Extracts untangle facts from one already-parsed file in a shared [`SurveySnapshot`].
+pub(crate) fn survey_file_parsed(
+    file: &SurveyFile,
+    root: &syntax::Root,
+    tree: Tree<'_>,
+    listing: &Listing,
+    rules: Option<(&Workspace, &ScanCache<'_>)>,
+) -> (Surveyed, CachedUntangleFile) {
+    let language = file.language;
+    let text = file.text.as_ref();
+    let path = file.path.as_path();
+    let absolute = &file.absolute;
+    let tracked = file.tracked.clone();
+    let shown = file.shown.clone();
+    let mut rule_hits = Vec::new();
+    let python = rules
+        .filter(|_| language == SupportLang::Python)
+        .map(|(workspace, cache)| {
+            let linted = cache.report_parsed(
+                source::File::on_disk(path),
+                text,
+                root,
+                &workspace.settings,
+                ReportMode::FindingsOnly,
+            );
+            for found in &linted.found {
+                let issue = found.issue();
+                if let Some(kind) = UntangleKind::of_rule(&issue.id.to_string()) {
+                    let line = issue.position.map_or(1, |at| at.line);
+                    rule_hits.push((kind, line, issue.message, 1));
+                }
+            }
+            let facts = python_facts::extract_module_facts(absolute, root, text, |candidate| {
+                listing.exists(candidate)
+            });
+            (absolute.clone(), facts)
+        });
+    let (blocks, shapes, definitions, defaults) = extract_syntax_facts(file, root);
+    let javascript = javascript::is_js_ts(language).then(|| {
+        javascript_graph::Module::read(shown.clone(), tracked.clone(), absolute.clone(), text, root)
+    });
+    let go = (language == SupportLang::Go)
+        .then(|| go_graph::GoFile::read(shown.clone(), tracked.clone(), absolute, text, root))
+        .flatten();
+    let rust = (language == SupportLang::Rust)
+        .then(|| {
+            rust_graph::read_rust_module(shown.clone(), absolute.clone(), text, root, tree, listing)
+        })
+        .flatten();
+    let syntax = (!needs_parse_on_cache_hit(file)).then(|| CachedSyntaxFacts {
+        blocks: blocks.clone(),
+        shapes: shapes.clone(),
+        definitions: definitions.clone(),
+        defaults: defaults.clone(),
+    });
+    let cached = CachedUntangleFile {
+        syntax,
+        rust: rust.clone(),
+        ruled: rule_hits.clone(),
+    };
+    let surveyed = Surveyed {
+        shown,
+        tracked,
+        blocks,
+        shapes,
+        definitions,
+        defaults,
+        python,
+        javascript,
+        go,
+        rust,
+        ruled: rule_hits,
+    };
+    (surveyed, cached)
+}
+
+/// Aggregates per-file untangle outcomes into an [`ledger::AuditSurvey`] for `xpd enhance`.
+pub(crate) fn finish_audit(
+    surveyed: Vec<Surveyed>,
+    tree: Tree<'_>,
+    listing: &Listing,
+    history: &History,
+) -> Result<ledger::AuditSurvey> {
+    let catalog = QuestionCatalog::load(include_str!("../rules/xpd/untangle.yml"))?;
+    let Collected {
+        read,
+        findings,
+        tracked,
+        ..
+    } = finish_collect(surveyed, tree, listing, history)?;
+    Ok(ledger::AuditSurvey::from_output(catalog.modules(
+        read,
+        findings,
+        |path| tracked.get(path).cloned(),
+    )))
 }
 
 /// The copies of code among the files.
@@ -492,22 +661,72 @@ struct Collected {
     rust: Option<rust_graph::RustGraph>,
 }
 
-/// Surveys `listing` and `history`, returning the modules and unindexed findings.
-fn collect(tree: Tree<'_>, listing: &Listing, history: &History) -> Result<Collected> {
-    let files = &listing.files;
-    let workspace = (files
+/// Surveys `snapshot` and `history`, returning the modules and unindexed findings.
+fn collect_snapshot(
+    paths: &[PathBuf],
+    tree: Tree<'_>,
+    snapshot: &SurveySnapshot,
+    history: &History,
+) -> Result<Collected> {
+    let mut cache = open_cache(paths, tree);
+    let active: Vec<&SurveyFile> = snapshot
+        .files
         .iter()
-        .any(|(_, language)| *language == SupportLang::Python))
-    .then(|| Workspace::bundled(Style::Default))
-    .transpose()?;
-    let mut surveyed: Vec<Surveyed> = (files.par_iter())
-        .filter_map(|(path, language)| {
-            let workspace = workspace
-                .as_ref()
-                .filter(|_| *language == SupportLang::Python);
-            read(path, *language, tree, listing, workspace)
+        .filter(|file| !file.minified)
+        .collect();
+    let mut cached_hits: Vec<Option<CachedUntangleFile>> = Vec::with_capacity(active.len());
+    let mut has_python_miss = false;
+    for file in &active {
+        let key = file.cache_key();
+        if let Some(hit) = cache.get(&key) {
+            cached_hits.push(Some(hit.clone()));
+        } else {
+            if file.language == SupportLang::Python {
+                has_python_miss = true;
+            }
+            cached_hits.push(None);
+        }
+    }
+    let workspace = has_python_miss.then(open_workspace).transpose()?;
+    let scan_cache = workspace.as_ref().map(Workspace::scan_cache);
+    let lint = workspace.as_ref().zip(scan_cache.as_ref());
+    let per_file: Vec<(Surveyed, Option<(String, CachedUntangleFile)>)> = active
+        .into_par_iter()
+        .zip(cached_hits.into_par_iter())
+        .map(|(file, hit)| {
+            if let Some(cached) = hit {
+                let root = needs_parse_on_cache_hit(file)
+                    .then(|| syntax::parse_as(&file.text, file.language));
+                (
+                    survey_file_from_cache(file, root.as_ref(), &snapshot.listing, cached),
+                    None,
+                )
+            } else {
+                let root = syntax::parse_as(&file.text, file.language);
+                let (surveyed, cached) =
+                    survey_file_parsed(file, &root, tree, &snapshot.listing, lint);
+                (surveyed, Some((file.cache_key(), cached)))
+            }
         })
         .collect();
+    let mut surveyed = Vec::with_capacity(per_file.len());
+    let mut updates = Vec::new();
+    for (item, update) in per_file {
+        surveyed.push(item);
+        if let Some(entry) = update {
+            updates.push(entry);
+        }
+    }
+    cache.save_updates(updates);
+    finish_collect(surveyed, tree, &snapshot.listing, history)
+}
+
+fn finish_collect(
+    mut surveyed: Vec<Surveyed>,
+    tree: Tree<'_>,
+    listing: &Listing,
+    history: &History,
+) -> Result<Collected> {
     let read = Read {
         files: surveyed.len(),
         python: surveyed.iter().filter(|file| file.python.is_some()).count(),
@@ -552,11 +771,13 @@ fn collect(tree: Tree<'_>, listing: &Listing, history: &History) -> Result<Colle
         .collect();
     let (go_edges, go_findings) = go_graph::package_graph(&go, tree, listing, &changes);
     findings.extend(go_findings);
+    let rust_modules: Vec<_> = surveyed
+        .iter_mut()
+        .filter_map(|file| file.rust.take())
+        .collect();
     let modules = collect_python_modules(surveyed, listing, &changes, &mut findings);
-    let rust = files
-        .iter()
-        .any(|(_, language)| *language == SupportLang::Rust)
-        .then(|| rust_graph::build_rust_graph(tree, listing));
+    let rust = (!rust_modules.is_empty())
+        .then(|| rust_graph::build_rust_graph_from_modules(rust_modules, listing));
     findings.extend(
         rust.iter()
             .flat_map(|graph| rust_graph::rust_findings(graph, &tracked, &changes)),
@@ -622,12 +843,12 @@ fn collect_python_modules(
     modules
 }
 
-/// What was read and every finding of the files that `listing` lists, by group, kind and
-/// strength. The rules of `xpd check` take a
-/// moment to compile, so they are loaded only when a Python file is read.
-fn survey(
+/// What was read and every finding of the files that `snapshot` lists, by group, kind and
+/// strength.
+fn survey_snapshot(
+    paths: &[PathBuf],
     tree: Tree<'_>,
-    listing: &Listing,
+    snapshot: &SurveySnapshot,
     history: &History,
     catalog: &QuestionCatalog,
 ) -> Result<SurveyOutput<UntangleKind, Read>> {
@@ -636,7 +857,7 @@ fn survey(
         findings,
         tracked,
         ..
-    } = collect(tree, listing, history)?;
+    } = collect_snapshot(paths, tree, snapshot, history)?;
     Ok(catalog.modules(read, findings, |path| tracked.get(path).cloned()))
 }
 
@@ -753,13 +974,11 @@ pub(crate) fn audit_survey(
     commit: &str,
 ) -> Result<ledger::AuditSurvey> {
     let catalog = QuestionCatalog::load(include_str!("../rules/xpd/untangle.yml"))?;
-    let history = top.map_or_else(History::default, |top| History::read(top, commit));
-    let output = survey(
-        files,
-        &Listing::of(paths, files, top, commit)?,
-        &history,
-        &catalog,
-    )?;
+    let (history, snapshot) = rayon::join(
+        || top.map_or_else(History::default, |top| History::read(top, commit)),
+        || SurveySnapshot::load(paths, files, top, commit),
+    );
+    let output = survey_snapshot(paths, files, &snapshot?, &history, &catalog)?;
     Ok(ledger::AuditSurvey::from_output(output))
 }
 

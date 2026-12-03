@@ -6,7 +6,7 @@
 //! `status`, `resume`) store per-run coordination state in a local Duroxide SQLite instance under
 //! `$XDG_STATE_HOME/xpd/enhance/<project-sha256>/<run>.sqlite`.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::env;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -24,9 +24,14 @@ use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use crate::catalog::LocalRuleLanguages;
 use crate::ledger::durable;
+use crate::ledger::survey_snapshot::SurveySnapshot;
 use crate::ledger::{self, AuditSurvey, RecordedDebt, Tree, WorkflowId};
 use crate::output::Format;
+use crate::pack;
+use crate::syntax;
+use crate::workspace::Workspace;
 
 const ORCHESTRATION: &str = "xpd.enhance.workflow";
 const ACT_SCAN: &str = "xpd.enhance.scan";
@@ -297,7 +302,7 @@ impl EnhanceArgs {
     }
 }
 
-/// Surveys all four enhancement tracks in parallel and ranks which ones have real signal.
+/// Surveys all four enhancement tracks in one shared snapshot and single AST parse per file.
 pub(crate) fn scan_tracks(root: &Path, paths: &[PathBuf]) -> Result<TriageReport> {
     let top = ledger::git_repository(&paths[0]);
     let tree = Tree {
@@ -305,17 +310,26 @@ pub(crate) fn scan_tracks(root: &Path, paths: &[PathBuf]) -> Result<TriageReport
         shown_from: None,
     };
     let workflows: Vec<WorkflowId> = Track::ALL.iter().map(|track| track.workflow()).collect();
-    let debt = match top.as_deref() {
-        Some(repo) => ledger::recorded_ledger_debt(repo, &workflows)?,
-        None => BTreeMap::new(),
-    };
-    let surveyed: Vec<(Track, AuditSurvey)> = Track::ALL
-        .par_iter()
-        .map(|&track| {
-            let survey = survey_track(track, paths, tree, top.as_deref())?;
-            Ok((track, survey))
-        })
-        .collect::<Result<Vec<_>>>()?;
+    let ((debt, history), snapshot) = rayon::join(
+        || {
+            rayon::join(
+                || match top.as_deref() {
+                    Some(repo) => ledger::recorded_ledger_debt(repo, &workflows),
+                    None => Ok(BTreeMap::new()),
+                },
+                || {
+                    top.as_deref()
+                        .map_or_else(crate::untangle::History::default, |repo| {
+                            crate::untangle::History::read(repo, "HEAD")
+                        })
+                },
+            )
+        },
+        || SurveySnapshot::load(paths, tree, top.as_deref(), "HEAD"),
+    );
+    let debt = debt?;
+    let snapshot = snapshot?;
+    let surveyed = survey_tracks_on_snapshot(paths, tree, &snapshot, &history, Track::ALL)?;
 
     let mut signals = Vec::with_capacity(surveyed.len());
     for (track, survey) in surveyed {
@@ -357,18 +371,433 @@ pub(crate) fn scan_tracks(root: &Path, paths: &[PathBuf]) -> Result<TriageReport
     })
 }
 
-fn survey_track(
-    track: Track,
+struct TrackDiskCaches {
+    harden: Option<crate::ledger::fact_cache::TrackFileCache<crate::harden::CachedFileOutcome>>,
+    discover: Option<crate::ledger::fact_cache::TrackFileCache<crate::discover::CachedFileOutcome>>,
+    untangle:
+        Option<crate::ledger::fact_cache::TrackFileCache<crate::untangle::CachedUntangleFile>>,
+    optimize: Option<crate::ledger::fact_cache::TrackFileCache<crate::optimize::Surveyed>>,
+}
+
+struct TrackWorkspaces {
+    harden: Option<Workspace>,
+    discover: Option<Workspace>,
+    untangle: Option<Workspace>,
+    optimize: Option<Workspace>,
+}
+
+struct TrackLintRefs<'a> {
+    harden: Option<(&'a Workspace, &'a crate::scan::ScanCache<'a>)>,
+    discover: Option<(&'a Workspace, &'a crate::scan::ScanCache<'a>)>,
+    untangle: Option<(&'a Workspace, &'a crate::scan::ScanCache<'a>)>,
+    optimize: Option<(&'a Workspace, &'a crate::scan::ScanCache<'a>)>,
+}
+
+struct PerFileTrackWork {
+    harden: Option<crate::harden::FileOutcome>,
+    harden_update: Option<(String, crate::harden::CachedFileOutcome)>,
+    discover: Option<crate::discover::FileOutcome>,
+    discover_update: Option<(String, crate::discover::CachedFileOutcome)>,
+    untangle: Option<crate::untangle::Surveyed>,
+    untangle_update: Option<(String, crate::untangle::CachedUntangleFile)>,
+    optimize: Option<crate::optimize::Surveyed>,
+    optimize_update: Option<(String, crate::optimize::Surveyed)>,
+}
+
+impl TrackDiskCaches {
+    fn open(paths: &[PathBuf], tree: Tree<'_>, tracks: &[Track]) -> Self {
+        let want_harden = tracks.contains(&Track::Harden);
+        let want_discover = tracks.contains(&Track::Discover);
+        let want_untangle = tracks.contains(&Track::Untangle);
+        let want_optimize = tracks.contains(&Track::Optimize);
+        let ((harden, discover), (untangle, optimize)) = rayon::join(
+            || {
+                rayon::join(
+                    || want_harden.then(|| crate::harden::open_cache(paths, tree)),
+                    || want_discover.then(|| crate::discover::open_cache(paths, tree)),
+                )
+            },
+            || {
+                rayon::join(
+                    || want_untangle.then(|| crate::untangle::open_cache(paths, tree)),
+                    || want_optimize.then(|| crate::optimize::open_cache(paths, tree)),
+                )
+            },
+        );
+        Self {
+            harden,
+            discover,
+            untangle,
+            optimize,
+        }
+    }
+
+    fn open_workspaces(
+        &self,
+        paths: &[PathBuf],
+        tree: Tree<'_>,
+        active: &[&crate::ledger::survey_snapshot::SurveyFile],
+        keys: &[String],
+    ) -> Result<TrackWorkspaces> {
+        let mut harden_has_local = false;
+        let mut harden_needed: HashSet<&str> = HashSet::new();
+        let mut discover_has_py = false;
+        let mut untangle_has_py = false;
+        let mut optimize_has_py = false;
+        let mut optimize_needed: HashSet<&str> = HashSet::new();
+
+        for (file, key) in active.iter().zip(keys) {
+            let mechanical = !file.skip_mechanical();
+            let is_py = file.language == ast_grep_language::SupportLang::Python;
+            if mechanical
+                && let Some(cache) = &self.harden
+                && cache.get(key).is_none()
+            {
+                if LocalRuleLanguages::Ledger.allows(file.language) {
+                    harden_has_local = true;
+                }
+                if is_py {
+                    harden_needed.extend(pack::source_modules(&file.text));
+                }
+            }
+            if mechanical
+                && is_py
+                && let Some(cache) = &self.discover
+                && cache.get(key).is_none()
+            {
+                discover_has_py = true;
+            }
+            if is_py
+                && let Some(cache) = &self.untangle
+                && cache.get(key).is_none()
+            {
+                untangle_has_py = true;
+            }
+            if mechanical
+                && is_py
+                && let Some(cache) = &self.optimize
+                && cache.get(key).is_none()
+            {
+                optimize_has_py = true;
+                optimize_needed.extend(pack::source_modules(&file.text));
+            }
+        }
+
+        let ((harden, discover), (untangle, optimize)) = rayon::join(
+            || {
+                rayon::join(
+                    || {
+                        harden_has_local
+                            .then(|| crate::harden::open_workspace(paths, tree, &harden_needed))
+                            .transpose()
+                    },
+                    || {
+                        discover_has_py
+                            .then(|| crate::discover::open_workspace(paths, tree))
+                            .transpose()
+                    },
+                )
+            },
+            || {
+                rayon::join(
+                    || {
+                        untangle_has_py
+                            .then(crate::untangle::open_workspace)
+                            .transpose()
+                    },
+                    || {
+                        optimize_has_py
+                            .then(|| crate::optimize::open_workspace(paths, tree, &optimize_needed))
+                            .transpose()
+                    },
+                )
+            },
+        );
+        Ok(TrackWorkspaces {
+            harden: harden?,
+            discover: discover?,
+            untangle: untangle?,
+            optimize: optimize?,
+        })
+    }
+}
+
+fn survey_file_across_tracks(
+    file: &crate::ledger::survey_snapshot::SurveyFile,
+    key: &str,
+    tree: Tree<'_>,
+    snapshot: &SurveySnapshot,
+    caches: &TrackDiskCaches,
+    lint: &TrackLintRefs<'_>,
+) -> PerFileTrackWork {
+    let mechanical = !file.skip_mechanical();
+    let harden_hit = mechanical
+        .then(|| caches.harden.as_ref().and_then(|c| c.get(key)).cloned())
+        .flatten();
+    let discover_hit = mechanical
+        .then(|| caches.discover.as_ref().and_then(|c| c.get(key)).cloned())
+        .flatten();
+    let untangle_hit = caches.untangle.as_ref().and_then(|c| c.get(key)).cloned();
+    let optimize_hit = mechanical
+        .then(|| caches.optimize.as_ref().and_then(|c| c.get(key)).cloned())
+        .flatten();
+
+    let need_parse = (caches.harden.is_some() && mechanical && harden_hit.is_none())
+        || (caches.discover.is_some() && mechanical && discover_hit.is_none())
+        || (caches.optimize.is_some() && mechanical && optimize_hit.is_none())
+        || (caches.untangle.is_some()
+            && (untangle_hit.is_none() || crate::untangle::needs_parse_on_cache_hit(file)));
+
+    let root = need_parse.then(|| syntax::parse_as(&file.text, file.language));
+
+    let (harden, harden_update) = if caches.harden.is_some() && mechanical {
+        if let Some(hit) = harden_hit {
+            (Some(crate::harden::FileOutcome::from_cached(hit)), None)
+        } else {
+            let parsed = root.as_ref().expect("harden miss parsed");
+            let outcome = crate::harden::survey_file_parsed(file, parsed, lint.harden);
+            let entry = outcome.to_cached();
+            (Some(outcome), Some((key.to_owned(), entry)))
+        }
+    } else {
+        (None, None)
+    };
+
+    let (discover, discover_update) = if caches.discover.is_some() && mechanical {
+        if let Some(hit) = discover_hit {
+            (Some(crate::discover::FileOutcome::from_cached(hit)), None)
+        } else {
+            let parsed = root.as_ref().expect("discover miss parsed");
+            let outcome =
+                crate::discover::survey_file_parsed(&snapshot.listing, file, parsed, lint.discover);
+            let upd = outcome
+                .as_ref()
+                .map(|item| (key.to_owned(), item.to_cached()));
+            (outcome, upd)
+        }
+    } else {
+        (None, None)
+    };
+
+    let (untangle, untangle_update) = if caches.untangle.is_some() {
+        if let Some(hit) = untangle_hit {
+            let item = crate::untangle::survey_file_from_cache(
+                file,
+                root.as_ref(),
+                &snapshot.listing,
+                hit,
+            );
+            (Some(item), None)
+        } else {
+            let parsed = root.as_ref().expect("untangle miss parsed");
+            let (item, entry) = crate::untangle::survey_file_parsed(
+                file,
+                parsed,
+                tree,
+                &snapshot.listing,
+                lint.untangle,
+            );
+            (Some(item), Some((key.to_owned(), entry)))
+        }
+    } else {
+        (None, None)
+    };
+
+    let (optimize, optimize_update) = if caches.optimize.is_some() && mechanical {
+        if let Some(hit) = optimize_hit {
+            (Some(hit), None)
+        } else {
+            let parsed = root.as_ref().expect("optimize miss parsed");
+            let item = crate::optimize::survey_file_parsed(file, parsed, lint.optimize);
+            let entry = item.clone();
+            (Some(item), Some((key.to_owned(), entry)))
+        }
+    } else {
+        (None, None)
+    };
+
+    PerFileTrackWork {
+        harden,
+        harden_update,
+        discover,
+        discover_update,
+        untangle,
+        untangle_update,
+        optimize,
+        optimize_update,
+    }
+}
+
+struct CollectedTrackWork {
+    harden_outcomes: Vec<crate::harden::FileOutcome>,
+    harden_updates: Vec<(String, crate::harden::CachedFileOutcome)>,
+    discover_outcomes: Vec<crate::discover::FileOutcome>,
+    discover_updates: Vec<(String, crate::discover::CachedFileOutcome)>,
+    untangle_outcomes: Vec<crate::untangle::Surveyed>,
+    untangle_updates: Vec<(String, crate::untangle::CachedUntangleFile)>,
+    optimize_outcomes: Vec<crate::optimize::Surveyed>,
+    optimize_updates: Vec<(String, crate::optimize::Surveyed)>,
+}
+
+fn collect_track_work(per_file: Vec<PerFileTrackWork>) -> CollectedTrackWork {
+    let mut work = CollectedTrackWork {
+        harden_outcomes: Vec::new(),
+        harden_updates: Vec::new(),
+        discover_outcomes: Vec::new(),
+        discover_updates: Vec::new(),
+        untangle_outcomes: Vec::new(),
+        untangle_updates: Vec::new(),
+        optimize_outcomes: Vec::new(),
+        optimize_updates: Vec::new(),
+    };
+    for item in per_file {
+        if let Some(outcome) = item.harden {
+            work.harden_outcomes.push(outcome);
+        }
+        if let Some(upd) = item.harden_update {
+            work.harden_updates.push(upd);
+        }
+        if let Some(outcome) = item.discover {
+            work.discover_outcomes.push(outcome);
+        }
+        if let Some(upd) = item.discover_update {
+            work.discover_updates.push(upd);
+        }
+        if let Some(outcome) = item.untangle {
+            work.untangle_outcomes.push(outcome);
+        }
+        if let Some(upd) = item.untangle_update {
+            work.untangle_updates.push(upd);
+        }
+        if let Some(outcome) = item.optimize {
+            work.optimize_outcomes.push(outcome);
+        }
+        if let Some(upd) = item.optimize_update {
+            work.optimize_updates.push(upd);
+        }
+    }
+    work
+}
+
+fn finish_track_surveys(
+    caches: &mut TrackDiskCaches,
+    per_file: Vec<PerFileTrackWork>,
+    tree: Tree<'_>,
+    snapshot: &SurveySnapshot,
+    history: &crate::untangle::History,
+    tracks: &[Track],
+) -> Result<Vec<(Track, AuditSurvey)>> {
+    let work = collect_track_work(per_file);
+
+    let ((harden_res, discover_res), (untangle_res, optimize_res)) = rayon::join(
+        || {
+            rayon::join(
+                || {
+                    caches
+                        .harden
+                        .as_mut()
+                        .map(|cache| {
+                            cache.save_updates(work.harden_updates);
+                            crate::harden::finish_audit(work.harden_outcomes)
+                        })
+                        .transpose()
+                },
+                || {
+                    caches
+                        .discover
+                        .as_mut()
+                        .map(|cache| {
+                            cache.save_updates(work.discover_updates);
+                            crate::discover::finish_audit(work.discover_outcomes)
+                        })
+                        .transpose()
+                },
+            )
+        },
+        || {
+            rayon::join(
+                || {
+                    caches
+                        .untangle
+                        .as_mut()
+                        .map(|cache| {
+                            cache.save_updates(work.untangle_updates);
+                            crate::untangle::finish_audit(
+                                work.untangle_outcomes,
+                                tree,
+                                &snapshot.listing,
+                                history,
+                            )
+                        })
+                        .transpose()
+                },
+                || {
+                    caches
+                        .optimize
+                        .as_mut()
+                        .map(|cache| {
+                            cache.save_updates(work.optimize_updates);
+                            crate::optimize::finish_audit(&work.optimize_outcomes)
+                        })
+                        .transpose()
+                },
+            )
+        },
+    );
+    let mut by_track = BTreeMap::new();
+    if let Some(survey) = harden_res? {
+        by_track.insert(Track::Harden, survey);
+    }
+    if let Some(survey) = discover_res? {
+        by_track.insert(Track::Discover, survey);
+    }
+    if let Some(survey) = untangle_res? {
+        by_track.insert(Track::Untangle, survey);
+    }
+    if let Some(survey) = optimize_res? {
+        by_track.insert(Track::Optimize, survey);
+    }
+    let mut out = Vec::with_capacity(tracks.len());
+    for &track in tracks {
+        if let Some(survey) = by_track.remove(&track) {
+            out.push((track, survey));
+        }
+    }
+    Ok(out)
+}
+
+/// Surveys the requested enhancement `tracks` in one shared per-file parse pass over `snapshot`.
+pub(crate) fn survey_tracks_on_snapshot(
     paths: &[PathBuf],
     tree: Tree<'_>,
-    top: Option<&Path>,
-) -> Result<AuditSurvey> {
-    match track {
-        Track::Harden => crate::harden::audit_survey(paths, tree, top, "HEAD"),
-        Track::Discover => crate::discover::audit_survey(paths, tree, top, "HEAD"),
-        Track::Untangle => crate::untangle::audit_survey(paths, tree, top, "HEAD"),
-        Track::Optimize => crate::optimize::audit_survey(paths, tree, top, "HEAD"),
-    }
+    snapshot: &SurveySnapshot,
+    history: &crate::untangle::History,
+    tracks: &[Track],
+) -> Result<Vec<(Track, AuditSurvey)>> {
+    let mut caches = TrackDiskCaches::open(paths, tree, tracks);
+    let active: Vec<_> = snapshot
+        .files
+        .iter()
+        .filter(|file| !file.minified)
+        .collect();
+    let keys: Vec<String> = active.iter().map(|file| file.cache_key()).collect();
+    let workspaces = caches.open_workspaces(paths, tree, &active, &keys)?;
+    let harden_cache = workspaces.harden.as_ref().map(Workspace::scan_cache);
+    let discover_cache = workspaces.discover.as_ref().map(Workspace::scan_cache);
+    let untangle_cache = workspaces.untangle.as_ref().map(Workspace::scan_cache);
+    let optimize_cache = workspaces.optimize.as_ref().map(Workspace::scan_cache);
+    let lint = TrackLintRefs {
+        harden: workspaces.harden.as_ref().zip(harden_cache.as_ref()),
+        discover: workspaces.discover.as_ref().zip(discover_cache.as_ref()),
+        untangle: workspaces.untangle.as_ref().zip(untangle_cache.as_ref()),
+        optimize: workspaces.optimize.as_ref().zip(optimize_cache.as_ref()),
+    };
+    let per_file: Vec<PerFileTrackWork> = active
+        .par_iter()
+        .zip(keys.par_iter())
+        .map(|(file, key)| survey_file_across_tracks(file, key, tree, snapshot, &caches, &lint))
+        .collect();
+    finish_track_surveys(&mut caches, per_file, tree, snapshot, history, tracks)
 }
 
 fn build_signal(track: Track, survey: &AuditSurvey, debt: Option<&RecordedDebt>) -> TrackSignal {

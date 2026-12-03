@@ -4,9 +4,9 @@
 use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 
-use crate::syntax::Node;
+use serde::{Deserialize, Serialize};
 
-use super::lookalikes;
+use crate::syntax::Node;
 
 /// The fewest tokens of a copy. A shorter stretch, such as a call with a few arguments, repeats
 /// by chance.
@@ -15,7 +15,7 @@ const TOKENS: usize = 60;
 const LINES: usize = 5;
 
 /// A stretch of one file that is long enough to be a copy.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub(crate) struct TokenBlock {
     /// The same for two stretches with the same tokens.
     pub(super) hash: u64,
@@ -29,40 +29,41 @@ pub(crate) struct TokenBlock {
 /// The stretches of the tree below `root` that are long enough to be a copy.
 pub(crate) fn blocks(root: &Node<'_>) -> Vec<TokenBlock> {
     let mut blocks = Vec::new();
-    visit(root, &mut blocks);
+    let mut nearest = Vec::new();
+    visit(root, &mut blocks, &mut nearest);
     blocks
 }
 
-/// The token count and the hash of `node`. Adds each stretch below it to `blocks`, and returns
-/// the indexes of the nearest ones so that the caller can name itself as their parent.
-fn visit(node: &Node<'_>, blocks: &mut Vec<TokenBlock>) -> (usize, u64, Vec<usize>) {
+/// The token count and the hash of `node`. Adds each stretch below it to `blocks`, pushing
+/// the indexes of the nearest ones onto `nearest` so that the caller can name itself as their
+/// parent without allocating a vector per AST node.
+fn visit(node: &Node<'_>, blocks: &mut Vec<TokenBlock>, nearest: &mut Vec<usize>) -> (usize, u64) {
     let mut hasher = DefaultHasher::new();
     let children = node.children();
     if children.len() == 0 {
         if node.kind().contains("comment") {
-            return (0, 0, Vec::new());
+            return (0, 0);
         }
         node.kind_id().hash(&mut hasher);
         node.text().hash(&mut hasher);
-        return (1, hasher.finish(), Vec::new());
+        return (1, hasher.finish());
     }
+    let mark = nearest.len();
     let mut tokens = 0;
-    let mut nearest = Vec::new();
     for child in children {
-        let (count, hash, below) = visit(&child, blocks);
+        let (count, hash) = visit(&child, blocks, nearest);
         if count > 0 {
             tokens += count;
             hash.hash(&mut hasher);
         }
-        nearest.extend(below);
     }
     node.kind_id().hash(&mut hasher);
     let hash = hasher.finish();
     let lines = (node.start_pos().line() + 1, node.end_pos().line() + 1);
     if tokens < TOKENS || lines.1 - lines.0 + 1 < LINES {
-        return (tokens, hash, nearest);
+        return (tokens, hash);
     }
-    for inner in nearest {
+    for inner in nearest.drain(mark..) {
         blocks[inner].parent = Some(hash);
     }
     blocks.push(TokenBlock {
@@ -71,7 +72,8 @@ fn visit(node: &Node<'_>, blocks: &mut Vec<TokenBlock>) -> (usize, u64, Vec<usiz
         tokens,
         lines,
     });
-    (tokens, hash, vec![blocks.len() - 1])
+    nearest.push(blocks.len() - 1);
+    (tokens, hash)
 }
 
 /// The groups of equal stretches among `blocks`, each stretch with the file it is in. A stretch
@@ -101,47 +103,4 @@ pub(super) fn exact_copy_groups<'f>(
         )
     });
     groups
-}
-
-use std::sync::Arc;
-
-use crate::ledger::salsa_db::SourceText;
-use crate::ledger::twins;
-
-/// How many per-file facts stay in memory at once.
-pub(crate) const UNTANGLE_FACTS_LRU: usize = 2048;
-
-/// The per-file facts of `xpd untangle` for one file: its lines, copied stretches, and shape twins.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct UntangleFileSummary {
-    /// The lines of the file.
-    pub(crate) lines: usize,
-    /// The stretches of the file that are long enough to be a copy.
-    pub(crate) blocks: Vec<TokenBlock>,
-    /// The stretches of the file that are long enough to be a near copy.
-    pub(crate) shapes: twins::Shapes,
-    /// The functions and classes of the file, and the file as a module, for look-alikes.
-    pub(crate) definitions: Vec<lookalikes::Definition>,
-}
-
-/// The facts of one file for `xpd untangle`, as a tracked query with a memory cap. Only the
-/// compact stretches are kept, never a syntax tree.
-#[salsa::tracked(lru = 2048, returns(ref))]
-pub(crate) fn untangle_file_facts(
-    db: &dyn salsa::Database,
-    source: SourceText,
-) -> Arc<UntangleFileSummary> {
-    let text: Arc<str> = Arc::from(source.text(db));
-    let root = crate::syntax::parse_as(&text, source.lang(db));
-    Arc::new(UntangleFileSummary {
-        lines: text.lines().count(),
-        blocks: blocks(&root.root()),
-        shapes: twins::shapes(&root.root()),
-        definitions: lookalikes::definitions(&root.root()),
-    })
-}
-
-/// Applies the configured LRU memory cap to `untangle_file_facts` on `db`.
-pub(crate) fn set_untangle_lru(db: &mut salsa::DatabaseImpl, capacity: usize) {
-    untangle_file_facts::set_lru_capacity(db, capacity);
 }

@@ -157,10 +157,20 @@ fn check_design_questions(evidence: &GateEvidence<'_>) -> Result<(), String> {
     Ok(())
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum JudgeScope {
+    StaticPrecheck,
+    Full,
+}
+
 /// Whether a fix is kept. `before` and `after` hold the ids of the findings at the commit
 /// before the fix and after it, and `broken` the checks that passed at the start and fail now.
 pub(super) fn judge_fix(evidence: &GateEvidence<'_>) -> Result<Compared, String> {
-    if !evidence.broken.is_empty() {
+    judge_fix_scoped(evidence, JudgeScope::Full)
+}
+
+fn judge_fix_scoped(evidence: &GateEvidence<'_>, scope: JudgeScope) -> Result<Compared, String> {
+    if scope == JudgeScope::Full && !evidence.broken.is_empty() {
         return Err(format!(
             "These checks passed at the start and fail now: {}.",
             evidence.broken.join("; ")
@@ -211,7 +221,7 @@ pub(super) fn judge_fix(evidence: &GateEvidence<'_>) -> Result<Compared, String>
                 "The goal is shorter code, but lines went from {lines_before} to {lines_after}."
             ));
         }
-        if matches!(goal, Goal::Faster | Goal::Both) {
+        if scope == JudgeScope::Full && matches!(goal, Goal::Faster | Goal::Both) {
             let Some((tb, ta)) = evidence.timing else {
                 return Err("The goal is faster code, which needs `--bench` on `start`.".to_owned());
             };
@@ -223,7 +233,8 @@ pub(super) fn judge_fix(evidence: &GateEvidence<'_>) -> Result<Compared, String>
             }
         }
     }
-    if let Some((tb, ta)) = evidence.timing
+    if scope == JudgeScope::Full
+        && let Some((tb, ta)) = evidence.timing
         && tb.median_ms > 0.0
         && ta.median_ms > tb.median_ms * MAX_SLOWDOWN
         && (spec.benchmark == BenchmarkPolicy::StrictSlowdown
@@ -310,19 +321,52 @@ pub(super) fn measure_gate(
         "no commit was made since {}",
         journal.current
     );
-    let broken = broken_checks(
-        workflow,
-        journal
-            .checks
-            .iter()
-            .map(|check| (check.command.as_str(), check.passed)),
-    );
     let (before, checklist_before, evidence_before) = found(journal, Some(&journal.current))?;
     let (after, checklist_after, evidence_after) = found(journal, None)?;
     let changed = diff_changed_files(&workspace.top, &journal.current, &commit)?;
     let lines_before = journal.current_lines;
     let lines_after = count_lines(&journal.paths);
-    let timing = if broken.is_empty()
+    let gate_checklist =
+        gate_checklist_files(workflow, checklist_before, &checklist_after, &changed);
+    let static_failed = journal.open().is_some_and(|open| {
+        let paths: Vec<String> = journal
+            .paths
+            .iter()
+            .map(|path| path.to_string_lossy().replace('\\', "/"))
+            .collect();
+        judge_fix_scoped(
+            &GateEvidence {
+                workflow,
+                paths: &paths,
+                outside: &open.outside,
+                findings: &open.findings,
+                questions: &open.questions,
+                goal: open.goal,
+                before: &before,
+                after: &after,
+                broken: &[],
+                lines: (lines_before, lines_after),
+                timing: None,
+                changed_files: &changed,
+                checklist_before: &gate_checklist,
+            },
+            JudgeScope::StaticPrecheck,
+        )
+        .is_err()
+    });
+    let broken = if static_failed {
+        Vec::new()
+    } else {
+        broken_checks(
+            workflow,
+            journal
+                .checks
+                .iter()
+                .map(|check| (check.command.as_str(), check.passed)),
+        )
+    };
+    let timing = if !static_failed
+        && broken.is_empty()
         && let Some(bench) = &journal.bench
     {
         let after_timing = measure_bench(&bench.command, bench.runs)?;
@@ -338,12 +382,7 @@ pub(super) fn measure_gate(
         lines_before,
         lines_after,
         timing,
-        checklist_before: gate_checklist_files(
-            workflow,
-            checklist_before,
-            &checklist_after,
-            &changed,
-        ),
+        checklist_before: gate_checklist,
         changed_files: changed,
         feature_before: evidence_before.feature,
         feature_after: evidence_after.feature,

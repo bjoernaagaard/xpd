@@ -28,6 +28,7 @@ mod chart_evidence;
 pub(crate) use chart_evidence::{MIN_REASON_LEN, MIN_WRONG_EXCEPTION_LEN, is_substantive_reason};
 pub(crate) mod durable;
 mod durable_store;
+pub(crate) mod fact_cache;
 mod feature_evidence;
 mod gate_judge;
 pub(crate) mod gix_source;
@@ -45,6 +46,7 @@ pub(crate) use durable_store::{RecordedDebt, recorded_ledger_debt};
 pub(crate) use question_catalog::QuestionCatalog;
 pub(crate) use run_journal::Goal;
 pub(crate) mod salsa_db;
+pub(crate) mod survey_snapshot;
 pub(crate) mod twins;
 pub(crate) mod workflow_registry;
 pub(crate) use workflow_registry::WorkflowId;
@@ -109,7 +111,7 @@ pub(crate) trait LedgerKind:
 }
 
 /// One place of a finding. Lines count from 1.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub(crate) struct FindingPlace {
     pub(crate) path: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1223,13 +1225,20 @@ pub(crate) fn rules_workspace(paths: &[PathBuf], tree: Tree<'_>) -> Result<Works
     open_rules_workspace(paths, tree, &Filters::default(), LocalRuleLanguages::All)
 }
 
-/// Opens local rules for a code-quality or chart survey using the ledger language policy.
-pub(crate) fn analysis_rules_workspace(
+/// Opens a track-narrowed rule workspace using the ledger language policy and active modules.
+pub(crate) fn track_rules_workspace(
     paths: &[PathBuf],
     tree: Tree<'_>,
-    filters: &Filters,
+    track: crate::pack::TrackRuleSet,
+    needed: Option<&HashSet<&str>>,
 ) -> Result<Workspace> {
-    open_rules_workspace(paths, tree, filters, LocalRuleLanguages::Ledger)
+    Workspace::open_track_rules(
+        rules_workspace_root(paths, tree),
+        LocalRuleLanguages::Ledger,
+        track,
+        needed,
+    )
+    .or_else(|_| Workspace::bundled_track(Style::Default, track, needed))
 }
 
 pub(crate) fn analysis_pack_workspace(

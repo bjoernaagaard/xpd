@@ -124,6 +124,41 @@ impl ReviewCoverage {
         })
     }
 
+    /// Computes module and checklist coverage from `(item_id, file)` pairs and settled ids.
+    pub(crate) fn from_item_files(
+        items: &[(String, String)],
+        answered_ids: &BTreeSet<String>,
+    ) -> Option<Self> {
+        if items.is_empty() {
+            return None;
+        }
+        let mut by_module: BTreeMap<&str, (usize, usize)> = BTreeMap::new();
+        let mut answered_questions = 0;
+        for (id, file) in items {
+            let settled = answered_ids.contains(id);
+            if settled {
+                answered_questions += 1;
+            }
+            let entry = by_module.entry(file.as_str()).or_insert((0, 0));
+            entry.0 += 1;
+            if settled {
+                entry.1 += 1;
+            }
+        }
+        let total_modules = by_module.len();
+        let reviewed_modules = by_module
+            .values()
+            .filter(|(total, done)| *total > 0 && done == total)
+            .count();
+        Some(Self {
+            reviewed_modules,
+            total_modules,
+            unreviewed_modules: total_modules.saturating_sub(reviewed_modules),
+            answered_questions,
+            total_questions: items.len(),
+        })
+    }
+
     /// Formats a one-line human-readable coverage summary.
     pub(crate) fn summary_line(self) -> String {
         format!(

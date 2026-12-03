@@ -9,6 +9,8 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::Path;
 
+use serde::{Deserialize, Serialize};
+
 use crate::ledger::{FindingPlace, twins};
 use crate::syntax::Node;
 
@@ -60,7 +62,7 @@ const CLASSES: [&str; 3] = ["class_definition", "class_declaration", "class"];
 const RECEIVERS: [&str; 3] = ["self", "cls", "this"];
 
 /// What a definition is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub(crate) enum DefinitionKind {
     Function,
     Class,
@@ -96,7 +98,7 @@ enum MatchMode {
 }
 
 /// One function, class or module of a file, as far as look-alikes need it.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub(crate) struct Definition {
     kind: DefinitionKind,
     /// The name as the code writes it. Empty for a module, whose name is its file.
@@ -115,9 +117,9 @@ pub(crate) struct Definition {
     runs: Vec<u64>,
 }
 
-/// One token of a file.
-struct Leaf {
-    text: String,
+/// One token of a file, borrowing its slice from the module text.
+struct Leaf<'a> {
+    text: &'a str,
     kind: u16,
     /// Whether the token is a name, whose text may differ between look-alikes.
     is_name: bool,
@@ -185,9 +187,11 @@ fn is_formatting_punctuation(node: &Node<'_>) -> bool {
     false
 }
 
-fn collect_spans(
+fn collect_spans<'a>(
     node: &Node<'_>,
-    leaves: &mut Vec<Leaf>,
+    source: &'a str,
+    base: usize,
+    leaves: &mut Vec<Leaf<'a>>,
     spans: &mut Vec<Span>,
     enclosing_class: Option<(usize, usize)>,
 ) {
@@ -198,8 +202,12 @@ fn collect_spans(
     if children.len() == 0 {
         let kind = node.kind();
         if !kind.contains("comment") && !is_formatting_punctuation(node) {
+            let range = node.range();
+            let text = source
+                .get(range.start.saturating_sub(base)..range.end.saturating_sub(base))
+                .unwrap_or("");
             leaves.push(Leaf {
-                text: node.text().into_owned(),
+                text,
                 kind: node.kind_id(),
                 is_name: kind.contains("identifier"),
                 is_literal: ["string", "integer", "float", "number"]
@@ -225,7 +233,7 @@ fn collect_spans(
         _ => enclosing_class,
     };
     for child in children {
-        collect_spans(&child, leaves, spans, child_enclosing_class);
+        collect_spans(&child, source, base, leaves, spans, child_enclosing_class);
     }
     let (Some(kind), Some(name)) = (defined, node.field("name")) else {
         return;
@@ -245,24 +253,24 @@ fn collect_spans(
 /// What `leaves[at]` contributes to a run of a function. A called name, an attribute and a name
 /// in a path such as `Self::Active` keep their text, because they say what the code does. Another name and a literal count by their
 /// kind alone, so a renamed variable or another value leaves the run as it is.
-fn function_token(leaves: &[Leaf], at: usize) -> u64 {
+fn function_token(leaves: &[Leaf<'_>], at: usize) -> u64 {
     let leaf = &leaves[at];
     let called = leaves.get(at + 1).is_some_and(|next| next.text == "(");
-    let attribute = at > 0 && matches!(leaves[at - 1].text.as_str(), "." | "::");
+    let attribute = at > 0 && matches!(leaves[at - 1].text, "." | "::");
     if leaf.is_literal || (leaf.is_name && !called && !attribute) {
         hash_of(leaf.kind)
     } else {
-        hash_of(&leaf.text)
+        hash_of(leaf.text)
     }
 }
 
 /// What `leaf` contributes to a run of a class or a module. Every name keeps its text, because
 /// two classes that declare other fields are other classes, however alike their layout is.
-fn declaration_token(leaf: &Leaf) -> u64 {
+fn declaration_token(leaf: &Leaf<'_>) -> u64 {
     if leaf.is_literal {
         hash_of(leaf.kind)
     } else {
-        hash_of(&leaf.text)
+        hash_of(leaf.text)
     }
 }
 
@@ -278,12 +286,14 @@ fn is_marked_generated(text: &str) -> bool {
 /// The functions and classes of the tree below `root`, and the module as a whole. None for a
 /// file that a tool wrote.
 pub(crate) fn definitions(root: &Node<'_>) -> Vec<Definition> {
-    if is_marked_generated(&root.text()) {
+    let source = root.text();
+    if is_marked_generated(&source) {
         return Vec::new();
     }
+    let base = root.range().start;
     let mut leaves = Vec::new();
     let mut spans = Vec::new();
-    collect_spans(root, &mut leaves, &mut spans, None);
+    collect_spans(root, &source, base, &mut leaves, &mut spans, None);
     spans.push(Span {
         kind: DefinitionKind::Module,
         name: String::new(),
@@ -307,9 +317,7 @@ pub(crate) fn definitions(root: &Node<'_>) -> Vec<Definition> {
             if end - first < fewest {
                 return None;
             }
-            let texts: Vec<&str> = (leaves[first..end].iter())
-                .map(|leaf| leaf.text.as_str())
-                .collect();
+            let texts: Vec<&str> = leaves[first..end].iter().map(|leaf| leaf.text).collect();
             let tokens = match span.kind {
                 DefinitionKind::Function => &in_functions,
                 DefinitionKind::Class | DefinitionKind::Module => &in_declarations,

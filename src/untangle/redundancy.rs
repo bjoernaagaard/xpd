@@ -1,6 +1,7 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use anyhow::Result;
+use serde::{Deserialize, Serialize};
 
 use crate::index::{self, Library, Method};
 use crate::ledger::{
@@ -56,7 +57,7 @@ pub(super) fn near_copies(files: &[(&str, twins::Shapes)]) -> Vec<Finding> {
 }
 
 /// What a call names as the thing it calls.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub(super) enum Callee {
     /// A name of a library with its module, as `numpy.linspace`.
     Symbol(String),
@@ -65,7 +66,7 @@ pub(super) enum Callee {
 }
 
 /// A keyword argument with a literal value, which may repeat the default of the callee.
-#[derive(Debug)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub(super) struct Keyword {
     pub(super) line: usize,
     pub(super) callee: Callee,
@@ -74,7 +75,7 @@ pub(super) struct Keyword {
 }
 
 /// What one Python file gives the ledger.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone, Serialize, Deserialize)]
 pub(super) struct DefaultArgFacts {
     pub(super) keywords: Vec<Keyword>,
     /// The packages the file imports, by the first part of the module name.

@@ -1,5 +1,7 @@
 //! Source-level evidence of repeated scans and unused materialization in Go and Rust.
 
+use std::borrow::Cow;
+
 use ast_grep_language::SupportLang;
 
 use crate::native_code::{self, go_function, rust_call_method, rust_function};
@@ -32,7 +34,7 @@ pub(super) fn findings(root: &Root, language: SupportLang) -> Vec<SourceFinding>
                     .and_then(|scope| scope.field("name"))
                     .map(|name| name.text().into_owned()),
                 expression: node.text().split_whitespace().collect::<Vec<_>>().join(" "),
-                evidence,
+                evidence: Cow::Borrowed(evidence),
             })
         })
         .collect()

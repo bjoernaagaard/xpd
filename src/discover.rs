@@ -14,14 +14,20 @@ use std::process::ExitCode;
 use anyhow::Result;
 use ast_grep_language::SupportLang;
 use clap::ValueEnum;
-use serde::Serialize;
+use rayon::prelude::*;
+use serde::{Deserialize, Serialize};
 
 use crate::javascript;
+use crate::ledger::fact_cache::{CachedFinding, TrackFileCache};
 use crate::ledger::gix_source::Listing;
+use crate::ledger::survey_snapshot::{SurveyFile, SurveySnapshot};
 use crate::ledger::{
     self, FindingPlace, Ledger, QuestionCatalog, Select, SurveyOutput, Tree, WorkflowId,
 };
 use crate::output::Format;
+use crate::pack::TrackRuleSet;
+use crate::scan::{ReportMode, ScanCache};
+use crate::workspace::Workspace;
 use crate::{native_code, source, syntax};
 
 use name_collision::{NameCounts, PublicDefinitions};
@@ -34,7 +40,9 @@ pub(crate) enum Group {
     Types,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, ValueEnum)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, ValueEnum,
+)]
 #[serde(rename_all = "kebab-case")]
 pub(crate) enum Kind {
     /// Two or more modules define the same public name.
@@ -149,8 +157,8 @@ impl DiscoverArgs {
             default,
             None,
             |paths, tree, top, commit, _, _| {
-                let listing = Listing::of(paths, tree, top, commit)?;
-                survey(paths, tree, &listing, &catalog)
+                let snapshot = SurveySnapshot::load(paths, tree, top, commit)?;
+                survey_snapshot(paths, tree, &snapshot, &catalog)
             },
             |ledger: &Ledger<Kind, Read>| {
                 let names = ledger.read.names;
@@ -174,74 +182,222 @@ pub(crate) fn audit_survey(
     commit: &str,
 ) -> Result<ledger::AuditSurvey> {
     let catalog = QuestionCatalog::load(include_str!("../rules/xpd/discover.yml"))?;
-    let listing = Listing::of(paths, tree, top, commit)?;
-    Ok(ledger::AuditSurvey::from_output(survey(
-        paths, tree, &listing, &catalog,
+    let snapshot = SurveySnapshot::load(paths, tree, top, commit)?;
+    Ok(ledger::AuditSurvey::from_output(survey_snapshot(
+        paths, tree, &snapshot, &catalog,
     )?))
 }
 
-fn survey(
-    paths: &[PathBuf],
-    tree: Tree<'_>,
+/// Opens the persistent file-fact cache for `discover`.
+pub(crate) fn open_cache(paths: &[PathBuf], tree: Tree<'_>) -> TrackFileCache<CachedFileOutcome> {
+    TrackFileCache::open(paths, tree, TrackRuleSet::Discover)
+}
+
+/// Opens the narrowed discover rule workspace.
+pub(crate) fn open_workspace(paths: &[PathBuf], tree: Tree<'_>) -> Result<Workspace> {
+    ledger::track_rules_workspace(paths, tree, TrackRuleSet::Discover, None)
+}
+
+/// Language bucket for public-definition name collision tracking.
+#[derive(Clone, Copy, Serialize, Deserialize)]
+enum DefinitionBucket {
+    Python,
+    JavaScript,
+    Go,
+    Rust,
+}
+
+/// Serializable cached per-file discover findings and public definitions.
+#[derive(Clone, Serialize, Deserialize)]
+pub(crate) struct CachedFileOutcome {
+    shown: String,
+    named: String,
+    findings: Vec<CachedFinding<Kind>>,
+    bucket: DefinitionBucket,
+    definitions: Vec<(String, usize)>,
+}
+
+/// Per-file discover survey output collected in parallel and folded in deterministic file order.
+pub(crate) struct FileOutcome {
+    shown: String,
+    named: String,
+    findings: Vec<ledger::LedgerFinding<Kind>>,
+    bucket: DefinitionBucket,
+    definitions: Vec<(String, usize)>,
+}
+
+impl FileOutcome {
+    pub(crate) fn to_cached(&self) -> CachedFileOutcome {
+        CachedFileOutcome {
+            shown: self.shown.clone(),
+            named: self.named.clone(),
+            findings: self.findings.iter().map(CachedFinding::from).collect(),
+            bucket: self.bucket,
+            definitions: self.definitions.clone(),
+        }
+    }
+
+    pub(crate) fn from_cached(cached: CachedFileOutcome) -> Self {
+        Self {
+            shown: cached.shown,
+            named: cached.named,
+            findings: cached.findings.into_iter().map(Into::into).collect(),
+            bucket: cached.bucket,
+            definitions: cached.definitions,
+        }
+    }
+}
+
+/// Extracts discover findings and public definitions from one already-parsed file.
+pub(crate) fn survey_file_parsed(
     listing: &Listing,
-    catalog: &QuestionCatalog,
-) -> Result<SurveyOutput<Kind, Read>> {
-    let workspace = listing
-        .files
-        .iter()
-        .any(|(_, language)| *language == SupportLang::Python)
-        .then(|| ledger::analysis_rules_workspace(paths, tree, &crate::catalog::Filters::default()))
-        .transpose()?;
+    file: &SurveyFile,
+    root: &syntax::Root,
+    rules: Option<(&Workspace, &ScanCache<'_>)>,
+) -> Option<FileOutcome> {
+    let language = file.language;
+    if language != SupportLang::Python
+        && !javascript::is_js_ts(language)
+        && !native_code::is_go_rust(language)
+    {
+        return None;
+    }
+    let path = file.path.as_path();
+    let shown = file.shown.clone();
+    let named = file.named.clone();
+    let text = file.text.as_ref();
     let mut findings = Vec::new();
-    let mut tracked = HashMap::new();
+    let mut definitions = Vec::new();
+    if javascript::is_js_ts(language) {
+        if !javascript::is_test_file(path) {
+            javascript_exports::public_definitions(&root.root(), |name, line| {
+                definitions.push((name.to_owned(), line));
+            });
+        }
+        push_source_findings(
+            &mut findings,
+            &named,
+            &shown,
+            text,
+            javascript_discover::findings(root, path),
+        );
+        return Some(FileOutcome {
+            shown,
+            named,
+            findings,
+            bucket: DefinitionBucket::JavaScript,
+            definitions,
+        });
+    }
+    if native_code::is_go_rust(language) {
+        let scope = if native_exports::is_test_file(listing, path, language) {
+            native_discover::Scope::Test
+        } else {
+            native_discover::Scope::Production
+        };
+        if scope == native_discover::Scope::Production {
+            native_exports::public_definitions(root, language, |name, line| {
+                definitions.push((name.to_owned(), line));
+            });
+        }
+        push_source_findings(
+            &mut findings,
+            &named,
+            &shown,
+            text,
+            native_discover::findings(root, path, language, scope),
+        );
+        return Some(FileOutcome {
+            shown,
+            named,
+            findings,
+            bucket: if language == SupportLang::Go {
+                DefinitionBucket::Go
+            } else {
+                DefinitionBucket::Rust
+            },
+            definitions,
+        });
+    }
+    let (workspace, cache) = rules?;
+    let linted = cache.report_parsed(
+        source::File::on_disk(path),
+        text,
+        root,
+        &workspace.settings,
+        ReportMode::FindingsOnly,
+    );
+    for found in &linted.found {
+        let issue = found.issue();
+        let rule = issue.id.to_string();
+        let Some(kind) = Kind::of_rule(&rule) else {
+            continue;
+        };
+        let line = issue.position.map_or(1, |position| position.line);
+        let code = text.lines().nth(line - 1).unwrap_or_default().trim();
+        findings.push(ledger::LedgerFinding {
+            kind,
+            key: format!("{named}\n{rule}\n{code}"),
+            places: vec![FindingPlace::line(&shown, line)],
+            evidence: issue.message,
+            weight: 1,
+        });
+    }
+    name_collision::collect_python_definitions(path, root, |name, line| {
+        definitions.push((name, line));
+    });
+    Some(FileOutcome {
+        shown,
+        named,
+        findings,
+        bucket: DefinitionBucket::Python,
+        definitions,
+    })
+}
+
+/// Aggregates per-file discover outcomes into an [`ledger::AuditSurvey`] for `xpd enhance`.
+pub(crate) fn finish_audit(outcomes: Vec<FileOutcome>) -> Result<ledger::AuditSurvey> {
+    let catalog = QuestionCatalog::load(include_str!("../rules/xpd/discover.yml"))?;
+    Ok(ledger::AuditSurvey::from_output(finish_survey(
+        outcomes, &catalog,
+    )))
+}
+
+fn finish_survey(
+    outcomes: Vec<FileOutcome>,
+    catalog: &QuestionCatalog,
+) -> SurveyOutput<Kind, Read> {
+    let mut findings = Vec::new();
+    let mut tracked = HashMap::with_capacity(outcomes.len());
     let mut definitions = PublicDefinitions::default();
     let mut js_definitions = PublicDefinitions::default();
     let mut go_definitions = PublicDefinitions::default();
     let mut rust_definitions = PublicDefinitions::default();
-    for (path, language) in &listing.files {
-        if *language != SupportLang::Python
-            && !javascript::is_js_ts(*language)
-            && !native_code::is_go_rust(*language)
-        {
-            continue;
+    for outcome in outcomes {
+        match outcome.bucket {
+            DefinitionBucket::Python => {
+                for (name, line) in outcome.definitions {
+                    definitions.record_exact(&name, &outcome.shown, line);
+                }
+            }
+            DefinitionBucket::JavaScript => {
+                for (name, line) in outcome.definitions {
+                    js_definitions.record(&name, &outcome.shown, line);
+                }
+            }
+            DefinitionBucket::Go => {
+                for (name, line) in outcome.definitions {
+                    go_definitions.record(&name, &outcome.shown, line);
+                }
+            }
+            DefinitionBucket::Rust => {
+                for (name, line) in outcome.definitions {
+                    rust_definitions.record(&name, &outcome.shown, line);
+                }
+            }
         }
-        let Some(text) = listing.text(path) else {
-            continue;
-        };
-        let shown = tree.shown(path);
-        let named = listing
-            .absolute(path)
-            .and_then(|path| tree.tracked(&path))
-            .unwrap_or_else(|| shown.clone());
-        if javascript::is_js_ts(*language) || native_code::is_go_rust(*language) {
-            survey_non_python_file(
-                listing,
-                path,
-                *language,
-                &shown,
-                &named,
-                &text,
-                &mut js_definitions,
-                &mut go_definitions,
-                &mut rust_definitions,
-                &mut findings,
-            );
-            tracked.insert(shown, named);
-            continue;
-        }
-        let Some(workspace) = &workspace else {
-            continue;
-        };
-        survey_python_file(
-            workspace,
-            path,
-            &shown,
-            &named,
-            &text,
-            &mut findings,
-            &mut definitions,
-        );
-        tracked.insert(shown, named);
+        findings.extend(outcome.findings);
+        tracked.insert(outcome.shown, outcome.named);
     }
     let (collisions, mut names) = definitions.collisions("");
     findings.extend(collisions);
@@ -255,99 +411,75 @@ fn survey(
         names.public_names += counts.public_names;
         names.defined_once += counts.defined_once;
     }
-    Ok(catalog.modules(
+    catalog.modules(
         Read {
             files: tracked.len(),
             names,
         },
         findings,
         |path| tracked.get(path).cloned(),
-    ))
+    )
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "Collects non-Python public definitions and findings into language-specific tables."
-)]
-fn survey_non_python_file(
-    listing: &Listing,
-    path: &std::path::Path,
-    language: SupportLang,
-    shown: &str,
-    named: &str,
-    text: &str,
-    js_definitions: &mut PublicDefinitions,
-    go_definitions: &mut PublicDefinitions,
-    rust_definitions: &mut PublicDefinitions,
-    findings: &mut Vec<ledger::LedgerFinding<Kind>>,
-) {
-    let root = syntax::parse_as(text, language);
-    if javascript::is_js_ts(language) {
-        if !javascript::is_test_file(path) {
-            javascript_exports::public_definitions(&root.root(), |name, line| {
-                js_definitions.record(name, shown, line);
-            });
+fn survey_snapshot(
+    paths: &[PathBuf],
+    tree: Tree<'_>,
+    snapshot: &SurveySnapshot,
+    catalog: &QuestionCatalog,
+) -> Result<SurveyOutput<Kind, Read>> {
+    let mut cache = open_cache(paths, tree);
+    let active: Vec<&SurveyFile> = snapshot
+        .files
+        .iter()
+        .filter(|file| {
+            !file.skip_mechanical()
+                && (file.language == SupportLang::Python
+                    || javascript::is_js_ts(file.language)
+                    || native_code::is_go_rust(file.language))
+        })
+        .collect();
+    let mut slots: Vec<Option<FileOutcome>> = Vec::with_capacity(active.len());
+    let mut misses: Vec<(usize, &SurveyFile, String)> = Vec::new();
+    for (idx, file) in active.iter().enumerate() {
+        let key = file.cache_key();
+        if let Some(cached) = cache.get(&key) {
+            slots.push(Some(FileOutcome::from_cached(cached.clone())));
+        } else {
+            slots.push(None);
+            misses.push((idx, *file, key));
         }
-        push_source_findings(
-            findings,
-            named,
-            shown,
-            text,
-            javascript_discover::findings(&root, path),
-        );
-        return;
     }
-    let definitions = if language == SupportLang::Go {
-        go_definitions
-    } else {
-        rust_definitions
-    };
-    let scope = if native_exports::is_test_file(listing, path, language) {
-        native_discover::Scope::Test
-    } else {
-        native_discover::Scope::Production
-    };
-    if scope == native_discover::Scope::Production {
-        native_exports::public_definitions(&root, language, |name, line| {
-            definitions.record(name, shown, line);
-        });
+    if !misses.is_empty() {
+        let has_python = misses
+            .iter()
+            .any(|(_, file, _)| file.language == SupportLang::Python);
+        let workspace = has_python
+            .then(|| open_workspace(paths, tree))
+            .transpose()?;
+        let scan_cache = workspace.as_ref().map(Workspace::scan_cache);
+        let lint = workspace.as_ref().zip(scan_cache.as_ref());
+        let computed: Vec<(usize, String, Option<FileOutcome>)> = misses
+            .into_par_iter()
+            .map(|(idx, file, key)| {
+                let root = syntax::parse_as(&file.text, file.language);
+                (
+                    idx,
+                    key,
+                    survey_file_parsed(&snapshot.listing, file, &root, lint),
+                )
+            })
+            .collect();
+        let mut updates = Vec::with_capacity(computed.len());
+        for (idx, key, outcome) in computed {
+            if let Some(outcome) = outcome {
+                updates.push((key, outcome.to_cached()));
+                slots[idx] = Some(outcome);
+            }
+        }
+        cache.save_updates(updates);
     }
-    push_source_findings(
-        findings,
-        named,
-        shown,
-        text,
-        native_discover::findings(&root, path, language, scope),
-    );
-}
-
-fn survey_python_file(
-    workspace: &crate::workspace::Workspace,
-    path: &std::path::Path,
-    shown: &str,
-    named: &str,
-    text: &str,
-    findings: &mut Vec<ledger::LedgerFinding<Kind>>,
-    definitions: &mut PublicDefinitions,
-) {
-    let linted = workspace.analyze(source::File::on_disk(path), text);
-    for found in &linted.found {
-        let issue = found.issue();
-        let rule = issue.id.to_string();
-        let Some(kind) = Kind::of_rule(&rule) else {
-            continue;
-        };
-        let line = issue.position.map_or(1, |position| position.line);
-        let code = text.lines().nth(line - 1).unwrap_or_default().trim();
-        findings.push(ledger::LedgerFinding {
-            kind,
-            key: format!("{named}\n{rule}\n{code}"),
-            places: vec![FindingPlace::line(shown, line)],
-            evidence: issue.message,
-            weight: 1,
-        });
-    }
-    definitions.read(shown, path, text);
+    let outcomes: Vec<FileOutcome> = slots.into_iter().flatten().collect();
+    Ok(finish_survey(outcomes, catalog))
 }
 
 fn push_source_findings(

@@ -7,6 +7,7 @@ use std::process::{Command, Stdio};
 use std::time::Instant;
 
 use anyhow::{Context, Result, ensure};
+use rayon::prelude::*;
 
 use crate::git;
 
@@ -42,8 +43,8 @@ pub(super) type Renamed<'r> =
 /// Total lines across all code files under `paths`.
 pub(super) fn count_lines(paths: &[PathBuf]) -> usize {
     walk_code_files(paths)
-        .into_iter()
-        .map(|(path, _)| fs::read_to_string(&path).map_or(0, |text| text.lines().count()))
+        .par_iter()
+        .map(|(path, _)| fs::read_to_string(path).map_or(0, |text| text.lines().count()))
         .sum()
 }
 

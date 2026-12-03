@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
 use ast_grep_language::SupportLang;
+use serde::{Deserialize, Serialize};
 
 use crate::ledger::gix_source::Listing;
 use crate::ledger::{FindingPlace, Tree};
@@ -14,7 +15,7 @@ use super::module_graph::{self, VolatileEdge};
 use super::{Finding, UntangleKind};
 
 /// One surveyed Rust module node.
-#[derive(Debug)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub(super) struct RustModule {
     pub(super) shown: String,
     pub(super) file: PathBuf,
@@ -27,7 +28,7 @@ pub(super) struct RustModule {
 }
 
 /// One external `mod name;` declaration, optionally carrying a `#[path = "..."]` override.
-#[derive(Debug)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub(super) struct DeclaredMod {
     pub(super) scope_path: String,
     pub(super) name: String,
@@ -65,15 +66,12 @@ impl RustGraph {
     }
 }
 
-/// Extracts a Rust `mod` and `use` graph from all `.rs` files in `listing`.
-pub(super) fn build_rust_graph(tree: Tree<'_>, listing: &Listing) -> RustGraph {
-    let rs_files: Vec<&PathBuf> = listing
-        .files
-        .iter()
-        .filter(|(_, lang)| *lang == SupportLang::Rust)
-        .map(|(path, _)| path)
-        .collect();
-    if rs_files.is_empty() {
+/// Builds a Rust `mod` and `use` graph from pre-extracted [`RustModule`] facts.
+pub(super) fn build_rust_graph_from_modules(
+    modules: Vec<RustModule>,
+    listing: &Listing,
+) -> RustGraph {
+    if modules.is_empty() {
         return RustGraph {
             modules: Vec::new(),
             edges: Vec::new(),
@@ -83,7 +81,6 @@ pub(super) fn build_rust_graph(tree: Tree<'_>, listing: &Listing) -> RustGraph {
         };
     }
 
-    let modules = parse_rust_modules(tree, listing, &rs_files);
     let mut target_modules = HashMap::<&Path, HashMap<&str, usize>>::new();
     for (idx, module) in modules.iter().enumerate() {
         target_modules
@@ -131,6 +128,39 @@ pub(super) fn build_rust_graph(tree: Tree<'_>, listing: &Listing) -> RustGraph {
         cycle_nodes,
         orphan_nodes,
     }
+}
+
+/// Extracts [`RustModule`] facts from an already-parsed Rust syntax tree.
+pub(super) fn read_rust_module(
+    shown: String,
+    file: PathBuf,
+    text: &str,
+    parsed: &syntax::Root,
+    tree: Tree<'_>,
+    listing: &Listing,
+) -> Option<RustModule> {
+    let directory = file.parent()?;
+    let target_dir = rust_target_dir(directory, tree, listing);
+    let relative = file.strip_prefix(&target_dir).unwrap_or(&file);
+    let (module_path, is_root) = rust_module_path(&relative.to_string_lossy());
+    let mut declared_mods = Vec::new();
+    let mut used_paths = Vec::new();
+    collect_items(
+        &parsed.root(),
+        &module_path,
+        &mut declared_mods,
+        &mut used_paths,
+    );
+    Some(RustModule {
+        shown,
+        file,
+        module_path,
+        target_dir,
+        loc: text.lines().count(),
+        is_root,
+        declared_mods,
+        used_paths,
+    })
 }
 
 /// Converts Rust cycles, orphaned modules, vague modules, and volatile imports in `graph` into
@@ -200,49 +230,6 @@ pub(super) fn rust_findings(
     });
     findings.extend(module_graph::volatile_edges(volatile_input, changes));
     findings
-}
-
-fn parse_rust_modules(tree: Tree<'_>, listing: &Listing, rs_files: &[&PathBuf]) -> Vec<RustModule> {
-    let mut modules = Vec::with_capacity(rs_files.len());
-    let mut target_dirs = HashMap::new();
-    for path in rs_files {
-        let Some(text) = listing.text(path) else {
-            continue;
-        };
-        let shown = tree.shown(path);
-        let Some(file) = listing.absolute(path) else {
-            continue;
-        };
-        let Some(directory) = file.parent() else {
-            continue;
-        };
-        let target_dir = target_dirs
-            .entry(directory.to_path_buf())
-            .or_insert_with(|| rust_target_dir(directory, tree, listing))
-            .clone();
-        let relative = file.strip_prefix(&target_dir).unwrap_or(&file);
-        let (module_path, is_root) = rust_module_path(&relative.to_string_lossy());
-        let parsed = syntax::parse_as(&text, SupportLang::Rust);
-        let mut declared_mods = Vec::new();
-        let mut used_paths = Vec::new();
-        collect_items(
-            &parsed.root(),
-            &module_path,
-            &mut declared_mods,
-            &mut used_paths,
-        );
-        modules.push(RustModule {
-            shown,
-            file,
-            module_path,
-            target_dir,
-            loc: text.lines().count(),
-            is_root,
-            declared_mods,
-            used_paths,
-        });
-    }
-    modules
 }
 
 fn resolve_graph_edges(

@@ -294,6 +294,10 @@ impl<'t> JsBindings<'t> {
                 bindings.insert(name, &import, module.range());
             }
         });
+        for entries in bindings.names.values_mut() {
+            entries
+                .sort_unstable_by_key(|binding| (binding.scope.start, binding.name.range().start));
+        }
         bindings
     }
 
@@ -310,10 +314,12 @@ impl<'t> JsBindings<'t> {
 
     /// Finds the innermost binding for an identifier used at this point in the source.
     pub(crate) fn lookup(&self, name: &Node<'t>) -> Option<&JsBinding<'t>> {
-        self.names
-            .get(name.text().as_ref())?
+        let entries = self.names.get(name.text().as_ref())?;
+        let pos = name.range().start;
+        let upper = entries.partition_point(|binding| binding.scope.start <= pos);
+        entries[..upper]
             .iter()
-            .filter(|binding| binding.scope.contains(&name.range().start))
+            .filter(|binding| pos < binding.scope.end)
             .min_by_key(|binding| (binding.scope.len(), binding.name.range().start))
     }
 

@@ -172,6 +172,38 @@ impl Catalog {
         Self::assemble_filtered(local, project, installed, style, filters)
     }
 
+    /// Loads the project catalog narrowed to the rules of `track` and active modules in `needed`.
+    pub(crate) fn load_track_rules(
+        config: Option<&Path>,
+        installed: Option<&Distributions>,
+        style: Style,
+        languages: LocalRuleLanguages,
+        track: pack::TrackRuleSet,
+        needed: Option<&HashSet<&str>>,
+    ) -> Result<Self> {
+        let (local, project) = match config {
+            Some(config) if languages == LocalRuleLanguages::All => {
+                let (project, packs) = LocalProject::read(config)?;
+                (packs, Some(project))
+            }
+            Some(config) => {
+                let (project, packs) = LocalProject::read_with_languages(config, languages)?;
+                (packs, Some(project))
+            }
+            None => (Vec::new(), None),
+        };
+        let mut packs = pack::track_packs(track, needed).context("invalid embedded rules")?;
+        packs.extend(local.into_iter().map(Arc::new));
+        let versions = installed_pack_versions(&packs, installed);
+        Ok(Self {
+            packs,
+            project,
+            style,
+            versions,
+            filters: Filters::default(),
+        })
+    }
+
     /// Reads local packs and validates selectors before discovering target files.
     pub(crate) fn check_local(
         config: Option<&Path>,

@@ -3,7 +3,8 @@ mod optimize_native;
 mod optimize_python;
 mod runtime;
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::borrow::Cow;
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -11,22 +12,25 @@ use anyhow::Result;
 use ast_grep_language::SupportLang;
 use clap::ValueEnum;
 use rayon::prelude::*;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::catalog::LocalRuleLanguages;
-use crate::ledger::gix_source::Listing;
+use crate::ledger::fact_cache::TrackFileCache;
+use crate::ledger::survey_snapshot::{SurveyFile, SurveySnapshot};
 use crate::ledger::{
     self, AdapterPolicy, FindingPlace, Ledger, QuestionCatalog, Select, SurveyOutput, Tree,
     WorkflowId,
 };
 use crate::output::Format;
+use crate::pack::{self, TrackRuleSet};
+use crate::scan::{ReportMode, ScanCache};
 use crate::source;
 use crate::syntax;
 use crate::workspace::Workspace;
 use crate::{javascript, native_code};
 
 type Finding = ledger::LedgerFinding<Kind>;
-const PERFORMANCE_RULES: &[&str] = &[
+pub(crate) const PERFORMANCE_RULES: &[&str] = &[
     "arch/fit-output-in-loop",
     "arch/forecast-per-origin",
     "category_encoders/sklearn-ships-encoder",
@@ -127,7 +131,9 @@ pub(crate) enum Group {
 }
 
 /// What a finding is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, ValueEnum)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, ValueEnum,
+)]
 #[serde(rename_all = "kebab-case")]
 pub(crate) enum Kind {
     /// A rule of `xpd check` or the project's own rule pack fires on this line.
@@ -244,7 +250,7 @@ impl OptimizeArgs {
             default,
             self.adapter.as_deref(),
             |paths, tree, top, commit, adapter, policy| {
-                let listing = Listing::of(paths, tree, top, commit)?;
+                let snapshot = SurveySnapshot::load(paths, tree, top, commit)?;
                 let work_dir = tree
                     .top
                     .map_or_else(std::env::current_dir, |top| Ok(top.to_path_buf()))?;
@@ -259,10 +265,10 @@ impl OptimizeArgs {
                     }
                     Err(error) => return Err(error),
                 };
-                survey(
+                survey_snapshot(
                     paths,
                     tree,
-                    &listing,
+                    &snapshot,
                     workloads,
                     environment,
                     adapter_error,
@@ -282,11 +288,11 @@ pub(crate) fn audit_survey(
     commit: &str,
 ) -> Result<ledger::AuditSurvey> {
     let catalog = QuestionCatalog::load(include_str!("../rules/xpd/optimize.yml"))?;
-    let listing = Listing::of(paths, tree, top, commit)?;
-    Ok(ledger::AuditSurvey::from_output(survey(
+    let snapshot = SurveySnapshot::load(paths, tree, top, commit)?;
+    Ok(ledger::AuditSurvey::from_output(survey_snapshot(
         paths,
         tree,
-        &listing,
+        &snapshot,
         Vec::new(),
         None,
         None,
@@ -294,17 +300,33 @@ pub(crate) fn audit_survey(
     )?))
 }
 
+/// Opens the persistent file-fact cache for `optimize`.
+pub(crate) fn open_cache(paths: &[PathBuf], tree: Tree<'_>) -> TrackFileCache<Surveyed> {
+    TrackFileCache::open(paths, tree, TrackRuleSet::Optimize)
+}
+
+/// Opens the narrowed optimize rule workspace for `needed` Python modules.
+pub(crate) fn open_workspace(
+    paths: &[PathBuf],
+    tree: Tree<'_>,
+    needed: &HashSet<&str>,
+) -> Result<Workspace> {
+    ledger::track_rules_workspace(paths, tree, TrackRuleSet::Optimize, Some(needed))
+}
+
 /// A source finding from a native syntax survey.
+#[derive(Debug, Clone, Serialize, Deserialize)]
 struct SourceFinding {
     kind: Kind,
     line: usize,
     function: Option<String>,
     expression: String,
-    evidence: &'static str,
+    evidence: Cow<'static, str>,
 }
 
 /// What one file gives the ledger.
-struct Surveyed {
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub(crate) struct Surveyed {
     shown: String,
     /// The path that names the file in the key of a finding, which is the same at another
     /// commit.
@@ -315,21 +337,27 @@ struct Surveyed {
     rules: Vec<(usize, String, String)>,
 }
 
-/// One file as the ledger needs it. `None` for a file that cannot be read.
-fn read(
-    path: &Path,
-    language: SupportLang,
-    tree: Tree<'_>,
-    listing: &Listing,
-    workspace: Option<&Workspace>,
-) -> Option<Surveyed> {
-    let text = listing.text(path)?;
-    let absolute = listing.absolute(path)?;
-    let root = syntax::parse_as(&text, language);
-    let shown = tree.shown(path);
-    let mut rules = Vec::new();
-    if let Some(workspace) = workspace {
-        let linted = workspace.analyze(source::File::on_disk(path), &text);
+/// Extracts optimize findings from one already-parsed file in a shared [`SurveySnapshot`].
+pub(crate) fn survey_file_parsed(
+    file: &SurveyFile,
+    root: &syntax::Root,
+    rules: Option<(&Workspace, &ScanCache<'_>)>,
+) -> Surveyed {
+    let language = file.language;
+    let text = file.text.as_ref();
+    let path = file.path.as_path();
+    let mut rule_hits = Vec::new();
+    if let Some((workspace, cache)) = rules
+        && LocalRuleLanguages::Ledger.allows(language)
+        && (language == SupportLang::Python || workspace.catalog.project.is_some())
+    {
+        let linted = cache.report_parsed(
+            source::File::on_disk(path),
+            text,
+            root,
+            &workspace.settings,
+            ReportMode::FindingsOnly,
+        );
         for found in &linted.found {
             let issue = found.issue();
             let line = issue.position.map_or(1, |at| at.line);
@@ -337,26 +365,36 @@ fn read(
             if issue.severity != crate::severity::Severity::Error
                 && PERFORMANCE_RULES.contains(&rule.as_str())
             {
-                rules.push((line, rule, issue.message));
+                rule_hits.push((line, rule, issue.message));
             }
         }
     }
-    let summary =
-        crate::ledger::salsa_db::cached_optimize_facts(&shown, &text, language, "optimize");
-    Some(Surveyed {
-        named: tree.tracked(&absolute).unwrap_or_else(|| shown.clone()),
-        shown,
-        lines: summary.lines,
-        python: (language == SupportLang::Python).then(|| optimize_python::facts(path, &root)),
+    Surveyed {
+        named: file.named.clone(),
+        shown: file.shown.clone(),
+        lines: text.lines().count(),
+        python: (language == SupportLang::Python).then(|| optimize_python::facts(path, root)),
         source_findings: if javascript::is_js_ts(language) {
-            optimize_javascript::findings(&root)
+            optimize_javascript::findings(root)
         } else if native_code::is_go_rust(language) {
-            optimize_native::findings(&root, language)
+            optimize_native::findings(root, language)
         } else {
             Vec::new()
         },
-        rules,
-    })
+        rules: rule_hits,
+    }
+}
+
+/// Aggregates per-file optimize outcomes into an [`ledger::AuditSurvey`] for `xpd enhance`.
+pub(crate) fn finish_audit(surveyed: &[Surveyed]) -> Result<ledger::AuditSurvey> {
+    let catalog = QuestionCatalog::load(include_str!("../rules/xpd/optimize.yml"))?;
+    Ok(ledger::AuditSurvey::from_output(finish_survey(
+        surveyed,
+        Vec::new(),
+        None,
+        None,
+        &catalog,
+    )))
 }
 
 fn python_findings(surveyed: &[Surveyed]) -> Vec<Finding> {
@@ -397,39 +435,86 @@ fn rule_findings(surveyed: &[Surveyed]) -> Vec<Finding> {
     findings
 }
 
-/// What was read and every finding of the files under `paths`, which `listing` lists and reads.
-fn survey(
+/// What was read and every finding of the files under `paths`, which `snapshot` lists and reads.
+fn survey_snapshot(
     paths: &[PathBuf],
     tree: Tree<'_>,
-    listing: &Listing,
+    snapshot: &SurveySnapshot,
     workloads: Vec<runtime::Workload>,
     environment: Option<runtime::Environment>,
     adapter_error: Option<String>,
     catalog: &QuestionCatalog,
 ) -> Result<SurveyOutput<Kind, Read>> {
-    let files = &listing.files;
-    let workspace = (files
+    let mut cache = open_cache(paths, tree);
+    let active: Vec<&SurveyFile> = snapshot
+        .files
         .iter()
-        .any(|(_, language)| *language == SupportLang::Python))
-    .then(|| ledger::analysis_rules_workspace(paths, tree, &crate::catalog::Filters::default()))
-    .transpose()?;
-    let surveyed: Vec<Surveyed> = (files.par_iter())
-        .filter_map(|(path, language)| {
-            let ws = workspace.as_ref().filter(|ws| {
-                LocalRuleLanguages::Ledger.allows(*language)
-                    && (*language == SupportLang::Python || ws.catalog.project.is_some())
-            });
-            read(path, *language, tree, listing, ws)
-        })
+        .filter(|file| !file.skip_mechanical())
         .collect();
-    let mut findings = rule_findings(&surveyed);
-    findings.extend(python_findings(&surveyed));
+    let mut slots: Vec<Option<Surveyed>> = Vec::with_capacity(active.len());
+    let mut misses: Vec<(usize, &SurveyFile, String)> = Vec::new();
+    for (idx, file) in active.iter().enumerate() {
+        let key = file.cache_key();
+        if let Some(cached) = cache.get(&key) {
+            slots.push(Some(cached.clone()));
+        } else {
+            slots.push(None);
+            misses.push((idx, *file, key));
+        }
+    }
+    if !misses.is_empty() {
+        let has_python = misses
+            .iter()
+            .any(|(_, file, _)| file.language == SupportLang::Python);
+        let needed: HashSet<&str> = misses
+            .par_iter()
+            .filter(|(_, file, _)| file.language == SupportLang::Python)
+            .flat_map_iter(|(_, file, _)| pack::source_modules(&file.text))
+            .collect();
+        let workspace = has_python
+            .then(|| open_workspace(paths, tree, &needed))
+            .transpose()?;
+        let scan_cache = workspace.as_ref().map(Workspace::scan_cache);
+        let lint = workspace.as_ref().zip(scan_cache.as_ref());
+        let computed: Vec<(usize, String, Surveyed)> = misses
+            .into_par_iter()
+            .map(|(idx, file, key)| {
+                let root = syntax::parse_as(&file.text, file.language);
+                (idx, key, survey_file_parsed(file, &root, lint))
+            })
+            .collect();
+        let mut updates = Vec::with_capacity(computed.len());
+        for (idx, key, item) in computed {
+            updates.push((key, item.clone()));
+            slots[idx] = Some(item);
+        }
+        cache.save_updates(updates);
+    }
+    let surveyed: Vec<Surveyed> = slots.into_iter().flatten().collect();
+    Ok(finish_survey(
+        &surveyed,
+        workloads,
+        environment,
+        adapter_error,
+        catalog,
+    ))
+}
+
+fn finish_survey(
+    surveyed: &[Surveyed],
+    workloads: Vec<runtime::Workload>,
+    environment: Option<runtime::Environment>,
+    adapter_error: Option<String>,
+    catalog: &QuestionCatalog,
+) -> SurveyOutput<Kind, Read> {
+    let mut findings = rule_findings(surveyed);
+    findings.extend(python_findings(surveyed));
     let by_path: BTreeMap<_, _> = surveyed
         .iter()
         .map(|file| (file.shown.as_str(), file))
         .collect();
     let mut entities = BTreeSet::new();
-    for file in &surveyed {
+    for file in surveyed {
         for local in &file.source_findings {
             let function = local.function.as_deref().unwrap_or("<module>");
             let entity = format!("{}:{function}", file.named);
@@ -438,7 +523,7 @@ fn survey(
                 kind: local.kind,
                 key: format!("{entity}\n{}", local.expression),
                 places: vec![FindingPlace::line(&file.shown, local.line)],
-                evidence: local.evidence.to_owned(),
+                evidence: local.evidence.as_ref().to_owned(),
                 weight: 1,
             });
         }
@@ -467,7 +552,7 @@ fn survey(
             entities.insert((format!("{file}:{}", function.name), file));
         }
     }
-    Ok(SurveyOutput {
+    SurveyOutput {
         read: Read {
             files: surveyed.len(),
             python: surveyed.iter().filter(|file| file.python.is_some()).count(),
@@ -478,5 +563,5 @@ fn survey(
         },
         findings: ledger::named(findings),
         checklist: catalog.checklist(entities, "function"),
-    })
+    }
 }
