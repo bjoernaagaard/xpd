@@ -102,10 +102,14 @@ pub(crate) fn run(options: &Options) -> Result<ExitCode> {
             .and_then(Path::parent)
             .unwrap_or(&root),
     );
+    let settings = Settings {
+        references: Settings::find(&root)?.references,
+        ..Settings::default()
+    };
     let workspace = Workspace::load(
         root,
         options.config.as_deref(),
-        Settings::default(),
+        settings,
         venv,
         &Filters::default(),
     )?;

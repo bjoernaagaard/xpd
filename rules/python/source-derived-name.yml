@@ -1,0 +1,9 @@
+id: source-derived-name
+language: python
+severity: warning
+message: Rename the declaration or Literal value to describe its purpose and update its uses.
+rule:
+  any:
+    - kind: identifier
+    - kind: string
+    - kind: concatenated_string

@@ -1,0 +1,13 @@
+id: python/source-derived-name
+path: samples/python/source_names.py
+valid:
+  - 'def strike(option: Literal["webbing", "stride"]): pass'
+  - 'result = webel_helper(mstl_window)'
+  - 'mode: Literal[b"webel"]'
+invalid:
+  - 'class WebelWindow: pass'
+  - 'def smooth(*, mstl_window=4): pass'
+  - 'method: Literal["webel"]'
+  - 'periodrobustness = 3'
+  - 'for webel, value in items: pass'
+  - 'mode: Literal["we" "bel"]'

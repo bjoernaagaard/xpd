@@ -131,23 +131,11 @@ impl Workspace {
         files: &[PathBuf],
         fix: Option<Applicability>,
     ) -> Result<Scanned> {
-        scan::scan(
-            &self.root,
-            files,
-            &self.catalog,
-            &self.settings.ratchet,
-            fix,
-        )
+        scan::scan(&self.root, files, &self.catalog, &self.settings, fix)
     }
 
     pub(crate) fn analyze(&self, file: File<'_>, source: &str) -> Linted {
-        scan::analyze(
-            file,
-            source,
-            &self.catalog,
-            &self.settings.ratchet,
-            Edits::Report,
-        )
+        scan::analyze(file, source, &self.catalog, &self.settings, Edits::Report)
     }
 
     pub(crate) fn fix(&self, file: File<'_>, source: String, allowed: Applicability) -> Fixed {

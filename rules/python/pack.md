@@ -116,3 +116,10 @@ alternative.
 - front-insert-in-loop
 - orjson-loads-decoded
 - slotted-base-without-slots
+
+## References and naming
+
+Projects can keep citations in References sections and reserve source words for prose.
+
+- citation-outside-references
+- source-derived-name

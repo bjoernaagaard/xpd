@@ -1,0 +1,19 @@
+id: python/citation-outside-references
+path: samples/python/source_names.py
+valid:
+  - '"""Trading rose in 2024."""'
+  - |
+    def outer():
+        def inner():
+            """References
+            ----------
+            Smith (2020).
+            """
+  - 'message = "Smith (2020)"'
+  - '("References\n" "---\nSmith (2020).")'
+  - 'b"Smith (2020)"'
+  - 'if True: "Smith (2020)"'
+invalid:
+  - '# Based on Smith & Jones (2020).'
+  - 'class Market: """Smith et al."""'
+  - 'value = 1  # Smith (2020)'

@@ -37,3 +37,9 @@ ignore = ["D", "COM812", "ISC001", "CPY"]
 
 [tool.ruff.lint.per-file-ignores]
 "py/*.py" = ["T20", "INP001"]
+
+[tool.xpd.references]
+citation-paths = ["samples/python/source_names.py"]
+name-paths = ["samples/python/source_names.py"]
+banned-words = ["webel", "str", "robust"]
+title-acronym-paths = ["samples/python/source_names.py"]

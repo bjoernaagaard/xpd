@@ -53,6 +53,7 @@ mod project;
 mod query;
 mod quest;
 mod recipe;
+mod reference_rules;
 mod report;
 mod review;
 mod rule;

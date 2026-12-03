@@ -20,6 +20,7 @@ use anyhow::{Result, anyhow, bail, ensure};
 use toml_edit::TableLike;
 
 use crate::bloat::{MAX_FUNCTION_STATEMENTS, MAX_MODULE_STATEMENTS};
+use crate::reference_rules::ReferenceRules;
 use crate::style::Style;
 use crate::toml;
 
@@ -106,6 +107,7 @@ impl SizeRatchet {
 pub(crate) struct Settings {
     pub(crate) style: Style,
     pub(crate) ratchet: SizeRatchet,
+    pub(crate) references: ReferenceRules,
 }
 
 impl Settings {
@@ -117,19 +119,19 @@ impl Settings {
     }
 
     pub(crate) fn find_in(project: &Path, invocation_dir: &Path) -> Result<Self> {
-        let (project_style, ratchet) = match project_table(project)? {
+        let (project_style, ratchet, references) = match project_table(project)? {
             Some((file, doc)) => {
                 let table = toml::get(&doc, &PROJECT_TABLE).and_then(|item| item.as_table_like());
                 match table {
                     Some(table) => {
-                        let style = style(table, &file, &[STYLE, PROFILE, RATCHET])?;
+                        let style = style(table, &file, &[STYLE, PROFILE, RATCHET, "references"])?;
                         let ratchet = load_ratchet(table, &file)?;
-                        (style, ratchet)
+                        (style, ratchet, ReferenceRules::load(table, &file)?)
                     }
-                    None => (None, SizeRatchet::default()),
+                    None => (None, SizeRatchet::default(), ReferenceRules::default()),
                 }
             }
-            None => (None, SizeRatchet::default()),
+            None => (None, SizeRatchet::default(), ReferenceRules::default()),
         };
         let style = match project_style {
             Some(style) => Some(style),
@@ -138,6 +140,7 @@ impl Settings {
         Ok(Self {
             style: style.unwrap_or_default(),
             ratchet,
+            references,
         })
     }
 }

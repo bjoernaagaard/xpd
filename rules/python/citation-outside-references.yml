@@ -1,0 +1,9 @@
+id: citation-outside-references
+language: python
+severity: warning
+message: Move the citation into the docstring's References section under a dashed underline.
+rule:
+  any:
+    - kind: string
+    - kind: concatenated_string
+    - kind: comment

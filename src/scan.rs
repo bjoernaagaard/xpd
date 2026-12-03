@@ -22,7 +22,7 @@ use crate::package_check::Calls;
 use crate::report::{Issue, Position};
 use crate::rule::Rule;
 use crate::rule_id::RuleId;
-use crate::settings::SizeRatchet;
+use crate::settings::Settings;
 use crate::severity::Severity;
 use crate::source::{File, files_under, is_python, language_of, read_source};
 use crate::syntax::{Node, Root, parse_as, parses_python_cells};
@@ -113,7 +113,7 @@ pub(crate) fn scan(
     root: &Path,
     files: &[PathBuf],
     catalog: &Catalog,
-    ratchet: &SizeRatchet,
+    settings: &Settings,
     fix: Option<Applicability>,
 ) -> Result<Scanned> {
     use rayon::iter::{IntoParallelRefIterator, ParallelIterator};
@@ -152,7 +152,7 @@ pub(crate) fn scan(
                 }
             }
             Ok(Some((
-                analyze(file, &src, catalog, ratchet, Edits::Report),
+                analyze(file, &src, catalog, settings, Edits::Report),
                 fixed,
                 hit_limit,
             )))
@@ -203,6 +203,7 @@ fn matched_rules<'p, 'r>(
     catalog: &'p Catalog,
     applicable: &[&'p Pack],
     suppressions: Suppressions<'p>,
+    settings: &Settings,
 ) -> Vec<MatchedRule<'p, 'r>> {
     let mut selected = Vec::new();
     let mut inactive = Vec::new();
@@ -213,6 +214,10 @@ fn matched_rules<'p, 'r>(
             catalog
                 .active_rules(pack)
                 .filter(runs_here)
+                .filter(|rule| {
+                    rule.id.package() != "python"
+                        || settings.references.enabled(rule.id.name(), file)
+                })
                 .map(|rule| (pack, rule)),
         );
         if suppressions.present {
@@ -399,15 +404,9 @@ pub(crate) fn fix_source(
 ) -> Fixed {
     let language = language_of(file.path);
     let mut count = 0;
-    let empty_ratchet = SizeRatchet::default();
+    let settings = Settings::default();
     for _ in 0..MAX_FIX_PASSES {
-        let analysis = analyze(
-            file,
-            &source,
-            catalog,
-            &empty_ratchet,
-            Edits::Apply(allowed),
-        );
+        let analysis = analyze(file, &source, catalog, &settings, Edits::Apply(allowed));
         let mut edits = EditBatch::default();
         for (_, fix) in analysis.proposals(allowed) {
             if edits.fits(fix) {
@@ -477,7 +476,7 @@ fn resolve_rule_message(
     m: &NodeMatch<'_, StrDoc<SupportLang>>,
     root: &Root,
     file: File<'_>,
-    ratchet: &SizeRatchet,
+    settings: &Settings,
     file_sizes: &OnceCell<FileSizeSummary>,
     look_alikes: &OnceCell<HashMap<usize, String>>,
 ) -> Option<String> {
@@ -499,7 +498,9 @@ fn resolve_rule_message(
         ));
     }
     if rule.id.package() == "python" {
+        let ratchet = &settings.ratchet;
         match rule.id.name() {
+            "source-derived-name" => return settings.references.banned_name(m),
             "repeated-block" => return crate::bloat::repeated_block_message(m),
             "module-too-large" => {
                 let summary =
@@ -523,11 +524,39 @@ fn resolve_rule_message(
     Some(rule.config.get_message(m))
 }
 
+fn citation_findings(node: &Node<'_>, source: &str, issue: &Issue) -> Vec<Found> {
+    let start = node.start_pos();
+    crate::reference_rules::citation_ranges(node)
+        .into_iter()
+        .map(|range| {
+            let before = &source[node.range().start..range.start];
+            let line = start.line() + 1 + before.bytes().filter(|b| *b == b'\n').count();
+            let column = before.rsplit_once('\n').map_or_else(
+                || start.column(node) + before.chars().count(),
+                |(_, tail)| tail.chars().count(),
+            ) + 1;
+            Found {
+                issue: Issue {
+                    position: Some(Position { line, column }),
+                    ..issue.clone()
+                },
+                labels: vec![Label {
+                    range: range.clone(),
+                    style: ast_grep_config::LabelStyle::Primary,
+                    message: None,
+                }],
+                range,
+                fix: None,
+            }
+        })
+        .collect()
+}
+
 pub(crate) fn analyze(
     file: File<'_>,
     src: &str,
     catalog: &Catalog,
-    ratchet: &SizeRatchet,
+    settings: &Settings,
     edits: Edits,
 ) -> Linted {
     let language = language_of(file.path);
@@ -564,8 +593,15 @@ pub(crate) fn analyze(
         pack,
         rule,
         matches,
-    } in matched_rules(&root, file, language, catalog, &applicable, suppressions)
-    {
+    } in matched_rules(
+        &root,
+        file,
+        language,
+        catalog,
+        &applicable,
+        suppressions,
+        settings,
+    ) {
         let level = rule.fix.filter(|level| edits.includes(*level));
         if matches!(edits, Edits::Apply(_)) && level.is_none() {
             continue;
@@ -573,7 +609,7 @@ pub(crate) fn analyze(
         let unbound = unbound_names(pack, imports.as_deref());
         for m in matches {
             let Some(message) =
-                resolve_rule_message(rule, &m, &root, file, ratchet, &file_sizes, &look_alikes)
+                resolve_rule_message(rule, &m, &root, file, settings, &file_sizes, &look_alikes)
             else {
                 continue;
             };
@@ -594,6 +630,10 @@ pub(crate) fn analyze(
                     .page(rule.id.name())
                     .or_else(|| rule.config.url.clone()),
             };
+            if rule.id.package() == "python" && rule.id.name() == "citation-outside-references" {
+                found.extend(citation_findings(&m, src, &issue));
+                continue;
+            }
             found.push(Found {
                 issue,
                 labels: rule

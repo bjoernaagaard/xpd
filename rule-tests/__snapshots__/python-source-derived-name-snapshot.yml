@@ -1,0 +1,38 @@
+id: python/source-derived-name
+snapshots:
+  "class WebelWindow: pass":
+    labels:
+    - end: 17
+      source: WebelWindow
+      start: 6
+      style: primary
+  "def smooth(*, mstl_window=4): pass":
+    labels:
+    - end: 25
+      source: mstl_window
+      start: 14
+      style: primary
+  "for webel, value in items: pass":
+    labels:
+    - end: 9
+      source: webel
+      start: 4
+      style: primary
+  "method: Literal[\"webel\"]":
+    labels:
+    - end: 23
+      source: "\"webel\""
+      start: 16
+      style: primary
+  "mode: Literal[\"we\" \"bel\"]":
+    labels:
+    - end: 24
+      source: "\"we\" \"bel\""
+      start: 14
+      style: primary
+  periodrobustness = 3:
+    labels:
+    - end: 16
+      source: periodrobustness
+      start: 0
+      style: primary

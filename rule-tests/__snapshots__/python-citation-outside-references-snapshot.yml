@@ -1,0 +1,20 @@
+id: python/citation-outside-references
+snapshots:
+  "# Based on Smith & Jones (2020).":
+    labels:
+    - end: 30
+      source: Smith & Jones (2020
+      start: 11
+      style: primary
+  "class Market: \"\"\"Smith et al.\"\"\"":
+    labels:
+    - end: 29
+      source: et al.
+      start: 23
+      style: primary
+  "value = 1  # Smith (2020)":
+    labels:
+    - end: 24
+      source: Smith (2020
+      start: 13
+      style: primary
