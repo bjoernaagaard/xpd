@@ -10,9 +10,9 @@ a data `source`, and a `summary` under both `before` and `after`. Under
 a `question`, a `book` with its exact `quote` and positive integer `page`,
 and a `caption` under both `before` and `after`.
 
-Choose one to five principles from the same workflow. Remove their old
-files from `../charts/` in the same commit. The catalog checks ownership
-across both directories. Each principle keeps its gallery card and URL.
+Choose one to five principles from the same workflow. The catalog checks
+that every principle is shown by exactly one example in this directory.
+Each principle keeps its gallery card and URL.
 
 The before must trigger every member finding kind that its workflow can report
 (`xpd <workflow> --questions` lists them under `findings`) and fail each applicable

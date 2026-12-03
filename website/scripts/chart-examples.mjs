@@ -1,5 +1,5 @@
 import { execFile, spawn } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { basename, dirname, relative, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -14,8 +14,7 @@ const execFileAsync = promisify(execFile);
 const script = fileURLToPath(import.meta.url);
 const website = resolve(dirname(script), '..');
 const repository = dirname(website);
-const sources = join(website, 'examples', 'charts');
-const sharedSources = join(website, 'examples', 'gallery');
+const sources = join(website, 'examples', 'gallery');
 const astro = join(website, '.astro');
 const pythonHelper = join(website, 'scripts', 'chart-example.py');
 const extractor = join(repository, 'py', 'figure_facts.py');
@@ -90,20 +89,19 @@ function readCatalog(xpd, python, ids) {
   const byId = new Map(questions.map((question) => [question.id, question]));
   const owners = new Map();
   const problems = [];
-  function register(source, members, shared) {
+  function register(source, members) {
     const workflows = new Set();
     for (const id of members) {
       const question = byId.get(id);
       if (!question) problems.push(`unknown principle ${id} in ${source}`);
       else workflows.add(question.primary_workflow);
       if (owners.has(id)) problems.push(`double coverage: ${id} in ${owners.get(id).source} and ${source}`);
-      owners.set(id, { source, members, shared });
+      owners.set(id, { source, members });
     }
     if (workflows.size > 1) problems.push(`wrong gallery: ${members.map((id) => `${id} (${byId.get(id)?.gallery})`).join(', ')} in ${source}`);
   }
-  for (const file of readdirSync(sources)) register(join(sources, file), [file.replace(/\.py$/, '')], false);
-  const shared = JSON.parse(step(python, [pythonHelper, 'catalog', sharedSources]));
-  for (const [file, members] of Object.entries(shared)) register(join(sharedSources, file), members, true);
+  const examples = JSON.parse(step(python, [pythonHelper, 'catalog', sources]));
+  for (const [file, members] of Object.entries(examples)) register(join(sources, file), members);
   for (const id of byId.keys()) if (!owners.has(id)) problems.push(`missing principle: ${id}`);
   for (const id of ids ?? []) if (!byId.has(id)) problems.push(`unknown principle: ${id}`);
   if (problems.length) throw new Error(`Presentation example coverage failed\n${problems.join('\n')}`);
@@ -199,7 +197,7 @@ function resolveQuotedBook(question, example, booksMeta) {
 }
 
 async function generateExample(worker, group, booksMeta, paths, xpd, version, orders) {
-  const { source, members, shared } = group;
+  const { source, members } = group;
   const id = basename(source, '.py');
   const workflow = members[0].primary_workflow;
   const color = members.some((question) => question.id === 'color-deficient');
@@ -230,15 +228,15 @@ async function generateExample(worker, group, booksMeta, paths, xpd, version, or
         copyFileSync(join(work, `${variant}.json`), join(assets, `${variant}.json`));
       }
     }
-    validateReview(members, reports, shared);
+    validateReview(members, reports);
     for (const line of extraLogs) console.log(line);
     const items = members.map((question) => {
       const member = metadata.principles?.[question.id];
-      const example = shared ? {
+      const example = {
         source: metadata.source, question: member.question, book: member.book,
         before: { caption: member.before?.caption, summary: metadata.before?.summary },
         after: { caption: member.after?.caption, summary: metadata.after?.summary },
-      } : metadata;
+      };
       checkMetadata(example, source);
       const related = members.filter((other) => other.id !== question.id)
         .map(({ id, principle }) => ({ id, principle }));

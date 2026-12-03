@@ -61,11 +61,11 @@ function unexpectedAfterFindings(members, findings) {
   );
 }
 
-export function validateReview(members, variants, shared) {
-  for (const question of members) validateMember(question, variants, members, shared);
+export function validateReview(members, variants) {
+  for (const question of members) validateMember(question, variants, members);
 }
 
-function validateMember(question, variants, members, shared) {
+function validateMember(question, variants, members) {
   const kinds = new Set(question.finding_kinds);
   const predicate = predicates[question.id];
   const results = Object.entries(variants).map(([variant, report]) => {
@@ -86,7 +86,7 @@ function validateMember(question, variants, members, shared) {
   const judgment = measured ? '' : ` | Judgment. ${question.look}`;
   console.log(`${question.id} | ${counts.join(' | ')}${judgment}`);
   const missing = (question.workflow_finding_kinds ?? [...kinds]).filter((kind) => !before.relevant.some((finding) => finding.kind === kind));
-  if (shared && (missing.length || after.relevant.length || (predicate && !before.failed.length))) {
+  if ((missing.length || after.relevant.length || (predicate && !before.failed.length))) {
     throw new Error(`${question.id} failed the review contract: missing before kinds ${JSON.stringify(missing)}, retained after findings ${JSON.stringify(after.relevant)}`);
   }
   if ((measured && !counts[0] && !counts[1]) || counts[2] || counts[3]) {
