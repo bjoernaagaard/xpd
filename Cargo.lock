@@ -5937,6 +5937,7 @@ dependencies = [
  "siphasher",
  "tokio",
  "toml_edit",
+ "toml_parser",
  "tracing-subscriber",
  "uuid",
 ]

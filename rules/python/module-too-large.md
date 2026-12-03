@@ -15,6 +15,4 @@ Recorded ceilings may only shrink. Adding statements above the ceiling, leaving 
 
 ## How to fix it
 
-xpd has no automatic fix, so make the change by hand.
-
-Delete repeated or dead statements until the module shrinks, and update or remove its `[tool.xpd.ratchet]` entry in `pyproject.toml`.
+Run `xpd check --fix` after deleting statements. It lowers an existing module ceiling and updates recorded functions that shrank or disappeared. When the module fits the 300-statement limit and every function fits the 50-statement limit, it removes the entry. If the module fits but only unrecorded functions exceed their limit, shrink those functions before running the fix.

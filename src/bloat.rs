@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
 
-use crate::settings::SizeRatchet;
+use crate::settings::{FileRatchet, SizeRatchet};
 use crate::source::File;
 use crate::syntax::Node;
 
@@ -221,21 +221,58 @@ pub(crate) fn module_size_message(
         ));
     }
     if cur_mod < rec.statements {
-        let any_fn_over = summary
-            .functions
-            .values()
-            .any(|&count| count > MAX_FUNCTION_STATEMENTS);
-        if cur_mod <= MAX_MODULE_STATEMENTS && !any_fn_over {
-            return Some(format!(
-                "This module shrank to {cur_mod} statements and now fits within all size limits. Remove its [tool.xpd.ratchet] entry in pyproject.toml."
-            ));
-        }
-        return Some(format!(
-            "This module shrank to {cur_mod} statements below its recorded ratchet ceiling of {}. Lower its [tool.xpd.ratchet] statements ceiling to {cur_mod}.",
-            rec.statements
-        ));
+        return Some(match module_ratchet_edit(summary, rec) {
+            Some(ModuleRatchetEdit::Remove) => format!(
+                "This module shrank to {cur_mod} statements and now fits within all size limits. Run xpd check --fix to remove its ratchet entry."
+            ),
+            Some(ModuleRatchetEdit::Lower(_)) => format!(
+                "This module shrank to {cur_mod} statements below its recorded ratchet ceiling of {}. Run xpd check --fix to lower the ceiling and update its recorded functions.",
+                rec.statements
+            ),
+            None => format!(
+                "This module shrank to {cur_mod} statements. Reduce its unrecorded oversized functions to at most {MAX_FUNCTION_STATEMENTS} statements each, then run xpd check --fix to update its ratchet entry."
+            ),
+        });
     }
     None
+}
+
+pub(crate) enum ModuleRatchetEdit {
+    Remove,
+    Lower(FileRatchet),
+}
+
+pub(crate) fn module_ratchet_edit(
+    summary: &FileSizeSummary,
+    recorded: &FileRatchet,
+) -> Option<ModuleRatchetEdit> {
+    if summary.module_statements >= recorded.statements {
+        return None;
+    }
+    let fits = summary.module_statements <= MAX_MODULE_STATEMENTS;
+    if fits
+        && summary
+            .functions
+            .values()
+            .all(|count| *count <= MAX_FUNCTION_STATEMENTS)
+    {
+        return Some(ModuleRatchetEdit::Remove);
+    }
+    let functions: BTreeMap<_, _> = recorded
+        .functions
+        .iter()
+        .filter_map(|(name, cap)| {
+            let count = summary.functions.get(name)?;
+            (*count > MAX_FUNCTION_STATEMENTS).then(|| (name.clone(), *cap.min(count)))
+        })
+        .collect();
+    if fits && functions.is_empty() {
+        return None;
+    }
+    Some(ModuleRatchetEdit::Lower(FileRatchet {
+        statements: summary.module_statements,
+        functions,
+    }))
 }
 
 /// Returns the diagnostic message for `python/function-too-large` under fixed limits and `ratchet`.

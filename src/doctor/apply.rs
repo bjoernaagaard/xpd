@@ -378,7 +378,7 @@ fn read(file: &Path) -> Result<Option<String>> {
 /// Replaces `file` with `text` in one rename, so a reader sees the old or the new file. The new
 /// file is written with mode 0600, so no other user reads it while it is written, and then takes
 /// the permissions of the old one.
-fn replace(file: &Path, text: &str) -> Result<()> {
+pub(crate) fn replace(file: &Path, text: &str) -> Result<()> {
     let name = file
         .file_name()
         .context("a file has a name")?

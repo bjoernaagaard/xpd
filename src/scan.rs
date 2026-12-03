@@ -176,6 +176,35 @@ pub(crate) fn scan(
             .extend(linted.found.into_iter().map(Found::into_issue));
         scanned.calls.merge(linted.calls);
     }
+    if fix.is_some() {
+        let mut updated = settings.clone();
+        let mut edited = 0;
+        for issue in &scanned.issues {
+            if issue.fix.is_some()
+                && issue.id.package() == "python"
+                && issue.id.name() == "module-too-large"
+            {
+                let disk = root.join(&issue.file);
+                let file = File {
+                    path: &issue.file,
+                    disk: Some(&disk),
+                };
+                let source = fs::read_to_string(&disk)?;
+                let tree = parse_as(&source, SupportLang::Python);
+                let summary = crate::bloat::summarize_file_sizes(&tree.root());
+                if updated.ratchet.fix_module(file, &summary)? {
+                    edited += 1;
+                }
+            }
+        }
+        if edited > 0 {
+            let mut checked = scan(root, files, catalog, &updated, None)?;
+            checked.fixed = scanned.fixed + edited;
+            checked.pass_limit = scanned.pass_limit;
+            checked.pass_limit.sort();
+            return Ok(checked);
+        }
+    }
     scanned.pass_limit.sort();
     (scanned.issues).sort_by(|a, b| (&a.file, a.position).cmp(&(&b.file, b.position)));
     Ok(scanned)
@@ -282,14 +311,14 @@ impl Found {
 
     pub(crate) fn issue(&self) -> Issue {
         Issue {
-            fix: self.fix.as_ref().map(|fix| fix.level),
+            fix: self.fix.as_ref().map(|fix| fix.level).or(self.issue.fix),
             ..self.issue.clone()
         }
     }
 
     pub(crate) fn into_issue(self) -> Issue {
         Issue {
-            fix: self.fix.map(|fix| fix.level),
+            fix: self.fix.map(|fix| fix.level).or(self.issue.fix),
             ..self.issue
         }
     }
@@ -552,6 +581,22 @@ fn citation_findings(node: &Node<'_>, source: &str, issue: &Issue) -> Vec<Found>
         .collect()
 }
 
+fn module_ratchet_fix(
+    rule: &Rule,
+    file: File<'_>,
+    settings: &Settings,
+    sizes: &OnceCell<FileSizeSummary>,
+) -> Option<Applicability> {
+    if rule.id.package() == "python" && rule.id.name() == "module-too-large" {
+        settings
+            .ratchet
+            .module_edit(file, sizes.get()?)
+            .map(|_| Applicability::Safe)
+    } else {
+        None
+    }
+}
+
 pub(crate) fn analyze(
     file: File<'_>,
     src: &str,
@@ -625,7 +670,7 @@ pub(crate) fn analyze(
                 }),
                 severity: rule.severity_under(catalog.style),
                 message,
-                fix: None,
+                fix: module_ratchet_fix(rule, file, settings, &file_sizes),
                 help: pack
                     .page(rule.id.name())
                     .or_else(|| rule.config.url.clone()),
