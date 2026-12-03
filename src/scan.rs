@@ -108,7 +108,7 @@ pub(crate) struct Scanned {
 
 /// A fix can create a match for another fix, so fixing repeats until nothing changes, at
 /// most this many times per file.
-const MAX_FIX_PASSES: usize = 100;
+pub(crate) const MAX_FIX_PASSES: usize = 100;
 
 /// Lints each file, after applying fixes up to `fix` when it is set and writing them back.
 pub(crate) fn scan(
@@ -204,8 +204,14 @@ pub(crate) fn scan_source(
     let Some(allowed) = fix else {
         return Ok(Some((cache.report(file, source, settings), 0, None)));
     };
-    let Some((fixed, report)) = cache.fix(file, source.to_owned(), allowed, Some(settings), loaded)
-    else {
+    let Some((fixed, report)) = cache.fix(
+        file,
+        source.to_owned(),
+        allowed,
+        Some(settings),
+        loaded,
+        |_| {},
+    ) else {
         return Ok(None);
     };
     let (source, count, limit) = match fixed {
@@ -525,39 +531,45 @@ fn validated_batch(
     parsed: &Parsed<'_>,
     analysis: &mut Linted,
     allowed: Applicability,
+    record: &mut impl FnMut(&RuleId),
 ) -> Option<(String, usize)> {
-    fn select(analysis: &Linted, allowed: Applicability) -> EditBatch<'_> {
+    fn select(analysis: &Linted, allowed: Applicability) -> (EditBatch<'_>, Vec<&RuleId>) {
         let mut batch = EditBatch::default();
-        for (_, fix) in analysis.proposals(allowed) {
+        let mut ids = Vec::new();
+        for (found, fix) in analysis.proposals(allowed) {
             if batch.fits(fix) {
                 batch.push(fix);
+                ids.push(found.id());
             }
         }
-        batch
+        (batch, ids)
     }
-    let batch = select(analysis, allowed);
+    let (batch, ids) = select(analysis, allowed);
     if batch.is_empty() {
         return None;
     }
     let next = batch.apply(parsed.src);
     if parsed.accepts(&next, Some(&batch.0)) {
+        ids.into_iter().for_each(record);
         return Some((next, batch.len()));
     }
     parsed.validate(analysis.found.iter_mut().map(|found| &mut found.fix));
-    let batch = select(analysis, allowed);
+    let (batch, ids) = select(analysis, allowed);
     if batch.is_empty() {
         return None;
     }
     let next = batch.apply(parsed.src);
     if parsed.accepts(&next, Some(&batch.0)) {
+        ids.into_iter().for_each(record);
         return Some((next, batch.len()));
     }
     let mut kept = Vec::new();
     let mut current = parsed.src.to_owned();
-    for fix in batch.0 {
+    for (fix, id) in batch.0.into_iter().zip(ids) {
         kept.push(fix);
         let next = apply_fixes(parsed.src, &kept);
         if parsed.accepts(&next, Some(&kept)) {
+            record(id);
             current = next;
         } else {
             kept.pop();
@@ -573,19 +585,20 @@ pub(crate) fn fix_source(
     allowed: Applicability,
 ) -> Fixed {
     ScanCache::new(catalog)
-        .fix(file, source, allowed, None, |_| true)
+        .fix(file, source, allowed, None, |_| true, |_| {})
         .expect("all packs available")
         .0
 }
 
 impl ScanCache<'_> {
-    fn fix(
+    pub(crate) fn fix(
         &self,
         file: File<'_>,
         mut source: String,
         allowed: Applicability,
         report: Option<&Settings>,
         mut loaded: impl FnMut(&str) -> bool,
+        mut record: impl FnMut(&RuleId),
     ) -> Option<(Fixed, Linted)> {
         let language = language_of(file.path);
         let mut count = 0;
@@ -606,7 +619,9 @@ impl ScanCache<'_> {
             }
             let mode = self.fix_mode(allowed, &source);
             let mut analysis = analyze_parsed(file, &parsed, self, &settings, mode);
-            let Some((next, applied)) = validated_batch(&parsed, &mut analysis, allowed) else {
+            let Some((next, applied)) =
+                validated_batch(&parsed, &mut analysis, allowed, &mut record)
+            else {
                 let linted = match report {
                     None => Linted::default(),
                     Some(requested) if mode == Edits::Report && requested == &settings => {

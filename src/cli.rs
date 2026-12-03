@@ -71,6 +71,8 @@ enum RulesCommand {
     Run(RunArgs),
     /// Map the files of a project: imports, definitions and their members, with line numbers.
     Outline(OutlineArgs),
+    /// Verify that rule fixes produce valid code and converge in memory.
+    VerifyFixes(crate::verify_fixes::Args),
 }
 
 #[derive(Debug, clap::Args)]
@@ -386,6 +388,10 @@ pub fn run() -> ExitCode {
     let cli = Cli::parse();
     if uses_thread_pool(&cli.cmd) {
         let requested_jobs = match &cli.cmd {
+            Cmd::Rules(RulesOptions {
+                command: Some(RulesCommand::VerifyFixes(args)),
+                ..
+            }) => args.jobs,
             Cmd::Check(args) => args.jobs,
             Cmd::Fix(args) => args.jobs,
             Cmd::Audit(args) => args.jobs,
@@ -619,6 +625,7 @@ fn rules(options: RulesOptions, default: Format) -> Result<ExitCode> {
         Some(RulesCommand::Test(options)) => return crate::cases::run(&options),
         Some(RulesCommand::Run(args)) => return args.run(),
         Some(RulesCommand::Outline(args)) => return args.run(),
+        Some(RulesCommand::VerifyFixes(args)) => return args.run(default),
         None => {}
     }
     let format = format.unwrap_or(default);

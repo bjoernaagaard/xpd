@@ -49,6 +49,41 @@ impl Workspace {
         paths: &[PathBuf],
         fix: Option<Applicability>,
     ) -> Result<(Self, Scanned)> {
+        let (workspace, files, results) = Self::map_check_sources(
+            root,
+            config,
+            filters,
+            paths,
+            |file, source, cache, settings, loaded| {
+                scan::scan_source(file, source, cache, settings, fix, loaded)
+            },
+        )?;
+        let scanned = scan::finish_scan(
+            &workspace.root,
+            &files,
+            &workspace.catalog,
+            &workspace.settings,
+            fix,
+            scan::collect_scanned(results),
+        )?;
+        Ok((workspace, scanned))
+    }
+
+    /// Runs file operations in parallel and retries from the original source when a rewrite activates a pack.
+    pub(crate) fn map_check_sources<T: Send>(
+        root: PathBuf,
+        config: Option<&Path>,
+        filters: &Filters,
+        paths: &[PathBuf],
+        visit: impl Fn(
+            File<'_>,
+            Option<&str>,
+            &scan::ScanCache<'_>,
+            &Settings,
+            &mut dyn FnMut(&str) -> bool,
+        ) -> Result<T>
+        + Sync,
+    ) -> Result<(Self, Vec<PathBuf>, Vec<T>)> {
         use rayon::prelude::*;
         let settings = Settings::find(&root)?;
         let environment = inventory(Venv::find_from(&root));
@@ -88,20 +123,14 @@ impl Workspace {
                         disk: Some(&disk),
                     };
                     let mut missing = HashSet::new();
-                    let scanned = scan::scan_source(
-                        file,
-                        source.as_deref(),
-                        &cache,
-                        &settings,
-                        fix,
-                        |after| {
+                    let scanned =
+                        visit(file, source.as_deref(), &cache, &settings, &mut |after| {
                             missing.extend(pack::source_modules(after).filter(|module| {
                                 !needed.contains(module)
                                     && selected.as_ref().is_none_or(|s| s.contains(module))
                             }));
                             missing.is_empty()
-                        },
-                    )?;
+                        })?;
                     Ok((path, source, missing, scanned))
                 })
                 .collect::<Result<Vec<_>>>()?;
@@ -118,14 +147,6 @@ impl Workspace {
                 break;
             }
         }
-        let scanned = scan::finish_scan(
-            &root,
-            &files,
-            &catalog,
-            &settings,
-            fix,
-            scan::collect_scanned(results),
-        )?;
         Ok((
             Self {
                 root,
@@ -133,7 +154,8 @@ impl Workspace {
                 catalog: Arc::new(catalog),
                 environment,
             },
-            scanned,
+            files,
+            results,
         ))
     }
 

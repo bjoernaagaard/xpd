@@ -75,6 +75,7 @@ mod time_series;
 mod toml;
 mod untangle;
 mod venv;
+mod verify_fixes;
 mod version;
 mod workflow_role;
 mod workflow_roles;
