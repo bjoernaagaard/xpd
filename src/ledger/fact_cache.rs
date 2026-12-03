@@ -118,16 +118,29 @@ impl ChecklistScope {
     }
 }
 
-fn track_uses_venv_versions(track: TrackRuleSet) -> bool {
-    matches!(track, TrackRuleSet::Harden | TrackRuleSet::Optimize)
+/// Whether installed virtual-environment package versions contribute to a workflow's cache key.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum VenvFingerprint {
+    Included,
+    Ignored,
 }
 
-/// Resolves the canonical project root key and rules fingerprint for a track's persistent cache.
+fn workflow_venv_fingerprint(workflow: WorkflowId) -> VenvFingerprint {
+    if matches!(workflow, WorkflowId::Discover | WorkflowId::Untangle) {
+        VenvFingerprint::Ignored
+    } else {
+        VenvFingerprint::Included
+    }
+}
+
+/// Resolves the canonical project root key and rules fingerprint for a workflow's persistent cache.
 /// Returns `None` when caching is disabled or a local `xpd.yml` config overrides embedded rules.
-pub(crate) fn track_cache_context(
+pub(crate) fn workflow_cache_context(
     paths: &[PathBuf],
     tree: Tree<'_>,
-    track: TrackRuleSet,
+    workflow: WorkflowId,
+    venv_fingerprint: VenvFingerprint,
+    extra_fingerprint: &str,
 ) -> Option<(PathBuf, String)> {
     let root = cache_root()?;
     let project_root = tree
@@ -152,12 +165,13 @@ pub(crate) fn track_cache_context(
     }
     let settings = Settings::find(&project_root).ok()?;
     let mut fp = format!(
-        "v={}\0d={}\0t={track:?}\0s={:?}\0",
+        "v={}\0d={}\0w={}\0s={:?}\0e={extra_fingerprint}\0",
         env!("CARGO_PKG_VERSION"),
         EMBEDDED_RULES_DIGEST,
+        workflow.as_str(),
         settings.style,
     );
-    if track_uses_venv_versions(track) {
+    if venv_fingerprint == VenvFingerprint::Included {
         let venv = Venv::find_from(&project_root);
         let installed = venv.as_ref().map(Venv::distributions);
         for version in pack::installed_versions(installed.as_ref()) {
@@ -170,15 +184,9 @@ pub(crate) fn track_cache_context(
         }
     }
     let project_key = sha256_hex(project_root.as_os_str().as_encoded_bytes());
-    let track_slug = match track {
-        TrackRuleSet::Harden => "harden",
-        TrackRuleSet::Discover => "discover",
-        TrackRuleSet::Untangle => "untangle",
-        TrackRuleSet::Optimize => "optimize",
-    };
     let file_path = root
         .join("tracks")
-        .join(format!("{project_key}-{track_slug}.json"));
+        .join(format!("{project_key}-{}.json", workflow.as_str()));
     Some((file_path, sha256_hex(fp.as_bytes())))
 }
 
@@ -198,7 +206,27 @@ pub(crate) struct TrackFileCache<V> {
 impl<V: Serialize + DeserializeOwned> TrackFileCache<V> {
     /// Opens an existing cache matching `rules_fingerprint`, or an empty cache on miss/mismatch.
     pub(crate) fn open(paths: &[PathBuf], tree: Tree<'_>, track: TrackRuleSet) -> Self {
-        let Some((path, rules_fingerprint)) = track_cache_context(paths, tree, track) else {
+        let workflow = track.workflow();
+        Self::open_workflow(
+            paths,
+            tree,
+            workflow,
+            workflow_venv_fingerprint(workflow),
+            "",
+        )
+    }
+
+    /// Opens an existing per-workflow cache matching its rules and extra configuration fingerprint.
+    pub(crate) fn open_workflow(
+        paths: &[PathBuf],
+        tree: Tree<'_>,
+        workflow: WorkflowId,
+        venv_fingerprint: VenvFingerprint,
+        extra_fingerprint: &str,
+    ) -> Self {
+        let Some((path, rules_fingerprint)) =
+            workflow_cache_context(paths, tree, workflow, venv_fingerprint, extra_fingerprint)
+        else {
             return Self {
                 path: None,
                 rules_fingerprint: String::new(),
@@ -288,21 +316,17 @@ pub(crate) fn load_history_cache(top: &Path) -> (Option<PathBuf>, HashMap<String
     (Some(path), map)
 }
 
-/// Persisted finding IDs and checklist owners for one immutable git commit in a recorded run.
+/// Persisted finding IDs, checklist owners, and optional stage evidence for one immutable git commit.
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub(crate) struct CommitSurveySnapshot {
-    pub(crate) findings: BTreeSet<String>,
-    pub(crate) checklist_owners: BTreeMap<String, (String, bool)>,
-}
-
-fn enhance_track_for_workflow(workflow: WorkflowId) -> Option<TrackRuleSet> {
-    match workflow {
-        WorkflowId::Harden => Some(TrackRuleSet::Harden),
-        WorkflowId::Discover => Some(TrackRuleSet::Discover),
-        WorkflowId::Untangle => Some(TrackRuleSet::Untangle),
-        WorkflowId::Optimize => Some(TrackRuleSet::Optimize),
-        _ => None,
-    }
+pub(super) struct CommitSurveySnapshot {
+    pub(super) findings: BTreeSet<String>,
+    pub(super) checklist_owners: BTreeMap<String, (String, bool)>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) feature_evidence: Option<super::feature_evidence::FeatureEvidence>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) model_evidence: Option<super::model_evidence::ModelEvidence>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) chart_evidence: Option<super::chart_evidence::ChartEvidence>,
 }
 
 fn commit_snapshot_path(
@@ -311,19 +335,26 @@ fn commit_snapshot_path(
     commit_oid: &str,
     paths: &[PathBuf],
     scope: ChecklistScope,
+    adapter: Option<&str>,
 ) -> Option<PathBuf> {
-    let track = enhance_track_for_workflow(workflow)?;
     let root = cache_root()?;
     let tree = Tree {
         top: Some(top),
         shown_from: None,
     };
-    let (_, rules_fp) = track_cache_context(paths, tree, track)?;
+    let (_, rules_fp) = workflow_cache_context(
+        paths,
+        tree,
+        workflow,
+        workflow_venv_fingerprint(workflow),
+        "",
+    )?;
     let mut key_buf = format!(
-        "{}\0{}\0{commit_oid}\0{}\0{rules_fp}",
+        "{}\0{}\0{commit_oid}\0{}\0{rules_fp}\0{}",
         top.display(),
         workflow.as_str(),
-        scope.tag()
+        scope.tag(),
+        adapter.unwrap_or(""),
     );
     for path in paths {
         key_buf.push('\0');
@@ -333,29 +364,31 @@ fn commit_snapshot_path(
     Some(root.join("commits").join(format!("{digest}.json")))
 }
 
-/// Loads a cached commit-level finding and checklist snapshot for an enhance ledger workflow.
-pub(crate) fn load_commit_snapshot(
+/// Loads a cached commit-level finding, checklist, and evidence snapshot for any ledger workflow.
+pub(super) fn load_commit_snapshot(
     top: &Path,
     workflow: WorkflowId,
     commit_oid: &str,
     paths: &[PathBuf],
     scope: ChecklistScope,
+    adapter: Option<&str>,
 ) -> Option<CommitSurveySnapshot> {
-    let path = commit_snapshot_path(top, workflow, commit_oid, paths, scope)?;
+    let path = commit_snapshot_path(top, workflow, commit_oid, paths, scope, adapter)?;
     let bytes = fs::read(&path).ok()?;
     serde_json::from_slice(&bytes).ok()
 }
 
-/// Atomically persists a commit-level finding and checklist snapshot for an enhance ledger workflow.
-pub(crate) fn save_commit_snapshot(
+/// Atomically persists a commit-level finding, checklist, and evidence snapshot for any ledger workflow.
+pub(super) fn save_commit_snapshot(
     top: &Path,
     workflow: WorkflowId,
     commit_oid: &str,
     paths: &[PathBuf],
     scope: ChecklistScope,
+    adapter: Option<&str>,
     snapshot: &CommitSurveySnapshot,
 ) {
-    let Some(path) = commit_snapshot_path(top, workflow, commit_oid, paths, scope) else {
+    let Some(path) = commit_snapshot_path(top, workflow, commit_oid, paths, scope, adapter) else {
         return;
     };
     if let Ok(bytes) = serde_json::to_vec(snapshot) {

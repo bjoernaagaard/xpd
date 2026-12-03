@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::sync::OnceLock;
 
 use anyhow::{Context as _, Result};
 use ast_grep_language::SupportLang;
@@ -14,13 +15,16 @@ use clap::ValueEnum;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::catalog::Filters;
-use crate::ledger::gix_source::Listing;
+use crate::ledger::fact_cache::CachedFinding;
+use crate::ledger::survey_engine::{self, WorkflowSurvey};
+use crate::ledger::survey_snapshot::{SurveyFile, SurveySnapshot};
 use crate::ledger::{
-    self, AdapterPolicy, Goal, PackScanTarget, QuestionCatalog, Select, SurveyOutput, Tree,
-    WorkflowId,
+    self, AdapterPolicy, Goal, LedgerFinding, PackScanTarget, QuestionCatalog, Select,
+    SurveyOutput, Tree, WorkflowId,
 };
 use crate::output::Format;
+use crate::pack::{RuleCandidate, WorkflowRuleSelection};
+use crate::scan::ScanCache;
 use crate::syntax;
 use crate::workspace::Workspace;
 
@@ -34,6 +38,17 @@ struct DspyCatalog {
     #[serde(flatten)]
     checklist: QuestionCatalog,
     rules: BTreeMap<String, Kind>,
+}
+
+impl DspyCatalog {
+    fn cached() -> Result<&'static Self> {
+        static CACHED: OnceLock<DspyCatalog> = OnceLock::new();
+        if let Some(catalog) = CACHED.get() {
+            return Ok(catalog);
+        }
+        let parsed: DspyCatalog = serde_saphyr::from_str(DSPY_CATALOG)?;
+        Ok(CACHED.get_or_init(|| parsed))
+    }
 }
 
 /// Grouping for `DSPy` workflow findings.
@@ -151,6 +166,25 @@ pub(crate) fn audit_survey(
     ledger::audit_survey_with(paths, tree, top, commit, survey_programs)
 }
 
+/// Runs a static `xpd dspy` survey on an already-loaded `xpd audit` snapshot.
+pub(crate) fn audit_survey_on_snapshot(
+    paths: &[PathBuf],
+    tree: Tree<'_>,
+    snapshot: &SurveySnapshot,
+    parsed_roots: Option<&survey_engine::SharedParsedRoots>,
+) -> Result<ledger::AuditSurvey> {
+    Ok(ledger::AuditSurvey::from_output(
+        survey_programs_on_snapshot(
+            paths,
+            tree,
+            snapshot,
+            parsed_roots,
+            None,
+            AdapterPolicy::BestEffort,
+        )?,
+    ))
+}
+
 impl DspyArgs {
     /// Runs `xpd dspy` in catalog, survey, or recorded ledger stage mode.
     pub(crate) fn run(self, default: Format) -> Result<ExitCode> {
@@ -216,6 +250,172 @@ fn run_adapter(
     }
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct DspyFileFacts {
+    imports_dspy: bool,
+    shown: String,
+    file: String,
+    modules: Vec<ModuleSummary>,
+    signatures: Vec<SignatureSummary>,
+    findings: Vec<(CachedFinding<Kind>, Option<String>)>,
+}
+
+fn matches_dspy_rule(candidate: RuleCandidate<'_>) -> bool {
+    let Ok(catalog) = DspyCatalog::cached() else {
+        return false;
+    };
+    let qualified = format!("{}/{}", candidate.module, candidate.public_id);
+    catalog.rules.contains_key(&qualified)
+}
+
+fn keep_all_compiled(_rule: &crate::rule::Rule) -> bool {
+    true
+}
+
+struct DspyWorkflow<'a> {
+    root: PathBuf,
+    catalog: &'static DspyCatalog,
+    adapter: Option<&'a str>,
+    policy: AdapterPolicy,
+}
+
+impl WorkflowSurvey for DspyWorkflow<'_> {
+    type FileFacts = DspyFileFacts;
+    type RuntimeFacts = (Value, Option<String>);
+    type Output = SurveyOutput<Kind, DspyRead>;
+
+    fn workflow(&self) -> WorkflowId {
+        WorkflowId::Dspy
+    }
+
+    fn accepts_file(&self, file: &SurveyFile) -> bool {
+        file.language == SupportLang::Python && file.text.contains("dspy")
+    }
+
+    fn rule_selection(&self) -> Option<WorkflowRuleSelection<'_>> {
+        Some(WorkflowRuleSelection {
+            workflow: WorkflowId::Dspy,
+            matches_source: &matches_dspy_rule,
+            matches_compiled: &keep_all_compiled,
+        })
+    }
+
+    fn uses_scope_index(&self) -> bool {
+        true
+    }
+
+    fn survey_file(
+        &self,
+        file: &SurveyFile,
+        root: &syntax::Root,
+        lint: Option<(&Workspace, &ScanCache<'_>)>,
+    ) -> Self::FileFacts {
+        if !static_review::file_imports_dspy(&root.root()) {
+            return DspyFileFacts {
+                imports_dspy: false,
+                shown: file.shown.clone(),
+                file: file.named.clone(),
+                modules: Vec::new(),
+                signatures: Vec::new(),
+                findings: Vec::new(),
+            };
+        }
+        let rel = file
+            .tracked
+            .clone()
+            .or_else(|| {
+                file.absolute
+                    .strip_prefix(&self.root)
+                    .ok()
+                    .map(|path| path.to_string_lossy().into_owned())
+            })
+            .unwrap_or_else(|| file.shown.clone());
+        let (modules, signatures) = static_review::inventory_file(&root.root(), &rel);
+        let mut findings: Vec<(CachedFinding<Kind>, Option<String>)> =
+            static_review::scan_ast_findings(&root.root(), &rel, &file.shown)
+                .iter()
+                .map(|finding| (CachedFinding::from(finding), None))
+                .collect();
+        if let Some((workspace, scan_cache)) = lint {
+            let target = PackScanTarget {
+                file: &rel,
+                shown: &file.shown,
+                absolute: &file.absolute,
+                text: &file.text,
+                weight: 2,
+            };
+            for (finding, rule) in ledger::scan_pack_rule_findings(
+                workspace,
+                scan_cache,
+                &self.catalog.rules,
+                root,
+                &target,
+            ) {
+                findings.push((CachedFinding::from(&finding), Some(rule)));
+            }
+        }
+        DspyFileFacts {
+            imports_dspy: true,
+            shown: file.shown.clone(),
+            file: rel,
+            modules,
+            signatures,
+            findings,
+        }
+    }
+
+    fn run_runtime(&self) -> Result<Self::RuntimeFacts> {
+        run_adapter(self.adapter, &self.root, self.policy)
+    }
+
+    fn aggregate(
+        &self,
+        _snapshot: &SurveySnapshot,
+        entries: Vec<(&SurveyFile, Self::FileFacts)>,
+        (facts, adapter_error): Self::RuntimeFacts,
+    ) -> Result<Self::Output> {
+        let mut files = 0usize;
+        let mut modules = Vec::new();
+        let mut signatures = Vec::new();
+        let mut findings = Vec::new();
+        let mut source_rules = BTreeMap::new();
+        let mut tracked = BTreeMap::new();
+        for (_, outcome) in entries {
+            if !outcome.imports_dspy {
+                continue;
+            }
+            files += 1;
+            tracked.insert(outcome.shown, outcome.file);
+            modules.extend(outcome.modules);
+            signatures.extend(outcome.signatures);
+            for (finding, rule) in outcome.findings {
+                let finding = LedgerFinding::from(finding);
+                if let Some(rule) = rule {
+                    source_rules.insert(finding.key.clone(), rule);
+                }
+                findings.push(finding);
+            }
+        }
+        let read = DspyRead {
+            files,
+            modules,
+            signatures,
+            facts,
+            adapter_error,
+        };
+        let mut output = self
+            .catalog
+            .checklist
+            .modules(read, findings, |path| tracked.get(path).cloned());
+        for entry in &mut output.findings {
+            if let Some(rule) = source_rules.get(&entry.finding.key) {
+                entry.source_rule = Some(rule.clone());
+            }
+        }
+        Ok(output)
+    }
+}
+
 fn survey_programs(
     paths: &[PathBuf],
     tree: Tree<'_>,
@@ -224,87 +424,26 @@ fn survey_programs(
     adapter: Option<&str>,
     policy: AdapterPolicy,
 ) -> Result<SurveyOutput<Kind, DspyRead>> {
-    let catalog: DspyCatalog = serde_saphyr::from_str(DSPY_CATALOG)?;
-    let listing = Listing::of(paths, tree, top, commit)?;
+    let snapshot = SurveySnapshot::load_python(paths, tree, top, commit)?;
+    survey_programs_on_snapshot(paths, tree, &snapshot, None, adapter, policy)
+}
+
+fn survey_programs_on_snapshot(
+    paths: &[PathBuf],
+    tree: Tree<'_>,
+    snapshot: &SurveySnapshot,
+    parsed_roots: Option<&survey_engine::SharedParsedRoots>,
+    adapter: Option<&str>,
+    policy: AdapterPolicy,
+) -> Result<SurveyOutput<Kind, DspyRead>> {
+    let catalog = DspyCatalog::cached()?;
     let cwd = std::env::current_dir()?;
-    let root = tree.top.unwrap_or(&cwd);
-    let workspace = Workspace::open(
-        root.to_path_buf(),
-        None,
-        &Filters {
-            rules: catalog.rules.keys().cloned().collect(),
-            severity: None,
-        },
-    )?;
-    let mut files = 0usize;
-    let mut modules = Vec::new();
-    let mut signatures = Vec::new();
-    let mut findings = Vec::new();
-    let mut source_rules = BTreeMap::new();
-    let mut tracked = BTreeMap::new();
-    for (path, language) in &listing.files {
-        if *language != SupportLang::Python {
-            continue;
-        }
-        let (Some(text), Some(absolute)) = (listing.text(path), listing.absolute(path)) else {
-            continue;
-        };
-        if !text.contains("dspy") {
-            continue;
-        }
-        let parsed = syntax::parse(&text);
-        if !static_review::file_imports_dspy(&parsed.root()) {
-            continue;
-        }
-        files += 1;
-        let shown = tree.shown(path);
-        let file = tree
-            .tracked(&absolute)
-            .or_else(|| {
-                absolute
-                    .strip_prefix(root)
-                    .ok()
-                    .map(|rel| rel.to_string_lossy().into_owned())
-            })
-            .unwrap_or_else(|| shown.clone());
-        tracked.insert(shown.clone(), file.clone());
-        let (file_modules, file_signatures) = static_review::inventory_file(&parsed.root(), &file);
-        modules.extend(file_modules);
-        signatures.extend(file_signatures);
-        findings.extend(static_review::scan_ast_findings(
-            &parsed.root(),
-            &file,
-            &shown,
-        ));
-        let target = PackScanTarget {
-            file: &file,
-            shown: &shown,
-            absolute: &absolute,
-            text: &text,
-            weight: 2,
-        };
-        for (finding, rule) in
-            ledger::scan_pack_rule_findings(&workspace, &catalog.rules, &parsed.root(), &target)
-        {
-            source_rules.insert(finding.key.clone(), rule);
-            findings.push(finding);
-        }
-    }
-    let (facts, adapter_error) = run_adapter(adapter, root, policy)?;
-    let read = DspyRead {
-        files,
-        modules,
-        signatures,
-        facts,
-        adapter_error,
+    let root = tree.top.unwrap_or(&cwd).to_path_buf();
+    let workflow = DspyWorkflow {
+        root,
+        catalog,
+        adapter,
+        policy,
     };
-    let mut output = catalog
-        .checklist
-        .modules(read, findings, |path| tracked.get(path).cloned());
-    for entry in &mut output.findings {
-        if let Some(rule) = source_rules.get(&entry.finding.key) {
-            entry.source_rule = Some(rule.clone());
-        }
-    }
-    Ok(output)
+    survey_engine::run_on_snapshot(paths, tree, snapshot, parsed_roots, &workflow)
 }

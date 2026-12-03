@@ -5,7 +5,7 @@ use std::process::ExitCode;
 
 use anyhow::Result;
 use clap::ValueEnum;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::ledger::{self, QuestionCatalog, Select, WorkflowId};
 use crate::output::Format;
@@ -20,7 +20,9 @@ enum Group {
     Identity,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, ValueEnum)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, ValueEnum,
+)]
 #[serde(rename_all = "kebab-case")]
 enum Kind {
     AnalyticForecastHorizon,
@@ -147,6 +149,25 @@ pub(crate) fn audit_survey(
     commit: &str,
 ) -> Result<ledger::AuditSurvey> {
     ledger::audit_survey_with(paths, tree, top, commit, survey::survey)
+}
+
+/// Runs a static time-series survey on an already-loaded `xpd audit` snapshot.
+pub(crate) fn audit_survey_on_snapshot(
+    paths: &[std::path::PathBuf],
+    tree: ledger::Tree<'_>,
+    snapshot: &ledger::survey_snapshot::SurveySnapshot,
+    parsed_roots: Option<&ledger::survey_engine::SharedParsedRoots>,
+) -> Result<ledger::AuditSurvey> {
+    Ok(ledger::AuditSurvey::from_output(
+        survey::survey_on_snapshot(
+            paths,
+            tree,
+            snapshot,
+            parsed_roots,
+            None,
+            ledger::AdapterPolicy::BestEffort,
+        )?,
+    ))
 }
 
 impl TimeSeriesArgs {

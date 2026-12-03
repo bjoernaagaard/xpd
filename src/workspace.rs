@@ -228,6 +228,57 @@ impl Workspace {
         })
     }
 
+    /// Opens a rule workspace compiled only for `selection` and modules in `needed`.
+    pub(crate) fn open_workflow_rules(
+        root: PathBuf,
+        languages: LocalRuleLanguages,
+        selection: &pack::WorkflowRuleSelection<'_>,
+        needed: Option<&HashSet<&str>>,
+    ) -> Result<Self> {
+        let settings = Settings::find(&root)?;
+        let environment = inventory(Venv::find_from(&root));
+        let config = Catalog::config(&root, None)?;
+        let catalog = Catalog::load_workflow_rules(
+            config.as_deref(),
+            distributions(&environment),
+            settings.style,
+            languages,
+            selection,
+            needed,
+        )?;
+        Ok(Self {
+            root,
+            settings,
+            catalog: Arc::new(catalog),
+            environment,
+        })
+    }
+
+    /// Opens a bundled-only rule workspace compiled only for `selection` and modules in `needed`.
+    pub(crate) fn bundled_workflow(
+        style: Style,
+        selection: &pack::WorkflowRuleSelection<'_>,
+        needed: Option<&HashSet<&str>>,
+    ) -> Result<Self> {
+        let catalog = Catalog::load_workflow_rules(
+            None,
+            None,
+            style,
+            LocalRuleLanguages::Ledger,
+            selection,
+            needed,
+        )?;
+        Ok(Self {
+            root: PathBuf::new(),
+            settings: Settings {
+                style,
+                ..Settings::default()
+            },
+            catalog: Arc::new(catalog),
+            environment: None,
+        })
+    }
+
     /// Opens a rule workspace compiled only for the rules of `track` and modules in `needed`.
     pub(crate) fn open_track_rules(
         root: PathBuf,

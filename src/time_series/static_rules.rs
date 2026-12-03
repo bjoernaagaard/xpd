@@ -1,10 +1,15 @@
+use std::sync::OnceLock;
+
 use anyhow::Result;
 use ast_grep_config::{GlobalRules, RuleConfig};
 use ast_grep_language::SupportLang;
 use clap::ValueEnum;
 
+use serde::{Deserialize, Serialize};
+
+use crate::ledger::fact_cache::CachedFinding;
 use crate::ledger::{FindingPlace, LedgerFinding};
-use crate::syntax::{self, Node};
+use crate::syntax::{self, Node, Root};
 
 use super::Kind;
 
@@ -16,14 +21,20 @@ const RULES: [&str; 5] = [
     include_str!("../../rules/time-series/mape-on-intermittent.yml"),
 ];
 
-pub(super) fn configs() -> Result<Vec<RuleConfig<SupportLang>>> {
-    RULES.into_iter().try_fold(Vec::new(), |mut rules, yaml| {
+static CACHED_CONFIGS: OnceLock<Vec<RuleConfig<SupportLang>>> = OnceLock::new();
+
+pub(super) fn configs() -> Result<&'static [RuleConfig<SupportLang>]> {
+    if let Some(configs) = CACHED_CONFIGS.get() {
+        return Ok(configs.as_slice());
+    }
+    let parsed = RULES.into_iter().try_fold(Vec::new(), |mut rules, yaml| {
         rules.extend(ast_grep_config::from_yaml_string(
             yaml,
             &GlobalRules::default(),
         )?);
-        Ok(rules)
-    })
+        Ok::<_, anyhow::Error>(rules)
+    })?;
+    Ok(CACHED_CONFIGS.get_or_init(|| parsed).as_slice())
 }
 
 fn called<'tree>(call: &Node<'tree>) -> Option<Node<'tree>> {
@@ -339,18 +350,6 @@ fn missing_future_exog(source: &Node<'_>, call: &Node<'_>) -> bool {
     !provisioned
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Demand {
-    Intermittent,
-    Unclassified,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Gaps {
-    Present,
-    Absent,
-}
-
 fn is_integer_arg(node: &Node<'_>) -> bool {
     node.kind() == "integer"
         || (node.kind() == "unary_operator"
@@ -414,9 +413,24 @@ fn is_row_counted_lag(call: &Node<'_>) -> bool {
     }
 }
 
-fn gap_unsafe_lag<'a>(source: &Node<'a>, call: &Node<'a>, gaps: Gaps) -> bool {
+/// Runtime adapter condition under which a cached static time-series finding applies.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub(super) enum RuntimeCondition {
+    Always,
+    NeedsIntermittent,
+    NeedsRuntimeGaps,
+}
+
+/// A static time-series finding paired with any runtime adapter condition required to emit it.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub(super) struct ConditionalFinding {
+    pub(super) finding: CachedFinding<Kind>,
+    pub(super) condition: RuntimeCondition,
+}
+
+fn gap_unsafe_condition<'a>(source: &Node<'a>, call: &Node<'a>) -> Option<RuntimeCondition> {
     if !is_row_counted_lag(call) {
-        return false;
+        return None;
     }
     let scope = call
         .ancestors()
@@ -437,10 +451,7 @@ fn gap_unsafe_lag<'a>(source: &Node<'a>, call: &Node<'a>, gaps: Gaps) -> bool {
             })
     });
     if regularized {
-        return false;
-    }
-    if gaps == Gaps::Present {
-        return true;
+        return None;
     }
     let text = scope.text();
     let has_calendar_signal = [
@@ -459,91 +470,124 @@ fn gap_unsafe_lag<'a>(source: &Node<'a>, call: &Node<'a>, gaps: Gaps) -> bool {
     ]
     .iter()
     .any(|needle| text.contains(needle));
-    if !has_calendar_signal {
-        return false;
+    let has_calendar_call = has_calendar_signal
+        && (scope.dfs().any(|node| {
+            node.kind() == "call"
+                && called(&node).is_some_and(|name| {
+                    matches!(
+                        name.text().as_ref(),
+                        "DatetimeIndex"
+                            | "tz_localize"
+                            | "tz_convert"
+                            | "set_index"
+                            | "sort_values"
+                            | "sort"
+                            | "date_range"
+                            | "bdate_range"
+                            | "datetime_range"
+                            | "to_datetime"
+                            | "to_date"
+                            | "strptime"
+                    )
+                })
+        }) || text.contains("parse_dates"));
+    if has_calendar_call {
+        Some(RuntimeCondition::Always)
+    } else {
+        Some(RuntimeCondition::NeedsRuntimeGaps)
     }
-    scope.dfs().any(|node| {
-        node.kind() == "call"
-            && called(&node).is_some_and(|name| {
-                matches!(
-                    name.text().as_ref(),
-                    "DatetimeIndex"
-                        | "tz_localize"
-                        | "tz_convert"
-                        | "set_index"
-                        | "sort_values"
-                        | "sort"
-                        | "date_range"
-                        | "bdate_range"
-                        | "datetime_range"
-                        | "to_datetime"
-                        | "to_date"
-                        | "strptime"
-                )
-            })
-    }) || text.contains("parse_dates")
 }
 
-fn mape_on_intermittent(source: &Node<'_>, call: &Node<'_>, demand: Demand) -> bool {
+fn mape_condition(source: &Node<'_>, call: &Node<'_>) -> Option<RuntimeCondition> {
     let mape = is_call(call, "mape")
         || call.field("arguments").is_some_and(|arguments| {
             arguments
                 .dfs()
                 .any(|part| part.kind() == "identifier" && part.text() == "mape")
         });
-    mape && (demand == Demand::Intermittent
-        || source.dfs().any(|node| {
-            if node.kind() != "pair" && node.kind() != "assignment" {
-                return false;
-            }
-            let (key, value) = if node.kind() == "pair" {
-                ("key", "value")
-            } else {
-                ("left", "right")
-            };
-            node.field(key)
-                .is_some_and(|part| uses_key(&part, "y") || part.text() == "y")
-                && node.field(value).is_some_and(|part| {
-                    part.dfs().any(|number| {
-                        matches!(number.kind().as_ref(), "integer" | "float")
-                            && number.text().parse::<f64>() == Ok(0.0)
-                    })
+    if !mape {
+        return None;
+    }
+    let has_zero_y = source.dfs().any(|node| {
+        if node.kind() != "pair" && node.kind() != "assignment" {
+            return false;
+        }
+        let (key, value) = if node.kind() == "pair" {
+            ("key", "value")
+        } else {
+            ("left", "right")
+        };
+        node.field(key)
+            .is_some_and(|part| uses_key(&part, "y") || part.text() == "y")
+            && node.field(value).is_some_and(|part| {
+                part.dfs().any(|number| {
+                    matches!(number.kind().as_ref(), "integer" | "float")
+                        && number.text().parse::<f64>() == Ok(0.0)
                 })
-        }))
+            })
+    });
+    if has_zero_y {
+        Some(RuntimeCondition::Always)
+    } else {
+        Some(RuntimeCondition::NeedsIntermittent)
+    }
 }
 
-pub(super) fn findings(
+fn static_rule_may_match(kind: Kind, source: &str) -> bool {
+    let keywords: &[&str] = match kind {
+        Kind::RandomTimeSplit => &["train_test_split", "ShuffleSplit", "KFold", "sample"],
+        Kind::UngroupedLag => &["shift", "rolling", "diff", "transform", "MLForecast"],
+        Kind::GapUnsafeLag => &["shift", "rolling", "diff", "pct_change", "ewm"],
+        Kind::MissingFutureExog => &["predict", "forecast"],
+        Kind::MapeOnIntermittent => &["evaluate", "mape"],
+        _ => return false,
+    };
+    keywords.iter().any(|keyword| source.contains(keyword))
+}
+
+pub(super) fn findings_parsed(
     configs: &[RuleConfig<SupportLang>],
-    text: &str,
+    tree: &Root,
     shown: &str,
     tracked: &str,
-    demand: Demand,
-    gaps: Gaps,
-) -> Vec<LedgerFinding<Kind>> {
-    let tree = syntax::parse(text);
+) -> Vec<ConditionalFinding> {
+    let source = tree.source();
     let root = tree.root();
     let mut findings = Vec::new();
     for config in configs {
         let Ok(kind) = Kind::from_str(&config.id, false) else {
             continue;
         };
+        if !static_rule_may_match(kind, source) {
+            continue;
+        }
         for matched in root.find_all(&config.matcher) {
             let call = matched.get_node();
-            let violates = match kind {
-                Kind::RandomTimeSplit => time_split(&root, call),
-                Kind::UngroupedLag => ungrouped_lag(&root, call),
-                Kind::GapUnsafeLag => gap_unsafe_lag(&root, call, gaps),
-                Kind::MissingFutureExog => missing_future_exog(&root, call),
-                Kind::MapeOnIntermittent => mape_on_intermittent(&root, call, demand),
-                _ => false,
+            let condition = match kind {
+                Kind::RandomTimeSplit => {
+                    time_split(&root, call).then_some(RuntimeCondition::Always)
+                }
+                Kind::UngroupedLag => {
+                    ungrouped_lag(&root, call).then_some(RuntimeCondition::Always)
+                }
+                Kind::GapUnsafeLag => gap_unsafe_condition(&root, call),
+                Kind::MissingFutureExog => {
+                    missing_future_exog(&root, call).then_some(RuntimeCondition::Always)
+                }
+                Kind::MapeOnIntermittent => mape_condition(&root, call),
+                _ => None,
             };
-            if violates {
-                findings.push(LedgerFinding {
+            if let Some(condition) = condition {
+                let finding = LedgerFinding {
                     kind,
                     key: format!("{tracked}\n{}", call.text()),
                     places: vec![FindingPlace::line(shown, call.start_pos().line() + 1)],
                     evidence: format!("{} {}", call.text(), config.message),
                     weight: 1,
+                };
+                findings.push(ConditionalFinding {
+                    finding: CachedFinding::from(&finding),
+                    condition,
                 });
             }
         }
@@ -551,15 +595,18 @@ pub(super) fn findings(
     findings
 }
 
-pub(super) fn cv_windows(text: &str) -> Vec<serde_json::Value> {
-    syntax::parse(text)
-        .root()
+pub(super) fn cv_windows_parsed(tree: &Root, shown: &str) -> Vec<serde_json::Value> {
+    if !tree.source().contains("cross_validation") {
+        return Vec::new();
+    }
+    tree.root()
         .dfs()
         .filter(|node| is_call(node, "cross_validation"))
         .map(|node| {
             let option =
                 |name| syntax::keyword_arg(&node, name).map(|value| value.text().into_owned());
             serde_json::json!({
+                "file": shown,
                 "line": node.start_pos().line() + 1,
                 "n_windows": option("n_windows"),
                 "cutoffs": option("cutoffs"),

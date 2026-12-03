@@ -47,17 +47,38 @@ pub(crate) struct SurveySnapshot {
 }
 
 impl SurveySnapshot {
-    /// Walks `paths` and reads each file once in parallel.
+    /// Walks `paths` and reads each code file once in parallel.
     pub(crate) fn load(
         paths: &[PathBuf],
         tree: Tree<'_>,
         top: Option<&Path>,
         commit: &str,
     ) -> Result<Self> {
+        Self::load_filtered(paths, tree, top, commit, |_| true)
+    }
+
+    /// Walks `paths` and reads only Python files once in parallel.
+    pub(crate) fn load_python(
+        paths: &[PathBuf],
+        tree: Tree<'_>,
+        top: Option<&Path>,
+        commit: &str,
+    ) -> Result<Self> {
+        Self::load_filtered(paths, tree, top, commit, |lang| lang == SupportLang::Python)
+    }
+
+    fn load_filtered(
+        paths: &[PathBuf],
+        tree: Tree<'_>,
+        top: Option<&Path>,
+        commit: &str,
+        keep: impl Fn(SupportLang) -> bool + Sync,
+    ) -> Result<Self> {
         let listing = Listing::of(paths, tree, top, commit)?;
         let files: Vec<SurveyFile> = listing
             .files
             .par_iter()
+            .filter(|(_, language)| keep(*language))
             .filter_map(|(path, language)| {
                 let text = listing.text(path)?;
                 let absolute = listing.absolute(path)?;

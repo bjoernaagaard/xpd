@@ -2,20 +2,21 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use anyhow::Result;
-use ast_grep_language::SupportLang;
 use clap::ValueEnum;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::catalog::Filters;
-use crate::graph::Graph;
-use crate::ledger::gix_source::Listing;
+use crate::graph::{self, FileGraphPart, Graph};
+use crate::ledger::fact_cache::CachedFinding;
+use crate::ledger::survey_engine::{self, WorkflowSurvey};
+use crate::ledger::survey_snapshot::{SurveyFile, SurveySnapshot};
 use crate::ledger::{
     self, AdapterPolicy, LedgerFinding, QuestionCatalog, SurveyOutput, Tree, WorkflowId,
 };
-use crate::pack::packs_for_workflow;
+use crate::pack::{RuleCandidate, WorkflowRuleSelection, packs_for_workflow};
+use crate::scan::{ReportMode, ScanCache};
 use crate::source;
-use crate::style::Style;
+use crate::syntax;
 use crate::workspace::Workspace;
 
 use super::{CATALOG, Kind, column_adapter};
@@ -28,6 +29,128 @@ pub(super) struct Read {
     pub(super) facts: Option<column_adapter::Facts>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct DataPrepFileFacts {
+    findings: Vec<CachedFinding<Kind>>,
+    graph: FileGraphPart,
+}
+
+fn map_rule_kind(name: &str) -> Option<Kind> {
+    match name {
+        "polars-join-key-unvalidated" => Some(Kind::JoinKeyUnvalidated),
+        "polars-silent-dtype-coercion" => Some(Kind::SilentDtypeCoercion),
+        _ => Kind::from_str(name, false).ok(),
+    }
+}
+
+fn matches_data_prep_rule(candidate: RuleCandidate<'_>) -> bool {
+    packs_for_workflow(WorkflowId::DataPrep).contains(&candidate.module)
+        && map_rule_kind(candidate.public_id).is_some()
+}
+
+fn keep_all_compiled(_rule: &crate::rule::Rule) -> bool {
+    true
+}
+
+struct DataPrepWorkflow<'a> {
+    paths: &'a [PathBuf],
+    tree: Tree<'a>,
+    root: PathBuf,
+    directory: PathBuf,
+    spec: Option<&'a str>,
+    policy: AdapterPolicy,
+}
+
+impl WorkflowSurvey for DataPrepWorkflow<'_> {
+    type FileFacts = DataPrepFileFacts;
+    type RuntimeFacts = Option<column_adapter::Facts>;
+    type Output = SurveyOutput<Kind, Read>;
+
+    fn workflow(&self) -> WorkflowId {
+        WorkflowId::DataPrep
+    }
+
+    fn rule_selection(&self) -> Option<WorkflowRuleSelection<'_>> {
+        Some(WorkflowRuleSelection {
+            workflow: WorkflowId::DataPrep,
+            matches_source: &matches_data_prep_rule,
+            matches_compiled: &keep_all_compiled,
+        })
+    }
+
+    fn survey_file(
+        &self,
+        file: &SurveyFile,
+        root: &syntax::Root,
+        lint: Option<(&Workspace, &ScanCache<'_>)>,
+    ) -> Self::FileFacts {
+        let findings = lint.map_or_else(Vec::new, |(workspace, scan_cache)| {
+            check_file(
+                workspace,
+                scan_cache,
+                &file.path,
+                &file.text,
+                root,
+                &file.shown,
+                &file.named,
+            )
+            .iter()
+            .map(CachedFinding::from)
+            .collect()
+        });
+        let graph = graph::extract_file_parsed(&file.text, root);
+        DataPrepFileFacts { findings, graph }
+    }
+
+    fn run_runtime(&self) -> Result<Self::RuntimeFacts> {
+        match self
+            .spec
+            .map(|spec| column_adapter::measure(spec, &self.directory))
+            .transpose()
+        {
+            Ok(facts) => Ok(facts.flatten()),
+            Err(error) if self.policy == AdapterPolicy::BestEffort => {
+                Ok(Some(column_adapter::Facts {
+                    error: Some(error.to_string()),
+                    ..column_adapter::Facts::default()
+                }))
+            }
+            Err(error) => Err(error),
+        }
+    }
+
+    fn aggregate(
+        &self,
+        _snapshot: &SurveySnapshot,
+        entries: Vec<(&SurveyFile, Self::FileFacts)>,
+        facts: Self::RuntimeFacts,
+    ) -> Result<Self::Output> {
+        let mut findings = Vec::new();
+        let mut files = Vec::with_capacity(entries.len());
+        let mut graph_parts = Vec::with_capacity(entries.len());
+        for (file, outcome) in entries {
+            findings.extend(outcome.findings.into_iter().map(LedgerFinding::from));
+            let relative = file
+                .absolute
+                .strip_prefix(&self.root)
+                .unwrap_or(&file.absolute)
+                .to_path_buf();
+            files.push(file.absolute.clone());
+            graph_parts.push((relative, outcome.graph));
+        }
+        let checklist = build_checklist(facts.as_ref(), &files, self.paths, self.tree)?;
+        Ok(SurveyOutput {
+            read: Read {
+                files: files.len(),
+                graph: Graph::from_file_parts(graph_parts).to_json(),
+                facts,
+            },
+            findings: ledger::named(findings),
+            checklist,
+        })
+    }
+}
+
 pub(super) fn survey(
     paths: &[PathBuf],
     tree: Tree<'_>,
@@ -36,67 +159,34 @@ pub(super) fn survey(
     spec: Option<&str>,
     policy: AdapterPolicy,
 ) -> Result<SurveyOutput<Kind, Read>> {
-    let listing = Listing::of(paths, tree, top, commit)?;
-    let cwd = std::env::current_dir()?;
-    let root = tree.top.unwrap_or(&cwd);
-    let filters = Filters {
-        rules: packs_for_workflow(WorkflowId::DataPrep)
-            .iter()
-            .copied()
-            .map(str::to_owned)
-            .collect(),
-        severity: None,
-    };
-    let workspace = Workspace::open(root.to_path_buf(), None, &filters)
-        .or_else(|_| Workspace::bundled(Style::Default))?;
-    let mut findings = Vec::new();
-    let mut files = Vec::new();
-    for (path, language) in &listing.files {
-        if *language != SupportLang::Python {
-            continue;
-        }
-        let Some((text, absolute)) = listing.text(path).zip(listing.absolute(path)) else {
-            continue;
-        };
-        let shown = tree.shown(path);
-        let tracked = tree.tracked(&absolute).unwrap_or_else(|| shown.clone());
-        files.push(absolute);
-        findings.extend(check_file(&workspace, path, &text, &shown, &tracked));
-    }
+    let snapshot = SurveySnapshot::load_python(paths, tree, top, commit)?;
+    survey_on_snapshot(paths, tree, &snapshot, None, spec, policy)
+}
 
+pub(super) fn survey_on_snapshot(
+    paths: &[PathBuf],
+    tree: Tree<'_>,
+    snapshot: &SurveySnapshot,
+    parsed_roots: Option<&survey_engine::SharedParsedRoots>,
+    spec: Option<&str>,
+    policy: AdapterPolicy,
+) -> Result<SurveyOutput<Kind, Read>> {
+    let cwd = std::env::current_dir()?;
+    let root = tree.top.unwrap_or(&cwd).to_path_buf();
     let directory = if policy == AdapterPolicy::Required || tree.shown_from.is_some() {
-        root
+        root.clone()
     } else {
-        &cwd
+        cwd
     };
-    let facts = match spec
-        .map(|spec| column_adapter::measure(spec, directory))
-        .transpose()
-    {
-        Ok(facts) => facts.flatten(),
-        Err(error) if policy == AdapterPolicy::BestEffort => Some(column_adapter::Facts {
-            error: Some(error.to_string()),
-            ..column_adapter::Facts::default()
-        }),
-        Err(error) => return Err(error),
+    let workflow = DataPrepWorkflow {
+        paths,
+        tree,
+        root,
+        directory,
+        spec,
+        policy,
     };
-    let checklist = build_checklist(facts.as_ref(), &files, paths, tree)?;
-    Ok(SurveyOutput {
-        read: Read {
-            files: files.len(),
-            graph: Graph::read(
-                root,
-                &files
-                    .iter()
-                    .map(|file| file.strip_prefix(root).unwrap_or(file).to_path_buf())
-                    .collect::<Vec<_>>(),
-            )
-            .to_json(),
-            facts,
-        },
-        findings: ledger::named(findings),
-        checklist,
-    })
+    survey_engine::run_on_snapshot(paths, tree, snapshot, parsed_roots, &workflow)
 }
 
 fn build_checklist(
@@ -105,7 +195,7 @@ fn build_checklist(
     paths: &[PathBuf],
     tree: Tree<'_>,
 ) -> Result<Vec<ledger::ChecklistEntry>> {
-    let catalog = QuestionCatalog::load(CATALOG)?;
+    let catalog = QuestionCatalog::cached(CATALOG)?;
     let owner = files.first().map_or_else(
         || {
             paths
@@ -158,12 +248,20 @@ fn build_checklist(
 
 fn check_file(
     workspace: &Workspace,
+    scan_cache: &ScanCache<'_>,
     path: &Path,
     text: &str,
+    root: &syntax::Root,
     shown: &str,
     tracked: &str,
 ) -> Vec<LedgerFinding<Kind>> {
-    let linted = workspace.analyze(source::File::on_disk(path), text);
+    let linted = scan_cache.report_parsed(
+        source::File::on_disk(path),
+        text,
+        root,
+        &workspace.settings,
+        ReportMode::FindingsOnly,
+    );
     let keyed_joins: BTreeSet<_> = linted
         .found
         .iter()
@@ -193,11 +291,7 @@ fn check_file(
             {
                 return None;
             }
-            let kind = match name {
-                "polars-join-key-unvalidated" => Kind::JoinKeyUnvalidated,
-                "polars-silent-dtype-coercion" => Kind::SilentDtypeCoercion,
-                _ => Kind::from_str(name, false).ok()?,
-            };
+            let kind = map_rule_kind(name)?;
             Some(ledger::finding_from_issue(kind, shown, tracked, &issue))
         })
         .collect()

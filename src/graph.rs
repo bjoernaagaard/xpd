@@ -7,11 +7,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::graph_diagnostic::Level;
+use crate::graph_diagnostic::{Finding, Level};
 use crate::nodes::{self, NodeDef};
 use crate::steps::{self, Pipeline};
+use crate::syntax;
 
 /// A name shorter than this is not compared with the node names, because short names such as
 /// `x1` and `x2` are one edit apart by design.
@@ -60,49 +62,67 @@ pub(crate) struct Graph {
     problems: Vec<Problem>,
 }
 
+/// Cacheable per-file dataflow facts extracted from one parsed Python file.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub(crate) struct FileGraphPart {
+    pub(crate) pipelines: Vec<Pipeline>,
+    pub(crate) nodes: Vec<NodeDef>,
+    pub(crate) problems: Vec<Finding>,
+}
+
+/// Extracts pipelines, Hamilton nodes, and file-local diagnostics from one already-parsed file.
+pub(crate) fn extract_file_parsed(src: &str, root: &syntax::Root) -> FileGraphPart {
+    let found = steps::read_parsed(root);
+    let is_step_code = found.iter().any(Pipeline::runs_functions);
+    let mut pipelines = Vec::with_capacity(found.len());
+    let mut problems = Vec::new();
+    for mut pipeline in found {
+        problems.append(&mut pipeline.findings);
+        pipelines.push(pipeline);
+    }
+    if is_step_code && !imports_hamilton(src) {
+        return FileGraphPart {
+            pipelines,
+            nodes: Vec::new(),
+            problems,
+        };
+    }
+    let module = nodes::read_parsed(root);
+    problems.extend(module.findings);
+    FileGraphPart {
+        pipelines,
+        nodes: module.nodes,
+        problems,
+    }
+}
+
 impl Graph {
-    /// Reads `files` as the modules of one dataflow.
-    /// A file that cannot be read is named on stderr and skipped.
-    pub(crate) fn read(root: &Path, files: &[PathBuf]) -> Self {
+    /// Assembles a whole-project dataflow graph from per-file extracted parts.
+    pub(crate) fn from_file_parts(entries: Vec<(PathBuf, FileGraphPart)>) -> Self {
         let mut pipelines = Vec::new();
         let mut nodes = Vec::new();
         let mut problems = Vec::new();
-        for file in files {
-            let disk = root.join(file);
-            let Some(src) = crate::source::read_source(crate::source::File {
-                path: file,
-                disk: Some(&disk),
-            }) else {
-                continue;
-            };
-            let found = steps::read(&src);
-            let is_step_code = found.iter().any(Pipeline::runs_functions);
-            for mut pipeline in found {
-                problems.extend(pipeline.findings.drain(..).map(|found| Problem {
-                    file: file.clone(),
-                    line: found.line,
-                    level: found.level,
-                    message: found.message,
-                }));
+        for (file, part) in entries {
+            for pipeline in part.pipelines {
                 pipelines.push(PlacedPipeline {
                     file: file.clone(),
                     pipeline,
                 });
             }
-            if is_step_code && !imports_hamilton(&src) {
-                continue;
+            for def in part.nodes {
+                nodes.push(Placed {
+                    file: file.clone(),
+                    def,
+                });
             }
-            let module = nodes::read(&src);
-            nodes.extend(module.nodes.into_iter().map(|def| Placed {
-                file: file.clone(),
-                def,
-            }));
-            problems.extend(module.findings.into_iter().map(|found| Problem {
-                file: file.clone(),
-                line: found.line,
-                level: found.level,
-                message: found.message,
-            }));
+            for found in part.problems {
+                problems.push(Problem {
+                    file: file.clone(),
+                    line: found.line,
+                    level: found.level,
+                    message: found.message,
+                });
+            }
         }
         nodes.sort_by(|a, b| (&a.file, a.def.line).cmp(&(&b.file, b.def.line)));
         problems.extend(defined_twice(&nodes));

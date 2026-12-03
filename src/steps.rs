@@ -29,7 +29,7 @@ const DEEPEST_NAME: usize = 16;
 const QUOTED_CHARS: usize = 90;
 
 /// One pipeline and its steps, in the order they run.
-#[derive(Debug)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Pipeline {
     /// The function that runs the steps.
     pub(crate) name: String,
@@ -80,7 +80,7 @@ impl Pipeline {
 }
 
 /// One step of a pipeline.
-#[derive(Debug)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Step {
     pub(crate) call_offset: usize,
     /// The name of the function, or the call of a chain link, as in `.assign(gross)`.
@@ -105,7 +105,7 @@ impl Step {
 }
 
 /// What a step is in the code of its pipeline.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) enum StepKind {
     /// A function of the module.
     Function,
@@ -139,7 +139,7 @@ enum StepRef<'r> {
 }
 
 /// A step that reads columns an earlier step adds.
-#[derive(Debug, serde::Serialize)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Link {
     pub(crate) from: String,
     pub(crate) to: String,
@@ -209,14 +209,13 @@ struct StepBody {
     start: Option<String>,
 }
 
-/// The pipelines of the module in `src`. Empty when the module has none.
-pub(crate) fn read(src: &str) -> Vec<Pipeline> {
-    let root = syntax::parse(src);
+/// The pipelines of an already-parsed Python module. Empty when the module has none.
+pub(crate) fn read_parsed(root: &syntax::Root) -> Vec<Pipeline> {
     let module = root.root();
     let outline::Module {
         functions,
         assignments,
-    } = outline::python_module(&root);
+    } = outline::python_module(root);
     let functions: BTreeMap<String, Function<'_>> = (functions.into_iter())
         .map(|function| (function.name.clone(), function))
         .collect();

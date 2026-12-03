@@ -2,22 +2,27 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Result, ensure};
+use ast_grep_config::RuleConfig;
 use ast_grep_language::SupportLang;
 use clap::ValueEnum;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::catalog::Filters;
 use crate::ledger::adapter_runner::invoke_adapter;
-use crate::ledger::gix_source::Listing;
+use crate::ledger::fact_cache::CachedFinding;
+use crate::ledger::survey_engine::{self, WorkflowSurvey};
+use crate::ledger::survey_snapshot::{SurveyFile, SurveySnapshot};
 use crate::ledger::{
     self, AdapterPolicy, ChecklistEntry, FindingPlace, LedgerFinding, QuestionCatalog,
     SurveyOutput, Tree, WorkflowId,
 };
-use crate::pack::packs_for_workflow;
+use crate::pack::{RuleCandidate, WorkflowRuleSelection, packs_for_workflow};
+use crate::scan::{ReportMode, ScanCache};
 use crate::source;
+use crate::syntax;
 use crate::workspace::Workspace;
 
+use super::static_rules::{ConditionalFinding, RuntimeCondition};
 use super::{CATALOG, Kind, static_rules};
 
 const RUNNER: &str = include_str!("../../py/series_facts.py");
@@ -30,6 +35,155 @@ pub(super) struct Read {
     cv_windows: Vec<Value>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct TimeSeriesFileFacts {
+    catalog_findings: Vec<CachedFinding<Kind>>,
+    static_findings: Vec<ConditionalFinding>,
+    cv_windows: Vec<Value>,
+}
+
+fn matches_time_series_rule(candidate: RuleCandidate<'_>) -> bool {
+    packs_for_workflow(WorkflowId::TimeSeries).contains(&candidate.module)
+        && Kind::from_str(candidate.public_id, false).is_ok()
+}
+
+fn keep_all_compiled(_rule: &crate::rule::Rule) -> bool {
+    true
+}
+
+struct TimeSeriesWorkflow<'a> {
+    paths: &'a [PathBuf],
+    tree: Tree<'a>,
+    directory: PathBuf,
+    spec: Option<&'a str>,
+    policy: AdapterPolicy,
+    configs: &'static [RuleConfig<SupportLang>],
+}
+
+impl WorkflowSurvey for TimeSeriesWorkflow<'_> {
+    type FileFacts = TimeSeriesFileFacts;
+    type RuntimeFacts = Option<Value>;
+    type Output = SurveyOutput<Kind, Read>;
+
+    fn workflow(&self) -> WorkflowId {
+        WorkflowId::TimeSeries
+    }
+
+    fn rule_selection(&self) -> Option<WorkflowRuleSelection<'_>> {
+        Some(WorkflowRuleSelection {
+            workflow: WorkflowId::TimeSeries,
+            matches_source: &matches_time_series_rule,
+            matches_compiled: &keep_all_compiled,
+        })
+    }
+
+    fn survey_file(
+        &self,
+        file: &SurveyFile,
+        root: &syntax::Root,
+        lint: Option<(&Workspace, &ScanCache<'_>)>,
+    ) -> Self::FileFacts {
+        let catalog_findings = lint.map_or_else(Vec::new, |(workspace, scan_cache)| {
+            check_catalog(
+                workspace,
+                scan_cache,
+                &file.path,
+                &file.text,
+                root,
+                &file.shown,
+                &file.named,
+            )
+            .iter()
+            .map(CachedFinding::from)
+            .collect()
+        });
+        let static_findings =
+            static_rules::findings_parsed(self.configs, root, &file.shown, &file.named);
+        let cv_windows = static_rules::cv_windows_parsed(root, &file.shown);
+        TimeSeriesFileFacts {
+            catalog_findings,
+            static_findings,
+            cv_windows,
+        }
+    }
+
+    fn run_runtime(&self) -> Result<Self::RuntimeFacts> {
+        match self
+            .spec
+            .map(|command| measure(command, &self.directory))
+            .transpose()
+        {
+            Ok(facts) => Ok(facts),
+            Err(error) if self.policy == AdapterPolicy::BestEffort => {
+                Ok(Some(json!({"error": error.to_string()})))
+            }
+            Err(error) => Err(error),
+        }
+    }
+
+    fn aggregate(
+        &self,
+        _snapshot: &SurveySnapshot,
+        entries: Vec<(&SurveyFile, Self::FileFacts)>,
+        facts: Self::RuntimeFacts,
+    ) -> Result<Self::Output> {
+        let intermittent = facts
+            .as_ref()
+            .is_some_and(|facts| rows(facts, "series").any(is_intermittent));
+        let runtime_gaps = facts.as_ref().is_some_and(|facts| {
+            rows(facts, "series").any(|series| series["gaps"].as_u64().is_some_and(|gaps| gaps > 0))
+        });
+        let mut findings = Vec::new();
+        let mut cv_windows = Vec::new();
+        let mut first_place = None;
+        let file_count = entries.len();
+        for (file, outcome) in entries {
+            if first_place.is_none() {
+                first_place = Some((file.shown.clone(), file.named.clone()));
+            }
+            findings.extend(
+                outcome
+                    .catalog_findings
+                    .into_iter()
+                    .map(LedgerFinding::from),
+            );
+            for conditional in outcome.static_findings {
+                let active = match conditional.condition {
+                    RuntimeCondition::Always => true,
+                    RuntimeCondition::NeedsIntermittent => intermittent,
+                    RuntimeCondition::NeedsRuntimeGaps => runtime_gaps,
+                };
+                if active {
+                    findings.push(LedgerFinding::from(conditional.finding));
+                }
+            }
+            cv_windows.extend(outcome.cv_windows);
+        }
+        let (shown, tracked) = first_place.unwrap_or_else(|| {
+            let shown = self
+                .paths
+                .first()
+                .map_or_else(|| ".".to_owned(), |path| self.tree.shown(path));
+            (shown.clone(), shown)
+        });
+        if let Some(facts) = &facts {
+            add_runtime_findings(facts, &shown, &tracked, &mut findings);
+        }
+        let catalog = QuestionCatalog::cached(CATALOG)?;
+        let checklist =
+            build_series_checklist(facts.as_ref().unwrap_or(&Value::Null), catalog, &tracked);
+        Ok(SurveyOutput {
+            read: Read {
+                files: file_count,
+                facts,
+                cv_windows,
+            },
+            findings: ledger::named(findings),
+            checklist,
+        })
+    }
+}
+
 pub(super) fn survey(
     paths: &[PathBuf],
     tree: Tree<'_>,
@@ -38,97 +192,35 @@ pub(super) fn survey(
     spec: Option<&str>,
     policy: AdapterPolicy,
 ) -> Result<SurveyOutput<Kind, Read>> {
-    let listing = Listing::of(paths, tree, top, commit)?;
+    let snapshot = SurveySnapshot::load_python(paths, tree, top, commit)?;
+    survey_on_snapshot(paths, tree, &snapshot, None, spec, policy)
+}
+
+pub(super) fn survey_on_snapshot(
+    paths: &[PathBuf],
+    tree: Tree<'_>,
+    snapshot: &SurveySnapshot,
+    parsed_roots: Option<&survey_engine::SharedParsedRoots>,
+    spec: Option<&str>,
+    policy: AdapterPolicy,
+) -> Result<SurveyOutput<Kind, Read>> {
     let cwd = std::env::current_dir()?;
     let root = tree.top.unwrap_or(&cwd);
     let directory = if policy == AdapterPolicy::Required || tree.shown_from.is_some() {
-        root
+        root.to_path_buf()
     } else {
-        &cwd
+        cwd
     };
-    let facts = match spec.map(|command| measure(command, directory)).transpose() {
-        Ok(facts) => facts,
-        Err(error) if policy == AdapterPolicy::BestEffort => {
-            Some(json!({"error": error.to_string()}))
-        }
-        Err(error) => return Err(error),
-    };
-    let workspace = Workspace::open(
-        root.to_path_buf(),
-        None,
-        &Filters {
-            rules: packs_for_workflow(WorkflowId::TimeSeries)
-                .iter()
-                .copied()
-                .map(str::to_owned)
-                .collect(),
-            severity: None,
-        },
-    )?;
     let configs = static_rules::configs()?;
-    let demand = if facts
-        .as_ref()
-        .is_some_and(|facts| rows(facts, "series").any(is_intermittent))
-    {
-        static_rules::Demand::Intermittent
-    } else {
-        static_rules::Demand::Unclassified
+    let workflow = TimeSeriesWorkflow {
+        paths,
+        tree,
+        directory,
+        spec,
+        policy,
+        configs,
     };
-    let runtime_gaps = if facts.as_ref().is_some_and(|facts| {
-        rows(facts, "series").any(|series| series["gaps"].as_u64().is_some_and(|gaps| gaps > 0))
-    }) {
-        static_rules::Gaps::Present
-    } else {
-        static_rules::Gaps::Absent
-    };
-    let mut findings = Vec::new();
-    let mut cv_windows = Vec::new();
-    let mut files = Vec::new();
-    for (path, language) in &listing.files {
-        if *language != SupportLang::Python {
-            continue;
-        }
-        let Some((text, absolute)) = listing.text(path).zip(listing.absolute(path)) else {
-            continue;
-        };
-        let shown = tree.shown(path);
-        let tracked = tree.tracked(&absolute).unwrap_or_else(|| shown.clone());
-        findings.extend(check_catalog(&workspace, path, &text, &shown, &tracked));
-        findings.extend(static_rules::findings(
-            &configs,
-            &text,
-            &shown,
-            &tracked,
-            demand,
-            runtime_gaps,
-        ));
-        cv_windows.extend(static_rules::cv_windows(&text).into_iter().map(|mut call| {
-            call["file"] = json!(shown);
-            call
-        }));
-        files.push((shown, tracked));
-    }
-    let (shown, tracked) = files.first().cloned().unwrap_or_else(|| {
-        let shown = paths
-            .first()
-            .map_or_else(|| ".".to_owned(), |path| tree.shown(path));
-        (shown.clone(), shown)
-    });
-    if let Some(facts) = &facts {
-        add_runtime_findings(facts, &shown, &tracked, &mut findings);
-    }
-    let catalog = QuestionCatalog::load(CATALOG)?;
-    let checklist =
-        build_series_checklist(facts.as_ref().unwrap_or(&Value::Null), &catalog, &tracked);
-    Ok(SurveyOutput {
-        read: Read {
-            files: files.len(),
-            facts,
-            cv_windows,
-        },
-        findings: ledger::named(findings),
-        checklist,
-    })
+    survey_engine::run_on_snapshot(paths, tree, snapshot, parsed_roots, &workflow)
 }
 
 fn rows<'a>(facts: &'a Value, field: &str) -> impl Iterator<Item = &'a Value> {
@@ -163,13 +255,21 @@ fn is_intermittent(series: &Value) -> bool {
 
 fn check_catalog(
     workspace: &Workspace,
+    scan_cache: &ScanCache<'_>,
     path: &Path,
     text: &str,
+    root: &syntax::Root,
     shown: &str,
     tracked: &str,
 ) -> Vec<LedgerFinding<Kind>> {
-    workspace
-        .analyze(source::File::on_disk(path), text)
+    scan_cache
+        .report_parsed(
+            source::File::on_disk(path),
+            text,
+            root,
+            &workspace.settings,
+            ReportMode::FindingsOnly,
+        )
         .found
         .iter()
         .filter_map(|report| {

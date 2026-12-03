@@ -6,16 +6,18 @@ use std::fmt::Write as _;
 use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::sync::OnceLock;
 
 use anyhow::{Context, Result};
 use rayon::prelude::*;
 use serde::Serialize;
 
-use crate::check::FixMode;
+use crate::catalog::Filters;
 use crate::ledger::{self, AuditSurvey, RecordedDebt, Tree, WorkflowId};
 use crate::output::Format;
 use crate::report::{Issue, Position};
 use crate::severity::Severity;
+use crate::workspace::Workspace;
 
 /// Default static workflows run when `--workflows` is not passed.
 const DEFAULT_WORKFLOWS: &[WorkflowId] = &[
@@ -243,86 +245,13 @@ fn run_tree_audit(
 ) -> Result<TreeAudit> {
     let (check_res, workflows_res) = rayon::join(
         || {
-            let workspace = ledger::rules_workspace(paths, tree)?;
-            let check_report = workspace.check(paths, FixMode::Apply(None))?;
+            let root = ledger::rules_workspace_root(paths, tree);
+            let (workspace, scanned) =
+                Workspace::scan_check_with_fix(root, None, &Filters::default(), paths, None)?;
+            let check_report = workspace.check_report(scanned, 0)?;
             Ok::<_, anyhow::Error>(summarize_issues(&check_report.issues, tree))
         },
-        || {
-            let mut enhance_tracks = Vec::new();
-            let mut other_workflows = Vec::new();
-            for &workflow in workflows {
-                match workflow {
-                    WorkflowId::Harden => enhance_tracks.push(crate::enhance::Track::Harden),
-                    WorkflowId::Discover => enhance_tracks.push(crate::enhance::Track::Discover),
-                    WorkflowId::Untangle => enhance_tracks.push(crate::enhance::Track::Untangle),
-                    WorkflowId::Optimize => enhance_tracks.push(crate::enhance::Track::Optimize),
-                    _ => other_workflows.push(workflow),
-                }
-            }
-            if enhance_tracks.len() >= 2 {
-                let (enhance_res, other_res) = rayon::join(
-                    || {
-                        let need_history =
-                            enhance_tracks.contains(&crate::enhance::Track::Untangle);
-                        let (history, snapshot) = rayon::join(
-                            || {
-                                if need_history {
-                                    top.map_or_else(crate::untangle::History::default, |repo| {
-                                        crate::untangle::History::read(repo, commit)
-                                    })
-                                } else {
-                                    crate::untangle::History::default()
-                                }
-                            },
-                            || {
-                                crate::ledger::survey_snapshot::SurveySnapshot::load(
-                                    paths, tree, top, commit,
-                                )
-                            },
-                        );
-                        crate::enhance::survey_tracks_on_snapshot(
-                            paths,
-                            tree,
-                            &snapshot?,
-                            &history,
-                            &enhance_tracks,
-                        )
-                    },
-                    || {
-                        other_workflows
-                            .par_iter()
-                            .map(|&workflow| {
-                                let result =
-                                    run_static_workflow(workflow, paths, tree, top, commit)?;
-                                Ok((workflow, result))
-                            })
-                            .collect::<Result<Vec<(WorkflowId, AuditSurvey)>>>()
-                    },
-                );
-                let mut by_workflow = BTreeMap::new();
-                for (track, survey) in enhance_res? {
-                    by_workflow.insert(track.workflow(), survey);
-                }
-                for (workflow, survey) in other_res? {
-                    by_workflow.insert(workflow, survey);
-                }
-                let mut ordered = Vec::with_capacity(workflows.len());
-                for &workflow in workflows {
-                    if let Some(survey) = by_workflow.remove(&workflow) {
-                        ordered.push((workflow, survey));
-                    }
-                }
-                Ok(ordered)
-            } else {
-                workflows
-                    .par_iter()
-                    .map(|&workflow| {
-                        let result = run_static_workflow(workflow, paths, tree, top, commit)?;
-                        Ok((workflow, result))
-                    })
-                    .collect::<Result<Vec<(WorkflowId, AuditSurvey)>>>()
-            }
-        },
+        || run_audit_workflows(paths, tree, top, commit, workflows),
     );
     let (issues, severities) = check_res?;
     let surveyed = workflows_res?;
@@ -331,6 +260,134 @@ fn run_tree_audit(
         severities,
         workflows: surveyed,
     })
+}
+
+fn partition_audit_workflows(
+    workflows: &[WorkflowId],
+) -> (Vec<crate::enhance::Track>, Vec<WorkflowId>, Vec<WorkflowId>) {
+    let mut enhance_tracks = Vec::new();
+    let mut domain_workflows = Vec::new();
+    let mut other_workflows = Vec::new();
+    for &workflow in workflows {
+        match workflow {
+            WorkflowId::Harden => enhance_tracks.push(crate::enhance::Track::Harden),
+            WorkflowId::Discover => enhance_tracks.push(crate::enhance::Track::Discover),
+            WorkflowId::Untangle => enhance_tracks.push(crate::enhance::Track::Untangle),
+            WorkflowId::Optimize => enhance_tracks.push(crate::enhance::Track::Optimize),
+            WorkflowId::DataPrep
+            | WorkflowId::TimeSeries
+            | WorkflowId::FeatureEngineering
+            | WorkflowId::Modeling
+            | WorkflowId::MathOpt
+            | WorkflowId::Dspy => domain_workflows.push(workflow),
+            _ => other_workflows.push(workflow),
+        }
+    }
+    (enhance_tracks, domain_workflows, other_workflows)
+}
+
+fn run_audit_workflows(
+    paths: &[PathBuf],
+    tree: Tree<'_>,
+    top: Option<&Path>,
+    commit: &str,
+    workflows: &[WorkflowId],
+) -> Result<Vec<(WorkflowId, AuditSurvey)>> {
+    let (enhance_tracks, domain_workflows, other_workflows) = partition_audit_workflows(workflows);
+    if enhance_tracks.len() + domain_workflows.len() < 2 {
+        return workflows
+            .par_iter()
+            .map(|&workflow| {
+                let result = run_static_workflow(workflow, paths, tree, top, commit)?;
+                Ok((workflow, result))
+            })
+            .collect();
+    }
+    let need_history = enhance_tracks.contains(&crate::enhance::Track::Untangle);
+    let need_all_langs = !enhance_tracks.is_empty();
+    let (history, snapshot) = rayon::join(
+        || {
+            if need_history {
+                top.map_or_else(crate::untangle::History::default, |repo| {
+                    crate::untangle::History::read(repo, commit)
+                })
+            } else {
+                crate::untangle::History::default()
+            }
+        },
+        || {
+            if need_all_langs {
+                crate::ledger::survey_snapshot::SurveySnapshot::load(paths, tree, top, commit)
+            } else {
+                crate::ledger::survey_snapshot::SurveySnapshot::load_python(
+                    paths, tree, top, commit,
+                )
+            }
+        },
+    );
+    let snapshot = snapshot?;
+    let parsed_roots: Vec<OnceLock<crate::syntax::Root>> =
+        (0..snapshot.files.len()).map(|_| OnceLock::new()).collect();
+    let ((enhance_res, domain_res), other_res) = rayon::join(
+        || {
+            rayon::join(
+                || {
+                    if enhance_tracks.is_empty() {
+                        Ok(Vec::new())
+                    } else {
+                        crate::enhance::survey_tracks_on_snapshot(
+                            paths,
+                            tree,
+                            &snapshot,
+                            &history,
+                            &enhance_tracks,
+                        )
+                    }
+                },
+                || {
+                    domain_workflows
+                        .par_iter()
+                        .map(|&workflow| {
+                            let result = run_domain_workflow_on_snapshot(
+                                workflow,
+                                paths,
+                                tree,
+                                &snapshot,
+                                Some(&parsed_roots),
+                            )?;
+                            Ok((workflow, result))
+                        })
+                        .collect::<Result<Vec<(WorkflowId, AuditSurvey)>>>()
+                },
+            )
+        },
+        || {
+            other_workflows
+                .par_iter()
+                .map(|&workflow| {
+                    let result = run_static_workflow(workflow, paths, tree, top, commit)?;
+                    Ok((workflow, result))
+                })
+                .collect::<Result<Vec<(WorkflowId, AuditSurvey)>>>()
+        },
+    );
+    let mut by_workflow = BTreeMap::new();
+    for (track, survey) in enhance_res? {
+        by_workflow.insert(track.workflow(), survey);
+    }
+    for (workflow, survey) in domain_res? {
+        by_workflow.insert(workflow, survey);
+    }
+    for (workflow, survey) in other_res? {
+        by_workflow.insert(workflow, survey);
+    }
+    let mut ordered = Vec::with_capacity(workflows.len());
+    for &workflow in workflows {
+        if let Some(survey) = by_workflow.remove(&workflow) {
+            ordered.push((workflow, survey));
+        }
+    }
+    Ok(ordered)
 }
 
 fn summarize_issues(issues: &[Issue], tree: Tree<'_>) -> (Vec<IssueRecord>, SeverityCounts) {
@@ -359,6 +416,39 @@ fn summarize_issues(issues: &[Issue], tree: Tree<'_>) -> (Vec<IssueRecord>, Seve
         });
     }
     (records, counts)
+}
+
+fn run_domain_workflow_on_snapshot(
+    workflow: WorkflowId,
+    paths: &[PathBuf],
+    tree: Tree<'_>,
+    snapshot: &crate::ledger::survey_snapshot::SurveySnapshot,
+    parsed_roots: Option<&crate::ledger::survey_engine::SharedParsedRoots>,
+) -> Result<AuditSurvey> {
+    match workflow {
+        WorkflowId::DataPrep => {
+            crate::data_prep::audit_survey_on_snapshot(paths, tree, snapshot, parsed_roots)
+        }
+        WorkflowId::TimeSeries => {
+            crate::time_series::audit_survey_on_snapshot(paths, tree, snapshot, parsed_roots)
+        }
+        WorkflowId::FeatureEngineering => crate::feature_engineering::audit_survey_on_snapshot(
+            paths,
+            tree,
+            snapshot,
+            parsed_roots,
+        ),
+        WorkflowId::Modeling => {
+            crate::modeling::audit_survey_on_snapshot(paths, tree, snapshot, parsed_roots)
+        }
+        WorkflowId::MathOpt => {
+            crate::math_opt::audit_survey_on_snapshot(paths, tree, snapshot, parsed_roots)
+        }
+        WorkflowId::Dspy => {
+            crate::dspy::audit_survey_on_snapshot(paths, tree, snapshot, parsed_roots)
+        }
+        _ => unreachable!("non-domain workflow dispatched to domain snapshot runner"),
+    }
 }
 
 fn run_static_workflow(

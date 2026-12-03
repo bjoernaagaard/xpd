@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::sync::OnceLock;
 
 use anyhow::{Context as _, Result, ensure};
 use ast_grep_language::SupportLang;
@@ -11,24 +12,39 @@ use clap::ValueEnum;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::catalog::Filters;
-use crate::ledger::gix_source::Listing;
+use crate::ledger::fact_cache::CachedFinding;
+use crate::ledger::survey_engine::{self, WorkflowSurvey};
+use crate::ledger::survey_snapshot::{SurveyFile, SurveySnapshot};
 use crate::ledger::{
-    self, AdapterPolicy, Goal, PackScanTarget, QuestionCatalog, Select, SurveyOutput, Tree,
-    WorkflowId,
+    self, AdapterPolicy, Goal, LedgerFinding, PackScanTarget, QuestionCatalog, Select,
+    SurveyOutput, Tree, WorkflowId,
 };
 use crate::output::Format;
+use crate::pack::{RuleCandidate, WorkflowRuleSelection};
+use crate::scan::ScanCache;
 use crate::syntax::{self, Node};
 use crate::workspace::Workspace;
 
 const OPT_CATALOG: &str = include_str!("../rules/xpd/math-opt.yml");
 const SOLVER_FACTS: &str = include_str!("../py/solver_facts.py");
+const OPT_KEYWORDS: &[&str] = &["cvxpy", "pymc", "pymoo", "skfolio"];
 
 #[derive(Deserialize, Serialize)]
 struct OptCatalog {
     #[serde(flatten)]
     checklist: QuestionCatalog,
     rules: BTreeMap<String, Kind>,
+}
+
+impl OptCatalog {
+    fn cached() -> Result<&'static Self> {
+        static CACHED: OnceLock<OptCatalog> = OnceLock::new();
+        if let Some(catalog) = CACHED.get() {
+            return Ok(catalog);
+        }
+        let parsed: OptCatalog = serde_saphyr::from_str(OPT_CATALOG)?;
+        Ok(CACHED.get_or_init(|| parsed))
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
@@ -116,6 +132,25 @@ pub(crate) fn audit_survey(
     commit: &str,
 ) -> Result<ledger::AuditSurvey> {
     ledger::audit_survey_with(paths, tree, top, commit, survey_problems)
+}
+
+/// Runs a static math-opt survey on an already-loaded `xpd audit` snapshot.
+pub(crate) fn audit_survey_on_snapshot(
+    paths: &[PathBuf],
+    tree: Tree<'_>,
+    snapshot: &SurveySnapshot,
+    parsed_roots: Option<&survey_engine::SharedParsedRoots>,
+) -> Result<ledger::AuditSurvey> {
+    Ok(ledger::AuditSurvey::from_output(
+        survey_problems_on_snapshot(
+            paths,
+            tree,
+            snapshot,
+            parsed_roots,
+            None,
+            AdapterPolicy::BestEffort,
+        )?,
+    ))
 }
 
 impl MathOptArgs {
@@ -252,95 +287,238 @@ fn inventory_file(root: &Node<'_>, file: &str) -> Vec<Problem> {
         .collect()
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct CachedProblem {
+    id: String,
+    file: String,
+    line: usize,
+    kind: String,
+    name: String,
+    front: bool,
+}
+
+impl From<&Problem> for CachedProblem {
+    fn from(problem: &Problem) -> Self {
+        Self {
+            id: problem.id.clone(),
+            file: problem.file.clone(),
+            line: problem.line,
+            kind: problem.kind.to_owned(),
+            name: problem.name.clone(),
+            front: problem.front,
+        }
+    }
+}
+
+impl CachedProblem {
+    fn into_problem(self) -> Option<Problem> {
+        let kind = match self.kind.as_str() {
+            "cvxpy" => "cvxpy",
+            "pymoo" => "pymoo",
+            "skfolio" => "skfolio",
+            _ => return None,
+        };
+        Some(Problem {
+            id: self.id,
+            file: self.file,
+            line: self.line,
+            kind,
+            name: self.name,
+            front: self.front,
+        })
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct OptFileFacts {
+    problems: Vec<CachedProblem>,
+    findings: Vec<(CachedFinding<Kind>, String)>,
+}
+
+fn matches_math_opt_rule(candidate: RuleCandidate<'_>) -> bool {
+    let Ok(catalog) = OptCatalog::cached() else {
+        return false;
+    };
+    let qualified = format!("{}/{}", candidate.module, candidate.public_id);
+    catalog.rules.contains_key(&qualified)
+}
+
+fn keep_all_compiled(_rule: &crate::rule::Rule) -> bool {
+    true
+}
+
+struct MathOptWorkflow<'a> {
+    root: PathBuf,
+    catalog: &'static OptCatalog,
+    adapter: Option<&'a str>,
+}
+
+impl WorkflowSurvey for MathOptWorkflow<'_> {
+    type FileFacts = OptFileFacts;
+    type RuntimeFacts = Option<Value>;
+    type Output = SurveyOutput<Kind, OptRead>;
+
+    fn workflow(&self) -> WorkflowId {
+        WorkflowId::MathOpt
+    }
+
+    fn accepts_file(&self, file: &SurveyFile) -> bool {
+        file.language == SupportLang::Python
+            && OPT_KEYWORDS
+                .iter()
+                .any(|keyword| file.text.contains(keyword))
+    }
+
+    fn rule_selection(&self) -> Option<WorkflowRuleSelection<'_>> {
+        Some(WorkflowRuleSelection {
+            workflow: WorkflowId::MathOpt,
+            matches_source: &matches_math_opt_rule,
+            matches_compiled: &keep_all_compiled,
+        })
+    }
+
+    fn uses_scope_index(&self) -> bool {
+        true
+    }
+
+    fn survey_file(
+        &self,
+        file: &SurveyFile,
+        root: &syntax::Root,
+        lint: Option<(&Workspace, &ScanCache<'_>)>,
+    ) -> Self::FileFacts {
+        let rel = file
+            .tracked
+            .clone()
+            .or_else(|| {
+                file.absolute
+                    .strip_prefix(&self.root)
+                    .ok()
+                    .map(|path| path.to_string_lossy().into_owned())
+            })
+            .unwrap_or_else(|| file.shown.clone());
+        let problems: Vec<CachedProblem> = inventory_file(&root.root(), &rel)
+            .iter()
+            .map(CachedProblem::from)
+            .collect();
+        let findings = lint.map_or_else(Vec::new, |(workspace, scan_cache)| {
+            let target = PackScanTarget {
+                file: &rel,
+                shown: &rel,
+                absolute: &file.absolute,
+                text: &file.text,
+                weight: 1,
+            };
+            ledger::scan_pack_rule_findings(
+                workspace,
+                scan_cache,
+                &self.catalog.rules,
+                root,
+                &target,
+            )
+            .into_iter()
+            .map(|(finding, rule)| (CachedFinding::from(&finding), rule))
+            .collect()
+        });
+        OptFileFacts { problems, findings }
+    }
+
+    fn run_runtime(&self) -> Result<Self::RuntimeFacts> {
+        self.adapter
+            .map(|adapter| {
+                ledger::adapter_runner::invoke_adapter(adapter, &self.root, SOLVER_FACTS)
+                    .with_context(|| format!("math-opt adapter `{adapter}` failed"))
+            })
+            .transpose()
+    }
+
+    fn aggregate(
+        &self,
+        _snapshot: &SurveySnapshot,
+        entries: Vec<(&SurveyFile, Self::FileFacts)>,
+        runtime: Self::RuntimeFacts,
+    ) -> Result<Self::Output> {
+        let mut problems = Vec::new();
+        let mut findings = Vec::new();
+        let mut source_rules = BTreeMap::new();
+        for (_, outcome) in entries {
+            problems.extend(
+                outcome
+                    .problems
+                    .into_iter()
+                    .filter_map(CachedProblem::into_problem),
+            );
+            for (finding, rule) in outcome.findings {
+                let finding = LedgerFinding::from(finding);
+                source_rules.insert(finding.key.clone(), rule);
+                findings.push(finding);
+            }
+        }
+        let facts = match (self.adapter, runtime) {
+            (Some(adapter), Some(document)) => {
+                validate_solver_facts(document, &problems, &self.catalog.checklist)
+                    .with_context(|| format!("math-opt adapter `{adapter}` failed"))?
+            }
+            _ => Value::Null,
+        };
+        let mut checklist = Vec::new();
+        for problem in &problems {
+            checklist.extend(
+                self.catalog
+                    .checklist
+                    .checklist(
+                        BTreeSet::from([(problem.id.clone(), problem.file.clone())]),
+                        problem.kind,
+                    )
+                    .into_iter()
+                    .filter(|item| match item.question.as_str() {
+                        "portfolio-validation"
+                        | "portfolio-implementation"
+                        | "development-evidence" => problem.kind == "skfolio",
+                        "front-quality" => problem.front,
+                        _ => true,
+                    }),
+            );
+        }
+        let mut findings = ledger::named(findings);
+        for entry in &mut findings {
+            entry.source_rule = source_rules.get(&entry.finding.key).cloned();
+        }
+        Ok(SurveyOutput {
+            read: OptRead { problems, facts },
+            findings,
+            checklist,
+        })
+    }
+}
+
 fn survey_problems(
     paths: &[PathBuf],
     tree: Tree<'_>,
     top: Option<&Path>,
     commit: &str,
     adapter: Option<&str>,
+    policy: AdapterPolicy,
+) -> Result<SurveyOutput<Kind, OptRead>> {
+    let snapshot = SurveySnapshot::load_python(paths, tree, top, commit)?;
+    survey_problems_on_snapshot(paths, tree, &snapshot, None, adapter, policy)
+}
+
+fn survey_problems_on_snapshot(
+    paths: &[PathBuf],
+    tree: Tree<'_>,
+    snapshot: &SurveySnapshot,
+    parsed_roots: Option<&survey_engine::SharedParsedRoots>,
+    adapter: Option<&str>,
     _policy: AdapterPolicy,
 ) -> Result<SurveyOutput<Kind, OptRead>> {
-    let catalog: OptCatalog = serde_saphyr::from_str(OPT_CATALOG)?;
-    let listing = Listing::of(paths, tree, top, commit)?;
+    let catalog = OptCatalog::cached()?;
     let cwd = std::env::current_dir()?;
-    let root = tree.top.unwrap_or(&cwd);
-    let workspace = Workspace::open(
-        root.to_path_buf(),
-        None,
-        &Filters {
-            rules: catalog.rules.keys().cloned().collect(),
-            severity: None,
-        },
-    )?;
-    let mut problems = Vec::new();
-    let mut findings = Vec::new();
-    let mut source_rules = BTreeMap::new();
-    for (path, language) in &listing.files {
-        if *language != SupportLang::Python {
-            continue;
-        }
-        let (Some(text), Some(absolute)) = (listing.text(path), listing.absolute(path)) else {
-            continue;
-        };
-        let file = tree
-            .tracked(&absolute)
-            .or_else(|| {
-                absolute
-                    .strip_prefix(root)
-                    .ok()
-                    .map(|path| path.to_string_lossy().into_owned())
-            })
-            .unwrap_or_else(|| tree.shown(path));
-        let parsed = syntax::parse(&text);
-        problems.extend(inventory_file(&parsed.root(), &file));
-        let target = PackScanTarget {
-            file: &file,
-            shown: &file,
-            absolute: &absolute,
-            text: &text,
-            weight: 1,
-        };
-        for (finding, rule) in
-            ledger::scan_pack_rule_findings(&workspace, &catalog.rules, &parsed.root(), &target)
-        {
-            source_rules.insert(finding.key.clone(), rule);
-            findings.push(finding);
-        }
-    }
-    let facts = adapter
-        .map(|adapter| {
-            ledger::adapter_runner::invoke_adapter(adapter, root, SOLVER_FACTS)
-                .and_then(|document| validate_solver_facts(document, &problems, &catalog.checklist))
-                .with_context(|| format!("math-opt adapter `{adapter}` failed"))
-        })
-        .transpose()?
-        .unwrap_or(Value::Null);
-    let mut checklist = Vec::new();
-    for problem in &problems {
-        checklist.extend(
-            catalog
-                .checklist
-                .checklist(
-                    BTreeSet::from([(problem.id.clone(), problem.file.clone())]),
-                    problem.kind,
-                )
-                .into_iter()
-                .filter(|item| match item.question.as_str() {
-                    "portfolio-validation"
-                    | "portfolio-implementation"
-                    | "development-evidence" => problem.kind == "skfolio",
-                    "front-quality" => problem.front,
-                    _ => true,
-                }),
-        );
-    }
-    let mut findings = ledger::named(findings);
-    for entry in &mut findings {
-        entry.source_rule = source_rules.get(&entry.finding.key).cloned();
-    }
-    Ok(SurveyOutput {
-        read: OptRead { problems, facts },
-        findings,
-        checklist,
-    })
+    let root = tree.top.unwrap_or(&cwd).to_path_buf();
+    let workflow = MathOptWorkflow {
+        root,
+        catalog,
+        adapter,
+    };
+    survey_engine::run_on_snapshot(paths, tree, snapshot, parsed_roots, &workflow)
 }

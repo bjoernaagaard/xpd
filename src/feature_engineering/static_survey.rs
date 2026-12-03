@@ -1,19 +1,25 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
 use anyhow::{Context as _, Result, ensure};
 use ast_grep_language::SupportLang;
 use clap::ValueEnum;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::catalog::Filters;
-use crate::graph::Graph;
+use crate::graph::{self, FileGraphPart, Graph};
+use crate::ledger::fact_cache::CachedFinding;
 use crate::ledger::gix_source::Listing;
 use crate::ledger::python_ast::{called_method_name, imports_of, is_cv_search_estimator};
+use crate::ledger::survey_engine::{self, WorkflowSurvey};
+use crate::ledger::survey_snapshot::{SurveyFile, SurveySnapshot};
 use crate::ledger::{
     self, AdapterPolicy, FindingPlace, LedgerFinding, QuestionCatalog, SurveyOutput, Tree,
+    WorkflowId,
 };
+use crate::pack::{RuleCandidate, WorkflowRuleSelection};
+use crate::scan::{ReportMode, ScanCache};
 use crate::source;
 use crate::syntax::{self, Node};
 use crate::workspace::Workspace;
@@ -33,6 +39,193 @@ impl Read {
     }
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct FeatureFileFacts {
+    findings: Vec<CachedFinding<Kind>>,
+    graph: FileGraphPart,
+}
+
+fn known_rules() -> &'static BTreeMap<&'static str, Kind> {
+    static KNOWN: OnceLock<BTreeMap<&'static str, Kind>> = OnceLock::new();
+    KNOWN.get_or_init(|| {
+        Kind::value_variants()
+            .iter()
+            .copied()
+            .map(|kind| (kind.source_rule(), kind))
+            .filter(|(rule, _)| !rule.starts_with("feature-engineering/"))
+            .collect()
+    })
+}
+
+fn matches_feature_rule(candidate: RuleCandidate<'_>) -> bool {
+    let qualified = format!("{}/{}", candidate.module, candidate.public_id);
+    known_rules().contains_key(qualified.as_str())
+}
+
+fn keep_all_compiled(_rule: &crate::rule::Rule) -> bool {
+    true
+}
+
+struct FeatureEngineeringWorkflow<'a> {
+    root: &'a Path,
+    manifest: Option<Manifest>,
+    adapter: Option<&'a str>,
+    policy: AdapterPolicy,
+}
+
+impl WorkflowSurvey for FeatureEngineeringWorkflow<'_> {
+    type FileFacts = FeatureFileFacts;
+    type RuntimeFacts = Value;
+    type Output = SurveyOutput<Kind, Read>;
+
+    fn workflow(&self) -> WorkflowId {
+        WorkflowId::FeatureEngineering
+    }
+
+    fn accepts_file(&self, file: &SurveyFile) -> bool {
+        file.language == SupportLang::Python && file.tracked.is_some()
+    }
+
+    fn rule_selection(&self) -> Option<WorkflowRuleSelection<'_>> {
+        Some(WorkflowRuleSelection {
+            workflow: WorkflowId::FeatureEngineering,
+            matches_source: &matches_feature_rule,
+            matches_compiled: &keep_all_compiled,
+        })
+    }
+
+    fn uses_scope_index(&self) -> bool {
+        true
+    }
+
+    fn survey_file(
+        &self,
+        file: &SurveyFile,
+        root: &syntax::Root,
+        lint: Option<(&Workspace, &ScanCache<'_>)>,
+    ) -> Self::FileFacts {
+        let owner = file.tracked.as_deref().unwrap_or(&file.named);
+        let mut findings = Vec::new();
+        if let Some((workspace, scan_cache)) = lint {
+            append_pack_findings(
+                workspace,
+                scan_cache,
+                self.root,
+                owner,
+                &file.text,
+                root,
+                &mut findings,
+            );
+        }
+        encoder_findings(&root.root(), owner, &mut findings);
+        let graph = graph::extract_file_parsed(&file.text, root);
+        FeatureFileFacts {
+            findings: findings.iter().map(CachedFinding::from).collect(),
+            graph,
+        }
+    }
+
+    fn run_runtime(&self) -> Result<Self::RuntimeFacts> {
+        let features = self
+            .manifest
+            .as_ref()
+            .map_or(&[][..], |manifest| &manifest.features);
+        let implemented = features
+            .iter()
+            .any(|feature| feature.kind == FeatureKind::Feature);
+        ensure!(
+            !implemented || self.adapter.is_some() || self.policy == AdapterPolicy::BestEffort,
+            "recorded feature-engineering with implemented candidates requires an adapter"
+        );
+        match (self.adapter, &self.manifest) {
+            (Some(spec), Some(manifest)) => fold_facts::measure(spec, self.root, manifest),
+            (Some(_), None) => anyhow::bail!(
+                "the feature-engineering adapter needs feature-engineering.json at the Git root, with the target, prediction cutoff, baseline and candidates"
+            ),
+            (None, _) => Ok(Value::Null),
+        }
+    }
+
+    fn aggregate(
+        &self,
+        _snapshot: &SurveySnapshot,
+        entries: Vec<(&SurveyFile, Self::FileFacts)>,
+        facts: Self::RuntimeFacts,
+    ) -> Result<Self::Output> {
+        let mut ordered: BTreeMap<&str, (&SurveyFile, Self::FileFacts)> = BTreeMap::new();
+        for (file, outcome) in entries {
+            if let Some(owner) = file.tracked.as_deref() {
+                ordered.insert(owner, (file, outcome));
+            }
+        }
+        let mut findings = Vec::new();
+        let mut graph_parts = Vec::with_capacity(ordered.len());
+        let mut files_by_owner: BTreeMap<&str, &SurveyFile> = BTreeMap::new();
+        for (owner, (file, outcome)) in ordered {
+            files_by_owner.insert(owner, file);
+            findings.extend(outcome.findings.into_iter().map(LedgerFinding::from));
+            graph_parts.push((PathBuf::from(owner), outcome.graph));
+        }
+        let graph = Graph::from_file_parts(graph_parts).to_json();
+        let features = self
+            .manifest
+            .as_ref()
+            .map_or(&[][..], |manifest| &manifest.features);
+        let nodes = feature_nodes(features, &graph)?;
+        let mut computations = Vec::new();
+        if !nodes.is_empty() {
+            let mut by_owner: BTreeMap<&str, Vec<(&Feature, &Value)>> = BTreeMap::new();
+            for (feature, node) in nodes {
+                by_owner
+                    .entry(feature.owner.as_str())
+                    .or_default()
+                    .push((feature, node));
+            }
+            for (owner, owner_nodes) in by_owner {
+                let Some(file) = files_by_owner.get(owner) else {
+                    continue;
+                };
+                let parsed = syntax::parse(&file.text);
+                for (feature, node) in owner_nodes {
+                    let Some(function) = feature_function(&parsed.root(), &node["function"]) else {
+                        continue;
+                    };
+                    if let Some(rolling) = &feature.rolling {
+                        rolling_findings(&function, feature, rolling, &mut findings);
+                    }
+                    if function
+                        .parent()
+                        .is_some_and(|parent| parent.kind() == "module")
+                        && let Some(expression) = node_arithmetic(&function, node)
+                    {
+                        computations.push((feature, position(owner, &function), expression));
+                    }
+                }
+            }
+        }
+        computations.sort_by(|left, right| left.1.cmp(&right.1));
+        computations.dedup_by(|left, right| left.1 == right.1);
+        duplicate_findings(computations, &mut findings);
+        let catalog = QuestionCatalog::cached(CATALOG)?;
+        let checklist = build_checklist(
+            catalog,
+            features,
+            self.manifest.as_ref(),
+            files_by_owner.keys().next().copied(),
+        );
+        let manifest = self.manifest.clone();
+        Ok(SurveyOutput {
+            read: Read {
+                manifest,
+                graph,
+                facts,
+            },
+            findings: ledger::named(findings),
+            checklist,
+        })
+    }
+}
+
 pub(super) fn survey(
     paths: &[PathBuf],
     tree: Tree<'_>,
@@ -41,103 +234,32 @@ pub(super) fn survey(
     adapter: Option<&str>,
     policy: AdapterPolicy,
 ) -> Result<SurveyOutput<Kind, Read>> {
+    let snapshot = SurveySnapshot::load_python(paths, tree, top, commit)?;
+    survey_on_snapshot(paths, tree, &snapshot, None, adapter, policy)
+}
+
+pub(super) fn survey_on_snapshot(
+    paths: &[PathBuf],
+    tree: Tree<'_>,
+    snapshot: &SurveySnapshot,
+    parsed_roots: Option<&survey_engine::SharedParsedRoots>,
+    adapter: Option<&str>,
+    policy: AdapterPolicy,
+) -> Result<SurveyOutput<Kind, Read>> {
     let root = tree
         .top
         .context("feature-engineering needs a Git repository")?;
-    let manifest = read_manifest(root)?;
+    let manifest = read_manifest(root, &snapshot.listing)?;
     if let Some(manifest) = &manifest {
-        validate_manifest(manifest, root, paths)?;
+        validate_manifest(manifest, root, paths, &snapshot.listing)?;
     }
-    let features = manifest
-        .as_ref()
-        .map_or(&[][..], |manifest| &manifest.features);
-    let listing = Listing::of(paths, tree, top, commit)?;
-    let python: BTreeMap<String, _> = listing
-        .files
-        .iter()
-        .filter(|(_, language)| *language == SupportLang::Python)
-        .filter_map(|(path, _)| {
-            let tracked = tree.tracked(&listing.absolute(path)?)?;
-            Some((tracked, listing.text(path)?))
-        })
-        .collect();
-    let graph_paths: Vec<_> = python.keys().map(PathBuf::from).collect();
-    let graph = Graph::read(root, &graph_paths).to_json();
-    let nodes = feature_nodes(features, &graph)?;
-    let known_rules: BTreeMap<_, _> = Kind::value_variants()
-        .iter()
-        .copied()
-        .map(|kind| (kind.source_rule(), kind))
-        .filter(|(rule, _)| !rule.starts_with("feature-engineering/"))
-        .collect();
-    let workspace = Workspace::open(
-        root.to_path_buf(),
-        None,
-        &Filters {
-            rules: known_rules.keys().map(|rule| (*rule).to_owned()).collect(),
-            severity: None,
-        },
-    )?;
-    let mut findings = Vec::new();
-    let mut computations = Vec::new();
-    for (owner, text) in &python {
-        append_pack_findings(&workspace, &known_rules, root, owner, text, &mut findings);
-        let parsed = syntax::parse(text);
-        encoder_findings(&parsed.root(), owner, &mut findings);
-        for (feature, node) in nodes
-            .iter()
-            .copied()
-            .filter(|(feature, _)| &feature.owner == owner)
-        {
-            let Some(function) = feature_function(&parsed.root(), &node["function"]) else {
-                continue;
-            };
-            if let Some(rolling) = &feature.rolling {
-                rolling_findings(&function, feature, rolling, &mut findings);
-            }
-            if function
-                .parent()
-                .is_some_and(|parent| parent.kind() == "module")
-                && let Some(expression) = node_arithmetic(&function, node)
-            {
-                computations.push((feature, position(owner, &function), expression));
-            }
-        }
-    }
-    computations.sort_by(|left, right| left.1.cmp(&right.1));
-    computations.dedup_by(|left, right| left.1 == right.1);
-    duplicate_findings(computations, &mut findings);
-
-    let implemented = features
-        .iter()
-        .any(|feature| feature.kind == FeatureKind::Feature);
-    ensure!(
-        !implemented || adapter.is_some() || policy == AdapterPolicy::BestEffort,
-        "recorded feature-engineering with implemented candidates requires an adapter"
-    );
-    let facts = match (adapter, &manifest) {
-        (Some(spec), Some(manifest)) => fold_facts::measure(spec, root, manifest)?,
-        (Some(_), None) => anyhow::bail!(
-            "the feature-engineering adapter needs feature-engineering.json at the Git root, with the target, prediction cutoff, baseline and candidates"
-        ),
-        (None, _) => Value::Null,
+    let workflow = FeatureEngineeringWorkflow {
+        root,
+        manifest,
+        adapter,
+        policy,
     };
-    let catalog = QuestionCatalog::load(CATALOG)?;
-    let checklist = build_checklist(
-        &catalog,
-        features,
-        manifest.as_ref(),
-        python.keys().next().map(String::as_str),
-    );
-    Ok(SurveyOutput {
-        read: Read {
-            manifest,
-            graph,
-            facts,
-        },
-        findings: ledger::named(findings),
-        checklist,
-    })
+    survey_engine::run_on_snapshot(paths, tree, snapshot, parsed_roots, &workflow)
 }
 
 fn build_checklist(
@@ -200,13 +322,21 @@ fn feature_function<'t>(root: &Node<'t>, name: &Value) -> Option<Node<'t>> {
 
 fn append_pack_findings(
     workspace: &Workspace,
-    rules: &BTreeMap<&str, Kind>,
+    scan_cache: &ScanCache<'_>,
     root: &Path,
     owner: &str,
     text: &str,
+    parsed: &syntax::Root,
     findings: &mut Vec<LedgerFinding<Kind>>,
 ) {
-    let linted = workspace.analyze(source::File::on_disk(&root.join(owner)), text);
+    let rules = known_rules();
+    let linted = scan_cache.report_parsed(
+        source::File::on_disk(&root.join(owner)),
+        text,
+        parsed,
+        &workspace.settings,
+        ReportMode::FindingsOnly,
+    );
     for found in &linted.found {
         let issue = found.issue();
         let rule = issue.id.to_string();
@@ -229,7 +359,12 @@ fn append_pack_findings(
 
 /// Reads `feature-engineering.json` at the Git root. A project without one gets the pack and encoder
 /// findings only, because the rolling, duplicate and checklist parts need its declared features.
-fn read_manifest(root: &Path) -> Result<Option<Manifest>> {
+fn read_manifest(root: &Path, listing: &Listing) -> Result<Option<Manifest>> {
+    if let Some(text) = listing.repo_file("feature-engineering.json") {
+        return serde_json::from_str(&text)
+            .map(Some)
+            .context("invalid feature-engineering.json");
+    }
     let bytes = match std::fs::read(root.join("feature-engineering.json")) {
         Ok(bytes) => bytes,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
@@ -240,17 +375,47 @@ fn read_manifest(root: &Path) -> Result<Option<Manifest>> {
         .context("invalid feature-engineering.json")
 }
 
-fn validate_manifest(manifest: &Manifest, root: &Path, paths: &[PathBuf]) -> Result<()> {
+fn validate_owner_in_selected(
+    root: &Path,
+    owner: &Path,
+    selected: &[PathBuf],
+    listing: &Listing,
+    label: &str,
+) -> Result<()> {
+    let joined = root.join(owner);
+    if let Ok(file) = joined.canonicalize() {
+        ensure!(
+            file.is_file()
+                && file.starts_with(root)
+                && selected.iter().any(|path| file.starts_with(path)),
+            "{label} is outside the selected paths"
+        );
+        return Ok(());
+    }
+    ensure!(listing.exists(&joined), "cannot read {label}");
+    ensure!(
+        joined.starts_with(root) && selected.iter().any(|path| joined.starts_with(path)),
+        "{label} is outside the selected paths"
+    );
+    Ok(())
+}
+
+fn validate_manifest(
+    manifest: &Manifest,
+    root: &Path,
+    paths: &[PathBuf],
+    listing: &Listing,
+) -> Result<()> {
     ensure!(
         !manifest.target.trim().is_empty()
             && !manifest.prediction_cutoff.trim().is_empty()
             && !manifest.development.is_null(),
         "manifest needs a target, prediction cutoff and development snapshot"
     );
-    let selected = paths
+    let selected: Vec<PathBuf> = paths
         .iter()
-        .map(std::fs::canonicalize)
-        .collect::<std::io::Result<Vec<_>>>()?;
+        .map(|path| std::fs::canonicalize(path).unwrap_or_else(|_| path.clone()))
+        .collect();
     let mut ids = BTreeSet::new();
     let mut columns = BTreeSet::new();
     columns.insert(manifest.target.as_str());
@@ -278,16 +443,7 @@ fn validate_manifest(manifest: &Manifest, root: &Path, paths: &[PathBuf]) -> Res
             repo_relative(owner),
             "feature {id} needs a repository-relative owner"
         );
-        let file = root
-            .join(owner)
-            .canonicalize()
-            .with_context(|| format!("cannot read owner of feature {id}"))?;
-        ensure!(
-            file.is_file()
-                && file.starts_with(root)
-                && selected.iter().any(|path| file.starts_with(path)),
-            "owner of {id} is outside the selected paths"
-        );
+        validate_owner_in_selected(root, owner, &selected, listing, &format!("owner of {id}"))?;
         if feature.kind == FeatureKind::Feature {
             let column = feature
                 .column
@@ -312,16 +468,13 @@ fn validate_manifest(manifest: &Manifest, root: &Path, paths: &[PathBuf]) -> Res
                 repo_relative(owner_path),
                 "pipeline owner needs a repository-relative path"
             );
-            let file = root
-                .join(owner_path)
-                .canonicalize()
-                .with_context(|| format!("cannot read pipeline owner {owner}"))?;
-            ensure!(
-                file.is_file()
-                    && file.starts_with(root)
-                    && selected.iter().any(|path| file.starts_with(path)),
-                "pipeline owner {owner} is outside the selected paths"
-            );
+            validate_owner_in_selected(
+                root,
+                owner_path,
+                &selected,
+                listing,
+                &format!("pipeline owner {owner}"),
+            )?;
         }
         for column in &pipeline.group_cols {
             ensure!(

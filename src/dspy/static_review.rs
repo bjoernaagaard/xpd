@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::ledger::python_ast::{
     assignments, call_receiver, called_method_name, enclosing_scope, identifier, imports_of,
@@ -29,7 +29,7 @@ const DSPY_PREDICTOR_CONSTRUCTORS: &[&str] = &[
 ];
 
 /// Static inventory entry for one `dspy.Module` subclass.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub(super) struct ModuleSummary {
     pub(super) id: String,
     pub(super) file: String,
@@ -39,7 +39,7 @@ pub(super) struct ModuleSummary {
 }
 
 /// Static inventory entry for one `dspy.Signature` subclass.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub(super) struct SignatureSummary {
     pub(super) file: String,
     pub(super) line: usize,

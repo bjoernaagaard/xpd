@@ -230,6 +230,20 @@ mod commit {
             })
         }
 
+        /// Whether any tree entry (file or folder) exists at `rel_path` in `commit`.
+        pub(crate) fn has_entry_at(&self, commit: &str, rel_path: &Path) -> bool {
+            let rel = below_top(rel_path);
+            if rel.is_empty() {
+                return true;
+            }
+            self.with(|repo| {
+                let id = ObjectId::from_hex(commit.as_bytes())?;
+                let tree = repo.find_commit(id)?.tree()?;
+                Ok(tree.lookup_entry_by_path(&rel)?.is_some())
+            })
+            .unwrap_or(false)
+        }
+
         /// Whether a regular file exists at `rel_path` in `commit`.
         pub(super) fn has_file_at(&self, commit: &str, rel_path: &Path) -> bool {
             let rel = below_top(rel_path);

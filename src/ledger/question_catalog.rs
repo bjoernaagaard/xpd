@@ -1,8 +1,9 @@
 //! Loads and prints YAML question and fact catalogs for ledger workflows.
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::sync::{LazyLock, RwLock};
 
 use anyhow::{Context as _, Result};
 use serde::{Deserialize, Serialize};
@@ -38,10 +39,30 @@ struct CatalogQuestion {
     scope: Option<String>,
 }
 
+static CACHED_CATALOGS: LazyLock<RwLock<HashMap<usize, &'static QuestionCatalog>>> =
+    LazyLock::new(|| RwLock::new(HashMap::new()));
+
 impl QuestionCatalog {
     /// Parses a YAML question catalog string.
     pub(crate) fn load(source: &str) -> Result<Self> {
         serde_saphyr::from_str(source).context("the ledger question catalog does not parse")
+    }
+
+    /// Parses and caches an embedded static YAML question catalog once per process.
+    pub(crate) fn cached(source: &'static str) -> Result<&'static Self> {
+        let key = source.as_ptr().addr();
+        if let Some(&cached) = CACHED_CATALOGS
+            .read()
+            .expect("question catalog cache read lock")
+            .get(&key)
+        {
+            return Ok(cached);
+        }
+        let parsed = Box::leak(Box::new(Self::load(source)?));
+        let mut guard = CACHED_CATALOGS
+            .write()
+            .expect("question catalog cache write lock");
+        Ok(*guard.entry(key).or_insert(parsed))
     }
 
     /// Prints all catalog facts and questions in JSON or plain text.

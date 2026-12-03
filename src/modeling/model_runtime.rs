@@ -2,16 +2,18 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Component, Path, PathBuf};
 
 use anyhow::{Context as _, Result, ensure};
-use ast_grep_language::SupportLang;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::catalog::Filters;
 use crate::ledger::adapter_runner::invoke_adapter;
-use crate::ledger::gix_source::Listing;
+use crate::ledger::fact_cache::CachedFinding;
+use crate::ledger::survey_engine::{self, WorkflowSurvey};
+use crate::ledger::survey_snapshot::{SurveyFile, SurveySnapshot};
 use crate::ledger::{
-    self, AdapterPolicy, FindingPlace, LedgerEntry, LedgerFinding, SurveyOutput, Tree,
+    self, AdapterPolicy, FindingPlace, LedgerEntry, LedgerFinding, SurveyOutput, Tree, WorkflowId,
 };
+use crate::pack::{RuleCandidate, WorkflowRuleSelection};
+use crate::scan::{ReportMode, ScanCache};
 use crate::source;
 use crate::syntax;
 use crate::workspace::Workspace;
@@ -44,12 +46,232 @@ fn model_id(file: &str, binding: &str) -> String {
 
 type ModelKey = (String, String);
 type Candidate = (LedgerFinding<Kind>, Option<String>, Option<String>);
+type CachedCandidate = (CachedFinding<Kind>, Option<String>, Option<String>);
 
-#[derive(Default)]
-struct StaticInventory {
-    owners: BTreeSet<String>,
-    bindings: BTreeMap<ModelKey, Vec<usize>>,
-    candidates: Vec<Candidate>,
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct ModelFileFacts {
+    owner: String,
+    bindings: Vec<(String, Vec<usize>)>,
+    candidates: Vec<CachedCandidate>,
+}
+
+fn matches_modeling_rule(candidate: RuleCandidate<'_>) -> bool {
+    let Ok(catalog) = ModelCatalog::cached() else {
+        return false;
+    };
+    let qualified = format!("{}/{}", candidate.module, candidate.public_id);
+    catalog.rules.contains_key(&qualified)
+}
+
+fn keep_all_compiled(_rule: &crate::rule::Rule) -> bool {
+    true
+}
+
+struct ModelingWorkflow<'a> {
+    root: PathBuf,
+    work_dir: PathBuf,
+    catalog: &'static ModelCatalog,
+    adapter: Option<&'a str>,
+    policy: AdapterPolicy,
+}
+
+impl WorkflowSurvey for ModelingWorkflow<'_> {
+    type FileFacts = ModelFileFacts;
+    type RuntimeFacts = Option<Result<Value, String>>;
+    type Output = SurveyOutput<Kind, ModelRead>;
+
+    fn workflow(&self) -> WorkflowId {
+        WorkflowId::Modeling
+    }
+
+    fn rule_selection(&self) -> Option<WorkflowRuleSelection<'_>> {
+        Some(WorkflowRuleSelection {
+            workflow: WorkflowId::Modeling,
+            matches_source: &matches_modeling_rule,
+            matches_compiled: &keep_all_compiled,
+        })
+    }
+
+    fn uses_scope_index(&self) -> bool {
+        true
+    }
+
+    fn survey_file(
+        &self,
+        file: &SurveyFile,
+        root: &syntax::Root,
+        lint: Option<(&Workspace, &ScanCache<'_>)>,
+    ) -> Self::FileFacts {
+        let owner = file
+            .tracked
+            .clone()
+            .or_else(|| {
+                file.absolute
+                    .strip_prefix(&self.root)
+                    .ok()
+                    .map(|path| path.to_string_lossy().into_owned())
+            })
+            .unwrap_or_else(|| file.shown.clone());
+        let static_review = model_static::inspect_models(&root.root(), &owner);
+        let bindings: Vec<(String, Vec<usize>)> = static_review.bindings.into_iter().collect();
+        let mut pack_sites = BTreeSet::new();
+        let mut candidates = Vec::new();
+        if let Some((workspace, scan_cache)) = lint {
+            let linted = scan_cache.report_parsed(
+                source::File {
+                    path: Path::new(&owner),
+                    disk: Some(&file.absolute),
+                },
+                &file.text,
+                root,
+                &workspace.settings,
+                ReportMode::FindingsOnly,
+            );
+            for found in linted.found {
+                let issue = found.into_issue();
+                let rule = issue.id.to_string();
+                let Some(&kind) = self.catalog.rules.get(&rule) else {
+                    continue;
+                };
+                let mut place = FindingPlace::file(&owner);
+                let mut binding = None;
+                if let Some(at) = issue.position {
+                    place.line = Some(at.line);
+                    place.column = Some(at.column);
+                    binding = model_static::model_binding_at(&root.root(), at.line, at.column);
+                }
+                let key = format!("{owner}\n{rule}\n{}", issue.message);
+                if pack_sites.insert((kind, place.clone(), key.clone())) {
+                    let finding = LedgerFinding {
+                        kind,
+                        key,
+                        places: vec![place],
+                        evidence: issue.message,
+                        weight: 2,
+                    };
+                    candidates.push((CachedFinding::from(&finding), Some(rule), binding));
+                }
+            }
+        }
+        for (finding, binding) in static_review.findings {
+            if !pack_sites
+                .iter()
+                .any(|(kind, place, _)| *kind == finding.kind && finding.places.contains(place))
+            {
+                candidates.push((CachedFinding::from(&finding), None, binding));
+            }
+        }
+        ModelFileFacts {
+            owner,
+            bindings,
+            candidates,
+        }
+    }
+
+    fn run_runtime(&self) -> Result<Self::RuntimeFacts> {
+        let Some(adapter) = self.adapter else {
+            return Ok(None);
+        };
+        match invoke_adapter(adapter, &self.work_dir, MODEL_FACTS_RUNNER) {
+            Ok(document) => Ok(Some(Ok(document))),
+            Err(error) if self.policy == AdapterPolicy::BestEffort => {
+                Ok(Some(Err(format!("{error:#}"))))
+            }
+            Err(error) => Err(error.context("modeling adapter failed")),
+        }
+    }
+
+    fn aggregate(
+        &self,
+        _snapshot: &SurveySnapshot,
+        entries: Vec<(&SurveyFile, Self::FileFacts)>,
+        runtime: Self::RuntimeFacts,
+    ) -> Result<Self::Output> {
+        let mut owners = BTreeSet::new();
+        let mut bindings: BTreeMap<ModelKey, Vec<usize>> = BTreeMap::new();
+        let mut candidates = Vec::new();
+        for (_, outcome) in entries {
+            owners.insert(outcome.owner.clone());
+            for (binding, lines) in outcome.bindings {
+                bindings.insert((outcome.owner.clone(), binding), lines);
+            }
+            for (finding, rule, binding) in outcome.candidates {
+                candidates.push((LedgerFinding::from(finding), rule, binding));
+            }
+        }
+        let ambiguous: Vec<_> = bindings
+            .iter()
+            .filter(|(_, lines)| lines.len() > 1)
+            .map(|(key, lines)| (key.clone(), lines.len()))
+            .collect();
+        bindings.retain(|_, lines| lines.len() == 1);
+        let facts = match runtime {
+            None => Value::Null,
+            Some(Err(message)) => json!({"error": message}),
+            Some(Ok(document)) => match validate_model_facts(document, &owners) {
+                Ok((facts, keys)) => {
+                    for key in keys {
+                        bindings.entry(key).or_default();
+                    }
+                    facts
+                }
+                Err(error) if self.policy == AdapterPolicy::BestEffort => {
+                    json!({"error": format!("{error:#}")})
+                }
+                Err(error) => return Err(error.context("modeling adapter failed")),
+            },
+        };
+        let ambiguities: Vec<_> = ambiguous
+            .into_iter()
+            .filter_map(|((file, binding), count)| {
+                let prefix = format!("{binding}.");
+                let replacements = bindings
+                    .iter()
+                    .filter(|((owner, name), lines)| {
+                        owner == &file && lines.is_empty() && name.starts_with(&prefix)
+                    })
+                    .count();
+                (replacements < count).then(|| {
+                    format!(
+                        "Ambiguous model {file} {binding}. Assign distinct bindings or register distinct {binding}.* adapter entries."
+                    )
+                })
+            })
+            .collect();
+        if self.policy == AdapterPolicy::Required {
+            ensure!(ambiguities.is_empty(), "{}", ambiguities.join("\n"));
+        }
+        let models: Vec<_> = bindings
+            .iter()
+            .map(|((file, binding), lines)| Model {
+                id: model_id(file, binding),
+                file: file.clone(),
+                binding: binding.clone(),
+                lines: lines.clone(),
+            })
+            .collect();
+        let findings = name_model_findings(candidates, &bindings);
+        let checklist = self.catalog.checklist.checklist(
+            models
+                .iter()
+                .map(|model| (model.id.clone(), model.file.clone()))
+                .collect(),
+            "model",
+        );
+        Ok(SurveyOutput {
+            read: ModelRead {
+                message: models
+                    .is_empty()
+                    .then_some("No models found in the selected Python files."),
+                models,
+                facts,
+                ambiguities,
+                files: owners.len(),
+            },
+            findings,
+            checklist,
+        })
+    }
 }
 
 pub(super) fn survey_models(
@@ -60,94 +282,34 @@ pub(super) fn survey_models(
     adapter: Option<&str>,
     policy: AdapterPolicy,
 ) -> Result<SurveyOutput<Kind, ModelRead>> {
-    let catalog = ModelCatalog::load()?;
-    let listing = Listing::of(paths, tree, top, commit)?;
+    let snapshot = SurveySnapshot::load_python(paths, tree, top, commit)?;
+    survey_models_on_snapshot(paths, tree, &snapshot, None, adapter, policy)
+}
+
+pub(super) fn survey_models_on_snapshot(
+    paths: &[PathBuf],
+    tree: Tree<'_>,
+    snapshot: &SurveySnapshot,
+    parsed_roots: Option<&survey_engine::SharedParsedRoots>,
+    adapter: Option<&str>,
+    policy: AdapterPolicy,
+) -> Result<SurveyOutput<Kind, ModelRead>> {
+    let catalog = ModelCatalog::cached()?;
     let cwd = std::env::current_dir()?;
-    let root = tree.top.unwrap_or(&cwd);
-    let workspace = Workspace::open(
-        root.to_path_buf(),
-        None,
-        &Filters {
-            rules: catalog.rules.keys().cloned().collect(),
-            severity: None,
-        },
-    )?;
-    let StaticInventory {
-        owners,
-        mut bindings,
-        candidates,
-    } = scan_model_files(&listing, tree, root, &workspace, &catalog.rules);
-    let ambiguous: Vec<_> = bindings
-        .iter()
-        .filter(|(_, lines)| lines.len() > 1)
-        .map(|(key, lines)| (key.clone(), lines.len()))
-        .collect();
-    bindings.retain(|_, lines| lines.len() == 1);
+    let root = tree.top.unwrap_or(&cwd).to_path_buf();
     let work_dir = if policy == AdapterPolicy::Required || tree.shown_from.is_some() {
-        root
+        root.clone()
     } else {
-        &cwd
+        cwd
     };
-    let facts = if let Some(adapter) = adapter {
-        match invoke_adapter(adapter, work_dir, MODEL_FACTS_RUNNER)
-            .and_then(|document| validate_model_facts(document, &owners))
-        {
-            Ok((facts, keys)) => {
-                for key in keys {
-                    bindings.entry(key).or_default();
-                }
-                facts
-            }
-            Err(error) if policy == AdapterPolicy::BestEffort => {
-                json!({"error": format!("{error:#}")})
-            }
-            Err(error) => return Err(error.context("modeling adapter failed")),
-        }
-    } else {
-        Value::Null
+    let workflow = ModelingWorkflow {
+        root,
+        work_dir,
+        catalog,
+        adapter,
+        policy,
     };
-    let ambiguities: Vec<_> = ambiguous.into_iter().filter_map(|((file, binding), count)| {
-        let prefix = format!("{binding}.");
-        let replacements = bindings.iter().filter(|((owner, name), lines)| {
-            owner == &file && lines.is_empty() && name.starts_with(&prefix)
-        }).count();
-        (replacements < count).then(|| format!(
-            "Ambiguous model {file} {binding}. Assign distinct bindings or register distinct {binding}.* adapter entries."
-        ))
-    }).collect();
-    if policy == AdapterPolicy::Required {
-        ensure!(ambiguities.is_empty(), "{}", ambiguities.join("\n"));
-    }
-    let models: Vec<_> = bindings
-        .iter()
-        .map(|((file, binding), lines)| Model {
-            id: model_id(file, binding),
-            file: file.clone(),
-            binding: binding.clone(),
-            lines: lines.clone(),
-        })
-        .collect();
-    let findings = name_model_findings(candidates, &bindings);
-    let checklist = catalog.checklist.checklist(
-        models
-            .iter()
-            .map(|model| (model.id.clone(), model.file.clone()))
-            .collect(),
-        "model",
-    );
-    Ok(SurveyOutput {
-        read: ModelRead {
-            message: models
-                .is_empty()
-                .then_some("No models found in the selected Python files."),
-            models,
-            facts,
-            ambiguities,
-            files: owners.len(),
-        },
-        findings,
-        checklist,
-    })
+    survey_engine::run_on_snapshot(paths, tree, snapshot, parsed_roots, &workflow)
 }
 
 fn name_model_findings(
@@ -186,87 +348,6 @@ fn name_model_findings(
         entry
     })
     .collect()
-}
-
-fn scan_model_files(
-    listing: &Listing,
-    tree: Tree<'_>,
-    root: &Path,
-    workspace: &Workspace,
-    rules: &BTreeMap<String, Kind>,
-) -> StaticInventory {
-    let mut inventory = StaticInventory::default();
-    for (path, lang) in &listing.files {
-        if *lang != SupportLang::Python {
-            continue;
-        }
-        let (Some(text), Some(absolute)) = (listing.text(path), listing.absolute(path)) else {
-            continue;
-        };
-        let owner = tree
-            .tracked(&absolute)
-            .or_else(|| {
-                absolute
-                    .strip_prefix(root)
-                    .ok()
-                    .map(|file| file.to_string_lossy().into_owned())
-            })
-            .unwrap_or_else(|| tree.shown(path));
-        inventory.owners.insert(owner.clone());
-        let parsed = syntax::parse(&text);
-        let static_review = model_static::inspect_models(&parsed.root(), &owner);
-        inventory.bindings.extend(
-            static_review
-                .bindings
-                .into_iter()
-                .map(|(binding, lines)| ((owner.clone(), binding), lines)),
-        );
-        let linted = workspace.analyze(
-            source::File {
-                path: Path::new(&owner),
-                disk: Some(&absolute),
-            },
-            &text,
-        );
-        let mut pack_sites = BTreeSet::new();
-        for found in linted.found {
-            let issue = found.into_issue();
-            let rule = issue.id.to_string();
-            let Some(&kind) = rules.get(&rule) else {
-                continue;
-            };
-            let mut place = FindingPlace::file(&owner);
-            let mut binding = None;
-            if let Some(at) = issue.position {
-                place.line = Some(at.line);
-                place.column = Some(at.column);
-                binding = model_static::model_binding_at(&parsed.root(), at.line, at.column);
-            }
-            let key = format!("{owner}\n{rule}\n{}", issue.message);
-            if pack_sites.insert((kind, place.clone(), key.clone())) {
-                inventory.candidates.push((
-                    LedgerFinding {
-                        kind,
-                        key,
-                        places: vec![place],
-                        evidence: issue.message,
-                        weight: 2,
-                    },
-                    Some(rule),
-                    binding,
-                ));
-            }
-        }
-        for (finding, binding) in static_review.findings {
-            if !pack_sites
-                .iter()
-                .any(|(kind, place, _)| *kind == finding.kind && finding.places.contains(place))
-            {
-                inventory.candidates.push((finding, None, binding));
-            }
-        }
-    }
-    inventory
 }
 
 type ModelKeys = BTreeSet<(String, String)>;

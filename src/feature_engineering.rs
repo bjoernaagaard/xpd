@@ -22,7 +22,9 @@ enum Group {
     Pipeline,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, ValueEnum)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, ValueEnum,
+)]
 #[serde(rename_all = "kebab-case")]
 enum Kind {
     ColsLeftToDtype,
@@ -435,6 +437,25 @@ pub(crate) fn audit_survey(
     )?))
 }
 
+/// Runs a static feature-engineering survey on an already-loaded `xpd audit` snapshot.
+pub(crate) fn audit_survey_on_snapshot(
+    paths: &[std::path::PathBuf],
+    tree: ledger::Tree<'_>,
+    snapshot: &ledger::survey_snapshot::SurveySnapshot,
+    parsed_roots: Option<&ledger::survey_engine::SharedParsedRoots>,
+) -> Result<ledger::AuditSurvey> {
+    Ok(ledger::AuditSurvey::from_output(
+        static_survey::survey_on_snapshot(
+            paths,
+            tree,
+            snapshot,
+            parsed_roots,
+            None,
+            ledger::AdapterPolicy::BestEffort,
+        )?,
+    ))
+}
+
 impl FeatureEngineeringArgs {
     pub(crate) fn run(self, default: Format) -> Result<ExitCode> {
         if self.questions {
@@ -467,7 +488,7 @@ impl FeatureEngineeringArgs {
     }
 }
 
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 struct Manifest {
     target: String,
     prediction_cutoff: String,
@@ -480,7 +501,7 @@ struct Manifest {
     inputs: std::collections::BTreeMap<String, Value>,
 }
 
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 struct PipelineSpec {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     owner: Option<String>,
@@ -488,7 +509,7 @@ struct PipelineSpec {
     group_cols: Vec<String>,
 }
 
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 struct Feature {
     id: String,
     name: String,
@@ -517,7 +538,7 @@ impl FeatureKind {
     }
 }
 
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 struct Rolling {
     source: String,
     #[serde(default)]

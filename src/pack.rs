@@ -74,6 +74,35 @@ struct RuleSource {
     yaml: &'static str,
 }
 
+/// Metadata of one embedded rule source passed to workflow rule-selection predicates.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct RuleCandidate<'a> {
+    pub(crate) module: &'a str,
+    pub(crate) public_id: &'a str,
+    pub(crate) has_error: bool,
+}
+
+/// Embedded rule predicate scoped to one workflow for narrowed, lazy pack compilation.
+pub(crate) struct WorkflowRuleSelection<'a> {
+    pub(crate) workflow: crate::ledger::WorkflowId,
+    pub(crate) matches_source: &'a (dyn Fn(RuleCandidate<'_>) -> bool + Sync),
+    pub(crate) matches_compiled: &'a (dyn Fn(&Rule) -> bool + Sync),
+}
+
+impl WorkflowRuleSelection<'_> {
+    fn selects_source(&self, module: &str, rule: &RuleSource) -> bool {
+        (self.matches_source)(RuleCandidate {
+            module,
+            public_id: rule.public_id,
+            has_error: rule.has_error,
+        })
+    }
+
+    fn selects_compiled(&self, rule: &Rule) -> bool {
+        (self.matches_compiled)(rule)
+    }
+}
+
 /// Which embedded rules an enhancement track can emit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum TrackRuleSet {
@@ -81,6 +110,17 @@ pub(crate) enum TrackRuleSet {
     Discover,
     Untangle,
     Optimize,
+}
+
+impl TrackRuleSet {
+    pub(crate) const fn workflow(self) -> crate::ledger::WorkflowId {
+        match self {
+            Self::Harden => crate::ledger::WorkflowId::Harden,
+            Self::Discover => crate::ledger::WorkflowId::Discover,
+            Self::Untangle => crate::ledger::WorkflowId::Untangle,
+            Self::Optimize => crate::ledger::WorkflowId::Optimize,
+        }
+    }
 }
 
 /// Python-pack rules that `xpd enhance harden` maps to reliability kinds regardless of severity.
@@ -133,25 +173,29 @@ pub(crate) const UNTANGLE_RULES: &[&str] = &[
 ];
 
 impl TrackRuleSet {
-    fn matches_source(self, module: &str, rule: &RuleSource) -> bool {
+    fn matches_source_candidate(self, candidate: RuleCandidate<'_>) -> bool {
         match self {
             Self::Harden => {
-                if module == "python" {
-                    if HARDEN_EXCLUDED_RULES.contains(&rule.public_id) {
+                if candidate.module == "python" {
+                    if HARDEN_EXCLUDED_RULES.contains(&candidate.public_id) {
                         return false;
                     }
-                    if HARDEN_EXTRA_RULES.contains(&rule.public_id) {
+                    if HARDEN_EXTRA_RULES.contains(&candidate.public_id) {
                         return true;
                     }
                 }
-                rule.has_error
+                candidate.has_error
             }
-            Self::Discover => module == "python" && DISCOVER_RULES.contains(&rule.public_id),
-            Self::Untangle => module == "python" && UNTANGLE_RULES.contains(&rule.public_id),
+            Self::Discover => {
+                candidate.module == "python" && DISCOVER_RULES.contains(&candidate.public_id)
+            }
+            Self::Untangle => {
+                candidate.module == "python" && UNTANGLE_RULES.contains(&candidate.public_id)
+            }
             Self::Optimize => crate::optimize::PERFORMANCE_RULES.iter().any(|qualified| {
                 qualified
                     .split_once('/')
-                    .is_some_and(|(pkg, id)| pkg == module && id == rule.public_id)
+                    .is_some_and(|(pkg, id)| pkg == candidate.module && id == candidate.public_id)
             }),
         }
     }
@@ -507,11 +551,11 @@ impl PackSource {
         Ok(pack)
     }
 
-    fn compile_track(&self, track: TrackRuleSet) -> Result<Option<Pack>> {
+    fn compile_selection(&self, selection: &WorkflowRuleSelection<'_>) -> Result<Option<Pack>> {
         let selected: Vec<&RuleSource> = self
             .rules
             .iter()
-            .filter(|rule| track.matches_source(self.module, rule))
+            .filter(|rule| selection.selects_source(self.module, rule))
             .collect();
         if selected.is_empty() {
             return Ok(None);
@@ -547,7 +591,7 @@ impl PackSource {
         let rules: Vec<Rule> = per_file
             .into_iter()
             .flatten()
-            .filter(|rule| track.matches_compiled(rule))
+            .filter(|rule| selection.selects_compiled(rule))
             .collect();
         if rules.is_empty() {
             return Ok(None);
@@ -969,32 +1013,38 @@ type CachedPackSlot = OnceLock<Result<Arc<Pack>, String>>;
 
 static EMBEDDED_SLOTS: [CachedPackSlot; SOURCES.len()] = [const { OnceLock::new() }; SOURCES.len()];
 
-type TrackPackKey = (TrackRuleSet, usize);
-type TrackPackCache = HashMap<TrackPackKey, Option<Arc<Pack>>>;
+type WorkflowPackKey = (crate::ledger::WorkflowId, usize);
+type WorkflowPackCache = HashMap<WorkflowPackKey, Option<Arc<Pack>>>;
 
-static TRACK_PACKS: LazyLock<RwLock<TrackPackCache>> =
+static WORKFLOW_PACKS: LazyLock<RwLock<WorkflowPackCache>> =
     LazyLock::new(|| RwLock::new(HashMap::new()));
 
-fn compile_cached_track_source(track: TrackRuleSet, index: usize) -> Result<Option<Arc<Pack>>> {
-    if let Some(cached) = TRACK_PACKS
+fn compile_cached_workflow_source(
+    selection: &WorkflowRuleSelection<'_>,
+    index: usize,
+) -> Result<Option<Arc<Pack>>> {
+    let key = (selection.workflow, index);
+    if let Some(cached) = WORKFLOW_PACKS
         .read()
-        .expect("track pack cache read lock")
-        .get(&(track, index))
+        .expect("workflow pack cache read lock")
+        .get(&key)
     {
         return Ok(cached.as_ref().map(Arc::clone));
     }
     let compiled = SOURCES[index]
-        .compile_track(track)
+        .compile_selection(selection)
         .with_context(|| format!("rules/{}", SOURCES[index].module))?
         .map(Arc::new);
-    let mut guard = TRACK_PACKS.write().expect("track pack cache write lock");
-    let entry = guard.entry((track, index)).or_insert(compiled);
+    let mut guard = WORKFLOW_PACKS
+        .write()
+        .expect("workflow pack cache write lock");
+    let entry = guard.entry(key).or_insert(compiled);
     Ok(entry.as_ref().map(Arc::clone))
 }
 
-/// Embedded packs narrowed to the rules of `track` and optionally to modules referenced in `needed`.
-pub(crate) fn track_packs(
-    track: TrackRuleSet,
+/// Embedded packs narrowed to `selection` and optionally to modules referenced in `needed`.
+pub(crate) fn workflow_packs(
+    selection: &WorkflowRuleSelection<'_>,
     needed: Option<&HashSet<&str>>,
 ) -> Result<Vec<Arc<Pack>>> {
     let indices: Vec<usize> = SOURCES
@@ -1003,18 +1053,33 @@ pub(crate) fn track_packs(
         .filter_map(|(index, source)| {
             let module_active =
                 source.every_file || needed.is_none_or(|modules| modules.contains(source.module));
-            let has_track_rule = source
+            let has_workflow_rule = source
                 .rules
                 .iter()
-                .any(|rule| track.matches_source(source.module, rule));
-            (module_active && has_track_rule).then_some(index)
+                .any(|rule| selection.selects_source(source.module, rule));
+            (module_active && has_workflow_rule).then_some(index)
         })
         .collect();
     let packs: Vec<Option<Arc<Pack>>> = indices
         .par_iter()
-        .map(|&index| compile_cached_track_source(track, index))
+        .map(|&index| compile_cached_workflow_source(selection, index))
         .collect::<Result<_>>()?;
     Ok(packs.into_iter().flatten().collect())
+}
+
+/// Embedded packs narrowed to the rules of `track` and optionally to modules referenced in `needed`.
+pub(crate) fn track_packs(
+    track: TrackRuleSet,
+    needed: Option<&HashSet<&str>>,
+) -> Result<Vec<Arc<Pack>>> {
+    let matches_source = |candidate: RuleCandidate<'_>| track.matches_source_candidate(candidate);
+    let matches_compiled = |rule: &Rule| track.matches_compiled(rule);
+    let selection = WorkflowRuleSelection {
+        workflow: track.workflow(),
+        matches_source: &matches_source,
+        matches_compiled: &matches_compiled,
+    };
+    workflow_packs(&selection, needed)
 }
 
 fn compile_cached_source(index: usize) -> Result<Arc<Pack>> {

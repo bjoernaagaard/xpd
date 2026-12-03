@@ -31,7 +31,7 @@ const UNREAD: &[&str] = &[
 ];
 
 /// One node of the dataflow, as one function defines it.
-#[derive(Debug)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub(crate) struct NodeDef {
     pub(crate) name: String,
     /// The function that defines the node, by the name it has in the file.
@@ -46,7 +46,7 @@ pub(crate) struct NodeDef {
 }
 
 /// One input of a node: the name of another node, or of a value the caller passes.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Input {
     pub(crate) name: String,
     /// The parameter has a default, so Hamilton does not ask for it.
@@ -54,7 +54,7 @@ pub(crate) struct Input {
 }
 
 /// How a function makes a node.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) enum Origin {
     /// The node is the function.
     Function,
@@ -105,13 +105,12 @@ struct Decorator<'r> {
     text: String,
 }
 
-/// Reads the nodes of the module in `src`.
-pub(crate) fn read(src: &str) -> Module {
-    let root = syntax::parse(src);
+/// Reads the nodes of an already-parsed Python module.
+pub(crate) fn read_parsed(root: &syntax::Root) -> Module {
     let mut module = Module::default();
     let mut defined: Vec<(String, usize)> = Vec::new();
     let mut kept: Vec<(String, Vec<NodeDef>, Vec<Finding>)> = Vec::new();
-    for function in &outline::python_module(&root).functions {
+    for function in &outline::python_module(root).functions {
         let decorators: Vec<Decorator<'_>> = function.decorators.iter().map(decorator).collect();
         let name = function.name.clone();
         let line = function.definition.start_pos().line() + 1;

@@ -4,6 +4,7 @@ mod model_static;
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::process::ExitCode;
+use std::sync::OnceLock;
 
 use anyhow::Result;
 use clap::ValueEnum;
@@ -25,6 +26,15 @@ struct ModelCatalog {
 impl ModelCatalog {
     fn load() -> Result<Self> {
         Ok(serde_saphyr::from_str(MODEL_CATALOG)?)
+    }
+
+    fn cached() -> Result<&'static Self> {
+        static CACHED: OnceLock<ModelCatalog> = OnceLock::new();
+        if let Some(catalog) = CACHED.get() {
+            return Ok(catalog);
+        }
+        let parsed = Self::load()?;
+        Ok(CACHED.get_or_init(|| parsed))
     }
 }
 
@@ -125,6 +135,25 @@ pub(crate) fn audit_survey(
             tree,
             top,
             commit,
+            None,
+            ledger::AdapterPolicy::BestEffort,
+        )?,
+    ))
+}
+
+/// Runs a static modeling survey on an already-loaded `xpd audit` snapshot.
+pub(crate) fn audit_survey_on_snapshot(
+    paths: &[std::path::PathBuf],
+    tree: ledger::Tree<'_>,
+    snapshot: &ledger::survey_snapshot::SurveySnapshot,
+    parsed_roots: Option<&ledger::survey_engine::SharedParsedRoots>,
+) -> Result<ledger::AuditSurvey> {
+    Ok(ledger::AuditSurvey::from_output(
+        model_runtime::survey_models_on_snapshot(
+            paths,
+            tree,
+            snapshot,
+            parsed_roots,
             None,
             ledger::AdapterPolicy::BestEffort,
         )?,

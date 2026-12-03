@@ -43,7 +43,7 @@ use super::run_probes::{
 use super::workflow_registry::{
     ChartEvidencePolicy, ChecklistPolicy, FeatureEvidencePolicy, ModelEvidencePolicy, WorkflowId,
 };
-use super::{AdapterPolicy, LedgerKind, SurveyOutput, Tree, at_commit};
+use super::{AdapterPolicy, LedgerKind, SurveyOutput, Tree, at_commit, at_commit_in_memory};
 
 /// A stage of a recorded ledger run.
 #[derive(Debug, clap::Subcommand)]
@@ -187,15 +187,22 @@ fn survey_for_stage<K: LedgerKind, R>(
             };
             survey_at(&journal.paths, files, "HEAD")
         }
-        Some(commit) => at_commit(&journal.paths, &workspace.top, commit, survey_at)?.map_or_else(
-            || {
-                anyhow::bail!(
-                    "commit {commit} holds none of the paths recorded for this {} run",
-                    workflow.as_str()
-                )
-            },
-            Ok,
-        ),
+        Some(commit) => {
+            let outcome = if adapter.is_none() {
+                at_commit_in_memory(&journal.paths, &workspace.top, commit, survey_at)?
+            } else {
+                at_commit(&journal.paths, &workspace.top, commit, survey_at)?
+            };
+            outcome.map_or_else(
+                || {
+                    anyhow::bail!(
+                        "commit {commit} holds none of the paths recorded for this {} run",
+                        workflow.as_str()
+                    )
+                },
+                Ok,
+            )
+        }
     }
 }
 
@@ -226,8 +233,9 @@ pub(super) fn run_ledger_action<K: LedgerKind, R: Serialize>(
     };
     let last_head_checklist: RefCell<Option<Vec<(String, String)>>> = RefCell::new(None);
     let found = |journal: &RunJournal, commit: Option<&str>| -> Result<SurveyedFindings> {
-        let target_commit = cacheable_target_commit(workflow, journal, commit, &workspace);
-        if let Some(target_commit) = target_commit.as_deref()
+        let (can_read_cache, target_commit) = cacheable_target_commit(journal, commit, &workspace);
+        if can_read_cache
+            && let Some(target_commit) = target_commit.as_deref()
             && let Some((ids, checklist, evidence)) = load_cached_found(
                 &workspace.top,
                 workflow,
@@ -260,6 +268,7 @@ pub(super) fn run_ledger_action<K: LedgerKind, R: Serialize>(
                 journal,
                 &ids,
                 &checklist,
+                &evidence,
             );
         }
         Ok((ids, checklist, evidence))
@@ -297,23 +306,19 @@ fn checklist_scope(journal: &RunJournal) -> ChecklistScope {
 }
 
 fn cacheable_target_commit(
-    workflow: WorkflowId,
     journal: &RunJournal,
     commit: Option<&str>,
     workspace: &RunWorkspace,
-) -> Option<String> {
-    let spec = workflow.spec();
-    let can_cache = spec.feature_evidence == FeatureEvidencePolicy::None
-        && spec.model_evidence == ModelEvidencePolicy::None
-        && spec.chart_evidence == ChartEvidencePolicy::None;
-    if !can_cache || journal.adapter.is_some() {
-        return None;
-    }
-    if let Some(commit) = commit {
-        return Some(commit.to_owned());
-    }
-    workspace.clean().ok()?;
-    workspace.head().ok()
+) -> (bool, Option<String>) {
+    let target = if let Some(commit) = commit {
+        Some(commit.to_owned())
+    } else if workspace.clean().is_ok() {
+        workspace.head().ok()
+    } else {
+        None
+    };
+    let can_read = journal.adapter.is_none() || commit.is_some();
+    (can_read, target)
 }
 
 fn record_head_checklist(
@@ -341,6 +346,7 @@ fn load_cached_found(
         target_commit,
         &journal.paths,
         checklist_scope(journal),
+        journal.adapter.as_deref(),
     )?;
     let checklist: super::ChecklistOwners = cached
         .checklist_owners
@@ -350,7 +356,12 @@ fn load_cached_found(
     if commit.is_none() {
         record_head_checklist(last_head_checklist, &checklist);
     }
-    Some((cached.findings, checklist, StageEvidence::default()))
+    let evidence = StageEvidence {
+        feature: cached.feature_evidence,
+        model: cached.model_evidence,
+        chart: cached.chart_evidence,
+    };
+    Some((cached.findings, checklist, evidence))
 }
 
 fn persist_cached_found(
@@ -360,6 +371,7 @@ fn persist_cached_found(
     journal: &RunJournal,
     ids: &BTreeSet<String>,
     checklist: &super::ChecklistOwners,
+    evidence: &StageEvidence,
 ) {
     let owners = checklist
         .iter()
@@ -371,9 +383,13 @@ fn persist_cached_found(
         target_commit,
         &journal.paths,
         checklist_scope(journal),
+        journal.adapter.as_deref(),
         &CommitSurveySnapshot {
             findings: ids.clone(),
             checklist_owners: owners,
+            feature_evidence: evidence.feature.clone(),
+            model_evidence: evidence.model.clone(),
+            chart_evidence: evidence.chart.clone(),
         },
     );
 }
@@ -401,6 +417,7 @@ fn compute_stage_coverage<K: LedgerKind, R>(
             &head,
             &journal.paths,
             checklist_scope(journal),
+            None,
         )
     {
         let items: Vec<(String, String)> = cached

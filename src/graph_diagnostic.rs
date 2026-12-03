@@ -1,5 +1,7 @@
+use serde::{Deserialize, Serialize};
+
 /// How sure a finding is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub(crate) enum Level {
     /// Hamilton raises, or Python drops the function.
     Error,
@@ -20,7 +22,7 @@ impl Level {
 }
 
 /// Something about one function that the graph alone does not show.
-#[derive(Debug)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub(crate) struct Finding {
     pub(crate) line: usize,
     pub(crate) level: Level,
