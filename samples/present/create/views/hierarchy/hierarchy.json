@@ -1,0 +1,20 @@
+{
+  "name": "order_summary",
+  "message": "The north handles more orders than the south",
+  "task": "proportions",
+  "data": "hierarchy.csv",
+  "columns": {
+    "levels": [
+      "region",
+      "country"
+    ],
+    "value": "orders"
+  },
+  "labels": {
+    "region": "Sales region",
+    "country": "Country",
+    "orders": "Order count"
+  },
+  "source": "Source: sample order ledger.",
+  "output": "orders.py"
+}

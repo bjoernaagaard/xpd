@@ -7,16 +7,21 @@ must and must not be scoped to it. Naive files carry their defects and clean twi
 The check reviews every file and counts five kinds of error: a figure classified as the wrong
 kind, a labeled defect not reported, a reported defect that is not labeled, a required question
 missing or a forbidden question scoped, and a review that crashed. It prints each error, the
-totals and the review time, and exits 1 when the total exceeds --max-errors.
+totals and the review time. Create fixtures live in create/<workflow>/<expected kind>/<form>.json.
+Each must scaffold its named form and pass the same static review with no findings. The review
+and create corpora have separate error ceilings.
 """
 
 # ruff: noqa: INP001
 
 import argparse
 import json
+import os
+import shutil
 import statistics
 import subprocess
 import sys
+import tempfile
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -62,10 +67,11 @@ def parse_label(path: Path) -> Label:
     )
 
 
-def review(command: list[str], path: Path, label: Label) -> Result:
+def review(command: list[str], path: Path, label: Label, cwd: Path | None = None) -> Result:
     started = time.perf_counter()
     completed = subprocess.run(  # noqa: S603
         [*command, label.workflow, str(path), "--format", "json"],
+        cwd=cwd,
         check=False,
         capture_output=True,
         text=True,
@@ -102,6 +108,68 @@ def review(command: list[str], path: Path, label: Label) -> Result:
     return result
 
 
+def check_create_spec(command: list[str], path: Path, root: Path) -> list[str]:
+    workflow = path.parent.parent.name
+    spec = json.loads(path.read_text())
+    shutil.copyfile(path, root / path.name)
+    shutil.copyfile(path.parent / spec["data"], root / spec["data"])
+    subprocess.run(["git", "init", "--quiet"], cwd=root, check=True)  # noqa: S607
+
+    def create(*arguments: str) -> str:
+        completed = subprocess.run(  # noqa: S603
+            [*command, workflow, "create", *arguments, "--format", "json"],
+            cwd=root,
+            env={**os.environ, "XDG_STATE_HOME": str(root / ".state")},
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        return completed.stdout
+
+    state = json.loads(create("start", path.name))
+    if state["stage"] == "routing":
+        state = json.loads(create("route", state["run"], "--form", path.stem))
+    if state.get("form") != path.stem:
+        return [f"expected form {path.stem}, selected {state.get('form')}"]
+    scaffold = root / spec["output"]
+    if not scaffold.is_file():
+        return [f"missing scaffold {spec['output']}: {state.get('error', '')}"]
+    label = Label(workflow, path.parent.name, set(), set(), set())
+    return [detail for _, detail in review(command, scaffold, label, root).errors]
+
+
+def check_create_corpus(command: list[str], expected: set[tuple[str, str]]) -> int:
+    started = time.perf_counter()
+    if "/" in command[0]:
+        command = [str(Path(command[0]).resolve()), *command[1:]]
+    elif command == ["cargo", "run", "--quiet", "--"]:
+        command = [*command[:-1], "--manifest-path", str(Path("Cargo.toml").resolve()), "--"]
+
+    paths = sorted((CORPUS / "create").glob("*/*/*.json"))
+    covered = set()
+    errors = 0
+    for path in paths:
+        covered.add((path.parent.parent.name, path.stem))
+        try:
+            with tempfile.TemporaryDirectory() as directory:
+                details = check_create_spec(command, path, Path(directory))
+        except subprocess.CalledProcessError as error:
+            details = [(error.stderr or "").strip() or str(error)]
+        except (OSError, ValueError, KeyError) as error:
+            details = [str(error)]
+        for detail in details:
+            sys.stdout.write(f"{path}: {detail}\n")
+        errors += len(details)
+    for workflow, form in sorted(expected - covered):
+        sys.stdout.write(f"{workflow}: missing create fixture for {form}\n")
+        errors += 1
+    sys.stdout.write(
+        f"Create accuracy: {errors} errors on {len(paths)} specs; "
+        f"total {time.perf_counter() - started:.2f} s\n"
+    )
+    return errors
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument(
@@ -110,10 +178,12 @@ def main() -> int:
     parser.add_argument(
         "--max-errors", type=int, default=0, help="highest total error count that passes"
     )
+    parser.add_argument("--max-create-errors", type=int, default=0, help="create error ceiling")
     args = parser.parse_args()
 
     paths = sorted(CORPUS.glob("*.py"))
-    results = [review(args.command, path, parse_label(path)) for path in paths]
+    labels = [parse_label(path) for path in paths]
+    results = [review(args.command, path, label) for path, label in zip(paths, labels, strict=True)]
     for result in results:
         for error_kind, detail in result.errors:
             sys.stdout.write(f"{result.path}: {error_kind}: {detail}\n")
@@ -129,10 +199,16 @@ def main() -> int:
         f"Present accuracy: {total} errors on {len(results)} figures ({breakdown}); "
         f"review median {statistics.median(seconds):.3f} s, total {sum(seconds):.2f} s\n"
     )
+    expected = {(label.workflow, label.kind) for label in labels}
+    create_errors = check_create_corpus(args.command, expected)
+    if create_errors > args.max_create_errors:
+        sys.stderr.write(
+            f"{create_errors} create errors exceed the ceiling of {args.max_create_errors}\n"
+        )
     if total > args.max_errors:
         sys.stderr.write(f"{total} errors exceed the ceiling of {args.max_errors}\n")
         return 1
-    return 0
+    return int(create_errors > args.max_create_errors)
 
 
 if __name__ == "__main__":

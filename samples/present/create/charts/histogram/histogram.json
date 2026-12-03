@@ -1,0 +1,14 @@
+{
+  "name": "order_summary",
+  "message": "Order counts range from twelve to twenty four",
+  "task": "distributions",
+  "data": "histogram.csv",
+  "columns": {
+    "value": "orders"
+  },
+  "labels": {
+    "orders": "Order count"
+  },
+  "source": "Source: sample order ledger.",
+  "output": "orders.py"
+}

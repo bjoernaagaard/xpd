@@ -1,0 +1,16 @@
+{
+  "name": "order_summary",
+  "message": "Orders rise from twelve to twenty four over four weeks",
+  "task": "associations",
+  "data": "scatter.csv",
+  "columns": {
+    "x": "week",
+    "y": "orders"
+  },
+  "labels": {
+    "week": "Week number",
+    "orders": "Order count"
+  },
+  "source": "Source: sample order ledger.",
+  "output": "orders.py"
+}

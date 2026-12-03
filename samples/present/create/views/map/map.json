@@ -1,0 +1,16 @@
+{
+  "name": "order_summary",
+  "message": "Orders per resident vary across countries",
+  "task": "geospatial",
+  "data": "map.csv",
+  "columns": {
+    "location": "country",
+    "value": "rate"
+  },
+  "labels": {
+    "country": "Country",
+    "rate": "Orders per resident"
+  },
+  "source": "Source: sample order ledger.",
+  "output": "orders.py"
+}
