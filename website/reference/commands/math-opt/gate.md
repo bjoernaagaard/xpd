@@ -6,5 +6,5 @@ Commit the fix first. The gate checks removal of a cited finding, ownership for 
 
 ```console
 $ xpd math-opt gate --help | head -n 1
-Gate a fix that is committed: run the checks, time `--bench` when set, count lines and compare the findings with the commit before it. Exit 1 when the fix is not kept
+Gate a fix: run the checks, time `--bench` when set, count lines and compare the findings with the commit before it. Exit 1 when the fix is not kept
 ```
