@@ -230,6 +230,8 @@ enum Cmd {
   xpd check . --fix --unsafe-fixes")]
     #[command(visible_alias = "scan")]
     Check(CheckArgs),
+    /// Report warnings and errors after an agent edits a Python file.
+    Hook,
     /// Profile a data file (csv, parquet, feather, json, xlsx). Needs pandas.
     Profile {
         /// The data file.
@@ -389,6 +391,10 @@ pub fn run() -> ExitCode {
     }
     match cli.cmd {
         Cmd::Check(args) => command_result(check(args, default_format)),
+        Cmd::Hook => {
+            crate::hook::run();
+            ExitCode::SUCCESS
+        }
         Cmd::Find(args) => unit_result(find(args)),
         Cmd::Api {
             name,
@@ -1117,7 +1123,8 @@ fn uses_thread_pool(cmd: &Cmd) -> bool {
         | Cmd::Lsp => true,
         #[cfg(feature = "ledger-distributed")]
         Cmd::Ledger(_) => true,
-        Cmd::Find(_)
+        Cmd::Hook
+        | Cmd::Find(_)
         | Cmd::Api { .. }
         | Cmd::Profile { .. }
         | Cmd::Equiv { .. }

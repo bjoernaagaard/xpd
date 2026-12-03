@@ -34,6 +34,7 @@ jobs:
           mise bin-paths >> "$GITHUB_PATH"
           mise env --dotenv >> "$GITHUB_ENV"
       - run: lefthook run pre-commit --all-files --force --no-auto-install
+      - run: node examples/verify_post_edit_hook.mjs target/debug/xpd
       - run: git diff --exit-code HEAD
       - run: lefthook run pre-push --force --no-auto-install
       - name: Enforce CI performance budget

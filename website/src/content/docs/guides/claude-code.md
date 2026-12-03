@@ -9,7 +9,7 @@ Install the xpd plugin in Claude Code or Codex to expose xpd's 4-tool MCP server
 
 | Setup option | What the agent gets | Requires |
 | --- | --- | --- |
-| [Agent plugin](#agent-plugin) | 4-tool MCP server and all 5 bundled skills | Claude Code or Codex, `xpd` on `PATH`, and [uv](https://docs.astral.sh/uv/) |
+| [Agent plugin](#agent-plugin) | After-edit warnings, 4-tool MCP server and all 5 bundled skills | Claude Code or Codex, `xpd` on `PATH`, and [uv](https://docs.astral.sh/uv/) |
 | [MCP server](../mcp/) | Discovery gate, animation tools, workflow prompts, and rule/skill resources | `uv` |
 | [Agent skill](#agent-skill) | Lean instructions for `xpd audit`, all 10 ledgers, and Python style | Nothing |
 
@@ -33,9 +33,12 @@ xpd repository (loaded as a plugin)
 │   ├── plugin.json                     plugin name and version
 │   └── marketplace.json                Claude Code marketplace listing
 ├── .agents/plugins/marketplace.json    Codex marketplace listing
+├── hooks/hooks.json                    runs xpd hook after edits
 ├── mcp.json                            starts uvx xpd@<version> mcp
 └── skills/                             xpd, xpd-animate, xpd-enhance, xpd-look, xpd-quest
 ```
+
+After an edit, [`xpd hook`](../../commands/hook/) sends warnings and errors from the edited Python files to the agent. Clean edits produce no message. The hook requires an `xpd` binary with the `hook` command on `PATH`.
 
 See [`xpd find`](../../commands/find/#playbooks) for the bundled playbooks.
 

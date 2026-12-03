@@ -26,6 +26,7 @@ mod git;
 mod graph;
 mod graph_diagnostic;
 mod harden;
+mod hook;
 mod imports;
 mod index;
 mod javascript;
