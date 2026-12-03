@@ -487,6 +487,7 @@ pub(super) fn migrate_legacy_journal(
             .collect(),
         bench: (state.bench.as_ref()).map(|bench| (bench.command.clone(), bench.runs)),
         adapter: state.adapter.clone(),
+        working_tree: state.working_tree,
         review_all_modules: state.review_all_modules,
         initial_state: Some(state.clone()),
     };
@@ -511,18 +512,147 @@ pub(super) fn migrate_legacy_journal(
 }
 
 /// Read-only rollup of recorded ledger debt for one workflow in the current worktree.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Default, Clone, Serialize)]
 pub(crate) struct RecordedDebt {
     pub(crate) status: String,
     pub(crate) accepted_findings: usize,
     pub(crate) accepted_checklist: usize,
+    pub(crate) new_accepted_findings: usize,
+    pub(crate) new_accepted_checklist: usize,
     pub(crate) open_fixes: usize,
+}
+
+fn checklist_exceptions(journal: &JournalState) -> impl Iterator<Item = &String> {
+    journal
+        .answered
+        .iter()
+        .filter_map(|(id, record)| matches!(record, AnswerRecord::Exception { .. }).then_some(id))
+}
+
+fn finished_by(top: &Path, journal: &JournalState, commit: &str) -> Result<bool> {
+    if !journal.finished {
+        return Ok(false);
+    }
+    let output = std::process::Command::new("git")
+        .current_dir(top)
+        .args([
+            "merge-base",
+            "--is-ancestor",
+            "--",
+            &journal.current,
+            commit,
+        ])
+        .output()
+        .context("cannot run git merge-base")?;
+    match output.status.code() {
+        Some(0) => Ok(true),
+        Some(1) => Ok(false),
+        _ => bail!(
+            "git merge-base failed ({}): {}",
+            output.status,
+            String::from_utf8_lossy(&output.stderr).trim()
+        ),
+    }
+}
+
+fn debt_snapshot(status: OrchestrationStatus) -> Result<Option<Snapshot>> {
+    let text = match status {
+        OrchestrationStatus::Completed {
+            output,
+            custom_status,
+            ..
+        } => Some(output)
+            .filter(|output| !output.is_empty())
+            .or(custom_status),
+        OrchestrationStatus::Running { custom_status, .. }
+        | OrchestrationStatus::Failed { custom_status, .. } => custom_status,
+        OrchestrationStatus::NotFound => None,
+    };
+    text.as_deref()
+        .map(serde_json::from_str)
+        .transpose()
+        .context("cannot read the recorded debt snapshot")
+}
+
+async fn workflow_debt(
+    top: &Path,
+    since: Option<&str>,
+    client: impl Fn(u64) -> LedgerOrchestratorClient,
+) -> Result<Option<RecordedDebt>> {
+    let mut highest = None;
+    for generation in 0_u64.. {
+        let status = client(generation).status().await?;
+        if matches!(status, OrchestrationStatus::NotFound) {
+            break;
+        }
+        highest = Some((generation, status));
+    }
+    let Some((latest, status)) = highest else {
+        return Ok(None);
+    };
+    let mut debt = RecordedDebt {
+        status: match &status {
+            OrchestrationStatus::Completed { .. } => "completed",
+            OrchestrationStatus::Failed { .. } => "failed",
+            _ => "running",
+        }
+        .to_owned(),
+        ..RecordedDebt::default()
+    };
+    let completed = matches!(status, OrchestrationStatus::Completed { .. });
+    let Some(snapshot) = debt_snapshot(status)? else {
+        return Ok(Some(debt));
+    };
+    let journal = &snapshot.run;
+    let mut findings: BTreeSet<_> = journal.accepted.keys().collect();
+    let mut checklist: BTreeSet<_> = checklist_exceptions(journal).collect();
+    debt.accepted_findings = findings.len();
+    debt.accepted_checklist = checklist.len();
+    debt.open_fixes = journal.fixes().filter(|fix| fix.outcome.is_none()).count();
+    if let Some(commit) = since
+        && completed
+        && finished_by(top, journal, commit)?
+    {
+        return Ok(Some(debt));
+    }
+    let first = if since.is_some() {
+        0
+    } else {
+        latest.saturating_sub(1)
+    };
+    for generation in (first..latest).rev() {
+        if findings.is_empty() && checklist.is_empty() {
+            break;
+        }
+        let status = client(generation).status().await?;
+        if since.is_some() && !matches!(status, OrchestrationStatus::Completed { .. }) {
+            continue;
+        }
+        let Some(prior) = debt_snapshot(status)? else {
+            continue;
+        };
+        if let Some(commit) = since
+            && !finished_by(top, &prior.run, commit)?
+        {
+            continue;
+        }
+        for id in prior.run.accepted.keys() {
+            findings.remove(id);
+        }
+        for id in checklist_exceptions(&prior.run) {
+            checklist.remove(id);
+        }
+    }
+    debt.new_accepted_findings = findings.len();
+    debt.new_accepted_checklist = checklist.len();
+    Ok(Some(debt))
 }
 
 /// Reads recorded debt across `workflows` without creating or modifying the ledger store.
 pub(crate) fn recorded_ledger_debt(
     top: &Path,
     workflows: &[WorkflowId],
+    since: Option<&str>,
 ) -> Result<BTreeMap<WorkflowId, RecordedDebt>> {
     let git_dir = git_dir_at(top, "--absolute-git-dir")?;
     let common = git_dir_at(top, "--git-common-dir")?;
@@ -538,61 +668,19 @@ pub(crate) fn recorded_ledger_debt(
         let below = git_dir.strip_prefix(&common).unwrap_or(&git_dir);
         format!("wt-{}", below.display())
     };
-    let requested = workflows.to_vec();
-    LazyTokio::new().block_on(async move {
+    LazyTokio::new().block_on(async {
         let store = open_store(&config).await?;
         let mut out = BTreeMap::new();
-        for workflow in requested {
+        for &workflow in workflows {
             let client = |generation| {
                 LedgerOrchestratorClient::new(
                     Arc::clone(&store),
                     instance_id(&namespace, workflow, generation),
                 )
             };
-            let mut highest = None;
-            for generation in 0_u64.. {
-                match client(generation).status().await? {
-                    OrchestrationStatus::NotFound => break,
-                    status => highest = Some((generation, status)),
-                }
+            if let Some(debt) = workflow_debt(top, since, client).await? {
+                out.insert(workflow, debt);
             }
-            let Some((generation, status)) = highest else {
-                continue;
-            };
-            let label = match status {
-                OrchestrationStatus::Completed { .. } => "completed",
-                OrchestrationStatus::Failed { .. } => "failed",
-                _ => "running",
-            };
-            let snapshot = client(generation).snapshot().await?;
-            let Some(snapshot) = snapshot else {
-                out.insert(
-                    workflow,
-                    RecordedDebt {
-                        status: label.to_owned(),
-                        accepted_findings: 0,
-                        accepted_checklist: 0,
-                        open_fixes: 0,
-                    },
-                );
-                continue;
-            };
-            let journal = journal_of(&snapshot.run)?;
-            let accepted_checklist = journal
-                .answered
-                .values()
-                .filter(|record| matches!(record, AnswerRecord::Exception { .. }))
-                .count();
-            let open_fixes = journal.fixes().filter(|fix| fix.outcome.is_none()).count();
-            out.insert(
-                workflow,
-                RecordedDebt {
-                    status: label.to_owned(),
-                    accepted_findings: journal.accepted.len(),
-                    accepted_checklist,
-                    open_fixes,
-                },
-            );
         }
         Ok::<_, anyhow::Error>(out)
     })?

@@ -319,7 +319,7 @@ fn survey_workspace(root: &Path) -> WorkspaceSnapshot {
         }
     }
     let open_ledgers = match ledger::git_repository(root) {
-        Some(repo) => ledger::recorded_ledger_debt(&repo, WorkflowId::ALL)
+        Some(repo) => ledger::recorded_ledger_debt(&repo, WorkflowId::ALL, None)
             .unwrap_or_default()
             .into_iter()
             .filter(|(_, debt)| debt.status == "running")

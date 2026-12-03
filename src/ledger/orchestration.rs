@@ -132,6 +132,8 @@ pub(crate) struct JournalState {
     pub(crate) adapter: Option<String>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub(crate) review_all_modules: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) working_tree: bool,
     pub(crate) was: usize,
     #[serde(default)]
     pub(crate) was_lines: usize,
@@ -226,29 +228,36 @@ impl JournalState {
             };
         }
         if fix.attempts.len() >= MAX_GATE_ATTEMPTS {
+            let restore = if self.working_tree {
+                format!("git checkout {} -- <files>", self.current)
+            } else {
+                format!("git reset --hard {}", self.current)
+            };
             return NextState {
                 stage: "drop".to_owned(),
                 text: format!(
                     "The fix {id} failed its gate {} times. Restore the files with \
-                     `git reset --hard {}` and run `xpd {cli} drop {id} \
+                     `{restore}` and run `xpd {cli} drop {id} \
                      --reason \"...\"`.",
-                    fix.attempts.len(),
-                    self.current
+                    fix.attempts.len()
                 ),
             };
         }
+        let gate = if self.working_tree {
+            format!(
+                "run `xpd {cli} gate {id} --working-tree` or `xpd {cli} gate {id} --staged` without committing"
+            )
+        } else {
+            format!("commit it, and run `xpd {cli} gate {id}`")
+        };
         NextState {
             stage: "fix".to_owned(),
             text: if fix.findings.is_empty() {
-                format!(
-                    "Make the fix {id}, \"{}\", commit it, and run \
-                     `xpd {cli} gate {id}`.",
-                    fix.title
-                )
+                format!("Make the fix {id}, \"{}\", {gate}.", fix.title)
             } else {
                 format!(
                     "Make the fix {id}, \"{}\", which removes the findings {}. Keep the \
-                     behavior the same, commit it, and run `xpd {cli} gate {id}`.",
+                     behavior the same, {gate}.",
                     fix.title,
                     fix.findings.join(", ")
                 )
@@ -285,6 +294,8 @@ pub(crate) struct RunStartInput {
     pub(crate) adapter: Option<String>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub(crate) review_all_modules: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) working_tree: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) initial_state: Option<JournalState>,
 }
@@ -301,6 +312,8 @@ pub(crate) struct BaselineOutput {
     pub(crate) adapter: Option<String>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub(crate) review_all_modules: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) working_tree: bool,
     pub(crate) was: usize,
     pub(crate) was_lines: usize,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -395,6 +408,10 @@ pub(crate) enum Command {
     Gate {
         fix: String,
         /// The commit the fix was made at. No host path travels with a command.
+        head: String,
+    },
+    SnapshotGate {
+        fix: String,
         head: String,
     },
     Drop {
@@ -857,6 +874,7 @@ pub(crate) async fn ledger_run(ctx: OrchestrationContext, input: String) -> Resu
             bench: baseline.bench,
             adapter: baseline.adapter,
             review_all_modules: baseline.review_all_modules,
+            working_tree: baseline.working_tree,
             feature_evidence: baseline.feature_evidence,
             model_evidence: baseline.model_evidence,
             chart_evidence: baseline.chart_evidence,
@@ -903,6 +921,13 @@ pub(crate) async fn ledger_run(ctx: OrchestrationContext, input: String) -> Resu
             }),
             Command::Gate { fix, head } => {
                 apply_gate(&ctx, workflow, &mut state, &fix, &head).await
+            }
+            Command::SnapshotGate { fix, head } => {
+                let applied = apply_gate(&ctx, workflow, &mut state, &fix, &head).await;
+                if applied.is_ok() {
+                    state.working_tree = true;
+                }
+                applied
             }
             Command::Drop { fix, reason, head } => {
                 if head == state.current {

@@ -48,6 +48,140 @@ pub(super) fn count_lines(paths: &[PathBuf]) -> usize {
         .sum()
 }
 
+/// Counts code lines from the same commit listing used by the static survey.
+pub(super) fn count_lines_at_commit(top: &Path, commit: &str, paths: &[PathBuf]) -> Result<usize> {
+    let roots: Vec<_> = paths.iter().map(|path| top.join(path)).collect();
+    let listing = super::gix_source::Listing::of(
+        &roots,
+        super::Tree {
+            top: Some(top),
+            shown_from: None,
+        },
+        Some(top),
+        commit,
+    )?;
+    Ok(listing
+        .files
+        .iter()
+        .filter_map(|(path, _)| listing.text(path))
+        .map(|text| text.lines().count())
+        .sum())
+}
+
+/// The source of a new run's baseline.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum StartMode {
+    CleanHead,
+    WorkingTree,
+}
+
+/// The tree against which a fix is judged.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum GateMode {
+    Committed,
+    WorkingTree,
+    Staged,
+}
+
+pub(super) fn snapshot_working_tree(top: &Path, parent: &str, paths: &[PathBuf]) -> Result<String> {
+    snapshot(top, parent, Some(paths))
+}
+
+pub(super) fn snapshot_staged(top: &Path, parent: &str) -> Result<String> {
+    snapshot(top, parent, None)
+}
+
+/// Even write-tree can refresh the index's cache-tree extension, so both modes use a copy.
+fn snapshot(top: &Path, parent: &str, paths: Option<&[PathBuf]>) -> Result<String> {
+    let dir = resolve_git_path(top, &format!("xpd-snapshot-{}", uuid::Uuid::new_v4()))?;
+    fs::create_dir(&dir)?;
+    let scratch = super::Scratch(dir);
+    let index = scratch.0.join("index");
+    let source = resolve_git_path(top, "index")?;
+    let env = [("GIT_INDEX_FILE", index.as_os_str())];
+    match fs::copy(&source, &index) {
+        Ok(_) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            if paths.is_some() {
+                git::output_with(top, &["read-tree", "HEAD"], &env)?;
+            }
+        }
+        Err(error) => {
+            return Err(error).with_context(|| format!("cannot copy {}", source.display()));
+        }
+    }
+    let message = if let Some(paths) = paths {
+        git::output_with(top, &["-c", "core.hooksPath=/dev/null", "add", "-u"], &env)?;
+        let additions = scratch.0.join("additions");
+        let listed = Command::new("git")
+            .current_dir(top)
+            .envs(env)
+            .args([
+                "--literal-pathspecs",
+                "ls-files",
+                "--others",
+                "--exclude-standard",
+                "-z",
+                "--",
+            ])
+            .args(paths)
+            .stdout(fs::File::create(&additions)?)
+            .stderr(Stdio::piped())
+            .output()?;
+        ensure!(
+            listed.status.success(),
+            "git ls-files failed: {}",
+            String::from_utf8_lossy(&listed.stderr)
+        );
+        if additions.metadata()?.len() > 0 {
+            let pathspec = format!("--pathspec-from-file={}", additions.display());
+            git::output_with(
+                top,
+                &[
+                    "--literal-pathspecs",
+                    "-c",
+                    "core.hooksPath=/dev/null",
+                    "add",
+                    "--pathspec-file-nul",
+                    &pathspec,
+                ],
+                &env,
+            )?;
+        }
+        "xpd working-tree snapshot"
+    } else {
+        "xpd staged snapshot"
+    };
+    let tree = git::output_with(top, &["write-tree"], &env)?;
+    let commit = git::output_with(
+        top,
+        &[
+            "commit-tree",
+            tree.trim(),
+            "-p",
+            parent,
+            "--no-gpg-sign",
+            "-m",
+            message,
+        ],
+        &[
+            ("GIT_AUTHOR_NAME", "xpd".as_ref()),
+            ("GIT_COMMITTER_NAME", "xpd".as_ref()),
+            ("GIT_AUTHOR_EMAIL", "xpd@local".as_ref()),
+            ("GIT_COMMITTER_EMAIL", "xpd@local".as_ref()),
+        ],
+    )?;
+    Ok(commit.trim().to_owned())
+}
+
+pub(super) fn commit_tree_oid(top: &Path, commit: &str) -> Result<String> {
+    Ok(
+        git::output(top, &["rev-parse", &format!("{commit}^{{tree}}")])?
+            .trim()
+            .to_owned(),
+    )
+}
+
 /// The class of machine this process runs on: its CPU model, OS and architecture. Two
 /// timings of a benchmark compare only when they come from the same class.
 pub(super) fn host_fingerprint() -> String {
@@ -89,8 +223,12 @@ fn round_ms(ms: f64) -> f64 {
 
 /// Times `command` with one warmup run followed by `runs` measured runs.
 pub(super) fn measure_bench(command: &str, runs: usize) -> Result<Timing> {
+    measure_bench_in(Path::new("."), command, runs)
+}
+
+pub(super) fn measure_bench_in(folder: &Path, command: &str, runs: usize) -> Result<Timing> {
     let runs = runs.max(1);
-    let (passed, printed) = shell_check_passes(command);
+    let (passed, printed) = shell_check_passes_in(folder, command);
     ensure!(
         passed,
         "benchmark `{command}` failed during warmup:\n{printed}"
@@ -98,7 +236,7 @@ pub(super) fn measure_bench(command: &str, runs: usize) -> Result<Timing> {
     let mut samples = Vec::with_capacity(runs);
     for run in 1..=runs {
         let started = Instant::now();
-        let (passed, printed) = shell_check_passes(command);
+        let (passed, printed) = shell_check_passes_in(folder, command);
         let elapsed_ms = started.elapsed().as_secs_f64() * 1000.0;
         ensure!(
             passed,
@@ -143,7 +281,16 @@ pub(super) fn diff_changed_files(
 }
 
 /// Runs each check that passed at the start and returns the ones that fail now.
+#[cfg(feature = "ledger-distributed")]
 pub(super) fn broken_checks<'a>(
+    workflow: WorkflowId,
+    checks: impl IntoIterator<Item = (&'a str, bool)>,
+) -> Vec<String> {
+    broken_checks_in(Path::new("."), workflow, checks)
+}
+
+pub(super) fn broken_checks_in<'a>(
+    folder: &Path,
     workflow: WorkflowId,
     checks: impl IntoIterator<Item = (&'a str, bool)>,
 ) -> Vec<String> {
@@ -153,7 +300,7 @@ pub(super) fn broken_checks<'a>(
     let mut first = None;
     for (index, (command, passed)) in checks.into_iter().enumerate() {
         if passed || (repeat_first && index == 0) {
-            match check_output(command) {
+            match check_output(folder, command) {
                 Ok(output) => {
                     if passed && !output.status.success() {
                         broken.push(format!("{command}\n{}", check_text(&output)));
@@ -171,7 +318,7 @@ pub(super) fn broken_checks<'a>(
     {
         use sha2::{Digest as _, Sha256};
 
-        match check_output(command) {
+        match check_output(folder, command) {
             Ok(repeat)
                 if repeat.status == output.status
                     && Sha256::digest(&repeat.stdout) == Sha256::digest(&output.stdout) => {}
@@ -239,13 +386,17 @@ pub(super) fn resolve_git_path(top: &Path, name: &str) -> Result<PathBuf> {
 
 /// Whether `command` exits 0 in the working folder, with the end of what it printed.
 pub(super) fn shell_check_passes(command: &str) -> (bool, String) {
-    match check_output(command) {
+    shell_check_passes_in(Path::new("."), command)
+}
+
+fn shell_check_passes_in(folder: &Path, command: &str) -> (bool, String) {
+    match check_output(folder, command) {
         Ok(output) => (output.status.success(), check_text(&output)),
         Err(error) => (false, format!("cannot start: {error}")),
     }
 }
 
-fn check_output(command: &str) -> std::io::Result<std::process::Output> {
+fn check_output(folder: &Path, command: &str) -> std::io::Result<std::process::Output> {
     let mut shell = if cfg!(windows) {
         let mut shell = Command::new("cmd");
         shell.arg("/C");
@@ -255,7 +406,11 @@ fn check_output(command: &str) -> std::io::Result<std::process::Output> {
         shell.arg("-c");
         shell
     };
-    shell.arg(command).stdin(Stdio::null()).output()
+    shell
+        .current_dir(folder)
+        .arg(command)
+        .stdin(Stdio::null())
+        .output()
 }
 
 fn check_text(output: &std::process::Output) -> String {
@@ -345,9 +500,12 @@ pub(super) fn build_initial_journal(
     bench: Option<(String, usize)>,
     adapter: (Option<String>, Option<String>),
     review_scope: ModuleReviewScope,
+    mode: StartMode,
     found: SurveyProbe<'_>,
 ) -> Result<RunJournal> {
-    workspace.clean()?;
+    if mode == StartMode::CleanHead {
+        workspace.clean()?;
+    }
     let paths = (paths.iter())
         .map(|path| {
             let absolute = fs::canonicalize(here.join(path))
@@ -365,7 +523,11 @@ pub(super) fn build_initial_journal(
     let (adapter, target) = adapter;
     let adapter = normalize_adapter(workspace, here, adapter)?;
     let adapter = crate::data_prep::record_target(adapter, target)?;
-    let base = workspace.head()?;
+    let head = workspace.head()?;
+    let base = match mode {
+        StartMode::CleanHead => head,
+        StartMode::WorkingTree => snapshot_working_tree(&workspace.top, &head, &paths)?,
+    };
     let lines = count_lines(&paths);
     let bench = bench
         .map(|(command, runs)| -> Result<JournalBench> {
@@ -380,6 +542,7 @@ pub(super) fn build_initial_journal(
         })
         .transpose()?;
     let mut journal = RunJournal {
+        working_tree: mode == StartMode::WorkingTree,
         current: base.clone(),
         base,
         paths,
@@ -416,7 +579,9 @@ pub(super) fn require_locked_feature_head(
     journal: &RunJournal,
     workspace: &RunWorkspace,
 ) -> Result<()> {
-    if journal.feature_evidence.is_some() {
+    if journal.feature_evidence.is_some() && journal.working_tree {
+        require_current_tree(journal, workspace)?;
+    } else if journal.feature_evidence.is_some() {
         workspace.clean()?;
         ensure!(
             workspace.head()? == journal.current,
@@ -424,5 +589,16 @@ pub(super) fn require_locked_feature_head(
             journal.current
         );
     }
+    Ok(())
+}
+
+/// Checks the content of a working-tree run before discarding a fix or using locked evidence.
+pub(super) fn require_current_tree(journal: &RunJournal, workspace: &RunWorkspace) -> Result<()> {
+    let current = &journal.current;
+    let snapshot = snapshot_working_tree(&workspace.top, current, &journal.paths)?;
+    ensure!(
+        commit_tree_oid(&workspace.top, &snapshot)? == commit_tree_oid(&workspace.top, current)?,
+        "restore modified files to match {current} with `git checkout {current} -- <files>` and remove files added by the fix"
+    );
     Ok(())
 }

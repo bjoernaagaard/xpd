@@ -326,7 +326,7 @@ pub(crate) fn scan_tracks(root: &Path, paths: &[PathBuf]) -> Result<TriageReport
         .filter_map(|track| track.workflow())
         .collect();
     let debt = match top.as_deref() {
-        Some(repo) => ledger::recorded_ledger_debt(repo, &workflows)?,
+        Some(repo) => ledger::recorded_ledger_debt(repo, &workflows, None)?,
         None => BTreeMap::new(),
     };
     let ledger_tracks = [Track::Charts, Track::Tables, Track::Views];

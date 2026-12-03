@@ -684,6 +684,7 @@ impl Worker {
             checks,
             bench,
             adapter: start.adapter.clone(),
+            working_tree: start.working_tree,
             review_all_modules: start.review_all_modules,
             was,
             was_lines,

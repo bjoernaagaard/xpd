@@ -103,7 +103,16 @@ impl Track {
   xpd enhance start src/ --all
   xpd enhance harden src/
   xpd enhance discover src/
-  xpd enhance untangle --map src/"
+  xpd enhance untangle --map src/
+
+Rule interactions:
+  Change                                 Can trigger
+  mixed-responsibilities                 single-use-module, orphaned-module, reexport-hop
+  copy, near-copy, look-alike            volatile-import, constant-parameter,
+                                         one-caller-parameter, pass-through
+  one-value-branch or inlining a helper  python/function-too-large, python/module-too-large,
+                                         python/multi-line-call-argument
+  loop-invariant-call, matrix-reduced    default-argument or untangle structural findings"
 )]
 pub(crate) struct EnhanceArgs {
     #[command(subcommand)]
@@ -314,7 +323,7 @@ pub(crate) fn scan_tracks(root: &Path, paths: &[PathBuf]) -> Result<TriageReport
         || {
             rayon::join(
                 || match top.as_deref() {
-                    Some(repo) => ledger::recorded_ledger_debt(repo, &workflows),
+                    Some(repo) => ledger::recorded_ledger_debt(repo, &workflows, None),
                     None => Ok(BTreeMap::new()),
                 },
                 || {

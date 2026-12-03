@@ -37,8 +37,9 @@ use super::packets::ReviewCoverage;
 use super::question_catalog::QuestionCatalog;
 use super::run_journal::{RunJournal, plan_text, read_plan};
 use super::run_probes::{
-    ModuleReviewScope, Renamed, RunWorkspace, StageEvidence, SurveyProbe, SurveyedFindings,
-    build_initial_journal, require_locked_feature_head, validate_start_adapter,
+    GateMode, ModuleReviewScope, Renamed, RunWorkspace, StageEvidence, StartMode, SurveyProbe,
+    SurveyedFindings, build_initial_journal, require_current_tree, require_locked_feature_head,
+    validate_start_adapter,
 };
 use super::workflow_registry::{
     ChartEvidencePolicy, ChecklistPolicy, FeatureEvidencePolicy, ModelEvidencePolicy, WorkflowId,
@@ -74,6 +75,9 @@ pub(crate) enum Action {
         /// Require checklist review across every surveyed module, not only modules with findings.
         #[arg(long)]
         all_modules: bool,
+        /// Snapshot current files and allow a dirty working tree. HEAD and the index stay in place.
+        #[arg(long)]
+        working_tree: bool,
         /// Replace a run that is not finished.
         #[arg(long)]
         restart: bool,
@@ -101,9 +105,17 @@ pub(crate) enum Action {
     /// Record that the user said yes to a fix that changes what callers or users see, or that
     /// changes files outside the paths of the run.
     Approve { fix: String },
-    /// Gate a fix that is committed: run the checks, time `--bench` when set, count lines and
+    /// Gate a fix: run the checks, time `--bench` when set, count lines and
     /// compare the findings with the commit before it. Exit 1 when the fix is not kept.
-    Gate { fix: String },
+    Gate {
+        fix: String,
+        /// Gate current working-tree changes as a snapshot without committing.
+        #[arg(long, conflicts_with = "staged")]
+        working_tree: bool,
+        /// Gate only staged index changes as a snapshot without committing.
+        #[arg(long, conflicts_with = "working_tree")]
+        staged: bool,
+    },
     /// Record that a fix was given up, after its files were restored.
     Drop {
         fix: String,
@@ -162,9 +174,10 @@ fn survey_for_stage<K: LedgerKind, R>(
     let spec = workflow.spec();
     let top = Some(workspace.top.as_path());
     let adapter = journal.adapter.as_deref();
-    let measured_head = (spec.head.measures_committed_head() && commit.is_none())
-        .then(|| workspace.head())
-        .transpose()?;
+    let measured_head =
+        (!journal.working_tree && spec.head.measures_committed_head() && commit.is_none())
+            .then(|| workspace.head())
+            .transpose()?;
     let survey_at = |paths: &[PathBuf], files: Tree<'_>, at: &str| {
         let mut output = survey(paths, files, top, at, adapter, AdapterPolicy::Required)?;
         if journal.review_all_modules {
@@ -312,7 +325,7 @@ fn cacheable_target_commit(
 ) -> (bool, Option<String>) {
     let target = if let Some(commit) = commit {
         Some(commit.to_owned())
-    } else if workspace.clean().is_ok() {
+    } else if !journal.working_tree && workspace.clean().is_ok() {
         workspace.head().ok()
     } else {
         None
@@ -408,7 +421,8 @@ fn compute_stage_coverage<K: LedgerKind, R>(
     if let Some(items) = already_surveyed {
         return ReviewCoverage::from_item_files(items, &answered_ids);
     }
-    if journal.adapter.is_none()
+    if !journal.working_tree
+        && journal.adapter.is_none()
         && workspace.clean().is_ok()
         && let Ok(head) = workspace.head()
         && let Some(cached) = load_commit_snapshot(
@@ -530,6 +544,7 @@ fn execute_durable_stage<K: LedgerKind>(
         target,
         all_modules,
         restart,
+        working_tree,
     } = action
     {
         let bench = bench.map(|cmd| (cmd, bench_runs));
@@ -541,6 +556,11 @@ fn execute_durable_stage<K: LedgerKind>(
             target,
             all_modules,
             restart,
+            mode: if working_tree {
+                StartMode::WorkingTree
+            } else {
+                StartMode::CleanHead
+            },
         };
         return start_run(&store, workspace, here, latest.as_ref(), started, found);
     }
@@ -557,7 +577,20 @@ fn execute_durable_stage<K: LedgerKind>(
         Action::Plan { file } => plan_run::<K>(&at, &plan_text(here, &file)?, found),
         Action::Approve { fix } => approve_run(at, fix),
         Action::Drop { fix, reason } => drop_run(at, fix, reason),
-        Action::Gate { fix } => gate_run(&at, &fix, found),
+        Action::Gate {
+            fix,
+            working_tree,
+            staged,
+        } => {
+            let mode = if staged {
+                GateMode::Staged
+            } else if working_tree || at.journal.working_tree {
+                GateMode::WorkingTree
+            } else {
+                GateMode::Committed
+            };
+            gate_run(at, &fix, mode, found)
+        }
         Action::Finish => finish_run(at, found),
     }
 }
@@ -571,6 +604,7 @@ struct StartedArgs<'a> {
     target: Option<String>,
     all_modules: bool,
     restart: bool,
+    mode: StartMode,
 }
 
 /// The open run that a stage works on.
@@ -619,6 +653,12 @@ fn start_run(
     } else {
         ModuleReviewScope::FindingsOnly
     };
+    #[cfg(feature = "ledger-distributed")]
+    ensure!(
+        started.mode == StartMode::CleanHead
+            || !matches!(store.config, ProviderConfig::Postgres { .. }),
+        "working-tree snapshots require the local ledger store"
+    );
     let journal = build_initial_journal(
         workspace,
         here,
@@ -627,6 +667,7 @@ fn start_run(
         started.bench,
         (started.adapter, started.target),
         review_scope,
+        started.mode,
         found,
     )?;
     #[cfg(feature = "ledger-distributed")]
@@ -653,6 +694,7 @@ fn start_run(
         bench: (journal.bench.as_ref()).map(|bench| (bench.command.clone(), bench.runs)),
         adapter: journal.adapter.clone(),
         review_all_modules: journal.review_all_modules,
+        working_tree: journal.working_tree,
         initial_state: None,
     };
     let measurements = LocalMeasurements {
@@ -710,12 +752,18 @@ fn approve_run(mut at: RunHandle<'_>, fix: String) -> Result<(RunJournal, bool)>
 }
 
 fn drop_run(mut at: RunHandle<'_>, fix: String, reason: String) -> Result<(RunJournal, bool)> {
-    let head = at.workspace.head()?;
     let current = &at.journal.current;
-    ensure!(
-        head == *current,
-        "the commit is not {current}, where the run stands. Restore it with `git reset --hard {current}`"
-    );
+    let head = if at.journal.working_tree {
+        require_current_tree(&at.journal, at.workspace)?;
+        current.clone()
+    } else {
+        let head = at.workspace.head()?;
+        ensure!(
+            head == *current,
+            "the commit is not {current}, where the run stands. Restore it with `git reset --hard {current}`"
+        );
+        head
+    };
     at.journal.fix_mut(&fix)?;
     let dropped = Command::Drop { fix, reason, head };
     let (journal, receipt) = at.send(at.measurements(), "drop", dropped)?;
@@ -725,25 +773,43 @@ fn drop_run(mut at: RunHandle<'_>, fix: String, reason: String) -> Result<(RunJo
 
 /// Gates the fix `fix`. A gate that the run judged and did not keep returns `false`, and any
 /// other rejection is an error.
-fn gate_run(at: &RunHandle<'_>, fix: &str, found: SurveyProbe<'_>) -> Result<(RunJournal, bool)> {
+fn gate_run(
+    mut at: RunHandle<'_>,
+    fix: &str,
+    mode: GateMode,
+    found: SurveyProbe<'_>,
+) -> Result<(RunJournal, bool)> {
     check_gate(&at.journal, fix)?;
     let failed_before = gate_attempts(&at.journal, fix);
-    let measured = measure_gate(&at.journal, at.workspace, found, at.store.workflow)?;
+    #[cfg(feature = "ledger-distributed")]
+    ensure!(
+        mode == GateMode::Committed || !matches!(at.store.config, ProviderConfig::Postgres { .. }),
+        "working-tree and staged snapshots require the local ledger store"
+    );
+    at.journal.working_tree = mode != GateMode::Committed;
+    let measured = measure_gate(&at.journal, at.workspace, found, at.store.workflow, mode)?;
     let head = measured.commit.clone();
     let measurements = LocalMeasurements {
         gate: Some((fix.to_owned(), convert_json_shape(&measured)?)),
         ..at.measurements()
     };
-    let gated = Command::Gate {
-        fix: fix.to_owned(),
-        head,
+    let fix = fix.to_owned();
+    let gated = match mode {
+        GateMode::Committed => Command::Gate {
+            fix: fix.clone(),
+            head,
+        },
+        GateMode::WorkingTree | GateMode::Staged => Command::SnapshotGate {
+            fix: fix.clone(),
+            head,
+        },
     };
     let (journal, receipt) = at.send(measurements, "gate", gated)?;
     if receipt.outcome == ReceiptOutcome::Applied {
         return Ok((journal, true));
     }
     let reason = receipt.detail.unwrap_or_default();
-    ensure!(gate_attempts(&journal, fix) > failed_before, "{reason}");
+    ensure!(gate_attempts(&journal, &fix) > failed_before, "{reason}");
     eprintln!("xpd: the gate did not keep {fix}. {reason}");
     Ok((journal, false))
 }

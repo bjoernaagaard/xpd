@@ -178,6 +178,8 @@ pub(super) struct RunJournal {
     /// Whether checklist review covers every surveyed module instead of only modules with findings.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub(super) review_all_modules: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) working_tree: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) feature_evidence: Option<FeatureEvidence>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -267,21 +269,32 @@ impl RunJournal {
             };
         }
         if fix.attempts.len() >= MAX_GATE_ATTEMPTS {
+            let restore = if self.working_tree {
+                format!("git checkout {} -- <files>", self.current)
+            } else {
+                format!("git reset --hard {}", self.current)
+            };
             return NextStage {
                 stage: "drop",
                 text: format!(
                     "The fix {id} failed its gate {} times. Restore the files with \
-                     `git reset --hard {}` and run `xpd {cli} drop {id} --reason \"...\"`.",
-                    fix.attempts.len(),
-                    self.current
+                     `{restore}` and run `xpd {cli} drop {id} --reason \"...\"`.",
+                    fix.attempts.len()
                 ),
             };
         }
+        let gate = if self.working_tree {
+            format!(
+                "run `xpd {cli} gate {id} --working-tree` or `xpd {cli} gate {id} --staged` without committing"
+            )
+        } else {
+            format!("commit it, and run `xpd {cli} gate {id}`")
+        };
         NextStage {
             stage: "fix",
             text: if fix.findings.is_empty() {
                 format!(
-                    "Make the fix {id}, \"{}\", commit it, and run `xpd {cli} gate {id}`. \
+                    "Make the fix {id}, \"{}\", {gate}. \
                      The gate keeps the fix when each check passes as it did at the start, \
                      the goal is met, and the count of findings is not higher than at {}.",
                     fix.title,
@@ -290,7 +303,7 @@ impl RunJournal {
             } else {
                 format!(
                     "Make the fix {id}, \"{}\", which removes the findings {}. Keep the behavior \
-                     the same, commit it, and run `xpd {cli} gate {id}`. The gate keeps the \
+                     the same, {gate}. The gate keeps the \
                      fix when each check passes as it did at the start, a finding of the fix is \
                      gone, and the count of findings is not higher than at {}.",
                     fix.title,

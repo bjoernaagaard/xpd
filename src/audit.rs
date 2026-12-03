@@ -39,6 +39,8 @@ const MAX_TEXT_REGRESSIONS: usize = 20;
 #[command(after_long_help = "Examples:
   xpd audit
   xpd audit src/ --format json
+  xpd audit src/ --strict-clean
+  xpd audit src/ --since HEAD~1 --fail-on-debt-increase
   xpd audit src/ --since HEAD~1 --fail-on-regression
   xpd audit src/ --workflows untangle,harden,optimize,discover
   xpd audit src/ --workflows all --format json")]
@@ -55,6 +57,13 @@ pub(crate) struct AuditArgs {
     /// Exit 1 when `--since` detects net new issues or findings, or when `check` finds errors.
     #[arg(long)]
     fail_on_regression: bool,
+    /// Exit 1 for newly accepted findings or checklist exceptions. Compare with the previous run
+    /// by default, or with runs finished at or before the commit given by `--since`.
+    #[arg(long)]
+    fail_on_debt_increase: bool,
+    /// Exit 1 for any check issue, static workflow finding, open fix, or newly accepted debt.
+    #[arg(long)]
+    strict_clean: bool,
     /// Output format. Default: text on a terminal, json otherwise.
     #[arg(long, value_enum)]
     format: Option<Format>,
@@ -121,6 +130,8 @@ struct AuditTotals {
     resolved_workflow_findings: Option<usize>,
     accepted_findings: usize,
     accepted_checklist: usize,
+    new_accepted_findings: usize,
+    new_accepted_checklist: usize,
     open_fixes: usize,
 }
 
@@ -137,6 +148,8 @@ struct AuditReport {
     regressions: Vec<AuditRegression>,
     totals: AuditTotals,
     regression: bool,
+    debt_increased: bool,
+    strict_clean: bool,
 }
 
 /// Snapshot of `check` issues and all selected workflow surveys at one tree.
@@ -192,7 +205,7 @@ impl AuditArgs {
             None => None,
         };
         let debt = match top.as_deref() {
-            Some(repo) => ledger::recorded_ledger_debt(repo, &selected)?,
+            Some(repo) => ledger::recorded_ledger_debt(repo, &selected, self.since.as_deref())?,
             None => BTreeMap::new(),
         };
         let report = build_report(&self.paths, current, baseline, debt);
@@ -200,7 +213,10 @@ impl AuditArgs {
             Format::Json => println!("{}", serde_json::to_string(&report)?),
             Format::Text => print!("{}", format_text(&report)),
         }
-        if self.fail_on_regression && report.regression {
+        if (self.fail_on_regression && report.regression)
+            || (self.fail_on_debt_increase && report.debt_increased)
+            || (self.strict_clean && !report.strict_clean)
+        {
             Ok(ExitCode::from(1))
         } else {
             Ok(ExitCode::SUCCESS)
@@ -522,6 +538,11 @@ fn build_report(
     } else {
         check.errors > 0
     };
+    let debt_increased = totals.new_accepted_findings > 0 || totals.new_accepted_checklist > 0;
+    let strict_clean = totals.check_issues == 0
+        && totals.workflow_findings == 0
+        && totals.open_fixes == 0
+        && !debt_increased;
     AuditReport {
         schema_version: 1,
         paths: paths
@@ -534,6 +555,8 @@ fn build_report(
         regressions,
         totals,
         regression,
+        debt_increased,
+        strict_clean,
     }
 }
 
@@ -657,21 +680,9 @@ fn aggregate_totals(
 ) -> AuditTotals {
     let workflow_findings = workflows.iter().map(|w| w.findings).sum();
     let checklist_items = workflows.iter().map(|w| w.checklist_items).sum();
-    let accepted_findings = workflows
+    let debt = workflows
         .iter()
-        .filter_map(|w| w.debt.as_ref())
-        .map(|d| d.accepted_findings)
-        .sum();
-    let accepted_checklist = workflows
-        .iter()
-        .filter_map(|w| w.debt.as_ref())
-        .map(|d| d.accepted_checklist)
-        .sum();
-    let open_fixes = workflows
-        .iter()
-        .filter_map(|w| w.debt.as_ref())
-        .map(|d| d.open_fixes)
-        .sum();
+        .filter_map(|workflow| workflow.debt.as_ref());
     let (new_workflow_findings, resolved_workflow_findings) = if since.is_some() {
         (
             Some(workflows.iter().filter_map(|w| w.fresh).sum()),
@@ -688,9 +699,11 @@ fn aggregate_totals(
         resolved_check_issues: check.resolved,
         new_workflow_findings,
         resolved_workflow_findings,
-        accepted_findings,
-        accepted_checklist,
-        open_fixes,
+        accepted_findings: debt.clone().map(|d| d.accepted_findings).sum(),
+        accepted_checklist: debt.clone().map(|d| d.accepted_checklist).sum(),
+        new_accepted_findings: debt.clone().map(|d| d.new_accepted_findings).sum(),
+        new_accepted_checklist: debt.clone().map(|d| d.new_accepted_checklist).sum(),
+        open_fixes: debt.map(|d| d.open_fixes).sum(),
     }
 }
 
@@ -722,8 +735,13 @@ fn format_text(report: &AuditReport) -> String {
         let delta = format_delta(workflow.was, workflow.fresh, workflow.resolved);
         let debt_note = workflow.debt.as_ref().map_or_else(String::new, |debt| {
             format!(
-                " [ledger: {}, {} accepted findings, {} checklist exceptions, {} open fixes]",
-                debt.status, debt.accepted_findings, debt.accepted_checklist, debt.open_fixes
+                " [ledger: {}, {} accepted findings{}, {} checklist exceptions{}, {} open fixes]",
+                debt.status,
+                debt.accepted_findings,
+                new_debt_note(debt.new_accepted_findings),
+                debt.accepted_checklist,
+                new_debt_note(debt.new_accepted_checklist),
+                debt.open_fixes
             )
         });
         let kinds_note = if workflow.by_kind.is_empty() {
@@ -775,13 +793,22 @@ fn format_text(report: &AuditReport) -> String {
     let totals = &report.totals;
     let _ = writeln!(
         out,
-        "Totals: {} check issues, {} workflow findings, {} checklist items, {} accepted debt items",
+        "Totals: {} check issues, {} workflow findings, {} checklist items, {} accepted debt items{}",
         totals.check_issues,
         totals.workflow_findings,
         totals.checklist_items,
-        totals.accepted_findings + totals.accepted_checklist
+        totals.accepted_findings + totals.accepted_checklist,
+        new_debt_note(totals.new_accepted_findings + totals.new_accepted_checklist)
     );
     out
+}
+
+fn new_debt_note(count: usize) -> String {
+    if count > 0 {
+        format!(" (+{count} new)")
+    } else {
+        String::new()
+    }
 }
 
 fn format_delta(was: Option<usize>, fresh: Option<usize>, resolved: Option<usize>) -> String {

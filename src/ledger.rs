@@ -890,6 +890,12 @@ fn print_ledger_output<K: LedgerKind, R: Serialize>(
         }
         return Ok(ExitCode::SUCCESS);
     }
+    if ledger.truncated {
+        eprintln!(
+            "xpd: output truncated by --limit {} (showing {} of {} findings); pass --limit 0 to list every finding",
+            view.listed.limit, ledger.shown, ledger.total
+        );
+    }
     if view.group_by != packets::GroupBy::None {
         ledger.clusters = Some(packets::build_clusters(
             &selected_findings,
@@ -913,6 +919,12 @@ pub(crate) struct Ledger<K: LedgerKind, R> {
     #[serde(skip_serializing_if = "Option::is_none")]
     since: Option<String>,
     pub(crate) summary: Summary<K>,
+    /// Whether the per-kind limit omitted any selected findings.
+    pub(crate) truncated: bool,
+    /// Number of findings in the output list.
+    pub(crate) shown: usize,
+    /// Number of findings matching the selected kinds before limiting.
+    pub(crate) total: usize,
     /// The strongest findings of each kind, up to the limit.
     findings: Vec<LedgerEntry<K>>,
     /// With `--since`: the findings of the commit that are gone today, up to the limit.
@@ -969,11 +981,20 @@ impl<K: LedgerKind, R> Ledger<K, R> {
                 .count()
         });
         summary.fixed = fixed.as_ref().map(Vec::len);
+        let total = findings
+            .iter()
+            .filter(|entry| listed.selects(entry.finding.kind))
+            .count();
+        let findings = listed.of(findings);
+        let shown = findings.len();
         Self {
             read,
             since,
             summary,
-            findings: listed.of(findings),
+            truncated: shown < total,
+            shown,
+            total,
+            findings,
             fixed: fixed.map(|fixed| listed.of(fixed)),
             checklist,
             packages,

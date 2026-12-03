@@ -1,0 +1,1 @@
+PACKING_FEE = 95
