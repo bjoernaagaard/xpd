@@ -14,7 +14,10 @@ use ast_grep_config::{
     SerializableRule, Severity,
 };
 use ast_grep_language::SupportLang;
-use rayon::iter::{IntoParallelIterator, IntoParallelRefIterator, ParallelIterator};
+use rayon::iter::{
+    IndexedParallelIterator, IntoParallelIterator, IntoParallelRefIterator, ParallelIterator,
+};
+use rayon::slice::ParallelSlice;
 use serde::Deserialize;
 
 use crate::category::{Category, Policy, Prefixes, RuleCategory};
@@ -31,6 +34,12 @@ use crate::version::Version;
 #[derive(Debug)]
 struct PackSource {
     module: &'static str,
+    every_file: bool,
+    import_tokens: &'static [&'static str],
+    also_on_tokens: &'static [&'static str],
+    has_also_on: bool,
+    has_unconditional_package_checks: bool,
+    selectors: &'static [SelectorSource],
     /// The text of `pack.yml`, when the pack has one.
     manifest: Option<&'static str>,
     /// Each `rules/<module>/<id>.yml`. build.rs checks that its documents have that id.
@@ -43,6 +52,11 @@ struct PackSource {
     docs: &'static [DocSource],
 }
 
+type SelectorSource = (
+    &'static str,
+    &'static [(Option<&'static str>, Option<&'static str>)],
+);
+
 /// The Markdown that explains one rule or package check.
 #[derive(Debug)]
 struct DocSource {
@@ -53,6 +67,7 @@ struct DocSource {
 /// One YAML file of a pack, with its path below the repository.
 #[derive(Debug)]
 struct RuleSource {
+    document_offsets: &'static [usize],
     path: &'static str,
     yaml: &'static str,
 }
@@ -278,8 +293,20 @@ pub(crate) fn compile_rules(
 ) -> Result<Vec<Rule>> {
     let configs = ast_grep_config::from_yaml_string::<SupportLang>(yaml, globals)?;
     let count = configs.len();
+    compile_documents(path, configs, origin, pack, 0, count)
+}
+
+fn compile_documents(
+    path: &Path,
+    configs: Vec<RuleConfig<SupportLang>>,
+    origin: Origin,
+    pack: Option<&str>,
+    offset: usize,
+    count: usize,
+) -> Result<Vec<Rule>> {
     let mut rules = Vec::new();
     for (index, mut config) in configs.into_iter().enumerate() {
+        let index = index + offset;
         config.id = RuleId::document_name(&config.id, path, index, count)?;
         if config.severity != Severity::Off {
             let id = config.id.clone();
@@ -320,28 +347,186 @@ impl TryFrom<&PackSource> for Pack {
     /// [`compile_cached_source`] can call it inside `OnceLock::get_or_init` without Rayon
     /// work-stealing re-entering the same slot.
     fn try_from(source: &PackSource) -> Result<Self> {
-        let utils = source.utils.iter();
-        let globals = global_utils(utils.map(|file| (Path::new(file.path), file.yaml)))?;
-        let per_file: Vec<Vec<Rule>> = source
-            .rules
-            .iter()
-            .map(|file| {
-                let path = Path::new(file.path);
-                let pack = Some(source.module);
-                compile_rules(path, file.yaml, &globals, Origin::Embedded, pack)
-                    .with_context(|| format!("{}.yml", file.id()))
-            })
-            .collect::<Result<_>>()?;
-        let rules = per_file.into_iter().flatten().collect();
-        let manifest: Manifest = match source.manifest {
-            Some(yaml) => ast_grep_config::from_str(yaml).context("pack.yml")?,
-            None => Manifest::default(),
+        source.compile(CompileMode::Cached)
+    }
+}
+
+#[derive(Clone, Copy)]
+enum CompileMode {
+    Cached,
+    Parallel,
+}
+
+impl PackSource {
+    fn compile(&self, mode: CompileMode) -> Result<Pack> {
+        let globals = global_utils(
+            self.utils
+                .iter()
+                .map(|file| (Path::new(file.path), file.yaml)),
+        )?;
+        let compile = |file: &RuleSource| {
+            let path = Path::new(file.path);
+            let pack = Some(self.module);
+            if matches!(mode, CompileMode::Parallel) && !file.document_offsets.is_empty() {
+                let count = file.document_offsets.len() - 1;
+                let parts: Result<Vec<Vec<Rule>>> = file
+                    .document_offsets
+                    .par_windows(2)
+                    .enumerate()
+                    .map(|(index, range)| {
+                        let yaml = &file.yaml[range[0]..range[1]];
+                        let configs = ast_grep_config::from_yaml_string(yaml, &globals)?;
+                        compile_documents(path, configs, Origin::Embedded, pack, index, count)
+                    })
+                    .collect();
+                return parts
+                    .map(|parts| parts.into_iter().flatten().collect())
+                    .with_context(|| format!("{}.yml", file.id()));
+            }
+            compile_rules(path, file.yaml, &globals, Origin::Embedded, pack)
+                .with_context(|| format!("{}.yml", file.id()))
         };
+        let per_file: Vec<Vec<Rule>> = if matches!(mode, CompileMode::Parallel) {
+            self.rules.par_iter().map(compile).collect::<Result<_>>()?
+        } else {
+            self.rules.iter().map(compile).collect::<Result<_>>()?
+        };
+        let rules = per_file.into_iter().flatten().collect();
+        let manifest = self.read_manifest()?;
         let mut pack =
-            Self::library(source.module, manifest, rules, &globals, None).context("pack.yml")?;
-        pack.docs = source.docs;
+            Pack::library(self.module, manifest, rules, &globals, None).context("pack.yml")?;
+        pack.docs = self.docs;
         Ok(pack)
     }
+
+    fn read_manifest(&self) -> Result<Manifest> {
+        self.manifest.map_or_else(
+            || Ok(Manifest::default()),
+            |yaml| ast_grep_config::from_str(yaml).context("pack.yml"),
+        )
+    }
+
+    fn unconditional_checks(&self) -> Result<Pack> {
+        let mut manifest = self.read_manifest()?;
+        manifest.packages.retain(|check| check.only_where.is_none());
+        manifest.every_file = true;
+        let mut pack = Pack::library(
+            self.module,
+            manifest,
+            Vec::new(),
+            &GlobalRules::default(),
+            None,
+        )?;
+        pack.docs = self.docs;
+        Ok(pack)
+    }
+}
+
+/// Candidate modules for one scanned source, before AST import and alsoOn checks.
+pub(crate) fn source_modules(text: &str) -> impl Iterator<Item = &'static str> + '_ {
+    SOURCES
+        .iter()
+        .filter(move |pack| {
+            pack.every_file
+                || pack.import_tokens.iter().any(|token| text.contains(token))
+                || (pack.has_also_on
+                    && (pack.also_on_tokens.is_empty()
+                        || pack.also_on_tokens.iter().any(|token| text.contains(token))))
+        })
+        .map(|pack| pack.module)
+}
+
+/// Resolves a selector against bundled public IDs and their active version ranges.
+pub(crate) fn selector_modules(
+    selector: &str,
+    installed: Option<&Distributions>,
+) -> Result<Vec<&'static str>> {
+    let mut modules = Vec::new();
+    for pack in SOURCES {
+        for &(id, bounds) in pack.selectors {
+            if !crate::catalog::names(selector, pack.module, id) {
+                continue;
+            }
+            let version = installed.and_then(|d| d.version(pack.module));
+            let mut active = false;
+            for &(since, until) in bounds {
+                active = if let Some(version) = version {
+                    since
+                        .map(str::parse::<Version>)
+                        .transpose()?
+                        .as_ref()
+                        .is_none_or(|v| v <= version)
+                        && until
+                            .map(str::parse::<Version>)
+                            .transpose()?
+                            .as_ref()
+                            .is_none_or(|v| version < v)
+                } else {
+                    until.is_none()
+                };
+                if active {
+                    break;
+                }
+            }
+            if active {
+                modules.push(pack.module);
+                break;
+            }
+        }
+    }
+    Ok(modules)
+}
+
+pub(crate) fn declared_source(id: &RuleId) -> Option<&'static Path> {
+    SOURCES
+        .iter()
+        .find(|pack| pack.module == id.package())?
+        .rules
+        .iter()
+        .find(|rule| rule.id() == id.name())
+        .map(|rule| Path::new(rule.path))
+}
+
+/// Parallel compilation happens outside the cache lock so nested Rayon jobs can steal work safely.
+fn compile_check_pack(index: usize, source: &PackSource) -> Result<Arc<Pack>> {
+    let slot = &EMBEDDED_SLOTS[index];
+    if slot.get().is_none() {
+        let pack = Arc::new(source.compile(CompileMode::Parallel)?);
+        let _ = slot.set(Ok(pack));
+    }
+    compile_cached_source(index)
+}
+
+/// Loads scan candidates in catalog order, keeping installed libraries' unconditional checks.
+pub(crate) fn check_packs(
+    needed: &HashSet<&str>,
+    selected: Option<&HashSet<&str>>,
+    installed: Option<&Distributions>,
+) -> Result<Vec<Arc<Pack>>> {
+    let candidates = needed
+        .iter()
+        .filter(|module| selected.is_none_or(|modules| modules.contains(**module)))
+        .count();
+    SOURCES
+        .par_iter()
+        .enumerate()
+        .filter(|(_, pack)| selected.is_none_or(|modules| modules.contains(pack.module)))
+        .filter_map(|(index, pack)| {
+            if pack.every_file || needed.contains(pack.module) {
+                Some(if candidates < rayon::current_num_threads() {
+                    compile_check_pack(index, pack)
+                } else {
+                    compile_cached_source(index)
+                })
+            } else if pack.has_unconditional_package_checks
+                && installed.is_some_and(|d| d.version(pack.module).is_some())
+            {
+                Some(pack.unconditional_checks().map(Arc::new))
+            } else {
+                None
+            }
+        })
+        .collect()
 }
 
 impl Pack {

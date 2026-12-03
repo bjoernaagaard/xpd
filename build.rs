@@ -211,10 +211,11 @@ fn pack_source<'a>(
         "rules/{module}: the folder name must be a Python module name"
     );
     let mut manifest = String::from("None");
-    let mut every_file = false;
+    let mut header = Value::Null;
     let mut rules = Vec::new();
     let mut utils = Vec::new();
     let mut ids = Vec::new();
+    let mut selectors = Vec::new();
     for file in sorted_entries(pack)? {
         let name = utf8_name(&file)?;
         if name.starts_with('.') || is_markdown(&file) {
@@ -231,10 +232,6 @@ fn pack_source<'a>(
             manifest = format!("Some({include})");
             let data: Value =
                 ast_grep_config::from_str(&yaml).with_context(|| file.display().to_string())?;
-            every_file = data
-                .get("everyFile")
-                .and_then(Value::as_bool)
-                .unwrap_or(false);
             record_pack_workflows(module, &data, workflow_packs)?;
             for id in data
                 .get("packages")
@@ -246,8 +243,10 @@ fn pack_source<'a>(
                 if let Some(first) = owners.insert(id.to_owned(), module) {
                     bail!("rules/{module}: the id {id} is also a rule of rules/{first}");
                 }
+                selectors.push(format!("({id:?}, &[(None, None)])"));
                 ids.push(id.to_owned());
             }
+            header = data;
         } else {
             let id = name.strip_suffix(".yml").with_context(|| {
                 format!("rules/{module}/{name}: a pack holds {MANIFEST}, {PACK_PAGE}, <rule id>.yml and <rule id>.md files")
@@ -259,9 +258,6 @@ fn pack_source<'a>(
                 "rules/{module}/{name}: every rule document in the file must have the id {id:?}"
             );
             let path = format!("rules/{module}/{name}");
-            rules.push(format!(
-                "            RuleSource {{ path: {path:?}, yaml: {include} }},\n"
-            ));
             let public_id = |doc: &Value| {
                 doc["metadata"]["publicId"]
                     .as_str()
@@ -273,6 +269,11 @@ fn pack_source<'a>(
                 documents.iter().all(|doc| public_id(doc) == public),
                 "rules/{module}/{name}: publicId must agree across documents"
             );
+            selectors.push(rule_selector(&documents, &public, &path)?);
+            let offsets = document_offsets(&yaml, &documents);
+            rules.push(format!(
+                "            RuleSource {{ document_offsets: &[{offsets}], path: {path:?}, yaml: {include} }},\n"
+            ));
             if let Some(first) = owners.insert(id.to_owned(), module) {
                 bail!("rules/{module}: the id {id} is also a rule of rules/{first}");
             }
@@ -285,8 +286,11 @@ fn pack_source<'a>(
         "rules/{module}: duplicate public rule ID"
     );
     let docs = rule_markdown(pack, &ids)?;
+    let selectors = selectors.join(", ");
+    let every_file = header["everyFile"].as_bool().unwrap_or(false);
+    let header = pack_header(module, &header);
     let source = format!(
-        "    PackSource {{\n        module: {module:?},\n        manifest: {manifest},\n        rules: &[\n{}        ],\n        utils: &[\n{}        ],\n        docs: &[\n{}        ],\n    }},\n",
+        "    PackSource {{\n        module: {module:?},\n        manifest: {manifest},\n        selectors: &[{selectors}], every_file: {every_file}, {header}\n        rules: &[\n{}        ],\n        utils: &[\n{}        ],\n        docs: &[\n{}        ],\n    }},\n",
         rules.concat(),
         utils.concat(),
         doc_sources(&docs)
@@ -297,6 +301,82 @@ fn pack_source<'a>(
         docs,
         requires_index,
     })
+}
+
+fn pack_header(module: &str, header: &Value) -> String {
+    let import_tokens: Vec<_> = std::iter::once(module)
+        .chain(
+            header["alsoImports"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str),
+        )
+        .collect();
+    let has_also_on = !header["alsoOn"].is_null();
+    let also_on_tokens: &[&str] = if module == "plotly"
+        && header["alsoOn"]["setting"]["matches"] == "pandas-draws-with-plotly"
+    {
+        &["plotly"]
+    } else {
+        &[]
+    };
+    let has_unconditional_package_checks = header["packages"]
+        .as_array()
+        .is_some_and(|checks| checks.iter().any(|check| check["onlyWhere"].is_null()));
+    format!(
+        "import_tokens: &{import_tokens:?}, has_also_on: {has_also_on}, also_on_tokens: &{also_on_tokens:?}, has_unconditional_package_checks: {has_unconditional_package_checks},"
+    )
+}
+
+/// Independent slices for parallel compilation, only when parsing each slice yields the original document.
+fn document_offsets(yaml: &str, documents: &[Value]) -> String {
+    if documents.len() < 2 {
+        return String::new();
+    }
+    let offsets: Vec<_> = std::iter::once(0)
+        .chain(yaml.match_indices("\n---\n").map(|(index, _)| index + 1))
+        .chain(std::iter::once(yaml.len()))
+        .collect();
+    if offsets.len() == documents.len() + 1
+        && offsets.windows(2).zip(documents).all(|(range, expected)| {
+            ast_grep_config::from_str::<Value>(&yaml[range[0]..range[1]])
+                .is_ok_and(|doc| &doc == expected)
+        })
+    {
+        offsets
+            .iter()
+            .map(|offset| {
+                if *offset < 1000 {
+                    offset.to_string()
+                } else {
+                    format!("{}_{:03}", offset / 1000, offset % 1000)
+                }
+            })
+            .collect::<Vec<_>>()
+            .join(", ")
+    } else {
+        String::new()
+    }
+}
+
+fn rule_selector(documents: &[Value], public: &str, path: &str) -> Result<String> {
+    let versions: BTreeSet<_> = documents
+        .iter()
+        .filter(|doc| doc["severity"].as_str() != Some("off"))
+        .map(|doc| {
+            (
+                doc["metadata"]["since"].as_str(),
+                doc["metadata"]["until"].as_str(),
+            )
+        })
+        .collect();
+    ensure!(
+        documents.iter().all(|doc| doc["language"] == "python"),
+        "{path}: bundled file collection expects Python rules"
+    );
+    let versions: Vec<_> = versions.into_iter().collect();
+    Ok(format!("({public:?}, &{versions:?})"))
 }
 
 /// The text of `<id>.md` in the pack folder for each id in `ids`, trimmed at the end. Fails when
@@ -401,7 +481,7 @@ fn util_sources(module: &str, utils: &Path) -> Result<Vec<String>> {
         );
         let include = include(&format!("/{path}"));
         sources.push(format!(
-            "            RuleSource {{ path: {path:?}, yaml: {include} }},\n"
+            "            RuleSource {{ document_offsets: &[], path: {path:?}, yaml: {include} }},\n"
         ));
     }
     Ok(sources)

@@ -141,7 +141,7 @@ pub(crate) fn missing(
     Ok(catalog
         .packs
         .iter()
-        .filter(|pack| installed.version(&pack.module).is_some())
+        .filter(|pack| !pack.package_checks.is_empty() && installed.version(&pack.module).is_some())
         .flat_map(|pack| {
             catalog
                 .active_package_checks(pack)

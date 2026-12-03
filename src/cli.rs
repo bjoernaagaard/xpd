@@ -707,11 +707,18 @@ fn check(args: CheckArgs, default_format: Format) -> Result<ExitCode> {
     } else {
         FixMode::Apply(fix.then_some(allowed))
     };
-    let workspace = Workspace::open(
-        std::env::current_dir()?,
-        config.as_deref(),
-        &Filters { rules, severity },
-    )?;
+    let root = std::env::current_dir()?;
+    let filters = Filters { rules, severity };
+    let (workspace, report) = if matches!(fixes, FixMode::Apply(None)) {
+        let (workspace, scanned) =
+            Workspace::scan_check(root, config.as_deref(), &filters, &paths)?;
+        let report = workspace.check_report(scanned, 0)?;
+        (workspace, report)
+    } else {
+        let workspace = Workspace::open(root, config.as_deref(), &filters)?;
+        let report = workspace.check(&paths, fixes)?;
+        (workspace, report)
+    };
     let policy = category_summary
         .then(|| {
             catalog::load_categories(
@@ -723,7 +730,6 @@ fn check(args: CheckArgs, default_format: Format) -> Result<ExitCode> {
             )
         })
         .transpose()?;
-    let report = workspace.check(&paths, fixes)?;
     match format {
         CheckFormat::Json => println!("{}", report.to_json(allowed)),
         CheckFormat::Sarif => println!("{}", report.sarif()),

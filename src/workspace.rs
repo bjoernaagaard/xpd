@@ -41,6 +41,51 @@ impl Workspace {
         Self::load_with_local_languages(root, config, settings, venv, filters, languages)
     }
 
+    /// Collects files using local rule languages, then loads the bundled packs their text can activate.
+    pub(crate) fn scan_check(
+        root: PathBuf,
+        config: Option<&Path>,
+        filters: &Filters,
+        paths: &[PathBuf],
+    ) -> Result<(Self, Scanned)> {
+        use rayon::prelude::*;
+        let settings = Settings::find(&root)?;
+        let environment = inventory(Venv::find_from(&root));
+        let installed = distributions(&environment);
+        let config = Catalog::config(&root, config)?;
+        let (mut catalog, selected) =
+            Catalog::check_local(config.as_deref(), installed, settings.style, filters)?;
+        let files = scan::collect_files(&root, paths, &catalog)?;
+        let sources: Vec<_> = files
+            .into_par_iter()
+            .map(|path| {
+                let disk = root.join(&path);
+                let source = crate::source::read_source(File {
+                    path: &path,
+                    disk: Some(&disk),
+                });
+                (path, source)
+            })
+            .collect();
+        let needed = sources
+            .par_iter()
+            .flat_map_iter(|(_, source)| {
+                pack::source_modules(source.as_deref().unwrap_or_default())
+            })
+            .collect();
+        catalog.add_check_packs(&needed, selected.as_ref(), installed)?;
+        let scanned = scan::scan_sources(&root, sources, &catalog, &settings);
+        Ok((
+            Self {
+                root,
+                settings,
+                catalog: Arc::new(catalog),
+                environment,
+            },
+            scanned,
+        ))
+    }
+
     pub(crate) fn open_ledger_pack(root: PathBuf, module: &str) -> Result<Self> {
         let config = Catalog::config(&root, None)?;
         let settings = Settings::find(&root)?;

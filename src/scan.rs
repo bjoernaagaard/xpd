@@ -118,7 +118,7 @@ pub(crate) fn scan(
 ) -> Result<Scanned> {
     use rayon::iter::{IntoParallelRefIterator, ParallelIterator};
 
-    let per_file: Vec<Option<(Linted, usize, Option<PathBuf>)>> = files
+    let per_file: Vec<ScannedFile> = files
         .par_iter()
         .map(|path| {
             let disk = root.join(path);
@@ -158,24 +158,7 @@ pub(crate) fn scan(
             )))
         })
         .collect::<Result<_>>()?;
-    let skipped = per_file.iter().filter(|file| file.is_none()).count();
-    let mut scanned = Scanned {
-        issues: Vec::new(),
-        fixed: 0,
-        skipped,
-        pass_limit: Vec::new(),
-        calls: Calls::default(),
-    };
-    for (linted, fixed, hit_limit) in per_file.into_iter().flatten() {
-        scanned.fixed += fixed;
-        if let Some(path) = hit_limit {
-            scanned.pass_limit.push(path);
-        }
-        scanned
-            .issues
-            .extend(linted.found.into_iter().map(Found::into_issue));
-        scanned.calls.merge(linted.calls);
-    }
+    let scanned = collect_scanned(per_file);
     if fix.is_some() {
         let mut updated = settings.clone();
         let mut edited = 0;
@@ -205,9 +188,60 @@ pub(crate) fn scan(
             return Ok(checked);
         }
     }
+    Ok(scanned)
+}
+
+/// Analyzes the same source snapshots used to select embedded packs.
+pub(crate) fn scan_sources(
+    root: &Path,
+    sources: Vec<(PathBuf, Option<String>)>,
+    catalog: &Catalog,
+    settings: &Settings,
+) -> Scanned {
+    use rayon::prelude::*;
+    collect_scanned(
+        sources
+            .into_par_iter()
+            .map(|(path, src)| {
+                let disk = root.join(&path);
+                let file = File {
+                    path: &path,
+                    disk: Some(&disk),
+                };
+                Some((
+                    analyze(file, &src?, catalog, settings, Edits::Report),
+                    0,
+                    None,
+                ))
+            })
+            .collect(),
+    )
+}
+
+type ScannedFile = Option<(Linted, usize, Option<PathBuf>)>;
+
+fn collect_scanned(per_file: Vec<ScannedFile>) -> Scanned {
+    let skipped = per_file.iter().filter(|file| file.is_none()).count();
+    let mut scanned = Scanned {
+        issues: Vec::new(),
+        fixed: 0,
+        skipped,
+        pass_limit: Vec::new(),
+        calls: Calls::default(),
+    };
+    for (linted, fixed, hit_limit) in per_file.into_iter().flatten() {
+        scanned.fixed += fixed;
+        if let Some(path) = hit_limit {
+            scanned.pass_limit.push(path);
+        }
+        scanned
+            .issues
+            .extend(linted.found.into_iter().map(Found::into_issue));
+        scanned.calls.merge(linted.calls);
+    }
     scanned.pass_limit.sort();
     (scanned.issues).sort_by(|a, b| (&a.file, a.position).cmp(&(&b.file, b.position)));
-    Ok(scanned)
+    scanned
 }
 
 #[derive(Clone, Copy)]

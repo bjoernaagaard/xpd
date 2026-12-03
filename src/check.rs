@@ -28,6 +28,14 @@ impl Workspace {
                 (self.scan_files(&files, None)?, fixed)
             }
         };
+        self.check_report(scanned, fixed)
+    }
+
+    pub(crate) fn check_report(
+        &self,
+        scanned: crate::scan::Scanned,
+        fixed: usize,
+    ) -> Result<Report> {
         let mut issues = scanned.issues;
         issues.extend(self.package_issues(&scanned.calls)?);
         for path in &scanned.pass_limit {
