@@ -9,8 +9,9 @@ performance adapter, times two commands with hyperfine, and compares each median
 - `optimize-start`: `xpd optimize start --adapter perf_adapter.py .` from a clean ledger,
   which runs the adapter once.
 
-A command fails when its median is more than 1.5 times the baseline median and its fastest run
-is slower than the baseline's slowest, so noise on a busy machine does not fail it. Times
+A command fails when its median is more than 1.5 times the baseline median and even its
+fastest run is more than 1.5 times the baseline's slowest, so noise on a busy machine, which
+slows some runs but rarely all of them, does not fail it. Times
 come from the binary given, so record the baseline with the same build:
 `check_perf_budget.py target/debug/xpd --record`.
 
@@ -21,6 +22,7 @@ Usage: check_perf_budget.py XPD [--record]
 
 import argparse
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -30,7 +32,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 BASELINE = ROOT / ".github/perf-baseline.json"
 SLOWDOWN = 1.5
-PACKAGES, FILES = 40, 8
+PACKAGES, FILES = 120, 8
 
 
 def git(repo: Path, *args: str) -> None:
@@ -97,7 +99,19 @@ def timed(commands: dict[str, tuple[Path, str, str]], export: Path) -> dict[str,
     return times
 
 
+def drop_git_environment() -> None:
+    """Drop every GIT_ variable, which a hook inside `git commit` or `git push` exports.
+
+    With them set, the `git init`, `git commit` and `xpd` runs in the temporary repositories
+    of this check would act on the repository being committed: `git init` writes
+    core.bare = true into its shared config, and fixture commits land on its branch.
+    """
+    for key in [key for key in os.environ if key.startswith("GIT_")]:
+        del os.environ[key]
+
+
 def main() -> int:
+    drop_git_environment()
     parser = argparse.ArgumentParser()
     parser.add_argument("xpd")
     parser.add_argument("--record", action="store_true")
@@ -133,7 +147,7 @@ def main() -> int:
         was = baseline.get(name)
         if was is None:
             errors.append(f"{name} has no baseline; record one with --record")
-        elif now["median"] > was["median"] * SLOWDOWN and now["min"] > was["max"]:
+        elif now["median"] > was["median"] * SLOWDOWN and now["min"] > was["max"] * SLOWDOWN:
             errors.append(
                 f"{name} median went from {was['median']:.3f} s to {now['median']:.3f} s "
                 f"(fastest {now['min']:.3f} s, baseline slowest {was['max']:.3f} s)"

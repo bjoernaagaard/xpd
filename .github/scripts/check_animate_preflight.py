@@ -73,7 +73,19 @@ class Project:
         return count
 
 
+def drop_git_environment() -> None:
+    """Drop every GIT_ variable, which a hook inside `git commit` or `git push` exports.
+
+    With them set, the `git init`, `git commit` and `xpd` runs in the temporary repositories
+    of this check would act on the repository being committed: `git init` writes
+    core.bare = true into its shared config, and fixture commits land on its branch.
+    """
+    for key in [key for key in os.environ if key.startswith("GIT_")]:
+        del os.environ[key]
+
+
 def main() -> int:
+    drop_git_environment()
     xpd = str(Path(sys.argv[1]).resolve())
     errors = []
     with tempfile.TemporaryDirectory(prefix="xpd-animate-preflight-") as tmp:

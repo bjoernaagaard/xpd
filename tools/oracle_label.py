@@ -30,6 +30,7 @@ import csv
 import io
 import itertools
 import json
+import os
 import re
 import subprocess
 import sys
@@ -422,7 +423,19 @@ def render(rows: list[dict[str, str]]) -> str:
     return out.getvalue()
 
 
+def drop_git_environment() -> None:
+    """Drop every GIT_ variable, which a hook inside `git commit` or `git push` exports.
+
+    With them set, the `git init`, `git commit` and `xpd` runs in the temporary repositories
+    of this check would act on the repository being committed: `git init` writes
+    core.bare = true into its shared config, and fixture commits land on its branch.
+    """
+    for key in [key for key in os.environ if key.startswith("GIT_")]:
+        del os.environ[key]
+
+
 def main() -> int:
+    drop_git_environment()
     parser = argparse.ArgumentParser()
     parser.add_argument("--xpd", default="xpd")
     mode = parser.add_mutually_exclusive_group(required=True)

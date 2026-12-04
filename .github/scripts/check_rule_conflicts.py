@@ -42,6 +42,7 @@ code is a fragment, such as a name the page never defines. A fix may leave none 
 
 import argparse
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -286,7 +287,11 @@ def priority_failures(root: Path, config: str, rules: list[dict[str, str]]) -> l
     now = xpd_counts(project(root, "priority-new-check", config, after), ["."])
     for (file, rule), count in sorted(now.items()):
         page = names[file]
-        if count > was[file, rule] and page.startswith("python/") and not rule.startswith("python/"):
+        if (
+            count > was[file, rule]
+            and page.startswith("python/")
+            and not rule.startswith("python/")
+        ):
             lines.append(f"{page} recommends code that the library rule {rule} reports")
     return lines
 
@@ -356,8 +361,20 @@ def failures(pairs: list[Pair], known: set[str]) -> tuple[list[str], int]:
     return lines, len(set(recorded) - set(measured))
 
 
+def drop_git_environment() -> None:
+    """Drop every GIT_ variable, which a hook inside `git commit` or `git push` exports.
+
+    With them set, the `git init`, `git commit` and `xpd` runs in the temporary repositories
+    of this check would act on the repository being committed: `git init` writes
+    core.bare = true into its shared config, and fixture commits land on its branch.
+    """
+    for key in [key for key in os.environ if key.startswith("GIT_")]:
+        del os.environ[key]
+
+
 def main() -> None:
     """Measure the pairs, and exit 1 when one has no stance or a stance names no xpd rule."""
+    drop_git_environment()
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--json", type=Path, help="write every measured pair to this file")
     parser.add_argument("--xpd", type=Path, help="the xpd to run, in place of the one on PATH")
