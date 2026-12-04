@@ -445,7 +445,7 @@ def main() -> int:
     xpd = str(Path(args.xpd).resolve()) if "/" in args.xpd else args.xpd
     corpus = tomllib.loads(CORPUS.read_text(encoding="utf-8"))["repo"]
     labelled = [row for repo in corpus for row in label_repo(xpd, repo)]
-    labelled.sort(key=lambda row: (row["kind"], row["repo"], row["place"]))
+    labelled.sort(key=lambda row: tuple(row[field] for field in FIELDS))
     with LABELS.open(encoding="utf-8", newline="") as file:
         kept = [
             row

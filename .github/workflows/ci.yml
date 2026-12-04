@@ -33,6 +33,8 @@ jobs:
       - run: node examples/verify_post_edit_hook.mjs target/debug/xpd
       - run: git diff --exit-code HEAD
       - run: lefthook run pre-push --force --no-auto-install
+      - name: Check the host that runs CI
+        run: python3 .github/scripts/check_host_supervision.py
       - name: Enforce CI performance budget
         run: |
           RUNNER_ENVIRONMENT=self-hosted python3 .github/scripts/check_ci_budget.py --enforce --workflow ci \
