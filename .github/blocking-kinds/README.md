@@ -21,7 +21,7 @@ least 2 repositories, are at least 90% `true`, and have a Wilson 95% lower bound
 
 | Kind | True | Labelled | Repositories | Blocks |
 | --- | --- | --- | --- | --- |
-| `optimize repeated-call` | 602 | 626 | 6 | yes |
+| `optimize repeated-call` | 594 | 616 | 6 | yes |
 | `optimize repeated-mask` | 50 | 51 | 3 | yes |
 | `untangle unreferenced` | 36 | 36 | 3 | yes |
 

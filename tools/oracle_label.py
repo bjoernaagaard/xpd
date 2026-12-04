@@ -85,7 +85,43 @@ IMPURE_CALLS = {
     "utcnow",
     "today",
     "random",
+    "random_sample",
+    "rand",
+    "randn",
     "randint",
+    "normal",
+    "standard_normal",
+    "standard_exponential",
+    "standard_gamma",
+    "standard_t",
+    "standard_cauchy",
+    "multivariate_normal",
+    "multivariate_hypergeometric",
+    "chisquare",
+    "dirichlet",
+    "exponential",
+    "geometric",
+    "gumbel",
+    "hypergeometric",
+    "integers",
+    "laplace",
+    "logistic",
+    "lognormal",
+    "logseries",
+    "multinomial",
+    "negative_binomial",
+    "noncentral_chisquare",
+    "noncentral_f",
+    "pareto",
+    "permutation",
+    "permuted",
+    "poisson",
+    "rayleigh",
+    "triangular",
+    "vonmises",
+    "wald",
+    "weibull",
+    "zipf",
     "choice",
     "shuffle",
     "sample",
@@ -106,6 +142,19 @@ IMPURE_CALLS = {
     "communicate",
     "poll",
     "acquire",
+}
+RNG_FACTORIES = {
+    "Generator",
+    "MT19937",
+    "PCG64",
+    "PCG64DXSM",
+    "Philox",
+    "Random",
+    "RandomState",
+    "SFC64",
+    "SeedSequence",
+    "SystemRandom",
+    "default_rng",
 }
 
 
@@ -299,14 +348,261 @@ def written_between(
     return None
 
 
-def impure_call(node: ast.AST) -> str | None:
+def guard_var_text(node: ast.AST) -> tuple[str, str] | None:
+    """Return `(var_expr, root_name)` when `node` is a plain Name or dotted Attribute chain."""
+    if isinstance(node, ast.Name):
+        return node.id, node.id
+    if isinstance(node, ast.Attribute):
+        root = base_name(node)
+        cur: ast.AST = node
+        while isinstance(cur, ast.Attribute):
+            cur = cur.value
+        if isinstance(cur, ast.Name) and root is not None:
+            return ast.unparse(node), root
+    return None
+
+
+GuardFact = tuple[str, str, int, str, object]
+
+
+def guard_literal(node: ast.AST) -> tuple[str, object] | None:
+    """Parse a constant literal into a tagged value respecting Python's `True == 1`."""
+    if (
+        isinstance(node, ast.UnaryOp)
+        and isinstance(node.op, ast.USub)
+        and isinstance(node.operand, ast.Constant)
+        and type(node.operand.value) is int
+    ):
+        return ("int", -node.operand.value)
+    if not isinstance(node, ast.Constant):
+        return None
+    val = node.value
+    if val is None:
+        return ("none", None)
+    if isinstance(val, bool):
+        return ("bool", val)
+    if isinstance(val, int | str):
+        return ("int" if isinstance(val, int) else "str", val)
+    return None
+
+
+def guard_values_disjoint(a: tuple[str, object], b: tuple[str, object]) -> bool:
+    ta, va = a
+    tb, vb = b
+    if ta == tb:
+        return va != vb
+    if "none" in (ta, tb) or "str" in (ta, tb):
+        return True
+    if {ta, tb} == {"int", "bool"}:
+        iv = va if ta == "int" else vb
+        bv = vb if ta == "int" else va
+        return iv != int(bool(bv))
+    return False
+
+
+def compare_guard(op: ast.cmpop, lhs: ast.AST, rhs: ast.AST, guard_line: int) -> list[GuardFact]:
+    if isinstance(op, ast.Eq | ast.Is | ast.NotEq | ast.IsNot):
+        kind = "eq" if isinstance(op, ast.Eq | ast.Is) else "ne"
+        if (v := guard_var_text(lhs)) and (lit := guard_literal(rhs)):
+            return [(v[0], v[1], guard_line, kind, lit)]
+        if (lit := guard_literal(lhs)) and (v := guard_var_text(rhs)):
+            return [(v[0], v[1], guard_line, kind, lit)]
+    elif (
+        isinstance(op, ast.In)
+        and isinstance(rhs, ast.Set | ast.Tuple | ast.List)
+        and (v := guard_var_text(lhs))
+    ):
+        lits = [guard_literal(elt) for elt in rhs.elts]
+        if lits and all(lit is not None for lit in lits):
+            return [(v[0], v[1], guard_line, "in", tuple(lits))]
+    return []
+
+
+def extract_guards(cond: ast.AST, guard_line: int) -> list[GuardFact]:
+    """Extract conjunctive equality/membership predicates from an `if` condition."""
+    if isinstance(cond, ast.BoolOp) and isinstance(cond.op, ast.And):
+        return [fact for value in cond.values for fact in extract_guards(value, guard_line)]
+    if isinstance(cond, ast.Compare) and len(cond.ops) == 1 and len(cond.comparators) == 1:
+        return compare_guard(cond.ops[0], cond.left, cond.comparators[0], guard_line)
+    return []
+
+
+def guards_around(node: ast.AST, parents: dict[ast.AST, ast.AST]) -> list[GuardFact]:
+    out: list[GuardFact] = []
+    for above in ancestors(node, parents):
+        if isinstance(above, ast.FunctionDef | ast.AsyncFunctionDef | ast.Lambda):
+            break
+        if isinstance(above, ast.If) and arm_of(node, above) == ("body", 0):
+            out.extend(extract_guards(above.test, above.lineno))
+    return out
+
+
+def guard_preds_contradict(kind_a: str, val_a: object, kind_b: str, val_b: object) -> bool:
+    if kind_a == "eq" and kind_b == "eq":
+        return guard_values_disjoint(val_a, val_b)
+    if (kind_a, kind_b) in {("eq", "ne"), ("ne", "eq")}:
+        return val_a == val_b
+    if kind_a == "eq" and kind_b == "in":
+        return all(guard_values_disjoint(val_a, y) for y in val_b)
+    if kind_a == "in" and kind_b == "eq":
+        return all(guard_values_disjoint(val_b, x) for x in val_a)
+    if kind_a == "in" and kind_b == "in":
+        return all(guard_values_disjoint(x, y) for x in val_a for y in val_b)
+    return False
+
+
+def root_written_in_span(function: ast.AST, root: str, lo: int, hi: int) -> bool:
+    for sub in ast.walk(function):
+        if not hasattr(sub, "lineno") or not (lo <= sub.lineno <= hi):
+            continue
+        if mutated_name(sub) == root:
+            return True
+        for target in assignment_targets(sub, holds_earlier=False):
+            if any(stored_name(part) == root for part in ast.walk(target)):
+                return True
+    return False
+
+
+def guards_contradict(
+    function: ast.AST,
+    earlier: ast.AST,
+    later: ast.AST,
+    parents: dict[ast.AST, ast.AST],
+) -> str | None:
+    ga_list = guards_around(earlier, parents)
+    gb_list = guards_around(later, parents)
+    for var_a, root_a, line_a, kind_a, val_a in ga_list:
+        for var_b, _root_b, line_b, kind_b, val_b in gb_list:
+            if (
+                var_a == var_b
+                and guard_preds_contradict(kind_a, val_a, kind_b, val_b)
+                and not root_written_in_span(function, root_a, min(line_a, line_b), later.lineno)
+            ):
+                return (
+                    f"disjoint guards on `{var_a}` (lines {line_a} and {line_b}) "
+                    "keep the two calls apart"
+                )
+    return None
+
+
+def local_bindings(
+    node: ast.FunctionDef | ast.AsyncFunctionDef, subnodes: list[ast.AST]
+) -> set[str]:
+    args = node.args
+    bound = {
+        arg.arg
+        for arg in (
+            args.posonlyargs
+            + args.args
+            + args.kwonlyargs
+            + ([args.vararg] if args.vararg else [])
+            + ([args.kwarg] if args.kwarg else [])
+        )
+    }
+    for sub in subnodes:
+        if isinstance(sub, ast.Assign):
+            bound.update(t.id for t in sub.targets if isinstance(t, ast.Name))
+        elif isinstance(sub, ast.AnnAssign) and isinstance(sub.target, ast.Name):
+            bound.add(sub.target.id)
+        elif isinstance(sub, ast.For | ast.AsyncFor):
+            bound.update(p.id for p in ast.walk(sub.target) if isinstance(p, ast.Name))
+        elif isinstance(sub, ast.With | ast.AsyncWith):
+            bound.update(
+                p.id
+                for item in sub.items
+                if item.optional_vars is not None
+                for p in ast.walk(item.optional_vars)
+                if isinstance(p, ast.Name)
+            )
+        elif isinstance(sub, ast.Import | ast.ImportFrom):
+            bound.update(alias.asname or alias.name.split(".", 1)[0] for alias in sub.names)
+    return bound
+
+
+def nested_def_mutates_outer(node: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
+    subnodes = [sub for sub in ast.walk(node) if sub is not node]
+    bound = local_bindings(node, subnodes)
+    for sub in subnodes:
+        if isinstance(sub, ast.Nonlocal | ast.Global | ast.Yield | ast.YieldFrom):
+            return True
+        if isinstance(sub, ast.Assign) and any(
+            isinstance(t, ast.Attribute | ast.Subscript) and (b := base_name(t)) and b not in bound
+            for t in sub.targets
+        ):
+            return True
+        if (
+            isinstance(sub, ast.AugAssign)
+            and isinstance(sub.target, ast.Attribute | ast.Subscript)
+            and (b := base_name(sub.target))
+            and b not in bound
+        ):
+            return True
+        if (rec := mutated_name(sub)) and rec not in bound:
+            return True
+    return False
+
+
+def impure_nested_defs(function: ast.AST) -> set[str]:
+    """Nested functions that mutate outer state (`nonlocal`, `global`, captured writes) or yield."""
+    impure: set[str] = set()
+    stack = list(getattr(function, "body", []))
+    while stack:
+        node = stack.pop()
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+            if nested_def_mutates_outer(node):
+                impure.add(node.name)
+        elif not isinstance(node, ast.ClassDef):
+            stack.extend(ast.iter_child_nodes(node))
+    return impure
+
+
+def rng_variables(function: ast.AST) -> set[str]:
+    """Local variables in `function` bound to stateful random generators."""
+    rng_vars: set[str] = set()
+    for sub in ast.walk(function):
+        if isinstance(sub, ast.Assign):
+            is_rng = any(
+                (
+                    isinstance(inner, ast.Call)
+                    and (
+                        inner.func.attr
+                        if isinstance(inner.func, ast.Attribute)
+                        else getattr(inner.func, "id", "")
+                    )
+                    in RNG_FACTORIES
+                )
+                or (
+                    isinstance(inner, ast.Name)
+                    and (
+                        inner.id in rng_vars
+                        or "rng" in inner.id.lower()
+                        or "random" in inner.id.lower()
+                    )
+                )
+                for inner in ast.walk(sub.value)
+            )
+            if is_rng:
+                for target in sub.targets:
+                    if isinstance(target, ast.Name):
+                        rng_vars.add(target.id)
+    return rng_vars
+
+
+def impure_call(
+    node: ast.AST, impure_locals: set[str] | None = None, rng_vars: set[str] | None = None
+) -> str | None:
+    impure_locals = impure_locals or set()
+    rng_vars = rng_vars or set()
     for sub in ast.walk(node):
         if isinstance(sub, ast.Call):
-            name = (
-                sub.func.attr
-                if isinstance(sub.func, ast.Attribute)
-                else getattr(sub.func, "id", "")
-            )
+            if isinstance(sub.func, ast.Name) and sub.func.id in impure_locals:
+                return f"`{sub.func.id}` is a nested closure that mutates outer state"
+            if isinstance(sub.func, ast.Attribute):
+                if (rec := base_name(sub.func.value)) and rec in rng_vars:
+                    return f"`{rec}.{sub.func.attr}` draws from a stateful random generator"
+                name = sub.func.attr
+            else:
+                name = getattr(sub.func, "id", "")
             if name in IMPURE_CALLS:
                 return f"`{name}` gives a new result on each call"
     return None
@@ -367,11 +663,13 @@ def label_finding(source: str, kind: str, lines: list[int], evidence: str) -> tu
             tree,
         )
         for earlier, later in itertools.pairwise(chain):
-            if reason := kept_apart(earlier, later, parents):
+            if reason := (
+                kept_apart(earlier, later, parents)
+                or guards_contradict(function, earlier, later, parents)
+                or written_between(function, names_read(first), earlier, later)
+            ):
                 return False, reason
-            if reason := written_between(function, names_read(first), earlier, later):
-                return False, reason
-        if reason := impure_call(first):
+        if reason := impure_call(first, impure_nested_defs(function), rng_variables(function)):
             return False, reason
         return True, f"`{ast.unparse(first)[:60]}` matches on lines {', '.join(map(str, lines))}"
     return False, "the reported lines hold no matching expression"

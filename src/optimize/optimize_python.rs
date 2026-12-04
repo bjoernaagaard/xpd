@@ -71,6 +71,7 @@ const IMPURE: &[&str] = &[
     "call",
     "check_call",
     "check_output",
+    "chisquare",
     "choice",
     "clear",
     "close",
@@ -81,26 +82,46 @@ const IMPURE: &[&str] = &[
     "debug",
     "deepcopy",
     "delete",
+    "dirichlet",
     "emit",
     "error",
     "exception",
     "execute",
     "executemany",
+    "exponential",
     "extend",
     "fetch",
     "flush",
+    "geometric",
     "get_event_loop",
+    "gumbel",
+    "hypergeometric",
     "info",
     "input",
     "insert",
+    "integers",
     "iter",
+    "laplace",
     "log",
+    "logistic",
+    "lognormal",
+    "logseries",
     "monotonic",
+    "multinomial",
+    "multivariate_hypergeometric",
+    "multivariate_normal",
+    "negative_binomial",
     "next",
+    "noncentral_chisquare",
+    "noncentral_f",
     "normal",
     "now",
     "open",
+    "pareto",
     "perf_counter",
+    "permutation",
+    "permuted",
+    "poisson",
     "pop",
     "popleft",
     "post",
@@ -110,6 +131,8 @@ const IMPURE: &[&str] = &[
     "randint",
     "randn",
     "random",
+    "random_sample",
+    "rayleigh",
     "read",
     "readline",
     "recv",
@@ -124,19 +147,44 @@ const IMPURE: &[&str] = &[
     "shuffle",
     "sleep",
     "sort",
+    "standard_cauchy",
+    "standard_exponential",
+    "standard_gamma",
+    "standard_normal",
+    "standard_t",
     "start",
     "submit",
     "system",
     "time",
     "today",
+    "triangular",
     "uniform",
     "update",
     "urlopen",
     "uuid4",
+    "vonmises",
     "wait",
+    "wald",
     "warn",
     "warning",
+    "weibull",
     "write",
+    "zipf",
+];
+
+/// Constructors or factories whose return value is a stateful random generator.
+const RNG_FACTORIES: &[&str] = &[
+    "Generator",
+    "MT19937",
+    "PCG64",
+    "PCG64DXSM",
+    "Philox",
+    "Random",
+    "RandomState",
+    "SFC64",
+    "SeedSequence",
+    "SystemRandom",
+    "default_rng",
 ];
 
 /// Calls that give each caller a new value to fill.
@@ -547,6 +595,375 @@ fn is_list_expr(node: &Node<'_>) -> bool {
     }
 }
 
+/// Whether a nested function parameter subtree binds `names`.
+fn parameter_names(params: &Node<'_>) -> HashSet<String> {
+    let mut names = HashSet::new();
+    for child in params.children() {
+        match child.kind().as_ref() {
+            "identifier" => {
+                names.insert(child.text().into_owned());
+            }
+            "default_parameter" | "typed_default_parameter" => {
+                if let Some(name) = child.field("name") {
+                    names.insert(name.text().into_owned());
+                }
+            }
+            "typed_parameter" | "list_splat_pattern" | "dictionary_splat_pattern" => {
+                if let Some(ident) = child.children().find(|n| n.kind() == "identifier") {
+                    names.insert(ident.text().into_owned());
+                }
+            }
+            _ => {}
+        }
+    }
+    names
+}
+
+/// Whether a nested function mutates outer state (`nonlocal`, `global`, captured writes) or yields.
+fn nested_def_is_impure(def: &Node<'_>) -> bool {
+    let Some(body) = def.field("body") else {
+        return false;
+    };
+    let mut local_bound = def
+        .field("parameters")
+        .map_or_else(HashSet::new, |params| parameter_names(&params));
+    let mut inner = Vec::new();
+    scope(&body, &mut inner);
+    for node in &inner {
+        match node.kind().as_ref() {
+            "nonlocal_statement" | "global_statement" | "yield" => return true,
+            "assignment" | "augmented_assignment" | "for_statement" | "for_in_clause" => {
+                if let Some(left) = node.field("left") {
+                    if left.kind() == "identifier" {
+                        if node.kind() == "assignment"
+                            || node.kind() == "for_statement"
+                            || node.kind() == "for_in_clause"
+                        {
+                            local_bound.insert(left.text().into_owned());
+                        }
+                    } else if matches!(left.kind().as_ref(), "attribute" | "subscript")
+                        && root_name(&left).is_some_and(|name| !local_bound.contains(&name))
+                    {
+                        return true;
+                    } else {
+                        let mut bound = Vec::new();
+                        targets(&left, &mut bound);
+                        local_bound.extend(bound);
+                    }
+                }
+            }
+            "import_statement" | "import_from_statement" => {
+                for (bound, _) in imports_of(node) {
+                    local_bound.insert(bound);
+                }
+            }
+            "expression_statement" | "call" => {
+                for written in writes(node) {
+                    if !local_bound.contains(&written) {
+                        return true;
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    false
+}
+
+/// Names of nested functions defined in `body` that mutate outer state or yield.
+fn impure_nested_defs(body: &Node<'_>) -> HashSet<String> {
+    let mut impure = HashSet::new();
+    let mut stack = vec![body.clone()];
+    while let Some(node) = stack.pop() {
+        for child in node.children() {
+            match child.kind().as_ref() {
+                "function_definition" => {
+                    if nested_def_is_impure(&child)
+                        && let Some(name) = child.field("name")
+                    {
+                        impure.insert(name.text().into_owned());
+                    }
+                }
+                "class_definition" | "lambda" => {}
+                _ => stack.push(child),
+            }
+        }
+    }
+    impure
+}
+
+/// Whether `rhs` constructs or propagates a stateful random generator.
+fn is_rng_expr(rhs: &Node<'_>, rng_vars: &HashSet<String>) -> bool {
+    rhs.dfs().any(|inner| match inner.kind().as_ref() {
+        "call" => {
+            called_method_name(&inner).is_some_and(|name| RNG_FACTORIES.contains(&name.as_str()))
+        }
+        "identifier" => {
+            let text = inner.text();
+            let lower = text.to_lowercase();
+            rng_vars.contains(text.as_ref()) || lower.contains("rng") || lower.contains("random")
+        }
+        _ => false,
+    })
+}
+
+/// Constant literal value parsed from a guard condition for disjoint-branch comparison.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum GuardValue {
+    Str(String),
+    Int(i128),
+    Bool(bool),
+    None,
+}
+
+/// Simple guard predicate extracted from an `if`/`elif` condition.
+#[derive(Debug, Clone)]
+enum GuardPred {
+    Eq(GuardValue),
+    Ne(GuardValue),
+    In(Vec<GuardValue>),
+}
+
+/// One active guard fact constraining `var` on paths through an `if`/`elif` body.
+#[derive(Debug, Clone)]
+struct GuardFact {
+    var: String,
+    root: String,
+    guard_line: usize,
+    pred: GuardPred,
+}
+
+/// Unwraps parentheses around `node`.
+fn unwrap_parens(node: Node<'_>) -> Node<'_> {
+    let mut cur = node;
+    while cur.kind() == "parenthesized_expression" {
+        let Some(inner) = cur.children().find(Node::is_named) else {
+            break;
+        };
+        cur = inner;
+    }
+    cur
+}
+
+/// Parses a plain Python literal node into a `GuardValue`.
+fn parse_guard_literal(node: &Node<'_>) -> Option<GuardValue> {
+    let node = unwrap_parens(node.clone());
+    match node.kind().as_ref() {
+        "none" => Some(GuardValue::None),
+        "true" => Some(GuardValue::Bool(true)),
+        "false" => Some(GuardValue::Bool(false)),
+        "integer" => {
+            let cleaned: String = node.text().chars().filter(|c| *c != '_').collect();
+            cleaned.parse::<i128>().ok().map(GuardValue::Int)
+        }
+        "unary_operator" => {
+            let op = node.field("operator")?.text();
+            let arg = node.field("argument")?;
+            if op.as_ref() == "-" && arg.kind() == "integer" {
+                let cleaned: String = arg.text().chars().filter(|c| *c != '_').collect();
+                cleaned.parse::<i128>().ok().map(|v| GuardValue::Int(-v))
+            } else {
+                None
+            }
+        }
+        "string" => {
+            if node.dfs().any(|inner| inner.kind() == "interpolation") {
+                return None;
+            }
+            let raw = node.text();
+            let trimmed = raw.trim_start_matches(['r', 'R', 'u', 'U']);
+            for quote in ["\"\"\"", "'''", "\"", "'"] {
+                if let Some(inner) = trimmed
+                    .strip_prefix(quote)
+                    .and_then(|rest| rest.strip_suffix(quote))
+                {
+                    return Some(GuardValue::Str(inner.to_owned()));
+                }
+            }
+            None
+        }
+        _ => None,
+    }
+}
+
+/// Parses a literal container (`{"a", "b"}`, `("a", "b")`, `["a", "b"]`) for an `in` guard.
+fn parse_guard_literals(node: &Node<'_>) -> Option<Vec<GuardValue>> {
+    let node = unwrap_parens(node.clone());
+    if !matches!(node.kind().as_ref(), "set" | "tuple" | "list") {
+        return None;
+    }
+    let mut values = Vec::new();
+    for child in node.children().filter(Node::is_named) {
+        values.push(parse_guard_literal(&child)?);
+    }
+    (!values.is_empty()).then_some(values)
+}
+
+/// Extracts `(full_name, root_identifier)` when `node` is a plain identifier or dotted attribute.
+fn guard_var(node: &Node<'_>) -> Option<(String, String)> {
+    let node = unwrap_parens(node.clone());
+    match node.kind().as_ref() {
+        "identifier" => {
+            let text = node.text().into_owned();
+            Some((text.clone(), text))
+        }
+        "attribute" => {
+            let mut cur = node.clone();
+            while cur.kind() == "attribute" {
+                cur = cur.field("object")?;
+            }
+            if cur.kind() == "identifier" {
+                Some((one_line(&node), cur.text().into_owned()))
+            } else {
+                None
+            }
+        }
+        _ => None,
+    }
+}
+
+/// Whether two Python literal values can never compare equal (`True == 1` is respected).
+fn guard_values_disjoint(a: &GuardValue, b: &GuardValue) -> bool {
+    match (a, b) {
+        (GuardValue::Str(x), GuardValue::Str(y)) => x != y,
+        (GuardValue::Int(x), GuardValue::Int(y)) => x != y,
+        (GuardValue::Bool(x), GuardValue::Bool(y)) => x != y,
+        (GuardValue::None, GuardValue::None) => false,
+        (GuardValue::None, _)
+        | (_, GuardValue::None)
+        | (GuardValue::Str(_), GuardValue::Int(_) | GuardValue::Bool(_))
+        | (GuardValue::Int(_) | GuardValue::Bool(_), GuardValue::Str(_)) => true,
+        (GuardValue::Int(x), GuardValue::Bool(b)) | (GuardValue::Bool(b), GuardValue::Int(x)) => {
+            *x != i128::from(*b)
+        }
+    }
+}
+
+/// Whether two guard predicates on the same unmodified variable cannot both hold.
+fn guard_preds_contradict(a: &GuardPred, b: &GuardPred) -> bool {
+    match (a, b) {
+        (GuardPred::Eq(x), GuardPred::Eq(y)) => guard_values_disjoint(x, y),
+        (GuardPred::Eq(x), GuardPred::Ne(y)) | (GuardPred::Ne(y), GuardPred::Eq(x)) => x == y,
+        (GuardPred::Eq(x), GuardPred::In(ys)) | (GuardPred::In(ys), GuardPred::Eq(x)) => {
+            ys.iter().all(|y| guard_values_disjoint(x, y))
+        }
+        (GuardPred::In(xs), GuardPred::In(ys)) => xs
+            .iter()
+            .all(|x| ys.iter().all(|y| guard_values_disjoint(x, y))),
+        _ => false,
+    }
+}
+
+/// Collects conjunctive equality/membership guard facts from an `if`/`elif` condition.
+fn extract_condition_guards(cond: &Node<'_>, guard_line: usize, out: &mut Vec<GuardFact>) {
+    let cond = unwrap_parens(cond.clone());
+    if cond.kind() == "boolean_operator" {
+        if cond
+            .field("operator")
+            .is_some_and(|op| op.text().as_ref() == "and")
+        {
+            if let Some(left) = cond.field("left") {
+                extract_condition_guards(&left, guard_line, out);
+            }
+            if let Some(right) = cond.field("right") {
+                extract_condition_guards(&right, guard_line, out);
+            }
+        }
+        return;
+    }
+    if cond.kind() != "comparison_operator" {
+        return;
+    }
+    let named: Vec<_> = cond.children().filter(Node::is_named).collect();
+    if named.len() != 2 {
+        return;
+    }
+    let lhs = &named[0];
+    let rhs = &named[1];
+    let op_tokens: Vec<_> = cond
+        .children()
+        .filter(|child| {
+            !child.is_named()
+                && child.range().start >= lhs.range().end
+                && child.range().end <= rhs.range().start
+        })
+        .map(|child| child.text().into_owned())
+        .collect();
+    let op = op_tokens.join(" ");
+    match op.as_str() {
+        "==" | "is" => {
+            if let (Some((var, root)), Some(val)) = (guard_var(lhs), parse_guard_literal(rhs)) {
+                out.push(GuardFact {
+                    var,
+                    root,
+                    guard_line,
+                    pred: GuardPred::Eq(val),
+                });
+            } else if let (Some(val), Some((var, root))) =
+                (parse_guard_literal(lhs), guard_var(rhs))
+            {
+                out.push(GuardFact {
+                    var,
+                    root,
+                    guard_line,
+                    pred: GuardPred::Eq(val),
+                });
+            }
+        }
+        "!=" | "is not" => {
+            if let (Some((var, root)), Some(val)) = (guard_var(lhs), parse_guard_literal(rhs)) {
+                out.push(GuardFact {
+                    var,
+                    root,
+                    guard_line,
+                    pred: GuardPred::Ne(val),
+                });
+            } else if let (Some(val), Some((var, root))) =
+                (parse_guard_literal(lhs), guard_var(rhs))
+            {
+                out.push(GuardFact {
+                    var,
+                    root,
+                    guard_line,
+                    pred: GuardPred::Ne(val),
+                });
+            }
+        }
+        "in" => {
+            if let (Some((var, root)), Some(vals)) = (guard_var(lhs), parse_guard_literals(rhs)) {
+                out.push(GuardFact {
+                    var,
+                    root,
+                    guard_line,
+                    pred: GuardPred::In(vals),
+                });
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Active `if`/`elif` guard facts enclosing `node` below `function`.
+fn guards_of(node: &Node<'_>, function: &Node<'_>) -> Vec<GuardFact> {
+    let mut facts = Vec::new();
+    let mut below = node.clone();
+    for above in node.ancestors() {
+        if above.range() == function.range() {
+            break;
+        }
+        if matches!(above.kind().as_ref(), "if_statement" | "elif_clause")
+            && above
+                .field("consequence")
+                .is_some_and(|body| body.range() == below.range())
+            && let Some(cond) = above.field("condition")
+        {
+            extract_condition_guards(&cond, line(&above), &mut facts);
+        }
+        below = above;
+    }
+    facts
+}
+
 /// Whether `inner` lies completely inside the byte range of `around`.
 fn within(inner: &Node<'_>, around: &Node<'_>) -> bool {
     let (inner, around) = (inner.range(), around.range());
@@ -560,26 +977,77 @@ struct Function<'t> {
     nodes: Vec<Node<'t>>,
     /// Each name the function changes, with the line of the change.
     writes: Vec<(String, usize)>,
+    /// Nested functions defined in this scope that mutate outer state or yield.
+    impure_locals: HashSet<String>,
+    /// Local variables bound to stateful random generators.
+    rng_vars: HashSet<String>,
 }
 
 impl<'t> Function<'t> {
     fn new(node: Node<'t>) -> Option<Self> {
         let name = node.field("name")?.text().into_owned();
+        let body = node.field("body")?;
         let mut nodes = Vec::new();
-        scope(&node.field("body")?, &mut nodes);
+        scope(&body, &mut nodes);
         let writes = (nodes.iter())
             .flat_map(|inner| (writes(inner).into_iter()).map(|name| (name, line(inner))))
             .collect();
+        let impure_locals = impure_nested_defs(&body);
+        let mut rng_vars = HashSet::new();
+        for inner in &nodes {
+            if inner.kind() == "assignment"
+                && let Some(left) = inner.field("left").filter(|l| l.kind() == "identifier")
+                && let Some(right) = inner.field("right")
+                && is_rng_expr(&right, &rng_vars)
+            {
+                rng_vars.insert(left.text().into_owned());
+            }
+        }
         Some(Self {
             node,
             name,
             nodes,
             writes,
+            impure_locals,
+            rng_vars,
         })
     }
 
+    fn is_impure_local_or_rng(&self, call: &Node<'_>) -> bool {
+        let Some(function) = call.field("function") else {
+            return false;
+        };
+        match function.kind().as_ref() {
+            "identifier" => self.impure_locals.contains(function.text().as_ref()),
+            "attribute" => root_name(&function).is_some_and(|root| self.rng_vars.contains(&root)),
+            _ => false,
+        }
+    }
+
     fn calls(&self) -> impl Iterator<Item = &Node<'t>> {
-        (self.nodes.iter()).filter(|node| node.kind() == "call" && pure(node))
+        (self.nodes.iter()).filter(|node| {
+            node.kind() == "call" && pure(node) && !self.is_impure_local_or_rng(node)
+        })
+    }
+
+    /// Whether two guard sets contradict on a variable that is not written between them.
+    fn guards_contradict(&self, a: &[GuardFact], b: &[GuardFact], later_line: usize) -> bool {
+        for ga in a {
+            for gb in b {
+                if ga.var != gb.var || !guard_preds_contradict(&ga.pred, &gb.pred) {
+                    continue;
+                }
+                let lo = ga.guard_line.min(gb.guard_line);
+                let modified = self
+                    .writes
+                    .iter()
+                    .any(|(name, at)| *name == ga.root && lo <= *at && *at <= later_line);
+                if !modified {
+                    return true;
+                }
+            }
+        }
+        false
     }
 
     /// Whether a node of `kinds` around `node` in this function has one of the texts `found`.
@@ -621,16 +1089,21 @@ impl<'t> Function<'t> {
                 .iter()
                 .map(|node| terminating_arm_ranges(node, &self.node))
                 .collect();
+            let guards: Vec<_> = run.iter().map(|node| guards_of(node, &self.node)).collect();
             (0..run.len()).find_map(|first| {
                 let lines: Vec<usize> = (first..run.len())
                     .filter(|other| {
                         *other == first
-                            || !exclusive(
+                            || (!exclusive(
                                 &paths[first],
                                 &terms[first],
                                 &paths[*other],
                                 run[*other].range(),
-                            )
+                            ) && !self.guards_contradict(
+                                &guards[first],
+                                &guards[*other],
+                                line(run[*other]),
+                            ))
                     })
                     .map(|other| line(run[other]))
                     .collect();

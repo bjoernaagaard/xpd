@@ -3,8 +3,10 @@
 The check writes a throwaway Git project and reads `xpd optimize --format json`:
 
 - Not `repeated-call`: a retry loop whose `try` body returns the call and whose last line
-  calls it again (pudl `helpers.retry`), a call in a `try` body repeated after the `try`, and
-  calls on the two arms of an `if`.
+  calls it again (pudl `helpers.retry`), a call in a `try` body repeated after the `try`,
+  calls on the two arms of an `if`, a nested closure mutating `nonlocal` state, a NumPy
+  `Generator` PRNG draw, and consecutive `if` guards testing the same variable against
+  disjoint literals.
 - `repeated-call` and `repeated-mask`: the same call or mask computed twice in a row.
 - No finding of any track points into a `.pyi` stub that declares the same functions.
 
@@ -49,6 +51,42 @@ def pick(compute, flag, value):
         result = compute(value) * 2
     return result
 """,
+    "nonlocal_closure.py": """\
+def allocate(size):
+    offset = 0
+
+    def alloc(width):
+        nonlocal offset
+        start = offset
+        offset += width
+        return start
+
+    first = alloc(size)
+    second = alloc(size)
+    return first, second
+""",
+    "rng_generator.py": """\
+import numpy as np
+
+
+def draw_pair(shape, rng=None):
+    gen = np.random.default_rng(0) if rng is None else rng
+    z1 = gen.standard_normal(shape)
+    z2 = gen.standard_normal(shape)
+    return z1, z2
+""",
+    "disjoint_if.py": """\
+def resolve(compute, kind, value):
+    bound = None
+    radius = None
+    if kind == "ridge" and bound is None:
+        bound = compute(value)
+    elif kind != "ols" and bound is None:
+        bound = 1.0
+    if kind == "l1_l2" and radius is None and bound is not None:
+        radius = compute(value)
+    return bound, radius
+""",
     "repeat.py": """\
 def twice(compute, value):
     first = compute(value)
@@ -75,7 +113,14 @@ def perimeter(width: float, height: float) -> float: ...
 """,
 }
 
-NOT_REPEATED = ["retry.py", "fallback.py", "branches.py"]
+NOT_REPEATED = [
+    "retry.py",
+    "fallback.py",
+    "branches.py",
+    "nonlocal_closure.py",
+    "rng_generator.py",
+    "disjoint_if.py",
+]
 REPEATED = [("repeated-call", "repeat.py"), ("repeated-mask", "repeat.py")]
 TRACKS = [["optimize"], ["enhance", "untangle"], ["enhance", "harden"], ["enhance", "discover"]]
 
@@ -121,7 +166,7 @@ def main() -> int:
         optimize = findings(xpd, project, ["optimize"])
         places = {(f["kind"], f["places"][0]["path"].removeprefix("./")) for f in optimize}
         errors.extend(
-            f"{name}: reported as repeated-call, but control flow keeps the calls apart"
+            f"{name}: reported as repeated-call, though it is not a redundant pure call"
             for name in NOT_REPEATED
             if ("repeated-call", name) in places
         )
