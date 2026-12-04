@@ -107,7 +107,8 @@ impl<'m> ProjectSymbolIndex<'m> {
     }
 
     /// Each top-level function or class unreachable from any cross-file reference, decorator,
-    /// quoted string, `main`, dunder, entry-point callable, or module top-level code. Catches
+    /// quoted string, `main`, dunder, entry-point callable, module top-level code, or name in a
+    /// repository file outside the survey. Catches
     /// self-recursive and mutually recursive dead helpers as well as single-mention definitions.
     pub(super) fn unreferenced(&self, entry_points: &EntryPoints) -> Vec<Finding> {
         let mut findings = Vec::new();
@@ -145,6 +146,7 @@ impl<'m> ProjectSymbolIndex<'m> {
                     || name == "main"
                     || name.starts_with("__")
                     || declared_entry
+                    || entry_points.is_named_outside(name)
                     || self.prod_quoted.contains(name)
                     || module.facts.top_level_mentions.contains(name)
                     || mentioned_in_other_prod;
@@ -200,7 +202,9 @@ impl<'m> ProjectSymbolIndex<'m> {
                         &module.shown,
                         name,
                         definition.line,
-                        format!("No live code path in the surveyed Python files reaches {name}."),
+                        format!(
+                            "No live code path in the surveyed Python files reaches {name}, and no documentation, notebook or Python file outside them names it."
+                        ),
                     );
                 }
             }

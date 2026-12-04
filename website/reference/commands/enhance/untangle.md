@@ -7,6 +7,8 @@ Run `xpd enhance untangle` to find pieces that change together in separate modul
 | Surplus | `parameter-alias`, `default-argument`, `unreferenced`, `constant-parameter`, `orphaned-module`, `single-use-module` |
 | Special cases | `one-caller-parameter` |
 
+`unreferenced` reports a Python function or class only when nothing reaches it: no surveyed code, no entry point, no documentation, notebook or Python file elsewhere in the repository that names it, and no string that calls it, such as a doctest.
+
 Every finding of this track is advice: a fix may name one, and no run or audit has to clear one. A kind blocks only after an oracle that can prove a finding wrong has labelled at least 30 of its findings and at least 90% were right, and no kind has reached that.
 
 Run `xpd enhance untangle --questions` to read the six structural questions and the facts that inform them, pass `--all-modules` to `start` to review every module against them, or run `xpd enhance untangle <paths> --map` to print a Mermaid module coupling and health map for Python, Go, Rust, JavaScript, and TypeScript trees, including mixed selections (add `--format json` for structured nodes, edges, and hidden links). The supported fix goals are `shorter` and `design`.

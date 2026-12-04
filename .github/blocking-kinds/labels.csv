@@ -302,23 +302,11 @@ untangle,test-only-helper,urllib3,90afd7d8,src/urllib3/contrib/socks.py:173,fals
 untangle,test-only-helper,urllib3,90afd7d8,src/urllib3/fields.py:117,false,"package layout, project docs, GitHub code search",the project's own documentation names it as public API
 untangle,test-only-helper,urllib3,90afd7d8,src/urllib3/fields.py:135,false,"package layout, project docs, GitHub code search",the project's own documentation names it as public API
 untangle,test-only-helper,urllib3,90afd7d8,src/urllib3/fields.py:31,true,"package layout, project docs, GitHub code search","shipped, undocumented, no outside caller found"
-untangle,unreferenced,click,08b803c,src/click/decorators.py:96,false,"delete the definition, then ruff F821 and git grep over src, docs and tests",documented in docs/api.md
-untangle,unreferenced,click,08b803c,src/click/shell_completion.py:560,false,"delete the definition, then ruff F821 and git grep over src, docs and tests",documented in docs/shell-completion.md
-untangle,unreferenced,click,08b803c,src/click/testing.py:104,false,"delete the definition, then ruff F821 and git grep over src, docs and tests",used by CliRunner at src/click/testing.py:696
-untangle,unreferenced,click,08b803c,src/click/testing.py:141,false,"delete the definition, then ruff F821 and git grep over src, docs and tests","used by CliRunner, which docs/testing.md documents"
-untangle,unreferenced,click,08b803c,src/click/testing.py:162,false,"delete the definition, then ruff F821 and git grep over src, docs and tests",used by CliRunner
-untangle,unreferenced,click,08b803c,src/click/testing.py:180,false,"delete the definition, then ruff F821 and git grep over src, docs and tests",used by CliRunner
-untangle,unreferenced,click,08b803c,src/click/testing.py:235,false,"delete the definition, then ruff F821 and git grep over src, docs and tests",used by CliRunner at src/click/testing.py:461
-untangle,unreferenced,click,08b803c,src/click/testing.py:255,false,"delete the definition, then ruff F821 and git grep over src, docs and tests",documented in docs/api.md
-untangle,unreferenced,click,08b803c,src/click/testing.py:341,false,"delete the definition, then ruff F821 and git grep over src, docs and tests",documented in docs/testing.md
+untangle,unreferenced,attrs,024bf01,typing_tests/baseline.py:382,true,"delete the definition, then ruff F821 and git grep","right: nothing names it; it is a case for a type checker, which the oracle does not run"
+untangle,unreferenced,attrs,024bf01,typing_tests/converters.py:104,true,"delete the definition, then ruff F821 and git grep","right: nothing names it; it is a case for a type checker, which the oracle does not run"
 untangle,unreferenced,pudl,838aed4,src/pudl/analysis/allocate_gen_fuel.py:1934,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
 untangle,unreferenced,pudl,838aed4,src/pudl/analysis/record_linkage/eia_ferc1_train.py:220,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
 untangle,unreferenced,pudl,838aed4,src/pudl/analysis/record_linkage/eia_ferc1_train.py:384,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
-untangle,unreferenced,pudl,838aed4,src/pudl/analysis/record_linkage/eia_ferc1_train.py:581,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
-untangle,unreferenced,pudl,838aed4,src/pudl/analysis/record_linkage/eia_ferc1_train.py:614,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
-untangle,unreferenced,pudl,838aed4,src/pudl/analysis/record_linkage/eia_ferc1_train.py:630,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
-untangle,unreferenced,pudl,838aed4,src/pudl/analysis/record_linkage/eia_ferc1_train.py:646,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
-untangle,unreferenced,pudl,838aed4,src/pudl/analysis/record_linkage/eia_ferc1_train.py:666,false,"delete the definition, then ruff F821 and git grep",wrong: a devtools notebook calls it
 untangle,unreferenced,pudl,838aed4,src/pudl/analysis/record_linkage/embed_dataframe.py:361,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
 untangle,unreferenced,pudl,838aed4,src/pudl/analysis/record_linkage/embed_dataframe.py:371,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
 untangle,unreferenced,pudl,838aed4,src/pudl/analysis/record_linkage/embed_dataframe.py:387,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
@@ -331,14 +319,11 @@ untangle,unreferenced,pudl,838aed4,src/pudl/glue/ferc1_eia.py:130,true,"delete t
 untangle,unreferenced,pudl,838aed4,src/pudl/helpers.py:1301,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
 untangle,unreferenced,pudl,838aed4,src/pudl/helpers.py:1331,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
 untangle,unreferenced,pudl,838aed4,src/pudl/helpers.py:1976,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
-untangle,unreferenced,pudl,838aed4,src/pudl/helpers.py:1999,false,"delete the definition, then ruff F821 and git grep",wrong: devtools/debug-eia-etl.ipynb imports and calls it
 untangle,unreferenced,pudl,838aed4,src/pudl/helpers.py:233,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
 untangle,unreferenced,pudl,838aed4,src/pudl/helpers.py:261,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
 untangle,unreferenced,pudl,838aed4,src/pudl/helpers.py:309,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
 untangle,unreferenced,pudl,838aed4,src/pudl/helpers.py:589,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
 untangle,unreferenced,pudl,838aed4,src/pudl/helpers.py:613,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
-untangle,unreferenced,pudl,838aed4,src/pudl/metadata/helpers.py:338,false,"delete the definition, then ruff F821 and git grep",wrong: doctests in metadata/classes.py call it
-untangle,unreferenced,pudl,838aed4,src/pudl/metadata/helpers.py:423,true,"delete the definition, then ruff F821 and git grep",right: only a docstring cross-reference names it
 untangle,unreferenced,pudl,838aed4,src/pudl/transform/classes.py:140,true,"delete the definition, then ruff F821 and git grep",right: only a docstring cross-reference names it
 untangle,unreferenced,pudl,838aed4,src/pudl/transform/eia861.py:732,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
 untangle,unreferenced,pudl,838aed4,src/pudl/transform/eia923.py:816,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
@@ -353,4 +338,3 @@ untangle,unreferenced,pudl,838aed4,src/pudl/transform/ferc1.py:1869,true,"delete
 untangle,unreferenced,pudl,838aed4,src/pudl/transform/ferc1.py:1890,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
 untangle,unreferenced,pudl,838aed4,src/pudl/transform/ferc1.py:2037,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
 untangle,unreferenced,urllib3,90afd7d8,dummyserver/socketserver.py:146,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
-untangle,unreferenced,urllib3,90afd7d8,src/urllib3/contrib/emscripten/fetch.py:721,false,"delete the definition, then ruff F821 and git grep",wrong: tests and the module docstring call it

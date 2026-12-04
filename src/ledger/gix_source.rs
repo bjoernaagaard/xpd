@@ -159,6 +159,34 @@ impl Listing {
         }
     }
 
+    /// The path below the repository top and the text of every UTF-8 file of the repository
+    /// that `wanted` keeps, from disk or the surveyed commit. A file larger than 2 MB, a hidden
+    /// file and a file that git ignores are left out, and so is every file outside a
+    /// repository.
+    pub(crate) fn repo_texts(&self, wanted: impl Fn(&Path) -> bool) -> Vec<(String, String)> {
+        const LARGEST: usize = 2 * 1024 * 1024;
+        match &self.origin {
+            Origin::Disk { top: None } => Vec::new(),
+            Origin::Disk { top: Some(top) } => (ignore::WalkBuilder::new(top).build())
+                .filter_map(Result::ok)
+                .filter(|entry| entry.file_type().is_some_and(|kind| kind.is_file()))
+                .filter(|entry| wanted(entry.path()))
+                .filter(|entry| {
+                    (entry.metadata()).is_ok_and(|data| {
+                        usize::try_from(data.len()).is_ok_and(|size| size <= LARGEST)
+                    })
+                })
+                .filter_map(|entry| {
+                    let below = entry.path().strip_prefix(top).ok()?.to_str()?.to_owned();
+                    Some((below, fs::read_to_string(entry.path()).ok()?))
+                })
+                .collect(),
+            Origin::Commit { source, commit, .. } => source
+                .texts_at(commit, &wanted, LARGEST)
+                .unwrap_or_default(),
+        }
+    }
+
     /// Reads a UTF-8 file at `rel_path` below the repository top, from disk or the surveyed commit.
     pub(crate) fn repo_file(&self, rel_path: &str) -> Option<String> {
         match &self.origin {
@@ -281,6 +309,38 @@ mod commit {
     }
 
     /// A file of a commit: the id of its blob and what kind of entry it is.
+    impl GixSource {
+        /// The path and the text of each regular UTF-8 file of `commit` that `wanted` keeps
+        /// and that is no larger than `largest` bytes. A hidden file or folder is left out.
+        pub(super) fn texts_at(
+            &self,
+            commit: &str,
+            wanted: &dyn Fn(&Path) -> bool,
+            largest: usize,
+        ) -> Result<Vec<(String, String)>> {
+            self.with(|repo| {
+                let id = ObjectId::from_hex(commit.as_bytes())
+                    .with_context(|| format!("{commit} is not the full id of a commit"))?;
+                let tree = repo.find_commit(id)?.tree()?;
+                let mut texts = Vec::new();
+                for entry in tree.traverse().breadthfirst.files()? {
+                    let path = entry.filepath.to_string();
+                    let hidden = path.split('/').any(|part| part.starts_with('.'));
+                    if hidden || !regular(entry.mode.kind()) || !wanted(Path::new(&path)) {
+                        continue;
+                    }
+                    let blob = repo.find_blob(entry.oid)?;
+                    if blob.data.len() <= largest
+                        && let Ok(text) = std::str::from_utf8(&blob.data)
+                    {
+                        texts.push((path, text.to_owned()));
+                    }
+                }
+                Ok(texts)
+            })
+        }
+    }
+
     type Entries = BTreeMap<String, (ObjectId, EntryKind)>;
 
     impl ContentSource for GixSource {

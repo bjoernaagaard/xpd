@@ -136,12 +136,21 @@ pub(crate) fn classify_file_zone(path: &Path) -> Zone {
     Zone::Production
 }
 
-/// Dotted module names and callables declared as package entry points in `pyproject.toml`
-/// or `setup.cfg`.
+/// What reaches the surveyed code from outside it: the dotted module names and callables
+/// declared as package entry points in `pyproject.toml` or `setup.cfg`, and every name that a
+/// file of the repository outside the survey writes.
 #[derive(Debug, Default)]
 pub(crate) struct EntryPoints {
     modules: HashSet<String>,
     callables: HashMap<String, HashSet<String>>,
+    named_outside: HashSet<String>,
+}
+
+/// Whether a file outside the survey can name surveyed code: documentation, a notebook, or
+/// Python that the paths of the survey leave out, such as the tests of a package.
+pub(crate) fn names_code_from_outside(path: &Path) -> bool {
+    (path.extension().and_then(|extension| extension.to_str()))
+        .is_some_and(|extension| matches!(extension, "py" | "pyi" | "md" | "rst" | "txt" | "ipynb"))
 }
 
 impl EntryPoints {
@@ -180,6 +189,21 @@ impl EntryPoints {
             }
         }
         entry_points
+    }
+
+    /// Records each identifier of `text`, the text of a repository file outside the survey.
+    pub(crate) fn name_outside(&mut self, text: &str) {
+        let identifier = |c: char| c.is_ascii_alphanumeric() || c == '_';
+        self.named_outside.extend(
+            text.split(|c: char| !identifier(c))
+                .filter(|word| !word.is_empty() && !word.starts_with(|c: char| c.is_ascii_digit()))
+                .map(str::to_owned),
+        );
+    }
+
+    /// Whether a repository file outside the survey writes `name`.
+    pub(crate) fn is_named_outside(&self, name: &str) -> bool {
+        self.named_outside.contains(name)
     }
 
     /// Adds `[project.scripts]`, `[project.gui-scripts]`, `[project.entry-points]`, and

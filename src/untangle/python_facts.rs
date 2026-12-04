@@ -166,6 +166,7 @@ pub(super) fn extract_module_facts(
                 } else if is_dotted_module_string(trimmed) {
                     facts.quoted_modules.insert(trimmed.to_owned());
                 }
+                facts.quoted.extend(names_used_as_code(&content));
             }
             "function_definition" => {
                 if let Some(name) = node.field("name") {
@@ -195,6 +196,32 @@ pub(super) fn cross_module_findings(
     findings.extend(project.unreferenced(entry_points));
     findings.extend(project.parameters());
     findings
+}
+
+/// The names that the text of a string uses the way code does: called, as in a doctest that
+/// writes `total(rows)`, or read from an object, as in source built from `module.Name`. Prose
+/// that only mentions a name does not count.
+fn names_used_as_code(text: &str) -> Vec<String> {
+    let identifier = |byte: u8| byte.is_ascii_alphanumeric() || byte == b'_';
+    let bytes = text.as_bytes();
+    let mut names = Vec::new();
+    let mut start = 0;
+    while start < bytes.len() {
+        if !identifier(bytes[start]) {
+            start += 1;
+            continue;
+        }
+        let end = (start..bytes.len())
+            .find(|&at| !identifier(bytes[at]))
+            .unwrap_or(bytes.len());
+        let called = bytes.get(end) == Some(&b'(');
+        let read_from_object = start > 0 && bytes[start - 1] == b'.';
+        if (called || read_from_object) && !bytes[start].is_ascii_digit() {
+            names.push(text[start..end].to_owned());
+        }
+        start = end;
+    }
+    names
 }
 
 fn is_identifier_like(text: &str) -> bool {

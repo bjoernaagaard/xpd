@@ -788,12 +788,20 @@ fn collect_python_modules(
             })
         })
         .collect();
-    let entry_points = zones::EntryPoints::registered_for(
+    let mut entry_points = zones::EntryPoints::registered_for(
         modules
             .iter()
             .map(|module| module.tracked.as_deref().unwrap_or(&module.shown)),
         |path| listing.repo_file(path),
     );
+    let surveyed: HashSet<&str> = (modules.iter())
+        .map(|module| module.tracked.as_deref().unwrap_or(&module.shown))
+        .collect();
+    for (path, text) in listing.repo_texts(zones::names_code_from_outside) {
+        if !surveyed.contains(path.as_str()) {
+            entry_points.name_outside(&text);
+        }
+    }
     findings.extend(python_facts::cross_module_findings(
         &modules,
         changes,
