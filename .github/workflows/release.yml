@@ -210,7 +210,7 @@ jobs:
       - name: Enforce Release wheel budget
         shell: bash
         run: |
-          python3 .github/scripts/check_ci_budget.py --enforce --workflow release \
+          RUNNER_ENVIRONMENT=self-hosted python3 .github/scripts/check_ci_budget.py --enforce --workflow release \
             --start-epoch "$START_EPOCH" \
             --self-hosted-max-seconds ${{ matrix.max_seconds }} \
             --hosted-max-seconds ${{ matrix.max_seconds }}

@@ -62,7 +62,7 @@ jobs:
           XPD_NEWEST_LIBRARIES: ${{ github.event_name == 'schedule' && '1' || '' }}
       - name: Enforce Docs performance budget
         run: |
-          python3 .github/scripts/check_ci_budget.py --enforce --workflow docs \
+          RUNNER_ENVIRONMENT=self-hosted python3 .github/scripts/check_ci_budget.py --enforce --workflow docs \
             --start-epoch "$START_EPOCH" \
             --self-hosted-max-seconds 150 \
             --hosted-max-seconds 300 \
