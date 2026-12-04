@@ -34,7 +34,7 @@ Use `--limit 0` on every track listing, including rescans. Work in this order.
 | Untangle | `xpd enhance untangle <paths> --limit 0 --format json` | `unreferenced`, `orphaned-module`, `test-only-helper`, then copies and look-alikes, then wrappers and aliases |
 | Harden | `xpd enhance harden <paths> --limit 0 --format json` | Silent failures before fixed waits and flaky tests |
 | Discover | `xpd enhance discover <paths> --limit 0 --format json` | Name collisions before vague names |
-| Optimize | `xpd optimize <paths> --limit 0 --format json` | Measurable gains. Pass `--bench "<workload>"` |
+| Optimize | `xpd optimize <paths> --limit 0 --format json` | Measurable gains. Pass a real project workload via `--bench "<workload>"` or `--adapter <file>`; never invent a stand-in wrapper. If the project has no runnable benchmark, skip `optimize` with `xpd enhance advance <run> --track optimize --skip --note "no real project benchmark"` |
 
 For each track, use its command from the table. The examples below use `untangle`.
 

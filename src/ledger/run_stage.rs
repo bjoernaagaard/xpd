@@ -158,6 +158,18 @@ fn validate_action_flags(workflow: WorkflowId, action: &Action) -> Result<()> {
             ),
         "--all-modules is only available for module-question workflows (discover, dspy, harden, untangle, optimize)"
     );
+    ensure!(
+        !spec.benchmark.requires_workload()
+            || !matches!(
+                action,
+                Action::Start {
+                    bench: None,
+                    adapter: None,
+                    ..
+                }
+            ),
+        "xpd optimize start requires a real project workload via `--bench \"<command>\"` or `--adapter <file>`; if the project has no runnable benchmark, skip optimize"
+    );
     Ok(())
 }
 

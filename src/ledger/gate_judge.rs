@@ -20,8 +20,27 @@ use super::workflow_registry::{BenchmarkPolicy, FeatureEvidencePolicy, WorkflowI
 
 /// Maximum allowed slowdown factor on `--bench` before a gate rejects a fix as a regression.
 const MAX_SLOWDOWN: f64 = 1.15;
-/// Minimum speedup factor required for a fix whose goal is `faster` or `both`.
+/// Minimum speedup factor required for a fix whose goal is `faster` or `both`, or any `--bench`
+/// fix in a workflow with `BenchmarkPolicy::RequireSpeedup`.
 const MIN_SPEEDUP: f64 = 0.98;
+
+/// Rejects a benchmark comparison unless median duration drops by at least 2% and the timing
+/// intervals do not overlap (`after.max_ms < before.min_ms`).
+fn check_speedup(before: Timing, after: Timing) -> Result<(), String> {
+    if before.median_ms > 0.0 && after.median_ms > before.median_ms * MIN_SPEEDUP {
+        return Err(format!(
+            "Benchmark median went from {:.2} ms to {:.2} ms (needs at least 2% speedup).",
+            before.median_ms, after.median_ms
+        ));
+    }
+    if before.median_ms > 0.0 && after.max_ms >= before.min_ms {
+        return Err(format!(
+            "Benchmark intervals overlapped (before {:.2}-{:.2} ms, after {:.2}-{:.2} ms); speedup is within run-to-run noise.",
+            before.min_ms, before.max_ms, after.min_ms, after.max_ms
+        ));
+    }
+    Ok(())
+}
 
 /// Why a gate cannot judge a fix that cites `findings`, when the commit before the fix lacks
 /// any of them. Such an id cannot be gone after the fix either, so without this rule the gate
@@ -215,9 +234,7 @@ fn judge_fix_scoped(evidence: &GateEvidence<'_>, scope: JudgeScope) -> Result<Co
         ));
     }
     check_design_questions(evidence)?;
-    if let Some(goal) = evidence.goal
-        && (strict_removal || !finding_removed)
-    {
+    if let Some(goal) = evidence.goal {
         let (lines_before, lines_after) = evidence.lines;
         if matches!(goal, Goal::Shorter | Goal::Both) && lines_after >= lines_before {
             return Err(format!(
@@ -228,27 +245,27 @@ fn judge_fix_scoped(evidence: &GateEvidence<'_>, scope: JudgeScope) -> Result<Co
             let Some((tb, ta)) = evidence.timing else {
                 return Err("The goal is faster code, which needs `--bench` on `start`.".to_owned());
             };
-            if tb.median_ms > 0.0 && ta.median_ms > tb.median_ms * MIN_SPEEDUP {
-                return Err(format!(
-                    "The goal is faster code, but benchmark median went from {:.2} ms to {:.2} ms.",
-                    tb.median_ms, ta.median_ms
-                ));
-            }
+            check_speedup(tb, ta)?;
         }
     }
     if scope == JudgeScope::Full
         && let Some((tb, ta)) = evidence.timing
-        && tb.median_ms > 0.0
-        && ta.median_ms > tb.median_ms * MAX_SLOWDOWN
-        && (spec.benchmark == BenchmarkPolicy::StrictSlowdown
-            || (ta.median_ms - tb.median_ms > 5.0 && ta.min_ms > tb.max_ms))
     {
-        return Err(format!(
-            "Benchmark regressed from {:.2} ms to {:.2} ms ({:.2}x slower).",
-            tb.median_ms,
-            ta.median_ms,
-            ta.median_ms / tb.median_ms
-        ));
+        if spec.benchmark.requires_speedup() {
+            check_speedup(tb, ta)?;
+        }
+        if tb.median_ms > 0.0
+            && ta.median_ms > tb.median_ms * MAX_SLOWDOWN
+            && (spec.benchmark == BenchmarkPolicy::RequireSpeedup
+                || (ta.median_ms - tb.median_ms > 5.0 && ta.min_ms > tb.max_ms))
+        {
+            return Err(format!(
+                "Benchmark regressed from {:.2} ms to {:.2} ms ({:.2}x slower).",
+                tb.median_ms,
+                ta.median_ms,
+                ta.median_ms / tb.median_ms
+            ));
+        }
     }
     Ok(Compared {
         fixed: evidence

@@ -1,4 +1,4 @@
-//! `xpd enhance`: durable coordinator over `harden`, `discover`, `untangle`, and `optimize`.
+//! `xpd enhance`: durable coordinator over `untangle`, `harden`, `discover`, and `optimize`.
 //!
 //! Without a subcommand, `xpd enhance [paths]` surveys all four improvement workflows in parallel,
 //! reads any existing recorded ledger debt, and recommends which tracks merit work while letting
@@ -44,16 +44,16 @@ const WAIT_TIMEOUT: Duration = Duration::from_secs(3600);
 )]
 #[serde(rename_all = "kebab-case")]
 pub(crate) enum Track {
+    Untangle,
     Harden,
     Discover,
-    Untangle,
     Optimize,
 }
 
 impl Track {
     /// All four enhancement tracks in recommended default review order.
     pub(crate) const ALL: &'static [Self] =
-        &[Self::Harden, Self::Discover, Self::Untangle, Self::Optimize];
+        &[Self::Untangle, Self::Harden, Self::Discover, Self::Optimize];
 
     /// Underlying registered ledger workflow for this track.
     pub(crate) const fn workflow(self) -> WorkflowId {
@@ -116,7 +116,7 @@ Rule interactions:
 pub(crate) struct EnhanceArgs {
     #[command(subcommand)]
     command: Option<EnhanceCommand>,
-    /// Files or directories to triage across harden, discover, untangle, and optimize.
+    /// Files or directories to triage across untangle, harden, discover, and optimize.
     #[arg(default_value = ".")]
     paths: Vec<PathBuf>,
     /// Output format. Default: text on a terminal, json otherwise.
@@ -132,7 +132,7 @@ enum EnhanceCommand {
         /// Files or directories to survey across the enhancement tracks.
         #[arg(default_value = ".")]
         paths: Vec<PathBuf>,
-        /// Explicitly choose a subset of tracks (comma-separated: harden,discover,untangle,optimize).
+        /// Explicitly choose a subset of tracks (comma-separated: untangle,harden,discover,optimize).
         #[arg(long, value_enum, value_delimiter = ',', conflicts_with = "all")]
         workflows: Vec<Track>,
         /// Select all four enhancement tracks regardless of static finding counts.
@@ -146,7 +146,7 @@ enum EnhanceCommand {
     Select {
         /// The run UUID returned by `xpd enhance start`.
         run: Uuid,
-        /// Tracks to run (comma-separated: harden,discover,untangle,optimize).
+        /// Tracks to run (comma-separated: untangle,harden,discover,optimize).
         #[arg(long, value_enum, value_delimiter = ',', conflicts_with = "all")]
         workflows: Vec<Track>,
         /// Select all four enhancement tracks.
@@ -912,7 +912,27 @@ fn compute_next_command(state: &EnhanceRun) -> Option<String> {
             .selected
             .iter()
             .find(|item| item.status == TrackStatus::Active)
-            .map(|item| format!("{} start {paths}", item.command)),
+            .map(|item| {
+                let is_empty = state
+                    .signals
+                    .iter()
+                    .find(|signal| signal.track == item.track)
+                    .is_some_and(|signal| {
+                        signal.findings == 0
+                            && signal.advice == 0
+                            && signal.open_fixes == 0
+                            && signal.ledger_status.as_deref() != Some("running")
+                    });
+                if is_empty {
+                    format!(
+                        "xpd enhance advance {} --track {} --skip --note \"no findings\"",
+                        state.run,
+                        item.track.as_str()
+                    )
+                } else {
+                    format!("{} start {paths}", item.command)
+                }
+            }),
         EnhanceStage::Scanning | EnhanceStage::Complete | EnhanceStage::Error => None,
     }
 }
@@ -1017,7 +1037,13 @@ async fn apply_decision(
                 state.selected[target_idx].note = note;
             }
             refresh_signals(ctx, state).await?;
-            if let Some(next_idx) = state
+            let has_active = state
+                .selected
+                .iter()
+                .any(|item| item.status == TrackStatus::Active);
+            if has_active {
+                state.stage = EnhanceStage::Active;
+            } else if let Some(next_idx) = state
                 .selected
                 .iter()
                 .position(|item| item.status == TrackStatus::Pending)

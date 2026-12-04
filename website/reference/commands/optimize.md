@@ -27,11 +27,11 @@ stateDiagram-v2
     plan --> [*]: xpd optimize finish (all items settled)
 ```
 
-1. **Start**: record the current commit, paths, project checks, and workload from a clean tracked tree with `xpd optimize start . --check "your-project-check"`.
+1. **Start**: record the current commit, paths, project checks, and workload from a clean tracked tree with `xpd optimize start . --check "your-project-check" --bench "your-workload"` or `--adapter perf.py`. One of the two is required.
 2. **List**: read the stable ID of each finding and each hotspot with `xpd optimize . --format json`.
 3. **Plan**: record the ordered fixes, each naming the findings it removes, using `xpd optimize plan plan.json`.
 4. **Approve**: record approval for an interface change with `xpd optimize approve fix-id`.
-5. **Gate**: commit one fix and run `xpd optimize gate fix-id`.
+5. **Gate**: commit one fix and run `xpd optimize gate fix-id`. When a benchmark is set on `start`, every fix must cut median time by at least 2% with non-overlapping intervals (`after.max_ms < before.min_ms`).
 6. **Drop**: return to the run's current commit and record a reason with `xpd optimize drop fix-id --reason "reason"`.
 7. **Status**: show the current run, its recorded answers, and the next stage with `xpd optimize status`.
 8. **Finish**: compare against the starting commit with `xpd optimize finish`. An open fix causes exit 1. Advice that is left needs no reason.

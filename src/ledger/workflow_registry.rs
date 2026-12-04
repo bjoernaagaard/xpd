@@ -169,13 +169,26 @@ pub(crate) enum ChartEvidencePolicy {
     ChartFacts,
 }
 
-/// How strictly a gate rejects benchmark slowdowns on `--bench`.
+/// How strictly a gate judges benchmark timings on `--bench`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum BenchmarkPolicy {
     /// Rejects only when slowdown exceeds threshold, gap > 5 ms, and intervals do not overlap.
     NonOverlappingSlowdown,
-    /// Rejects any median slowdown exceeding the threshold.
-    StrictSlowdown,
+    /// Requires `--bench` or `--adapter` on `start`, rejects slowdowns, and requires every
+    /// `--bench` gate to prove a non-overlapping median speedup.
+    RequireSpeedup,
+}
+
+impl BenchmarkPolicy {
+    /// Whether `start` requires `--bench` or `--adapter`.
+    pub(crate) const fn requires_workload(self) -> bool {
+        matches!(self, Self::RequireSpeedup)
+    }
+
+    /// Whether every `--bench` gate must prove a non-overlapping speedup.
+    pub(crate) const fn requires_speedup(self) -> bool {
+        matches!(self, Self::RequireSpeedup)
+    }
 }
 
 /// Whether the first check command is repeated to verify deterministic stdout and exit status.
@@ -373,7 +386,7 @@ impl WorkflowId {
                 .with_head(HeadMeasurementPolicy::CommittedHead),
             Self::Optimize => base
                 .with_blocking(BlockingPolicy::ProvenKinds)
-                .with_benchmark(BenchmarkPolicy::StrictSlowdown),
+                .with_benchmark(BenchmarkPolicy::RequireSpeedup),
             Self::TimeSeries => base
                 .with_adapter(WorkflowAdapterPolicy::FactsRequiredOnWorker)
                 .with_checklist(ChecklistPolicy::PipelineQuestions)
