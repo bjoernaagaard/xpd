@@ -192,6 +192,9 @@ jobs:
           rust-toolchain: ${{ needs.plan.outputs.rust }}
           args: ${{ matrix.args }}
           manylinux: ${{ matrix.manylinux }}
+      - name: Enforce the binary size ceiling
+        if: matrix.rust_target == 'x86_64-unknown-linux-gnu'
+        run: python3 .github/scripts/check_binary_size.py dist/*.whl --max-bytes 152000000
       - uses: ./.github/actions/smoke
         if: matrix.smoke && matrix.rust_target != 'aarch64-unknown-linux-gnu'
       - name: Smoke-test the Linux arm64 wheel

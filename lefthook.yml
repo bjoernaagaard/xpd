@@ -5,6 +5,8 @@ pre-commit:
       run: python3 .github/scripts/check_ci_budget.py --static
     - name: blocking gate
       run: python3 .github/scripts/check_blocking_gate.py
+    - name: dependency ceiling
+      run: python3 .github/scripts/check_dependency_ceiling.py
     - name: comments
       run: uv run tools/comments.py lint
     - name: cargo fmt
@@ -52,6 +54,9 @@ pre-commit:
         - ".github/scripts/check_data_tools.py"
         - ".github/scripts/check_create_runtime.py"
         - ".github/scripts/check_animate_preflight.py"
+        - ".github/scripts/check_binary_size.py"
+        - ".github/scripts/check_perf_budget.py"
+        - ".github/perf-baseline.json"
       group:
         piped: true
         jobs:
@@ -91,11 +96,15 @@ pre-commit:
                   run: python3 .github/scripts/check_optimize_fixtures.py ./target/debug/xpd
                 - name: animate preflight
                   run: python3 .github/scripts/check_animate_preflight.py ./target/debug/xpd
+                - name: binary embeds
+                  run: python3 .github/scripts/check_binary_size.py ./target/debug/xpd
                 - name: present accuracy
                   run: python3 .github/scripts/check_present_accuracy.py ./target/debug/xpd --max-errors 0 --max-create-errors 0
                 - name: clippy
                   glob: "*.rs"
                   run: cargo clippy --all-targets --all-features -- -D warnings
+          - name: perf budget
+            run: python3 .github/scripts/check_perf_budget.py ./target/debug/xpd
 
 pre-push:
   parallel: true
