@@ -47,6 +47,10 @@ pre-commit:
         - ".github/scripts/check_adapter_gate.py"
         - ".github/scripts/check_untangle_external.py"
         - ".github/scripts/check_optimize_fixtures.py"
+        - ".github/scripts/check_protocol_surfaces.py"
+        - ".github/scripts/check_fix_hook_doctor.py"
+        - ".github/scripts/check_data_tools.py"
+        - ".github/scripts/check_create_runtime.py"
       group:
         piped: true
         jobs:
@@ -68,6 +72,14 @@ pre-commit:
                   run: ./target/debug/examples/xtask check-coordinators
                 - name: surface parity
                   run: python3 .github/scripts/check_surface_parity.py ./target/debug/xpd
+                - name: protocol surfaces
+                  run: python3 .github/scripts/check_protocol_surfaces.py ./target/debug/xpd
+                - name: fix hook doctor
+                  run: python3 .github/scripts/check_fix_hook_doctor.py ./target/debug/xpd
+                - name: data tools
+                  run: python3 .github/scripts/check_data_tools.py ./target/debug/xpd
+                - name: create runtime
+                  run: python3 .github/scripts/check_create_runtime.py ./target/debug/xpd
                 - name: sample marks
                   run: python3 .github/scripts/check_sample_marks.py ./target/debug/xpd
                 - name: adapter gate

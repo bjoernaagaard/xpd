@@ -1,8 +1,10 @@
-"""Fail when a finding kind may block without the oracle labels that carry it.
+"""Fail when a finding kind may block without oracle proof or remains unclassified.
 
 `src/ledger/blocking_kinds.txt` names the kinds that may stop a recorded run or
-`xpd audit --strict-clean`. Each needs rows in `.github/blocking-kinds/labels.csv`: at least 30
-from at least 2 repositories, at least 90% true, and a Wilson 95% lower bound of at least 75%.
+`xpd audit --strict-clean` (`<workflow> <kind>`) and explicitly accounts for every other static
+finding kind across all 10 non-presentation `ProvenKinds` workflows under `# advice-only:`
+(`<workflow> <kind> | <reason>`). Each promoted kind needs rows in `.github/blocking-kinds/labels.csv`:
+at least 30 from at least 2 repositories, at least 90% true, and a Wilson 95% lower bound of at least 75%.
 No kind may decide for itself, so only `src/ledger.rs` may define `fn blocks(self)`.
 """
 
@@ -18,6 +20,210 @@ TABLE = ROOT / "src/ledger/blocking_kinds.txt"
 LABELS = ROOT / ".github/blocking-kinds/labels.csv"
 MIN_LABELS, MIN_REPOSITORIES, MIN_PRECISION, MIN_LOWER_BOUND = 30, 2, 0.90, 0.75
 
+PROVEN_KIND_WORKFLOWS: tuple[tuple[str, str], ...] = (
+    ("data-prep", "src/data_prep.rs"),
+    ("discover", "src/discover.rs"),
+    ("dspy", "src/dspy.rs"),
+    ("feature-engineering", "src/feature_engineering.rs"),
+    ("harden", "src/harden.rs"),
+    ("math-opt", "src/math_opt.rs"),
+    ("modeling", "src/modeling.rs"),
+    ("optimize", "src/optimize.rs"),
+    ("time-series", "src/time_series.rs"),
+    ("untangle", "src/untangle.rs"),
+)
+
+
+def to_kebab(name: str) -> str:
+    return re.sub(r"(?<!^)(?=[A-Z])", "-", name).lower()
+
+
+def tokenize_rust(source: str) -> list[tuple[str, str]]:
+    tokens: list[tuple[str, str]] = []
+    i = 0
+    n = len(source)
+    while i < n:
+        ch = source[i]
+        if ch.isspace():
+            i += 1
+            continue
+        if source[i : i + 2] == "//":
+            i += 2
+            while i < n and source[i] != "\n":
+                i += 1
+            continue
+        if source[i : i + 2] == "/*":
+            i += 2
+            cdepth = 1
+            while i < n and cdepth > 0:
+                if source[i : i + 2] == "/*":
+                    cdepth += 1
+                    i += 2
+                elif source[i : i + 2] == "*/":
+                    cdepth -= 1
+                    i += 2
+                else:
+                    i += 1
+            continue
+        raw_match = re.match(r'(?:b|c)?r(#*)"', source[i:])
+        if raw_match:
+            hashes = raw_match.group(1)
+            start = i
+            i += len(raw_match.group(0))
+            closer = '"' + hashes
+            end = source.find(closer, i)
+            i = (end + len(closer)) if end != -1 else n
+            tokens.append(("lit", source[start:i]))
+            continue
+        if ch == '"' or (source[i : i + 2] in ('b"', 'c"')):
+            start = i
+            i += 2 if ch in ("b", "c") else 1
+            while i < n:
+                if source[i] == "\\":
+                    i += 2
+                elif source[i] == '"':
+                    i += 1
+                    break
+                else:
+                    i += 1
+            tokens.append(("lit", source[start:i]))
+            continue
+        char_match = re.match(
+            r"b?'(?:\\(?:x[0-9a-fA-F]{2}|u\{[0-9a-fA-F_]+\}|.)|[^'\\])'", source[i:]
+        )
+        if char_match:
+            tokens.append(("lit", char_match.group(0)))
+            i += len(char_match.group(0))
+            continue
+        if ch == "'":
+            life_match = re.match(r"'[A-Za-z_][A-Za-z0-9_]*", source[i:])
+            if life_match:
+                tokens.append(("life", life_match.group(0)))
+                i += len(life_match.group(0))
+                continue
+        ident_match = re.match(r"[A-Za-z_][A-Za-z0-9_]*", source[i:])
+        if ident_match:
+            tokens.append(("ident", ident_match.group(0)))
+            i += len(ident_match.group(0))
+            continue
+        if source[i : i + 2] == "::":
+            tokens.append(("punct", "::"))
+            i += 2
+            continue
+        tokens.append(("punct", ch))
+        i += 1
+    return tokens
+
+
+def extract_kind_variants(source: str, rel_path: str, workflow: str) -> list[str]:
+    tokens = tokenize_rust(source)
+    body_start = None
+    top_depth = 0
+    for idx in range(len(tokens) - 2):
+        tok = tokens[idx]
+        if (
+            top_depth == 0
+            and tok == ("ident", "enum")
+            and tokens[idx + 1][0] == "ident"
+            and tokens[idx + 1][1] in ("Kind", "UntangleKind")
+            and tokens[idx + 2] == ("punct", "{")
+        ):
+            body_start = idx + 3
+            break
+        if tok[0] == "punct" and tok[1] in "([{":
+            top_depth += 1
+        elif tok[0] == "punct" and tok[1] in ")]}":
+            top_depth -= 1
+    if body_start is None:
+        raise RuntimeError(f"cannot locate Kind enum in {rel_path} for workflow `{workflow}`")
+
+    body: list[tuple[str, str]] = []
+    brace_depth = 1
+    pos = body_start
+    while pos < len(tokens) and brace_depth > 0:
+        tok = tokens[pos]
+        if tok == ("punct", "{"):
+            brace_depth += 1
+            body.append(tok)
+        elif tok == ("punct", "}"):
+            brace_depth -= 1
+            if brace_depth > 0:
+                body.append(tok)
+        else:
+            body.append(tok)
+        pos += 1
+
+    variants: list[list[tuple[str, str]]] = []
+    cur: list[tuple[str, str]] = []
+    depth = 0
+    angle_depth = 0
+    j = 0
+    while j < len(body):
+        tok = body[j]
+        prev = body[j - 1] if j > 0 else ("", "")
+        if depth == 0 and angle_depth == 0 and tok == ("punct", ","):
+            variants.append(cur)
+            cur = []
+            j += 1
+            continue
+        if depth == 0 and tok == ("punct", "<"):
+            starts_angle = angle_depth > 0 or prev in (("punct", "::"), ("punct", "="))
+            if starts_angle:
+                angle_depth += 1
+                cur.append(tok)
+                j += 1
+                continue
+        if depth == 0 and angle_depth > 0 and tok == ("punct", ">"):
+            angle_depth -= 1
+            cur.append(tok)
+            j += 1
+            continue
+        if tok[0] == "punct" and tok[1] in "([{":
+            depth += 1
+        elif tok[0] == "punct" and tok[1] in ")]}":
+            depth -= 1
+        cur.append(tok)
+        j += 1
+    if depth != 0 or angle_depth != 0:
+        raise RuntimeError(
+            f"unbalanced delimiters while parsing Kind enum in {rel_path} for `{workflow}` "
+            f"(depth={depth}, angle_depth={angle_depth})"
+        )
+    if cur:
+        variants.append(cur)
+
+    names: list[str] = []
+    for item in variants:
+        k = 0
+        while k + 1 < len(item) and item[k] == ("punct", "#") and item[k + 1] == ("punct", "["):
+            k += 2
+            adepth = 1
+            while k < len(item) and adepth > 0:
+                if item[k] == ("punct", "["):
+                    adepth += 1
+                elif item[k] == ("punct", "]"):
+                    adepth -= 1
+                k += 1
+        if k >= len(item):
+            continue
+        head = item[k]
+        if head[0] != "ident" or not re.match(r"^[A-Z][A-Za-z0-9_]*$", head[1]):
+            rendered = " ".join(t[1] for t in item[k:])
+            raise RuntimeError(
+                f"unrecognized Kind enum entry in {rel_path} for `{workflow}`: {rendered!r}"
+            )
+        names.append(to_kebab(head[1]))
+    return names
+
+
+def enumerate_workflow_kinds() -> set[tuple[str, str]]:
+    found: set[tuple[str, str]] = set()
+    for workflow, rel_path in PROVEN_KIND_WORKFLOWS:
+        text = (ROOT / rel_path).read_text(encoding="utf-8")
+        for kind in extract_kind_variants(text, rel_path, workflow):
+            found.add((workflow, kind))
+    return found
+
 
 def wilson_lower_bound(right: int, total: int, z: float = 1.96) -> float:
     if total == 0:
@@ -29,6 +235,7 @@ def wilson_lower_bound(right: int, total: int, z: float = 1.96) -> float:
 
 
 def main() -> int:
+    all_kinds = enumerate_workflow_kinds()
     labels = collections.defaultdict(collections.Counter)
     repositories = collections.defaultdict(set)
     with LABELS.open(encoding="utf-8", newline="") as file:
@@ -36,16 +243,51 @@ def main() -> int:
             key = (row["workflow"], row["kind"])
             labels[key][row["label"]] += 1
             repositories[key].add(row["repo"])
-    errors = []
-    kinds = [
-        tuple(line.split(" ", 1))
-        for line in TABLE.read_text(encoding="utf-8").splitlines()
-        if line.strip() and not line.startswith("#")
-    ]
-    for key in kinds:
-        if len(key) != 2 or " " in key[1]:
-            errors.append(f"blocking_kinds.txt: `{' '.join(key)}` is not `<workflow> <kind>`")
+
+    errors: list[str] = []
+    promoted: list[tuple[str, str]] = []
+    advice: dict[tuple[str, str], str] = {}
+
+    for raw in TABLE.read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if not line:
             continue
+        if line.startswith("# advice-only:"):
+            entry = line.removeprefix("# advice-only:").strip()
+            if "|" not in entry:
+                errors.append(f"blocking_kinds.txt: `{line}` must be `# advice-only: <workflow> <kind> | <reason>`")
+                continue
+            head, reason = (part.strip() for part in entry.split("|", 1))
+            parts = head.split(" ", 1)
+            if len(parts) != 2 or " " in parts[1]:
+                errors.append(f"blocking_kinds.txt: `{head}` is not `<workflow> <kind>`")
+                continue
+            if not reason:
+                errors.append(f"blocking_kinds.txt: advice-only `{head}` is missing a reason")
+                continue
+            key = (parts[0], parts[1])
+            if key in advice:
+                errors.append(f"blocking_kinds.txt: duplicate advice-only entry `{head}`")
+                continue
+            advice[key] = reason
+            continue
+        if line.startswith("#"):
+            continue
+        parts = line.split(" ", 1)
+        if len(parts) != 2 or " " in parts[1]:
+            errors.append(f"blocking_kinds.txt: `{line}` is not `<workflow> <kind>`")
+            continue
+        promoted.append((parts[0], parts[1]))
+
+    promoted_set = set(promoted)
+    if len(promoted_set) != len(promoted):
+        errors.append("blocking_kinds.txt: duplicate promoted blocking kind")
+
+    for key in promoted:
+        if key not in all_kinds:
+            errors.append(f"blocking_kinds.txt: promoted `{key[0]} {key[1]}` is not a static kind of `{key[0]}`")
+        if key in advice:
+            errors.append(f"blocking_kinds.txt: `{key[0]} {key[1]}` is listed as both promoted and advice-only")
         right, wrong = labels[key]["true"], labels[key]["false"]
         total = right + wrong
         precision = right / total if total else 0.0
@@ -61,14 +303,27 @@ def main() -> int:
             reasons.append(f"Wilson lower bound {lower:.0%}, needs {MIN_LOWER_BOUND:.0%}")
         if reasons:
             errors.append(f"`{key[0]} {key[1]}` blocks without proof: " + "; ".join(reasons))
+
+    for key in sorted(advice):
+        if key not in all_kinds:
+            errors.append(f"blocking_kinds.txt: advice-only `{key[0]} {key[1]}` is not a static kind of `{key[0]}`")
+
+    unclassified = sorted(all_kinds - promoted_set - set(advice))
+    for workflow, kind in unclassified:
+        errors.append(f"unclassified static kind `{workflow} {kind}` (promote with oracle proof or record under `# advice-only:`)")
+
     for path in sorted((ROOT / "src").rglob("*.rs")):
         if path != ROOT / "src/ledger.rs" and re.search(
             r"fn blocks\(self\)", path.read_text(encoding="utf-8")
         ):
             errors.append(f"{path.relative_to(ROOT)}: a kind decides for itself whether it blocks")
+
     for error in errors:
         print(f"blocking gate: {error}", file=sys.stderr)
-    print(f"blocking gate: {len(kinds)} blocking kinds, {len(errors)} failures")
+    print(
+        f"blocking gate: {len(promoted)} blocking kinds, {len(advice)} advice-only kinds, "
+        f"{len(unclassified)} unclassified, {len(errors)} failures"
+    )
     return 1 if errors else 0
 
 

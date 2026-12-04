@@ -4,7 +4,253 @@
 # its findings across at least 2 repositories, at least 90% were right, and the lower end of
 # the Wilson 95% interval is at least 75%.
 # `.github/scripts/check_blocking_gate.py` fails the commit when a kind here lacks those labels
-# in `.github/blocking-kinds/labels.csv`.
+# in `.github/blocking-kinds/labels.csv`, or when any static kind in the 10 ProvenKinds
+# workflows is neither promoted below nor recorded under `# advice-only:`.
 untangle unreferenced
 optimize repeated-call
 optimize repeated-mask
+
+# Advice-only static finding kinds across the 10 non-presentation ProvenKinds workflows.
+# Format: `# advice-only: <workflow> <kind> | <reason>`
+# advice-only: data-prep apply-cast | unproven static data-prep heuristic; awaiting multi-repo oracle labels
+# advice-only: data-prep arbitrary-outlier-capper-empty | unproven static data-prep heuristic; awaiting multi-repo oracle labels
+# advice-only: data-prep astype-then-to-numpy | unproven static data-prep heuristic; awaiting multi-repo oracle labels
+# advice-only: data-prep compare-to-missing | unproven static data-prep heuristic; awaiting multi-repo oracle labels
+# advice-only: data-prep compare-to-nan | unproven static data-prep heuristic; awaiting multi-repo oracle labels
+# advice-only: data-prep concat-columns-unchecked | unproven static data-prep heuristic; awaiting multi-repo oracle labels
+# advice-only: data-prep cross-val-on-fitted-data | unproven static data-prep heuristic; awaiting multi-repo oracle labels
+# advice-only: data-prep fit-before-split | unproven static data-prep heuristic; awaiting multi-repo oracle labels
+# advice-only: data-prep fit-on-test | unproven static data-prep heuristic; awaiting multi-repo oracle labels
+# advice-only: data-prep frame-column-write | unproven static data-prep heuristic; awaiting multi-repo oracle labels
+# advice-only: data-prep joiner-conflicting-keys | unproven static data-prep heuristic; awaiting multi-repo oracle labels
+# advice-only: data-prep lambda-in-assign | unproven static data-prep heuristic; awaiting multi-repo oracle labels
+# advice-only: data-prep merge-asof-unsorted | unproven static data-prep heuristic; awaiting multi-repo oracle labels
+# advice-only: data-prep merge-without-on | unproven static data-prep heuristic; awaiting multi-repo oracle labels
+# advice-only: data-prep merge-without-validate | unproven static data-prep heuristic; awaiting multi-repo oracle labels
+# advice-only: data-prep nan-to-int | unproven static data-prep heuristic; awaiting multi-repo oracle labels
+# advice-only: data-prep nested-step-calls | unproven static data-prep heuristic; awaiting multi-repo oracle labels
+# advice-only: data-prep no-inplace | unproven static data-prep heuristic; awaiting multi-repo oracle labels
+# advice-only: data-prep polars-join-asof-unsorted | unproven static data-prep heuristic; awaiting multi-repo oracle labels
+# advice-only: data-prep polars-join-without-validate | unproven static data-prep heuristic; awaiting multi-repo oracle labels
+# advice-only: data-prep polars-null-comparison | unproven static data-prep heuristic; awaiting multi-repo oracle labels
+# advice-only: data-prep prefit-before-cross-validation | unproven static data-prep heuristic; awaiting multi-repo oracle labels
+# advice-only: data-prep quantiles-capping-invalid-fold | unproven static data-prep heuristic; awaiting multi-repo oracle labels
+# advice-only: data-prep read-parquet-all-columns | unproven static data-prep heuristic; awaiting multi-repo oracle labels
+# advice-only: data-prep scaled-target-without-inverse | unproven static data-prep heuristic; awaiting multi-repo oracle labels
+# advice-only: data-prep scaler-fit-before-split | unproven static data-prep heuristic; awaiting multi-repo oracle labels
+# advice-only: data-prep script-steps | unproven static data-prep heuristic; awaiting multi-repo oracle labels
+# advice-only: data-prep silent-dtype-coercion | unproven static data-prep heuristic; awaiting multi-repo oracle labels
+# advice-only: data-prep stateful-function-transformer | unproven static data-prep heuristic; awaiting multi-repo oracle labels
+# advice-only: data-prep transformed-target-pair | unproven static data-prep heuristic; awaiting multi-repo oracle labels
+# advice-only: data-prep unfitted-keep-subsampling | unproven static data-prep heuristic; awaiting multi-repo oracle labels
+# advice-only: data-prep vectorizer-fit-then-transform | unproven static data-prep heuristic; awaiting multi-repo oracle labels
+# advice-only: discover deprecated-without-decorator | subjective naming or discoverability heuristic; awaiting multi-repo oracle labels
+# advice-only: discover error-message-prefix | oracle-evaluated below bar (9/28 true across 2 repo(s), 32.1% precision, 17.9% Wilson LB)
+# advice-only: discover generic-verb-name | subjective naming or discoverability heuristic; awaiting multi-repo oracle labels
+# advice-only: discover hasattr-probe | oracle-evaluated below bar (15/28 true across 1 repo(s), 53.6% precision, 35.8% Wilson LB)
+# advice-only: discover id-without-newtype | subjective naming or discoverability heuristic; awaiting multi-repo oracle labels
+# advice-only: discover import-alias | oracle-evaluated below bar (24/50 true across 2 repo(s), 48.0% precision, 34.8% Wilson LB)
+# advice-only: discover interpolated-key | subjective naming or discoverability heuristic; awaiting multi-repo oracle labels
+# advice-only: discover module-private-name | oracle-evaluated below bar (8/50 true across 2 repo(s), 16.0% precision, 8.3% Wilson LB)
+# advice-only: discover name-collision | subjective naming or discoverability heuristic; awaiting multi-repo oracle labels
+# advice-only: discover vague-module-name | subjective naming or discoverability heuristic; awaiting multi-repo oracle labels
+# advice-only: discover wildcard-import | subjective naming or discoverability heuristic; awaiting multi-repo oracle labels
+# advice-only: dspy cache-disabled-in-module | unproven static DSPy workflow heuristic; awaiting multi-repo oracle labels
+# advice-only: dspy configure-in-forward | unproven static DSPy workflow heuristic; awaiting multi-repo oracle labels
+# advice-only: dspy direct-forward-call | unproven static DSPy workflow heuristic; awaiting multi-repo oracle labels
+# advice-only: dspy json-loads-on-prediction | unproven static DSPy workflow heuristic; awaiting multi-repo oracle labels
+# advice-only: dspy lm-bound-in-module | unproven static DSPy workflow heuristic; awaiting multi-repo oracle labels
+# advice-only: dspy missing-super-init | unproven static DSPy workflow heuristic; awaiting multi-repo oracle labels
+# advice-only: dspy pack-rule | unproven static DSPy workflow heuristic; awaiting multi-repo oracle labels
+# advice-only: dspy predictor-in-forward | unproven static DSPy workflow heuristic; awaiting multi-repo oracle labels
+# advice-only: dspy sequential-predictor-loop | unproven static DSPy workflow heuristic; awaiting multi-repo oracle labels
+# advice-only: dspy single-threaded-eval | unproven static DSPy workflow heuristic; awaiting multi-repo oracle labels
+# advice-only: dspy threadpool-loses-context | unproven static DSPy workflow heuristic; awaiting multi-repo oracle labels
+# advice-only: dspy unbounded-react-iters | unproven static DSPy workflow heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering add-lags-positive | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering arbitrary-outlier-capper-empty | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering auc-from-labels | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering boxcox-guerrero-without-season-length | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering choose-log-nonpositive-low | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering cols-left-to-dtype | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering column-capper-fraction | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering cross-val-on-fitted-data | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering dataset-frame-and-xy | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering decay-on-shuffled-rows | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering decay-without-sample-weight | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering decision-tree-encoder-unseen-no-fill | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering dict-mapper-not-int | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering duplicate-feature-computation | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering encode-before-split | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering encoder-noise-without-seed | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering estimator-transformer-proba | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering fippy-conditional-without-sampler | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering fippy-importance-on-training-rows | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering fippy-loco-missing-set-y-train | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering fippy-scalar-loss-function | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering fit-before-split | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering fit-on-test | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering forecasting-nonpositive-periods | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering frame-column-write | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering future-exog-zero-horizon | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering global-target-without-inverse | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering grouped-shrinkage-arguments | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering groups-ignored | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering hashing-default-components | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering indptr-missing-zero | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering interpret-ebm-invalid-monotonize-args | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering interpret-ebm-monotonize-with-interactions | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering interpret-ebm-unseeded-random-state | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering interval-encoder-ignored-span | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering invalid-handle-option | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering joiner-conflicting-keys | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering leave-one-out-score | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering local-robust-invalid-scale | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering mase-without-train-df | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering metadata-routing | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering metric-arguments-swapped | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering minhash-murmur-with-minmax | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering minhash-odd-components-minmax | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering missing-groups | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering missing-random-state | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering monotonic-spline-without-positive | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering named-cols-after-array-step | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering nan-into-pipeline | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering native-predict-after-early-stopping | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering node-mutates-input | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering optbinning-binning-before-split | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering optbinning-continuous-binning-woe-metric | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering optbinning-invalid-bin-size | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering optbinning-invalid-monotonic-trend | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering optbinning-user-splits-fixed-without-user-splits | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering ordinal-mapping-pairs | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering ordinal-mapping-unknown | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering outlier-remover-before-model | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering outlier-threshold | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering pandas-output-sparse | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering pca-outlier-after-scaler | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering pipeline-fit-params | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering predict-disabled-shape-check | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering prefit-before-cross-validation | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering quantile-eval-without-train-ref | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering quantiles-capping-invalid-fold | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering regression-outlier-column-name | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering reused-early-stopping-callback | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering rolling-crosses-groups | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering rolling-includes-current | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering scaled-target-without-inverse | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering scaler-fit-before-split | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering score-on-training-rows | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering scorer-called-as-metric | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering selector-without-feature-names | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering smart-corr-missing-values-raise | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering smart-corr-model-performance-no-estimator | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering stateful-function-transformer | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering string-encoder-hashing-vocabulary | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering supervised-encoder-without-target | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering target-encoder-before-outer-cv | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering target-robust-invalid-scale | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering transform-with-test-target | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering transformed-target-pair | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering transformed-target-pipeline-weight | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering tslearn-dbscan-unnormalized-softdtw | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering tslearn-dtw-conflicting-constraints | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering tslearn-dtw-mismatched-constraint | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering tslearn-imputer-constant-missing-value | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering tslearn-kmeans-metric-params-mismatch | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering tslearn-kmeans-unseeded-random-state | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering tslearn-scaler-inverse-per-timeseries | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering tslearn-soft-dtw-negative-gamma | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering tune-on-test | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering unfitted-keep-subsampling | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering unknown-scoring-name | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering unseeded-random-estimator | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering weight-col-on-pipeline | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering wrapper-fit-returns-none | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: feature-engineering zero-regularization | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
+# advice-only: harden disabled-test | unproven static reliability heuristic; awaiting multi-repo oracle labels
+# advice-only: harden dual-key-fallback | unproven static reliability heuristic; awaiting multi-repo oracle labels
+# advice-only: harden fallback-on-exception | unproven static reliability heuristic; awaiting multi-repo oracle labels
+# advice-only: harden flaky-test | unproven static reliability heuristic; awaiting multi-repo oracle labels
+# advice-only: harden rule-issue | unproven static reliability heuristic; awaiting multi-repo oracle labels
+# advice-only: harden sleep-or-retry | unproven static reliability heuristic; awaiting multi-repo oracle labels
+# advice-only: math-opt constraint-unit-mismatch | unproven static mathematical-optimization heuristic; awaiting multi-repo oracle labels
+# advice-only: math-opt fit-on-holdout | unproven static mathematical-optimization heuristic; awaiting multi-repo oracle labels
+# advice-only: math-opt non-dcp-problem | unproven static mathematical-optimization heuristic; awaiting multi-repo oracle labels
+# advice-only: math-opt pack-rule | unproven static mathematical-optimization heuristic; awaiting multi-repo oracle labels
+# advice-only: math-opt unchecked-solver-status | unproven static mathematical-optimization heuristic; awaiting multi-repo oracle labels
+# advice-only: modeling baseline-not-observed | unproven static modeling heuristic; awaiting multi-repo oracle labels
+# advice-only: modeling boosting-validation | unproven static modeling heuristic; awaiting multi-repo oracle labels
+# advice-only: modeling conformal-configuration | unproven static modeling heuristic; awaiting multi-repo oracle labels
+# advice-only: modeling conformal-leakage | unproven static modeling heuristic; awaiting multi-repo oracle labels
+# advice-only: modeling cv-optimization | unproven static modeling heuristic; awaiting multi-repo oracle labels
+# advice-only: modeling grouped-predictor | unproven static modeling heuristic; awaiting multi-repo oracle labels
+# advice-only: modeling metric-loss-mismatch | unproven static modeling heuristic; awaiting multi-repo oracle labels
+# advice-only: modeling metric-response | unproven static modeling heuristic; awaiting multi-repo oracle labels
+# advice-only: modeling model-configuration | unproven static modeling heuristic; awaiting multi-repo oracle labels
+# advice-only: modeling model-explanation | unproven static modeling heuristic; awaiting multi-repo oracle labels
+# advice-only: modeling split-mismatch | unproven static modeling heuristic; awaiting multi-repo oracle labels
+# advice-only: modeling test-set-tuning | unproven static modeling heuristic; awaiting multi-repo oracle labels
+# advice-only: modeling unscaled-model | unproven static modeling heuristic; awaiting multi-repo oracle labels
+# advice-only: modeling validation-leakage | unproven static modeling heuristic; awaiting multi-repo oracle labels
+# advice-only: modeling validation-reproducibility | unproven static modeling heuristic; awaiting multi-repo oracle labels
+# advice-only: optimize linear-scan-in-loop | unproven static performance heuristic; awaiting multi-repo oracle labels
+# advice-only: optimize loop-invariant-call | oracle-evaluated below bar (9/11 true across 1 repo(s), 81.8% precision, 52.3% Wilson LB)
+# advice-only: optimize materialized-for-one | unproven static performance heuristic; awaiting multi-repo oracle labels
+# advice-only: optimize matrix-reduced | unproven static performance heuristic; awaiting multi-repo oracle labels
+# advice-only: optimize redundant-key-check | unproven static performance heuristic; awaiting multi-repo oracle labels
+# advice-only: optimize rule-issue | unproven static performance heuristic; awaiting multi-repo oracle labels
+# advice-only: time-series analytic-forecast-horizon | unproven static time-series heuristic; awaiting multi-repo oracle labels
+# advice-only: time-series arch-ignored-argument | unproven static time-series heuristic; awaiting multi-repo oracle labels
+# advice-only: time-series arch-rejected-number | unproven static time-series heuristic; awaiting multi-repo oracle labels
+# advice-only: time-series arch-unknown-option | unproven static time-series heuristic; awaiting multi-repo oracle labels
+# advice-only: time-series arch-unseeded-draws | unproven static time-series heuristic; awaiting multi-repo oracle labels
+# advice-only: time-series clustered-without-clusters | unproven static time-series heuristic; awaiting multi-repo oracle labels
+# advice-only: time-series cov-option-without-cov-type | unproven static time-series heuristic; awaiting multi-repo oracle labels
+# advice-only: time-series dbscan-unnormalized-softdtw | unproven static time-series heuristic; awaiting multi-repo oracle labels
+# advice-only: time-series deprecated-var-seed | unproven static time-series heuristic; awaiting multi-repo oracle labels
+# advice-only: time-series dtw-conflicting-constraints | unproven static time-series heuristic; awaiting multi-repo oracle labels
+# advice-only: time-series dtw-mismatched-constraint | unproven static time-series heuristic; awaiting multi-repo oracle labels
+# advice-only: time-series fit-output-in-loop | unproven static time-series heuristic; awaiting multi-repo oracle labels
+# advice-only: time-series fitted-values-without-fitted | unproven static time-series heuristic; awaiting multi-repo oracle labels
+# advice-only: time-series forecast-per-origin | unproven static time-series heuristic; awaiting multi-repo oracle labels
+# advice-only: time-series gap-unsafe-lag | unproven static time-series heuristic; awaiting multi-repo oracle labels
+# advice-only: time-series imputer-constant-missing-value | unproven static time-series heuristic; awaiting multi-repo oracle labels
+# advice-only: time-series incoherent-group | unproven static time-series heuristic; awaiting multi-repo oracle labels
+# advice-only: time-series indptr-missing-zero | unproven static time-series heuristic; awaiting multi-repo oracle labels
+# advice-only: time-series intervals-without-calibration | unproven static time-series heuristic; awaiting multi-repo oracle labels
+# advice-only: time-series kmeans-metric-params-mismatch | unproven static time-series heuristic; awaiting multi-repo oracle labels
+# advice-only: time-series kmeans-unseeded-random-state | unproven static time-series heuristic; awaiting multi-repo oracle labels
+# advice-only: time-series mape-on-intermittent | unproven static time-series heuristic; awaiting multi-repo oracle labels
+# advice-only: time-series mase-without-train-df | unproven static time-series heuristic; awaiting multi-repo oracle labels
+# advice-only: time-series mintrace-without-insample | unproven static time-series heuristic; awaiting multi-repo oracle labels
+# advice-only: time-series missing-future-exog | unproven static time-series heuristic; awaiting multi-repo oracle labels
+# advice-only: time-series not-a-time-series | unproven static time-series heuristic; awaiting multi-repo oracle labels
+# advice-only: time-series opt-bandwidth-as-bandwidth | unproven static time-series heuristic; awaiting multi-repo oracle labels
+# advice-only: time-series panel-default-covariance | unproven static time-series heuristic; awaiting multi-repo oracle labels
+# advice-only: time-series panel-ols-without-effects | unproven static time-series heuristic; awaiting multi-repo oracle labels
+# advice-only: time-series random-time-split | unproven static time-series heuristic; awaiting multi-repo oracle labels
+# advice-only: time-series reindex-is-default | unproven static time-series heuristic; awaiting multi-repo oracle labels
+# advice-only: time-series removed-in-arch | unproven static time-series heuristic; awaiting multi-repo oracle labels
+# advice-only: time-series removed-tsa-arguments | unproven static time-series heuristic; awaiting multi-repo oracle labels
+# advice-only: time-series rescaled-units | unproven static time-series heuristic; awaiting multi-repo oracle labels
+# advice-only: time-series results-before-compute | unproven static time-series heuristic; awaiting multi-repo oracle labels
+# advice-only: time-series scaler-inverse-per-timeseries | unproven static time-series heuristic; awaiting multi-repo oracle labels
+# advice-only: time-series soft-dtw-negative-gamma | unproven static time-series heuristic; awaiting multi-repo oracle labels
+# advice-only: time-series time-before-entity-index | unproven static time-series heuristic; awaiting multi-repo oracle labels
+# advice-only: time-series too-many-effects | unproven static time-series heuristic; awaiting multi-repo oracle labels
+# advice-only: time-series ungrouped-lag | unproven static time-series heuristic; awaiting multi-repo oracle labels
+# advice-only: time-series unscaled-returns | unproven static time-series heuristic; awaiting multi-repo oracle labels
+# advice-only: untangle changes-together | structural or subjective refactoring heuristic; awaiting multi-repo oracle labels
+# advice-only: untangle constant-parameter | structural or subjective refactoring heuristic; awaiting multi-repo oracle labels
+# advice-only: untangle copy | oracle-evaluated below bar (19/43 true across 2 repo(s), 44.2% precision, 30.4% Wilson LB)
+# advice-only: untangle default-argument | structural or subjective refactoring heuristic; awaiting multi-repo oracle labels
+# advice-only: untangle import-cycle | structural or subjective refactoring heuristic; awaiting multi-repo oracle labels
+# advice-only: untangle look-alike | structural or subjective refactoring heuristic; awaiting multi-repo oracle labels
+# advice-only: untangle near-copy | structural or subjective refactoring heuristic; awaiting multi-repo oracle labels
+# advice-only: untangle one-caller-parameter | structural or subjective refactoring heuristic; awaiting multi-repo oracle labels
+# advice-only: untangle orphaned-module | structural or subjective refactoring heuristic; awaiting multi-repo oracle labels
+# advice-only: untangle parameter-alias | structural or subjective refactoring heuristic; awaiting multi-repo oracle labels
+# advice-only: untangle single-use-module | structural or subjective refactoring heuristic; awaiting multi-repo oracle labels
+# advice-only: untangle test-only-helper | oracle-evaluated below bar (13/26 true across 2 repo(s), 50.0% precision, 32.1% Wilson LB)
+# advice-only: untangle volatile-import | structural or subjective refactoring heuristic; awaiting multi-repo oracle labels

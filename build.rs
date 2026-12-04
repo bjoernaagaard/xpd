@@ -88,19 +88,31 @@ fn plugin_version() -> Result<()> {
     Ok(())
 }
 
+fn git_path(arg: &str) -> Option<PathBuf> {
+    std::process::Command::new("git")
+        .args(["rev-parse", "--git-path", arg])
+        .output()
+        .ok()
+        .filter(|out| out.status.success())
+        .map(|out| String::from_utf8_lossy(&out.stdout).trim().to_owned())
+        .filter(|s| !s.is_empty())
+        .map(PathBuf::from)
+}
+
 /// Emits `XPD_BUILD_SHA` and `XPD_BUILD_VERSION` so `xpd --version` and `fact_cache` always
 /// identify the exact commit when built from a git checkout.
 fn stamp_git_version() -> Result<()> {
     let version = env::var("CARGO_PKG_VERSION").context("cargo sets CARGO_PKG_VERSION")?;
-    let git_head = Path::new(".git/HEAD");
-    if git_head.is_file() {
-        println!("cargo:rerun-if-changed=.git/HEAD");
-        if let Ok(head_text) = fs::read_to_string(git_head)
+    if let Some(git_head) = git_path("HEAD").filter(|p| p.is_file()) {
+        println!("cargo:rerun-if-changed={}", git_head.display());
+        if let Ok(head_text) = fs::read_to_string(&git_head)
             && let Some(ref_path) = head_text.trim().strip_prefix("ref: ")
         {
-            let full_ref = Path::new(".git").join(ref_path);
-            if full_ref.is_file() {
+            if let Some(full_ref) = git_path(ref_path) {
                 println!("cargo:rerun-if-changed={}", full_ref.display());
+            }
+            if let Some(packed) = git_path("packed-refs").filter(|p| p.is_file()) {
+                println!("cargo:rerun-if-changed={}", packed.display());
             }
         }
     }
