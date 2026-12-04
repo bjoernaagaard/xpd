@@ -1,7 +1,7 @@
 id: merge-without-validate
 language: python
 severity: warning
-message: merge without validate= can silently duplicate rows.
+message: This merge can silently duplicate rows. Prove the key unique first, or pass validate=.
 rule:
   any:
     - pattern: $A.merge($$$ARGS)
@@ -17,7 +17,8 @@ rule:
               - has: { field: name, regex: ^how$ }
               - has: { field: value, regex: '^["''](cross|left_anti|right_anti)["'']$' }
 metadata:
+  unlessKeysProven: true
   fixPlan:
     kind: chooseKwargEnum
     kwarg: validate
-    choices: ['"one_to_one"', '"one_to_many"', '"many_to_one"', '"many_to_many"']
+    choices: ['"one_to_one"', '"one_to_many"', '"many_to_one"']

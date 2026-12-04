@@ -37,7 +37,6 @@ struct DataPrepFileFacts {
 
 fn map_rule_kind(name: &str) -> Option<Kind> {
     match name {
-        "polars-join-key-unvalidated" => Some(Kind::JoinKeyUnvalidated),
         "polars-silent-dtype-coercion" => Some(Kind::SilentDtypeCoercion),
         _ => Kind::from_str(name, false).ok(),
     }
@@ -262,18 +261,6 @@ fn check_file(
         &workspace.settings,
         ReportMode::FindingsOnly,
     );
-    let keyed_joins: BTreeSet<_> = linted
-        .found
-        .iter()
-        .filter_map(|report| {
-            let issue = report.issue();
-            matches!(
-                issue.id.name(),
-                "join-key-unvalidated" | "polars-join-key-unvalidated"
-            )
-            .then_some(issue.position)
-        })
-        .collect();
     linted
         .found
         .iter()
@@ -282,13 +269,6 @@ fn check_file(
             let rule = &issue.id;
             let (pack, name) = (rule.package(), rule.name());
             if !packs_for_workflow(WorkflowId::DataPrep).contains(&pack) {
-                return None;
-            }
-            if matches!(
-                name,
-                "merge-without-validate" | "polars-join-without-validate"
-            ) && keyed_joins.contains(&issue.position)
-            {
                 return None;
             }
             let kind = map_rule_kind(name)?;

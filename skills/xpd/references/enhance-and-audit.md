@@ -33,7 +33,7 @@ Go, Rust, JavaScript, and TypeScript use source analysis without Python `xpd che
 | `untangle` | `xpd enhance untangle <paths> --limit 0 --format json` | Coupling (`--map` for Python, Go, Rust, JS, TS), copies, near copies, `look-alike` functions, classes and modules that share most of their code, parameters or name words, pass-through wrappers, `symbol-alias`, `getattr-shim`, `parameter-alias`, `defensive-coercion`, `reexport-hop`, dead or facade modules. Supports `--move <from> <to>`, `--inline-facade <file>` (`--apply`), and goals `shorter` or `design`. |
 | `harden` | `xpd enhance harden <paths> --limit 0 --format json` | Silent failures (`swallowed-exception`, `import-fallback`, `dual-key-fallback`, `fallback-on-exception`), fixed waits (`sleep-or-retry`), and skipped or flaky tests. Determinism gate runs `--check` twice and requires identical exit code and stdout SHA-256. See `xpd api xpd/recipe/reliability`. |
 | `discover` | `xpd enhance discover <paths> --limit 0 --format json` | Plain-text searchability (`name-collision`, `generic-verb-name`, `vague-module-name`, `import-alias`, `wildcard-import`, `hasattr-probe`, `interpolated-key`, `error-message-prefix`). Renames that introduce a `name-collision` fail the gate. |
-| `optimize` | `xpd optimize <paths> --limit 0 --format json` | CPU, memory, and I/O waste (`repeated-call`, `repeated-mask`, `loop-invariant-call`, `linear-scan-in-loop`). Pass `--bench "<workload>"` and/or `--adapter perf.py` (`workloads()`, optional `targets()`, optional `comparators()`), with goals `faster`, `both`, or `design`. Follow honest-performance discipline: separate baseline speedup from target adequacy, track strong comparator gaps, hardware or cgroup ceilings, `p95` tail latency, loaded-code verification, and negative or abandoned results. |
+| `optimize` | `xpd optimize <paths> --limit 0 --format json` | CPU, memory, and I/O waste (`repeated-call`, `repeated-mask`, `redundant-key-check`, `loop-invariant-call`, `linear-scan-in-loop`). Pass `--bench "<workload>"` and/or `--adapter perf.py` (`workloads()`, optional `targets()`, optional `comparators()`), with goals `faster`, `both`, or `design`. Follow honest-performance discipline: separate baseline speedup from target adequacy, track strong comparator gaps, hardware or cgroup ceilings, `p95` tail latency, loaded-code verification, and negative or abandoned results. |
 
 Use `--limit 0` for complete track listings. When a limit hides findings, the command warns
 on stderr and reports `"truncated": true`, `shown` and `total` in JSON.
@@ -51,6 +51,16 @@ parent commit already fails is reported without rejecting the fix. Findings that
 commits added do not block `finish`, and `xpd audit --strict-clean` still reports them.
 
 ## Rule interactions
+
+When two xpd rules pull in different directions, the higher level wins.
+
+| Level | Rules | Example |
+| --- | --- | --- |
+| 1 | An optimized operation of a library such as pandas or NumPy, which `xpd optimize` reports | `redundant-key-check` wins over `merge-without-validate` |
+| 2 | A clean code rule of a library pack | `pandas/inline-column-list` |
+| 3 | A rule of the `python` pack, about the standard library | `python/function-too-large` |
+
+`.github/scripts/check_rule_conflicts.py` fails when a rule page recommends code that a higher level reports.
 
 | Finding or edit | Findings it can introduce | Plan the fix |
 | --- | --- | --- |

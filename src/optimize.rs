@@ -142,6 +142,9 @@ pub(crate) enum Kind {
     RepeatedCall,
     /// A function computes the same boolean mask or masked slice more than once.
     RepeatedMask,
+    /// A join validation or a uniqueness test scans a key that an earlier line already made
+    /// unique.
+    RedundantKeyCheck,
     /// A loop or comprehension computes a call on every pass and changes nothing it reads.
     LoopInvariantCall,
     /// A matrix of every element against every other is built and then reduced or contracted.
@@ -169,7 +172,10 @@ impl ledger::LedgerKind for Kind {
     fn group(self) -> Group {
         match self {
             Self::RuleIssue => Group::Rulekit,
-            Self::RepeatedCall | Self::RepeatedMask | Self::LoopInvariantCall => Group::DoneAgain,
+            Self::RepeatedCall
+            | Self::RepeatedMask
+            | Self::RedundantKeyCheck
+            | Self::LoopInvariantCall => Group::DoneAgain,
             Self::MatrixReduced | Self::MaterializedForOne | Self::LinearScanInLoop => {
                 Group::LargerThanTheAnswer
             }

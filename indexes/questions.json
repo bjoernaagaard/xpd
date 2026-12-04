@@ -367,7 +367,7 @@
   },
   {
     "query": "join key unvalidated pandas merge",
-    "expected": "pandas/join-key-unvalidated"
+    "expected": "pandas/merge-without-validate"
   },
   {
     "query": "random-time-split",

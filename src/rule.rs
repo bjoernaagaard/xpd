@@ -117,6 +117,9 @@ metadata! {
     frame: BTreeMap<String, frames::Role> => "frame",
     /// The minimum number of top-level frame statements for the rule to match a script.
     frame_script: Option<usize> => "frameScript",
+    /// Drops a matched join call when both of its keys are proven unique.
+    #[serde(default)]
+    unless_keys_proven: bool => "unlessKeysProven",
 }
 
 pub(crate) fn pack_setting(
@@ -194,6 +197,9 @@ pub(crate) struct Rule {
     /// From `metadata.frameScript`: the fewest frame statements at the top of a module that
     /// make it a script, which `frames::script_start` counts.
     frame_script: Option<usize>,
+    /// From `metadata.unlessKeysProven`: the rule matches a join call, and a join whose two
+    /// keys `key_guarantees` proves unique is left alone, because it cannot repeat a row.
+    unless_keys_proven: bool,
     /// Conservative CNF identifier groups required in source text for this rule to match.
     pub(crate) required_tokens: &'static [&'static [&'static str]],
 }
@@ -297,8 +303,9 @@ impl Rule {
                     && metadata.unless_holds.is_empty()
                     && metadata.unless_imported.is_none()
                     && metadata.frame.is_empty()
-                    && metadata.frame_script.is_none()),
-            "metadata.holds, unlessHolds, unlessImported, frame and frameScript read Python code, and the rule's language is {}",
+                    && metadata.frame_script.is_none()
+                    && !metadata.unless_keys_proven),
+            "metadata.holds, unlessHolds, unlessImported, frame, frameScript and unlessKeysProven read Python code, and the rule's language is {}",
             config.language
         );
         let frames = frame_roles(metadata.frame, &config)?;
@@ -352,6 +359,7 @@ impl Rule {
             style: metadata.style,
             frames,
             frame_script: metadata.frame_script,
+            unless_keys_proven: metadata.unless_keys_proven,
             required_tokens: &[],
         })
     }
@@ -437,6 +445,10 @@ impl Rule {
                 (found.get_env().get_match(variable)).is_none_or(|usage| frames.holds(usage, *role))
             })
         };
+        let keys = crate::key_guarantees::KeyGuarantees::new();
+        let keys_unproven = |found: &NodeMatch<'r, StrDoc<SupportLang>>| {
+            !(self.unless_keys_proven && keys.join_keys_proven(found.get_node()))
+        };
         let script = std::cell::OnceCell::new();
         let starts_script = |found: &NodeMatch<'r, StrDoc<SupportLang>>| {
             self.frame_script.is_none_or(|least| {
@@ -449,6 +461,7 @@ impl Rule {
                 proven(found, &self.holds)
                     && (self.unless_holds.is_empty() || !proven(found, &self.unless_holds))
                     && is_frame(found)
+                    && keys_unproven(found)
                     && starts_script(found)
             })
             .collect();

@@ -33,6 +33,7 @@ mod imports;
 mod index;
 mod javascript;
 mod journal;
+mod key_guarantees;
 mod ledger;
 mod lsp;
 mod math_opt;

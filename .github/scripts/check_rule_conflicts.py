@@ -21,6 +21,18 @@ example  xpd reports a rule on the code that a Ruff rule page recommends, and no
 broken   one xpd rule's fixes on samples/ leave an undefined name, a redefinition or a syntax error
 ```
 
+It also holds the rule pages of xpd to the order in which xpd rules win over each other, which
+has no stance to record and so fails at once.
+
+```text
+1  an optimized operation of a library such as pandas or NumPy, which `xpd optimize` reports
+2  a clean code rule of a library pack
+3  a rule of the `python` pack, about the standard library
+```
+
+No rule page may recommend code that `xpd optimize` reports and its old code does not, and no
+page of the `python` pack may recommend code that a library pack reports.
+
 The stances of the formatter are on the record of `line-length`, the width it wraps lines at. On
 the code of a rule page it passes over the Ruff rules in `FRAGMENT`, which fire only because the
 code is a fragment, such as a name the page never defines. A fix may leave none of `BROKEN`.
@@ -243,6 +255,42 @@ def example_pairs(root: Path, config: str) -> list[Pair]:
     return pairs
 
 
+def optimize_counts(folder: Path) -> Counter[tuple[str, str]]:
+    """Count what `xpd optimize` reports in `folder`, by file and by rule or finding kind."""
+    run(["git", "init", "--quiet", "."], folder)
+    listed = json.loads(run([*XPD, "optimize", ".", "--limit", "0", "--format", "json"], folder))
+    counts: Counter[tuple[str, str]] = Counter()
+    for finding in listed["findings"]:
+        kind = finding["kind"]
+        what = finding["evidence"].split("`")[1] if kind == "rule-issue" else kind
+        counts[Path(finding["places"][0]["path"]).name, what] += 1
+    return counts
+
+
+def priority_failures(root: Path, config: str, rules: list[dict[str, str]]) -> list[str]:
+    """Find each rule page whose recommended code a rule of a higher level reports."""
+    names, before, after = {}, {}, {}
+    for rule in rules:
+        old, new = diff_sides(rule["doc"])
+        if new.strip():
+            file = f"{rule['package']}__{rule['rule']}.py".replace("-", "_")
+            names[file] = f"{rule['package']}/{rule['rule']}"
+            before[file], after[file] = old, new
+    slower = optimize_counts(project(root, "priority-new", config, after))
+    slower -= optimize_counts(project(root, "priority-old", config, before))
+    lines = [
+        f"{names[file]} recommends code that `xpd optimize` reports as {what}"
+        for file, what in sorted(slower)
+    ]
+    was = xpd_counts(project(root, "priority-old-check", config, before), ["."])
+    now = xpd_counts(project(root, "priority-new-check", config, after), ["."])
+    for (file, rule), count in sorted(now.items()):
+        page = names[file]
+        if count > was[file, rule] and page.startswith("python/") and not rule.startswith("python/"):
+            lines.append(f"{page} recommends code that the library rule {rule} reports")
+    return lines
+
+
 def broken(folder: Path, targets: list[str]) -> Counter[tuple[str, str]]:
     """Count the findings of Ruff that no fix may leave behind, by file and code."""
     found = ruff_findings(folder, targets)
@@ -326,11 +374,13 @@ def main() -> None:
         pairs += page_pairs(root, config, rules)
         pairs += example_pairs(root, config)
         pairs += broken_pairs(root, config, samples)
+        ordered = priority_failures(root, config, rules)
     if args.json:
         rows = [pair._asdict() for pair in pairs]
         args.json.write_text(json.dumps(rows, indent=1) + "\n")
     known = {f"{rule['package']}/{rule['rule']}" for rule in rules}
     lines, unmeasured = failures(pairs, known)
+    lines += ordered
     for line in lines:
         sys.stdout.write(f"FAIL {line}\n")
     measured = len({(pair.ruff, pair.xpd) for pair in pairs})

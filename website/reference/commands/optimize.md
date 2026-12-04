@@ -3,7 +3,7 @@ Run `xpd optimize` to find CPU, memory, and I/O work that the result does not ne
 | Group | Finding kinds |
 | --- | --- |
 | Performance rules | `rule-issue` |
-| Repeated work | `repeated-call`, `repeated-mask`, `loop-invariant-call` |
+| Repeated work | `repeated-call`, `repeated-mask`, `redundant-key-check`, `loop-invariant-call` |
 | Oversized intermediates and scans | `matrix-reduced`, `materialized-for-one`, `linear-scan-in-loop` |
 
 Go and Rust source can surface repeated scans in loops and collections built to read one item.

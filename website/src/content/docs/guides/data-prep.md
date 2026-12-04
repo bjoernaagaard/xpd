@@ -21,7 +21,7 @@ flowchart LR
 | Group | Example finding kinds |
 | --- | --- |
 | Leakage | `fit-before-split`, `fit-on-test`, `cross-val-on-fitted-data`, `scaler-fit-before-split`, `prefit-before-cross-validation` |
-| Joins and alignment | `merge-without-validate`, `polars-join-without-validate`, `merge-asof-unsorted`, `concat-columns-unchecked`, `join-key-unvalidated`, `joiner-conflicting-keys` |
+| Joins and alignment | `merge-without-validate`, `polars-join-without-validate`, `merge-asof-unsorted`, `concat-columns-unchecked`, `joiner-conflicting-keys` |
 | Target transforms | `transformed-target-pair`, `scaled-target-without-inverse` |
 | Dtypes and missing values | `compare-to-missing`, `polars-null-comparison`, `nan-to-int`, `silent-dtype-coercion`, `arbitrary-outlier-capper-empty`, `quantiles-capping-invalid-fold` |
 | Pipeline shape | `stateful-function-transformer`, `unfitted-keep-subsampling`, `read-parquet-all-columns`, `frame-column-write`, `no-inplace` |

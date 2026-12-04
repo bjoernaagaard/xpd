@@ -95,7 +95,6 @@ The pandas pack catches broken pandas 3 copy-on-write code, slow Python row loop
 
 ## Index alignment and joins
 
-- join-key-unvalidated
 - assign-drops-alignment
 - concat-columns-unchecked
 - merge-on-both-indexes

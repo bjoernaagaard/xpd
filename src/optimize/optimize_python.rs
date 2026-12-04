@@ -1220,6 +1220,21 @@ fn reduced(functions: &[Function<'_>]) -> Vec<Local> {
 
 /// The facts of the Python file at `path`, whose parsed source is `root`. A test repeats a call
 /// to say what it checks, so the calls of a test file are left out.
+/// A finding for each join validation or uniqueness test that repeats a proven guarantee.
+fn redundant_key_checks(root: &Root) -> Vec<Local> {
+    crate::key_guarantees::KeyGuarantees::new()
+        .redundant_checks(root)
+        .into_iter()
+        .map(|check| Local {
+            kind: Kind::RedundantKeyCheck,
+            lines: vec![check.line],
+            key: check.subject,
+            evidence: check.evidence,
+            weight: 2,
+        })
+        .collect()
+}
+
 pub(super) fn facts(path: &Path, root: &Root) -> Facts {
     let mut facts = Facts::default();
     let mut functions = Vec::new();
@@ -1247,5 +1262,8 @@ pub(super) fn facts(path: &Path, root: &Root) -> Facts {
         }
     }
     facts.local.extend(reduced(&functions));
+    if !test {
+        facts.local.extend(redundant_key_checks(root));
+    }
     facts
 }

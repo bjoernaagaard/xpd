@@ -43,7 +43,6 @@ enum Kind {
     MergeAsofUnsorted,
     PolarsJoinAsofUnsorted,
     ConcatColumnsUnchecked,
-    JoinKeyUnvalidated,
     JoinerConflictingKeys,
     TransformedTargetPair,
     ScaledTargetWithoutInverse,
@@ -93,7 +92,6 @@ impl ledger::LedgerKind for Kind {
             | Self::MergeAsofUnsorted
             | Self::PolarsJoinAsofUnsorted
             | Self::ConcatColumnsUnchecked
-            | Self::JoinKeyUnvalidated
             | Self::JoinerConflictingKeys => Group::Joins,
             Self::TransformedTargetPair | Self::ScaledTargetWithoutInverse => Group::Target,
             Self::CompareToMissing

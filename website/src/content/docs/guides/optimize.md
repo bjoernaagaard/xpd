@@ -27,7 +27,7 @@ Add `--bench` to time a representative command at `start` and at every `gate`, o
 
 | Input | What it measures |
 | --- | --- |
-| Static survey | `rule-issue`, `repeated-call`, `repeated-mask`, `loop-invariant-call`, `matrix-reduced`, `materialized-for-one`, `linear-scan-in-loop` |
+| Static survey | `rule-issue`, `repeated-call`, `repeated-mask`, `redundant-key-check`, `loop-invariant-call`, `matrix-reduced`, `materialized-for-one`, `linear-scan-in-loop` |
 | `--bench "<command>"` | Median, minimum, and maximum wall-clock duration across commits on the same machine class |
 | `--adapter perf.py` | Per-function CPU share, call counts, and peak memory bytes for hotspot checklist items |
 
