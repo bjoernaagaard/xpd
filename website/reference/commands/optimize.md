@@ -8,7 +8,7 @@ Run `xpd optimize` to find CPU, memory, and I/O work that the result does not ne
 
 Go and Rust source can surface repeated scans in loops and collections built to read one item.
 
-Every finding of this track is advice: a fix may name one, and no run or audit has to clear one. A kind blocks only after an oracle that can prove a finding wrong has labelled at least 30 of its findings and at least 90% were right, and no kind has reached that.
+Two kinds block a recorded run and `xpd audit --strict-clean`: `repeated-call` and `repeated-mask`. An oracle that can prove a finding wrong labelled their findings in open-source repositories, and at least 90% of each kind were right. Every other finding of this track is advice: a fix may name one, and no run or audit has to clear one.
 
 Run `xpd optimize --questions` to read the questions and the facts that inform them. The supported fix goals are `faster` and `both`.
 

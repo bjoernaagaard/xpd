@@ -6,3 +6,5 @@
 # `.github/scripts/check_blocking_gate.py` fails the commit when a kind here lacks those labels
 # in `.github/blocking-kinds/labels.csv`.
 untangle unreferenced
+optimize repeated-call
+optimize repeated-mask

@@ -426,6 +426,10 @@ fn terminating_arm_ranges(node: &Node<'_>, function: &Node<'_>) -> Vec<std::ops:
     ranges
 }
 
+/// The arm of a `try` statement's body. A node in it may raise before it gives a value, so a
+/// later node outside that `try` statement can run without the earlier one having finished.
+const TRY_BODY: usize = usize::MAX;
+
 /// The arms of the branches around `node` and below `function`, each with the place of its
 /// statement. A node in the condition of a branch is in none of its arms.
 fn arms(node: &Node<'_>, function: &Node<'_>) -> Vec<(usize, usize)> {
@@ -439,7 +443,7 @@ fn arms(node: &Node<'_>, function: &Node<'_>) -> Vec<(usize, usize)> {
             |field: &str| (above.field(field)).is_some_and(|held| held.range() == below.range());
         let arm = match above.kind().as_ref() {
             "if_statement" if inside("consequence") => Some((above.range().start, 0)),
-            "try_statement" if inside("body") => Some((above.range().start, 0)),
+            "try_statement" if inside("body") => Some((above.range().start, TRY_BODY)),
             "elif_clause"
             | "else_clause"
             | "case_clause"
@@ -464,7 +468,8 @@ fn arms(node: &Node<'_>, function: &Node<'_>) -> Vec<(usize, usize)> {
     arms
 }
 
-/// Whether two nodes are in different arms of one branch, or the earlier node lies inside an
+/// Whether two nodes are in different arms of one branch, the earlier node lies in the body of
+/// a `try` statement that does not hold the later node, or the earlier node lies inside an
 /// unconditionally terminating branch arm that does not contain the later node.
 fn exclusive(
     a_arms: &[(usize, usize)],
@@ -477,7 +482,10 @@ fn exclusive(
             .iter()
             .any(|(other, taken)| statement == other && arm != taken)
     });
-    if sibling_arm {
+    let may_have_raised = (a_arms.iter())
+        .filter(|(_, arm)| *arm == TRY_BODY)
+        .any(|(statement, _)| !b_arms.iter().any(|(other, _)| other == statement));
+    if sibling_arm || may_have_raised {
         return true;
     }
     a_term
