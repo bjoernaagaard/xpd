@@ -20,6 +20,7 @@ contract  the typed NumPy, pandas and SciPy scalar idioms pass both ty check and
 
 import argparse
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -360,8 +361,20 @@ def check_contract(root: Path, config: str, python_env: Path | None) -> list[str
     return errors
 
 
+def drop_git_environment() -> None:
+    """Drop every GIT_ variable, which a hook inside `git commit` or `git push` exports.
+
+    With them set, the `git` and `xpd` runs of this check, even in temporary projects, would act
+    on the repository being committed: from a worktree `git init` writes core.bare = true into
+    its shared config.
+    """
+    for key in [key for key in os.environ if key.startswith("GIT_")]:
+        del os.environ[key]
+
+
 def main() -> None:
     """Run all ty-versus-xpd checks and exit 1 on any failure."""
+    drop_git_environment()
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--xpd", type=Path, help="the xpd to run, in place of the one on PATH")
     parser.add_argument(

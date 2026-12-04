@@ -21,7 +21,10 @@ def ensure_chart_env() -> None:
     except ImportError:
         pass
     if os.environ.get("XPD_CREATE_GATE_REEXEC") == "1":
-        print("create runtime: pandas/plotly/great-tables unavailable after uv re-exec", file=sys.stderr)
+        print(
+            "create runtime: pandas/plotly/great-tables unavailable after uv re-exec",
+            file=sys.stderr,
+        )
         sys.exit(2)
     env = os.environ.copy()
     env["XPD_CREATE_GATE_REEXEC"] = "1"
@@ -126,13 +129,17 @@ def run_workflow_lifecycle(
     latest = state.get("latest") or {}
     page = latest.get("page")
     if not page or not pathlib.Path(page).is_file():
-        errors.append(f"{workflow} create start did not produce HTML fallback page: latest={latest!r}")
+        errors.append(
+            f"{workflow} create start did not produce HTML fallback page: latest={latest!r}"
+        )
     if latest.get("image") is not None:
         errors.append(
             f"{workflow} create start unexpectedly produced image with stripped PATH: {latest.get('image')!r}"
         )
     if not latest.get("image_note"):
-        errors.append(f"{workflow} create start missing `image_note` when chrome is absent from PATH")
+        errors.append(
+            f"{workflow} create start missing `image_note` when chrome is absent from PATH"
+        )
 
     fig_path = root / spec["output"]
     original_fig = fig_path.read_text(encoding="utf-8")
@@ -144,7 +151,9 @@ def run_workflow_lifecycle(
             binary, [workflow, "create", "render", run_id, "--format", "json"], root, env
         )
         if broken_res.returncode == 0:
-            errors.append(f"{workflow} create render unexpectedly succeeded on broken Python figure")
+            errors.append(
+                f"{workflow} create render unexpectedly succeeded on broken Python figure"
+            )
 
         fixed_fig = original_fig + "\n"
         fig_path.write_text(fixed_fig, encoding="utf-8")
@@ -183,7 +192,9 @@ def run_workflow_lifecycle(
         binary, [workflow, "create", "finish", run_id, "--format", "json"], root, env
     )
     if stale_finish.returncode == 0:
-        errors.append(f"{workflow} create finish unexpectedly succeeded after post-answer file edit")
+        errors.append(
+            f"{workflow} create finish unexpectedly succeeded after post-answer file edit"
+        )
 
     rerender_res = run_xpd(
         binary, [workflow, "create", "render", run_id, "--format", "json"], root, env
@@ -201,7 +212,9 @@ def run_workflow_lifecycle(
         binary, [workflow, "create", "finish", run_id, "--format", "json"], root, env
     )
     if unanswered_finish.returncode == 0:
-        errors.append(f"{workflow} create finish unexpectedly succeeded before re-answering after edit")
+        errors.append(
+            f"{workflow} create finish unexpectedly succeeded before re-answering after edit"
+        )
 
     answers_path.write_text(
         json.dumps(build_answers(rerender_state.get("latest") or {})), encoding="utf-8"
@@ -213,14 +226,18 @@ def run_workflow_lifecycle(
         env,
     )
     if reans_res.returncode != 0:
-        errors.append(f"{workflow} create re-answer failed ({reans_res.returncode}): {reans_res.stderr!r}")
+        errors.append(
+            f"{workflow} create re-answer failed ({reans_res.returncode}): {reans_res.stderr!r}"
+        )
         return
 
     final_res = run_xpd(
         binary, [workflow, "create", "finish", run_id, "--format", "json"], root, env
     )
     if final_res.returncode != 0:
-        errors.append(f"{workflow} create final finish failed ({final_res.returncode}): {final_res.stderr!r}")
+        errors.append(
+            f"{workflow} create final finish failed ({final_res.returncode}): {final_res.stderr!r}"
+        )
         return
     final_state = json.loads(final_res.stdout)
     if final_state.get("stage") != "complete":
@@ -229,7 +246,19 @@ def run_workflow_lifecycle(
         )
 
 
+def drop_git_environment() -> None:
+    """Drop every GIT_ variable, which a hook inside `git commit` or `git push` exports.
+
+    With them set, the `git` and `xpd` runs of this check, even in temporary projects, would act
+    on the repository being committed: from a worktree `git init` writes core.bare = true into
+    its shared config.
+    """
+    for key in [key for key in os.environ if key.startswith("GIT_")]:
+        del os.environ[key]
+
+
 def main() -> int:
+    drop_git_environment()
     ensure_chart_env()
     binary = str(
         pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else ROOT / "target/debug/xpd").resolve()
@@ -300,9 +329,7 @@ def main() -> int:
 
     for error in errors:
         print(f"create runtime: {error}", file=sys.stderr)
-    print(
-        f"create runtime: charts + tables + views create lifecycles, {len(errors)} failures"
-    )
+    print(f"create runtime: charts + tables + views create lifecycles, {len(errors)} failures")
     return 1 if errors else 0
 
 

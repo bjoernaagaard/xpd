@@ -103,9 +103,7 @@ def check_fix(binary: str, env: dict[str, str], errors: list[str]) -> None:
         if after_pass2 != after_pass1:
             errors.append("`xpd fix` pass 2 was not idempotent (file changed on second pass)")
         nonzero_steps = [
-            step["tool"]
-            for step in report2.get("tools", [])
-            if step.get("changed_files", 0) != 0
+            step["tool"] for step in report2.get("tools", []) if step.get("changed_files", 0) != 0
         ]
         if nonzero_steps or report2.get("changed_files", 0) != 0:
             errors.append(
@@ -149,7 +147,9 @@ def check_hook(binary: str, env: dict[str, str], errors: list[str]) -> None:
             out = json.loads(res.stdout)
             ctx = out["hookSpecificOutput"]["additionalContext"]
             if "auto-fixed 1 safe issue(s)" not in ctx:
-                errors.append(f"`xpd hook` missing safe auto-fix notice in additionalContext: {ctx!r}")
+                errors.append(
+                    f"`xpd hook` missing safe auto-fix notice in additionalContext: {ctx!r}"
+                )
             if "iterrows" not in ctx:
                 errors.append(f"`xpd hook` missing remaining finding in additionalContext: {ctx!r}")
         except (json.JSONDecodeError, KeyError, TypeError) as exc:
@@ -229,9 +229,7 @@ def check_doctor(binary: str, env: dict[str, str], errors: list[str]) -> None:
                     f"doctor profile ruff unfixable `{code}` does not exist in ruff {mise_ruff}"
                 )
 
-    ty_rules_proc = run_cmd(
-        ["ty", "explain", "rule", "--output-format", "json"], cwd=ROOT, env=env
-    )
+    ty_rules_proc = run_cmd(["ty", "explain", "rule", "--output-format", "json"], cwd=ROOT, env=env)
     if ty_rules_proc.returncode != 0:
         errors.append(f"`ty explain rule --output-format json` failed: {ty_rules_proc.stderr}")
     else:
@@ -253,7 +251,19 @@ def check_doctor(binary: str, env: dict[str, str], errors: list[str]) -> None:
             errors.append(f"`xpd doctor --format json` invalid JSON: {exc}")
 
 
+def drop_git_environment() -> None:
+    """Drop every GIT_ variable, which a hook inside `git commit` or `git push` exports.
+
+    With them set, the `git` and `xpd` runs of this check, even in temporary projects, would act
+    on the repository being committed: from a worktree `git init` writes core.bare = true into
+    its shared config.
+    """
+    for key in [key for key in os.environ if key.startswith("GIT_")]:
+        del os.environ[key]
+
+
 def main() -> int:
+    drop_git_environment()
     binary = str(
         pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else ROOT / "target/debug/xpd").resolve()
     )

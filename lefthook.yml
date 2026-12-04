@@ -7,6 +7,8 @@ pre-commit:
       run: python3 .github/scripts/check_blocking_gate.py
     - name: dependency ceiling
       run: python3 .github/scripts/check_dependency_ceiling.py
+    - name: hook isolation
+      run: python3 .github/scripts/check_hook_isolation.py
     - name: comments
       run: uv run tools/comments.py lint
     - name: cargo fmt

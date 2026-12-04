@@ -3,6 +3,7 @@
 # ruff: noqa: INP001
 
 import json
+import os
 import subprocess
 import sys
 import tokenize
@@ -50,7 +51,19 @@ def reported_findings(command: list[str]) -> Counter[Finding]:
     return reported
 
 
+def drop_git_environment() -> None:
+    """Drop every GIT_ variable, which a hook inside `git commit` or `git push` exports.
+
+    With them set, the `git` and `xpd` runs of this check, even in temporary projects, would act
+    on the repository being committed: from a worktree `git init` writes core.bare = true into
+    its shared config.
+    """
+    for key in [key for key in os.environ if key.startswith("GIT_")]:
+        del os.environ[key]
+
+
 def main() -> int:
+    drop_git_environment()
     command = sys.argv[1:] or ["cargo", "run", "--quiet", "--"]
     expected = expected_findings()
     reported = reported_findings(command)

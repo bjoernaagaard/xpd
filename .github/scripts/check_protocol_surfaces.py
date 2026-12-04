@@ -346,7 +346,9 @@ def mcp_result_json(resp: dict) -> dict | None:
     return None
 
 
-def prepare_mcp_launcher(binary: str, launcher_dir: pathlib.Path) -> tuple[list[str], dict[str, str]]:
+def prepare_mcp_launcher(
+    binary: str, launcher_dir: pathlib.Path
+) -> tuple[list[str], dict[str, str]]:
     venv_dir = launcher_dir / "venv"
     subprocess.run(
         ["uv", "venv", "--quiet", str(venv_dir)],
@@ -402,9 +404,7 @@ def check_mcp(binary: str, errors: list[str]) -> None:
         root = pathlib.Path(tmp)
         sample = root / "sample.py"
         sample.write_text(
-            "import pandas as pd\n"
-            "df = pd.DataFrame({'a': [1, 2]})\n"
-            "total = df['a'].sum()\n",
+            "import pandas as pd\ndf = pd.DataFrame({'a': [1, 2]})\ntotal = df['a'].sum()\n",
             encoding="utf-8",
         )
         scene = root / "scene.py"
@@ -550,7 +550,9 @@ def check_mcp(binary: str, errors: list[str]) -> None:
                 if is_mcp_error(art_resp):
                     errors.append(f"MCP valid call `animate_artifact` failed: {art_resp}")
                 else:
-                    disk_manifest = root / ".xpd-animate" / "jobs" / artifact_job_id / "manifest.json"
+                    disk_manifest = (
+                        root / ".xpd-animate" / "jobs" / artifact_job_id / "manifest.json"
+                    )
                     try:
                         returned_manifest = json.loads(mcp_error_text(art_resp))
                         expected_manifest = json.loads(disk_manifest.read_text(encoding="utf-8"))
@@ -559,7 +561,9 @@ def check_mcp(binary: str, errors: list[str]) -> None:
                                 "MCP `animate_artifact` manifest did not match rendered manifest.json on disk"
                             )
                     except (OSError, json.JSONDecodeError) as exc:
-                        errors.append(f"MCP `animate_artifact` manifest parse/compare failed: {exc}")
+                        errors.append(
+                            f"MCP `animate_artifact` manifest parse/compare failed: {exc}"
+                        )
 
             malformed_calls: list[tuple[str, dict, str]] = [
                 ("fix_plan", {"paths": 123}, "validation error"),
@@ -581,9 +585,7 @@ def check_mcp(binary: str, errors: list[str]) -> None:
                         f"MCP malformed call `{tool_name}` error lacked `{expected_phrase}`: {mcp_error_text(resp)!r}"
                     )
 
-            unknown_id = client.request(
-                "tools/call", {"name": "xpd_unknown_tool", "arguments": {}}
-            )
+            unknown_id = client.request("tools/call", {"name": "xpd_unknown_tool", "arguments": {}})
             unknown_resp = client.wait_for_response(unknown_id)
             if not is_mcp_error(unknown_resp):
                 errors.append(f"MCP unknown tool call unexpectedly succeeded: {unknown_resp}")
@@ -598,8 +600,22 @@ def check_mcp(binary: str, errors: list[str]) -> None:
             errors.append(f"MCP session failed: {exc}")
 
 
+def drop_git_environment() -> None:
+    """Drop every GIT_ variable, which a hook inside `git commit` or `git push` exports.
+
+    With them set, the `git` and `xpd` runs of this check, even in temporary projects, would act
+    on the repository being committed: from a worktree `git init` writes core.bare = true into
+    its shared config.
+    """
+    for key in [key for key in os.environ if key.startswith("GIT_")]:
+        del os.environ[key]
+
+
 def main() -> int:
-    binary = str(pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else ROOT / "target/debug/xpd").resolve())
+    drop_git_environment()
+    binary = str(
+        pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else ROOT / "target/debug/xpd").resolve()
+    )
     errors: list[str] = []
     check_lsp(binary, errors)
     check_mcp(binary, errors)

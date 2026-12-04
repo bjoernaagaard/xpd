@@ -6,8 +6,8 @@ the one systemd runs, died with that agent's session, and left both runners stop
 check reads the host and changes nothing:
 
 - A clean login shell finds exactly one `xpd`.
-- The supervisor runs in the cgroup of `dev.mise.pitchfork.service`, the unit restarts after
-  any exit, and pitchfork clients may not start a supervisor of their own.
+- Exactly one supervisor runs, in the cgroup of `dev.mise.pitchfork.service`, the unit
+  restarts after any exit, and pitchfork clients may not start a supervisor of their own.
 - Both runners are running.
 
 Usage: check_host_supervision.py
@@ -33,23 +33,41 @@ def pitchfork() -> str:
     return shutil.which("pitchfork") or str(Path.home() / ".local/share/mise/shims/pitchfork")
 
 
-def supervisor_cgroup() -> str:
+def supervisor_cgroups() -> list[str]:
+    """The cgroup of every running pitchfork supervisor."""
+    cgroups = []
     for line in output("ps", "-C", "pitchfork", "-o", "pid=,args=").splitlines():
         pid, _, args = line.strip().partition(" ")
         if "supervisor run" in args:
-            return Path(f"/proc/{pid}/cgroup").read_text(encoding="utf-8").strip()
-    return ""
+            cgroups.append(Path(f"/proc/{pid}/cgroup").read_text(encoding="utf-8").strip())
+    return cgroups
+
+
+def drop_git_environment() -> None:
+    """Drop every GIT_ variable, which a hook inside `git commit` or `git push` exports.
+
+    With them set, the `git` and `xpd` runs of this check, even in temporary projects, would act
+    on the repository being committed: from a worktree `git init` writes core.bare = true into
+    its shared config.
+    """
+    for key in [key for key in os.environ if key.startswith("GIT_")]:
+        del os.environ[key]
 
 
 def main() -> int:
+    drop_git_environment()
     home = str(Path.home())
     login = output("env", "-i", f"HOME={home}", "bash", "-lc", "which -a xpd")
     found = [line for line in login.splitlines() if line.strip()]
     errors = []
     if len(found) != 1:
         errors.append(f"a clean login shell finds {len(found)} xpd: {', '.join(found) or 'none'}")
-    if UNIT not in supervisor_cgroup():
-        errors.append(f"the pitchfork supervisor does not run under {UNIT}")
+    cgroups = supervisor_cgroups()
+    if len(cgroups) != 1 or UNIT not in cgroups[0]:
+        errors.append(
+            f"{len(cgroups)} pitchfork supervisors run, expected exactly one under {UNIT}: "
+            + ", ".join(cgroup.rsplit("/", 1)[-1] for cgroup in cgroups)
+        )
     env = {
         **os.environ,
         "XDG_RUNTIME_DIR": os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}"),
