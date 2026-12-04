@@ -36,6 +36,18 @@ pub(super) struct Timing {
     pub(super) runs: usize,
 }
 
+/// The timing of a benchmark at one commit: its total, and for an `--adapter` the timing of
+/// each workload by name. A gate judges each workload on its own, so a large workload cannot
+/// hide a speedup or a regression in a small one. A journal written before workloads were
+/// recorded reads as a total with no workloads.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub(super) struct BenchTiming {
+    #[serde(flatten)]
+    pub(super) total: Timing,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(super) workloads: BTreeMap<String, Timing>,
+}
+
 /// How a recorded ledger run measures benchmark timings.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -54,8 +66,8 @@ pub(super) struct JournalBench {
     pub(super) source: WorkloadSource,
     pub(super) command: String,
     pub(super) runs: usize,
-    pub(super) baseline: Timing,
-    pub(super) current: Timing,
+    pub(super) baseline: BenchTiming,
+    pub(super) current: BenchTiming,
     /// The class of machine that timed `baseline` and `current`, from `host_fingerprint`.
     /// A gate timed on another class of machine times both commits there, back to back.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -384,7 +396,10 @@ impl RunJournal {
             let _ = writeln!(
                 text,
                 "  bench: {} ({:.2} ms -> {:.2} ms, {} runs)",
-                bench.command, bench.baseline.median_ms, bench.current.median_ms, bench.runs
+                bench.command,
+                bench.baseline.total.median_ms,
+                bench.current.total.median_ms,
+                bench.runs
             );
         }
         if let Some(adapter) = &self.adapter {
@@ -406,7 +421,7 @@ impl RunJournal {
                         let line_delta = format_line_delta(*lines_before, *lines_after);
                         let bench_delta = match (timing_before, timing_after) {
                             (Some(before), Some(after)) => {
-                                format!(", {}", format_speedup(*before, *after))
+                                format!(", {}", format_speedup(before, after))
                             }
                             _ => String::new(),
                         };
@@ -462,8 +477,25 @@ pub(super) fn format_line_delta(before: usize, after: usize) -> String {
     }
 }
 
-/// Formats a benchmark comparison between two median timings.
-pub(super) fn format_speedup(before: Timing, after: Timing) -> String {
+/// Formats a benchmark comparison: each workload when the adapter timed several, and
+/// otherwise the total.
+pub(super) fn format_speedup(before: &BenchTiming, after: &BenchTiming) -> String {
+    if before.workloads.len() > 1 {
+        let shown: Vec<String> = (before.workloads.iter())
+            .filter_map(|(name, b)| {
+                let a = after.workloads.get(name)?;
+                Some(format!("{name} {}", format_median_speedup(*b, *a)))
+            })
+            .collect();
+        if !shown.is_empty() {
+            return shown.join(", ");
+        }
+    }
+    format_median_speedup(before.total, after.total)
+}
+
+/// Formats a comparison between two median timings.
+fn format_median_speedup(before: Timing, after: Timing) -> String {
     if before.median_ms > 0.0 && after.median_ms > 0.0 {
         let ratio = before.median_ms / after.median_ms;
         format!(

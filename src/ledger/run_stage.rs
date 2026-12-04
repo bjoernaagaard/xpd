@@ -262,9 +262,8 @@ pub(super) fn run_ledger_action<K: LedgerKind, R: Serialize>(
     };
     let last_head_checklist: RefCell<Option<Vec<(String, String)>>> = RefCell::new(None);
     let found = |journal: &RunJournal, commit: Option<&str>| -> Result<SurveyedFindings> {
-        let (can_read_cache, target_commit) = cacheable_target_commit(journal, commit, &workspace);
-        if can_read_cache
-            && let Some(target_commit) = target_commit.as_deref()
+        let target_commit = cacheable_target_commit(journal, commit, &workspace);
+        if let Some(target_commit) = target_commit.as_deref()
             && let Some((ids, checklist, evidence)) = load_cached_found(
                 &workspace.top,
                 workflow,
@@ -340,20 +339,21 @@ fn checklist_scope(journal: &RunJournal) -> ChecklistScope {
     }
 }
 
+/// The commit whose surveyed findings may be read from and saved to the commit cache: the
+/// commit asked for, or a clean `HEAD`. An adapter's findings count too, so `plan` reads the
+/// findings that `start` measured on the same commit instead of running the adapter again.
 fn cacheable_target_commit(
     journal: &RunJournal,
     commit: Option<&str>,
     workspace: &RunWorkspace,
-) -> (bool, Option<String>) {
-    let target = if let Some(commit) = commit {
+) -> Option<String> {
+    if let Some(commit) = commit {
         Some(commit.to_owned())
     } else if !journal.working_tree && workspace.clean().is_ok() {
         workspace.head().ok()
     } else {
         None
-    };
-    let can_read = journal.adapter.is_none() || commit.is_some();
-    (can_read, target)
+    }
 }
 
 fn record_head_checklist(

@@ -10,7 +10,7 @@ use super::ChecklistOwners;
 use super::chart_evidence::{self, ChartEvidence};
 use super::feature_evidence::{FeatureEvidence, plan_invalidation};
 use super::model_evidence::{self, ModelEvidence};
-use super::run_journal::{AnswerRecord, Goal, RunJournal, Timing, format_speedup};
+use super::run_journal::{AnswerRecord, BenchTiming, Goal, RunJournal, Timing, format_speedup};
 use super::run_probes::{
     GateMode, RunWorkspace, SurveyProbe, broken_checks_in, commit_tree_oid, count_lines,
     count_lines_at_commit, diff_changed_files, measure_workload_in, snapshot_staged,
@@ -23,6 +23,113 @@ const MAX_SLOWDOWN: f64 = 1.15;
 /// Minimum speedup factor required for a fix whose goal is `faster` or `both`, or any `--bench`
 /// fix in a workflow with `BenchmarkPolicy::RequireSpeedup`.
 const MIN_SPEEDUP: f64 = 0.98;
+
+/// Judges the timing of a fix. With a workload for each name, every workload is judged on its
+/// own: none may regress, and when a speedup is needed at least one workload must prove it.
+/// Without workloads, such as for `--bench` or a journal written before workloads were
+/// recorded, the total is judged.
+fn judge_timing(
+    before: &BenchTiming,
+    after: &BenchTiming,
+    speedup: Speedup,
+    policy: BenchmarkPolicy,
+) -> Result<(), String> {
+    let needs_speedup = speedup == Speedup::Required;
+    if before.workloads.is_empty() || after.workloads.is_empty() {
+        if needs_speedup {
+            check_speedup(before.total, after.total)?;
+        }
+        return check_slowdown(before.total, after.total, Slowdown::of_total(policy));
+    }
+    if before.workloads.keys().ne(after.workloads.keys()) {
+        let names = |timing: &BenchTiming| {
+            (timing.workloads.keys().cloned())
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+        return Err(format!(
+            "The adapter's workloads changed from {} to {}, so the gate cannot compare them.",
+            names(before),
+            names(after)
+        ));
+    }
+    let pairs = || {
+        (before.workloads.iter())
+            .filter_map(|(name, b)| Some((name, *b, *after.workloads.get(name)?)))
+    };
+    for (name, b, a) in pairs() {
+        check_slowdown(b, a, Slowdown::of_workload(policy))
+            .map_err(|reason| format!("Workload {name}: {reason}"))?;
+    }
+    if needs_speedup && !pairs().any(|(_, b, a)| check_speedup(b, a).is_ok()) {
+        let reasons: Vec<String> = pairs()
+            .filter_map(|(name, b, a)| check_speedup(b, a).err().map(|e| format!("{name}: {e}")))
+            .collect();
+        return Err(format!(
+            "No workload proved a speedup of at least 2% with timings that do not overlap. {}",
+            reasons.join(" ")
+        ));
+    }
+    Ok(())
+}
+
+/// Whether a gate needs a fix to prove a speedup.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Speedup {
+    Required,
+    Optional,
+}
+
+/// What a slowdown of more than 15% in the median must also show before a gate rejects it.
+#[derive(Debug, Clone, Copy)]
+struct Slowdown {
+    /// The least slowdown in milliseconds that counts.
+    floor_ms: f64,
+    /// Whether the timings must not overlap (`after.min_ms > before.max_ms`).
+    apart: bool,
+}
+
+impl Slowdown {
+    /// For a total: under a strict policy any slowdown of the median, and otherwise one of more
+    /// than 5 ms whose timings do not overlap.
+    fn of_total(policy: BenchmarkPolicy) -> Self {
+        let strict = policy == BenchmarkPolicy::RequireSpeedup;
+        Self {
+            floor_ms: if strict { 0.0 } else { 5.0 },
+            apart: !strict,
+        }
+    }
+
+    /// For one workload of several, whose own noise is larger than a total's: timings that do
+    /// not overlap always, and more than 5 ms unless the policy is strict.
+    fn of_workload(policy: BenchmarkPolicy) -> Self {
+        Self {
+            floor_ms: if policy == BenchmarkPolicy::RequireSpeedup {
+                0.0
+            } else {
+                5.0
+            },
+            apart: true,
+        }
+    }
+}
+
+/// Rejects a slowdown of more than 15% in the median that also shows what `rule` asks for.
+fn check_slowdown(before: Timing, after: Timing, rule: Slowdown) -> Result<(), String> {
+    if before.median_ms > 0.0
+        && after.median_ms > before.median_ms * MAX_SLOWDOWN
+        && after.median_ms - before.median_ms > rule.floor_ms
+        && (!rule.apart || after.min_ms > before.max_ms)
+    {
+        return Err(format!(
+            "Benchmark regressed from {:.2} ms to {:.2} ms ({:.2}x slower).",
+            before.median_ms,
+            after.median_ms,
+            after.median_ms / before.median_ms
+        ));
+    }
+    Ok(())
+}
 
 /// Rejects a benchmark comparison unless median duration drops by at least 2% and the timing
 /// intervals do not overlap (`after.max_ms < before.min_ms`).
@@ -80,7 +187,7 @@ pub(super) struct GateEvidence<'a> {
     pub(super) after: &'a BTreeSet<String>,
     pub(super) broken: &'a [String],
     pub(super) lines: (usize, usize),
-    pub(super) timing: Option<(Timing, Timing)>,
+    pub(super) timing: Option<(&'a BenchTiming, &'a BenchTiming)>,
     pub(super) changed_files: &'a BTreeSet<String>,
     pub(super) checklist_before: &'a BTreeMap<String, String>,
 }
@@ -241,33 +348,29 @@ fn judge_fix_scoped(evidence: &GateEvidence<'_>, scope: JudgeScope) -> Result<Co
                 "The goal is shorter code, but lines went from {lines_before} to {lines_after}."
             ));
         }
-        if scope == JudgeScope::Full && matches!(goal, Goal::Faster | Goal::Both) {
-            let Some((tb, ta)) = evidence.timing else {
+    }
+    if scope == JudgeScope::Full {
+        let wants_faster = evidence
+            .goal
+            .is_some_and(|goal| matches!(goal, Goal::Faster | Goal::Both));
+        match evidence.timing {
+            None if wants_faster => {
                 return Err(
                     "The goal is faster code, which needs `--bench` or `--adapter` on `start`."
                         .to_owned(),
                 );
-            };
-            check_speedup(tb, ta)?;
-        }
-    }
-    if scope == JudgeScope::Full
-        && let Some((tb, ta)) = evidence.timing
-    {
-        if spec.benchmark.requires_speedup() {
-            check_speedup(tb, ta)?;
-        }
-        if tb.median_ms > 0.0
-            && ta.median_ms > tb.median_ms * MAX_SLOWDOWN
-            && (spec.benchmark == BenchmarkPolicy::RequireSpeedup
-                || (ta.median_ms - tb.median_ms > 5.0 && ta.min_ms > tb.max_ms))
-        {
-            return Err(format!(
-                "Benchmark regressed from {:.2} ms to {:.2} ms ({:.2}x slower).",
-                tb.median_ms,
-                ta.median_ms,
-                ta.median_ms / tb.median_ms
-            ));
+            }
+            None => {}
+            Some((before, after)) => judge_timing(
+                before,
+                after,
+                if wants_faster || spec.benchmark.requires_speedup() {
+                    Speedup::Required
+                } else {
+                    Speedup::Optional
+                },
+                spec.benchmark,
+            )?,
         }
     }
     Ok(Compared {
@@ -313,7 +416,7 @@ pub(super) struct MeasuredGate {
     pub(super) after: BTreeSet<String>,
     pub(super) lines_before: usize,
     pub(super) lines_after: usize,
-    pub(super) timing: Option<(Timing, Timing)>,
+    pub(super) timing: Option<(BenchTiming, BenchTiming)>,
     pub(super) changed_files: BTreeSet<String>,
     pub(super) checklist_before: BTreeMap<String, String>,
     /// The findings that commits outside the run added before a pinned fix commit.
@@ -336,7 +439,7 @@ pub(super) struct MeasuredGate {
 #[derive(Default)]
 struct GateChecks {
     broken: Vec<String>,
-    timing: Option<(Timing, Timing)>,
+    timing: Option<(BenchTiming, BenchTiming)>,
 }
 
 fn measure_gate_checks(
@@ -361,7 +464,7 @@ fn measure_gate_checks(
             && let Some(bench) = &journal.bench
         {
             Some((
-                bench.current,
+                bench.current.clone(),
                 measure_workload_in(folder, bench.source, &bench.command, bench.runs)?,
             ))
         } else {
@@ -811,7 +914,10 @@ pub(super) fn report_finish(journal: &RunJournal, surveyed: &MeasuredFinish) {
         ..
     } = surveyed;
     let bench_summary = journal.bench.as_ref().map_or_else(String::new, |bench| {
-        format!(", bench {}", format_speedup(bench.baseline, bench.current))
+        format!(
+            ", bench {}",
+            format_speedup(&bench.baseline, &bench.current)
+        )
     });
     let fixed = before.difference(after).count();
     let added = after.difference(before).count();

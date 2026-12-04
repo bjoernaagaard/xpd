@@ -36,7 +36,7 @@ Add `--bench` to time a representative command at `start` and at every `gate`, o
 1. Start from a clean commit with `xpd optimize start src/ --check "<project-check>" --bench "<workload>"` (or `--adapter perf.py`). `start` requires `--bench` or `--adapter`.
 2. Inspect findings and hotspots with `xpd optimize src/ --format json` and track active runs with `xpd optimize status --format json`.
 3. Write `plan.json` citing finding IDs or fix goals (`faster`, `both`, or `design`) and submit it with `xpd optimize plan plan.json`.
-4. Commit one optimization at a time and gate it with `xpd optimize gate <fix-id>`. With `--bench`, every fix must cut median time by at least 2% with non-overlapping intervals (`after.max_ms < before.min_ms`). For data pipeline rewrites, confirm identical output with `xpd equiv`.
+4. Commit one optimization at a time and gate it with `xpd optimize gate <fix-id>`. With `--bench`, every fix must cut median time by at least 2% with non-overlapping intervals (`after.max_ms < before.min_ms`). With `--adapter`, each workload is judged on its own: none may regress, and at least one must show that speedup, so a large workload cannot hide a change in a small one. For data pipeline rewrites, confirm identical output with `xpd equiv`.
 5. Close the run with `xpd optimize finish` once no fix is open. Every finding is advice that no run has to clear.
 
 See [`xpd optimize`](../../commands/optimize/) for all flags and adapter schemas.

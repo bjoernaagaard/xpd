@@ -15,7 +15,9 @@ use super::ChecklistOwners;
 use super::chart_evidence::ChartEvidence;
 use super::feature_evidence::FeatureEvidence;
 use super::model_evidence::ModelEvidence;
-use super::run_journal::{JournalBench, JournalCheck, RunJournal, Timing, WorkloadSource};
+use super::run_journal::{
+    BenchTiming, JournalBench, JournalCheck, RunJournal, Timing, WorkloadSource,
+};
 use super::workflow_registry::{CheckDeterminismPolicy, WorkflowId};
 use super::{git_repository, walk_code_files};
 
@@ -231,29 +233,46 @@ pub(super) fn measure_workload(
     source: WorkloadSource,
     command: &str,
     runs: usize,
-) -> Result<Timing> {
+) -> Result<BenchTiming> {
     measure_workload_in(Path::new("."), source, command, runs)
 }
 
-/// Times a recorded workload (`--bench` command or `--adapter` spec) inside `folder`.
+/// Times a recorded workload (`--bench` command or `--adapter` spec) inside `folder`. An
+/// adapter gives the timing of each workload, and the total is the sum of them.
 pub(super) fn measure_workload_in(
     folder: &Path,
     source: WorkloadSource,
     command: &str,
     runs: usize,
-) -> Result<Timing> {
+) -> Result<BenchTiming> {
     match source {
-        WorkloadSource::BenchCommand => measure_bench_in(folder, command, runs),
+        WorkloadSource::BenchCommand => Ok(BenchTiming {
+            total: measure_bench_in(folder, command, runs)?,
+            workloads: BTreeMap::new(),
+        }),
         WorkloadSource::Adapter => {
-            let (median_ms, p95_ms, min_ms, max_ms, runs) =
-                crate::optimize::runtime::measure_timing(command, folder)?;
-            Ok(Timing {
-                median_ms: round_ms(median_ms),
-                p95_ms: p95_ms.map(round_ms),
-                min_ms: round_ms(min_ms),
-                max_ms: round_ms(max_ms),
-                runs,
-            })
+            let measured = crate::optimize::runtime::measure_timings(command, folder)?;
+            let workloads: BTreeMap<String, Timing> = (measured.iter())
+                .map(|workload| {
+                    let timing = Timing {
+                        median_ms: round_ms(workload.median_ms),
+                        p95_ms: workload.p95_ms.map(round_ms),
+                        min_ms: round_ms(workload.min_ms),
+                        max_ms: round_ms(workload.max_ms),
+                        runs: workload.runs,
+                    };
+                    (workload.name.clone(), timing)
+                })
+                .collect();
+            let sum = |field: fn(&Timing) -> f64| round_ms(workloads.values().map(field).sum());
+            let total = Timing {
+                median_ms: sum(|t| t.median_ms),
+                p95_ms: (workloads.values().map(|t| t.p95_ms).sum::<Option<f64>>()).map(round_ms),
+                min_ms: sum(|t| t.min_ms),
+                max_ms: sum(|t| t.max_ms),
+                runs: workloads.values().map(|t| t.runs).min().unwrap_or(1),
+            };
+            Ok(BenchTiming { total, workloads })
         }
     }
 }
@@ -575,8 +594,8 @@ pub(super) fn build_initial_journal(
             Ok(JournalBench {
                 source,
                 command,
-                runs: timing.runs,
-                baseline: timing,
+                runs: timing.total.runs,
+                baseline: timing.clone(),
                 current: timing,
                 host_fingerprint: Some(host_fingerprint()),
             })

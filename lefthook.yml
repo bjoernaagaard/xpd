@@ -44,6 +44,7 @@ pre-commit:
         - ".github/scripts/check_sample_marks.py"
         - ".github/scripts/check_present_accuracy.py"
         - ".github/scripts/check_surface_parity.py"
+        - ".github/scripts/check_adapter_gate.py"
       group:
         piped: true
         jobs:
@@ -67,6 +68,8 @@ pre-commit:
                   run: python3 .github/scripts/check_surface_parity.py ./target/debug/xpd
                 - name: sample marks
                   run: python3 .github/scripts/check_sample_marks.py ./target/debug/xpd
+                - name: adapter gate
+                  run: python3 .github/scripts/check_adapter_gate.py ./target/debug/xpd
                 - name: present accuracy
                   run: python3 .github/scripts/check_present_accuracy.py ./target/debug/xpd --max-errors 0 --max-create-errors 0
                 - name: clippy

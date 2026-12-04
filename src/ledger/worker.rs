@@ -47,7 +47,7 @@ use super::gate_judge::gate_checklist_files;
 use super::model_evidence::ModelEvidence;
 use super::orchestration::{
     ACT_FINISH_RUN, ACT_GATE_FIX, ACT_INIT_BASELINE, ACT_VALIDATE_PLAN, BaselineOutput, BenchState,
-    CheckState, FinishOutput, GateOutput, RunStartInput, Snapshot, Timing, ValidatePlanOutput,
+    BenchTiming, CheckState, FinishOutput, GateOutput, RunStartInput, Snapshot, ValidatePlanOutput,
 };
 use super::run_probes::{
     StageEvidence, SurveyedFindings, broken_checks, count_lines, diff_changed_files,
@@ -125,7 +125,7 @@ struct BenchRequest {
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 struct BenchAgainst {
     commit: String,
-    timing: Timing,
+    timing: BenchTiming,
     host: Option<String>,
 }
 
@@ -134,8 +134,8 @@ struct BenchAgainst {
 struct BenchReply {
     host: String,
     /// The timing of `against`: the run's own when `paired` is false.
-    before: Option<Timing>,
-    after: Timing,
+    before: Option<BenchTiming>,
+    after: BenchTiming,
     /// Whether `before` and `after` were timed back to back here, because the run's timing
     /// comes from another class of machine.
     paired: bool,
@@ -368,7 +368,7 @@ impl Worker {
     fn time_bench(&self, request: &BenchRequest) -> Result<BenchReply> {
         self.fetch(&request.branch)?;
         let host = host_fingerprint();
-        let time = |commit: &str| -> Result<Timing> {
+        let time = |commit: &str| -> Result<BenchTiming> {
             let worktree = self.worktree(&self.resolve(commit)?)?;
             let _in = InFolder::enter(&worktree)?;
             convert(&measure_workload(
@@ -382,7 +382,7 @@ impl Worker {
             Some(against) if needs_pairing(against.host.as_deref(), &host) => {
                 (Some(time(&against.commit)?), true)
             }
-            Some(against) => (Some(against.timing), false),
+            Some(against) => (Some(against.timing.clone()), false),
         };
         let after = time(&request.commit)?;
         Ok(BenchReply {
@@ -702,8 +702,8 @@ impl Worker {
                 Ok(BenchState {
                     source,
                     command,
-                    runs: reply.after.runs,
-                    baseline: reply.after,
+                    runs: reply.after.total.runs,
+                    baseline: reply.after.clone(),
                     current: reply.after,
                     host_fingerprint: Some(reply.host),
                 })
@@ -769,7 +769,7 @@ impl Worker {
                     commit: commit.clone(),
                     against: Some(BenchAgainst {
                         commit: request.current.clone(),
-                        timing: bench.current,
+                        timing: bench.current.clone(),
                         host: bench.host_fingerprint.clone(),
                     }),
                 };
@@ -778,7 +778,9 @@ impl Worker {
             _ => None,
         };
         let paired = timed.as_ref().is_some_and(|reply| reply.paired);
-        let timing = timed.map(|reply| (reply.before.unwrap_or(reply.after), reply.after));
+        let timing = timed.map(|BenchReply { before, after, .. }| {
+            (before.unwrap_or_else(|| after.clone()), after)
+        });
         let before_tree = self.worktree(&current)?;
         let (before, checklist_before, evidence_before) =
             self.findings(&before_tree, workflow, &request.paths, adapter)?;

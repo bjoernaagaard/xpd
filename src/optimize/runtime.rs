@@ -1,5 +1,6 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::Mutex;
 
 use anyhow::{Context as _, Result, ensure};
 use serde::{Deserialize, Serialize};
@@ -8,7 +9,7 @@ use crate::venv;
 
 const PERF_FACTS_PY: &str = include_str!("../../py/perf_facts.py");
 
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 pub(super) struct Environment {
     cpu_count: usize,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -17,7 +18,7 @@ pub(super) struct Environment {
     cgroup_memory_max_bytes: Option<u64>,
 }
 
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 pub(super) struct ComparatorCost {
     name: String,
     median_ms: f64,
@@ -29,7 +30,7 @@ pub(super) struct ComparatorCost {
     ratio_vs_candidate: Option<f64>,
 }
 
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 pub(super) struct Workload {
     name: String,
     median_ms: f64,
@@ -53,7 +54,7 @@ pub(super) struct Workload {
     pub(super) functions: Vec<FunctionCost>,
 }
 
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 pub(super) struct FunctionCost {
     pub(super) file: String,
     pub(super) name: String,
@@ -64,7 +65,7 @@ pub(super) struct FunctionCost {
     calls: u64,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(super) struct MeasurementReport {
     pub(super) workloads: Vec<Workload>,
     pub(super) environment: Option<Environment>,
@@ -79,44 +80,86 @@ struct Measurements {
     error: Option<String>,
 }
 
-/// Measures an optimize `--adapter` workload in `work_dir` and returns aggregated
-/// `(median_ms, p95_ms, min_ms, max_ms, runs)` for ledger timing gates.
-pub(crate) fn measure_timing(
-    adapter: &str,
-    work_dir: &Path,
-) -> Result<(f64, Option<f64>, f64, f64, usize)> {
+/// The timing of one workload of an `--adapter`, in milliseconds.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct WorkloadTiming {
+    pub(crate) name: String,
+    pub(crate) median_ms: f64,
+    pub(crate) p95_ms: Option<f64>,
+    pub(crate) min_ms: f64,
+    pub(crate) max_ms: f64,
+    pub(crate) runs: usize,
+}
+
+/// Measures an optimize `--adapter` in `work_dir` and returns the timing of each workload, for
+/// the ledger's timing gates. It shares one run of the adapter with the survey of the same tree.
+pub(crate) fn measure_timings(adapter: &str, work_dir: &Path) -> Result<Vec<WorkloadTiming>> {
     let report = measure(adapter, work_dir)?;
     ensure!(
         !report.workloads.is_empty(),
         "performance adapter `{adapter}` returned no workloads to time"
     );
-    let mut median_ms = 0.0;
-    let mut min_ms = 0.0;
-    let mut max_ms = 0.0;
-    let mut p95_sum = 0.0;
-    let mut all_p95 = true;
-    let mut min_runs = usize::MAX;
-    for workload in &report.workloads {
-        median_ms += workload.median_ms;
-        min_ms += workload.min_ms.unwrap_or(workload.median_ms);
-        max_ms += workload.max_ms.unwrap_or(workload.median_ms);
-        if let Some(p95) = workload.p95_ms {
-            p95_sum += p95;
-        } else {
-            all_p95 = false;
-        }
-        min_runs = min_runs.min(workload.runs.unwrap_or(1).max(1));
-    }
-    Ok((
-        median_ms,
-        all_p95.then_some(p95_sum),
-        min_ms,
-        max_ms,
-        min_runs,
-    ))
+    Ok((report.workloads.iter())
+        .map(|workload| WorkloadTiming {
+            name: workload.name.clone(),
+            median_ms: workload.median_ms,
+            p95_ms: workload.p95_ms,
+            min_ms: workload.min_ms.unwrap_or(workload.median_ms),
+            max_ms: workload.max_ms.unwrap_or(workload.median_ms),
+            runs: workload.runs.unwrap_or(1).max(1),
+        })
+        .collect())
 }
 
+/// The tree an adapter measured: the folder, the adapter, the commit checked out and a digest
+/// of the tracked changes on top of it. Files the adapter writes itself, such as `__pycache__`,
+/// are untracked and leave it the same.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct MeasuredTree {
+    folder: PathBuf,
+    adapter: String,
+    head: String,
+    changes: String,
+}
+
+impl MeasuredTree {
+    /// The tree in `work_dir`, or `None` outside a Git checkout, where nothing is reused.
+    fn of(adapter: &str, work_dir: &Path) -> Option<Self> {
+        let folder = work_dir.canonicalize().ok()?;
+        let head = crate::git::output(&folder, &["rev-parse", "HEAD"]).ok()?;
+        let diff = crate::git::output(&folder, &["diff", "HEAD", "--binary"]).ok()?;
+        Some(Self {
+            folder,
+            adapter: adapter.to_owned(),
+            head: head.trim().to_owned(),
+            changes: crate::ledger::fact_cache::sha256_hex(diff.as_bytes()),
+        })
+    }
+}
+
+/// The adapter runs of this process, so that a gate or a start that both times a tree and
+/// surveys it runs the adapter once.
+static MEASURED: Mutex<Vec<(MeasuredTree, MeasurementReport)>> = Mutex::new(Vec::new());
+
+/// Runs `adapter` in `work_dir`, or returns this process's earlier run on the same tree.
 pub(super) fn measure(adapter: &str, work_dir: &Path) -> Result<MeasurementReport> {
+    let tree = MeasuredTree::of(adapter, work_dir);
+    if let Some(tree) = &tree
+        && let Some((_, report)) = (MEASURED.lock().ok())
+            .and_then(|runs| runs.iter().find(|(seen, _)| seen == tree).cloned())
+    {
+        return Ok(report);
+    }
+    let report = run_adapter(adapter, work_dir)?;
+    if let Some(tree) = tree
+        && let Ok(mut runs) = MEASURED.lock()
+    {
+        runs.push((tree, report.clone()));
+    }
+    Ok(report)
+}
+
+fn run_adapter(adapter: &str, work_dir: &Path) -> Result<MeasurementReport> {
     let candidate = work_dir.join(adapter);
     let mut command = if candidate.is_file() && candidate.extension().is_some_and(|ext| ext == "py")
     {

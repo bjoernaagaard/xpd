@@ -21,7 +21,7 @@ use super::feature_evidence::{
 };
 use super::gate_judge::{Compared, GateEvidence, approval_reason, is_repository_file, judge_fix};
 use super::model_evidence::{self, ModelEvidence};
-pub(super) use super::run_journal::{AnswerRecord, Answered, Goal, Timing, WorkloadSource};
+pub(super) use super::run_journal::{AnswerRecord, Answered, BenchTiming, Goal, WorkloadSource};
 use super::workflow_registry::{FeatureEvidencePolicy, WorkflowId};
 
 /// The name the orchestration is registered and started under.
@@ -60,8 +60,8 @@ pub(crate) struct BenchState {
     pub(crate) source: WorkloadSource,
     pub(crate) command: String,
     pub(crate) runs: usize,
-    pub(crate) baseline: Timing,
-    pub(crate) current: Timing,
+    pub(crate) baseline: BenchTiming,
+    pub(crate) current: BenchTiming,
     /// The class of machine that timed `baseline` and `current`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) host_fingerprint: Option<String>,
@@ -80,9 +80,9 @@ pub(crate) enum FixOutcome {
         #[serde(default)]
         lines_after: usize,
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        timing_before: Option<Timing>,
+        timing_before: Option<Box<BenchTiming>>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        timing_after: Option<Timing>,
+        timing_after: Option<Box<BenchTiming>>,
     },
     Dropped {
         reason: String,
@@ -355,7 +355,7 @@ pub(crate) struct GateOutput {
     pub(crate) lines_before: usize,
     pub(crate) lines_after: usize,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) timing: Option<(Timing, Timing)>,
+    pub(crate) timing: Option<(BenchTiming, BenchTiming)>,
     /// Whether `timing` times both commits back to back, on a class of machine other than
     /// the one that timed the run's benchmark. Such a pair judges the fix, and the run keeps
     /// its own timings, which are on another scale.
@@ -581,7 +581,10 @@ fn judge(
         after: &output.after,
         broken: &output.broken,
         lines: (output.lines_before, output.lines_after),
-        timing: output.timing,
+        timing: output
+            .timing
+            .as_ref()
+            .map(|(before, after)| (before, after)),
         changed_files: &output.changed_files,
         checklist_before: &output.checklist_before,
     })
@@ -836,8 +839,14 @@ async fn apply_gate(
                 added: compared.added,
                 lines_before: output.lines_before,
                 lines_after: output.lines_after,
-                timing_before: output.timing.map(|(before, _)| before),
-                timing_after: output.timing.map(|(_, after)| after),
+                timing_before: output
+                    .timing
+                    .as_ref()
+                    .map(|(before, _)| Box::new(before.clone())),
+                timing_after: output
+                    .timing
+                    .as_ref()
+                    .map(|(_, after)| Box::new(after.clone())),
             });
             apply_kept_gate_state(workflow, state, id, output, questions, &invalidated);
             Ok(())
