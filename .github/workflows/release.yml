@@ -160,8 +160,13 @@ jobs:
           RUST_TARGET: ${{ matrix.rust_target }}
         run: |
           rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --target "$RUST_TARGET"
-      - name: Set up uv for Linux wheel build
-        if: runner.os == 'Linux'
+      - name: Install Rust toolchain on macOS
+        if: runner.os != 'Linux'
+        shell: bash
+        env:
+          RUST_TOOLCHAIN: ${{ needs.plan.outputs.rust }}
+        run: rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal
+      - name: Set up uv
         uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
         with:
           enable-cache: false
@@ -182,16 +187,12 @@ jobs:
             --target "$RUST_TARGET" \
             --manylinux "$MANYLINUX" \
             --release --out dist --zig
-      - name: Build wheels
+      - name: Build macOS wheel
         if: runner.os != 'Linux'
-        uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0 # jactionlint ignore=cache-poisoning
+        shell: bash
         env:
           MACOSX_DEPLOYMENT_TARGET: "11.0"
-        with:
-          target: ${{ matrix.target }}
-          rust-toolchain: ${{ needs.plan.outputs.rust }}
-          args: ${{ matrix.args }}
-          manylinux: ${{ matrix.manylinux }}
+        run: uvx --from maturin==1.16.0 maturin build --release --out dist
       - name: Enforce the binary size ceiling
         if: matrix.rust_target == 'x86_64-unknown-linux-gnu'
         run: python3 .github/scripts/check_binary_size.py dist/*.whl --max-bytes 152000000
@@ -228,11 +229,13 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Build sdist
-        uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
+      - name: Set up uv
+        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
         with:
-          command: sdist
-          args: --out dist
+          enable-cache: false
+      - name: Build sdist
+        shell: bash
+        run: uvx --from maturin==1.16.0 maturin sdist --out dist
       - name: Upload sdist to R2
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_CI_TOKEN }}
