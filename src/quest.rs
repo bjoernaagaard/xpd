@@ -12,9 +12,9 @@ use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::rusqlite_provider::RusqliteProvider;
 use anyhow::{Context, Result, ensure};
 use clap::Subcommand;
-use duroxide::providers::sqlite::SqliteProvider;
 use duroxide::runtime::Runtime;
 use duroxide::runtime::registry::{ActivityRegistry, OrchestrationRegistry};
 use duroxide::{Client, OrchestrationContext};
@@ -942,7 +942,7 @@ async fn wait_for_receipt(client: &Client, run_id: &str, receipt: &str) -> Resul
         .await
 }
 
-async fn start_worker(provider: Arc<SqliteProvider>, root: Arc<Path>) -> Arc<Runtime> {
+async fn start_worker(provider: Arc<RusqliteProvider>, root: Arc<Path>) -> Arc<Runtime> {
     durable::init_workflow_tracing("warn");
     let survey_root = Arc::clone(&root);
     let activities = ActivityRegistry::builder()

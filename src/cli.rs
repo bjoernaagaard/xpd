@@ -187,13 +187,6 @@ struct FixArgs {
     unsafe_fixes: bool,
 }
 
-/// What `xpd ledger` does.
-#[cfg(feature = "ledger-distributed")]
-#[derive(Debug, Subcommand)]
-enum LedgerCommand {
-    Worker(crate::ledger::worker::WorkerArgs),
-}
-
 #[derive(Debug, Subcommand)]
 enum Cmd {
     /// Find libraries and rules for a task, without importing Python.
@@ -291,10 +284,6 @@ enum Cmd {
     Enhance(crate::enhance::EnhanceArgs),
     Optimize(crate::optimize::OptimizeArgs),
     Audit(crate::audit::AuditArgs),
-    /// Serve ledger runs from a shared PostgreSQL store.
-    #[cfg(feature = "ledger-distributed")]
-    #[command(subcommand)]
-    Ledger(LedgerCommand),
     /// List every rule and package check, or write, test and try rules of your own.
     ///
     /// Without a command, it lists every rule with its severity, fix and documentation.
@@ -440,10 +429,6 @@ pub fn run() -> ExitCode {
         Cmd::Enhance(args) => command_result(args.run(default_format)),
         Cmd::Optimize(args) => command_result(args.run(default_format)),
         Cmd::Audit(args) => command_result(args.run(default_format)),
-        #[cfg(feature = "ledger-distributed")]
-        Cmd::Ledger(LedgerCommand::Worker(args)) => {
-            command_result(crate::ledger::worker::run_ledger_worker(args))
-        }
         Cmd::Profile { file } => run_py(PROFILE_PY, &[file]),
         Cmd::Equiv {
             scripts,
@@ -1164,8 +1149,6 @@ fn uses_thread_pool(cmd: &Cmd) -> bool {
         | Cmd::Rules(_)
         | Cmd::Doctor { .. }
         | Cmd::Lsp => true,
-        #[cfg(feature = "ledger-distributed")]
-        Cmd::Ledger(_) => true,
         Cmd::Find(_)
         | Cmd::Api { .. }
         | Cmd::Profile { .. }

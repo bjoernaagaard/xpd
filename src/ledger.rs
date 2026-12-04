@@ -51,8 +51,6 @@ pub(crate) mod survey_snapshot;
 pub(crate) mod twins;
 pub(crate) mod workflow_registry;
 pub(crate) use workflow_registry::WorkflowId;
-#[cfg(feature = "ledger-distributed")]
-pub(crate) mod worker;
 
 use crate::output::Format;
 use workflow_registry::{

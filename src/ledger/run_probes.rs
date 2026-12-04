@@ -227,16 +227,6 @@ fn round_ms(ms: f64) -> f64 {
     (ms * 100.0).round() / 100.0
 }
 
-/// Times a recorded workload (`--bench` command or `--adapter` spec) in the current directory.
-#[cfg(feature = "ledger-distributed")]
-pub(super) fn measure_workload(
-    source: WorkloadSource,
-    command: &str,
-    runs: usize,
-) -> Result<BenchTiming> {
-    measure_workload_in(Path::new("."), source, command, runs)
-}
-
 /// Times a recorded workload (`--bench` command or `--adapter` spec) inside `folder`. An
 /// adapter gives the timing of each workload, and the total is the sum of them.
 pub(super) fn measure_workload_in(
@@ -329,15 +319,6 @@ pub(super) fn diff_changed_files(
             .collect())
     })?;
     Ok(changed.iter().cloned().collect())
-}
-
-/// Runs each check that passed at the start and returns the ones that fail now.
-#[cfg(feature = "ledger-distributed")]
-pub(super) fn broken_checks<'a>(
-    workflow: WorkflowId,
-    checks: impl IntoIterator<Item = (&'a str, bool)>,
-) -> Vec<String> {
-    broken_checks_in(Path::new("."), workflow, checks)
 }
 
 pub(super) fn broken_checks_in<'a>(

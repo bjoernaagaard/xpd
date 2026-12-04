@@ -45,22 +45,16 @@ sha2 = "0.10.9"
 siphasher = "1.0.4"
 gix = { version = "0.91.0", default-features = false, features = ["revision", "blob-diff", "sha1", "sha256"] }
 salsa = "0.28.6"
-duroxide = { version = "=0.2.1", features = ["sqlite"] }
+duroxide = { version = "=0.2.1", default-features = false }
+rusqlite = { version = "0.43.0", default-features = false, features = ["bundled"] }
+async-trait = "0.1.92"
+tracing = "0.1.44"
 tokio = { version = "1.54.1", features = ["rt", "macros", "process"] }
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 uuid = { version = "1.29.3", features = ["v4"] }
-duroxide-pg = { version = "=0.2.0", optional = true }
 
-[target.'cfg(target_os = "linux")'.dependencies]
-openssl = { version = "0.10", features = ["vendored"] }
-openssl-sys = { version = "0.9", features = ["vendored"] }
-
-[target.'cfg(target_os = "linux")'.build-dependencies]
-openssl-sys = { version = "0.9", features = ["vendored"] }
-
-[features]
-default = []
-ledger-distributed = ["dep:duroxide-pg"]
+[dev-dependencies]
+duroxide = { version = "=0.2.1", default-features = false, features = ["provider-test"] }
 
 [build-dependencies]
 anyhow = "1.0.104"

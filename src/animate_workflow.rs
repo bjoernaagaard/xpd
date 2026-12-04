@@ -6,9 +6,10 @@ use std::sync::Arc;
 use std::time::Duration;
 use std::{env, fs};
 
+use crate::rusqlite_provider::RusqliteProvider;
 use anyhow::{Context, Result, bail, ensure};
 use clap::{Args, Subcommand};
-use duroxide::providers::{Provider, sqlite::SqliteProvider};
+use duroxide::providers::Provider;
 use duroxide::runtime::Runtime;
 use duroxide::runtime::registry::{ActivityRegistry, OrchestrationRegistry};
 use duroxide::{Client, EventKind, OrchestrationContext, OrchestrationStatus};
@@ -370,7 +371,10 @@ fn render_command(input: &RenderInput) -> Result<Command> {
     Ok(command)
 }
 
-async fn with_history(provider: &SqliteProvider, mut state: AnimationRun) -> Result<AnimationRun> {
+async fn with_history(
+    provider: &RusqliteProvider,
+    mut state: AnimationRun,
+) -> Result<AnimationRun> {
     let mut revisions = BTreeMap::new();
     for event in provider.read(&state.run).await? {
         if let EventKind::CustomStatusUpdated {
@@ -414,7 +418,7 @@ async fn wait_for_receipt(
     }
 }
 
-async fn worker(provider: Arc<SqliteProvider>) -> Arc<Runtime> {
+async fn worker(provider: Arc<RusqliteProvider>) -> Arc<Runtime> {
     let _ = tracing_subscriber::fmt()
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "warn".into()),
@@ -552,7 +556,7 @@ async fn read_open_animation(store: &Path) -> Result<Option<OpenAnimation>> {
         .file_stem()
         .and_then(|stem| stem.to_str())
         .context("the animation state path must be UTF-8")?;
-    let provider = Arc::new(SqliteProvider::new(&store_url(store, "rw")?, None).await?);
+    let provider = Arc::new(RusqliteProvider::new(&store_url(store, "rw")?).await?);
     let client = Client::new(provider);
     let state = read_state(client.get_orchestration_status(run).await?)?;
     Ok(state.as_ref().and_then(AnimationRun::open))
@@ -605,8 +609,8 @@ impl Workflow {
             Some(file)
         };
         let url = store_url(&path, if starting { "rwc" } else { "rw" })?;
-        let provider = Arc::new(SqliteProvider::new(&url, None).await?);
-        let client = Client::new(Arc::<SqliteProvider>::clone(&provider));
+        let provider = Arc::new(RusqliteProvider::new(&url).await?);
+        let client = Client::new(Arc::<RusqliteProvider>::clone(&provider));
         let state = read_state(client.get_orchestration_status(run).await?)?;
         if matches!(self, Self::Status { .. }) {
             return with_history(

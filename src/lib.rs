@@ -64,6 +64,7 @@ mod review;
 mod rewrite;
 mod rule;
 mod rule_id;
+mod rusqlite_provider;
 mod scan;
 mod search;
 mod settings;

@@ -19,10 +19,10 @@ use std::process::{Command, ExitCode, Stdio};
 use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
+use crate::rusqlite_provider::RusqliteProvider;
 use anyhow::{Context, Result, bail, ensure};
 use clap::Subcommand;
 use duroxide::OrchestrationContext;
-use duroxide::providers::sqlite::SqliteProvider;
 use duroxide::runtime::Runtime;
 use duroxide::runtime::registry::{ActivityRegistry, OrchestrationRegistry};
 use regex::Regex;
@@ -1461,7 +1461,7 @@ async fn execute(
 }
 
 async fn start_worker(
-    provider: Arc<SqliteProvider>,
+    provider: Arc<RusqliteProvider>,
     root: Arc<Path>,
     pages: PathBuf,
 ) -> Arc<Runtime> {

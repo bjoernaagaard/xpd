@@ -37,11 +37,6 @@ fn decode(spec: &str) -> Result<AdapterSpec> {
     })
 }
 
-#[cfg(feature = "ledger-distributed")]
-pub(crate) fn adapter_command(spec: &str) -> Result<Option<String>> {
-    Ok(decode(spec)?.command)
-}
-
 #[derive(Debug, Default, Deserialize, Serialize)]
 pub(super) struct Facts {
     #[serde(default)]

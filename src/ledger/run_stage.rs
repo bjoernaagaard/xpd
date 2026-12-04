@@ -5,16 +5,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-#[cfg(feature = "ledger-distributed")]
-use anyhow::bail;
 use anyhow::{Result, ensure};
 use serde::Serialize;
 
 use crate::output::Format;
 
 use super::chart_evidence::ChartEvidence;
-#[cfg(feature = "ledger-distributed")]
-use super::durable::ProviderConfig;
 use super::durable::start_command;
 use super::durable_store::{
     LatestRun, LocalMeasurements, RunStanding, WAIT, WorktreeRunStore, command_id,
@@ -679,12 +675,6 @@ fn start_run(
     } else {
         ModuleReviewScope::FindingsOnly
     };
-    #[cfg(feature = "ledger-distributed")]
-    ensure!(
-        started.mode == StartMode::CleanHead
-            || !matches!(store.config, ProviderConfig::Postgres { .. }),
-        "working-tree snapshots require the local ledger store"
-    );
     let journal = build_initial_journal(
         store.workflow,
         workspace,
@@ -697,15 +687,6 @@ fn start_run(
         started.mode,
         found,
     )?;
-    #[cfg(feature = "ledger-distributed")]
-    if matches!(store.config, ProviderConfig::Postgres { .. })
-        && let Some(spec) = &journal.adapter
-        && let Some(adapter) = crate::data_prep::adapter_command(spec)?
-        && workspace.top.join(&adapter).is_file()
-        && crate::git::output(&workspace.top, &["ls-files", "--error-unmatch", &adapter]).is_err()
-    {
-        bail!("adapter {adapter} is untracked in git; commit it before starting a distributed run");
-    }
     if let Some(open) = open {
         store.cancel(open)?;
     }
@@ -809,12 +790,6 @@ fn gate_run(
 ) -> Result<(RunJournal, bool)> {
     check_gate(&at.journal, fix)?;
     let failed_before = gate_attempts(&at.journal, fix);
-    #[cfg(feature = "ledger-distributed")]
-    ensure!(
-        (mode == GateMode::Committed && pinned.is_none())
-            || !matches!(at.store.config, ProviderConfig::Postgres { .. }),
-        "working-tree, staged and pinned-commit gates require the local ledger store"
-    );
     at.journal.working_tree = mode != GateMode::Committed;
     let stood_at = at.journal.current.clone();
     let measured = match pinned {
