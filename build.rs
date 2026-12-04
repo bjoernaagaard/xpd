@@ -51,7 +51,7 @@ const NON_LIBRARY_PACKS: &[&str] = &["feature-engineering", "time-series"];
 /// The folder in `rules/xpd/` that holds the playbooks, which are xpd's own recipes.
 const PLAYBOOKS: &str = "playbooks";
 /// Where the source of a playbook can be read.
-const REPOSITORY: &str = "https://github.com/bjoernaagaard/xpd";
+const REPOSITORY: &str = "https://git.cafe/dynd/xpd";
 /// The folder in a pack folder that holds the pack's shared utility rules.
 const UTILS: &str = "utils";
 /// The manifest of the plugin that this repository is. Claude Code and Codex both read it.

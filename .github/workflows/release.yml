@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   plan:
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON('["self-hosted", "homelab"]') }}
     timeout-minutes: 5
     outputs:
       rust: ${{ steps.read.outputs.rust }}
@@ -88,14 +88,17 @@ jobs:
   wheels:
     name: ${{ matrix.name }}
     needs: [plan]
-    runs-on: ${{ matrix.runner }}
+    runs-on: ${{ fromJSON(matrix.runner) }}
     timeout-minutes: ${{ matrix.timeout_minutes }}
+    env:
+      MBX_DISABLE: "1"
+      RUSTUP_TOOLCHAIN: ${{ needs.plan.outputs.rust }}
     strategy:
       fail-fast: false
       matrix:
         include:
           - name: linux (x86_64)
-            runner: ubuntu-24.04
+            runner: '["self-hosted", "homelab"]'
             target: x86_64
             rust_target: x86_64-unknown-linux-gnu
             args: --release --out dist --zig
@@ -105,7 +108,7 @@ jobs:
             timeout_minutes: 18
             max_seconds: 960
           - name: linux (aarch64)
-            runner: ubuntu-24.04-arm
+            runner: '["self-hosted", "homelab"]'
             target: aarch64
             rust_target: aarch64-unknown-linux-gnu
             args: --release --out dist --zig
@@ -115,7 +118,7 @@ jobs:
             timeout_minutes: 15
             max_seconds: 840
           - name: musllinux (x86_64)
-            runner: ubuntu-24.04
+            runner: '["self-hosted", "homelab"]'
             target: x86_64
             rust_target: x86_64-unknown-linux-musl
             args: --release --out dist --zig
@@ -125,7 +128,7 @@ jobs:
             timeout_minutes: 15
             max_seconds: 840
           - name: musllinux (aarch64)
-            runner: ubuntu-24.04-arm
+            runner: '["self-hosted", "homelab"]'
             target: aarch64
             rust_target: aarch64-unknown-linux-musl
             args: --release --out dist --zig
@@ -135,7 +138,7 @@ jobs:
             timeout_minutes: 15
             max_seconds: 840
           - name: macos (aarch64)
-            runner: macos-15
+            runner: '["self-hosted", "mini"]'
             target: aarch64
             rust_target: ""
             args: --release --out dist
@@ -144,16 +147,6 @@ jobs:
             smoke: true
             timeout_minutes: 15
             max_seconds: 840
-          - name: windows (x64)
-            runner: windows-latest
-            target: x64
-            rust_target: ""
-            args: --release --out dist
-            manylinux: ""
-            artifact: wheels-windows-x64
-            smoke: true
-            timeout_minutes: 22
-            max_seconds: 1140
     steps:
       - name: Start timer
         shell: bash
@@ -167,7 +160,6 @@ jobs:
           RUST_TARGET: ${{ matrix.rust_target }}
         run: |
           rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --target "$RUST_TARGET"
-          rustup default "$RUST_TOOLCHAIN"
       - name: Set up uv for Linux wheel build
         if: runner.os == 'Linux'
         uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
@@ -179,14 +171,14 @@ jobs:
         env:
           RUST_TARGET: ${{ matrix.rust_target }}
           MANYLINUX: ${{ matrix.manylinux }}
-          CARGO_ZIGBUILD_CACHE_DIR: /tmp/xpd-zigbuild-cache
-          CARGO_ZIGBUILD_PYTHON_PATH: /tmp/xpd-maturin-venv/bin/python
         run: |
-          uv venv /tmp/xpd-maturin-venv --python /usr/bin/python3
-          uv pip install --python /tmp/xpd-maturin-venv/bin/python \
+          export CARGO_ZIGBUILD_CACHE_DIR="$RUNNER_TEMP/zigbuild"
+          export CARGO_ZIGBUILD_PYTHON_PATH="$RUNNER_TEMP/maturin/bin/python"
+          uv venv "$RUNNER_TEMP/maturin" --python /usr/bin/python3
+          uv pip install --python "$CARGO_ZIGBUILD_PYTHON_PATH" \
             maturin==1.16.0 ziglang==0.17.1 patchelf==0.19.3.0
-          export PATH="/tmp/xpd-maturin-venv/bin:$PATH"
-          /tmp/xpd-maturin-venv/bin/maturin build \
+          export PATH="$RUNNER_TEMP/maturin/bin:$PATH"
+          maturin build \
             --target "$RUST_TARGET" \
             --manylinux "$MANYLINUX" \
             --release --out dist --zig
@@ -201,7 +193,15 @@ jobs:
           args: ${{ matrix.args }}
           manylinux: ${{ matrix.manylinux }}
       - uses: ./.github/actions/smoke
-        if: matrix.smoke
+        if: matrix.smoke && matrix.rust_target != 'aarch64-unknown-linux-gnu'
+      - name: Smoke-test the Linux arm64 wheel
+        if: matrix.rust_target == 'aarch64-unknown-linux-gnu'
+        run: |
+          docker run --rm --platform linux/arm64 -v "$PWD:/src:ro" -w /src \
+            ghcr.io/astral-sh/uv:python3.13-bookworm-slim@sha256:d5e34701320b43e3f110543e96d8ee5e676b9a716d9f6868a0d02e525fd30ded \
+            sh -ec 'wheel=$(ls dist/*.whl)
+              uv run --isolated --no-project --with "$wheel" -- xpd check samples/good.py --format text
+              uv run --isolated --no-project --with "$wheel" -- fastmcp call --command "xpd mcp" --target animate_status --input-json "{}"'
       - name: Upload wheels
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -212,11 +212,12 @@ jobs:
         run: |
           python3 .github/scripts/check_ci_budget.py --enforce --workflow release \
             --start-epoch "$START_EPOCH" \
+            --self-hosted-max-seconds ${{ matrix.max_seconds }} \
             --hosted-max-seconds ${{ matrix.max_seconds }}
 
   sdist:
     needs: [plan]
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON('["self-hosted", "homelab"]') }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -233,7 +234,7 @@ jobs:
 
   publish:
     name: Publish to PyPI
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON('["self-hosted", "homelab"]') }}
     timeout-minutes: 10
     if: ${{ needs.plan.outputs.publish == 'true' }}
     needs: [plan, wheels, sdist]
@@ -260,7 +261,7 @@ jobs:
 
   install-from-pypi:
     name: Install from PyPI
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON('["self-hosted", "homelab"]') }}
     timeout-minutes: 10
     if: ${{ needs.plan.outputs.publish == 'true' }}
     needs: [plan, publish]

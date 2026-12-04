@@ -10,7 +10,8 @@ concurrency:
   cancel-in-progress: true
 jobs:
   lefthook:
-    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted", "homelab"]') || 'ubuntu-latest' }}
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ${{ fromJSON('["self-hosted", "homelab"]') }}
     timeout-minutes: 10
     steps:
       - name: Start timer
@@ -19,12 +20,7 @@ jobs:
         with:
           fetch-depth: 0
           clean: false
-      - if: runner.environment != 'self-hosted'
-        uses: ./.github/actions/build-setup
-        with:
-          save-cache: 'true'
-      - if: runner.environment == 'self-hosted'
-        run: |
+      - run: |
           git clean -fd
           if [ -L target ]; then rm target; fi
           mkdir -p target

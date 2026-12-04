@@ -10,7 +10,7 @@ flowchart LR
 
 ## What the profile manages
 
-Every setting in the profile has a pinned release, rationale, and upstream source in [src/doctor/profile.toml](https://github.com/bjoernaagaard/xpd/blob/main/src/doctor/profile.toml) and [src/doctor/decisions.jsonl](https://github.com/bjoernaagaard/xpd/blob/main/src/doctor/decisions.jsonl).
+Every setting in the profile has a pinned release, rationale, and upstream source in [src/doctor/profile.toml](https://git.cafe/dynd/xpd/blob/main/src/doctor/profile.toml) and [src/doctor/decisions.jsonl](https://git.cafe/dynd/xpd/blob/main/src/doctor/decisions.jsonl).
 
 | Area | What the profile enforces |
 | --- | --- |

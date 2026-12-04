@@ -2,8 +2,10 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const PAGES_BASE_PATH = '/xpd';
-const SITE_ORIGIN = 'https://bjoernaagaard.github.io';
+import { siteUrl } from '../src/markdown.mjs';
+
+const PAGES_BASE_PATH = siteUrl.pathname.replace(/\/$/, '');
+const SITE_ORIGIN = siteUrl.origin;
 
 const LINK_ATTRIBUTE = /\s(?:href|src)="([^"]*)"/g;
 const ID_ATTRIBUTE = /\sid="([^"]*)"/g;

@@ -19,11 +19,11 @@ Install `xpd` on `PATH` as [Get started](../../#install) shows, then install the
 
 ```sh
 # Claude Code
-claude plugin marketplace add bjoernaagaard/xpd
+claude plugin marketplace add https://git.cafe/dynd/xpd.git
 claude plugin install xpd@xpd
 
 # Codex
-codex plugin marketplace add bjoernaagaard/xpd
+codex plugin marketplace add https://git.cafe/dynd/xpd.git
 codex plugin add xpd@xpd
 ```
 
@@ -53,10 +53,10 @@ style = "strict"
 
 ## Agent skill
 
-Install all bundled skills with `npx skills add bjoernaagaard/xpd`, or export the version-matched core skill into a single project with `xpd skill`.
+Install all bundled skills with `npx skills add https://git.cafe/dynd/xpd.git`, or export the version-matched core skill into a single project with `xpd skill`.
 
 ```sh
-npx skills add bjoernaagaard/xpd
+npx skills add https://git.cafe/dynd/xpd.git
 mkdir -p .claude/skills/xpd && xpd skill > .claude/skills/xpd/SKILL.md
 ```
 

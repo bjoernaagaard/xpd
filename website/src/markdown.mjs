@@ -1,6 +1,10 @@
-export const REPO_URL = 'https://github.com/bjoernaagaard/xpd';
+export const REPO_URL = 'https://git.cafe/dynd/xpd';
+const pagesProject = process.env.CLOUDFLARE_PAGES_PROJECT;
+export const siteUrl = pagesProject
+  ? new URL(`https://${pagesProject}.pages.dev/`)
+  : new URL('https://bjoernaagaard.github.io/xpd/');
 
-export const editUrl = (path) => `${REPO_URL}/edit/main/${path}`;
+export const editUrl = (path) => `${REPO_URL}/blob/main/${path}`;
 
 /** The text of a YAML scalar, as JSON, which YAML reads as the same string. */
 export const yaml = (value) => JSON.stringify(value);

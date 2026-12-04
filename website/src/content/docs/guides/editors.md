@@ -82,7 +82,7 @@ version = "0.0.1"
 schema_version = 1
 authors = ["Your Name <you@example.com>"]
 description = "Starts the xpd language server for Python files"
-repository = "https://github.com/bjoernaagaard/xpd"
+repository = "https://git.cafe/dynd/xpd"
 
 [language_servers.xpd]
 name = "xpd"

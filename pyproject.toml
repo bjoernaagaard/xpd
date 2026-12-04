@@ -22,7 +22,7 @@ dependencies = [
 
 [project.urls]
 Documentation = "https://bjoernaagaard.github.io/xpd/"
-Repository = "https://github.com/bjoernaagaard/xpd"
+Repository = "https://git.cafe/dynd/xpd"
 
 [tool.maturin]
 bindings = "bin"

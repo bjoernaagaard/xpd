@@ -105,14 +105,14 @@ Run `xpd <command> -h` or read the [command reference](https://bjoernaagaard.git
 Install the xpd plugin in Claude Code or Codex to check Python edits automatically and enable the 4-tool MCP server and all 5 bundled skills (`xpd`, `xpd-animate`, `xpd-enhance`, `xpd-look`, `xpd-quest`) in one step.
 
 ```sh
-claude plugin marketplace add bjoernaagaard/xpd
+claude plugin marketplace add https://git.cafe/dynd/xpd.git
 claude plugin install xpd@xpd
 ```
 
 | Goal | Setup | Guide |
 | --- | --- | --- |
 | Connect agents with MCP and bundled skills | Install the Claude Code or Codex plugin | [Claude Code and other agents](https://bjoernaagaard.github.io/xpd/guides/claude-code/) |
-| Install only the agent skills | `npx skills add bjoernaagaard/xpd` | [Agent skills](https://bjoernaagaard.github.io/xpd/guides/claude-code/#agent-skill) |
+| Install only the agent skills | `npx skills add https://git.cafe/dynd/xpd.git` | [Agent skills](https://bjoernaagaard.github.io/xpd/guides/claude-code/#agent-skill) |
 | Add discovery gate and ManimGX animation MCP tools | `claude mcp add xpd -- uvx xpd mcp` | [Connect an agent with MCP](https://bjoernaagaard.github.io/xpd/guides/mcp/) |
 | Run a unified read-only repository audit | `xpd audit src/ --since main` | [Audit a repository](https://bjoernaagaard.github.io/xpd/guides/audit/) |
 | Lint, quick-fix, and view workspace hints in an editor | Configure `xpd lsp` | [Use xpd in an editor](https://bjoernaagaard.github.io/xpd/guides/editors/) |

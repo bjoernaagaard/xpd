@@ -127,7 +127,7 @@ flowchart TD
 
 ## Index a new library pack
 
-Review the pinned wheel and tagged source before generating `indexes/<package>.json`. Add a row to [the preprocessing inventory](https://github.com/bjoernaagaard/xpd/blob/main/indexes/coverage/preprocessing.json) with the release evidence, expected public names, and reasons for exclusions. Use real task phrases for representative discovery checks. Include an exclusion reason when the library has no model-input, target, grouping, or training-weight APIs.
+Review the pinned wheel and tagged source before generating `indexes/<package>.json`. Add a row to [the preprocessing inventory](https://git.cafe/dynd/xpd/blob/main/indexes/coverage/preprocessing.json) with the release evidence, expected public names, and reasons for exclusions. Use real task phrases for representative discovery checks. Include an exclusion reason when the library has no model-input, target, grouping, or training-weight APIs.
 
 Index generation checks the candidate before writing under `indexes/`. After rebuilding, run `cargo xtask check-preprocessing` to check exact lookup, categories, and task discovery through the bundled CLI. Then regenerate vectors and run the full discovery check.
 

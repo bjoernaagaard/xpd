@@ -21,7 +21,6 @@ on:
       - mcp.json
       - licenses/**
       - LICENSE-*
-      - .github/actions/build-setup/**
       - .github/workflows/docs.yml
       - .github/scripts/check_ci_budget.py
   push:
@@ -35,7 +34,8 @@ jobs:
   build:
     permissions:
       contents: read
-    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted", "homelab"]') || 'ubuntu-latest' }}
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ${{ fromJSON('["self-hosted", "homelab"]') }}
     timeout-minutes: 12
     concurrency:
       group: docs-build-${{ github.event.pull_request.number || github.ref }}
@@ -46,12 +46,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           clean: false
-      - if: runner.environment != 'self-hosted'
-        uses: ./.github/actions/build-setup
-        with:
-          save-cache: 'false'
-      - if: runner.environment == 'self-hosted'
-        run: |
+      - run: |
           git clean -fd
           if [ -L target ]; then rm target; fi
           mkdir -p target
@@ -63,6 +58,7 @@ jobs:
       - run: mise run docs
         env:
           MISE_TASK_RUN_AUTO_INSTALL: "false"
+          CLOUDFLARE_PAGES_PROJECT: ${{ vars.CLOUDFLARE_PAGES_PROJECT }}
           XPD_NEWEST_LIBRARIES: ${{ github.event_name == 'schedule' && '1' || '' }}
       - name: Enforce Docs performance budget
         run: |
@@ -71,3 +67,10 @@ jobs:
             --self-hosted-max-seconds 150 \
             --hosted-max-seconds 300 \
             --require-file ~/.cache/xpd/models/embeddinggemma-300M-Q8_0.gguf
+      - name: Deploy to Cloudflare Pages
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && vars.CLOUDFLARE_PAGES_PROJECT != '' && env.CLOUDFLARE_API_TOKEN != ''
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_PAGES_API_TOKEN }}
+          CLOUDFLARE_PAGES_PROJECT: ${{ vars.CLOUDFLARE_PAGES_PROJECT }}
+          CLOUDFLARE_ACCOUNT_ID: 2e6636e054d79ee37ac0ba4a0ba60728
+        run: npx wrangler pages deploy site --project-name "$CLOUDFLARE_PAGES_PROJECT" --branch "$GITHUB_REF_NAME"

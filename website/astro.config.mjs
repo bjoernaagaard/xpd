@@ -4,7 +4,7 @@ import { defineConfig } from 'astro/config';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { editUrl, REPO_URL } from './src/markdown.mjs';
+import { editUrl, REPO_URL, siteUrl } from './src/markdown.mjs';
 import { PACKS, packPage } from './src/packs.mjs';
 import { peleMermaidPlugin } from './src/pele.mjs';
 
@@ -17,8 +17,8 @@ function rulePackSidebar() {
 }
 
 export default defineConfig({
-  site: 'https://bjoernaagaard.github.io',
-  base: '/xpd',
+  site: siteUrl.origin,
+  base: siteUrl.pathname,
   output: 'static',
   outDir: '../site',
   markdown: {
@@ -32,7 +32,7 @@ export default defineConfig({
       title: 'xpd',
       description: 'Static linter, library index, and recorded review workbench for Python.',
       customCss: ['./src/styles/pele.css'],
-      social: [{ icon: 'github', label: 'GitHub', href: REPO_URL }],
+      social: [{ icon: 'external', label: 'GitCafe', href: REPO_URL }],
       editLink: { baseUrl: editUrl('website/') },
       sidebar: [
         { label: 'Get started', link: '/' },
