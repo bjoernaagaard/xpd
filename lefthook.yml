@@ -3,6 +3,8 @@ pre-commit:
   jobs:
     - name: ci budget
       run: python3 .github/scripts/check_ci_budget.py --static
+    - name: blocking gate
+      run: python3 .github/scripts/check_blocking_gate.py
     - name: comments
       run: uv run tools/comments.py lint
     - name: cargo fmt

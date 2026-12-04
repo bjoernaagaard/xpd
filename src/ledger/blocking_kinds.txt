@@ -3,3 +3,5 @@
 # A kind enters this file when an oracle that can prove a finding wrong labelled at least 30 of
 # its findings, at least 90% were right, and the lower end of the Wilson 95% interval is at
 # least 75%. No kind has met that yet, so every finding of these workflows is advice.
+# `.github/scripts/check_blocking_gate.py` fails the commit when a kind here lacks those labels
+# in `.github/blocking-kinds/labels.csv`.

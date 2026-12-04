@@ -1,0 +1,356 @@
+workflow,kind,repo,commit,place,label,oracle,why
+discover,error-message-prefix,pudl,838aed4,devtools/check_against_nightly.py:74,false,git grep -F for the longest fixed part of the message,fixed part 'geometries differ' is on 1 lines
+discover,error-message-prefix,pudl,838aed4,src/pudl/analysis/record_linkage/embed_dataframe.py:328,false,git grep -F for the longest fixed part of the message,fixed part 'is not in dataframe columns.' is on 1 lines
+discover,error-message-prefix,pudl,838aed4,src/pudl/dagster/io_managers.py:372,false,git grep -F for the longest fixed part of the message,fixed part 'has null values!' is on 1 lines
+discover,error-message-prefix,pudl,838aed4,src/pudl/deploy/pudl.py:204,true,git grep -F for the longest fixed part of the message,fixed part 'must be a file!' is on 2 lines
+discover,error-message-prefix,pudl,838aed4,src/pudl/deploy/pudl.py:211,true,git grep -F for the longest fixed part of the message,fixed part 'must be a file!' is on 2 lines
+discover,error-message-prefix,pudl,838aed4,src/pudl/extract/dbf.py:117,true,git grep -F for the longest fixed part of the message,fixed part 'not available for' is on 2 lines
+discover,error-message-prefix,pudl,838aed4,src/pudl/helpers.py:1777,false,git grep -F for the longest fixed part of the message,fixed part ': Standardization method requires numeri' is on 1 lines
+discover,error-message-prefix,pudl,838aed4,src/pudl/helpers.py:1794,false,git grep -F for the longest fixed part of the message,fixed part ': Values >100pct observed:' is on 1 lines
+discover,error-message-prefix,pudl,838aed4,src/pudl/helpers.py:608,false,git grep -F for the longest fixed part of the message,fixed part 'exists and clobber is' is on 1 lines
+discover,error-message-prefix,pudl,838aed4,src/pudl/scripts/dbt_helper.py:116,false,git grep -F for the longest fixed part of the message,fixed part 'does not define any source tables.' is on 1 lines
+discover,error-message-prefix,pudl,838aed4,src/pudl/scripts/dbt_helper.py:43,false,git grep -F for the longest fixed part of the message,fixed part 'has no data source segment.' is on 1 lines
+discover,error-message-prefix,pudl,838aed4,src/pudl/scripts/dghome.py:95,true,git grep -F for the longest fixed part of the message,fixed part 'does not exist.' is on 6 lines
+discover,error-message-prefix,pudl,838aed4,src/pudl/scripts/zenodo_data_release.py:505,false,git grep -F for the longest fixed part of the message,fixed part 'is not a directory!' is on 1 lines
+discover,error-message-prefix,pudl,838aed4,src/pudl/scripts/zenodo_data_release.py:749,true,git grep -F for the longest fixed part of the message,longest fixed part is 10 characters
+discover,error-message-prefix,pudl,838aed4,src/pudl/settings.py:335,false,git grep -F for the longest fixed part of the message,fixed part 'contains duplicate year values.' is on 1 lines
+discover,error-message-prefix,pudl,838aed4,src/pudl/settings.py:477,false,git grep -F for the longest fixed part of the message,fixed part 'is not a valid technology type.' is on 1 lines
+discover,error-message-prefix,pudl,838aed4,src/pudl/settings.py:486,false,git grep -F for the longest fixed part of the message,fixed part 'is not a valid processing level.' is on 1 lines
+discover,error-message-prefix,pudl,838aed4,src/pudl/settings.py:77,false,git grep -F for the longest fixed part of the message,"fixed part ""is missing required '"" is on 1 lines"
+discover,error-message-prefix,pudl,838aed4,src/pudl/transform/eia.py:872,false,git grep -F for the longest fixed part of the message,fixed part 'is neither a static nor an annual column' is on 1 lines
+discover,error-message-prefix,pudl,838aed4,src/pudl/transform/ferc1.py:2188,false,git grep -F for the longest fixed part of the message,fixed part ': Final dataframe is empty!!!' is on 1 lines
+discover,error-message-prefix,pudl,838aed4,src/pudl/transform/ferc1.py:2192,false,git grep -F for the longest fixed part of the message,fixed part 'is entirely NULL!' is on 1 lines
+discover,error-message-prefix,pudl,838aed4,src/pudl/transform/ferc1.py:3915,false,git grep -F for the longest fixed part of the message,fixed part ': Expected 2 records for found:' is on 1 lines
+discover,error-message-prefix,pudl,838aed4,src/pudl/workspace/resource_cache.py:202,true,git grep -F for the longest fixed part of the message,fixed part 'not found at' is on 2 lines
+discover,error-message-prefix,pudl,838aed4,src/pudl/workspace/resource_cache.py:345,true,git grep -F for the longest fixed part of the message,fixed part 'not found in the layered cache' is on 2 lines
+discover,error-message-prefix,pudl,838aed4,tests/unit/scripts/zenodo_data_release_test.py:58,true,git grep -F for the longest fixed part of the message,longest fixed part is 5 characters
+discover,error-message-prefix,urllib3,90afd7d8,src/urllib3/util/url.py:430,true,git grep -F for the longest fixed part of the message,fixed part 'is not a valid host' is on 2 lines
+discover,error-message-prefix,urllib3,90afd7d8,src/urllib3/util/url.py:473,false,git grep -F for the longest fixed part of the message,fixed part 'is not a valid request URI' is on 1 lines
+discover,error-message-prefix,urllib3,90afd7d8,src/urllib3/util/url.py:545,false,git grep -F for the longest fixed part of the message,fixed part 'is not a valid host or port' is on 1 lines
+discover,hasattr-probe,urllib3,90afd7d8,dummyserver/testcase.py:154,true,urllib3's tests with every hasattr call recorded,outcomes seen: [True]
+discover,hasattr-probe,urllib3,90afd7d8,dummyserver/testcase.py:158,false,urllib3's tests with every hasattr call recorded,"outcomes seen: [False, True]"
+discover,hasattr-probe,urllib3,90afd7d8,src/urllib3/_collections.py:362,true,urllib3's tests with every hasattr call recorded,outcomes seen: [True]
+discover,hasattr-probe,urllib3,90afd7d8,src/urllib3/_collections.py:362,true,urllib3's tests with every hasattr call recorded,outcomes seen: [True]
+discover,hasattr-probe,urllib3,90afd7d8,src/urllib3/_collections.py:57,false,urllib3's tests with every hasattr call recorded,"outcomes seen: [False, True]"
+discover,hasattr-probe,urllib3,90afd7d8,src/urllib3/_collections.py:57,false,urllib3's tests with every hasattr call recorded,"outcomes seen: [False, True]"
+discover,hasattr-probe,urllib3,90afd7d8,src/urllib3/connection.py:1092,false,urllib3's tests with every hasattr call recorded,"outcomes seen: [False, True]"
+discover,hasattr-probe,urllib3,90afd7d8,src/urllib3/connectionpool.py:378,true,urllib3's tests with every hasattr call recorded,outcomes seen: [True]
+discover,hasattr-probe,urllib3,90afd7d8,src/urllib3/contrib/pyopenssl.py:75,true,urllib3's tests with every hasattr call recorded,outcomes seen: [True]
+discover,hasattr-probe,urllib3,90afd7d8,src/urllib3/contrib/pyopenssl.py:75,true,urllib3's tests with every hasattr call recorded,outcomes seen: [True]
+discover,hasattr-probe,urllib3,90afd7d8,src/urllib3/contrib/pyopenssl.py:78,true,urllib3's tests with every hasattr call recorded,outcomes seen: [True]
+discover,hasattr-probe,urllib3,90afd7d8,src/urllib3/contrib/pyopenssl.py:78,true,urllib3's tests with every hasattr call recorded,outcomes seen: [True]
+discover,hasattr-probe,urllib3,90afd7d8,src/urllib3/contrib/pyopenssl.py:81,true,urllib3's tests with every hasattr call recorded,outcomes seen: [True]
+discover,hasattr-probe,urllib3,90afd7d8,src/urllib3/contrib/pyopenssl.py:81,true,urllib3's tests with every hasattr call recorded,outcomes seen: [True]
+discover,hasattr-probe,urllib3,90afd7d8,src/urllib3/http2/connection.py:183,false,urllib3's tests with every hasattr call recorded,"outcomes seen: [False, True]"
+discover,hasattr-probe,urllib3,90afd7d8,src/urllib3/response.py:1352,false,urllib3's tests with every hasattr call recorded,"outcomes seen: [False, True]"
+discover,hasattr-probe,urllib3,90afd7d8,src/urllib3/response.py:1354,false,urllib3's tests with every hasattr call recorded,"outcomes seen: [False, True]"
+discover,hasattr-probe,urllib3,90afd7d8,src/urllib3/response.py:1362,false,urllib3's tests with every hasattr call recorded,"outcomes seen: [False, True]"
+discover,hasattr-probe,urllib3,90afd7d8,src/urllib3/response.py:1373,true,urllib3's tests with every hasattr call recorded,outcomes seen: [True]
+discover,hasattr-probe,urllib3,90afd7d8,src/urllib3/response.py:1385,false,urllib3's tests with every hasattr call recorded,"outcomes seen: [False, True]"
+discover,hasattr-probe,urllib3,90afd7d8,src/urllib3/response.py:809,false,urllib3's tests with every hasattr call recorded,"outcomes seen: [False, True]"
+discover,hasattr-probe,urllib3,90afd7d8,src/urllib3/util/request.py:264,false,urllib3's tests with every hasattr call recorded,"outcomes seen: [False, True]"
+discover,hasattr-probe,urllib3,90afd7d8,src/urllib3/util/ssl_.py:419,false,urllib3's tests with every hasattr call recorded,"outcomes seen: [False, True]"
+discover,hasattr-probe,urllib3,90afd7d8,src/urllib3/util/ssltransport.py:43,false,urllib3's tests with every hasattr call recorded,"outcomes seen: [False, True]"
+discover,hasattr-probe,urllib3,90afd7d8,test/port_helpers.py:100,true,urllib3's tests with every hasattr call recorded,outcomes seen: [True]
+discover,hasattr-probe,urllib3,90afd7d8,test/port_helpers.py:112,true,urllib3's tests with every hasattr call recorded,outcomes seen: [False]
+discover,hasattr-probe,urllib3,90afd7d8,test/port_helpers.py:94,true,urllib3's tests with every hasattr call recorded,outcomes seen: [True]
+discover,hasattr-probe,urllib3,90afd7d8,test/tz_stub.py:25,true,urllib3's tests with every hasattr call recorded,outcomes seen: [True]
+discover,import-alias,pudl,838aed4,devtools/memory_profile.py:29,false,"Python ast over every import of the module, and py.typed","dagster as dg: 35 files use this alias, 0 files use another name"
+discover,import-alias,pudl,838aed4,src/pudl/analysis/spatial.py:7,true,"Python ast over every import of the module, and py.typed","geopandas as gpd: 17 files use this alias, 3 files use another name"
+discover,import-alias,pudl,838aed4,src/pudl/dagster/asset_checks.py:35,true,"Python ast over every import of the module, and py.typed","pandera.pandas as pr_pandas: 3 files use this alias, 3 files use another name"
+discover,import-alias,pudl,838aed4,src/pudl/dagster/asset_checks.py:36,false,"Python ast over every import of the module, and py.typed","pandera.polars as pr_polars: 3 files use this alias, 0 files use another name"
+discover,import-alias,pudl,838aed4,src/pudl/dagster/assets/__init__.py:20,false,"Python ast over every import of the module, and py.typed","dagster as dg: 35 files use this alias, 0 files use another name"
+discover,import-alias,pudl,838aed4,src/pudl/dagster/assets/core/datapackage.py:24,false,"Python ast over every import of the module, and py.typed","dagster as dg: 35 files use this alias, 0 files use another name"
+discover,import-alias,pudl,838aed4,src/pudl/dagster/assets/core/eiaapi_electricity.py:8,false,"Python ast over every import of the module, and py.typed","dagster as dg: 35 files use this alias, 0 files use another name"
+discover,import-alias,pudl,838aed4,src/pudl/dagster/assets/core/static.py:11,false,"Python ast over every import of the module, and py.typed","dagster as dg: 35 files use this alias, 0 files use another name"
+discover,import-alias,pudl,838aed4,src/pudl/dagster/assets/raw/ferc_to_sqlite.py:16,false,"Python ast over every import of the module, and py.typed","dagster as dg: 35 files use this alias, 0 files use another name"
+discover,import-alias,pudl,838aed4,src/pudl/dagster/build.py:14,false,"Python ast over every import of the module, and py.typed","dagster as dg: 35 files use this alias, 0 files use another name"
+discover,import-alias,pudl,838aed4,src/pudl/extract/ferceqr.py:11,false,"Python ast over every import of the module, and py.typed","dagster as dg: 35 files use this alias, 0 files use another name"
+discover,import-alias,pudl,838aed4,src/pudl/extract/sec10k.py:13,false,"Python ast over every import of the module, and py.typed","dagster as dg: 35 files use this alias, 0 files use another name"
+discover,import-alias,pudl,838aed4,src/pudl/helpers.py:28,true,"Python ast over every import of the module, and py.typed","geopandas as gpd: 17 files use this alias, 3 files use another name"
+discover,import-alias,pudl,838aed4,src/pudl/metadata/classes.py:22,true,"Python ast over every import of the module, and py.typed","pandera.pandas as pr_pandas: 3 files use this alias, 3 files use another name"
+discover,import-alias,pudl,838aed4,src/pudl/metadata/dtypes.py:33,false,"Python ast over every import of the module, and py.typed","geoarrow.pyarrow as geoarrow: 1 files use this alias, 0 files use another name"
+discover,import-alias,pudl,838aed4,src/pudl/metadata/dtypes.py:40,true,"Python ast over every import of the module, and py.typed",DATETIME as SQLITE_DATETIME: the file binds DATETIME 0 other times
+discover,import-alias,pudl,838aed4,src/pudl/metadata/dtypes.py:41,true,"Python ast over every import of the module, and py.typed",TypeEngine as SATypeEngine: the file binds TypeEngine 0 other times
+discover,import-alias,pudl,838aed4,src/pudl/output/sec10k.py:8,false,"Python ast over every import of the module, and py.typed","dagster as dg: 35 files use this alias, 0 files use another name"
+discover,import-alias,pudl,838aed4,tests/unit/analysis/spatial_test.py:6,true,"Python ast over every import of the module, and py.typed","geopandas as gpd: 17 files use this alias, 3 files use another name"
+discover,import-alias,pudl,838aed4,tests/unit/analysis/state_demand_test.py:5,true,"Python ast over every import of the module, and py.typed","geopandas as gpd: 17 files use this alias, 3 files use another name"
+discover,import-alias,pudl,838aed4,tests/unit/dagster/asset_checks_test.py:34,false,"Python ast over every import of the module, and py.typed","dagster as dg: 35 files use this alias, 0 files use another name"
+discover,import-alias,pudl,838aed4,tests/unit/dagster/asset_checks_test.py:35,true,"Python ast over every import of the module, and py.typed","geopandas as gpd: 17 files use this alias, 3 files use another name"
+discover,import-alias,pudl,838aed4,tests/unit/dagster/resources_test.py:17,true,"Python ast over every import of the module, and py.typed",resources as dagster_resources: the file binds resources 0 other times
+discover,import-alias,pudl,838aed4,tests/unit/extract/xbrl_test.py:8,false,"Python ast over every import of the module, and py.typed","dagster as dg: 35 files use this alias, 0 files use another name"
+discover,import-alias,pudl,838aed4,tests/unit/metadata/metadata_test.py:15,false,"Python ast over every import of the module, and py.typed","pandera.polars as pr_polars: 3 files use this alias, 0 files use another name"
+discover,import-alias,pudl,838aed4,tests/unit/metadata/metadata_test.py:17,false,"Python ast over every import of the module, and py.typed","pyarrow as pa: 6 files use this alias, 0 files use another name"
+discover,import-alias,pudl,838aed4,tests/unit/settings_test.py:14,false,"Python ast over every import of the module, and py.typed","pudl.settings as _settings_module: 1 files use this alias, 0 files use another name"
+discover,import-alias,pudl,838aed4,tests/unit/transform/eia923_test.py:9,false,"Python ast over every import of the module, and py.typed","pudl.transform.eia923 as eia923: 1 files use this alias, 0 files use another name"
+discover,import-alias,pudl,838aed4,tests/unit/transform/epacems_test.py:5,false,"Python ast over every import of the module, and py.typed","pudl.transform.epacems as epacems: 1 files use this alias, 0 files use another name"
+discover,import-alias,pudl,838aed4,tests/unit/transform/ferceqr_test.py:5,false,"Python ast over every import of the module, and py.typed","dagster as dg: 35 files use this alias, 0 files use another name"
+discover,import-alias,pudl,838aed4,tests/unit/transform/vcerare_test.py:9,false,"Python ast over every import of the module, and py.typed","pudl.transform.vcerare as vcerare: 1 files use this alias, 0 files use another name"
+discover,import-alias,urllib3,90afd7d8,src/urllib3/_request_methods.py:3,true,"Python ast over every import of the module, and py.typed","json as _json: 3 files use this alias, 2 files use another name"
+discover,import-alias,urllib3,90afd7d8,src/urllib3/connection.py:24,true,"Python ast over every import of the module, and py.typed",probe as http2_probe: the file binds probe 0 other times
+discover,import-alias,urllib3,90afd7d8,src/urllib3/connection.py:43,false,"Python ast over every import of the module, and py.typed","PEP 484 explicit re-export, py.typed present"
+discover,import-alias,urllib3,90afd7d8,src/urllib3/contrib/emscripten/response.py:8,false,"Python ast over every import of the module, and py.typed","PEP 484 explicit re-export, py.typed present"
+discover,import-alias,urllib3,90afd7d8,src/urllib3/http2/__init__.py:27,true,"Python ast over every import of the module, and py.typed",util as urllib3_util: the file binds util 0 other times
+discover,import-alias,urllib3,90afd7d8,src/urllib3/http2/__init__.py:29,true,"Python ast over every import of the module, and py.typed",ssl_ as urllib3_util_ssl: the file binds ssl_ 0 other times
+discover,import-alias,urllib3,90afd7d8,src/urllib3/http2/__init__.py:47,true,"Python ast over every import of the module, and py.typed",ssl_ as urllib3_util_ssl: the file binds ssl_ 0 other times
+discover,import-alias,urllib3,90afd7d8,src/urllib3/response.py:16,true,"Python ast over every import of the module, and py.typed",timeout as SocketTimeout: the file binds timeout 0 other times
+discover,import-alias,urllib3,90afd7d8,src/urllib3/response.py:23,true,"Python ast over every import of the module, and py.typed","brotlicffi as brotli: 2 files use this alias, 1 files use another name"
+discover,import-alias,urllib3,90afd7d8,src/urllib3/util/request.py:25,true,"Python ast over every import of the module, and py.typed","brotlicffi as _unused_module_brotli: 1 files use this alias, 2 files use another name"
+discover,import-alias,urllib3,90afd7d8,src/urllib3/util/request.py:35,true,"Python ast over every import of the module, and py.typed",zstd as _unused_module_zstd: the file binds zstd 0 other times
+discover,import-alias,urllib3,90afd7d8,src/urllib3/util/request.py:37,true,"Python ast over every import of the module, and py.typed",zstd as _unused_module_zstd: the file binds zstd 0 other times
+discover,import-alias,urllib3,90afd7d8,test/__init__.py:22,true,"Python ast over every import of the module, and py.typed","brotlicffi as brotli: 2 files use this alias, 1 files use another name"
+discover,import-alias,urllib3,90afd7d8,test/conftest.py:16,false,"Python ast over every import of the module, and py.typed","urllib3.http2.probe as http2_probe: 2 files use this alias, 0 files use another name"
+discover,import-alias,urllib3,90afd7d8,test/conftest.py:391,true,"Python ast over every import of the module, and py.typed",connection as urllib3_connection: the file binds connection 0 other times
+discover,import-alias,urllib3,90afd7d8,test/contrib/test_socks.py:6,true,"Python ast over every import of the module, and py.typed",getaddrinfo as real_getaddrinfo: the file binds getaddrinfo 0 other times
+discover,import-alias,urllib3,90afd7d8,test/test_collections.py:8,true,"Python ast over every import of the module, and py.typed",RecentlyUsedContainer as Container: the file binds RecentlyUsedContainer 0 other times
+discover,import-alias,urllib3,90afd7d8,test/test_connection.py:26,false,"Python ast over every import of the module, and py.typed",CertificateError as ImplementationCertificateError: the file binds CertificateError 1 other times
+discover,import-alias,urllib3,90afd7d8,test/with_dummyserver/test_https.py:30,false,"Python ast over every import of the module, and py.typed","urllib3.http2.probe as http2_probe: 2 files use this alias, 0 files use another name"
+discover,module-private-name,pudl,838aed4,src/pudl/analysis/allocate_gen_fuel.py:1259,false,git grep -w for the name in every other file,_allocate_unassociated_pm_records: named in 0 other files
+discover,module-private-name,pudl,838aed4,src/pudl/analysis/record_linkage/eia_ferc1_train.py:126,false,git grep -w for the name in every other file,_is_best_match: named in 0 other files
+discover,module-private-name,pudl,838aed4,src/pudl/analysis/record_linkage/eia_ferc1_train.py:359,false,git grep -w for the name in every other file,_check_id_consistency: named in 0 other files
+discover,module-private-name,pudl,838aed4,src/pudl/analysis/timeseries_cleaning.py:139,false,git grep -w for the name in every other file,_shift_utc: named in 0 other files
+discover,module-private-name,pudl,838aed4,src/pudl/analysis/timeseries_cleaning.py:1962,false,git grep -w for the name in every other file,_resolve_imputation_methods: named in 0 other files
+discover,module-private-name,pudl,838aed4,src/pudl/dagster/assets/core/datapackage.py:293,false,git grep -w for the name in every other file,_apply_stats: named in 0 other files
+discover,module-private-name,pudl,838aed4,src/pudl/dagster/assets/core/datapackage.py:37,false,git grep -w for the name in every other file,_TEMPLATES_DIR: named in 0 other files
+discover,module-private-name,pudl,838aed4,src/pudl/dagster/assets/core/unmapped_ids.py:112,false,git grep -w for the name in every other file,_eia923_plant_id_tables: named in 0 other files
+discover,module-private-name,pudl,838aed4,src/pudl/dagster/assets/core/unmapped_ids.py:40,false,git grep -w for the name in every other file,_write_unmapped_ids_csv: named in 0 other files
+discover,module-private-name,pudl,838aed4,src/pudl/dagster/assets/deploy/ferceqr.py:403,true,git grep -w for the name in every other file,_promote_target: named in 1 other files
+discover,module-private-name,pudl,838aed4,src/pudl/dagster/assets/deploy/ferceqr.py:798,false,git grep -w for the name in every other file,_deploy_source_partitions: named in 0 other files
+discover,module-private-name,pudl,838aed4,src/pudl/dagster/assets/deploy/ferceqr.py:839,false,git grep -w for the name in every other file,_source_backfill_id: named in 0 other files
+discover,module-private-name,pudl,838aed4,src/pudl/dagster/assets/raw/ferc_to_sqlite.py:132,false,git grep -w for the name in every other file,_download_zipped_outputs: named in 0 other files
+discover,module-private-name,pudl,838aed4,src/pudl/dagster/sensors.py:45,false,git grep -w for the name in every other file,_backfill_sensor_skip_reason_or_runs: named in 0 other files
+discover,module-private-name,pudl,838aed4,src/pudl/dbt_schema.py:26,false,git grep -w for the name in every other file,_normalize_descriptions: named in 0 other files
+discover,module-private-name,pudl,838aed4,src/pudl/deploy/pudl.py:352,false,git grep -w for the name in every other file,_upload_to_path: named in 0 other files
+discover,module-private-name,pudl,838aed4,src/pudl/extract/ferceqr.py:91,true,git grep -w for the name in every other file,_extract_ident: named in 1 other files
+discover,module-private-name,pudl,838aed4,src/pudl/metadata/classes.py:119,false,git grep -w for the name in every other file,_format_for_sql: named in 0 other files
+discover,module-private-name,pudl,838aed4,src/pudl/output/eia930.py:31,false,git grep -w for the name in every other file,_out_eia930__hourly_operations: named in 0 other files
+discover,module-private-name,pudl,838aed4,src/pudl/scripts/pudl_datastore.py:38,false,git grep -w for the name in every other file,_parse_key_values: named in 0 other files
+discover,module-private-name,pudl,838aed4,src/pudl/transform/eia860.py:23,true,git grep -w for the name in every other file,_core_eia860__ownership: named in 2 other files
+discover,module-private-name,pudl,838aed4,src/pudl/transform/eia861.py:1040,false,git grep -w for the name in every other file,_core_eia861__balancing_authority: named in 0 other files
+discover,module-private-name,pudl,838aed4,src/pudl/transform/eiaapi.py:88,false,git grep -w for the name in every other file,_transform_timeseries: named in 0 other files
+discover,module-private-name,pudl,838aed4,src/pudl/transform/epacems.py:245,false,git grep -w for the name in every other file,_partitioned_path: named in 0 other files
+discover,module-private-name,pudl,838aed4,src/pudl/transform/rus12.py:165,false,git grep -w for the name in every other file,_core_rus12__yearly_long_term_debt: named in 0 other files
+discover,module-private-name,pudl,838aed4,src/pudl/transform/rus12.py:24,false,git grep -w for the name in every other file,_core_rus12__yearly_meeting_and_board: named in 0 other files
+discover,module-private-name,pudl,838aed4,src/pudl/transform/rus7.py:500,false,git grep -w for the name in every other file,_core_rus7__yearly_loans: named in 0 other files
+discover,module-private-name,pudl,838aed4,src/pudl/transform/vcerare.py:287,true,git grep -w for the name in every other file,_check_for_valid_counties: named in 1 other files
+discover,module-private-name,pudl,838aed4,tests/unit/analysis/allocate_gen_fuel_test.py:189,false,git grep -w for the name in every other file,_report_periods: named in 0 other files
+discover,module-private-name,pudl,838aed4,tests/unit/dagster/databases_test.py:219,false,git grep -w for the name in every other file,_row_count: named in 0 other files
+discover,module-private-name,pudl,838aed4,tests/unit/dagster/ferceqr_deployment_test.py:78,false,git grep -w for the name in every other file,_mock_deploy_dependencies: named in 0 other files
+discover,module-private-name,pudl,838aed4,tests/unit/dbt_schema_test.py:24,true,git grep -w for the name in every other file,_make_resource: named in 1 other files
+discover,module-private-name,pudl,838aed4,tests/unit/extract/ferceqr_test.py:44,false,git grep -w for the name in every other file,_touch: named in 0 other files
+discover,module-private-name,pudl,838aed4,tests/unit/extract/file_map_test.py:19,false,git grep -w for the name in every other file,_read_packaged_file_map: named in 0 other files
+discover,module-private-name,pudl,838aed4,tests/unit/extract/metadata_consistency_test.py:264,false,git grep -w for the name in every other file,_pages_with_files: named in 0 other files
+discover,module-private-name,pudl,838aed4,tests/unit/extract/metadata_consistency_test.py:280,false,git grep -w for the name in every other file,_value: named in 0 other files
+discover,module-private-name,pudl,838aed4,tests/unit/extract/metadata_consistency_test.py:69,false,git grep -w for the name in every other file,_mapped: named in 0 other files
+discover,module-private-name,pudl,838aed4,tests/unit/helpers_test.py:1906,false,git grep -w for the name in every other file,_forensics_records: named in 0 other files
+discover,module-private-name,pudl,838aed4,tests/unit/metadata/harvest_test.py:368,false,git grep -w for the name in every other file,_build_resource: named in 0 other files
+discover,module-private-name,pudl,838aed4,tests/unit/metadata/metadata_test.py:543,false,git grep -w for the name in every other file,_categorical_pk_resource: named in 0 other files
+discover,module-private-name,pudl,838aed4,tests/unit/transform/eia_test.py:22,false,git grep -w for the name in every other file,_tied_rows: named in 0 other files
+discover,module-private-name,urllib3,90afd7d8,src/urllib3/_collections.py:39,false,git grep -w for the name in every other file,_Sentinel: named in 0 other files
+discover,module-private-name,urllib3,90afd7d8,src/urllib3/response.py:388,true,git grep -w for the name in every other file,_get_decoder: named in 1 other files
+discover,module-private-name,urllib3,90afd7d8,src/urllib3/response.py:67,true,git grep -w for the name in every other file,_MAX_CHUNK_LINE_LENGTH: named in 1 other files
+discover,module-private-name,urllib3,90afd7d8,src/urllib3/util/ssl_.py:31,true,git grep -w for the name in every other file,_is_has_never_check_common_name_reliable: named in 1 other files
+discover,module-private-name,urllib3,90afd7d8,src/urllib3/util/url.py:19,false,git grep -w for the name in every other file,_SCHEME_RE: named in 0 other files
+discover,module-private-name,urllib3,90afd7d8,src/urllib3/util/url.py:31,false,git grep -w for the name in every other file,_HEX_PAT: named in 0 other files
+discover,module-private-name,urllib3,90afd7d8,test/__init__.py:82,false,git grep -w for the name in every other file,_can_resolve: named in 0 other files
+discover,module-private-name,urllib3,90afd7d8,test/contrib/emscripten/conftest.py:21,false,git grep -w for the name in every other file,_get_coverage_filename: named in 0 other files
+discover,module-private-name,urllib3,90afd7d8,test/contrib/test_socks.py:97,false,git grep -w for the name in every other file,_set_up_fake_getaddrinfo: named in 0 other files
+optimize,loop-invariant-call,pudl,838aed4,src/pudl/analysis/operational_characteristics.py:803,true,Python ast names read by the call and assigned in the loop,the loop assigns nothing the call reads
+optimize,loop-invariant-call,pudl,838aed4,src/pudl/analysis/operational_characteristics.py:827,true,Python ast names read by the call and assigned in the loop,the loop assigns nothing the call reads
+optimize,loop-invariant-call,pudl,838aed4,src/pudl/analysis/timeseries_cleaning.py:1567,true,Python ast names read by the call and assigned in the loop,the loop assigns nothing the call reads
+optimize,loop-invariant-call,pudl,838aed4,src/pudl/analysis/timeseries_cleaning.py:635,true,Python ast names read by the call and assigned in the loop,the loop assigns nothing the call reads
+optimize,loop-invariant-call,pudl,838aed4,src/pudl/analysis/timeseries_cleaning.py:789,true,Python ast names read by the call and assigned in the loop,the loop assigns nothing the call reads
+optimize,loop-invariant-call,pudl,838aed4,src/pudl/extract/eia923.py:47,true,Python ast names read by the call and assigned in the loop,the loop assigns nothing the call reads
+optimize,loop-invariant-call,pudl,838aed4,src/pudl/extract/eia923.py:47,true,Python ast names read by the call and assigned in the loop,the loop assigns nothing the call reads
+optimize,loop-invariant-call,pudl,838aed4,src/pudl/extract/extractor.py:417,true,Python ast names read by the call and assigned in the loop,the loop assigns nothing the call reads
+optimize,loop-invariant-call,pudl,838aed4,src/pudl/settings.py:109,false,Python ast names read by the call and assigned in the loop,the loop assigns part_name
+optimize,loop-invariant-call,pudl,838aed4,src/pudl/transform/phmsagas.py:676,false,Python ast names read by the call and assigned in the loop,the loop assigns value_column
+optimize,loop-invariant-call,pudl,838aed4,src/pudl/validate/dbt.py:142,true,Python ast names read by the call and assigned in the loop,the loop assigns nothing the call reads
+optimize,repeated-call,pudl,838aed4,devtools/check_against_nightly.py:70,true,Python ast control flow of the reported lines,0 of 1 line pairs cannot both run in one call
+optimize,repeated-call,pudl,838aed4,src/pudl/analysis/operational_characteristics.py:273,true,Python ast control flow of the reported lines,0 of 6 line pairs cannot both run in one call
+optimize,repeated-call,pudl,838aed4,src/pudl/analysis/operational_characteristics.py:283,true,Python ast control flow of the reported lines,0 of 1 line pairs cannot both run in one call
+optimize,repeated-call,pudl,838aed4,src/pudl/analysis/operational_characteristics.py:418,true,Python ast control flow of the reported lines,0 of 3 line pairs cannot both run in one call
+optimize,repeated-call,pudl,838aed4,src/pudl/analysis/operational_characteristics.py:552,true,Python ast control flow of the reported lines,0 of 1 line pairs cannot both run in one call
+optimize,repeated-call,pudl,838aed4,src/pudl/analysis/record_linkage/eia_ferc1_record_linkage.py:705,true,Python ast control flow of the reported lines,0 of 1 line pairs cannot both run in one call
+optimize,repeated-call,pudl,838aed4,src/pudl/analysis/record_linkage/eia_ferc1_record_linkage.py:760,true,Python ast control flow of the reported lines,0 of 1 line pairs cannot both run in one call
+optimize,repeated-call,pudl,838aed4,src/pudl/analysis/timeseries_cleaning.py:1314,true,Python ast control flow of the reported lines,0 of 1 line pairs cannot both run in one call
+optimize,repeated-call,pudl,838aed4,src/pudl/dagster/asset_checks.py:258,false,Python ast control flow of the reported lines,3 of 3 line pairs cannot both run in one call
+optimize,repeated-call,pudl,838aed4,src/pudl/dagster/assets/deploy/ferceqr.py:494,false,Python ast control flow of the reported lines,1 of 1 line pairs cannot both run in one call
+optimize,repeated-call,pudl,838aed4,src/pudl/dagster/assets/deploy/ferceqr.py:959,true,Python ast control flow of the reported lines,0 of 1 line pairs cannot both run in one call
+optimize,repeated-call,pudl,838aed4,src/pudl/dagster/assets/deploy/ferceqr.py:966,false,Python ast control flow of the reported lines,1 of 1 line pairs cannot both run in one call
+optimize,repeated-call,pudl,838aed4,src/pudl/dagster/provenance.py:161,false,Python ast control flow of the reported lines,3 of 3 line pairs cannot both run in one call
+optimize,repeated-call,pudl,838aed4,src/pudl/dagster/resources.py:243,false,Python ast control flow of the reported lines,1 of 1 line pairs cannot both run in one call
+optimize,repeated-call,pudl,838aed4,src/pudl/deploy/pudl.py:610,true,Python ast control flow of the reported lines,0 of 1 line pairs cannot both run in one call
+optimize,repeated-call,pudl,838aed4,src/pudl/helpers.py:2310,true,Python ast control flow of the reported lines,0 of 1 line pairs cannot both run in one call
+optimize,repeated-call,pudl,838aed4,src/pudl/helpers.py:2340,false,Python ast control flow of the reported lines,1 of 1 line pairs cannot both run in one call
+optimize,repeated-call,pudl,838aed4,src/pudl/helpers.py:2435,true,Python ast control flow of the reported lines,0 of 1 line pairs cannot both run in one call
+optimize,repeated-call,pudl,838aed4,src/pudl/helpers.py:3023,true,Python ast control flow of the reported lines,0 of 1 line pairs cannot both run in one call
+optimize,repeated-call,pudl,838aed4,src/pudl/metadata/classes.py:2449,true,Python ast control flow of the reported lines,0 of 1 line pairs cannot both run in one call
+optimize,repeated-call,pudl,838aed4,src/pudl/metadata/classes.py:2453,true,Python ast control flow of the reported lines,3 of 6 line pairs cannot both run in one call
+optimize,repeated-call,pudl,838aed4,src/pudl/output/eia.py:870,true,Python ast control flow of the reported lines,0 of 1 line pairs cannot both run in one call
+optimize,repeated-call,pudl,838aed4,src/pudl/output/ferc1.py:1874,true,Python ast control flow of the reported lines,0 of 1 line pairs cannot both run in one call
+optimize,repeated-call,pudl,838aed4,src/pudl/scripts/auto_match_utilities.py:309,true,Python ast control flow of the reported lines,0 of 1 line pairs cannot both run in one call
+optimize,repeated-call,pudl,838aed4,src/pudl/scripts/zenodo_data_release.py:245,true,Python ast control flow of the reported lines,0 of 1 line pairs cannot both run in one call
+optimize,repeated-call,pudl,838aed4,src/pudl/scripts/zenodo_data_release.py:771,true,Python ast control flow of the reported lines,0 of 1 line pairs cannot both run in one call
+optimize,repeated-call,pudl,838aed4,src/pudl/transform/eia176.py:1343,true,Python ast control flow of the reported lines,0 of 1 line pairs cannot both run in one call
+optimize,repeated-call,pudl,838aed4,src/pudl/transform/eia176.py:408,true,Python ast control flow of the reported lines,0 of 1 line pairs cannot both run in one call
+optimize,repeated-call,pudl,838aed4,src/pudl/transform/eia923.py:1105,true,Python ast control flow of the reported lines,0 of 1 line pairs cannot both run in one call
+optimize,repeated-call,pudl,838aed4,src/pudl/transform/eia923.py:66,true,Python ast control flow of the reported lines,0 of 1 line pairs cannot both run in one call
+optimize,repeated-call,pudl,838aed4,src/pudl/transform/epamats.py:91,true,Python ast control flow of the reported lines,0 of 1 line pairs cannot both run in one call
+optimize,repeated-call,pudl,838aed4,src/pudl/transform/ferc1.py:2029,true,Python ast control flow of the reported lines,0 of 1 line pairs cannot both run in one call
+optimize,repeated-call,pudl,838aed4,src/pudl/transform/ferc1.py:2288,true,Python ast control flow of the reported lines,0 of 1 line pairs cannot both run in one call
+optimize,repeated-call,pudl,838aed4,src/pudl/transform/ferc1.py:3055,true,Python ast control flow of the reported lines,0 of 1 line pairs cannot both run in one call
+optimize,repeated-call,pudl,838aed4,src/pudl/transform/ferc1.py:7201,true,Python ast control flow of the reported lines,0 of 1 line pairs cannot both run in one call
+optimize,repeated-call,pudl,838aed4,src/pudl/transform/nrelatb.py:381,true,Python ast control flow of the reported lines,0 of 1 line pairs cannot both run in one call
+optimize,repeated-call,pudl,838aed4,src/pudl/transform/vcerare.py:220,true,Python ast control flow of the reported lines,0 of 1 line pairs cannot both run in one call
+optimize,repeated-call,pudl,838aed4,src/pudl/transform/vcerare.py:464,true,Python ast control flow of the reported lines,0 of 3 line pairs cannot both run in one call
+optimize,repeated-call,pudl,838aed4,src/pudl/workspace/datastore.py:347,true,Python ast control flow of the reported lines,0 of 1 line pairs cannot both run in one call
+optimize,repeated-call,pudl,838aed4,src/pudl/workspace/datastore.py:386,true,Python ast control flow of the reported lines,0 of 1 line pairs cannot both run in one call
+optimize,repeated-call,pudl,838aed4,src/pudl/workspace/datastore.py:537,true,Python ast control flow of the reported lines,0 of 1 line pairs cannot both run in one call
+optimize,repeated-call,urllib3,90afd7d8,dummyserver/testcase.py:108,true,Python ast control flow of the reported lines,0 of 3 line pairs cannot both run in one call
+optimize,repeated-call,urllib3,90afd7d8,src/urllib3/connection.py:1063,true,Python ast control flow of the reported lines,0 of 1 line pairs cannot both run in one call
+optimize,repeated-call,urllib3,90afd7d8,src/urllib3/connection.py:847,true,Python ast control flow of the reported lines,0 of 1 line pairs cannot both run in one call
+optimize,repeated-call,urllib3,90afd7d8,src/urllib3/util/retry.py:528,true,Python ast control flow of the reported lines,0 of 1 line pairs cannot both run in one call
+optimize,repeated-call,urllib3,90afd7d8,src/urllib3/util/url.py:399,true,Python ast control flow of the reported lines,0 of 1 line pairs cannot both run in one call
+optimize,repeated-call,urllib3,90afd7d8,test/__init__.py:210,false,Python ast control flow of the reported lines,1 of 1 line pairs cannot both run in one call
+optimize,repeated-mask,pudl,838aed4,src/pudl/analysis/allocate_gen_fuel.py:1293,true,Python ast control flow of the reported lines,0 of 1 line pairs cannot both run in one call
+optimize,repeated-mask,pudl,838aed4,src/pudl/analysis/allocate_gen_fuel.py:1421,true,Python ast control flow of the reported lines,0 of 1 line pairs cannot both run in one call
+optimize,repeated-mask,pudl,838aed4,src/pudl/analysis/record_linkage/eia_ferc1_record_linkage.py:760,true,Python ast control flow of the reported lines,0 of 1 line pairs cannot both run in one call
+optimize,repeated-mask,pudl,838aed4,src/pudl/analysis/spatial.py:107,true,Python ast control flow of the reported lines,0 of 1 line pairs cannot both run in one call
+optimize,repeated-mask,pudl,838aed4,src/pudl/output/ferc1.py:3101,true,Python ast control flow of the reported lines,0 of 1 line pairs cannot both run in one call
+optimize,repeated-mask,pudl,838aed4,src/pudl/output/ferc1.py:784,true,Python ast control flow of the reported lines,0 of 1 line pairs cannot both run in one call
+optimize,repeated-mask,pudl,838aed4,src/pudl/transform/eia860.py:1065,true,Python ast control flow of the reported lines,0 of 1 line pairs cannot both run in one call
+optimize,repeated-mask,pudl,838aed4,src/pudl/transform/eia860.py:302,true,Python ast control flow of the reported lines,0 of 1 line pairs cannot both run in one call
+optimize,repeated-mask,pudl,838aed4,src/pudl/transform/eia860.py:358,true,Python ast control flow of the reported lines,0 of 1 line pairs cannot both run in one call
+optimize,repeated-mask,pudl,838aed4,src/pudl/transform/eia923.py:1204,true,Python ast control flow of the reported lines,0 of 1 line pairs cannot both run in one call
+optimize,repeated-mask,pudl,838aed4,src/pudl/transform/ferc1.py:1990,true,Python ast control flow of the reported lines,0 of 1 line pairs cannot both run in one call
+optimize,repeated-mask,pudl,838aed4,src/pudl/transform/ferc1.py:6343,true,Python ast control flow of the reported lines,0 of 1 line pairs cannot both run in one call
+optimize,repeated-mask,pudl,838aed4,src/pudl/transform/ferc1.py:7185,true,Python ast control flow of the reported lines,0 of 1 line pairs cannot both run in one call
+optimize,repeated-mask,pudl,838aed4,src/pudl/transform/ferc714.py:1358,true,Python ast control flow of the reported lines,0 of 1 line pairs cannot both run in one call
+optimize,repeated-mask,pudl,838aed4,src/pudl/transform/phmsagas.py:216,true,Python ast control flow of the reported lines,0 of 3 line pairs cannot both run in one call
+optimize,repeated-mask,pudl,838aed4,src/pudl/transform/rus7.py:138,true,Python ast control flow of the reported lines,0 of 3 line pairs cannot both run in one call
+optimize,repeated-mask,pudl,838aed4,src/pudl/transform/sec10k.py:550,true,Python ast control flow of the reported lines,0 of 1 line pairs cannot both run in one call
+optimize,repeated-mask,pudl,838aed4,src/pudl/transform/sec10k.py:787,true,Python ast control flow of the reported lines,0 of 1 line pairs cannot both run in one call
+optimize,repeated-mask,pudl,838aed4,src/pudl/transform/vcerare.py:464,true,Python ast control flow of the reported lines,0 of 1 line pairs cannot both run in one call
+optimize,repeated-mask,pudl,838aed4,src/pudl/validate/quality.py:59,true,Python ast control flow of the reported lines,0 of 1 line pairs cannot both run in one call
+untangle,copy,pudl,838aed4,src/pudl/extract/ferc1.py:456-464;src/pudl/extract/ferc714.py:155-163,true,"jscpd on the same lines, and Python ast for the shape","jscpd agrees True, shape code"
+untangle,copy,pudl,838aed4,src/pudl/extract/rus12.py:30-36;src/pudl/extract/rus7.py:30-36,true,"jscpd on the same lines, and Python ast for the shape","jscpd agrees True, shape code"
+untangle,copy,pudl,838aed4,src/pudl/logging_helpers.py:12-24;tests/conftest.py:838-850,false,"jscpd on the same lines, and Python ast for the shape","jscpd agrees True, shape code+literal"
+untangle,copy,pudl,838aed4,src/pudl/metadata/resources/eia923.py:1027-1052;src/pudl/metadata/resources/eia923.py:1067-1092;src/pudl/metadata/resources/eia923.py:1107-1132,false,"jscpd on the same lines, and Python ast for the shape","jscpd agrees True, shape literal"
+untangle,copy,pudl,838aed4,src/pudl/metadata/resources/eia923.py:1057-1096;src/pudl/metadata/resources/eia923.py:1097-1136,false,"jscpd on the same lines, and Python ast for the shape","jscpd agrees False, shape literal"
+untangle,copy,pudl,838aed4,src/pudl/metadata/resources/eia923.py:267-295;src/pudl/metadata/resources/eia923.py:310-338;src/pudl/metadata/resources/eia923.py:353-381,false,"jscpd on the same lines, and Python ast for the shape","jscpd agrees True, shape literal"
+untangle,copy,pudl,838aed4,src/pudl/metadata/resources/eia923.py:300-342;src/pudl/metadata/resources/eia923.py:343-385,false,"jscpd on the same lines, and Python ast for the shape","jscpd agrees False, shape literal"
+untangle,copy,pudl,838aed4,src/pudl/metadata/resources/eia923.py:514-558;src/pudl/metadata/resources/eia923.py:559-603,false,"jscpd on the same lines, and Python ast for the shape","jscpd agrees True, shape literal"
+untangle,copy,pudl,838aed4,src/pudl/metadata/resources/eia923.py:633-649;src/pudl/metadata/resources/eia923.py:664-680;src/pudl/metadata/resources/eia923.py:695-711,false,"jscpd on the same lines, and Python ast for the shape","jscpd agrees True, shape literal"
+untangle,copy,pudl,838aed4,src/pudl/metadata/resources/eia923.py:654-684;src/pudl/metadata/resources/eia923.py:685-715,false,"jscpd on the same lines, and Python ast for the shape","jscpd agrees False, shape literal"
+untangle,copy,pudl,838aed4,src/pudl/metadata/resources/eia923.py:790-831;src/pudl/metadata/resources/eia923.py:832-873,false,"jscpd on the same lines, and Python ast for the shape","jscpd agrees False, shape literal"
+untangle,copy,pudl,838aed4,src/pudl/metadata/resources/eiaaeo.py:93-109;src/pudl/metadata/resources/eiaaeo.py:138-154,false,"jscpd on the same lines, and Python ast for the shape","jscpd agrees True, shape literal"
+untangle,copy,pudl,838aed4,src/pudl/metadata/resources/rus12.py:412-429;src/pudl/metadata/resources/rus7.py:351-368,false,"jscpd on the same lines, and Python ast for the shape","jscpd agrees False, shape literal"
+untangle,copy,pudl,838aed4,src/pudl/metadata/resources/rus12.py:722-740;src/pudl/metadata/resources/rus7.py:687-705,false,"jscpd on the same lines, and Python ast for the shape","jscpd agrees False, shape literal"
+untangle,copy,pudl,838aed4,src/pudl/output/ferc714.py:87-98;src/pudl/output/ferc714.py:99-110;src/pudl/output/ferc714.py:111-122,false,"jscpd on the same lines, and Python ast for the shape","jscpd agrees True, shape literal"
+untangle,copy,pudl,838aed4,src/pudl/transform/ferc1.py:2788-2798;src/pudl/transform/ferc1.py:3337-3347,true,"jscpd on the same lines, and Python ast for the shape","jscpd agrees True, shape code"
+untangle,copy,pudl,838aed4,tests/unit/analysis/plant_parts_eia_test.py:498-514;tests/unit/analysis/plant_parts_eia_test.py:594-610,true,"jscpd on the same lines, and Python ast for the shape","jscpd agrees True, shape code"
+untangle,copy,pudl,838aed4,tests/unit/analysis/plant_parts_eia_test.py:516-532;tests/unit/analysis/plant_parts_eia_test.py:612-628,true,"jscpd on the same lines, and Python ast for the shape","jscpd agrees True, shape code"
+untangle,copy,pudl,838aed4,tests/unit/analysis/spatial_test.py:151-160;tests/unit/analysis/spatial_test.py:170-179,false,"jscpd on the same lines, and Python ast for the shape","jscpd agrees True, shape literal"
+untangle,copy,pudl,838aed4,tests/unit/analysis/spatial_test.py:253-259;tests/unit/analysis/spatial_test.py:267-273,false,"jscpd on the same lines, and Python ast for the shape","jscpd agrees True, shape literal"
+untangle,copy,pudl,838aed4,tests/unit/helpers_test.py:136-151;tests/unit/helpers_test.py:188-203;tests/unit/helpers_test.py:342-357,true,"jscpd on the same lines, and Python ast for the shape","jscpd agrees True, shape code"
+untangle,copy,pudl,838aed4,tests/unit/output/ferc1_test.py:355-362;tests/unit/output/ferc1_test.py:380-387;tests/unit/output/ferc1_test.py:408-415,true,"jscpd on the same lines, and Python ast for the shape","jscpd agrees True, shape code"
+untangle,copy,pudl,838aed4,tests/unit/validate/dbt_helper_test.py:284-301;tests/unit/validate/dbt_helper_test.py:302-319,false,"jscpd on the same lines, and Python ast for the shape","jscpd agrees True, shape literal"
+untangle,copy,pudl,838aed4,tests/unit/validate/dbt_helper_test.py:625-652;tests/unit/validate/dbt_helper_test.py:654-681,false,"jscpd on the same lines, and Python ast for the shape","jscpd agrees False, shape signature"
+untangle,copy,urllib3,90afd7d8,src/urllib3/_base_connection.py:79-93;src/urllib3/connection.py:517-528;src/urllib3/contrib/emscripten/connection.py:85-99,false,"jscpd on the same lines, and Python ast for the shape","jscpd agrees True, shape literal+signature"
+untangle,copy,urllib3,90afd7d8,src/urllib3/connection.py:322-329;src/urllib3/connection.py:376-383,true,"jscpd on the same lines, and Python ast for the shape","jscpd agrees True, shape code"
+untangle,copy,urllib3,90afd7d8,src/urllib3/connection.py:777-788;src/urllib3/contrib/emscripten/connection.py:242-253,false,"jscpd on the same lines, and Python ast for the shape","jscpd agrees True, shape signature"
+untangle,copy,urllib3,90afd7d8,src/urllib3/contrib/emscripten/emscripten_fetch_worker.js:39-47;src/urllib3/contrib/emscripten/emscripten_fetch_worker.js:99-107,false,"jscpd on the same lines, and Python ast for the shape","jscpd agrees False, shape unparsed"
+untangle,copy,urllib3,90afd7d8,test/contrib/test_socks.py:411-435;test/contrib/test_socks.py:452-476,false,"jscpd on the same lines, and Python ast for the shape","jscpd agrees False, shape code"
+untangle,copy,urllib3,90afd7d8,test/test_http2_connection.py:260-270;test/test_http2_connection.py:374-384,true,"jscpd on the same lines, and Python ast for the shape","jscpd agrees True, shape code"
+untangle,copy,urllib3,90afd7d8,test/test_response.py:1763-1772;test/test_response.py:1787-1796,false,"jscpd on the same lines, and Python ast for the shape","jscpd agrees True, shape signature"
+untangle,copy,urllib3,90afd7d8,test/with_dummyserver/test_https.py:243-250;test/with_dummyserver/test_https.py:294-301,true,"jscpd on the same lines, and Python ast for the shape","jscpd agrees True, shape code"
+untangle,copy,urllib3,90afd7d8,test/with_dummyserver/test_https.py:258-264;test/with_dummyserver/test_https.py:273-279,true,"jscpd on the same lines, and Python ast for the shape","jscpd agrees True, shape code"
+untangle,copy,urllib3,90afd7d8,test/with_dummyserver/test_proxy_poolmanager.py:633-641;test/with_dummyserver/test_proxy_poolmanager.py:683-691,false,"jscpd on the same lines, and Python ast for the shape","jscpd agrees False, shape signature"
+untangle,copy,urllib3,90afd7d8,test/with_dummyserver/test_proxy_poolmanager.py:84-89;test/with_dummyserver/test_proxy_poolmanager.py:929-934,true,"jscpd on the same lines, and Python ast for the shape","jscpd agrees True, shape code"
+untangle,copy,urllib3,90afd7d8,test/with_dummyserver/test_socketlevel.py:1073-1086;test/with_dummyserver/test_socketlevel.py:1106-1119,true,"jscpd on the same lines, and Python ast for the shape","jscpd agrees True, shape code"
+untangle,copy,urllib3,90afd7d8,test/with_dummyserver/test_socketlevel.py:1235-1251;test/with_dummyserver/test_socketlevel.py:1346-1362,true,"jscpd on the same lines, and Python ast for the shape","jscpd agrees True, shape code"
+untangle,copy,urllib3,90afd7d8,test/with_dummyserver/test_socketlevel.py:1513-1543;test/with_dummyserver/test_socketlevel.py:1571-1601,true,"jscpd on the same lines, and Python ast for the shape","jscpd agrees True, shape code"
+untangle,copy,urllib3,90afd7d8,test/with_dummyserver/test_socketlevel.py:1925-1950;test/with_dummyserver/test_socketlevel.py:1978-2003,true,"jscpd on the same lines, and Python ast for the shape","jscpd agrees True, shape code"
+untangle,copy,urllib3,90afd7d8,test/with_dummyserver/test_socketlevel.py:2357-2371;test/with_dummyserver/test_socketlevel.py:2989-3003,true,"jscpd on the same lines, and Python ast for the shape","jscpd agrees True, shape code"
+untangle,copy,urllib3,90afd7d8,test/with_dummyserver/test_socketlevel.py:2460-2470;test/with_dummyserver/test_socketlevel.py:2473-2483,false,"jscpd on the same lines, and Python ast for the shape","jscpd agrees False, shape code"
+untangle,copy,urllib3,90afd7d8,test/with_dummyserver/test_socketlevel.py:307-327;test/with_dummyserver/test_socketlevel.py:351-371;test/with_dummyserver/test_socketlevel.py:425-445,true,"jscpd on the same lines, and Python ast for the shape","jscpd agrees True, shape code"
+untangle,copy,urllib3,90afd7d8,test/with_dummyserver/test_socketlevel.py:748-766;test/with_dummyserver/test_socketlevel.py:863-881,true,"jscpd on the same lines, and Python ast for the shape","jscpd agrees True, shape code"
+untangle,test-only-helper,pudl,838aed4,src/pudl/analysis/record_linkage/eia_ferc1_train.py:314,false,"package layout, project docs, GitHub code search",called from catalyst-cooperative/rmi-ferc1-eia
+untangle,test-only-helper,pudl,838aed4,src/pudl/analysis/record_linkage/eia_ferc1_train.py:405,false,"package layout, project docs, GitHub code search",called from catalyst-cooperative/rmi-ferc1-eia
+untangle,test-only-helper,pudl,838aed4,src/pudl/analysis/spatial.py:119,true,"package layout, project docs, GitHub code search","shipped, undocumented, no outside caller found"
+untangle,test-only-helper,pudl,838aed4,src/pudl/analysis/spatial.py:210,true,"package layout, project docs, GitHub code search","shipped, undocumented, no outside caller found"
+untangle,test-only-helper,pudl,838aed4,src/pudl/analysis/spatial.py:51,true,"package layout, project docs, GitHub code search","shipped, undocumented, no outside caller found"
+untangle,test-only-helper,pudl,838aed4,src/pudl/analysis/state_demand.py:42,true,"package layout, project docs, GitHub code search","shipped, undocumented, no outside caller found"
+untangle,test-only-helper,pudl,838aed4,src/pudl/analysis/timeseries_cleaning.py:1413,true,"package layout, project docs, GitHub code search","shipped, undocumented, no outside caller found"
+untangle,test-only-helper,pudl,838aed4,src/pudl/analysis/timeseries_cleaning.py:1430,true,"package layout, project docs, GitHub code search","shipped, undocumented, no outside caller found"
+untangle,test-only-helper,pudl,838aed4,src/pudl/analysis/timeseries_evaluation.py:103,true,"package layout, project docs, GitHub code search","shipped, undocumented, no outside caller found"
+untangle,test-only-helper,pudl,838aed4,src/pudl/analysis/timeseries_evaluation.py:191,true,"package layout, project docs, GitHub code search","shipped, undocumented, no outside caller found"
+untangle,test-only-helper,pudl,838aed4,src/pudl/helpers.py:1946,true,"package layout, project docs, GitHub code search","shipped, undocumented, no outside caller found"
+untangle,test-only-helper,pudl,838aed4,src/pudl/helpers.py:2278,true,"package layout, project docs, GitHub code search","shipped, undocumented, no outside caller found"
+untangle,test-only-helper,pudl,838aed4,src/pudl/metadata/helpers.py:295,true,"package layout, project docs, GitHub code search","shipped, undocumented, no outside caller found"
+untangle,test-only-helper,pudl,838aed4,src/pudl/validate/quality.py:67,false,"package layout, project docs, GitHub code search",the project's own documentation names it as public API
+untangle,test-only-helper,urllib3,90afd7d8,dummyserver/socketserver.py:176,false,"package layout, project docs, GitHub code search",the definition is test support code that the package does not ship
+untangle,test-only-helper,urllib3,90afd7d8,dummyserver/socketserver.py:181,false,"package layout, project docs, GitHub code search",the definition is test support code that the package does not ship
+untangle,test-only-helper,urllib3,90afd7d8,dummyserver/testcase.py:181,false,"package layout, project docs, GitHub code search",the definition is test support code that the package does not ship
+untangle,test-only-helper,urllib3,90afd7d8,dummyserver/testcase.py:226,false,"package layout, project docs, GitHub code search",the definition is test support code that the package does not ship
+untangle,test-only-helper,urllib3,90afd7d8,dummyserver/testcase.py:28,false,"package layout, project docs, GitHub code search",the definition is test support code that the package does not ship
+untangle,test-only-helper,urllib3,90afd7d8,dummyserver/testcase.py:348,false,"package layout, project docs, GitHub code search",the definition is test support code that the package does not ship
+untangle,test-only-helper,urllib3,90afd7d8,dummyserver/testcase.py:49,false,"package layout, project docs, GitHub code search",the definition is test support code that the package does not ship
+untangle,test-only-helper,urllib3,90afd7d8,src/urllib3/connectionpool.py:1211,true,"package layout, project docs, GitHub code search","shipped, undocumented, no outside caller found"
+untangle,test-only-helper,urllib3,90afd7d8,src/urllib3/contrib/socks.py:173,false,"package layout, project docs, GitHub code search",the project's own documentation names it as public API
+untangle,test-only-helper,urllib3,90afd7d8,src/urllib3/fields.py:117,false,"package layout, project docs, GitHub code search",the project's own documentation names it as public API
+untangle,test-only-helper,urllib3,90afd7d8,src/urllib3/fields.py:135,false,"package layout, project docs, GitHub code search",the project's own documentation names it as public API
+untangle,test-only-helper,urllib3,90afd7d8,src/urllib3/fields.py:31,true,"package layout, project docs, GitHub code search","shipped, undocumented, no outside caller found"
+untangle,unreferenced,click,08b803c,src/click/decorators.py:96,false,"delete the definition, then ruff F821 and git grep over src, docs and tests",documented in docs/api.md
+untangle,unreferenced,click,08b803c,src/click/shell_completion.py:560,false,"delete the definition, then ruff F821 and git grep over src, docs and tests",documented in docs/shell-completion.md
+untangle,unreferenced,click,08b803c,src/click/testing.py:104,false,"delete the definition, then ruff F821 and git grep over src, docs and tests",used by CliRunner at src/click/testing.py:696
+untangle,unreferenced,click,08b803c,src/click/testing.py:141,false,"delete the definition, then ruff F821 and git grep over src, docs and tests","used by CliRunner, which docs/testing.md documents"
+untangle,unreferenced,click,08b803c,src/click/testing.py:162,false,"delete the definition, then ruff F821 and git grep over src, docs and tests",used by CliRunner
+untangle,unreferenced,click,08b803c,src/click/testing.py:180,false,"delete the definition, then ruff F821 and git grep over src, docs and tests",used by CliRunner
+untangle,unreferenced,click,08b803c,src/click/testing.py:235,false,"delete the definition, then ruff F821 and git grep over src, docs and tests",used by CliRunner at src/click/testing.py:461
+untangle,unreferenced,click,08b803c,src/click/testing.py:255,false,"delete the definition, then ruff F821 and git grep over src, docs and tests",documented in docs/api.md
+untangle,unreferenced,click,08b803c,src/click/testing.py:341,false,"delete the definition, then ruff F821 and git grep over src, docs and tests",documented in docs/testing.md
+untangle,unreferenced,pudl,838aed4,src/pudl/analysis/allocate_gen_fuel.py:1934,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,pudl,838aed4,src/pudl/analysis/record_linkage/eia_ferc1_train.py:220,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,pudl,838aed4,src/pudl/analysis/record_linkage/eia_ferc1_train.py:384,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,pudl,838aed4,src/pudl/analysis/record_linkage/eia_ferc1_train.py:581,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,pudl,838aed4,src/pudl/analysis/record_linkage/eia_ferc1_train.py:614,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,pudl,838aed4,src/pudl/analysis/record_linkage/eia_ferc1_train.py:630,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,pudl,838aed4,src/pudl/analysis/record_linkage/eia_ferc1_train.py:646,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,pudl,838aed4,src/pudl/analysis/record_linkage/eia_ferc1_train.py:666,false,"delete the definition, then ruff F821 and git grep",wrong: a devtools notebook calls it
+untangle,unreferenced,pudl,838aed4,src/pudl/analysis/record_linkage/embed_dataframe.py:361,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,pudl,838aed4,src/pudl/analysis/record_linkage/embed_dataframe.py:371,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,pudl,838aed4,src/pudl/analysis/record_linkage/embed_dataframe.py:387,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,pudl,838aed4,src/pudl/analysis/record_linkage/embed_dataframe.py:459,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,pudl,838aed4,src/pudl/analysis/service_territory.py:465,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,pudl,838aed4,src/pudl/analysis/service_territory.py:523,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,pudl,838aed4,src/pudl/analysis/timeseries_evaluation.py:243,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,pudl,838aed4,src/pudl/analysis/timeseries_evaluation.py:54,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,pudl,838aed4,src/pudl/glue/ferc1_eia.py:130,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,pudl,838aed4,src/pudl/helpers.py:1301,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,pudl,838aed4,src/pudl/helpers.py:1331,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,pudl,838aed4,src/pudl/helpers.py:1976,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,pudl,838aed4,src/pudl/helpers.py:1999,false,"delete the definition, then ruff F821 and git grep",wrong: devtools/debug-eia-etl.ipynb imports and calls it
+untangle,unreferenced,pudl,838aed4,src/pudl/helpers.py:233,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,pudl,838aed4,src/pudl/helpers.py:261,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,pudl,838aed4,src/pudl/helpers.py:309,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,pudl,838aed4,src/pudl/helpers.py:589,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,pudl,838aed4,src/pudl/helpers.py:613,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,pudl,838aed4,src/pudl/metadata/helpers.py:338,false,"delete the definition, then ruff F821 and git grep",wrong: doctests in metadata/classes.py call it
+untangle,unreferenced,pudl,838aed4,src/pudl/metadata/helpers.py:423,true,"delete the definition, then ruff F821 and git grep",right: only a docstring cross-reference names it
+untangle,unreferenced,pudl,838aed4,src/pudl/transform/classes.py:140,true,"delete the definition, then ruff F821 and git grep",right: only a docstring cross-reference names it
+untangle,unreferenced,pudl,838aed4,src/pudl/transform/eia861.py:732,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,pudl,838aed4,src/pudl/transform/eia923.py:816,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,pudl,838aed4,src/pudl/transform/eia923.py:843,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,pudl,838aed4,src/pudl/transform/ferc1.py:1466,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,pudl,838aed4,src/pudl/transform/ferc1.py:1587,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,pudl,838aed4,src/pudl/transform/ferc1.py:1604,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,pudl,838aed4,src/pudl/transform/ferc1.py:1616,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,pudl,838aed4,src/pudl/transform/ferc1.py:1628,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,pudl,838aed4,src/pudl/transform/ferc1.py:1649,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,pudl,838aed4,src/pudl/transform/ferc1.py:1869,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,pudl,838aed4,src/pudl/transform/ferc1.py:1890,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,pudl,838aed4,src/pudl/transform/ferc1.py:2037,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,urllib3,90afd7d8,dummyserver/socketserver.py:146,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,urllib3,90afd7d8,src/urllib3/contrib/emscripten/fetch.py:721,false,"delete the definition, then ruff F821 and git grep",wrong: tests and the module docstring call it
