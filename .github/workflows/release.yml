@@ -237,9 +237,6 @@ jobs:
     timeout-minutes: 10
     if: ${{ needs.plan.outputs.publish == 'true' }}
     needs: [plan, wheels, sdist]
-    environment: pypi
-    permissions:
-      id-token: write
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
       - name: Check the release version matches the sdist
@@ -251,10 +248,12 @@ jobs:
       - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
         with:
           enable-cache: false
-      - name: Publish
+      - name: Publish # jactionlint ignore=use-trusted-publishing
+        env:
+          UV_PUBLISH_TOKEN: ${{ secrets.UV_PUBLISH_TOKEN }}
         run: |
           set -o pipefail
-          uv publish --trusted-publishing always 'wheels-*/*' 2>&1 | tee publish.log || {
+          uv publish 'wheels-*/*' 2>&1 | tee publish.log || {
             echo "::error title=uv publish failed::$(grep -v '^Uploading\|^Publishing' publish.log | tail -n 6 | tr '\n' ' ')"
             exit 1
           }
@@ -286,27 +285,19 @@ jobs:
           published: 'true'
           version: ${{ needs.plan.outputs.version }}
 
-  github-release:
-    name: GitHub Release
-    runs-on: ubuntu-latest
+  gitcafe-release:
+    name: GitCafe Release
+    runs-on: ${{ fromJSON('["self-hosted", "homelab"]') }}
     timeout-minutes: 10
     if: ${{ needs.plan.outputs.publish == 'true' }}
     needs: [plan, wheels, sdist, publish]
     permissions:
-      id-token: write
-      attestations: write
       contents: write
     steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
-        with:
-          subject-path: 'wheels-*/*'
       - run: |
-          gh release create "$RELEASE_TAG" \
-            --repo "$GITHUB_REPOSITORY" \
+          cafe release create "$RELEASE_TAG" \
+            -R "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
-            --generate-notes \
-            wheels-*/*
+            --title "$RELEASE_TAG"
         env:
-          GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ needs.plan.outputs.tag }}
