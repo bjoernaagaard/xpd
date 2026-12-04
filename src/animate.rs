@@ -15,7 +15,6 @@ use crate::output::Format;
 const RUNNER: &str = include_str!("../py/animate.py");
 const WORKER: &str = include_str!("../py/animation_worker.py");
 const SEQUENCE: &str = include_str!("../skills/xpd-animate/examples/sequence.py");
-const MANIMGX_INDEX: &str = include_str!("../indexes/specialized/manimgx.json");
 
 #[derive(Clone, Copy, Debug, ValueEnum)]
 pub(crate) enum Recipe {
@@ -334,8 +333,8 @@ fn print_catalog_overview(
 }
 
 fn run_catalog(family: Option<&str>, format: Format) -> Result<ExitCode> {
-    let index: Index =
-        serde_json::from_str(MANIMGX_INDEX).context("cannot parse bundled ManimGX index")?;
+    let index: Index = serde_json::from_str(crate::index::manimgx_index_json()?)
+        .context("cannot parse bundled ManimGX index")?;
     let mut grouped: BTreeMap<&str, Vec<&Entry>> = BTreeMap::new();
     for entry in index
         .entries

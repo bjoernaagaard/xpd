@@ -32,6 +32,7 @@ libcst = { version = "1.9.0", default-features = false }
 llama-cpp-2 = { version = "0.1.161", default-features = false }
 lsp-server = "0.10.0"
 lsp-types = "0.97.0"
+miniz_oxide = "0.9.1"
 rayon = "1.12.0"
 regex = "1.13.1"
 serde = { version = "1.0.229", features = ["derive"] }
@@ -59,6 +60,7 @@ duroxide = { version = "=0.2.1", default-features = false, features = ["provider
 [build-dependencies]
 anyhow = "1.0.104"
 ast-grep-config = "0.51.3"
+miniz_oxide = "0.9.1"
 serde_json = "1.0.154"
 
 [lints.rust]
