@@ -215,6 +215,7 @@ impl WorkflowSurvey for FeatureEngineeringWorkflow<'_> {
         );
         let manifest = self.manifest.clone();
         Ok(SurveyOutput {
+            advice: Vec::new(),
             read: Read {
                 manifest,
                 graph,

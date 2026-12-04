@@ -10,7 +10,7 @@ executing project code. Choose the gate for the question at hand.
 
 | Question | Command | Failure condition |
 | --- | --- | --- |
-| Is the current tree clean? | `xpd audit <paths> --strict-clean --format json` | Any check issue, workflow finding, open fix or newly accepted debt. Use this gate to finish a full cleanup. |
+| Is the current tree clean? | `xpd audit <paths> --strict-clean --format json` | Any check issue, blocking workflow finding, open fix or newly accepted debt. In `untangle` only `unreferenced` blocks, and in `harden` only `dual-key-fallback`, `fallback-on-exception` and `rule-issue`. Every other kind of the two is in the `advice` list, which no run or audit counts. Use this gate to finish a full cleanup. |
 | Did the change introduce findings? | `xpd audit <paths> --since <commit> --fail-on-regression --format json` | New check issues or workflow findings relative to the commit. |
 | Did the ledger gain exceptions? | `xpd audit <paths> --fail-on-debt-increase --format json` | Newly accepted findings or checklist exceptions since the previous run. Add `--since <commit>` to compare against runs finished at or before that commit. |
 
@@ -30,8 +30,8 @@ Go, Rust, JavaScript, and TypeScript use source analysis without Python `xpd che
 
 | Track | Command | Key findings and special gates |
 | --- | --- | --- |
-| `untangle` | `xpd enhance untangle <paths> --limit 0 --format json` | Coupling (`--map` for Python, Go, Rust, JS, TS), copies, near copies, `look-alike` functions, classes and modules that share most of their code, parameters or name words, pass-through wrappers, `symbol-alias`, `getattr-shim`, `parameter-alias`, `defensive-coercion`, `reexport-hop`, dead or facade modules. Supports `--move <from> <to>`, `--inline-facade <file>` (`--apply`), and goals `shorter` or `design`. |
-| `harden` | `xpd enhance harden <paths> --limit 0 --format json` | Silent failures (`swallowed-exception`, `import-fallback`, `dual-key-fallback`, `fallback-on-exception`), fixed waits (`sleep-or-retry`), and skipped or flaky tests. Determinism gate runs `--check` twice and requires identical exit code and stdout SHA-256. See `xpd api xpd/recipe/reliability`. |
+| `untangle` | `xpd enhance untangle <paths> --limit 0 --format json` | Coupling (`--map` for Python, Go, Rust, JS, TS), copies, near copies, `look-alike` functions, classes and modules that share most of their code, parameters or name words, `parameter-alias`, dead modules. Supports `--move <from> <to>`, `--inline-facade <file>` (`--apply`), and goals `shorter` or `design`. |
+| `harden` | `xpd enhance harden <paths> --limit 0 --format json` | Silent failures (`dual-key-fallback`, `fallback-on-exception`), fixed waits (`sleep-or-retry`), and skipped or flaky tests. Determinism gate runs `--check` twice and requires identical exit code and stdout SHA-256. See `xpd api xpd/recipe/reliability`. |
 | `discover` | `xpd enhance discover <paths> --limit 0 --format json` | Plain-text searchability (`name-collision`, `generic-verb-name`, `vague-module-name`, `import-alias`, `wildcard-import`, `hasattr-probe`, `interpolated-key`, `error-message-prefix`). Renames that introduce a `name-collision` fail the gate. |
 | `optimize` | `xpd optimize <paths> --limit 0 --format json` | CPU, memory, and I/O waste (`repeated-call`, `repeated-mask`, `redundant-key-check`, `loop-invariant-call`, `linear-scan-in-loop`). Pass `--bench "<workload>"` and/or `--adapter perf.py` (`workloads()`, optional `targets()`, optional `comparators()`), with goals `faster`, `both`, or `design`. Follow honest-performance discipline: separate baseline speedup from target adequacy, track strong comparator gaps, hardware or cgroup ceilings, `p95` tail latency, loaded-code verification, and negative or abandoned results. |
 
@@ -64,9 +64,8 @@ When two xpd rules pull in different directions, the higher level wins.
 
 | Finding or edit | Findings it can introduce | Plan the fix |
 | --- | --- | --- |
-| `mixed-responsibilities` | `single-use-module`, `orphaned-module`, `reexport-hop` | Move related code to a module its callers already use. Update imports directly. |
-| `copy`, `near-copy`, `look-alike` | `volatile-import`, `constant-parameter`, `one-caller-parameter`, `pass-through` | Put shared behavior with its owner, redirect callers and parameterize only values that vary across callers. |
-| `one-value-branch` or inlining helpers | `python/function-too-large`, `python/module-too-large`, `python/multi-line-call-argument` | Simplify the branch and check caller size and call layout before inlining the body. |
+| `copy`, `near-copy`, `look-alike` | `volatile-import`, `constant-parameter`, `one-caller-parameter` | Put shared behavior with its owner, redirect callers and parameterize only values that vary across callers. |
+| Inlining helpers | `python/function-too-large`, `python/module-too-large`, `python/multi-line-call-argument` | Check caller size and call layout before inlining the body. |
 | `loop-invariant-call`, `matrix-reduced` | `default-argument`, structural findings in `untangle` | Compute reusable values where their inputs are stable. Keep the existing interface where possible and rescan the surrounding code. |
 
 ## `xpd rules`, `xpd equiv`, and `xpd doctor`

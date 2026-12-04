@@ -124,7 +124,6 @@ impl TrackRuleSet {
 
 /// Python-pack rules that `xpd enhance harden` maps to reliability kinds regardless of severity.
 pub(crate) const HARDEN_EXTRA_RULES: &[&str] = &[
-    "import-fallback",
     "dual-key-fallback",
     "fallback-on-exception",
     "test-skip",
@@ -136,6 +135,7 @@ pub(crate) const HARDEN_EXTRA_RULES: &[&str] = &[
 
 /// Python-pack rules excluded from `xpd enhance harden` even when severity is error.
 pub(crate) const HARDEN_EXCLUDED_RULES: &[&str] = &[
+    "import-fallback",
     "pass-through-function",
     "vague-module-name",
     "symbol-alias",
@@ -162,14 +162,7 @@ pub(crate) const DISCOVER_RULES: &[&str] = &[
 ];
 
 /// Python-pack rules that `xpd enhance untangle` maps to structural kinds.
-pub(crate) const UNTANGLE_RULES: &[&str] = &[
-    "pass-through-function",
-    "symbol-alias",
-    "getattr-shim",
-    "parameter-alias",
-    "defensive-type-coercion",
-    "vague-module-name",
-];
+pub(crate) const UNTANGLE_RULES: &[&str] = &["parameter-alias"];
 
 impl TrackRuleSet {
     fn matches_source_candidate(self, candidate: RuleCandidate<'_>) -> bool {

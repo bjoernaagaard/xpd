@@ -16,8 +16,6 @@ use super::{Finding, UntangleKind};
 const VOLATILE_COMMITS: usize = 8;
 /// Minimum lines before a module with zero importers is flagged as orphaned.
 const ORPHANED_MIN_LOC: usize = 10;
-/// Maximum importers before a re-export facade is treated as an established public surface.
-const FACADE_MAX_IMPORTERS: usize = 20;
 /// Minimum lines for a single-use helper module to be flagged as an inlining candidate.
 const SINGLE_USE_MIN_LOC: usize = 20;
 /// Maximum lines for a single-use helper module to be flagged as an inlining candidate.
@@ -294,122 +292,6 @@ impl<'m> ModuleImportGraph<'m> {
         findings
     }
 
-    /// Pure re-export forwarding modules that add indirection without owning logic.
-    pub(super) fn facades(&self) -> Vec<Finding> {
-        let mut dir_counts: HashMap<&Path, usize> = HashMap::new();
-        for module in self.modules {
-            if let Some(dir) = module.file.parent() {
-                *dir_counts.entry(dir).or_default() += 1;
-            }
-        }
-        let mut findings = Vec::new();
-        for (nth, module) in self.modules.iter().enumerate() {
-            let facts = &module.facts;
-            let importers = self.importers[nth].len();
-            if facts.zone != Zone::Production
-                || !facts.is_facade
-                || importers > FACADE_MAX_IMPORTERS
-            {
-                continue;
-            }
-            if is_init_py(&module.file)
-                && module
-                    .file
-                    .parent()
-                    .and_then(|dir| dir_counts.get(dir))
-                    .is_some_and(|&count| count > 1)
-            {
-                continue;
-            }
-            findings.push(facade_module_finding(
-                module.key(),
-                &module.shown,
-                facts.loc,
-                importers,
-            ));
-        }
-        findings
-    }
-
-    /// Imports that pull a symbol through a non-`__init__`, non-facade module that merely re-exports it.
-    pub(super) fn reexport_hops(&self) -> Vec<Finding> {
-        let index: HashMap<&Path, usize> = (self.modules.iter().enumerate())
-            .map(|(nth, module)| (module.file.as_path(), nth))
-            .collect();
-        let mut reexports: Vec<HashMap<&str, usize>> = vec![HashMap::new(); self.modules.len()];
-        for (mid_idx, mid) in self.modules.iter().enumerate() {
-            let facts = &mid.facts;
-            if facts.zone != Zone::Production || is_init_py(&mid.file) || facts.is_facade {
-                continue;
-            }
-            for import in &facts.imports {
-                if import.scope != ImportScope::TopLevel || import.name.is_none() {
-                    continue;
-                }
-                if facts.owned_names.contains(&import.bound) {
-                    continue;
-                }
-                if let Some(&origin_idx) = index.get(import.module.as_path())
-                    && origin_idx != mid_idx
-                {
-                    reexports[mid_idx]
-                        .entry(import.bound.as_str())
-                        .or_insert(origin_idx);
-                }
-            }
-            for (alias, target) in &facts.top_level_aliases {
-                if facts.owned_names.contains(alias) {
-                    continue;
-                }
-                if let Some(&origin_idx) = reexports[mid_idx].get(target.as_str()) {
-                    reexports[mid_idx]
-                        .entry(alias.as_str())
-                        .or_insert(origin_idx);
-                }
-            }
-        }
-        let mut findings = Vec::new();
-        for (caller_idx, caller) in self.modules.iter().enumerate() {
-            if caller.facts.zone != Zone::Production {
-                continue;
-            }
-            for import in &caller.facts.imports {
-                let Some(symbol) = import.name.as_deref() else {
-                    continue;
-                };
-                let Some(&mid_idx) = index.get(import.module.as_path()) else {
-                    continue;
-                };
-                if mid_idx == caller_idx {
-                    continue;
-                }
-                let Some(&origin_idx) = reexports[mid_idx].get(symbol) else {
-                    continue;
-                };
-                if origin_idx == caller_idx || origin_idx == mid_idx {
-                    continue;
-                }
-                let mid = &self.modules[mid_idx];
-                let origin = &self.modules[origin_idx];
-                findings.push(Finding {
-                    kind: UntangleKind::ReexportHop,
-                    key: format!("{}\n{}\n{symbol}", caller.key(), mid.key()),
-                    places: vec![
-                        FindingPlace::line(&caller.shown, import.line),
-                        FindingPlace::file(&mid.shown),
-                        FindingPlace::file(&origin.shown),
-                    ],
-                    evidence: format!(
-                        "{} imports `{symbol}` through {}, which does not define it; import it directly from {}.",
-                        caller.shown, mid.shown, origin.shown
-                    ),
-                    weight: 1,
-                });
-            }
-        }
-        findings
-    }
-
     /// Production helper modules imported by only one non-test file.
     pub(super) fn single_use(&self, entry_points: &EntryPoints) -> Vec<Finding> {
         if self.production_count() < 2 {
@@ -500,17 +382,6 @@ impl Tarjan<'_> {
     }
 }
 
-/// Builds a `VagueModule` finding for a production file whose path name is too generic.
-pub(super) fn vague_module_finding(key: &str, shown: &str) -> Finding {
-    Finding {
-        kind: UntangleKind::VagueModule,
-        key: format!("{key}\nvague-module"),
-        places: vec![FindingPlace::line(shown, 1)],
-        evidence: "This module's name does not say what it holds. Name it after its contents, and split it when the contents have no single name.".to_owned(),
-        weight: 1,
-    }
-}
-
 /// Builds an optional `VolatileEdge` when both caller and target have tracked git paths.
 pub(super) fn volatile_edge<'a>(
     caller_shown: &'a str,
@@ -565,29 +436,6 @@ pub(super) fn orphaned_module_finding(
         places: vec![FindingPlace::file(shown)],
         evidence: format!("No surveyed {language_label} file imports {shown} ({lines} lines)."),
         weight: lines,
-    }
-}
-
-/// Builds a `FacadeModule` finding for a pure re-export module with few importers.
-pub(super) fn facade_module_finding(
-    key: &str,
-    shown: &str,
-    lines: usize,
-    importer_count: usize,
-) -> Finding {
-    Finding {
-        kind: UntangleKind::FacadeModule,
-        key: key.to_owned(),
-        places: vec![FindingPlace::file(shown)],
-        evidence: format!(
-            "{shown} only re-exports names from other modules and has {importer_count} {}.",
-            if importer_count == 1 {
-                "importer"
-            } else {
-                "importers"
-            }
-        ),
-        weight: lines + (FACADE_MAX_IMPORTERS + 1).saturating_sub(importer_count),
     }
 }
 

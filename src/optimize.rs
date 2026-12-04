@@ -559,6 +559,7 @@ fn finish_survey(
         }
     }
     SurveyOutput {
+        advice: Vec::new(),
         read: Read {
             files: surveyed.len(),
             python: surveyed.iter().filter(|file| file.python.is_some()).count(),

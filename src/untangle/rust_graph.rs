@@ -197,18 +197,6 @@ pub(super) fn rust_findings(
             weight: module.loc.max(1),
         });
     }
-    for module in &graph.modules {
-        if !module.is_root && crate::discover::conventions::is_vague_module_path(&module.file) {
-            let key = tracked.get(&module.shown).unwrap_or(&module.shown);
-            findings.push(Finding {
-                kind: UntangleKind::VagueModule,
-                key: format!("{key}\nvague-module"),
-                places: vec![FindingPlace::line(&module.shown, 1)],
-                evidence: "This module's name does not say what it holds. Name it after its contents, and split it when the contents have no single name.".to_owned(),
-                weight: 1,
-            });
-        }
-    }
     let volatile_input = graph.edges.iter().filter_map(|edge| {
         let caller = &graph.modules[edge.from];
         let target = &graph.modules[edge.to];

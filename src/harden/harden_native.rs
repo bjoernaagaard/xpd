@@ -42,30 +42,6 @@ fn go_finding(
     time: Option<&str>,
     testing: Option<&str>,
 ) -> Option<(Kind, String)> {
-    if node.kind() == "if_statement" {
-        let condition = node.field("condition")?;
-        let body = node.field("consequence")?;
-        if condition.kind() == "binary_expression"
-            && condition.field("operator")?.text() == "!="
-            && empty_block(&body)
-        {
-            let left = condition.field("left")?;
-            let right = condition.field("right")?;
-            let (left, right) = (left.text(), right.text());
-            let error = |name: &str| matches!(name, "err" | "error");
-            if !(left == "nil" && error(&right) || right == "nil" && error(&left)) {
-                return None;
-            }
-            return Some((
-                Kind::SwallowedException,
-                format!(
-                    "An empty branch ignores the error in `{}`.",
-                    condition.text()
-                ),
-            ));
-        }
-        return None;
-    }
     if node.kind() != "call_expression" {
         return None;
     }
@@ -149,34 +125,9 @@ fn rust_finding(node: &Node<'_>, sleep_imports: &[RustSleepImport]) -> Option<(K
                 format!("The test `{}` is marked `#[ignore]`.", name.text()),
             ))
         }
-        "if_expression" => {
-            let condition = node.field("condition")?;
-            let pattern = condition.field("pattern")?;
-            let body = node.field("consequence")?;
-            if condition.kind() == "let_condition"
-                && pattern.kind() == "tuple_struct_pattern"
-                && pattern.field("type").is_some_and(|ty| ty.text() == "Err")
-                && empty_block(&body)
-            {
-                return Some((
-                    Kind::SwallowedException,
-                    "An empty if-let Err branch discards the error.".to_owned(),
-                ));
-            }
-            None
-        }
         "call_expression" => rust_sleep(node, sleep_imports),
         _ => None,
     }
-}
-
-fn empty_block(node: &Node<'_>) -> bool {
-    node.named_children()
-        .all(|child| match child.kind().as_ref() {
-            "line_comment" | "block_comment" | "comment" => true,
-            "statement_list" => child.named_children().all(|item| item.kind() == "comment"),
-            _ => false,
-        })
 }
 
 fn rust_sleep(node: &Node<'_>, sleep_imports: &[RustSleepImport]) -> Option<(Kind, String)> {

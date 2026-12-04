@@ -100,6 +100,12 @@ pub(crate) trait LedgerKind:
 
     fn group(self) -> Self::Group;
 
+    /// Whether a finding of this kind counts toward a recorded run and `xpd audit
+    /// --strict-clean`. A kind that does not is listed as advice, which no run has to clear.
+    fn blocks(self) -> bool {
+        true
+    }
+
     /// The line that the text prints above the kinds of `group`.
     fn heading(group: Self::Group) -> &'static str;
 
@@ -349,6 +355,8 @@ impl AuditSurvey {
 pub(crate) struct SurveyOutput<K, R> {
     pub(crate) read: R,
     pub(crate) findings: Vec<LedgerEntry<K>>,
+    /// The findings of kinds that do not block, which no run or audit counts.
+    pub(crate) advice: Vec<LedgerEntry<K>>,
     pub(crate) checklist: Vec<ChecklistEntry>,
 }
 
@@ -722,6 +730,7 @@ impl<K: LedgerKind> Select<K> {
         let mut ledger = Ledger::new(
             output.read,
             output.findings,
+            output.advice,
             output.checklist,
             packages,
             before,
@@ -927,6 +936,11 @@ pub(crate) struct Ledger<K: LedgerKind, R> {
     pub(crate) total: usize,
     /// The strongest findings of each kind, up to the limit.
     findings: Vec<LedgerEntry<K>>,
+    /// The findings of kinds that do not block, up to the limit. No run or audit counts them.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    advice: Vec<LedgerEntry<K>>,
+    /// Number of advice findings before limiting.
+    advice_total: usize,
     /// With `--since`: the findings of the commit that are gone today, up to the limit.
     #[serde(skip_serializing_if = "Option::is_none")]
     fixed: Option<Vec<LedgerEntry<K>>>,
@@ -953,6 +967,7 @@ impl<K: LedgerKind, R> Ledger<K, R> {
     fn new(
         read: R,
         mut findings: Vec<LedgerEntry<K>>,
+        advice: Vec<LedgerEntry<K>>,
         checklist: Vec<ChecklistEntry>,
         packages: Option<packages::WorkflowPackages>,
         since: Option<(String, Vec<LedgerEntry<K>>)>,
@@ -995,6 +1010,8 @@ impl<K: LedgerKind, R> Ledger<K, R> {
             shown,
             total,
             findings,
+            advice_total: advice.len(),
+            advice: listed.of(advice),
             fixed: fixed.map(|fixed| listed.of(fixed)),
             checklist,
             packages,
@@ -1070,6 +1087,16 @@ impl<K: LedgerKind, R> Ledger<K, R> {
                         kind.kind.name()
                     );
                 }
+            }
+        }
+        if self.advice_total > 0 {
+            let _ = writeln!(
+                text,
+                "\nAdvice, which no run or audit counts: {}",
+                self.advice_total
+            );
+            for entry in &self.advice {
+                let _ = writeln!(text, "  {}  {}", entry.finding.kind.name(), entry.text());
             }
         }
         if let (Some(fixed), Some(commit)) = (&self.fixed, &self.since) {

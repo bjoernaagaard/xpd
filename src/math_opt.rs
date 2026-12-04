@@ -485,6 +485,7 @@ impl WorkflowSurvey for MathOptWorkflow<'_> {
             entry.source_rule = source_rules.get(&entry.finding.key).cloned();
         }
         Ok(SurveyOutput {
+            advice: Vec::new(),
             read: OptRead { problems, facts },
             findings,
             checklist,

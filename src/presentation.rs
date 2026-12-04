@@ -1310,6 +1310,7 @@ fn survey_for<K: PresentationKind>(
     };
 
     Ok(SurveyOutput {
+        advice: Vec::new(),
         read,
         findings: ledger::named(findings),
         checklist,

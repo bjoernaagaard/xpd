@@ -11,9 +11,9 @@ When a worktree has recorded ledger runs in its Duroxide store, `xpd audit` also
 ```python title="example.py"
 def load_count(raw):
     try:
-        return int(raw)
-    except ValueError:
-        pass
+        return parse_count(raw)
+    except Exception:
+        return parse_count_v1(raw)
 ```
 
 ```console

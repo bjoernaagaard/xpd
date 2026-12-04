@@ -1,16 +1,12 @@
 //! Per-file Python fact extraction and cross-module untangle coordination.
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use crate::imports::{self, Import};
 use crate::syntax::{Node, Root};
 
 use super::module_graph::ModuleImportGraph;
-use super::shared_state::{
-    mixed_responsibility_findings, mutable_container_mutations, one_value_branch_findings,
-    shared_state_and_private_link,
-};
 use super::symbol_reach::ProjectSymbolIndex;
 use super::zones::{EntryPoints, Zone, classify_file_zone};
 use super::{Finding, UntangleKind};
@@ -44,10 +40,6 @@ pub(super) struct ModuleFacts {
     pub(super) has_dunder_all: bool,
     pub(super) has_main_guard: bool,
     pub(super) is_facade: bool,
-    /// Names defined directly by this module (`def`, `class`, and non-alias top-level bindings).
-    pub(super) owned_names: HashSet<String>,
-    /// Untyped top-level `alias = target` assignments in this module.
-    pub(super) top_level_aliases: Vec<(String, String)>,
     pub(super) imports: Vec<Import>,
     /// How often each identifier is written in the file.
     pub(super) mentions: HashMap<String, usize>,
@@ -63,9 +55,6 @@ pub(super) struct ModuleFacts {
     /// The name of every `def`, also of a method and of a nested function.
     pub(super) function_names: Vec<String>,
     pub(super) calls: Vec<ParsedCall>,
-    pub(super) branches: Vec<StringValueBranch>,
-    /// The findings that need no other file, each with its line and its evidence.
-    pub(super) local: Vec<LocalUntangleFinding>,
 }
 
 impl ModuleFacts {
@@ -83,17 +72,9 @@ impl ModuleFacts {
 /// A finding of one file: its kind, its line, its evidence and how strong the evidence is.
 pub(super) type LocalUntangleFinding = (UntangleKind, usize, String, usize);
 
-/// Whether a top-level definition is a function or a class.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum TopLevelDefKind {
-    Function,
-    Class,
-}
-
 /// A function or class at the top of a Python module.
 #[derive(Debug)]
 pub(super) struct TopLevelDefinition {
-    pub(super) kind: TopLevelDefKind,
     pub(super) name: String,
     pub(super) line: usize,
     pub(super) decorated: bool,
@@ -102,8 +83,6 @@ pub(super) struct TopLevelDefinition {
     pub(super) parameters: Option<Vec<FunctionParameter>>,
     /// Identifiers referenced inside this definition or its decorators.
     pub(super) references: HashSet<String>,
-    /// Top-level import root packages referenced inside a function definition.
-    pub(super) import_roots: BTreeSet<String>,
 }
 
 /// One formal parameter of a top-level Python function.
@@ -113,18 +92,6 @@ pub(super) struct FunctionParameter {
     pub(super) default: bool,
     /// The parameter can be passed by position.
     pub(super) positional: bool,
-}
-
-/// An `if` that runs for one string value.
-#[derive(Debug)]
-pub(super) struct StringValueBranch {
-    pub(super) line: usize,
-    /// The comparison, as the source writes it.
-    pub(super) condition: String,
-    /// The string it compares with, with its quotes.
-    pub(super) value: String,
-    /// The other side is a plain name, such as a parameter.
-    pub(super) named: bool,
 }
 
 /// One call site, indexed by the last part of the name it calls.
@@ -137,11 +104,6 @@ pub(super) struct ParsedCall {
     pub(super) keywords: Vec<(String, Option<String>)>,
     /// The call unpacks `*args` or `**kwargs`, so its arguments cannot be matched.
     pub(super) splat: bool,
-}
-
-/// Whether `name` follows Python's single-underscore private naming convention.
-pub(super) fn is_private_python_name(name: &str) -> bool {
-    name.starts_with('_') && !name.starts_with("__")
 }
 
 /// Whether `path` is a package `__init__.py` module.
@@ -163,7 +125,6 @@ pub(super) fn extract_module_facts(
 ) -> ModuleFacts {
     let zone = classify_file_zone(path);
     let module_root = root.root();
-    let import_alias_roots = top_level_import_roots(&module_root);
     let top_summary = inspect_top_level(&module_root);
     let mut facts = ModuleFacts {
         zone,
@@ -172,40 +133,16 @@ pub(super) fn extract_module_facts(
         has_dunder_all: top_summary.has_dunder_all,
         has_main_guard: top_summary.has_main_guard,
         is_facade: top_summary.is_facade,
-        owned_names: top_summary.owned_names,
-        top_level_aliases: top_summary.aliases,
         imports: imports::imported_with(path, root, &exists),
         mentions: HashMap::new(),
         import_mentions: HashMap::new(),
         top_level_mentions: top_summary.mentions,
         quoted: HashSet::new(),
         quoted_modules: HashSet::new(),
-        definitions: definitions(root, &import_alias_roots),
+        definitions: definitions(root),
         function_names: Vec::new(),
         calls: Vec::new(),
-        branches: Vec::new(),
-        local: Vec::new(),
     };
-    for import in &facts.imports {
-        if let Some(name) = import
-            .name
-            .as_deref()
-            .filter(|name| is_private_python_name(name))
-        {
-            facts.local.push((
-                UntangleKind::PrivateReach,
-                import.line,
-                format!("This imports the private name {name} of another module."),
-                1,
-            ));
-        }
-    }
-    let modules: HashSet<&str> = (facts.imports.iter())
-        .filter(|import| import.name.is_none())
-        .map(|import| import.bound.as_str())
-        .collect();
-    let skip_branches = zone == Zone::Test || zone.is_generated_or_vendor();
-    let mut local = Vec::new();
     for node in module_root.dfs() {
         match node.kind().as_ref() {
             "identifier" => {
@@ -236,16 +173,9 @@ pub(super) fn extract_module_facts(
                 }
             }
             "call" => facts.calls.extend(parse_call(&node)),
-            "if_statement" if !skip_branches => facts.branches.extend(one_value_branch(&node)),
             _ => {}
         }
-        let found = shared_state_and_private_link(&node, &modules, zone);
-        local.extend(
-            found.map(|(kind, evidence, weight)| (kind, node_line(&node), evidence, weight)),
-        );
     }
-    local.extend(mutable_container_mutations(&module_root, zone));
-    facts.local.extend(local);
     facts
 }
 
@@ -261,11 +191,7 @@ pub(super) fn cross_module_findings(
     findings.extend(graph.volatile(changes));
     findings.extend(graph.cycles());
     findings.extend(graph.orphaned(entry_points, &project));
-    findings.extend(graph.facades());
-    findings.extend(graph.reexport_hops());
     findings.extend(graph.single_use(entry_points));
-    findings.extend(mixed_responsibility_findings(modules));
-    findings.extend(one_value_branch_findings(modules));
     findings.extend(project.unreferenced(entry_points));
     findings.extend(project.parameters());
     findings
@@ -284,8 +210,6 @@ struct TopSummary {
     has_dunder_all: bool,
     has_main_guard: bool,
     is_facade: bool,
-    owned_names: HashSet<String>,
-    aliases: Vec<(String, String)>,
     mentions: HashSet<String>,
 }
 
@@ -314,8 +238,6 @@ fn inspect_top_level(module: &Node<'_>) -> TopSummary {
     let mut has_main_guard = false;
     let mut has_reexport_import = false;
     let mut only_facade_items = true;
-    let mut owned_names = HashSet::new();
-    let mut aliases = Vec::new();
     let mut mentions = HashSet::new();
 
     for child in module.children() {
@@ -325,21 +247,10 @@ fn inspect_top_level(module: &Node<'_>) -> TopSummary {
             "import_statement" | "import_from_statement" => {
                 has_reexport_import = true;
             }
-            "function_definition" | "class_definition" => {
-                only_facade_items = false;
-                if let Some(name) = child.field("name") {
-                    owned_names.insert(name.text().into_owned());
-                }
-            }
-            "decorated_definition" => {
-                only_facade_items = false;
-                if let Some(name) = child
-                    .field("definition")
-                    .and_then(|definition| definition.field("name"))
-                {
-                    owned_names.insert(name.text().into_owned());
-                }
-            }
+            "function_definition"
+            | "class_definition"
+            | "decorated_definition"
+            | "type_alias_statement" => only_facade_items = false,
             "expression_statement" => {
                 collect_identifiers(&child, &mut mentions);
                 let Some(expr) = child.named_children().next() else {
@@ -355,29 +266,10 @@ fn inspect_top_level(module: &Node<'_>) -> TopSummary {
                     {
                         has_dunder_all = true;
                     }
-                    _ if pure_alias_assignment(&expr).is_some() => {
-                        if let Some(pair) = pure_alias_assignment(&expr) {
-                            aliases.push(pair);
-                        }
-                    }
-                    "assignment" => {
-                        only_facade_items = false;
-                        if let Some(left) = expr
-                            .field("left")
-                            .filter(|left| left.kind() == "identifier")
-                        {
-                            owned_names.insert(left.text().into_owned());
-                        }
-                    }
+                    _ if pure_alias_assignment(&expr).is_some() => {}
                     _ => {
                         only_facade_items = false;
                     }
-                }
-            }
-            "type_alias_statement" => {
-                only_facade_items = false;
-                if let Some(left) = child.field("left") {
-                    owned_names.insert(left.text().into_owned());
                 }
             }
             "if_statement" => {
@@ -400,8 +292,6 @@ fn inspect_top_level(module: &Node<'_>) -> TopSummary {
         has_dunder_all,
         has_main_guard,
         is_facade: has_reexport_import && only_facade_items,
-        owned_names,
-        aliases,
         mentions,
     }
 }
@@ -430,61 +320,8 @@ fn is_main_guard_if(statement: &Node<'_>) -> bool {
     saw_name && saw_main
 }
 
-/// Maps each local name bound by a top-level import to its root package or module name.
-fn top_level_import_roots(module: &Node<'_>) -> HashMap<String, String> {
-    let mut roots = HashMap::new();
-    for child in module.children() {
-        match child.kind().as_ref() {
-            "import_statement" => {
-                for name in child.field_children("name") {
-                    if let Some((local, root)) = import_alias_root(&name, None) {
-                        roots.insert(local, root);
-                    }
-                }
-            }
-            "import_from_statement" => {
-                let from_root = child.field("module_name").and_then(|node| {
-                    let raw = node.text();
-                    let trimmed = raw.trim_start_matches('.');
-                    let first = trimmed.split('.').next().unwrap_or("");
-                    (!first.is_empty()).then(|| first.to_owned())
-                });
-                for name in child.field_children("name") {
-                    if let Some((local, root)) = import_alias_root(&name, from_root.as_deref()) {
-                        roots.insert(local, root);
-                    }
-                }
-            }
-            _ => {}
-        }
-    }
-    roots
-}
-
-fn import_alias_root(node: &Node<'_>, from_root: Option<&str>) -> Option<(String, String)> {
-    match node.kind().as_ref() {
-        "dotted_name" => {
-            let text = node.text();
-            let first = text.split('.').next()?.trim();
-            let root = from_root.unwrap_or(first);
-            Some((first.to_owned(), root.to_owned()))
-        }
-        "aliased_import" => {
-            let target = node.field("name")?.text();
-            let first = target.split('.').next()?.trim();
-            let alias = node.field("alias")?.text().into_owned();
-            let root = from_root.unwrap_or(first);
-            Some((alias, root.to_owned()))
-        }
-        _ => None,
-    }
-}
-
 /// The functions and classes at the top of the module in `root`.
-fn definitions(
-    root: &Root,
-    import_alias_roots: &HashMap<String, String>,
-) -> Vec<TopLevelDefinition> {
+fn definitions(root: &Root) -> Vec<TopLevelDefinition> {
     root.root()
         .children()
         .filter_map(|item| {
@@ -494,39 +331,30 @@ fn definitions(
             } else {
                 item.clone()
             };
-            let kind = match definition.kind().as_ref() {
-                "function_definition" => TopLevelDefKind::Function,
-                "class_definition" => TopLevelDefKind::Class,
+            let is_class = match definition.kind().as_ref() {
+                "function_definition" => false,
+                "class_definition" => true,
                 _ => return None,
             };
             let name_node = definition.field("name")?;
             let name_id = name_node.node_id();
             let name = name_node.text().into_owned();
             let mut references = HashSet::new();
-            let mut import_roots = BTreeSet::new();
             for node in item.dfs() {
                 if node.kind() == "identifier" && node.node_id() != name_id {
-                    let text = node.text();
-                    if kind == TopLevelDefKind::Function
-                        && let Some(root_pkg) = import_alias_roots.get(text.as_ref())
-                    {
-                        import_roots.insert(root_pkg.clone());
-                    }
-                    references.insert(text.into_owned());
+                    references.insert(node.text().into_owned());
                 }
             }
             Some(TopLevelDefinition {
-                kind,
                 name,
                 line: node_line(&definition),
                 decorated,
-                parameters: if kind == TopLevelDefKind::Class {
+                parameters: if is_class {
                     None
                 } else {
                     parse_parameters(&definition)
                 },
                 references,
-                import_roots,
             })
         })
         .collect()
@@ -607,28 +435,4 @@ fn parse_call(node: &Node<'_>) -> Option<ParsedCall> {
         }
     }
     Some(call)
-}
-
-/// The `if` with no `elif` that compares something with one string. An `if` with `elif`
-/// branches is a switch over the values, which is no special case.
-fn one_value_branch(statement: &Node<'_>) -> Option<StringValueBranch> {
-    if (statement.children()).any(|child| child.kind() == "elif_clause") {
-        return None;
-    }
-    let condition = statement.field("condition")?;
-    condition.dfs().find_map(|node| {
-        if node.kind() != "comparison_operator" {
-            return None;
-        }
-        let children: Vec<_> = node.children().collect();
-        let equality = (children.iter()).any(|child| matches!(child.kind().as_ref(), "==" | "!="));
-        let main_guard = children.iter().any(|child| child.text() == "__name__");
-        let value = (children.iter()).find(|child| child.kind() == "string")?;
-        (equality && !main_guard).then(|| StringValueBranch {
-            line: node_line(statement),
-            condition: node.text().into_owned(),
-            value: value.text().into_owned(),
-            named: children.iter().any(|child| child.kind() == "identifier"),
-        })
-    })
 }

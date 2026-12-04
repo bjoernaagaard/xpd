@@ -259,6 +259,7 @@ impl WorkflowSurvey for ModelingWorkflow<'_> {
             "model",
         );
         Ok(SurveyOutput {
+            advice: Vec::new(),
             read: ModelRead {
                 message: models
                     .is_empty()

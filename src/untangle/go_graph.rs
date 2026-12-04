@@ -7,7 +7,7 @@ use crate::ledger::{FindingPlace, Tree, gix_source::Listing};
 use crate::native_code;
 use crate::syntax::Root;
 
-use super::go_symbols::{self, GoFileFacts, GoFileRole, GoPackageMeta};
+use super::go_symbols::{self, GoFileFacts, GoPackageMeta};
 use super::{
     Finding, UntangleKind,
     dependency_cycles::dependency_cycles,
@@ -40,12 +40,7 @@ impl GoFile {
         root: &Root,
     ) -> Option<Self> {
         let production = !native_code::is_go_test(path);
-        let role = if production {
-            GoFileRole::Production
-        } else {
-            GoFileRole::Test
-        };
-        let facts = go_symbols::extract_facts(path, text, role, root);
+        let facts = go_symbols::extract_facts(path, text, root);
         Some(Self {
             shown,
             tracked,
@@ -156,7 +151,6 @@ pub(super) fn package_graph(
         })
         .collect();
     findings.extend(go_symbols::symbol_findings(files, &package_meta));
-    findings.extend(go_vague_module_findings(files));
 
     let edges: Vec<ModuleImportEdge> = resolved
         .files
@@ -165,18 +159,6 @@ pub(super) fn package_graph(
         .collect();
     findings.extend(go_volatile_findings(files, &edges, changes));
     (edges, findings)
-}
-
-fn go_vague_module_findings(files: &[GoFile]) -> Vec<Finding> {
-    files
-        .iter()
-        .filter(|file| {
-            file.production
-                && !file.facts.generated_or_vendor
-                && crate::discover::conventions::is_vague_module_path(Path::new(&file.shown))
-        })
-        .map(|file| module_graph::vague_module_finding(file.key(), &file.shown))
-        .collect()
 }
 
 fn go_volatile_findings(

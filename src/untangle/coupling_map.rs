@@ -392,19 +392,9 @@ fn node_roles(modules: &[MapModule<'_>], findings: &[Finding]) -> Vec<Role> {
                     set_role(&place.path, Role::Cycle);
                 }
             }
-            UntangleKind::MixedResponsibilities => {
-                for place in &finding.places {
-                    set_role(&place.path, Role::Mixed);
-                }
-            }
             UntangleKind::OrphanedModule => {
                 for place in &finding.places {
                     set_role(&place.path, Role::Orphan);
-                }
-            }
-            UntangleKind::FacadeModule => {
-                for place in &finding.places {
-                    set_role(&place.path, Role::Facade);
                 }
             }
             UntangleKind::SingleUseModule => {

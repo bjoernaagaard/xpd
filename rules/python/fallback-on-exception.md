@@ -18,7 +18,7 @@ The rule leaves alone the cases in the list:
 - `try`/`except ImportError` blocks, which `python/import-fallback` handles separately.
 - Handlers that catch a specific expected error such as `KeyError` or `ValueError`.
 - Handlers that bind the exception (`except Exception as error:`) to inspect, report, log, or re-raise it.
-- Empty or `pass` handlers, which `xpd enhance harden` reports as `swallowed-exception`.
+- Empty or `pass` handlers.
 
 ## How to fix it
 

@@ -107,10 +107,9 @@ impl Track {
 
 Rule interactions:
   Change                                 Can trigger
-  mixed-responsibilities                 single-use-module, orphaned-module, reexport-hop
   copy, near-copy, look-alike            volatile-import, constant-parameter,
-                                         one-caller-parameter, pass-through
-  one-value-branch or inlining a helper  python/function-too-large, python/module-too-large,
+                                         one-caller-parameter
+  inlining a helper                      python/function-too-large, python/module-too-large,
                                          python/multi-line-call-argument
   loop-invariant-call, matrix-reduced    default-argument or untangle structural findings"
 )]

@@ -13,7 +13,7 @@ use super::javascript_symbols::{
     self, ExportSurface, JsFileFacts, JsZone, is_conventional_entrypoint, is_index_module,
 };
 use super::{
-    Finding, UntangleKind,
+    Finding,
     dependency_cycles::dependency_cycles,
     module_graph::{self, ModuleImportEdge},
 };
@@ -21,24 +21,10 @@ use super::{
 const JS_EXTENSIONS: &[&str] = &["ts", "tsx", "js", "jsx", "mts", "mjs", "cts", "cjs"];
 /// Minimum lines before a JS/TS module with zero importers is flagged as orphaned.
 const ORPHANED_MIN_LOC: usize = 10;
-/// Maximum importers before a JS/TS re-export facade is treated as an established public surface.
-const FACADE_MAX_IMPORTERS: usize = 20;
 /// Minimum lines for a single-use JS/TS helper module to be flagged as an inlining candidate.
 const SINGLE_USE_MIN_LOC: usize = 20;
 /// Maximum lines for a single-use JS/TS helper module to be flagged as an inlining candidate.
 const SINGLE_USE_MAX_LOC: usize = 300;
-
-struct NamedImportSpec {
-    source: String,
-    imported: String,
-    local: String,
-    line: usize,
-}
-
-struct DirectReexportSpec {
-    source: String,
-    exported: String,
-}
 
 pub(super) struct Module {
     pub(super) shown: String,
@@ -47,8 +33,6 @@ pub(super) struct Module {
     pub(super) lines: usize,
     pub(super) facts: JsFileFacts,
     imports: Vec<(String, bool)>,
-    named_imports: Vec<NamedImportSpec>,
-    direct_reexports: Vec<DirectReexportSpec>,
 }
 
 impl Module {
@@ -71,63 +55,6 @@ impl Module {
                 Some((source, eager_import(&node)))
             })
             .collect();
-        let mut named_imports = Vec::new();
-        let mut direct_reexports = Vec::new();
-        for child in module.named_children() {
-            match child.kind().as_ref() {
-                "import_statement" => {
-                    let Some(source) = child
-                        .field("source")
-                        .and_then(|node| javascript::string_literal(&node))
-                    else {
-                        continue;
-                    };
-                    let line = child.start_pos().line() + 1;
-                    for node in child.dfs() {
-                        if node.kind() == "import_specifier"
-                            && let Some(name) = node.field("name")
-                        {
-                            let imported = name.text().into_owned();
-                            let local = node.field("alias").map_or_else(
-                                || imported.clone(),
-                                |alias| alias.text().into_owned(),
-                            );
-                            named_imports.push(NamedImportSpec {
-                                source: source.clone(),
-                                imported,
-                                local,
-                                line,
-                            });
-                        }
-                    }
-                }
-                "export_statement" => {
-                    let Some(source) = child
-                        .field("source")
-                        .and_then(|node| javascript::string_literal(&node))
-                    else {
-                        continue;
-                    };
-                    for node in child.dfs() {
-                        if node.kind() == "export_specifier"
-                            && let Some(name) = node.field("name")
-                        {
-                            let exported = node.field("alias").map_or_else(
-                                || name.text().into_owned(),
-                                |alias| alias.text().into_owned(),
-                            );
-                            if exported != "default" {
-                                direct_reexports.push(DirectReexportSpec {
-                                    source: source.clone(),
-                                    exported,
-                                });
-                            }
-                        }
-                    }
-                }
-                _ => {}
-            }
-        }
         let facts = javascript_symbols::extract_facts(&path, text, root);
         Self {
             shown,
@@ -136,8 +63,6 @@ impl Module {
             lines: text.lines().count(),
             facts,
             imports,
-            named_imports,
-            direct_reexports,
         }
     }
 
@@ -150,14 +75,13 @@ struct ResolvedJsGraph {
     edges: Vec<ModuleImportEdge>,
     importers: Vec<Vec<usize>>,
     imports_count: Vec<usize>,
-    declared_pkg_entries: HashSet<usize>,
     entrypoints: HashSet<usize>,
     star_reexported: HashSet<usize>,
     opaque_imported: HashSet<usize>,
 }
 
-/// Builds the JS/TS module import graph and computes cycle, module-surplus, unreferenced, and
-/// pass-through findings.
+/// Builds the JS/TS module import graph and computes cycle, module-surplus and unreferenced
+/// findings.
 pub(super) fn module_graph(
     modules: &[Module],
     tree: Tree<'_>,
@@ -176,31 +100,17 @@ pub(super) fn module_graph(
     let graph = resolve_js_graph(modules, &index, tree, listing, &mut tsconfig_cache);
 
     let mut findings = cycle_findings(modules, &graph.edges);
-    findings.extend(vague_module_findings(modules));
     findings.extend(volatile_findings(modules, &graph.edges, changes));
     findings.extend(orphaned_findings(
         modules,
         &graph.importers,
         &graph.entrypoints,
     ));
-    findings.extend(facade_findings(
-        modules,
-        &graph.importers,
-        &graph.declared_pkg_entries,
-    ));
     findings.extend(single_use_findings(
         modules,
         &graph.importers,
         &graph.imports_count,
         &graph.entrypoints,
-    ));
-    findings.extend(reexport_hop_findings(
-        modules,
-        &graph.entrypoints,
-        &index,
-        tree,
-        listing,
-        &mut tsconfig_cache,
     ));
     findings.extend(javascript_symbols::symbol_findings(
         modules,
@@ -211,17 +121,6 @@ pub(super) fn module_graph(
     ));
 
     (graph.edges, findings)
-}
-
-fn vague_module_findings(modules: &[Module]) -> Vec<Finding> {
-    modules
-        .iter()
-        .filter(|module| {
-            module.facts.zone == JsZone::Production
-                && crate::discover::conventions::is_vague_module_path(&module.path)
-        })
-        .map(|module| module_graph::vague_module_finding(module.key(), &module.shown))
-        .collect()
 }
 
 fn volatile_findings(
@@ -298,17 +197,13 @@ fn resolve_js_graph(
         }
     }
 
-    let mut declared_pkg_entries = HashSet::new();
     let mut entrypoints = HashSet::new();
     for (idx, module) in modules.iter().enumerate() {
         let is_pkg_entry = module.path.parent().is_some_and(|dir| {
             find_package_entrypoints(dir, tree, listing, &mut pkg_cache)
                 .is_some_and(|entries| entries.matches(&module.path))
         });
-        if is_pkg_entry {
-            declared_pkg_entries.insert(idx);
-            entrypoints.insert(idx);
-        } else if module.facts.has_shebang || is_conventional_entrypoint(&module.path) {
+        if is_pkg_entry || module.facts.has_shebang || is_conventional_entrypoint(&module.path) {
             entrypoints.insert(idx);
         }
     }
@@ -338,7 +233,6 @@ fn resolve_js_graph(
         edges,
         importers,
         imports_count,
-        declared_pkg_entries,
         entrypoints,
         star_reexported,
         opaque_imported,
@@ -407,46 +301,6 @@ fn orphaned_findings(
     findings
 }
 
-fn facade_findings(
-    modules: &[Module],
-    importers: &[Vec<usize>],
-    declared_pkg_entries: &HashSet<usize>,
-) -> Vec<Finding> {
-    let mut dir_counts: HashMap<&Path, usize> = HashMap::new();
-    for module in modules {
-        if let Some(dir) = module.path.parent() {
-            *dir_counts.entry(dir).or_default() += 1;
-        }
-    }
-    let mut findings = Vec::new();
-    for (idx, module) in modules.iter().enumerate() {
-        let count = importers[idx].len();
-        if module.facts.zone != JsZone::Production
-            || module.facts.export_surface != ExportSurface::Facade
-            || declared_pkg_entries.contains(&idx)
-            || count > FACADE_MAX_IMPORTERS
-        {
-            continue;
-        }
-        if is_index_module(&module.path)
-            && module
-                .path
-                .parent()
-                .and_then(|dir| dir_counts.get(dir))
-                .is_some_and(|&siblings| siblings > 1)
-        {
-            continue;
-        }
-        findings.push(module_graph::facade_module_finding(
-            module.key(),
-            &module.shown,
-            module.lines,
-            count,
-        ));
-    }
-    findings
-}
-
 fn single_use_findings(
     modules: &[Module],
     importers: &[Vec<usize>],
@@ -488,115 +342,6 @@ fn single_use_findings(
             &sole.shown,
             module.lines,
         ));
-    }
-    findings
-}
-
-fn reexport_hop_findings(
-    modules: &[Module],
-    entrypoints: &HashSet<usize>,
-    index: &HashMap<&Path, usize>,
-    tree: Tree<'_>,
-    listing: &Listing,
-    tsconfig_cache: &mut HashMap<PathBuf, Option<TsConfig>>,
-) -> Vec<Finding> {
-    let mut reexports: Vec<HashMap<&str, usize>> = vec![HashMap::new(); modules.len()];
-    for (mid_idx, mid) in modules.iter().enumerate() {
-        if mid.facts.zone != JsZone::Production
-            || entrypoints.contains(&mid_idx)
-            || is_index_module(&mid.path)
-            || mid.facts.export_surface == ExportSurface::Facade
-        {
-            continue;
-        }
-        let Some(dir) = mid.path.parent() else {
-            continue;
-        };
-        let tsconfig = find_tsconfig(dir, tree, listing, tsconfig_cache);
-
-        for spec in &mid.direct_reexports {
-            if mid.facts.owned_names.contains(&spec.exported) {
-                continue;
-            }
-            if let Some(origin_idx) = resolve_specifier(dir, &spec.source, tsconfig.as_ref(), index)
-                && origin_idx != mid_idx
-            {
-                reexports[mid_idx]
-                    .entry(spec.exported.as_str())
-                    .or_insert(origin_idx);
-            }
-        }
-
-        if !mid.facts.reexports_from_imports.is_empty() {
-            let mut imported_origin: HashMap<&str, usize> = HashMap::new();
-            for spec in &mid.named_imports {
-                if let Some(origin_idx) =
-                    resolve_specifier(dir, &spec.source, tsconfig.as_ref(), index)
-                    && origin_idx != mid_idx
-                {
-                    imported_origin
-                        .entry(spec.local.as_str())
-                        .or_insert(origin_idx);
-                }
-            }
-            for (exported, local) in &mid.facts.reexports_from_imports {
-                if mid.facts.owned_names.contains(exported) {
-                    continue;
-                }
-                if let Some(&origin_idx) = imported_origin.get(local.as_str()) {
-                    reexports[mid_idx]
-                        .entry(exported.as_str())
-                        .or_insert(origin_idx);
-                }
-            }
-        }
-    }
-
-    let mut findings = Vec::new();
-    let mut seen = HashSet::new();
-    for (caller_idx, caller) in modules.iter().enumerate() {
-        if caller.facts.zone != JsZone::Production || is_index_module(&caller.path) {
-            continue;
-        }
-        let Some(dir) = caller.path.parent() else {
-            continue;
-        };
-        let tsconfig = find_tsconfig(dir, tree, listing, tsconfig_cache);
-        for spec in &caller.named_imports {
-            let Some(mid_idx) = resolve_specifier(dir, &spec.source, tsconfig.as_ref(), index)
-            else {
-                continue;
-            };
-            if mid_idx == caller_idx {
-                continue;
-            }
-            let Some(&origin_idx) = reexports[mid_idx].get(spec.imported.as_str()) else {
-                continue;
-            };
-            if origin_idx == caller_idx || origin_idx == mid_idx {
-                continue;
-            }
-            let mid = &modules[mid_idx];
-            let origin = &modules[origin_idx];
-            let key = format!("{}\n{}\n{}", caller.key(), mid.key(), spec.imported);
-            if !seen.insert(key.clone()) {
-                continue;
-            }
-            findings.push(Finding {
-                kind: UntangleKind::ReexportHop,
-                key,
-                places: vec![
-                    FindingPlace::line(&caller.shown, spec.line),
-                    FindingPlace::file(&mid.shown),
-                    FindingPlace::file(&origin.shown),
-                ],
-                evidence: format!(
-                    "{} imports `{}` through {}, which does not define it; import it directly from {}.",
-                    caller.shown, spec.imported, mid.shown, origin.shown
-                ),
-                weight: 1,
-            });
-        }
     }
     findings
 }

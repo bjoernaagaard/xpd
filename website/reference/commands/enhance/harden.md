@@ -2,11 +2,13 @@ Run `xpd enhance harden` to find silent failures, fixed waits, retries, and unre
 
 | Group | Finding kinds |
 | --- | --- |
-| Silent failure and reliability errors | `swallowed-exception`, `import-fallback`, `dual-key-fallback`, `fallback-on-exception`, `rule-issue` |
+| Silent failure and reliability errors | `dual-key-fallback`, `fallback-on-exception`, `rule-issue` |
 | Fixed waits and retries | `sleep-or-retry` |
 | Disabled or unreliable tests | `disabled-test`, `flaky-test` |
 
-Go and Rust source can surface empty error branches, fixed waits, and skipped tests.
+The kinds of the first group count toward a recorded run and `xpd audit --strict-clean`. xpd lists `sleep-or-retry`, `disabled-test` and `flaky-test` as advice, which no run has to clear.
+
+Go and Rust source can surface fixed waits and skipped tests.
 
 Each module with a finding, including test files, gets six checklist items. Run `xpd enhance harden --questions` to read the questions and the facts that inform them. Set `goal` to `design` for a checklist fix.
 
@@ -25,14 +27,22 @@ At each gate, xpd repeats the first check after the checks pass. The exit status
 
 ## Example
 
-Replace a swallowed exception with a failure the caller can handle.
+Remove a silent fallback so that the real parse error reaches the caller.
 
 ```python title="loader.py"
 def load_count(raw):
     try:
-        return int(raw)
-    except ValueError:
-        pass
+        return parse_count(raw)
+    except Exception:
+        return parse_count_v1(raw)
+
+
+def parse_count(raw):
+    return int(raw)
+
+
+def parse_count_v1(raw):
+    return int(raw.split("=")[1])
 ```
 
 ```console
@@ -40,14 +50,14 @@ $ git init -q && git add loader.py && git -c user.name=xpd -c user.email=xpd@exa
 $ xpd enhance harden start loader.py --check "python3 -m py_compile loader.py" --format json | jq -c '{findings: .run.was, next: .next.stage}'
 {"findings":1,"next":"plan"}
 $ xpd enhance harden loader.py --format json | jq -c '{kinds: [.findings[].kind], items: (.checklist | length)}'
-{"kinds":["swallowed-exception"],"items":6}
-$ printf '%s\n' '{"fixes":[{"id":"propagate","title":"Propagate invalid input","goal":"design","questions":["loader.py/fails-loudly"]}]}' | xpd enhance harden plan - --format json | jq -c .next.stage
+{"kinds":["fallback-on-exception"],"items":6}
+$ printf '%s\n' '{"fixes":[{"id":"propagate","title":"Let the parse error surface","goal":"design","questions":["loader.py/fails-loudly"]}]}' | xpd enhance harden plan - --format json | jq -c .next.stage
 "fix"
-$ sed -i 's/        pass/        raise/' loader.py && git -c user.name=xpd -c user.email=xpd@example.com -c commit.gpgsign=false commit -qam "Propagate invalid input"
+$ sed -i -e '10,13d' -e '2,5c\    return parse_count(raw)' loader.py && git -c user.name=xpd -c user.email=xpd@example.com -c commit.gpgsign=false commit -qam "Let the parse error surface"
 $ xpd enhance harden gate propagate --format json | jq -c '.run.answered["loader.py/fails-loudly"].verdict'
 "fixed"
 $ xpd enhance harden finish --format json | jq -c .run.finished
-xpd: 1 findings at the start, 0 now: 1 fixed, 0 added, 0 accepted, 0 left without a reason; lines 5 -> 5
+xpd: 1 findings at the start, 0 now: 1 fixed, 0 added, 0 accepted, 0 left without a reason; lines 13 -> 6
 true
 ```
 

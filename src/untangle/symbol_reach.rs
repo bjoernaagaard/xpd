@@ -285,7 +285,7 @@ impl<'m> ProjectSymbolIndex<'m> {
 /// One call that passes a parameter: the index of the call, and the literal it passes.
 type PassedArg = (usize, Option<String>);
 
-/// Appends a single-symbol line finding (`PassThrough`, `TestOnlyHelper`, or `Unreferenced`).
+/// Appends a single-symbol line finding (`TestOnlyHelper` or `Unreferenced`).
 pub(super) fn push_symbol_finding(
     findings: &mut Vec<Finding>,
     kind: UntangleKind,
@@ -342,48 +342,6 @@ pub(super) fn collect_identifier_refs(
             out.insert(item.text().into_owned());
         }
     }
-}
-
-/// Walks down nested field access nodes (e.g. `selector_expression` or `member_expression`) to their root.
-pub(super) fn root_chain_node<'t>(
-    node: &Node<'t>,
-    parent_kind: &str,
-    child_field: &str,
-) -> Option<Node<'t>> {
-    let mut current = node.clone();
-    while current.kind() == parent_kind {
-        current = current.field(child_field)?;
-    }
-    Some(current)
-}
-
-/// Checks whether a call's non-comment arguments forward each `(name, is_variadic)` parameter in order.
-pub(super) fn call_args_match_named_params<'a>(
-    call: &Node<'_>,
-    params: impl ExactSizeIterator<Item = (&'a str, bool)>,
-    variadic_arg_kind: &str,
-) -> bool {
-    let Some(args_node) = call.field("arguments") else {
-        return false;
-    };
-    let args: Vec<_> = args_node
-        .named_children()
-        .filter(|child| child.kind() != "comment")
-        .collect();
-    if args.len() != params.len() {
-        return false;
-    }
-    params.zip(&args).all(|((name, is_variadic), arg)| {
-        if is_variadic {
-            arg.kind() == variadic_arg_kind
-                && arg
-                    .named_children()
-                    .find(|child| child.kind() != "comment")
-                    .is_some_and(|inner| inner.kind() == "identifier" && inner.text() == name)
-        } else {
-            arg.kind() == "identifier" && arg.text() == name
-        }
-    })
 }
 
 /// For each parameter, the calls that pass it. `None` when a call cannot be matched to the parameters.

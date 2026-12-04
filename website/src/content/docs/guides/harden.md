@@ -9,7 +9,7 @@ Run `xpd enhance harden <paths>` to find silent failures, fixed waits, retries, 
 
 ```mermaid
 flowchart LR
-    Code["Python modules and tests"] --> Survey["Find swallowed errors, waits, and flaky tests"]
+    Code["Python modules and tests"] --> Survey["Find silent fallbacks, waits, and flaky tests"]
     Survey --> Checklist["Assign 6 reliability questions per affected module"]
     Checklist --> Loop["start -> plan -> gate (runs check twice) -> finish"]
 ```
@@ -18,7 +18,7 @@ flowchart LR
 
 | Group | Finding kinds | What it catches |
 | --- | --- | --- |
-| Silent failure and reliability errors | `swallowed-exception`, `import-fallback`, `dual-key-fallback`, `fallback-on-exception`, `rule-issue` | Bare or empty exception handlers, compatibility import shims, dual-key fallbacks, silent fallback-on-exception paths, and error-severity lint findings |
+| Silent failure and reliability errors | `dual-key-fallback`, `fallback-on-exception`, `rule-issue` | Dual-key fallbacks, silent fallback-on-exception paths, and error-severity lint findings |
 | Fixed waits and retries | `sleep-or-retry` | `time.sleep`, `asyncio.sleep`, and retry wrappers hiding timing bugs |
 | Disabled or unreliable tests | `disabled-test`, `flaky-test` | Skipped tests, test sleeps, reruns, suppressed health checks, and mock imports |
 
@@ -26,14 +26,22 @@ Each module with a finding, including test files, receives six reliability check
 
 ## Walkthrough on a failing module
 
-Save a module that hides invalid input behind `except ValueError: pass`, start a recorded run, fix it, and close the ledger.
+Save a module that hides a parse error behind a second parser, start a recorded run, fix it, and close the ledger.
 
 ```python title="loader.py"
 def load_count(raw):
     try:
-        return int(raw)
-    except ValueError:
-        pass
+        return parse_count(raw)
+    except Exception:
+        return parse_count_v1(raw)
+
+
+def parse_count(raw):
+    return int(raw)
+
+
+def parse_count_v1(raw):
+    return int(raw.split("=")[1])
 ```
 
 ```console
@@ -41,14 +49,14 @@ $ git init -q && git add loader.py && git -c user.name=xpd -c user.email=xpd@exa
 $ xpd enhance harden start loader.py --check "python3 -m py_compile loader.py" --format json | jq -c '{findings: .run.was, next: .next.stage}'
 {"findings":1,"next":"plan"}
 $ xpd enhance harden loader.py --format json | jq -c '{kinds: [.findings[].kind], items: (.checklist | length)}'
-{"kinds":["swallowed-exception"],"items":6}
-$ printf '%s\n' '{"fixes":[{"id":"propagate","title":"Propagate invalid input","goal":"design","questions":["loader.py/fails-loudly"]}]}' | xpd enhance harden plan - --format json | jq -c .next.stage
+{"kinds":["fallback-on-exception"],"items":6}
+$ printf '%s\n' '{"fixes":[{"id":"propagate","title":"Let the parse error surface","goal":"design","questions":["loader.py/fails-loudly"]}]}' | xpd enhance harden plan - --format json | jq -c .next.stage
 "fix"
-$ sed -i 's/        pass/        raise/' loader.py && git -c user.name=xpd -c user.email=xpd@example.com -c commit.gpgsign=false commit -qam "Propagate invalid input"
+$ sed -i -e '10,13d' -e '2,5c\    return parse_count(raw)' loader.py && git -c user.name=xpd -c user.email=xpd@example.com -c commit.gpgsign=false commit -qam "Let the parse error surface"
 $ xpd enhance harden gate propagate --format json | jq -c '.run.answered["loader.py/fails-loudly"].verdict'
 "fixed"
 $ xpd enhance harden finish --format json | jq -c .run.finished
-xpd: 1 findings at the start, 0 now: 1 fixed, 0 added, 0 accepted, 0 left without a reason; lines 5 -> 5
+xpd: 1 findings at the start, 0 now: 1 fixed, 0 added, 0 accepted, 0 left without a reason; lines 13 -> 6
 true
 ```
 

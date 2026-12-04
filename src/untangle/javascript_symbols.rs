@@ -1,4 +1,4 @@
-//! Per-file JavaScript and TypeScript symbol, pass-through, and reachability analysis.
+//! Per-file JavaScript and TypeScript symbol and reachability analysis.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::Path;
@@ -56,15 +56,6 @@ pub(super) struct JsDefinition {
     pub(super) references: HashSet<String>,
 }
 
-/// A top-level function or class method whose body only forwards its parameters to one call.
-#[derive(Debug)]
-pub(super) struct JsPassThrough {
-    pub(super) line: usize,
-    pub(super) name: String,
-    pub(super) callee: String,
-    pub(super) is_method: bool,
-}
-
 /// Per-file symbol and structural facts extracted from one JS/TS module.
 #[derive(Debug)]
 pub(super) struct JsFileFacts {
@@ -72,15 +63,12 @@ pub(super) struct JsFileFacts {
     pub(super) has_shebang: bool,
     pub(super) export_surface: ExportSurface,
     pub(super) uses_dynamic_glob: bool,
-    pub(super) owned_names: HashSet<String>,
-    pub(super) reexports_from_imports: Vec<(String, String)>,
     pub(super) exports_all_from: Vec<String>,
     pub(super) opaque_namespace_imports: Vec<String>,
     pub(super) definitions: Vec<JsDefinition>,
     pub(super) top_level_mentions: HashSet<String>,
     pub(super) mentions: HashMap<String, usize>,
     pub(super) quoted: HashSet<String>,
-    pub(super) pass_throughs: Vec<JsPassThrough>,
 }
 
 /// Framework-managed export names that may be invoked externally without direct imports.
@@ -132,12 +120,6 @@ const FRAMEWORK_EXPORTS: &[&str] = &[
     "ssr",
     "csr",
     "trailingSlash",
-];
-
-/// Built-in conversion/constructor calls that represent type coercion rather than redundant wrappers.
-const BUILTIN_COERCIONS: &[&str] = &[
-    "Array", "BigInt", "Boolean", "Number", "Object", "String", "Symbol", "eval", "import",
-    "require",
 ];
 
 /// Classifies `path` into a JS/TS intent zone.
@@ -282,13 +264,10 @@ pub(super) fn is_conventional_entrypoint(path: &Path) -> bool {
 }
 
 struct TopLevelBuilder {
-    zone: JsZone,
     owned_names: HashSet<String>,
     definitions: Vec<JsDefinition>,
     top_level_mentions: HashSet<String>,
-    reexports_from_imports: Vec<(String, String)>,
     exports_all_from: Vec<String>,
-    pass_throughs: Vec<JsPassThrough>,
     local_named_exports: Vec<(String, String)>,
     local_default_exports: HashSet<String>,
     namespace_bindings: HashMap<String, String>,
@@ -299,15 +278,12 @@ struct TopLevelBuilder {
 }
 
 impl TopLevelBuilder {
-    fn new(zone: JsZone) -> Self {
+    fn new() -> Self {
         Self {
-            zone,
             owned_names: HashSet::new(),
             definitions: Vec::new(),
             top_level_mentions: HashSet::new(),
-            reexports_from_imports: Vec::new(),
             exports_all_from: Vec::new(),
-            pass_throughs: Vec::new(),
             local_named_exports: Vec::new(),
             local_default_exports: HashSet::new(),
             namespace_bindings: HashMap::new(),
@@ -490,32 +466,13 @@ impl TopLevelBuilder {
             Vec::new()
         };
         self.definitions.push(JsDefinition {
-            name: name.clone(),
+            name,
             line: name_node.start_pos().line() + 1,
             exported,
             export_names,
             decorated: decoration == Decoration::Decorated,
             references,
         });
-        if self.zone != JsZone::Production {
-            return;
-        }
-        if node.kind() == "function_declaration" && decoration == Decoration::Plain {
-            if let Some(callee) = detect_function_pass_through(node, &name, &self.imported_bindings)
-            {
-                self.pass_throughs.push(JsPassThrough {
-                    line: name_node.start_pos().line() + 1,
-                    name,
-                    callee,
-                    is_method: false,
-                });
-            }
-        } else if matches!(
-            node.kind().as_ref(),
-            "class_declaration" | "abstract_class_declaration"
-        ) {
-            collect_class_method_pass_throughs(node, &mut self.pass_throughs);
-        }
     }
 
     fn record_variable_declaration(
@@ -561,23 +518,6 @@ impl TopLevelBuilder {
                 decorated: decoration == Decoration::Decorated,
                 references,
             });
-            if self.zone == JsZone::Production && decoration == Decoration::Plain {
-                if matches!(
-                    value.kind().as_ref(),
-                    "arrow_function" | "function_expression"
-                ) && let Some(callee) =
-                    detect_function_pass_through(&value, &name, &self.imported_bindings)
-                {
-                    self.pass_throughs.push(JsPassThrough {
-                        line: name_node.start_pos().line() + 1,
-                        name,
-                        callee,
-                        is_method: false,
-                    });
-                } else if value.kind() == "class" {
-                    collect_class_method_pass_throughs(&value, &mut self.pass_throughs);
-                }
-            }
         }
     }
 
@@ -598,8 +538,6 @@ impl TopLevelBuilder {
                 }
             } else if self.owned_names.contains(&local) {
                 self.top_level_mentions.insert(local);
-            } else {
-                self.reexports_from_imports.push((exported, local));
             }
         }
         for local in std::mem::take(&mut self.local_default_exports) {
@@ -614,13 +552,13 @@ impl TopLevelBuilder {
     }
 }
 
-/// Extracts syntax, definition, mention, facade, and pass-through facts from one JS/TS file.
+/// Extracts syntax, definition, mention and facade facts from one JS/TS file.
 pub(super) fn extract_facts(path: &Path, text: &str, root: &Root) -> JsFileFacts {
     let zone = classify_js_zone(path);
     let has_shebang = text.starts_with("#!");
     let program = root.root();
 
-    let mut builder = TopLevelBuilder::new(zone);
+    let mut builder = TopLevelBuilder::new();
     builder.visit_program(&program);
     builder.apply_deferred_exports();
 
@@ -641,15 +579,12 @@ pub(super) fn extract_facts(path: &Path, text: &str, root: &Root) -> JsFileFacts
         has_shebang,
         export_surface,
         uses_dynamic_glob,
-        owned_names: builder.owned_names,
-        reexports_from_imports: builder.reexports_from_imports,
         exports_all_from: builder.exports_all_from,
         opaque_namespace_imports,
         definitions: builder.definitions,
         top_level_mentions: builder.top_level_mentions,
         mentions,
         quoted,
-        pass_throughs: builder.pass_throughs,
     }
 }
 
@@ -707,7 +642,7 @@ enum NamedExportCheck {
     Check,
 }
 
-/// Computes `unreferenced`, `test-only-helper`, and `pass-through` findings across surveyed JS/TS modules.
+/// Computes `unreferenced` and `test-only-helper` findings across surveyed JS/TS modules.
 pub(super) fn symbol_findings(
     modules: &[super::javascript_graph::Module],
     importers: &[Vec<usize>],
@@ -745,7 +680,6 @@ pub(super) fn symbol_findings(
         if module.facts.zone != JsZone::Production {
             continue;
         }
-        collect_pass_through_findings(module, &mut findings);
         let export_check = if production_count >= 2
             && !entrypoints.contains(&idx)
             && !importers[idx].is_empty()
@@ -767,34 +701,6 @@ pub(super) fn symbol_findings(
         );
     }
     findings
-}
-
-fn collect_pass_through_findings(
-    module: &super::javascript_graph::Module,
-    findings: &mut Vec<Finding>,
-) {
-    for pt in &module.facts.pass_throughs {
-        let evidence = if pt.is_method {
-            format!(
-                "Method `{}` only forwards its parameters to `this.{}`.",
-                pt.name, pt.callee
-            )
-        } else {
-            format!(
-                "Function `{}` only forwards its parameters to `{}`.",
-                pt.name, pt.callee
-            )
-        };
-        symbol_reach::push_symbol_finding(
-            findings,
-            UntangleKind::PassThrough,
-            module.key(),
-            &module.shown,
-            &pt.name,
-            pt.line,
-            evidence,
-        );
-    }
 }
 
 fn collect_unreferenced_findings(
@@ -913,283 +819,6 @@ fn js_def_refs(def: &JsDefinition) -> &HashSet<String> {
 
 fn collect_symbol_refs(node: &Node<'_>, skip_id: Option<usize>, out: &mut HashSet<String>) {
     symbol_reach::collect_identifier_refs(node, skip_id, "shorthand_property_identifier", out);
-}
-
-struct JsParam {
-    name: String,
-    is_rest: bool,
-}
-
-fn extract_js_params(func: &Node<'_>) -> Option<Vec<JsParam>> {
-    if let Some(single) = func.field("parameter") {
-        if single.kind() == "identifier" {
-            let name = single.text().into_owned();
-            if name == "_" || name == "this" {
-                return None;
-            }
-            return Some(vec![JsParam {
-                name,
-                is_rest: false,
-            }]);
-        }
-        return None;
-    }
-    let params_node = func.field("parameters")?;
-    let mut params = Vec::new();
-    for child in params_node.named_children() {
-        match child.kind().as_ref() {
-            "comment" => {}
-            "identifier" => {
-                let name = child.text().into_owned();
-                if name == "_" || name == "this" {
-                    return None;
-                }
-                params.push(JsParam {
-                    name,
-                    is_rest: false,
-                });
-            }
-            "rest_pattern" => {
-                let ident = child
-                    .named_children()
-                    .find(|node| node.kind() == "identifier")?;
-                params.push(JsParam {
-                    name: ident.text().into_owned(),
-                    is_rest: true,
-                });
-            }
-            "required_parameter" | "optional_parameter" => {
-                if child.field("value").is_some() {
-                    return None;
-                }
-                let pattern = child.field("pattern")?;
-                match pattern.kind().as_ref() {
-                    "identifier" => {
-                        let name = pattern.text().into_owned();
-                        if name == "_" || name == "this" {
-                            return None;
-                        }
-                        params.push(JsParam {
-                            name,
-                            is_rest: false,
-                        });
-                    }
-                    "rest_pattern" => {
-                        let ident = pattern
-                            .named_children()
-                            .find(|node| node.kind() == "identifier")?;
-                        params.push(JsParam {
-                            name: ident.text().into_owned(),
-                            is_rest: true,
-                        });
-                    }
-                    _ => return None,
-                }
-            }
-            _ => return None,
-        }
-    }
-    (!params.is_empty()).then_some(params)
-}
-
-fn single_body_call<'t>(func: &Node<'t>) -> Option<Node<'t>> {
-    let is_async = func.children().any(|child| child.kind() == "async");
-    let body = func.field("body")?;
-    let expr = if body.kind() == "statement_block" {
-        let statements: Vec<_> = body
-            .named_children()
-            .filter(|child| child.kind() != "comment")
-            .collect();
-        if statements.len() != 1 {
-            return None;
-        }
-        let stmt = &statements[0];
-        if !matches!(
-            stmt.kind().as_ref(),
-            "return_statement" | "expression_statement"
-        ) {
-            return None;
-        }
-        let children: Vec<_> = stmt
-            .named_children()
-            .filter(|child| child.kind() != "comment")
-            .collect();
-        if children.len() != 1 {
-            return None;
-        }
-        children.into_iter().next()?
-    } else {
-        body
-    };
-
-    let mut unwrapped = unwrap_parens(expr)?;
-    if is_async {
-        if unwrapped.kind() != "await_expression" {
-            return None;
-        }
-        let inner = unwrapped
-            .named_children()
-            .find(|child| child.kind() != "comment")?;
-        unwrapped = unwrap_parens(inner)?;
-    } else if unwrapped.kind() == "await_expression" {
-        return None;
-    }
-
-    (unwrapped.kind() == "call_expression").then_some(unwrapped)
-}
-
-fn unwrap_parens(mut node: Node<'_>) -> Option<Node<'_>> {
-    while node.kind() == "parenthesized_expression" {
-        let inner = node
-            .named_children()
-            .find(|child| child.kind() != "comment")?;
-        node = inner;
-    }
-    Some(node)
-}
-
-fn arguments_match_params(call: &Node<'_>, params: &[JsParam]) -> bool {
-    symbol_reach::call_args_match_named_params(
-        call,
-        params
-            .iter()
-            .map(|param| (param.name.as_str(), param.is_rest)),
-        "spread_element",
-    )
-}
-
-fn has_type_predicate_return(func: &Node<'_>) -> bool {
-    func.field("return_type").is_some_and(|ret| {
-        ret.dfs().any(|node| {
-            matches!(
-                node.kind().as_ref(),
-                "type_predicate" | "type_predicate_annotation" | "asserts" | "asserts_annotation"
-            )
-        })
-    })
-}
-
-fn detect_function_pass_through(
-    func: &Node<'_>,
-    own_name: &str,
-    imported_bindings: &HashSet<String>,
-) -> Option<String> {
-    if own_name == "main" || has_type_predicate_return(func) {
-        return None;
-    }
-    let params = extract_js_params(func)?;
-    let call = single_body_call(func)?;
-    if call.field("type_arguments").is_some() || !arguments_match_params(&call, &params) {
-        return None;
-    }
-    let callee = call.field("function")?;
-    match callee.kind().as_ref() {
-        "identifier" => {
-            let name = callee.text();
-            if name == own_name
-                || BUILTIN_COERCIONS.contains(&name.as_ref())
-                || params.iter().any(|param| param.name == name.as_ref())
-            {
-                return None;
-            }
-            Some(name.into_owned())
-        }
-        "member_expression" => {
-            let root = root_object(&callee)?;
-            if root.kind() != "identifier"
-                || !imported_bindings.contains(root.text().as_ref())
-                || params
-                    .iter()
-                    .any(|param| param.name == root.text().as_ref())
-            {
-                return None;
-            }
-            Some(callee.text().into_owned())
-        }
-        _ => None,
-    }
-}
-
-fn collect_class_method_pass_throughs(class_node: &Node<'_>, out: &mut Vec<JsPassThrough>) {
-    if class_node.children().any(|child| {
-        child.kind() == "class_heritage"
-            && child.children().any(|h| h.kind() == "implements_clause")
-    }) {
-        return;
-    }
-    let Some(body) = class_node.field("body") else {
-        return;
-    };
-    let mut pending_decorator = false;
-    for child in body.children() {
-        match child.kind().as_ref() {
-            "comment" => continue,
-            "decorator" => {
-                pending_decorator = true;
-                continue;
-            }
-            _ if !child.is_named() => continue,
-            _ => {}
-        }
-        let decorated = std::mem::take(&mut pending_decorator)
-            || child.children().any(|node| node.kind() == "decorator");
-        if child.kind() != "method_definition" || decorated {
-            continue;
-        }
-        if child
-            .children()
-            .any(|node| matches!(node.kind().as_ref(), "override_modifier" | "get" | "set"))
-            || has_type_predicate_return(&child)
-        {
-            continue;
-        }
-        let Some(name_node) = child.field("name") else {
-            continue;
-        };
-        if !matches!(
-            name_node.kind().as_ref(),
-            "property_identifier" | "private_property_identifier"
-        ) {
-            continue;
-        }
-        let own_name = name_node.text();
-        if matches!(
-            own_name.as_ref(),
-            "constructor" | "toJSON" | "toString" | "valueOf"
-        ) {
-            continue;
-        }
-        let Some(params) = extract_js_params(&child) else {
-            continue;
-        };
-        let Some(call) = single_body_call(&child) else {
-            continue;
-        };
-        if call.field("type_arguments").is_some() || !arguments_match_params(&call, &params) {
-            continue;
-        }
-        let Some(callee) = call.field("function") else {
-            continue;
-        };
-        if callee.kind() == "member_expression"
-            && callee
-                .field("object")
-                .is_some_and(|obj| obj.kind() == "this")
-            && let Some(prop) = callee.field("property")
-            && prop.text() != own_name
-        {
-            out.push(JsPassThrough {
-                line: name_node.start_pos().line() + 1,
-                name: own_name.into_owned(),
-                callee: prop.text().into_owned(),
-                is_method: true,
-            });
-        }
-    }
-}
-
-fn root_object<'t>(node: &Node<'t>) -> Option<Node<'t>> {
-    symbol_reach::root_chain_node(node, "member_expression", "object")
 }
 
 fn record_imported_bindings(import_stmt: &Node<'_>, out: &mut HashSet<String>) {

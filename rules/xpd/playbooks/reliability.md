@@ -4,7 +4,7 @@ Use the reliability checklist to find silent failures and verify that a check gi
 
 ## Asks
 
-- Harden flaky Python tests and swallowed exceptions with xpd harden
+- Harden flaky Python tests and fixed waits with xpd harden
 - Find unreliable tests, fixed waits and silent failures
 - Check that a Python project gives the same result on each run
 

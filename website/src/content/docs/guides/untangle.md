@@ -23,7 +23,7 @@ xpd enhance untangle src/ --map
 xpd enhance untangle src/ --map --format json
 ```
 
-In an editor running `xpd lsp`, workspace-level structural findings such as `untangle/import-cycle`, `untangle/orphaned-module`, `untangle/facade-module`, `untangle/single-use-module`, `untangle/mixed-responsibilities`, and `untangle/shared-state` appear as `HINT` diagnostics.
+In an editor running `xpd lsp`, workspace-level structural findings such as `untangle/import-cycle`, `untangle/orphaned-module`, and `untangle/single-use-module` appear as `HINT` diagnostics.
 
 ## Preview and apply mechanical Python refactors
 

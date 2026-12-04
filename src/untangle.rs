@@ -12,7 +12,6 @@ mod python_facts;
 mod redundancy;
 mod refactor;
 mod rust_graph;
-mod shared_state;
 mod symbol_reach;
 pub(crate) mod zones;
 
@@ -67,22 +66,10 @@ pub(crate) enum UntangleKind {
     Copy,
     /// Two files change in the same commits, and no import joins them.
     ChangesTogether,
-    /// Code writes state that another module or a function's callers depend on.
-    SharedState,
     /// A module imports a module that changes at least twice as often as it does.
     VolatileImport,
     /// Modules import one another in a circle.
     ImportCycle,
-    /// Code uses a private name of another module.
-    PrivateReach,
-    /// A module named `utils`, `helpers`, `config` or another role holds code with no single purpose.
-    VagueModule,
-    /// A function or method only passes its parameters to one call.
-    PassThrough,
-    /// A class, function, type, or public attribute is aliased under a second name.
-    SymbolAlias,
-    /// A module-level `__getattr__` hook or delegating proxy class hides real definitions behind runtime lookup.
-    GetattrShim,
     /// A function keeps a legacy parameter alias alive through fallback assignment or `kwargs.pop`.
     ParameterAlias,
     /// No file mentions a function or class apart from its definition.
@@ -91,8 +78,6 @@ pub(crate) enum UntangleKind {
     TestOnlyHelper,
     /// Every call gives a parameter the same value.
     ConstantParameter,
-    /// A branch runs for one string value.
-    OneValueBranch,
     /// One call alone passes a parameter that has a default.
     OneCallerParameter,
     NearCopy,
@@ -101,16 +86,8 @@ pub(crate) enum UntangleKind {
     DefaultArgument,
     /// A production module that no other surveyed file imports.
     OrphanedModule,
-    /// A module that only re-exports names from other modules.
-    FacadeModule,
     /// A helper module imported by only one non-test file.
     SingleUseModule,
-    /// A large module whose top-level functions split into unrelated clusters.
-    MixedResponsibilities,
-    /// A module imports a symbol through a non-`__init__` module that merely re-exports it.
-    ReexportHop,
-    /// A function coerces a parameter in place with `isinstance` instead of accepting one type.
-    DefensiveCoercion,
 }
 
 impl LedgerKind for UntangleKind {
@@ -129,32 +106,26 @@ impl LedgerKind for UntangleKind {
 
     fn group(self) -> UntangleGroup {
         match self {
-            Self::Copy
-            | Self::NearCopy
-            | Self::LookAlike
-            | Self::ChangesTogether
-            | Self::SharedState => UntangleGroup::HiddenLink,
-            Self::VolatileImport
-            | Self::ImportCycle
-            | Self::PrivateReach
-            | Self::VagueModule
-            | Self::MixedResponsibilities
-            | Self::ReexportHop => UntangleGroup::NeedlessLink,
+            Self::Copy | Self::NearCopy | Self::LookAlike | Self::ChangesTogether => {
+                UntangleGroup::HiddenLink
+            }
+            Self::VolatileImport | Self::ImportCycle => UntangleGroup::NeedlessLink,
             Self::DefaultArgument
-            | Self::PassThrough
-            | Self::SymbolAlias
-            | Self::GetattrShim
             | Self::ParameterAlias
             | Self::Unreferenced
             | Self::TestOnlyHelper
             | Self::ConstantParameter
             | Self::OrphanedModule
-            | Self::FacadeModule
             | Self::SingleUseModule => UntangleGroup::Surplus,
-            Self::OneValueBranch | Self::OneCallerParameter | Self::DefensiveCoercion => {
-                UntangleGroup::SpecialCase
-            }
+            Self::OneCallerParameter => UntangleGroup::SpecialCase,
         }
+    }
+
+    /// Only `unreferenced` is proven: deleting each finding in urllib3 and PUDL left 39 of 43
+    /// with nothing that still named the code. No other kind reached 90% against an oracle
+    /// that can prove a finding wrong.
+    fn blocks(self) -> bool {
+        self == Self::Unreferenced
     }
 
     fn heading(group: UntangleGroup) -> &'static str {
@@ -178,12 +149,7 @@ impl UntangleKind {
     /// over from `xpd check`.
     fn of_rule(rule: &str) -> Option<Self> {
         match rule {
-            "python/pass-through-function" => Some(Self::PassThrough),
-            "python/symbol-alias" => Some(Self::SymbolAlias),
-            "python/getattr-shim" => Some(Self::GetattrShim),
             "python/parameter-alias" => Some(Self::ParameterAlias),
-            "python/defensive-type-coercion" => Some(Self::DefensiveCoercion),
-            "python/vague-module-name" => Some(Self::VagueModule),
             _ => None,
         }
     }
@@ -588,8 +554,7 @@ fn local(surveyed: &[Surveyed]) -> Vec<Finding> {
     let mut findings = Vec::new();
     let mut seen = HashSet::new();
     for file in surveyed {
-        let facts = file.python.iter().flat_map(|(_, facts)| &facts.local);
-        for (kind, line, evidence, weight) in file.ruled.iter().chain(facts) {
+        for (kind, line, evidence, weight) in &file.ruled {
             if seen.insert((*kind, &file.shown, *line)) {
                 findings.push(Finding {
                     kind: *kind,
@@ -874,8 +839,7 @@ pub(crate) struct WorkspaceHint {
 const MAX_LSP_HINT_FILES: usize = 250;
 
 /// Computes lightweight cross-module structural hints (`import-cycle`, `orphaned-module`,
-/// `facade-module`, `single-use-module`, `mixed-responsibilities`, `shared-state`) for the
-/// Python files under `root` without walking git history or executing Python.
+/// `single-use-module`) for the Python files under `root` without walking git history or executing Python.
 pub(crate) fn workspace_hints(root: &Path) -> HashMap<PathBuf, Vec<WorkspaceHint>> {
     let mut hints: HashMap<PathBuf, Vec<WorkspaceHint>> = HashMap::new();
     if !root.is_dir() {
@@ -911,21 +875,6 @@ pub(crate) fn workspace_hints(root: &Path) -> HashMap<PathBuf, Vec<WorkspaceHint
     let mut modules = Vec::with_capacity(extracted.len());
     let mut canonical_by_shown: HashMap<String, PathBuf> = HashMap::with_capacity(extracted.len());
     for (shown, absolute, facts) in extracted {
-        for (kind, line, message, _) in &facts.local {
-            if matches!(
-                kind,
-                UntangleKind::SharedState | UntangleKind::MixedResponsibilities
-            ) {
-                hints
-                    .entry(absolute.clone())
-                    .or_default()
-                    .push(WorkspaceHint {
-                        kind: kind_slug(*kind).to_owned(),
-                        line: *line,
-                        message: message.clone(),
-                    });
-            }
-        }
         canonical_by_shown.insert(shown.clone(), absolute.clone());
         modules.push(python_facts::SurveyedModule {
             shown: shown.clone(),
@@ -944,7 +893,6 @@ pub(crate) fn workspace_hints(root: &Path) -> HashMap<PathBuf, Vec<WorkspaceHint
             finding.kind,
             UntangleKind::ImportCycle
                 | UntangleKind::OrphanedModule
-                | UntangleKind::FacadeModule
                 | UntangleKind::SingleUseModule
         ) {
             continue;
@@ -986,28 +934,17 @@ fn kind_slug(kind: UntangleKind) -> &'static str {
     match kind {
         UntangleKind::Copy => "copy",
         UntangleKind::ChangesTogether => "changes-together",
-        UntangleKind::SharedState => "shared-state",
         UntangleKind::VolatileImport => "volatile-import",
         UntangleKind::ImportCycle => "import-cycle",
-        UntangleKind::PrivateReach => "private-reach",
-        UntangleKind::VagueModule => "vague-module",
-        UntangleKind::PassThrough => "pass-through",
-        UntangleKind::SymbolAlias => "symbol-alias",
-        UntangleKind::GetattrShim => "getattr-shim",
         UntangleKind::ParameterAlias => "parameter-alias",
         UntangleKind::Unreferenced => "unreferenced",
         UntangleKind::TestOnlyHelper => "test-only-helper",
         UntangleKind::ConstantParameter => "constant-parameter",
-        UntangleKind::OneValueBranch => "one-value-branch",
         UntangleKind::OneCallerParameter => "one-caller-parameter",
         UntangleKind::NearCopy => "near-copy",
         UntangleKind::LookAlike => "look-alike",
         UntangleKind::DefaultArgument => "default-argument",
         UntangleKind::OrphanedModule => "orphaned-module",
-        UntangleKind::FacadeModule => "facade-module",
         UntangleKind::SingleUseModule => "single-use-module",
-        UntangleKind::MixedResponsibilities => "mixed-responsibilities",
-        UntangleKind::ReexportHop => "reexport-hop",
-        UntangleKind::DefensiveCoercion => "defensive-coercion",
     }
 }

@@ -2,10 +2,12 @@ Run `xpd enhance untangle` to find pieces that change together in separate modul
 
 | Group | Finding kinds |
 | --- | --- |
-| Hidden links | `copy`, `near-copy`, `look-alike`, `changes-together`, `shared-state` |
-| Needless links | `volatile-import`, `import-cycle`, `private-reach`, `vague-module`, `mixed-responsibilities`, `reexport-hop` |
-| Surplus | `pass-through`, `symbol-alias`, `getattr-shim`, `parameter-alias`, `default-argument`, `unreferenced`, `constant-parameter`, `orphaned-module`, `facade-module`, `single-use-module` |
-| Special cases | `one-value-branch`, `one-caller-parameter`, `defensive-coercion` |
+| Hidden links | `copy`, `near-copy`, `look-alike`, `changes-together` |
+| Needless links | `volatile-import`, `import-cycle` |
+| Surplus | `parameter-alias`, `default-argument`, `unreferenced`, `constant-parameter`, `orphaned-module`, `single-use-module` |
+| Special cases | `one-caller-parameter` |
+
+Only `unreferenced` counts toward a recorded run and `xpd audit --strict-clean`. xpd lists every other kind as advice, which no run has to clear. In a measurement on urllib3 and PUDL, 39 of 43 `unreferenced` findings named code that nothing else used. No other kind reached 90%.
 
 A module with a finding gets six structural checklist items. Run `xpd enhance untangle --questions` to read the questions and the facts that inform them, or `xpd enhance untangle <paths> --map` to print a Mermaid module coupling and health map for Python, Go, Rust, JavaScript, and TypeScript trees, including mixed selections (add `--format json` for structured nodes, edges, and hidden links). The supported fix goals are `shorter` and `design`.
 
