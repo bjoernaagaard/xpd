@@ -230,19 +230,12 @@ impl QuestionCatalog {
         findings: Vec<LedgerFinding<K>>,
         tracked: impl Fn(&str) -> Option<String>,
     ) -> SurveyOutput<K, R> {
-        let (findings, advice): (Vec<_>, Vec<_>) =
-            (findings.into_iter()).partition(|finding| finding.kind.blocks());
         let entities = findings
             .iter()
             .flat_map(|finding| &finding.places)
             .filter_map(|place| tracked(&place.path))
             .map(|path| (path.clone(), path))
             .collect();
-        SurveyOutput {
-            read,
-            findings: named(findings),
-            advice: named(advice),
-            checklist: self.checklist(entities, "module"),
-        }
+        SurveyOutput::new(read, named(findings), self.checklist(entities, "module"))
     }
 }

@@ -39,8 +39,8 @@ xpd enhance discover src/ --since main --format json
 ## Run a recorded discover ledger
 
 1. Start from a clean commit with `xpd enhance discover start src/ --check "<project-check>"`.
-2. Inspect findings and per-module checklist items with `xpd enhance discover src/ --format json`.
-3. Submit ordered rename fixes, accepted exceptions, and checklist answers with `xpd enhance discover plan plan.json`.
+2. Inspect the findings, each of which is advice that no run has to clear, with `xpd enhance discover src/ --format json`.
+3. Submit ordered rename fixes, each naming the findings it removes, with `xpd enhance discover plan plan.json`.
 4. Record interface approval with `xpd enhance discover approve <fix-id>` when renaming public symbols, commit each rename, and verify with `xpd enhance discover gate <fix-id>`.
 5. Close the run with `xpd enhance discover finish`.
 

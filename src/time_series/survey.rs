@@ -172,16 +172,15 @@ impl WorkflowSurvey for TimeSeriesWorkflow<'_> {
         let catalog = QuestionCatalog::cached(CATALOG)?;
         let checklist =
             build_series_checklist(facts.as_ref().unwrap_or(&Value::Null), catalog, &tracked);
-        Ok(SurveyOutput {
-            advice: Vec::new(),
-            read: Read {
+        Ok(SurveyOutput::new(
+            Read {
                 files: file_count,
                 facts,
                 cv_windows,
             },
-            findings: ledger::named(findings),
+            ledger::named(findings),
             checklist,
-        })
+        ))
     }
 }
 

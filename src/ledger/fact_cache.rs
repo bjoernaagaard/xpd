@@ -327,6 +327,8 @@ pub(super) struct CommitSurveySnapshot {
     pub(super) model_evidence: Option<super::model_evidence::ModelEvidence>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) chart_evidence: Option<super::chart_evidence::ChartEvidence>,
+    /// The ids in `findings` that are advice.
+    pub(super) advice: BTreeSet<String>,
 }
 
 fn commit_snapshot_path(
@@ -350,7 +352,7 @@ fn commit_snapshot_path(
         "",
     )?;
     let mut key_buf = format!(
-        "{}\0{}\0{commit_oid}\0{}\0{rules_fp}\0{}",
+        "advice\0{}\0{}\0{commit_oid}\0{}\0{rules_fp}\0{}",
         top.display(),
         workflow.as_str(),
         scope.tag(),

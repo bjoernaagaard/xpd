@@ -38,18 +38,17 @@ Use `--limit 0` on every track listing, including rescans. Work in this order.
 
 For each track, use its command from the table. The examples below use `untangle`.
 
-1. If the track has no findings, checklist items or open fixes, settle it with
+1. If the track lists no finding, no advice and no open fix, settle it with
    `xpd enhance advance <run> --track <track> --skip --note "no findings"`. Otherwise start it
    with `xpd enhance untangle start <paths> --check "<command>"` in the mode chosen above.
-2. Before editing, plan each fix to clear every occurrence of its findings. Use
-   `"goal": "shorter"` for a line reduction without a finding. Assign each checklist item to
-   the `questions` of a `"goal": "design"` fix or give it a verdict under `answered`.
+2. Read `findings` and `advice` in the listing and judge each against the code. Advice is a
+   finding of a kind that is not proven: leave one that is wrong, or right as it is, alone. It
+   needs no reason and no answer. Before editing, plan each fix to clear every occurrence of
+   the findings it names. Use `"goal": "shorter"` for a line reduction without a finding.
    Plan for known rule interactions using `xpd enhance --help` or the [rule interactions table](../xpd/references/enhance-and-audit.md#rule-interactions).
 3. Record the round with `xpd enhance untangle plan plan.json`. See `plan --help` for fields.
-   For an explicit full zero-finding cleanup, leave `"accepted"` empty, use no checklist
-   `"verdict": "accepted"`, and defer nothing as "waits for approval" unless the user explicitly
-   grants an exception budget. Stay within that budget. In ordinary runs, accept a finding
-   only when the code should stay as written and record a reason a reviewer can check.
+   Put a finding under `"accepted"` only when it is in `findings`, not `advice`, and the code
+   should stay as written, with a reason a reviewer can check.
 4. Edit and gate each fix separately. In commit mode, commit only the fix and run
    `xpd enhance untangle gate <fix-id>`. In a dirty tree, use
    `xpd enhance untangle gate <fix-id> --working-tree`, or `gate <fix-id> --staged` when the
@@ -57,15 +56,15 @@ For each track, use its command from the table. The examples below use `untangle
    fix's own commit with `xpd enhance untangle gate <fix-id> --commit <rev>`, which compares
    that commit with its parent alone. On failure, repair and retry once (amend in commit mode).
    If it still fails, undo only your fix and run `xpd enhance untangle drop <fix-id> --reason "<why>"`.
-5. List again and plan another round for outstanding findings. Run `xpd enhance untangle finish`
+5. List again and plan another round for the findings still worth a fix. Run `xpd enhance untangle finish`
    when no fix remains open, then `xpd enhance advance <run> --track <track> --note "<what changed>"`.
 
 After all four tracks finish, run `xpd audit <paths> --strict-clean --format json` without
-`--since`. If `check_issues > 0`, `workflow_findings > 0`, or `open_fixes > 0`, reopen the
-affected tracks (use `start --restart` if needed), gate the fixes and audit again. Resolve
-newly accepted debt the audit flags in the same way. Repeat until the audit exits 0 and the
-coordinator reports `complete`. If only authorized exceptions remain, report them and the
-actual audit result.
+`--since`. It exits 1 on an `xpd check` error, a blocking workflow finding, an open fix or
+newly accepted debt. For any of those, reopen the affected track (use `start --restart` if
+needed), gate the fix and audit again, until the audit exits 0 and the coordinator reports
+`complete`. Warnings of `xpd check` and advice do not fail the audit. Report how many of each
+you left and why.
 
 ## Code that looks alike
 

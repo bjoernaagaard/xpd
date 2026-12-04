@@ -121,13 +121,6 @@ impl LedgerKind for UntangleKind {
         }
     }
 
-    /// Only `unreferenced` is proven: deleting each finding in urllib3 and PUDL left 39 of 43
-    /// with nothing that still named the code. No other kind reached 90% against an oracle
-    /// that can prove a finding wrong.
-    fn blocks(self) -> bool {
-        self == Self::Unreferenced
-    }
-
     fn heading(group: UntangleGroup) -> &'static str {
         match group {
             UntangleGroup::HiddenLink => {

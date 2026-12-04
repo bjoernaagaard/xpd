@@ -585,15 +585,22 @@ impl Worker {
         let ledger: serde_json::Value =
             serde_json::from_slice(&output.stdout).context("the survey printed no JSON")?;
         validate_worker_survey(workflow, &ledger)?;
-        let ids: BTreeSet<String> = (ledger["findings"].as_array())
-            .context("the survey printed no findings")?
-            .iter()
-            .map(|finding| {
-                (finding["id"].as_str())
-                    .map(str::to_owned)
-                    .context("a finding of the survey has no id")
-            })
-            .collect::<Result<_>>()?;
+        let ids_of = |list: &serde_json::Value| -> Result<BTreeSet<String>> {
+            (list.as_array().into_iter().flatten())
+                .map(|finding| {
+                    (finding["id"].as_str())
+                        .map(str::to_owned)
+                        .context("a finding of the survey has no id")
+                })
+                .collect()
+        };
+        ensure!(
+            ledger["findings"].is_array(),
+            "the survey printed no findings"
+        );
+        let advice = ids_of(&ledger["advice"])?;
+        let mut ids = ids_of(&ledger["findings"])?;
+        ids.extend(advice.iter().cloned());
         let mut checklist = BTreeMap::new();
         if let Some(items) = ledger["checklist"].as_array() {
             for item in items {
@@ -624,6 +631,7 @@ impl Worker {
                 feature,
                 model,
                 chart,
+                advice,
             },
         ))
     }
@@ -816,6 +824,7 @@ impl Worker {
         Ok(FinishOutput {
             before,
             after,
+            advice_after: evidence.advice,
             current_lines,
             checklist_requires_na: checklist
                 .iter()

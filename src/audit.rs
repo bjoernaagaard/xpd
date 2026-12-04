@@ -61,7 +61,7 @@ pub(crate) struct AuditArgs {
     /// by default, or with runs finished at or before the commit given by `--since`.
     #[arg(long)]
     fail_on_debt_increase: bool,
-    /// Exit 1 for any check issue, static workflow finding, open fix, or newly accepted debt.
+    /// Exit 1 for any check error, blocking workflow finding, open fix, or newly accepted debt.
     #[arg(long)]
     strict_clean: bool,
     /// Output format. Default: text on a terminal, json otherwise.
@@ -539,7 +539,7 @@ fn build_report(
         check.errors > 0
     };
     let debt_increased = totals.new_accepted_findings > 0 || totals.new_accepted_checklist > 0;
-    let strict_clean = totals.check_issues == 0
+    let strict_clean = check.errors == 0
         && totals.workflow_findings == 0
         && totals.open_fixes == 0
         && !debt_increased;

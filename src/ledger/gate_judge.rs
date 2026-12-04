@@ -658,6 +658,8 @@ pub(super) struct MeasuredFinish {
     pub(super) before: BTreeSet<String>,
     /// The ids of the findings of today.
     pub(super) after: BTreeSet<String>,
+    /// The ids in `after` that are advice, which `finish` never asks a reason for.
+    pub(super) advice: BTreeSet<String>,
     /// The lines of code of today in the paths of the run.
     pub(super) current_lines: usize,
     /// The checklist item ids of today.
@@ -701,6 +703,7 @@ pub(super) fn measure_finish(
     Ok(MeasuredFinish {
         before,
         after,
+        advice: evidence.advice,
         current_lines: count_lines(&journal.paths),
         checklist_after: checklist,
         feature_evidence: evidence.feature,
@@ -727,6 +730,7 @@ pub(super) fn unexplained_findings<'s>(
             .collect()
     } else {
         (surveyed.after.difference(&surveyed.before))
+            .filter(|id| !surveyed.advice.contains(*id))
             .filter(|id| !journal.accepted.contains_key(*id))
             .filter(|id| !journal.outside_added.contains(*id))
             .map(String::as_str)
@@ -795,7 +799,16 @@ pub(super) fn report_finish(journal: &RunJournal, surveyed: &MeasuredFinish) {
         .iter()
         .filter(|id| journal.accepted.contains_key(*id))
         .count();
-    let unexplained = after.len().saturating_sub(accepted);
+    let unexplained = after
+        .iter()
+        .filter(|id| !journal.accepted.contains_key(*id) && !surveyed.advice.contains(*id))
+        .count();
+    let advice = after.intersection(&surveyed.advice).count();
+    let advice_summary = if advice > 0 {
+        format!(", {advice} advice that no run has to clear")
+    } else {
+        String::new()
+    };
     let outside = after
         .iter()
         .filter(|id| journal.outside_added.contains(*id))
@@ -806,7 +819,7 @@ pub(super) fn report_finish(journal: &RunJournal, surveyed: &MeasuredFinish) {
         );
     }
     eprintln!(
-        "xpd: {} findings at the start, {} now: {fixed} fixed, {added} added, {accepted} accepted, {unexplained} left without a reason; lines {} -> {current_lines}{bench_summary}",
+        "xpd: {} findings at the start, {} now: {fixed} fixed, {added} added, {accepted} accepted, {unexplained} left without a reason{advice_summary}; lines {} -> {current_lines}{bench_summary}",
         before.len(),
         after.len(),
         journal.was_lines,

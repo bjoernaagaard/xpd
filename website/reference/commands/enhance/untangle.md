@@ -7,9 +7,9 @@ Run `xpd enhance untangle` to find pieces that change together in separate modul
 | Surplus | `parameter-alias`, `default-argument`, `unreferenced`, `constant-parameter`, `orphaned-module`, `single-use-module` |
 | Special cases | `one-caller-parameter` |
 
-Only `unreferenced` counts toward a recorded run and `xpd audit --strict-clean`. xpd lists every other kind as advice, which no run has to clear. In a measurement on urllib3 and PUDL, 39 of 43 `unreferenced` findings named code that nothing else used. No other kind reached 90%.
+Every finding of this track is advice: a fix may name one, and no run or audit has to clear one. A kind blocks only after an oracle that can prove a finding wrong has labelled at least 30 of its findings and at least 90% were right, and no kind has reached that.
 
-A module with a finding gets six structural checklist items. Run `xpd enhance untangle --questions` to read the questions and the facts that inform them, or `xpd enhance untangle <paths> --map` to print a Mermaid module coupling and health map for Python, Go, Rust, JavaScript, and TypeScript trees, including mixed selections (add `--format json` for structured nodes, edges, and hidden links). The supported fix goals are `shorter` and `design`.
+Run `xpd enhance untangle --questions` to read the six structural questions and the facts that inform them, pass `--all-modules` to `start` to review every module against them, or run `xpd enhance untangle <paths> --map` to print a Mermaid module coupling and health map for Python, Go, Rust, JavaScript, and TypeScript trees, including mixed selections (add `--format json` for structured nodes, edges, and hidden links). The supported fix goals are `shorter` and `design`.
 
 For mechanical Python cleanups, preview diffs with `xpd enhance untangle --move <from> <to>` or `xpd enhance untangle --inline-facade <file>` and pass `--apply` to write the validated changes.
 
@@ -29,13 +29,13 @@ stateDiagram-v2
 ```
 
 1. **Start**: record the current commit, paths, and project checks from a clean tracked tree with `xpd enhance untangle start . --check "your-project-check"`.
-2. **List**: read stable finding IDs and checklist item IDs with `xpd enhance untangle . --format json`.
-3. **Plan**: record ordered fixes, accepted findings, and checklist verdicts (`pass`, `na`, or `accepted`) with reasons using `xpd enhance untangle plan plan.json`.
+2. **List**: read the stable ID of each finding with `xpd enhance untangle . --format json`.
+3. **Plan**: record the ordered fixes, each naming the findings it removes, using `xpd enhance untangle plan plan.json`.
 4. **Approve**: record approval for an interface change with `xpd enhance untangle approve fix-id`.
-5. **Gate**: commit one fix and run `xpd enhance untangle gate fix-id`. A `design` fix must edit a file that owns a cited checklist item.
+5. **Gate**: commit one fix and run `xpd enhance untangle gate fix-id`.
 6. **Drop**: return to the run's current commit and record a reason with `xpd enhance untangle drop fix-id --reason "reason"`.
 7. **Status**: show the current run, its recorded answers, and the next stage with `xpd enhance untangle status`.
-8. **Finish**: compare against the starting commit with `xpd enhance untangle finish`. An open fix, a new finding without an accepted reason, or an unanswered checklist item causes exit 1.
+8. **Finish**: compare against the starting commit with `xpd enhance untangle finish`. An open fix causes exit 1. Advice that is left needs no reason.
 
 ## Example
 
@@ -46,4 +46,4 @@ $ xpd enhance untangle --questions --format json | jq -c '{facts: (.facts | leng
 
 ## Exit status
 
-A successful list or recorded stage exits 0. A rejected gate or a finish blocked by findings or checklist items exits 1. Invalid input exits 2.
+A successful list or recorded stage exits 0. A rejected gate or a finish with an open fix exits 1. Invalid input exits 2.

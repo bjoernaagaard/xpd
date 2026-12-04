@@ -204,6 +204,9 @@ pub(crate) struct TrackSignal {
     pub(crate) command: String,
     pub(crate) purpose: String,
     pub(crate) findings: usize,
+    /// The findings of kinds that do not block, which no run or audit counts.
+    #[serde(default)]
+    pub(crate) advice: usize,
     pub(crate) checklist_items: usize,
     pub(crate) by_kind: BTreeMap<String, usize>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -349,6 +352,7 @@ pub(crate) fn scan_tracks(root: &Path, paths: &[PathBuf]) -> Result<TriageReport
             .cmp(&left.recommended)
             .then_with(|| right.open_fixes.cmp(&left.open_fixes))
             .then_with(|| right.findings.cmp(&left.findings))
+            .then_with(|| right.advice.cmp(&left.advice))
             .then_with(|| left.track.cmp(&right.track))
     });
 
@@ -813,13 +817,19 @@ fn build_signal(track: Track, survey: &AuditSurvey, debt: Option<&RecordedDebt>)
     let open_fixes = debt.map_or(0, |entry| entry.open_fixes);
     let ledger_status = debt.map(|entry| entry.status.clone());
     let has_running_ledger = ledger_status.as_deref() == Some("running");
-    let recommended = findings > 0 || open_fixes > 0 || has_running_ledger;
+    let advice = survey.advice.len();
+    let recommended = findings > 0 || advice > 0 || open_fixes > 0 || has_running_ledger;
     let reason = if has_running_ledger {
         format!(
             "active recorded ledger ({open_fixes} open fixes, {findings} current static findings)"
         )
     } else if findings > 0 {
         format!("{findings} static findings across {}", track.purpose())
+    } else if advice > 0 {
+        format!(
+            "{advice} advice findings, which no run has to clear, across {}",
+            track.purpose()
+        )
     } else {
         format!(
             "0 static findings; optional for manual checklist review of {}",
@@ -827,7 +837,7 @@ fn build_signal(track: Track, survey: &AuditSurvey, debt: Option<&RecordedDebt>)
         )
     };
     let mut by_kind = BTreeMap::new();
-    for finding in &survey.findings {
+    for finding in survey.findings.iter().chain(&survey.advice) {
         *by_kind.entry(finding.kind.clone()).or_insert(0) += 1;
     }
     TrackSignal {
@@ -835,6 +845,7 @@ fn build_signal(track: Track, survey: &AuditSurvey, debt: Option<&RecordedDebt>)
         command: track.command().to_owned(),
         purpose: track.purpose().to_owned(),
         findings,
+        advice,
         checklist_items: survey.checklist_items,
         by_kind,
         ledger_status,
@@ -1315,9 +1326,10 @@ fn print_run(state: &EnhanceRun, format: Format) -> Result<()> {
                         "optional"
                     };
                     println!(
-                        "  [{tag}] {:<8} {} findings ({})",
+                        "  [{tag}] {:<8} {} findings, {} advice ({})",
                         signal.track.as_str(),
                         signal.findings,
+                        signal.advice,
                         signal.command
                     );
                 }

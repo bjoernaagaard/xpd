@@ -15,7 +15,7 @@ use super::feature_evidence::FeatureEvidence;
 use super::gate_judge::approval_reason;
 use super::model_evidence::ModelEvidence;
 use super::orchestration::{FixOutcome, MAX_GATE_ATTEMPTS};
-use super::workflow_registry::WorkflowId;
+use super::workflow_registry::{BlockingPolicy, WorkflowId};
 
 /// One check command recorded at the start of a ledger run.
 #[derive(Debug, Serialize, Deserialize)]
@@ -245,6 +245,22 @@ impl RunJournal {
             };
         }
         let Some(fix) = self.open() else {
+            if workflow.spec().blocking == BlockingPolicy::ProvenKinds {
+                return NextStage {
+                    stage: "plan",
+                    text: format!(
+                        "Read the ledger with `xpd {cli} --format json` and judge each finding \
+                         against the code. Advice is a finding of a kind that is not proven, so \
+                         leave one that is wrong or right as it is alone: it needs no reason. \
+                         Group the findings worth fixing that have one cause under one fix. \
+                         Write the plan as JSON, {{\"fixes\": [{{\"id\": \"short-name\", \
+                         \"title\": \"...\", \"findings\": [\"<id>\"], \
+                         \"changes_interface\": false}}]}}, with the fixes in the order to make \
+                         them, and run `xpd {cli} plan <file>`. When no finding is worth a fix, \
+                         run `xpd {cli} finish`."
+                    ),
+                };
+            }
             return NextStage {
                 stage: "plan",
                 text: format!(

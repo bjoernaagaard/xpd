@@ -10,7 +10,7 @@ executing project code. Choose the gate for the question at hand.
 
 | Question | Command | Failure condition |
 | --- | --- | --- |
-| Is the current tree clean? | `xpd audit <paths> --strict-clean --format json` | Any check issue, blocking workflow finding, open fix or newly accepted debt. In `untangle` only `unreferenced` blocks, and in `harden` only `dual-key-fallback`, `fallback-on-exception` and `rule-issue`. Every other kind of the two is in the `advice` list, which no run or audit counts. Use this gate to finish a full cleanup. |
+| Is the current tree clean? | `xpd audit <paths> --strict-clean --format json` | Any `xpd check` error, blocking workflow finding, open fix or newly accepted debt. No kind of `untangle`, `harden`, `discover` or `optimize` blocks yet: each of their findings is advice, and a warning of `xpd check` does not fail the audit. Every other kind of the two is in the `advice` list, which no run or audit counts. Use this gate to finish a full cleanup. |
 | Did the change introduce findings? | `xpd audit <paths> --since <commit> --fail-on-regression --format json` | New check issues or workflow findings relative to the commit. |
 | Did the ledger gain exceptions? | `xpd audit <paths> --fail-on-debt-increase --format json` | Newly accepted findings or checklist exceptions since the previous run. Add `--since <commit>` to compare against runs finished at or before that commit. |
 

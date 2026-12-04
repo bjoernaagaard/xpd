@@ -28,9 +28,13 @@ pub(super) struct StageEvidence {
     pub(super) feature: Option<FeatureEvidence>,
     pub(super) model: Option<ModelEvidence>,
     pub(super) chart: Option<ChartEvidence>,
+    /// The ids among the surveyed findings that are advice: a fix may cite one, and no stage
+    /// counts one against the run.
+    pub(super) advice: BTreeSet<String>,
 }
 
-/// Surveyed finding IDs, checklist item owners, and optional workflow evidence.
+/// Surveyed finding IDs with the advice among them, checklist item owners, and optional
+/// workflow evidence.
 pub(super) type SurveyedFindings = (BTreeSet<String>, ChecklistOwners, StageEvidence);
 
 /// The findings and checklist owners of a run at a commit, or of the working tree for `None`.

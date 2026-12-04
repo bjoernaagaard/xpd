@@ -67,15 +67,6 @@ impl ledger::LedgerKind for Kind {
         }
     }
 
-    /// The kinds that relay a lint rule block, because the samples of the rule prove them.
-    /// No oracle has measured a wait, a retry or a test that can fail by chance.
-    fn blocks(self) -> bool {
-        matches!(
-            self,
-            Self::DualKeyFallback | Self::FallbackOnException | Self::RuleIssue
-        )
-    }
-
     fn heading(group: Group) -> &'static str {
         match group {
             Group::SilentFailure => "Silent failure and reliability errors",

@@ -18,8 +18,12 @@ def load_count(raw):
 
 ```console
 $ xpd audit example.py --workflows harden --format json | jq -c '{schema: .schema_version, harden: .workflows[0].findings}'
-{"schema":1,"harden":1}
+{"schema":1,"harden":0}
+$ xpd enhance harden example.py --format json | jq -c '[.advice[].kind]'
+["fallback-on-exception"]
 ```
+
+The audit counts the findings that may stop a run. No kind of `untangle`, `harden`, `discover` or `optimize` is proven yet, so each of their findings is advice, which `xpd enhance <track>` lists and the audit leaves out.
 
 ## Exit status
 

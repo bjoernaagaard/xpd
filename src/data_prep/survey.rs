@@ -138,16 +138,15 @@ impl WorkflowSurvey for DataPrepWorkflow<'_> {
             graph_parts.push((relative, outcome.graph));
         }
         let checklist = build_checklist(facts.as_ref(), &files, self.paths, self.tree)?;
-        Ok(SurveyOutput {
-            advice: Vec::new(),
-            read: Read {
+        Ok(SurveyOutput::new(
+            Read {
                 files: files.len(),
                 graph: Graph::from_file_parts(graph_parts).to_json(),
                 facts,
             },
-            findings: ledger::named(findings),
+            ledger::named(findings),
             checklist,
-        })
+        ))
     }
 }
 

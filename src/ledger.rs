@@ -55,7 +55,9 @@ pub(crate) use workflow_registry::WorkflowId;
 pub(crate) mod worker;
 
 use crate::output::Format;
-use workflow_registry::{ChecklistPolicy, FeatureEvidencePolicy, HeadMeasurementPolicy};
+use workflow_registry::{
+    BlockingPolicy, ChecklistPolicy, FeatureEvidencePolicy, HeadMeasurementPolicy,
+};
 
 impl Serialize for WorkflowId {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
@@ -100,10 +102,10 @@ pub(crate) trait LedgerKind:
 
     fn group(self) -> Self::Group;
 
-    /// Whether a finding of this kind counts toward a recorded run and `xpd audit
-    /// --strict-clean`. A kind that does not is listed as advice, which no run has to clear.
+    /// Whether a finding of this kind may stop a recorded run and `xpd audit --strict-clean`.
+    /// The workflow registry decides it for every kind, so no kind answers for itself.
     fn blocks(self) -> bool {
-        true
+        Self::WORKFLOW.blocks(&self.name())
     }
 
     /// The line that the text prints above the kinds of `group`.
@@ -321,16 +323,16 @@ pub(crate) struct AuditFinding {
 #[derive(Debug, Default)]
 pub(crate) struct AuditSurvey {
     pub(crate) findings: Vec<AuditFinding>,
+    /// The findings of kinds that do not block, which no run or audit counts.
+    pub(crate) advice: Vec<AuditFinding>,
     pub(crate) checklist_items: usize,
 }
 
 impl AuditSurvey {
     /// Extracts stable finding IDs, kind names, places, evidence, and checklist count.
     pub(crate) fn from_output<K: LedgerKind, R>(output: SurveyOutput<K, R>) -> Self {
-        Self {
-            findings: output
-                .findings
-                .into_iter()
+        let compact = |entries: Vec<LedgerEntry<K>>| -> Vec<AuditFinding> {
+            (entries.into_iter())
                 .map(|entry| {
                     let place = entry
                         .finding
@@ -344,7 +346,11 @@ impl AuditSurvey {
                         evidence: entry.finding.evidence,
                     }
                 })
-                .collect(),
+                .collect()
+        };
+        Self {
+            findings: compact(output.findings),
+            advice: compact(output.advice),
             checklist_items: output.checklist.len(),
         }
     }
@@ -373,6 +379,25 @@ fn checklist_files(owners: ChecklistOwners) -> BTreeMap<String, String> {
         .into_iter()
         .map(|(id, owner)| (id, owner.file))
         .collect()
+}
+
+impl<K: LedgerKind, R> SurveyOutput<K, R> {
+    /// Sorts what a survey found by the blocking rule of its workflow: the kinds that may stop
+    /// a run stay findings and the rest become advice. A workflow that blocks on proven kinds
+    /// only asks no checklist question, because no oracle can prove an answer wrong.
+    pub(crate) fn new(read: R, found: Vec<LedgerEntry<K>>, checklist: Vec<ChecklistEntry>) -> Self {
+        let (findings, advice) = (found.into_iter()).partition(|entry| entry.finding.kind.blocks());
+        let checklist = match K::WORKFLOW.spec().blocking {
+            BlockingPolicy::EveryFinding => checklist,
+            BlockingPolicy::ProvenKinds => Vec::new(),
+        };
+        Self {
+            read,
+            findings,
+            advice,
+            checklist,
+        }
+    }
 }
 
 impl<K, R> SurveyOutput<K, R> {

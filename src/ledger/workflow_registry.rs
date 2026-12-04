@@ -113,6 +113,21 @@ impl ChecklistPolicy {
     }
 }
 
+/// Which findings and checklist questions of a workflow may stop a recorded run or
+/// `xpd audit --strict-clean`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum BlockingPolicy {
+    /// Every finding and every checklist question counts.
+    EveryFinding,
+    /// Only the kinds of `blocking_kinds.txt` count. Every other finding is advice, and the
+    /// checklist holds no question unless the run asks for every module.
+    ProvenKinds,
+}
+
+/// The kinds that block in a [`BlockingPolicy::ProvenKinds`] workflow, one `<workflow> <kind>`
+/// on each line.
+const PROVEN_KINDS: &str = include_str!("blocking_kinds.txt");
+
 /// How a workflow resolves the commit or tree measured during scans and recorded stages.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum HeadMeasurementPolicy {
@@ -177,6 +192,7 @@ pub(crate) struct WorkflowSpec {
     pub(crate) cli_name: &'static str,
     pub(crate) adapter: WorkflowAdapterPolicy,
     pub(crate) checklist: ChecklistPolicy,
+    pub(crate) blocking: BlockingPolicy,
     pub(crate) head: HeadMeasurementPolicy,
     pub(crate) feature_evidence: FeatureEvidencePolicy,
     pub(crate) model_evidence: ModelEvidencePolicy,
@@ -193,6 +209,7 @@ impl WorkflowSpec {
             cli_name: id.as_str(),
             adapter: WorkflowAdapterPolicy::Unrestricted,
             checklist: ChecklistPolicy::ModuleQuestions,
+            blocking: BlockingPolicy::EveryFinding,
             head: HeadMeasurementPolicy::WorkingTree,
             feature_evidence: FeatureEvidencePolicy::None,
             model_evidence: ModelEvidencePolicy::None,
@@ -209,6 +226,11 @@ impl WorkflowSpec {
 
     const fn with_checklist(mut self, checklist: ChecklistPolicy) -> Self {
         self.checklist = checklist;
+        self
+    }
+
+    const fn with_blocking(mut self, blocking: BlockingPolicy) -> Self {
+        self.blocking = blocking;
         self
     }
 
@@ -290,6 +312,17 @@ impl WorkflowId {
         }
     }
 
+    /// Whether a finding of `kind` may stop a recorded run or `xpd audit --strict-clean`.
+    pub(crate) fn blocks(self, kind: &str) -> bool {
+        match self.spec().blocking {
+            BlockingPolicy::EveryFinding => true,
+            BlockingPolicy::ProvenKinds => PROVEN_KINDS
+                .lines()
+                .filter_map(|line| line.split_once(' '))
+                .any(|(workflow, proven)| workflow == self.as_str() && proven == kind),
+        }
+    }
+
     /// Returns the compile-time policy specification for this workflow.
     pub(crate) const fn spec(self) -> WorkflowSpec {
         let base = WorkflowSpec::standard(self);
@@ -315,15 +348,16 @@ impl WorkflowId {
             Self::DataPrep => base
                 .with_adapter(WorkflowAdapterPolicy::DataPrepTarget)
                 .with_checklist(ChecklistPolicy::PipelineQuestions),
-            Self::Discover | Self::Dspy | Self::Untangle => base,
+            Self::Dspy => base,
+            Self::Discover | Self::Untangle => base.with_blocking(BlockingPolicy::ProvenKinds),
             Self::FeatureEngineering => base
                 .with_adapter(WorkflowAdapterPolicy::CommittedPython)
                 .with_checklist(ChecklistPolicy::FeatureQuestions)
                 .with_head(HeadMeasurementPolicy::LockedKeptCommit)
                 .with_feature_evidence(FeatureEvidencePolicy::FoldAblation),
-            Self::Harden => {
-                base.with_check_determinism(CheckDeterminismPolicy::RepeatFirstStdoutHash)
-            }
+            Self::Harden => base
+                .with_blocking(BlockingPolicy::ProvenKinds)
+                .with_check_determinism(CheckDeterminismPolicy::RepeatFirstStdoutHash),
             Self::Modeling => base
                 .with_adapter(WorkflowAdapterPolicy::CommittedModelFacts)
                 .with_checklist(ChecklistPolicy::RequiredInventory {
@@ -337,7 +371,9 @@ impl WorkflowId {
                     empty_error: "no optimization problems found in the selected Python files",
                 })
                 .with_head(HeadMeasurementPolicy::CommittedHead),
-            Self::Optimize => base.with_benchmark(BenchmarkPolicy::StrictSlowdown),
+            Self::Optimize => base
+                .with_blocking(BlockingPolicy::ProvenKinds)
+                .with_benchmark(BenchmarkPolicy::StrictSlowdown),
             Self::TimeSeries => base
                 .with_adapter(WorkflowAdapterPolicy::FactsRequiredOnWorker)
                 .with_checklist(ChecklistPolicy::PipelineQuestions)

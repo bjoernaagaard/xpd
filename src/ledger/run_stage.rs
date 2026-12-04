@@ -272,8 +272,12 @@ pub(super) fn run_ledger_action<K: LedgerKind, R: Serialize>(
         if let Some(empty_error) = spec.checklist.empty_inventory_error() {
             ensure!(!starting || !checklist.is_empty(), "{empty_error}");
         }
-        let evidence = extract_stage_evidence(spec, &output.read, &output.findings)?;
-        let ids: BTreeSet<String> = output.findings.into_iter().map(|entry| entry.id).collect();
+        let mut evidence = extract_stage_evidence(spec, &output.read, &output.findings)?;
+        evidence.advice = output.advice.iter().map(|entry| entry.id.clone()).collect();
+        let ids: BTreeSet<String> = (output.findings.into_iter())
+            .chain(output.advice)
+            .map(|entry| entry.id)
+            .collect();
         if commit.is_none() {
             record_head_checklist(&last_head_checklist, &checklist);
         }
@@ -292,7 +296,9 @@ pub(super) fn run_ledger_action<K: LedgerKind, R: Serialize>(
     };
     let renamed =
         |journal: &RunJournal, commit: Option<&str>| -> Result<BTreeMap<String, String>> {
-            Ok((surveyed(journal, commit)?.findings.into_iter())
+            let output = surveyed(journal, commit)?;
+            Ok((output.findings.into_iter())
+                .chain(output.advice)
                 .map(|entry| (entry.legacy_id, entry.id))
                 .collect())
         };
@@ -377,6 +383,7 @@ fn load_cached_found(
         feature: cached.feature_evidence,
         model: cached.model_evidence,
         chart: cached.chart_evidence,
+        advice: cached.advice,
     };
     Some((cached.findings, checklist, evidence))
 }
@@ -407,6 +414,7 @@ fn persist_cached_found(
             feature_evidence: evidence.feature.clone(),
             model_evidence: evidence.model.clone(),
             chart_evidence: evidence.chart.clone(),
+            advice: evidence.advice.clone(),
         },
     );
 }
@@ -515,6 +523,7 @@ fn extract_stage_evidence<K: LedgerKind, R: Serialize>(
         feature,
         model,
         chart,
+        advice: BTreeSet::new(),
     })
 }
 
@@ -861,6 +870,7 @@ fn finish_run(at: RunHandle<'_>, found: SurveyProbe<'_>) -> Result<(RunJournal, 
             checklist_after: surveyed.checklist_after.keys().cloned().collect(),
             before: surveyed.before.clone(),
             after: surveyed.after.clone(),
+            advice_after: surveyed.advice.clone(),
             current_lines: surveyed.current_lines,
             feature_evidence: surveyed.feature_evidence.clone(),
             model_evidence: surveyed.model_evidence.clone(),

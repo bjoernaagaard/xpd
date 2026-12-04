@@ -558,9 +558,8 @@ fn finish_survey(
             entities.insert((format!("{file}:{}", function.name), file));
         }
     }
-    SurveyOutput {
-        advice: Vec::new(),
-        read: Read {
+    SurveyOutput::new(
+        Read {
             files: surveyed.len(),
             python: surveyed.iter().filter(|file| file.python.is_some()).count(),
             lines: surveyed.iter().map(|file| file.lines).sum(),
@@ -568,7 +567,7 @@ fn finish_survey(
             environment,
             adapter_error,
         },
-        findings: ledger::named(findings),
-        checklist: catalog.checklist(entities, "function"),
-    }
+        ledger::named(findings),
+        catalog.checklist(entities, "function"),
+    )
 }

@@ -44,9 +44,9 @@ Record structural cleanups in a Duroxide ledger so every commit must pass your c
 | Stage | Command | Purpose |
 | --- | --- | --- |
 | Start | `xpd enhance untangle start src/ --check "<cmd>"` | Record the baseline commit, paths, and project checks |
-| Survey | `xpd enhance untangle src/ --format json` | Read stable finding IDs and six structural checklist items per module |
-| Plan | `xpd enhance untangle plan plan.json` | Register ordered fixes (`shorter` or `design`), accepted findings, and checklist verdicts |
+| Survey | `xpd enhance untangle src/ --format json` | Read the stable ID of each finding, all of them advice that no run has to clear |
+| Plan | `xpd enhance untangle plan plan.json` | Register the ordered fixes, each naming the findings it removes or setting the `shorter` goal |
 | Gate | `xpd enhance untangle gate <fix-id>` | Verify checks pass, findings do not regress, and goal constraints hold |
-| Finish | `xpd enhance untangle finish` | Confirm every open fix, new finding, and checklist item is settled |
+| Finish | `xpd enhance untangle finish` | Confirm no fix is open, since advice that is left needs no reason |
 
 See [`xpd enhance untangle`](../../commands/enhance/untangle/) for every finding kind and stage command.

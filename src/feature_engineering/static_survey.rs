@@ -214,16 +214,15 @@ impl WorkflowSurvey for FeatureEngineeringWorkflow<'_> {
             files_by_owner.keys().next().copied(),
         );
         let manifest = self.manifest.clone();
-        Ok(SurveyOutput {
-            advice: Vec::new(),
-            read: Read {
+        Ok(SurveyOutput::new(
+            Read {
                 manifest,
                 graph,
                 facts,
             },
-            findings: ledger::named(findings),
+            ledger::named(findings),
             checklist,
-        })
+        ))
     }
 }
 

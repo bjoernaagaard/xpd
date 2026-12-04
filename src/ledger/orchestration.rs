@@ -386,6 +386,9 @@ pub(crate) struct GateOutput {
 pub(crate) struct FinishOutput {
     pub(crate) before: BTreeSet<String>,
     pub(crate) after: BTreeSet<String>,
+    /// The ids in `after` that are advice, which `finish` never asks a reason for.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub(crate) advice_after: BTreeSet<String>,
     pub(crate) current_lines: usize,
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub(crate) checklist_after: BTreeSet<String>,
@@ -901,6 +904,7 @@ async fn apply_finish(ctx: &OrchestrationContext, state: &mut JournalState) -> R
             .collect()
     } else {
         (output.after.difference(&output.before))
+            .filter(|id| !output.advice_after.contains(*id))
             .filter(|id| !state.accepted.contains_key(*id))
             .filter(|id| !state.outside_added.contains(*id))
             .map(String::as_str)
