@@ -2,7 +2,6 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
@@ -120,30 +119,6 @@ impl Journal {
         Ok(())
     }
 
-    /// Restores the files of a journal whose process is gone. Fails while that process runs.
-    pub(crate) fn recover(root: &Path) -> Result<Vec<PathBuf>> {
-        let folder = root.join(JOURNAL);
-        if !folder.is_dir() {
-            return Ok(Vec::new());
-        }
-        let owner = fs::read_to_string(folder.join(OWNER))
-            .ok()
-            .and_then(|text| text.trim().parse::<u32>().ok());
-        if let Some(owner) = owner
-            && alive(owner)
-        {
-            bail!(
-                "process {owner} is writing this project with xpd doctor --apply. Wait for it to end"
-            );
-        }
-        let journal = Self {
-            root: root.to_path_buf(),
-            folder,
-        };
-        let restored = journal.restore()?;
-        Ok(restored)
-    }
-
     /// Puts back the prior content of every file, removes the journal and returns the files.
     fn restore(&self) -> Result<Vec<PathBuf>> {
         let manifest = match fs::read_to_string(self.folder.join(MANIFEST)) {
@@ -174,27 +149,5 @@ impl Journal {
     fn finish(self) -> Result<()> {
         fs::remove_dir_all(&self.folder)
             .with_context(|| format!("cannot remove {}", self.folder.display()))
-    }
-}
-
-/// Whether the process `pid` runs.
-fn alive(pid: u32) -> bool {
-    if pid == std::process::id() {
-        return true;
-    }
-    if cfg!(windows) {
-        let filter = format!("PID eq {pid}");
-        Command::new("tasklist")
-            .args(["/FI", &filter, "/NH"])
-            .stdin(Stdio::null())
-            .output()
-            .is_ok_and(|output| String::from_utf8_lossy(&output.stdout).contains(&pid.to_string()))
-    } else {
-        Command::new("kill")
-            .args(["-0", &pid.to_string()])
-            .stdin(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
-            .is_ok_and(|status| status.success())
     }
 }

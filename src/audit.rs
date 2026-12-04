@@ -146,6 +146,8 @@ struct AuditReport {
     workflows: Vec<WorkflowSummary>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     regressions: Vec<AuditRegression>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    doctor: Option<crate::doctor::DoctorAuditSummary>,
     totals: AuditTotals,
     regression: bool,
     debt_increased: bool,
@@ -208,7 +210,15 @@ impl AuditArgs {
             Some(repo) => ledger::recorded_ledger_debt(repo, &selected, self.since.as_deref())?,
             None => BTreeMap::new(),
         };
-        let report = build_report(&self.paths, current, baseline, debt);
+        let audit_root = if self.paths[0].is_dir() {
+            self.paths[0].clone()
+        } else {
+            self.paths[0]
+                .parent()
+                .map_or_else(|| PathBuf::from("."), Path::to_path_buf)
+        };
+        let doctor = crate::doctor::audit_summary(&audit_root);
+        let report = build_report(&self.paths, current, baseline, debt, doctor);
         match self.format.unwrap_or(default) {
             Format::Json => println!("{}", serde_json::to_string(&report)?),
             Format::Text => print!("{}", format_text(&report)),
@@ -498,6 +508,7 @@ fn build_report(
     current: TreeAudit,
     baseline: Option<(String, Option<TreeAudit>)>,
     mut debt: BTreeMap<WorkflowId, RecordedDebt>,
+    doctor: Option<crate::doctor::DoctorAuditSummary>,
 ) -> AuditReport {
     let (since, base_issues, mut base_workflows) = match baseline {
         Some((commit, Some(base))) => (
@@ -538,10 +549,17 @@ fn build_report(
     } else {
         check.errors > 0
     };
-    let debt_increased = totals.new_accepted_findings > 0 || totals.new_accepted_checklist > 0;
+    let doctor_new_waivers = doctor.as_ref().map_or(0, |d| d.new_accepted_waivers);
+    let doctor_blocking = doctor
+        .as_ref()
+        .is_some_and(crate::doctor::DoctorAuditSummary::has_blocking);
+    let debt_increased = totals.new_accepted_findings > 0
+        || totals.new_accepted_checklist > 0
+        || doctor_new_waivers > 0;
     let strict_clean = check.errors == 0
         && totals.workflow_findings == 0
         && totals.open_fixes == 0
+        && !doctor_blocking
         && !debt_increased;
     AuditReport {
         schema_version: 1,
@@ -553,6 +571,7 @@ fn build_report(
         check,
         workflows,
         regressions,
+        doctor,
         totals,
         regression,
         debt_increased,
@@ -790,6 +809,22 @@ fn format_text(report: &AuditReport) -> String {
             );
         }
     }
+    append_doctor_and_totals(&mut out, report);
+    out
+}
+
+fn append_doctor_and_totals(out: &mut String, report: &AuditReport) {
+    if let Some(doc) = &report.doctor {
+        let _ = writeln!(
+            out,
+            "Doctor (schema {}): {} blocking changes, {} conflicts, {} waivers{}",
+            doc.schema,
+            doc.blocking_changes,
+            doc.blocking_conflicts,
+            doc.accepted_waivers,
+            new_debt_note(doc.new_accepted_waivers)
+        );
+    }
     let totals = &report.totals;
     let _ = writeln!(
         out,
@@ -800,7 +835,6 @@ fn format_text(report: &AuditReport) -> String {
         totals.accepted_findings + totals.accepted_checklist,
         new_debt_note(totals.new_accepted_findings + totals.new_accepted_checklist)
     );
-    out
 }
 
 fn new_debt_note(count: usize) -> String {

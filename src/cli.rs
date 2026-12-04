@@ -300,42 +300,8 @@ enum Cmd {
   xpd rules test"
     )]
     Rules(RulesOptions),
-    /// Compare this project with xpd's profile of Ruff, ty and pytest settings, show the edits, and apply them.
-    ///
-    /// The profile is one complete target setup that ships with xpd: the Ruff rules, ty rule
-    /// levels, pytest settings and pytest plugins every project gets, and the lock files each
-    /// kind of project needs. Doctor prints a unified diff of pyproject.toml with the reason for
-    /// each change, then the conditional advice for Ruff 0.17.6, ty 0.0.113 and pytest 9.2.0
-    /// that the project's code points to. `--check` exits 1 when the project drifts from the
-    /// profile, and `--apply` writes the diff, runs uv lock, and records the profile revision in
-    /// [tool.xpd.profile]. A project records a deliberate exception there with its reason.
-    /// Doctor exits 2 when it cannot read the project, or when `--apply` finds a conflict.
-    #[command(after_long_help = "Examples:
-  xpd doctor
-  xpd doctor --check
-  xpd doctor --apply --kind library
-  xpd doctor --apply --kind pipeline --tools ruff,ty,pytest
-  xpd doctor --format json | jq '.profile.changes[] | {item, path, old, new}'")]
-    Doctor {
-        /// Output format. Default: text on a terminal, json otherwise.
-        #[arg(long, value_enum)]
-        format: Option<Format>,
-        /// Exit 1 when the project drifts from the profile, including a missing or stale lock.
-        #[arg(long, conflicts_with = "apply")]
-        check: bool,
-        /// Write the plan to pyproject.toml, refresh the lock files, and record the profile.
-        #[arg(long)]
-        apply: bool,
-        /// The kind of project: library, application, pipeline or script. The first apply needs
-        /// it, and pyproject.toml records it.
-        #[arg(long)]
-        kind: Option<String>,
-        /// Hold only the settings of these tools, with their pins and their lock: ruff, ty and
-        /// pytest, such as --tools ruff,ty,pytest. pyproject.toml records them, and a project
-        /// without them holds the whole profile.
-        #[arg(long, value_delimiter = ',')]
-        tools: Vec<String>,
-    },
+    /// Verify and converge Ruff, ty, pytest, packaging, and profiling configuration via Duroxide workflows.
+    Doctor(crate::doctor::DoctorArgs),
     /// Print the agent skill (SKILL.md) for this xpd version.
     Skill {
         /// Print every skill that ships with xpd, with the path and text of each of its files,
@@ -438,21 +404,7 @@ pub fn run() -> ExitCode {
         Cmd::Animate(command) => command_result(command.run()),
         Cmd::Quest(command) => command_result(command.run(default_format)),
         Cmd::Rules(options) => command_result(rules(options, default_format)),
-        Cmd::Doctor {
-            format,
-            check,
-            apply,
-            kind,
-            tools,
-        } => {
-            let mode = match (check, apply) {
-                (true, _) => crate::doctor::Mode::Check,
-                (_, true) => crate::doctor::Mode::Apply,
-                _ => crate::doctor::Mode::Report,
-            };
-            let format = format.unwrap_or(default_format);
-            command_result(crate::doctor::run(format, mode, kind.as_deref(), &tools))
-        }
+        Cmd::Doctor(args) => command_result(args.run(default_format)),
         Cmd::Skill { json: false } => output::print_out(SKILL),
         Cmd::Skill { json: true } => output::print_out(&format!("{}\n", skills::to_json())),
         Cmd::Mcp { args } => mcp::run(&args),

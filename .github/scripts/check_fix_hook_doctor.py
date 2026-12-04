@@ -180,20 +180,31 @@ def check_hook(binary: str, env: dict[str, str], errors: list[str]) -> None:
 
 def check_doctor(binary: str, env: dict[str, str], errors: list[str]) -> None:
     mise = tomllib.loads((ROOT / "mise.toml").read_text(encoding="utf-8"))
-    profile = tomllib.loads((ROOT / "src/doctor/profile.toml").read_text(encoding="utf-8"))
-
     mise_ruff = mise["tools"]["ruff"]
     mise_ty = mise["tools"]["ty"]
-    pin_ruff = profile["pins"]["ruff"]
-    pin_ty = profile["pins"]["ty"]
-    if pin_ruff != mise_ruff:
-        errors.append(f"doctor profile ruff pin {pin_ruff!r} != mise.toml {mise_ruff!r}")
-    if pin_ty != mise_ty:
-        errors.append(f"doctor profile ty pin {pin_ty!r} != mise.toml {mise_ty!r}")
+    mise_uv = mise["tools"]["uv"]
 
-    req_ver = profile["ruff"]["settings"]["required-version"]
-    if req_ver != f"=={mise_ruff}":
-        errors.append(f"doctor ruff required-version {req_ver!r} != =={mise_ruff}")
+    spec_proc = run_cmd([binary, "doctor", "--dump-spec"], cwd=ROOT, env=env)
+    if spec_proc.returncode != 0:
+        errors.append(f"`xpd doctor --dump-spec` exited {spec_proc.returncode}: {spec_proc.stderr}")
+        return
+    try:
+        spec = json.loads(spec_proc.stdout)
+    except json.JSONDecodeError as exc:
+        errors.append(f"`xpd doctor --dump-spec` invalid JSON: {exc}")
+        return
+
+    pins = spec["pins"]
+    if pins.get("ruff") != mise_ruff:
+        errors.append(f"doctor spec ruff pin {pins.get('ruff')!r} != mise.toml {mise_ruff!r}")
+    if pins.get("ty") != mise_ty:
+        errors.append(f"doctor spec ty pin {pins.get('ty')!r} != mise.toml {mise_ty!r}")
+    if pins.get("uv") != mise_uv:
+        errors.append(f"doctor spec uv pin {pins.get('uv')!r} != mise.toml {mise_uv!r}")
+
+    req_ver = spec["ruff"]["required_version"]
+    if mise_ruff not in req_ver:
+        errors.append(f"doctor ruff required-version {req_ver!r} does not reference {mise_ruff!r}")
 
     ruff_ver_proc = run_cmd(["ruff", "--version"], cwd=ROOT, env=env)
     ruff_tokens = ruff_ver_proc.stdout.strip().split()
@@ -218,15 +229,15 @@ def check_doctor(binary: str, env: dict[str, str], errors: list[str]) -> None:
     else:
         ruff_rules = json.loads(ruff_rules_proc.stdout)
         valid_codes = {r["code"] for r in ruff_rules if isinstance(r.get("code"), str)}
-        for sel in profile["ruff"]["select"]:
+        for sel in [*spec["ruff"]["extend_select"], *spec["ruff"]["unfixable"]]:
+            if sel not in valid_codes:
+                errors.append(
+                    f"doctor spec ruff code `{sel}` does not exist in ruff {mise_ruff}"
+                )
+        for sel in spec["ruff"]["ignore"]:
             if not any(code == sel or code.startswith(sel) for code in valid_codes):
                 errors.append(
-                    f"doctor profile ruff select `{sel}` matches no rule in ruff {mise_ruff}"
-                )
-        for code in profile["ruff"]["settings"]["lint"].get("unfixable", []):
-            if code not in valid_codes:
-                errors.append(
-                    f"doctor profile ruff unfixable `{code}` does not exist in ruff {mise_ruff}"
+                    f"doctor spec ruff ignore `{sel}` matches no rule in ruff {mise_ruff}"
                 )
 
     ty_rules_proc = run_cmd(["ty", "explain", "rule", "--output-format", "json"], cwd=ROOT, env=env)
@@ -235,9 +246,9 @@ def check_doctor(binary: str, env: dict[str, str], errors: list[str]) -> None:
     else:
         ty_rules = json.loads(ty_rules_proc.stdout)
         valid_ty = {r["name"] for r in ty_rules}
-        for name in profile["ty"]["rules"]:
+        for name in spec["ty"]["rules"]:
             if name not in valid_ty:
-                errors.append(f"doctor profile ty rule `{name}` does not exist in ty {mise_ty}")
+                errors.append(f"doctor spec ty rule `{name}` does not exist in ty {mise_ty}")
 
     doc_proc = run_cmd([binary, "doctor", "--format", "json"], cwd=ROOT, env=env)
     if doc_proc.returncode != 0:
@@ -245,8 +256,8 @@ def check_doctor(binary: str, env: dict[str, str], errors: list[str]) -> None:
     else:
         try:
             doc_json = json.loads(doc_proc.stdout)
-            if doc_json.get("profile", {}).get("revision") != profile["revision"]:
-                errors.append("`xpd doctor --format json` revision mismatch with profile.toml")
+            if doc_json.get("schema") != spec["schema"] or doc_json.get("revision") != spec["revision"]:
+                errors.append("`xpd doctor --format json` schema/revision mismatch with --dump-spec")
         except json.JSONDecodeError as exc:
             errors.append(f"`xpd doctor --format json` invalid JSON: {exc}")
 

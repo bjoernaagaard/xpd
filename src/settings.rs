@@ -33,7 +33,9 @@ const PROJECT_FILE: &str = "pyproject.toml";
 const PROJECT_TABLE: [&str; 2] = ["tool", "xpd"];
 /// The key of the house style.
 const STYLE: &str = "style";
-/// The key of the profile record, which only the project file holds.
+/// The key of the schema-7 doctor record, which only the project file holds.
+const DOCTOR: &str = "doctor";
+/// The key of the legacy profile record, which only the project file holds.
 const PROFILE: &str = "profile";
 /// The key of the recorded size ratchet, which only the project file holds.
 const RATCHET: &str = "ratchet";
@@ -127,7 +129,11 @@ impl Settings {
                 let table = toml::get(&doc, &PROJECT_TABLE).and_then(|item| item.as_table_like());
                 match table {
                     Some(table) => {
-                        let style = style(table, &file, &[STYLE, PROFILE, RATCHET, "references"])?;
+                        let style = style(
+                            table,
+                            &file,
+                            &[STYLE, DOCTOR, PROFILE, RATCHET, "references"],
+                        )?;
                         let ratchet = load_ratchet(table, &file)?;
                         (style, ratchet, ReferenceRules::load(table, &file)?)
                     }

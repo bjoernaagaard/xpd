@@ -311,7 +311,7 @@ fn survey_workspace(root: &Path) -> WorkspaceSnapshot {
             domains.insert("data-prep".to_owned());
         }
     }
-    let open_ledgers = match ledger::git_repository(root) {
+    let mut open_ledgers = match ledger::git_repository(root) {
         Some(repo) => ledger::recorded_ledger_debt(&repo, WorkflowId::ALL, None)
             .unwrap_or_default()
             .into_iter()
@@ -320,6 +320,16 @@ fn survey_workspace(root: &Path) -> WorkspaceSnapshot {
             .collect(),
         None => Vec::new(),
     };
+    if let Ok(Some(doctor_debt)) = crate::doctor::workflow::read_doctor_debt(root)
+        && doctor_debt.status == "running"
+    {
+        open_ledgers.push("doctor".to_owned());
+    }
+    if has_pyproject
+        && crate::doctor::audit_summary(root).is_some_and(|summary| summary.has_blocking())
+    {
+        domains.insert("doctor".to_owned());
+    }
     WorkspaceSnapshot {
         python_files: files.len(),
         has_pyproject,
@@ -579,6 +589,29 @@ fn append_specialist_objectives(intent: &str, steps: &mut Vec<QuestObjective>) {
 
 fn derive_objectives(intent: &str, workspace: &WorkspaceSnapshot) -> Vec<QuestObjective> {
     let mut steps = Vec::new();
+    let wants_doctor = has_any(
+        intent,
+        &[
+            "doctor",
+            "ruff",
+            "pytest",
+            "pyproject",
+            "packaging",
+            "linting",
+            "type checking",
+            "setup",
+            "toolchain",
+        ],
+    ) || workspace.open_ledgers.iter().any(|l| l == "doctor");
+    if wants_doctor && workspace.has_pyproject {
+        steps.push(objective(
+            "doctor-converge",
+            "Verify and converge project tooling, formatting, linting, typing, testing, and packaging",
+            "doctor",
+            "xpd doctor --check",
+            "Align pyproject.toml, overlays, and managed test guards via the durable doctor workflow.",
+        ));
+    }
     append_specialist_objectives(intent, &mut steps);
     append_ml_objectives(intent, &mut steps);
     if steps.is_empty() && !intent.trim().is_empty() {

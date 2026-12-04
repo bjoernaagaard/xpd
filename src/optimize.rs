@@ -211,6 +211,8 @@ struct Read {
     environment: Option<runtime::Environment>,
     #[serde(skip_serializing_if = "Option::is_none")]
     adapter_error: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    bench_hints: Vec<String>,
 }
 
 /// Find work that spends CPU, memory or I/O the result does not need.
@@ -558,6 +560,9 @@ fn finish_survey(
             entities.insert((format!("{file}:{}", function.name), file));
         }
     }
+    let bench_hints = std::env::current_dir()
+        .map(|cwd| crate::doctor::bench_hints(&cwd))
+        .unwrap_or_default();
     SurveyOutput::new(
         Read {
             files: surveyed.len(),
@@ -566,6 +571,7 @@ fn finish_survey(
             workloads,
             environment,
             adapter_error,
+            bench_hints,
         },
         ledger::named(findings),
         catalog.checklist(entities, "function"),

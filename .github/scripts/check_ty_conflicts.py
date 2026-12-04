@@ -1,15 +1,15 @@
 """Find where the pinned ty works against an xpd rule, and fail on drift or conflict.
 
 This script pairs with `check_rule_conflicts.py` and checks five invariants with `ty` and `xpd`
-from PATH (or `--xpd`) against `src/doctor/profile.toml` and `src/doctor/decisions.jsonl`:
+from PATH (or `--xpd`) against `xpd doctor --dump-spec`:
 
 ```text
 python3 .github/scripts/check_ty_conflicts.py [--xpd <path>] [--python <venv>]
 ```
 
 ```text
-config    the pinned ty accepts the profile's [ty.rules] and [ty.settings] cleanly
-catalog   every rule of `ty explain rule` matches a `kind = "rule"` record in decisions.jsonl
+config    the pinned ty accepts the spec's [tool.ty] rules and settings cleanly
+catalog   every rule in core and overlay ty specs exists in `ty explain rule`
 page      ty reports a new error on the code an xpd rule page recommends, and not on its old code
 fix       xpd check --fix --unsafe-fixes on samples/python/ introduces a new ty error
 contract  the typed NumPy, pandas and SciPy scalar idioms pass both ty check and xpd check
@@ -26,13 +26,10 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import tomllib
 from collections import Counter, defaultdict
 from pathlib import Path
 
 SAMPLES_PYTHON = Path("samples/python")
-PROFILE = Path("src/doctor/profile.toml")
-DECISIONS = Path("src/doctor/decisions.jsonl")
 XPD = ["xpd"]
 DIFF_BLOCK = re.compile(r"```diff[^\n]*\n(.*?)```", re.DOTALL)
 DIAG_LINE = re.compile(r"^([^:]+):\d+:\d+:\s+(error|warning)\[([^\]]+)\]\s+(.*)$")
@@ -166,23 +163,38 @@ TY_SECTION_HEADERS = {
 }
 
 
-def ty_config_toml() -> str:
-    """Return a pyproject.toml carrying strict xpd and the profile's ty rules and settings."""
-    ty_profile = tomllib.loads(PROFILE.read_text(encoding="utf-8"))["ty"]
+def dump_spec(overlays: list[str] | None = None) -> dict:
+    """Return the composed doctor spec JSON from the active `xpd` binary."""
+    cmd = [*XPD, "doctor", "--dump-spec"]
+    if overlays:
+        cmd += ["--overlay", ",".join(overlays)]
+    done = run_command(cmd, Path.cwd())
+    if done.returncode != 0:
+        raise RuntimeError(f"`{' '.join(cmd)}` failed: {done.stderr}")
+    return json.loads(done.stdout)
+
+
+def ty_config_toml(spec: dict) -> str:
+    """Return a pyproject.toml carrying strict xpd and the spec's ty rules and settings."""
+    ty_spec = spec["ty"]
     tables: dict[str, dict[str, object]] = defaultdict(dict)
-    for rule, level in ty_profile.get("rules", {}).items():
+    tables["terminal"]["error-on-warning"] = ty_spec["error_on_warning"]
+    tables["analysis"]["respect-type-ignore-comments"] = ty_spec["respect_type_ignore_comments"]
+    for rule, level in ty_spec.get("rules", {}).items():
         tables["rules"][rule] = level
-    for section, values in ty_profile.get("settings", {}).items():
-        if isinstance(values, dict):
-            for key, value in values.items():
-                tables[section][key] = value
-        else:
-            tables[""][section] = values
     lines = ['[tool.xpd]\nstyle = "strict"\n']
     for name in sorted(tables):
         lines.append(TY_SECTION_HEADERS[name])
         for key, value in sorted(tables[name].items()):
             lines.append(f"{key} = {json.dumps(value)}")
+        lines.append("")
+    for override in ty_spec.get("overrides", []):
+        lines.append("[[tool.ty.overrides]]")
+        lines.append(f"include = {json.dumps(override['include'])}")
+        rules_inline = ", ".join(
+            f"{json.dumps(k)} = {json.dumps(v)}" for k, v in sorted(override["rules"].items())
+        )
+        lines.append(f"rules = {{ {rules_inline} }}")
         lines.append("")
     return "\n".join(lines)
 
@@ -222,40 +234,22 @@ def check_profile_config(root: Path, config: str) -> list[str]:
     return [f"profile [tool.ty] rejected by ty (exit {code}): {diags}"]
 
 
-def ty_stances() -> dict[tuple[str, str], str]:
-    """Return every `(ty_rule, xpd_rule) -> stance` recorded in `decisions.jsonl`."""
-    recorded: dict[tuple[str, str], str] = {}
-    for line in DECISIONS.read_text(encoding="utf-8").splitlines():
-        record = json.loads(line)
-        if record["tool"] == "ty":
-            for rule, stance in record.get("xpd", {}).items():
-                recorded[record["id"], rule] = stance
-    return recorded
-
-
-def check_catalog_sync(root: Path, known_xpd: set[str]) -> list[str]:
-    """Verify `decisions.jsonl` matches `ty explain rule` and every ty xpd stance is valid."""
+def check_catalog_sync(root: Path) -> list[str]:
+    """Verify every rule referenced in core and overlay ty specs exists in `ty explain rule`."""
     done = run_command(["ty", "explain", "rule", "--output-format", "json"], root)
     if done.returncode != 0:
         return [f"ty explain rule failed: {done.stderr.strip()}"]
-    installed = {rule["name"]: rule["default_level"] for rule in json.loads(done.stdout)}
-    catalog = {}
-    for line in DECISIONS.read_text(encoding="utf-8").splitlines():
-        record = json.loads(line)
-        if record["tool"] == "ty" and record["surface"] == "rules" and record["kind"] == "rule":
-            catalog[record["id"]] = record.get("default")
+    installed = {rule["name"] for rule in json.loads(done.stdout)}
     errors: list[str] = []
-    for name in sorted(set(installed) - set(catalog)):
-        errors.append(f"ty rule {name} is missing from {DECISIONS}")
-    for name in sorted(set(catalog) - set(installed)):
-        errors.append(f"{DECISIONS} lists ty rule {name}, which installed ty lacks")
-    for name in sorted(set(installed) & set(catalog)):
-        if installed[name] != catalog[name]:
-            got, want = installed[name], catalog[name]
-            errors.append(f"ty rule {name} default is {got}, but {DECISIONS} records {want}")
-    for ty_rule, xpd_rule in sorted(ty_stances()):
-        if xpd_rule not in known_xpd:
-            errors.append(f"ty {ty_rule} names {xpd_rule}, which is no xpd rule")
+    for overlay_set in ([], ["pure-python"], ["scientific"], ["legacy-baseline"]):
+        spec = dump_spec(overlay_set)
+        for name in sorted(spec["ty"]["rules"]):
+            if name not in installed:
+                errors.append(f"doctor ty spec ({overlay_set}) lists unknown rule `{name}`")
+        for ov in spec["ty"].get("overrides", []):
+            for name in sorted(ov.get("rules", {})):
+                if name not in installed:
+                    errors.append(f"doctor ty override ({overlay_set}) lists unknown rule `{name}`")
     return errors
 
 
@@ -294,15 +288,11 @@ def check_pages(root: Path, config: str, rules: list[dict[str, str]]) -> list[st
     _, new_diags = ty_diagnostics(new_dir, ["."])
     seen = Counter((f, rule) for f, sev, rule, _ in old_diags if sev == "error")
     found = Counter((f, rule) for f, sev, rule, _ in new_diags if sev == "error")
-    recorded = ty_stances()
     errors: list[str] = []
     for (file, ty_rule), count in sorted(found.items()):
         if count > seen[file, ty_rule] and ty_rule not in FRAGMENT:
             xpd_rule = names.get(file, file)
-            if (ty_rule, xpd_rule) not in recorded:
-                errors.append(
-                    f"ty {ty_rule} fires on recommended code of {xpd_rule} and has no stance"
-                )
+            errors.append(f"ty {ty_rule} fires on recommended code of {xpd_rule}")
     return errors
 
 
@@ -385,16 +375,16 @@ def main() -> None:
     args = parser.parse_args()
     if args.xpd:
         XPD[:] = [str(args.xpd.resolve())]
-    config = ty_config_toml()
+    spec = dump_spec()
+    config = ty_config_toml(spec)
     rules = json.loads(
         run_command([*XPD, "rules", "--builtin", "--format", "json"], Path.cwd()).stdout
     )
-    known_xpd = {f"{rule['package']}/{rule['rule']}" for rule in rules}
     with tempfile.TemporaryDirectory() as scratch:
         root = Path(scratch).resolve()
         errors = [
             *check_profile_config(root, config),
-            *check_catalog_sync(root, known_xpd),
+            *check_catalog_sync(root),
             *check_pages(root, config, rules),
             *check_python_fixes(root, config),
             *check_contract(root, config, args.python),

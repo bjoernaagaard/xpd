@@ -1,0 +1,194 @@
+{
+  "A004": {
+    "python/import-alias": "agrees"
+  },
+  "ANN001": {
+    "python/mock-import": "agrees"
+  },
+  "B009": {
+    "python/getattr-shim": "agrees"
+  },
+  "B010": {
+    "python/getattr-shim": "agrees"
+  },
+  "B018": {
+    "polars/polars-collect-then-lazy": "agrees",
+    "polars/polars-pandas-round-trip": "agrees"
+  },
+  "B026": {
+    "python/import-side-effect": "agrees"
+  },
+  "BLE001": {
+    "python/fallback-on-exception": "agrees"
+  },
+  "C408": {
+    "plotly/table-for-small-data": "agrees",
+    "python/pass-through-function": "agrees"
+  },
+  "C416": {
+    "python/comprehension-among-arguments": "agrees"
+  },
+  "E711": {
+    "pandas/compare-to-missing": "unfixable",
+    "polars/polars-null-comparison": "unfixable"
+  },
+  "F401": {
+    "linearmodels/deprecated-in-linearmodels": "agrees",
+    "linearmodels/removed-in-linearmodels": "agrees",
+    "numpy/deprecated-in-numpy-2": "agrees",
+    "numpy/legacy-random": "agrees",
+    "numpy/removed-in-numpy-2": "agrees",
+    "pandas/removed-in-pandas-3": "agrees",
+    "plotly/default-template": "agrees",
+    "polars/removed-in-polars": "agrees",
+    "python/import-alias": "agrees",
+    "scipy/deprecated-in-scipy": "agrees",
+    "sklearn/removed-in-sklearn": "agrees"
+  },
+  "F403": {
+    "python/wildcard-import": "agrees"
+  },
+  "F405": {
+    "python/wildcard-import": "agrees"
+  },
+  "F811": {
+    "linearmodels/deprecated-in-linearmodels": "agrees",
+    "numpy/deprecated-in-numpy-2": "agrees",
+    "numpy/removed-in-numpy-2": "agrees"
+  },
+  "F821": {
+    "arch/removed-in-arch": "agrees"
+  },
+  "F841": {
+    "numpy/result-discarded": "agrees"
+  },
+  "FURB105": {
+    "python/comprehension-among-arguments": "agrees"
+  },
+  "FURB136": {
+    "python/pass-through-function": "agrees"
+  },
+  "FURB171": {
+    "numpy/compare-to-nan": "unfixable"
+  },
+  "FURB192": {
+    "pandas/builtin-on-column": "unfixable",
+    "pandas/sort-then-head": "unfixable"
+  },
+  "I001": {
+    "linearmodels/removed-in-linearmodels": "agrees",
+    "mapie/removed-in-mapie": "agrees",
+    "numpy/deprecated-in-numpy-2": "agrees",
+    "numpy/removed-in-numpy-2": "agrees",
+    "plotly/default-template": "agrees",
+    "pymoo/removed-in-pymoo": "agrees",
+    "sklearn/removed-in-sklearn": "agrees"
+  },
+  "NPY001": {
+    "numpy/removed-in-numpy-2": "agrees"
+  },
+  "NPY003": {
+    "numpy/removed-in-numpy-2": "agrees"
+  },
+  "NPY201": {
+    "numpy/removed-in-numpy-2": "agrees",
+    "numpy/result-discarded": "agrees"
+  },
+  "PD002": {
+    "pandas/inplace-on-column": "agrees",
+    "pandas/no-inplace": "agrees"
+  },
+  "PD010": {
+    "pandas/pivot-table-default-mean": "ignore"
+  },
+  "PD013": {
+    "pandas/melt-default-names": "ignore"
+  },
+  "PERF401": {
+    "python/comprehension-multi-line": "ignore"
+  },
+  "PERF402": {
+    "python/front-insert-in-loop": "agrees"
+  },
+  "PLC0414": {
+    "python/import-alias": "agrees"
+  },
+  "PLC2403": {
+    "python/import-alias": "agrees"
+  },
+  "PLE0241": {
+    "python/symbol-alias": "agrees"
+  },
+  "PLR0402": {
+    "python/import-alias": "agrees"
+  },
+  "PLR6104": {
+    "pandas/frame-column-write": "unfixable"
+  },
+  "PLW0108": {
+    "pandas/apply-known-function": "unfixable",
+    "pandas/apply-math-function": "unfixable",
+    "pandas/apply-parse-date": "unfixable",
+    "sklearn/removed-in-sklearn": "unfixable",
+    "sklego/log-step-extra-bare": "unfixable"
+  },
+  "RUF012": {
+    "python/import-alias": "agrees"
+  },
+  "RUF034": {
+    "python/symbol-alias": "agrees"
+  },
+  "RUF046": {
+    "python/same-type-conversion": "agrees"
+  },
+  "RUF048": {
+    "python/import-alias": "agrees"
+  },
+  "S101": {
+    "numpy/legacy-testing-helper": "agrees"
+  },
+  "S110": {
+    "python/fallback-on-exception": "agrees"
+  },
+  "S112": {
+    "python/fallback-on-exception": "agrees"
+  },
+  "SIM105": {
+    "linearmodels/first-difference-constant": "agrees",
+    "linearmodels/unknown-cov-type": "agrees",
+    "numpy/result-discarded": "agrees"
+  },
+  "SIM114": {
+    "cvxpy/solve-result-as-status": "unfixable"
+  },
+  "T201": {
+    "linearmodels/statsmodels-result-name": "agrees",
+    "numpy/clock-seed": "agrees",
+    "python/comprehension-among-arguments": "agrees",
+    "python/import-side-effect": "agrees",
+    "sklearn/removed-metric-api": "agrees"
+  },
+  "TC001": {
+    "python/pass-through-function": "agrees"
+  },
+  "TC002": {
+    "python/pass-through-function": "agrees"
+  },
+  "TC003": {
+    "python/pass-through-function": "agrees"
+  },
+  "TRY004": {
+    "skfolio/skfolio-unchecked-failed-portfolio": "ignore"
+  },
+  "UP018": {
+    "python/same-type-conversion": "agrees"
+  },
+  "UP032": {
+    "pandas/row-loop": "agrees"
+  },
+  "line-length": {
+    "pymoo/removed-in-pymoo": "agrees",
+    "python/comprehension-multi-line": "agrees",
+    "python/multi-line-call-argument": "agrees"
+  }
+}

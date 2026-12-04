@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 use crate::catalog::Filters;
-use crate::doctor::{catalog::Tool, probe::Checker};
+use crate::doctor::{probe::Checker, spec::Tool};
 use crate::fix_safety::Applicability;
 use crate::output::Format;
 use crate::severity::Severity;

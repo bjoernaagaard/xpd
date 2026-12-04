@@ -49,51 +49,6 @@ pub(crate) fn get<'a>(doc: &'a Toml, path: &[&str]) -> Option<&'a Item> {
     table.get(last)
 }
 
-/// Each table of `item`, an array of tables in either spelling: `[[key]]` headers or an inline
-/// array of inline tables. Each comes with the byte offset where it starts, when it has one.
-pub(crate) fn tables(item: &Item) -> Vec<(&dyn toml_edit::TableLike, Option<usize>)> {
-    match item {
-        Item::ArrayOfTables(tables) => tables
-            .iter()
-            .map(|table| {
-                let start = table.span().map(|span| span.start);
-                let table: &dyn toml_edit::TableLike = table;
-                (table, start)
-            })
-            .collect(),
-        Item::Value(Value::Array(array)) => array
-            .iter()
-            .filter_map(|value| {
-                let table = value.as_inline_table()?;
-                let start = table.span().map(|span| span.start);
-                let table: &dyn toml_edit::TableLike = table;
-                Some((table, start))
-            })
-            .collect(),
-        _ => Vec::new(),
-    }
-}
-
-/// The line, counted from 1, of the byte `offset` of `doc`.
-pub(crate) fn line_of(doc: &Toml, offset: usize) -> usize {
-    doc.raw()
-        .get(..offset)
-        .map_or(1, |before| before.matches('\n').count() + 1)
-}
-
-/// The line of the item at `path`, by its key.
-pub(crate) fn line(doc: &Toml, path: &[&str]) -> Option<usize> {
-    let (last, parents) = path.split_last()?;
-    let mut table: &dyn toml_edit::TableLike = doc.as_table();
-    for part in parents {
-        table = table.get(part)?.as_table_like()?;
-    }
-    let (key, item) = table.get_key_value(last)?;
-    key.span()
-        .or_else(|| item.span())
-        .map(|span| line_of(doc, span.start))
-}
-
 /// The shape and contents of a TOML setting.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Observed {
@@ -124,13 +79,6 @@ impl Observed {
             }
             other => Self::Text(scalar_text(other)),
         }
-    }
-
-    /// The value of the TOML literal `text`, such as `false`, `"all"` or `{ "a" = "b" }`.
-    pub(crate) fn parse(text: &str) -> Option<Self> {
-        text.parse::<Value>()
-            .ok()
-            .map(|value| Self::of_value(&value))
     }
 
     pub(crate) fn show(&self) -> String {

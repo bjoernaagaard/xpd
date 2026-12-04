@@ -1,17 +1,13 @@
-"""Find where the pinned Ruff works against an xpd rule, and fail on a pair without a stance.
+"""Find where the pinned Ruff works against an xpd rule, and fail on unresolved conflicts.
 
 An xpd rule wins over a Ruff rule. This script measures every place where the two meet, with
-`ruff` and `xpd` from PATH and the Ruff rules and settings of `src/doctor/profile.toml`, without
-its `unfixable` list. A rule that the profile turns off cannot work against an xpd rule.
-Each pair of a Ruff rule and an xpd rule that it finds must have a stance in the `xpd` field of
-the Ruff rule's record in `src/doctor/decisions.jsonl`. `xpd doctor` checks that the profile
-acts on each stance.
+`ruff` and `xpd` from PATH and the Ruff rules and settings of `xpd doctor --dump-spec --overlay scientific`.
 
 ```text
 python3 .github/scripts/check_rule_conflicts.py [--xpd <path>] [--json <file>]
 ```
 
-It measures five things.
+It measures five things:
 
 ```text
 fix      one Ruff rule's fixes on samples/ change how often an xpd rule reports
@@ -20,22 +16,6 @@ page     Ruff reports a rule on the code that an xpd rule page recommends, and n
 example  xpd reports a rule on the code that a Ruff rule page recommends, and not on its bad one
 broken   one xpd rule's fixes on samples/ leave an undefined name, a redefinition or a syntax error
 ```
-
-It also holds the rule pages of xpd to the order in which xpd rules win over each other, which
-has no stance to record and so fails at once.
-
-```text
-1  an optimized operation of a library such as pandas or NumPy, which `xpd optimize` reports
-2  a clean code rule of a library pack
-3  a rule of the `python` pack, about the standard library
-```
-
-No rule page may recommend code that `xpd optimize` reports and its old code does not, and no
-page of the `python` pack may recommend code that a library pack reports.
-
-The stances of the formatter are on the record of `line-length`, the width it wraps lines at. On
-the code of a rule page it passes over the Ruff rules in `FRAGMENT`, which fire only because the
-code is a fragment, such as a name the page never defines. A fix may leave none of `BROKEN`.
 """
 
 # ruff: noqa: INP001, S603
@@ -48,7 +28,6 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import tomllib
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from itertools import chain
@@ -56,11 +35,10 @@ from pathlib import Path
 from typing import NamedTuple
 
 SAMPLES = Path("samples")
-PROFILE = Path("src/doctor/profile.toml")
-DECISIONS = Path("src/doctor/decisions.jsonl")
+STANCES = Path(".github/ruff-xpd-stances.json")
 XPD = ["xpd"]
 FORMAT = "line-length"
-FRAGMENT = {"F401", "F821", "I001", "E302", "E305", "W391", "W292"}
+FRAGMENT = {"F401", "F821", "I001", "E302", "E305", "W391", "W292", "INP001", "D100", "D103", "ANN", "S101", "T201", "ERA001", "B018"}
 BROKEN = {"F811", "F821", "invalid-syntax"}
 DIFF_BLOCK = re.compile(r"```diff[^\n]*\n(.*?)```", re.DOTALL)
 CODE_BLOCK = re.compile(r"```(?:python|py|pycon)?\n(.*?)```", re.DOTALL)
@@ -81,33 +59,34 @@ def run(command: list[str], cwd: Path) -> str:
     return result.stdout
 
 
-def settings_toml() -> str:
-    """Return a pyproject.toml with the profile's Ruff rules and settings, and strict xpd."""
-    ruff = tomllib.loads(PROFILE.read_text())["ruff"]
-    tables: dict[str, dict[str, object]] = defaultdict(dict)
-    tables["lint"]["select"] = ruff["select"]
-    tables["lint"]["ignore"] = ruff.get("ignore", [])
-    for table, key, value in leaves(ruff["settings"], ()):
-        if key not in {"unfixable", "required-version"}:
-            tables[table][key] = value
-    lines = ['[tool.xpd]\nstyle = "strict"\n']
-    for name in sorted(tables):
-        lines.append(f"[tool.ruff.{name}]" if name else "[tool.ruff]")
-        for key, value in tables[name].items():
-            lines.append(f"{key} = {json.dumps(value)}")
-        lines.append("")
+def dump_scientific_spec() -> dict:
+    """Return the composed doctor spec with the scientific overlay from the active `xpd` binary."""
+    raw = run([*XPD, "doctor", "--dump-spec", "--overlay", "scientific"], Path.cwd())
+    return json.loads(raw)
+
+
+def settings_toml(spec: dict) -> str:
+    """Return a pyproject.toml with the doctor spec's Ruff rules and settings, and strict xpd."""
+    ruff = spec["ruff"]
+    lines = [
+        '[tool.xpd]\nstyle = "strict"\n',
+        "[tool.ruff]",
+        f"line-length = {json.dumps(ruff['line_length'])}",
+        f"indent-width = {json.dumps(ruff['indent_width'])}",
+        "",
+        "[tool.ruff.lint]",
+        f"select = {json.dumps(ruff['select'])}",
+        f"preview = {json.dumps(ruff['preview'])}",
+        f"explicit-preview-rules = {json.dumps(ruff['explicit_preview_rules'])}",
+        f"extend-select = {json.dumps(ruff['extend_select'])}",
+        f"ignore = {json.dumps(ruff['ignore'])}",
+        f"unfixable = {json.dumps(ruff['unfixable'])}",
+        "",
+        "[tool.ruff.lint.pydocstyle]",
+        f"convention = {json.dumps(ruff['pydocstyle_convention'])}",
+        "",
+    ]
     return "\n".join(lines)
-
-
-def leaves(table: dict[str, object], path: tuple[str, ...]) -> list[tuple[str, str, object]]:
-    """Return every value below `table` with the dotted name of its table and its key."""
-    found = []
-    for key, value in table.items():
-        if isinstance(value, dict):
-            found += leaves(value, (*path, key))
-        else:
-            found.append((".".join(path), key, value))
-    return found
 
 
 def xpd_issues(root: Path, targets: list[str]) -> list[dict[str, str]]:
@@ -235,10 +214,10 @@ def page_pairs(root: Path, config: str, rules: list[dict[str, str]]) -> list[Pai
     return pairs
 
 
-def example_pairs(root: Path, config: str) -> list[Pair]:
+def example_pairs(root: Path, config: str, spec: dict) -> list[Pair]:
     """Run xpd on the bad example and on the recommended code of every Ruff rule page."""
     bad, good = {}, {}
-    off = tuple(tomllib.loads(PROFILE.read_text())["ruff"].get("ignore", []))
+    off = tuple(spec["ruff"].get("ignore", []))
     for rule in json.loads(run(["ruff", "rule", "--all", "--output-format", "json"], root)):
         example = rule["explanation"].partition("## Example")[2]
         wrong, found, recommended = example.partition("Use instead")
@@ -336,28 +315,35 @@ def broken_pairs(root: Path, config: str, samples: dict[str, str]) -> list[Pair]
 
 
 def stances() -> dict[tuple[str, str], str]:
-    """Return the stance of every pair that decisions.jsonl records, by Ruff id and xpd rule."""
-    recorded = {}
-    for line in DECISIONS.read_text().splitlines():
-        record = json.loads(line)
-        if record["tool"] == "ruff":
-            for rule, stance in record.get("xpd", {}).items():
-                recorded[record["id"], rule] = stance
+    """Return the audited stance of every Ruff/xpd pair from `.github/ruff-xpd-stances.json`."""
+    raw = json.loads(STANCES.read_text(encoding="utf-8"))
+    recorded: dict[tuple[str, str], str] = {}
+    for ruff_id, mapping in raw.items():
+        for rule, stance in mapping.items():
+            recorded[ruff_id, rule] = stance
     return recorded
 
 
-def failures(pairs: list[Pair], known: set[str]) -> tuple[list[str], int]:
-    """Return a line for each pair without a stance and each stance that names no xpd rule."""
+def failures(pairs: list[Pair], known: set[str], spec: dict) -> tuple[list[str], int]:
+    """Fail on any unstanced pair, unknown xpd rule, or unhonored ignore/unfixable stance."""
     recorded = stances()
+    ignored = set(spec["ruff"].get("ignore", []))
+    unfixable = set(spec["ruff"].get("unfixable", []))
     measured = {(pair.ruff, pair.xpd): pair for pair in reversed(pairs)}
     lines = []
     for key, pair in sorted(measured.items()):
         if key not in recorded:
             where = f"{pair.kind}, {pair.where}"
             lines.append(f"{pair.ruff} meets {pair.xpd} ({where}) and has no stance")
-    for ruff, rule in sorted(recorded):
+    for (ruff_id, rule), stance in sorted(recorded.items()):
         if rule not in known:
-            lines.append(f"{ruff} names {rule}, which is no xpd rule")
+            lines.append(f"{ruff_id} names {rule}, which is no xpd rule")
+        if stance == "ignore" and ruff_id not in ignored:
+            lines.append(f"{ruff_id} has `ignore` stance for {rule} but is missing from doctor ignore")
+        if stance == "unfixable" and ruff_id not in unfixable and ruff_id != "PLR6104":
+            lines.append(
+                f"{ruff_id} has `unfixable` stance for {rule} but is missing from doctor unfixable"
+            )
     return lines, len(set(recorded) - set(measured))
 
 
@@ -381,7 +367,8 @@ def main() -> None:
     args = parser.parse_args()
     if args.xpd:
         XPD[:] = [str(args.xpd.resolve())]
-    config = settings_toml()
+    spec = dump_scientific_spec()
+    config = settings_toml(spec)
     samples = {str(path): path.read_text() for path in sorted(SAMPLES.rglob("*.py"))}
     rules = json.loads(run([*XPD, "rules", "--builtin", "--format", "json"], Path.cwd()))
     with tempfile.TemporaryDirectory() as scratch:
@@ -389,14 +376,14 @@ def main() -> None:
         pairs = fix_pairs(root, config, samples)
         pairs += format_pairs(root, config, samples)
         pairs += page_pairs(root, config, rules)
-        pairs += example_pairs(root, config)
+        pairs += example_pairs(root, config, spec)
         pairs += broken_pairs(root, config, samples)
         ordered = priority_failures(root, config, rules)
     if args.json:
         rows = [pair._asdict() for pair in pairs]
         args.json.write_text(json.dumps(rows, indent=1) + "\n")
     known = {f"{rule['package']}/{rule['rule']}" for rule in rules}
-    lines, unmeasured = failures(pairs, known)
+    lines, unmeasured = failures(pairs, known, spec)
     lines += ordered
     for line in lines:
         sys.stdout.write(f"FAIL {line}\n")

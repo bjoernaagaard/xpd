@@ -1,4 +1,3 @@
-use std::collections::HashSet;
 use std::process::ExitCode;
 use std::sync::LazyLock;
 
@@ -68,30 +67,11 @@ fn without_closing_quotes(rest: &str) -> (&str, &str) {
 }
 
 /// `text` with the parts of every URL that carry credentials replaced by `****`: the user and
-/// password before the host, the query and the fragment. A token in a path segment stays,
-/// because a path cannot be told from a token, so doctor also hides the lines of tables it does
-/// not own.
+/// password before the host, the query and the fragment.
 pub(crate) fn redact(text: &str) -> String {
-    redact_except(text, &HashSet::new())
-}
-
-/// Every URL in `text`, as [`redact`] finds them.
-pub(crate) fn urls(text: &str) -> HashSet<String> {
-    URL.find_iter(text)
-        .map(|found| found.as_str().trim_end_matches('\'').to_owned())
-        .collect()
-}
-
-/// `text` as [`redact`] leaves it, except that a URL equal to one of `keep` stays whole. `keep`
-/// holds xpd's own constants, such as the source links of doctor's catalog, whose anchors make
-/// the links useful. A URL from a project matches only when it is one of those very strings.
-pub(crate) fn redact_except(text: &str, keep: &HashSet<String>) -> String {
     URL.replace_all(text, |captures: &regex::Captures<'_>| {
         let scheme = &captures[1];
         let (rest, closing) = without_closing_quotes(&captures[2]);
-        if keep.contains(&format!("{scheme}{rest}")) {
-            return captures[0].to_owned();
-        }
         let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
         let (authority, tail) = rest.split_at(end);
         let host = authority
@@ -106,23 +86,6 @@ pub(crate) fn redact_except(text: &str, keep: &HashSet<String>) -> String {
             None => tail.to_owned(),
         };
         format!("{scheme}{host}{tail}{fragment}{closing}")
-    })
-    .into_owned()
-}
-
-/// `text`, a message of another tool, with every URL cut to its scheme and host, since a tool
-/// can quote an index URL whose path holds a token.
-pub(crate) fn hosts_only(text: &str) -> String {
-    URL.replace_all(text, |captures: &regex::Captures<'_>| {
-        let scheme = &captures[1];
-        let (rest, closing) = without_closing_quotes(&captures[2]);
-        let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
-        let (authority, tail) = rest.split_at(end);
-        let host = authority
-            .rsplit_once('@')
-            .map_or(authority, |(_, host)| host);
-        let tail = if tail.is_empty() { "" } else { "/****" };
-        format!("{scheme}{host}{tail}{closing}")
     })
     .into_owned()
 }
