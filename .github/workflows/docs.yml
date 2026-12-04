@@ -58,7 +58,6 @@ jobs:
       - run: mise run docs
         env:
           MISE_TASK_RUN_AUTO_INSTALL: "false"
-          CLOUDFLARE_PAGES_PROJECT: ${{ vars.CLOUDFLARE_PAGES_PROJECT }}
           XPD_NEWEST_LIBRARIES: ${{ github.event_name == 'schedule' && '1' || '' }}
       - name: Enforce Docs performance budget
         run: |
@@ -67,10 +66,18 @@ jobs:
             --self-hosted-max-seconds 150 \
             --hosted-max-seconds 300 \
             --require-file ~/.cache/xpd/models/embeddinggemma-300M-Q8_0.gguf
-      - name: Deploy to Cloudflare Pages
-        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && vars.CLOUDFLARE_PAGES_PROJECT != '' && env.CLOUDFLARE_API_TOKEN != ''
+      - name: Deploy docs to Cloudflare Workers
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && vars.CLOUDFLARE_ACCOUNT_ID != '' && env.CLOUDFLARE_API_TOKEN != ''
+        working-directory: website
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_PAGES_API_TOKEN }}
-          CLOUDFLARE_PAGES_PROJECT: ${{ vars.CLOUDFLARE_PAGES_PROJECT }}
-          CLOUDFLARE_ACCOUNT_ID: 2e6636e054d79ee37ac0ba4a0ba60728
-        run: npx wrangler pages deploy site --project-name "$CLOUDFLARE_PAGES_PROJECT" --branch "$GITHUB_REF_NAME"
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_CI_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: cf deploy ../site --force
+      - name: Deploy docs preview to Cloudflare Workers
+        if: github.event_name == 'pull_request' && vars.CLOUDFLARE_ACCOUNT_ID != '' && env.CLOUDFLARE_API_TOKEN != ''
+        working-directory: website
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_CI_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: cf previews deploy ../site --preview-name "pr-${PR_NUMBER}"

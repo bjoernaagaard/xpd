@@ -1,8 +1,5 @@
 export const REPO_URL = 'https://git.cafe/dynd/xpd';
-const pagesProject = process.env.CLOUDFLARE_PAGES_PROJECT;
-export const siteUrl = pagesProject
-  ? new URL(`https://${pagesProject}.pages.dev/`)
-  : new URL('https://bjoernaagaard.github.io/xpd/');
+export const siteUrl = new URL(process.env.XPD_DOCS_URL ?? 'https://xpd-docs.aagaardbs.workers.dev/');
 
 export const editUrl = (path) => `${REPO_URL}/blob/main/${path}`;
 

@@ -202,11 +202,15 @@ jobs:
             sh -ec 'wheel=$(ls dist/*.whl)
               uv run --isolated --no-project --with "$wheel" -- xpd check samples/good.py --format text
               uv run --isolated --no-project --with "$wheel" -- fastmcp call --command "xpd mcp" --target animate_status --input-json "{}"'
-      - name: Upload wheels
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: ${{ matrix.artifact }}
-          path: dist
+      - name: Upload wheels to R2
+        shell: bash
+        env:
+          ARTIFACT_NAME: ${{ matrix.artifact }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_CI_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          mise trust --quiet
+          mise run ci:r2-put "$GITHUB_REPOSITORY" "$GITHUB_SHA" "$ARTIFACT_NAME" dist/*
       - name: Enforce Release wheel budget
         shell: bash
         run: |
@@ -226,11 +230,13 @@ jobs:
         with:
           command: sdist
           args: --out dist
-      - name: Upload sdist
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: wheels-sdist
-          path: dist
+      - name: Upload sdist to R2
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_CI_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          mise trust --quiet
+          mise run ci:r2-put "$GITHUB_REPOSITORY" "$GITHUB_SHA" wheels-sdist dist/*
 
   publish:
     name: Publish to PyPI
@@ -239,7 +245,11 @@ jobs:
     if: ${{ needs.plan.outputs.publish == 'true' }}
     needs: [plan, wheels, sdist]
     steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - name: Download build artifacts from R2
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_CI_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: mise run ci:r2-get "$GITHUB_REPOSITORY" "$GITHUB_SHA" .
       - name: Check the release version matches the sdist
         env:
           RELEASE_VERSION: ${{ needs.plan.outputs.version }}
@@ -295,10 +305,19 @@ jobs:
     permissions:
       contents: write
     steps:
-      - run: |
-          cafe release create "$RELEASE_TAG" \
-            -R "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" \
-            --title "$RELEASE_TAG"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Download build artifacts from R2
         env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_CI_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          mise trust --quiet
+          mise run ci:r2-get "$GITHUB_REPOSITORY" "$GITHUB_SHA" dist-all
+      - name: Create GitCafe release and upload assets
+        env:
+          CAFE_REPO: ${{ github.repository }}
+          CAFE_TOKEN: ${{ secrets.CAFE_RELEASE_TOKEN }}
           RELEASE_TAG: ${{ needs.plan.outputs.tag }}
+        run: mise run ci:release-upload "$RELEASE_TAG" dist-all/*/*

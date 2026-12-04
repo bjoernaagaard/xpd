@@ -12,6 +12,7 @@ __pycache__/
 
 /website/node_modules/
 /website/.astro/
+/website/.cloudflare/
 
 /website/src/content/docs/rules/
 /website/src/content/docs/commands/
