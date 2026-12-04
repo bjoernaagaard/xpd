@@ -53,7 +53,9 @@ For each track, use its command from the table. The examples below use `untangle
 4. Edit and gate each fix separately. In commit mode, commit only the fix and run
    `xpd enhance untangle gate <fix-id>`. In a dirty tree, use
    `xpd enhance untangle gate <fix-id> --working-tree`, or `gate <fix-id> --staged` when the
-   staged diff isolates the fix. On failure, repair and retry once (amend in commit mode).
+   staged diff isolates the fix. When other writers commit to the same checkout, gate the
+   fix's own commit with `xpd enhance untangle gate <fix-id> --commit <rev>`, which compares
+   that commit with its parent alone. On failure, repair and retry once (amend in commit mode).
    If it still fails, undo only your fix and run `xpd enhance untangle drop <fix-id> --reason "<why>"`.
 5. List again and plan another round for outstanding findings. Run `xpd enhance untangle finish`
    when no fix remains open, then `xpd enhance advance <run> --track <track> --note "<what changed>"`.

@@ -296,6 +296,9 @@ pub(super) struct MeasuredGate {
     pub(super) timing: Option<(Timing, Timing)>,
     pub(super) changed_files: BTreeSet<String>,
     pub(super) checklist_before: BTreeMap<String, String>,
+    /// The findings that commits outside the run added before a pinned fix commit.
+    #[serde(skip_serializing_if = "BTreeSet::is_empty")]
+    pub(super) outside_added: BTreeSet<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) feature_before: Option<FeatureEvidence>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -356,6 +359,84 @@ fn measure_gate_checks(
     }
 }
 
+/// Whether the rules that need no check and no benchmark already turn the open fix away, so
+/// that a gate skips the checks of a fix it cannot keep.
+fn static_precheck_failed(
+    journal: &RunJournal,
+    workflow: WorkflowId,
+    (before, after): (&BTreeSet<String>, &BTreeSet<String>),
+    lines: (usize, usize),
+    changed: &BTreeSet<String>,
+    gate_checklist: &BTreeMap<String, String>,
+) -> bool {
+    journal.open().is_some_and(|open| {
+        let paths: Vec<String> = journal
+            .paths
+            .iter()
+            .map(|path| path.to_string_lossy().replace('\\', "/"))
+            .collect();
+        judge_fix_scoped(
+            &GateEvidence {
+                workflow,
+                paths: &paths,
+                outside: &open.outside,
+                findings: &open.findings,
+                questions: &open.questions,
+                goal: open.goal,
+                before,
+                after,
+                broken: &[],
+                lines,
+                timing: None,
+                changed_files: changed,
+                checklist_before: gate_checklist,
+            },
+            JudgeScope::StaticPrecheck,
+        )
+        .is_err()
+    })
+}
+
+/// The `broken` checks that pass at `baseline`, the commit before a pinned fix. A check that
+/// fails there as well was broken by an earlier commit, so it is named on stderr and left out.
+fn without_inherited_breakage(
+    journal: &RunJournal,
+    workflow: WorkflowId,
+    top: &Path,
+    baseline: &str,
+    mut broken: Vec<String>,
+) -> Result<Vec<String>> {
+    if broken.is_empty() {
+        return Ok(broken);
+    }
+    let broken_before = super::at_commit(&[top.to_path_buf()], top, baseline, |_, tree, _| {
+        Ok(broken_checks_in(
+            tree.top.context("baseline checkout has no root")?,
+            workflow,
+            journal
+                .checks
+                .iter()
+                .map(|check| (check.command.as_str(), check.passed)),
+        ))
+    })?
+    .unwrap_or_default();
+    let already: BTreeSet<&str> = broken_before
+        .iter()
+        .map(|report| broken_check_command(report))
+        .collect();
+    broken.retain(|report| {
+        let inherited = already.contains(broken_check_command(report));
+        if inherited {
+            eprintln!(
+                "xpd: the check `{}` already fails at {baseline}, the commit before the fix, so the gate does not hold it against the fix",
+                broken_check_command(report)
+            );
+        }
+        !inherited
+    });
+    Ok(broken)
+}
+
 /// Measures the selected tree against the commit the run stands at.
 pub(super) fn measure_gate(
     journal: &RunJournal,
@@ -409,32 +490,14 @@ pub(super) fn measure_gate(
     };
     let gate_checklist =
         gate_checklist_files(workflow, checklist_before, &checklist_after, &changed);
-    let static_failed = journal.open().is_some_and(|open| {
-        let paths: Vec<String> = journal
-            .paths
-            .iter()
-            .map(|path| path.to_string_lossy().replace('\\', "/"))
-            .collect();
-        judge_fix_scoped(
-            &GateEvidence {
-                workflow,
-                paths: &paths,
-                outside: &open.outside,
-                findings: &open.findings,
-                questions: &open.questions,
-                goal: open.goal,
-                before: &before,
-                after: &after,
-                broken: &[],
-                lines: (lines_before, lines_after),
-                timing: None,
-                changed_files: &changed,
-                checklist_before: &gate_checklist,
-            },
-            JudgeScope::StaticPrecheck,
-        )
-        .is_err()
-    });
+    let static_failed = static_precheck_failed(
+        journal,
+        workflow,
+        (&before, &after),
+        (lines_before, lines_after),
+        &changed,
+        &gate_checklist,
+    );
     let GateChecks { broken, timing } = if static_failed {
         GateChecks::default()
     } else {
@@ -450,6 +513,117 @@ pub(super) fn measure_gate(
         timing,
         checklist_before: gate_checklist,
         changed_files: changed,
+        outside_added: BTreeSet::new(),
+        feature_before: evidence_before.feature,
+        feature_after: evidence_after.feature,
+        model_before: evidence_before.model,
+        model_after: evidence_after.model,
+        chart_before: evidence_before.chart,
+        chart_after: evidence_after.chart,
+    })
+}
+
+/// The full hash of the commit that `rev` names.
+fn resolve_commit(top: &Path, rev: &str) -> Result<String> {
+    let resolved = crate::git::output(
+        top,
+        &["rev-parse", "--verify", &format!("{rev}^{{commit}}")],
+    )
+    .with_context(|| format!("{rev} names no commit"))?;
+    Ok(resolved.trim().to_owned())
+}
+
+/// Whether `ancestor` is `commit` or comes before it in history.
+fn is_ancestor_commit(top: &Path, ancestor: &str, commit: &str) -> bool {
+    std::process::Command::new("git")
+        .current_dir(top)
+        .args(["merge-base", "--is-ancestor", ancestor, commit])
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .is_ok_and(|status| status.success())
+}
+
+/// The command of a broken check, which is the first line of its report.
+fn broken_check_command(report: &str) -> &str {
+    report.lines().next().unwrap_or(report)
+}
+
+/// Measures the one commit `rev` against its parent, for a checkout where commits of other
+/// writers land between the commit the run stands at and the fix.
+///
+/// The findings of both sides come from the two commits, never from the working tree, so
+/// edits and commits of other writers stay out of the comparison. The checks run in place
+/// when the checkout is exactly the fix commit, and in a copy of the commit otherwise. A
+/// check that the parent commit breaks as well is not held against the fix.
+pub(super) fn measure_pinned_gate(
+    journal: &RunJournal,
+    workspace: &RunWorkspace,
+    found: SurveyProbe<'_>,
+    workflow: WorkflowId,
+    rev: &str,
+) -> Result<MeasuredGate> {
+    let current = &journal.current;
+    let top = &workspace.top;
+    let commit = resolve_commit(top, rev)?;
+    ensure!(&commit != current, "no commit was made since {current}");
+    let baseline = resolve_commit(top, &format!("{commit}^")).with_context(|| {
+        format!("{commit} has no parent commit, so the gate has nothing to compare it with")
+    })?;
+    ensure!(
+        is_ancestor_commit(top, current, &baseline),
+        "the commit {commit} does not come after {current}, where the run stands"
+    );
+    let head = workspace.head()?;
+    ensure!(
+        is_ancestor_commit(top, &commit, &head),
+        "the commit {commit} is not part of the branch that is checked out"
+    );
+    let changed = diff_changed_files(top, &baseline, &commit)?;
+    let (before, checklist_before, evidence_before) = found(journal, Some(&baseline))?;
+    let (after, checklist_after, evidence_after) = found(journal, Some(&commit))?;
+    let outside_added = if &baseline == current {
+        BTreeSet::new()
+    } else {
+        let (stood, _, _) = found(journal, Some(current))?;
+        before.difference(&stood).cloned().collect()
+    };
+    let lines_before = count_lines_at_commit(top, &baseline, &journal.paths)?;
+    let lines_after = count_lines_at_commit(top, &commit, &journal.paths)?;
+    let gate_checklist =
+        gate_checklist_files(workflow, checklist_before, &checklist_after, &changed);
+    let static_failed = static_precheck_failed(
+        journal,
+        workflow,
+        (&before, &after),
+        (lines_before, lines_after),
+        &changed,
+        &gate_checklist,
+    );
+    let GateChecks { broken, timing } = if static_failed {
+        GateChecks::default()
+    } else {
+        let in_place = head == commit && workspace.clean().is_ok();
+        measure_gate_checks(
+            journal,
+            workflow,
+            top,
+            (!in_place).then_some(commit.as_str()),
+        )?
+    };
+    let broken = without_inherited_breakage(journal, workflow, top, &baseline, broken)?;
+    Ok(MeasuredGate {
+        commit,
+        broken,
+        before,
+        after,
+        lines_before,
+        lines_after,
+        timing,
+        checklist_before: gate_checklist,
+        changed_files: changed,
+        outside_added,
         feature_before: evidence_before.feature,
         feature_after: evidence_after.feature,
         model_before: evidence_before.model,
@@ -554,6 +728,7 @@ pub(super) fn unexplained_findings<'s>(
     } else {
         (surveyed.after.difference(&surveyed.before))
             .filter(|id| !journal.accepted.contains_key(*id))
+            .filter(|id| !journal.outside_added.contains(*id))
             .map(String::as_str)
             .collect()
     }
@@ -621,6 +796,15 @@ pub(super) fn report_finish(journal: &RunJournal, surveyed: &MeasuredFinish) {
         .filter(|id| journal.accepted.contains_key(*id))
         .count();
     let unexplained = after.len().saturating_sub(accepted);
+    let outside = after
+        .iter()
+        .filter(|id| journal.outside_added.contains(*id))
+        .count();
+    if outside > 0 {
+        eprintln!(
+            "xpd: {outside} of the findings now came from commits outside the run. `xpd audit --strict-clean` still reports them"
+        );
+    }
     eprintln!(
         "xpd: {} findings at the start, {} now: {fixed} fixed, {added} added, {accepted} accepted, {unexplained} left without a reason; lines {} -> {current_lines}{bench_summary}",
         before.len(),

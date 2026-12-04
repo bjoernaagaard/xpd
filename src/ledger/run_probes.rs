@@ -564,6 +564,7 @@ pub(super) fn build_initial_journal(
         rounds: Vec::new(),
         accepted: BTreeMap::new(),
         answered: BTreeMap::new(),
+        outside_added: BTreeSet::new(),
         finished: false,
     };
     let (findings, _, evidence) = found(&journal, None)?;

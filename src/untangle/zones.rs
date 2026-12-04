@@ -1,6 +1,6 @@
 //! Deterministic file intent zones and `pyproject.toml` entry points for `xpd untangle`.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::Path;
 
 use toml_edit::{Document, Item};
@@ -136,7 +136,8 @@ pub(crate) fn classify_file_zone(path: &Path) -> Zone {
     Zone::Production
 }
 
-/// Dotted module names and callables declared as package entry points in `pyproject.toml`.
+/// Dotted module names and callables declared as package entry points in `pyproject.toml`
+/// or `setup.cfg`.
 #[derive(Debug, Default)]
 pub(crate) struct EntryPoints {
     modules: HashSet<String>,
@@ -144,19 +145,56 @@ pub(crate) struct EntryPoints {
 }
 
 impl EntryPoints {
-    /// Parses `[project.scripts]`, `[project.gui-scripts]`, `[project.entry-points]`, and
-    /// `[tool.poetry.scripts]` from `pyproject.toml` text. Invalid TOML yields an empty set.
-    pub(crate) fn from_pyproject(text: &str) -> Self {
-        let Ok(doc) = text.parse::<Document<String>>() else {
-            return Self::default();
-        };
+    /// The entry points that package metadata registers for `files`, which are paths from the
+    /// top of the repository. A workspace keeps one `pyproject.toml` or `setup.cfg` per
+    /// member, so this reads the metadata at the top and in every folder above a file.
+    /// `read` returns the text of a path from the top, or `None` when no such file exists.
+    pub(crate) fn registered_for<'f>(
+        files: impl Iterator<Item = &'f str>,
+        read: impl Fn(&str) -> Option<String>,
+    ) -> Self {
+        let mut folders = BTreeSet::from([String::new()]);
+        for file in files {
+            let mut folder = file.rsplit_once('/').map(|(folder, _)| folder);
+            while let Some(above) = folder {
+                if !folders.insert(above.to_owned()) {
+                    break;
+                }
+                folder = above.rsplit_once('/').map(|(folder, _)| folder);
+            }
+        }
         let mut entry_points = Self::default();
+        for folder in folders {
+            let below = |name: &str| {
+                if folder.is_empty() {
+                    name.to_owned()
+                } else {
+                    format!("{folder}/{name}")
+                }
+            };
+            if let Some(text) = read(&below("pyproject.toml")) {
+                entry_points.collect_pyproject(&text);
+            }
+            if let Some(text) = read(&below("setup.cfg")) {
+                entry_points.collect_setup_cfg(&text);
+            }
+        }
+        entry_points
+    }
+
+    /// Adds `[project.scripts]`, `[project.gui-scripts]`, `[project.entry-points]`, and
+    /// `[tool.poetry.scripts]` from `pyproject.toml` text. Invalid TOML adds nothing.
+    fn collect_pyproject(&mut self, text: &str) {
+        let Ok(doc) = text.parse::<Document<String>>() else {
+            return;
+        };
+        let entry_points = self;
         if let Some(project) = doc.get("project").and_then(Item::as_table_like) {
-            collect_script_table(project.get("scripts"), &mut entry_points);
-            collect_script_table(project.get("gui-scripts"), &mut entry_points);
+            collect_script_table(project.get("scripts"), entry_points);
+            collect_script_table(project.get("gui-scripts"), entry_points);
             if let Some(groups) = project.get("entry-points").and_then(Item::as_table_like) {
                 for (_, group) in groups.iter() {
-                    collect_script_table(Some(group), &mut entry_points);
+                    collect_script_table(Some(group), entry_points);
                 }
             }
         }
@@ -166,9 +204,47 @@ impl EntryPoints {
             .and_then(|tool| tool.get("poetry"))
             .and_then(Item::as_table_like)
         {
-            collect_script_table(poetry.get("scripts"), &mut entry_points);
+            collect_script_table(poetry.get("scripts"), entry_points);
         }
-        entry_points
+    }
+
+    /// Adds every `name = module:attr` line of the `[options.entry_points]` section of
+    /// `setup.cfg` text, whatever its group.
+    fn collect_setup_cfg(&mut self, text: &str) {
+        let mut in_section = false;
+        for line in text.lines() {
+            let line = line.trim();
+            if line.starts_with('[') {
+                in_section = line == "[options.entry_points]";
+            } else if in_section
+                && !line.starts_with(['#', ';'])
+                && let Some((_, spec)) = line.split_once('=')
+            {
+                self.collect_spec(spec);
+            }
+        }
+    }
+
+    /// Adds the module, and the callable when one is named, of a `module:attr [extras]` spec.
+    fn collect_spec(&mut self, spec: &str) {
+        let spec = spec.split('[').next().unwrap_or("").trim();
+        let (module, attr) = match spec.split_once(':') {
+            Some((module, attr)) => (module.trim(), Some(attr.trim())),
+            None => (spec, None),
+        };
+        if module.is_empty() {
+            return;
+        }
+        self.modules.insert(module.to_owned());
+        if let Some(attr) = attr
+            && let Some(root_attr) = attr.split('.').next()
+            && !root_attr.is_empty()
+        {
+            self.callables
+                .entry(module.to_owned())
+                .or_default()
+                .insert(root_attr.to_owned());
+        }
     }
 
     /// Whether `dotted` matches a declared entry-point module.
@@ -190,27 +266,8 @@ fn collect_script_table(item: Option<&Item>, entry_points: &mut EntryPoints) {
         return;
     };
     for (_, value) in table.iter() {
-        let Some(spec) = value.as_str() else {
-            continue;
-        };
-        let spec = spec.split('[').next().unwrap_or("").trim();
-        let (module, attr) = match spec.split_once(':') {
-            Some((module, attr)) => (module.trim(), Some(attr.trim())),
-            None => (spec, None),
-        };
-        if module.is_empty() {
-            continue;
-        }
-        entry_points.modules.insert(module.to_owned());
-        if let Some(attr) = attr
-            && let Some(root_attr) = attr.split('.').next()
-            && !root_attr.is_empty()
-        {
-            entry_points
-                .callables
-                .entry(module.to_owned())
-                .or_default()
-                .insert(root_attr.to_owned());
+        if let Some(spec) = value.as_str() {
+            entry_points.collect_spec(spec);
         }
     }
 }

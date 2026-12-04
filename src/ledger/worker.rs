@@ -767,6 +767,7 @@ impl Worker {
                 &changed,
             ),
             changed_files: changed,
+            outside_added: BTreeSet::new(),
             feature_before: evidence_before.feature,
             feature_after: evidence_after.feature,
             model_before: evidence_before.model,

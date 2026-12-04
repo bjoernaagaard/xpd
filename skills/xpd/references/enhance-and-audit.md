@@ -43,6 +43,13 @@ With pre-existing tracked edits, start the ledger from the working tree, for exa
 `xpd enhance untangle gate <fix-id> --working-tree`. Use `--staged` on the gate when the
 index isolates the fix. Preserve existing edits in both the index and the working tree.
 
+In a checkout where other writers commit, gate each fix with
+`xpd enhance untangle gate <fix-id> --commit <rev>`. The gate compares that one commit with
+its parent, so commits and uncommitted edits of other writers stay out of the verdict. The
+checks run in a copy of the commit when the checkout differs from it, and a check that the
+parent commit already fails is reported without rejecting the fix. Findings that outside
+commits added do not block `finish`, and `xpd audit --strict-clean` still reports them.
+
 ## Rule interactions
 
 | Finding or edit | Findings it can introduce | Plan the fix |

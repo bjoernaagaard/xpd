@@ -28,10 +28,13 @@ use sha2::{Digest, Sha256};
 #[cfg(feature = "ledger-distributed")]
 use super::orchestration::Command;
 use super::orchestration::{
-    COMMAND_QUEUE, CommandEnvelope, ORCHESTRATION_NAME, Receipt, RunStartInput, Snapshot,
-    ledger_run, receipt_key,
+    COMMAND_QUEUE, CommandEnvelope, ORCHESTRATION_NAME, PagedSnapshotPointer, Receipt,
+    RunStartInput, Snapshot, ledger_run, receipt_key, snapshot_digest, snapshot_page_key,
 };
 use super::workflow_registry::WorkflowId;
+
+/// How often a reader reads a paged snapshot again when a command changed it mid-read.
+const SNAPSHOT_READS: usize = 5;
 
 /// The variable that names the PostgreSQL store of horizontal mode.
 #[cfg(feature = "ledger-distributed")]
@@ -316,26 +319,55 @@ impl LedgerOrchestratorClient {
     /// The mirrored snapshot of the run, from `custom_status` while it runs
     /// and from its output once it has finished.
     pub(crate) async fn snapshot(&self) -> Result<Option<Snapshot>> {
-        let text = match self.status().await? {
-            OrchestrationStatus::NotFound => return Ok(None),
-            OrchestrationStatus::Running { custom_status, .. } => custom_status,
-            OrchestrationStatus::Completed {
-                output,
-                custom_status,
-                ..
-            } => Some(output)
-                .filter(|output| !output.is_empty())
-                .or(custom_status),
-            OrchestrationStatus::Failed { details, .. } => {
-                anyhow::bail!("the ledger run failed: {details:?}")
+        for _ in 0..SNAPSHOT_READS {
+            let text = match self.status().await? {
+                OrchestrationStatus::NotFound => return Ok(None),
+                OrchestrationStatus::Running { custom_status, .. } => custom_status,
+                OrchestrationStatus::Completed {
+                    output,
+                    custom_status,
+                    ..
+                } => Some(output)
+                    .filter(|output| !output.is_empty())
+                    .or(custom_status),
+                OrchestrationStatus::Failed { details, .. } => {
+                    anyhow::bail!("the ledger run failed: {details:?}")
+                }
+            };
+            let Some(text) = text else {
+                return Ok(None);
+            };
+            if let Some(text) = self.mirrored_snapshot_text(text).await? {
+                let snapshot =
+                    serde_json::from_str(&text).context("cannot read the mirrored run snapshot")?;
+                return Ok(Some(snapshot));
             }
+        }
+        anyhow::bail!(
+            "the paged run snapshot kept changing across {SNAPSHOT_READS} reads. Run the command again"
+        )
+    }
+
+    /// The snapshot text that `mirrored` stands for: `mirrored` itself, or the pages a
+    /// pointer names. `None` when the pages belong to another turn than the pointer, which a
+    /// reader sees while a command is being applied, so the caller reads the status again.
+    pub(crate) async fn mirrored_snapshot_text(&self, mirrored: String) -> Result<Option<String>> {
+        let Ok(pointer) = serde_json::from_str::<PagedSnapshotPointer>(&mirrored) else {
+            return Ok(Some(mirrored));
         };
-        let Some(text) = text else {
-            return Ok(None);
-        };
-        let snapshot =
-            serde_json::from_str(&text).context("cannot read the mirrored run snapshot")?;
-        Ok(Some(snapshot))
+        let mut text = String::new();
+        for page in 0..pointer.snapshot_pages {
+            let part = self
+                .client
+                .get_kv_value(&self.instance_id, &snapshot_page_key(page))
+                .await
+                .context("cannot read a page of the run snapshot")?;
+            let Some(part) = part else {
+                return Ok(None);
+            };
+            text.push_str(&part);
+        }
+        Ok((snapshot_digest(&text) == pointer.sha256).then_some(text))
     }
 
     /// Cancels the instance, as a restart does with the run it replaces.

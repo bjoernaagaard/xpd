@@ -143,6 +143,10 @@ pub(crate) struct JournalState {
     pub(crate) accepted: BTreeMap<String, String>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub(crate) answered: BTreeMap<String, AnswerRecord>,
+    /// The findings that commits outside the run added, which a gate pinned to the commit of
+    /// its fix saw between the commit the run stood at and the commit before the fix.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub(crate) outside_added: BTreeSet<String>,
     pub(crate) finished: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) feature_evidence: Option<FeatureEvidence>,
@@ -359,6 +363,10 @@ pub(crate) struct GateOutput {
     pub(crate) changed_files: BTreeSet<String>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub(crate) checklist_before: BTreeMap<String, String>,
+    /// The findings that commits outside the run added, which a gate pinned to the commit of
+    /// its fix saw between the commit the run stood at and the commit before the fix.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub(crate) outside_added: BTreeSet<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) feature_before: Option<FeatureEvidence>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -463,9 +471,91 @@ impl Receipt {
             command_id: command_id.to_owned(),
             outcome: ReceiptOutcome::Rejected,
             stage: stage.to_owned(),
-            detail: Some(detail),
+            detail: Some(bounded_detail(detail)),
         }
     }
+}
+
+/// The most bytes of a rejection reason that a receipt or a fix attempt keeps. The instance
+/// store fails a run whose key-value entry passes 64 KiB, so a reason that lists thousands of
+/// ids must be cut before it is stored.
+const REJECTION_DETAIL_BYTES: usize = 8 * 1024;
+
+/// How many ids a rejection reason names before it counts the rest.
+const REJECTION_IDS_SHOWN: usize = 40;
+
+/// `detail` cut to [`REJECTION_DETAIL_BYTES`] at a character boundary, with a note of what
+/// was left out.
+pub(crate) fn bounded_detail(detail: String) -> String {
+    if detail.len() <= REJECTION_DETAIL_BYTES {
+        return detail;
+    }
+    let mut cut = REJECTION_DETAIL_BYTES;
+    while !detail.is_char_boundary(cut) {
+        cut -= 1;
+    }
+    format!(
+        "{} ... ({} more bytes left out of the stored reason)",
+        &detail[..cut],
+        detail.len() - cut
+    )
+}
+
+/// The first [`REJECTION_IDS_SHOWN`] of `ids` joined by commas, then a count of the rest.
+pub(crate) fn join_ids_capped(ids: &[&str]) -> String {
+    if ids.len() <= REJECTION_IDS_SHOWN {
+        return ids.join(", ");
+    }
+    format!(
+        "{}, and {} more",
+        ids[..REJECTION_IDS_SHOWN].join(", "),
+        ids.len() - REJECTION_IDS_SHOWN
+    )
+}
+
+/// The largest snapshot that `custom_status` mirrors whole. The instance store fails a run
+/// whose custom status passes 256 KiB, so a larger snapshot is mirrored in pages.
+const SNAPSHOT_INLINE_BYTES: usize = 128 * 1024;
+
+/// The most bytes of one snapshot page, below the 64 KiB limit of a key-value entry.
+const SNAPSHOT_PAGE_BYTES: usize = 60 * 1024;
+
+/// What `custom_status` holds when the snapshot is mirrored in key-value pages.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct PagedSnapshotPointer {
+    /// How many pages hold the snapshot, under the keys of [`snapshot_page_key`].
+    pub(crate) snapshot_pages: usize,
+    /// The SHA-256 of the whole snapshot text, as lowercase hex.
+    pub(crate) sha256: String,
+}
+
+/// The key of page `page` of a paged snapshot.
+pub(crate) fn snapshot_page_key(page: usize) -> String {
+    format!("snapshot:{page}")
+}
+
+/// The SHA-256 of `text` as lowercase hex, which ties a pointer to its pages.
+pub(crate) fn snapshot_digest(text: &str) -> String {
+    super::fact_cache::sha256_hex(text.as_bytes())
+}
+
+/// `text` split into pages of at most [`SNAPSHOT_PAGE_BYTES`], each cut at a character
+/// boundary.
+fn snapshot_pages(text: &str) -> Vec<&str> {
+    let mut pages = Vec::new();
+    let mut rest = text;
+    while rest.len() > SNAPSHOT_PAGE_BYTES {
+        let mut cut = SNAPSHOT_PAGE_BYTES;
+        while !rest.is_char_boundary(cut) {
+            cut -= 1;
+        }
+        let (page, after) = rest.split_at(cut);
+        pages.push(page);
+        rest = after;
+    }
+    pages.push(rest);
+    pages
 }
 
 /// Whether a fix is kept, with the exact rules of the journal gate.
@@ -492,8 +582,26 @@ fn judge(
     })
 }
 
+/// Mirrors the snapshot for readers: whole in `custom_status` while it is small, and otherwise
+/// in key-value pages with a pointer in `custom_status`. One turn commits the pointer and its
+/// pages together, and the digest lets a reader tell a pointer from the pages of another turn.
 fn publish(ctx: &OrchestrationContext, state: &JournalState, workflow: WorkflowId) {
-    ctx.set_custom_status(state.snapshot_json(workflow));
+    let text = state.snapshot_json(workflow);
+    if text.len() <= SNAPSHOT_INLINE_BYTES {
+        ctx.set_custom_status(text);
+        return;
+    }
+    let pages = snapshot_pages(&text);
+    for (page, part) in pages.iter().enumerate() {
+        ctx.set_kv_value(snapshot_page_key(page), *part);
+    }
+    let pointer = PagedSnapshotPointer {
+        snapshot_pages: pages.len(),
+        sha256: snapshot_digest(&text),
+    };
+    ctx.set_custom_status(
+        serde_json::to_string(&pointer).expect("a snapshot pointer always serializes"),
+    );
 }
 
 fn receipt(ctx: &OrchestrationContext, receipt: &Receipt) {
@@ -727,6 +835,7 @@ async fn apply_gate(
             Ok(())
         }
         Err(reason) => {
+            let reason = bounded_detail(reason);
             fix.attempts.push(reason.clone());
             Err(reason)
         }
@@ -743,6 +852,7 @@ fn apply_kept_gate_state(
 ) {
     let commit = output.commit;
     state.current.clone_from(&commit);
+    state.outside_added.extend(output.outside_added);
     state.current_lines = output.lines_after;
     if output.feature_after.is_some() {
         invalidate_answers(&mut state.answered, invalidated);
@@ -792,6 +902,7 @@ async fn apply_finish(ctx: &OrchestrationContext, state: &mut JournalState) -> R
     } else {
         (output.after.difference(&output.before))
             .filter(|id| !state.accepted.contains_key(*id))
+            .filter(|id| !state.outside_added.contains(*id))
             .map(String::as_str)
             .collect()
     };
@@ -801,7 +912,7 @@ async fn apply_finish(ctx: &OrchestrationContext, state: &mut JournalState) -> R
         } else {
             "these findings are new since the start and have no reason"
         };
-        return Err(format!("{label}: {}", unexplained.join(", ")));
+        return Err(format!("{label}: {}", join_ids_capped(&unexplained)));
     }
     let mut invalidated = plan_invalidation(
         state.feature_evidence.as_ref(),
@@ -843,7 +954,7 @@ async fn apply_finish(ctx: &OrchestrationContext, state: &mut JournalState) -> R
     if !unanswered.is_empty() {
         return Err(format!(
             "these checklist items are unanswered: {}",
-            unanswered.join(", ")
+            join_ids_capped(&unanswered)
         ));
     }
     state.current_lines = output.current_lines;
@@ -884,6 +995,7 @@ pub(crate) async fn ledger_run(ctx: OrchestrationContext, input: String) -> Resu
             rounds: Vec::new(),
             accepted: BTreeMap::new(),
             answered: BTreeMap::new(),
+            outside_added: BTreeSet::new(),
             finished: false,
         }
     };

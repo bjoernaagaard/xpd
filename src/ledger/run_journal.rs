@@ -201,6 +201,10 @@ pub(super) struct RunJournal {
     /// The per-figure checklist items settled by a kept fix or a plan verdict.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub(super) answered: BTreeMap<String, AnswerRecord>,
+    /// The findings that commits outside the run added, which a gate pinned to the commit of
+    /// its fix saw between the commit the run stood at and the commit before the fix.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub(super) outside_added: BTreeSet<String>,
     pub(super) finished: bool,
 }
 

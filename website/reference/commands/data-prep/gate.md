@@ -22,6 +22,7 @@ Arguments:
 Options:
       --working-tree     Gate current working-tree changes as a snapshot without committing
       --staged           Gate only staged index changes as a snapshot without committing
+      --commit <REV>     Gate this one commit against its parent, leaving out what other writers commit or edit in the same checkout
       --format <FORMAT>  Output format. Default: text on a terminal, json otherwise [possible values: text, json]
   -h, --help             Print help
 ```

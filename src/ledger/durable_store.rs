@@ -555,7 +555,11 @@ fn finished_by(top: &Path, journal: &JournalState, commit: &str) -> Result<bool>
     }
 }
 
-fn debt_snapshot(status: OrchestrationStatus) -> Result<Option<Snapshot>> {
+/// The snapshot a run's debt is read from, with a paged mirror read through `client`.
+async fn debt_snapshot(
+    client: &LedgerOrchestratorClient,
+    status: OrchestrationStatus,
+) -> Result<Option<Snapshot>> {
     let text = match status {
         OrchestrationStatus::Completed {
             output,
@@ -568,9 +572,15 @@ fn debt_snapshot(status: OrchestrationStatus) -> Result<Option<Snapshot>> {
         | OrchestrationStatus::Failed { custom_status, .. } => custom_status,
         OrchestrationStatus::NotFound => None,
     };
-    text.as_deref()
-        .map(serde_json::from_str)
-        .transpose()
+    let Some(text) = text else {
+        return Ok(None);
+    };
+    let text = client
+        .mirrored_snapshot_text(text)
+        .await?
+        .context("the paged debt snapshot changed while it was read. Run the audit again")?;
+    serde_json::from_str(&text)
+        .map(Some)
         .context("cannot read the recorded debt snapshot")
 }
 
@@ -600,7 +610,7 @@ async fn workflow_debt(
         ..RecordedDebt::default()
     };
     let completed = matches!(status, OrchestrationStatus::Completed { .. });
-    let Some(snapshot) = debt_snapshot(status)? else {
+    let Some(snapshot) = debt_snapshot(&client(latest), status).await? else {
         return Ok(Some(debt));
     };
     let journal = &snapshot.run;
@@ -624,11 +634,12 @@ async fn workflow_debt(
         if findings.is_empty() && checklist.is_empty() {
             break;
         }
-        let status = client(generation).status().await?;
+        let prior_client = client(generation);
+        let status = prior_client.status().await?;
         if since.is_some() && !matches!(status, OrchestrationStatus::Completed { .. }) {
             continue;
         }
-        let Some(prior) = debt_snapshot(status)? else {
+        let Some(prior) = debt_snapshot(&prior_client, status).await? else {
             continue;
         };
         if let Some(commit) = since

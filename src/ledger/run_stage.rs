@@ -26,8 +26,8 @@ use super::fact_cache::{
 };
 use super::feature_evidence::FeatureEvidence;
 use super::gate_judge::{
-    check_gate, measure_finish, measure_gate, report_finish, report_unanswered, report_unexplained,
-    unanswered_checklist, unexplained_findings,
+    check_gate, measure_finish, measure_gate, measure_pinned_gate, report_finish,
+    report_unanswered, report_unexplained, unanswered_checklist, unexplained_findings,
 };
 use super::model_evidence::ModelEvidence;
 use super::orchestration::{
@@ -115,6 +115,10 @@ pub(crate) enum Action {
         /// Gate only staged index changes as a snapshot without committing.
         #[arg(long, conflicts_with = "working_tree")]
         staged: bool,
+        /// Gate this one commit against its parent, leaving out what other writers commit or
+        /// edit in the same checkout.
+        #[arg(long, value_name = "REV", conflicts_with_all = ["working_tree", "staged"])]
+        commit: Option<String>,
     },
     /// Record that a fix was given up, after its files were restored.
     Drop {
@@ -581,15 +585,16 @@ fn execute_durable_stage<K: LedgerKind>(
             fix,
             working_tree,
             staged,
+            commit,
         } => {
             let mode = if staged {
                 GateMode::Staged
-            } else if working_tree || at.journal.working_tree {
+            } else if commit.is_none() && (working_tree || at.journal.working_tree) {
                 GateMode::WorkingTree
             } else {
                 GateMode::Committed
             };
-            gate_run(at, &fix, mode, found)
+            gate_run(at, &fix, mode, commit.as_deref(), found)
         }
         Action::Finish => finish_run(at, found),
     }
@@ -777,17 +782,23 @@ fn gate_run(
     mut at: RunHandle<'_>,
     fix: &str,
     mode: GateMode,
+    pinned: Option<&str>,
     found: SurveyProbe<'_>,
 ) -> Result<(RunJournal, bool)> {
     check_gate(&at.journal, fix)?;
     let failed_before = gate_attempts(&at.journal, fix);
     #[cfg(feature = "ledger-distributed")]
     ensure!(
-        mode == GateMode::Committed || !matches!(at.store.config, ProviderConfig::Postgres { .. }),
-        "working-tree and staged snapshots require the local ledger store"
+        (mode == GateMode::Committed && pinned.is_none())
+            || !matches!(at.store.config, ProviderConfig::Postgres { .. }),
+        "working-tree, staged and pinned-commit gates require the local ledger store"
     );
     at.journal.working_tree = mode != GateMode::Committed;
-    let measured = measure_gate(&at.journal, at.workspace, found, at.store.workflow, mode)?;
+    let stood_at = at.journal.current.clone();
+    let measured = match pinned {
+        Some(rev) => measure_pinned_gate(&at.journal, at.workspace, found, at.store.workflow, rev)?,
+        None => measure_gate(&at.journal, at.workspace, found, at.store.workflow, mode)?,
+    };
     let head = measured.commit.clone();
     let measurements = LocalMeasurements {
         gate: Some((fix.to_owned(), convert_json_shape(&measured)?)),
@@ -811,6 +822,12 @@ fn gate_run(
     let reason = receipt.detail.unwrap_or_default();
     ensure!(gate_attempts(&journal, &fix) > failed_before, "{reason}");
     eprintln!("xpd: the gate did not keep {fix}. {reason}");
+    if pinned.is_none()
+        && mode == GateMode::Committed
+        && let Some(hint) = other_commits_hint(at.workspace, at.store.workflow, &stood_at, &fix)
+    {
+        eprintln!("xpd: {hint}");
+    }
     Ok((journal, false))
 }
 
@@ -870,6 +887,28 @@ fn finish_run(at: RunHandle<'_>, found: SurveyProbe<'_>) -> Result<(RunJournal, 
     );
     report_unanswered(&unanswered);
     Ok((journal, false))
+}
+
+/// What to try when a gate that compared several commits did not keep the fix: the gate
+/// measured every commit since the run's commit, and other writers may own some of them.
+fn other_commits_hint(
+    workspace: &RunWorkspace,
+    workflow: WorkflowId,
+    stood_at: &str,
+    fix: &str,
+) -> Option<String> {
+    let range = format!("{stood_at}..HEAD");
+    let count: usize = crate::git::output(&workspace.top, &["rev-list", "--count", &range])
+        .ok()?
+        .trim()
+        .parse()
+        .ok()?;
+    (count > 1).then(|| {
+        format!(
+            "this gate compared {count} commits since {stood_at}. When only the last one is the fix, gate it alone with `xpd {} gate {fix} --commit HEAD`",
+            workflow.cli_path()
+        )
+    })
 }
 
 /// How many gates of the fix `id` failed.

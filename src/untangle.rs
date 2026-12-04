@@ -830,11 +830,12 @@ fn collect_python_modules(
             })
         })
         .collect();
-    let entry_points = listing
-        .repo_file("pyproject.toml")
-        .as_deref()
-        .map(zones::EntryPoints::from_pyproject)
-        .unwrap_or_default();
+    let entry_points = zones::EntryPoints::registered_for(
+        modules
+            .iter()
+            .map(|module| module.tracked.as_deref().unwrap_or(&module.shown)),
+        |path| listing.repo_file(path),
+    );
     findings.extend(python_facts::cross_module_findings(
         &modules,
         changes,
@@ -933,11 +934,10 @@ pub(crate) fn workspace_hints(root: &Path) -> HashMap<PathBuf, Vec<WorkspaceHint
             facts,
         });
     }
-    let entry_points = std::fs::read_to_string(root.join("pyproject.toml"))
-        .ok()
-        .as_deref()
-        .map(zones::EntryPoints::from_pyproject)
-        .unwrap_or_default();
+    let entry_points = zones::EntryPoints::registered_for(
+        modules.iter().map(|module| module.shown.as_str()),
+        |path| std::fs::read_to_string(root.join(path)).ok(),
+    );
     let empty_changes = HashMap::new();
     for finding in python_facts::cross_module_findings(&modules, &empty_changes, &entry_points) {
         if !matches!(
