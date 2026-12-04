@@ -51,6 +51,7 @@ pre-commit:
         - ".github/scripts/check_fix_hook_doctor.py"
         - ".github/scripts/check_data_tools.py"
         - ".github/scripts/check_create_runtime.py"
+        - ".github/scripts/check_animate_preflight.py"
       group:
         piped: true
         jobs:
@@ -88,6 +89,8 @@ pre-commit:
                   run: python3 .github/scripts/check_untangle_external.py ./target/debug/xpd
                 - name: optimize fixtures
                   run: python3 .github/scripts/check_optimize_fixtures.py ./target/debug/xpd
+                - name: animate preflight
+                  run: python3 .github/scripts/check_animate_preflight.py ./target/debug/xpd
                 - name: present accuracy
                   run: python3 .github/scripts/check_present_accuracy.py ./target/debug/xpd --max-errors 0 --max-create-errors 0
                 - name: clippy

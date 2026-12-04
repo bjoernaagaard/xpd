@@ -7,12 +7,12 @@ use std::time::Duration;
 use std::{env, fs};
 
 use crate::rusqlite_provider::RusqliteProvider;
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result, ensure};
 use clap::{Args, Subcommand};
 use duroxide::providers::Provider;
 use duroxide::runtime::Runtime;
 use duroxide::runtime::registry::{ActivityRegistry, OrchestrationRegistry};
-use duroxide::{Client, EventKind, OrchestrationContext, OrchestrationStatus};
+use duroxide::{Client, EventKind, OrchestrationContext};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -131,12 +131,6 @@ enum Decision {
 }
 
 #[derive(Debug, Serialize, Deserialize)]
-struct Request {
-    receipt: String,
-    decision: Decision,
-}
-
-#[derive(Debug, Serialize, Deserialize)]
 struct RenderInput {
     snapshot: String,
     profile: String,
@@ -202,7 +196,6 @@ impl AnimationRun {
 
     fn append(&mut self, snapshot: String, note: Option<String>) {
         self.revision += 1;
-        self.history.clear();
         self.history.push(SavedScene {
             revision: self.revision,
             snapshot,
@@ -229,7 +222,7 @@ impl AnimationRun {
         };
         self.error = None;
         self.stage = pending;
-        ctx.set_custom_status(serde_json::to_string(self)?);
+        durable::publish_workflow_state(ctx, self).map_err(anyhow::Error::msg)?;
         let revision = self
             .history
             .last_mut()
@@ -254,6 +247,7 @@ impl AnimationRun {
                 self.stage = Stage::Review;
             }
             Err(error) => {
+                let error = durable::bounded_detail(error);
                 self.stage = failed;
                 if failed == Stage::PreviewFailed {
                     revision.error = Some(error.clone());
@@ -306,24 +300,16 @@ async fn animate(ctx: OrchestrationContext, start: Start) -> Result<AnimationRun
     };
     state.append(start.snapshot, None);
     state.render(&ctx).await.map_err(|e| e.to_string())?;
-    let mut receipt = start.receipt;
-    let mut rejection = None::<String>;
-    loop {
-        ctx.set_custom_status(serde_json::to_string(&state).map_err(|e| e.to_string())?);
-        ctx.set_kv_value_typed(&receipt, &rejection);
-        if state.stage == Stage::Complete {
-            return Ok(state);
-        }
-        let raw = ctx.dequeue_event(DECISIONS).await;
-        let request: Request = serde_json::from_str(&raw).map_err(|e| e.to_string())?;
-        ctx.clear_kv_value(receipt);
-        receipt = request.receipt;
-        rejection = state
-            .apply(&ctx, request.decision)
-            .await
-            .err()
-            .map(|e| e.to_string());
-    }
+    durable::run_workflow_decision_loop(
+        &ctx,
+        DECISIONS,
+        start.receipt,
+        &mut state,
+        |current| current.stage == Stage::Complete,
+        async |ctx, state: &mut AnimationRun, decision: Decision| state.apply(ctx, decision).await,
+    )
+    .await?;
+    Ok(state)
 }
 
 fn decode_output<T: DeserializeOwned>(output: &Output) -> Result<T> {
@@ -341,6 +327,35 @@ struct Frozen {
 }
 
 impl SceneFiles {
+    /// Fails before any workflow state is written when the scene file, its scene class or an
+    /// asset is missing, so a run never starts on a scene that cannot render.
+    fn preflight(&self) -> Result<()> {
+        ensure!(
+            self.file != Path::new("-"),
+            "a revisable animation needs a project-relative scene file"
+        );
+        let text = fs::read_to_string(&self.file)
+            .with_context(|| format!("cannot read the scene file {}", self.file.display()))?;
+        let class = regex::Regex::new(&format!(
+            r"(?m)^\s*class\s+{}\b",
+            regex::escape(&self.scene)
+        ))?;
+        ensure!(
+            class.is_match(&text),
+            "{} defines no class {}",
+            self.file.display(),
+            self.scene
+        );
+        for asset in &self.assets {
+            ensure!(
+                asset.is_file(),
+                "the asset {} does not exist",
+                asset.display()
+            );
+        }
+        Ok(())
+    }
+
     fn snapshot(&self) -> Result<String> {
         ensure!(
             self.file != Path::new("-"),
@@ -360,6 +375,19 @@ impl SceneFiles {
     }
 }
 
+/// Fails when the frozen scene that a render of `revision` reads is gone from the project, as
+/// when its `.xpd-animate` folder was deleted after the revision was saved.
+fn check_frozen(revision: &SavedScene) -> Result<()> {
+    let frozen = Path::new(".xpd-animate/snapshots").join(&revision.snapshot);
+    ensure!(
+        revision.snapshot.chars().all(|c| c.is_ascii_hexdigit()) && frozen.is_file(),
+        "the frozen scene of revision {} is gone ({}). Start a new animation with `xpd animate start`",
+        revision.revision,
+        frozen.display()
+    );
+    Ok(())
+}
+
 fn render_command(input: &RenderInput) -> Result<Command> {
     let mut command = runner()?;
     command.args([
@@ -371,21 +399,31 @@ fn render_command(input: &RenderInput) -> Result<Command> {
     Ok(command)
 }
 
-async fn with_history(
+/// Adds the revisions that a run recorded before its state kept every revision. Such a run
+/// kept only its latest revision, so the earlier ones are in the mirrored statuses of its
+/// history. A status that does not parse as a whole run, such as the pointer of a paged one,
+/// holds none of them.
+async fn with_earlier_revisions(
     provider: &RusqliteProvider,
     mut state: AnimationRun,
 ) -> Result<AnimationRun> {
+    if state
+        .history
+        .first()
+        .is_none_or(|scene| scene.revision <= 1)
+    {
+        return Ok(state);
+    }
     let mut revisions = BTreeMap::new();
     for event in provider.read(&state.run).await? {
         if let EventKind::CustomStatusUpdated {
             status: Some(status),
         } = event.kind
+            && let Ok(saved) = serde_json::from_str::<AnimationRun>(&status)
+            && saved.revision < state.revision
         {
-            let saved: AnimationRun = serde_json::from_str(&status)?;
-            if saved.revision < state.revision {
-                for scene in saved.history {
-                    revisions.insert(scene.revision, scene);
-                }
+            for scene in saved.history {
+                revisions.insert(scene.revision, scene);
             }
         }
     }
@@ -402,29 +440,29 @@ async fn wait_for_receipt(
     receipt: &str,
     command: &Workflow,
 ) -> Result<AnimationRun> {
-    let timeout = Duration::from_secs(3600);
-    tokio::select! {
-        biased;
-        reply = client.wait_for_kv_value_typed::<Option<String>>(run, receipt, timeout) => {
-            if let Some(rejected) = reply? { bail!("{rejected}"); }
-            read_state(client.get_orchestration_status(run).await?)?.context("missing animation state after receipt")
-        },
-        done = client.wait_for_orchestration(run, timeout) => {
-            let completed = read_state(done?)?.context("missing completed animation")?;
-            ensure!(!matches!(command, Workflow::Revise { .. }), "an approved animation cannot be revised");
-            if let Workflow::Approve { revision, .. } = command { completed.check_revision(*revision)?; }
-            Ok(completed)
-        },
+    let state: AnimationRun = durable::wait_for_workflow_receipt(
+        client,
+        run,
+        receipt,
+        Duration::from_secs(3600),
+        "animation",
+        "animation",
+    )
+    .await?;
+    if state.stage == Stage::Complete {
+        ensure!(
+            !matches!(command, Workflow::Revise { .. }),
+            "an approved animation cannot be revised"
+        );
+        if let Workflow::Approve { revision, .. } = command {
+            state.check_revision(*revision)?;
+        }
     }
+    Ok(state)
 }
 
 async fn worker(provider: Arc<RusqliteProvider>) -> Arc<Runtime> {
-    let _ = tracing_subscriber::fmt()
-        .with_env_filter(
-            tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "warn".into()),
-        )
-        .with_writer(std::io::stderr)
-        .try_init();
+    durable::init_workflow_tracing("warn");
     let activities = ActivityRegistry::builder()
         .register_typed(RENDER, |_, input: RenderInput| async move {
             let command = render_command(&input).map_err(|e| e.to_string())?;
@@ -442,8 +480,8 @@ async fn worker(provider: Arc<RusqliteProvider>) -> Arc<Runtime> {
     Runtime::start_with_store(provider, activities, orchestrations).await
 }
 
-fn read_state(status: OrchestrationStatus) -> Result<Option<AnimationRun>> {
-    durable::read_workflow_state(status, "animation")
+async fn read_state(client: &Client, run: &str) -> Result<Option<AnimationRun>> {
+    durable::read_mirrored_workflow_state(client, run, None, "animation").await
 }
 
 /// The folder under the user state directory that holds every project's animation runs.
@@ -464,16 +502,6 @@ fn store_path(run: &str, action: &Workflow) -> Result<PathBuf> {
         "animation",
         "animation run",
     )
-}
-
-fn store_url(path: &Path, mode: &str) -> Result<String> {
-    Ok(format!(
-        "sqlite:{}?mode={mode}",
-        path.to_str()
-            .context("the animation state path must be UTF-8")?
-            .replace('%', "%25")
-            .replace('?', "%3F"),
-    ))
 }
 
 /// One animation of this project that has a preview or a final render still to settle.
@@ -543,7 +571,7 @@ pub(crate) fn open_animations(project: &Path) -> Result<Vec<OpenAnimation>> {
     Ok(runtime.block_on(async {
         let mut open = Vec::new();
         for store in stores {
-            if let Ok(Some(animation)) = read_open_animation(&store).await {
+            if let Ok(Some(animation)) = read_open_animation(project, &store).await {
                 open.push(animation);
             }
         }
@@ -551,14 +579,21 @@ pub(crate) fn open_animations(project: &Path) -> Result<Vec<OpenAnimation>> {
     }))
 }
 
-async fn read_open_animation(store: &Path) -> Result<Option<OpenAnimation>> {
+async fn read_open_animation(project: &Path, store: &Path) -> Result<Option<OpenAnimation>> {
     let run = store
         .file_stem()
         .and_then(|stem| stem.to_str())
         .context("the animation state path must be UTF-8")?;
-    let provider = Arc::new(RusqliteProvider::new(&store_url(store, "rw")?).await?);
-    let client = Client::new(provider);
-    let state = read_state(client.get_orchestration_status(run).await?)?;
+    let (_, _, client) = durable::open_local_workflow_store(
+        project,
+        STORE_SUBDIR,
+        run,
+        durable::LocalStoreMode::Existing,
+        "animation",
+        "animation run",
+    )
+    .await?;
+    let state = read_state(&client, run).await?;
     Ok(state.as_ref().and_then(AnimationRun::open))
 }
 
@@ -592,7 +627,10 @@ impl Workflow {
     async fn execute(self, run: &str) -> Result<AnimationRun> {
         let starting = matches!(self, Self::Start { .. });
         let frozen = match &self {
-            Self::Start { source, .. } => Some(source.snapshot()?),
+            Self::Start { source, .. } => {
+                source.preflight()?;
+                Some(source.snapshot()?)
+            }
             _ => None,
         };
         let path = store_path(run, &self)?;
@@ -608,12 +646,24 @@ impl Workflow {
                 .with_context(|| format!("another command is changing animation {run}"))?;
             Some(file)
         };
-        let url = store_url(&path, if starting { "rwc" } else { "rw" })?;
-        let provider = Arc::new(RusqliteProvider::new(&url).await?);
-        let client = Client::new(Arc::<RusqliteProvider>::clone(&provider));
-        let state = read_state(client.get_orchestration_status(run).await?)?;
+        let mode = if starting {
+            durable::LocalStoreMode::Create
+        } else {
+            durable::LocalStoreMode::Existing
+        };
+        let project = env::current_dir()?.canonicalize()?;
+        let (_, provider, client) = durable::open_local_workflow_store(
+            &project,
+            STORE_SUBDIR,
+            run,
+            mode,
+            "animation",
+            "animation run",
+        )
+        .await?;
+        let state = read_state(&client, run).await?;
         if matches!(self, Self::Status { .. }) {
-            return with_history(
+            return with_earlier_revisions(
                 &provider,
                 state.context("animation start is queued; run resume to advance it")?,
             )
@@ -632,7 +682,11 @@ impl Workflow {
                 !matches!(self, Self::Revise { .. }),
                 "an approved animation cannot be revised"
             );
-            return with_history(&provider, state.context("missing completed animation")?).await;
+            return with_earlier_revisions(
+                &provider,
+                state.context("missing completed animation")?,
+            )
+            .await;
         }
         let receipt = Uuid::new_v4().simple().to_string();
         self.submit(&client, run, &receipt, frozen, state.as_ref())
@@ -641,7 +695,7 @@ impl Workflow {
         let result = wait_for_receipt(&client, run, &receipt, &self).await;
         runtime.shutdown(Some(1000)).await;
         let state = result.with_context(|| format!("animation run {run}"))?;
-        with_history(&provider, state).await
+        with_earlier_revisions(&provider, state).await
     }
 
     async fn submit(
@@ -677,6 +731,7 @@ impl Workflow {
                             matches!(state.stage, Stage::Review | Stage::PreviewFailed),
                             "only an unapproved preview can be revised"
                         );
+                        state.source.preflight()?;
                         Decision::Revise {
                             revision: *revision,
                             snapshot: state.source.snapshot()?,
@@ -684,27 +739,36 @@ impl Workflow {
                         }
                     }
                     Self::Approve { revision, .. } => {
-                        ensure!(
-                            state.as_ref().is_some_and(|s| s.stage == Stage::Review),
-                            "approval requires a successful preview awaiting review"
-                        );
+                        let state = state
+                            .filter(|s| s.stage == Stage::Review)
+                            .context("approval requires a successful preview awaiting review")?;
+                        if let Some(current) = state.history.last() {
+                            check_frozen(current)?;
+                        }
                         Decision::Approve {
                             revision: *revision,
                         }
                     }
-                    Self::Resume { .. } => Decision::Resume,
+                    Self::Resume { .. } => {
+                        if let Some(current) = state
+                            .filter(|s| s.stage != Stage::Review)
+                            .and_then(|s| s.history.last())
+                        {
+                            check_frozen(current)?;
+                        }
+                        Decision::Resume
+                    }
                     _ => unreachable!("start and status are handled separately"),
                 };
-                client
-                    .enqueue_event_typed(
-                        run,
-                        DECISIONS,
-                        &Request {
-                            receipt: receipt.to_owned(),
-                            decision,
-                        },
-                    )
-                    .await?;
+                durable::enqueue_workflow_decision(
+                    client,
+                    run,
+                    DECISIONS,
+                    receipt,
+                    decision,
+                    "animation",
+                )
+                .await?;
             }
         }
         Ok(())

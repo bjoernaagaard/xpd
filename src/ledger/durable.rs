@@ -22,10 +22,11 @@ use duroxide::{Client, OrchestrationContext, OrchestrationStatus};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use sha2::{Digest, Sha256};
 
+pub(crate) use super::orchestration::bounded_detail;
 use super::orchestration::{
     COMMAND_QUEUE, CommandEnvelope, ORCHESTRATION_NAME, PagedSnapshotPointer, Receipt,
-    RunStartInput, Snapshot, bounded_detail, ledger_run, publish_mirrored_text, receipt_key,
-    snapshot_digest, snapshot_page_key,
+    RunStartInput, Snapshot, ledger_run, publish_mirrored_text, receipt_key, snapshot_digest,
+    snapshot_page_key,
 };
 use super::workflow_registry::WorkflowId;
 
@@ -501,24 +502,6 @@ pub(crate) async fn read_mirrored_workflow_state<T: DeserializeOwned>(
     bail!("the paged {workflow_label} state kept changing across {SNAPSHOT_READS} reads")
 }
 
-/// Decodes a workflow's serialized JSON state from a Duroxide orchestration status.
-pub(crate) fn read_workflow_state<T: DeserializeOwned>(
-    status: OrchestrationStatus,
-    workflow_label: &str,
-) -> Result<Option<T>> {
-    match status {
-        OrchestrationStatus::Failed { details, .. } => {
-            bail!("workflow failed ({workflow_label}): {details:?}")
-        }
-        OrchestrationStatus::Completed { output, .. }
-        | OrchestrationStatus::Running {
-            custom_status: Some(output),
-            ..
-        } => Ok(Some(serde_json::from_str(&output)?)),
-        _ => Ok(None),
-    }
-}
-
 /// Enqueues a serialized receipt-tagged decision event onto a Duroxide workflow instance.
 pub(crate) async fn enqueue_workflow_decision<D: Serialize>(
     client: &Client,
@@ -603,7 +586,12 @@ pub(crate) async fn open_local_workflow_store(
         LocalStoreMode::Create => "rwc",
         LocalStoreMode::Existing => "rw",
     };
-    let url = format!("sqlite:{}?mode={sqlite_mode}", db.display());
+    let path = db
+        .to_str()
+        .with_context(|| format!("the {kind_label} state path must be UTF-8"))?
+        .replace('%', "%25")
+        .replace('?', "%3F");
+    let url = format!("sqlite:{path}?mode={sqlite_mode}");
     let provider = Arc::new(RusqliteProvider::new(&url).await?);
     let client = Client::new(Arc::<RusqliteProvider>::clone(&provider));
     Ok((db, provider, client))
