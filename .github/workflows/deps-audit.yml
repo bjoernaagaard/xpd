@@ -1,0 +1,45 @@
+name: Dependency Audit
+on:
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  audit:
+    runs-on: ${{ fromJSON('["self-hosted", "homelab"]') }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+          clean: false
+      - name: Activate mise toolchain
+        run: |
+          mise trust --quiet
+          mise install --yes
+          mise bin-paths >> "$GITHUB_PATH"
+          mise env --dotenv >> "$GITHUB_ENV"
+      - name: Audit Rust advisories, licenses, bans, and duplicates
+        run: |
+          cargo deny check
+          python3 -c '
+          import collections, json, subprocess
+          meta = json.loads(subprocess.check_output(["cargo", "metadata", "--format-version", "1"], text=True))
+          by_name = collections.defaultdict(set)
+          for p in meta["packages"]:
+              by_name[p["name"]].add(p["version"])
+          dups = {k: sorted(v) for k, v in by_name.items() if len(v) > 1}
+          print(f"duplicate crate names: {len(dups)}")
+          '
+      - name: Audit website npm packages
+        run: |
+          npm audit --prefix website --audit-level=high
+          npm outdated --prefix website || true
+      - name: Audit mise tool pins and GitHub Actions workflows
+        run: |
+          mise outdated || true
+          jactionlint .github/workflows/*.yml

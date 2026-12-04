@@ -208,7 +208,6 @@ mod commit {
     use std::sync::Arc;
 
     use anyhow::{Context as _, Result, bail};
-    use ast_grep_core::Language as _;
     use ast_grep_language::SupportLang;
     use gix::ObjectId;
     use gix::objs::tree::EntryKind;
@@ -468,19 +467,9 @@ mod commit {
         matches!(kind, EntryKind::Blob | EntryKind::BlobExecutable)
     }
 
-    /// A language whose files hold code, as `ledger::files` keeps them. A data or markup file
-    /// repeats its structure by nature.
+    /// Delegates to [`crate::ledger::code`] so commit-snapshot and working-tree surveys share one rule.
     fn code(path: &Path) -> Option<SupportLang> {
-        SupportLang::from_path(path).filter(|language| {
-            !matches!(
-                language,
-                SupportLang::Json
-                    | SupportLang::Yaml
-                    | SupportLang::Html
-                    | SupportLang::Css
-                    | SupportLang::Markdown
-            )
-        })
+        crate::ledger::code(path)
     }
 
     /// The patterns of each `.ignore` file of the commit, by the folder that holds it, which is

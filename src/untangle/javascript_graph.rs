@@ -118,6 +118,7 @@ pub(super) fn module_graph(
         &graph.entrypoints,
         &graph.star_reexported,
         &graph.opaque_imported,
+        tree,
     ));
 
     (graph.edges, findings)

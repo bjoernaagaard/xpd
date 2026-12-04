@@ -21,10 +21,10 @@ use std::time::Duration;
 
 use anyhow::{Context, Result, bail, ensure};
 use clap::Subcommand;
+use duroxide::OrchestrationContext;
 use duroxide::providers::sqlite::SqliteProvider;
 use duroxide::runtime::Runtime;
 use duroxide::runtime::registry::{ActivityRegistry, OrchestrationRegistry};
-use duroxide::{Client, OrchestrationContext, OrchestrationStatus};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -1357,10 +1357,6 @@ pub(crate) fn run_create(
     })
 }
 
-fn store_path(root: &Path, run: &str, mode: durable::LocalStoreMode) -> Result<PathBuf> {
-    durable::local_run_store_path(root, STORE_SUBDIR, run, mode, "create", "create run")
-}
-
 async fn execute(
     workflow: PresentationWorkflow,
     command: CreateCommand,
@@ -1379,19 +1375,26 @@ async fn execute(
         CreateCommand::Forms => unreachable!("`create forms` returns before a run opens"),
     };
     let run_id = run_id.simple().to_string();
-    let (mode, sqlite_mode) = if start_spec.is_some() {
-        (durable::LocalStoreMode::Create, "rwc")
+    let mode = if start_spec.is_some() {
+        durable::LocalStoreMode::Create
     } else {
-        (durable::LocalStoreMode::Existing, "rw")
+        durable::LocalStoreMode::Existing
     };
-    let db = store_path(&root, &run_id, mode)?;
-    let url = format!("sqlite:{}?mode={sqlite_mode}", db.display());
-    let provider = Arc::new(SqliteProvider::new(&url, None).await?);
-    let client = Client::new(Arc::<SqliteProvider>::clone(&provider));
+    let (db, provider, client) = durable::open_local_workflow_store(
+        &root,
+        STORE_SUBDIR,
+        &run_id,
+        mode,
+        "create",
+        "create run",
+    )
+    .await?;
 
     if start_spec.is_none() {
-        let saved: CreateRun = read_state(client.get_orchestration_status(&run_id).await?)?
-            .with_context(|| format!("create run {run_id} has no saved state"))?;
+        let saved: CreateRun =
+            durable::read_mirrored_workflow_state(&client, &run_id, None, "create")
+                .await?
+                .with_context(|| format!("create run {run_id} has no saved state"))?;
         ensure!(
             saved.workflow == workflow,
             "create run {run_id} belongs to xpd {}",
@@ -1457,22 +1460,12 @@ async fn execute(
     result
 }
 
-fn read_state(status: OrchestrationStatus) -> Result<Option<CreateRun>> {
-    durable::read_workflow_state(status, "create")
-}
-
 async fn start_worker(
     provider: Arc<SqliteProvider>,
     root: Arc<Path>,
     pages: PathBuf,
 ) -> Arc<Runtime> {
-    let _ = tracing_subscriber::fmt()
-        .with_env_filter(
-            tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| "error".into()),
-        )
-        .with_writer(std::io::stderr)
-        .try_init();
+    durable::init_workflow_tracing("error");
     let scaffold_root = Arc::clone(&root);
     let render_root = Arc::clone(&root);
     let fingerprint_root = Arc::clone(&root);

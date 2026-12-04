@@ -13,7 +13,7 @@ use super::model_evidence::{self, ModelEvidence};
 use super::run_journal::{AnswerRecord, Goal, RunJournal, Timing, format_speedup};
 use super::run_probes::{
     GateMode, RunWorkspace, SurveyProbe, broken_checks_in, commit_tree_oid, count_lines,
-    count_lines_at_commit, diff_changed_files, measure_bench_in, snapshot_staged,
+    count_lines_at_commit, diff_changed_files, measure_workload_in, snapshot_staged,
     snapshot_working_tree,
 };
 use super::workflow_registry::{BenchmarkPolicy, FeatureEvidencePolicy, WorkflowId};
@@ -243,7 +243,10 @@ fn judge_fix_scoped(evidence: &GateEvidence<'_>, scope: JudgeScope) -> Result<Co
         }
         if scope == JudgeScope::Full && matches!(goal, Goal::Faster | Goal::Both) {
             let Some((tb, ta)) = evidence.timing else {
-                return Err("The goal is faster code, which needs `--bench` on `start`.".to_owned());
+                return Err(
+                    "The goal is faster code, which needs `--bench` or `--adapter` on `start`."
+                        .to_owned(),
+                );
             };
             check_speedup(tb, ta)?;
         }
@@ -359,7 +362,7 @@ fn measure_gate_checks(
         {
             Some((
                 bench.current,
-                measure_bench_in(folder, &bench.command, bench.runs)?,
+                measure_workload_in(folder, bench.source, &bench.command, bench.runs)?,
             ))
         } else {
             None

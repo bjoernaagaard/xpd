@@ -165,8 +165,9 @@ pub(crate) fn workflow_cache_context(
     }
     let settings = Settings::find(&project_root).ok()?;
     let mut fp = format!(
-        "v={}\0d={}\0w={}\0s={:?}\0e={extra_fingerprint}\0",
+        "v={}\0g={}\0d={}\0w={}\0s={:?}\0e={extra_fingerprint}\0",
         env!("CARGO_PKG_VERSION"),
+        env!("XPD_BUILD_SHA"),
         EMBEDDED_RULES_DIGEST,
         workflow.as_str(),
         settings.style,

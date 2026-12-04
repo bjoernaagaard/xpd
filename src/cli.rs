@@ -45,7 +45,7 @@ const DEFAULT_MAX_THREADS: usize = 8;
 
 /// xpd: fast linter for Python library habits, for humans and coding agents.
 #[derive(Debug, Parser)]
-#[command(name = "xpd", version, about)]
+#[command(name = "xpd", version = env!("XPD_BUILD_VERSION"), about)]
 struct Cli {
     #[command(subcommand)]
     cmd: Cmd,

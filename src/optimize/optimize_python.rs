@@ -376,6 +376,54 @@ fn pure(call: &Node<'_>) -> bool {
         .iter()
         .any(|word| written.contains(word))
         && call.parent().is_none_or(|parent| parent.kind() != "await")
+        && !call
+            .ancestors()
+            .any(|above| above.kind().as_ref() == "raise_statement")
+}
+
+/// Whether a block node unconditionally terminates control flow on its last statement.
+fn block_terminates(block: &Node<'_>) -> bool {
+    let Some(last) = block.children().filter(Node::is_named).last() else {
+        return false;
+    };
+    matches!(
+        last.kind().as_ref(),
+        "return_statement" | "raise_statement" | "break_statement" | "continue_statement"
+    )
+}
+
+/// Byte ranges of enclosing branch arms around `node` (below `function`) that unconditionally
+/// terminate, so no statement outside those ranges can execute after `node`.
+fn terminating_arm_ranges(node: &Node<'_>, function: &Node<'_>) -> Vec<std::ops::Range<usize>> {
+    let mut ranges = Vec::new();
+    let mut below = node.clone();
+    for above in node.ancestors() {
+        if above.range() == function.range() {
+            break;
+        }
+        let is_branch_body = match above.kind().as_ref() {
+            "if_statement" => above
+                .field("consequence")
+                .is_some_and(|body| body.range() == below.range()),
+            "elif_clause"
+            | "else_clause"
+            | "case_clause"
+            | "except_clause"
+            | "except_group_clause" => {
+                above
+                    .field("consequence")
+                    .or_else(|| above.field("body"))
+                    .is_some_and(|body| body.range() == below.range())
+                    || below.kind().as_ref() == "block"
+            }
+            _ => false,
+        };
+        if is_branch_body && block_terminates(&below) {
+            ranges.push(below.range());
+        }
+        below = above;
+    }
+    ranges
 }
 
 /// The arms of the branches around `node` and below `function`, each with the place of its
@@ -391,7 +439,14 @@ fn arms(node: &Node<'_>, function: &Node<'_>) -> Vec<(usize, usize)> {
             |field: &str| (above.field(field)).is_some_and(|held| held.range() == below.range());
         let arm = match above.kind().as_ref() {
             "if_statement" if inside("consequence") => Some((above.range().start, 0)),
-            "elif_clause" | "else_clause" | "case_clause" if !inside("condition") => {
+            "try_statement" if inside("body") => Some((above.range().start, 0)),
+            "elif_clause"
+            | "else_clause"
+            | "case_clause"
+            | "except_clause"
+            | "except_group_clause"
+                if !inside("condition") =>
+            {
                 let statement = above
                     .parent()
                     .map_or(0, |statement| statement.range().start);
@@ -409,12 +464,25 @@ fn arms(node: &Node<'_>, function: &Node<'_>) -> Vec<(usize, usize)> {
     arms
 }
 
-/// Whether two nodes are in different arms of one branch, so that one run reaches one of them.
-fn exclusive(a: &[(usize, usize)], b: &[(usize, usize)]) -> bool {
-    (a.iter()).any(|(statement, arm)| {
-        b.iter()
+/// Whether two nodes are in different arms of one branch, or the earlier node lies inside an
+/// unconditionally terminating branch arm that does not contain the later node.
+fn exclusive(
+    a_arms: &[(usize, usize)],
+    a_term: &[std::ops::Range<usize>],
+    b_arms: &[(usize, usize)],
+    b_range: std::ops::Range<usize>,
+) -> bool {
+    let sibling_arm = (a_arms.iter()).any(|(statement, arm)| {
+        b_arms
+            .iter()
             .any(|(other, taken)| statement == other && arm != taken)
-    })
+    });
+    if sibling_arm {
+        return true;
+    }
+    a_term
+        .iter()
+        .any(|arm_range| b_range.start >= arm_range.end || b_range.end <= arm_range.start)
 }
 
 /// Whether `node` is on the left side of an assignment, loop target or delete statement.
@@ -541,9 +609,21 @@ impl<'t> Function<'t> {
         }
         runs.into_iter().find_map(|run| {
             let paths: Vec<_> = run.iter().map(|node| arms(node, &self.node)).collect();
+            let terms: Vec<_> = run
+                .iter()
+                .map(|node| terminating_arm_ranges(node, &self.node))
+                .collect();
             (0..run.len()).find_map(|first| {
                 let lines: Vec<usize> = (first..run.len())
-                    .filter(|other| !exclusive(&paths[first], &paths[*other]))
+                    .filter(|other| {
+                        *other == first
+                            || !exclusive(
+                                &paths[first],
+                                &terms[first],
+                                &paths[*other],
+                                run[*other].range(),
+                            )
+                    })
                     .map(|other| line(run[other]))
                     .collect();
                 (lines.len() > 1).then_some(lines)

@@ -150,7 +150,7 @@ pub(super) fn package_graph(
             )
         })
         .collect();
-    findings.extend(go_symbols::symbol_findings(files, &package_meta));
+    findings.extend(go_symbols::symbol_findings(files, &package_meta, tree));
 
     let edges: Vec<ModuleImportEdge> = resolved
         .files

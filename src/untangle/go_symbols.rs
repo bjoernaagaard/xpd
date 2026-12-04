@@ -186,13 +186,35 @@ pub(super) struct GoPackageMeta {
     pub(super) has_importers: bool,
 }
 
-/// Computes Go `unreferenced` findings across surveyed Go files.
+/// Computes Go `unreferenced` findings across surveyed Go files, incorporating repo-wide
+/// identifier mentions from Go files outside the surveyed subpath.
 pub(super) fn symbol_findings(
     files: &[super::go_graph::GoFile],
     package_meta: &HashMap<&PathBuf, GoPackageMeta>,
+    tree: crate::ledger::Tree<'_>,
 ) -> Vec<Finding> {
+    let surveyed: HashSet<&std::path::Path> = files
+        .iter()
+        .map(|file| std::path::Path::new(file.tracked.as_deref().unwrap_or(&file.shown)))
+        .collect();
+    let (ext_prod, ext_test) = super::symbol_reach::repo_external_mentions(
+        tree,
+        &surveyed,
+        |path| path.extension().is_some_and(|ext| ext == "go"),
+        |path| {
+            path.file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| name.ends_with("_test.go"))
+        },
+    );
     let mut prod_mentions: HashMap<&str, usize> = HashMap::new();
     let mut test_mentions: HashMap<&str, usize> = HashMap::new();
+    for (name, count) in &ext_prod {
+        *prod_mentions.entry(name.as_str()).or_default() += count;
+    }
+    for (name, count) in &ext_test {
+        *test_mentions.entry(name.as_str()).or_default() += count;
+    }
     let mut prod_quoted: HashSet<&str> = HashSet::new();
     let mut test_quoted: HashSet<&str> = HashSet::new();
     for file in files {

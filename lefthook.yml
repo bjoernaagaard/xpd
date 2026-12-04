@@ -43,6 +43,7 @@ pre-commit:
         - "samples/**/*"
         - ".github/scripts/check_sample_marks.py"
         - ".github/scripts/check_present_accuracy.py"
+        - ".github/scripts/check_surface_parity.py"
       group:
         piped: true
         jobs:
@@ -60,6 +61,10 @@ pre-commit:
                   run: ./target/debug/examples/xtask check-preprocessing
                 - name: workflow roles coverage
                   run: ./target/debug/examples/xtask check-workflow-roles
+                - name: coordinator invariants
+                  run: ./target/debug/examples/xtask check-coordinators
+                - name: surface parity
+                  run: python3 .github/scripts/check_surface_parity.py ./target/debug/xpd
                 - name: sample marks
                   run: python3 .github/scripts/check_sample_marks.py ./target/debug/xpd
                 - name: present accuracy

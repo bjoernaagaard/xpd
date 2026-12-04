@@ -117,10 +117,11 @@ impl ChecklistPolicy {
 /// `xpd audit --strict-clean`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum BlockingPolicy {
-    /// Every finding and every checklist question counts.
-    EveryFinding,
-    /// Only the kinds of `blocking_kinds.txt` count. Every other finding is advice, and the
-    /// checklist holds no question unless the run asks for every module.
+    /// Every finding counts because the workflow's deterministic rules are verified at zero
+    /// corpus errors (`charts`, `tables`, `views` via `check_present_accuracy.py`).
+    CorpusVerified,
+    /// Only the kinds of `blocking_kinds.txt` count. Every other finding is advice, and module
+    /// checklists hold no question unless the run asks for every module.
     ProvenKinds,
 }
 
@@ -222,7 +223,7 @@ impl WorkflowSpec {
             cli_name: id.as_str(),
             adapter: WorkflowAdapterPolicy::Unrestricted,
             checklist: ChecklistPolicy::ModuleQuestions,
-            blocking: BlockingPolicy::EveryFinding,
+            blocking: BlockingPolicy::ProvenKinds,
             head: HeadMeasurementPolicy::WorkingTree,
             feature_evidence: FeatureEvidencePolicy::None,
             model_evidence: ModelEvidencePolicy::None,
@@ -328,7 +329,7 @@ impl WorkflowId {
     /// Whether a finding of `kind` may stop a recorded run or `xpd audit --strict-clean`.
     pub(crate) fn blocks(self, kind: &str) -> bool {
         match self.spec().blocking {
-            BlockingPolicy::EveryFinding => true,
+            BlockingPolicy::CorpusVerified => true,
             BlockingPolicy::ProvenKinds => PROVEN_KINDS
                 .lines()
                 .filter_map(|line| line.split_once(' '))
@@ -341,18 +342,21 @@ impl WorkflowId {
         let base = WorkflowSpec::standard(self);
         match self {
             Self::Charts => base
+                .with_blocking(BlockingPolicy::CorpusVerified)
                 .with_adapter(WorkflowAdapterPolicy::CommittedPython)
                 .with_checklist(ChecklistPolicy::RequiredFigureInventory {
                     empty_error: "no charts found in the selected files",
                 })
                 .with_chart_evidence(ChartEvidencePolicy::ChartFacts),
             Self::Tables => base
+                .with_blocking(BlockingPolicy::CorpusVerified)
                 .with_adapter(WorkflowAdapterPolicy::CommittedPython)
                 .with_checklist(ChecklistPolicy::RequiredFigureInventory {
                     empty_error: "no presentation tables found in the selected files",
                 })
                 .with_chart_evidence(ChartEvidencePolicy::ChartFacts),
             Self::Views => base
+                .with_blocking(BlockingPolicy::CorpusVerified)
                 .with_adapter(WorkflowAdapterPolicy::CommittedPython)
                 .with_checklist(ChecklistPolicy::RequiredFigureInventory {
                     empty_error: "no views, maps, multi-panel figures, or visual displays found in the selected files",
@@ -361,15 +365,13 @@ impl WorkflowId {
             Self::DataPrep => base
                 .with_adapter(WorkflowAdapterPolicy::DataPrepTarget)
                 .with_checklist(ChecklistPolicy::PipelineQuestions),
-            Self::Dspy => base,
-            Self::Discover | Self::Untangle => base.with_blocking(BlockingPolicy::ProvenKinds),
+            Self::Dspy | Self::Discover | Self::Untangle => base,
             Self::FeatureEngineering => base
                 .with_adapter(WorkflowAdapterPolicy::CommittedPython)
                 .with_checklist(ChecklistPolicy::FeatureQuestions)
                 .with_head(HeadMeasurementPolicy::LockedKeptCommit)
                 .with_feature_evidence(FeatureEvidencePolicy::FoldAblation),
             Self::Harden => base
-                .with_blocking(BlockingPolicy::ProvenKinds)
                 .with_check_determinism(CheckDeterminismPolicy::RepeatFirstStdoutHash),
             Self::Modeling => base
                 .with_adapter(WorkflowAdapterPolicy::CommittedModelFacts)
@@ -384,9 +386,7 @@ impl WorkflowId {
                     empty_error: "no optimization problems found in the selected Python files",
                 })
                 .with_head(HeadMeasurementPolicy::CommittedHead),
-            Self::Optimize => base
-                .with_blocking(BlockingPolicy::ProvenKinds)
-                .with_benchmark(BenchmarkPolicy::RequireSpeedup),
+            Self::Optimize => base.with_benchmark(BenchmarkPolicy::RequireSpeedup),
             Self::TimeSeries => base
                 .with_adapter(WorkflowAdapterPolicy::FactsRequiredOnWorker)
                 .with_checklist(ChecklistPolicy::PipelineQuestions)

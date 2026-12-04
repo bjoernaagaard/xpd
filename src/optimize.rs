@@ -1,7 +1,7 @@
 mod optimize_javascript;
 mod optimize_native;
 mod optimize_python;
-mod runtime;
+pub(crate) mod runtime;
 
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, HashSet};

@@ -88,7 +88,41 @@ fn plugin_version() -> Result<()> {
     Ok(())
 }
 
+/// Emits `XPD_BUILD_SHA` and `XPD_BUILD_VERSION` so `xpd --version` and `fact_cache` always
+/// identify the exact commit when built from a git checkout.
+fn stamp_git_version() -> Result<()> {
+    let version = env::var("CARGO_PKG_VERSION").context("cargo sets CARGO_PKG_VERSION")?;
+    let git_head = Path::new(".git/HEAD");
+    if git_head.is_file() {
+        println!("cargo:rerun-if-changed=.git/HEAD");
+        if let Ok(head_text) = fs::read_to_string(git_head)
+            && let Some(ref_path) = head_text.trim().strip_prefix("ref: ")
+        {
+            let full_ref = Path::new(".git").join(ref_path);
+            if full_ref.is_file() {
+                println!("cargo:rerun-if-changed={}", full_ref.display());
+            }
+        }
+    }
+    let sha = std::process::Command::new("git")
+        .args(["rev-parse", "--short=8", "HEAD"])
+        .output()
+        .ok()
+        .filter(|out| out.status.success())
+        .map(|out| String::from_utf8_lossy(&out.stdout).trim().to_owned())
+        .filter(|s| !s.is_empty());
+    if let Some(sha) = sha {
+        println!("cargo:rustc-env=XPD_BUILD_SHA={sha}");
+        println!("cargo:rustc-env=XPD_BUILD_VERSION={version} ({sha})");
+    } else {
+        println!("cargo:rustc-env=XPD_BUILD_SHA=release");
+        println!("cargo:rustc-env=XPD_BUILD_VERSION={version}");
+    }
+    Ok(())
+}
+
 fn main() -> Result<()> {
+    stamp_git_version()?;
     let out =
         PathBuf::from(env::var_os("OUT_DIR").context("cargo sets OUT_DIR for build scripts")?);
     let root = Path::new("rules");

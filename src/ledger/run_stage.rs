@@ -686,6 +686,7 @@ fn start_run(
         "working-tree snapshots require the local ledger store"
     );
     let journal = build_initial_journal(
+        store.workflow,
         workspace,
         here,
         started.paths,

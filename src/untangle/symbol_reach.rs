@@ -348,6 +348,60 @@ pub(super) fn collect_identifier_refs(
     }
 }
 
+/// Counts identifier tokens across repository files outside `surveyed` matching `is_lang`,
+/// split into `(prod_mentions, test_mentions)` so subpath scans respect repo-wide callers.
+pub(super) fn repo_external_mentions(
+    tree: crate::ledger::Tree<'_>,
+    surveyed: &HashSet<&std::path::Path>,
+    is_lang: impl Fn(&std::path::Path) -> bool,
+    is_test: impl Fn(&std::path::Path) -> bool,
+) -> (HashMap<String, usize>, HashMap<String, usize>) {
+    let mut prod = HashMap::new();
+    let mut test = HashMap::new();
+    let Some(root) = tree.top else {
+        return (prod, test);
+    };
+    let walker = ignore::WalkBuilder::new(root).build();
+    for entry in walker.flatten() {
+        if !entry.file_type().is_some_and(|ft| ft.is_file()) {
+            continue;
+        }
+        let path = entry.path();
+        if !is_lang(path) || surveyed.contains(path) {
+            continue;
+        }
+        if let Ok(rel) = path.strip_prefix(root)
+            && surveyed.contains(rel)
+        {
+            continue;
+        }
+        let Ok(contents) = std::fs::read_to_string(path) else {
+            continue;
+        };
+        let target = if is_test(path) { &mut test } else { &mut prod };
+        let bytes = contents.as_bytes();
+        let mut idx = 0;
+        while idx < bytes.len() {
+            let b = bytes[idx];
+            if b.is_ascii_alphabetic() || b == b'_' || b == b'$' {
+                let start = idx;
+                idx += 1;
+                while idx < bytes.len()
+                    && (bytes[idx].is_ascii_alphanumeric()
+                        || bytes[idx] == b'_'
+                        || bytes[idx] == b'$')
+                {
+                    idx += 1;
+                }
+                *target.entry(contents[start..idx].to_owned()).or_default() += 1;
+            } else {
+                idx += 1;
+            }
+        }
+    }
+    (prod, test)
+}
+
 /// For each parameter, the calls that pass it. `None` when a call cannot be matched to the parameters.
 fn passed_arguments(
     parameters: &[FunctionParameter],

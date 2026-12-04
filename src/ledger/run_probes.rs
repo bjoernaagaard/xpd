@@ -15,7 +15,7 @@ use super::ChecklistOwners;
 use super::chart_evidence::ChartEvidence;
 use super::feature_evidence::FeatureEvidence;
 use super::model_evidence::ModelEvidence;
-use super::run_journal::{JournalBench, JournalCheck, RunJournal, Timing};
+use super::run_journal::{JournalBench, JournalCheck, RunJournal, Timing, WorkloadSource};
 use super::workflow_registry::{CheckDeterminismPolicy, WorkflowId};
 use super::{git_repository, walk_code_files};
 
@@ -225,12 +225,40 @@ fn round_ms(ms: f64) -> f64 {
     (ms * 100.0).round() / 100.0
 }
 
-/// Times `command` with one warmup run followed by `runs` measured runs.
-pub(super) fn measure_bench(command: &str, runs: usize) -> Result<Timing> {
-    measure_bench_in(Path::new("."), command, runs)
+/// Times a recorded workload (`--bench` command or `--adapter` spec) in the current directory.
+#[cfg(feature = "ledger-distributed")]
+pub(super) fn measure_workload(
+    source: WorkloadSource,
+    command: &str,
+    runs: usize,
+) -> Result<Timing> {
+    measure_workload_in(Path::new("."), source, command, runs)
 }
 
-pub(super) fn measure_bench_in(folder: &Path, command: &str, runs: usize) -> Result<Timing> {
+/// Times a recorded workload (`--bench` command or `--adapter` spec) inside `folder`.
+pub(super) fn measure_workload_in(
+    folder: &Path,
+    source: WorkloadSource,
+    command: &str,
+    runs: usize,
+) -> Result<Timing> {
+    match source {
+        WorkloadSource::BenchCommand => measure_bench_in(folder, command, runs),
+        WorkloadSource::Adapter => {
+            let (median_ms, p95_ms, min_ms, max_ms, runs) =
+                crate::optimize::runtime::measure_timing(command, folder)?;
+            Ok(Timing {
+                median_ms: round_ms(median_ms),
+                p95_ms: p95_ms.map(round_ms),
+                min_ms: round_ms(min_ms),
+                max_ms: round_ms(max_ms),
+                runs,
+            })
+        }
+    }
+}
+
+fn measure_bench_in(folder: &Path, command: &str, runs: usize) -> Result<Timing> {
     let runs = runs.max(1);
     let (passed, printed) = shell_check_passes_in(folder, command);
     ensure!(
@@ -497,6 +525,7 @@ pub(super) enum ModuleReviewScope {
     reason = "Start stage captures CLI flags and probes before creating the initial RunJournal."
 )]
 pub(super) fn build_initial_journal(
+    workflow: WorkflowId,
     workspace: &RunWorkspace,
     here: &Path,
     paths: &[PathBuf],
@@ -533,10 +562,18 @@ pub(super) fn build_initial_journal(
         StartMode::WorkingTree => snapshot_working_tree(&workspace.top, &head, &paths)?,
     };
     let lines = count_lines(&paths);
-    let bench = bench
-        .map(|(command, runs)| -> Result<JournalBench> {
-            let timing = measure_bench(&command, runs)?;
+    let workload = match (bench, adapter.as_ref()) {
+        (Some((command, runs)), _) => Some((WorkloadSource::BenchCommand, command, runs)),
+        (None, Some(adapter_spec)) if workflow.spec().benchmark.requires_workload() => {
+            Some((WorkloadSource::Adapter, adapter_spec.clone(), 1))
+        }
+        _ => None,
+    };
+    let bench = workload
+        .map(|(source, command, runs)| -> Result<JournalBench> {
+            let timing = measure_workload_in(&workspace.top, source, &command, runs)?;
             Ok(JournalBench {
+                source,
                 command,
                 runs: timing.runs,
                 baseline: timing,

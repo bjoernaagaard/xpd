@@ -29,7 +29,8 @@ use sha2::{Digest, Sha256};
 use super::orchestration::Command;
 use super::orchestration::{
     COMMAND_QUEUE, CommandEnvelope, ORCHESTRATION_NAME, PagedSnapshotPointer, Receipt,
-    RunStartInput, Snapshot, ledger_run, receipt_key, snapshot_digest, snapshot_page_key,
+    RunStartInput, Snapshot, bounded_detail, ledger_run, publish_mirrored_text, receipt_key,
+    snapshot_digest, snapshot_page_key,
 };
 use super::workflow_registry::WorkflowId;
 
@@ -352,22 +353,7 @@ impl LedgerOrchestratorClient {
     /// pointer names. `None` when the pages belong to another turn than the pointer, which a
     /// reader sees while a command is being applied, so the caller reads the status again.
     pub(crate) async fn mirrored_snapshot_text(&self, mirrored: String) -> Result<Option<String>> {
-        let Ok(pointer) = serde_json::from_str::<PagedSnapshotPointer>(&mirrored) else {
-            return Ok(Some(mirrored));
-        };
-        let mut text = String::new();
-        for page in 0..pointer.snapshot_pages {
-            let part = self
-                .client
-                .get_kv_value(&self.instance_id, &snapshot_page_key(page))
-                .await
-                .context("cannot read a page of the run snapshot")?;
-            let Some(part) = part else {
-                return Ok(None);
-            };
-            text.push_str(&part);
-        }
-        Ok((snapshot_digest(&text) == pointer.sha256).then_some(text))
+        resolve_mirrored_text(&self.client, &self.instance_id, mirrored).await
     }
 
     /// Cancels the instance, as a restart does with the run it replaces.
@@ -716,6 +702,61 @@ pub(crate) fn local_run_store_path(
     Ok(path)
 }
 
+/// Decodes `mirrored` directly or reassembles its KV pages when it is a [`PagedSnapshotPointer`].
+pub(crate) async fn resolve_mirrored_text(
+    client: &Client,
+    instance_id: &str,
+    mirrored: String,
+) -> Result<Option<String>> {
+    let Ok(pointer) = serde_json::from_str::<PagedSnapshotPointer>(&mirrored) else {
+        return Ok(Some(mirrored));
+    };
+    let mut text = String::new();
+    for page in 0..pointer.snapshot_pages {
+        let part = client
+            .get_kv_value(instance_id, &snapshot_page_key(page))
+            .await
+            .context("cannot read a page of the run snapshot")?;
+        let Some(part) = part else {
+            return Ok(None);
+        };
+        text.push_str(&part);
+    }
+    Ok((snapshot_digest(&text) == pointer.sha256).then_some(text))
+}
+
+/// Decodes a workflow's serialized JSON state from a Duroxide orchestration status, resolving
+/// paged custom statuses from the instance KV store when needed.
+pub(crate) async fn read_mirrored_workflow_state<T: DeserializeOwned>(
+    client: &Client,
+    run_id: &str,
+    initial_status: Option<OrchestrationStatus>,
+    workflow_label: &str,
+) -> Result<Option<T>> {
+    let mut next_status = initial_status;
+    for _ in 0..SNAPSHOT_READS {
+        let status = match next_status.take() {
+            Some(status) => status,
+            None => client.get_orchestration_status(run_id).await?,
+        };
+        let text = match status {
+            OrchestrationStatus::Failed { details, .. } => {
+                bail!("workflow failed ({workflow_label}): {details:?}")
+            }
+            OrchestrationStatus::Completed { output, .. }
+            | OrchestrationStatus::Running {
+                custom_status: Some(output),
+                ..
+            } => output,
+            _ => return Ok(None),
+        };
+        if let Some(decoded) = resolve_mirrored_text(client, run_id, text).await? {
+            return Ok(Some(serde_json::from_str(&decoded)?));
+        }
+    }
+    bail!("the paged {workflow_label} state kept changing across {SNAPSHOT_READS} reads")
+}
+
 /// Decodes a workflow's serialized JSON state from a Duroxide orchestration status.
 pub(crate) fn read_workflow_state<T: DeserializeOwned>(
     status: OrchestrationStatus,
@@ -768,26 +809,209 @@ pub(crate) async fn wait_for_workflow_receipt<T: DeserializeOwned>(
             if let Some(rejected) = reply? {
                 bail!("{rejected}");
             }
-            read_workflow_state(client.get_orchestration_status(run_id).await?, workflow_label)?
+            read_mirrored_workflow_state(client, run_id, None, workflow_label)
+                .await?
                 .with_context(|| format!("missing {workflow_label} state after receipt"))
         }
         done = client.wait_for_orchestration(run_id, timeout) => {
-            read_workflow_state(done?, workflow_label)?
+            read_mirrored_workflow_state(client, run_id, Some(done?), workflow_label)
+                .await?
                 .with_context(|| format!("missing completed {completed_label}"))
         }
     }
 }
 
-/// Publishes a startup failure state and error receipt from a Duroxide orchestration.
+/// Mirrors `state` via paged `custom_status` so large workflow snapshots never exceed Duroxide's
+/// 256 KiB custom-status limit.
+pub(crate) fn publish_workflow_state<S: Serialize>(
+    ctx: &OrchestrationContext,
+    state: &S,
+) -> std::result::Result<(), String> {
+    let text = serde_json::to_string(state).map_err(|err| err.to_string())?;
+    publish_mirrored_text(ctx, text);
+    Ok(())
+}
+
+/// Publishes a startup failure state and bounded error receipt from a Duroxide orchestration.
 pub(crate) fn publish_workflow_error<S: Serialize>(
     ctx: &OrchestrationContext,
     receipt: &str,
     state: &S,
     error: Option<&str>,
 ) -> std::result::Result<(), String> {
-    ctx.set_custom_status(serde_json::to_string(state).map_err(|err| err.to_string())?);
-    ctx.set_kv_value_typed(receipt, &error);
+    publish_workflow_state(ctx, state)?;
+    let bounded = error.map(|msg| bounded_detail(msg.to_owned()));
+    ctx.set_kv_value_typed(receipt, &bounded);
     Ok(())
+}
+
+/// Opens or creates a per-project local Duroxide SQLite store and returns `(db_path, provider, client)`.
+pub(crate) async fn open_local_workflow_store(
+    root: &Path,
+    subdir: &str,
+    run_id: &str,
+    mode: LocalStoreMode,
+    kind_label: &str,
+    unknown_label: &str,
+) -> Result<(PathBuf, Arc<SqliteProvider>, Client)> {
+    let db = local_run_store_path(root, subdir, run_id, mode, kind_label, unknown_label)?;
+    let sqlite_mode = match mode {
+        LocalStoreMode::Create => "rwc",
+        LocalStoreMode::Existing => "rw",
+    };
+    let url = format!("sqlite:{}?mode={sqlite_mode}", db.display());
+    let provider = Arc::new(SqliteProvider::new(&url, None).await?);
+    let client = Client::new(Arc::<SqliteProvider>::clone(&provider));
+    Ok((db, provider, client))
+}
+
+/// Initializes stderr tracing for an embedded coordinator worker using `default_level` when
+/// `RUST_LOG` is unset.
+pub(crate) fn init_workflow_tracing(default_level: &str) {
+    let _ = tracing_subscriber::fmt()
+        .with_env_filter(
+            tracing_subscriber::EnvFilter::try_from_default_env()
+                .unwrap_or_else(|_| default_level.into()),
+        )
+        .with_writer(std::io::stderr)
+        .try_init();
+}
+
+/// Settled or waiting state of one item inside [`TrackQueue`].
+///
+/// There is intentionally no `Active` variant: active selection is held exclusively by
+/// [`TrackQueue::active`], making double-active coordinator states unrepresentable.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum QueueItemStatus {
+    Pending,
+    Completed,
+    Skipped,
+}
+
+/// Wire-compatible status serialized into coordinator JSON (`selected` / `objectives`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum QueueWireStatus {
+    Pending,
+    Active,
+    Completed,
+    Skipped,
+}
+
+/// Final disposition recorded when settling a [`TrackQueue`] item.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum QueueOutcome {
+    Completed,
+    Skipped,
+}
+
+/// Outcome of settling one item in a [`TrackQueue`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum QueueStage {
+    Active,
+    Complete,
+}
+
+/// Cursor-based coordinator queue whose type invariants guarantee at most one active item
+/// (`active` is always `None` or points to a [`QueueItemStatus::Pending`] item).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct TrackQueue<T> {
+    items: Vec<(T, QueueItemStatus)>,
+    active: Option<usize>,
+}
+
+impl<T> TrackQueue<T> {
+    /// Builds a queue from `(item, wire_status)` entries, normalizing any duplicate active
+    /// markers from legacy persisted state to a single cursor on the first active or pending item.
+    pub(crate) fn from_wire(entries: Vec<(T, QueueWireStatus)>) -> Self {
+        let mut active = None;
+        let mut items = Vec::with_capacity(entries.len());
+        for (idx, (item, wire)) in entries.into_iter().enumerate() {
+            let status = match wire {
+                QueueWireStatus::Active => {
+                    if active.is_none() {
+                        active = Some(idx);
+                    }
+                    QueueItemStatus::Pending
+                }
+                QueueWireStatus::Pending => QueueItemStatus::Pending,
+                QueueWireStatus::Completed => QueueItemStatus::Completed,
+                QueueWireStatus::Skipped => QueueItemStatus::Skipped,
+            };
+            items.push((item, status));
+        }
+        if active.is_none() {
+            active = items
+                .iter()
+                .position(|(_, status)| *status == QueueItemStatus::Pending);
+        }
+        Self { items, active }
+    }
+
+    /// Returns the index of the single currently active item, if any.
+    pub(crate) fn active_index(&self) -> Option<usize> {
+        self.active
+    }
+
+    /// Settles `target` (or the active item when `target` is `None`) as completed or skipped.
+    ///
+    /// When settling a non-active pending item out of order, the existing active cursor is
+    /// preserved so two items can never become active simultaneously.
+    pub(crate) fn advance<F>(
+        &mut self,
+        target: Option<usize>,
+        outcome: QueueOutcome,
+        can_settle: F,
+    ) -> Result<(usize, QueueStage)>
+    where
+        F: FnOnce(&T) -> Result<()>,
+    {
+        let idx = match target {
+            Some(idx) => {
+                ensure!(
+                    idx < self.items.len(),
+                    "queue target index {idx} out of range"
+                );
+                idx
+            }
+            None => self.active.context("no active item left to advance")?,
+        };
+        can_settle(&self.items[idx].0)?;
+        self.items[idx].1 = match outcome {
+            QueueOutcome::Skipped => QueueItemStatus::Skipped,
+            QueueOutcome::Completed => QueueItemStatus::Completed,
+        };
+        if self.active == Some(idx) || self.active.is_none() {
+            self.active = self
+                .items
+                .iter()
+                .position(|(_, status)| *status == QueueItemStatus::Pending);
+        }
+        let stage = if self.active.is_some() {
+            QueueStage::Active
+        } else {
+            QueueStage::Complete
+        };
+        Ok((idx, stage))
+    }
+
+    /// Consumes the queue back into wire-compatible `(item, QueueWireStatus)` entries.
+    pub(crate) fn into_wire(self) -> Vec<(T, QueueWireStatus)> {
+        let active = self.active;
+        self.items
+            .into_iter()
+            .enumerate()
+            .map(|(idx, (item, status))| {
+                let wire = match status {
+                    QueueItemStatus::Pending if active == Some(idx) => QueueWireStatus::Active,
+                    QueueItemStatus::Pending => QueueWireStatus::Pending,
+                    QueueItemStatus::Completed => QueueWireStatus::Completed,
+                    QueueItemStatus::Skipped => QueueWireStatus::Skipped,
+                };
+                (item, wire)
+            })
+            .collect()
+    }
 }
 
 /// Runs the shared custom-status / KV-receipt / decision-queue loop for interactive Duroxide workflows.
@@ -807,7 +1031,7 @@ where
     let mut receipt = initial_receipt;
     let mut rejection = None::<String>;
     loop {
-        ctx.set_custom_status(serde_json::to_string(state).map_err(|err| err.to_string())?);
+        publish_workflow_state(ctx, state)?;
         ctx.set_kv_value_typed(&receipt, &rejection);
         if is_complete(state) {
             return Ok(());
@@ -820,6 +1044,6 @@ where
         rejection = apply(ctx, state, request.decision)
             .await
             .err()
-            .map(|err| err.to_string());
+            .map(|err| bounded_detail(err.to_string()));
     }
 }

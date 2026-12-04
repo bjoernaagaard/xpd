@@ -642,16 +642,44 @@ enum NamedExportCheck {
     Check,
 }
 
-/// Computes `unreferenced` and `test-only-helper` findings across surveyed JS/TS modules.
+/// Computes `unreferenced` and `test-only-helper` findings across surveyed JS/TS modules,
+/// incorporating repo-wide identifier mentions from JS/TS files outside the surveyed subpath.
 pub(super) fn symbol_findings(
     modules: &[super::javascript_graph::Module],
     importers: &[Vec<usize>],
     entrypoints: &HashSet<usize>,
     star_reexported: &HashSet<usize>,
     opaque_imported: &HashSet<usize>,
+    tree: crate::ledger::Tree<'_>,
 ) -> Vec<Finding> {
+    let surveyed: HashSet<&std::path::Path> =
+        modules.iter().map(|module| module.path.as_path()).collect();
+    let (ext_prod, ext_test) = super::symbol_reach::repo_external_mentions(
+        tree,
+        &surveyed,
+        |path| {
+            path.extension()
+                .and_then(|ext| ext.to_str())
+                .is_some_and(|ext| {
+                    matches!(
+                        ext,
+                        "js" | "jsx" | "mjs" | "cjs" | "ts" | "tsx" | "mts" | "cts"
+                    )
+                })
+        },
+        |path| {
+            let s = path.to_string_lossy();
+            s.contains(".test.") || s.contains(".spec.") || s.contains("__tests__")
+        },
+    );
     let mut prod_mentions: HashMap<&str, usize> = HashMap::new();
     let mut test_mentions: HashMap<&str, usize> = HashMap::new();
+    for (name, count) in &ext_prod {
+        *prod_mentions.entry(name.as_str()).or_default() += count;
+    }
+    for (name, count) in &ext_test {
+        *test_mentions.entry(name.as_str()).or_default() += count;
+    }
     let mut prod_quoted: HashSet<&str> = HashSet::new();
     let mut test_quoted: HashSet<&str> = HashSet::new();
     for module in modules {

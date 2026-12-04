@@ -51,7 +51,7 @@ use super::orchestration::{
 };
 use super::run_probes::{
     StageEvidence, SurveyedFindings, broken_checks, count_lines, diff_changed_files,
-    host_fingerprint, measure_bench, shell_check_passes,
+    host_fingerprint, measure_workload, shell_check_passes,
 };
 use super::workflow_registry::{
     ChartEvidencePolicy, FeatureEvidencePolicy, HeadMeasurementPolicy, ModelEvidencePolicy,
@@ -111,6 +111,8 @@ const BENCH_WAIT: Duration = Duration::from_secs(3600);
 struct BenchRequest {
     /// The branch prefix of the run, whose branches hold both commits.
     branch: String,
+    #[serde(default)]
+    source: super::run_journal::WorkloadSource,
     command: String,
     runs: usize,
     /// The commit to time.
@@ -369,7 +371,11 @@ impl Worker {
         let time = |commit: &str| -> Result<Timing> {
             let worktree = self.worktree(&self.resolve(commit)?)?;
             let _in = InFolder::enter(&worktree)?;
-            convert(&measure_bench(&request.command, request.runs)?)
+            convert(&measure_workload(
+                request.source,
+                &request.command,
+                request.runs,
+            )?)
         };
         let (before, paired) = match &request.against {
             None => (None, false),
@@ -667,18 +673,35 @@ impl Worker {
             (checks, findings.len(), count_lines(&paths), evidence)
         };
         drop(worktree);
-        let bench = (start.bench.as_ref())
-            .map(|(command, runs)| -> Result<BenchState> {
+        let workload = match (start.bench.as_ref(), start.adapter.as_ref()) {
+            (Some((command, runs)), _) => Some((
+                super::run_journal::WorkloadSource::BenchCommand,
+                command.clone(),
+                *runs,
+            )),
+            (None, Some(adapter_spec)) if start.command.spec().benchmark.requires_workload() => {
+                Some((
+                    super::run_journal::WorkloadSource::Adapter,
+                    adapter_spec.clone(),
+                    1,
+                ))
+            }
+            _ => None,
+        };
+        let bench = workload
+            .map(|(source, command, runs)| -> Result<BenchState> {
                 let request = BenchRequest {
                     branch: branch.to_owned(),
+                    source,
                     command: command.clone(),
-                    runs: *runs,
+                    runs,
                     commit: base.clone(),
                     against: None,
                 };
                 let reply = self.bench(instance, &request)?;
                 Ok(BenchState {
-                    command: command.clone(),
+                    source,
+                    command,
                     runs: reply.after.runs,
                     baseline: reply.after,
                     current: reply.after,
@@ -740,6 +763,7 @@ impl Worker {
             Some(bench) if broken.is_empty() => {
                 let request = BenchRequest {
                     branch: branch.to_owned(),
+                    source: bench.source,
                     command: bench.command.clone(),
                     runs: bench.runs,
                     commit: commit.clone(),

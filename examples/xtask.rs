@@ -99,6 +99,8 @@ enum XtaskCommand {
         #[arg(long, default_value = pack_tools::WORKFLOW_ROLES_INVENTORY)]
         inventory: PathBuf,
     },
+    /// Fuzz the shared coordinator `TrackQueue` across 1,200 randomized transition sequences.
+    CheckCoordinators,
 }
 
 #[derive(Debug, clap::Args)]
@@ -178,6 +180,7 @@ fn main() -> Result<()> {
         XtaskCommand::CheckWorkflowRoles { inventory } => {
             pack_tools::check_workflow_roles(&inventory)
         }
+        XtaskCommand::CheckCoordinators => pack_tools::check_coordinators(),
     }
 }
 

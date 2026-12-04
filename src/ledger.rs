@@ -387,9 +387,10 @@ impl<K: LedgerKind, R> SurveyOutput<K, R> {
     /// only asks no checklist question, because no oracle can prove an answer wrong.
     pub(crate) fn new(read: R, found: Vec<LedgerEntry<K>>, checklist: Vec<ChecklistEntry>) -> Self {
         let (findings, advice) = (found.into_iter()).partition(|entry| entry.finding.kind.blocks());
-        let checklist = match K::WORKFLOW.spec().blocking {
-            BlockingPolicy::EveryFinding => checklist,
-            BlockingPolicy::ProvenKinds => Vec::new(),
+        let spec = K::WORKFLOW.spec();
+        let checklist = match (spec.blocking, spec.checklist) {
+            (BlockingPolicy::ProvenKinds, ChecklistPolicy::ModuleQuestions) => Vec::new(),
+            _ => checklist,
         };
         Self {
             read,
@@ -1293,9 +1294,16 @@ pub(crate) fn at_commit<T>(
     survey(&then, files, resolved).map(Some)
 }
 
-/// A language whose files hold code. A data or markup file repeats its structure by nature, so
-/// its copies and its changes say nothing about the design.
-fn code(path: &Path) -> Option<SupportLang> {
+/// A language whose files hold code. A data, markup, or Python type-stub (`.pyi`) file repeats
+/// its structure by nature and carries no runtime code, so its copies and changes say nothing
+/// about the design.
+pub(super) fn code(path: &Path) -> Option<SupportLang> {
+    if path
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("pyi"))
+    {
+        return None;
+    }
     SupportLang::from_path(path).filter(|language| {
         !matches!(
             language,

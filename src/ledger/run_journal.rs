@@ -36,9 +36,22 @@ pub(super) struct Timing {
     pub(super) runs: usize,
 }
 
-/// A benchmark command tracked across a recorded ledger run.
+/// How a recorded ledger run measures benchmark timings.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum WorkloadSource {
+    /// A shell command passed via `--bench`.
+    #[default]
+    BenchCommand,
+    /// A performance adapter passed via `--adapter` (e.g. `perf_adapter.py`).
+    Adapter,
+}
+
+/// A benchmark workload tracked across a recorded ledger run.
 #[derive(Debug, Serialize, Deserialize)]
 pub(super) struct JournalBench {
+    #[serde(default)]
+    pub(super) source: WorkloadSource,
     pub(super) command: String,
     pub(super) runs: usize,
     pub(super) baseline: Timing,

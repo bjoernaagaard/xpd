@@ -21,7 +21,7 @@ use super::feature_evidence::{
 };
 use super::gate_judge::{Compared, GateEvidence, approval_reason, is_repository_file, judge_fix};
 use super::model_evidence::{self, ModelEvidence};
-pub(super) use super::run_journal::{AnswerRecord, Answered, Goal, Timing};
+pub(super) use super::run_journal::{AnswerRecord, Answered, Goal, Timing, WorkloadSource};
 use super::workflow_registry::{FeatureEvidencePolicy, WorkflowId};
 
 /// The name the orchestration is registered and started under.
@@ -53,9 +53,11 @@ pub(crate) struct CheckState {
     pub(crate) passed: bool,
 }
 
-/// A benchmark command tracked across the run.
+/// A benchmark workload tracked across the run.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub(crate) struct BenchState {
+    #[serde(default)]
+    pub(crate) source: WorkloadSource,
     pub(crate) command: String,
     pub(crate) runs: usize,
     pub(crate) baseline: Timing,
@@ -585,11 +587,10 @@ fn judge(
     })
 }
 
-/// Mirrors the snapshot for readers: whole in `custom_status` while it is small, and otherwise
-/// in key-value pages with a pointer in `custom_status`. One turn commits the pointer and its
-/// pages together, and the digest lets a reader tell a pointer from the pages of another turn.
-fn publish(ctx: &OrchestrationContext, state: &JournalState, workflow: WorkflowId) {
-    let text = state.snapshot_json(workflow);
+/// Mirrors `text` for readers: whole in `custom_status` while it is small, and otherwise in
+/// key-value pages with a pointer in `custom_status`. One turn commits the pointer and its pages
+/// together, and the digest lets a reader tell a pointer from the pages of another turn.
+pub(crate) fn publish_mirrored_text(ctx: &OrchestrationContext, text: String) {
     if text.len() <= SNAPSHOT_INLINE_BYTES {
         ctx.set_custom_status(text);
         return;
@@ -605,6 +606,10 @@ fn publish(ctx: &OrchestrationContext, state: &JournalState, workflow: WorkflowI
     ctx.set_custom_status(
         serde_json::to_string(&pointer).expect("a snapshot pointer always serializes"),
     );
+}
+
+fn publish(ctx: &OrchestrationContext, state: &JournalState, workflow: WorkflowId) {
+    publish_mirrored_text(ctx, state.snapshot_json(workflow));
 }
 
 fn receipt(ctx: &OrchestrationContext, receipt: &Receipt) {
@@ -651,7 +656,7 @@ fn validate_plan_entries(
         }
         if matches!(fix.goal, Some(Goal::Faster | Goal::Both)) && state.bench.is_none() {
             return Err(format!(
-                "the fix {} has a speed goal, which needs `--bench` on `start`",
+                "the fix {} has a speed goal, which needs `--bench` or `--adapter` on `start`",
                 fix.id
             ));
         }

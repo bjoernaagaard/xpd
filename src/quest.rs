@@ -17,7 +17,7 @@ use clap::Subcommand;
 use duroxide::providers::sqlite::SqliteProvider;
 use duroxide::runtime::Runtime;
 use duroxide::runtime::registry::{ActivityRegistry, OrchestrationRegistry};
-use duroxide::{Client, OrchestrationContext, OrchestrationStatus};
+use duroxide::{Client, OrchestrationContext};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -119,14 +119,7 @@ struct ClarifyingQuestion {
 }
 
 /// Status of one objective in the quest log.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-enum ObjectiveStatus {
-    Pending,
-    Active,
-    Completed,
-    Skipped,
-}
+type ObjectiveStatus = durable::QueueWireStatus;
 
 /// One concrete step in the quest log mapped to an `xpd` command or workflow.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -722,7 +715,7 @@ async fn orchestrate(ctx: OrchestrationContext, start: StartInput) -> Result<Que
         next_action: None,
         error: None,
     };
-    ctx.set_custom_status(serde_json::to_string(&state).map_err(|err| err.to_string())?);
+    durable::publish_workflow_state(&ctx, &state)?;
 
     match ctx
         .schedule_activity_typed::<_, WorkspaceSnapshot>(ACT_SURVEY, &())
@@ -774,46 +767,71 @@ async fn apply_decision(
                 state.stage == QuestStage::Active,
                 "clarify the quest goal first with `xpd quest clarify`"
             );
-            let idx = match step {
-                Some(id) => state
-                    .objectives
-                    .iter()
-                    .position(|item| item.id == id)
-                    .with_context(|| format!("quest objective `{id}` not found"))?,
-                None => state
-                    .objectives
-                    .iter()
-                    .position(|item| item.status == ObjectiveStatus::Active)
-                    .context("no active quest objective left")?,
+            let target_idx = match step {
+                Some(id) => Some(
+                    state
+                        .objectives
+                        .iter()
+                        .position(|item| item.id == id)
+                        .with_context(|| format!("quest objective `{id}` not found"))?,
+                ),
+                None => None,
             };
-            state.objectives[idx].status = if skip {
-                ObjectiveStatus::Skipped
-            } else {
-                ObjectiveStatus::Completed
-            };
-            if note.is_some() {
-                state.objectives[idx].note = note;
-            }
             state.workspace = ctx
                 .schedule_activity_typed::<_, WorkspaceSnapshot>(ACT_SURVEY, &())
                 .await
                 .map_err(anyhow::Error::msg)?;
-            if let Some(next) = state
-                .objectives
-                .iter_mut()
-                .find(|item| item.status == ObjectiveStatus::Pending)
-            {
-                next.status = ObjectiveStatus::Active;
-                state.next_action = Some(next.command.clone());
-                state.stage = QuestStage::Active;
-            } else if state.objectives.iter().all(|item| {
-                matches!(
-                    item.status,
-                    ObjectiveStatus::Completed | ObjectiveStatus::Skipped
-                )
-            }) {
-                state.next_action = None;
-                state.stage = QuestStage::Complete;
+            let open_ledgers = &state.workspace.open_ledgers;
+            let mut queue = durable::TrackQueue::from_wire(
+                std::mem::take(&mut state.objectives)
+                    .into_iter()
+                    .map(|item| {
+                        let status = item.status;
+                        (item, status)
+                    })
+                    .collect(),
+            );
+            let outcome = if skip {
+                durable::QueueOutcome::Skipped
+            } else {
+                durable::QueueOutcome::Completed
+            };
+            let result = queue.advance(target_idx, outcome, |settled| {
+                let running = open_ledgers
+                    .iter()
+                    .any(|ledger| ledger == &settled.workflow || ledger.ends_with(&format!(" {}", settled.workflow)));
+                ensure!(
+                    skip || !running,
+                    "the recorded `{}` ledger is still running; finish it first, or pass --skip with --note",
+                    settled.workflow
+                );
+                Ok(())
+            });
+            state.objectives = queue
+                .into_wire()
+                .into_iter()
+                .map(|(mut item, status)| {
+                    item.status = status;
+                    item
+                })
+                .collect();
+            let (settled_idx, next_stage) = result?;
+            if note.is_some() {
+                state.objectives[settled_idx].note = note;
+            }
+            match next_stage {
+                durable::QueueStage::Active => {
+                    state.stage = QuestStage::Active;
+                    state.next_action = state
+                        .objectives
+                        .iter()
+                        .find(|item| item.status == ObjectiveStatus::Active)
+                        .map(|item| item.command.clone());
+                }
+                durable::QueueStage::Complete => {
+                    state.stage = QuestStage::Complete;
+                    state.next_action = None;
+                }
             }
         }
         Decision::Resume => {
@@ -828,29 +846,19 @@ async fn apply_decision(
     Ok(())
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum StoreMode {
-    Create,
-    Existing,
-}
-
 async fn execute(command: QuestCommand, root: PathBuf, run_id: &str) -> Result<QuestRun> {
     let mode = if matches!(command, QuestCommand::Start { .. }) {
-        StoreMode::Create
+        durable::LocalStoreMode::Create
     } else {
-        StoreMode::Existing
+        durable::LocalStoreMode::Existing
     };
-    let db = store_path(&root, run_id, mode)?;
-    let sqlite_mode = match mode {
-        StoreMode::Create => "rwc",
-        StoreMode::Existing => "rw",
-    };
-    let url = format!("sqlite:{}?mode={sqlite_mode}", db.display());
-    let provider = Arc::new(SqliteProvider::new(&url, None).await?);
-    let client = Client::new(Arc::<SqliteProvider>::clone(&provider));
+    let (_, provider, client) =
+        durable::open_local_workflow_store(&root, "xpd/quests", run_id, mode, "quest", "quest")
+            .await?;
 
     if matches!(command, QuestCommand::Status { .. }) {
-        return read_state(client.get_orchestration_status(run_id).await?)?
+        return durable::read_mirrored_workflow_state(&client, run_id, None, "quest")
+            .await?
             .with_context(|| format!("quest {run_id} has no saved state"));
     }
 
@@ -935,12 +943,7 @@ async fn wait_for_receipt(client: &Client, run_id: &str, receipt: &str) -> Resul
 }
 
 async fn start_worker(provider: Arc<SqliteProvider>, root: Arc<Path>) -> Arc<Runtime> {
-    let _ = tracing_subscriber::fmt()
-        .with_env_filter(
-            tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "warn".into()),
-        )
-        .with_writer(std::io::stderr)
-        .try_init();
+    durable::init_workflow_tracing("warn");
     let survey_root = Arc::clone(&root);
     let activities = ActivityRegistry::builder()
         .register_typed(ACT_SURVEY, move |_, (): ()| {
@@ -956,18 +959,6 @@ async fn start_worker(provider: Arc<SqliteProvider>, root: Arc<Path>) -> Arc<Run
         .register_typed(ORCHESTRATION, orchestrate)
         .build();
     Runtime::start_with_store(provider, activities, orchestrations).await
-}
-
-fn read_state(status: OrchestrationStatus) -> Result<Option<QuestRun>> {
-    durable::read_workflow_state(status, "quest")
-}
-
-fn store_path(root: &Path, run: &str, mode: StoreMode) -> Result<PathBuf> {
-    let store_mode = match mode {
-        StoreMode::Create => durable::LocalStoreMode::Create,
-        StoreMode::Existing => durable::LocalStoreMode::Existing,
-    };
-    durable::local_run_store_path(root, "xpd/quests", run, store_mode, "quest", "quest")
 }
 
 fn print_quest(state: &QuestRun, format: Format) -> Result<()> {
