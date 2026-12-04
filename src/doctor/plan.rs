@@ -36,7 +36,7 @@ const GITIGNORE: &str = ".gitignore";
 /// The file that names the Python release uv runs the project with.
 const PYTHON_VERSION: &str = ".python-version";
 /// Where the profile and its record are documented.
-const DOCS: &str = "https://bjoernaagaard.github.io/xpd/commands/doctor/";
+const DOCS: &str = "https://xpd-docs.aagaardbs.workers.dev/commands/doctor/";
 /// The most files and folders that the search for nested configuration looks at.
 const MOST_ENTRIES: usize = 50_000;
 /// Where Ruff's selector arrays can be, in the `lint` table or at their old place at the top.

@@ -76,7 +76,7 @@ def build_server(settings: Settings) -> FastMCP:
         "xpd",
         instructions=instructions(skill_uris, local=is_local),
         version=xpd.version(),
-        website_url="https://bjoernaagaard.github.io/xpd/",
+        website_url="https://xpd-docs.aagaardbs.workers.dev/",
         auth=auth,
         providers=[SkillCatalogProvider(skills)],
     )

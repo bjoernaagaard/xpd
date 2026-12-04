@@ -1,6 +1,6 @@
 # pandas
 
-The pandas pack catches broken pandas 3 copy-on-write code, slow Python row loops, index alignment traps, and verbose chains on files that import `pandas`. House style rules under `Method chains` report as `info` by default and as `warning` when `style = "strict"` is configured in [`xpd check`](https://bjoernaagaard.github.io/xpd/commands/check/#house-style).
+The pandas pack catches broken pandas 3 copy-on-write code, slow Python row loops, index alignment traps, and verbose chains on files that import `pandas`. House style rules under `Method chains` report as `info` by default and as `warning` when `style = "strict"` is configured in [`xpd check`](https://xpd-docs.aagaardbs.workers.dev/commands/check/#house-style).
 
 ## Code that is wrong or broken on pandas 3
 

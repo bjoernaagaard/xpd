@@ -3,7 +3,7 @@
   "description": "xpd, a linter for Python that uses pandas, NumPy and other data libraries.",
   "owner": {
     "name": "Bjørn Aagaard",
-    "url": "https://github.com/bjoernaagaard"
+    "url": "https://git.cafe/dynd"
   },
   "plugins": [
     {

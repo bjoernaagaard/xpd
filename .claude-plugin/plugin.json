@@ -4,9 +4,9 @@
   "description": "After-edit Python diagnostics, static linter, 41-pack library index, unified repo audit, 10 recorded review ledgers, and ManimGX animation tools for Python (pandas, Polars, NumPy, SciPy, scikit-learn, skrub, Feature-engine, scikit-lego, optbinning, glum, InterpretML, quantile-forest, MAPIE, venn-abers, PyMC, skore, model-diagnostics, SHAP, fippy, effector, Optuna, LightGBM, XGBoost, statsmodels, tslearn, CVXPY, skfolio, pymoo, Nixtla, plotly, Hamilton, DSPy) over LSP and 4 MCP tools.",
   "author": {
     "name": "Bjørn Aagaard",
-    "url": "https://github.com/bjoernaagaard"
+    "url": "https://git.cafe/dynd"
   },
-  "homepage": "https://bjoernaagaard.github.io/xpd/",
+  "homepage": "https://xpd-docs.aagaardbs.workers.dev/",
   "repository": "https://git.cafe/dynd/xpd",
   "license": "MIT AND Apache-2.0 AND BSD-3-Clause AND BSD-2-Clause AND NCSA AND MPL-2.0 AND ISC AND MIT-0 AND PSF-2.0",
   "mcpServers": "./mcp.json",

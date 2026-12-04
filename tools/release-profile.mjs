@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 
 const exec = promisify(execFile);
-const repo = "bjoernaagaard/xpd";
+const repo = "dynd/xpd";
 async function run(cmd, ...args) {
   const { stdout } = await exec(cmd, args, { maxBuffer: 80 * 1024 * 1024 });
   return stdout.trimEnd();

@@ -2,7 +2,7 @@
 
 `xpd` is a fast static analyzer, API search engine, and recorded review workbench for Python codebases, data pipelines, and coding agents. Run `uvx xpd check .` to catch slow or wrong library calls without running Python, or run `uvx xpd audit .` for a unified read-only health report across linter rules, static review workflows, `--since` regression deltas, and recorded ledger debt.
 
-Read the full documentation at <https://bjoernaagaard.github.io/xpd/>.
+Read the full documentation at <https://xpd-docs.aagaardbs.workers.dev/>.
 
 ```mermaid
 flowchart LR
@@ -75,7 +75,7 @@ xpd: fixed 2, 3 issues
 +df = df.dropna()
 ```
 
-Set `style = "strict"` in `[tool.xpd]` of `pyproject.toml` or in `~/.config/xpd/config.toml` to promote house style `info` rules to warnings. See [`xpd check`](https://bjoernaagaard.github.io/xpd/commands/check/#house-style) for details.
+Set `style = "strict"` in `[tool.xpd]` of `pyproject.toml` or in `~/.config/xpd/config.toml` to promote house style `info` rules to warnings. See [`xpd check`](https://xpd-docs.aagaardbs.workers.dev/commands/check/#house-style) for details.
 
 ## Audit a repository in one command
 
@@ -87,7 +87,7 @@ xpd audit src/ --since HEAD~1 --fail-on-regression
 
 ## Commands at a glance
 
-Run `xpd <command> -h` or read the [command reference](https://bjoernaagaard.github.io/xpd/commands/) for every option and exit status.
+Run `xpd <command> -h` or read the [command reference](https://xpd-docs.aagaardbs.workers.dev/commands/) for every option and exit status.
 
 | Area | Commands | What they do |
 | --- | --- | --- |
@@ -111,12 +111,12 @@ claude plugin install xpd@xpd
 
 | Goal | Setup | Guide |
 | --- | --- | --- |
-| Connect agents with MCP and bundled skills | Install the Claude Code or Codex plugin | [Claude Code and other agents](https://bjoernaagaard.github.io/xpd/guides/claude-code/) |
-| Install only the agent skills | `npx skills add https://git.cafe/dynd/xpd.git` | [Agent skills](https://bjoernaagaard.github.io/xpd/guides/claude-code/#agent-skill) |
-| Add discovery gate and ManimGX animation MCP tools | `claude mcp add xpd -- uvx xpd mcp` | [Connect an agent with MCP](https://bjoernaagaard.github.io/xpd/guides/mcp/) |
-| Run a unified read-only repository audit | `xpd audit src/ --since main` | [Audit a repository](https://bjoernaagaard.github.io/xpd/guides/audit/) |
-| Lint, quick-fix, and view workspace hints in an editor | Configure `xpd lsp` | [Use xpd in an editor](https://bjoernaagaard.github.io/xpd/guides/editors/) |
-| Refactor coupling or render ManimGX animations | `xpd enhance` or `xpd animate` | [Untangle](https://bjoernaagaard.github.io/xpd/guides/untangle/) and [Animate](https://bjoernaagaard.github.io/xpd/guides/animate/) |
+| Connect agents with MCP and bundled skills | Install the Claude Code or Codex plugin | [Claude Code and other agents](https://xpd-docs.aagaardbs.workers.dev/guides/claude-code/) |
+| Install only the agent skills | `npx skills add https://git.cafe/dynd/xpd.git` | [Agent skills](https://xpd-docs.aagaardbs.workers.dev/guides/claude-code/#agent-skill) |
+| Add discovery gate and ManimGX animation MCP tools | `claude mcp add xpd -- uvx xpd mcp` | [Connect an agent with MCP](https://xpd-docs.aagaardbs.workers.dev/guides/mcp/) |
+| Run a unified read-only repository audit | `xpd audit src/ --since main` | [Audit a repository](https://xpd-docs.aagaardbs.workers.dev/guides/audit/) |
+| Lint, quick-fix, and view workspace hints in an editor | Configure `xpd lsp` | [Use xpd in an editor](https://xpd-docs.aagaardbs.workers.dev/guides/editors/) |
+| Refactor coupling or render ManimGX animations | `xpd enhance` or `xpd animate` | [Untangle](https://xpd-docs.aagaardbs.workers.dev/guides/untangle/) and [Animate](https://xpd-docs.aagaardbs.workers.dev/guides/animate/) |
 
 ## License
 

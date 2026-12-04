@@ -21,7 +21,7 @@ dependencies = [
 ]
 
 [project.urls]
-Documentation = "https://bjoernaagaard.github.io/xpd/"
+Documentation = "https://xpd-docs.aagaardbs.workers.dev/"
 Repository = "https://git.cafe/dynd/xpd"
 
 [tool.maturin]

@@ -476,7 +476,7 @@ impl FeatureEngineeringArgs {
                     "No feature-engineering.json at the Git root, so only the pack and encoder rules ran. \
                      Commit one with the target, prediction cutoff, baseline and candidates to add \
                      the rolling and duplicate checks and the questions for each feature. \
-                     https://bjoernaagaard.github.io/xpd/commands/feature-engineering/\n"
+                     https://xpd-docs.aagaardbs.workers.dev/commands/feature-engineering/\n"
                 };
                 format!(
                     "xpd feature-engineering: {}, {} checklist items\n{manifest}{runtime}",
