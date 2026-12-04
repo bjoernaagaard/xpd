@@ -33,6 +33,7 @@ use duroxide::providers::{
     TagFilter, WorkItem,
 };
 use duroxide::{Event, EventKind};
+use percent_encoding::percent_decode_str;
 use rusqlite::types::{FromSql, FromSqlError, ToSql, ToSqlOutput, Value, ValueRef};
 use rusqlite::{Connection, OpenFlags, Transaction, TransactionBehavior};
 use sha2::{Digest, Sha384};
@@ -428,28 +429,46 @@ enum Location {
 }
 
 impl Location {
-    fn parse(database_url: &str) -> Self {
+    /// Parses a `sqlite:` URL the way sqlx 0.8 does: the path is percent-decoded, and an
+    /// unknown parameter or value is an error rather than a silent default.
+    fn parse(database_url: &str) -> Result<Self, DbError> {
         if database_url.contains(":memory:") || database_url.contains("mode=memory") {
-            return Self::Memory;
+            return Ok(Self::Memory);
         }
         let rest = database_url
-            .strip_prefix("sqlite://")
-            .or_else(|| database_url.strip_prefix("sqlite:"))
-            .unwrap_or(database_url);
+            .trim_start_matches("sqlite://")
+            .trim_start_matches("sqlite:");
         let (path, parameters) = rest.split_once('?').unwrap_or((rest, ""));
-        let mode = parameters
-            .split('&')
-            .find_map(|pair| pair.strip_prefix("mode="))
-            .unwrap_or("rw");
-        let access = match mode {
-            "ro" => OpenFlags::SQLITE_OPEN_READ_ONLY,
-            "rwc" => OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_CREATE,
-            _ => OpenFlags::SQLITE_OPEN_READ_WRITE,
-        };
-        Self::File {
-            path: path.to_owned(),
-            flags: access | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        let path = percent_decode_str(path)
+            .decode_utf8()
+            .map_err(|error| DbError::Protocol(format!("the store path is not UTF-8: {error}")))?
+            .into_owned();
+        let mut access = OpenFlags::SQLITE_OPEN_READ_WRITE;
+        for pair in parameters.split('&').filter(|pair| !pair.is_empty()) {
+            let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
+            match (key, value) {
+                ("mode", "ro") => access = OpenFlags::SQLITE_OPEN_READ_ONLY,
+                ("mode", "rw") => access = OpenFlags::SQLITE_OPEN_READ_WRITE,
+                ("mode", "rwc") => {
+                    access = OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_CREATE;
+                }
+                ("cache", "private" | "shared") => {}
+                ("mode" | "cache", _) => {
+                    return Err(DbError::Protocol(format!(
+                        "unknown value {value:?} for `{key}`"
+                    )));
+                }
+                _ => {
+                    return Err(DbError::Protocol(format!(
+                        "unknown query parameter `{key}` while parsing connection URL"
+                    )));
+                }
+            }
         }
+        Ok(Self::File {
+            path,
+            flags: access | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        })
     }
 
     fn open(&self) -> Result<Connection, DbError> {
@@ -565,7 +584,7 @@ impl RusqliteProvider {
     ///
     /// Returns an error when the file cannot be opened or its schema cannot be created.
     pub(crate) async fn new(database_url: &str) -> anyhow::Result<Self> {
-        let location = Location::parse(database_url);
+        let location = Location::parse(database_url)?;
         let conn = tokio::task::spawn_blocking(move || open_store(&location)).await??;
         Ok(Self {
             conn: Arc::new(Mutex::new(conn)),
