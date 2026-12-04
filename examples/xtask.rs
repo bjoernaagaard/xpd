@@ -1194,10 +1194,10 @@ fn check_pack(module: &str, options: CheckPackOptions) -> Result<()> {
     );
 
     build_xpd_binary(&root)?;
-    let xpd_bin = root.join("target/debug/xpd");
-    let xpd_str = xpd_bin
-        .to_str()
-        .context("non-UTF-8 target/debug/xpd path")?;
+    let target_dir =
+        std::env::var_os("CARGO_TARGET_DIR").map_or_else(|| root.join("target"), PathBuf::from);
+    let xpd_bin = target_dir.join("debug/xpd");
+    let xpd_str = xpd_bin.to_str().context("non-UTF-8 debug/xpd path")?;
 
     let issues = run_xpd_issues(&xpd_bin, &samples_dir, &root)?;
     let fired: BTreeSet<String> = issues

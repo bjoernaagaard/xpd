@@ -23,7 +23,10 @@ def drop_git_environment() -> None:
 
 def main() -> int:
     drop_git_environment()
-    binary = sys.argv[1] if len(sys.argv) > 1 else str(ROOT / "target/debug/xpd")
+    default_xpd = (
+        pathlib.Path(os.environ.get("CARGO_TARGET_DIR") or (ROOT / "target")) / "debug/xpd"
+    )
+    binary = sys.argv[1] if len(sys.argv) > 1 else str(default_xpd)
     errors: list[str] = []
 
     help_text = subprocess.check_output([binary, "--help"], text=True)

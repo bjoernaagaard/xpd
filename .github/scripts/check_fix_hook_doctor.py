@@ -275,9 +275,10 @@ def drop_git_environment() -> None:
 
 def main() -> int:
     drop_git_environment()
-    binary = str(
-        pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else ROOT / "target/debug/xpd").resolve()
+    default_xpd = (
+        pathlib.Path(os.environ.get("CARGO_TARGET_DIR") or (ROOT / "target")) / "debug/xpd"
     )
+    binary = str(pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else default_xpd).resolve())
     env = tool_env()
     errors: list[str] = []
     check_fix(binary, env, errors)

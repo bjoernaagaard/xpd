@@ -23,18 +23,16 @@ jobs:
       - run: |
           git clean -fd
           if [ -L target ]; then rm target; fi
-          mkdir -p target
+          CARGO_TARGET_DIR="$HOME/.cache/xpd-ci/target/${RUNNER_NAME:-local}"
+          mkdir -p "$CARGO_TARGET_DIR"
+          echo "CARGO_TARGET_DIR=$CARGO_TARGET_DIR" >> "$GITHUB_ENV"
           echo "MBX_DISABLE=1" >> "$GITHUB_ENV"
           mise trust --quiet
           mise install --yes
           mise bin-paths >> "$GITHUB_PATH"
           mise env --dotenv >> "$GITHUB_ENV"
-      - run: lefthook run pre-commit --all-files --force --no-auto-install
-      - run: node examples/verify_post_edit_hook.mjs target/debug/xpd
+      - run: lefthook run ci --all-files --force --no-auto-install
       - run: git diff --exit-code HEAD
-      - run: lefthook run pre-push --force --no-auto-install
-      - name: Check the host that runs CI
-        run: python3 .github/scripts/check_host_supervision.py
       - name: Enforce CI performance budget
         run: |
           RUNNER_ENVIRONMENT=self-hosted python3 .github/scripts/check_ci_budget.py --enforce --workflow ci \

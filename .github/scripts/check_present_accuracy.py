@@ -23,12 +23,14 @@ import subprocess
 import sys
 import tempfile
 import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 
 CORPUS = Path("samples/present")
 MARK = "# present:"
 ERROR_KINDS = ("kind", "missed", "false", "scoping", "tool")
+MAX_WORKERS = min(8, os.cpu_count() or 4)
 
 
 @dataclass
@@ -159,17 +161,21 @@ def check_create_corpus(command: list[str], expected: set[tuple[str, str]]) -> i
         command = [*command[:-1], "--manifest-path", str(Path("Cargo.toml").resolve()), "--"]
 
     paths = sorted((CORPUS / "create").glob("*/*/*.json"))
-    covered = set()
-    errors = 0
-    for path in paths:
-        covered.add((path.parent.parent.name, path.stem))
+    covered = {(path.parent.parent.name, path.stem) for path in paths}
+
+    def run_one(path: Path) -> tuple[Path, list[str]]:
         try:
             with tempfile.TemporaryDirectory() as directory:
-                details = check_create_spec(command, path, Path(directory))
+                return path, check_create_spec(command, path, Path(directory))
         except subprocess.CalledProcessError as error:
-            details = [(error.stderr or "").strip() or str(error)]
+            return path, [(error.stderr or "").strip() or str(error)]
         except (OSError, ValueError, KeyError) as error:
-            details = [str(error)]
+            return path, [str(error)]
+
+    with ThreadPoolExecutor(max_workers=MAX_WORKERS) as pool:
+        outcomes = list(pool.map(run_one, paths))
+    errors = 0
+    for path, details in outcomes:
         for detail in details:
             sys.stdout.write(f"{path}: {detail}\n")
         errors += len(details)
@@ -196,7 +202,13 @@ def main() -> int:
 
     paths = sorted(CORPUS.glob("*.py"))
     labels = [parse_label(path) for path in paths]
-    results = [review(args.command, path, label) for path, label in zip(paths, labels, strict=True)]
+    with ThreadPoolExecutor(max_workers=MAX_WORKERS) as pool:
+        results = list(
+            pool.map(
+                lambda item: review(args.command, item[0], item[1]),
+                zip(paths, labels, strict=True),
+            )
+        )
     for result in results:
         for error_kind, detail in result.errors:
             sys.stdout.write(f"{result.path}: {error_kind}: {detail}\n")

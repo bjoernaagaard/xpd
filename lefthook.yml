@@ -1,50 +1,53 @@
 pre-commit:
   parallel: true
   jobs:
-    - name: ci budget
-      run: python3 .github/scripts/check_ci_budget.py --static
-    - name: blocking gate
-      run: python3 .github/scripts/check_blocking_gate.py
-    - name: dependency ceiling
-      run: python3 .github/scripts/check_dependency_ceiling.py
-    - name: hook isolation
-      run: python3 .github/scripts/check_hook_isolation.py
-    - name: comments
-      run: uv run tools/comments.py lint
-    - name: cargo fmt
-      glob: "*.rs"
-      run: cargo fmt
-      stage_fixed: true
-    - name: ruff format
-      glob: &python_sources ["py/*.py", "python/**/*.py"]
-      run: ruff format {staged_files}
-      stage_fixed: true
-    - name: ruff check
-      glob: *python_sources
-      run: ruff check --fix {staged_files}
-      stage_fixed: true
-    - name: jactionlint
-      glob: ".github/**/*.yml"
-      run: jactionlint {staged_files}
+    - name: static checks
+      group: &static_checks
+        parallel: true
+        jobs:
+          - name: ci budget
+            run: python3 .github/scripts/check_ci_budget.py --static
+          - name: blocking gate
+            run: python3 .github/scripts/check_blocking_gate.py
+          - name: dependency ceiling
+            run: python3 .github/scripts/check_dependency_ceiling.py
+          - name: hook isolation
+            run: python3 .github/scripts/check_hook_isolation.py
+          - name: comments
+            run: uv run tools/comments.py lint
+          - name: cargo fmt
+            glob: "*.rs"
+            run: cargo fmt
+            stage_fixed: true
+          - name: ruff format
+            glob: &python_sources ["py/*.py", "python/**/*.py"]
+            run: ruff format {staged_files}
+            stage_fixed: true
+          - name: ruff check
+            glob: *python_sources
+            run: ruff check --fix {staged_files}
+            stage_fixed: true
+          - name: jactionlint
+            glob: ".github/**/*.yml"
+            run: jactionlint {staged_files}
     - name: rust checks
       glob: &build_inputs
         - "*.rs"
-        - "src/**/*"
-        - "rules/**/*"
-        - "skills/**/*"
-        - "py/**/*"
+        - "src/**"
+        - "rules/**"
+        - "skills/**"
+        - "py/**"
         - "python/**/*.py"
-        - "indexes/**/*"
-        - "licenses/**/*"
+        - "indexes/**"
+        - "licenses/**"
         - "LICENSE-*"
-        - README.md
         - pyproject.toml
         - .cargo/config.toml
         - .claude-plugin/plugin.json
         - mcp.json
         - Cargo.toml
         - Cargo.lock
-        - "samples/**/*"
+        - "samples/**"
         - ".github/scripts/check_sample_marks.py"
         - ".github/scripts/check_present_accuracy.py"
         - ".github/scripts/check_surface_parity.py"
@@ -65,53 +68,115 @@ pre-commit:
           - name: build
             run: cargo build --quiet --bin xpd --example xtask
           - name: verify binary
-            group:
+            group: &verify_binary
               parallel: true
               jobs:
                 - name: rules load
-                  run: ./target/debug/xpd check samples/good.py --format text && ./target/debug/xpd charts --questions --format json > /dev/null && ./target/debug/xpd tables --questions --format json > /dev/null && ./target/debug/xpd views --questions --format json > /dev/null
+                  run: '"${CARGO_TARGET_DIR:-target}/debug/xpd" check samples/good.py --format text && "${CARGO_TARGET_DIR:-target}/debug/xpd" charts --questions --format json > /dev/null && "${CARGO_TARGET_DIR:-target}/debug/xpd" tables --questions --format json > /dev/null && "${CARGO_TARGET_DIR:-target}/debug/xpd" views --questions --format json > /dev/null'
                 - name: discovery ranking
-                  run: ./target/debug/xpd find --check indexes/questions.json
+                  run: '"${CARGO_TARGET_DIR:-target}/debug/xpd" find --check indexes/questions.json'
                 - name: preprocessing coverage
-                  run: ./target/debug/examples/xtask check-preprocessing
+                  run: '"${CARGO_TARGET_DIR:-target}/debug/examples/xtask" check-preprocessing'
                 - name: workflow roles coverage
-                  run: ./target/debug/examples/xtask check-workflow-roles
+                  run: '"${CARGO_TARGET_DIR:-target}/debug/examples/xtask" check-workflow-roles'
                 - name: coordinator invariants
-                  run: ./target/debug/examples/xtask check-coordinators
+                  run: '"${CARGO_TARGET_DIR:-target}/debug/examples/xtask" check-coordinators'
                 - name: surface parity
-                  run: python3 .github/scripts/check_surface_parity.py ./target/debug/xpd
+                  run: python3 .github/scripts/check_surface_parity.py "${CARGO_TARGET_DIR:-target}/debug/xpd"
                 - name: protocol surfaces
-                  run: python3 .github/scripts/check_protocol_surfaces.py ./target/debug/xpd
+                  run: python3 .github/scripts/check_protocol_surfaces.py "${CARGO_TARGET_DIR:-target}/debug/xpd"
                 - name: fix hook doctor
-                  run: python3 .github/scripts/check_fix_hook_doctor.py ./target/debug/xpd
+                  run: python3 .github/scripts/check_fix_hook_doctor.py "${CARGO_TARGET_DIR:-target}/debug/xpd"
                 - name: data tools
-                  run: python3 .github/scripts/check_data_tools.py ./target/debug/xpd
+                  run: python3 .github/scripts/check_data_tools.py "${CARGO_TARGET_DIR:-target}/debug/xpd"
                 - name: create runtime
-                  run: python3 .github/scripts/check_create_runtime.py ./target/debug/xpd
+                  run: python3 .github/scripts/check_create_runtime.py "${CARGO_TARGET_DIR:-target}/debug/xpd"
                 - name: sample marks
-                  run: python3 .github/scripts/check_sample_marks.py ./target/debug/xpd
+                  run: python3 .github/scripts/check_sample_marks.py "${CARGO_TARGET_DIR:-target}/debug/xpd"
                 - name: adapter gate
-                  run: python3 .github/scripts/check_adapter_gate.py ./target/debug/xpd
+                  run: python3 .github/scripts/check_adapter_gate.py "${CARGO_TARGET_DIR:-target}/debug/xpd"
                 - name: untangle external
-                  run: python3 .github/scripts/check_untangle_external.py ./target/debug/xpd
+                  run: python3 .github/scripts/check_untangle_external.py "${CARGO_TARGET_DIR:-target}/debug/xpd"
                 - name: optimize fixtures
-                  run: python3 .github/scripts/check_optimize_fixtures.py ./target/debug/xpd
+                  run: python3 .github/scripts/check_optimize_fixtures.py "${CARGO_TARGET_DIR:-target}/debug/xpd"
                 - name: animate preflight
-                  run: python3 .github/scripts/check_animate_preflight.py ./target/debug/xpd
+                  run: python3 .github/scripts/check_animate_preflight.py "${CARGO_TARGET_DIR:-target}/debug/xpd"
                 - name: binary embeds
-                  run: python3 .github/scripts/check_binary_size.py ./target/debug/xpd
+                  run: python3 .github/scripts/check_binary_size.py "${CARGO_TARGET_DIR:-target}/debug/xpd"
                 - name: present accuracy
-                  run: python3 .github/scripts/check_present_accuracy.py ./target/debug/xpd --max-errors 0 --max-create-errors 0
+                  run: python3 .github/scripts/check_present_accuracy.py "${CARGO_TARGET_DIR:-target}/debug/xpd" --max-errors 0 --max-create-errors 0
                 - name: clippy
                   glob: "*.rs"
                   run: cargo clippy --all-targets --all-features -- -D warnings
           - name: perf budget
-            run: python3 .github/scripts/check_perf_budget.py ./target/debug/xpd
+            run: python3 .github/scripts/check_perf_budget.py "${CARGO_TARGET_DIR:-target}/debug/xpd"
+
+ci:
+  parallel: true
+  jobs:
+    - name: static checks
+      group: *static_checks
+    - name: rust checks
+      group:
+        piped: true
+        jobs:
+          - name: build
+            run: cargo build --quiet --bin xpd --example xtask
+          - name: verify wave
+            group:
+              parallel: true
+              jobs:
+                - name: verify binary
+                  group: *verify_binary
+                - name: post-edit hook
+                  run: node examples/verify_post_edit_hook.mjs "${CARGO_TARGET_DIR:-target}/debug/xpd"
+                - name: host supervision
+                  run: python3 .github/scripts/check_host_supervision.py
+                - name: deny
+                  run: cargo deny check
+                - name: rule conflicts
+                  run: python3 .github/scripts/check_rule_conflicts.py --xpd "${CARGO_TARGET_DIR:-target}/debug/xpd"
+                - name: ty conflicts
+                  run: python3 .github/scripts/check_ty_conflicts.py --xpd "${CARGO_TARGET_DIR:-target}/debug/xpd"
+          - name: perf budget
+            run: python3 .github/scripts/check_perf_budget.py "${CARGO_TARGET_DIR:-target}/debug/xpd"
 
 pre-push:
   parallel: true
   jobs:
     - name: deny
+      files: git diff --name-only @{u}..HEAD 2>/dev/null || git diff --name-only HEAD~1..HEAD
+      glob:
+        - Cargo.toml
+        - Cargo.lock
+        - deny.toml
       run: cargo deny check
-    - name: rule conflicts
-      run: cargo build --quiet && python3 .github/scripts/check_rule_conflicts.py --xpd target/debug/xpd && python3 .github/scripts/check_ty_conflicts.py --xpd target/debug/xpd
+    - name: conflicts
+      files: git diff --name-only @{u}..HEAD 2>/dev/null || git diff --name-only HEAD~1..HEAD
+      glob:
+        - "*.rs"
+        - "src/**"
+        - "rules/**"
+        - "samples/**"
+        - "indexes/**"
+        - "skills/**"
+        - Cargo.toml
+        - Cargo.lock
+        - mise.toml
+        - .cargo/config.toml
+        - .github/ruff-xpd-stances.json
+        - .github/scripts/check_rule_conflicts.py
+        - .github/scripts/check_ty_conflicts.py
+      group:
+        piped: true
+        jobs:
+          - name: build
+            run: cargo build --quiet --bin xpd --example xtask
+          - name: check conflicts
+            group:
+              parallel: true
+              jobs:
+                - name: rule conflicts
+                  run: python3 .github/scripts/check_rule_conflicts.py --xpd "${CARGO_TARGET_DIR:-target}/debug/xpd"
+                - name: ty conflicts
+                  run: python3 .github/scripts/check_ty_conflicts.py --xpd "${CARGO_TARGET_DIR:-target}/debug/xpd"

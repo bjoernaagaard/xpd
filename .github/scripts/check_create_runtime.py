@@ -260,9 +260,10 @@ def drop_git_environment() -> None:
 def main() -> int:
     drop_git_environment()
     ensure_chart_env()
-    binary = str(
-        pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else ROOT / "target/debug/xpd").resolve()
+    default_xpd = (
+        pathlib.Path(os.environ.get("CARGO_TARGET_DIR") or (ROOT / "target")) / "debug/xpd"
     )
+    binary = str(pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else default_xpd).resolve())
     errors: list[str] = []
 
     with tempfile.TemporaryDirectory(prefix="xpd-create-gate-") as tmp:

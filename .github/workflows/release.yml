@@ -150,7 +150,9 @@ jobs:
     steps:
       - name: Start timer
         shell: bash
-        run: echo "START_EPOCH=$(date +%s)" >> "$GITHUB_ENV"
+        run: |
+          echo "START_EPOCH=$(date +%s)" >> "$GITHUB_ENV"
+          echo "CARGO_TARGET_DIR=$RUNNER_TEMP/target" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install Rust toolchain
         if: runner.os == 'Linux'
@@ -227,6 +229,8 @@ jobs:
     needs: [plan]
     runs-on: ${{ fromJSON('["self-hosted", "homelab"]') }}
     timeout-minutes: 10
+    env:
+      MBX_DISABLE: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Set up uv
@@ -235,7 +239,9 @@ jobs:
           enable-cache: false
       - name: Build sdist
         shell: bash
-        run: uvx --from maturin==1.16.0 maturin sdist --out dist
+        run: |
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/target"
+          uvx --from maturin==1.16.0 maturin sdist --out dist
       - name: Upload sdist to R2
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_CI_TOKEN }}

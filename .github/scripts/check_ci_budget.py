@@ -96,16 +96,127 @@ def check_cargo_profile() -> list[str]:
     return errors
 
 
-def check_lefthook() -> list[str]:
+def _yaml_sections(text: str, indent: int = 0) -> dict[str, str]:
+    """Split a YAML document into `{key: block_text}` slices at a fixed indentation level."""
+    pattern = re.compile(rf"^{' ' * indent}([A-Za-z0-9_-]+):\s*(?:#.*)?$")
+    sections: dict[str, list[str]] = {}
+    current: str | None = None
+    for line in text.splitlines():
+        match = pattern.match(line)
+        if match:
+            current = match.group(1)
+            sections[current] = [line]
+        elif current is not None:
+            if line.strip() and not line.startswith(" " * (indent + 1)):
+                current = None
+            else:
+                sections[current].append(line)
+    return {key: "\n".join(lines) for key, lines in sections.items()}
+
+
+def _workflow_jobs(text: str) -> dict[str, str]:
+    jobs_block = _yaml_sections(text, indent=0).get("jobs", "")
+    return _yaml_sections(jobs_block, indent=2)
+
+
+def check_cache_isolation() -> list[str]:
     errors: list[str] = []
-    text = (ROOT / "lefthook.yml").read_text(encoding="utf-8")
-    if "check_ci_budget.py --static" not in text:
-        errors.append("lefthook.yml: pre-commit must run check_ci_budget.py --static")
-    pre_commit_part = text.split("pre-push:", maxsplit=1)[0]
-    cargo_runs = re.findall(r"\bcargo\s+(?:run|build)\b", pre_commit_part)
-    if len(cargo_runs) > 1:
+    runner_scoped_target = re.compile(
+        r"CARGO_TARGET_DIR=.*(?:\$\{?RUNNER_NAME\b|\$\{\{\s*runner\.name\s*\}\})"
+    )
+    ephemeral_target = re.compile(
+        r"CARGO_TARGET_DIR(?:=|\s*:\s*).*(?:\$\{?RUNNER_TEMP\b|\$\{\{\s*runner\.temp\s*\}\})"
+    )
+    hardcoded_target = re.compile(r"(?<![/}\w-])(?:\./)?target/debug/")
+
+    for wf_name in ("ci", "docs"):
+        path = WORKFLOWS / f"{wf_name}.yml"
+        rel = path.relative_to(ROOT).as_posix()
+        text = path.read_text(encoding="utf-8")
+        jobs = _workflow_jobs(text)
+        if not jobs or not any(runner_scoped_target.search(body) for body in jobs.values()):
+            errors.append(
+                f"{rel}: must set runner-scoped persistent CARGO_TARGET_DIR outside the repo"
+            )
+        if hardcoded_target.search(text):
+            errors.append(f"{rel}: hardcoded target/debug/ path bypasses CARGO_TARGET_DIR")
+
+    ci_jobs = _workflow_jobs((WORKFLOWS / "ci.yml").read_text(encoding="utf-8"))
+    ci_lefthook = ci_jobs.get("lefthook", "")
+    if not re.search(r"\blefthook\s+run\s+ci\b", ci_lefthook):
+        errors.append(".github/workflows/ci.yml: lefthook job must invoke `lefthook run ci`")
+    if re.search(r"\blefthook\s+run\s+pre-push\b", ci_lefthook):
+        errors.append(".github/workflows/ci.yml: must not chain `lefthook run pre-push` serially")
+
+    rel_text = (WORKFLOWS / "release.yml").read_text(encoding="utf-8")
+    rel_jobs = _workflow_jobs(rel_text)
+    for job_name in ("wheels", "sdist"):
+        body = rel_jobs.get(job_name, "")
+        if not ephemeral_target.search(body):
+            errors.append(
+                f".github/workflows/release.yml: job `{job_name}` must set ephemeral "
+                "CARGO_TARGET_DIR under RUNNER_TEMP"
+            )
+    if ".cache/xpd-ci" in rel_text:
         errors.append(
-            f"lefthook.yml: pre-commit has {len(cargo_runs)} cargo run/build jobs; build once"
+            ".github/workflows/release.yml: must not touch persistent CI/Docs cache directory"
+        )
+    return errors
+
+
+def _check_lefthook_hooks(hooks: dict[str, str]) -> list[str]:
+    ci_only_cmds = (
+        "verify_post_edit_hook.mjs",
+        "check_host_supervision.py",
+        "cargo deny check",
+        "check_rule_conflicts.py",
+        "check_ty_conflicts.py",
+    )
+    errors = [
+        f"lefthook.yml: missing top-level `{name}:` hook"
+        for name in ("pre-commit", "ci", "pre-push")
+        if name not in hooks
+    ]
+    pre_commit = hooks.get("pre-commit", "")
+    if "check_ci_budget.py --static" not in pre_commit:
+        errors.append("lefthook.yml: pre-commit must run check_ci_budget.py --static")
+    errors.extend(
+        f"lefthook.yml: pre-commit must stay local-only (move `{cmd}` to `ci:`)"
+        for cmd in ci_only_cmds
+        if cmd in pre_commit
+    )
+    ci_hook = hooks.get("ci", "")
+    errors.extend(
+        f"lefthook.yml: `ci` hook missing `{cmd}`"
+        for cmd in (*ci_only_cmds, "check_perf_budget.py")
+        if cmd not in ci_hook
+    )
+    return errors
+
+
+def check_lefthook() -> list[str]:
+    text = (ROOT / "lefthook.yml").read_text(encoding="utf-8")
+    hooks = _yaml_sections(text, indent=0)
+    errors = _check_lefthook_hooks(hooks)
+    if re.search(r"(?<![/}\w-])(?:\./)?target/debug/", text):
+        errors.append("lefthook.yml: hardcoded target/debug/ path bypasses CARGO_TARGET_DIR")
+    if re.search(r"^\s*-\s*README\.md\s*$", text, re.MULTILINE):
+        errors.append("lefthook.yml: README.md is not a build input; remove from build_inputs")
+    for hook_name in ("pre-commit", "ci"):
+        cargo_runs = re.findall(r"\bcargo\s+(?:run|build)\b", hooks.get(hook_name, ""))
+        if len(cargo_runs) != 1:
+            errors.append(
+                f"lefthook.yml: `{hook_name}` has {len(cargo_runs)} cargo build/run jobs; "
+                "expected 1"
+            )
+    pre_push = hooks.get("pre-push", "")
+    if not re.search(
+        r"^\s*run:\s*cargo build --quiet --bin xpd --example xtask\s*$",
+        pre_push,
+        re.MULTILINE,
+    ):
+        errors.append(
+            "lefthook.yml: pre-push must call `cargo build --quiet --bin xpd --example xtask`"
         )
     return errors
 
@@ -128,6 +239,7 @@ def run_static() -> int:
     errors = [
         *check_banned_patterns(),
         *check_workflow_budgets(),
+        *check_cache_isolation(),
         *check_cargo_profile(),
         *check_lefthook(),
         *check_chart_example_imports(),
@@ -166,7 +278,8 @@ def run_enforce(args: argparse.Namespace) -> int:
             f"{args.workflow} exceeded {runner_env} wall-time budget: {elapsed}s > {budget}s"
         )
 
-    target_mib = directory_size_mib(ROOT / "target") if args.max_target_mib else 0.0
+    target_dir = Path(os.environ.get("CARGO_TARGET_DIR") or (ROOT / "target"))
+    target_mib = directory_size_mib(target_dir) if args.max_target_mib else 0.0
     if args.max_target_mib and target_mib > args.max_target_mib:
         failures.append(
             f"{args.workflow} target/ size {target_mib:.0f} MiB > {args.max_target_mib} MiB"

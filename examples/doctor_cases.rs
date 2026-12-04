@@ -81,7 +81,14 @@ impl Drop for Harness {
 fn run() -> Result<usize> {
     let xpd = env::args_os()
         .nth(1)
-        .map_or_else(|| PathBuf::from("target/debug/xpd"), PathBuf::from)
+        .map_or_else(
+            || {
+                env::var_os("CARGO_TARGET_DIR")
+                    .map_or_else(|| PathBuf::from("target"), PathBuf::from)
+                    .join("debug/xpd")
+            },
+            PathBuf::from,
+        )
         .canonicalize()
         .context("cannot locate xpd binary")?;
     let h = Harness::new(xpd)?;

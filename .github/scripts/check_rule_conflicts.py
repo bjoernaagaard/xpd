@@ -1,7 +1,8 @@
 """Find where the pinned Ruff works against an xpd rule, and fail on unresolved conflicts.
 
 An xpd rule wins over a Ruff rule. This script measures every place where the two meet, with
-`ruff` and `xpd` from PATH and the Ruff rules and settings of `xpd doctor --dump-spec --overlay scientific`.
+`ruff` and `xpd` from PATH and the Ruff rules and settings of
+`xpd doctor --dump-spec --overlay scientific`.
 
 ```text
 python3 .github/scripts/check_rule_conflicts.py [--xpd <path>] [--json <file>]
@@ -38,7 +39,23 @@ SAMPLES = Path("samples")
 STANCES = Path(".github/ruff-xpd-stances.json")
 XPD = ["xpd"]
 FORMAT = "line-length"
-FRAGMENT = {"F401", "F821", "I001", "E302", "E305", "W391", "W292", "INP001", "D100", "D103", "ANN", "S101", "T201", "ERA001", "B018"}
+FRAGMENT = {
+    "F401",
+    "F821",
+    "I001",
+    "E302",
+    "E305",
+    "W391",
+    "W292",
+    "INP001",
+    "D100",
+    "D103",
+    "ANN",
+    "S101",
+    "T201",
+    "ERA001",
+    "B018",
+}
 BROKEN = {"F811", "F821", "invalid-syntax"}
 DIFF_BLOCK = re.compile(r"```diff[^\n]*\n(.*?)```", re.DOTALL)
 CODE_BLOCK = re.compile(r"```(?:python|py|pycon)?\n(.*?)```", re.DOTALL)
@@ -132,10 +149,14 @@ def changed(folder: Path, files: dict[str, str]) -> list[str]:
     return [name for name, text in files.items() if (folder / name).read_text() != text]
 
 
-def fix_pairs(root: Path, config: str, samples: dict[str, str]) -> list[Pair]:
+def fix_pairs(
+    root: Path,
+    config: str,
+    samples: dict[str, str],
+    base: Path,
+    before: Counter[tuple[str, str]],
+) -> list[Pair]:
     """Apply one Ruff rule's fixes at a time, and compare what xpd reports."""
-    base = project(root, "base", config, samples)
-    before = xpd_counts(base, ["samples"])
     fixable: dict[str, set[str]] = defaultdict(set)
     for file, code, has_fix in ruff_findings(base, ["samples"]):
         if has_fix:
@@ -147,12 +168,11 @@ def fix_pairs(root: Path, config: str, samples: dict[str, str]) -> list[Pair]:
         run(["ruff", "check", *files, "--select", code, "--fix", "--unsafe-fixes", "-q"], folder)
         return changed(folder, files)
 
-    with ThreadPoolExecutor() as pool:
+    with ThreadPoolExecutor(max_workers=min(8, os.cpu_count() or 4)) as pool:
         touched = dict(zip(sorted(fixable), pool.map(one, sorted(fixable)), strict=True))
     targets = []
     for code, names in touched.items():
         targets += [f"fix-{code}/{name}" for name in names]
-    (root / "pyproject.toml").write_text(config)
     after = xpd_counts(root, targets) if targets else Counter()
     pairs = []
     for code, names in touched.items():
@@ -165,9 +185,13 @@ def fix_pairs(root: Path, config: str, samples: dict[str, str]) -> list[Pair]:
     return pairs
 
 
-def format_pairs(root: Path, config: str, samples: dict[str, str]) -> list[Pair]:
+def format_pairs(
+    root: Path,
+    config: str,
+    samples: dict[str, str],
+    before: Counter[tuple[str, str]],
+) -> list[Pair]:
     """Format the samples, and list the xpd rules that then report more often."""
-    before = xpd_counts(root / "base", ["samples"])
     folder = project(root, "format", config, samples)
     run(["ruff", "format", "samples", "-q"], folder)
     pairs = []
@@ -309,7 +333,7 @@ def broken_pairs(root: Path, config: str, samples: dict[str, str]) -> list[Pair]
                 found.append((rule, Pair(code, rule_id, "broken", file)))
         return found
 
-    with ThreadPoolExecutor() as pool:
+    with ThreadPoolExecutor(max_workers=min(8, os.cpu_count() or 4)) as pool:
         found = chain.from_iterable(pool.map(lambda key: one(*key), sorted(fixable)))
     return [pair for _, pair in sorted(found, key=lambda item: (item[1].where, item[0]))]
 
@@ -339,7 +363,9 @@ def failures(pairs: list[Pair], known: set[str], spec: dict) -> tuple[list[str],
         if rule not in known:
             lines.append(f"{ruff_id} names {rule}, which is no xpd rule")
         if stance == "ignore" and ruff_id not in ignored:
-            lines.append(f"{ruff_id} has `ignore` stance for {rule} but is missing from doctor ignore")
+            lines.append(
+                f"{ruff_id} has `ignore` stance for {rule} but is missing from doctor ignore"
+            )
         if stance == "unfixable" and ruff_id not in unfixable and ruff_id != "PLR6104":
             lines.append(
                 f"{ruff_id} has `unfixable` stance for {rule} but is missing from doctor unfixable"
@@ -373,12 +399,24 @@ def main() -> None:
     rules = json.loads(run([*XPD, "rules", "--builtin", "--format", "json"], Path.cwd()))
     with tempfile.TemporaryDirectory() as scratch:
         root = Path(scratch).resolve()
-        pairs = fix_pairs(root, config, samples)
-        pairs += format_pairs(root, config, samples)
-        pairs += page_pairs(root, config, rules)
-        pairs += example_pairs(root, config, spec)
-        pairs += broken_pairs(root, config, samples)
-        ordered = priority_failures(root, config, rules)
+        (root / "pyproject.toml").write_text(config)
+        base = project(root, "base", config, samples)
+        before_samples = xpd_counts(base, ["samples"])
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            f_fix = pool.submit(fix_pairs, root, config, samples, base, before_samples)
+            f_format = pool.submit(format_pairs, root, config, samples, before_samples)
+            f_page = pool.submit(page_pairs, root, config, rules)
+            f_example = pool.submit(example_pairs, root, config, spec)
+            f_broken = pool.submit(broken_pairs, root, config, samples)
+            f_priority = pool.submit(priority_failures, root, config, rules)
+            pairs = (
+                f_fix.result()
+                + f_format.result()
+                + f_page.result()
+                + f_example.result()
+                + f_broken.result()
+            )
+            ordered = f_priority.result()
     if args.json:
         rows = [pair._asdict() for pair in pairs]
         args.json.write_text(json.dumps(rows, indent=1) + "\n")

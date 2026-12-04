@@ -12,9 +12,11 @@ export const run = (command, args, options = {}) =>
 
 /** Builds the xpd binary from `repository` once and returns its executable path. */
 export function buildXpd(repository) {
-  const messages = run('cargo', ['build', '--quiet', '--message-format=json-render-diagnostics'], {
-    cwd: repository,
-  });
+  const messages = run(
+    'cargo',
+    ['build', '--quiet', '--bin', 'xpd', '--example', 'xtask', '--message-format=json-render-diagnostics'],
+    { cwd: repository }
+  );
   for (const line of messages.split('\n')) {
     if (!line.startsWith('{')) continue;
     const message = JSON.parse(line);
