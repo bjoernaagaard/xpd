@@ -63,9 +63,9 @@ assert abs(solve() - 1) < 1e-6
 $ git init -q && git config user.name Example && git config user.email example@example.invalid && git config commit.gpgsign false && git add solve.py solution.py && git commit -qm 'Record the solve'
 $ xpd math-opt start solve.py --check 'python solution.py' --format json | jq -r '.next.stage'
 plan
-$ xpd math-opt solve.py --limit 0 --format json | jq -c '[.findings[].kind]'
+$ xpd math-opt solve.py --limit 0 --format json | jq -c '[.advice[].kind]'
 ["unchecked-solver-status"]
-$ xpd math-opt solve.py --format json | jq '{fixes:[{id:"fix-status",title:"Check solver status",findings:[.findings[].id]}]}' | xpd math-opt plan - --format json | jq -r '.next.stage'
+$ xpd math-opt solve.py --format json | jq '{fixes:[{id:"fix-status",title:"Check solver status",findings:[.advice[].id]}]}' | xpd math-opt plan - --format json | jq -r '.next.stage'
 fix
 ```
 
@@ -75,7 +75,7 @@ Update the return to run only under `if p.status == cp.OPTIMAL:` and commit the 
 $ python -c 'from pathlib import Path; p = Path("solve.py"); p.write_text(p.read_text().replace("    return p.value", "    if p.status == cp.OPTIMAL:\n        return p.value"))' && git add solve.py && git commit -qm 'Check solver status'
 $ xpd math-opt gate fix-status --format json | jq -r '.run.rounds[-1][0].outcome'
 kept
-$ xpd math-opt solve.py --format json | jq -c '[.findings[].kind]'
+$ xpd math-opt solve.py --format json | jq -c '[(.advice // [])[].kind]'
 []
 ```
 

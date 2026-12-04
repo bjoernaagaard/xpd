@@ -69,9 +69,9 @@ The example initializes a scratch Git repository. It prints the next stage or fi
 $ git init -q && git -c user.name=Example -c user.email=example@example.com add bad.py && git -c user.name=Example -c user.email=example@example.com commit -qm initial
 $ xpd modeling start bad.py --check "git diff --check" --format json | jq -r .next.stage
 plan
-$ xpd modeling bad.py --limit 0 --format json | jq -c '[.findings[].kind]'
+$ xpd modeling bad.py --limit 0 --format json | jq -c '[.advice[].kind]'
 ["metric-loss-mismatch"]
-$ xpd modeling bad.py --limit 0 --format json | jq '{fixes:[{id:"pinball",title:"Score the intended quantile",findings:[.findings[] | select(.kind == "metric-loss-mismatch") | .id]}]}' > plan.json
+$ xpd modeling bad.py --limit 0 --format json | jq '{fixes:[{id:"pinball",title:"Score the intended quantile",findings:[.advice[] | select(.kind == "metric-loss-mismatch") | .id]}]}' > plan.json
 $ xpd modeling plan plan.json --format json | jq -r .next.stage
 fix
 $ xpd modeling finish --format json 2>&1 >/dev/null
