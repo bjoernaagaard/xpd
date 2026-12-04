@@ -9,7 +9,9 @@
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
+
+use rayon::prelude::*;
 
 use anyhow::Result;
 use ast_grep_language::SupportLang;
@@ -167,18 +169,18 @@ impl Listing {
         const LARGEST: usize = 2 * 1024 * 1024;
         match &self.origin {
             Origin::Disk { top: None } => Vec::new(),
-            Origin::Disk { top: Some(top) } => (ignore::WalkBuilder::new(top).build())
-                .filter_map(Result::ok)
-                .filter(|entry| entry.file_type().is_some_and(|kind| kind.is_file()))
-                .filter(|entry| wanted(entry.path()))
-                .filter(|entry| {
-                    (entry.metadata()).is_ok_and(|data| {
+            Origin::Disk { top: Some(top) } => (walked_repo_files(top).into_iter())
+                .filter(|path| wanted(path))
+                .collect::<Vec<_>>()
+                .into_par_iter()
+                .filter(|path| {
+                    (fs::metadata(path)).is_ok_and(|data| {
                         usize::try_from(data.len()).is_ok_and(|size| size <= LARGEST)
                     })
                 })
-                .filter_map(|entry| {
-                    let below = entry.path().strip_prefix(top).ok()?.to_str()?.to_owned();
-                    Some((below, fs::read_to_string(entry.path()).ok()?))
+                .filter_map(|path| {
+                    let below = path.strip_prefix(top).ok()?.to_str()?.to_owned();
+                    Some((below, fs::read_to_string(&path).ok()?))
                 })
                 .collect(),
             Origin::Commit { source, commit, .. } => source
@@ -525,4 +527,26 @@ mod commit {
         }
         true
     }
+}
+
+/// The files under each repository top that this process walked, so that the surveys of one
+/// run that read files outside their paths walk the repository once.
+static WALKED: Mutex<Vec<(PathBuf, Vec<PathBuf>)>> = Mutex::new(Vec::new());
+
+/// The regular files below `top` that the walk keeps (no hidden entries, nothing that
+/// `.gitignore` or `.ignore` leaves out), walked once per process.
+pub(crate) fn walked_repo_files(top: &Path) -> Vec<PathBuf> {
+    if let Ok(walked) = WALKED.lock()
+        && let Some((_, files)) = walked.iter().find(|(seen, _)| seen == top)
+    {
+        return files.clone();
+    }
+    let files: Vec<PathBuf> = (ignore::WalkBuilder::new(top).build().flatten())
+        .filter(|entry| entry.file_type().is_some_and(|kind| kind.is_file()))
+        .map(ignore::DirEntry::into_path)
+        .collect();
+    if let Ok(mut walked) = WALKED.lock() {
+        walked.push((top.to_path_buf(), files.clone()));
+    }
+    files
 }

@@ -348,58 +348,79 @@ pub(super) fn collect_identifier_refs(
     }
 }
 
+/// Identifier counts in production files and in test files.
+type ProdAndTestMentions = (HashMap<String, usize>, HashMap<String, usize>);
+
+/// Counts each identifier of `contents`, borrowing the names from it.
+fn identifier_counts(contents: &str) -> HashMap<&str, usize> {
+    let mut counts = HashMap::new();
+    let bytes = contents.as_bytes();
+    let mut idx = 0;
+    while idx < bytes.len() {
+        let b = bytes[idx];
+        if b.is_ascii_alphabetic() || b == b'_' || b == b'$' {
+            let start = idx;
+            idx += 1;
+            while idx < bytes.len()
+                && (bytes[idx].is_ascii_alphanumeric() || bytes[idx] == b'_' || bytes[idx] == b'$')
+            {
+                idx += 1;
+            }
+            *counts.entry(&contents[start..idx]).or_default() += 1;
+        } else {
+            idx += 1;
+        }
+    }
+    counts
+}
+
+/// Adds the counts of `from` into `into`.
+fn merge_mentions(mut into: ProdAndTestMentions, from: ProdAndTestMentions) -> ProdAndTestMentions {
+    for (target, source) in [(&mut into.0, from.0), (&mut into.1, from.1)] {
+        for (name, count) in source {
+            *target.entry(name).or_default() += count;
+        }
+    }
+    into
+}
+
 /// Counts identifier tokens across repository files outside `surveyed` matching `is_lang`,
-/// split into `(prod_mentions, test_mentions)` so subpath scans respect repo-wide callers.
+/// split into `(prod_mentions, test_mentions)` so subpath scans respect repo-wide callers. The
+/// files are read in parallel, from one walk of the repository per process.
 pub(super) fn repo_external_mentions(
     tree: crate::ledger::Tree<'_>,
     surveyed: &HashSet<&std::path::Path>,
-    is_lang: impl Fn(&std::path::Path) -> bool,
-    is_test: impl Fn(&std::path::Path) -> bool,
-) -> (HashMap<String, usize>, HashMap<String, usize>) {
-    let mut prod = HashMap::new();
-    let mut test = HashMap::new();
+    is_lang: impl Fn(&std::path::Path) -> bool + Sync,
+    is_test: impl Fn(&std::path::Path) -> bool + Sync,
+) -> ProdAndTestMentions {
+    use rayon::prelude::*;
     let Some(root) = tree.top else {
-        return (prod, test);
+        return (HashMap::new(), HashMap::new());
     };
-    let walker = ignore::WalkBuilder::new(root).build();
-    for entry in walker.flatten() {
-        if !entry.file_type().is_some_and(|ft| ft.is_file()) {
-            continue;
-        }
-        let path = entry.path();
-        if !is_lang(path) || surveyed.contains(path) {
-            continue;
-        }
-        if let Ok(rel) = path.strip_prefix(root)
-            && surveyed.contains(rel)
-        {
-            continue;
-        }
-        let Ok(contents) = std::fs::read_to_string(path) else {
-            continue;
-        };
-        let target = if is_test(path) { &mut test } else { &mut prod };
-        let bytes = contents.as_bytes();
-        let mut idx = 0;
-        while idx < bytes.len() {
-            let b = bytes[idx];
-            if b.is_ascii_alphabetic() || b == b'_' || b == b'$' {
-                let start = idx;
-                idx += 1;
-                while idx < bytes.len()
-                    && (bytes[idx].is_ascii_alphanumeric()
-                        || bytes[idx] == b'_'
-                        || bytes[idx] == b'$')
-                {
-                    idx += 1;
-                }
-                *target.entry(contents[start..idx].to_owned()).or_default() += 1;
+    let external: Vec<std::path::PathBuf> = (crate::ledger::gix_source::walked_repo_files(root)
+        .into_iter())
+    .filter(|path| {
+        is_lang(path)
+            && !surveyed.contains(path.as_path())
+            && !path
+                .strip_prefix(root)
+                .is_ok_and(|rel| surveyed.contains(rel))
+    })
+    .collect();
+    external
+        .par_iter()
+        .filter_map(|path| {
+            let contents = std::fs::read_to_string(path).ok()?;
+            let counts: HashMap<String, usize> = (identifier_counts(&contents).into_iter())
+                .map(|(name, count)| (name.to_owned(), count))
+                .collect();
+            Some(if is_test(path) {
+                (HashMap::new(), counts)
             } else {
-                idx += 1;
-            }
-        }
-    }
-    (prod, test)
+                (counts, HashMap::new())
+            })
+        })
+        .reduce(|| (HashMap::new(), HashMap::new()), merge_mentions)
 }
 
 /// For each parameter, the calls that pass it. `None` when a call cannot be matched to the parameters.
