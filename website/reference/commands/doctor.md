@@ -14,7 +14,7 @@ flowchart LR
 - **Read-only report (`xpd doctor`):** Prints planned changes, conflicts, managed test files (`tests/conftest.py` and `tests/ruff.toml`), benchmark hints, and a unified diff without touching disk or creating `<git-common-dir>/xpd-ledger.sqlite`.
 - **CI / hook check (`xpd doctor --check`):** Runs isolated `ruff`, `uv lock --check`, `UV_LOCKED=1 ty check`, and `pytest --collect-only` probes under an empty `XDG_CONFIG_HOME`, exiting `1` on unwaived drift or `2` on invalid schema/waivers/conflicting overlays.
 - **Durable apply (`xpd doctor --apply [--overlay ...]`):** Runs the deterministic `xpd.doctor.workflow` Duroxide orchestration in `<git-common-dir>/xpd-ledger.sqlite` (`Snapshot -> WriteFiles -> RefreshLocks -> Verify`), rolling back every touched file to exact pre-apply bytes on failure.
-- **Interactive workflow (`start`, `waive`, `status`, `resume`):** Start a tracked workflow, record strict-core waivers with mandatory `--reason` (surfaced as `RecordedDebt` in `xpd audit --fail-on-debt-increase`), inspect status, or resume an interrupted run.
+- **Interactive workflow (`start`, `waive`, `status`, `resume`):** Start a tracked workflow, record strict-core waivers with a mandatory reason (surfaced as `RecordedDebt` in `xpd audit --fail-on-debt-increase`), inspect status, or resume an interrupted run.
 - **Machine-readable spec (`xpd doctor --dump-spec [--overlay ...]`):** Emits the composed `EffectiveSpec` JSON.
 
 ## Composable overlays
@@ -25,3 +25,16 @@ Select overlays via `--overlay` or `[tool.xpd.doctor].overlays`:
 - **Targets:** `pure-lib`, `cli-app`, `pep723-script`, `container`.
 - **Domain typing & lint:** `pure-python`, `scientific`, `legacy-baseline`, `py314`.
 - **Profiling & benchmarking:** `perf`, `bench` (exports benchmark hints to `xpd optimize`).
+
+## Exit status
+
+- `0`: Project configuration matches the composed strict core and overlays, or `--apply` converged cleanly.
+- `1`: Unwaived drift or verification failures remain under `--check` or `--apply`.
+- `2`: Invalid configuration, unknown or conflicting overlays, or schema/waiver errors.
+
+## Example
+
+```console
+$ xpd doctor --help | sed -n '/^Usage:/p'
+Usage: xpd doctor [OPTIONS] [COMMAND]
+```
