@@ -1169,8 +1169,15 @@ fn verify_legacy_ini_options_blocks(h: &Harness, dir: &Path, name: &str) -> Resu
         plan["conflicts"]
     );
     ensure!(
-        !has_change_id(&plan, "pytest:native-toml-table"),
-        "`{name}` must not emit legacy pytest:native-toml-table change, got {}",
+        !plan["changes"].as_array().is_some_and(|items| {
+            items.iter().any(|c| {
+                c["path"].as_str() == Some("tool.pytest.ini_options")
+                    || c["id"]
+                        .as_str()
+                        .is_some_and(|id| id.contains("native-toml"))
+            })
+        }),
+        "`{name}` must not emit legacy ini_options migration change, got {}",
         plan["changes"]
     );
     let diff = plan["diff"].as_str().context("plan missing diff")?;
@@ -1231,8 +1238,15 @@ fn case_legacy_pytest_ini_options_rejected(h: &Harness) -> Result<()> {
         "native-only [tool.pytest] control must not report pytest:legacy-ini-options"
     );
     ensure!(
-        !has_change_id(&plan, "pytest:native-toml-table"),
-        "native-only [tool.pytest] control must not emit pytest:native-toml-table"
+        !plan["changes"].as_array().is_some_and(|items| {
+            items.iter().any(|c| {
+                c["path"].as_str() == Some("tool.pytest.ini_options")
+                    || c["id"]
+                        .as_str()
+                        .is_some_and(|id| id.contains("native-toml"))
+            })
+        }),
+        "native-only [tool.pytest] control must not emit ini_options migration change"
     );
     Ok(())
 }
@@ -1279,13 +1293,26 @@ fn verify_tool_only_exclude_newer_preserved(
     Ok(())
 }
 
+fn has_exclude_newer_pkg_change(plan: &Value) -> bool {
+    plan["changes"].as_array().is_some_and(|items| {
+        items.iter().any(|c| {
+            c["id"]
+                .as_str()
+                .is_some_and(|id| id.contains("exclude-newer-package"))
+                || c["path"]
+                    .as_str()
+                    .is_some_and(|p| p.contains("exclude-newer-package"))
+        })
+    })
+}
+
 fn case_exclude_newer_package_user_owned(h: &Harness) -> Result<()> {
     let pkg_absent = h.repo("excl-pkg-absent")?;
     write_legacy_profile_fixture(&pkg_absent, LEGACY_PROFILE_BASE)?;
     let plan = xpd_json(h, &pkg_absent, &["doctor", "--format", "json"], 0)?;
     ensure!(
-        !has_change_id(&plan, "uv:exclude-newer-package:ty"),
-        "absent exclude-newer-package must never plan uv:exclude-newer-package:ty, got {}",
+        !has_exclude_newer_pkg_change(&plan),
+        "absent exclude-newer-package must never plan any override change, got {}",
         plan["changes"]
     );
     let diff = plan["diff"].as_str().context("plan missing diff")?;
@@ -1310,8 +1337,8 @@ fn case_exclude_newer_package_user_owned(h: &Harness) -> Result<()> {
     for pass in [1, 2] {
         let plan = xpd_json(h, &pkg_user_ty, &["doctor", "--format", "json"], 0)?;
         ensure!(
-            !has_change_id(&plan, "uv:exclude-newer-package:ty"),
-            "user ty=false pass {pass} must not plan uv:exclude-newer-package:ty"
+            !has_exclude_newer_pkg_change(&plan),
+            "user ty=false pass {pass} must not plan any exclude-newer-package change"
         );
         xpd_json(
             h,
@@ -1352,8 +1379,8 @@ fn case_exclude_newer_package_user_owned(h: &Harness) -> Result<()> {
     )?;
     let plan_other = xpd_json(h, &pkg_other_plan, &["doctor", "--format", "json"], 0)?;
     ensure!(
-        !has_change_id(&plan_other, "uv:exclude-newer-package:ty"),
-        "other-cutoff packaged plan must not plan uv:exclude-newer-package:ty"
+        !has_exclude_newer_pkg_change(&plan_other),
+        "other-cutoff packaged plan must not plan any exclude-newer-package change"
     );
     let diff_other = plan_other["diff"].as_str().context("plan missing diff")?;
     ensure!(
