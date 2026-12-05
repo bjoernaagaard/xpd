@@ -1,4 +1,4 @@
-//! Schema-7 `[tool.xpd.doctor]` configuration, overlay identifiers, and strict-core waivers.
+//! `[tool.xpd.doctor]` configuration, overlay identifiers, and strict-core waivers.
 
 use std::collections::BTreeSet;
 use std::fmt;
@@ -8,14 +8,14 @@ use anyhow::{Context, Result, bail, ensure};
 use serde::{Deserialize, Serialize};
 use toml_edit::{Array, DocumentMut, InlineTable, Item, Table, TableLike, Value};
 
-/// Current schema version written to `[tool.xpd.doctor]`.
-pub const SCHEMA: u32 = 7;
-
-/// Current revision number for the schema-7 doctor specification.
-pub const REVISION: u32 = 1;
-
-/// Dotted path to the schema-7 doctor configuration table in `pyproject.toml`.
+/// Dotted path to the doctor configuration table in `pyproject.toml`.
 pub const TABLE: [&str; 3] = ["tool", "xpd", "doctor"];
+
+/// Keys `xpd doctor` reads from `[tool.xpd.doctor]`.
+const KNOWN_DOCTOR_KEYS: [&str; 2] = ["overlays", "waivers"];
+
+/// Stale version keys older doctors wrote into `[tool.xpd.doctor]`; `--apply` strips them.
+const STALE_VERSION_KEYS: [&str; 2] = ["schema", "revision"];
 
 /// Composable capability overlays layered on top of the strict core.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -209,33 +209,18 @@ impl Waiver {
 }
 
 /// Project-level `[tool.xpd.doctor]` configuration parsed from `pyproject.toml`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DoctorConfig {
-    /// Schema version recorded in the project (`7`).
-    pub schema: u32,
-    /// Spec revision recorded in the project.
-    pub revision: u32,
     /// Declared overlays in canonical order.
     pub overlays: BTreeSet<Overlay>,
     /// Explicit strict-core waivers recorded in `pyproject.toml`.
     pub waivers: Vec<Waiver>,
 }
 
-impl Default for DoctorConfig {
-    fn default() -> Self {
-        Self {
-            schema: SCHEMA,
-            revision: REVISION,
-            overlays: BTreeSet::new(),
-            waivers: Vec::new(),
-        }
-    }
-}
-
 /// Result of parsing `[tool.xpd.doctor]` from a `pyproject.toml` document.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LoadedConfig {
-    /// Project has a valid `[tool.xpd.doctor]` schema-7 table.
+    /// Project has a valid `[tool.xpd.doctor]` table.
     Current(DoctorConfig),
     /// Project has no `[tool.xpd.doctor]` table yet.
     Absent,
@@ -272,29 +257,47 @@ pub fn validate_overlays(overlays: &BTreeSet<Overlay>) -> Result<()> {
     Ok(())
 }
 
-/// Reads `[tool.xpd.doctor]` from a parsed `DocumentMut`, validating schema, overlays, and waivers.
+/// Whether `[tool.xpd.doctor]` still holds a stale `schema` or `revision` key.
+pub fn doctor_table_has_stale_version_keys(doc: &DocumentMut) -> bool {
+    nested_table(doc.as_table(), &TABLE)
+        .is_some_and(|table| STALE_VERSION_KEYS.iter().any(|key| table.contains_key(key)))
+}
+
+/// Keys in `[tool.xpd.doctor]` that are neither read by `xpd doctor` nor stale version keys.
+pub fn unknown_doctor_keys(doc: &DocumentMut) -> Vec<String> {
+    nested_table(doc.as_table(), &TABLE).map_or_else(Vec::new, |table| {
+        table
+            .iter()
+            .map(|(key, _)| key)
+            .filter(|key| !KNOWN_DOCTOR_KEYS.contains(key) && !STALE_VERSION_KEYS.contains(key))
+            .map(str::to_owned)
+            .collect()
+    })
+}
+
+/// Removes stale `schema` and `revision` keys from `[tool.xpd.doctor]`, leaving other keys and comments in place.
+pub fn strip_stale_version_keys(doc: &mut DocumentMut) {
+    if let Some(table) = doc
+        .get_mut("tool")
+        .and_then(|tool| tool.get_mut("xpd"))
+        .and_then(|xpd| xpd.get_mut("doctor"))
+        .and_then(Item::as_table_like_mut)
+    {
+        for key in STALE_VERSION_KEYS {
+            table.remove(key);
+        }
+    }
+}
+
+/// Reads `[tool.xpd.doctor]` from a parsed `DocumentMut`, validating overlays and waivers.
 ///
 /// # Errors
 ///
-/// Returns an error if the schema version, overlay names, or waiver records are invalid.
+/// Returns an error if overlay names or waiver records are invalid.
 pub fn read_doctor_config(doc: &DocumentMut) -> Result<LoadedConfig> {
     let Some(table) = nested_table(doc.as_table(), &TABLE) else {
         return Ok(LoadedConfig::Absent);
     };
-    let schema = table
-        .get("schema")
-        .and_then(Item::as_integer)
-        .and_then(|v| u32::try_from(v).ok())
-        .unwrap_or(SCHEMA);
-    ensure!(
-        schema == SCHEMA,
-        "[tool.xpd.doctor].schema is {schema}, expected {SCHEMA}"
-    );
-    let revision = table
-        .get("revision")
-        .and_then(Item::as_integer)
-        .and_then(|v| u32::try_from(v).ok())
-        .unwrap_or(REVISION);
     let mut overlays = BTreeSet::new();
     if let Some(items) = table.get("overlays") {
         let array = items
@@ -326,12 +329,7 @@ pub fn read_doctor_config(doc: &DocumentMut) -> Result<LoadedConfig> {
             bail!("[tool.xpd.doctor].waivers must be an array of tables");
         }
     }
-    Ok(LoadedConfig::Current(DoctorConfig {
-        schema,
-        revision,
-        overlays,
-        waivers,
-    }))
+    Ok(LoadedConfig::Current(DoctorConfig { overlays, waivers }))
 }
 
 /// Writes `[tool.xpd.doctor]` into `doc` in place while preserving surrounding tables and comments.
@@ -347,8 +345,9 @@ pub fn write_doctor_config(doc: &mut DocumentMut, config: &DoctorConfig) -> Resu
     let tool_table = ensure_table(doc.as_table_mut(), "tool")?;
     let xpd_table = ensure_table(tool_table, "xpd")?;
     let doctor_table = ensure_table(xpd_table, "doctor")?;
-    doctor_table.insert("schema", toml_edit::value(i64::from(config.schema)));
-    doctor_table.insert("revision", toml_edit::value(i64::from(config.revision)));
+    for key in STALE_VERSION_KEYS {
+        doctor_table.remove(key);
+    }
     let mut overlays_array = Array::new();
     for overlay in &config.overlays {
         overlays_array.push(overlay.as_str());

@@ -10,8 +10,9 @@ use serde::Serialize;
 use toml_edit::{Array, DocumentMut, InlineTable, Item, Table, Value};
 
 use super::config::{
-    DoctorConfig, LoadedConfig, Overlay, REVISION, SCHEMA, Waiver, ensure_table, nested_table,
-    read_doctor_config, validate_overlays, write_doctor_config,
+    DoctorConfig, LoadedConfig, Overlay, Waiver, doctor_table_has_stale_version_keys, ensure_table,
+    nested_table, read_doctor_config, strip_stale_version_keys, unknown_doctor_keys,
+    validate_overlays, write_doctor_config,
 };
 use super::overlays::{compose, detect_overlays};
 use super::spec::{CONFTEST_REQUIRED_MARKERS, EffectiveSpec};
@@ -72,8 +73,6 @@ pub struct ManagedFile {
 /// Complete read-only plan produced without booting Tokio or touching disk.
 #[derive(Debug, Clone, Serialize)]
 pub struct DoctorPlan {
-    pub schema: u32,
-    pub revision: u32,
     pub root: PathBuf,
     pub overlays: BTreeSet<Overlay>,
     pub waivers: Vec<Waiver>,
@@ -156,7 +155,7 @@ macro_rules! bool_target {
 ///
 /// # Errors
 ///
-/// Returns an error if `pyproject.toml` is invalid TOML, `[tool.xpd.doctor]` has invalid schema/waivers, or conflicting overlays are requested.
+/// Returns an error if `pyproject.toml` is invalid TOML, `[tool.xpd.doctor]` has invalid overlays/waivers, or conflicting overlays are requested.
 pub fn compute_plan(root: &Path, request: &PlanRequest) -> Result<DoctorPlan> {
     let pyproject_path = root.join("pyproject.toml");
     let pyproject_before = if pyproject_path.is_file() {
@@ -191,6 +190,7 @@ pub fn compute_plan(root: &Path, request: &PlanRequest) -> Result<DoctorPlan> {
     let mut conflicts = Vec::new();
     let mut managed_files = Vec::new();
     reject_legacy_profile(&doc, &mut conflicts);
+    reject_unknown_doctor_keys(&doc, &mut conflicts);
 
     let waiver_ids: BTreeSet<String> = config.waivers.iter().map(|w| w.id.clone()).collect();
     let uses_pytest = if project_uses_pytest(root, &doc) {
@@ -245,8 +245,6 @@ pub fn compute_plan(root: &Path, request: &PlanRequest) -> Result<DoctorPlan> {
     );
 
     Ok(DoctorPlan {
-        schema: SCHEMA,
-        revision: REVISION,
         root: root.to_path_buf(),
         overlays: config.overlays,
         waivers: config.waivers,
@@ -273,12 +271,23 @@ fn reject_legacy_profile(doc: &DocumentMut, conflicts: &mut Vec<DoctorConflict>)
     }
 }
 
+/// Pushes a blocking `xpd:unknown-doctor-key` conflict for every key `[tool.xpd.doctor]` does not define.
+fn reject_unknown_doctor_keys(doc: &DocumentMut, conflicts: &mut Vec<DoctorConflict>) {
+    for key in unknown_doctor_keys(doc) {
+        conflicts.push(DoctorConflict {
+            file: PathBuf::from("pyproject.toml"),
+            message: format!(
+                "xpd:unknown-doctor-key: [tool.xpd.doctor].{key} is not a doctor setting; remove it by hand"
+            ),
+            severity: DriftSeverity::Blocking,
+        });
+    }
+}
+
 fn resolve_config(root: &Path, doc: &DocumentMut, request: &PlanRequest) -> Result<DoctorConfig> {
     let mut config = match read_doctor_config(doc)? {
         LoadedConfig::Current(cfg) => cfg,
         LoadedConfig::Absent => DoctorConfig {
-            schema: SCHEMA,
-            revision: REVISION,
             overlays: detect_overlays(root, doc),
             waivers: Vec::new(),
         },
@@ -1275,23 +1284,34 @@ fn stamp_doctor_table(
     config: &DoctorConfig,
     changes: &mut Vec<DoctorChange>,
 ) -> Result<()> {
-    let stamp_needed = match read_doctor_config(doc)? {
+    let config_changed = match read_doctor_config(doc)? {
         LoadedConfig::Current(existing) => existing != *config,
         LoadedConfig::Absent => true,
     };
-    if stamp_needed {
-        write_doctor_config(doc, config)?;
-        changes.push(DoctorChange {
-            id: "xpd:doctor-table".to_owned(),
-            tool: "xpd",
-            tier: PolicyTier::StrictCore,
-            severity: DriftSeverity::Blocking,
-            path: "tool.xpd.doctor".to_owned(),
-            old: "<missing>".to_owned(),
-            new: format!("schema = {SCHEMA}, revision = {REVISION}"),
-            reason: "Record schema-7 doctor overlays and waivers in [tool.xpd.doctor].".to_owned(),
-        });
+    let stale_version_keys = doctor_table_has_stale_version_keys(doc);
+    if !config_changed && !stale_version_keys {
+        return Ok(());
     }
+    if config_changed {
+        write_doctor_config(doc, config)?;
+    } else {
+        strip_stale_version_keys(doc);
+    }
+    let overlays: Vec<&str> = config.overlays.iter().map(|o| o.as_str()).collect();
+    changes.push(DoctorChange {
+        id: "xpd:doctor-table".to_owned(),
+        tool: "xpd",
+        tier: PolicyTier::StrictCore,
+        severity: DriftSeverity::Blocking,
+        path: "tool.xpd.doctor".to_owned(),
+        old: if stale_version_keys {
+            "stale schema/revision keys".to_owned()
+        } else {
+            "<missing>".to_owned()
+        },
+        new: format!("overlays = [{}]", overlays.join(", ")),
+        reason: "Record doctor overlays and waivers in [tool.xpd.doctor] and strip stale schema/revision keys.".to_owned(),
+    });
     Ok(())
 }
 

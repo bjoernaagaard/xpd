@@ -256,8 +256,9 @@ def check_doctor(binary: str, env: dict[str, str], errors: list[str]) -> None:
     else:
         try:
             doc_json = json.loads(doc_proc.stdout)
-            if doc_json.get("schema") != spec["schema"] or doc_json.get("revision") != spec["revision"]:
-                errors.append("`xpd doctor --format json` schema/revision mismatch with --dump-spec")
+            stale = [key for key in ("schema", "revision") if key in doc_json or key in spec]
+            if stale:
+                errors.append(f"`xpd doctor` JSON or --dump-spec still emits doctor {stale}")
         except json.JSONDecodeError as exc:
             errors.append(f"`xpd doctor --format json` invalid JSON: {exc}")
 

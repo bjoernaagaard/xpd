@@ -109,7 +109,8 @@ fn run() -> Result<usize> {
     case_fail_closed_mutations(&h)?;
     case_duroxide_rollback_resume_and_debt(&h)?;
     case_legacy_profile_rejected(&h)?;
-    Ok(6)
+    case_schema_free_doctor_table(&h)?;
+    Ok(7)
 }
 
 const OWNERSHIP_PYPROJECT: &str = "# User top comment must survive\n\
@@ -845,6 +846,158 @@ fn verify_legacy_profile_blocks(h: &Harness, dir: &Path, name: &str) -> Result<(
     ensure!(
         before == after,
         "`{name}` refused --apply changed pyproject.toml ({before} -> {after})"
+    );
+    Ok(())
+}
+
+const DOCTOR_TABLE_COMMENT: &str = "# doctor overlays chosen by hand";
+
+const WAIVER_COMMENT: &str = "# reviewed waiver";
+
+fn stale_doctor_table(version_keys: &str) -> String {
+    format!(
+        "\n{DOCTOR_TABLE_COMMENT}\n[tool.xpd.doctor]\n{version_keys}overlays = [\"uv-build\"]\n\n[[tool.xpd.doctor.waivers]]\n{WAIVER_COMMENT}\nid = \"ruff:S608\"\nreason = \"table name is a module constant\"\n"
+    )
+}
+
+fn ensure_no_version_fields(label: &str, json: &Value) -> Result<()> {
+    for key in ["schema", "revision"] {
+        ensure!(
+            json.get(key).is_none(),
+            "{label} must not emit doctor `{key}`, got {}",
+            json[key]
+        );
+    }
+    Ok(())
+}
+
+fn has_blocking_change(plan: &Value, id: &str) -> bool {
+    plan["changes"].as_array().is_some_and(|items| {
+        items
+            .iter()
+            .any(|c| c["id"].as_str() == Some(id) && c["severity"].as_str() == Some("blocking"))
+    })
+}
+
+fn has_unknown_doctor_key_conflict(plan: &Value) -> bool {
+    plan["conflicts"].as_array().is_some_and(|items| {
+        items.iter().any(|c| {
+            c["severity"].as_str() == Some("blocking")
+                && c["message"]
+                    .as_str()
+                    .is_some_and(|m| m.contains("xpd:unknown-doctor-key") && m.contains("foo"))
+        })
+    })
+}
+
+fn xpd_json(h: &Harness, dir: &Path, args: &[&str], expected_exit: i32) -> Result<Value> {
+    let out = h.xpd(args, dir)?;
+    ensure!(
+        out.status.code() == Some(expected_exit),
+        "`xpd {}` in {} expected exit {expected_exit}, got {:?}: {}{}",
+        args.join(" "),
+        dir.display(),
+        out.status.code(),
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    serde_json::from_slice(&out.stdout)
+        .with_context(|| format!("`xpd {}` emitted invalid JSON", args.join(" ")))
+}
+
+fn doctor_table_keys(pyproject: &str) -> Result<Vec<String>> {
+    let doc: toml_edit::DocumentMut = pyproject.parse().context("cannot parse pyproject.toml")?;
+    let table = doc["tool"]["xpd"]["doctor"]
+        .as_table_like()
+        .context("pyproject.toml lacks [tool.xpd.doctor]")?;
+    Ok(table.iter().map(|(key, _)| key.to_owned()).collect())
+}
+
+fn case_schema_free_doctor_table(h: &Harness) -> Result<()> {
+    let absent = h.repo("schema-free-absent")?;
+    write_legacy_profile_fixture(&absent, LEGACY_PROFILE_BASE)?;
+    let plan = xpd_json(h, &absent, &["doctor", "--format", "json"], 0)?;
+    ensure_no_version_fields("absent-table plan JSON", &plan)?;
+    let spec = xpd_json(h, &absent, &["doctor", "--dump-spec"], 0)?;
+    ensure_no_version_fields("--dump-spec", &spec)?;
+    let audit = xpd_json(h, &absent, &["audit", ".", "--format", "json"], 0)?;
+    ensure!(
+        audit["doctor"].is_object(),
+        "audit JSON must embed a doctor summary, got {}",
+        audit["doctor"]
+    );
+    ensure_no_version_fields("audit doctor summary", &audit["doctor"])?;
+    xpd_json(h, &absent, &["doctor", "--apply", "--format", "json"], 0)?;
+    let keys = doctor_table_keys(&fs::read_to_string(absent.join("pyproject.toml"))?)?;
+    ensure!(
+        keys == ["overlays"],
+        "absent-table --apply must write only overlays, got keys {keys:?}"
+    );
+    xpd_json(h, &absent, &["doctor", "--check", "--format", "json"], 0)?;
+
+    let stale_variants = [
+        ("schema-free-schema6", "schema = 6\n"),
+        ("schema-free-schema7", "schema = 7\nrevision = 1\n"),
+        ("schema-free-arbitrary", "schema = 913\nrevision = 42\n"),
+    ];
+    for (name, version_keys) in stale_variants {
+        let dir = h.repo(name)?;
+        let pyproject = format!("{LEGACY_PROFILE_BASE}{}", stale_doctor_table(version_keys));
+        write_legacy_profile_fixture(&dir, &pyproject)?;
+        let plan = xpd_json(h, &dir, &["doctor", "--format", "json"], 0)?;
+        ensure_no_version_fields(&format!("`{name}` plan JSON"), &plan)?;
+        ensure!(
+            has_blocking_change(&plan, "xpd:doctor-table"),
+            "`{name}` plan must report blocking xpd:doctor-table drift, got {}",
+            plan["changes"]
+        );
+        xpd_json(h, &dir, &["doctor", "--check", "--format", "json"], 1)?;
+        xpd_json(h, &dir, &["doctor", "--apply", "--format", "json"], 0)?;
+        let after = fs::read_to_string(dir.join("pyproject.toml"))?;
+        let keys = doctor_table_keys(&after)?;
+        ensure!(
+            keys == ["overlays", "waivers"],
+            "`{name}` --apply must strip schema/revision and keep overlays and waivers, got keys {keys:?}"
+        );
+        for kept in [
+            DOCTOR_TABLE_COMMENT,
+            WAIVER_COMMENT,
+            "overlays = [\"uv-build\"]",
+            "reason = \"table name is a module constant\"",
+        ] {
+            ensure!(
+                after.lines().any(|line| line.trim() == kept),
+                "`{name}` --apply dropped user line `{kept}`"
+            );
+        }
+        let rerun = xpd_json(h, &dir, &["doctor", "--check", "--format", "json"], 0)?;
+        ensure!(
+            !has_blocking_change(&rerun, "xpd:doctor-table"),
+            "`{name}` run 2 must converge without xpd:doctor-table drift"
+        );
+    }
+
+    let unknown = h.repo("schema-free-unknown-key")?;
+    let pyproject = format!("{LEGACY_PROFILE_BASE}{}", stale_doctor_table("foo = 1\n"));
+    write_legacy_profile_fixture(&unknown, &pyproject)?;
+    let path = unknown.join("pyproject.toml");
+    let before = sha256_hex(&fs::read(&path)?);
+    let plan = xpd_json(h, &unknown, &["doctor", "--format", "json"], 0)?;
+    ensure!(
+        has_unknown_doctor_key_conflict(&plan),
+        "foo = 1 must report a blocking xpd:unknown-doctor-key conflict, got {}",
+        plan["conflicts"]
+    );
+    xpd_json(h, &unknown, &["doctor", "--check", "--format", "json"], 1)?;
+    let apply = h.xpd(&["doctor", "--apply", "--format", "json"], &unknown)?;
+    ensure!(
+        !apply.status.success(),
+        "--apply must refuse while [tool.xpd.doctor] holds unknown key foo"
+    );
+    let after = sha256_hex(&fs::read(&path)?);
+    ensure!(
+        before == after,
+        "refused --apply on foo = 1 changed pyproject.toml ({before} -> {after})"
     );
     Ok(())
 }

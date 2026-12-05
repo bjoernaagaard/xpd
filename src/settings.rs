@@ -33,7 +33,7 @@ const PROJECT_FILE: &str = "pyproject.toml";
 const PROJECT_TABLE: [&str; 2] = ["tool", "xpd"];
 /// The key of the house style.
 const STYLE: &str = "style";
-/// The key of the schema-7 doctor record, which only the project file holds.
+/// The key of the doctor record, which only the project file holds.
 const DOCTOR: &str = "doctor";
 /// The key of the recorded size ratchet, which only the project file holds.
 const RATCHET: &str = "ratchet";

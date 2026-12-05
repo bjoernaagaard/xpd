@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Serialize;
 
-use super::config::{Overlay, REVISION, SCHEMA};
+use super::config::Overlay;
 
 /// Pinned Ruff release matching `mise.toml`.
 pub const RUFF_RELEASE: &str = "0.17.6";
@@ -156,8 +156,6 @@ pub struct PackagingSpec {
 /// Complete composed specification evaluated against a repository.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct EffectiveSpec {
-    pub schema: u32,
-    pub revision: u32,
     pub pins: BTreeMap<String, String>,
     pub overlays: BTreeSet<Overlay>,
     pub ruff: RuffSpec,
@@ -207,8 +205,6 @@ pub fn strict_core() -> EffectiveSpec {
     pins.insert("uv".to_owned(), UV_RELEASE.to_owned());
 
     EffectiveSpec {
-        schema: SCHEMA,
-        revision: REVISION,
         pins,
         overlays: BTreeSet::new(),
         ruff: strict_ruff(),

@@ -8,13 +8,7 @@ use super::planner::{DoctorPlan, DriftSeverity};
 pub fn render_plan_text(plan: &DoctorPlan) -> String {
     let mut out = String::new();
     let overlays: Vec<&str> = plan.overlays.iter().map(|o| o.as_str()).collect();
-    let _ = writeln!(
-        out,
-        "xpd doctor (schema {}, revision {}, overlays: [{}])",
-        plan.schema,
-        plan.revision,
-        overlays.join(", ")
-    );
+    let _ = writeln!(out, "xpd doctor (overlays: [{}])", overlays.join(", "));
 
     if plan.changes.is_empty() && plan.conflicts.is_empty() {
         let _ = writeln!(out, "No drift detected.");
