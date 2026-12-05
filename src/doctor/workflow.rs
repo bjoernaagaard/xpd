@@ -3,6 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::env;
 use std::fs;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Arc;
@@ -25,7 +26,7 @@ use crate::rusqlite_provider::RusqliteProvider;
 
 use super::config::{Overlay, Waiver};
 use super::planner::{DoctorPlan, DriftSeverity, PlanRequest, compute_plan};
-use super::verify::{ProbeMode, find_executable, run_live_probes};
+use super::verify::{ProbeMode, ScratchDir, find_executable, run_live_probes, run_ty_config_probe};
 
 /// Registered Duroxide orchestration name for durable `xpd doctor` runs.
 pub const ORCHESTRATION: &str = "xpd.doctor.workflow";
@@ -36,6 +37,8 @@ const ACT_REFRESH_LOCKS: &str = "xpd.doctor.refresh_locks";
 const ACT_VERIFY: &str = "xpd.doctor.verify";
 const ACT_ROLLBACK: &str = "xpd.doctor.rollback";
 const WAIT_TIMEOUT: Duration = Duration::from_secs(300);
+/// Root lockfile snapshotted before `ACT_REFRESH_LOCKS` and restored or removed on rollback.
+const LOCK_FILE: &str = "uv.lock";
 
 /// Execution mode for starting a durable doctor workflow instance.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -696,17 +699,26 @@ async fn execute_apply_pipeline(
     Ok(())
 }
 
+/// Restores `files_before`; a failed restore marks the run `Failed` and keeps both causes in `error`.
 async fn rollback_with_error(
     ctx: &OrchestrationContext,
     state: &mut DoctorRunState,
     files_before: BTreeMap<String, Option<String>>,
     err: String,
 ) -> std::result::Result<(), String> {
-    let _ = ctx
+    match ctx
         .schedule_activity_typed::<_, ()>(ACT_ROLLBACK, &RollbackInput { files_before })
-        .await;
-    state.stage = DoctorStage::RolledBack;
-    state.error = Some(err);
+        .await
+    {
+        Ok(()) => {
+            state.stage = DoctorStage::RolledBack;
+            state.error = Some(err);
+        }
+        Err(restore_err) => {
+            state.stage = DoctorStage::Failed;
+            state.error = Some(format!("{err}; rollback failed: {restore_err}"));
+        }
+    }
     Ok(())
 }
 
@@ -745,8 +757,20 @@ fn act_snapshot(root: &Path, input: SnapshotInput) -> Result<SnapshotOutput> {
         .collect();
 
     let needs_lock_refresh = !plan.spec.packaging.tool_only_pyproject
-        && (plan.pyproject_before.is_some() || root.join("uv.lock").is_file())
-        && (root.join("uv.lock").is_file() || plan.changes.iter().any(|c| c.tool == "uv"));
+        && (plan.pyproject_before.is_some() || root.join(LOCK_FILE).is_file());
+    if needs_lock_refresh {
+        let lock_path = root.join(LOCK_FILE);
+        let lock_before = match fs::read_to_string(&lock_path) {
+            Ok(text) => Some(text),
+            Err(err) if err.kind() == ErrorKind::NotFound => None,
+            Err(err) => {
+                return Err(err)
+                    .with_context(|| format!("cannot snapshot {}", lock_path.display()));
+            }
+        };
+        snapshot_hashes.insert(LOCK_FILE.to_owned(), lock_before.as_deref().map(str_sha256));
+        files_before.insert(LOCK_FILE.to_owned(), lock_before);
+    }
 
     Ok(SnapshotOutput {
         overlays: plan.overlays,
@@ -777,8 +801,7 @@ fn act_refresh_locks(root: &Path) -> Result<()> {
     let Some(uv) = find_executable("uv", root) else {
         return Ok(());
     };
-    let xdg = env::temp_dir().join(format!("xpd-doctor-lock-xdg-{}", std::process::id()));
-    fs::create_dir_all(&xdg)?;
+    let xdg = ScratchDir::create("lock-xdg")?;
     let mut cmd = Command::new(&uv);
     cmd.current_dir(root).arg("lock");
     for (key, _) in env::vars_os() {
@@ -787,9 +810,8 @@ fn act_refresh_locks(root: &Path) -> Result<()> {
         }
     }
     cmd.env_remove("UV_LOCKED");
-    cmd.env("XDG_CONFIG_HOME", &xdg);
+    cmd.env("XDG_CONFIG_HOME", xdg.path());
     let output = cmd.output().context("cannot execute `uv lock`")?;
-    let _ = fs::remove_dir_all(&xdg);
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr);
         bail!("`uv lock` failed ({}): {}", output.status, stderr.trim());
@@ -811,7 +833,7 @@ fn act_verify(root: &Path, input: VerifyInput) -> Result<()> {
         plan.changes.len(),
         plan.conflicts.len()
     );
-    let probes = run_live_probes(root, ProbeMode::Offline)?;
+    let probes = run_live_probes(root, &plan.spec, ProbeMode::Offline)?;
     if let Some(first) = probes
         .findings
         .iter()
@@ -819,28 +841,55 @@ fn act_verify(root: &Path, input: VerifyInput) -> Result<()> {
     {
         bail!("post-apply tool probe failed: {}", first.message);
     }
+    let ty_config = run_ty_config_probe(root)?;
+    if let Some(first) = ty_config
+        .findings
+        .iter()
+        .find(|f| f.severity == DriftSeverity::Blocking)
+    {
+        bail!("post-apply ty config check failed: {}", first.message);
+    }
     Ok(())
 }
 
+/// Restores every snapshotted file, then fails naming each path that could not be restored or removed.
 fn act_rollback(root: &Path, input: RollbackInput) -> Result<()> {
-    for (rel, before) in input.files_before {
-        let path = root.join(&rel);
-        match before {
-            Some(content) => {
-                if let Some(parent) = path.parent() {
-                    let _ = fs::create_dir_all(parent);
-                }
-                fs::write(&path, content)
-                    .with_context(|| format!("cannot restore {}", path.display()))?;
-            }
-            None => {
-                if path.is_file() {
-                    let _ = fs::remove_file(&path);
-                }
-            }
-        }
-    }
+    let failures: Vec<String> = input
+        .files_before
+        .into_iter()
+        .filter_map(|(rel, before)| {
+            restore_file(&root.join(rel), before)
+                .err()
+                .map(|err| format!("{err:#}"))
+        })
+        .collect();
+    ensure!(
+        failures.is_empty(),
+        "cannot restore {} file(s): {}",
+        failures.len(),
+        failures.join("; ")
+    );
     Ok(())
+}
+
+/// Writes the snapshotted bytes back, or removes a file that did not exist before apply.
+fn restore_file(path: &Path, before: Option<String>) -> Result<()> {
+    match before {
+        Some(content) => {
+            if let Some(parent) = path.parent() {
+                fs::create_dir_all(parent)
+                    .with_context(|| format!("cannot recreate {}", parent.display()))?;
+            }
+            fs::write(path, content).with_context(|| format!("cannot restore {}", path.display()))
+        }
+        None => match fs::remove_file(path) {
+            Ok(()) => Ok(()),
+            Err(err) if err.kind() == ErrorKind::NotFound => Ok(()),
+            Err(err) => {
+                Err(err).with_context(|| format!("cannot remove newly created {}", path.display()))
+            }
+        },
+    }
 }
 
 fn str_sha256(text: &str) -> String {
