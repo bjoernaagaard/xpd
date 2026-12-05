@@ -402,7 +402,7 @@ def plot_confusion_matrix_of(model, X, y):
 
 
 def compat_paths():
-    try:  # xpd: import-fallback
+    try:
         from sklearn.model_selection import train_test_split
     except ImportError:
         from sklearn.cross_validation import train_test_split

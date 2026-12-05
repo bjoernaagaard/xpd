@@ -70,7 +70,7 @@ def imports_that_still_work():
     from mapie.metrics.classification import classification_coverage_score, classification_mean_width_score
     from numpy.typing import ArrayLike, NDArray
 
-    try:  # xpd: import-fallback
+    try:
         from mapie.regression import MapieRegressor
     except ImportError:
         MapieRegressor = None

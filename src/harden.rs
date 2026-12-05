@@ -86,13 +86,10 @@ impl Kind {
             | "python/test-rerun"
             | "python/test-suppressed-health-check"
             | "python/mock-import" => Some(Self::FlakyTest),
-            "python/import-fallback"
-            | "python/pass-through-function"
+            "python/pass-through-function"
             | "python/vague-module-name"
             | "python/symbol-alias"
-            | "python/getattr-shim"
             | "python/parameter-alias"
-            | "python/defensive-type-coercion"
             | "python/import-alias"
             | "python/wildcard-import"
             | "python/hasattr-probe" => None,

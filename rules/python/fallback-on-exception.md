@@ -15,7 +15,7 @@ The rule reports a `try` statement whose body runs a call (not an import) and wh
 
 The rule leaves alone the cases in the list:
 
-- `try`/`except ImportError` blocks, which `python/import-fallback` handles separately.
+- `try`/`except ImportError` blocks.
 - Handlers that catch a specific expected error such as `KeyError` or `ValueError`.
 - Handlers that bind the exception (`except Exception as error:`) to inspect, report, log, or re-raise it.
 - Empty or `pass` handlers.

@@ -180,11 +180,11 @@ def removed_keywords(X, y):
 
 
 def compat_paths():
-    try:  # xpd: import-fallback
+    try:
         from sklego.preprocessing import FormulaicTransformer as Formula  # xpd: import-alias
     except ImportError:
         from sklego.preprocessing import PatsyTransformer as Formula  # xpd: import-alias
-    try:  # xpd: import-fallback
+    try:
         from sklego.meta import GroupedPredictor
     except ImportError:
         from sklego.meta import GroupedEstimator as GroupedPredictor  # xpd: import-alias

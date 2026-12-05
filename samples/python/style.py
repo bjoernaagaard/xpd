@@ -550,22 +550,6 @@ def alias_import_examples() -> tuple[object, object, object]:
     return FilePath, PurePath, json_lib
 
 
-def fallback_import_bad() -> object:
-    try:  # xpd: import-fallback
-        import tomllib as reader_mod  # xpd: import-alias
-    except ImportError:
-        import tomli as reader_mod  # xpd: import-alias
-    return reader_mod
-
-
-def fallback_import_guard() -> object:
-    try:
-        import tomllib
-    except ImportError as error:
-        raise ImportError("Install Python 3.11+ for tomllib") from error
-    return tomllib
-
-
 def read_customer_key(payload: dict[str, str]) -> str | None:
     return payload.get("customer_id") or payload.get("cust_id")  # xpd: dual-key-fallback
 
@@ -580,27 +564,6 @@ def read_customer_attr(record: object) -> object:
 
 def read_customer_attr_or(record: object) -> object:
     return getattr(record, "customer_id", None) or getattr(record, "cust_id", None)  # xpd: dual-key-fallback
-
-
-def __getattr__(name: str) -> object:  # xpd: getattr-shim
-    if name == "LegacyOrder":
-        return OrderService
-    raise AttributeError(name)
-
-
-class ProxyClient:
-    def __init__(self, inner: OrderService) -> None:
-        self._inner = inner
-
-    def __getattr__(self, name: str) -> object:  # xpd: getattr-shim
-        return getattr(self._inner, name)
-
-
-class ValidatedClient:
-    def __getattr__(self, name: str) -> object:
-        if name.startswith("legacy_"):
-            raise AttributeError(name)
-        return name
 
 
 def load_with_alias(path: str | None = None, *, old_path: str | None = None, **kwargs: str) -> str:
@@ -627,23 +590,6 @@ def compute_with_logged_error(path: str) -> str:
     except Exception as error:
         log.warning("Failed to load orders: %s", error)
         return load_orders_tsv(path)
-
-
-def read_invoice_coerced(path: str | Path) -> str:
-    if isinstance(path, str):
-        path = Path(path)  # xpd: defensive-type-coercion
-    return path.name
-
-
-def read_invoice_ternary_coerced(path: str | Path) -> str:
-    path = Path(path) if isinstance(path, str) else path  # xpd: defensive-type-coercion
-    return path.name
-
-
-def format_value_dispatch(value: int | str) -> str:
-    if isinstance(value, int):
-        return str(value)
-    return value.strip()
 
 
 def read_stat_with_hasattr(result: object) -> object:

@@ -298,11 +298,11 @@ def compatible(values):
     if hasattr(np, "bool8"):  # xpd: hasattr-probe
         flag = np.bool8
     warning = np.ComplexWarning if NP_LT_2 else np.exceptions.ComplexWarning
-    try:  # xpd: import-fallback
+    try:
         from numpy import AxisError
     except ImportError:
         from numpy.exceptions import AxisError
-    try:  # xpd: import-fallback
+    try:
         from numpy.lib.array_utils import normalize_axis_tuple
     except ModuleNotFoundError:
         from numpy.core.numeric import normalize_axis_tuple

@@ -36,7 +36,7 @@ def removed_future_import():
 
 
 def kept_for_old_releases():
-    try:  # xpd: import-fallback
+    try:
         from arch.__future__ import reindexing
     except ImportError:
         reindexing = None

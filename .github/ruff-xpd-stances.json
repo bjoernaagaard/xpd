@@ -5,12 +5,6 @@
   "ANN001": {
     "python/mock-import": "agrees"
   },
-  "B009": {
-    "python/getattr-shim": "agrees"
-  },
-  "B010": {
-    "python/getattr-shim": "agrees"
-  },
   "B018": {
     "polars/polars-collect-then-lazy": "agrees",
     "polars/polars-pandas-round-trip": "agrees"

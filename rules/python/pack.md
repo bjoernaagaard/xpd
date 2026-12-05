@@ -9,7 +9,7 @@ and the read-only Python review workflow.
 | --- | --- |
 | Names | `module-private-name`, `vague-module-name`, `generic-verb-name`, `import-alias`, `wildcard-import` |
 | Search | `error-message-prefix`, `deprecated-without-decorator`, `interpolated-key`, `hasattr-probe` |
-| Shims and aliases | `pass-through-function`, `symbol-alias`, `getattr-shim`, `parameter-alias`, `defensive-type-coercion`, `import-fallback`, `dual-key-fallback`, `fallback-on-exception` |
+| Shims and aliases | `pass-through-function`, `symbol-alias`, `parameter-alias`, `dual-key-fallback`, `fallback-on-exception` |
 | Modules | `import-side-effect`, `module-too-large` |
 | Types | `dict-str-any`, `id-without-newtype`, `record-without-namedtuple`, `json-without-type`, `same-type-conversion`, `float-around-number` |
 | Functions | `multi-line-call-argument`, `repeated-block`, `function-too-large`, `look-alike-definition` |
@@ -43,10 +43,7 @@ Keep one name, one import path, and one key per concept. Delete pass-through wra
 
 - pass-through-function
 - symbol-alias
-- getattr-shim
 - parameter-alias
-- defensive-type-coercion
-- import-fallback
 - dual-key-fallback
 - fallback-on-exception
 

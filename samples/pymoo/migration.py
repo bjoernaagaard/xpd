@@ -140,7 +140,7 @@ def imports_that_still_work():
     from pymoo.util.display.output import Output
     from pymoo.util.ref_dirs import get_reference_directions
 
-    try:  # xpd: import-fallback
+    try:
         from pymoo.factory import get_sampling
     except ImportError:
         get_sampling = None

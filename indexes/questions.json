@@ -743,16 +743,8 @@
     "expected": "python/import-alias"
   },
   {
-    "query": "avoid try except ImportError compatibility import shims",
-    "expected": "python/import-fallback"
-  },
-  {
     "query": "avoid chaining dict get or nested getattr across legacy key aliases",
     "expected": "python/dual-key-fallback"
-  },
-  {
-    "query": "avoid module level __getattr__ lazy redirect shims and delegating proxy classes",
-    "expected": "python/getattr-shim"
   },
   {
     "query": "avoid legacy parameter alias fallbacks and kwargs pop alias chains",
@@ -765,10 +757,6 @@
   {
     "query": "avoid wildcard star imports that hide symbol origins from search",
     "expected": "python/wildcard-import"
-  },
-  {
-    "query": "avoid in-place isinstance parameter coercion inside internal Python functions",
-    "expected": "python/defensive-type-coercion"
   },
   {
     "query": "avoid runtime hasattr duck-typing probes and dual-attribute hasattr shims",

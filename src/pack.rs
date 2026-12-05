@@ -135,13 +135,10 @@ pub(crate) const HARDEN_EXTRA_RULES: &[&str] = &[
 
 /// Python-pack rules excluded from `xpd enhance harden` even when severity is error.
 pub(crate) const HARDEN_EXCLUDED_RULES: &[&str] = &[
-    "import-fallback",
     "pass-through-function",
     "vague-module-name",
     "symbol-alias",
-    "getattr-shim",
     "parameter-alias",
-    "defensive-type-coercion",
     "import-alias",
     "wildcard-import",
     "hasattr-probe",
