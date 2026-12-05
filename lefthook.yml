@@ -62,6 +62,7 @@ pre-commit:
         - ".github/scripts/check_binary_size.py"
         - ".github/scripts/check_perf_budget.py"
         - ".github/perf-baseline.json"
+        - lefthook.yml
       group:
         piped: true
         jobs:
@@ -93,6 +94,8 @@ pre-commit:
                   run: python3 .github/scripts/check_create_runtime.py "${CARGO_TARGET_DIR:-target}/debug/xpd"
                 - name: sample marks
                   run: python3 .github/scripts/check_sample_marks.py "${CARGO_TARGET_DIR:-target}/debug/xpd"
+                - name: verify fixes
+                  run: '"${CARGO_TARGET_DIR:-target}/debug/xpd" rules verify-fixes samples --unsafe-fixes'
                 - name: adapter gate
                   run: python3 .github/scripts/check_adapter_gate.py "${CARGO_TARGET_DIR:-target}/debug/xpd"
                 - name: untangle external
