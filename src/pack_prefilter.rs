@@ -63,31 +63,6 @@ fn normalize_groups(groups: &mut Vec<Vec<String>>) {
 
 /// Whether a token occurs in nearly every Python file, so a group of only it filters nothing.
 pub fn is_generic_token(token: &str) -> bool {
-    is_keyword_token(token)
-        || matches!(
-            token,
-            "self"
-                | "df"
-                | "np"
-                | "pd"
-                | "plt"
-                | "fig"
-                | "ax"
-                | "fit"
-                | "get"
-                | "set"
-                | "len"
-                | "str"
-                | "int"
-                | "list"
-                | "dict"
-                | "range"
-        )
-}
-
-/// Whether a token is a Python keyword or constant, which the source of nearly any rule
-/// document contains, so a document whose tokens are all keywords runs on every file.
-pub fn is_keyword_token(token: &str) -> bool {
     matches!(
         token,
         "in" | "is"
@@ -105,6 +80,22 @@ pub fn is_keyword_token(token: &str) -> bool {
             | "True"
             | "False"
             | "None"
+            | "self"
+            | "df"
+            | "np"
+            | "pd"
+            | "plt"
+            | "fig"
+            | "ax"
+            | "fit"
+            | "get"
+            | "set"
+            | "len"
+            | "str"
+            | "int"
+            | "list"
+            | "dict"
+            | "range"
     )
 }
 

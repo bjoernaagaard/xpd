@@ -23,7 +23,7 @@ use ast_grep_config::UNUSED_SUPPRESSION_ID;
 use pack_names::{
     OWN_PACK, RuleSymbol, TransformerMethods, is_module_name, public_module, transformer_methods,
 };
-use pack_prefilter::{doc_tokens_literal, extract_doc_groups, is_keyword_token};
+use pack_prefilter::{doc_tokens_literal, extract_doc_groups, is_generic_token};
 use serde_json::Value;
 
 #[path = "src/pack_names.rs"]
@@ -439,8 +439,8 @@ fn has_unconditional_package_checks(header: &Value) -> bool {
         .is_some_and(|checks| checks.iter().any(|check| check["onlyWhere"].is_null()))
 }
 
-/// The rule admission gate. Every YAML rule and pack manifest must keep the prefilter cheap: a
-/// rule needs a document-level token that is not a Python keyword, and a pack may not run on
+/// The rule admission gate. Every YAML rule and pack manifest must keep the prefilter cheap:
+/// each rule document needs a prefilter token that is not generic, and a pack may not run on
 /// every file or every installed project. Each list of `.github/rule-admission-ratchet.json`
 /// pins the legacy exceptions, may not grow, and must drop an entry once it no longer applies.
 struct Admission {
@@ -450,7 +450,7 @@ struct Admission {
 
 /// The ratchet list of rules with a document that has no prefilter token group.
 const EMPTY_DOC_TOKENS: &str = "empty_doc_tokens";
-/// The ratchet list of rules with a document whose prefilter tokens are all Python keywords.
+/// The ratchet list of rules with a nonempty document whose prefilter tokens are all generic.
 const GENERIC_ONLY_DOC_TOKENS: &str = "generic_only_doc_tokens";
 /// The ratchet list of packs whose manifest sets `everyFile: true`.
 const EVERY_FILE_PACKS: &str = "every_file_packs";
@@ -466,7 +466,7 @@ const ADMISSION_GATES: [&str; 5] = [
     UNCONDITIONAL_PACKAGE_CHECK_PACKS,
     ALSO_ON_PACKS,
 ];
-/// The ratchet lists that later admission checks fill, which must stay JSON arrays of strings.
+/// The ratchet lists that later admission checks fill, which must stay empty until their checks exist.
 const ADMISSION_PLACEHOLDERS: [&str; 3] = [
     "unindexed_ast_rules",
     "legacy_error_rules",
@@ -495,6 +495,10 @@ impl Admission {
                     "{RULE_ADMISSION_RATCHET}: {key} lists {entry} twice"
                 );
             }
+            ensure!(
+                !ADMISSION_PLACEHOLDERS.contains(&key) || list.is_empty(),
+                "{RULE_ADMISSION_RATCHET}: {key} must stay empty until build.rs checks it"
+            );
             pinned.insert(key, list);
         }
         let seen = ADMISSION_GATES
@@ -516,9 +520,12 @@ impl Admission {
             .collect();
         if groups.iter().any(Vec::is_empty) {
             self.admit(EMPTY_DOC_TOKENS, path);
-        } else if groups.iter().any(|doc| {
-            doc.iter()
-                .all(|group| group.iter().all(|token| is_keyword_token(token)))
+        }
+        if groups.iter().any(|doc| {
+            !doc.is_empty()
+                && doc
+                    .iter()
+                    .all(|group| group.iter().all(|token| is_generic_token(token)))
         }) {
             self.admit(GENERIC_ONLY_DOC_TOKENS, path);
         }
@@ -539,7 +546,7 @@ impl Admission {
     fn admit(&mut self, gate: &'static str, entry: &str) {
         assert!(
             self.pinned[gate].contains(entry),
-            "rule admission gate {gate}: {entry} is not a pinned legacy exception in {RULE_ADMISSION_RATCHET}; give every rule document a token that is not a Python keyword and keep packs import-gated"
+            "rule admission gate {gate}: {entry} is not a pinned legacy exception in {RULE_ADMISSION_RATCHET}; give every rule document a prefilter token that pack_prefilter::is_generic_token rejects and keep packs import-gated"
         );
         self.seen
             .get_mut(gate)

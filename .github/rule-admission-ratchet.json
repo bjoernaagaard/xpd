@@ -125,8 +125,34 @@
     "rules/utilsforecast/future-exog-zero-horizon.yml"
   ],
   "generic_only_doc_tokens": [
+    "rules/lightgbm/dart-early-stopping.yml",
+    "rules/lightgbm/deprecated-eval-set.yml",
+    "rules/linearmodels/panel-default-covariance.yml",
+    "rules/mapie/prefit-estimator-not-fitted.yml",
+    "rules/mapie/removed-in-mapie.yml",
+    "rules/numpy/array-truth-value.yml",
+    "rules/numpy/builtin-on-array.yml",
+    "rules/numpy/count-nonzero.yml",
+    "rules/numpy/recurrence-loop.yml",
+    "rules/numpy/where-tuple-length.yml",
+    "rules/optuna_integration/optuna-search-cv-missing-groups.yml",
+    "rules/pandas/builtin-on-column.yml",
+    "rules/pandas/compare-to-missing.yml",
     "rules/pandas/in-column.yml",
-    "rules/polars/polars-null-comparison.yml"
+    "rules/pandas/len-of-filter.yml",
+    "rules/pandas/row-loop.yml",
+    "rules/polars/polars-expr-boolean-op.yml",
+    "rules/polars/polars-list-get-oob.yml",
+    "rules/polars/polars-null-comparison.yml",
+    "rules/python/counting-loop-without-counter.yml",
+    "rules/python/dual-key-fallback.yml",
+    "rules/python/import-alias.yml",
+    "rules/python/same-type-conversion.yml",
+    "rules/skfolio/skfolio-factor-model-class.yml",
+    "rules/skfolio/skfolio-fit-on-holdout.yml",
+    "rules/sklearn/fit-on-test.yml",
+    "rules/sklearn/manual-importance-loop.yml",
+    "rules/sklearn/manual-param-sweep.yml"
   ],
   "every_file_packs": [
     "python"
