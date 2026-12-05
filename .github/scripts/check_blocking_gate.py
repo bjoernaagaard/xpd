@@ -253,7 +253,7 @@ def finding_expression(label: str, why: str) -> str | None:
     A `true` row must hold `why` exactly as `tools/oracle_label.py` writes it, one expression in
     backticks followed by `matches on lines` and the line numbers. The expression is normalised
     by its Python syntax tree, or by its whitespace when it is the 60-character cut of
-    `ast.unparse(first)[:60]` that no longer parses, a call or subscript cut inside its brackets.
+    `ast.unparse(first)[:60]` that no longer parses, a call cut inside its parentheses.
     A `false` row names no expression, so it is the only finding at its place.
     """
     if label == "false":
@@ -268,7 +268,7 @@ def finding_expression(label: str, why: str) -> str | None:
         truncated = (
             len(raw_code) == TRUNCATED_EXPRESSION_LENGTH
             and raw_code == raw_code.lstrip()
-            and ("(" in raw_code or "[" in raw_code)
+            and "(" in raw_code
             and re.match(r"^[A-Za-z_]", raw_code) is not None
         )
         return " ".join(raw_code.split()) if truncated else None

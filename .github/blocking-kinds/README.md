@@ -42,8 +42,9 @@ syntax tree. Two expressions on one line therefore count twice. The `why` of suc
 match `` ^`([^`]+)` matches on lines \d+(?:, \d+)*$ ``, exactly as `tools/oracle_label.py` writes it.
 The quoted code must parse as one Python expression, or be the exact 60-character cut of
 `ast.unparse(first)[:60]`: 60 characters, no leading space, starting with a letter or `_`, and
-holding an open `(` or `[`. Any other `true` row, such as `same finding`, a closing backtick moved
-past `matches`, or a short fragment that does not parse, fails the gate. A `false` row of these kinds
+holding an open `(`. Any other `true` row, such as `same finding`, a closing backtick moved past
+`matches`, a short fragment that does not parse, or a cut subscript with no `(`, fails the gate. A
+cut that holds no `(` is written out whole from the labelled commit instead, as row 1113 is. A `false` row of these kinds
 names no expression, so it must be the only row at its place.
 A repeated finding counts once and fails the gate for a promoted kind.
 
