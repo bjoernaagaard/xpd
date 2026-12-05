@@ -553,7 +553,6 @@ fn print_stage_result(
                         .collect();
                     println!("  changed test/config files: {}", paths.join(", "));
                 }
-                println!("  note: {}", comparison.assertion_equivalence_disclaimer);
             }
         }
     }

@@ -1214,8 +1214,8 @@ def verify_s15(binary: Path, _input_dir: Path) -> dict[str, Any]:
         paths = [b["path"] for b in comp.get("changed_source_blobs", [])]
         if paths != ["tests/helpers.py", "tests/sub/conftest.py", "tests/test_assert.py"]:
             raise SliceAssertionError(f"S15: changed_source_blobs paths mismatch: {paths}")
-        if not comp.get("assertion_equivalence_disclaimer"):
-            raise SliceAssertionError("S15: missing explicit disclaimer that matching IDs do not prove assertion equivalence")
+        if "assertion_equivalence_disclaimer" in comp:
+            raise SliceAssertionError("S15: unexpected legalistic assertion_equivalence_disclaimer field")
         return {"changed_blobs": paths}
 
 
@@ -1873,7 +1873,7 @@ def verify_s24(binary: Path, _input_dir: Path) -> dict[str, Any]:
             raise SliceAssertionError(f"S24: {doc.relative_to(repo_root)} missing --pytest-capture documentation")
 
     opt_doc = (repo_root / "website/reference/commands/optimize.md").read_text(encoding="utf-8")
-    for required in ("--ack-workload", "reviewed_workload_change", "semantic assertion equivalence"):
+    for required in ("--ack-workload", "reviewed_workload_change", "Git tree diffs"):
         if required not in opt_doc:
             raise SliceAssertionError(f"S24: optimize.md missing required doc topic {required!r}")
 

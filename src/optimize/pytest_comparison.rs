@@ -10,9 +10,6 @@ use sha2::{Digest as _, Sha256};
 
 use super::pytest_capture::{CaseOutcome, InputDigests, PytestCaptureSnapshot, PytestCaseSnapshot};
 
-/// Explicit disclaimer emitted whenever comparison passes or requests review.
-pub(crate) const ASSERTION_EQUIVALENCE_DISCLAIMER: &str = "Matching test IDs and outcomes do not prove semantic assertion equivalence, tolerances, or numerical targets; review changed test and configuration source blobs directly.";
-
 /// Overall finish decision produced by comparing baseline and candidate pytest captures.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -114,7 +111,6 @@ pub(crate) struct PytestComparison {
     pub(crate) distinct_constructor_changes: Vec<ConstructorTriple>,
     pub(crate) ambiguous_matches: Vec<AmbiguousSklearnMatch>,
     pub(crate) changed_source_blobs: Vec<ChangedSourceBlob>,
-    pub(crate) assertion_equivalence_disclaimer: String,
 }
 
 /// Durable finish record stored in the ledger journal once `finish` succeeds.
@@ -229,7 +225,6 @@ pub(crate) fn compare_snapshots(
         distinct_constructor_changes: reconciled.triples,
         ambiguous_matches: reconciled.ambiguous,
         changed_source_blobs,
-        assertion_equivalence_disclaimer: ASSERTION_EQUIVALENCE_DISCLAIMER.to_owned(),
     }
 }
 
