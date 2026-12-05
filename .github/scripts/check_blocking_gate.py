@@ -7,11 +7,14 @@ finding kind across all 10 non-presentation `ProvenKinds` workflows under `# adv
 `.github/blocking-kinds/labels.csv` that clear two bars. Overall: at least 30 from at least 2
 repositories, at least 90% true, and a Wilson 95% lower bound of at least 75%. Held-out: at least
 10 from at least 2 repositories whose `split` in `tools/oracle_corpus.toml` is `heldout`, at least
-90% true, and a Wilson 95% lower bound of at least 75%. Each finding counts once: its identity is
-`workflow`, `kind`, `repo`, `commit`, `place` and the first backticked code fragment of `why`
-compared by its Python syntax tree, so editing the prose of `why` never makes a new finding. Every
-`label` must be `true` or `false`, every corpus `name` must appear once, and every labelled
-repository must be in the corpus with `split` `dev` or `heldout`.
+90% true, and a Wilson 95% lower bound of at least 75%. Each finding counts once. A finding is
+`workflow`, `kind`, `repo`, `commit` and `place`, and `why` is free text that never changes it.
+The kinds of `EXPRESSION_KINDS` may report several expressions on one line, so their finding also
+holds the one expression `why` quotes in backticks, compared by its Python syntax tree. A row of
+such a kind that quotes no expression is the only finding at its place, and a row whose backticks
+do not hold exactly one non-empty expression fails the gate. Every `label` must be `true` or
+`false`, every corpus `name` must appear once, and every labelled repository must be in the corpus
+with `split` `dev` or `heldout`.
 No kind may decide for itself, so only `src/ledger.rs` may define `fn blocks(self)`.
 """
 
@@ -32,6 +35,7 @@ MIN_LABELS, MIN_REPOSITORIES, MIN_PRECISION, MIN_LOWER_BOUND = 30, 2, 0.90, 0.75
 MIN_HELDOUT_LABELS, MIN_HELDOUT_REPOSITORIES = 10, 2
 SPLITS = ("dev", "heldout")
 LABEL_VALUES = ("true", "false")
+EXPRESSION_KINDS = frozenset({("optimize", "repeated-call"), ("optimize", "repeated-mask")})
 
 PROVEN_KIND_WORKFLOWS: tuple[tuple[str, str], ...] = (
     ("data-prep", "src/data_prep.rs"),
@@ -238,14 +242,20 @@ def enumerate_workflow_kinds() -> set[tuple[str, str]]:
     return found
 
 
-def finding_fragment(why: str) -> str:
-    """Return the code a `why` quotes in backticks, normalised by its syntax tree, or ``""``."""
-    match = re.search(r"`([^`]*)`", why)
-    if match is None:
+def finding_expression(why: str) -> str | None:
+    """Return the one expression `why` quotes, `""` when it quotes none, or None when ambiguous.
+
+    The expression is normalised by its Python syntax tree, or by its whitespace when
+    `tools/oracle_label.py` cut it short at 60 characters.
+    """
+    if "`" not in why:
         return ""
-    code = match.group(1)
+    quoted = re.fullmatch(r"[^`]*`([^`]*)`[^`]*", why)
+    if quoted is None or not quoted.group(1).strip():
+        return None
+    code = quoted.group(1).strip()
     try:
-        return ast.dump(ast.parse(code.strip(), mode="eval"))
+        return ast.dump(ast.parse(code, mode="eval"))
     except SyntaxError:
         return " ".join(code.split())
 
@@ -308,7 +318,7 @@ def main() -> int:
     heldout_labels = collections.defaultdict(collections.Counter)
     heldout_repositories = collections.defaultdict(set)
     unknown_repositories: set[str] = set()
-    seen_findings: set[tuple[str, ...]] = set()
+    expressions_at: dict[tuple[str, ...], set[str]] = collections.defaultdict(set)
     duplicate_rows: collections.Counter = collections.Counter()
     with LABELS.open(encoding="utf-8", newline="") as file:
         for line_number, row in enumerate(csv.DictReader(file), start=2):
@@ -318,13 +328,18 @@ def main() -> int:
                     f"labels.csv:{line_number}: label {row['label']!r} is not one of {LABEL_VALUES}"
                 )
                 continue
-            finding = (
-                *key, row["repo"], row["commit"], row["place"], finding_fragment(row["why"])
-            )
-            if finding in seen_findings:
+            expression = finding_expression(row["why"]) if key in EXPRESSION_KINDS else ""
+            if expression is None:
+                errors.append(
+                    f"labels.csv:{line_number}: `{key[0]} {key[1]}` why {row['why']!r} must quote "
+                    "exactly one non-empty expression in backticks, or none"
+                )
+                continue
+            seen = expressions_at[(*key, row["repo"], row["commit"], row["place"])]
+            if seen and (not expression or "" in seen or expression in seen):
                 duplicate_rows[key] += 1
                 continue
-            seen_findings.add(finding)
+            seen.add(expression)
             labels[key][row["label"]] += 1
             repositories[key].add(row["repo"])
             split = split_of.get(row["repo"])
@@ -384,7 +399,8 @@ def main() -> int:
         if duplicate_rows[key]:
             errors.append(
                 f"labels.csv: `{key[0]} {key[1]}` repeats {duplicate_rows[key]} labelled findings "
-                "(same repo, commit, place and quoted code of why); each finding counts once"
+                "(same repo, commit and place, and the same quoted expression for an expression kind); "
+                "each finding counts once"
             )
         reasons = bar_failures(
             "overall bar", labels[key], repositories[key], MIN_LABELS, MIN_REPOSITORIES

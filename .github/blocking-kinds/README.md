@@ -33,10 +33,15 @@ rather than replacing the earlier `split`.
 `src/ledger/blocking_kinds.txt`. A kind may be in `blocking_kinds.txt` only when its rows clear
 both bars. A `true` label means the oracle could not prove the finding wrong. Every `label` must be
 `true` or `false`, or the gate fails and leaves the row out of every count. A finding is its `workflow`,
-`kind`, `repo`, `commit`, `place` and the code that `why` quotes in backticks, compared by its
-Python syntax tree. Two expressions on one line therefore count twice. Rewording the prose of `why`,
-adding spaces, or quoting no code at all, as `untangle unreferenced` rows do, never makes a new
-finding. A repeated finding counts once and fails the gate for a promoted kind.
+`kind`, `repo`, `commit` and `place`. The `why` column is free text, so rewording it, adding
+spaces, or adding or removing backticks never makes a new finding.
+
+`optimize repeated-call` and `optimize repeated-mask` can report several expressions on one line,
+so their finding also holds the expression that `why` quotes in backticks, compared by its Python
+syntax tree. Two expressions on one line therefore count twice. A row of these kinds that quotes no
+expression, such as a `false` row that names the control flow keeping two calls apart, must be the
+only row at its place. A row whose backticks do not hold exactly one non-empty expression fails the
+gate. A repeated finding counts once and fails the gate for a promoted kind.
 
 | Bar | Rows | Labels | Repositories | Precision | Wilson 95% lower bound |
 | --- | --- | --- | --- | --- | --- |
