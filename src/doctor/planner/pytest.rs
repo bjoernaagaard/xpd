@@ -3,13 +3,14 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
-use anyhow::Result;
-use toml_edit::{Array, DocumentMut, Item};
+use anyhow::{Context, Result};
+use toml_edit::{Array, DocumentMut, Item, Table, Value};
 
 use super::super::config::nested_table;
-use super::super::spec::{CONFTEST_REQUIRED_MARKERS, EffectiveSpec};
+use super::super::conftest::{ConftestPlan, ImportContext, plan_conftest_guard};
+use super::super::spec::EffectiveSpec;
 use super::{
     BoolTarget, DoctorChange, DoctorConflict, DriftSeverity, ManagedFile, PolicyTier, PytestUsage,
     bool_target, ensure_array_contains, ensure_path, ensure_str_array_items, read_string_array,
@@ -76,7 +77,7 @@ pub(super) fn plan_pytest(
         .iter()
         .map(String::as_str)
         .collect();
-    ensure_str_array_items(
+    ensure_str_array_prepend_items(
         doc,
         pt_path,
         "filterwarnings",
@@ -119,13 +120,171 @@ pub(super) fn plan_pytest(
 
     plan_pytest_addopts_and_forbids(doc, spec, waivers, changes, conflicts)?;
 
-    let testpaths = read_string_array(doc, pt_path, "testpaths");
-    let test_dir = testpaths
-        .first()
-        .cloned()
-        .unwrap_or_else(|| "tests".to_owned());
-    if root.join(&test_dir).is_dir() {
-        plan_managed_test_files(root, doc, spec, &test_dir, waivers, changes, managed_files)?;
+    plan_testpath_dirs(root, doc, spec, waivers, changes, conflicts, managed_files)
+}
+
+/// Plans managed child files for every canonical, existing `[tool.pytest].testpaths` directory and
+/// blocks entries that leave the project root.
+fn plan_testpath_dirs(
+    root: &Path,
+    doc: &DocumentMut,
+    spec: &EffectiveSpec,
+    waivers: &BTreeSet<String>,
+    changes: &mut Vec<DoctorChange>,
+    conflicts: &mut Vec<DoctorConflict>,
+    managed_files: &mut Vec<ManagedFile>,
+) -> Result<()> {
+    let mut raw = read_string_array(doc, &["tool", "pytest"], "testpaths");
+    if raw.is_empty() {
+        raw.push("tests".to_owned());
+    }
+    let (canonical, rejected) = canonical_managed_testpaths(&raw);
+    for entry in rejected {
+        conflicts.push(DoctorConflict {
+            file: PathBuf::from("pyproject.toml"),
+            message: format!(
+                "`[tool.pytest].testpaths` entry `{entry}` is empty, absolute, or escapes the project root with `..`; xpd doctor manages only relative test directories inside the project"
+            ),
+            severity: severity_for(
+                "pytest:forbid:testpaths-outside-root",
+                PolicyTier::StrictCore,
+                waivers,
+            ),
+        });
+    }
+    for test_dir in canonical {
+        if root.join(&test_dir).is_dir() {
+            plan_managed_test_files(
+                root,
+                doc,
+                spec,
+                &test_dir,
+                waivers,
+                changes,
+                conflicts,
+                managed_files,
+            )?;
+        }
+    }
+    Ok(())
+}
+
+/// Normalizes `testpaths` into sorted, deduplicated, root-relative `/`-joined directories with
+/// descendants of another entry pruned, returning `(canonical, rejected)`.
+fn canonical_managed_testpaths(raw: &[String]) -> (Vec<String>, Vec<String>) {
+    let mut normalized: Vec<Vec<String>> = Vec::new();
+    let mut rejected = Vec::new();
+    for entry in raw {
+        let mut segments = Vec::new();
+        let mut unsafe_path = false;
+        for component in Path::new(entry.trim()).components() {
+            match component {
+                Component::Normal(segment) => segments.push(segment.to_string_lossy().into_owned()),
+                Component::CurDir => {}
+                Component::ParentDir | Component::RootDir | Component::Prefix(_) => {
+                    unsafe_path = true;
+                }
+            }
+        }
+        if unsafe_path || segments.is_empty() {
+            rejected.push(entry.clone());
+        } else {
+            normalized.push(segments);
+        }
+    }
+    normalized.sort_by(|a, b| a.len().cmp(&b.len()).then_with(|| a.cmp(b)));
+    normalized.dedup();
+    let mut kept: Vec<Vec<String>> = Vec::new();
+    for candidate in normalized {
+        if !kept.iter().any(|ancestor| candidate.starts_with(ancestor)) {
+            kept.push(candidate);
+        }
+    }
+    (kept.into_iter().map(|s| s.join("/")).collect(), rejected)
+}
+
+/// Like `ensure_str_array_items`, but inserts missing entries at the front so they take the lowest
+/// precedence and later user entries (such as scoped `ignore` filters) still win.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "uniform TOML key planner records tier, waiver, and change metadata"
+)]
+fn ensure_str_array_prepend_items(
+    doc: &mut DocumentMut,
+    path: &[&str],
+    key: &str,
+    required: &[&str],
+    tool: &'static str,
+    id: &str,
+    tier: PolicyTier,
+    waivers: &BTreeSet<String>,
+    changes: &mut Vec<DoctorChange>,
+) -> Result<()> {
+    let existing = read_string_array(doc, path, key);
+    let missing: Vec<&str> = required
+        .iter()
+        .copied()
+        .filter(|item| !existing.iter().any(|e| e == item))
+        .collect();
+    if missing.is_empty() {
+        return Ok(());
+    }
+    let severity = severity_for(id, tier, waivers);
+    if severity != DriftSeverity::Waived {
+        let table = ensure_path(doc.as_table_mut(), path)?;
+        ensure_array_prepends(table, key, &missing)?;
+    }
+    changes.push(DoctorChange {
+        id: id.to_owned(),
+        tool,
+        tier,
+        severity,
+        path: format!("{}.{key}", path.join(".")),
+        old: format!("{existing:?}"),
+        new: format!("prepend {}", missing.join(", ")),
+        reason: format!(
+            "Ensure `{}.{key}` starts with required entries without reordering user items.",
+            path.join(".")
+        ),
+    });
+    Ok(())
+}
+
+/// Inserts each absent value at the front of `table[key]`, keeping `values` in their given order.
+fn ensure_array_prepends(table: &mut Table, key: &str, values: &[&str]) -> Result<()> {
+    if !table.contains_key(key) {
+        table.insert(key, toml_edit::value(Array::new()));
+    }
+    let array = table
+        .get_mut(key)
+        .and_then(Item::as_array_mut)
+        .with_context(|| format!("expected `{key}` to be a TOML array"))?;
+    let lead = array
+        .get(0)
+        .and_then(|first| first.decor().prefix())
+        .and_then(|prefix| prefix.as_str())
+        .unwrap_or("")
+        .to_owned();
+    let gap = if lead.contains('\n') {
+        lead.clone()
+    } else {
+        " ".to_owned()
+    };
+    let mut idx = 0;
+    for &value in values {
+        let present = array.iter().filter_map(Value::as_str).any(|s| s == value);
+        if !present {
+            array.insert(idx, value);
+            idx += 1;
+        }
+    }
+    for (pos, item) in array.iter_mut().enumerate().take(idx + 1) {
+        let prefix = if pos == 0 {
+            lead.as_str()
+        } else {
+            gap.as_str()
+        };
+        item.decor_mut().set_prefix(prefix);
     }
     Ok(())
 }
@@ -176,6 +335,60 @@ fn plan_pytest_addopts_and_forbids(
     Ok(())
 }
 
+/// Forbidden `addopts` flags whose value may follow as a separate token (`--reruns 3`).
+const VALUE_TAKING_FORBIDDEN_ADDOPTS: [&str; 13] = [
+    "--reruns",
+    "--reruns-delay",
+    "--count",
+    "--repeat-scope",
+    "--allow-hosts",
+    "--cov",
+    "--cov-fail-under",
+    "-n",
+    "--numprocesses",
+    "--dist",
+    "--doctest-glob",
+    "-W",
+    "--pythonwarnings",
+];
+
+/// Whether forbidden `token` owns the following token as its value.
+fn takes_separate_value_token(token: &str) -> bool {
+    VALUE_TAKING_FORBIDDEN_ADDOPTS.contains(&token)
+}
+
+/// Splits `opts` into kept tokens and forbidden flags, consuming a separate value token after a
+/// value-taking forbidden flag only when that token does not start with `-`.
+fn partition_forbidden_addopts(
+    opts: &[String],
+    forbidden: &[String],
+) -> (Vec<String>, Vec<String>) {
+    let mut kept = Vec::new();
+    let mut bad = Vec::new();
+    let mut i = 0;
+    while i < opts.len() {
+        let token = &opts[i];
+        let next = opts.get(i + 1);
+        if token == "-p" && next.is_some_and(|n| n == "no:warnings") {
+            bad.push("-p no:warnings".to_owned());
+            i += 2;
+            continue;
+        }
+        if token == "-p no:warnings" || token == "-pno:warnings" {
+            bad.push(token.clone());
+        } else if is_forbidden_addopt(token, forbidden) {
+            bad.push(token.clone());
+            if takes_separate_value_token(token) && next.is_some_and(|n| !n.starts_with('-')) {
+                i += 1;
+            }
+        } else {
+            kept.push(token.clone());
+        }
+        i += 1;
+    }
+    (kept, bad)
+}
+
 fn strip_forbidden_pytest_addopts(
     doc: &mut DocumentMut,
     spec: &EffectiveSpec,
@@ -183,71 +396,51 @@ fn strip_forbidden_pytest_addopts(
     changes: &mut Vec<DoctorChange>,
 ) -> Result<Vec<String>> {
     let pt_path = &["tool", "pytest"];
-    let pt = &spec.pytest;
-    let mut current_opts = read_string_array(doc, pt_path, "addopts");
-    let mut bad_opts = Vec::new();
-    let mut i = 0;
-    while i < current_opts.len() {
-        let token = &current_opts[i];
-        let is_no_warnings = token == "-p no:warnings"
-            || (token == "-p" && current_opts.get(i + 1).is_some_and(|n| n == "no:warnings"));
-        let is_forbidden = is_forbidden_addopt(token, &pt.forbidden_addopts);
-        if is_no_warnings {
-            bad_opts.push("-p no:warnings".to_owned());
-            if token == "-p" {
-                i += 1;
-            }
-        } else if is_forbidden {
-            bad_opts.push(token.clone());
-        }
-        i += 1;
+    let current_opts = read_string_array(doc, pt_path, "addopts");
+    let (kept, bad_opts) =
+        partition_forbidden_addopts(&current_opts, &spec.pytest.forbidden_addopts);
+    if bad_opts.is_empty() {
+        return Ok(current_opts);
     }
-    if !bad_opts.is_empty() {
-        let id = format!("pytest:forbid-addopts:{}", bad_opts.join(","));
-        let severity = severity_for(&id, PolicyTier::StrictCore, waivers);
-        if severity != DriftSeverity::Waived {
-            let mut cleaned = Vec::new();
-            let mut j = 0;
-            while j < current_opts.len() {
-                let token = &current_opts[j];
-                if token == "-p" && current_opts.get(j + 1).is_some_and(|n| n == "no:warnings") {
-                    j += 2;
-                    continue;
-                }
-                if token != "-p no:warnings" && !is_forbidden_addopt(token, &pt.forbidden_addopts) {
-                    cleaned.push(token.clone());
-                }
-                j += 1;
-            }
-            current_opts = cleaned;
-            let tbl = ensure_path(doc.as_table_mut(), pt_path)?;
-            let mut arr = Array::new();
-            for opt in &current_opts {
-                arr.push(opt.as_str());
-            }
-            tbl.insert("addopts", toml_edit::value(arr));
+    let id = format!("pytest:forbid-addopts:{}", bad_opts.join(","));
+    let severity = severity_for(&id, PolicyTier::StrictCore, waivers);
+    let result = if severity == DriftSeverity::Waived {
+        current_opts
+    } else {
+        let tbl = ensure_path(doc.as_table_mut(), pt_path)?;
+        let mut arr = Array::new();
+        for opt in &kept {
+            arr.push(opt.as_str());
         }
-        changes.push(DoctorChange {
-            id,
-            tool: "pytest",
-            tier: PolicyTier::StrictCore,
-            severity,
-            path: "tool.pytest.addopts".to_owned(),
-            old: bad_opts.join(", "),
-            new: "<removed>".to_owned(),
-            reason: "Remove forbidden pytest flags (including `--noconftest`, retries, warnings suppression, and coverage/xdist in addopts)."
-                .to_owned(),
-        });
-    }
-    Ok(current_opts)
+        tbl.insert("addopts", toml_edit::value(arr));
+        kept
+    };
+    changes.push(DoctorChange {
+        id,
+        tool: "pytest",
+        tier: PolicyTier::StrictCore,
+        severity,
+        path: "tool.pytest.addopts".to_owned(),
+        old: bad_opts.join(", "),
+        new: "<removed>".to_owned(),
+        reason: "Remove forbidden pytest flags and their values (including `--noconftest`, retries, warnings suppression, and coverage/xdist in addopts)."
+            .to_owned(),
+    });
+    Ok(result)
 }
 
 fn is_forbidden_addopt(token: &str, forbidden: &[String]) -> bool {
     forbidden.iter().any(|bad| {
         token == bad
             || token.starts_with(&format!("{bad}="))
-            || (bad == "-n" && token.starts_with("-n"))
+            || (is_short_flag(bad) && token.starts_with(bad.as_str()))
     })
+}
+
+/// Whether `flag` is a single-dash, single-letter option such as `-n` or `-W` that also accepts
+/// an attached value (`-n4`, `-Wignore`).
+fn is_short_flag(flag: &str) -> bool {
+    flag.len() == 2 && flag.starts_with('-') && !flag.starts_with("--")
 }
 
 fn check_pytest_forbidden_settings(
@@ -274,6 +467,21 @@ fn check_pytest_forbidden_settings(
             });
         }
     }
+    if let Some(mark) = tbl.get("empty_parameter_set_mark").and_then(Item::as_str)
+        && pt.forbidden_empty_param_marks.iter().any(|bad| bad == mark)
+    {
+        conflicts.push(DoctorConflict {
+            file: PathBuf::from("pyproject.toml"),
+            message: format!(
+                "`[tool.pytest].empty_parameter_set_mark = \"{mark}\"` silently hides empty parametrizations"
+            ),
+            severity: severity_for(
+                "pytest:forbid:empty_parameter_set_mark",
+                PolicyTier::StrictCore,
+                waivers,
+            ),
+        });
+    }
     for key in &pt.forbidden_false_settings {
         if tbl.get(key).and_then(Item::as_bool) == Some(false) {
             conflicts.push(DoctorConflict {
@@ -289,7 +497,92 @@ fn check_pytest_forbidden_settings(
     }
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "managed test files record changes, conflicts, and writes for one test directory"
+)]
 fn plan_managed_test_files(
+    root: &Path,
+    doc: &DocumentMut,
+    spec: &EffectiveSpec,
+    test_dir: &str,
+    waivers: &BTreeSet<String>,
+    changes: &mut Vec<DoctorChange>,
+    conflicts: &mut Vec<DoctorConflict>,
+    managed_files: &mut Vec<ManagedFile>,
+) -> Result<()> {
+    let context = ImportContext {
+        first_party: first_party_modules(root, doc),
+        line_length: usize::try_from(spec.ruff.line_length).unwrap_or(100),
+    };
+    plan_conftest_file(
+        root,
+        test_dir,
+        &context,
+        waivers,
+        changes,
+        conflicts,
+        managed_files,
+    )?;
+    plan_test_ruff_file(root, doc, spec, test_dir, waivers, changes, managed_files)
+}
+
+fn read_optional(path: &Path) -> Result<Option<String>> {
+    if path.is_file() {
+        Ok(Some(fs::read_to_string(path)?))
+    } else {
+        Ok(None)
+    }
+}
+
+fn plan_conftest_file(
+    root: &Path,
+    test_dir: &str,
+    context: &ImportContext,
+    waivers: &BTreeSet<String>,
+    changes: &mut Vec<DoctorChange>,
+    conflicts: &mut Vec<DoctorConflict>,
+    managed_files: &mut Vec<ManagedFile>,
+) -> Result<()> {
+    let conftest_rel = PathBuf::from(test_dir).join("conftest.py");
+    let before_conftest = read_optional(&root.join(&conftest_rel))?;
+    let id = "pytest:conftest-monkeypatch-guard".to_owned();
+    let severity = severity_for(&id, PolicyTier::StrictCore, waivers);
+    let after = match plan_conftest_guard(before_conftest.as_deref(), context) {
+        ConftestPlan::Converged => return Ok(()),
+        ConftestPlan::Conflict(reason) => {
+            conflicts.push(DoctorConflict {
+                file: conftest_rel.clone(),
+                message: format!("`{}` {reason}", conftest_rel.display()),
+                severity,
+            });
+            return Ok(());
+        }
+        ConftestPlan::Write(after) => after,
+    };
+    if severity != DriftSeverity::Waived {
+        managed_files.push(ManagedFile {
+            path: conftest_rel.clone(),
+            before: before_conftest,
+            after,
+            reason: "Enforce monkeypatch ban at pytest collection and fixture setup.".to_owned(),
+        });
+    }
+    changes.push(DoctorChange {
+        id,
+        tool: "pytest",
+        tier: PolicyTier::StrictCore,
+        severity,
+        path: conftest_rel.display().to_string(),
+        old: "<missing monkeypatch guard>".to_owned(),
+        new: "forbid_monkeypatch hooks".to_owned(),
+        reason: "Block direct, transitive, autouse, and dynamic `monkeypatch` fixture usage."
+            .to_owned(),
+    });
+    Ok(())
+}
+
+fn plan_test_ruff_file(
     root: &Path,
     doc: &DocumentMut,
     spec: &EffectiveSpec,
@@ -298,61 +591,9 @@ fn plan_managed_test_files(
     changes: &mut Vec<DoctorChange>,
     managed_files: &mut Vec<ManagedFile>,
 ) -> Result<()> {
-    let conftest_rel = PathBuf::from(test_dir).join("conftest.py");
-    let conftest_abs = root.join(&conftest_rel);
-    let before_conftest = if conftest_abs.is_file() {
-        Some(fs::read_to_string(&conftest_abs)?)
-    } else {
-        None
-    };
-    let has_guard = before_conftest.as_deref().is_some_and(|text| {
-        CONFTEST_REQUIRED_MARKERS
-            .iter()
-            .all(|marker| text.contains(marker))
-    });
-    if !has_guard {
-        let id = "pytest:conftest-monkeypatch-guard".to_owned();
-        let severity = severity_for(&id, PolicyTier::StrictCore, waivers);
-        let after = match &before_conftest {
-            Some(existing) if !existing.trim().is_empty() => {
-                format!(
-                    "{}\n\n{}",
-                    existing.trim_end(),
-                    spec.pytest.conftest_guard_source
-                )
-            }
-            _ => spec.pytest.conftest_guard_source.clone(),
-        };
-        if severity != DriftSeverity::Waived {
-            managed_files.push(ManagedFile {
-                path: conftest_rel.clone(),
-                before: before_conftest,
-                after,
-                reason: "Enforce monkeypatch ban at pytest collection and fixture setup."
-                    .to_owned(),
-            });
-        }
-        changes.push(DoctorChange {
-            id,
-            tool: "pytest",
-            tier: PolicyTier::StrictCore,
-            severity,
-            path: conftest_rel.display().to_string(),
-            old: "<missing monkeypatch guard>".to_owned(),
-            new: "MonkeypatchPolicyError hooks".to_owned(),
-            reason: "Block direct, transitive, autouse, and dynamic `monkeypatch` fixture usage."
-                .to_owned(),
-        });
-    }
-
     let test_ruff_rel = PathBuf::from(test_dir).join("ruff.toml");
-    let test_ruff_abs = root.join(&test_ruff_rel);
-    let before_ruff = if test_ruff_abs.is_file() {
-        Some(fs::read_to_string(&test_ruff_abs)?)
-    } else {
-        None
-    };
-    let expected_test_ruff = render_test_ruff_toml(doc, spec);
+    let before_ruff = read_optional(&root.join(&test_ruff_rel))?;
+    let expected_test_ruff = render_test_ruff_toml(doc, spec, test_dir);
     if before_ruff.as_deref() != Some(expected_test_ruff.as_str()) {
         let id = "pytest:test-ruff-sleep-bans".to_owned();
         let severity = severity_for(&id, PolicyTier::StrictCore, waivers);
@@ -380,7 +621,83 @@ fn plan_managed_test_files(
     Ok(())
 }
 
-fn render_test_ruff_toml(doc: &DocumentMut, spec: &EffectiveSpec) -> String {
+/// Root Ruff `src` patterns, or Ruff's default `[".", "src"]` when the root sets none.
+fn root_ruff_src(doc: &DocumentMut) -> Vec<String> {
+    nested_table(doc.as_table(), &["tool", "ruff"])
+        .and_then(|ruff| ruff.get("src"))
+        .and_then(Item::as_array)
+        .map_or_else(
+            || vec![".".to_owned(), "src".to_owned()],
+            |arr| {
+                arr.iter()
+                    .filter_map(Value::as_str)
+                    .map(str::to_owned)
+                    .collect()
+            },
+        )
+}
+
+/// Top-level module names (package directories and `.py`/`.pyi` stems) under the root Ruff `src`
+/// patterns, which Ruff isort classifies as first-party.
+fn first_party_modules(root: &Path, doc: &DocumentMut) -> BTreeSet<String> {
+    let mut modules = BTreeSet::new();
+    for pattern in root_ruff_src(doc) {
+        if pattern.starts_with('~') || pattern.starts_with('$') {
+            continue;
+        }
+        let base = root.join(pattern.trim_end_matches("/*"));
+        let roots: Vec<PathBuf> = if pattern.ends_with("/*") {
+            fs::read_dir(&base)
+                .map(|entries| {
+                    entries
+                        .filter_map(|entry| entry.ok().map(|e| e.path()))
+                        .filter(|path| path.is_dir())
+                        .collect()
+                })
+                .unwrap_or_default()
+        } else {
+            vec![base]
+        };
+        for src_root in roots {
+            let Ok(entries) = fs::read_dir(&src_root) else {
+                continue;
+            };
+            for path in entries.filter_map(|entry| entry.ok().map(|e| e.path())) {
+                let is_module = path.is_dir()
+                    || path
+                        .extension()
+                        .is_some_and(|ext| ext == "py" || ext == "pyi");
+                if let Some(stem) = path.file_stem().filter(|_| is_module) {
+                    modules.insert(stem.to_string_lossy().into_owned());
+                }
+            }
+        }
+    }
+    modules
+}
+
+/// Rebases a root-relative Ruff `src` pattern onto a child config `depth` directories below the
+/// root, keeping absolute, home-relative, and environment-variable patterns unchanged.
+fn rebase_src_pattern(pattern: &str, depth: usize) -> String {
+    if Path::new(pattern).is_absolute() || pattern.starts_with('~') || pattern.starts_with('$') {
+        return pattern.to_owned();
+    }
+    let up = vec![".."; depth].join("/");
+    let mut rest = pattern;
+    while let Some(stripped) = rest.strip_prefix("./") {
+        rest = stripped;
+    }
+    if rest.is_empty() || rest == "." {
+        up
+    } else {
+        format!("{up}/{rest}")
+    }
+}
+
+/// Renders `<test_dir>/ruff.toml`: `extend` and `src` rebased to the child depth, plus root and
+/// policy `banned-api` entries with the test-only sleep bans. Per-file ignores stay inherited from
+/// the root file, where Ruff resolves them against the root directory.
+fn render_test_ruff_toml(doc: &DocumentMut, spec: &EffectiveSpec, test_dir: &str) -> String {
     let mut merged: BTreeMap<String, String> = spec.ruff.banned_api.clone();
     if let Some(root_banned) = nested_table(
         doc.as_table(),
@@ -398,10 +715,21 @@ fn render_test_ruff_toml(doc: &DocumentMut, spec: &EffectiveSpec) -> String {
     for (api, msg) in &spec.pytest.test_sleep_banned_api {
         merged.insert(api.clone(), msg.clone());
     }
-    let mut out =
-        String::from("extend = \"../pyproject.toml\"\n\n[lint.flake8-tidy-imports.banned-api]\n");
+    let depth = test_dir.split('/').filter(|s| !s.is_empty()).count();
+    let src: Vec<String> = root_ruff_src(doc)
+        .iter()
+        .map(|pattern| toml_quote(&rebase_src_pattern(pattern, depth)))
+        .collect();
+    let mut out = String::new();
+    let _ = writeln!(
+        out,
+        "extend = {}",
+        toml_quote(&format!("{}pyproject.toml", "../".repeat(depth)))
+    );
+    let _ = writeln!(out, "src = [{}]", src.join(", "));
+    out.push_str("\n[lint.flake8-tidy-imports.banned-api]\n");
     for (api, msg) in merged {
-        let _ = writeln!(out, "\"{api}\".msg = {}", toml_quote(&msg));
+        let _ = writeln!(out, "{}.msg = {}", toml_quote(&api), toml_quote(&msg));
     }
     out
 }

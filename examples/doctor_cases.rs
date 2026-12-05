@@ -532,7 +532,7 @@ fn verify_preserved_outputs(h: &Harness, dir: &Path) -> Result<()> {
     );
     let conftest = fs::read_to_string(dir.join("tests/conftest.py"))?;
     ensure!(
-        conftest.contains("_forbid_monkeypatch")
+        conftest.contains("def forbid_monkeypatch")
             && conftest.contains("pytest_collection_modifyitems")
             && conftest.contains("pytest_fixture_setup"),
         "managed tests/conftest.py missing monkeypatch guard"
