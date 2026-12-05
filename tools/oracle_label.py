@@ -1,21 +1,23 @@
-"""Label `optimize repeated-call` and `repeated-mask` findings with an oracle.
+"""Label `optimize` and `data-prep` findings with independent Python `ast` oracles.
 
 The oracle can prove a finding wrong.
 
 The script checks out each repository of `tools/oracle_corpus.toml` at its `commit` under
-`~/.cache/xpd-oracle`, runs `xpd optimize --format json --limit 0` there, and labels every
-finding of the two kinds with Python's own `ast`, which shares no code with xpd's parser:
+`~/.cache/xpd-oracle`, runs `xpd optimize` and `xpd data-prep` there with `--format json
+--limit 0`, and labels every finding of the configured kinds with Python's own `ast`, which
+shares no code with xpd's parser:
 
-- false when the reported lines hold no matching expression, when control flow keeps the
-  expressions apart (two arms of one branch, an earlier one inside a `try` body that the later
-  one is outside, or an earlier one in a block that returns, raises, breaks or continues before
-  the later one), when a name the expression reads is written, deleted or mutated in place
-  between them, or when the expression calls a function whose result changes between calls;
-- true otherwise, which means the oracle could not prove the finding wrong.
+- `optimize repeated-call` and `optimize repeated-mask`: false when the reported lines hold no
+  matching expression, when control flow keeps the expressions apart, when a name the expression
+  reads is written, deleted or mutated in place between them, or when the expression calls a
+  function whose result changes between calls; true otherwise.
+- `data-prep no-inplace`, `data-prep merge-without-validate`, and `data-prep
+  silent-dtype-coercion` (including `polars-silent-dtype-coercion`): verified directly from the
+  Python `ast` at the reported line with conservative one-row-per-site deduplication.
 
 Each row names its repository by the short commit in the corpus entry's `label`.
 
-`--write` replaces the rows of the two kinds in `.github/blocking-kinds/labels.csv` and keeps
+`--write` replaces the rows of the managed kinds in `.github/blocking-kinds/labels.csv` and keeps
 every other row. `--check` labels again and fails when the rows differ, so the labels stay tied
 to what xpd reports today.
 
@@ -42,7 +44,13 @@ CORPUS = ROOT / "tools/oracle_corpus.toml"
 LABELS = ROOT / ".github/blocking-kinds/labels.csv"
 CACHE = Path.home() / ".cache/xpd-oracle"
 KINDS = ("repeated-call", "repeated-mask")
+DATA_PREP_KINDS = ("no-inplace", "merge-without-validate", "silent-dtype-coercion")
 ORACLE = "Python ast: matching expression, control flow, writes and impure calls between the lines"
+DATA_PREP_ORACLE = (
+    "Python ast: call arguments, imports, local class receivers and in-function uniqueness"
+)
+MAX_EXPR_LEN = 60
+INT_DTYPE_RE = re.compile(r"^(?:u?int(?:8|16|32|64)?)$")
 FIELDS = ["workflow", "kind", "repo", "commit", "place", "label", "oracle", "why"]
 
 MUTATING_METHODS = {
@@ -296,13 +304,14 @@ def assignment_targets(sub: ast.AST, *, holds_earlier: bool) -> list[ast.AST]:
         return [sub.target]
     if holds_earlier:
         return []
+    targets: list[ast.AST] = []
     if isinstance(sub, ast.Delete):
-        return sub.targets
-    if isinstance(sub, ast.For | ast.AsyncFor):
-        return [sub.target]
-    if isinstance(sub, ast.With | ast.AsyncWith):
-        return [item.optional_vars for item in sub.items if item.optional_vars]
-    return []
+        targets = sub.targets
+    elif isinstance(sub, ast.For | ast.AsyncFor):
+        targets = [sub.target]
+    elif isinstance(sub, ast.With | ast.AsyncWith):
+        targets = [item.optional_vars for item in sub.items if item.optional_vars]
+    return targets
 
 
 def stored_name(part: ast.AST) -> str | None:
@@ -671,8 +680,341 @@ def label_finding(source: str, kind: str, lines: list[int], evidence: str) -> tu
                 return False, reason
         if reason := impure_call(first, impure_nested_defs(function), rng_variables(function)):
             return False, reason
-        return True, f"`{ast.unparse(first)[:60]}` matches on lines {', '.join(map(str, lines))}"
+        unparsed = ast.unparse(first)
+        cut = unparsed[:MAX_EXPR_LEN]
+        snippet = cut if len(unparsed) > MAX_EXPR_LEN and "(" in cut else unparsed
+        return True, f"`{snippet}` matches on lines {', '.join(map(str, lines))}"
     return False, "the reported lines hold no matching expression"
+
+
+GROUPBY_AGGS = frozenset(
+    {"agg", "aggregate", "sum", "mean", "count", "nunique", "first", "last", "size", "min", "max"}
+)
+
+
+def module_imports(tree: ast.AST, packages: set[str]) -> bool:
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import) and any(
+            alias.name.split(".", 1)[0] in packages for alias in node.names
+        ):
+            return True
+        if (
+            isinstance(node, ast.ImportFrom)
+            and node.module
+            and node.module.split(".", 1)[0] in packages
+        ):
+            return True
+    return False
+
+
+def local_non_pandas_classes(tree: ast.AST) -> set[str]:
+    names: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ClassDef):
+            base_names = {
+                base.attr if isinstance(base, ast.Attribute) else getattr(base, "id", "")
+                for base in node.bases
+            }
+            if not (base_names & {"DataFrame", "Series", "Index"}):
+                names.add(node.name)
+    return names
+
+
+def is_to_numeric_call(node: ast.AST) -> bool:
+    if not isinstance(node, ast.Call):
+        return False
+    if isinstance(node.func, ast.Name):
+        return node.func.id == "to_numeric"
+    if isinstance(node.func, ast.Attribute):
+        return node.func.attr == "to_numeric"
+    return False
+
+
+def is_int_dtype_arg(node: ast.AST) -> bool:
+    if isinstance(node, ast.Name):
+        return node.id == "int"
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return bool(INT_DTYPE_RE.fullmatch(node.value))
+    if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name):
+        return node.value.id in {"np", "numpy"} and bool(
+            re.fullmatch(r"u?int(?:8|16|32|64)", node.attr)
+        )
+    return False
+
+
+def calls_spanning(tree: ast.AST, line: int) -> list[ast.Call]:
+    return [
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call) and node.lineno <= line <= (node.end_lineno or node.lineno)
+    ]
+
+
+def non_pandas_receiver_reason(
+    call: ast.Call,
+    parents: dict[ast.AST, ast.AST],
+    local_classes: set[str],
+) -> str | None:
+    if not isinstance(call.func, ast.Attribute):
+        return None
+    receiver = call.func.value
+    if isinstance(receiver, ast.Name) and receiver.id == "self":
+        enclosing = next(
+            (a for a in ancestors(call, parents) if isinstance(a, ast.ClassDef)),
+            None,
+        )
+        if enclosing is not None and enclosing.name in local_classes:
+            return f"self.{call.func.attr} is on local non-pandas class {enclosing.name}"
+    if (
+        isinstance(receiver, ast.Call)
+        and isinstance(receiver.func, ast.Name)
+        and receiver.func.id in local_classes
+    ):
+        return f"receiver is local non-pandas class {receiver.func.id}"
+    return None
+
+
+def label_no_inplace(tree: ast.AST, line: int) -> tuple[bool, str]:
+    if not module_imports(tree, {"pandas"}):
+        return False, "module does not import pandas"
+    parents = parents_of(tree)
+    local_classes = local_non_pandas_classes(tree)
+    found_inplace_kw = False
+    for call in calls_spanning(tree, line):
+        kw = next((k for k in call.keywords if k.arg == "inplace"), None)
+        if kw is None:
+            continue
+        found_inplace_kw = True
+        if not (isinstance(kw.value, ast.Constant) and kw.value.value is True):
+            continue
+        if reason := non_pandas_receiver_reason(call, parents, local_classes):
+            return False, reason
+        name = f".{call.func.attr}()" if isinstance(call.func, ast.Attribute) else "call"
+        return True, f"inplace=True on {name} in pandas module"
+    msg = (
+        "inplace keyword is not literal True"
+        if found_inplace_kw
+        else "no call with inplace=True on reported line"
+    )
+    return False, msg
+
+
+def expr_proves_uniqueness(expr: ast.AST) -> bool:
+    for sub in ast.walk(expr):
+        if not (isinstance(sub, ast.Call) and isinstance(sub.func, ast.Attribute)):
+            continue
+        if sub.func.attr == "drop_duplicates":
+            return True
+        if (
+            sub.func.attr in GROUPBY_AGGS
+            and isinstance(sub.func.value, ast.Call)
+            and isinstance(sub.func.value.func, ast.Attribute)
+            and sub.func.value.func.attr == "groupby"
+        ):
+            return True
+    return False
+
+
+def has_uniqueness_proof(function: ast.AST, target_names: set[str], before_line: int) -> bool:
+    if not target_names:
+        return False
+    proven: set[str] = set()
+    for node in ast.walk(function):
+        if (
+            isinstance(node, ast.Assign)
+            and node.lineno < before_line
+            and expr_proves_uniqueness(node.value)
+        ):
+            proven.update(t.id for t in node.targets if isinstance(t, ast.Name))
+    return bool(target_names & proven)
+
+
+def merge_side_names(call: ast.Call) -> set[str]:
+    names: set[str] = set()
+    if isinstance(call.func, ast.Attribute) and (base := base_name(call.func.value)):
+        names.add(base)
+    for arg in call.args[:2]:
+        if base := base_name(arg):
+            names.add(base)
+    for kw in call.keywords:
+        if kw.arg in {"left", "right"} and (base := base_name(kw.value)):
+            names.add(base)
+    return names
+
+
+def merge_exempt_reason(call: ast.Call) -> str | None:
+    if any(kw.arg is None for kw in call.keywords):
+        return "merge call forwards **kwargs"
+    if any(kw.arg == "validate" for kw in call.keywords):
+        return "merge call passes validate="
+    how_kw = next((kw for kw in call.keywords if kw.arg == "how"), None)
+    exempt = {"cross", "left_anti", "right_anti"}
+    if how_kw and isinstance(how_kw.value, ast.Constant) and how_kw.value.value in exempt:
+        return f"merge how={how_kw.value.value!r} needs no validate="
+    return None
+
+
+def label_merge_without_validate(tree: ast.AST, line: int) -> tuple[bool, str]:
+    if not module_imports(tree, {"pandas"}):
+        return False, "module does not import pandas"
+    parents = parents_of(tree)
+    merge_calls = [
+        call
+        for call in calls_spanning(tree, line)
+        if (isinstance(call.func, ast.Attribute) and call.func.attr == "merge")
+        or (isinstance(call.func, ast.Name) and call.func.id == "merge")
+    ]
+    if not merge_calls:
+        return False, "no merge call on reported line"
+    call = merge_calls[0]
+    if reason := merge_exempt_reason(call):
+        return False, reason
+    enclosing = next(
+        (
+            a
+            for a in ancestors(call, parents)
+            if isinstance(a, ast.FunctionDef | ast.AsyncFunctionDef)
+        ),
+        tree,
+    )
+    if has_uniqueness_proof(enclosing, merge_side_names(call), call.lineno):
+        return False, "in-function drop_duplicates/groupby uniqueness proof before merge"
+    return True, "merge call omits validate= without in-function key uniqueness proof"
+
+
+def assigned_from_to_numeric(function: ast.AST, var_name: str, before_line: int) -> bool:
+    for sub in ast.walk(function):
+        if (
+            isinstance(sub, ast.Assign)
+            and sub.lineno < before_line
+            and is_to_numeric_call(sub.value)
+            and any(isinstance(t, ast.Name) and t.id == var_name for t in sub.targets)
+        ):
+            return True
+    return False
+
+
+def astype_coercion_reason(
+    call: ast.Call,
+    tree: ast.AST,
+    parents: dict[ast.AST, ast.AST],
+) -> str | None:
+    err_kw = next((kw for kw in call.keywords if kw.arg == "errors"), None)
+    if err_kw and isinstance(err_kw.value, ast.Constant) and err_kw.value.value == "ignore":
+        return "astype(..., errors='ignore') silently suppresses cast failures"
+    dtype_arg = (
+        call.args[0]
+        if call.args
+        else next((kw.value for kw in call.keywords if kw.arg == "dtype"), None)
+    )
+    if (
+        dtype_arg is None
+        or not is_int_dtype_arg(dtype_arg)
+        or not isinstance(call.func, ast.Attribute)
+    ):
+        return None
+    if is_to_numeric_call(call.func.value):
+        return "to_numeric(...).astype(<int>) coerces numeric output to integer"
+    if isinstance(call.func.value, ast.Name):
+        enclosing = next(
+            (
+                a
+                for a in ancestors(call, parents)
+                if isinstance(a, ast.FunctionDef | ast.AsyncFunctionDef)
+            ),
+            tree,
+        )
+        if assigned_from_to_numeric(enclosing, call.func.value.id, call.lineno):
+            return f"{call.func.value.id} from to_numeric cast to integer via astype"
+    return None
+
+
+def coercion_reason(
+    call: ast.Call,
+    tree: ast.AST,
+    parents: dict[ast.AST, ast.AST],
+) -> str | None:
+    if is_to_numeric_call(call):
+        err_kw = next((kw for kw in call.keywords if kw.arg == "errors"), None)
+        if err_kw and isinstance(err_kw.value, ast.Constant) and err_kw.value.value == "coerce":
+            return "to_numeric(..., errors='coerce') silently turns invalid values to NaN"
+    if not isinstance(call.func, ast.Attribute):
+        return None
+    if call.func.attr == "cast":
+        strict_kw = next((kw for kw in call.keywords if kw.arg == "strict"), None)
+        is_false = (
+            strict_kw is not None
+            and isinstance(strict_kw.value, ast.Constant)
+            and strict_kw.value.value is False
+        )
+        msg = "Polars .cast(..., strict=False) replaces invalid values with nulls"
+        return msg if is_false else None
+    if call.func.attr == "astype":
+        return astype_coercion_reason(call, tree, parents)
+    return None
+
+
+def label_silent_dtype_coercion(tree: ast.AST, line: int) -> tuple[bool, str]:
+    parents = parents_of(tree)
+    for call in calls_spanning(tree, line):
+        if reason := coercion_reason(call, tree, parents):
+            return True, reason
+    return False, "no silent-dtype-coercion call on reported line"
+
+
+def label_data_prep_finding(source: str, kind: str, line: int) -> tuple[bool, str]:
+    try:
+        tree = ast.parse(source)
+    except SyntaxError as error:
+        return False, f"the file does not parse: {error.msg}"
+    if kind == "no-inplace":
+        return label_no_inplace(tree, line)
+    if kind == "merge-without-validate":
+        return label_merge_without_validate(tree, line)
+    if kind == "silent-dtype-coercion":
+        return label_silent_dtype_coercion(tree, line)
+    return False, f"unsupported data-prep kind {kind}"
+
+
+def label_data_prep_repo(xpd: str, repo: dict) -> list[dict[str, str]]:
+    folder = checkout(repo)
+    output = run(
+        xpd,
+        "data-prep",
+        ".",
+        "--format",
+        "json",
+        "--limit",
+        "0",
+        "--kind",
+        ",".join(DATA_PREP_KINDS),
+        cwd=folder,
+    )
+    data = json.loads(output)
+    by_site: dict[tuple[str, str, str, str, str], dict[str, str]] = {}
+    for finding in data.get("findings", []) + data.get("advice", []):
+        kind = finding["kind"]
+        if kind not in DATA_PREP_KINDS:
+            continue
+        path = finding["places"][0]["path"].removeprefix("./")
+        line = min(place["line"] for place in finding["places"])
+        source = (folder / path).read_text(encoding="utf-8", errors="replace")
+        right, why = label_data_prep_finding(source, kind, line)
+        site_key = ("data-prep", kind, repo["name"], repo["label"], f"{path}:{line}")
+        row = {
+            "workflow": "data-prep",
+            "kind": kind,
+            "repo": repo["name"],
+            "commit": repo["label"],
+            "place": f"{path}:{line}",
+            "label": "true" if right else "false",
+            "oracle": DATA_PREP_ORACLE,
+            "why": why,
+        }
+        prev = by_site.get(site_key)
+        if prev is None or (prev["label"] == "true" and row["label"] == "false"):
+            by_site[site_key] = row
+    return list(by_site.values())
 
 
 def label_repo(xpd: str, repo: dict) -> list[dict[str, str]]:
@@ -742,20 +1084,32 @@ def main() -> int:
     args = parser.parse_args()
     xpd = str(Path(args.xpd).resolve()) if "/" in args.xpd else args.xpd
     corpus = tomllib.loads(CORPUS.read_text(encoding="utf-8"))["repo"]
-    labelled = [row for repo in corpus for row in label_repo(xpd, repo)]
+    labelled = [
+        row
+        for repo in corpus
+        for row in (label_repo(xpd, repo) + label_data_prep_repo(xpd, repo))
+    ]
     labelled.sort(key=lambda row: tuple(row[field] for field in FIELDS))
     with LABELS.open(encoding="utf-8", newline="") as file:
         kept = [
             row
             for row in csv.DictReader(file)
-            if not (row["workflow"] == "optimize" and row["kind"] in KINDS)
+            if not (
+                (row["workflow"] == "optimize" and row["kind"] in KINDS)
+                or (row["workflow"] == "data-prep" and row["kind"] in DATA_PREP_KINDS)
+            )
         ]
     new_text = render(kept + labelled)
-    for kind in KINDS:
-        rows = [row for row in labelled if row["kind"] == kind]
-        right = sum(row["label"] == "true" for row in rows)
-        repos = len({row["repo"] for row in rows})
-        print(f"optimize {kind}: {right} of {len(rows)} true across {repos} repositories")
+    for workflow, kinds in (("optimize", KINDS), ("data-prep", DATA_PREP_KINDS)):
+        for kind in kinds:
+            rows = [
+                row
+                for row in labelled
+                if row["workflow"] == workflow and row["kind"] == kind
+            ]
+            right = sum(row["label"] == "true" for row in rows)
+            repos = len({row["repo"] for row in rows})
+            print(f"{workflow} {kind}: {right} of {len(rows)} true across {repos} repositories")
     if args.write:
         LABELS.write_text(new_text, encoding="utf-8")
         return 0
