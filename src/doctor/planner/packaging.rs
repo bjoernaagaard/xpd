@@ -14,8 +14,8 @@ use super::super::probe::{dockerignore_admits, has_python_module, spdx_expressio
 use super::super::spec::EffectiveSpec;
 use super::{
     DoctorChange, DoctorConflict, DriftSeverity, ManagedFile, PolicyTier, dep_group_has_package,
-    dependency_mentions_package, ensure_array_contains, ensure_str_array_items, item_display,
-    package_name_of, project_uses_pytest, severity_for,
+    dependency_mentions_package, ensure_array_contains, ensure_str_array_items, package_name_of,
+    project_uses_pytest, severity_for,
 };
 
 /// Context paths probed for a `.venv` leak into the Docker build context.
@@ -1009,33 +1009,6 @@ fn plan_uv_table(
     waivers: &BTreeSet<String>,
     changes: &mut Vec<DoctorChange>,
 ) -> Result<()> {
-    let current_excl = nested_table(doc.as_table(), &["tool", "uv"])
-        .and_then(|uv| uv.get("exclude-newer"))
-        .map(item_display);
-    let expected_excl = format!("\"{}\"", spec.packaging.exclude_newer);
-    if current_excl.as_deref() != Some(expected_excl.as_str()) {
-        let id = "uv:exclude-newer".to_owned();
-        let severity = severity_for(&id, PolicyTier::StrictCore, waivers);
-        if severity != DriftSeverity::Waived {
-            let tool = ensure_table(doc.as_table_mut(), "tool")?;
-            let uv = ensure_table(tool, "uv")?;
-            uv.insert(
-                "exclude-newer",
-                toml_edit::value(spec.packaging.exclude_newer.as_str()),
-            );
-        }
-        changes.push(DoctorChange {
-            id,
-            tool: "uv",
-            tier: PolicyTier::StrictCore,
-            severity,
-            path: "tool.uv.exclude-newer".to_owned(),
-            old: current_excl.unwrap_or_else(|| "<missing>".to_owned()),
-            new: expected_excl,
-            reason: "Enforce 3-day supply-chain cooldown on dependency resolution.".to_owned(),
-        });
-    }
-
     let current_idx = nested_table(doc.as_table(), &["tool", "uv"])
         .and_then(|uv| uv.get("index-strategy"))
         .and_then(Item::as_str)

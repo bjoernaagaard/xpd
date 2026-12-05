@@ -8,7 +8,7 @@ use anyhow::{Context, Result, ensure};
 use serde_json::Value;
 use toml_edit::{DocumentMut, Item};
 
-use crate::{COOLDOWN_TY_FIXTURE, Harness, SuiteEntry, has_blocking_change, xpd_json};
+use crate::{Harness, SuiteEntry, has_blocking_change, xpd_json};
 
 /// Exact ordered Ruff 0.17.6 preview-only rules `xpd doctor` opts into via `extend-select`.
 const PREVIEW_EXTEND_SELECT: [&str; 16] = [
@@ -76,9 +76,7 @@ fn project_pyproject(name: &str, floor: Floor<'_>, extra: &str) -> String {
         Floor::Absent => String::new(),
         Floor::Declared(spec) => format!("requires-python = \"{spec}\"\n"),
     };
-    format!(
-        "[project]\nname = \"{name}\"\nversion = \"0.1.0\"\n{floor_line}{COOLDOWN_TY_FIXTURE}{extra}"
-    )
+    format!("[project]\nname = \"{name}\"\nversion = \"0.1.0\"\n{floor_line}{extra}")
 }
 
 fn write_project(h: &Harness, name: &str, pyproject: &str) -> Result<PathBuf> {
@@ -700,11 +698,12 @@ fn verify_overlay_specs(h: &Harness) -> Result<()> {
     ensure!(
         base_ignore.iter().any(|c| c == "ANN401")
             && base["packaging"]["python_floor"] == ">=3.14"
-            && base["packaging"]["exclude_newer"] == "3 days"
+            && base["packaging"].get("exclude_newer").is_none()
+            && base["packaging"]["index_strategy"] == "first-index"
             && base["ty"]["respect_type_ignore_comments"] == false
             && base["ty"]["project_manager_project"] == "uv"
             && base["pytest"]["strict"] == true,
-        "base spec must ignore ANN401, floor >=3.14, uv exclude-newer 3 days, ty ignores type: ignore comments with uv project manager, strict pytest"
+        "base spec must ignore ANN401, floor >=3.14, uv first-index without exclude-newer, ty ignores type: ignore comments with uv project manager, strict pytest"
     );
     let lib = dump_spec(h, Some("pure-lib"))?;
     ensure!(

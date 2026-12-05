@@ -133,17 +133,6 @@ fn run() -> Result<usize> {
         })
         .canonicalize()
         .context("cannot locate xpd binary")?;
-    if !COOLDOWN_TY_FIXTURE.is_empty() {
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .context("system clock precedes UNIX_EPOCH")?
-            .as_secs();
-        ensure!(
-            now < COOLDOWN_TY_EXPIRY_UNIX_SECS,
-            "COOLDOWN_TY_FIXTURE expired at 2026-12-06T11:10:27Z (now={now}); remove COOLDOWN_TY_FIXTURE from examples/doctor_cases*"
-        );
-    }
-
     let h = Harness::new(xpd)?;
 
     let mut suites: Vec<SuiteEntry> = vec![
@@ -241,12 +230,6 @@ fn run_suites_parallel(h: &Harness, selected: &[SuiteEntry]) -> Result<usize> {
     Ok(total)
 }
 
-/// Temporary `uv` cooldown opt-out while `ty 1.1.0` (`2026-12-03T11:10:27Z`) is inside the 3-day window.
-pub(crate) const COOLDOWN_TY_FIXTURE: &str = "\n[tool.uv.exclude-newer-package]\nty = false\n";
-
-/// UTC expiry (`2026-12-06T11:10:27Z`) of the 3-day `uv` cooldown window for `ty 1.1.0`.
-const COOLDOWN_TY_EXPIRY_UNIX_SECS: u64 = 1_796_555_427;
-
 const OWNERSHIP_PYPROJECT: &str = "# User top comment must survive\n\
 [project]\n\
 name = \"owned\"\n\
@@ -262,9 +245,6 @@ extend-select = [\"PYI033\"]\n\
 [tool.ruff.lint.flake8-tidy-imports.banned-api]\n\
 \"requests\".msg = \"Use httpx instead.\"\n\
 \"pytest.skip\".msg = \"stale arbitrary text from an older doctor\"\n\
-\n\
-[tool.uv.exclude-newer-package]\n\
-ty = false\n\
 \n\
 [tool.xpd.doctor]\n\
 schema = 7\n\
@@ -523,10 +503,7 @@ requires-python = \">=3.14\"\n\
 keep_me = \"untouched\"\n\
 \n\
 [tool.ruff.lint.flake8-tidy-imports.banned-api]\n\
-\"requests\".msg = \"Use httpx instead.\"\n\
-\n\
-[tool.uv.exclude-newer-package]\n\
-ty = false\n",
+\"requests\".msg = \"Use httpx instead.\"\n",
     )?;
 
     let sqlite_path = dir.join(".git/xpd-ledger.sqlite");
@@ -676,10 +653,7 @@ fn case_fail_closed_mutations(h: &Harness) -> Result<()> {
         base.join("src/app/__init__.py"),
         "def ok() -> int:\n    return 1\n",
     )?;
-    fs::write(
-        base.join("pyproject.toml"),
-        dir_base_pyproject_with_ty_cooldown("app"),
-    )?;
+    fs::write(base.join("pyproject.toml"), dir_base_pyproject("app"))?;
     let applied = h.xpd(&["doctor", "--apply", "--overlay", "uv-build"], &base)?;
     ensure!(applied.status.success(), "base apply failed");
     let clean_toml = fs::read_to_string(base.join("pyproject.toml"))?;
@@ -706,9 +680,12 @@ fn case_fail_closed_mutations(h: &Harness) -> Result<()> {
             &clean_toml.replace("\"TC001\"", "\"TC\", \"TC001\""),
         ),
         (
-            "weak-exclude-newer",
+            "weak-index-strategy",
             "pyproject.toml",
-            &clean_toml.replace("exclude-newer = \"3 days\"", "exclude-newer = false"),
+            &clean_toml.replace(
+                "index-strategy = \"first-index\"",
+                "index-strategy = \"unsafe-best-match\"",
+            ),
         ),
         (
             "missing-uv-pm",
@@ -797,10 +774,7 @@ dependencies = [\"nonexistent-package-xpd-rollback-oracle-999999==99.99.99\"]\n"
         wf_dir.join("src/wf/__init__.py"),
         "def f() -> int:\n    return 1\n",
     )?;
-    fs::write(
-        wf_dir.join("pyproject.toml"),
-        dir_base_pyproject_with_ty_cooldown("wf"),
-    )?;
+    fs::write(wf_dir.join("pyproject.toml"), dir_base_pyproject("wf"))?;
     let started = h.xpd(
         &[
             "doctor",
@@ -912,7 +886,7 @@ fn case_legacy_profile_rejected(h: &Harness) -> Result<()> {
     let control = h.repo("legacy-profile-control")?;
     write_legacy_profile_fixture(
         &control,
-        &format!("{LEGACY_PROFILE_BASE}{COOLDOWN_TY_FIXTURE}{CURRENT_DOCTOR_TABLE}"),
+        &format!("{LEGACY_PROFILE_BASE}{CURRENT_DOCTOR_TABLE}"),
     )?;
     let apply = h.xpd(&["doctor", "--apply", "--format", "json"], &control)?;
     ensure!(
@@ -1070,10 +1044,7 @@ fn doctor_table_keys(pyproject: &str) -> Result<Vec<String>> {
 
 fn case_schema_free_doctor_table(h: &Harness) -> Result<()> {
     let absent = h.repo("schema-free-absent")?;
-    write_legacy_profile_fixture(
-        &absent,
-        &format!("{LEGACY_PROFILE_BASE}{COOLDOWN_TY_FIXTURE}"),
-    )?;
+    write_legacy_profile_fixture(&absent, LEGACY_PROFILE_BASE)?;
     let plan = xpd_json(h, &absent, &["doctor", "--format", "json"], 0)?;
     ensure_no_version_fields("absent-table plan JSON", &plan)?;
     let spec = xpd_json(h, &absent, &["doctor", "--dump-spec"], 0)?;
@@ -1100,10 +1071,7 @@ fn case_schema_free_doctor_table(h: &Harness) -> Result<()> {
     ];
     for (name, version_keys) in stale_variants {
         let dir = h.repo(name)?;
-        let pyproject = format!(
-            "{LEGACY_PROFILE_BASE}{COOLDOWN_TY_FIXTURE}{}",
-            stale_doctor_table(version_keys)
-        );
+        let pyproject = format!("{LEGACY_PROFILE_BASE}{}", stale_doctor_table(version_keys));
         write_legacy_profile_fixture(&dir, &pyproject)?;
         let plan = xpd_json(h, &dir, &["doctor", "--format", "json"], 0)?;
         ensure_no_version_fields(&format!("`{name}` plan JSON"), &plan)?;
@@ -1501,7 +1469,7 @@ fn case_u57_convergence_parity_and_write_surface(h: &Harness) -> Result<()> {
     verify_u57_spec_parity(h)?;
 
     let pkg = h.repo("u57-pkg-write-surface")?;
-    write_legacy_profile_fixture(&pkg, &format!("{LEGACY_PROFILE_BASE}{COOLDOWN_TY_FIXTURE}"))?;
+    write_legacy_profile_fixture(&pkg, LEGACY_PROFILE_BASE)?;
     fs::write(pkg.join(".python-version"), "3.14\n")?;
     let unrelated_pkg = seed_unrelated_files(&pkg)?;
     let common_pkg = git_common_dir(h, &pkg)?;
@@ -1580,10 +1548,8 @@ fn case_u57_convergence_parity_and_write_surface(h: &Harness) -> Result<()> {
     Ok(())
 }
 
-fn dir_base_pyproject_with_ty_cooldown(name: &str) -> String {
-    format!(
-        "[project]\nname = \"{name}\"\nversion = \"0.1.0\"\nrequires-python = \">=3.14\"\n{COOLDOWN_TY_FIXTURE}"
-    )
+fn dir_base_pyproject(name: &str) -> String {
+    format!("[project]\nname = \"{name}\"\nversion = \"0.1.0\"\nrequires-python = \">=3.14\"\n")
 }
 
 pub(crate) fn sha256_hex(bytes: &[u8]) -> String {

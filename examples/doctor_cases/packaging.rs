@@ -8,7 +8,7 @@ use std::process::{Command, Output};
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::Value;
 
-use crate::{COOLDOWN_TY_FIXTURE, Harness, SuiteEntry, has_change_id, tree_digest, xpd_json};
+use crate::{Harness, SuiteEntry, has_change_id, tree_digest, xpd_json};
 
 pub(crate) fn suites() -> Vec<SuiteEntry> {
     vec![
@@ -51,10 +51,10 @@ const UV_BUILD_SYSTEM: &str =
 
 const PURE_LIB_PROJECT: &str = "license = \"MIT\"\nlicense-files = [\"LICENSE\"]\n\n[project.urls]\nHomepage = \"https://example.invalid/demo\"\n";
 
-/// `pyproject.toml` text: `[project]` named `name` plus `project_lines`, then `tail`, then the ty cooldown.
+/// `pyproject.toml` text: `[project]` named `name` plus `project_lines`, then `tail`.
 fn pyproject(name: &str, project_lines: &str, tail: &str) -> String {
     format!(
-        "[project]\nname = \"{name}\"\nversion = \"0.1.0\"\nrequires-python = \">=3.14\"\n{project_lines}\n{tail}{COOLDOWN_TY_FIXTURE}"
+        "[project]\nname = \"{name}\"\nversion = \"0.1.0\"\nrequires-python = \">=3.14\"\n{project_lines}\n{tail}"
     )
 }
 
@@ -1537,9 +1537,7 @@ fn u37_hatch_vcs_metadata(h: &Harness) -> Result<()> {
         ),
         (
             "vcs-complete",
-            format!(
-                "{dynamic_head}{hatch_system}\n[tool.hatch.version]\nsource = \"vcs\"\n{COOLDOWN_TY_FIXTURE}"
-            ),
+            format!("{dynamic_head}{hatch_system}\n[tool.hatch.version]\nsource = \"vcs\"\n"),
             None,
         ),
         (
@@ -1644,7 +1642,7 @@ fn u37_unsafe_switches(h: &Harness) -> Result<()> {
         let name = format!("u37-unsafe-{variant}");
         let text = if variant == "dynamic-version" {
             format!(
-                "[project]\nname = \"demo\"\ndynamic = [\"version\"]\nrequires-python = \">=3.14\"\n{tail}{COOLDOWN_TY_FIXTURE}"
+                "[project]\nname = \"demo\"\ndynamic = [\"version\"]\nrequires-python = \">=3.14\"\n{tail}"
             )
         } else {
             pyproject("demo", "", tail)
@@ -1735,14 +1733,14 @@ fn case_u38_uv_build_traps(h: &Harness) -> Result<()> {
         ),
         (
             "dynamic",
-            format!("{dynamic_head}{UV_BUILD_SYSTEM}{overlays}{COOLDOWN_TY_FIXTURE}"),
+            format!("{dynamic_head}{UV_BUILD_SYSTEM}{overlays}"),
             None,
             Some("blocking"),
         ),
         (
             "dynamic-waived",
             format!(
-                "{dynamic_head}{UV_BUILD_SYSTEM}{overlays}{}{COOLDOWN_TY_FIXTURE}",
+                "{dynamic_head}{UV_BUILD_SYSTEM}{overlays}{}",
                 waiver(dynamic_id)
             ),
             None,
@@ -1751,7 +1749,7 @@ fn case_u38_uv_build_traps(h: &Harness) -> Result<()> {
         (
             "non-uv-control",
             format!(
-                "{dynamic_head}\n[build-system]\nrequires = [\"maturin>=1.16,<2\"]\nbuild-backend = \"maturin\"\n{wheel_include}{}{COOLDOWN_TY_FIXTURE}",
+                "{dynamic_head}\n[build-system]\nrequires = [\"maturin>=1.16,<2\"]\nbuild-backend = \"maturin\"\n{wheel_include}{}",
                 doctor_overlays(&["maturin"])
             ),
             None,

@@ -9,8 +9,8 @@ use anyhow::{Context, Result, ensure};
 use serde_json::Value;
 
 use crate::{
-    COOLDOWN_TY_FIXTURE, Harness, SuiteEntry, has_blocking_change, has_change_id,
-    has_conflict_matching, sha256_hex, xpd_json,
+    Harness, SuiteEntry, has_blocking_change, has_change_id, has_conflict_matching, sha256_hex,
+    xpd_json,
 };
 
 pub(crate) fn suites() -> Vec<SuiteEntry> {
@@ -40,7 +40,7 @@ fn package_name(name: &str) -> String {
 
 fn packaged_pyproject(name: &str, extra: &str) -> String {
     format!(
-        "[project]\nname = \"{name}\"\nversion = \"0.1.0\"\nrequires-python = \">=3.14\"\n{COOLDOWN_TY_FIXTURE}{extra}"
+        "[project]\nname = \"{name}\"\nversion = \"0.1.0\"\nrequires-python = \">=3.14\"\n{extra}"
     )
 }
 

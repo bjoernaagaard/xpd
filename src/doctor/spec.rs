@@ -138,7 +138,6 @@ pub struct PytestSpec {
 pub struct PackagingSpec {
     pub backend: Option<Overlay>,
     pub python_floor: String,
-    pub exclude_newer: String,
     pub index_strategy: String,
     pub default_groups: Vec<String>,
     pub dev_requirements: BTreeMap<String, String>,
@@ -494,7 +493,6 @@ fn strict_packaging() -> PackagingSpec {
     PackagingSpec {
         backend: Some(Overlay::UvBuild),
         python_floor: ">=3.14".to_owned(),
-        exclude_newer: "3 days".to_owned(),
         index_strategy: "first-index".to_owned(),
         default_groups: vec!["dev".to_owned()],
         dev_requirements,

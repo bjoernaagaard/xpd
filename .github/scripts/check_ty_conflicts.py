@@ -63,7 +63,6 @@ PROFILE_SOURCE = "value: int = 1\n"
 SCRIPT_SOURCE = (
     '# /// script\n# requires-python = ">=3.12"\n# dependencies = []\n# ///\nvalue: int = 1\n'
 )
-APPLY_COOLDOWN = "\n[tool.uv.exclude-newer-package]\nty = false\n"
 FRAGMENT = {
     "import-not-found",
     "invalid-syntax",
@@ -288,10 +287,10 @@ def applied_ty_profile(
     folder.mkdir(parents=True, exist_ok=True)
     run_command(["git", "init", "-q"], folder)
     if profile in SCRIPT_PROFILES:
-        (folder / "pyproject.toml").write_text(APPLY_COOLDOWN.lstrip(), encoding="utf-8")
+        (folder / "pyproject.toml").write_text("", encoding="utf-8")
         (folder / "tool.py").write_text(SCRIPT_SOURCE, encoding="utf-8")
     else:
-        (folder / "pyproject.toml").write_text(PROFILE_PROJECT + APPLY_COOLDOWN, encoding="utf-8")
+        (folder / "pyproject.toml").write_text(PROFILE_PROJECT, encoding="utf-8")
         package = folder / "src" / "ty_profile"
         package.mkdir(parents=True, exist_ok=True)
         (package / "__init__.py").write_text("", encoding="utf-8")

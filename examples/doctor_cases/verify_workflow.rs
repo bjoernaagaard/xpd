@@ -11,9 +11,7 @@ use anyhow::{Context, Result, ensure};
 use serde_json::Value;
 use toml_edit::DocumentMut;
 
-use crate::{
-    COOLDOWN_TY_FIXTURE, Harness, SuiteEntry, describe_tree_change, sha256_hex, tree_digest,
-};
+use crate::{Harness, SuiteEntry, describe_tree_change, sha256_hex, tree_digest};
 
 pub(crate) fn suites() -> Vec<SuiteEntry> {
     vec![
@@ -195,7 +193,7 @@ fn packaged_repo(h: &Harness, name: &str, extra: &str) -> Result<PathBuf> {
     fs::write(
         dir.join("pyproject.toml"),
         format!(
-            "[project]\nname = \"{name}\"\nversion = \"0.1.0\"\nrequires-python = \">=3.14\"\n{COOLDOWN_TY_FIXTURE}{extra}"
+            "[project]\nname = \"{name}\"\nversion = \"0.1.0\"\nrequires-python = \">=3.14\"\n{extra}"
         ),
     )?;
     Ok(dir)
@@ -1191,9 +1189,7 @@ fn case_u50_isolated(h: &Harness) -> Result<()> {
     fs::write(virt.join("tests/test_trace.py"), trace_module(None))?;
     fs::write(
         virt.join("pyproject.toml"),
-        format!(
-            "[project]\nname = \"u50-virtual\"\nversion = \"0.1.0\"\nrequires-python = \">=3.14\"\ndependencies = []\n\n[dependency-groups]\ndev = [\"pytest>=9.2.0\"]\n{COOLDOWN_TY_FIXTURE}"
-        ),
+        "[project]\nname = \"u50-virtual\"\nversion = \"0.1.0\"\nrequires-python = \">=3.14\"\ndependencies = []\n\n[dependency-groups]\ndev = [\"pytest>=9.2.0\"]\n",
     )?;
     let locked = tool(h, &virt, "uv", &["lock", "-q"])?;
     ensure!(

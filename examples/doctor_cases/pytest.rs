@@ -8,9 +8,7 @@ use std::process::{Command, Output};
 use anyhow::{Context, Result, ensure};
 use serde_json::Value;
 
-use crate::{
-    COOLDOWN_TY_FIXTURE, Harness, SuiteEntry, has_blocking_change, has_change_id, xpd_json,
-};
+use crate::{Harness, SuiteEntry, has_blocking_change, has_change_id, xpd_json};
 
 /// Public guard function name shared by scikit-power and the managed `conftest.py`.
 const GUARD_NAME: &str = "forbid_monkeypatch";
@@ -245,7 +243,7 @@ fn case_u17_hook_collision_blocks(h: &Harness) -> Result<()> {
     ];
     for (name, conftest, hooks) in fixtures {
         let dir = h.repo(name)?;
-        write_pytest_project(&dir, COOLDOWN_TY_FIXTURE, Some(conftest))?;
+        write_pytest_project(&dir, "", Some(conftest))?;
         let plan = plan_json(h, &dir)?;
         let mut needles = vec!["tests/conftest.py"];
         needles.extend_from_slice(hooks);
@@ -301,7 +299,7 @@ fn case_u20_filterwarnings_prepend(h: &Harness) -> Result<()> {
     let dir = h.repo("u20-prepend")?;
     write_pytest_project(
         &dir,
-        &format!("{COOLDOWN_TY_FIXTURE}\n[tool.pytest]\nfilterwarnings = [\"{ignore}\"]\n"),
+        &format!("\n[tool.pytest]\nfilterwarnings = [\"{ignore}\"]\n"),
         None,
     )?;
     fs::write(
@@ -393,7 +391,7 @@ fn case_u21_compact_warning_flags(h: &Harness) -> Result<()> {
     ]);
     write_pytest_project(
         &dir,
-        &format!("{COOLDOWN_TY_FIXTURE}\n[tool.pytest]\naddopts = {addopts}\n"),
+        &format!("\n[tool.pytest]\naddopts = {addopts}\n"),
         None,
     )?;
     apply_ok(h, &dir, "u21-compact")?;
@@ -429,10 +427,7 @@ fn case_u22_paired_value_tokens(h: &Harness) -> Result<()> {
     let dir = h.repo("u22-paired")?;
     write_pytest_project(
         &dir,
-        &format!(
-            "{COOLDOWN_TY_FIXTURE}\n[tool.pytest]\naddopts = {}\n",
-            toml_str_array(&tokens)
-        ),
+        &format!("\n[tool.pytest]\naddopts = {}\n", toml_str_array(&tokens)),
         None,
     )?;
     apply_ok(h, &dir, "u22-paired")?;
@@ -481,7 +476,7 @@ fn converged_variant(
 
 fn case_u23_forbidden_empty_param_marks(h: &Harness) -> Result<()> {
     let base = h.repo("u23-base")?;
-    write_pytest_project(&base, COOLDOWN_TY_FIXTURE, None)?;
+    write_pytest_project(&base, "", None)?;
     apply_ok(h, &base, "u23-base")?;
     xpd_json(h, &base, &["doctor", "--check", "--format", "json"], 0)?;
     let clean = fs::read_to_string(base.join("pyproject.toml"))?;
@@ -728,7 +723,7 @@ const STANDALONE_CONFIG_CASES: [(&str, &str, &str); 6] = [
 fn verify_standalone_configs_blocked(h: &Harness) -> Result<()> {
     for (label, rel, expected_id) in STANDALONE_CONFIG_CASES {
         let dir = h.repo(&format!("u25-standalone-{label}"))?;
-        write_pytest_project(&dir, COOLDOWN_TY_FIXTURE, None)?;
+        write_pytest_project(&dir, "", None)?;
         let config_path = dir.join(rel);
         if let Some(parent) = config_path.parent() {
             fs::create_dir_all(parent)?;
@@ -756,7 +751,7 @@ fn verify_standalone_configs_blocked(h: &Harness) -> Result<()> {
     }
 
     let ignored = h.repo("u25-gitignored-ruff")?;
-    write_pytest_project(&ignored, COOLDOWN_TY_FIXTURE, None)?;
+    write_pytest_project(&ignored, "", None)?;
     fs::write(ignored.join(".gitignore"), "scratch/\n")?;
     fs::create_dir_all(ignored.join("scratch"))?;
     fs::write(ignored.join("scratch/ruff.toml"), "line-length = 88\n")?;
@@ -801,7 +796,7 @@ fn verify_single_toml_convergence_and_ruff_inheritance(h: &Harness) -> Result<()
     write_pytest_project(
         &dir,
         &format!(
-            "{COOLDOWN_TY_FIXTURE}\n[tool.pytest]\ntestpaths = {}\n\n[tool.ruff]\nsrc = [\"src\", \"{abs_text}\", \"pkgs/*\"]\n\n[tool.ruff.lint.flake8-tidy-imports.banned-api]\n\"requests\".msg = \"Use httpx instead.\"\n",
+            "\n[tool.pytest]\ntestpaths = {}\n\n[tool.ruff]\nsrc = [\"src\", \"{abs_text}\", \"pkgs/*\"]\n\n[tool.ruff.lint.flake8-tidy-imports.banned-api]\n\"requests\".msg = \"Use httpx instead.\"\n",
             toml_str_array(&testpaths)
         ),
         None,
@@ -916,7 +911,7 @@ def test_controls() -> None:
 
 fn verify_ast_test_sleep_scanner(h: &Harness) -> Result<()> {
     let dir = h.repo("u25-ast-sleep")?;
-    write_pytest_project(&dir, COOLDOWN_TY_FIXTURE, None)?;
+    write_pytest_project(&dir, "", None)?;
     apply_ok(h, &dir, "u25-ast-sleep")?;
 
     fs::write(
@@ -1022,7 +1017,7 @@ const U18_CONFLICT_LAYOUTS: [(&str, &str, &str); 3] = [
 fn case_u18_structural_merge(h: &Harness) -> Result<()> {
     for (name, existing, head) in U18_LAYOUTS {
         let dir = h.repo(name)?;
-        write_pytest_project(&dir, COOLDOWN_TY_FIXTURE, Some(existing))?;
+        write_pytest_project(&dir, "", Some(existing))?;
         apply_ok(h, &dir, name)?;
         let merged = fs::read_to_string(dir.join("tests/conftest.py"))?;
         let lint = ruff_select(h, &dir, "E402,I001,F811,F401", "tests/conftest.py")?;
@@ -1057,7 +1052,7 @@ fn case_u18_structural_merge(h: &Harness) -> Result<()> {
 
     for (name, source, expected_reason) in U18_CONFLICT_LAYOUTS {
         let dir = h.repo(name)?;
-        write_pytest_project(&dir, COOLDOWN_TY_FIXTURE, Some(source))?;
+        write_pytest_project(&dir, "", Some(source))?;
         let plan = plan_json(h, &dir)?;
         ensure!(
             conflict_on_mentions(
@@ -1078,7 +1073,7 @@ const POLICY_MESSAGE: &str = "test policy forbids the monkeypatch fixture";
 fn case_u19_runtime_monkeypatch(h: &Harness) -> Result<()> {
     let (name, existing, _) = U18_LAYOUTS[0];
     let dir = h.repo("u19-runtime")?;
-    write_pytest_project(&dir, COOLDOWN_TY_FIXTURE, Some(existing))?;
+    write_pytest_project(&dir, "", Some(existing))?;
     apply_ok(h, &dir, name)?;
     let files = [
         (
