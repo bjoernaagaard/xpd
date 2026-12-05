@@ -38,7 +38,7 @@ stateDiagram-v2
 
 ## Pytest capture ranking and workload comparison
 
-Pass `--pytest-capture MANIFEST` to inspect recorded pytest JUnit XML and optional `--durations=0` / `--hypothesis-show-statistics` text logs without executing pytest or importing project code. A version 1 manifest is UTF-8 JSON with paths relative to the manifest directory:
+Pass `--pytest-capture MANIFEST` to inspect recorded pytest JUnit XML and optional `pytest --durations=0` or `pytest --hypothesis-show-statistics` text logs without executing pytest or importing project code. A version 1 manifest is UTF-8 JSON with paths relative to the manifest directory:
 
 ```json
 {
@@ -50,10 +50,10 @@ Pass `--pytest-capture MANIFEST` to inspect recorded pytest JUnit XML and option
 }
 ```
 
-- **Ranking (`--group-by module --packet N`):** Unions measured pytest modules with static optimize findings in both `--format json` and `--format text`. Timed modules sort first by unrounded JUnit seconds descending then canonical name ascending; `serial` mode reports wall share and unattributed time while `parallel` and `unknown` modes report worker-time totals with null share. Suppressed log durations (`hidden_durations_count`) and missing phases stay explicit instead of fabricating zero.
+- **Ranking (`--group-by module --packet N`):** Unions measured pytest modules with static optimize findings in both `--format json` and `--format text`. Timed modules sort first by unrounded JUnit seconds descending then canonical name ascending. In `serial` mode, output reports wall share and unattributed time, while `parallel` and `unknown` modes report worker-time totals with null share. Suppressed log durations (`hidden_durations_count`) and missing phases stay explicit instead of fabricating zero.
 - **Durable comparison (`start` / `finish`):** `xpd optimize start PATH --pytest-capture BASE` persists the verified baseline snapshot atomically in the ledger and requires `BASE.revision` to match the baseline commit. `xpd optimize finish --pytest-capture AFTER` compares exact `(classname, name, outcome)` multisets, reconciles unique `test_estimator_passes_sklearn_checks` constructor updates, and inspects changed `tests/`, `conftest.py`, and pytest/Hypothesis config blobs via Git tree diff.
-- **Approval boundary and limits:** Missing cases, new skips, failures, errors, ambiguous matches, and invalid captures hard-block finish and cannot be acknowledged (there is no `--force` flag). Changed constructors or test/config blobs print a canonical `comparison_digest` and require `--ack-workload DIGEST --reason TEXT` after human diff review, recording `reviewed_workload_change` (never `unchanged_workload`). Comparison verifies exact test IDs, outcomes, and Git tree diffs on test and configuration files; review the changed test diff directly when prompted.
-- **Benchmark samples and legacy logs:** Fresh `--bench` and `--adapter` runs retain ordered `samples_ms` (excluding warmup) and structured `timing_verdicts` (`kept`, `insufficient_speedup`, `inconclusive_overlap`, `regressed`). Legacy ledgers without `samples_ms` remain readable and explicitly report raw samples unavailable.
+- **Approval boundary and limits:** Missing cases, new skips, failures, errors, ambiguous matches, and invalid captures hard-block finish and cannot be acknowledged (there is no force bypass flag). Changed constructors or test/config blobs print a canonical `comparison_digest` and require `xpd optimize finish --ack-workload DIGEST --reason TEXT` after human diff review, recording `reviewed_workload_change` (never `unchanged_workload`). Comparison verifies exact test IDs, outcomes, and Git tree diffs on test and configuration files. Review the changed test diff directly when prompted.
+- **Benchmark samples and legacy logs:** Fresh `xpd optimize start --bench` and `--adapter` runs retain ordered `samples_ms` (excluding warmup) and structured `timing_verdicts` (`kept`, `insufficient_speedup`, `inconclusive_overlap`, `regressed`). Legacy ledgers without `samples_ms` remain readable and explicitly report raw samples unavailable.
 
 ## Example
 
