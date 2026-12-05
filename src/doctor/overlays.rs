@@ -320,6 +320,7 @@ fn apply_overlay(spec: &mut EffectiveSpec, overlay: Overlay) {
         Overlay::Pep723Script => {
             spec.packaging.backend = None;
             spec.packaging.tool_only_pyproject = true;
+            spec.ty.project_manager_project = None;
             spec.ty.project_manager_script = Some("uv".to_owned());
         }
         Overlay::Container => {
