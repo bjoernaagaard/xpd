@@ -10,7 +10,7 @@ use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, ensure};
 use serde::Serialize;
 use toml_edit::{Array, DocumentMut, Item, Table, Value};
 
@@ -19,7 +19,7 @@ use super::config::{
     nested_table, read_doctor_config, strip_stale_version_keys, unknown_doctor_keys,
     validate_overlays, write_doctor_config,
 };
-use super::overlays::{compose, detect_overlays};
+use super::overlays::{compose, detect_overlays, is_auto_detected};
 use super::spec::EffectiveSpec;
 
 /// Policy tier separating fail-closed invariants from composable overlays.
@@ -166,14 +166,9 @@ pub fn compute_plan(root: &Path, request: &PlanRequest) -> Result<DoctorPlan> {
     } else {
         None
     };
+    let source = pyproject_before.as_deref().unwrap_or("");
 
-    let mut doc: DocumentMut = pyproject_before
-        .as_deref()
-        .unwrap_or("")
-        .parse()
-        .context("cannot parse pyproject.toml")?;
-
-    let mut config = resolve_config(root, &doc, request)?;
+    let mut config = resolve_config(root, &parse_pyproject(source)?, request)?;
     if let Some(waiver) = &request.add_waiver {
         waiver.validate()?;
         if !config
@@ -185,6 +180,66 @@ pub fn compute_plan(root: &Path, request: &PlanRequest) -> Result<DoctorPlan> {
         }
     }
 
+    let mut pass = plan_pass(root, source, &config, request)?;
+    let mut passes = 1;
+    loop {
+        let settled = resolve_config(root, &pass.doc, request)?.overlays;
+        if settled == config.overlays {
+            break;
+        }
+        ensure!(
+            passes < MAX_OVERLAY_PASSES,
+            "xpd:overlay-fixed-point: overlays did not converge after {MAX_OVERLAY_PASSES} planning passes ({:?} -> {:?})",
+            config.overlays,
+            settled
+        );
+        config.overlays = settled;
+        pass = plan_pass(root, source, &config, request)?;
+        passes += 1;
+    }
+
+    let pyproject_after = pass.doc.to_string();
+    let diff = unified_diff("pyproject.toml", source, &pyproject_after);
+
+    Ok(DoctorPlan {
+        root: root.to_path_buf(),
+        overlays: config.overlays,
+        waivers: config.waivers,
+        changes: pass.changes,
+        conflicts: pass.conflicts,
+        managed_files: pass.managed_files,
+        bench_hints: pass.spec.bench_hints.clone(),
+        advice_notes: pass.spec.advice_notes.clone(),
+        diff,
+        pyproject_before,
+        pyproject_after,
+        spec: pass.spec,
+    })
+}
+
+/// Upper bound on planning passes while doctor-supplied inputs (such as `requires-python`) settle live overlays.
+const MAX_OVERLAY_PASSES: usize = 4;
+
+/// One planning pass over the original `pyproject.toml` for a fixed overlay set.
+struct PlanPass {
+    doc: DocumentMut,
+    spec: EffectiveSpec,
+    changes: Vec<DoctorChange>,
+    conflicts: Vec<DoctorConflict>,
+    managed_files: Vec<ManagedFile>,
+}
+
+fn parse_pyproject(source: &str) -> Result<DocumentMut> {
+    source.parse().context("cannot parse pyproject.toml")
+}
+
+fn plan_pass(
+    root: &Path,
+    source: &str,
+    config: &DoctorConfig,
+    request: &PlanRequest,
+) -> Result<PlanPass> {
+    let mut doc = parse_pyproject(source)?;
     let spec = compose(&config.overlays)?;
     let mut changes = Vec::new();
     let mut conflicts = Vec::new();
@@ -236,28 +291,15 @@ pub fn compute_plan(root: &Path, request: &PlanRequest) -> Result<DoctorPlan> {
     )?;
     ty::scan_python_sources(root, &waiver_ids, &mut conflicts)?;
 
-    stamp_doctor_table(&mut doc, &config, &mut changes)?;
+    let persisted = persisted_config(&doc, config, request)?;
+    stamp_doctor_table(&mut doc, &persisted, &mut changes)?;
 
-    let pyproject_after = doc.to_string();
-    let diff = unified_diff(
-        "pyproject.toml",
-        pyproject_before.as_deref().unwrap_or(""),
-        &pyproject_after,
-    );
-
-    Ok(DoctorPlan {
-        root: root.to_path_buf(),
-        overlays: config.overlays,
-        waivers: config.waivers,
+    Ok(PlanPass {
+        doc,
+        spec,
         changes,
         conflicts,
         managed_files,
-        bench_hints: spec.bench_hints.clone(),
-        advice_notes: spec.advice_notes.clone(),
-        diff,
-        pyproject_before,
-        pyproject_after,
-        spec,
     })
 }
 
@@ -296,22 +338,79 @@ fn reject_unknown_doctor_keys(doc: &DocumentMut, conflicts: &mut Vec<DoctorConfl
     }
 }
 
+/// Overlays to record in `[tool.xpd.doctor]` without churning a stored table.
+///
+/// A stored table keeps its still-effective entries plus explicit CLI `--overlay` flags; live markers and
+/// `py314` stay recomputed each run instead of being written, so stale stored `py314` drops and comments
+/// survive. A fresh table records every effective overlay except auto-detected ones (or ones named on the CLI).
+fn persisted_config(
+    doc: &DocumentMut,
+    config: &DoctorConfig,
+    request: &PlanRequest,
+) -> Result<DoctorConfig> {
+    let (stored, origin) = match read_doctor_config(doc)? {
+        LoadedConfig::Current(cfg) => (cfg.overlays, ConfigOrigin::Stored),
+        LoadedConfig::Absent => (BTreeSet::new(), ConfigOrigin::Fresh),
+    };
+    Ok(DoctorConfig {
+        overlays: config
+            .overlays
+            .iter()
+            .copied()
+            .filter(|overlay| {
+                stored.contains(overlay)
+                    || request.extra_overlays.contains(overlay)
+                    || (origin == ConfigOrigin::Fresh && !is_auto_detected(*overlay))
+            })
+            .collect(),
+        waivers: config.waivers.clone(),
+    })
+}
+
+/// Whether `[tool.xpd.doctor]` already records overlays the user chose.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ConfigOrigin {
+    Stored,
+    Fresh,
+}
+
+/// Resolves effective overlays from current inputs on every run.
+///
+/// Stored opt-in overlays and waivers survive; auto-detected overlays (`py314`) are recomputed from live
+/// `pyproject.toml`; explicit CLI `--overlay` flags join, with a CLI backend replacing any stored backend;
+/// newly detected live markers join unless they conflict with stored or CLI choices. A stored config keeps
+/// its own build shape (backend or `pep723-script`) instead of adopting a detected one.
 fn resolve_config(root: &Path, doc: &DocumentMut, request: &PlanRequest) -> Result<DoctorConfig> {
-    let mut config = match read_doctor_config(doc)? {
-        LoadedConfig::Current(cfg) => cfg,
-        LoadedConfig::Absent => DoctorConfig {
-            overlays: detect_overlays(root, doc),
-            waivers: Vec::new(),
-        },
+    let (mut overlays, waivers, origin) = match read_doctor_config(doc)? {
+        LoadedConfig::Current(cfg) => (
+            cfg.overlays
+                .into_iter()
+                .filter(|overlay| !is_auto_detected(*overlay))
+                .collect::<BTreeSet<_>>(),
+            cfg.waivers,
+            ConfigOrigin::Stored,
+        ),
+        LoadedConfig::Absent => (BTreeSet::new(), Vec::new(), ConfigOrigin::Fresh),
     };
     for &overlay in &request.extra_overlays {
         if overlay.is_backend() {
-            config.overlays.retain(|existing| !existing.is_backend());
+            overlays.retain(|existing| !existing.is_backend());
         }
-        config.overlays.insert(overlay);
+        overlays.insert(overlay);
     }
-    validate_overlays(&config.overlays)?;
-    Ok(config)
+    validate_overlays(&overlays)?;
+    for marker in detect_overlays(root, doc) {
+        let build_shape = marker.is_backend() || marker == Overlay::Pep723Script;
+        if build_shape && origin == ConfigOrigin::Stored {
+            continue;
+        }
+        let mut candidate = overlays.clone();
+        candidate.insert(marker);
+        if validate_overlays(&candidate).is_ok() {
+            overlays = candidate;
+        }
+    }
+    Ok(DoctorConfig { overlays, waivers })
 }
 
 fn stamp_doctor_table(

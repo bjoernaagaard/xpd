@@ -1,5 +1,6 @@
 //! Composable overlay algebra and evidence-based repository overlay detection.
 
+use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
@@ -97,7 +98,199 @@ pub fn detect_overlays(root: &Path, doc: &DocumentMut) -> BTreeSet<Overlay> {
         overlays.insert(Overlay::Bench);
     }
 
+    if nested_table(doc.as_table(), &["project"])
+        .and_then(|project| project.get("requires-python"))
+        .and_then(Item::as_str)
+        .is_some_and(requires_python_implies_py314)
+    {
+        overlays.insert(Overlay::Py314);
+    }
+
     overlays
+}
+
+/// Whether `overlay` is recomputed from live project inputs on every run instead of preserved from `[tool.xpd.doctor].overlays`.
+pub const fn is_auto_detected(overlay: Overlay) -> bool {
+    matches!(overlay, Overlay::Py314)
+}
+
+/// Lowest Python release the `py314` overlay requires every supported interpreter to meet.
+const PY314_FLOOR: [u64; 2] = [3, 14];
+
+/// Whether a PEP 440 `requires-python` specifier set admits at least one release and no release below 3.14.
+///
+/// Invalid, arbitrary-equality (`===`), pre/post/dev/local, and epoch specifiers are unprovable and return `false`.
+pub fn requires_python_implies_py314(specifier: &str) -> bool {
+    let Some(clauses) = parse_specifier_set(specifier) else {
+        return false;
+    };
+    let samples = release_samples(&clauses);
+    let admitted: Vec<&Vec<u64>> = samples
+        .iter()
+        .filter(|release| clauses.iter().all(|clause| clause.admits(release)))
+        .collect();
+    !admitted.is_empty()
+        && admitted
+            .iter()
+            .all(|release| cmp_release(release, &PY314_FLOOR) != Ordering::Less)
+}
+
+/// Comparison operator of one PEP 440 version-specifier clause.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SpecOp {
+    Compatible,
+    Equal,
+    NotEqual,
+    LessEqual,
+    GreaterEqual,
+    Less,
+    Greater,
+}
+
+/// Whether a `==`/`!=` clause carries a trailing `.*` prefix wildcard.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Wildcard {
+    Prefix,
+    Exact,
+}
+
+/// One parsed PEP 440 clause over numeric release segments.
+#[derive(Debug, Clone)]
+struct SpecClause {
+    op: SpecOp,
+    release: Vec<u64>,
+    wildcard: Wildcard,
+}
+
+impl SpecClause {
+    fn admits(&self, version: &[u64]) -> bool {
+        let ord = cmp_release(version, &self.release);
+        match (self.op, self.wildcard) {
+            (SpecOp::Equal, Wildcard::Prefix) => has_prefix(version, &self.release),
+            (SpecOp::NotEqual, Wildcard::Prefix) => !has_prefix(version, &self.release),
+            (SpecOp::Equal, Wildcard::Exact) => ord == Ordering::Equal,
+            (SpecOp::NotEqual, Wildcard::Exact) => ord != Ordering::Equal,
+            (SpecOp::Compatible, _) => {
+                ord != Ordering::Less
+                    && has_prefix(version, &self.release[..self.release.len() - 1])
+            }
+            (SpecOp::LessEqual, _) => ord != Ordering::Greater,
+            (SpecOp::GreaterEqual, _) => ord != Ordering::Less,
+            (SpecOp::Less, _) => ord == Ordering::Less,
+            (SpecOp::Greater, _) => ord == Ordering::Greater,
+        }
+    }
+
+    /// Release boundaries where this clause's admitted set can change.
+    fn boundaries(&self) -> Vec<Vec<u64>> {
+        let mut out = vec![self.release.clone()];
+        let prefix = match (self.op, self.wildcard) {
+            (SpecOp::Compatible, _) => Some(&self.release[..self.release.len() - 1]),
+            (SpecOp::Equal | SpecOp::NotEqual, Wildcard::Prefix) => Some(&self.release[..]),
+            _ => None,
+        };
+        if let Some(prefix) = prefix {
+            let mut next = prefix.to_vec();
+            if let Some(last) = next.last_mut() {
+                *last += 1;
+            }
+            out.push(next);
+        }
+        out
+    }
+}
+
+fn parse_specifier_set(specifier: &str) -> Option<Vec<SpecClause>> {
+    specifier
+        .split(',')
+        .map(str::trim)
+        .filter(|clause| !clause.is_empty())
+        .map(parse_clause)
+        .collect()
+}
+
+fn parse_clause(clause: &str) -> Option<SpecClause> {
+    if clause.starts_with("===") {
+        return None;
+    }
+    let (op, rest) = [
+        ("~=", SpecOp::Compatible),
+        ("==", SpecOp::Equal),
+        ("!=", SpecOp::NotEqual),
+        ("<=", SpecOp::LessEqual),
+        (">=", SpecOp::GreaterEqual),
+        ("<", SpecOp::Less),
+        (">", SpecOp::Greater),
+    ]
+    .into_iter()
+    .find_map(|(token, op)| clause.strip_prefix(token).map(|rest| (op, rest.trim())))?;
+    let (text, wildcard) = match rest.strip_suffix(".*") {
+        Some(prefix) => (prefix, Wildcard::Prefix),
+        None => (rest, Wildcard::Exact),
+    };
+    if wildcard == Wildcard::Prefix && !matches!(op, SpecOp::Equal | SpecOp::NotEqual) {
+        return None;
+    }
+    let release = text
+        .split('.')
+        .map(|part| {
+            if part.is_empty() || !part.bytes().all(|b| b.is_ascii_digit()) {
+                None
+            } else {
+                part.parse::<u64>().ok()
+            }
+        })
+        .collect::<Option<Vec<u64>>>()?;
+    if op == SpecOp::Compatible && release.len() < 2 {
+        return None;
+    }
+    Some(SpecClause {
+        op,
+        release,
+        wildcard,
+    })
+}
+
+/// One release per region between sorted clause boundaries (plus each boundary), so every
+/// distinct admitted/rejected region of the clause set is represented.
+fn release_samples(clauses: &[SpecClause]) -> Vec<Vec<u64>> {
+    let mut boundaries: Vec<Vec<u64>> = clauses.iter().flat_map(SpecClause::boundaries).collect();
+    boundaries.push(PY314_FLOOR.to_vec());
+    boundaries.sort_by(|a, b| cmp_release(a, b));
+    boundaries.dedup_by(|a, b| cmp_release(a, b) == Ordering::Equal);
+    let depth = boundaries.iter().map(Vec::len).max().unwrap_or(0) + 1;
+    let mut samples = vec![vec![0]];
+    for boundary in &boundaries {
+        samples.push(boundary.clone());
+        let mut above = boundary.clone();
+        above.resize(depth, 0);
+        above.push(1);
+        samples.push(above);
+    }
+    if let Some(first) = boundaries.last().and_then(|max| max.first()) {
+        samples.push(vec![first + 1]);
+    }
+    samples
+}
+
+fn cmp_release(a: &[u64], b: &[u64]) -> Ordering {
+    let len = a.len().max(b.len());
+    (0..len)
+        .map(|i| {
+            a.get(i)
+                .copied()
+                .unwrap_or(0)
+                .cmp(&b.get(i).copied().unwrap_or(0))
+        })
+        .find(|ord| *ord != Ordering::Equal)
+        .unwrap_or(Ordering::Equal)
+}
+
+fn has_prefix(version: &[u64], prefix: &[u64]) -> bool {
+    prefix
+        .iter()
+        .enumerate()
+        .all(|(i, part)| version.get(i).copied().unwrap_or(0) == *part)
 }
 
 fn apply_overlay(spec: &mut EffectiveSpec, overlay: Overlay) {

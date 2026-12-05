@@ -260,10 +260,6 @@ fn strict_ruff_banned_api() -> BTreeMap<String, String> {
             "Fix or remove the test, or use skipif for platform gaps.",
         ),
         (
-            "pytest.skip",
-            "Fix or remove the test, or use skipif for platform gaps.",
-        ),
-        (
             "pytest.importorskip",
             "Fix or remove the test; never skip silently on missing imports.",
         ),
@@ -289,8 +285,8 @@ fn strict_ruff_banned_api() -> BTreeMap<String, String> {
 
 fn strict_ruff() -> RuffSpec {
     let extend_select = [
-        "B901", "B909", "PLC2701", "PLE0211", "PLE1141", "PLE4703", "PLW0244", "PYI033", "RUF027",
-        "RUF029", "RUF045", "RUF066", "RUF073", "RUF074", "RUF075", "RUF077", "RUF202",
+        "B901", "B909", "PLC2701", "PLE0211", "PLE1141", "PLE4703", "PLW0244", "RUF027", "RUF029",
+        "RUF045", "RUF066", "RUF073", "RUF074", "RUF075", "RUF077", "RUF202",
     ]
     .into_iter()
     .map(str::to_owned)
@@ -590,13 +586,6 @@ const DOCTOR_BANNED_API_PROBES: &[DoctorApiProbe] = &[
         path: "tests/test_probe.py",
         source: "import pytest\n@pytest.mark.skip(reason='later')\ndef test_x() -> None:\n    pass\n",
         target_line: 2,
-    },
-    DoctorApiProbe {
-        api: "pytest.skip",
-        reason: "Fix or remove the test, or use skipif for platform gaps.",
-        path: "tests/test_probe.py",
-        source: "import pytest\ndef test_x() -> None:\n    pytest.skip('later')\n",
-        target_line: 3,
     },
     DoctorApiProbe {
         api: "pytest.importorskip",

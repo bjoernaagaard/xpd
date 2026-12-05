@@ -7,7 +7,8 @@ use anyhow::Result;
 use toml_edit::{DocumentMut, InlineTable, Item, Value};
 
 use super::super::config::{Overlay, nested_table};
-use super::super::spec::EffectiveSpec;
+use super::super::overlays::compose;
+use super::super::spec::{EffectiveSpec, strict_core};
 use super::{
     BoolTarget, DoctorChange, DoctorConflict, DriftSeverity, PolicyTier, bool_target,
     ensure_array_contains, ensure_path, ensure_str_array_items, read_string_array, set_bool_key,
@@ -180,7 +181,7 @@ fn plan_ruff_lint(
     )?;
 
     let ext_refs: Vec<&str> = r.extend_select.iter().map(String::as_str).collect();
-    ensure_str_array_items(
+    set_str_array_exact(
         doc,
         lint_path,
         "extend-select",
@@ -323,13 +324,68 @@ fn plan_ruff_ignores(
     Ok(())
 }
 
+/// Root `banned-api` path managed by `xpd doctor`.
+const BANNED_API_PATH: &[&str] = &["tool", "ruff", "lint", "flake8-tidy-imports", "banned-api"];
+
+/// Banned-API keys strict core no longer bans; removed from root `banned-api` regardless of message.
+const RETIRED_BANNED_APIS: &[&str] = &["pytest.skip"];
+
+/// Keys that must leave root `banned-api`: retired strict-core bans plus `py314` bans while `py314` is inactive.
+fn retired_banned_api_keys(spec: &EffectiveSpec) -> Result<Vec<String>> {
+    let mut keys: Vec<String> = RETIRED_BANNED_APIS
+        .iter()
+        .map(|api| (*api).to_owned())
+        .collect();
+    if !spec.overlays.contains(&Overlay::Py314) {
+        let core = strict_core().ruff.banned_api;
+        let py314 = compose(&BTreeSet::from([Overlay::Py314]))?.ruff.banned_api;
+        keys.extend(py314.into_keys().filter(|api| !core.contains_key(api)));
+    }
+    Ok(keys)
+}
+
+/// Removes retired and inactive overlay keys from root `banned-api`, recording one blocking change per key.
+fn plan_ruff_retired_banned_api(
+    doc: &mut DocumentMut,
+    spec: &EffectiveSpec,
+    waivers: &BTreeSet<String>,
+    changes: &mut Vec<DoctorChange>,
+) -> Result<()> {
+    for api in retired_banned_api_keys(spec)? {
+        let present = nested_table(doc.as_table(), BANNED_API_PATH)
+            .is_some_and(|table| table.contains_key(&api));
+        if !present {
+            continue;
+        }
+        let id = format!("ruff:banned-api-retired:{api}");
+        let severity = severity_for(&id, PolicyTier::StrictCore, waivers);
+        if severity != DriftSeverity::Waived {
+            ensure_path(doc.as_table_mut(), BANNED_API_PATH)?.remove(&api);
+        }
+        changes.push(DoctorChange {
+            id,
+            tool: "ruff",
+            tier: PolicyTier::StrictCore,
+            severity,
+            path: format!("tool.ruff.lint.flake8-tidy-imports.banned-api.{api}"),
+            old: "banned".to_owned(),
+            new: "<removed>".to_owned(),
+            reason: format!(
+                "`{api}` is no longer banned by the active doctor policy; remove the stale key."
+            ),
+        });
+    }
+    Ok(())
+}
+
 fn plan_ruff_banned_api(
     doc: &mut DocumentMut,
     spec: &EffectiveSpec,
     waivers: &BTreeSet<String>,
     changes: &mut Vec<DoctorChange>,
 ) -> Result<()> {
-    let path = &["tool", "ruff", "lint", "flake8-tidy-imports", "banned-api"];
+    plan_ruff_retired_banned_api(doc, spec, waivers, changes)?;
+    let path = BANNED_API_PATH;
     let mut missing = Vec::new();
     for (api, msg) in &spec.ruff.banned_api {
         let exists = nested_table(doc.as_table(), path)
