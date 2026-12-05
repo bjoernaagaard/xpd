@@ -13,7 +13,6 @@ use super::config::{
     DoctorConfig, LoadedConfig, Overlay, REVISION, SCHEMA, Waiver, ensure_table, nested_table,
     read_doctor_config, validate_overlays, write_doctor_config,
 };
-use super::migrate::{MigrationReport, migrate_legacy_profile};
 use super::overlays::{compose, detect_overlays};
 use super::spec::{CONFTEST_REQUIRED_MARKERS, EffectiveSpec};
 
@@ -78,7 +77,6 @@ pub struct DoctorPlan {
     pub root: PathBuf,
     pub overlays: BTreeSet<Overlay>,
     pub waivers: Vec<Waiver>,
-    pub migration: Option<MigrationReport>,
     pub changes: Vec<DoctorChange>,
     pub conflicts: Vec<DoctorConflict>,
     pub managed_files: Vec<ManagedFile>,
@@ -176,7 +174,7 @@ pub fn compute_plan(root: &Path, request: &PlanRequest) -> Result<DoctorPlan> {
         .parse()
         .context("cannot parse pyproject.toml")?;
 
-    let (mut config, migration) = resolve_config(root, &doc, request)?;
+    let mut config = resolve_config(root, &doc, request)?;
     if let Some(waiver) = &request.add_waiver {
         waiver.validate()?;
         if !config
@@ -192,6 +190,7 @@ pub fn compute_plan(root: &Path, request: &PlanRequest) -> Result<DoctorPlan> {
     let mut changes = Vec::new();
     let mut conflicts = Vec::new();
     let mut managed_files = Vec::new();
+    reject_legacy_profile(&doc, &mut conflicts);
 
     let waiver_ids: BTreeSet<String> = config.waivers.iter().map(|w| w.id.clone()).collect();
     let uses_pytest = if project_uses_pytest(root, &doc) {
@@ -236,7 +235,7 @@ pub fn compute_plan(root: &Path, request: &PlanRequest) -> Result<DoctorPlan> {
     )?;
     scan_python_sources(root, &waiver_ids, &mut conflicts)?;
 
-    stamp_doctor_table(&mut doc, &config, migration.as_ref(), &mut changes)?;
+    stamp_doctor_table(&mut doc, &config, &mut changes)?;
 
     let pyproject_after = doc.to_string();
     let diff = unified_diff(
@@ -251,7 +250,6 @@ pub fn compute_plan(root: &Path, request: &PlanRequest) -> Result<DoctorPlan> {
         root: root.to_path_buf(),
         overlays: config.overlays,
         waivers: config.waivers,
-        migration,
         changes,
         conflicts,
         managed_files,
@@ -264,24 +262,25 @@ pub fn compute_plan(root: &Path, request: &PlanRequest) -> Result<DoctorPlan> {
     })
 }
 
-fn resolve_config(
-    root: &Path,
-    doc: &DocumentMut,
-    request: &PlanRequest,
-) -> Result<(DoctorConfig, Option<MigrationReport>)> {
-    let (mut config, migration) = match read_doctor_config(doc)? {
-        LoadedConfig::Current(cfg) => (cfg, None),
-        LoadedConfig::Absent => match migrate_legacy_profile(root, doc)? {
-            Some(report) => (report.config.clone(), Some(report)),
-            None => (
-                DoctorConfig {
-                    schema: SCHEMA,
-                    revision: REVISION,
-                    overlays: detect_overlays(root, doc),
-                    waivers: Vec::new(),
-                },
-                None,
-            ),
+/// Pushes a blocking `xpd:legacy-profile` conflict when `[tool.xpd.profile]` exists, leaving the table untouched.
+fn reject_legacy_profile(doc: &DocumentMut, conflicts: &mut Vec<DoctorConflict>) {
+    if nested_table(doc.as_table(), &["tool", "xpd", "profile"]).is_some() {
+        conflicts.push(DoctorConflict {
+            file: PathBuf::from("pyproject.toml"),
+            message: "xpd:legacy-profile: [tool.xpd.profile] is no longer read; move its settings to [tool.xpd.doctor] by hand and delete the table".to_owned(),
+            severity: DriftSeverity::Blocking,
+        });
+    }
+}
+
+fn resolve_config(root: &Path, doc: &DocumentMut, request: &PlanRequest) -> Result<DoctorConfig> {
+    let mut config = match read_doctor_config(doc)? {
+        LoadedConfig::Current(cfg) => cfg,
+        LoadedConfig::Absent => DoctorConfig {
+            schema: SCHEMA,
+            revision: REVISION,
+            overlays: detect_overlays(root, doc),
+            waivers: Vec::new(),
         },
     };
     for &overlay in &request.extra_overlays {
@@ -291,7 +290,7 @@ fn resolve_config(
         config.overlays.insert(overlay);
     }
     validate_overlays(&config.overlays)?;
-    Ok((config, migration))
+    Ok(config)
 }
 
 fn plan_packaging(
@@ -1274,19 +1273,13 @@ fn plan_ty_overlay_settings(
 fn stamp_doctor_table(
     doc: &mut DocumentMut,
     config: &DoctorConfig,
-    migration: Option<&MigrationReport>,
     changes: &mut Vec<DoctorChange>,
 ) -> Result<()> {
     let stamp_needed = match read_doctor_config(doc)? {
         LoadedConfig::Current(existing) => existing != *config,
         LoadedConfig::Absent => true,
     };
-    if stamp_needed || migration.is_some() {
-        let old_stamp = if migration.is_some() {
-            "legacy [tool.xpd.profile]".to_owned()
-        } else {
-            "<missing>".to_owned()
-        };
+    if stamp_needed {
         write_doctor_config(doc, config)?;
         changes.push(DoctorChange {
             id: "xpd:doctor-table".to_owned(),
@@ -1294,7 +1287,7 @@ fn stamp_doctor_table(
             tier: PolicyTier::StrictCore,
             severity: DriftSeverity::Blocking,
             path: "tool.xpd.doctor".to_owned(),
-            old: old_stamp,
+            old: "<missing>".to_owned(),
             new: format!("schema = {SCHEMA}, revision = {REVISION}"),
             reason: "Record schema-7 doctor overlays and waivers in [tool.xpd.doctor].".to_owned(),
         });

@@ -7,7 +7,6 @@
 //! verification, and automatic rollback on failure.
 
 pub mod config;
-pub mod migrate;
 pub mod overlays;
 pub mod planner;
 pub(crate) mod probe;

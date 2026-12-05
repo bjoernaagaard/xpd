@@ -16,16 +16,6 @@ pub fn render_plan_text(plan: &DoctorPlan) -> String {
         overlays.join(", ")
     );
 
-    if let Some(migration) = &plan.migration {
-        let _ = writeln!(
-            out,
-            "Migrating legacy [tool.xpd.profile] (rev {:?}, kind {:?}); pruned {} default-satisfied exceptions.",
-            migration.legacy_revision,
-            migration.legacy_kind,
-            migration.pruned_exceptions.len()
-        );
-    }
-
     if plan.changes.is_empty() && plan.conflicts.is_empty() {
         let _ = writeln!(out, "No drift detected.");
     } else {

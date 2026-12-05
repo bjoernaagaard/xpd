@@ -17,9 +17,6 @@ pub const REVISION: u32 = 1;
 /// Dotted path to the schema-7 doctor configuration table in `pyproject.toml`.
 pub const TABLE: [&str; 3] = ["tool", "xpd", "doctor"];
 
-/// Dotted path to the legacy schema-6 profile table in `pyproject.toml`.
-pub const LEGACY_TABLE: [&str; 3] = ["tool", "xpd", "profile"];
-
 /// Composable capability overlays layered on top of the strict core.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -349,7 +346,6 @@ pub fn write_doctor_config(doc: &mut DocumentMut, config: &DoctorConfig) -> Resu
     }
     let tool_table = ensure_table(doc.as_table_mut(), "tool")?;
     let xpd_table = ensure_table(tool_table, "xpd")?;
-    xpd_table.remove("profile");
     let doctor_table = ensure_table(xpd_table, "doctor")?;
     doctor_table.insert("schema", toml_edit::value(i64::from(config.schema)));
     doctor_table.insert("revision", toml_edit::value(i64::from(config.revision)));

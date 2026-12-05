@@ -9,7 +9,7 @@
 //!
 //! The user's file holds the same keys at its top, as in `style = "strict"`. A key that the
 //! project file sets wins over the user's file. The project file also holds the record of
-//! `xpd doctor`'s profile, the `[tool.xpd.profile]` table, and any recorded size ratchet
+//! `xpd doctor`'s configuration, the `[tool.xpd.doctor]` table, and any recorded size ratchet
 //! ceilings in `[tool.xpd.ratchet]`.
 
 use std::collections::BTreeMap;
@@ -35,8 +35,6 @@ const PROJECT_TABLE: [&str; 2] = ["tool", "xpd"];
 const STYLE: &str = "style";
 /// The key of the schema-7 doctor record, which only the project file holds.
 const DOCTOR: &str = "doctor";
-/// The key of the legacy profile record, which only the project file holds.
-const PROFILE: &str = "profile";
 /// The key of the recorded size ratchet, which only the project file holds.
 const RATCHET: &str = "ratchet";
 
@@ -129,11 +127,7 @@ impl Settings {
                 let table = toml::get(&doc, &PROJECT_TABLE).and_then(|item| item.as_table_like());
                 match table {
                     Some(table) => {
-                        let style = style(
-                            table,
-                            &file,
-                            &[STYLE, DOCTOR, PROFILE, RATCHET, "references"],
-                        )?;
+                        let style = style(table, &file, &[STYLE, DOCTOR, RATCHET, "references"])?;
                         let ratchet = load_ratchet(table, &file)?;
                         (style, ratchet, ReferenceRules::load(table, &file)?)
                     }

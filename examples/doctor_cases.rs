@@ -108,7 +108,7 @@ fn run() -> Result<usize> {
     case_overlay_matrix_and_conflicts(&h)?;
     case_fail_closed_mutations(&h)?;
     case_duroxide_rollback_resume_and_debt(&h)?;
-    case_schema6_migration(&h)?;
+    case_legacy_profile_rejected(&h)?;
     Ok(6)
 }
 
@@ -705,53 +705,146 @@ dependencies = [\"nonexistent-package-xpd-rollback-oracle-999999==99.99.99\"]\n"
     Ok(())
 }
 
-fn case_schema6_migration(h: &Harness) -> Result<()> {
-    let dir = h.repo("schema6")?;
-    fs::write(
-        dir.join("pyproject.toml"),
-        "[build-system]\n\
-requires = [\"hatchling\"]\n\
-build-backend = \"hatchling.build\"\n\
-\n\
-[project]\n\
+const LEGACY_PROFILE_BASE: &str = "[project]\n\
 name = \"legacy\"\n\
 version = \"0.1.0\"\n\
-requires-python = \">=3.14\"\n\
-\n\
+requires-python = \">=3.14\"\n";
+
+const LEGACY_PROFILE_TABLE: &str = "\n\
 [tool.xpd.profile]\n\
 revision = 7\n\
 kind = \"application\"\n\
 \n\
 [[tool.xpd.profile.exceptions]]\n\
 tool = \"ruff\"\n\
-id = \"D401\"\n\
-reason = \"legacy docstring style\"\n\
-\n\
-[[tool.xpd.profile.exceptions]]\n\
-tool = \"ruff\"\n\
-id = \"S603\"\n\
-reason = \"known argv list\"\n\
-\n\
-[[tool.xpd.profile.exceptions]]\n\
-tool = \"ruff\"\n\
 id = \"S608\"\n\
-reason = \"constant table name\"\n",
+reason = \"constant table name\"\n";
+
+const CURRENT_DOCTOR_TABLE: &str = "\n\
+[tool.xpd.doctor]\n\
+schema = 7\n\
+revision = 1\n\
+overlays = [\"uv-build\"]\n";
+
+fn write_legacy_profile_fixture(dir: &Path, pyproject: &str) -> Result<()> {
+    fs::create_dir_all(dir.join("src/legacy"))?;
+    fs::create_dir_all(dir.join("tests"))?;
+    fs::write(
+        dir.join("src/legacy/__init__.py"),
+        "def add(a: int, b: int) -> int:\n    return a + b\n",
     )?;
-    let out = h.xpd(&["doctor", "--format", "json"], &dir)?;
-    ensure!(out.status.success(), "doctor migration report failed");
-    let json: Value = serde_json::from_slice(&out.stdout)?;
-    let pruned = json["migration"]["pruned_exceptions"]
-        .as_array()
-        .context("missing migration.pruned_exceptions")?;
+    fs::write(
+        dir.join("tests/test_add.py"),
+        "from legacy import add\n\n\ndef test_add() -> None:\n    assert add(2, 3) == 5\n",
+    )?;
+    fs::write(dir.join("pyproject.toml"), pyproject)?;
+    Ok(())
+}
+
+fn case_legacy_profile_rejected(h: &Harness) -> Result<()> {
+    let variants = [
+        (
+            "legacy-profile-alone",
+            format!("{LEGACY_PROFILE_BASE}{LEGACY_PROFILE_TABLE}"),
+        ),
+        (
+            "legacy-profile-with-doctor",
+            format!("{LEGACY_PROFILE_BASE}{CURRENT_DOCTOR_TABLE}{LEGACY_PROFILE_TABLE}"),
+        ),
+    ];
+    for (name, pyproject) in &variants {
+        let dir = h.repo(name)?;
+        write_legacy_profile_fixture(&dir, pyproject)?;
+        verify_legacy_profile_blocks(h, &dir, name)?;
+    }
+
+    let control = h.repo("legacy-profile-control")?;
+    write_legacy_profile_fixture(
+        &control,
+        &format!("{LEGACY_PROFILE_BASE}{CURRENT_DOCTOR_TABLE}"),
+    )?;
+    let apply = h.xpd(&["doctor", "--apply", "--format", "json"], &control)?;
     ensure!(
-        pruned.iter().any(|v| v.as_str() == Some("ruff:D401"))
-            && pruned.iter().any(|v| v.as_str() == Some("ruff:S603")),
-        "D401 and S603 must be pruned during schema-6 migration"
+        apply.status.success(),
+        "legacy-profile control --apply failed: {}{}",
+        String::from_utf8_lossy(&apply.stdout),
+        String::from_utf8_lossy(&apply.stderr)
     );
-    let waivers = json["waivers"].as_array().context("missing waivers")?;
+    let check = h.xpd(&["doctor", "--check", "--format", "json"], &control)?;
     ensure!(
-        waivers.len() == 1 && waivers[0]["id"].as_str() == Some("ruff:S608"),
-        "S608 must be preserved as schema-7 waiver"
+        check.status.success(),
+        "legacy-profile control second --check must exit 0, got {:?}: {}{}",
+        check.status.code(),
+        String::from_utf8_lossy(&check.stdout),
+        String::from_utf8_lossy(&check.stderr)
+    );
+    let json: Value = serde_json::from_slice(&check.stdout)
+        .context("legacy-profile control --check emitted invalid JSON")?;
+    ensure!(
+        !has_legacy_profile_conflict(&json),
+        "valid [tool.xpd.doctor] control must not report xpd:legacy-profile"
+    );
+    Ok(())
+}
+
+fn has_legacy_profile_conflict(plan: &Value) -> bool {
+    plan["conflicts"].as_array().is_some_and(|items| {
+        items.iter().any(|c| {
+            c["severity"].as_str() == Some("blocking")
+                && c["message"]
+                    .as_str()
+                    .is_some_and(|m| m.contains("xpd:legacy-profile"))
+        })
+    })
+}
+
+fn verify_legacy_profile_blocks(h: &Harness, dir: &Path, name: &str) -> Result<()> {
+    let pyproject = dir.join("pyproject.toml");
+    let before = sha256_hex(&fs::read(&pyproject)?);
+
+    let plan = h.xpd(&["doctor", "--format", "json"], dir)?;
+    ensure!(
+        plan.status.code() == Some(0),
+        "`{name}` plan expected exit 0, got {:?}: {}",
+        plan.status.code(),
+        String::from_utf8_lossy(&plan.stderr)
+    );
+    let json: Value = serde_json::from_slice(&plan.stdout)
+        .with_context(|| format!("`{name}` plan emitted invalid JSON"))?;
+    ensure!(
+        json.get("migration").is_none(),
+        "`{name}` plan must not emit json['migration'], got {}",
+        json["migration"]
+    );
+    ensure!(
+        has_legacy_profile_conflict(&json),
+        "`{name}` plan must report a blocking xpd:legacy-profile conflict, got {}",
+        json["conflicts"]
+    );
+    let diff = json["diff"].as_str().context("plan missing diff")?;
+    ensure!(
+        !diff
+            .lines()
+            .any(|line| line.starts_with("-[tool.xpd.profile")),
+        "`{name}` plan must not delete or translate [tool.xpd.profile]"
+    );
+
+    let check = h.xpd(&["doctor", "--check", "--format", "json"], dir)?;
+    ensure!(
+        check.status.code() == Some(1),
+        "`{name}` --check expected exit 1, got {:?}",
+        check.status.code()
+    );
+
+    let apply = h.xpd(&["doctor", "--apply", "--format", "json"], dir)?;
+    ensure!(
+        !apply.status.success(),
+        "`{name}` --apply must refuse while [tool.xpd.profile] exists"
+    );
+    let after = sha256_hex(&fs::read(&pyproject)?);
+    ensure!(
+        before == after,
+        "`{name}` refused --apply changed pyproject.toml ({before} -> {after})"
     );
     Ok(())
 }
