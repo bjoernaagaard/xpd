@@ -817,8 +817,7 @@ fn append_doctor_and_totals(out: &mut String, report: &AuditReport) {
     if let Some(doc) = &report.doctor {
         let _ = writeln!(
             out,
-            "Doctor (schema {}): {} blocking changes, {} conflicts, {} waivers{}",
-            doc.schema,
+            "Doctor: {} blocking changes, {} conflicts, {} waivers{}",
             doc.blocking_changes,
             doc.blocking_conflicts,
             doc.accepted_waivers,

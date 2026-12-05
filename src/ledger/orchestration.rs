@@ -19,10 +19,15 @@ use super::chart_evidence::{self, ChartEvidence};
 use super::feature_evidence::{
     FeatureEvidence, gate_invalidation, invalidate_answers, plan_invalidation,
 };
-use super::gate_judge::{Compared, GateEvidence, approval_reason, is_repository_file, judge_fix};
+use super::gate_judge::{
+    Compared, GateEvidence, Speedup, TimingVerdict, approval_reason, is_repository_file, judge_fix,
+    judge_timing_verdict,
+};
 use super::model_evidence::{self, ModelEvidence};
 pub(super) use super::run_journal::{AnswerRecord, Answered, BenchTiming, Goal, WorkloadSource};
 use super::workflow_registry::{FeatureEvidencePolicy, WorkflowId};
+use crate::optimize::pytest_capture::PytestCaptureSnapshot;
+use crate::optimize::pytest_comparison::PytestFinishRecord;
 
 /// The name the orchestration is registered and started under.
 pub(crate) const ORCHESTRATION_NAME: &str = "LedgerRun";
@@ -110,6 +115,8 @@ pub(crate) struct FixState {
     pub(crate) approved: bool,
     #[serde(default)]
     pub(crate) attempts: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) timing_verdicts: Vec<TimingVerdict>,
     #[serde(default, flatten, skip_serializing_if = "Option::is_none")]
     pub(crate) outcome: Option<FixOutcome>,
 }
@@ -156,6 +163,10 @@ pub(crate) struct JournalState {
     pub(super) model_evidence: Option<ModelEvidence>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) chart_evidence: Option<ChartEvidence>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) pytest_baseline: Option<PytestCaptureSnapshot>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) pytest_finish: Option<PytestFinishRecord>,
 }
 
 /// The stage that comes next, with what to do in it.
@@ -328,6 +339,8 @@ pub(crate) struct BaselineOutput {
     pub(super) model_evidence: Option<ModelEvidence>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) chart_evidence: Option<ChartEvidence>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) pytest_baseline: Option<PytestCaptureSnapshot>,
 }
 
 /// What `ValidatePlan` returns: the finding ids and per-figure checklist items of the working tree.
@@ -402,6 +415,8 @@ pub(crate) struct FinishOutput {
     pub(super) model_evidence: Option<ModelEvidence>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) chart_evidence: Option<ChartEvidence>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) pytest_finish: Option<PytestFinishRecord>,
 }
 
 /// One mutating command on the `commands` queue.
@@ -830,6 +845,7 @@ async fn apply_gate(
         let fix = state.fix_mut(id)?;
         fix.questions.clone()
     };
+    record_gate_timing_verdict(workflow, state, id, &output);
     let fix = state.fix_mut(id)?;
     match judged {
         Ok(compared) => {
@@ -857,6 +873,31 @@ async fn apply_gate(
             Err(reason)
         }
     }
+}
+
+fn record_gate_timing_verdict(
+    workflow: WorkflowId,
+    state: &mut JournalState,
+    id: &str,
+    output: &GateOutput,
+) {
+    let Some((before, after)) = output.timing.as_ref() else {
+        return;
+    };
+    let Ok(fix) = state.fix_mut(id) else {
+        return;
+    };
+    let wants_faster = fix
+        .goal
+        .is_some_and(|goal| matches!(goal, Goal::Faster | Goal::Both));
+    let policy = workflow.spec().benchmark;
+    let speedup = if wants_faster || policy.requires_speedup() {
+        Speedup::Required
+    } else {
+        Speedup::Optional
+    };
+    fix.timing_verdicts
+        .push(judge_timing_verdict(before, after, speedup, policy));
 }
 
 fn apply_kept_gate_state(
@@ -979,8 +1020,35 @@ async fn apply_finish(ctx: &OrchestrationContext, state: &mut JournalState) -> R
     state.feature_evidence = output.feature_evidence;
     state.model_evidence = output.model_evidence;
     state.chart_evidence = output.chart_evidence;
+    state.pytest_finish = output.pytest_finish;
     state.finished = true;
     Ok(())
+}
+
+fn journal_from_baseline(baseline: BaselineOutput) -> JournalState {
+    JournalState {
+        current: baseline.base.clone(),
+        base: baseline.base,
+        paths: baseline.paths,
+        checks: baseline.checks,
+        bench: baseline.bench,
+        adapter: baseline.adapter,
+        review_all_modules: baseline.review_all_modules,
+        working_tree: baseline.working_tree,
+        feature_evidence: baseline.feature_evidence,
+        model_evidence: baseline.model_evidence,
+        chart_evidence: baseline.chart_evidence,
+        pytest_baseline: baseline.pytest_baseline,
+        pytest_finish: None,
+        was: baseline.was,
+        was_lines: baseline.was_lines,
+        current_lines: baseline.was_lines,
+        rounds: Vec::new(),
+        accepted: BTreeMap::new(),
+        answered: BTreeMap::new(),
+        outside_added: BTreeSet::new(),
+        finished: false,
+    }
 }
 
 /// The orchestration of one ledger run. It returns the final snapshot JSON,
@@ -995,27 +1063,7 @@ pub(crate) async fn ledger_run(ctx: OrchestrationContext, input: String) -> Resu
         let baseline: BaselineOutput = ctx
             .schedule_activity_with_retry_typed(ACT_INIT_BASELINE, &start, transient())
             .await?;
-        JournalState {
-            current: baseline.base.clone(),
-            base: baseline.base,
-            paths: baseline.paths,
-            checks: baseline.checks,
-            bench: baseline.bench,
-            adapter: baseline.adapter,
-            review_all_modules: baseline.review_all_modules,
-            working_tree: baseline.working_tree,
-            feature_evidence: baseline.feature_evidence,
-            model_evidence: baseline.model_evidence,
-            chart_evidence: baseline.chart_evidence,
-            was: baseline.was,
-            was_lines: baseline.was_lines,
-            current_lines: baseline.was_lines,
-            rounds: Vec::new(),
-            accepted: BTreeMap::new(),
-            answered: BTreeMap::new(),
-            outside_added: BTreeSet::new(),
-            finished: false,
-        }
+        journal_from_baseline(baseline)
     };
     publish(&ctx, &state, workflow);
     receipt(

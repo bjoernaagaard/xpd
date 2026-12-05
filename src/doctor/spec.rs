@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Serialize;
 
-use super::config::{Overlay, REVISION, SCHEMA};
+use super::config::Overlay;
 
 /// Pinned Ruff release matching `mise.toml`.
 pub const RUFF_RELEASE: &str = "0.17.6";
@@ -106,7 +106,6 @@ pub struct TySpec {
     pub project_manager_project: Option<String>,
     pub project_manager_script: Option<String>,
     pub baseline: Option<String>,
-    pub src_exclude: Vec<String>,
     pub rules: BTreeMap<String, String>,
     pub overrides: Vec<TyOverride>,
 }
@@ -148,7 +147,6 @@ pub struct PackagingSpec {
     pub require_urls: bool,
     pub require_py_typed: bool,
     pub uv_source_include: Vec<String>,
-    pub uv_environments: Vec<String>,
     pub tool_only_pyproject: bool,
     pub require_container_files: bool,
 }
@@ -156,8 +154,6 @@ pub struct PackagingSpec {
 /// Complete composed specification evaluated against a repository.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct EffectiveSpec {
-    pub schema: u32,
-    pub revision: u32,
     pub pins: BTreeMap<String, String>,
     pub overlays: BTreeSet<Overlay>,
     pub ruff: RuffSpec,
@@ -168,14 +164,11 @@ pub struct EffectiveSpec {
     pub advice_notes: Vec<String>,
 }
 
-/// Baseline `tests/conftest.py` `monkeypatch` blocker from the testing standard.
-pub const CONFTEST_MONKEYPATCH_GUARD: &str = "\
-from typing import NoReturn
-
-import pytest
-
-
-def _forbid_monkeypatch(target: str) -> NoReturn:
+/// Expands to the managed monkeypatch guard functions appended after merged `conftest.py` imports.
+macro_rules! conftest_guard_body {
+    () => {
+        "\
+def forbid_monkeypatch(target: str) -> NoReturn:
     message = f\"{target}: test policy forbids the monkeypatch fixture\"
     raise pytest.UsageError(message)
 
@@ -183,19 +176,30 @@ def _forbid_monkeypatch(target: str) -> NoReturn:
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
     for item in items:
         if isinstance(item, pytest.Function) and \"monkeypatch\" in item.fixturenames:
-            _forbid_monkeypatch(item.nodeid)
+            forbid_monkeypatch(item.nodeid)
 
 
 def pytest_fixture_setup(fixturedef: pytest.FixtureDef[object]) -> None:
     if fixturedef.argname == \"monkeypatch\":
-        _forbid_monkeypatch(fixturedef.argname)
-";
+        forbid_monkeypatch(fixturedef.argname)
+"
+    };
+}
+
+/// Managed guard functions (public `forbid_monkeypatch` plus both pytest hooks) without imports.
+pub const CONFTEST_GUARD_BODY: &str = conftest_guard_body!();
+
+/// Baseline `tests/conftest.py` `monkeypatch` blocker from the testing standard.
+pub const CONFTEST_MONKEYPATCH_GUARD: &str = concat!(
+    "from typing import NoReturn\n\nimport pytest\n\n\n",
+    conftest_guard_body!()
+);
 
 /// Required marker strings checked inside `<test_dir>/conftest.py`.
 pub const CONFTEST_REQUIRED_MARKERS: &[&str] = &[
+    "def forbid_monkeypatch",
     "pytest_collection_modifyitems",
     "pytest_fixture_setup",
-    "monkeypatch",
 ];
 
 /// Builds the base `StrictCore` specification before any composable overlays are applied.
@@ -207,8 +211,6 @@ pub fn strict_core() -> EffectiveSpec {
     pins.insert("uv".to_owned(), UV_RELEASE.to_owned());
 
     EffectiveSpec {
-        schema: SCHEMA,
-        revision: REVISION,
         pins,
         overlays: BTreeSet::new(),
         ruff: strict_ruff(),
@@ -265,10 +267,6 @@ fn strict_ruff_banned_api() -> BTreeMap<String, String> {
             "Fix or remove the test, or use skipif for platform gaps.",
         ),
         (
-            "pytest.skip",
-            "Fix or remove the test, or use skipif for platform gaps.",
-        ),
-        (
             "pytest.importorskip",
             "Fix or remove the test; never skip silently on missing imports.",
         ),
@@ -294,8 +292,8 @@ fn strict_ruff_banned_api() -> BTreeMap<String, String> {
 
 fn strict_ruff() -> RuffSpec {
     let extend_select = [
-        "B901", "B909", "PLC2701", "PLE0211", "PLE1141", "PLE4703", "PLW0244", "PYI033", "RUF027",
-        "RUF029", "RUF045", "RUF066", "RUF073", "RUF074", "RUF075", "RUF077", "RUF202",
+        "B901", "B909", "PLC2701", "PLE0211", "PLE1141", "PLE4703", "PLW0244", "RUF027", "RUF029",
+        "RUF045", "RUF066", "RUF073", "RUF074", "RUF075", "RUF077", "RUF202",
     ]
     .into_iter()
     .map(str::to_owned)
@@ -391,7 +389,6 @@ fn strict_ty() -> TySpec {
         project_manager_project: Some("uv".to_owned()),
         project_manager_script: None,
         baseline: None,
-        src_exclude: Vec::new(),
         rules,
         overrides,
     }
@@ -431,6 +428,7 @@ fn strict_pytest() -> PytestSpec {
             "--cov",
             "--cov-fail-under",
             "-n",
+            "--numprocesses",
             "--dist",
             "--doctest-glob",
             "--doctest-modules",
@@ -439,6 +437,8 @@ fn strict_pytest() -> PytestSpec {
             "--allow-unix-socket",
             "--disable-warnings",
             "--disable-pytest-warnings",
+            "-W",
+            "--pythonwarnings",
             "--strict-markers",
             "--strict-config",
             "--snapshot-update",
@@ -503,7 +503,6 @@ fn strict_packaging() -> PackagingSpec {
         require_urls: false,
         require_py_typed: false,
         uv_source_include: Vec::new(),
-        uv_environments: Vec::new(),
         tool_only_pyproject: false,
         require_container_files: false,
     }
@@ -596,13 +595,6 @@ const DOCTOR_BANNED_API_PROBES: &[DoctorApiProbe] = &[
         path: "tests/test_probe.py",
         source: "import pytest\n@pytest.mark.skip(reason='later')\ndef test_x() -> None:\n    pass\n",
         target_line: 2,
-    },
-    DoctorApiProbe {
-        api: "pytest.skip",
-        reason: "Fix or remove the test, or use skipif for platform gaps.",
-        path: "tests/test_probe.py",
-        source: "import pytest\ndef test_x() -> None:\n    pytest.skip('later')\n",
-        target_line: 3,
     },
     DoctorApiProbe {
         api: "pytest.importorskip",

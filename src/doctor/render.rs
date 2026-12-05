@@ -8,23 +8,7 @@ use super::planner::{DoctorPlan, DriftSeverity};
 pub fn render_plan_text(plan: &DoctorPlan) -> String {
     let mut out = String::new();
     let overlays: Vec<&str> = plan.overlays.iter().map(|o| o.as_str()).collect();
-    let _ = writeln!(
-        out,
-        "xpd doctor (schema {}, revision {}, overlays: [{}])",
-        plan.schema,
-        plan.revision,
-        overlays.join(", ")
-    );
-
-    if let Some(migration) = &plan.migration {
-        let _ = writeln!(
-            out,
-            "Migrating legacy [tool.xpd.profile] (rev {:?}, kind {:?}); pruned {} default-satisfied exceptions.",
-            migration.legacy_revision,
-            migration.legacy_kind,
-            migration.pruned_exceptions.len()
-        );
-    }
+    let _ = writeln!(out, "xpd doctor (overlays: [{}])", overlays.join(", "));
 
     if plan.changes.is_empty() && plan.conflicts.is_empty() {
         let _ = writeln!(out, "No drift detected.");
@@ -60,6 +44,20 @@ pub fn render_plan_text(plan: &DoctorPlan) -> String {
         let _ = writeln!(out, "Managed files:");
         for file in &plan.managed_files {
             let _ = writeln!(out, "  {} ({})", file.path.display(), file.reason);
+        }
+    }
+
+    if !plan.advice_notes.is_empty() {
+        let _ = writeln!(out, "Advice notes (non-blocking guidance):");
+        for note in &plan.advice_notes {
+            let _ = writeln!(out, "  [NOTE] {note}");
+        }
+    }
+
+    if !plan.probes.unverified.is_empty() {
+        let _ = writeln!(out, "Unverified probes (not checked in this run):");
+        for probe in &plan.probes.unverified {
+            let _ = writeln!(out, "  [UNVERIFIED] {probe}");
         }
     }
 

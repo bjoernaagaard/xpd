@@ -7,7 +7,7 @@
 //! verification, and automatic rollback on failure.
 
 pub mod config;
-pub mod migrate;
+pub(crate) mod conftest;
 pub mod overlays;
 pub mod planner;
 pub(crate) mod probe;
@@ -115,8 +115,6 @@ pub(crate) enum DoctorSubcommand {
 /// Read-only doctor rollup embedded into `xpd audit`.
 #[derive(Debug, Clone, Serialize)]
 pub(crate) struct DoctorAuditSummary {
-    pub(crate) schema: u32,
-    pub(crate) revision: u32,
     pub(crate) overlays: Vec<String>,
     pub(crate) blocking_changes: usize,
     pub(crate) blocking_conflicts: usize,
@@ -158,8 +156,6 @@ pub(crate) fn audit_summary(root: &Path) -> Option<DoctorAuditSummary> {
             });
             let new_accepted_waivers = debt.as_ref().map_or(0, |d| d.new_accepted_waivers);
             Some(DoctorAuditSummary {
-                schema: plan.schema,
-                revision: plan.revision,
                 overlays: plan
                     .overlays
                     .iter()
@@ -174,8 +170,6 @@ pub(crate) fn audit_summary(root: &Path) -> Option<DoctorAuditSummary> {
             })
         }
         Err(err) => Some(DoctorAuditSummary {
-            schema: config::SCHEMA,
-            revision: config::REVISION,
             overlays: Vec::new(),
             blocking_changes: 0,
             blocking_conflicts: 1,
@@ -255,8 +249,9 @@ fn dispatch(args: DoctorArgs, default_format: Format, out: &mut String) -> Resul
     } else {
         ProbeMode::Offline
     };
-    let probes = run_live_probes(&root, probe_mode)?;
+    let probes = run_live_probes(&root, &plan.spec, probe_mode)?;
     plan.conflicts.extend(probes.findings);
+    plan.probes.unverified = probes.unverified;
 
     render_plan(&plan, format, out)?;
     if args.check {

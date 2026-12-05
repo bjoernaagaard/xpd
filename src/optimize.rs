@@ -1,6 +1,8 @@
 mod optimize_javascript;
 mod optimize_native;
 mod optimize_python;
+pub(crate) mod pytest_capture;
+pub(crate) mod pytest_comparison;
 pub(crate) mod runtime;
 
 use std::borrow::Cow;
@@ -221,7 +223,8 @@ struct Read {
   xpd optimize
   xpd optimize src/ --format json
   xpd optimize --kind repeated-call,matrix-reduced --limit 0
-  xpd optimize --since main")]
+  xpd optimize --since main
+  xpd optimize src/ --pytest-capture capture/manifest.json --format json")]
 pub(crate) struct OptimizeArgs {
     #[command(flatten)]
     select: Select<Kind>,
@@ -229,6 +232,10 @@ pub(crate) struct OptimizeArgs {
     questions: bool,
     #[arg(long, value_name = "ADAPTER")]
     adapter: Option<String>,
+    /// A version 1 pytest capture manifest whose `JUnit` XML, relative to the manifest, xpd reads
+    /// and digest-checks without running pytest or importing the project.
+    #[arg(long, value_name = "MANIFEST")]
+    pytest_capture: Option<PathBuf>,
 }
 
 impl OptimizeArgs {
@@ -237,6 +244,15 @@ impl OptimizeArgs {
         if self.questions {
             return catalog.print(self.select.format_override().unwrap_or(default));
         }
+        let pytest = (self.pytest_capture.as_deref())
+            .map(|manifest| {
+                let mut roots: Vec<PathBuf> = self.select.paths().to_vec();
+                if let Some(top) = crate::ledger::git_repository(&self.select.paths()[0]) {
+                    roots.push(top);
+                }
+                pytest_capture::read_pytest_capture(manifest, &roots)
+            })
+            .transpose()?;
         let header = |ledger: &Ledger<Kind, Read>| {
             let Read {
                 files,
@@ -249,42 +265,70 @@ impl OptimizeArgs {
             } else {
                 format!("{files} files")
             };
+            let capture = ledger.pytest.as_ref().map_or_else(String::new, |capture| {
+                let elapsed = match (
+                    capture.suite_elapsed_seconds,
+                    capture.suite_elapsed_source.as_deref(),
+                ) {
+                    (Some(secs), Some(source)) => format!(", elapsed {secs:.2}s ({source})"),
+                    _ => String::new(),
+                };
+                format!(
+                    "pytest capture at {} ({}): {} cases, {:.2}s case total{elapsed}\n",
+                    capture.revision,
+                    capture.mode.as_str(),
+                    capture.total_cases,
+                    capture.total_case_seconds,
+                )
+            });
             format!(
-                "xpd optimize: {} in {files} ({lines} lines), {python} of them Python\n",
+                "xpd optimize: {} in {files} ({lines} lines), {python} of them Python\n{capture}",
                 ledger.count()
             )
         };
-        self.select.print_with(
-            default,
-            self.adapter.as_deref(),
-            |paths, tree, top, commit, adapter, policy| {
-                let snapshot = SurveySnapshot::load(paths, tree, top, commit)?;
-                let work_dir = tree
-                    .top
-                    .map_or_else(std::env::current_dir, |top| Ok(top.to_path_buf()))?;
-                let (workloads, environment, adapter_error) = match adapter
-                    .map(|adapter| runtime::measure(adapter, &work_dir))
-                    .transpose()
-                {
-                    Ok(Some(report)) => (report.workloads, report.environment, None),
-                    Ok(None) => (Vec::new(), None, None),
-                    Err(error) if policy == AdapterPolicy::BestEffort => {
-                        (Vec::new(), None, Some(error.to_string()))
-                    }
-                    Err(error) => return Err(error),
-                };
-                survey_snapshot(
-                    paths,
-                    tree,
-                    &snapshot,
-                    workloads,
-                    environment,
-                    adapter_error,
-                    &catalog,
-                )
-            },
-            header,
-        )
+        let survey = |paths: &[PathBuf],
+                      tree: Tree<'_>,
+                      top: Option<&Path>,
+                      commit: &str,
+                      adapter: Option<&str>,
+                      policy: AdapterPolicy| {
+            let snapshot = SurveySnapshot::load(paths, tree, top, commit)?;
+            let work_dir = tree
+                .top
+                .map_or_else(std::env::current_dir, |top| Ok(top.to_path_buf()))?;
+            let (workloads, environment, adapter_error) = match adapter
+                .map(|adapter| runtime::measure(adapter, &work_dir))
+                .transpose()
+            {
+                Ok(Some(report)) => (report.workloads, report.environment, None),
+                Ok(None) => (Vec::new(), None, None),
+                Err(error) if policy == AdapterPolicy::BestEffort => {
+                    (Vec::new(), None, Some(error.to_string()))
+                }
+                Err(error) => return Err(error),
+            };
+            survey_snapshot(
+                paths,
+                tree,
+                &snapshot,
+                workloads,
+                environment,
+                adapter_error,
+                &catalog,
+            )
+        };
+        match pytest {
+            Some(pytest) => self.select.print_with_pytest_capture(
+                default,
+                self.adapter.as_deref(),
+                survey,
+                header,
+                pytest,
+            ),
+            None => self
+                .select
+                .print_with(default, self.adapter.as_deref(), survey, header),
+        }
     }
 }
 
