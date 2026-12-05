@@ -165,14 +165,11 @@ pub struct EffectiveSpec {
     pub advice_notes: Vec<String>,
 }
 
-/// Baseline `tests/conftest.py` `monkeypatch` blocker from the testing standard.
-pub const CONFTEST_MONKEYPATCH_GUARD: &str = "\
-from typing import NoReturn
-
-import pytest
-
-
-def _forbid_monkeypatch(target: str) -> NoReturn:
+/// Expands to the managed monkeypatch guard functions appended after merged `conftest.py` imports.
+macro_rules! conftest_guard_body {
+    () => {
+        "\
+def forbid_monkeypatch(target: str) -> NoReturn:
     message = f\"{target}: test policy forbids the monkeypatch fixture\"
     raise pytest.UsageError(message)
 
@@ -180,19 +177,30 @@ def _forbid_monkeypatch(target: str) -> NoReturn:
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
     for item in items:
         if isinstance(item, pytest.Function) and \"monkeypatch\" in item.fixturenames:
-            _forbid_monkeypatch(item.nodeid)
+            forbid_monkeypatch(item.nodeid)
 
 
 def pytest_fixture_setup(fixturedef: pytest.FixtureDef[object]) -> None:
     if fixturedef.argname == \"monkeypatch\":
-        _forbid_monkeypatch(fixturedef.argname)
-";
+        forbid_monkeypatch(fixturedef.argname)
+"
+    };
+}
+
+/// Managed guard functions (public `forbid_monkeypatch` plus both pytest hooks) without imports.
+pub const CONFTEST_GUARD_BODY: &str = conftest_guard_body!();
+
+/// Baseline `tests/conftest.py` `monkeypatch` blocker from the testing standard.
+pub const CONFTEST_MONKEYPATCH_GUARD: &str = concat!(
+    "from typing import NoReturn\n\nimport pytest\n\n\n",
+    conftest_guard_body!()
+);
 
 /// Required marker strings checked inside `<test_dir>/conftest.py`.
 pub const CONFTEST_REQUIRED_MARKERS: &[&str] = &[
+    "def forbid_monkeypatch",
     "pytest_collection_modifyitems",
     "pytest_fixture_setup",
-    "monkeypatch",
 ];
 
 /// Builds the base `StrictCore` specification before any composable overlays are applied.
@@ -425,6 +433,7 @@ fn strict_pytest() -> PytestSpec {
             "--cov",
             "--cov-fail-under",
             "-n",
+            "--numprocesses",
             "--dist",
             "--doctest-glob",
             "--doctest-modules",
@@ -433,6 +442,8 @@ fn strict_pytest() -> PytestSpec {
             "--allow-unix-socket",
             "--disable-warnings",
             "--disable-pytest-warnings",
+            "-W",
+            "--pythonwarnings",
             "--strict-markers",
             "--strict-config",
             "--snapshot-update",

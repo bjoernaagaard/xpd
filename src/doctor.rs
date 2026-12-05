@@ -7,6 +7,7 @@
 //! verification, and automatic rollback on failure.
 
 pub mod config;
+pub(crate) mod conftest;
 pub mod overlays;
 pub mod planner;
 pub(crate) mod probe;
