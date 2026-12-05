@@ -11,7 +11,7 @@ and the read-only Python review workflow.
 | Search | `error-message-prefix`, `deprecated-without-decorator`, `interpolated-key`, `hasattr-probe` |
 | Shims and aliases | `pass-through-function`, `symbol-alias`, `getattr-shim`, `parameter-alias`, `defensive-type-coercion`, `import-fallback`, `dual-key-fallback`, `fallback-on-exception` |
 | Modules | `import-side-effect`, `module-too-large` |
-| Types | `typing-cast`, `dict-str-any`, `id-without-newtype`, `record-without-namedtuple`, `json-without-type`, `same-type-conversion`, `float-around-number` |
+| Types | `dict-str-any`, `id-without-newtype`, `record-without-namedtuple`, `json-without-type`, `same-type-conversion`, `float-around-number` |
 | Functions | `multi-line-call-argument`, `repeated-block`, `function-too-large`, `look-alike-definition` |
 | Tests | `mock-import`, `test-skip`, `test-rerun`, `test-sleep`, `test-suppressed-health-check` |
 | Comprehensions | `comprehension-merges-dicts`, `unpacked-comprehension`, `comprehension-two-fors`, `comprehension-multi-line`, `comprehension-among-arguments` |
@@ -61,7 +61,6 @@ Keep calls and environment reads out of the top level of a module so an import r
 
 State the real type in a signature, so the type checker can check the keys and the values the function uses.
 
-- typing-cast
 - dict-str-any
 - id-without-newtype
 - record-without-namedtuple

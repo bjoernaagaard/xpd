@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from functools import cache
 from pathlib import *  # xpd: wildcard-import
-from typing import Any, NamedTuple, NewType, TypeVar, cast
+from typing import Any, NamedTuple, NewType, TypeVar
 from unittest.mock import patch  # xpd: mock-import
 
 import toml
@@ -115,7 +115,7 @@ def flatten_with_loop(lists: list[list[int]]) -> list[int]:
 
 
 def price(payload: dict[str, Any]) -> float:  # xpd: dict-str-any
-    return cast(float, payload["price"])  # xpd: typing-cast
+    return payload["price"]
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

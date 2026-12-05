@@ -1350,7 +1350,6 @@
     "python/test-skip",
     "python/test-sleep",
     "python/toml-without-tomllib",
-    "python/typing-cast",
     "python/wildcard-import"
   ],
   "admitted_error_rules": {}
