@@ -3,22 +3,40 @@
 `src/ledger/blocking_kinds.txt` names the kinds that may stop a recorded run or
 `xpd audit --strict-clean` (`<workflow> <kind>`) and explicitly accounts for every other static
 finding kind across all 10 non-presentation `ProvenKinds` workflows under `# advice-only:`
-(`<workflow> <kind> | <reason>`). Each promoted kind needs rows in `.github/blocking-kinds/labels.csv`:
-at least 30 from at least 2 repositories, at least 90% true, and a Wilson 95% lower bound of at least 75%.
+(`<workflow> <kind> | <reason>`). Each promoted kind needs rows in
+`.github/blocking-kinds/labels.csv` that clear two bars. Overall: at least 30 from at least 2
+repositories, at least 90% true, and a Wilson 95% lower bound of at least 75%. Held-out: at least
+10 from at least 2 repositories whose `split` in `tools/oracle_corpus.toml` is `heldout`, at least
+90% true, and a Wilson 95% lower bound of at least 75%. Each finding counts once. A finding is
+`workflow`, `kind`, `repo`, `commit` and `place`, and `why` is free text that never changes it.
+The kinds of `EXPRESSION_KINDS` may report several expressions on one line, so a `true` finding
+also holds the expression `why` names as `` `<expression>` matches on lines <n>, <n> ``, compared
+by its Python syntax tree. A `true` row whose `why` has another shape, or whose expression neither
+parses nor is the exact 60-character cut `tools/oracle_label.py` writes, fails the gate. A `false`
+row of such a kind is the only finding at its place. Every `label` must be `true` or
+`false`, every corpus `name` must appear once, and every labelled repository must be in the corpus
+with `split` `dev` or `heldout`.
 No kind may decide for itself, so only `src/ledger.rs` may define `fn blocks(self)`.
 """
 
+import ast
 import collections
 import csv
 import math
 import pathlib
 import re
 import sys
+import tomllib
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 TABLE = ROOT / "src/ledger/blocking_kinds.txt"
 LABELS = ROOT / ".github/blocking-kinds/labels.csv"
+CORPUS = ROOT / "tools/oracle_corpus.toml"
 MIN_LABELS, MIN_REPOSITORIES, MIN_PRECISION, MIN_LOWER_BOUND = 30, 2, 0.90, 0.75
+MIN_HELDOUT_LABELS, MIN_HELDOUT_REPOSITORIES = 10, 2
+SPLITS = ("dev", "heldout")
+LABEL_VALUES = ("true", "false")
+EXPRESSION_KINDS = frozenset({("optimize", "repeated-call"), ("optimize", "repeated-mask")})
 
 PROVEN_KIND_WORKFLOWS: tuple[tuple[str, str], ...] = (
     ("data-prep", "src/data_prep.rs"),
@@ -225,6 +243,37 @@ def enumerate_workflow_kinds() -> set[tuple[str, str]]:
     return found
 
 
+TRUE_EXPRESSION_WHY = re.compile(r"^`([^`]+)` matches on lines \d+(?:, \d+)*$")
+TRUNCATED_EXPRESSION_LENGTH = 60
+
+
+def finding_expression(label: str, why: str) -> str | None:
+    """Return the expression an `EXPRESSION_KINDS` row names, or None when its `why` is malformed.
+
+    A `true` row must hold `why` exactly as `tools/oracle_label.py` writes it, one expression in
+    backticks followed by `matches on lines` and the line numbers. The expression is normalised
+    by its Python syntax tree, or by its whitespace when it is the 60-character cut of
+    `ast.unparse(first)[:60]` that no longer parses, a call cut inside its parentheses.
+    A `false` row names no expression, so it is the only finding at its place.
+    """
+    if label == "false":
+        return ""
+    quoted = TRUE_EXPRESSION_WHY.match(why)
+    if quoted is None:
+        return None
+    raw_code = quoted.group(1)
+    try:
+        return ast.dump(ast.parse(raw_code, mode="eval"))
+    except SyntaxError:
+        truncated = (
+            len(raw_code) == TRUNCATED_EXPRESSION_LENGTH
+            and raw_code == raw_code.lstrip()
+            and "(" in raw_code
+            and re.match(r"^[A-Za-z_]", raw_code) is not None
+        )
+        return " ".join(raw_code.split()) if truncated else None
+
+
 def wilson_lower_bound(right: int, total: int, z: float = 1.96) -> float:
     if total == 0:
         return 0.0
@@ -234,17 +283,93 @@ def wilson_lower_bound(right: int, total: int, z: float = 1.96) -> float:
     return (centre - spread) / (1 + z * z / total)
 
 
+def bar_failures(
+    name: str, counts: collections.Counter, repos: set[str], min_labels: int, min_repos: int
+) -> list[str]:
+    right, wrong = counts["true"], counts["false"]
+    total = right + wrong
+    precision = right / total if total else 0.0
+    lower = wilson_lower_bound(right, total)
+    reasons = []
+    if total < min_labels:
+        reasons.append(f"{name}: {total} labels, needs {min_labels}")
+    if len(repos) < min_repos:
+        reasons.append(f"{name}: labels from {len(repos)} repositories, needs {min_repos}")
+    if precision < MIN_PRECISION:
+        reasons.append(f"{name}: precision {precision:.0%}, needs {MIN_PRECISION:.0%}")
+    if lower < MIN_LOWER_BOUND:
+        reasons.append(f"{name}: Wilson lower bound {lower:.0%}, needs {MIN_LOWER_BOUND:.0%}")
+    return reasons
+
+
 def main() -> int:
     all_kinds = enumerate_workflow_kinds()
+    errors: list[str] = []
+    split_of: dict[str, str] = {}
+    corpus_names: set[str] = set()
+    for repo in tomllib.loads(CORPUS.read_text(encoding="utf-8"))["repo"]:
+        name, split = repo.get("name"), repo.get("split")
+        if not name:
+            errors.append(f"oracle_corpus.toml: a [[repo]] has no `name` (url {repo.get('url')!r})")
+            continue
+        if name in corpus_names:
+            errors.append(
+                f"oracle_corpus.toml: duplicate repo name `{name}` (split {split!r}, earlier "
+                f"split {split_of.get(name)!r}); each repository must appear once"
+            )
+            split_of.pop(name, None)
+            continue
+        corpus_names.add(name)
+        if split not in SPLITS:
+            errors.append(
+                f"oracle_corpus.toml: repo `{name}` has split {split!r}, needs {SPLITS}"
+            )
+            continue
+        split_of[name] = split
+
     labels = collections.defaultdict(collections.Counter)
     repositories = collections.defaultdict(set)
+    heldout_labels = collections.defaultdict(collections.Counter)
+    heldout_repositories = collections.defaultdict(set)
+    unknown_repositories: set[str] = set()
+    expressions_at: dict[tuple[str, ...], set[str]] = collections.defaultdict(set)
+    duplicate_rows: collections.Counter = collections.Counter()
     with LABELS.open(encoding="utf-8", newline="") as file:
-        for row in csv.DictReader(file):
+        for line_number, row in enumerate(csv.DictReader(file), start=2):
             key = (row["workflow"], row["kind"])
+            if row["label"] not in LABEL_VALUES:
+                errors.append(
+                    f"labels.csv:{line_number}: label {row['label']!r} is not one of {LABEL_VALUES}"
+                )
+                continue
+            expression = (
+                finding_expression(row["label"], row["why"]) if key in EXPRESSION_KINDS else ""
+            )
+            if expression is None:
+                errors.append(
+                    f"labels.csv:{line_number}: `{key[0]} {key[1]}` true row why {row['why']!r} "
+                    "must be `<expression>` matches on lines <n>, <n>, with one whole expression "
+                    "or its exact 60-character cut"
+                )
+                continue
+            seen = expressions_at[(*key, row["repo"], row["commit"], row["place"])]
+            if seen and (not expression or "" in seen or expression in seen):
+                duplicate_rows[key] += 1
+                continue
+            seen.add(expression)
             labels[key][row["label"]] += 1
             repositories[key].add(row["repo"])
+            split = split_of.get(row["repo"])
+            if split is None:
+                unknown_repositories.add(row["repo"])
+            elif split == "heldout":
+                heldout_labels[key][row["label"]] += 1
+                heldout_repositories[key].add(row["repo"])
+    errors.extend(
+        f"labels.csv: repo `{repo}` has no `split` in oracle_corpus.toml"
+        for repo in sorted(unknown_repositories)
+    )
 
-    errors: list[str] = []
     promoted: list[tuple[str, str]] = []
     advice: dict[tuple[str, str], str] = {}
 
@@ -288,19 +413,22 @@ def main() -> int:
             errors.append(f"blocking_kinds.txt: promoted `{key[0]} {key[1]}` is not a static kind of `{key[0]}`")
         if key in advice:
             errors.append(f"blocking_kinds.txt: `{key[0]} {key[1]}` is listed as both promoted and advice-only")
-        right, wrong = labels[key]["true"], labels[key]["false"]
-        total = right + wrong
-        precision = right / total if total else 0.0
-        lower = wilson_lower_bound(right, total)
-        reasons = []
-        if total < MIN_LABELS:
-            reasons.append(f"{total} oracle labels, needs {MIN_LABELS}")
-        if len(repositories[key]) < MIN_REPOSITORIES:
-            reasons.append(f"labels from {len(repositories[key])} repositories, needs {MIN_REPOSITORIES}")
-        if precision < MIN_PRECISION:
-            reasons.append(f"precision {precision:.0%}, needs {MIN_PRECISION:.0%}")
-        if lower < MIN_LOWER_BOUND:
-            reasons.append(f"Wilson lower bound {lower:.0%}, needs {MIN_LOWER_BOUND:.0%}")
+        if duplicate_rows[key]:
+            errors.append(
+                f"labels.csv: `{key[0]} {key[1]}` repeats {duplicate_rows[key]} labelled findings "
+                "(same repo, commit and place, and for a true row of an expression kind the same "
+                "expression); "
+                "each finding counts once"
+            )
+        reasons = bar_failures(
+            "overall bar", labels[key], repositories[key], MIN_LABELS, MIN_REPOSITORIES
+        ) + bar_failures(
+            "held-out bar",
+            heldout_labels[key],
+            heldout_repositories[key],
+            MIN_HELDOUT_LABELS,
+            MIN_HELDOUT_REPOSITORIES,
+        )
         if reasons:
             errors.append(f"`{key[0]} {key[1]}` blocks without proof: " + "; ".join(reasons))
 
