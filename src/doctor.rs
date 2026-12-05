@@ -249,7 +249,7 @@ fn dispatch(args: DoctorArgs, default_format: Format, out: &mut String) -> Resul
     } else {
         ProbeMode::Offline
     };
-    let probes = run_live_probes(&root, probe_mode)?;
+    let probes = run_live_probes(&root, &plan.spec, probe_mode)?;
     plan.conflicts.extend(probes.findings);
     plan.probes.unverified = probes.unverified;
 
