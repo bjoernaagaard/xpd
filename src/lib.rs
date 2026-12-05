@@ -48,6 +48,8 @@ mod output;
 mod pack;
 mod pack_names;
 #[doc(hidden)]
+pub mod pack_prefilter;
+#[doc(hidden)]
 pub mod pack_tools;
 mod package_check;
 mod preprocessing_coverage;
