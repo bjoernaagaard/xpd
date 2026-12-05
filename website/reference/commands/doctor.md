@@ -47,10 +47,14 @@ Older doctors also wrote `schema` and `revision`. Doctor no longer reads them, a
 | `xpd:unknown-doctor-key` | Any `[tool.xpd.doctor]` key other than `overlays`, `waivers`, `schema`, or `revision` | Remove the key. |
 | `xpd:legacy-profile` | A `[tool.xpd.profile]` table | Move its settings to `[tool.xpd.doctor]` and delete the table. |
 | `pytest:legacy-ini-options` | A `[tool.pytest.ini_options]` table | Move its settings to native `[tool.pytest]` and delete the old table. |
+| `ruff:standalone-config` | Any standalone `ruff.toml` or `.ruff.toml` anywhere in the repository | Consolidate Ruff settings into `pyproject.toml` and delete the file. |
+| `ty:standalone-config` | Any standalone `ty.toml` anywhere in the repository | Consolidate ty settings into `pyproject.toml` and delete the file. |
 
-## Managed test files
+## Single TOML manifest and managed test guards
 
-Doctor manages a guard pair in every directory listed in `[tool.pytest].testpaths` that exists in the project, defaulting to `tests` when the list is empty. Each directory gets `<testpath>/conftest.py`, which bans the `monkeypatch` fixture at collection and setup, and `<testpath>/ruff.toml`, which extends the root config with test-scoped bans on mocks, sleeps, and skips. Entries that are absolute, empty, or escape the root with `..` raise a conflict instead.
+All Ruff, ty, pytest, and uv settings live in one `pyproject.toml`. Doctor never creates `<testpath>/ruff.toml`, and any standalone `ruff.toml`, `.ruff.toml`, or `ty.toml` anywhere in the repository blocks convergence until consolidated and deleted.
+
+In every directory listed in `[tool.pytest].testpaths` that exists in the project (defaulting to `tests` when the list is empty), doctor manages `<testpath>/conftest.py` to ban the `monkeypatch` fixture at collection and setup, and scans test files directly with xpd's Python AST parser for `time.sleep`, `asyncio.sleep`, `anyio.sleep`, and `trio.sleep` (`pytest:forbid-test-sleep:<api>`). Entries in `testpaths` that are absolute, empty, or escape the root with `..` raise a conflict instead.
 
 ## Apply outcomes
 

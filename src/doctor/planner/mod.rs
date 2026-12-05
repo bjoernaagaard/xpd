@@ -257,12 +257,7 @@ fn plan_pass(
     reject_legacy_pytest_ini_options(&doc, &mut conflicts);
     reject_unknown_doctor_keys(&doc, &mut conflicts);
 
-    let waiver_ids: BTreeSet<String> = config
-        .waivers
-        .iter()
-        .filter(|w| w.files.is_empty())
-        .map(|w| w.id.clone())
-        .collect();
+    let waiver_ids = unscoped_waiver_ids(&config.waivers);
     let uses_pytest = if project_uses_pytest(root, &doc) {
         PytestUsage::Active
     } else {
@@ -299,7 +294,7 @@ fn plan_pass(
         &mut doc,
         &spec,
         uses_pytest,
-        &waiver_ids,
+        &config.waivers,
         &mut changes,
         &mut conflicts,
         &mut managed_files,
@@ -799,12 +794,75 @@ pub(super) fn package_name_of(spec: &str) -> &str {
         .unwrap_or("")
 }
 
-pub(super) fn item_display(item: &Item) -> String {
-    item.to_string().trim().to_owned()
+pub(super) fn unscoped_waiver_ids(waivers: &[Waiver]) -> BTreeSet<String> {
+    waivers
+        .iter()
+        .filter(|w| w.files.is_empty())
+        .map(|w| w.id.clone())
+        .collect()
 }
 
-pub(super) fn toml_quote(text: &str) -> String {
-    Value::from(text).to_string()
+/// Directories skipped when scanning a repository for forbidden standalone tool configs.
+const STANDALONE_CONFIG_SKIP_DIRS: &[&str] = &[
+    ".git",
+    ".venv",
+    "venv",
+    "target",
+    "__pycache__",
+    "node_modules",
+    ".pytest_cache",
+    ".ruff_cache",
+    ".mypy_cache",
+    ".tox",
+    ".nox",
+    ".eggs",
+    "dist",
+    "build",
+    "samples",
+    "rule-tests",
+    "rule-tests-statements",
+];
+
+/// Returns sorted repo-relative paths of unignored standalone tool config files anywhere under `root`.
+///
+/// Respects `.gitignore` via `ignore::WalkBuilder` so vendored/scratch corpora stay out, while
+/// visiting hidden filenames such as `.ruff.toml` and skipping hidden or fixture directories.
+pub(super) fn find_standalone_config_files(root: &Path, names: &[&str]) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    let walker = ignore::WalkBuilder::new(root)
+        .hidden(false)
+        .filter_entry(|entry| {
+            if entry.depth() == 0 {
+                return true;
+            }
+            if entry.file_type().is_some_and(|ft| ft.is_dir()) {
+                let Some(name) = entry.file_name().to_str() else {
+                    return false;
+                };
+                return !STANDALONE_CONFIG_SKIP_DIRS.contains(&name) && !name.starts_with('.');
+            }
+            true
+        })
+        .build();
+    for entry in walker.flatten() {
+        if entry.depth() == 0 || !entry.file_type().is_some_and(|ft| ft.is_file()) {
+            continue;
+        }
+        let Some(name) = entry.file_name().to_str() else {
+            continue;
+        };
+        if names.contains(&name)
+            && let Ok(rel) = entry.path().strip_prefix(root)
+        {
+            found.push(rel.to_path_buf());
+        }
+    }
+    found.sort();
+    found
+}
+
+pub(super) fn item_display(item: &Item) -> String {
+    item.to_string().trim().to_owned()
 }
 
 fn unified_diff(name: &str, before: &str, after: &str) -> String {

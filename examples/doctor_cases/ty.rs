@@ -551,6 +551,12 @@ fn case_u43_embedded_script_config(h: &Harness) -> Result<()> {
     for (file, text) in SCRIPT_CONTROLS {
         fs::write(dir.join(file), text)?;
     }
+    let (lock_code, lock_out) =
+        live_tool(h, "uv", &["lock", "--script", "unrelated_control.py"], &dir)?;
+    ensure!(
+        lock_code == Some(0),
+        "uv lock --script unrelated_control.py failed ({lock_code:?}): {lock_out}"
+    );
     let clean = xpd_json(h, &dir, &["doctor", "--check", "--format", "json"], 0)?;
     ensure!(
         !has_conflict_matching(&clean, "ty:embedded-script-config"),

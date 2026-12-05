@@ -13,7 +13,8 @@ use super::super::config::{Waiver, nested_table};
 use super::super::spec::{EffectiveSpec, TY_RELEASE, TyOverride};
 use super::{
     BoolTarget, DoctorChange, DoctorConflict, DriftSeverity, PolicyTier, bool_target, ensure_path,
-    item_display, set_bool_key, set_str_key, severity_for, severity_for_path,
+    find_standalone_config_files, item_display, set_bool_key, set_str_key, severity_for,
+    severity_for_path, unscoped_waiver_ids,
 };
 
 /// Every rule name `ty 1.1.0` accepts, from `ty explain rule --output-format json`.
@@ -246,15 +247,6 @@ const DEV_FLOOR_WAIVER: &str = "ty:dev-floor";
 /// Waiver identifier for the banned `unittest.mock` import scan.
 const MOCK_IMPORT_WAIVER: &str = "ruff:banned-api:unittest.mock";
 
-/// The unscoped waiver identifiers that may waive project-wide `ty` settings.
-fn unscoped_waiver_ids(waivers: &[Waiver]) -> BTreeSet<String> {
-    waivers
-        .iter()
-        .filter(|w| w.files.is_empty())
-        .map(|w| w.id.clone())
-        .collect()
-}
-
 pub(super) fn plan_ty(
     root: &Path,
     doc: &mut DocumentMut,
@@ -263,11 +255,13 @@ pub(super) fn plan_ty(
     changes: &mut Vec<DoctorChange>,
     conflicts: &mut Vec<DoctorConflict>,
 ) -> Result<()> {
-    if root.join("ty.toml").is_file() {
+    for rel in find_standalone_config_files(root, &["ty.toml"]) {
+        let rel_text = rel.to_string_lossy().replace('\\', "/");
         conflicts.push(DoctorConflict {
-            file: PathBuf::from("ty.toml"),
-            message: "`ty.toml` shadows `[tool.ty]` in `pyproject.toml`; consolidate into `pyproject.toml`"
-                .to_owned(),
+            file: rel,
+            message: format!(
+                "ty:standalone-config: `{rel_text}` shadows `[tool.ty]` in `pyproject.toml`; consolidate ty settings into `pyproject.toml` and delete `{rel_text}`"
+            ),
             severity: DriftSeverity::Blocking,
         });
     }

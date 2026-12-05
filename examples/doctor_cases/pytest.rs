@@ -1,4 +1,4 @@
-//! Pytest hardening, structural `conftest.py`, multi-testpaths, and child `ruff.toml` oracles (U16-U25).
+//! Pytest hardening, structural `conftest.py`, multi-testpaths, single-TOML, and AST test-sleep oracles (U16-U25).
 
 use std::env;
 use std::fs;
@@ -72,7 +72,10 @@ pub(crate) fn suites() -> Vec<SuiteEntry> {
             "pytest_u24_testpaths_canonical",
             case_u24_testpaths_canonical,
         ),
-        ("pytest_u25_child_ruff_toml", case_u25_child_ruff_toml),
+        (
+            "pytest_u25_single_toml_and_test_sleep_ast",
+            case_u25_single_toml_and_test_sleep_ast,
+        ),
     ]
 }
 
@@ -463,7 +466,6 @@ fn converged_variant(
         "src/demo/__init__.py",
         "tests/test_demo.py",
         "tests/conftest.py",
-        "tests/ruff.toml",
         "uv.lock",
         ".python-version",
     ] {
@@ -554,24 +556,19 @@ const U24_CASES: [TestpathsCase; 4] = [
         name: "u24-a-multi",
         testpaths: &["tests", "e2e"],
         extra_dirs: &["tests", "e2e"],
-        expected: &[
-            "e2e/conftest.py",
-            "e2e/ruff.toml",
-            "tests/conftest.py",
-            "tests/ruff.toml",
-        ],
+        expected: &["e2e/conftest.py", "tests/conftest.py"],
     },
     TestpathsCase {
         name: "u24-b-nested",
         testpaths: &["tests/e2e", "./tests/", "tests"],
         extra_dirs: &["tests/e2e"],
-        expected: &["tests/conftest.py", "tests/ruff.toml"],
+        expected: &["tests/conftest.py"],
     },
     TestpathsCase {
         name: "u24-c-missing",
         testpaths: &["tests", "nonexistent"],
         extra_dirs: &[],
-        expected: &["tests/conftest.py", "tests/ruff.toml"],
+        expected: &["tests/conftest.py"],
     },
     TestpathsCase {
         name: "u24-d-outside",
@@ -703,175 +700,274 @@ fn ruff_select(h: &Harness, dir: &Path, rules: &str, file: &str) -> Result<RuffF
     })
 }
 
-fn case_u25_child_ruff_toml(h: &Harness) -> Result<()> {
+fn case_u25_single_toml_and_test_sleep_ast(h: &Harness) -> Result<()> {
     let (code, text) = ruff(h, &h.scratch, &["--version"])?;
     ensure!(
         code == Some(0) && text.trim() == RUFF_VERSION_LINE,
         "oracle requires {RUFF_VERSION_LINE}, got {text}"
     );
-    verify_default_src_and_inheritance(h)?;
-    verify_nested_custom_src(h)
+    verify_standalone_configs_blocked(h)?;
+    verify_single_toml_convergence_and_ruff_inheritance(h)?;
+    verify_ast_test_sleep_scanner(h)
 }
 
-fn verify_default_src_and_inheritance(h: &Harness) -> Result<()> {
-    let dir = h.repo("u25-default")?;
+/// Every standalone `ruff.toml`, `.ruff.toml`, or `ty.toml` anywhere in a repo must block.
+const STANDALONE_CONFIG_CASES: [(&str, &str, &str); 6] = [
+    ("root-ruff", "ruff.toml", "ruff:standalone-config"),
+    ("root-dot-ruff", ".ruff.toml", "ruff:standalone-config"),
+    ("root-ty", "ty.toml", "ty:standalone-config"),
+    ("tests-ruff", "tests/ruff.toml", "ruff:standalone-config"),
+    (
+        "nested-ruff",
+        "pkg/tests/ruff.toml",
+        "ruff:standalone-config",
+    ),
+    ("nested-ty", "sub/ty.toml", "ty:standalone-config"),
+];
+
+fn verify_standalone_configs_blocked(h: &Harness) -> Result<()> {
+    for (label, rel, expected_id) in STANDALONE_CONFIG_CASES {
+        let dir = h.repo(&format!("u25-standalone-{label}"))?;
+        write_pytest_project(&dir, COOLDOWN_TY_FIXTURE, None)?;
+        let config_path = dir.join(rel);
+        if let Some(parent) = config_path.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        let payload = "line-length = 88\n";
+        fs::write(&config_path, payload)?;
+        let before_pyproject = fs::read_to_string(dir.join("pyproject.toml"))?;
+
+        let check = xpd_json(h, &dir, &["doctor", "--check", "--format", "json"], 1)?;
+        ensure!(
+            has_blocking_conflict_on(&check, rel)
+                && conflict_on_mentions(&check, rel, &[expected_id, rel]),
+            "{label}: `{rel}` must raise blocking `{expected_id}`, got {check}"
+        );
+        let apply = xpd_json(h, &dir, &["doctor", "--apply", "--format", "json"], 1)?;
+        ensure!(
+            apply["stage"].as_str() == Some("failed"),
+            "{label}: `--apply` must fail before writing when `{rel}` exists, got {apply}"
+        );
+        ensure!(
+            fs::read_to_string(dir.join("pyproject.toml"))? == before_pyproject
+                && fs::read_to_string(&config_path)? == payload,
+            "{label}: refused `--apply` must leave files byte-identical"
+        );
+    }
+
+    let ignored = h.repo("u25-gitignored-ruff")?;
+    write_pytest_project(&ignored, COOLDOWN_TY_FIXTURE, None)?;
+    fs::write(ignored.join(".gitignore"), "scratch/\n")?;
+    fs::create_dir_all(ignored.join("scratch"))?;
+    fs::write(ignored.join("scratch/ruff.toml"), "line-length = 88\n")?;
+    let plan = plan_json(h, &ignored)?;
+    ensure!(
+        !has_blocking_conflict_on(&plan, "scratch/ruff.toml"),
+        "gitignored scratch/ruff.toml must not trigger ruff:standalone-config: {plan}"
+    );
+    Ok(())
+}
+
+/// Finds any standalone `ruff.toml`, `.ruff.toml`, or `ty.toml` anywhere under `dir`.
+fn find_forbidden_tomls(dir: &Path) -> Result<Vec<String>> {
+    let mut found = Vec::new();
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(cur) = stack.pop() {
+        for entry in fs::read_dir(&cur)? {
+            let entry = entry?;
+            let path = entry.path();
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if entry.file_type()?.is_dir() {
+                if !matches!(name.as_str(), ".git" | ".venv" | "__pycache__") {
+                    stack.push(path);
+                }
+            } else if matches!(name.as_str(), "ruff.toml" | ".ruff.toml" | "ty.toml") {
+                let rel = path.strip_prefix(dir).unwrap_or(&path);
+                found.push(rel.display().to_string());
+            }
+        }
+    }
+    found.sort();
+    Ok(found)
+}
+
+fn verify_single_toml_convergence_and_ruff_inheritance(h: &Harness) -> Result<()> {
+    let dir = h.repo("u25-single-toml")?;
+    let abs_root = h.scratch.join("u25-absolute-src");
+    fs::create_dir_all(abs_root.join("absmod"))?;
+    fs::write(abs_root.join("absmod/__init__.py"), "")?;
+    let abs_text = abs_root.canonicalize()?.display().to_string();
+    let testpaths = ["tests", "pkg/tests/e2e"];
     write_pytest_project(
         &dir,
         &format!(
-            "{COOLDOWN_TY_FIXTURE}\n[tool.ruff.lint.flake8-tidy-imports.banned-api]\n\"requests\".msg = \"Use httpx instead.\"\n"
+            "{COOLDOWN_TY_FIXTURE}\n[tool.pytest]\ntestpaths = {}\n\n[tool.ruff]\nsrc = [\"src\", \"{abs_text}\", \"pkgs/*\"]\n\n[tool.ruff.lint.flake8-tidy-imports.banned-api]\n\"requests\".msg = \"Use httpx instead.\"\n",
+            toml_str_array(&testpaths)
         ),
         None,
     )?;
-    fs::write(dir.join("tests/helpers.py"), "assert True\n")?;
+    fs::create_dir_all(dir.join("pkgs/alpha/alphapkg"))?;
+    fs::write(dir.join("pkgs/alpha/alphapkg/__init__.py"), "")?;
     fs::create_dir_all(dir.join("tools"))?;
     fs::write(dir.join("tools/probe.py"), "assert True\n")?;
-    let calls = "import asyncio\nimport time\n\nimport anyio\nimport requests\nimport trio\n\n\nasync def run() -> None:\n    time.sleep(1)\n    await asyncio.sleep(1)\n    await anyio.sleep(1)\n    await trio.sleep(1)\n    requests.get(\"https://example.com\", timeout=1)\n";
-    fs::write(dir.join("tests/test_sleep.py"), calls)?;
-    fs::write(dir.join("src/demo/sleepy.py"), calls)?;
+    fs::write(dir.join("tests/helpers.py"), "assert True\n")?;
+    fs::create_dir_all(dir.join("pkg/tests/e2e"))?;
     fs::write(
-        dir.join("tests/test_grouped.py"),
-        "import pytest\n\nimport demo\n",
+        dir.join("pkg/tests/e2e/test_order.py"),
+        "import pytest\n\nimport absmod\nimport alphapkg\nimport demo\n",
     )?;
-    fs::write(
-        dir.join("tests/test_merged.py"),
-        "import demo\nimport pytest\n",
-    )?;
-    apply_ok(h, &dir, "u25-default")?;
+    apply_ok(h, &dir, "u25-single-toml")?;
 
-    let grouped = ruff_select(h, &dir, "I001", "tests/test_grouped.py")?;
+    let extra_tomls = find_forbidden_tomls(&dir)?;
     ensure!(
-        grouped.code == Some(0) && grouped.codes.is_empty(),
-        "default src must group demo as first-party (exit 0): {:?}",
-        grouped.codes
-    );
-    let merged = ruff_select(h, &dir, "I001", "tests/test_merged.py")?;
-    ensure!(
-        merged.code == Some(1) && merged.codes == ["I001"],
-        "merged third-party and first-party imports must fail I001 (exit 1): {:?}",
-        merged.codes
+        extra_tomls.is_empty(),
+        "single-TOML apply must leave zero ruff.toml/.ruff.toml/ty.toml, found {extra_tomls:?}"
     );
     let canonical = dir.canonicalize()?;
     let expected = vec![
-        canonical.display().to_string(),
         canonical.join("src").display().to_string(),
+        abs_text,
+        canonical.join("pkgs/alpha").display().to_string(),
     ];
     for file in [
-        "tests/test_demo.py",
-        "tests/helpers.py",
         "src/demo/__init__.py",
+        "tests/helpers.py",
+        "pkg/tests/e2e/test_order.py",
     ] {
         let roots = ruff_src_roots(h, &dir, file)?;
         ensure!(
             roots == expected,
-            "{file}: resolved src {roots:?} != root {expected:?}"
+            "{file}: resolved src {roots:?} != {expected:?}"
         );
     }
-    verify_inheritance(h, &dir)
-}
-
-fn verify_inheritance(h: &Harness, dir: &Path) -> Result<()> {
-    let (code, text) = ruff(
-        h,
-        dir,
-        &["check", "--show-settings", "--no-cache", "tests/helpers.py"],
-    )?;
+    let order = ruff_select(h, &dir, "I001", "pkg/tests/e2e/test_order.py")?;
     ensure!(
-        code == Some(0) && text.contains("linter.unresolved_target_version = 3.14"),
-        "tests/helpers.py must resolve the 3.14 target: {text}"
+        order.code == Some(0) && order.codes.is_empty(),
+        "nested test file must inherit root src for I001: {:?}",
+        order.codes
     );
-    let helpers = ruff_select(h, dir, "S101,INP001", "tests/helpers.py")?;
+    let helpers = ruff_select(h, &dir, "S101,INP001", "tests/helpers.py")?;
     ensure!(
         helpers.code == Some(0) && helpers.codes.is_empty(),
         "root test ignores must apply to tests/helpers.py: {:?}",
         helpers.codes
     );
-    let probe = ruff_select(h, dir, "S101,INP001", "tools/probe.py")?;
+    let probe = ruff_select(h, &dir, "S101,INP001", "tools/probe.py")?;
     ensure!(
         probe.code == Some(1)
             && probe.codes.iter().any(|c| c == "S101")
             && probe.codes.iter().any(|c| c == "INP001"),
-        "contrasting tools/probe.py must still raise S101 and INP001: {:?}",
+        "tools/probe.py must still raise S101 and INP001: {:?}",
         probe.codes
     );
-    let child = ruff_select(h, dir, "TID251", "tests/test_sleep.py")?;
+    fs::write(
+        dir.join("tests/test_requests.py"),
+        "import requests\n\n\ndef test_req() -> None:\n    requests.get(\"https://example.com\", timeout=1)\n",
+    )?;
+    let banned = ruff_select(h, &dir, "TID251", "tests/test_requests.py")?;
     ensure!(
-        child.code == Some(1)
-            && child.codes.len() == 5
-            && child.messages.matches("Use httpx instead.").count() == 1
-            && child.messages.matches("Test policy forbids sleep").count() == 4,
-        "child must ban 4 sleeps plus root requests (5 TID251): {:?}\n{}",
-        child.codes,
-        child.messages
-    );
-    let root = ruff_select(h, dir, "TID251", "src/demo/sleepy.py")?;
-    ensure!(
-        root.code == Some(1)
-            && root.codes == ["TID251"]
-            && root.messages.contains("Use httpx instead."),
-        "root must ban only requests (1 TID251): {:?}\n{}",
-        root.codes,
-        root.messages
+        banned.code == Some(1)
+            && banned.codes == ["TID251"]
+            && banned.messages.contains("Use httpx instead."),
+        "root pyproject.toml banned-api must still ban requests inside tests without tests/ruff.toml: {:?}\n{}",
+        banned.codes,
+        banned.messages
     );
     Ok(())
 }
 
-fn verify_nested_custom_src(h: &Harness) -> Result<()> {
-    let dir = h.repo("u25-nested")?;
-    let abs_root = h.scratch.join("u25-absolute-src");
-    fs::create_dir_all(abs_root.join("absmod"))?;
-    fs::write(abs_root.join("absmod/__init__.py"), "")?;
-    let abs_text = abs_root.canonicalize()?.display().to_string();
-    let testpaths = ["qa/e2e", "tests/unit", "pkg/tests/e2e"];
-    write_pytest_project(
-        &dir,
-        &format!(
-            "{COOLDOWN_TY_FIXTURE}\n[tool.pytest]\ntestpaths = {}\n\n[tool.ruff]\nsrc = [\"first party\", \"{abs_text}\", \"pkgs/*\"]\n",
-            toml_str_array(&testpaths)
-        ),
-        None,
+/// Test file exercising direct, aliased, `from ... import`, and parenthesized test sleep bans.
+const SLEEP_VIOLATIONS: &str = "\
+import time
+import time as clock
+from asyncio import sleep
+from anyio import sleep as snooze
+from trio import (
+    lowlevel,
+    sleep as trio_sleep,
+)
+
+
+def test_bad() -> None:
+    _ = lowlevel
+    time.sleep(0.1)
+    clock.sleep(0.2)
+    _ = (sleep, snooze, trio_sleep)
+";
+
+/// Controls that mention `sleep` safely in strings, comments, non-sleep attrs, or unrelated objects.
+const SLEEP_CONTROLS: &str = "\
+import time
+
+
+class FakeClock:
+    def sleep(self, seconds: float) -> float:
+        return seconds
+
+
+def test_controls() -> None:
+    # time.sleep(1) asyncio.sleep(1)
+    note = \"time.sleep(1) and trio.sleep(1)\"
+    fake = FakeClock()
+    assert fake.sleep(1.0) == 1.0
+    assert time.monotonic() >= 0.0
+    assert note
+";
+
+fn verify_ast_test_sleep_scanner(h: &Harness) -> Result<()> {
+    let dir = h.repo("u25-ast-sleep")?;
+    write_pytest_project(&dir, COOLDOWN_TY_FIXTURE, None)?;
+    apply_ok(h, &dir, "u25-ast-sleep")?;
+
+    fs::write(
+        dir.join("src/demo/sleepy.py"),
+        "import time\n\n\ndef pause() -> None:\n    time.sleep(0.01)\n",
     )?;
-    for package in ["first party/libpkg", "pkgs/alpha/alphapkg"] {
-        fs::create_dir_all(dir.join(package))?;
-        fs::write(dir.join(package).join("__init__.py"), "")?;
+    fs::write(dir.join("tests/test_controls.py"), SLEEP_CONTROLS)?;
+    xpd_json(h, &dir, &["doctor", "--check", "--format", "json"], 0)?;
+
+    fs::write(dir.join("tests/test_bad.py"), SLEEP_VIOLATIONS)?;
+    let check = xpd_json(h, &dir, &["doctor", "--check", "--format", "json"], 1)?;
+    for needle in [
+        "pytest:forbid-test-sleep:time.sleep: tests/test_bad.py:13:",
+        "pytest:forbid-test-sleep:time.sleep: tests/test_bad.py:14:",
+        "pytest:forbid-test-sleep:asyncio.sleep: tests/test_bad.py:3:",
+        "pytest:forbid-test-sleep:anyio.sleep: tests/test_bad.py:4:",
+        "pytest:forbid-test-sleep:trio.sleep: tests/test_bad.py:7:",
+    ] {
+        ensure!(
+            conflict_on_mentions(&check, "tests/test_bad.py", &[needle]),
+            "AST sleep scanner must report `{needle}`, got {check}"
+        );
     }
-    for test_dir in testpaths {
-        fs::create_dir_all(dir.join(test_dir))?;
-        fs::write(
-            dir.join(test_dir).join("test_order.py"),
-            "import pytest\n\nimport absmod\nimport alphapkg\nimport libpkg\n",
-        )?;
-    }
-    apply_ok(h, &dir, "u25-nested")?;
-    let canonical = dir.canonicalize()?;
-    let expected = vec![
-        canonical.join("first party").display().to_string(),
-        abs_text,
-        canonical.join("pkgs/alpha").display().to_string(),
-    ];
-    let root_roots = ruff_src_roots(h, &dir, "first party/libpkg/__init__.py")?;
-    ensure!(
-        root_roots == expected,
-        "root src {root_roots:?} != {expected:?}"
+
+    fs::write(
+        dir.join("tests/test_other.py"),
+        "import time\n\n\ndef test_other() -> None:\n    time.sleep(0.1)\n",
+    )?;
+    fs::remove_file(dir.join("tests/test_bad.py"))?;
+    fs::write(
+        dir.join("tests/test_waived.py"),
+        "import time\n\n\ndef test_waived() -> None:\n    time.sleep(0.1)\n",
+    )?;
+    let mut pyproject = fs::read_to_string(dir.join("pyproject.toml"))?;
+    pyproject.push_str(
+        "\n[[tool.xpd.doctor.waivers]]\nid = \"pytest:forbid-test-sleep:time.sleep\"\nreason = \"scoped fixture\"\nfiles = [\"tests/test_waived.py\"]\n",
     );
-    for test_dir in testpaths {
-        let file = format!("{test_dir}/test_order.py");
-        let roots = ruff_src_roots(h, &dir, &file)?;
-        ensure!(
-            roots == expected,
-            "{file}: resolved src {roots:?} != root {expected:?}"
-        );
-        let order = ruff_select(h, &dir, "I001", &file)?;
-        ensure!(
-            order.code == Some(0) && order.codes.is_empty(),
-            "{file}: custom packages must group as first-party: {:?}",
-            order.codes
-        );
-    }
+    fs::write(dir.join("pyproject.toml"), &pyproject)?;
+    let scoped = xpd_json(h, &dir, &["doctor", "--check", "--format", "json"], 1)?;
+    ensure!(
+        has_blocking_conflict_on(&scoped, "tests/test_other.py")
+            && !has_blocking_conflict_on(&scoped, "tests/test_waived.py"),
+        "scoped waiver must waive tests/test_waived.py while keeping tests/test_other.py blocking: {scoped}"
+    );
+    fs::remove_file(dir.join("tests/test_other.py"))?;
+    xpd_json(h, &dir, &["doctor", "--check", "--format", "json"], 0)?;
     Ok(())
 }
 
 /// Realistic existing `tests/conftest.py` layouts and the import block each must converge to.
-const U18_LAYOUTS: [(&str, &str, &str); 4] = [
+const U18_LAYOUTS: [(&str, &str, &str); 6] = [
     (
         "u18-docstring-future",
         "\"\"\"Shared fixtures for the demo tests.\"\"\"\n\nfrom __future__ import annotations\n\nimport os\nfrom pathlib import Path\n\nimport pytest\n\n\n@pytest.fixture\ndef workdir() -> Path:\n    return Path(os.sep)\n",
@@ -892,6 +988,35 @@ const U18_LAYOUTS: [(&str, &str, &str); 4] = [
         "import os\n\nfrom demo import add\n\n\ndef total() -> int:\n    return add(len(os.sep), 1)\n",
         "import os\nfrom typing import NoReturn\n\nimport pytest\n\nfrom demo import add\n\n\ndef total() -> int:\n",
     ),
+    (
+        "u18-scikit-power-style",
+        "\"\"\"Hypothesis profiles for routine checks.\"\"\"\n\nfrom __future__ import annotations\n\nimport importlib.util\nfrom functools import cache\nfrom pathlib import Path\nfrom typing import TYPE_CHECKING\n\nimport pytest\n\nif TYPE_CHECKING:\n    from types import ModuleType\n\n\n@cache\ndef load_ref(name: str) -> ModuleType | None:\n    spec = importlib.util.find_spec(name)\n    return None if spec is None else None\n\n\ndef data_root() -> Path:\n    return Path(__file__).resolve().parent\n",
+        "\"\"\"Hypothesis profiles for routine checks.\"\"\"\n\nfrom __future__ import annotations\n\nimport importlib.util\nfrom functools import cache\nfrom pathlib import Path\nfrom typing import TYPE_CHECKING, NoReturn\n\nimport pytest\n",
+    ),
+    (
+        "u18-typing-wrap-over-line-length",
+        "from typing import Annotated, AsyncGenerator, AsyncIterator, Callable, Concatenate, Final, Iterator\n\nimport pytest\n\nKind = Annotated[int, \"k\"]\nFn = Callable[Concatenate[int, ...], int]\nLIMIT: Final[int] = 1\n\n\ndef seq() -> Iterator[int]:\n    yield LIMIT\n\n\nasync def aseq() -> AsyncIterator[int]:\n    yield LIMIT\n\n\nasync def agen() -> AsyncGenerator[int]:\n    yield LIMIT\n",
+        "from typing import (\n    Annotated,\n    AsyncGenerator,\n    AsyncIterator,\n    Callable,\n    Concatenate,\n    Final,\n    Iterator,\n    NoReturn,\n)\n\nimport pytest\n",
+    ),
+];
+
+/// Adversarial `conftest.py` inputs that doctor must reject cleanly without modifying.
+const U18_CONFLICT_LAYOUTS: [(&str, &str, &str); 3] = [
+    (
+        "u18-syntax-error",
+        "def broken(:\n    pass\n",
+        "not valid Python",
+    ),
+    (
+        "u18-commented-typing",
+        "from typing import (\n    Iterator,  # keep inline note\n)\n\nimport pytest\n\n\ndef seq() -> Iterator[int]:\n    yield 1\n",
+        "commented `from typing import`",
+    ),
+    (
+        "u18-imports-after-code",
+        "VALUE = 1\nfrom typing import Iterator\n\n\ndef seq() -> Iterator[int]:\n    yield VALUE\n",
+        "top-level imports after executable code",
+    ),
 ];
 
 fn case_u18_structural_merge(h: &Harness) -> Result<()> {
@@ -905,6 +1030,11 @@ fn case_u18_structural_merge(h: &Harness) -> Result<()> {
             lint.code == Some(0) && lint.codes.is_empty(),
             "{name}: merged conftest.py must pass ruff E402/I001/F811/F401, got {:?}:\n{merged}",
             lint.codes
+        );
+        let (fmt_code, fmt_out) = ruff(h, &dir, &["format", "--check", "tests/conftest.py"])?;
+        ensure!(
+            fmt_code == Some(0),
+            "{name}: merged conftest.py must pass `ruff format --check`: {fmt_out}\n{merged}"
         );
         ensure!(
             merged.starts_with(head),
@@ -921,26 +1051,25 @@ fn case_u18_structural_merge(h: &Harness) -> Result<()> {
         ensure!(
             !has_change_id(&plan, GUARD_CHANGE_ID)
                 && managed_after(&plan, "tests/conftest.py").is_none(),
-            "{name}: merged conftest.py must converge with zero guard drift: {plan}"
+            "{name}: merged conftest.py must converge idempotently with zero guard drift: {plan}"
         );
     }
 
-    let broken = h.repo("u18-syntax-error")?;
-    write_pytest_project(
-        &broken,
-        COOLDOWN_TY_FIXTURE,
-        Some("def broken(:\n    pass\n"),
-    )?;
-    let plan = plan_json(h, &broken)?;
-    ensure!(
-        conflict_on_mentions(
-            &plan,
-            "tests/conftest.py",
-            &["tests/conftest.py", "not valid Python"]
-        ) && managed_after(&plan, "tests/conftest.py").is_none(),
-        "syntax error must block without a conftest write: {plan}"
-    );
-    verify_conftest_refused(h, &broken, "u18-syntax-error")
+    for (name, source, expected_reason) in U18_CONFLICT_LAYOUTS {
+        let dir = h.repo(name)?;
+        write_pytest_project(&dir, COOLDOWN_TY_FIXTURE, Some(source))?;
+        let plan = plan_json(h, &dir)?;
+        ensure!(
+            conflict_on_mentions(
+                &plan,
+                "tests/conftest.py",
+                &["tests/conftest.py", expected_reason]
+            ) && managed_after(&plan, "tests/conftest.py").is_none(),
+            "{name}: must block mentioning `{expected_reason}` without a conftest write: {plan}"
+        );
+        verify_conftest_refused(h, &dir, name)?;
+    }
+    Ok(())
 }
 
 /// Policy text raised by `forbid_monkeypatch`.

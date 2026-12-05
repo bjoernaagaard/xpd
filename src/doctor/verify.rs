@@ -160,7 +160,7 @@ pub fn run_live_probes(
     match mode {
         ProbeMode::Online => {
             probe_uv_lock(root, spec, xdg.path(), &mut report);
-            probe_ty_locked(root, spec, xdg.path(), &mut report);
+            probe_ty_locked(root, xdg.path(), &mut report);
             probe_pytest_collect(root, xdg.path(), &mut report);
             probe_uv_audit(root, spec, xdg.path(), &mut report);
         }
@@ -501,22 +501,15 @@ fn probe_uv_lock(root: &Path, spec: &EffectiveSpec, xdg_dir: &Path, report: &mut
 }
 
 /// Runs project `ty check` and blocks on any failure, config diagnostic, missing sidecar, or lock mutation.
-fn probe_ty_locked(
-    root: &Path,
-    spec: &EffectiveSpec,
-    xdg_dir: &Path,
-    report: &mut LiveProbeReport,
-) {
-    if spec.ty.project_manager_script.as_deref() == Some("uv") {
-        for script in pep723_scripts(root) {
-            if !root.join(format!("{script}.lock")).is_file() {
-                report.findings.push(blocking(
-                    &script,
-                    format!(
-                        "ty:missing-script-lock: PEP 723 script `{script}` has no `{script}.lock`; run `uv lock --script {script}`"
-                    ),
-                ));
-            }
+fn probe_ty_locked(root: &Path, xdg_dir: &Path, report: &mut LiveProbeReport) {
+    for script in pep723_scripts(root) {
+        if !root.join(format!("{script}.lock")).is_file() {
+            report.findings.push(blocking(
+                &script,
+                format!(
+                    "ty:missing-script-lock: PEP 723 script `{script}` has no `{script}.lock`; run `uv lock --script {script}`"
+                ),
+            ));
         }
     }
     let before = lock_inventory(root);
@@ -670,18 +663,43 @@ fn pep723_scripts(root: &Path) -> Vec<String> {
     .collect()
 }
 
-/// Matches the PEP 723 reference block: `# /// script`, `#`-prefixed lines, then `# ///`.
-fn has_pep723_script_block(text: &str) -> bool {
-    let mut lines = text.lines().map(str::trim_end);
-    while lines.by_ref().any(|line| line == "# /// script") {
-        for line in lines.by_ref() {
+/// Matches a real PEP 723 `# /// script` ... `# ///` block made solely of column-0 Python comments.
+///
+/// Checking tree-sitter `comment` tokens prevents look-alike text inside string literals from being
+/// treated as an executable PEP 723 script.
+pub(crate) fn has_pep723_script_block(text: &str) -> bool {
+    if !text.contains("# /// script") {
+        return false;
+    }
+    let tree = crate::syntax::parse(text);
+    let line_comments: BTreeSet<usize> = tree
+        .root()
+        .dfs()
+        .filter(|node| node.kind() == "comment")
+        .filter_map(|node| {
+            let (line, col) = node.start_pos().byte_point();
+            (col == 0).then_some(line)
+        })
+        .collect();
+    let lines: Vec<&str> = text.lines().collect();
+    let mut idx = 0;
+    while idx < lines.len() {
+        if lines[idx].trim_end() != "# /// script" || !line_comments.contains(&idx) {
+            idx += 1;
+            continue;
+        }
+        idx += 1;
+        while idx < lines.len() && line_comments.contains(&idx) {
+            let line = lines[idx].trim_end();
             if line == "# ///" {
                 return true;
             }
             if !(line == "#" || line.starts_with("# ")) {
                 break;
             }
+            idx += 1;
         }
+        idx += 1;
     }
     false
 }

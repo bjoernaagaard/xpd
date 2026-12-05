@@ -133,6 +133,17 @@ fn run() -> Result<usize> {
         })
         .canonicalize()
         .context("cannot locate xpd binary")?;
+    if !COOLDOWN_TY_FIXTURE.is_empty() {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .context("system clock precedes UNIX_EPOCH")?
+            .as_secs();
+        ensure!(
+            now < COOLDOWN_TY_EXPIRY_UNIX_SECS,
+            "COOLDOWN_TY_FIXTURE expired at 2026-12-06T11:10:27Z (now={now}); remove COOLDOWN_TY_FIXTURE from examples/doctor_cases*"
+        );
+    }
+
     let h = Harness::new(xpd)?;
 
     let mut suites: Vec<SuiteEntry> = vec![
@@ -230,7 +241,11 @@ fn run_suites_parallel(h: &Harness, selected: &[SuiteEntry]) -> Result<usize> {
     Ok(total)
 }
 
+/// Temporary `uv` cooldown opt-out while `ty 1.1.0` (`2026-12-03T11:10:27Z`) is inside the 3-day window.
 pub(crate) const COOLDOWN_TY_FIXTURE: &str = "\n[tool.uv.exclude-newer-package]\nty = false\n";
+
+/// UTC expiry (`2026-12-06T11:10:27Z`) of the 3-day `uv` cooldown window for `ty 1.1.0`.
+const COOLDOWN_TY_EXPIRY_UNIX_SECS: u64 = 1_796_555_427;
 
 const OWNERSHIP_PYPROJECT: &str = "# User top comment must survive\n\
 [project]\n\
@@ -404,8 +419,11 @@ fn case_ownership_baseline_zero_ledger(h: &Harness) -> Result<()> {
         String::from_utf8_lossy(&apply.stderr)
     );
     let candidate_root = fs::read_to_string(candidate_dir.join("pyproject.toml"))?;
-    let candidate_child = fs::read_to_string(candidate_dir.join("tests/ruff.toml"))?;
-    verify_ownership_candidate(&candidate_root, &candidate_child)
+    ensure!(
+        !candidate_dir.join("tests/ruff.toml").exists(),
+        "single-TOML invariant forbids creating tests/ruff.toml"
+    );
+    verify_ownership_candidate(&candidate_root)
 }
 
 fn verify_plan_ownership(plan: &Value) -> Result<()> {
@@ -440,18 +458,22 @@ fn verify_plan_ownership(plan: &Value) -> Result<()> {
     let managed = plan["managed_files"]
         .as_array()
         .context("plan missing managed_files")?;
-    for child in ["tests/conftest.py", "tests/ruff.toml"] {
-        ensure!(
-            managed
-                .iter()
-                .any(|f| f["path"].as_str() == Some(child) && f["before"].is_null()),
-            "plan must create managed child config `{child}`"
-        );
-    }
+    ensure!(
+        managed
+            .iter()
+            .any(|f| f["path"].as_str() == Some("tests/conftest.py") && f["before"].is_null()),
+        "plan must create managed child guard `tests/conftest.py`"
+    );
+    ensure!(
+        !managed
+            .iter()
+            .any(|f| f["path"].as_str().is_some_and(|p| p.ends_with("ruff.toml"))),
+        "single-TOML invariant forbids planning any ruff.toml file: {managed:?}"
+    );
     Ok(())
 }
 
-fn verify_ownership_candidate(root: &str, child: &str) -> Result<()> {
+fn verify_ownership_candidate(root: &str) -> Result<()> {
     for line in PRESERVED_ROOT_LINES {
         ensure!(
             root.lines().any(|candidate| candidate.trim() == line),
@@ -471,8 +493,8 @@ fn verify_ownership_candidate(root: &str, child: &str) -> Result<()> {
         "candidate pyproject.toml missing xpd-owned ruff select = [\"ALL\"]"
     );
     ensure!(
-        child.contains("\"requests\".msg = \"Use httpx instead.\""),
-        "candidate tests/ruff.toml must inherit the custom requests ban"
+        root.contains("\"requests\".msg = \"Use httpx instead.\""),
+        "candidate pyproject.toml lost the custom requests ban"
     );
     Ok(())
 }
@@ -569,11 +591,9 @@ fn verify_preserved_outputs(h: &Harness, dir: &Path) -> Result<()> {
         "custom banned-api entry was lost during --apply"
     );
 
-    let test_ruff = fs::read_to_string(dir.join("tests/ruff.toml"))?;
     ensure!(
-        test_ruff.contains("\"requests\".msg = \"Use httpx instead.\"")
-            && test_ruff.contains("\"time.sleep\""),
-        "managed tests/ruff.toml must inherit custom root banned-api and add sleep bans"
+        !dir.join("tests/ruff.toml").exists(),
+        "single-TOML invariant forbids creating tests/ruff.toml"
     );
     let conftest = fs::read_to_string(dir.join("tests/conftest.py"))?;
     ensure!(
@@ -717,7 +737,6 @@ fn case_fail_closed_mutations(h: &Harness) -> Result<()> {
             base.join("tests/conftest.py"),
             dir.join("tests/conftest.py"),
         )?;
-        fs::copy(base.join("tests/ruff.toml"), dir.join("tests/ruff.toml"))?;
         fs::copy(base.join("uv.lock"), dir.join("uv.lock"))?;
         fs::copy(base.join(".python-version"), dir.join(".python-version"))?;
         fs::write(dir.join(rel), content)?;

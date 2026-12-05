@@ -1,20 +1,19 @@
-//! `pytest` configuration, addopts sanitization, and managed test file planning for `xpd doctor`.
+//! `pytest` configuration, addopts sanitization, managed `conftest.py`, and AST test-sleep checks for `xpd doctor`.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::fmt::Write as _;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 
 use anyhow::{Context, Result};
 use toml_edit::{Array, DocumentMut, Item, Table, Value};
 
-use super::super::config::nested_table;
+use super::super::config::{Waiver, nested_table};
 use super::super::conftest::{ConftestPlan, ImportContext, plan_conftest_guard};
 use super::super::spec::EffectiveSpec;
 use super::{
     BoolTarget, DoctorChange, DoctorConflict, DriftSeverity, ManagedFile, PolicyTier, PytestUsage,
     bool_target, ensure_array_contains, ensure_path, ensure_str_array_items, read_string_array,
-    set_bool_key, set_str_key, severity_for, toml_quote,
+    set_bool_key, set_str_key, severity_for, severity_for_path, unscoped_waiver_ids,
 };
 
 #[expect(
@@ -26,7 +25,7 @@ pub(super) fn plan_pytest(
     doc: &mut DocumentMut,
     spec: &EffectiveSpec,
     uses_pytest: PytestUsage,
-    waivers: &BTreeSet<String>,
+    waivers: &[Waiver],
     changes: &mut Vec<DoctorChange>,
     conflicts: &mut Vec<DoctorConflict>,
     managed_files: &mut Vec<ManagedFile>,
@@ -35,6 +34,7 @@ pub(super) fn plan_pytest(
         return Ok(());
     }
 
+    let ids = unscoped_waiver_ids(waivers);
     let pt = &spec.pytest;
     let pt_path = &["tool", "pytest"];
 
@@ -46,7 +46,7 @@ pub(super) fn plan_pytest(
         "pytest",
         "pytest:minversion",
         PolicyTier::StrictCore,
-        waivers,
+        &ids,
         changes,
     )?;
     set_bool_key(
@@ -57,7 +57,7 @@ pub(super) fn plan_pytest(
         "pytest",
         "pytest:strict",
         PolicyTier::StrictCore,
-        waivers,
+        &ids,
         changes,
     )?;
     set_str_key(
@@ -68,7 +68,7 @@ pub(super) fn plan_pytest(
         "pytest",
         "pytest:empty_parameter_set_mark",
         PolicyTier::StrictCore,
-        waivers,
+        &ids,
         changes,
     )?;
 
@@ -85,7 +85,7 @@ pub(super) fn plan_pytest(
         "pytest",
         "pytest:filterwarnings",
         PolicyTier::StrictCore,
-        waivers,
+        &ids,
         changes,
     )?;
 
@@ -98,7 +98,7 @@ pub(super) fn plan_pytest(
         "pytest",
         "pytest:markers",
         PolicyTier::StrictCore,
-        waivers,
+        &ids,
         changes,
     )?;
 
@@ -113,23 +113,37 @@ pub(super) fn plan_pytest(
             "pytest",
             "pytest:testpaths",
             PolicyTier::StrictCore,
-            waivers,
+            &ids,
             changes,
         )?;
     }
 
-    plan_pytest_addopts_and_forbids(doc, spec, waivers, changes, conflicts)?;
+    plan_pytest_addopts_and_forbids(doc, spec, &ids, changes, conflicts)?;
 
-    plan_testpath_dirs(root, doc, spec, waivers, changes, conflicts, managed_files)
+    plan_testpath_dirs(
+        root,
+        doc,
+        spec,
+        waivers,
+        &ids,
+        changes,
+        conflicts,
+        managed_files,
+    )
 }
 
-/// Plans managed child files for every canonical, existing `[tool.pytest].testpaths` directory and
-/// blocks entries that leave the project root.
+/// Plans managed `conftest.py` guards and AST test-sleep checks for every canonical, existing
+/// `[tool.pytest].testpaths` directory and blocks entries that leave the project root.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "testpath planning coordinates conftest management, sleep scanning, and path checks"
+)]
 fn plan_testpath_dirs(
     root: &Path,
     doc: &DocumentMut,
     spec: &EffectiveSpec,
-    waivers: &BTreeSet<String>,
+    waivers: &[Waiver],
+    waiver_ids: &BTreeSet<String>,
     changes: &mut Vec<DoctorChange>,
     conflicts: &mut Vec<DoctorConflict>,
     managed_files: &mut Vec<ManagedFile>,
@@ -148,7 +162,7 @@ fn plan_testpath_dirs(
             severity: severity_for(
                 "pytest:forbid:testpaths-outside-root",
                 PolicyTier::StrictCore,
-                waivers,
+                waiver_ids,
             ),
         });
     }
@@ -160,6 +174,7 @@ fn plan_testpath_dirs(
                 spec,
                 &test_dir,
                 waivers,
+                waiver_ids,
                 changes,
                 conflicts,
                 managed_files,
@@ -499,14 +514,15 @@ fn check_pytest_forbidden_settings(
 
 #[expect(
     clippy::too_many_arguments,
-    reason = "managed test files record changes, conflicts, and writes for one test directory"
+    reason = "managed test files record conftest edits and test-sleep conflicts for one test directory"
 )]
 fn plan_managed_test_files(
     root: &Path,
     doc: &DocumentMut,
     spec: &EffectiveSpec,
     test_dir: &str,
-    waivers: &BTreeSet<String>,
+    waivers: &[Waiver],
+    waiver_ids: &BTreeSet<String>,
     changes: &mut Vec<DoctorChange>,
     conflicts: &mut Vec<DoctorConflict>,
     managed_files: &mut Vec<ManagedFile>,
@@ -519,12 +535,18 @@ fn plan_managed_test_files(
         root,
         test_dir,
         &context,
-        waivers,
+        waiver_ids,
         changes,
         conflicts,
         managed_files,
     )?;
-    plan_test_ruff_file(root, doc, spec, test_dir, waivers, changes, managed_files)
+    scan_test_sleep_calls(
+        root,
+        test_dir,
+        &spec.pytest.test_sleep_banned_api,
+        waivers,
+        conflicts,
+    )
 }
 
 fn read_optional(path: &Path) -> Result<Option<String>> {
@@ -582,43 +604,126 @@ fn plan_conftest_file(
     Ok(())
 }
 
-fn plan_test_ruff_file(
+/// Scans Python test files under `test_dir` with tree-sitter for banned test sleep APIs.
+///
+/// Enforces `spec.pytest.test_sleep_banned_api` directly in Rust AST analysis so no secondary
+/// `<testpath>/ruff.toml` manifest is created or tolerated alongside `pyproject.toml`.
+fn scan_test_sleep_calls(
     root: &Path,
-    doc: &DocumentMut,
-    spec: &EffectiveSpec,
     test_dir: &str,
-    waivers: &BTreeSet<String>,
-    changes: &mut Vec<DoctorChange>,
-    managed_files: &mut Vec<ManagedFile>,
+    banned_api: &BTreeMap<String, String>,
+    waivers: &[Waiver],
+    conflicts: &mut Vec<DoctorConflict>,
 ) -> Result<()> {
-    let test_ruff_rel = PathBuf::from(test_dir).join("ruff.toml");
-    let before_ruff = read_optional(&root.join(&test_ruff_rel))?;
-    let expected_test_ruff = render_test_ruff_toml(doc, spec, test_dir);
-    if before_ruff.as_deref() != Some(expected_test_ruff.as_str()) {
-        let id = "pytest:test-ruff-sleep-bans".to_owned();
-        let severity = severity_for(&id, PolicyTier::StrictCore, waivers);
-        if severity != DriftSeverity::Waived {
-            managed_files.push(ManagedFile {
-                path: test_ruff_rel.clone(),
-                before: before_ruff,
-                after: expected_test_ruff,
-                reason: "Extend root banned-api entries with test-scoped sync/async sleep bans."
-                    .to_owned(),
+    let banned: BTreeMap<(&str, &str), (&str, &str)> = banned_api
+        .iter()
+        .filter_map(|(api, reason)| {
+            let (module, member) = api.split_once('.')?;
+            Some(((module, member), (api.as_str(), reason.as_str())))
+        })
+        .collect();
+    if banned.is_empty() {
+        return Ok(());
+    }
+    let test_root = root.join(test_dir);
+    let files = crate::source::python_files(std::slice::from_ref(&test_root))?;
+    for path in files {
+        let Ok(content) = fs::read_to_string(&path) else {
+            continue;
+        };
+        if !banned.keys().any(|(_, member)| content.contains(member)) {
+            continue;
+        }
+        let rel = path.strip_prefix(root).unwrap_or(&path).to_path_buf();
+        let rel_text = rel.to_string_lossy().replace('\\', "/");
+        for (line, api, reason) in find_sleep_references(&content, &banned) {
+            let id = format!("pytest:forbid-test-sleep:{api}");
+            conflicts.push(DoctorConflict {
+                file: rel.clone(),
+                message: format!("{id}: {rel_text}:{line}: {reason}"),
+                severity: severity_for_path(&id, Some(&rel_text), PolicyTier::StrictCore, waivers),
             });
         }
-        changes.push(DoctorChange {
-            id,
-            tool: "ruff",
-            tier: PolicyTier::StrictCore,
-            severity,
-            path: test_ruff_rel.display().to_string(),
-            old: "<missing or drifted>".to_owned(),
-            new: "managed test ruff.toml".to_owned(),
-            reason: "Ban `time.sleep`, `asyncio.sleep`, `anyio.sleep`, and `trio.sleep` inside tests while inheriting all root `banned-api` rules."
-                .to_owned(),
-        });
     }
     Ok(())
+}
+
+/// Returns sorted unique `(1-based line, api, reason)` hits for banned sleep imports or attributes.
+fn find_sleep_references<'a>(
+    content: &str,
+    banned: &BTreeMap<(&str, &str), (&'a str, &'a str)>,
+) -> Vec<(usize, &'a str, &'a str)> {
+    let tree = crate::syntax::parse(content);
+    let mut module_aliases: BTreeMap<String, String> = BTreeMap::new();
+    let mut hits: BTreeSet<(usize, &'a str, &'a str)> = BTreeSet::new();
+
+    for node in tree.root().dfs() {
+        if node.kind() == "import_statement" {
+            for item in node.field_children("name") {
+                match item.kind().as_ref() {
+                    "dotted_name" => {
+                        let module = item.text().into_owned();
+                        module_aliases.insert(module.clone(), module);
+                    }
+                    "aliased_import" => {
+                        if let (Some(name), Some(alias)) = (item.field("name"), item.field("alias"))
+                        {
+                            module_aliases
+                                .insert(alias.text().into_owned(), name.text().into_owned());
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+
+    for node in tree.root().dfs() {
+        match node.kind().as_ref() {
+            "import_from_statement" => {
+                let Some(module) = node.field("module_name") else {
+                    continue;
+                };
+                let module_text = module.text();
+                for item in node.field_children("name") {
+                    let member_text = match item.kind().as_ref() {
+                        "dotted_name" => item.text(),
+                        "aliased_import" => match item.field("name") {
+                            Some(name) => name.text(),
+                            None => continue,
+                        },
+                        _ => continue,
+                    };
+                    if let Some(&(api, reason)) =
+                        banned.get(&(module_text.as_ref(), member_text.as_ref()))
+                    {
+                        let (line, _) = item.start_pos().byte_point();
+                        hits.insert((line + 1, api, reason));
+                    }
+                }
+            }
+            "attribute" => {
+                let (Some(obj), Some(attr)) = (node.field("object"), node.field("attribute"))
+                else {
+                    continue;
+                };
+                if obj.kind() != "identifier" {
+                    continue;
+                }
+                let Some(module) = module_aliases.get(obj.text().as_ref()) else {
+                    continue;
+                };
+                let attr_text = attr.text();
+                if let Some(&(api, reason)) = banned.get(&(module.as_str(), attr_text.as_ref())) {
+                    let (line, _) = node.start_pos().byte_point();
+                    hits.insert((line + 1, api, reason));
+                }
+            }
+            _ => {}
+        }
+    }
+
+    hits.into_iter().collect()
 }
 
 /// Root Ruff `src` patterns, or Ruff's default `[".", "src"]` when the root sets none.
@@ -674,62 +779,4 @@ fn first_party_modules(root: &Path, doc: &DocumentMut) -> BTreeSet<String> {
         }
     }
     modules
-}
-
-/// Rebases a root-relative Ruff `src` pattern onto a child config `depth` directories below the
-/// root, keeping absolute, home-relative, and environment-variable patterns unchanged.
-fn rebase_src_pattern(pattern: &str, depth: usize) -> String {
-    if Path::new(pattern).is_absolute() || pattern.starts_with('~') || pattern.starts_with('$') {
-        return pattern.to_owned();
-    }
-    let up = vec![".."; depth].join("/");
-    let mut rest = pattern;
-    while let Some(stripped) = rest.strip_prefix("./") {
-        rest = stripped;
-    }
-    if rest.is_empty() || rest == "." {
-        up
-    } else {
-        format!("{up}/{rest}")
-    }
-}
-
-/// Renders `<test_dir>/ruff.toml`: `extend` and `src` rebased to the child depth, plus root and
-/// policy `banned-api` entries with the test-only sleep bans. Per-file ignores stay inherited from
-/// the root file, where Ruff resolves them against the root directory.
-fn render_test_ruff_toml(doc: &DocumentMut, spec: &EffectiveSpec, test_dir: &str) -> String {
-    let mut merged: BTreeMap<String, String> = spec.ruff.banned_api.clone();
-    if let Some(root_banned) = nested_table(
-        doc.as_table(),
-        &["tool", "ruff", "lint", "flake8-tidy-imports", "banned-api"],
-    ) {
-        for (api, item) in root_banned.iter() {
-            let msg = item
-                .as_table_like()
-                .and_then(|t| t.get("msg"))
-                .and_then(Item::as_str)
-                .unwrap_or("Banned by project policy.");
-            merged.insert(api.to_owned(), msg.to_owned());
-        }
-    }
-    for (api, msg) in &spec.pytest.test_sleep_banned_api {
-        merged.insert(api.clone(), msg.clone());
-    }
-    let depth = test_dir.split('/').filter(|s| !s.is_empty()).count();
-    let src: Vec<String> = root_ruff_src(doc)
-        .iter()
-        .map(|pattern| toml_quote(&rebase_src_pattern(pattern, depth)))
-        .collect();
-    let mut out = String::new();
-    let _ = writeln!(
-        out,
-        "extend = {}",
-        toml_quote(&format!("{}pyproject.toml", "../".repeat(depth)))
-    );
-    let _ = writeln!(out, "src = [{}]", src.join(", "));
-    out.push_str("\n[lint.flake8-tidy-imports.banned-api]\n");
-    for (api, msg) in merged {
-        let _ = writeln!(out, "{}.msg = {}", toml_quote(&api), toml_quote(&msg));
-    }
-    out
 }

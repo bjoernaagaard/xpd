@@ -196,16 +196,6 @@ fn root_bans(dir: &Path) -> Result<BTreeMap<String, String>> {
     Ok(banned_map(&read_doc(dir)?, &BANNED_API_PATH))
 }
 
-fn child_bans(dir: &Path) -> Result<BTreeMap<String, String>> {
-    let child: DocumentMut = fs::read_to_string(dir.join("tests/ruff.toml"))?
-        .parse()
-        .context("cannot parse tests/ruff.toml")?;
-    Ok(banned_map(
-        &child,
-        &["lint", "flake8-tidy-imports", "banned-api"],
-    ))
-}
-
 fn edit_pyproject(dir: &Path, edit: impl FnOnce(&mut DocumentMut) -> Result<()>) -> Result<()> {
     let mut doc = read_doc(dir)?;
     edit(&mut doc)?;
@@ -431,35 +421,29 @@ fn case_u10_runtime_pytest_skip(h: &Harness) -> Result<()> {
         "ruff-u10",
         &project_pyproject("ruff-u10", Floor::Declared(">=3.14"), &stale),
     )?;
-    fs::write(
-        dir.join("tests/ruff.toml"),
-        "extend = \"../pyproject.toml\"\n\n[lint.flake8-tidy-imports.banned-api]\n\"pytest.skip\".msg = \"old child text\"\n",
-    )?;
     let planned = plan(h, &dir, None)?;
     ensure!(
         has_blocking_change(&planned, "ruff:banned-api-retired:pytest.skip"),
         "plan must retire the stale root pytest.skip ban as blocking drift"
     );
     apply(h, &dir)?;
+    ensure!(
+        !dir.join("tests/ruff.toml").exists(),
+        "single-TOML invariant forbids creating tests/ruff.toml"
+    );
     let root = root_bans(&dir)?;
-    let child = child_bans(&dir)?;
-    for (label, map) in [
-        ("root pyproject.toml", &root),
-        ("child tests/ruff.toml", &child),
-    ] {
-        ensure!(
-            !map.contains_key("pytest.skip"),
-            "{label} must drop pytest.skip regardless of message: {map:?}"
-        );
-        ensure!(
-            map.get("requests").map(String::as_str) == Some("Use httpx instead."),
-            "{label} must keep the project-owned requests ban"
-        );
-        ensure!(
-            map.contains_key("pytest.importorskip"),
-            "{label} must keep pytest.importorskip banned"
-        );
-    }
+    ensure!(
+        !root.contains_key("pytest.skip"),
+        "root pyproject.toml must drop pytest.skip regardless of message: {root:?}"
+    );
+    ensure!(
+        root.get("requests").map(String::as_str) == Some("Use httpx instead."),
+        "root pyproject.toml must keep the project-owned requests ban"
+    );
+    ensure!(
+        root.contains_key("pytest.importorskip"),
+        "root pyproject.toml must keep pytest.importorskip banned"
+    );
     assert_converged(h, &dir, "U10")?;
 
     fs::write(dir.join("src/ruff_u10/gate.py"), CONDITIONAL_SKIP_SRC)?;
@@ -611,23 +595,26 @@ fn verify_u13_state(h: &Harness, dir: &Path, step: &str, expected: Py314) -> Res
         waiver == Some("ruff:S608"),
         "{step}: S608 waiver must survive"
     );
-    for (label, map) in [("root", root_bans(dir)?), ("child", child_bans(dir)?)] {
+    let map = root_bans(dir)?;
+    ensure!(
+        map.contains_key("requests"),
+        "{step}: root must keep requests ban"
+    );
+    for (api, msg) in PY314_BANS {
+        let present = map.get(api).map(String::as_str);
+        let ok = match expected {
+            Py314::Active => present == Some(msg),
+            Py314::Inactive => present.is_none(),
+        };
         ensure!(
-            map.contains_key("requests"),
-            "{step}: {label} must keep requests ban"
+            ok,
+            "{step}: root banned-api `{api}` must be {expected:?} with exact message, got {present:?}"
         );
-        for (api, msg) in PY314_BANS {
-            let present = map.get(api).map(String::as_str);
-            let ok = match expected {
-                Py314::Active => present == Some(msg),
-                Py314::Inactive => present.is_none(),
-            };
-            ensure!(
-                ok,
-                "{step}: {label} banned-api `{api}` must be {expected:?} with exact message, got {present:?}"
-            );
-        }
     }
+    ensure!(
+        !dir.join("tests/ruff.toml").exists(),
+        "{step}: single-TOML invariant forbids creating tests/ruff.toml"
+    );
     assert_converged(h, dir, step)
 }
 

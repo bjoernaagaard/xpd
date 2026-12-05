@@ -877,6 +877,21 @@ fn case_u49_missing_sidecar(h: &Harness) -> Result<()> {
     lock_script(h, &dir, "a.py")?;
     lock_script(h, &dir, "scripts/b.py")?;
     check_json(h, &dir, 0, "u49 fully locked scripts check")?;
+
+    let packaged = converged_repo(h, "u49-packaged-missing-sidecar", "")?;
+    fs::create_dir_all(packaged.join("scripts"))?;
+    fs::write(packaged.join("scripts/helper.py"), SCRIPT_NO_DEPS)?;
+    let pkg_missing = check_json(h, &packaged, 1, "u49 packaged unlocked script check")?;
+    let pkg_findings = findings(&pkg_missing, "ty:missing-script-lock");
+    ensure!(
+        pkg_findings.len() == 1
+            && pkg_findings[0]
+                .1
+                .contains("run `uv lock --script scripts/helper.py`"),
+        "packaged repo with unlocked PEP 723 script must block with ty:missing-script-lock, got {pkg_findings:?}"
+    );
+    lock_script(h, &packaged, "scripts/helper.py")?;
+    check_json(h, &packaged, 0, "u49 packaged locked script check")?;
     Ok(())
 }
 

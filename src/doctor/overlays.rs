@@ -522,7 +522,8 @@ fn has_pep723_scripts(root: &Path) -> bool {
     entries.flatten().any(|entry| {
         let path = entry.path();
         path.extension().and_then(|e| e.to_str()) == Some("py")
-            && std::fs::read_to_string(&path).is_ok_and(|text| text.contains("# /// script"))
+            && std::fs::read_to_string(&path)
+                .is_ok_and(|text| super::verify::has_pep723_script_block(&text))
     })
 }
 

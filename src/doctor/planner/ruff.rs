@@ -1,7 +1,7 @@
 //! Ruff lint, format, banned-API, and per-file-ignore planning for `xpd doctor`.
 
 use std::collections::BTreeSet;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use anyhow::Result;
 use toml_edit::{DocumentMut, InlineTable, Item, Value};
@@ -11,8 +11,8 @@ use super::super::overlays::compose;
 use super::super::spec::{EffectiveSpec, strict_core};
 use super::{
     BoolTarget, DoctorChange, DoctorConflict, DriftSeverity, PolicyTier, bool_target,
-    ensure_array_contains, ensure_path, ensure_str_array_items, read_string_array, set_bool_key,
-    set_int_key, set_str_array_exact, set_str_key, severity_for,
+    ensure_array_contains, ensure_path, ensure_str_array_items, find_standalone_config_files,
+    read_string_array, set_bool_key, set_int_key, set_str_array_exact, set_str_key, severity_for,
 };
 
 /// Strict Ruff rule codes that cannot be silently ignored without an explicit waiver.
@@ -29,16 +29,15 @@ pub(super) fn plan_ruff(
     changes: &mut Vec<DoctorChange>,
     conflicts: &mut Vec<DoctorConflict>,
 ) -> Result<()> {
-    for shadow in ["ruff.toml", ".ruff.toml"] {
-        if root.join(shadow).is_file() {
-            conflicts.push(DoctorConflict {
-                file: PathBuf::from(shadow),
-                message: format!(
-                    "`{shadow}` shadows `[tool.ruff]` in `pyproject.toml`; keep root Ruff settings in `pyproject.toml`"
-                ),
-                severity: DriftSeverity::Blocking,
-            });
-        }
+    for rel in find_standalone_config_files(root, &["ruff.toml", ".ruff.toml"]) {
+        let rel_text = rel.to_string_lossy().replace('\\', "/");
+        conflicts.push(DoctorConflict {
+            file: rel,
+            message: format!(
+                "ruff:standalone-config: `{rel_text}` shadows `[tool.ruff]` in `pyproject.toml`; consolidate Ruff settings into `pyproject.toml` and delete `{rel_text}`"
+            ),
+            severity: DriftSeverity::Blocking,
+        });
     }
 
     let r = &spec.ruff;

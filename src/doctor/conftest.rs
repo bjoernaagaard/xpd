@@ -181,6 +181,12 @@ pub(crate) fn top_level_function_names(source: &str) -> BTreeSet<String> {
 fn merge_conftest_guard(text: &str, context: &ImportContext) -> Result<String, String> {
     let root = syntax::parse(text);
     let top: Vec<Node<'_>> = root.root().children().collect();
+    if has_imports_after_code(&top) {
+        return Err(
+            "has top-level imports after executable code; move imports to the top before xpd doctor merges the monkeypatch guard"
+                .to_owned(),
+        );
+    }
     let block = leading_block(text, &top, &context.first_party);
     let mut edits = Vec::new();
     let mut prepend = Vec::new();
@@ -236,6 +242,31 @@ fn merge_conftest_guard(text: &str, context: &ImportContext) -> Result<String, S
         ));
     }
     Ok(after)
+}
+
+/// Whether any top-level import statement appears after non-import executable code.
+fn has_imports_after_code(top: &[Node<'_>]) -> bool {
+    let mut seen_statement = false;
+    let mut past_imports = false;
+    for node in top {
+        match node.kind().as_ref() {
+            "comment" => {}
+            "expression_statement" if !seen_statement && is_docstring(node) => {
+                seen_statement = true;
+            }
+            "future_import_statement" | "import_statement" | "import_from_statement" => {
+                if past_imports {
+                    return true;
+                }
+                seen_statement = true;
+            }
+            _ => {
+                seen_statement = true;
+                past_imports = true;
+            }
+        }
+    }
+    false
 }
 
 /// Collects the module docstring end and the import statements before the first other statement.

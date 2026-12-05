@@ -904,12 +904,10 @@ fn case_u33_dockerignore_venv(h: &Harness) -> Result<()> {
         "{UV_BUILD_SYSTEM}{}",
         doctor_overlays(&["container", "uv-build"])
     );
-    let docker = docker_available();
-    if !docker {
-        eprintln!(
-            "u33: docker daemon unavailable; checking doctor verdicts without the real build context"
-        );
-    }
+    ensure!(
+        docker_available(),
+        "u33: docker daemon unavailable; real Docker build context parity is required"
+    );
     for (variant, rules, admits) in DOCKERIGNORE_VARIANTS {
         let name = format!("u33-{variant}");
         let dir = demo_repo(
@@ -929,22 +927,20 @@ fn case_u33_dockerignore_venv(h: &Harness) -> Result<()> {
             expected,
             &name,
         )?;
-        if docker {
-            let out = h.scratch.join(format!("{name}-context"));
-            let _ = fs::remove_dir_all(&out);
-            let dest = format!("type=local,dest={}", out.display());
-            let built = h.cmd("docker", &["build", "-q", "--output", &dest, "."], &dir)?;
-            ensure!(
-                built.status.success(),
-                "`{name}` docker build failed: {}",
-                String::from_utf8_lossy(&built.stderr)
-            );
-            let in_context = out.join(".venv/pyvenv.cfg").is_file();
-            ensure!(
-                in_context == admits,
-                "`{name}` real Docker context admits .venv/pyvenv.cfg={in_context}, expected {admits}"
-            );
-        }
+        let out = h.scratch.join(format!("{name}-context"));
+        let _ = fs::remove_dir_all(&out);
+        let dest = format!("type=local,dest={}", out.display());
+        let built = h.cmd("docker", &["build", "-q", "--output", &dest, "."], &dir)?;
+        ensure!(
+            built.status.success(),
+            "`{name}` docker build failed: {}",
+            String::from_utf8_lossy(&built.stderr)
+        );
+        let in_context = out.join(".venv/pyvenv.cfg").is_file();
+        ensure!(
+            in_context == admits,
+            "`{name}` real Docker context admits .venv/pyvenv.cfg={in_context}, expected {admits}"
+        );
     }
     Ok(())
 }
