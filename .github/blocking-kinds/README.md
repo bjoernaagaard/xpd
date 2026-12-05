@@ -37,11 +37,15 @@ both bars. A `true` label means the oracle could not prove the finding wrong. Ev
 spaces, or adding or removing backticks never makes a new finding.
 
 `optimize repeated-call` and `optimize repeated-mask` can report several expressions on one line,
-so their finding also holds the expression that `why` quotes in backticks, compared by its Python
-syntax tree. Two expressions on one line therefore count twice. A row of these kinds that quotes no
-expression, such as a `false` row that names the control flow keeping two calls apart, must be the
-only row at its place. A row whose backticks do not hold exactly one non-empty expression fails the
-gate. A repeated finding counts once and fails the gate for a promoted kind.
+so a `true` row of these kinds also holds the expression its `why` names, compared by its Python
+syntax tree. Two expressions on one line therefore count twice. The `why` of such a `true` row must
+match `` ^`([^`]+)` matches on lines \d+(?:, \d+)*$ ``, exactly as `tools/oracle_label.py` writes it.
+The quoted code must parse as one Python expression, or be the exact 60-character cut of
+`ast.unparse(first)[:60]`: 60 characters, no leading space, starting with a letter or `_`, and
+holding an open `(` or `[`. Any other `true` row, such as `same finding`, a closing backtick moved
+past `matches`, or a short fragment that does not parse, fails the gate. A `false` row of these kinds
+names no expression, so it must be the only row at its place.
+A repeated finding counts once and fails the gate for a promoted kind.
 
 | Bar | Rows | Labels | Repositories | Precision | Wilson 95% lower bound |
 | --- | --- | --- | --- | --- | --- |

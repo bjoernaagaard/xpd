@@ -9,10 +9,11 @@ repositories, at least 90% true, and a Wilson 95% lower bound of at least 75%. H
 10 from at least 2 repositories whose `split` in `tools/oracle_corpus.toml` is `heldout`, at least
 90% true, and a Wilson 95% lower bound of at least 75%. Each finding counts once. A finding is
 `workflow`, `kind`, `repo`, `commit` and `place`, and `why` is free text that never changes it.
-The kinds of `EXPRESSION_KINDS` may report several expressions on one line, so their finding also
-holds the one expression `why` quotes in backticks, compared by its Python syntax tree. A row of
-such a kind that quotes no expression is the only finding at its place, and a row whose backticks
-do not hold exactly one non-empty expression fails the gate. Every `label` must be `true` or
+The kinds of `EXPRESSION_KINDS` may report several expressions on one line, so a `true` finding
+also holds the expression `why` names as `` `<expression>` matches on lines <n>, <n> ``, compared
+by its Python syntax tree. A `true` row whose `why` has another shape, or whose expression neither
+parses nor is the exact 60-character cut `tools/oracle_label.py` writes, fails the gate. A `false`
+row of such a kind is the only finding at its place. Every `label` must be `true` or
 `false`, every corpus `name` must appear once, and every labelled repository must be in the corpus
 with `split` `dev` or `heldout`.
 No kind may decide for itself, so only `src/ledger.rs` may define `fn blocks(self)`.
@@ -242,22 +243,35 @@ def enumerate_workflow_kinds() -> set[tuple[str, str]]:
     return found
 
 
-def finding_expression(why: str) -> str | None:
-    """Return the one expression `why` quotes, `""` when it quotes none, or None when ambiguous.
+TRUE_EXPRESSION_WHY = re.compile(r"^`([^`]+)` matches on lines \d+(?:, \d+)*$")
+TRUNCATED_EXPRESSION_LENGTH = 60
 
-    The expression is normalised by its Python syntax tree, or by its whitespace when
-    `tools/oracle_label.py` cut it short at 60 characters.
+
+def finding_expression(label: str, why: str) -> str | None:
+    """Return the expression an `EXPRESSION_KINDS` row names, or None when its `why` is malformed.
+
+    A `true` row must hold `why` exactly as `tools/oracle_label.py` writes it, one expression in
+    backticks followed by `matches on lines` and the line numbers. The expression is normalised
+    by its Python syntax tree, or by its whitespace when it is the 60-character cut of
+    `ast.unparse(first)[:60]` that no longer parses, a call or subscript cut inside its brackets.
+    A `false` row names no expression, so it is the only finding at its place.
     """
-    if "`" not in why:
+    if label == "false":
         return ""
-    quoted = re.fullmatch(r"[^`]*`([^`]*)`[^`]*", why)
-    if quoted is None or not quoted.group(1).strip():
+    quoted = TRUE_EXPRESSION_WHY.match(why)
+    if quoted is None:
         return None
-    code = quoted.group(1).strip()
+    raw_code = quoted.group(1)
     try:
-        return ast.dump(ast.parse(code, mode="eval"))
+        return ast.dump(ast.parse(raw_code, mode="eval"))
     except SyntaxError:
-        return " ".join(code.split())
+        truncated = (
+            len(raw_code) == TRUNCATED_EXPRESSION_LENGTH
+            and raw_code == raw_code.lstrip()
+            and ("(" in raw_code or "[" in raw_code)
+            and re.match(r"^[A-Za-z_]", raw_code) is not None
+        )
+        return " ".join(raw_code.split()) if truncated else None
 
 
 def wilson_lower_bound(right: int, total: int, z: float = 1.96) -> float:
@@ -328,11 +342,14 @@ def main() -> int:
                     f"labels.csv:{line_number}: label {row['label']!r} is not one of {LABEL_VALUES}"
                 )
                 continue
-            expression = finding_expression(row["why"]) if key in EXPRESSION_KINDS else ""
+            expression = (
+                finding_expression(row["label"], row["why"]) if key in EXPRESSION_KINDS else ""
+            )
             if expression is None:
                 errors.append(
-                    f"labels.csv:{line_number}: `{key[0]} {key[1]}` why {row['why']!r} must quote "
-                    "exactly one non-empty expression in backticks, or none"
+                    f"labels.csv:{line_number}: `{key[0]} {key[1]}` true row why {row['why']!r} "
+                    "must be `<expression>` matches on lines <n>, <n>, with one whole expression "
+                    "or its exact 60-character cut"
                 )
                 continue
             seen = expressions_at[(*key, row["repo"], row["commit"], row["place"])]
@@ -399,7 +416,8 @@ def main() -> int:
         if duplicate_rows[key]:
             errors.append(
                 f"labels.csv: `{key[0]} {key[1]}` repeats {duplicate_rows[key]} labelled findings "
-                "(same repo, commit and place, and the same quoted expression for an expression kind); "
+                "(same repo, commit and place, and for a true row of an expression kind the same "
+                "expression); "
                 "each finding counts once"
             )
         reasons = bar_failures(
