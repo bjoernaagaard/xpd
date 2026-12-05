@@ -147,7 +147,6 @@ pub struct PackagingSpec {
     pub require_urls: bool,
     pub require_py_typed: bool,
     pub uv_source_include: Vec<String>,
-    pub uv_environments: Vec<String>,
     pub tool_only_pyproject: bool,
     pub require_container_files: bool,
 }
@@ -497,7 +496,6 @@ fn strict_packaging() -> PackagingSpec {
         require_urls: false,
         require_py_typed: false,
         uv_source_include: Vec::new(),
-        uv_environments: Vec::new(),
         tool_only_pyproject: false,
         require_container_files: false,
     }

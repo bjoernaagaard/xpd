@@ -139,11 +139,13 @@ impl Overlay {
         }
     }
 
-    /// Maps a `build-system.build-backend` value to its backend overlay, when known.
+    /// Maps a `build-system.build-backend` value to its backend overlay, when the module alone decides it.
+    ///
+    /// `hatchling.build` returns `None`: static Hatchling targets `uv-build`, while Hatchling with VCS
+    /// versioning, `hatch-vcs`, or build hooks targets `hatch-vcs`, so the caller must inspect the manifest.
     pub fn from_build_backend(backend: &str) -> Option<Self> {
         match backend.trim() {
             "uv_build" => Some(Self::UvBuild),
-            "hatchling.build" => Some(Self::HatchVcs),
             "maturin" => Some(Self::Maturin),
             "scikit_build_core.build" => Some(Self::ScikitBuildCore),
             "mesonpy" => Some(Self::MesonPython),

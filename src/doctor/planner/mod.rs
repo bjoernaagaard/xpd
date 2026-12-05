@@ -69,6 +69,13 @@ pub struct ManagedFile {
     pub reason: String,
 }
 
+/// Live probe results that could not verify the project, kept apart from blocking findings.
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct ProbeSummary {
+    /// Named probes that were skipped or could not run, such as offline-mode skips.
+    pub unverified: Vec<String>,
+}
+
 /// Complete read-only plan produced without booting Tokio or touching disk.
 #[derive(Debug, Clone, Serialize)]
 pub struct DoctorPlan {
@@ -80,6 +87,7 @@ pub struct DoctorPlan {
     pub managed_files: Vec<ManagedFile>,
     pub bench_hints: Vec<String>,
     pub advice_notes: Vec<String>,
+    pub probes: ProbeSummary,
     pub diff: String,
     #[serde(skip_serializing)]
     pub pyproject_before: Option<String>,
@@ -207,6 +215,7 @@ pub fn compute_plan(root: &Path, request: &PlanRequest) -> Result<DoctorPlan> {
         &waiver_ids,
         &mut changes,
         &mut conflicts,
+        &mut managed_files,
     )?;
     ruff::plan_ruff(
         root,
@@ -254,6 +263,7 @@ pub fn compute_plan(root: &Path, request: &PlanRequest) -> Result<DoctorPlan> {
         managed_files,
         bench_hints: spec.bench_hints.clone(),
         advice_notes: spec.advice_notes.clone(),
+        probes: ProbeSummary::default(),
         diff,
         pyproject_before,
         pyproject_after,

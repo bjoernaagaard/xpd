@@ -250,6 +250,7 @@ fn dispatch(args: DoctorArgs, default_format: Format, out: &mut String) -> Resul
     };
     let probes = run_live_probes(&root, probe_mode)?;
     plan.conflicts.extend(probes.findings);
+    plan.probes.unverified = probes.unverified;
 
     render_plan(&plan, format, out)?;
     if args.check {

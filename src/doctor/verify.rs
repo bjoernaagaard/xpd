@@ -20,6 +20,14 @@ pub enum ProbeMode {
     Online,
 }
 
+/// Online-only probes named in `unverified` when a plain plan runs offline.
+const OFFLINE_SKIPPED_PROBES: [&str; 4] = [
+    "uv lock check skipped in offline mode",
+    "ty check skipped in offline mode",
+    "pytest collect skipped in offline mode",
+    "uv audit skipped in offline mode",
+];
+
 /// Result of running live toolchain probes against a repository.
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct LiveProbeReport {
@@ -38,10 +46,17 @@ pub fn run_live_probes(root: &Path, mode: ProbeMode) -> Result<LiveProbeReport> 
     fs::create_dir_all(&xdg_dir).with_context(|| format!("cannot create {}", xdg_dir.display()))?;
 
     probe_ruff_settings(root, &xdg_dir, &mut report);
-    if mode == ProbeMode::Online {
-        probe_uv_lock(root, &xdg_dir, &mut report);
-        probe_ty_locked(root, &xdg_dir, &mut report);
-        probe_pytest_collect(root, &xdg_dir, &mut report);
+    match mode {
+        ProbeMode::Online => {
+            probe_uv_lock(root, &xdg_dir, &mut report);
+            probe_ty_locked(root, &xdg_dir, &mut report);
+            probe_pytest_collect(root, &xdg_dir, &mut report);
+        }
+        ProbeMode::Offline => report.unverified.extend(
+            OFFLINE_SKIPPED_PROBES
+                .iter()
+                .map(|probe| (*probe).to_owned()),
+        ),
     }
 
     let _ = fs::remove_dir_all(&xdg_dir);
