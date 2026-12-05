@@ -1380,9 +1380,10 @@ fn case_exclude_newer_package_user_owned(h: &Harness) -> Result<()> {
 fn verify_u57_spec_parity(h: &Harness) -> Result<()> {
     let core = xpd_json(h, &h.scratch, &["doctor", "--dump-spec"], 0)?;
     ensure!(
-        core["pins"]["ruff"].as_str() == Some("0.17.6")
-            && core["pins"]["ty"].as_str() == Some("1.1.0")
-            && core["pins"]["pytest"].as_str() == Some("9.2.0")
+        core["pins"]["ruff"].as_str() == Some(xpd::doctor::spec::RUFF_RELEASE)
+            && core["pins"]["ty"].as_str() == Some(xpd::doctor::spec::TY_RELEASE)
+            && core["pins"]["pytest"].as_str() == Some(xpd::doctor::spec::PYTEST_RELEASE)
+            && core["pins"]["uv"].as_str() == Some(xpd::doctor::spec::UV_RELEASE)
             && core["ty"]["return_type_inference"].is_null()
             && core["ruff"]["banned_api"]["typing.cast"].is_string()
             && core["ruff"]["banned_api"].get("pytest.skip").is_none(),

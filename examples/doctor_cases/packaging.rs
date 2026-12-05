@@ -4,9 +4,11 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
+use std::sync::OnceLock;
 
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::Value;
+use xpd::doctor::spec::{UV_BUILD_VERSION_SPEC, UV_RELEASE};
 
 use crate::{Harness, SuiteEntry, has_change_id, tree_digest, xpd_json};
 
@@ -46,8 +48,14 @@ pub(crate) fn suites() -> Vec<SuiteEntry> {
     ]
 }
 
-const UV_BUILD_SYSTEM: &str =
-    "\n[build-system]\nrequires = [\"uv_build>=0.13.12,<0.14\"]\nbuild-backend = \"uv_build\"\n";
+fn uv_build_system() -> &'static str {
+    static BLOCK: OnceLock<String> = OnceLock::new();
+    BLOCK.get_or_init(|| {
+        format!(
+            "\n[build-system]\nrequires = [\"{UV_BUILD_VERSION_SPEC}\"]\nbuild-backend = \"uv_build\"\n"
+        )
+    })
+}
 
 const PURE_LIB_PROJECT: &str = "license = \"MIT\"\nlicense-files = [\"LICENSE\"]\n\n[project.urls]\nHomepage = \"https://example.invalid/demo\"\n";
 
@@ -200,7 +208,8 @@ fn str_array(doc: &toml_edit::DocumentMut, path: &[&str], key: &str) -> Vec<Stri
 
 fn case_u26_source_include(h: &Harness) -> Result<()> {
     let tail = format!(
-        "{UV_BUILD_SYSTEM}\n[tool.uv.build-backend]\nsource-include = [\"notes/**\"]\n{}",
+        "{}\n[tool.uv.build-backend]\nsource-include = [\"notes/**\"]\n{}",
+        uv_build_system(),
         doctor_overlays(&["pure-lib", "uv-build"])
     );
     let dir = demo_repo(
@@ -277,7 +286,8 @@ fn case_u26_source_include(h: &Harness) -> Result<()> {
 
 fn case_u27_project_urls(h: &Harness) -> Result<()> {
     let tail = format!(
-        "{UV_BUILD_SYSTEM}{}",
+        "{}{}",
+        uv_build_system(),
         doctor_overlays(&["pure-lib", "uv-build"])
     );
     let license = "license = \"MIT\"\nlicense-files = [\"LICENSE\"]\n";
@@ -338,7 +348,7 @@ fn case_u28_environments(h: &Harness) -> Result<()> {
     let absent = demo_repo(
         h,
         "u28-absent",
-        &pyproject("demo", scripts, UV_BUILD_SYSTEM),
+        &pyproject("demo", scripts, uv_build_system()),
         &[main],
     )?;
     let absent_plan = plan(h, &absent)?;
@@ -365,7 +375,7 @@ fn case_u28_environments(h: &Harness) -> Result<()> {
     let present = demo_repo(
         h,
         "u28-present",
-        &pyproject("demo", scripts, &format!("{UV_BUILD_SYSTEM}{owned}")),
+        &pyproject("demo", scripts, &format!("{}{owned}", uv_build_system())),
         &[main],
     )?;
     let present_plan = plan(h, &present)?;
@@ -393,7 +403,8 @@ const OFFLINE_SKIPS: [&str; 4] = [
 
 fn case_u29_advice_unverified(h: &Harness) -> Result<()> {
     let tail = format!(
-        "{UV_BUILD_SYSTEM}{}",
+        "{}{}",
+        uv_build_system(),
         doctor_overlays(&["perf", "uv-build"])
     );
     let dir = demo_repo(h, "u29-perf", &pyproject("demo", "", &tail), &[])?;
@@ -452,7 +463,12 @@ fn case_u29_advice_unverified(h: &Harness) -> Result<()> {
         "u29 text must keep advice and unverified probes distinct from blocking findings"
     );
 
-    let clean = demo_repo(h, "u29-clean", &pyproject("demo", "", UV_BUILD_SYSTEM), &[])?;
+    let clean = demo_repo(
+        h,
+        "u29-clean",
+        &pyproject("demo", "", uv_build_system()),
+        &[],
+    )?;
     let clean_plan = plan(h, &clean)?;
     ensure!(
         clean_plan["advice_notes"]
@@ -747,7 +763,8 @@ const LICENSE_VARIANTS: [LicenseVariant; 15] = [
 
 fn case_u31_pep639_license(h: &Harness) -> Result<()> {
     let tail = format!(
-        "{UV_BUILD_SYSTEM}{}",
+        "{}{}",
+        uv_build_system(),
         doctor_overlays(&["pure-lib", "uv-build"])
     );
     let urls = "\n[project.urls]\nHomepage = \"https://example.invalid/demo\"\n";
@@ -793,7 +810,8 @@ fn case_u31_pep639_license(h: &Harness) -> Result<()> {
 
 fn case_u32_py_typed_container(h: &Harness) -> Result<()> {
     let lib_tail = format!(
-        "{UV_BUILD_SYSTEM}{}",
+        "{}{}",
+        uv_build_system(),
         doctor_overlays(&["pure-lib", "uv-build"])
     );
     let lib = demo_repo(
@@ -817,7 +835,8 @@ fn case_u32_py_typed_container(h: &Harness) -> Result<()> {
     )?;
 
     let box_tail = format!(
-        "{UV_BUILD_SYSTEM}{}",
+        "{}{}",
+        uv_build_system(),
         doctor_overlays(&["container", "uv-build"])
     );
     let container = demo_repo(h, "u32-container", &pyproject("demo", "", &box_tail), &[])?;
@@ -859,7 +878,7 @@ fn case_u32_py_typed_container(h: &Harness) -> Result<()> {
     let plain = demo_repo(
         h,
         "u32-not-applicable",
-        &pyproject("demo", "", UV_BUILD_SYSTEM),
+        &pyproject("demo", "", uv_build_system()),
         &[],
     )?;
     let plain_plan = plan(h, &plain)?;
@@ -901,7 +920,8 @@ fn docker_available() -> bool {
 
 fn case_u33_dockerignore_venv(h: &Harness) -> Result<()> {
     let tail = format!(
-        "{UV_BUILD_SYSTEM}{}",
+        "{}{}",
+        uv_build_system(),
         doctor_overlays(&["container", "uv-build"])
     );
     ensure!(
@@ -956,7 +976,7 @@ fn case_u34_python_version_src(h: &Harness) -> Result<()> {
     let normal = demo_repo(
         h,
         "u34-python-version",
-        &pyproject("demo", "", UV_BUILD_SYSTEM),
+        &pyproject("demo", "", uv_build_system()),
         &[],
     )?;
     fs::remove_file(normal.join(".python-version"))?;
@@ -1006,7 +1026,7 @@ fn case_u34_python_version_src(h: &Harness) -> Result<()> {
         write_files(
             &dir,
             &[
-                ("pyproject.toml", &pyproject("demo", "", UV_BUILD_SYSTEM)),
+                ("pyproject.toml", &pyproject("demo", "", uv_build_system())),
                 (".python-version", "3.14\n"),
             ],
         )?;
@@ -1127,7 +1147,8 @@ fn strict_clean_exit(h: &Harness, dir: &Path) -> Result<Option<i32>> {
 
 fn converged_waiver_base(h: &Harness) -> Result<PathBuf> {
     let tail = format!(
-        "{UV_BUILD_SYSTEM}{}",
+        "{}{}",
+        uv_build_system(),
         doctor_overlays(&["container", "pure-lib", "uv-build"])
     );
     let base = demo_repo(
@@ -1234,7 +1255,7 @@ enum Floor {
     Disjoint,
 }
 
-const FLOOR_CASES: [FloorCase; 20] = [
+const FLOOR_CASES: [FloorCase; 16] = [
     (
         "uv-build",
         "uv_build",
@@ -1243,7 +1264,7 @@ const FLOOR_CASES: [FloorCase; 20] = [
         &[
             "nanobind>=2",
             "cython; python_version < '3.15'",
-            "uv_build>=0.13.12,<0.14",
+            UV_BUILD_VERSION_SPEC,
         ],
     ),
     (
@@ -1251,35 +1272,7 @@ const FLOOR_CASES: [FloorCase; 20] = [
         "uv_build",
         &["uv_build>=0.13.1"],
         Floor::Drift,
-        &["uv_build>=0.13.12,<0.14"],
-    ),
-    (
-        "uv-build",
-        "uv_build",
-        &["uv_build>=0.13.9,<0.14"],
-        Floor::Drift,
-        &["uv_build>=0.13.12,<0.14"],
-    ),
-    (
-        "uv-build",
-        "uv_build",
-        &["UV.Build >= 0.13.12, < 0.14"],
-        Floor::Clean,
-        &["UV.Build >= 0.13.12, < 0.14"],
-    ),
-    (
-        "uv-build",
-        "uv_build",
-        &["uv_build>=0.13.14"],
-        Floor::Drift,
-        &["uv_build>=0.13.14,<0.14"],
-    ),
-    (
-        "uv-build",
-        "uv_build",
-        &["uv_build>=0.13.14,<0.13.99"],
-        Floor::Clean,
-        &["uv_build>=0.13.14,<0.13.99"],
+        &[UV_BUILD_VERSION_SPEC],
     ),
     (
         "uv-build",
@@ -1399,35 +1392,104 @@ fn floor_fixture(overlay: &str, module: &str, requires: &[&str]) -> String {
     )
 }
 
+fn assert_floor_case(
+    h: &Harness,
+    name: &str,
+    overlay: &str,
+    module: &str,
+    requires: &[&str],
+    verdict: Floor,
+    expected: &[&str],
+) -> Result<()> {
+    let dir = demo_repo(h, name, &floor_fixture(overlay, module, requires), &[])?;
+    let found = plan(h, &dir)?;
+    let drift = finding_severity(&found, "packaging:build-backend");
+    let want = match verdict {
+        Floor::Clean => None,
+        Floor::Drift | Floor::Disjoint => Some("blocking"),
+    };
+    ensure!(
+        drift.as_deref() == want,
+        "`{name}` {requires:?}: expected packaging:build-backend {want:?}, got {drift:?}: {}",
+        found["conflicts"]
+    );
+    let disjoint = found["conflicts"]
+        .to_string()
+        .contains("is disjoint from required");
+    ensure!(
+        disjoint == (verdict == Floor::Disjoint),
+        "`{name}` disjoint verdict mismatch: {}",
+        found["conflicts"]
+    );
+    let planned = planned_requires(&found, requires)?;
+    ensure!(
+        planned == expected,
+        "`{name}` planned requires {planned:?}, expected {expected:?}"
+    );
+    Ok(())
+}
+
 fn case_u36_backend_floors(h: &Harness) -> Result<()> {
     for (index, (overlay, module, requires, verdict, expected)) in FLOOR_CASES.iter().enumerate() {
         let name = format!("u36-{index}-{overlay}");
-        let dir = demo_repo(h, &name, &floor_fixture(overlay, module, requires), &[])?;
-        let found = plan(h, &dir)?;
-        let drift = finding_severity(&found, "packaging:build-backend");
-        let want = match verdict {
-            Floor::Clean => None,
-            Floor::Drift | Floor::Disjoint => Some("blocking"),
-        };
-        ensure!(
-            drift.as_deref() == want,
-            "`{name}` {requires:?}: expected packaging:build-backend {want:?}, got {drift:?}: {}",
-            found["conflicts"]
-        );
-        let disjoint = found["conflicts"]
-            .to_string()
-            .contains("is disjoint from required");
-        ensure!(
-            disjoint == (*verdict == Floor::Disjoint),
-            "`{name}` disjoint verdict mismatch: {}",
-            found["conflicts"]
-        );
-        let planned = planned_requires(&found, requires)?;
-        ensure!(
-            planned == *expected,
-            "`{name}` planned requires {planned:?}, expected {expected:?}"
-        );
+        assert_floor_case(h, &name, overlay, module, requires, *verdict, expected)?;
     }
+
+    let mut uv_parts = UV_RELEASE.split('.').filter_map(|p| p.parse::<u64>().ok());
+    let (uv_maj, uv_min, uv_pat) = (
+        uv_parts.next().context("UV_RELEASE major")?,
+        uv_parts.next().context("UV_RELEASE minor")?,
+        uv_parts.next().context("UV_RELEASE patch")?,
+    );
+    let uv_upper = format!("{uv_maj}.{}", uv_min + 1);
+    let uv_weak_capped = if uv_pat > 0 {
+        format!("uv_build>={uv_maj}.{uv_min}.{},<{uv_upper}", uv_pat - 1)
+    } else {
+        format!(
+            "uv_build>={uv_maj}.{}.0,<{uv_upper}",
+            uv_min.saturating_sub(1)
+        )
+    };
+    let uv_spaced = format!("UV.Build >= {UV_RELEASE}, < {uv_upper}");
+    let uv_stricter_low = format!("uv_build>={uv_maj}.{uv_min}.{}", uv_pat + 2);
+    let uv_stricter_capped = format!("{uv_stricter_low},<{uv_upper}");
+    let uv_stricter_range = format!("{uv_stricter_low},<{uv_maj}.{uv_min}.{}", uv_pat + 87);
+    assert_floor_case(
+        h,
+        "u36-uv-weak-capped",
+        "uv-build",
+        "uv_build",
+        &[&uv_weak_capped],
+        Floor::Drift,
+        &[UV_BUILD_VERSION_SPEC],
+    )?;
+    assert_floor_case(
+        h,
+        "u36-uv-spaced",
+        "uv-build",
+        "uv_build",
+        &[&uv_spaced],
+        Floor::Clean,
+        &[&uv_spaced],
+    )?;
+    assert_floor_case(
+        h,
+        "u36-uv-stricter-open",
+        "uv-build",
+        "uv_build",
+        &[&uv_stricter_low],
+        Floor::Drift,
+        &[&uv_stricter_capped],
+    )?;
+    assert_floor_case(
+        h,
+        "u36-uv-stricter-range",
+        "uv-build",
+        "uv_build",
+        &[&uv_stricter_range],
+        Floor::Clean,
+        &[&uv_stricter_range],
+    )?;
 
     let manfred = demo_repo(
         h,
@@ -1442,7 +1504,7 @@ fn case_u36_backend_floors(h: &Harness) -> Result<()> {
     apply_ok(h, &manfred, "u36 manfred")?;
     let applied = str_array(&read_toml(&manfred)?, &["build-system"], "requires");
     ensure!(
-        applied == ["uv_build>=0.13.12,<0.14", "cython; python_version < '3.15'"],
+        applied == [UV_BUILD_VERSION_SPEC, "cython; python_version < '3.15'"],
         "u36 apply must raise the floor and keep the marked dependency, got {applied:?}"
     );
     ensure!(
@@ -1490,7 +1552,7 @@ fn u37_safe_hatchling_switch(h: &Harness) -> Result<()> {
     let requires = str_array(&doc, &["build-system"], "requires");
     ensure!(
         doc["build-system"]["build-backend"].as_str() == Some("uv_build")
-            && requires == ["packaging>=24", "uv_build>=0.13.12,<0.14"],
+            && requires == ["packaging>=24", UV_BUILD_VERSION_SPEC],
         "u37 safe switch must set uv_build and replace hatchling, got {requires:?}"
     );
     let dist = h.scratch.join("u37-wheel");
@@ -1577,68 +1639,70 @@ type UnsafeCase = (
 const HATCH_STATIC: &str =
     "\n[build-system]\nrequires = [\"hatchling>=1.33.0\"]\nbuild-backend = \"hatchling.build\"\n";
 
-const UNSAFE_CASES: [UnsafeCase; 9] = [
-    (
-        "dynamic-version",
-        "\n[build-system]\nrequires = [\"hatchling>=1.33.0\"]\nbuild-backend = \"hatchling.build\"\n\n[tool.hatch.version]\npath = \"src/demo/__init__.py\"\n",
-        &[],
-        None,
-    ),
-    (
-        "hatch-hooks",
-        "\n[build-system]\nrequires = [\"hatchling>=1.33.0\"]\nbuild-backend = \"hatchling.build\"\n\n[tool.hatch.build.hooks.custom]\npath = \"hooks.py\"\n",
-        &[],
-        Some("uv-build"),
-    ),
-    (
-        "non-src-remap",
-        "\n[build-system]\nrequires = [\"hatchling>=1.33.0\"]\nbuild-backend = \"hatchling.build\"\n\n[tool.hatch.build.targets.wheel]\npackages = [\"lib/demo\"]\n",
-        &[],
-        None,
-    ),
-    (
-        "cargo-manifest",
-        HATCH_STATIC,
-        &[("Cargo.toml", "[package]\nname = \"demo\"\n")],
-        None,
-    ),
-    (
-        "cmake-manifest",
-        HATCH_STATIC,
-        &[("CMakeLists.txt", "project(demo)\n")],
-        None,
-    ),
-    (
-        "meson-manifest",
-        HATCH_STATIC,
-        &[("meson.build", "project('demo')\n")],
-        None,
-    ),
-    (
-        "maturin-missing-cargo",
-        UV_BUILD_SYSTEM,
-        &[],
-        Some("maturin"),
-    ),
-    (
-        "meson-missing-manifest",
-        UV_BUILD_SYSTEM,
-        &[],
-        Some("meson-python"),
-    ),
-    (
-        "native-mismatch",
-        "\n[build-system]\nrequires = [\"maturin>=1.16,<2\"]\nbuild-backend = \"maturin\"\n",
-        &[
-            ("Cargo.toml", "[package]\nname = \"demo\"\n"),
-            ("CMakeLists.txt", "project(demo)\n"),
-        ],
-        Some("scikit-build-core"),
-    ),
-];
+fn unsafe_cases() -> [UnsafeCase; 9] {
+    [
+        (
+            "dynamic-version",
+            "\n[build-system]\nrequires = [\"hatchling>=1.33.0\"]\nbuild-backend = \"hatchling.build\"\n\n[tool.hatch.version]\npath = \"src/demo/__init__.py\"\n",
+            &[],
+            None,
+        ),
+        (
+            "hatch-hooks",
+            "\n[build-system]\nrequires = [\"hatchling>=1.33.0\"]\nbuild-backend = \"hatchling.build\"\n\n[tool.hatch.build.hooks.custom]\npath = \"hooks.py\"\n",
+            &[],
+            Some("uv-build"),
+        ),
+        (
+            "non-src-remap",
+            "\n[build-system]\nrequires = [\"hatchling>=1.33.0\"]\nbuild-backend = \"hatchling.build\"\n\n[tool.hatch.build.targets.wheel]\npackages = [\"lib/demo\"]\n",
+            &[],
+            None,
+        ),
+        (
+            "cargo-manifest",
+            HATCH_STATIC,
+            &[("Cargo.toml", "[package]\nname = \"demo\"\n")],
+            None,
+        ),
+        (
+            "cmake-manifest",
+            HATCH_STATIC,
+            &[("CMakeLists.txt", "project(demo)\n")],
+            None,
+        ),
+        (
+            "meson-manifest",
+            HATCH_STATIC,
+            &[("meson.build", "project('demo')\n")],
+            None,
+        ),
+        (
+            "maturin-missing-cargo",
+            uv_build_system(),
+            &[],
+            Some("maturin"),
+        ),
+        (
+            "meson-missing-manifest",
+            uv_build_system(),
+            &[],
+            Some("meson-python"),
+        ),
+        (
+            "native-mismatch",
+            "\n[build-system]\nrequires = [\"maturin>=1.16,<2\"]\nbuild-backend = \"maturin\"\n",
+            &[
+                ("Cargo.toml", "[package]\nname = \"demo\"\n"),
+                ("CMakeLists.txt", "project(demo)\n"),
+            ],
+            Some("scikit-build-core"),
+        ),
+    ]
+}
 
 fn u37_unsafe_switches(h: &Harness) -> Result<()> {
-    for (variant, tail, files, overlay) in UNSAFE_CASES {
+    for (variant, tail, files, overlay) in unsafe_cases() {
         let name = format!("u37-unsafe-{variant}");
         let text = if variant == "dynamic-version" {
             format!(
@@ -1713,7 +1777,7 @@ fn case_u38_uv_build_traps(h: &Harness) -> Result<()> {
             pyproject(
                 "demo",
                 "",
-                &format!("{UV_BUILD_SYSTEM}{wheel_include}{overlays}"),
+                &format!("{}{wheel_include}{overlays}", uv_build_system()),
             ),
             Some("blocking"),
             None,
@@ -1724,7 +1788,8 @@ fn case_u38_uv_build_traps(h: &Harness) -> Result<()> {
                 "demo",
                 "",
                 &format!(
-                    "{UV_BUILD_SYSTEM}{wheel_include}{overlays}{}",
+                    "{}{wheel_include}{overlays}{}",
+                    uv_build_system(),
                     waiver(include_id)
                 ),
             ),
@@ -1733,14 +1798,15 @@ fn case_u38_uv_build_traps(h: &Harness) -> Result<()> {
         ),
         (
             "dynamic",
-            format!("{dynamic_head}{UV_BUILD_SYSTEM}{overlays}"),
+            format!("{dynamic_head}{}{overlays}", uv_build_system()),
             None,
             Some("blocking"),
         ),
         (
             "dynamic-waived",
             format!(
-                "{dynamic_head}{UV_BUILD_SYSTEM}{overlays}{}",
+                "{dynamic_head}{}{overlays}{}",
+                uv_build_system(),
                 waiver(dynamic_id)
             ),
             None,
@@ -1771,7 +1837,7 @@ fn case_u38_uv_build_traps(h: &Harness) -> Result<()> {
     let control = demo_repo(
         h,
         "u38-valid-control",
-        &pyproject("demo", "", &format!("{UV_BUILD_SYSTEM}{overlays}")),
+        &pyproject("demo", "", &format!("{}{overlays}", uv_build_system())),
         &[],
     )?;
     let found = plan(h, &control)?;

@@ -618,8 +618,6 @@ fn case_u24_testpaths_canonical(h: &Harness) -> Result<()> {
     Ok(())
 }
 
-const RUFF_VERSION_LINE: &str = "ruff 0.17.6";
-
 /// Runs real `ruff` and returns its exit code and combined output.
 fn ruff(h: &Harness, dir: &Path, args: &[&str]) -> Result<(Option<i32>, String)> {
     let out = tool(h, "ruff", args, dir)?;
@@ -696,10 +694,11 @@ fn ruff_select(h: &Harness, dir: &Path, rules: &str, file: &str) -> Result<RuffF
 }
 
 fn case_u25_single_toml_and_test_sleep_ast(h: &Harness) -> Result<()> {
+    let expected_ruff = format!("ruff {}", xpd::doctor::spec::RUFF_RELEASE);
     let (code, text) = ruff(h, &h.scratch, &["--version"])?;
     ensure!(
-        code == Some(0) && text.trim() == RUFF_VERSION_LINE,
-        "oracle requires {RUFF_VERSION_LINE}, got {text}"
+        code == Some(0) && text.trim() == expected_ruff,
+        "oracle requires {expected_ruff}, got {text}"
     );
     verify_standalone_configs_blocked(h)?;
     verify_single_toml_convergence_and_ruff_inheritance(h)?;

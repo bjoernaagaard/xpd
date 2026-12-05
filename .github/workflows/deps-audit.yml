@@ -35,11 +35,11 @@ jobs:
           dups = {k: sorted(v) for k, v in by_name.items() if len(v) > 1}
           print(f"duplicate crate names: {len(dups)}")
           '
-      - name: Audit website npm packages
-        run: |
-          npm audit --prefix website --audit-level=high
-          npm outdated --prefix website || true
-      - name: Audit mise tool pins and GitHub Actions workflows
-        run: |
-          mise outdated || true
-          jactionlint .github/workflows/*.yml
+      - name: Audit website npm advisories
+        run: npm audit --prefix website --audit-level=high
+      - name: Audit mise, npm, Cargo, and PyPI pin freshness
+        env:
+          CAFE_TOKEN: ${{ secrets.CAFE_RELEASE_TOKEN }}
+        run: python3 .github/scripts/check_deps_freshness.py --upsert-issue
+      - name: Validate GitHub Actions workflows
+        run: jactionlint .github/workflows/*.yml

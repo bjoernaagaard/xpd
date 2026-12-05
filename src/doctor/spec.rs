@@ -6,19 +6,10 @@ use serde::Serialize;
 
 use super::config::Overlay;
 
-/// Pinned Ruff release matching `mise.toml`.
-pub const RUFF_RELEASE: &str = "0.17.6";
-/// Pinned `ty` release matching `mise.toml`.
-pub const TY_RELEASE: &str = "1.1.0";
+include!(concat!(env!("OUT_DIR"), "/tool_pins.rs"));
+
 /// Pinned `pytest` release.
 pub const PYTEST_RELEASE: &str = "9.2.0";
-/// Minimum `uv` release matching `mise.toml`.
-pub const UV_RELEASE: &str = "0.13.12";
-
-/// Bounded Ruff version specification written to `[tool.ruff].required-version` and `[dependency-groups].dev`.
-pub const RUFF_VERSION_SPEC: &str = ">=0.17.6,<0.18";
-/// Bounded `ty` version specification written to `[dependency-groups].dev`.
-pub const TY_VERSION_SPEC: &str = ">=1.1.0";
 /// Bounded `pytest` version specification written to `[dependency-groups].dev`.
 pub const PYTEST_VERSION_SPEC: &str = ">=9.2.0";
 
@@ -95,7 +86,7 @@ pub struct TyOverride {
     pub rules: BTreeMap<String, String>,
 }
 
-/// Canonical `ty 1.1.0` configuration synthesized from `universal-core.ty.toml` and overlays.
+/// Canonical `ty` configuration synthesized from `universal-core.ty.toml` and overlays.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct TySpec {
     pub error_on_warning: bool,

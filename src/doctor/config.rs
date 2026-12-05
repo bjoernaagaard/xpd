@@ -130,7 +130,7 @@ impl Overlay {
     /// Default PEP 517 `build-system.requires` entry for backend overlays.
     pub const fn build_backend_requires(self) -> Option<&'static [&'static str]> {
         match self {
-            Self::UvBuild => Some(&["uv_build>=0.13.12,<0.14"]),
+            Self::UvBuild => Some(&[super::spec::UV_BUILD_VERSION_SPEC]),
             Self::HatchVcs => Some(&["hatchling>=1.33.0", "hatch-vcs>=0.5.0"]),
             Self::Maturin => Some(&["maturin>=1.16,<2"]),
             Self::ScikitBuildCore => Some(&["scikit-build-core>=1.1.2"]),

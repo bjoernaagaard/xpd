@@ -184,7 +184,10 @@ fn case_u39_pep723_script(h: &Harness) -> Result<()> {
 }
 
 fn dev_group(entry: &str) -> String {
-    format!("\n[dependency-groups]\ndev = [\"ruff>=0.17.6,<0.18\", \"{entry}\"]\n")
+    format!(
+        "\n[dependency-groups]\ndev = [\"ruff{}\", \"{entry}\"]\n",
+        xpd::doctor::spec::RUFF_VERSION_SPEC
+    )
 }
 
 fn dev_entries(dir: &Path) -> Result<Vec<String>> {
@@ -210,6 +213,14 @@ fn locked_ty_release(lock: &str) -> Result<Vec<u64>> {
 }
 
 fn case_u40_dev_floor(h: &Harness) -> Result<()> {
+    let ty_release = xpd::doctor::spec::TY_RELEASE;
+    let ty_exact = format!("ty{}", xpd::doctor::spec::TY_VERSION_SPEC);
+    let ty_stricter = format!("{ty_exact},<2");
+    let ty_marker = format!("{ty_exact}; sys_platform == 'linux'");
+    let ty_release_parts: Vec<u64> = ty_release
+        .split('.')
+        .filter_map(|s| s.parse().ok())
+        .collect();
     let blocked = [
         ("ty-u40-pin", "ty==0.0.113", "at or above the floor"),
         ("ty-u40-upper", "ty<0.0.84", "at or above the floor"),
@@ -218,11 +229,7 @@ fn case_u40_dev_floor(h: &Harness) -> Result<()> {
             "ty>=1.2,<1.1",
             "no ty version at all",
         ),
-        (
-            "ty-u40-marker",
-            "ty>=1.1.0; sys_platform == 'linux'",
-            "only under markers",
-        ),
+        ("ty-u40-marker", ty_marker.as_str(), "only under markers"),
     ];
     for (name, entry, needle) in blocked {
         let dir = packaged_repo(h, name, &dev_group(entry))?;
@@ -248,8 +255,8 @@ fn case_u40_dev_floor(h: &Harness) -> Result<()> {
     let weak_plan = xpd_json(h, &weak, &["doctor", "--format", "json"], 0)?;
     ensure!(
         change_by_id(&weak_plan, "ty:dev-floor").and_then(|c| c["new"].as_str())
-            == Some("ty>=1.1.0,<2"),
-        "weak floor must tighten to ty>=1.1.0,<2 without widening, got {}",
+            == Some(ty_stricter.as_str()),
+        "weak floor must tighten to {ty_stricter} without widening, got {}",
         weak_plan["changes"]
     );
 
@@ -263,20 +270,21 @@ fn case_u40_dev_floor(h: &Harness) -> Result<()> {
     xpd_json(h, &bare, &["doctor", "--apply", "--format", "json"], 0)?;
     let entries = dev_entries(&bare)?;
     ensure!(
-        entries.iter().any(|e| e == "ty>=1.1.0") && !entries.iter().any(|e| e == "ty"),
-        "bare ty must tighten to ty>=1.1.0, got {entries:?}"
+        entries.iter().any(|e| e == &ty_exact) && !entries.iter().any(|e| e == "ty"),
+        "bare ty must tighten to {ty_exact}, got {entries:?}"
     );
     let lock = fs::read_to_string(bare.join("uv.lock"))?;
     let resolved = locked_ty_release(&lock)?;
+    let expected_lock_spec = format!("{{ name = \"ty\", specifier = \">={ty_release}\" }}");
     ensure!(
-        lock.contains("{ name = \"ty\", specifier = \">=1.1.0\" }") && resolved >= vec![1, 1, 0],
-        "uv must lock the tightened ty>=1.1.0 floor, resolved {resolved:?}"
+        lock.contains(&expected_lock_spec) && resolved >= ty_release_parts,
+        "uv must lock the tightened {ty_exact} floor, resolved {resolved:?}"
     );
     xpd_json(h, &bare, &["doctor", "--check", "--format", "json"], 0)?;
 
     for (name, entry) in [
-        ("ty-u40-exact", "ty>=1.1.0"),
-        ("ty-u40-stricter", "ty>=1.1.0,<2"),
+        ("ty-u40-exact", ty_exact.as_str()),
+        ("ty-u40-stricter", ty_stricter.as_str()),
     ] {
         let dir = packaged_repo(h, name, &dev_group(entry))?;
         let plan = xpd_json(h, &dir, &["doctor", "--format", "json"], 0)?;
