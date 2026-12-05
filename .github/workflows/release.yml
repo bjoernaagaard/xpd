@@ -207,7 +207,7 @@ jobs:
             ghcr.io/astral-sh/uv:python3.13-bookworm-slim@sha256:d5e34701320b43e3f110543e96d8ee5e676b9a716d9f6868a0d02e525fd30ded \
             sh -ec 'wheel=$(ls dist/*.whl)
               uv run --isolated --no-project --with "$wheel" -- xpd check samples/good.py --format text
-              uv run --isolated --no-project --with "$wheel" -- fastmcp call --command "xpd mcp" --target animate_status --input-json "{}"'
+              uv run --isolated --no-project --with "$wheel" -- fastmcp call --command "xpd mcp" --target fix_plan --input-json "{\"paths\": [\"samples/good.py\"]}"'
       - name: Upload wheels to R2
         shell: bash
         env:

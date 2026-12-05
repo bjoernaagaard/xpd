@@ -1,8 +1,0 @@
-defaultCategory: visualization
-categoryPrefixes:
-  manimgx.animation.clock: numerics
-  manimgx.animation.easing: numerics
-  manimgx.caches: workflow
-  manimgx.cli: workflow
-  manimgx.drawing.geometry: numerics
-  manimgx.rendering: workflow

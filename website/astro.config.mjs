@@ -64,7 +64,7 @@ export default defineConfig({
           label: 'Presentation and media',
           collapsed: true,
           items: [
-            ...['present', 'charts', 'tables', 'views', 'animate'].map((id) => ({
+            ...['present', 'charts', 'tables', 'views'].map((id) => ({
               slug: `guides/${id}`,
             })),
             {

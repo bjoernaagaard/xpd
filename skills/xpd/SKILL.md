@@ -3,9 +3,9 @@ name: xpd
 description: >-
   Lint Python data and Plotly code (pandas, NumPy, scikit-learn, Polars, Plotly, DSPy), audit
   branch static quality and reliability regressions, search bundled APIs, profile data, prove
-  refactors equivalent, and run recorded xpd review ledgers for present (charts, tables, views,
-  animate), data-prep, time-series, feature-engineering, modeling, math-opt, dspy, enhance
-  (untangle, harden, discover), and optimize.
+  refactors equivalent, and run recorded xpd review ledgers for present (charts, tables, views),
+  data-prep, time-series, feature-engineering, modeling, math-opt, dspy, enhance (untangle,
+  harden, discover), and optimize.
 ---
 
 # xpd
@@ -28,7 +28,6 @@ Check `xpd <command> -h`, `xpd <workflow> --questions --format json`, `xpd find 
   read [references/enhance-and-audit.md](references/enhance-and-audit.md) first (run `--apply` or
   `xpd doctor start` only when the user asks to edit project config).
 - `xpd quest start ["<goal>"] --format json`: open-ended workflow triage (`xpd-quest`).
-- `xpd animate catalog|inspect|guide|start`: ManimGX motion videos (`xpd-animate`).
 - `xpd charts|tables|views create start <spec.json>`: make a new chart, table, or view from a
   declared spec as a durable run that scaffolds, renders, measures, and gates it.
 - For a full enhance of a codebase, use `xpd-enhance`: every track in order, each fix gated,
@@ -36,8 +35,8 @@ Check `xpd <command> -h`, `xpd <workflow> --questions --format json`, `xpd find 
 - To improve how a dashboard, chart, or table looks, use `xpd-look`: render it, look at the
   picture, and fix what you see, with no ledger.
 
-MCP exposes six tools (`discovery_gate`, `fix_plan`, `fix_apply_plan`, `animate_status`,
-`animate_render`, `animate_artifact`). Run all other `xpd` commands in the shell.
+MCP exposes three tools (`discovery_gate`, `fix_plan`, `fix_apply_plan`). Run all other `xpd`
+commands in the shell.
 
 ## Recorded review ledgers (7-step contract)
 
@@ -73,7 +72,7 @@ Read the linked reference file before running a workflow track:
 | `feature-engineering` | Cutoffs, transforms, target transforms, grouping, weights, lift | [references/data-ml.md](references/data-ml.md) |
 | `modeling` | Model family, CV splits, calibration, uncertainty, explanations | [references/data-ml.md](references/data-ml.md) |
 | `math-opt` | CVXPY DCP and units, solver status, pymoo Pareto, skfolio, CVaR | [references/data-ml.md](references/data-ml.md) |
-| `present` | Triage and coordinate `charts`, `tables`, `views`, and `animate` | [references/charts-and-dspy.md](references/charts-and-dspy.md) |
+| `present` | Triage and coordinate `charts`, `tables`, and `views` | [references/charts-and-dspy.md](references/charts-and-dspy.md) |
 | `charts` | Single-panel statistical charts in Plotly, Matplotlib, Seaborn, pandas, JS/TS | [references/charts-and-dspy.md](references/charts-and-dspy.md) |
 | `tables` | Presentation tables in great-tables, pandas Styler, `go.Table` and AG Grid in Python and JS/TS | [references/charts-and-dspy.md](references/charts-and-dspy.md) |
 | `views` | Multi-panel layouts, Dash dashboards, maps, networks, hierarchies, and report narrative | [references/charts-and-dspy.md](references/charts-and-dspy.md) |

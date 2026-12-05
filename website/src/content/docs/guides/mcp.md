@@ -1,22 +1,22 @@
 ---
 title: Connect an agent with MCP
-description: Add xpd's MCP server to Claude Code or another client, pick the project root, and expose xpd's discovery gate and animation tools.
+description: Add xpd's MCP server to Claude Code or another client, pick the project root, and expose xpd's discovery gate and fix plan tools.
 sidebar:
   order: 2
 ---
 
-Run `claude mcp add xpd -- uvx xpd mcp` to expose xpd's 4 MCP tools for API discovery gates and ManimGX animations, alongside workflow prompts and rule and skill resources. Standard lint, audit, search, and ledger commands stay in the agent's shell, and the server delegates every tool call to the matching `xpd` binary.
+Run `claude mcp add xpd -- uvx xpd mcp` to expose xpd's 3 MCP tools for API discovery gates and fix plans, alongside workflow prompts and rule and skill resources. Standard lint, audit, search, and ledger commands stay in the agent's shell, and the server delegates every tool call to the matching `xpd` binary.
 
 ```mermaid
 sequenceDiagram
     participant Agent
     participant Server as xpd mcp
     participant Binary as xpd binary
-    Agent->>Server: animate_render(scene="CacheMiss", source="cache_miss.py")
+    Agent->>Server: fix_plan(paths=["pipeline.py"])
     Server->>Server: Validate path stays inside project root
-    Server->>Binary: xpd animate render --json --profile=preview -- cache_miss.py CacheMiss
-    Binary-->>Server: JSON render manifest and job ID
-    Server-->>Agent: Structured render result and resource URIs
+    Server->>Binary: xpd fix --plan --format json pipeline.py
+    Binary-->>Server: JSON fix plans with typed holes
+    Server-->>Agent: Structured plans to answer with fix_apply_plan
 ```
 
 ## Connect a client
@@ -49,7 +49,7 @@ Browse schemas and live examples in the [MCP reference](../../mcp/).
 | Tool group | Tools | Built on |
 | --- | --- | --- |
 | Discovery gate | [`discovery_gate`](../../mcp/tools/discovery_gate/) | `xpd api` and Python AST inspection |
-| Animations | [`animate_status`](../../mcp/tools/animate_status/), [`animate_render`](../../mcp/tools/animate_render/), [`animate_artifact`](../../mcp/tools/animate_artifact/) | `xpd animate` |
+| Fix plans | [`fix_plan`](../../mcp/tools/fix_plan/), [`fix_apply_plan`](../../mcp/tools/fix_apply_plan/) | `xpd fix --plan` and `xpd fix --apply-plan` |
 
 The server also serves four workflow [prompts](../../mcp/prompts/) and rule and skill [resources](../../mcp/resources/).
 
@@ -82,5 +82,5 @@ uvx xpd mcp --transport http --port 8000
 
 # Inspect tools, resources, and prompts from a terminal
 uvx fastmcp list --command 'uvx xpd mcp' --resources --prompts
-uvx fastmcp call --command 'uvx xpd mcp' --target animate_status --input-json '{}'
+uvx fastmcp call --command 'uvx xpd mcp' --target fix_plan --input-json '{"paths": ["pipeline.py"]}'
 ```

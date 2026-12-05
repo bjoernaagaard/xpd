@@ -10,7 +10,7 @@ flowchart LR
     Code --> Search["Search bundled APIs (xpd find, api)"]
     Code --> Ledgers["Recorded workflows (quest, enhance, optimize, data, ML, charts)"]
     Code --> Proof["Data profiling and proof (xpd profile, equiv)"]
-    Code --> Agent["Agent and media tools (xpd mcp, plugin, animate)"]
+    Code --> Agent["Agent tools (xpd mcp, plugin)"]
 ```
 
 `xpd` ships rule packs and symbol indexes for pandas, Polars, NumPy, SciPy, scikit-learn, skrub, Feature-engine, scikit-lego, optbinning, glum, InterpretML, quantile-forest, MAPIE, venn-abers, PyMC, skore, model-diagnostics, SHAP, fippy, effector, Optuna, Optuna Integration, Category Encoders, LightGBM, XGBoost, statsmodels, linearmodels, arch, tslearn, CVXPY, skfolio, pymoo, Nixtla forecasting libraries, plotly, Apache Hamilton, DSPy, and core Python.
@@ -97,12 +97,12 @@ Run `xpd <command> -h` or read the [command reference](https://xpd-docs.aagaardb
 | Data, ML, and visual workflows | `data-prep`, `time-series`, `feature-engineering`, `modeling`, `math-opt`, `charts` | Guide and verify ingestion and scaling, time series diagnostics, feature engineering lift, model selection and calibration, numerical solvers, and charts or tables across ten visualization and table books |
 | Library lookup | `find`, `api` | Search bundled library symbols, rules, and playbooks with semantic and keyword ranking |
 | Data profiling and proof | `profile`, `equiv` | Profile data files and prove refactors preserve `result` |
-| Authoring and media | `rules new`, `rules test`, `rules run`, `rules outline`, `animate` | Author custom ast-grep rules, map modules, and inspect or render editable ManimGX animations with `animate catalog`, `animate inspect`, and `--profile draft` |
-| Integrations | `hook`, `mcp`, `doctor`, `skill`, `completions` | Run the 6-tool MCP server, strict-core and overlay Duroxide `doctor`, bundled agent skills, and shell completions |
+| Authoring | `rules new`, `rules test`, `rules run`, `rules outline` | Author custom ast-grep rules and map modules |
+| Integrations | `hook`, `mcp`, `doctor`, `skill`, `completions` | Run the 3-tool MCP server, strict-core and overlay Duroxide `doctor`, bundled agent skills, and shell completions |
 
 ## Connect agents and editors
 
-Install the xpd plugin in Claude Code or Codex to check Python edits automatically and enable the 6-tool MCP server and all 5 bundled skills (`xpd`, `xpd-animate`, `xpd-enhance`, `xpd-look`, `xpd-quest`) in one step.
+Install the xpd plugin in Claude Code or Codex to check Python edits automatically and enable the 3-tool MCP server and all 4 bundled skills (`xpd`, `xpd-enhance`, `xpd-look`, `xpd-quest`) in one step.
 
 ```sh
 claude plugin marketplace add https://git.cafe/dynd/xpd.git
@@ -113,10 +113,10 @@ claude plugin install xpd@xpd
 | --- | --- | --- |
 | Connect agents with MCP and bundled skills | Install the Claude Code or Codex plugin | [Claude Code and other agents](https://xpd-docs.aagaardbs.workers.dev/guides/claude-code/) |
 | Install only the agent skills | `npx skills add https://git.cafe/dynd/xpd.git` | [Agent skills](https://xpd-docs.aagaardbs.workers.dev/guides/claude-code/#agent-skill) |
-| Add discovery gate and ManimGX animation MCP tools | `claude mcp add xpd -- uvx xpd mcp` | [Connect an agent with MCP](https://xpd-docs.aagaardbs.workers.dev/guides/mcp/) |
+| Add the discovery gate and fix plan MCP tools | `claude mcp add xpd -- uvx xpd mcp` | [Connect an agent with MCP](https://xpd-docs.aagaardbs.workers.dev/guides/mcp/) |
 | Run a unified read-only repository audit | `xpd audit src/ --since main` | [Audit a repository](https://xpd-docs.aagaardbs.workers.dev/guides/audit/) |
 | Lint, quick-fix, and view workspace hints in an editor | Configure `xpd lsp` | [Use xpd in an editor](https://xpd-docs.aagaardbs.workers.dev/guides/editors/) |
-| Refactor coupling or render ManimGX animations | `xpd enhance` or `xpd animate` | [Untangle](https://xpd-docs.aagaardbs.workers.dev/guides/untangle/) and [Animate](https://xpd-docs.aagaardbs.workers.dev/guides/animate/) |
+| Refactor coupling | `xpd enhance` | [Untangle](https://xpd-docs.aagaardbs.workers.dev/guides/untangle/) |
 
 ## License
 
@@ -126,7 +126,6 @@ You may use `xpd` under MIT or Apache-2.0. Bundled recipes and dependencies keep
 | --- | --- | --- |
 | `xpd` source and playbooks | MIT or Apache-2.0 | `LICENSE-MIT`, `LICENSE-APACHE` |
 | Library recipes | Library license (MIT, BSD-3-Clause, Apache-2.0, or NCSA) | `licenses/` (`xpd api <recipe>` prints license and source) |
-| ManimGX API index | MIT | [Academa, Inc.](licenses/manimgx-MIT) |
 | `option-ext` | MPL-2.0 | `licenses/option-ext-LICENSE.txt`, `licenses/option-ext-0.2.0-source.tar.gz` |
 | `libcst` | MIT and PSF-2.0 | `licenses/libcst-LICENSE` |
 | EmbeddingGemma (`xpd find` download) | Gemma Terms of Use (<https://ai.google.dev/gemma/terms>) | Downloaded on first `xpd find`, not shipped |

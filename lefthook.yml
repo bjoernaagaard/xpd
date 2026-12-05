@@ -58,7 +58,6 @@ pre-commit:
         - ".github/scripts/check_fix_hook_doctor.py"
         - ".github/scripts/check_data_tools.py"
         - ".github/scripts/check_create_runtime.py"
-        - ".github/scripts/check_animate_preflight.py"
         - ".github/scripts/check_binary_size.py"
         - ".github/scripts/check_perf_budget.py"
         - ".github/perf-baseline.json"
@@ -104,9 +103,7 @@ pre-commit:
                   run: python3 .github/scripts/check_untangle_external.py "${CARGO_TARGET_DIR:-target}/debug/xpd"
                 - name: optimize fixtures
                   run: python3 .github/scripts/check_optimize_fixtures.py "${CARGO_TARGET_DIR:-target}/debug/xpd"
-                - name: animate preflight
-                  run: python3 .github/scripts/check_animate_preflight.py "${CARGO_TARGET_DIR:-target}/debug/xpd"
-                - name: binary embeds
+                - name: binary size
                   run: python3 .github/scripts/check_binary_size.py "${CARGO_TARGET_DIR:-target}/debug/xpd"
                 - name: present accuracy
                   run: python3 .github/scripts/check_present_accuracy.py "${CARGO_TARGET_DIR:-target}/debug/xpd" --max-errors 0 --max-create-errors 0

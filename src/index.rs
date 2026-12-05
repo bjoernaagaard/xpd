@@ -619,25 +619,6 @@ fn validate_index(index: &Index, label: &str) -> Result<()> {
     Ok(())
 }
 
-/// The specialized `ManimGX` index as JSON, which build.rs compressed into the binary. It is
-/// inflated once per process, on first use.
-pub(crate) fn manimgx_index_json() -> Result<&'static str> {
-    static COMPRESSED: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/manimgx.json.deflate"));
-    static JSON: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
-    JSON.get_or_init(|| {
-        let bytes = miniz_oxide::inflate::decompress_to_vec(COMPRESSED).ok()?;
-        String::from_utf8(bytes).ok()
-    })
-    .as_deref()
-    .context("cannot inflate the bundled ManimGX index")
-}
-
-fn load_specialized_manimgx() -> Result<LibraryLayer> {
-    let index: Index = serde_json::from_str(manimgx_index_json()?)?;
-    validate_index(&index, "bundled ManimGX index")?;
-    Ok(LibraryLayer::from_index(index))
-}
-
 /// Load a candidate index without bundled symbols or semantic ranking.
 pub(crate) fn coverage_layer(candidate: &Index) -> Library {
     Library {
@@ -664,21 +645,6 @@ pub(crate) fn load(extra: Option<&Path>) -> Result<Library> {
         embed_mode: EmbedMode::Auto,
         model: OnceCell::new(),
     })
-}
-
-/// Loads bundled libraries layered with an optional `--index` file and the specialized `ManimGX`
-/// index when `package == Some("manimgx")`.
-pub(crate) fn load_for(extra: Option<&Path>, package: Option<&str>) -> Result<Library> {
-    let mut library = load(extra)?;
-    if package == Some("manimgx")
-        && !library
-            .layers
-            .iter()
-            .any(|layer| layer.package == "manimgx")
-    {
-        library.layers.push(load_specialized_manimgx()?);
-    }
-    Ok(library)
 }
 
 impl Entry {

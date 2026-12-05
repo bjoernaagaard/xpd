@@ -257,13 +257,10 @@ enum Cmd {
         #[arg(long)]
         contract: Option<PathBuf>,
     },
-    /// Preview, inspect, and render editable `ManimGX` animations.
-    #[command(subcommand)]
-    Animate(crate::animate::Animation),
     /// Start a guided RPG-style quest that clarifies your goal and recommends xpd workflows step by step.
     #[command(subcommand)]
     Quest(crate::quest::QuestCommand),
-    /// Triage and coordinate data presentation workflows (charts, tables, views, animate).
+    /// Triage and coordinate data presentation workflows (charts, tables, views).
     Present(crate::present::PresentArgs),
     Charts(crate::presentation::ChartsArgs),
     Tables(crate::presentation::TablesArgs),
@@ -371,8 +368,7 @@ pub fn run() -> ExitCode {
             index,
             categories,
         } => unit_result((|| {
-            let package = name.split_once('.').map(|(package, _)| package);
-            let entries = index::load_for(index.as_deref(), package)?;
+            let entries = index::load(index.as_deref())?;
             let mut entry =
                 index::api(&entries, &name)?.with_context(|| format!("no entry named {name}"))?;
             entry.keywords.clear();
@@ -401,7 +397,6 @@ pub fn run() -> ExitCode {
             since,
             contract,
         } => command_result(equiv(&scripts, since.as_deref(), contract)),
-        Cmd::Animate(command) => command_result(command.run()),
         Cmd::Quest(command) => command_result(command.run(default_format)),
         Cmd::Rules(options) => command_result(rules(options, default_format)),
         Cmd::Doctor(args) => command_result(args.run(default_format)),
@@ -435,7 +430,7 @@ fn find(args: FindArgs) -> Result<()> {
     if let Some(path) = check {
         return check_ranking(index.as_deref(), &path);
     }
-    let entries = index::load_for(index.as_deref(), package.as_deref())?;
+    let entries = index::load(index.as_deref())?;
     let found = match (query, role) {
         (None, Some(wanted_role)) => {
             index::list_by_role(&entries, wanted_role, package.as_deref(), limit)
@@ -993,8 +988,8 @@ fn unclean_playbooks() -> Result<usize> {
 /// with the model.
 fn check_ranking(index: Option<&std::path::Path>, path: &std::path::Path) -> Result<()> {
     let questions: Vec<serde_json::Value> = serde_json::from_str(&std::fs::read_to_string(path)?)?;
-    let with_model = index::load_for(index, None)?;
-    let keywords = index::load_for(index, None)?.keywords_only();
+    let with_model = index::load(index)?;
+    let keywords = index::load(index)?.keywords_only();
     let searches = [
         ("keywords", &keywords),
         ("keywords and the embedding model", &with_model),
@@ -1105,7 +1100,6 @@ fn uses_thread_pool(cmd: &Cmd) -> bool {
         | Cmd::Api { .. }
         | Cmd::Profile { .. }
         | Cmd::Equiv { .. }
-        | Cmd::Animate(_)
         | Cmd::Skill { .. }
         | Cmd::Mcp { .. }
         | Cmd::Completions { .. }

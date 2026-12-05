@@ -1034,25 +1034,6 @@
     "wheel": "https://files.pythonhosted.org/packages/13/b7/ba5d6c2f34605ebed9d2f748009d2f8779f5daba2c33ef52d370823822f4/linearmodels-7.1-cp314-cp314-macosx_10_15_x86_64.whl",
     "wheel_sha256": "2bdb39d76a5ab5a65ae0dd42eef9a8cc4f68c78f8aed6b613076e38c9638739c"
   },
-  "manimgx": {
-    "distribution": "manimgx",
-    "evidence": "manimgx/__init__.py, docs and tests",
-    "excluded": {
-      "manimgx.normalize": {
-        "evidence": [
-          "tests/integration/cases/space_ops_angle_normal_demo/scene.py",
-          "examples/pythagoras.py",
-          "src/manimgx/mobject.py"
-        ],
-        "reason": "Normalizes geometric vectors for animation."
-      }
-    },
-    "source": "https://github.com/academa-labs/manimgx/tree/v0.1.1",
-    "symbols": {},
-    "version": "0.1.1",
-    "wheel": "https://files.pythonhosted.org/packages/20/84/731a691e1d8688159c109c27e583322ca1e3bb3ebf958a21599aa4e3faee/manimgx-0.1.1-cp313-abi3-macosx_11_0_x86_64.whl",
-    "wheel_sha256": "c6a3507031f2cb8bceb889fb69fd0dbdd34de3bf98d6bb389675424b202e7373"
-  },
   "mapie": {
     "distribution": "mapie",
     "evidence": "Wheel mapie/conditional_conformal_prediction.py and conformity_scores exports with tagged doc and tests. The pinned wheel has neither TransferConformal nor estimate_density_ratio. The conditional split conformal classes construct prediction intervals.",

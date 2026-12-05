@@ -16,7 +16,7 @@ classifiers = [
 ]
 dynamic = ["version", "description", "readme", "keywords"]
 dependencies = [
-  "fastmcp[tasks]~=4.2.0",
+  "fastmcp~=4.2.0",
   "pyyaml>=6",
 ]
 

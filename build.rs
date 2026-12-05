@@ -186,21 +186,7 @@ fn main() -> Result<()> {
         &pack_workflows_source(&workflow_packs),
     )?;
     write(&out.join("own_docs.rs"), &format!("&[\n{own}]"))?;
-    compress_manimgx_index(&out)?;
     write(&out.join("skills.rs"), &skills_source(Path::new("skills"))?)
-}
-
-/// Writes `OUT_DIR/manimgx.json.deflate`, the specialized `ManimGX` index compressed. The JSON
-/// is 8 MB and only `xpd animate catalog` and lookups in the `manimgx` package read it, so the
-/// binary carries it at a fifth of its size and inflates it on first use.
-fn compress_manimgx_index(out: &Path) -> Result<()> {
-    let source = Path::new("indexes/specialized/manimgx.json");
-    let json = fs::read(source).with_context(|| format!("cannot read {}", source.display()))?;
-    fs::write(
-        out.join("manimgx.json.deflate"),
-        miniz_oxide::deflate::compress_to_vec(&json, 9),
-    )
-    .context("cannot write manimgx.json.deflate")
 }
 
 fn pack_workflows_source(
@@ -1393,7 +1379,6 @@ fn verify_bundled_skills() -> Result<String> {
         xpd_skill_path.display()
     );
     for (cluster, expected_name) in [
-        ("skills/xpd-animate/SKILL.md", "name: xpd-animate"),
         ("skills/xpd-enhance/SKILL.md", "name: xpd-enhance"),
         ("skills/xpd-look/SKILL.md", "name: xpd-look"),
         ("skills/xpd-quest/SKILL.md", "name: xpd-quest"),
