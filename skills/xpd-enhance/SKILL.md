@@ -34,7 +34,7 @@ Use `--limit 0` on every track listing, including rescans. Work in this order.
 | Untangle | `xpd enhance untangle <paths> --limit 0 --format json` | `unreferenced`, `orphaned-module`, `test-only-helper`, then copies and look-alikes, then wrappers and aliases |
 | Harden | `xpd enhance harden <paths> --limit 0 --format json` | Silent failures before fixed waits and flaky tests |
 | Discover | `xpd enhance discover <paths> --limit 0 --format json` | Name collisions before vague names |
-| Optimize | `xpd optimize <paths> --limit 0 --format json` | Measurable gains. Pass a real project workload via `--bench "<workload>"` or `--adapter <file>`; never invent a stand-in wrapper. If the project has no runnable benchmark, skip `optimize` with `xpd enhance advance <run> --track optimize --skip --note "no real project benchmark"` |
+| Optimize | `xpd optimize <paths> --limit 0 --format json` | Measurable gains. Pass a real project workload via `--bench "<workload>"` or `--adapter <file>`; never invent a stand-in wrapper. With no benchmark, time the project's slowest real command, such as its test suite or slowest test file, and pass that as `--bench`. Skip `optimize` only when the user says so |
 
 For each track, use its command from the table. The examples below use `untangle`.
 
@@ -42,8 +42,8 @@ For each track, use its command from the table. The examples below use `untangle
    `xpd enhance advance <run> --track <track> --skip --note "no findings"`. Otherwise start it
    with `xpd enhance untangle start <paths> --check "<command>"` in the mode chosen above.
 2. Read `findings` and `advice` in the listing and judge each against the code. Advice is a
-   finding of a kind that is not proven: leave one that is wrong, or right as it is, alone. It
-   needs no reason and no answer. Before editing, plan each fix to clear every occurrence of
+   finding of a kind that is not proven: fix one that is right, and leave one that is wrong for
+   this code. Before editing, plan each fix to clear every occurrence of
    the findings it names. Use `"goal": "shorter"` for a line reduction without a finding.
    Plan for known rule interactions using `xpd enhance --help` or the [rule interactions table](../xpd/references/enhance-and-audit.md#rule-interactions).
 3. Record the round with `xpd enhance untangle plan plan.json`. See `plan --help` for fields.
@@ -59,12 +59,11 @@ For each track, use its command from the table. The examples below use `untangle
 5. List again and plan another round for the findings still worth a fix. Run `xpd enhance untangle finish`
    when no fix remains open, then `xpd enhance advance <run> --track <track> --note "<what changed>"`.
 
-After all four tracks finish, run `xpd audit <paths> --strict-clean --format json` without
-`--since`. It exits 1 on an `xpd check` error, a blocking workflow finding, an open fix or
-newly accepted debt. For any of those, reopen the affected track (use `start --restart` if
-needed), gate the fix and audit again, until the audit exits 0 and the coordinator reports
-`complete`. Warnings of `xpd check` and advice do not fail the audit. Report how many of each
-you left and why.
+After all four tracks finish, run the audit loop of the `xpd` skill: run
+`xpd audit <paths> --strict-clean --format json` without `--since`, run its `next.command`, and
+repeat until the audit exits 0 and the coordinator reports `complete`. Reopen a track when
+`next` names it (use `start --restart` if needed). Advice does not fail the audit. In the reply,
+give each advice kind a verdict, fixed or wrong for this code, with one line of evidence.
 
 ## Code that looks alike
 

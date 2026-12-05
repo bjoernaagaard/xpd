@@ -19,6 +19,8 @@ use crate::report::{Issue, Position};
 use crate::severity::Severity;
 use crate::workspace::Workspace;
 
+mod next_step;
+
 /// Default static workflows run when `--workflows` is not passed.
 const DEFAULT_WORKFLOWS: &[WorkflowId] = &[
     WorkflowId::Untangle,
@@ -61,7 +63,8 @@ pub(crate) struct AuditArgs {
     /// by default, or with runs finished at or before the commit given by `--since`.
     #[arg(long)]
     fail_on_debt_increase: bool,
-    /// Exit 1 for any check error, blocking workflow finding, open fix, or newly accepted debt.
+    /// Exit 1 for any check error or warning, doctor drift, blocking workflow finding, open fix, or
+    /// newly accepted debt. The report's `next` names the one command to run until it exits 0.
     #[arg(long)]
     strict_clean: bool,
     /// Output format. Default: text on a terminal, json otherwise.
@@ -152,6 +155,7 @@ struct AuditReport {
     regression: bool,
     debt_increased: bool,
     strict_clean: bool,
+    next: Option<next_step::NextStep>,
 }
 
 /// Snapshot of `check` issues and all selected workflow surveys at one tree.
@@ -218,7 +222,8 @@ impl AuditArgs {
                 .map_or_else(|| PathBuf::from("."), Path::to_path_buf)
         };
         let doctor = crate::doctor::audit_summary(&audit_root);
-        let report = build_report(&self.paths, current, baseline, debt, doctor);
+        let mut report = build_report(&self.paths, current, baseline, debt, doctor);
+        report.next = next_step::next_step(&report, &audit_root);
         match self.format.unwrap_or(default) {
             Format::Json => println!("{}", serde_json::to_string(&report)?),
             Format::Text => print!("{}", format_text(&report)),
@@ -557,6 +562,7 @@ fn build_report(
         || totals.new_accepted_checklist > 0
         || doctor_new_waivers > 0;
     let strict_clean = check.errors == 0
+        && check.warnings == 0
         && totals.workflow_findings == 0
         && totals.open_fixes == 0
         && !doctor_blocking
@@ -576,6 +582,7 @@ fn build_report(
         regression,
         debt_increased,
         strict_clean,
+        next: None,
     }
 }
 
@@ -834,6 +841,15 @@ fn append_doctor_and_totals(out: &mut String, report: &AuditReport) {
         totals.accepted_findings + totals.accepted_checklist,
         new_debt_note(totals.new_accepted_findings + totals.new_accepted_checklist)
     );
+    match &report.next {
+        Some(step) => {
+            let _ = writeln!(out, "Next: {}", step.command);
+            let _ = writeln!(out, "Then: {}", step.then);
+        }
+        None => {
+            let _ = writeln!(out, "Next: nothing. The audit is clean.");
+        }
+    }
 }
 
 fn new_debt_note(count: usize) -> String {

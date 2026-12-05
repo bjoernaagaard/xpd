@@ -287,15 +287,16 @@ impl RunJournal {
                 return NextStage {
                     stage: "plan",
                     text: format!(
-                        "Read the ledger with `xpd {cli} --format json` and judge each finding \
-                         against the code. Advice is a finding of a kind that is not proven, so \
-                         leave one that is wrong or right as it is alone: it needs no reason. \
+                        "Read the ledger with `xpd {cli} --limit 0 --format json` and judge each \
+                         finding against the code. Advice is a finding of a kind that is not \
+                         proven: fix one that is right, and leave one that is wrong for this code. \
                          Group the findings worth fixing that have one cause under one fix. \
                          Write the plan as JSON, {{\"fixes\": [{{\"id\": \"short-name\", \
                          \"title\": \"...\", \"findings\": [\"<id>\"], \
                          \"changes_interface\": false}}]}}, with the fixes in the order to make \
-                         them, and run `xpd {cli} plan <file>`. When no finding is worth a fix, \
-                         run `xpd {cli} finish`."
+                         them, and run `xpd {cli} plan <file>`. When every finding is fixed or \
+                         wrong for this code, run `xpd {cli} finish`, then \
+                         `xpd audit <paths> --strict-clean` for the next command."
                     ),
                 };
             }

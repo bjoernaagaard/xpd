@@ -15,6 +15,22 @@ profile data files, prove data refactors equivalent, or run recorded Duroxide re
 Check `xpd <command> -h`, `xpd <workflow> --questions --format json`, `xpd find "<task>"`, and
 `xpd api <symbol>` (one symbol per call) for exact flags, checklists, and signatures.
 
+## Make a project right
+
+When the user asks to doctor, check, fix, audit, clean up or enhance a project, alone or chained
+in one request, run this loop and nothing else:
+
+1. Run `xpd audit <paths> --strict-clean --format json`.
+2. Run the command in `next.command`, and do what `next.then` says with its output.
+3. Go back to step 1. Stop only when the audit exits 0 and `next` is `null`.
+
+- The user's request is the go-ahead for every `next` command, `xpd doctor --apply` included.
+- A finished doctor, check or track is one turn of the loop, never the end. Do not end the turn,
+  report done or summarize while the audit exits 1.
+- Never skip a track, accept a finding, waive doctor drift, or add an ignore comment only to make
+  the audit pass. Ask the user first when a fix changes an interface or a file outside the paths.
+- Report the final audit totals and the list of `next` commands you ran.
+
 ## Everyday commands
 
 - `xpd check <paths> --fail-on warning --format json`: static lint without running Python. Always
@@ -26,7 +42,7 @@ Check `xpd <command> -h`, `xpd <workflow> --questions --format json`, `xpd find 
 - `xpd profile <data-file>`: inspect dtypes, nulls, cardinality, and memory (needs pandas).
 - `xpd audit`, `xpd enhance`, `xpd rules`, `xpd equiv`, `xpd doctor [--check | --apply] [--overlay ...]`:
   read [references/enhance-and-audit.md](references/enhance-and-audit.md) first (run `--apply` or
-  `xpd doctor start` only when the user asks to edit project config).
+  `xpd doctor start` when the user asks to edit project config or the audit loop names it).
 - `xpd quest start ["<goal>"] --format json`: open-ended workflow triage (`xpd-quest`).
 - `xpd charts|tables|views create start <spec.json>`: make a new chart, table, or view from a
   declared spec as a durable run that scaffolds, renders, measures, and gates it.

@@ -6,6 +6,10 @@ Pass `--since <commit>` to compare both linter issues and workflow findings agai
 
 When a worktree has recorded ledger runs in its Duroxide store, `xpd audit` also summarizes accepted findings, accepted checklist exceptions, and open fixes for each audited workflow.
 
+## The next command
+
+Every report names one `next` command, so a full cleanup is a fixed loop: run `xpd audit <paths> --strict-clean`, run `next.command`, do what `next.then` says, and audit again. The order is doctor drift, `xpd check` errors and warnings, open ledger fixes, newly accepted debt, then blocking findings in `untangle`, `harden`, `discover` and `optimize`. `next` is `null` only when the tree is strict clean, and the text report ends with a `Next:` line.
+
 ## Example
 
 ```python title="example.py"
@@ -27,4 +31,4 @@ The audit counts the findings that may stop a run. No kind of `untangle`, `harde
 
 ## Exit status
 
-A completed audit exits 0. When `--fail-on-regression` is set and a regression or `check` error is present, `xpd audit` exits 1. Invalid arguments or unreadable inputs exit 2.
+A completed audit exits 0. When `--fail-on-regression` is set and a regression or `check` error is present, `xpd audit` exits 1. With `--strict-clean`, any `xpd check` error or warning, doctor drift, blocking workflow finding, open fix or newly accepted debt exits 1. Invalid arguments or unreadable inputs exit 2.
