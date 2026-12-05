@@ -29,7 +29,10 @@ Each `[[repo]]` of `tools/oracle_corpus.toml` has a `split`. The detectors were 
 
 `.github/scripts/check_blocking_gate.py` reads this file, `tools/oracle_corpus.toml` and
 `src/ledger/blocking_kinds.txt`. A kind may be in `blocking_kinds.txt` only when its rows clear
-both bars. A `true` label means the oracle could not prove the finding wrong.
+both bars. A `true` label means the oracle could not prove the finding wrong. Every `label` must be
+`true` or `false`, or the gate fails and leaves the row out of every count. A finding is its `repo`,
+`commit`, `place` and `why`, so two expressions on one line count twice, while a repeated row counts
+once and fails the gate for a promoted kind.
 
 | Bar | Rows | Labels | Repositories | Precision | Wilson 95% lower bound |
 | --- | --- | --- | --- | --- | --- |

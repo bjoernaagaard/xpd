@@ -7,7 +7,9 @@ finding kind across all 10 non-presentation `ProvenKinds` workflows under `# adv
 `.github/blocking-kinds/labels.csv` that clear two bars. Overall: at least 30 from at least 2
 repositories, at least 90% true, and a Wilson 95% lower bound of at least 75%. Held-out: at least
 10 from at least 2 repositories whose `split` in `tools/oracle_corpus.toml` is `heldout`, at least
-90% true, and a Wilson 95% lower bound of at least 75%. Every labelled repository must be in the corpus with `split` `dev` or `heldout`.
+90% true, and a Wilson 95% lower bound of at least 75%. Each finding (`repo`, `commit`, `place`,
+`why`) counts once, every `label` must be `true` or `false`, and every labelled repository must be
+in the corpus with `split` `dev` or `heldout`.
 No kind may decide for itself, so only `src/ledger.rs` may define `fn blocks(self)`.
 """
 
@@ -26,6 +28,7 @@ CORPUS = ROOT / "tools/oracle_corpus.toml"
 MIN_LABELS, MIN_REPOSITORIES, MIN_PRECISION, MIN_LOWER_BOUND = 30, 2, 0.90, 0.75
 MIN_HELDOUT_LABELS, MIN_HELDOUT_REPOSITORIES = 10, 2
 SPLITS = ("dev", "heldout")
+LABEL_VALUES = ("true", "false")
 
 PROVEN_KIND_WORKFLOWS: tuple[tuple[str, str], ...] = (
     ("data-prep", "src/data_prep.rs"),
@@ -278,9 +281,21 @@ def main() -> int:
     heldout_labels = collections.defaultdict(collections.Counter)
     heldout_repositories = collections.defaultdict(set)
     unknown_repositories: set[str] = set()
+    seen_findings: set[tuple[str, ...]] = set()
+    duplicate_rows: collections.Counter = collections.Counter()
     with LABELS.open(encoding="utf-8", newline="") as file:
-        for row in csv.DictReader(file):
+        for line_number, row in enumerate(csv.DictReader(file), start=2):
             key = (row["workflow"], row["kind"])
+            if row["label"] not in LABEL_VALUES:
+                errors.append(
+                    f"labels.csv:{line_number}: label {row['label']!r} is not one of {LABEL_VALUES}"
+                )
+                continue
+            finding = (*key, row["repo"], row["commit"], row["place"], row["why"])
+            if finding in seen_findings:
+                duplicate_rows[key] += 1
+                continue
+            seen_findings.add(finding)
             labels[key][row["label"]] += 1
             repositories[key].add(row["repo"])
             split = split_of.get(row["repo"])
@@ -337,6 +352,11 @@ def main() -> int:
             errors.append(f"blocking_kinds.txt: promoted `{key[0]} {key[1]}` is not a static kind of `{key[0]}`")
         if key in advice:
             errors.append(f"blocking_kinds.txt: `{key[0]} {key[1]}` is listed as both promoted and advice-only")
+        if duplicate_rows[key]:
+            errors.append(
+                f"labels.csv: `{key[0]} {key[1]}` repeats {duplicate_rows[key]} labelled findings "
+                "(same repo, commit, place and why); each finding counts once"
+            )
         reasons = bar_failures(
             "overall bar", labels[key], repositories[key], MIN_LABELS, MIN_REPOSITORIES
         ) + bar_failures(
