@@ -786,8 +786,6 @@ fn format_presentation_header<K: PresentationKind>(ledger: &Ledger<K, Read>) -> 
                     ("tables", _) => "tables",
                     ("views", 1) => "view",
                     ("views", _) => "views",
-                    ("animate", 1) => "animation scene",
-                    ("animate", _) => "animation scenes",
                     (other, _) => other,
                 };
                 format!("{count} {noun} (run `xpd {track}`)")
@@ -1066,7 +1064,6 @@ struct FileResult {
     libraries: Vec<&'static str>,
     figures: Vec<Figure>,
     findings: Vec<Finding>,
-    animate_scenes: usize,
 }
 
 fn figure_track(kind: &str) -> PresentationWorkflow {
@@ -1075,30 +1072,6 @@ fn figure_track(kind: &str) -> PresentationWorkflow {
         "map" | "panels" | "network" | "hierarchy" | "flow" | "view" => PresentationWorkflow::Views,
         _ => PresentationWorkflow::Charts,
     }
-}
-
-/// Counts `ManimGX` scene classes in a Python file without executing Python.
-pub(crate) fn extract_manimgx_scenes(text: &str, root: &syntax::Root) -> Vec<String> {
-    if !text.contains("manimgx") {
-        return Vec::new();
-    }
-    let mut scenes = Vec::new();
-    for node in root.root().dfs() {
-        if node.kind() != "class_definition" {
-            continue;
-        }
-        let Some(name) = node.field("name") else {
-            continue;
-        };
-        let Some(supers) = node.field("superclasses") else {
-            continue;
-        };
-        let super_text = supers.text();
-        if super_text.contains("Scene") {
-            scenes.push(name.text().to_string());
-        }
-    }
-    scenes
 }
 
 fn survey_one_file(
@@ -1119,7 +1092,6 @@ fn survey_one_file(
     let tracked = tree.tracked(&absolute).unwrap_or_else(|| shown.clone());
     let root = syntax::parse_as(&text, language);
     if is_py {
-        let animate_scenes = extract_manimgx_scenes(&text, &root).len();
         let surveyed = chart_python::survey_file(path, &shown, &tracked, &text, &root, workspace);
         Some(FileResult {
             is_python: true,
@@ -1129,7 +1101,6 @@ fn survey_one_file(
             libraries: surveyed.libraries,
             figures: surveyed.figures,
             findings: surveyed.findings,
-            animate_scenes,
         })
     } else {
         let surveyed = tsx::survey_file(&shown, &tracked, &root);
@@ -1141,7 +1112,6 @@ fn survey_one_file(
             libraries: surveyed.libraries,
             figures: surveyed.figures,
             findings: surveyed.findings,
-            animate_scenes: 0,
         })
     }
 }
@@ -1173,9 +1143,6 @@ fn aggregate_static_results(
         }
         if result.is_js_ts {
             agg.ts_count += 1;
-        }
-        if result.animate_scenes > 0 {
-            *agg.other_tracks.entry("animate".to_owned()).or_insert(0) += result.animate_scenes;
         }
         let mut file_matching = Vec::new();
         for fig in &result.figures {

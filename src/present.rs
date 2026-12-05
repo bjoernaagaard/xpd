@@ -1,9 +1,9 @@
-//! `xpd present`: durable coordinator over `charts`, `tables`, `views`, and `animate`.
+//! `xpd present`: durable coordinator over `charts`, `tables`, and `views`.
 //!
 //! Without a subcommand, `xpd present [paths]` surveys statistical charts, presentation tables,
-//! multi-panel/map/network/narrative views, and `ManimGX` animation scenes in parallel, reads any
-//! recorded ledger debt, and recommends which presentation tracks merit work while letting the
-//! user run any subset or all four. Stateful subcommands (`start`, `select`, `advance`, `status`,
+//! and multi-panel/map/network/narrative views in parallel, reads any recorded ledger debt, and
+//! recommends which presentation tracks merit work while letting the user run any subset or all
+//! three. Stateful subcommands (`start`, `select`, `advance`, `status`,
 //! `resume`) store per-run coordination state in a local Duroxide SQLite instance under
 //! `$XDG_STATE_HOME/xpd/present/<project-sha256>/<run>.sqlite`.
 
@@ -17,7 +17,6 @@ use std::time::Duration;
 
 use crate::rusqlite_provider::RusqliteProvider;
 use anyhow::{Context, Result, ensure};
-use ast_grep_language::SupportLang;
 use clap::{Subcommand, ValueEnum};
 use duroxide::runtime::Runtime;
 use duroxide::runtime::registry::{ActivityRegistry, OrchestrationRegistry};
@@ -26,13 +25,10 @@ use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::animate_workflow::{self, OpenAnimation};
 use crate::ledger::durable;
-use crate::ledger::gix_source::Listing;
 use crate::ledger::{self, AuditSurvey, RecordedDebt, Tree, WorkflowId};
 use crate::output::Format;
 use crate::presentation;
-use crate::syntax;
 
 const ORCHESTRATION: &str = "xpd.present.workflow";
 const ACT_SCAN: &str = "xpd.present.scan";
@@ -48,21 +44,18 @@ pub(crate) enum Track {
     Charts,
     Tables,
     Views,
-    Animate,
 }
 
 impl Track {
-    /// All four presentation tracks in recommended default review order.
-    pub(crate) const ALL: &'static [Self] =
-        &[Self::Charts, Self::Tables, Self::Views, Self::Animate];
+    /// All three presentation tracks in recommended default review order.
+    pub(crate) const ALL: &'static [Self] = &[Self::Charts, Self::Tables, Self::Views];
 
-    /// Underlying registered ledger workflow for static presentation tracks (`None` for `animate`).
-    pub(crate) const fn workflow(self) -> Option<WorkflowId> {
+    /// Underlying registered ledger workflow of the track.
+    pub(crate) const fn workflow(self) -> WorkflowId {
         match self {
-            Self::Charts => Some(WorkflowId::Charts),
-            Self::Tables => Some(WorkflowId::Tables),
-            Self::Views => Some(WorkflowId::Views),
-            Self::Animate => None,
+            Self::Charts => WorkflowId::Charts,
+            Self::Tables => WorkflowId::Tables,
+            Self::Views => WorkflowId::Views,
         }
     }
 
@@ -72,7 +65,6 @@ impl Track {
             Self::Charts => "charts",
             Self::Tables => "tables",
             Self::Views => "views",
-            Self::Animate => "animate",
         }
     }
 
@@ -82,7 +74,6 @@ impl Track {
             Self::Charts => "xpd charts",
             Self::Tables => "xpd tables",
             Self::Views => "xpd views",
-            Self::Animate => "xpd animate",
         }
     }
 
@@ -98,7 +89,6 @@ impl Track {
             Self::Views => {
                 "multi-panel layouts, dashboards, geospatial maps, networks, hierarchies, flows, and report narrative"
             }
-            Self::Animate => "ManimGX motion explainers, previews, and final renders",
         }
     }
 }
@@ -117,7 +107,7 @@ impl Track {
 pub(crate) struct PresentArgs {
     #[command(subcommand)]
     command: Option<PresentCommand>,
-    /// Files or directories to triage across charts, tables, views, and animate.
+    /// Files or directories to triage across charts, tables, and views.
     #[arg(default_value = ".")]
     paths: Vec<PathBuf>,
     /// Output format. Default: text on a terminal, json otherwise.
@@ -128,15 +118,15 @@ pub(crate) struct PresentArgs {
 /// Subcommands of `xpd present` for durable multi-track presentation coordination.
 #[derive(Debug, Subcommand)]
 enum PresentCommand {
-    /// Start a durable present run, scan all four tracks, and recommend which ones to run.
+    /// Start a durable present run, scan all three tracks, and recommend which ones to run.
     Start {
         /// Files or directories to survey across the presentation tracks.
         #[arg(default_value = ".")]
         paths: Vec<PathBuf>,
-        /// Explicitly choose a subset of tracks (comma-separated: charts,tables,views,animate).
+        /// Explicitly choose a subset of tracks (comma-separated: charts,tables,views).
         #[arg(long, value_enum, value_delimiter = ',', conflicts_with = "all")]
         workflows: Vec<Track>,
-        /// Select all four presentation tracks regardless of static signal counts.
+        /// Select all three presentation tracks regardless of static signal counts.
         #[arg(long)]
         all: bool,
         /// Output format. Default: text on a terminal, json otherwise.
@@ -147,10 +137,10 @@ enum PresentCommand {
     Select {
         /// The run UUID returned by `xpd present start`.
         run: Uuid,
-        /// Tracks to run (comma-separated: charts,tables,views,animate).
+        /// Tracks to run (comma-separated: charts,tables,views).
         #[arg(long, value_enum, value_delimiter = ',', conflicts_with = "all")]
         workflows: Vec<Track>,
-        /// Select all four presentation tracks.
+        /// Select all three presentation tracks.
         #[arg(long)]
         all: bool,
         /// Output format. Default: text on a terminal, json otherwise.
@@ -192,13 +182,6 @@ enum PresentCommand {
     },
 }
 
-/// One detected `ManimGX` scene class in a scanned Python file.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub(crate) struct DetectedScene {
-    pub(crate) file: String,
-    pub(crate) scene: String,
-}
-
 /// Measured signal for one presentation track.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub(crate) struct TrackSignal {
@@ -208,11 +191,6 @@ pub(crate) struct TrackSignal {
     pub(crate) findings: usize,
     pub(crate) checklist_items: usize,
     pub(crate) by_kind: BTreeMap<String, usize>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub(crate) scenes: Vec<DetectedScene>,
-    /// Animations of this project with a preview or final render still to settle.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub(crate) open_animations: Vec<OpenAnimation>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) ledger_status: Option<String>,
     pub(crate) open_fixes: usize,
@@ -307,46 +285,34 @@ impl PresentArgs {
     }
 }
 
-/// Surveys all four presentation tracks in parallel and ranks which ones have real signal.
+/// Surveys all three presentation tracks in parallel and ranks which ones have real signal.
 pub(crate) fn scan_tracks(root: &Path, paths: &[PathBuf]) -> Result<TriageReport> {
     let top = ledger::git_repository(&paths[0]);
     let tree = Tree {
         top: top.as_deref(),
         shown_from: None,
     };
-    let workflows: Vec<WorkflowId> = Track::ALL
-        .iter()
-        .filter_map(|track| track.workflow())
-        .collect();
+    let workflows: Vec<WorkflowId> = Track::ALL.iter().map(|track| track.workflow()).collect();
     let debt = match top.as_deref() {
         Some(repo) => ledger::recorded_ledger_debt(repo, &workflows, None)?,
         None => BTreeMap::new(),
     };
-    let ledger_tracks = [Track::Charts, Track::Tables, Track::Views];
-    let (surveyed_res, scenes_res) = rayon::join(
-        || {
-            ledger_tracks
-                .par_iter()
-                .map(|&track| {
-                    let survey = survey_ledger_track(track, paths, tree, top.as_deref())?;
-                    Ok((track, survey))
-                })
-                .collect::<Result<Vec<_>>>()
-        },
-        || scan_animate_scenes(paths, tree, top.as_deref()),
-    );
-    let surveyed = surveyed_res?;
-    let scenes = scenes_res?;
+    let surveyed = Track::ALL
+        .par_iter()
+        .map(|&track| {
+            let survey = survey_ledger_track(track, paths, tree, top.as_deref())?;
+            Ok((track, survey))
+        })
+        .collect::<Result<Vec<_>>>()?;
 
     let mut signals = Vec::with_capacity(Track::ALL.len());
     for (track, survey) in surveyed {
-        let track_debt = track.workflow().and_then(|wf| debt.get(&wf));
-        signals.push(build_ledger_signal(track, &survey, track_debt));
+        signals.push(build_ledger_signal(
+            track,
+            &survey,
+            debt.get(&track.workflow()),
+        ));
     }
-    signals.push(build_animate_signal(
-        scenes,
-        animate_workflow::open_animations(root)?,
-    ));
 
     signals.sort_by(|left, right| {
         right
@@ -395,37 +361,7 @@ fn survey_ledger_track(
         Track::Charts => presentation::audit_survey(paths, tree, top, "HEAD"),
         Track::Tables => presentation::audit_tables_survey(paths, tree, top, "HEAD"),
         Track::Views => presentation::audit_views_survey(paths, tree, top, "HEAD"),
-        Track::Animate => unreachable!("animate is surveyed via scan_animate_scenes"),
     }
-}
-
-fn scan_animate_scenes(
-    paths: &[PathBuf],
-    tree: Tree<'_>,
-    top: Option<&Path>,
-) -> Result<Vec<DetectedScene>> {
-    let listing = Listing::of(paths, tree, top, "HEAD")?;
-    let mut scenes = Vec::new();
-    for (path, language) in &listing.files {
-        if *language != SupportLang::Python {
-            continue;
-        }
-        let Some(text) = listing.text(path) else {
-            continue;
-        };
-        if !text.contains("manimgx") {
-            continue;
-        }
-        let root = syntax::parse_as(&text, SupportLang::Python);
-        let shown = tree.shown(path);
-        for scene in presentation::extract_manimgx_scenes(&text, &root) {
-            scenes.push(DetectedScene {
-                file: shown.clone(),
-                scene,
-            });
-        }
-    }
-    Ok(scenes)
 }
 
 fn build_ledger_signal(
@@ -470,59 +406,8 @@ fn build_ledger_signal(
         findings,
         checklist_items,
         by_kind,
-        scenes: Vec::new(),
-        open_animations: Vec::new(),
         ledger_status,
         open_fixes,
-        recommended,
-        reason,
-    }
-}
-
-fn build_animate_signal(scenes: Vec<DetectedScene>, open: Vec<OpenAnimation>) -> TrackSignal {
-    let scene_count = scenes.len();
-    let recommended = scene_count > 0 || !open.is_empty();
-    let detected = if scene_count > 0 {
-        let word = if scene_count == 1 { "scene" } else { "scenes" };
-        let preview = scenes
-            .iter()
-            .take(3)
-            .map(|item| format!("{}:{}", item.file, item.scene))
-            .collect::<Vec<_>>()
-            .join(", ");
-        format!("{scene_count} ManimGX {word} detected ({preview})")
-    } else {
-        format!(
-            "0 ManimGX scenes detected; optional when creating {}",
-            Track::Animate.purpose()
-        )
-    };
-    let reason = if open.is_empty() {
-        detected
-    } else {
-        let word = if open.len() == 1 { "run" } else { "runs" };
-        let preview = open
-            .iter()
-            .take(3)
-            .map(|item| format!("{}:{} {}", item.file, item.scene, item.stage))
-            .collect::<Vec<_>>()
-            .join(", ");
-        format!(
-            "{} open animation {word} ({preview}); {detected}",
-            open.len()
-        )
-    };
-    TrackSignal {
-        track: Track::Animate,
-        command: Track::Animate.command().to_owned(),
-        purpose: Track::Animate.purpose().to_owned(),
-        findings: 0,
-        checklist_items: scene_count,
-        by_kind: BTreeMap::new(),
-        scenes,
-        ledger_status: (!open.is_empty()).then(|| "running".to_owned()),
-        open_fixes: 0,
-        open_animations: open,
         recommended,
         reason,
     }
@@ -585,28 +470,14 @@ fn compute_next_command(state: &PresentRun) -> Option<String> {
             .selected
             .iter()
             .find(|item| item.status == TrackStatus::Active)
-            .map(|item| match item.track {
-                Track::Animate => {
-                    let signal = state.signals.iter().find(|sig| sig.track == Track::Animate);
-                    let open = signal.and_then(|sig| sig.open_animations.first());
-                    let first_scene = signal.and_then(|sig| sig.scenes.first());
-                    match (open, first_scene) {
-                        (Some(animation), _) => animation.next.clone(),
-                        (None, Some(scene)) => {
-                            format!("xpd animate start {} {}", scene.file, scene.scene)
-                        }
-                        (None, None) => "xpd animate guide".to_owned(),
-                    }
-                }
-                Track::Charts | Track::Tables | Track::Views => {
-                    let has_artifacts = (state.signals.iter())
-                        .find(|signal| signal.track == item.track)
-                        .is_some_and(|signal| signal.findings > 0 || signal.checklist_items > 0);
-                    if has_artifacts {
-                        format!("{} start {paths}", item.command)
-                    } else {
-                        format!("{} create start <spec.json>", item.command)
-                    }
+            .map(|item| {
+                let has_artifacts = (state.signals.iter())
+                    .find(|signal| signal.track == item.track)
+                    .is_some_and(|signal| signal.findings > 0 || signal.checklist_items > 0);
+                if has_artifacts {
+                    format!("{} start {paths}", item.command)
+                } else {
+                    format!("{} create start <spec.json>", item.command)
                 }
             }),
         PresentStage::Scanning | PresentStage::Complete | PresentStage::Error => None,
@@ -969,7 +840,7 @@ fn print_triage(report: &TriageReport, format: Format) -> Result<()> {
                 );
                 let _ = writeln!(
                     out,
-                    "Or start all four: xpd present start {joined_paths} --all"
+                    "Or start all three: xpd present start {joined_paths} --all"
                 );
             }
             print!("{out}");

@@ -26,8 +26,8 @@ quest log, run the active `xpd` workflow, and advance through each objective unt
 3. **Act on the active objective (`stage == "active"`)**:
    - Present the short quest log and the active objective's `command` and `why`.
    - Execute the recommended `xpd` workflow (`data-prep`, `time-series`, `feature-engineering`,
-     `modeling`, `present`, `charts`, `tables`, `views`, `math-opt`, `dspy`, `optimize`,
-     `enhance`, or `animate`) following the `xpd` or `xpd-animate` skill.
+     `modeling`, `present`, `charts`, `tables`, `views`, `math-opt`, `dspy`, `optimize`, or
+     `enhance`) following the `xpd` skill.
 4. **Advance through the quest**:
    - After finishing an objective, record it with
      `xpd quest advance <run> --note "<what was done and proven>" --format json`.

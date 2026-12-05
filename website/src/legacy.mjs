@@ -58,7 +58,7 @@ const mcpFragments = {
   'how-a-call-runs': 'mcp/#how-a-call-runs',
   tools: 'mcp/#tools',
   'confirmation-of-unsafe-fixes': 'commands/check/',
-  'background-tasks': 'mcp/#errors-and-background-tasks',
+  'background-tasks': 'mcp/#errors',
   resources: 'mcp/resources/',
   prompts: 'mcp/prompts/',
   settings: 'guides/mcp/#project-root-and-security',

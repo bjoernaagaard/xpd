@@ -1,6 +1,6 @@
 # Core workflow categories (Stage 1 and Stage 2 locked)
 
-27 modeling packages across Group 1 (13 scikit-learn ecosystem packages) and Group 2 (14 adjacent modeling packages). All 3,076 concrete public classes are verified at pinned index versions with zero omissions across all 3,168 indexed class entries. Group 3 infrastructure packages (`pandas`, `scipy`, `polars`, `numpy`, `plotly`, `hamilton`, `dspy`, `manimgx`) are excluded.
+27 modeling packages across Group 1 (13 scikit-learn ecosystem packages) and Group 2 (14 adjacent modeling packages). All 3,076 concrete public classes are verified at pinned index versions with zero omissions across all 3,168 indexed class entries. Group 3 infrastructure packages (`pandas`, `scipy`, `polars`, `numpy`, `plotly`, `hamilton`, `dspy`) are excluded.
 
 ## 1. Splitters (locked)
 

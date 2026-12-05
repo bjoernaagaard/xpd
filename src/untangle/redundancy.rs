@@ -156,7 +156,7 @@ impl Defaults {
         let packages: BTreeSet<String> = facts()
             .flat_map(|facts| facts.packages.iter().cloned())
             .collect();
-        let library = index::load_for(None, None)?;
+        let library = index::load(None)?;
         Ok(Self {
             methods: index::methods(&library, &packages)?,
             library,

@@ -120,7 +120,7 @@ def figures() -> dict[str, GT]:
 
 ## Commands
 
-1. `xpd present <paths> --format json` surveys `charts`, `tables`, `views`, and `animate` in parallel and recommends which tracks fit the files.
+1. `xpd present <paths> --format json` surveys `charts`, `tables`, and `views` in parallel and recommends which tracks fit the files.
 2. `xpd tables <file> --format json` reviews presentation tables in great-tables, pandas `Styler`, Plotly `go.Table` and AG Grid.
 3. `xpd tables <file> --adapter <adapter.py> --format json` renders each `GT` and `Styler` that `figures()` returns to HTML, and measures rules, striping, alignment, number formats, headings, notes, totals and cell padding.
 4. `xpd tables start <paths> --check "<tests>" --adapter <adapter.py>` starts a recorded review ledger so `plan`, `gate`, and `finish` verify every fix and every checklist item.

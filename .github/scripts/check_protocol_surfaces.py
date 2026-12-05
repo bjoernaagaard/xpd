@@ -12,9 +12,6 @@ import time
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 EXPECTED_MCP_TOOLS = {
     "discovery_gate",
-    "animate_status",
-    "animate_render",
-    "animate_artifact",
     "fix_plan",
     "fix_apply_plan",
 }
@@ -331,21 +328,6 @@ def mcp_error_text(resp: dict) -> str:
     return " ".join(str(p.get("text", "")) for p in parts if isinstance(p, dict))
 
 
-def mcp_result_json(resp: dict) -> dict | None:
-    structured = resp.get("result", {}).get("structuredContent")
-    if isinstance(structured, dict):
-        return structured
-    for part in resp.get("result", {}).get("content", []):
-        if isinstance(part, dict) and isinstance(part.get("text"), str):
-            try:
-                parsed = json.loads(part["text"])
-                if isinstance(parsed, dict):
-                    return parsed
-            except json.JSONDecodeError:
-                continue
-    return None
-
-
 def prepare_mcp_launcher(
     binary: str, launcher_dir: pathlib.Path
 ) -> tuple[list[str], dict[str, str]]:
@@ -366,7 +348,7 @@ def prepare_mcp_launcher(
             "--quiet",
             "--python",
             str(venv_python),
-            "fastmcp[tasks]~=4.2.0",
+            "fastmcp~=4.2.0",
             "pyyaml>=6",
         ],
         check=True,
@@ -407,14 +389,6 @@ def check_mcp(binary: str, errors: list[str]) -> None:
             "import pandas as pd\ndf = pd.DataFrame({'a': [1, 2]})\ntotal = df['a'].sum()\n",
             encoding="utf-8",
         )
-        scene = root / "scene.py"
-        scene.write_text(
-            "from manimgx import *\n"
-            "class Tiny(Scene):\n"
-            "    def construct(self):\n"
-            "        self.add(Text('hi'))\n",
-            encoding="utf-8",
-        )
         cmd, env = prepare_mcp_launcher(str(binary_path), pathlib.Path(ltmp))
         cmd.extend(["--root", str(root)])
         client = McpClient(cmd, root, env)
@@ -444,34 +418,6 @@ def check_mcp(binary: str, errors: list[str]) -> None:
                 errors.append(
                     f"MCP tools/list mismatch: got {sorted(tools)}, expected {sorted(EXPECTED_MCP_TOOLS)}"
                 )
-
-            status_id = client.request("tools/call", {"name": "animate_status", "arguments": {}})
-            status_resp = client.wait_for_response(status_id, timeout=20.0)
-            if is_mcp_error(status_resp):
-                errors.append(f"MCP valid call `animate_status` failed: {status_resp}")
-            status_data = mcp_result_json(status_resp) or {}
-            animate_ready = bool(status_data.get("ready"))
-            if not animate_ready:
-                setup_res = subprocess.run(
-                    [str(binary_path), "animate", "setup"],
-                    cwd=root,
-                    env=env,
-                    capture_output=True,
-                    text=True,
-                    timeout=180.0,
-                    check=False,
-                )
-                if setup_res.returncode == 0:
-                    recheck_id = client.request(
-                        "tools/call", {"name": "animate_status", "arguments": {}}
-                    )
-                    recheck_resp = client.wait_for_response(recheck_id, timeout=20.0)
-                    status_data = mcp_result_json(recheck_resp) or {}
-                    animate_ready = bool(status_data.get("ready"))
-                else:
-                    errors.append(
-                        f"`xpd animate setup` failed ({setup_res.returncode}): {setup_res.stderr.strip()}"
-                    )
 
             valid_calls: list[tuple[str, dict]] = [
                 ("fix_plan", {"paths": ["sample.py"]}),
@@ -511,67 +457,10 @@ def check_mcp(binary: str, errors: list[str]) -> None:
                 if is_mcp_error(resp):
                     errors.append(f"MCP valid call `{tool_name}` failed: {resp}")
 
-            artifact_job_id: str | None = None
-            if not animate_ready:
-                errors.append(
-                    f"MCP `animate_status` reported ready=False; cannot verify live `animate_render`: {status_data}"
-                )
-            else:
-                render_id = client.request(
-                    "tools/call",
-                    {
-                        "name": "animate_render",
-                        "arguments": {
-                            "scene": "Tiny",
-                            "source": "scene.py",
-                            "profile": "still",
-                        },
-                    },
-                )
-                render_resp = client.wait_for_response(render_id, timeout=30.0)
-                if is_mcp_error(render_resp):
-                    errors.append(f"MCP valid call `animate_render` failed: {render_resp}")
-                else:
-                    render_data = mcp_result_json(render_resp) or {}
-                    if isinstance(render_data.get("id"), str) and len(render_data["id"]) == 32:
-                        artifact_job_id = render_data["id"]
-                    else:
-                        errors.append(f"MCP `animate_render` missing 32-char job id: {render_data}")
-
-            if artifact_job_id is not None:
-                art_id = client.request(
-                    "tools/call",
-                    {
-                        "name": "animate_artifact",
-                        "arguments": {"job_id": artifact_job_id, "artifact": "manifest"},
-                    },
-                )
-                art_resp = client.wait_for_response(art_id, timeout=15.0)
-                if is_mcp_error(art_resp):
-                    errors.append(f"MCP valid call `animate_artifact` failed: {art_resp}")
-                else:
-                    disk_manifest = (
-                        root / ".xpd-animate" / "jobs" / artifact_job_id / "manifest.json"
-                    )
-                    try:
-                        returned_manifest = json.loads(mcp_error_text(art_resp))
-                        expected_manifest = json.loads(disk_manifest.read_text(encoding="utf-8"))
-                        if returned_manifest != expected_manifest:
-                            errors.append(
-                                "MCP `animate_artifact` manifest did not match rendered manifest.json on disk"
-                            )
-                    except (OSError, json.JSONDecodeError) as exc:
-                        errors.append(
-                            f"MCP `animate_artifact` manifest parse/compare failed: {exc}"
-                        )
-
             malformed_calls: list[tuple[str, dict, str]] = [
                 ("fix_plan", {"paths": 123}, "validation error"),
                 ("fix_apply_plan", {"paths": ["sample.py"]}, "validation error"),
-                ("animate_status", {"unexpected_arg": True}, "validation error"),
                 ("discovery_gate", {"paths": ["sample.py"]}, "validation error"),
-                ("animate_artifact", {"job_id": "not-hex", "artifact": "manifest"}, "32-character"),
-                ("animate_render", {"scene": 42}, "validation error"),
             ]
             for tool_name, arguments, expected_phrase in malformed_calls:
                 call_id = client.request("tools/call", {"name": tool_name, "arguments": arguments})
@@ -622,7 +511,7 @@ def main() -> int:
     check_mcp(binary, errors)
     for error in errors:
         print(f"protocol surfaces: {error}", file=sys.stderr)
-    print(f"protocol surfaces: LSP + MCP (6 tools), {len(errors)} failures")
+    print(f"protocol surfaces: LSP + MCP ({len(EXPECTED_MCP_TOOLS)} tools), {len(errors)} failures")
     return 1 if errors else 0
 
 

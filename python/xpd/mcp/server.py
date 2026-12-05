@@ -6,26 +6,15 @@ from fastmcp import FastMCP
 from fastmcp.server.auth import StaticTokenVerifier
 from fastmcp.skills import Skill
 from fastmcp.skills.provider import SkillCatalogProvider
-from fastmcp_tasks import TasksExtension
 
-from xpd.mcp import animation, catalog, discovery, fix_plan, prompts
+from xpd.mcp import catalog, discovery, fix_plan, prompts
 from xpd.mcp.binary import BUILTIN_RULES, SKILLS, Xpd, find_binary
 from xpd.mcp.names import ToolName
 from xpd.mcp.root import Project, Root
 from xpd.mcp.settings import Settings
 
 
-def instructions(skill_uris: dict[str, str], *, local: bool) -> str:
-    animate = (
-        f"- When asked to animate a concept as a video, run `xpd animate guide` and "
-        f"`xpd animate catalog` in the shell to compare sibling ManimGX primitives before coding. "
-        f"Use `{ToolName.ANIMATE_STATUS}` to check the managed runtime, "
-        f"`xpd animate inspect` to check layout and storyboards without encoding video, "
-        f"`{ToolName.ANIMATE_RENDER}` with `draft` or `preview` to iterate, and "
-        f"`{ToolName.ANIMATE_ARTIFACT}` to inspect the storyboard before the final render.\n"
-        if local
-        else ""
-    )
+def instructions(skill_uris: dict[str, str]) -> str:
     return f"""\
 xpd lints Python for slow or wrong habits with pandas, NumPy, SciPy, scikit-learn, scikit-lego, \
 MAPIE, Category Encoders, linearmodels, arch, pymoo, plotly and Apache Hamilton, profiles data \
@@ -51,7 +40,7 @@ when it prints `"equivalent": true`.
 - For open-ended goals when you are unsure which workflow fits, run `xpd quest start`.
 - To build a model from a data file, follow the `build_pipeline` prompt and call \
 `{ToolName.DISCOVERY_GATE}` on the files once the library is chosen.
-{animate}- {skill_uris["xpd"]} holds the workflows and style a linter cannot check."""
+- {skill_uris["xpd"]} holds the workflows and style a linter cannot check."""
 
 
 def build_server(settings: Settings) -> FastMCP:
@@ -71,21 +60,18 @@ def build_server(settings: Settings) -> FastMCP:
         files = {file.path: file.text for file in skill.files}
         skills.append(Skill.from_files(files))
     skill_uris = {skill.name: str(skill.to_mcp_skill().uri) for skill in skills}
-    is_local = transport == "stdio"
     mcp = FastMCP(
         "xpd",
-        instructions=instructions(skill_uris, local=is_local),
+        instructions=instructions(skill_uris),
         version=xpd.version(),
         website_url="https://xpd-docs.aagaardbs.workers.dev/",
         auth=auth,
         providers=[SkillCatalogProvider(skills)],
     )
-    mcp.add_extension(TasksExtension())
     discovery.register_discovery(mcp, xpd, project)
     fix_plan.register_fix_plan(mcp, xpd, project)
     catalog.register_catalog(mcp, fallback_rules, xpd, project)
     prompts.register_prompts(mcp, skill_uris["xpd"])
-    animation.register_animation(mcp, xpd, project, local=is_local)
 
     @mcp.resource(
         "xpd://version",

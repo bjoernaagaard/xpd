@@ -308,24 +308,14 @@ pub(crate) fn check_preprocessing(inventory: &Path, candidate: Option<&Path>) ->
     let library = index::load(None)?.keywords_only();
     let mut report = CoverageReport::default();
     let mut packages = BTreeSet::new();
-    for folder in ["indexes", "indexes/specialized"] {
-        for path in fs::read_dir(folder)? {
-            let path = path?.path();
-            if path.extension().is_none_or(|ext| ext != "json") || path.ends_with("questions.json")
-            {
-                continue;
-            }
-            let candidate = index::read_index_file(&path)?;
-            let local;
-            let lookup = if folder == "indexes/specialized" {
-                local = index::coverage_layer(&candidate);
-                &local
-            } else {
-                &library
-            };
-            packages.insert(candidate.package.clone());
-            coverage.check_candidate(&candidate, lookup, &categories, &mut report)?;
+    for path in fs::read_dir("indexes")? {
+        let path = path?.path();
+        if path.extension().is_none_or(|ext| ext != "json") || path.ends_with("questions.json") {
+            continue;
         }
+        let candidate = index::read_index_file(&path)?;
+        packages.insert(candidate.package.clone());
+        coverage.check_candidate(&candidate, &library, &categories, &mut report)?;
     }
     for package in coverage.0.keys() {
         if !packages.contains(package) {

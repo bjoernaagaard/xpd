@@ -304,9 +304,6 @@ fn survey_workspace(root: &Path) -> WorkspaceSnapshot {
         if lower.contains("import dspy") || lower.contains("from dspy") {
             domains.insert("dspy".to_owned());
         }
-        if lower.contains("manimgx") {
-            domains.insert("animate".to_owned());
-        }
         if lower.contains("pandas") || lower.contains("polars") || lower.contains("skrub") {
             domains.insert("data-prep".to_owned());
         }
@@ -434,14 +431,6 @@ fn append_ml_objectives(intent: &str, steps: &mut Vec<QuestObjective>) {
     }
 }
 
-const ANIMATE_TERMS: &[&str] = &[
-    "animate",
-    "animation",
-    "video",
-    "manim",
-    "explainer",
-    "motion",
-];
 const DSPY_TERMS: &[&str] = &[
     "dspy",
     "promptor",
@@ -524,22 +513,6 @@ const ENHANCE_TERMS: &[&str] = &[
 ];
 
 fn append_specialist_objectives(intent: &str, steps: &mut Vec<QuestObjective>) {
-    if has_any(intent, ANIMATE_TERMS) {
-        steps.push(objective(
-            "animate-guide",
-            "Pick animation primitives and plan the scene",
-            "animate",
-            "xpd animate guide",
-            "Review ManimGX workflow and sibling primitives before authoring the scene.",
-        ));
-        steps.push(objective(
-            "animate-start",
-            "Render a durable preview and iterate to final approval",
-            "animate",
-            "xpd animate start <scene.py> <SceneClass>",
-            "Run durable preview, revision, and final render stages in xpd animate.",
-        ));
-    }
     if has_any(intent, DSPY_TERMS) {
         steps.push(objective(
             "dspy",
@@ -561,10 +534,10 @@ fn append_specialist_objectives(intent: &str, steps: &mut Vec<QuestObjective>) {
     if has_any(intent, PRESENT_TERMS) {
         steps.push(objective(
             "present",
-            "Triage charts, tables, views, and animations across presentation tracks",
+            "Triage charts, tables, and views across presentation tracks",
             "present",
             "xpd present . --format json",
-            "Detect charts, presentation tables, multi-panel or geospatial views, and ManimGX scenes, then run the matching ledgers (`xpd charts`, `xpd tables`, `xpd views`, `xpd animate`).",
+            "Detect charts, presentation tables, and multi-panel or geospatial views, then run the matching ledgers (`xpd charts`, `xpd tables`, `xpd views`).",
         ));
     }
     if has_any(intent, PERF_TERMS) {
@@ -647,7 +620,6 @@ fn default_questions(workspace: &WorkspaceSnapshot) -> Vec<ClarifyingQuestion> {
         "Build or improve a data or ML pipeline".to_owned(),
         "Clean up, harden, or speed up existing code".to_owned(),
         "Design or review charts and tables".to_owned(),
-        "Create a ManimGX explainer animation".to_owned(),
         "Formulate or check a mathematical optimization model".to_owned(),
         "Build, review, or optimize a DSPy 3.5 program".to_owned(),
     ];

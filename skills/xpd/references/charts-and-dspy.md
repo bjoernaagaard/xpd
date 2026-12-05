@@ -4,9 +4,9 @@ Read this file when running `xpd present`, `xpd charts`, `xpd tables`, `xpd view
 Pull focused checklists with `xpd <workflow> --questions --format json` and verify APIs with
 `xpd find` and `xpd api`.
 
-## `xpd present` (`charts`, `tables`, `views`, `animate`)
+## `xpd present` (`charts`, `tables`, `views`)
 
-`xpd present <paths>` surveys all four data presentation tracks in parallel, recommends the tracks
+`xpd present <paths>` surveys all three data presentation tracks in parallel, recommends the tracks
 that match detected artifacts or open ledgers, and coordinates durable multi-track runs via
 `xpd present start|select|advance|status|resume`.
 
@@ -15,7 +15,6 @@ that match detected artifacts or open ledgers, and coordinates durable multi-tra
 | `charts` | `xpd charts` | Single-panel statistical charts in Plotly, Matplotlib, Seaborn, pandas, and JS/TS Plotly (110 principles) |
 | `tables` | `xpd tables` | Presentation tables and data grids in great-tables `GT`, pandas `Styler`, `go.Table`, Dash AG Grid, and AG Grid React/Community (45 principles); start a new table from `xpd api xpd/recipe/great-table` |
 | `views` | `xpd views` | Multi-panel layouts, Dash dashboards, geospatial maps, networks, hierarchies, flows, and report narrative (69 principles) |
-| `animate` | `xpd animate` | Editable `ManimGX` motion explainers, previews, and final renders (see `xpd-animate`) |
 
 - **New figure**: create a chart, table, or view with `xpd <track> create start <spec.json>`, never
   by free-hand code. Run `xpd <track> create forms` for the forms, tasks, and column roles, declare

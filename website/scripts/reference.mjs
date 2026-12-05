@@ -44,8 +44,6 @@ function mcpListing(xpd, python) {
 
 const NO_EXAMPLE = {
   'xpd lsp': 'It speaks the Language Server Protocol on stdin, which no shell line shows.',
-  animate_render: 'It needs the managed ManimGX runtime.',
-  animate_artifact: 'It needs an artifact from a completed local render.',
   discovery_gate: 'Its arguments hold a discovery record, which is 28 kB for samples/pipeline.',
 };
 
