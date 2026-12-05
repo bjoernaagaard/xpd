@@ -60,7 +60,7 @@ Doctor manages a guard pair in every directory listed in `[tool.pytest].testpath
 | --- | --- | --- | --- |
 | `completed` | Writes, lock refresh, and verification all succeeded. | Converged | `0` |
 | `rolled-back` | Writing files, `uv lock`, or the verify probes failed. The `error` field holds the failing step's output. | Restored to their exact pre-apply bytes, and files that apply created are removed | `1` |
-| `failed` | Blocking conflicts stopped the run before any write. The `error` field lists every conflict. | Unchanged | `1` |
+| `failed` | Blocking conflicts stopped the run before any write, or a rollback restore/removal failed after a post-write error. The `error` field lists every conflict or both the trigger and restore errors with affected paths. | Unchanged on pre-write refusal; partially restored when rollback fails | `1` |
 
 ## Composable overlays
 

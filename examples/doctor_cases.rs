@@ -163,6 +163,10 @@ fn run() -> Result<usize> {
             "exclude_newer_package_user_owned",
             case_exclude_newer_package_user_owned,
         ),
+        (
+            "u57_convergence_parity_and_write_surface",
+            case_u57_convergence_parity_and_write_surface,
+        ),
     ];
     suites.extend(ruff_cases::suites());
     suites.extend(pytest_cases::suites());
@@ -1355,6 +1359,177 @@ fn case_exclude_newer_package_user_owned(h: &Harness) -> Result<()> {
     ensure!(
         !diff_other.contains("exclude-newer-package"),
         "other-cutoff packaged plan diff must not touch exclude-newer-package: {diff_other}"
+    );
+    Ok(())
+}
+
+fn verify_u57_spec_parity(h: &Harness) -> Result<()> {
+    let core = xpd_json(h, &h.scratch, &["doctor", "--dump-spec"], 0)?;
+    ensure!(
+        core["pins"]["ruff"].as_str() == Some("0.17.6")
+            && core["pins"]["ty"].as_str() == Some("1.1.0")
+            && core["pins"]["pytest"].as_str() == Some("9.2.0")
+            && core["ty"]["return_type_inference"].is_null()
+            && core["ruff"]["banned_api"]["typing.cast"].is_string()
+            && core["ruff"]["banned_api"].get("pytest.skip").is_none(),
+        "core dump-spec regressed protected pins, pure-python boundary, or banned-api"
+    );
+    let core_ignore: Vec<&str> = core["ruff"]["ignore"]
+        .as_array()
+        .context("core ruff.ignore")?
+        .iter()
+        .filter_map(Value::as_str)
+        .collect();
+    for expected in ["ANN401", "TC001", "TC002", "TC003"] {
+        ensure!(
+            core_ignore.contains(&expected),
+            "core ruff.ignore missing {expected}"
+        );
+    }
+    for protected in [
+        "TC004", "TC005", "PGH003", "PYI010", "PYI033", "RUF045", "RUF100",
+    ] {
+        ensure!(
+            !core_ignore.contains(&protected),
+            "core ruff.ignore must not ignore protected rule {protected}"
+        );
+    }
+    let lb = xpd_json(
+        h,
+        &h.scratch,
+        &["doctor", "--dump-spec", "--overlay", "legacy-baseline"],
+        0,
+    )?;
+    ensure!(
+        lb["ty"]["baseline"].as_str() == Some("ty-baseline.json"),
+        "legacy-baseline spec missing default baseline"
+    );
+    let pb = xpd_json(
+        h,
+        &h.scratch,
+        &["doctor", "--dump-spec", "--overlay", "perf,bench"],
+        0,
+    )?;
+    ensure!(
+        pb["packaging"]["extra_groups"]["perf"]
+            .as_array()
+            .is_some_and(|a| a.len() == 4)
+            && pb["packaging"]["extra_groups"]["bench"]
+                .as_array()
+                .is_some_and(|a| a.len() == 4),
+        "perf/bench dependency group counts regressed"
+    );
+    let pure_py = xpd_json(
+        h,
+        &h.scratch,
+        &["doctor", "--dump-spec", "--overlay", "pure-python"],
+        0,
+    )?;
+    ensure!(
+        pure_py["ty"]["return_type_inference"].as_str() == Some("always"),
+        "pure-python overlay missing return_type_inference = always"
+    );
+    Ok(())
+}
+
+fn seed_unrelated_files(dir: &Path) -> Result<Vec<(String, String)>> {
+    let unrelated = [
+        (".editorconfig", "root = true\n"),
+        (".github/workflows/ci.yml", "name: ci\n"),
+        (".pre-commit-config.yaml", "repos: []\n"),
+        ("mypy.ini", "[mypy]\nstrict = true\n"),
+    ];
+    let mut hashes = Vec::new();
+    for (rel, body) in unrelated {
+        let path = dir.join(rel);
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        fs::write(&path, body)?;
+        hashes.push((rel.to_owned(), sha256_hex(body.as_bytes())));
+    }
+    Ok(hashes)
+}
+
+fn case_u57_convergence_parity_and_write_surface(h: &Harness) -> Result<()> {
+    verify_u57_spec_parity(h)?;
+
+    let pkg = h.repo("u57-pkg-write-surface")?;
+    write_legacy_profile_fixture(&pkg, &format!("{LEGACY_PROFILE_BASE}{COOLDOWN_TY_FIXTURE}"))?;
+    fs::write(pkg.join(".python-version"), "3.14\n")?;
+    let unrelated_pkg = seed_unrelated_files(&pkg)?;
+    let common_pkg = git_common_dir(h, &pkg)?;
+
+    let plan = xpd_json(h, &pkg, &["doctor", "--format", "json"], 0)?;
+    ensure!(
+        !plan["overlays"]
+            .as_array()
+            .is_some_and(|o| o.iter().any(|v| v.as_str() == Some("pure-python"))),
+        "Core package must not auto-enable pure-python"
+    );
+    ensure!(
+        ledger_artifacts(&common_pkg).is_empty(),
+        "read-only plan created durable ledger"
+    );
+
+    xpd_json(h, &pkg, &["doctor", "--apply", "--format", "json"], 0)?;
+    for (rel, expected_hash) in &unrelated_pkg {
+        let actual = sha256_hex(&fs::read(pkg.join(rel))?);
+        ensure!(
+            actual == *expected_hash,
+            "package --apply mutated unrelated file `{rel}`"
+        );
+    }
+    let after_first = tree_digest(&pkg)?;
+    xpd_json(h, &pkg, &["doctor", "--apply", "--format", "json"], 0)?;
+    let changed_second: Vec<String> = describe_tree_change(&after_first, &tree_digest(&pkg)?)
+        .into_iter()
+        .filter(|p| !p.starts_with(".git/"))
+        .collect();
+    ensure!(
+        changed_second.is_empty(),
+        "second package --apply changed project bytes: {changed_second:?}"
+    );
+    xpd_json(h, &pkg, &["doctor", "--check", "--format", "json"], 0)?;
+
+    let script = h.repo("u57-script-write-surface")?;
+    fs::write(
+        script.join("tool.py"),
+        "# /// script\n# requires-python = \">=3.14\"\n# dependencies = []\n# ///\nprint(1)\n",
+    )?;
+    fs::write(
+        script.join("pyproject.toml"),
+        "[tool.ty.project-manager]\nproject = \"uv\"\n",
+    )?;
+    let unrelated_script = seed_unrelated_files(&script)?;
+    xpd_json(h, &script, &["doctor", "--apply", "--format", "json"], 0)?;
+    for (rel, expected_hash) in &unrelated_script {
+        let actual = sha256_hex(&fs::read(script.join(rel))?);
+        ensure!(
+            actual == *expected_hash,
+            "script --apply mutated unrelated file `{rel}`"
+        );
+    }
+    ensure!(
+        !script.join("uv.lock").exists(),
+        "tool-only PEP 723 script apply must not create root uv.lock"
+    );
+    let script_after_first = tree_digest(&script)?;
+    xpd_json(h, &script, &["doctor", "--apply", "--format", "json"], 0)?;
+    let script_changed: Vec<String> =
+        describe_tree_change(&script_after_first, &tree_digest(&script)?)
+            .into_iter()
+            .filter(|p| !p.starts_with(".git/"))
+            .collect();
+    ensure!(
+        script_changed.is_empty(),
+        "second script --apply changed project bytes: {script_changed:?}"
+    );
+    let script_replan = xpd_json(h, &script, &["doctor", "--format", "json"], 0)?;
+    ensure!(
+        script_replan["diff"].as_str() == Some(""),
+        "converged script replan must have empty diff: {}",
+        script_replan["diff"]
     );
     Ok(())
 }

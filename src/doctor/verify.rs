@@ -66,7 +66,7 @@ const TY_CONFIG_DIAGNOSTICS: [&str; 7] = [
 const DEFAULT_TEST_DIRS: [&str; 2] = ["tests", "e2e"];
 
 /// Directory names never scanned for PEP 723 scripts or sidecar locks.
-const SKIPPED_SCAN_DIRS: [&str; 2] = ["__pycache__", "node_modules"];
+const SKIPPED_SCAN_DIRS: [&str; 3] = ["__pycache__", "node_modules", "target"];
 
 /// Result of running live toolchain probes against a repository.
 #[derive(Debug, Clone, Default, Serialize)]
