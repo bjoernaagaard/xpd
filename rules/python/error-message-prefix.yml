@@ -1,6 +1,6 @@
 id: error-message-prefix
 language: python
-severity: warning
+severity: info
 message: This error message starts with a value, so a line copied from a log does not search back to this raise. Start it with fixed words, and put the values after them.
 rule:
   kind: string
@@ -11,3 +11,4 @@ rule:
     inside:
       kind: call
       inside: { kind: raise_statement }
+metadata: { style: house }

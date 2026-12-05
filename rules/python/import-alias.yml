@@ -1,6 +1,6 @@
 id: import-alias
 language: python
-severity: warning
+severity: info
 message: Renaming $NAME to $ALIAS on import gives one symbol two names and breaks plain-text search. Import $NAME under its real name or qualify it with its module.
 rule:
   kind: aliased_import
@@ -66,10 +66,11 @@ utils:
           - inside: { kind: import_from_statement, has: { field: module_name, regex: ^array_api_compat$ } }
           - has: { field: name, regex: ^numpy$ }
           - has: { field: alias, regex: ^xp$ }
+metadata: { style: house }
 ---
 id: import-alias
 language: python
-severity: warning
+severity: info
 message: Aliasing $NAME as $ALIAS uses a non-standard module alias. Import $NAME without an alias so every file uses the same module name.
 rule:
   kind: aliased_import
@@ -112,13 +113,15 @@ utils:
       - all: [{ has: { field: name, regex: ^torch\.nn$ } }, { has: { field: alias, regex: ^nn$ } }]
       - all: [{ has: { field: name, regex: ^torch\.nn\.functional$ } }, { has: { field: alias, regex: ^F$ } }]
       - all: [{ has: { field: name, regex: ^jax\.numpy$ } }, { has: { field: alias, regex: ^jnp$ } }]
+metadata: { style: house }
 ---
 id: import-alias
 language: python
-severity: warning
+severity: info
 ignores: ["**/__init__.py"]
 message: Redundant re-export alias $SAME as $SAME outside __init__.py creates a second import path. Import $SAME from its defining module directly.
 rule:
   any:
     - pattern: from $MOD import $$$BEFORE, $SAME as $SAME
     - pattern: import $$$BEFORE, $SAME as $SAME
+metadata: { style: house }

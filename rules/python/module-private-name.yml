@@ -1,6 +1,6 @@
 id: module-private-name
 language: python
-severity: warning
+severity: info
 message: $NAME is a module level name that starts with an underscore. Give it a public name, and list the names callers may import in __all__.
 rule:
   not:
@@ -33,3 +33,4 @@ utils:
     any:
       - inside: { kind: module }
       - inside: { kind: decorated_definition, inside: { kind: module } }
+metadata: { style: house }
