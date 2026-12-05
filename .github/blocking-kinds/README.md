@@ -12,18 +12,35 @@ the expressions apart, when a name they read is written between them, or when th
 function whose result changes. Run `python3 tools/oracle_label.py --xpd target/release/xpd
 --write` after a change to either kind, and `--check` to prove the rows still match what xpd
 reports. The other rows come from urllib3 at `90afd7d8`, PUDL at `838aed4`, click at `08b803c`
-and attrs at `024bf01`, labelled by hand with the oracle named in each row.
+and attrs at `024bf01`, labelled by hand with the oracle named in each row. The `untangle
+unreferenced` rows of OpenBB at `97d575e` and superset at `0637845` come from a script that
+applies the same oracle to every Python finding: the label is false when `git grep -w` finds the
+name on any line outside the definition, or when `ruff --select F821` finds a new undefined name
+in the file once the definition is deleted. OpenBB has 116 Python findings, all labelled. superset
+has 142 findings, and only its 84 Python findings are labelled, since `ruff` cannot check the 58
+JS and TS ones. httpx has no `untangle unreferenced` finding.
 
-`.github/scripts/check_blocking_gate.py` reads this file and `src/ledger/blocking_kinds.txt`.
-A kind may be in `blocking_kinds.txt` only when its rows here number at least 30, come from at
-least 2 repositories, are at least 90% `true`, and have a Wilson 95% lower bound of at least
-75%. A `true` label means the oracle could not prove the finding wrong.
+## Dev and held-out repositories
 
-| Kind | True | Labelled | Repositories | Blocks |
-| --- | --- | --- | --- | --- |
-| `optimize repeated-call` | 594 | 616 | 6 | yes |
-| `optimize repeated-mask` | 50 | 51 | 3 | yes |
-| `untangle unreferenced` | 36 | 36 | 3 | yes |
+Each `[[repo]]` of `tools/oracle_corpus.toml` has a `split`. The detectors were tuned against the
+`dev` repositories, `pudl`, `urllib3`, `click` and `attrs`. The `heldout` repositories, `OpenBB`,
+`superset` and `httpx`, measure whether a kind still holds on code it was not tuned on. Every
+`repo` in `labels.csv` must appear in the corpus with `split` `dev` or `heldout`, or the gate fails.
+
+`.github/scripts/check_blocking_gate.py` reads this file, `tools/oracle_corpus.toml` and
+`src/ledger/blocking_kinds.txt`. A kind may be in `blocking_kinds.txt` only when its rows clear
+both bars. A `true` label means the oracle could not prove the finding wrong.
+
+| Bar | Rows | Labels | Repositories | Precision | Wilson 95% lower bound |
+| --- | --- | --- | --- | --- | --- |
+| Overall | all | at least 30 | at least 2 | at least 90% | at least 75% |
+| Held-out | `heldout` repositories only | at least 10 | at least 2 | at least 90% | at least 75% |
+
+| Kind | True | Labelled | Repositories | Held-out true | Held-out labelled | Held-out repositories | Blocks |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `optimize repeated-call` | 594 | 616 | 6 | 488 | 510 | OpenBB, superset | yes |
+| `optimize repeated-mask` | 50 | 51 | 3 | 31 | 31 | OpenBB, superset | yes |
+| `untangle unreferenced` | 222 | 236 | 5 | 186 | 200 | OpenBB, superset | yes |
 
 No `harden` kind has an oracle that can prove a finding wrong without running the tests, so
 every `harden` finding stays advice. At the corpus commits, `flaky-test` has 67 findings in 5

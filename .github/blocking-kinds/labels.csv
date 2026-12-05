@@ -235,6 +235,122 @@ untangle,test-only-helper,urllib3,90afd7d8,src/urllib3/contrib/socks.py:173,fals
 untangle,test-only-helper,urllib3,90afd7d8,src/urllib3/fields.py:117,false,"package layout, project docs, GitHub code search",the project's own documentation names it as public API
 untangle,test-only-helper,urllib3,90afd7d8,src/urllib3/fields.py:135,false,"package layout, project docs, GitHub code search",the project's own documentation names it as public API
 untangle,test-only-helper,urllib3,90afd7d8,src/urllib3/fields.py:31,true,"package layout, project docs, GitHub code search","shipped, undocumented, no outside caller found"
+untangle,unreferenced,OpenBB,97d575e,assets/scripts/generate_extension_data.py:19,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/analyst_estimates.py:15,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/analyst_estimates.py:27,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/analyst_search.py:13,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/analyst_search.py:28,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/calendar_events.py:15,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/calendar_events.py:26,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/commodity_psd_report.py:25,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/commodity_psd_report.py:9,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/compare_groups.py:11,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/compare_groups.py:7,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/cot.py:15,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/cot.py:32,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/cot_search.py:10,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/cot_search.py:20,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/country_profile.py:25,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/crypto_search.py:10,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/crypto_search.py:16,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/currency_pairs.py:10,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/currency_pairs.py:18,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/currency_snapshots.py:47,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/discovery_filings.py:18,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/discovery_filings.py:40,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/earnings_call_transcript.py:16,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/earnings_call_transcript.py:34,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/equity_nbbo.py:10,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/equity_nbbo.py:24,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/equity_ownership.py:15,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/equity_ownership.py:27,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/equity_peers.py:13,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/equity_peers.py:25,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/esg_score.py:18,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/esg_score.py:30,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/esg_sector.py:19,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/esg_sector.py:7,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/etf_historical_nav.py:15,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/etf_historical_nav.py:27,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/etf_performance.py:35,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/executive_compensation.py:15,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/executive_compensation.py:27,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/export_destinations.py:10,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/export_destinations.py:16,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/financial_attributes.py:45,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/forward_ebitda_estimates.py:15,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/forward_ebitda_estimates.py:30,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/forward_eps_estimates.py:15,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/forward_eps_estimates.py:30,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/forward_pe_estimates.py:13,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/forward_pe_estimates.py:28,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/forward_sales_estimates.py:15,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/forward_sales_estimates.py:30,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/government_trades.py:16,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/government_trades.py:36,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/historical_attributes.py:59,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/historical_employees.py:15,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/historical_employees.py:33,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/historical_market_cap.py:15,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/historical_market_cap.py:33,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/industry_pe.py:12,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/industry_pe.py:16,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/key_executives.py:10,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/key_executives.py:22,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/key_metrics.py:15,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/key_metrics.py:27,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/latest_attributes.py:34,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/lbma_fixing.py:16,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/lbma_fixing.py:37,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/market_snapshots.py:10,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/market_snapshots.py:14,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/options_snapshots.py:15,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/options_snapshots.py:19,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/options_unusual.py:13,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/options_unusual.py:28,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/primary_dealer_fails.py:28,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/primary_dealer_positioning.py:28,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/recent_performance.py:13,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/recent_performance.py:25,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/revenue_business_line.py:12,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/revenue_business_line.py:24,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/revenue_geographic.py:12,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/revenue_geographic.py:24,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/risk_premium.py:13,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/risk_premium.py:9,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/search_attributes.py:10,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/search_attributes.py:17,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/search_financial_attributes.py:10,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/search_financial_attributes.py:17,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/sector_pe.py:12,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/sector_pe.py:16,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/sector_performance.py:13,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/sector_performance.py:9,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/share_statistics.py:18,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/share_statistics.py:30,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/short_volume.py:15,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/short_volume.py:21,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/sp500_multiples.py:55,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/sp500_multiples.py:70,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/top_retail.py:15,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/top_retail.py:21,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/trailing_dividend_yield.py:15,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/trailing_dividend_yield.py:25,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/core/openbb_core/provider/standard_models/world_news.py:56,false,"delete the definition, then ruff F821 and git grep","wrong: git grep -w names it on 3 other lines, first examples/platform_standardization.ipynb:455"
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/obbject_extensions/charting/openbb_charting/core/plotly_ta/plugins/overlap_plugin.py:17,false,"delete the definition, then ruff F821 and git grep","wrong: git grep -w names it on 2 other lines, first openbb_platform/obbject_extensions/charting/openbb_charting/core/plotly_ta/plugins/overlap_plugin.py:1"
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/obbject_extensions/charting/openbb_charting/query_params.py:263,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/providers/bls/hatch_build.py:29,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/providers/ecb/hatch_build.py:48,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/providers/eia/hatch_build.py:29,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/providers/finra/hatch_build.py:20,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/providers/finra/openbb_finra/scripts/finra_ticker_data.py:219,false,"delete the definition, then ruff F821 and git grep","wrong: git grep -w names it on 1 other lines, first openbb_platform/providers/finra/openbb_finra/scripts/finra_ticker_data.py:414"
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/providers/finra/openbb_finra/scripts/finra_ticker_data.py:372,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/providers/finra/openbb_finra/scripts/finra_trace_data.py:436,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/providers/imf/hatch_build.py:35,false,"delete the definition, then ruff F821 and git grep","wrong: git grep -w names it on 1 other lines, first openbb_platform/providers/imf/hatch_build.py:127"
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/providers/imf/hatch_build.py:52,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/providers/imf/openbb_imf/models/indicator_metadata.py:10,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/providers/imf/openbb_imf/models/indicator_metadata.py:59,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,OpenBB,97d575e,openbb_platform/providers/oecd/hatch_build.py:48,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
 untangle,unreferenced,attrs,024bf01,typing_tests/baseline.py:382,true,"delete the definition, then ruff F821 and git grep","right: nothing names it; it is a case for a type checker, which the oracle does not run"
 untangle,unreferenced,attrs,024bf01,typing_tests/converters.py:104,true,"delete the definition, then ruff F821 and git grep","right: nothing names it; it is a case for a type checker, which the oracle does not run"
 untangle,unreferenced,pudl,838aed4,src/pudl/analysis/allocate_gen_fuel.py:1934,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
@@ -270,6 +386,90 @@ untangle,unreferenced,pudl,838aed4,src/pudl/transform/ferc1.py:1649,true,"delete
 untangle,unreferenced,pudl,838aed4,src/pudl/transform/ferc1.py:1869,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
 untangle,unreferenced,pudl,838aed4,src/pudl/transform/ferc1.py:1890,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
 untangle,unreferenced,pudl,838aed4,src/pudl/transform/ferc1.py:2037,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,superset,0637845,examples/asset_metadata_translation/seed.py:69,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,superset,0637845,superset-extensions-cli/src/superset_extensions_cli/utils.py:153,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,superset,0637845,superset-extensions-cli/src/superset_extensions_cli/utils.py:158,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,superset,0637845,superset/canvas/data.py:99,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,superset,0637845,superset/charts/schemas.py:1858,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,superset,0637845,superset/charts/schemas.py:506,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,superset,0637845,superset/commands/database/ssh_tunnel/exceptions.py:34,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,superset,0637845,superset/commands/database/ssh_tunnel/exceptions.py:38,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,superset,0637845,superset/commands/database/ssh_tunnel/exceptions.py:51,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,superset,0637845,superset/commands/database/ssh_tunnel/exceptions.py:64,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,superset,0637845,superset/commands/query/exceptions.py:39,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,superset,0637845,superset/commands/report/exceptions.py:115,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,superset,0637845,superset/commands/report/exceptions.py:234,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,superset,0637845,superset/commands/report/exceptions.py:425,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,superset,0637845,superset/commands/report/exceptions.py:430,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,superset,0637845,superset/commands/report/exceptions.py:594,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,superset,0637845,superset/commands/theme/exceptions.py:42,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,superset,0637845,superset/commands/theme/exceptions.py:67,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,superset,0637845,superset/common/not_authorized_object.py:22,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,superset,0637845,superset/common/not_authorized_object.py:33,false,"delete the definition, then ruff F821 and git grep","wrong: git grep -w names it on 2 other lines, first superset/common/not_authorized_object.py:27"
+untangle,unreferenced,superset,0637845,superset/common/utils/dataframe_utils.py:56,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,superset,0637845,superset/connectors/sqla/models.py:1292,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,superset,0637845,superset/connectors/sqla/utils.py:271,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,superset,0637845,superset/daos/exceptions.py:43,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,superset,0637845,superset/db_engine_specs/lib.py:591,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,superset,0637845,superset/db_engine_specs/lint_metadata.py:409,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,superset,0637845,superset/distributed_lock/types.py:20,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,superset,0637845,superset/examples/birth_names.py:94,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,superset,0637845,superset/examples/world_bank.py:46,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,superset,0637845,superset/exceptions.py:204,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,superset,0637845,superset/exceptions.py:208,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,superset,0637845,superset/exceptions.py:212,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,superset,0637845,superset/exceptions.py:220,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,superset,0637845,superset/explore/exceptions.py:44,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,superset,0637845,superset/explore/exceptions.py:48,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,superset,0637845,superset/extensions/exceptions.py:27,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,superset,0637845,superset/extensions/exceptions.py:31,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,superset,0637845,superset/extensions/exceptions.py:35,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,superset,0637845,superset/extensions/exceptions.py:39,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,superset,0637845,superset/extensions/exceptions.py:43,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,superset,0637845,superset/extensions/exceptions.py:47,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,superset,0637845,superset/extensions/metadb.py:103,false,"delete the definition, then ruff F821 and git grep","wrong: git grep -w names it on 3 other lines, first setup.py:67"
+untangle,unreferenced,superset,0637845,superset/extensions/metadb.py:197,false,"delete the definition, then ruff F821 and git grep","wrong: git grep -w names it on 3 other lines, first superset/extensions/metadb.py:509"
+untangle,unreferenced,superset,0637845,superset/extensions/metadb.py:212,false,"delete the definition, then ruff F821 and git grep","wrong: git grep -w names it on 2 other lines, first superset/extensions/metadb.py:542"
+untangle,unreferenced,superset,0637845,superset/extensions/metadb.py:247,false,"delete the definition, then ruff F821 and git grep","wrong: git grep -w names it on 1 other lines, first superset/extensions/metadb.py:360"
+untangle,unreferenced,superset,0637845,superset/extensions/metadb.py:260,false,"delete the definition, then ruff F821 and git grep","wrong: git grep -w names it on 5 other lines, first setup.py:70"
+untangle,unreferenced,superset,0637845,superset/forms.py:27,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,superset,0637845,superset/mcp_service/chart/schemas.py:335,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,superset,0637845,superset/mcp_service/common/error_schemas.py:132,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,superset,0637845,superset/mcp_service/mcp_config.py:1000,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,superset,0637845,superset/mcp_service/mcp_config.py:1042,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,superset,0637845,superset/mcp_service/utils/schema_utils.py:336,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,superset,0637845,superset/mcp_service/utils/schema_utils.py:370,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,superset,0637845,superset/mcp_service/utils/schema_utils.py:400,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,superset,0637845,superset/mcp_service/utils/url_utils.py:33,false,"delete the definition, then ruff F821 and git grep","wrong: git grep -w names it on 1 other lines, first superset/mcp_service/utils/url_utils.py:99"
+untangle,unreferenced,superset,0637845,superset/mcp_service/utils/url_utils.py:76,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,superset,0637845,superset/mcp_service/widgets/utils.py:57,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,superset,0637845,superset/models/helpers.py:2194,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,superset,0637845,superset/security/manager.py:382,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,superset,0637845,superset/sql_lab.py:105,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,superset,0637845,superset/subjects/filters.py:148,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,superset,0637845,superset/subjects/schemas.py:39,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,superset,0637845,superset/subjects/types.py:27,false,"delete the definition, then ruff F821 and git grep","wrong: git grep -w names it on 123 other lines, first superset-frontend/src/features/databases/DatabaseModal/index.test.tsx:43"
+untangle,unreferenced,superset,0637845,superset/superset_typing.py:73,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,superset,0637845,superset/tags/core.py:81,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,superset,0637845,superset/tags/exceptions.py:23,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,superset,0637845,superset/utils/cache.py:237,false,"delete the definition, then ruff F821 and git grep","wrong: git grep -w names it on 2 other lines, first superset/dashboards/api.py:746"
+untangle,unreferenced,superset,0637845,superset/utils/core.py:1500,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,superset,0637845,superset/utils/core.py:1508,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,superset,0637845,superset/utils/decorators.py:198,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,superset,0637845,superset/utils/log.py:595,false,"delete the definition, then ruff F821 and git grep","wrong: git grep -w names it on 1 other lines, first superset/config.py:94"
+untangle,unreferenced,superset,0637845,superset/utils/network.py:253,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,superset,0637845,superset/utils/rison_filters.py:266,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,superset,0637845,superset/utils/urls.py:87,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,superset,0637845,superset/versioning/changes/normalization.py:44,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,superset,0637845,superset/versioning/schemas.py:157,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,superset,0637845,superset/views/base.py:174,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,superset,0637845,superset/views/chart/filters.py:26,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,superset,0637845,superset/views/database/views.py:31,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,superset,0637845,superset/views/filters.py:105,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,superset,0637845,superset/views/filters.py:122,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,superset,0637845,superset/views/sql_lab/schemas.py:23,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,superset,0637845,superset/views/utils.py:478,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
+untangle,unreferenced,superset,0637845,superset/views/utils.py:666,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
 untangle,unreferenced,urllib3,90afd7d8,dummyserver/socketserver.py:146,true,"delete the definition, then ruff F821 and git grep",right: nothing names it
 optimize,repeated-call,OpenBB,97d575e,cli/openbb_cli/codegen/package_gen.py:194,true,"Python ast: matching expression, control flow, writes and impure calls between the lines","`dotted.replace('.', '_')` matches on lines 194, 195"
 optimize,repeated-call,OpenBB,97d575e,cli/openbb_cli/codegen/post_gen.py:547,true,"Python ast: matching expression, control flow, writes and impure calls between the lines","`filter_user_params(spec.cmd_spec.get('parameters') or [])` matches on lines 547, 581"

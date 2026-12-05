@@ -3,39 +3,46 @@ name = "pudl"
 url = "https://github.com/catalyst-cooperative/pudl"
 commit = "838aed427e5a82e7d71e16d9a9b2647e368ead0b"
 label = "838aed4"
+split = "dev"
 
 [[repo]]
 name = "urllib3"
 url = "https://github.com/urllib3/urllib3.git"
 commit = "90afd7d87cb348c16094cc24493971324be928a0"
 label = "90afd7d8"
+split = "dev"
 
 [[repo]]
 name = "click"
 url = "https://github.com/pallets/click.git"
 commit = "fa95fbdf3937007169ef6fd22c1c445a578d8a2c"
 label = "fa95fbd"
+split = "dev"
 
 [[repo]]
 name = "httpx"
 url = "https://github.com/encode/httpx.git"
 commit = "e347fb5e93b91f7cf63a575f595f33db8d90fe20"
 label = "e347fb5"
+split = "heldout"
 
 [[repo]]
 name = "attrs"
 url = "https://github.com/python-attrs/attrs.git"
 commit = "10d27ac3aeddf1bca408ea8b7110683a0e19f788"
 label = "10d27ac"
+split = "dev"
 
 [[repo]]
 name = "OpenBB"
 url = "https://github.com/OpenBB-finance/OpenBB"
 commit = "97d575ea360144bafb71e986040f27f9df5d6cef"
 label = "97d575e"
+split = "heldout"
 
 [[repo]]
 name = "superset"
 url = "https://github.com/apache/superset"
 commit = "06378452626e5aeb17e1469a8776678eb885ab2a"
 label = "0637845"
+split = "heldout"
