@@ -52,6 +52,7 @@ pub(crate) mod twins;
 pub(crate) mod workflow_registry;
 pub(crate) use workflow_registry::WorkflowId;
 
+use crate::optimize::pytest_capture::PytestCapture;
 use crate::output::Format;
 use workflow_registry::{
     BlockingPolicy, ChecklistPolicy, FeatureEvidencePolicy, HeadMeasurementPolicy,
@@ -659,7 +660,31 @@ impl<K: LedgerKind> Select<K> {
         ) -> Result<SurveyOutput<K, R>>,
         header: impl FnOnce(&Ledger<K, R>) -> String,
     ) -> Result<ExitCode> {
-        self.print_with_package_probe(default, adapter, survey, header, |_| true)
+        self.print_ledger(default, adapter, survey, header, |_| true, None)
+    }
+
+    /// Prints the ledger of standalone `xpd optimize` with the recorded pytest run of
+    /// `--pytest-capture` beside it. A ledger stage takes no capture.
+    pub(crate) fn print_with_pytest_capture<R: Serialize>(
+        self,
+        default: Format,
+        adapter: Option<&str>,
+        survey: impl Fn(
+            &[PathBuf],
+            Tree<'_>,
+            Option<&Path>,
+            &str,
+            Option<&str>,
+            AdapterPolicy,
+        ) -> Result<SurveyOutput<K, R>>,
+        header: impl FnOnce(&Ledger<K, R>) -> String,
+        pytest: PytestCapture,
+    ) -> Result<ExitCode> {
+        anyhow::ensure!(
+            self.action.is_none(),
+            "--pytest-capture is only available on standalone `xpd optimize`, not a ledger stage"
+        );
+        self.print_ledger(default, adapter, survey, header, |_| true, Some(pytest))
     }
 
     /// Prints a ledger with Python package suggestions only when the survey needs them.
@@ -677,6 +702,32 @@ impl<K: LedgerKind> Select<K> {
         ) -> Result<SurveyOutput<K, R>>,
         header: impl FnOnce(&Ledger<K, R>) -> String,
         needs_python_packages: impl FnOnce(&R) -> bool,
+    ) -> Result<ExitCode> {
+        self.print_ledger(
+            default,
+            adapter,
+            survey,
+            header,
+            needs_python_packages,
+            None,
+        )
+    }
+
+    fn print_ledger<R: Serialize>(
+        self,
+        default: Format,
+        adapter: Option<&str>,
+        survey: impl Fn(
+            &[PathBuf],
+            Tree<'_>,
+            Option<&Path>,
+            &str,
+            Option<&str>,
+            AdapterPolicy,
+        ) -> Result<SurveyOutput<K, R>>,
+        header: impl FnOnce(&Ledger<K, R>) -> String,
+        needs_python_packages: impl FnOnce(&R) -> bool,
+        pytest: Option<PytestCapture>,
     ) -> Result<ExitCode> {
         if let Some(action) = self.action {
             return run_stage::run_ledger_action(action, self.format.unwrap_or(default), survey);
@@ -761,6 +812,7 @@ impl<K: LedgerKind> Select<K> {
             listed,
         );
         ledger.coverage = coverage;
+        ledger.pytest = pytest;
         print_ledger_output(
             &mut ledger,
             &raw_findings,
@@ -983,6 +1035,9 @@ pub(crate) struct Ledger<K: LedgerKind, R> {
     /// Deterministic module and checklist review coverage counters.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) coverage: Option<packets::ReviewCoverage>,
+    /// With `xpd optimize --pytest-capture`: the recorded pytest run, read without running it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) pytest: Option<PytestCapture>,
 }
 
 impl<K: LedgerKind, R> Ledger<K, R> {
@@ -1042,6 +1097,7 @@ impl<K: LedgerKind, R> Ledger<K, R> {
             clusters: None,
             packet: None,
             coverage: None,
+            pytest: None,
         }
     }
 
