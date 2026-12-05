@@ -5,6 +5,7 @@
 //! cargo run --example doctor_cases -- target/debug/xpd
 //! ```
 
+use std::collections::BTreeMap;
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -31,6 +32,7 @@ struct Harness {
     xpd: PathBuf,
     scratch: PathBuf,
     xdg: PathBuf,
+    uv_cache: PathBuf,
 }
 
 impl Harness {
@@ -39,7 +41,14 @@ impl Harness {
         let _ = fs::remove_dir_all(&scratch);
         let xdg = scratch.join("empty-xdg");
         fs::create_dir_all(&xdg)?;
-        Ok(Self { xpd, scratch, xdg })
+        let uv_cache = scratch.join("uv-cache");
+        fs::create_dir_all(&uv_cache)?;
+        Ok(Self {
+            xpd,
+            scratch,
+            xdg,
+            uv_cache,
+        })
     }
 
     fn repo(&self, name: &str) -> Result<PathBuf> {
@@ -61,6 +70,7 @@ impl Harness {
         }
         if program == self.xpd.to_string_lossy() {
             cmd.env("XDG_CONFIG_HOME", &self.xdg);
+            cmd.env("UV_CACHE_DIR", &self.uv_cache);
             cmd.env("UV_LOCKED", "1");
         }
         cmd.output()
@@ -93,12 +103,255 @@ fn run() -> Result<usize> {
         .context("cannot locate xpd binary")?;
     let h = Harness::new(xpd)?;
 
+    case_ownership_baseline_zero_ledger(&h)?;
     case_preservation_and_convergence(&h)?;
     case_overlay_matrix_and_conflicts(&h)?;
     case_fail_closed_mutations(&h)?;
     case_duroxide_rollback_resume_and_debt(&h)?;
     case_schema6_migration(&h)?;
-    Ok(5)
+    Ok(6)
+}
+
+const OWNERSHIP_PYPROJECT: &str = "# User top comment must survive\n\
+[project]\n\
+name = \"owned\"\n\
+version = \"0.1.0\"\n\
+requires-python = \">=3.14\"\n\
+\n\
+[tool.custom]\n\
+keep_me = \"untouched\"\n\
+\n\
+[tool.ruff.lint]\n\
+extend-select = [\"PYI033\"]\n\
+\n\
+[tool.ruff.lint.flake8-tidy-imports.banned-api]\n\
+\"requests\".msg = \"Use httpx instead.\"\n\
+\"pytest.skip\".msg = \"stale arbitrary text from an older doctor\"\n\
+\n\
+[tool.xpd.doctor]\n\
+schema = 7\n\
+revision = 1\n\
+overlays = [\"py314\"]\n\
+\n\
+[[tool.xpd.doctor.waivers]]\n\
+id = \"ruff:S608\"\n\
+reason = \"table name is a module constant\"\n";
+
+const PRESERVED_ROOT_LINES: [&str; 5] = [
+    "# User top comment must survive",
+    "[tool.custom]",
+    "keep_me = \"untouched\"",
+    "\"requests\".msg = \"Use httpx instead.\"",
+    "reason = \"table name is a module constant\"",
+];
+
+const LEDGER_FILES: [&str; 4] = [
+    "xpd-ledger.sqlite",
+    "xpd-ledger.sqlite-wal",
+    "xpd-ledger.sqlite-shm",
+    "xpd-ledger.sqlite-journal",
+];
+
+fn write_ownership_fixture(dir: &Path) -> Result<()> {
+    fs::create_dir_all(dir.join("src/owned"))?;
+    fs::create_dir_all(dir.join("tests"))?;
+    fs::write(
+        dir.join("src/owned/__init__.py"),
+        "def add(a: int, b: int) -> int:\n    return a + b\n",
+    )?;
+    fs::write(
+        dir.join("tests/test_add.py"),
+        "from owned import add\n\n\ndef test_add() -> None:\n    assert add(2, 3) == 5\n",
+    )?;
+    fs::write(dir.join("pyproject.toml"), OWNERSHIP_PYPROJECT)?;
+    Ok(())
+}
+
+fn git_common_dir(h: &Harness, dir: &Path) -> Result<PathBuf> {
+    let out = h.cmd("git", &["rev-parse", "--git-common-dir"], dir)?;
+    ensure!(
+        out.status.success(),
+        "git rev-parse --git-common-dir failed"
+    );
+    let raw = String::from_utf8(out.stdout)?;
+    Ok(dir.join(raw.trim()))
+}
+
+fn ledger_artifacts(common_dir: &Path) -> Vec<PathBuf> {
+    LEDGER_FILES
+        .iter()
+        .map(|name| common_dir.join(name))
+        .filter(|path| path.exists())
+        .collect()
+}
+
+fn tree_digest(root: &Path) -> Result<BTreeMap<String, String>> {
+    let mut digest = BTreeMap::new();
+    let mut pending = vec![root.to_path_buf()];
+    while let Some(current) = pending.pop() {
+        for entry in fs::read_dir(&current)? {
+            let path = entry?.path();
+            let rel = path.strip_prefix(root)?.to_string_lossy().into_owned();
+            if path.is_dir() {
+                digest.insert(format!("{rel}/"), String::new());
+                pending.push(path);
+            } else {
+                digest.insert(rel, sha256_hex(&fs::read(&path)?));
+            }
+        }
+    }
+    Ok(digest)
+}
+
+fn describe_tree_change(
+    before: &BTreeMap<String, String>,
+    after: &BTreeMap<String, String>,
+) -> Vec<String> {
+    let mut changed: Vec<String> = after
+        .iter()
+        .filter(|(path, hash)| before.get(*path) != Some(*hash))
+        .map(|(path, _)| path.clone())
+        .collect();
+    changed.extend(
+        before
+            .keys()
+            .filter(|path| !after.contains_key(*path))
+            .map(|path| format!("{path} (removed)")),
+    );
+    changed
+}
+
+fn case_ownership_baseline_zero_ledger(h: &Harness) -> Result<()> {
+    let dir = h.repo("ownership-baseline")?;
+    write_ownership_fixture(&dir)?;
+    let common_dir = git_common_dir(h, &dir)?;
+    let baseline = tree_digest(&dir)?;
+    ensure!(
+        ledger_artifacts(&common_dir).is_empty(),
+        "fresh fixture already holds a durable ledger in {}",
+        common_dir.display()
+    );
+
+    let read_only: [(&str, &[&str], i32); 5] = [
+        ("plan", &["doctor", "--format", "json"], 0),
+        ("check", &["doctor", "--check", "--format", "json"], 1),
+        ("dump", &["doctor", "--dump-spec"], 0),
+        ("audit", &["audit", ".", "--format", "json"], 0),
+        (
+            "audit-strict",
+            &["audit", ".", "--strict-clean", "--format", "json"],
+            1,
+        ),
+    ];
+    let mut plan_json = Value::Null;
+    for (label, args, expected_exit) in read_only {
+        let out = h.xpd(args, &dir)?;
+        ensure!(
+            out.status.code() == Some(expected_exit),
+            "read-only `{label}` expected exit {expected_exit}, got {:?}: {}",
+            out.status.code(),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let json: Value = serde_json::from_slice(&out.stdout)
+            .with_context(|| format!("read-only `{label}` emitted invalid JSON"))?;
+        let ledgers = ledger_artifacts(&common_dir);
+        ensure!(
+            ledgers.is_empty(),
+            "read-only `{label}` created durable ledger state: {ledgers:?}"
+        );
+        let changed = describe_tree_change(&baseline, &tree_digest(&dir)?);
+        ensure!(
+            changed.is_empty(),
+            "read-only `{label}` changed project bytes: {changed:?}"
+        );
+        if label == "plan" {
+            plan_json = json;
+        }
+    }
+
+    verify_plan_ownership(&plan_json)?;
+
+    let candidate_dir = h.repo("ownership-candidate")?;
+    write_ownership_fixture(&candidate_dir)?;
+    let apply = h.xpd(&["doctor", "--apply", "--format", "json"], &candidate_dir)?;
+    ensure!(
+        apply.status.success(),
+        "ownership candidate --apply failed: {}{}",
+        String::from_utf8_lossy(&apply.stdout),
+        String::from_utf8_lossy(&apply.stderr)
+    );
+    let candidate_root = fs::read_to_string(candidate_dir.join("pyproject.toml"))?;
+    let candidate_child = fs::read_to_string(candidate_dir.join("tests/ruff.toml"))?;
+    verify_ownership_candidate(&candidate_root, &candidate_child)
+}
+
+fn verify_plan_ownership(plan: &Value) -> Result<()> {
+    let diff = plan["diff"].as_str().context("plan missing diff")?;
+    for line in diff
+        .lines()
+        .filter(|line| line.starts_with('-') && !line.starts_with("---"))
+    {
+        let removed = line[1..].trim();
+        ensure!(
+            !PRESERVED_ROOT_LINES.contains(&removed),
+            "plan diff removes user-owned line `{removed}`"
+        );
+    }
+    ensure!(
+        diff.contains("+select = [\"ALL\"]"),
+        "plan diff must converge xpd-owned ruff select = [\"ALL\"]"
+    );
+    ensure!(
+        plan["overlays"]
+            .as_array()
+            .is_some_and(|items| items.iter().any(|v| v.as_str() == Some("py314"))),
+        "plan must keep stored py314 overlay"
+    );
+    let waivers = plan["waivers"].as_array().context("plan missing waivers")?;
+    ensure!(
+        waivers.len() == 1
+            && waivers[0]["id"].as_str() == Some("ruff:S608")
+            && waivers[0]["reason"].as_str() == Some("table name is a module constant"),
+        "plan must preserve the explicit S608 waiver and its reason"
+    );
+    let managed = plan["managed_files"]
+        .as_array()
+        .context("plan missing managed_files")?;
+    for child in ["tests/conftest.py", "tests/ruff.toml"] {
+        ensure!(
+            managed
+                .iter()
+                .any(|f| f["path"].as_str() == Some(child) && f["before"].is_null()),
+            "plan must create managed child config `{child}`"
+        );
+    }
+    Ok(())
+}
+
+fn verify_ownership_candidate(root: &str, child: &str) -> Result<()> {
+    for line in PRESERVED_ROOT_LINES {
+        ensure!(
+            root.lines().any(|candidate| candidate.trim() == line),
+            "candidate pyproject.toml lost user-owned line `{line}`"
+        );
+    }
+    ensure!(
+        root.starts_with("# User top comment must survive\n"),
+        "candidate pyproject.toml moved the user top comment"
+    );
+    ensure!(
+        root.contains("overlays = [\"py314\"]"),
+        "candidate pyproject.toml lost stored py314 overlay"
+    );
+    ensure!(
+        root.contains("select = [\"ALL\"]"),
+        "candidate pyproject.toml missing xpd-owned ruff select = [\"ALL\"]"
+    );
+    ensure!(
+        child.contains("\"requests\".msg = \"Use httpx instead.\""),
+        "candidate tests/ruff.toml must inherit the custom requests ban"
+    );
+    Ok(())
 }
 
 fn case_preservation_and_convergence(h: &Harness) -> Result<()> {
@@ -364,7 +617,7 @@ version = \"0.1.0\"\n\
 requires-python = \">=3.14\"\n\
 dependencies = [\"nonexistent-package-xpd-rollback-oracle-999999==99.99.99\"]\n";
     fs::write(dir.join("pyproject.toml"), initial_toml)?;
-    let before_hash = sha256_hex(initial_toml);
+    let before_hash = sha256_hex(initial_toml.as_bytes());
 
     let failed_apply = h.xpd(
         &[
@@ -381,7 +634,7 @@ dependencies = [\"nonexistent-package-xpd-rollback-oracle-999999==99.99.99\"]\n"
         !failed_apply.status.success(),
         "fault-injected unresolvable dependency must fail apply"
     );
-    let after_hash = sha256_hex(&fs::read_to_string(dir.join("pyproject.toml"))?);
+    let after_hash = sha256_hex(&fs::read(dir.join("pyproject.toml"))?);
     ensure!(
         before_hash == after_hash,
         "rollback must restore exact pre-apply pyproject.toml SHA-256"
@@ -503,8 +756,8 @@ reason = \"constant table name\"\n",
     Ok(())
 }
 
-fn sha256_hex(text: &str) -> String {
+fn sha256_hex(bytes: &[u8]) -> String {
     let mut hasher = Sha256::new();
-    hasher.update(text.as_bytes());
+    hasher.update(bytes);
     format!("{:x}", hasher.finalize())
 }
