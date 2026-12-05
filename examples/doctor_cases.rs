@@ -21,6 +21,9 @@ use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Output};
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::thread;
 
 use anyhow::{Context, Result, ensure};
 use serde_json::Value;
@@ -167,22 +170,60 @@ fn run() -> Result<usize> {
     suites.extend(ty_cases::suites());
     suites.extend(verify_workflow_cases::suites());
 
-    let mut passed = 0usize;
-    for (name, func) in suites {
-        if let Some(ref needle) = filter
-            && !name.contains(needle.as_str())
-        {
-            continue;
-        }
-        func(&h).with_context(|| format!("oracle suite `{name}` failed"))?;
-        passed += 1;
-    }
+    let selected: Vec<SuiteEntry> = suites
+        .into_iter()
+        .filter(|(name, _)| filter.as_deref().is_none_or(|needle| name.contains(needle)))
+        .collect();
     ensure!(
-        passed > 0,
+        !selected.is_empty(),
         "filter {:?} matched zero oracle suites",
         filter.as_deref().unwrap_or("")
     );
-    Ok(passed)
+
+    run_suites_parallel(&h, &selected)
+}
+
+fn run_suites_parallel(h: &Harness, selected: &[SuiteEntry]) -> Result<usize> {
+    let total = selected.len();
+    let workers = thread::available_parallelism()
+        .map_or(4, std::num::NonZeroUsize::get)
+        .clamp(1, 8)
+        .min(total);
+    let next_index = AtomicUsize::new(0);
+    let failures: Mutex<Vec<(usize, String)>> = Mutex::new(Vec::new());
+
+    thread::scope(|scope| {
+        for _ in 0..workers {
+            scope.spawn(|| {
+                loop {
+                    let idx = next_index.fetch_add(1, Ordering::Relaxed);
+                    let Some(&(name, func)) = selected.get(idx) else {
+                        break;
+                    };
+                    if let Err(err) =
+                        func(h).with_context(|| format!("oracle suite `{name}` failed"))
+                        && let Ok(mut list) = failures.lock()
+                    {
+                        list.push((idx, format!("{err:#}")));
+                    }
+                }
+            });
+        }
+    });
+
+    let mut failed = failures
+        .into_inner()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    failed.sort_by_key(|(idx, _)| *idx);
+    if !failed.is_empty() {
+        let joined = failed
+            .into_iter()
+            .map(|(_, msg)| msg)
+            .collect::<Vec<_>>()
+            .join("\n---\n");
+        anyhow::bail!("{joined}");
+    }
+    Ok(total)
 }
 
 pub(crate) const COOLDOWN_TY_FIXTURE: &str = "\n[tool.uv.exclude-newer-package]\nty = false\n";
