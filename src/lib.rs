@@ -51,6 +51,13 @@ mod pack_names;
 pub mod pack_prefilter;
 #[doc(hidden)]
 pub mod pack_tools;
+#[doc(hidden)]
+pub mod pack_admission {
+    pub use crate::pack::{
+        EmbeddedRuleDocFact, embedded_rule_doc_facts, python_pack_matches_on_line,
+        scan_sample_for_rule,
+    };
+}
 mod package_check;
 mod preprocessing_coverage;
 mod present;

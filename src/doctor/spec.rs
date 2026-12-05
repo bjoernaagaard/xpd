@@ -508,3 +508,192 @@ fn strict_packaging() -> PackagingSpec {
         require_container_files: false,
     }
 }
+
+/// Minimal Python snippet exercising one API banned by `xpd doctor` strict core.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DoctorApiProbe {
+    pub api: &'static str,
+    pub reason: &'static str,
+    pub path: &'static str,
+    pub source: &'static str,
+    pub target_line: usize,
+}
+
+const DOCTOR_BANNED_API_PROBES: &[DoctorApiProbe] = &[
+    DoctorApiProbe {
+        api: "unittest",
+        reason: "Use pytest for a real end-to-end, property, or differential test.",
+        path: "tests/test_probe.py",
+        source: "import unittest\nclass T(unittest.TestCase):\n    pass\n",
+        target_line: 1,
+    },
+    DoctorApiProbe {
+        api: "unittest.mock",
+        reason: "Test policy forbids mocks; exercise the real code and dependencies.",
+        path: "tests/test_probe.py",
+        source: "from unittest.mock import patch\n",
+        target_line: 1,
+    },
+    DoctorApiProbe {
+        api: "mock",
+        reason: "Test policy forbids mocks; exercise the real code and dependencies.",
+        path: "tests/test_probe.py",
+        source: "import mock\n",
+        target_line: 1,
+    },
+    DoctorApiProbe {
+        api: "pytest_mock",
+        reason: "Test policy forbids mocks; exercise the real code and dependencies.",
+        path: "tests/test_probe.py",
+        source: "import pytest_mock\n",
+        target_line: 1,
+    },
+    DoctorApiProbe {
+        api: "pytest.MonkeyPatch",
+        reason: "Test policy forbids monkeypatch; pass explicit args or env.",
+        path: "tests/test_probe.py",
+        source: "import pytest\ndef test_x(mp: pytest.MonkeyPatch) -> None:\n    pass\n",
+        target_line: 2,
+    },
+    DoctorApiProbe {
+        api: "_pytest.monkeypatch",
+        reason: "Test policy forbids monkeypatch; pass explicit args or env.",
+        path: "tests/test_probe.py",
+        source: "import _pytest.monkeypatch\n",
+        target_line: 1,
+    },
+    DoctorApiProbe {
+        api: "pytest_socket",
+        reason: "Exercise the real configured service when a flow needs the network.",
+        path: "tests/test_probe.py",
+        source: "import pytest_socket\n",
+        target_line: 1,
+    },
+    DoctorApiProbe {
+        api: "flaky",
+        reason: "Fix the flaky test or remove it and record why.",
+        path: "tests/test_probe.py",
+        source: "from flaky import flaky\n@flaky\ndef test_x() -> None:\n    pass\n",
+        target_line: 2,
+    },
+    DoctorApiProbe {
+        api: "pytest.mark.flaky",
+        reason: "Fix the flaky test or remove it and record why.",
+        path: "tests/test_probe.py",
+        source: "import pytest\n@pytest.mark.flaky(reruns=2)\ndef test_x() -> None:\n    pass\n",
+        target_line: 2,
+    },
+    DoctorApiProbe {
+        api: "pytest.mark.repeat",
+        reason: "Run the test once and fix the cause of any instability.",
+        path: "tests/test_probe.py",
+        source: "import pytest\n@pytest.mark.repeat(3)\ndef test_x() -> None:\n    pass\n",
+        target_line: 2,
+    },
+    DoctorApiProbe {
+        api: "pytest.mark.skip",
+        reason: "Fix or remove the test, or use skipif for platform gaps.",
+        path: "tests/test_probe.py",
+        source: "import pytest\n@pytest.mark.skip(reason='later')\ndef test_x() -> None:\n    pass\n",
+        target_line: 2,
+    },
+    DoctorApiProbe {
+        api: "pytest.skip",
+        reason: "Fix or remove the test, or use skipif for platform gaps.",
+        path: "tests/test_probe.py",
+        source: "import pytest\ndef test_x() -> None:\n    pytest.skip('later')\n",
+        target_line: 3,
+    },
+    DoctorApiProbe {
+        api: "pytest.importorskip",
+        reason: "Fix or remove the test; never skip silently on missing imports.",
+        path: "tests/test_probe.py",
+        source: "import pytest\ndef test_x() -> None:\n    pytest.importorskip('foo')\n",
+        target_line: 3,
+    },
+    DoctorApiProbe {
+        api: "pytest.xfail",
+        reason: "Fix or remove the failing test; never xfail imperatively.",
+        path: "tests/test_probe.py",
+        source: "import pytest\ndef test_x() -> None:\n    pytest.xfail('broken')\n",
+        target_line: 3,
+    },
+    DoctorApiProbe {
+        api: "typing.cast",
+        reason: "Fix the type at its source or narrow at runtime instead of cast.",
+        path: "probe.py",
+        source: "import typing\ndef f(x: object) -> int:\n    return typing.cast(int, x)\n",
+        target_line: 3,
+    },
+    DoctorApiProbe {
+        api: "typing.cast",
+        reason: "Fix the type at its source or narrow at runtime instead of cast.",
+        path: "probe.py",
+        source: "from typing import cast\ndef f(x: object) -> int:\n    return cast(int, x)\n",
+        target_line: 3,
+    },
+    DoctorApiProbe {
+        api: "typing_extensions.cast",
+        reason: "Fix the type at its source or narrow at runtime instead of cast.",
+        path: "probe.py",
+        source: "import typing_extensions\ndef f(x: object) -> int:\n    return typing_extensions.cast(int, x)\n",
+        target_line: 3,
+    },
+    DoctorApiProbe {
+        api: "toml",
+        reason: "Use stdlib tomllib for TOML reads.",
+        path: "probe.py",
+        source: "import toml\ndata = toml.loads('a = 1')\n",
+        target_line: 1,
+    },
+    DoctorApiProbe {
+        api: "toml",
+        reason: "Use stdlib tomllib for TOML reads.",
+        path: "probe.py",
+        source: "import toml\ndata = toml.loads('a = 1')\n",
+        target_line: 2,
+    },
+    DoctorApiProbe {
+        api: "tomli",
+        reason: "Use stdlib tomllib for TOML reads.",
+        path: "probe.py",
+        source: "import tomli\ndata = tomli.loads('a = 1')\n",
+        target_line: 1,
+    },
+    DoctorApiProbe {
+        api: "time.sleep",
+        reason: "Test policy forbids sleep in tests; wait on a real condition or event.",
+        path: "tests/test_probe.py",
+        source: "import time\ndef test_x() -> None:\n    time.sleep(0.1)\n",
+        target_line: 3,
+    },
+    DoctorApiProbe {
+        api: "asyncio.sleep",
+        reason: "Test policy forbids sleep in tests; wait on a real condition or event.",
+        path: "tests/test_probe.py",
+        source: "import asyncio\nasync def test_x() -> None:\n    await asyncio.sleep(0.1)\n",
+        target_line: 3,
+    },
+    DoctorApiProbe {
+        api: "anyio.sleep",
+        reason: "Test policy forbids sleep in tests; wait on a real condition or event.",
+        path: "tests/test_probe.py",
+        source: "import anyio\nasync def test_x() -> None:\n    await anyio.sleep(0.1)\n",
+        target_line: 3,
+    },
+    DoctorApiProbe {
+        api: "trio.sleep",
+        reason: "Test policy forbids sleep in tests; wait on a real condition or event.",
+        path: "tests/test_probe.py",
+        source: "import trio\nasync def test_x() -> None:\n    await trio.sleep(0.1)\n",
+        target_line: 3,
+    },
+];
+
+/// Shared probe table for every API banned by `strict_core().ruff.banned_api` and
+/// `strict_core().pytest.test_sleep_banned_api`, reused by `xtask check-rule-admission`
+/// and `xpd rules new`.
+#[must_use]
+pub fn doctor_banned_api_probes() -> &'static [DoctorApiProbe] {
+    DOCTOR_BANNED_API_PROBES
+}

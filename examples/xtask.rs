@@ -101,6 +101,8 @@ enum XtaskCommand {
     },
     /// Fuzz the shared coordinator `TrackQueue` across 1,200 randomized transition sequences.
     CheckCoordinators,
+    /// Enforce AST-root indexing, `severity: error` admission, and `xpd doctor` overlap ratchets.
+    CheckRuleAdmission,
 }
 
 #[derive(Debug, clap::Args)]
@@ -181,6 +183,7 @@ fn main() -> Result<()> {
             pack_tools::check_workflow_roles(&inventory)
         }
         XtaskCommand::CheckCoordinators => pack_tools::check_coordinators(),
+        XtaskCommand::CheckRuleAdmission => check_rule_admission(),
     }
 }
 
@@ -1263,6 +1266,248 @@ fn check_pack(module: &str, options: CheckPackOptions) -> Result<()> {
             (GateMode::Skip, GateMode::Run) => " + conflicts",
             (GateMode::Skip, GateMode::Skip) => "",
         }
+    );
+    Ok(())
+}
+
+fn read_string_set(data: &Value, key: &str, path: &Path) -> Result<BTreeSet<String>> {
+    let entries = data
+        .get(key)
+        .and_then(Value::as_array)
+        .with_context(|| format!("{}: `{key}` must be an array of strings", path.display()))?;
+    let mut set = BTreeSet::new();
+    for entry in entries {
+        let item = entry
+            .as_str()
+            .with_context(|| format!("{}: `{key}` entries must be strings", path.display()))?;
+        ensure!(
+            set.insert(item.to_owned()),
+            "{}: `{key}` lists `{item}` twice",
+            path.display()
+        );
+    }
+    Ok(set)
+}
+
+fn read_admitted_error_rules(
+    data: &Value,
+    path: &Path,
+) -> Result<BTreeMap<String, (String, String)>> {
+    let mut admitted = BTreeMap::new();
+    let Some(map) = data.get("admitted_error_rules") else {
+        return Ok(admitted);
+    };
+    let obj = map.as_object().with_context(|| {
+        format!(
+            "{}: `admitted_error_rules` must be an object mapping doc_id -> {{justification, negative_sample}}",
+            path.display()
+        )
+    })?;
+    for (doc_id, entry) in obj {
+        let fields = entry.as_object().with_context(|| {
+            format!(
+                "{}: admitted_error_rules.{doc_id} must be an object",
+                path.display()
+            )
+        })?;
+        let justification = fields
+            .get("justification")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .with_context(|| {
+                format!(
+                    "{}: admitted_error_rules.{doc_id}.justification must be a non-empty string",
+                    path.display()
+                )
+            })?;
+        let negative_sample = fields
+            .get("negative_sample")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .with_context(|| {
+                format!(
+                    "{}: admitted_error_rules.{doc_id}.negative_sample must be a non-empty string",
+                    path.display()
+                )
+            })?;
+        admitted.insert(
+            doc_id.clone(),
+            (justification.to_owned(), negative_sample.to_owned()),
+        );
+    }
+    Ok(admitted)
+}
+
+fn doctor_and_stance_overlaps(root: &Path) -> Result<BTreeSet<String>> {
+    let mut overlaps = BTreeSet::new();
+    for probe in xpd::doctor::spec::doctor_banned_api_probes() {
+        for rule_id in xpd::pack_admission::python_pack_matches_on_line(
+            probe.path,
+            probe.source,
+            probe.target_line,
+        )? {
+            overlaps.insert(rule_id);
+        }
+    }
+    let stances_path = root.join(".github/ruff-xpd-stances.json");
+    let stances: Value = serde_json::from_str(
+        &fs::read_to_string(&stances_path)
+            .with_context(|| format!("cannot read {}", stances_path.display()))?,
+    )
+    .with_context(|| format!("invalid JSON in {}", stances_path.display()))?;
+    let obj = stances
+        .as_object()
+        .context(".github/ruff-xpd-stances.json must be a JSON object")?;
+    for (ruff_code, rules) in obj {
+        let Some(rule_map) = rules.as_object() else {
+            continue;
+        };
+        for rule_id in rule_map.keys() {
+            if rule_id.starts_with("python/")
+                || ruff_code.starts_with("NPY")
+                || ruff_code.starts_with("PD")
+            {
+                overlaps.insert(rule_id.clone());
+            }
+        }
+    }
+    Ok(overlaps)
+}
+
+fn validate_admitted_error_doc(
+    root: &Path,
+    fact: &xpd::pack_admission::EmbeddedRuleDocFact,
+    negative_sample: &str,
+    failures: &mut Vec<String>,
+) -> Result<()> {
+    if fact.has_empty_or_generic_tokens {
+        failures.push(format!(
+            "admitted_error_rules: `{}` has empty or generic-only doc_tokens",
+            fact.doc_id
+        ));
+    }
+    if fact.has_unindexed_ast_root {
+        failures.push(format!(
+            "admitted_error_rules: `{}` has unindexed AST root (potential_kinds() == None)",
+            fact.doc_id
+        ));
+    }
+    let expected_prefix = format!("samples/{}/", fact.pack_module);
+    if !negative_sample.starts_with(&expected_prefix) {
+        failures.push(format!(
+            "admitted_error_rules: `{}` negative_sample `{negative_sample}` must live under `{expected_prefix}`",
+            fact.doc_id
+        ));
+        return Ok(());
+    }
+    let sample_abs = root.join(negative_sample);
+    if !sample_abs.is_file() {
+        failures.push(format!(
+            "admitted_error_rules: `{}` negative_sample `{negative_sample}` does not exist",
+            fact.doc_id
+        ));
+        return Ok(());
+    }
+    let (eligible, matches) =
+        xpd::pack_admission::scan_sample_for_rule(&fact.pack_module, &fact.rule_id, &sample_abs)?;
+    if !eligible {
+        failures.push(format!(
+            "admitted_error_rules: `{}` negative_sample `{negative_sample}` does not activate pack `{}`",
+            fact.doc_id, fact.pack_module
+        ));
+    } else if matches > 0 {
+        failures.push(format!(
+            "admitted_error_rules: `{}` negative_sample `{negative_sample}` emitted {matches} diagnostics for `{}` (must emit 0)",
+            fact.doc_id, fact.rule_id
+        ));
+    }
+    Ok(())
+}
+
+fn check_rule_admission() -> Result<()> {
+    let root = repo_root()?;
+    let ratchet_path = root.join(".github/rule-admission-ratchet.json");
+    let ratchet: Value = serde_json::from_str(
+        &fs::read_to_string(&ratchet_path)
+            .with_context(|| format!("cannot read {}", ratchet_path.display()))?,
+    )
+    .with_context(|| format!("invalid JSON in {}", ratchet_path.display()))?;
+
+    let pinned_unindexed = read_string_set(&ratchet, "unindexed_ast_rules", &ratchet_path)?;
+    let pinned_errors = read_string_set(&ratchet, "legacy_error_rules", &ratchet_path)?;
+    let pinned_overlap = read_string_set(&ratchet, "legacy_python_overlap", &ratchet_path)?;
+    let admitted_errors = read_admitted_error_rules(&ratchet, &ratchet_path)?;
+
+    let facts = xpd::pack_admission::embedded_rule_doc_facts()?;
+    let mut seen_unindexed = BTreeSet::new();
+    let mut seen_errors = BTreeSet::new();
+    let mut failures = Vec::new();
+
+    for fact in &facts {
+        if fact.has_unindexed_ast_root {
+            seen_unindexed.insert(fact.doc_id.clone());
+            if !pinned_unindexed.contains(&fact.doc_id) {
+                failures.push(format!(
+                    "unindexed_ast_rules: `{}` has potential_kinds() == None and is not pinned",
+                    fact.doc_id
+                ));
+            }
+        }
+        if fact.is_error {
+            seen_errors.insert(fact.doc_id.clone());
+            if pinned_errors.contains(&fact.doc_id) {
+                continue;
+            }
+            let Some((_justification, negative_sample)) = admitted_errors.get(&fact.doc_id) else {
+                failures.push(format!(
+                    "legacy_error_rules: new severity:error doc `{}` is neither pinned nor in admitted_error_rules",
+                    fact.doc_id
+                ));
+                continue;
+            };
+            validate_admitted_error_doc(&root, fact, negative_sample, &mut failures)?;
+        }
+    }
+
+    for stale in pinned_unindexed.difference(&seen_unindexed) {
+        failures.push(format!("unindexed_ast_rules: stale entry `{stale}`"));
+    }
+    for stale in pinned_errors.difference(&seen_errors) {
+        failures.push(format!("legacy_error_rules: stale entry `{stale}`"));
+    }
+    for doc_id in admitted_errors.keys() {
+        if !seen_errors.contains(doc_id) {
+            failures.push(format!("admitted_error_rules: stale entry `{doc_id}`"));
+        }
+    }
+
+    let seen_overlap = doctor_and_stance_overlaps(&root)?;
+    for item in seen_overlap.difference(&pinned_overlap) {
+        failures.push(format!(
+            "legacy_python_overlap: unpinned doctor/Ruff overlap `{item}`"
+        ));
+    }
+    for stale in pinned_overlap.difference(&seen_overlap) {
+        failures.push(format!("legacy_python_overlap: stale entry `{stale}`"));
+    }
+
+    if !failures.is_empty() {
+        bail!(
+            "rule admission failed ({} issue(s)):\n  - {}",
+            failures.len(),
+            failures.join("\n  - ")
+        );
+    }
+
+    println!(
+        "rule admission: {} docs checked, {} unindexed_ast_rules, {} legacy_error_rules, {} admitted_error_rules, {} legacy_python_overlap, 0 failures",
+        facts.len(),
+        seen_unindexed.len(),
+        seen_errors.len(),
+        admitted_errors.len(),
+        seen_overlap.len()
     );
     Ok(())
 }

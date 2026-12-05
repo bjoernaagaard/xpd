@@ -1452,3 +1452,189 @@ fn pattern_names(value: &serde_json::Value, names: &mut BTreeSet<String>) {
         _ => {}
     }
 }
+
+/// Admission facts for one compiled embedded YAML rule document.
+#[derive(Debug, Clone)]
+pub struct EmbeddedRuleDocFact {
+    pub doc_id: String,
+    pub rule_path: String,
+    pub rule_id: String,
+    pub pack_module: String,
+    pub is_error: bool,
+    pub has_unindexed_ast_root: bool,
+    pub has_empty_or_generic_tokens: bool,
+}
+
+/// Compiles every embedded rule document and extracts admission facts keyed by `<path>#<index>`.
+///
+/// # Errors
+///
+/// Returns an error if any embedded rule or utility YAML fails to compile.
+pub fn embedded_rule_doc_facts() -> Result<Vec<EmbeddedRuleDocFact>> {
+    use ast_grep_core::Matcher as _;
+
+    let mut facts = Vec::new();
+    for source in SOURCES {
+        let globals = global_utils(
+            source
+                .utils
+                .iter()
+                .map(|file| (Path::new(file.path), file.yaml)),
+        )?;
+        for file in source.rules {
+            let path = Path::new(file.path);
+            let configs = ast_grep_config::from_yaml_string::<SupportLang>(file.yaml, &globals)
+                .with_context(|| format!("compiling {}", file.path))?;
+            let count = configs.len();
+            for (index, mut config) in configs.into_iter().enumerate() {
+                config.id = RuleId::document_name(&config.id, path, index, count)?;
+                if config.severity == Severity::Off {
+                    continue;
+                }
+                let mut rule = Rule::new(
+                    config,
+                    Origin::Embedded,
+                    Some(source.module),
+                    path.to_path_buf(),
+                    index + 1,
+                )
+                .with_context(|| format!("rule {}#{index}", file.path))?;
+                if let Some(&tokens) = file.doc_tokens.get(index) {
+                    rule.required_tokens = tokens;
+                }
+                let has_empty_or_generic_tokens = rule.required_tokens.is_empty()
+                    || rule.required_tokens.iter().all(|group| {
+                        group
+                            .iter()
+                            .all(|token| crate::pack_prefilter::is_generic_token(token))
+                    });
+                facts.push(EmbeddedRuleDocFact {
+                    doc_id: format!("{}#{index}", file.path),
+                    rule_path: file.path.to_owned(),
+                    rule_id: format!("{}/{}", rule.id.package(), rule.id.name()),
+                    pack_module: source.module.to_owned(),
+                    is_error: rule.config.severity == Severity::Error,
+                    has_unindexed_ast_root: rule.config.matcher.potential_kinds().is_none(),
+                    has_empty_or_generic_tokens,
+                });
+            }
+        }
+    }
+    Ok(facts)
+}
+
+/// Scans `source` at virtual `path` against the compiled `python` pack and returns sorted unique
+/// `python/<slug>` rule IDs that emit a diagnostic on `target_line` (1-indexed).
+///
+/// # Errors
+///
+/// Returns an error if the embedded `python` pack fails to load.
+pub fn python_pack_matches_on_line(
+    path: &str,
+    source: &str,
+    target_line: usize,
+) -> Result<Vec<String>> {
+    let filters = crate::catalog::Filters {
+        rules: vec!["python".to_owned()],
+        severity: None,
+    };
+    let catalog = crate::catalog::Catalog::load_filtered(
+        None,
+        None,
+        crate::style::Style::Default,
+        crate::catalog::LocalRuleLanguages::All,
+        &filters,
+    )?;
+    let cache = crate::scan::ScanCache::new(&catalog);
+    let file = File {
+        path: Path::new(path),
+        disk: None,
+    };
+    let linted = cache.report(file, source, &crate::settings::Settings::default());
+    let mut matched = BTreeSet::new();
+    for found in linted.found {
+        if found
+            .raw_issue()
+            .position
+            .is_some_and(|pos| pos.line == target_line)
+        {
+            matched.insert(format!("{}/{}", found.id().package(), found.id().name()));
+        }
+    }
+    Ok(matched.into_iter().collect())
+}
+
+fn imported_python_modules(root: &Root) -> Vec<String> {
+    let mut modules = Vec::new();
+    for node in root.root().dfs() {
+        match &*node.kind() {
+            "import_statement" => {
+                for child in node.field_children("name") {
+                    match &*child.kind() {
+                        "dotted_name" => modules.push(child.text().into_owned()),
+                        "aliased_import" => {
+                            if let Some(name) = child.field("name") {
+                                modules.push(name.text().into_owned());
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            "import_from_statement" => {
+                if let Some(module) = node.field("module_name")
+                    && module.kind() == "dotted_name"
+                {
+                    modules.push(module.text().into_owned());
+                }
+            }
+            _ => {}
+        }
+    }
+    modules
+}
+
+/// Scans `sample_path` against `pack_module` and returns `(pack_eligible, matching_diagnostics)`
+/// for `rule_id` (`<pack>/<slug>`).
+///
+/// # Errors
+///
+/// Returns an error if `sample_path` cannot be read or `pack_module` fails to compile.
+pub fn scan_sample_for_rule(
+    pack_module: &str,
+    rule_id: &str,
+    sample_path: &Path,
+) -> Result<(bool, usize)> {
+    let src = fs::read_to_string(sample_path)
+        .with_context(|| format!("cannot read negative sample {}", sample_path.display()))?;
+    let pack = embedded_pack(pack_module)?;
+    let root = crate::syntax::parse_as(&src, SupportLang::Python);
+    let imported = imported_python_modules(&root);
+    let eligible = pack.applies(&root, &src, SupportLang::Python, &imported);
+    if !eligible {
+        return Ok((false, 0));
+    }
+    let filters = crate::catalog::Filters {
+        rules: vec![rule_id.to_owned()],
+        severity: None,
+    };
+    let catalog = crate::catalog::Catalog::load_filtered(
+        None,
+        None,
+        crate::style::Style::Default,
+        crate::catalog::LocalRuleLanguages::All,
+        &filters,
+    )?;
+    let cache = crate::scan::ScanCache::new(&catalog);
+    let linted = cache.report(
+        File::on_disk(sample_path),
+        &src,
+        &crate::settings::Settings::default(),
+    );
+    let count = linted
+        .found
+        .iter()
+        .filter(|found| format!("{}/{}", found.id().package(), found.id().name()) == rule_id)
+        .count();
+    Ok((true, count))
+}

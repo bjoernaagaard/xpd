@@ -96,6 +96,8 @@ pre-commit:
                   run: python3 .github/scripts/check_sample_marks.py "${CARGO_TARGET_DIR:-target}/debug/xpd"
                 - name: verify fixes
                   run: '"${CARGO_TARGET_DIR:-target}/debug/xpd" rules verify-fixes samples --unsafe-fixes'
+                - name: rule admission
+                  run: '"${CARGO_TARGET_DIR:-target}/debug/examples/xtask" check-rule-admission'
                 - name: adapter gate
                   run: python3 .github/scripts/check_adapter_gate.py "${CARGO_TARGET_DIR:-target}/debug/xpd"
                 - name: untangle external
