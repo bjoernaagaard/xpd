@@ -7,12 +7,15 @@ finding kind across all 10 non-presentation `ProvenKinds` workflows under `# adv
 `.github/blocking-kinds/labels.csv` that clear two bars. Overall: at least 30 from at least 2
 repositories, at least 90% true, and a Wilson 95% lower bound of at least 75%. Held-out: at least
 10 from at least 2 repositories whose `split` in `tools/oracle_corpus.toml` is `heldout`, at least
-90% true, and a Wilson 95% lower bound of at least 75%. Each finding (`repo`, `commit`, `place`,
-`why`) counts once, every `label` must be `true` or `false`, and every labelled repository must be
-in the corpus with `split` `dev` or `heldout`.
+90% true, and a Wilson 95% lower bound of at least 75%. Each finding counts once: its identity is
+`workflow`, `kind`, `repo`, `commit`, `place` and the first backticked code fragment of `why`
+compared by its Python syntax tree, so editing the prose of `why` never makes a new finding. Every
+`label` must be `true` or `false`, every corpus `name` must appear once, and every labelled
+repository must be in the corpus with `split` `dev` or `heldout`.
 No kind may decide for itself, so only `src/ledger.rs` may define `fn blocks(self)`.
 """
 
+import ast
 import collections
 import csv
 import math
@@ -235,6 +238,18 @@ def enumerate_workflow_kinds() -> set[tuple[str, str]]:
     return found
 
 
+def finding_fragment(why: str) -> str:
+    """Return the code a `why` quotes in backticks, normalised by its syntax tree, or ``""``."""
+    match = re.search(r"`([^`]*)`", why)
+    if match is None:
+        return ""
+    code = match.group(1)
+    try:
+        return ast.dump(ast.parse(code.strip(), mode="eval"))
+    except SyntaxError:
+        return " ".join(code.split())
+
+
 def wilson_lower_bound(right: int, total: int, z: float = 1.96) -> float:
     if total == 0:
         return 0.0
@@ -267,14 +282,26 @@ def main() -> int:
     all_kinds = enumerate_workflow_kinds()
     errors: list[str] = []
     split_of: dict[str, str] = {}
+    corpus_names: set[str] = set()
     for repo in tomllib.loads(CORPUS.read_text(encoding="utf-8"))["repo"]:
-        split = repo.get("split")
+        name, split = repo.get("name"), repo.get("split")
+        if not name:
+            errors.append(f"oracle_corpus.toml: a [[repo]] has no `name` (url {repo.get('url')!r})")
+            continue
+        if name in corpus_names:
+            errors.append(
+                f"oracle_corpus.toml: duplicate repo name `{name}` (split {split!r}, earlier "
+                f"split {split_of.get(name)!r}); each repository must appear once"
+            )
+            split_of.pop(name, None)
+            continue
+        corpus_names.add(name)
         if split not in SPLITS:
             errors.append(
-                f"oracle_corpus.toml: repo `{repo['name']}` has split {split!r}, needs {SPLITS}"
+                f"oracle_corpus.toml: repo `{name}` has split {split!r}, needs {SPLITS}"
             )
             continue
-        split_of[repo["name"]] = split
+        split_of[name] = split
 
     labels = collections.defaultdict(collections.Counter)
     repositories = collections.defaultdict(set)
@@ -291,7 +318,9 @@ def main() -> int:
                     f"labels.csv:{line_number}: label {row['label']!r} is not one of {LABEL_VALUES}"
                 )
                 continue
-            finding = (*key, row["repo"], row["commit"], row["place"], row["why"])
+            finding = (
+                *key, row["repo"], row["commit"], row["place"], finding_fragment(row["why"])
+            )
             if finding in seen_findings:
                 duplicate_rows[key] += 1
                 continue
@@ -355,7 +384,7 @@ def main() -> int:
         if duplicate_rows[key]:
             errors.append(
                 f"labels.csv: `{key[0]} {key[1]}` repeats {duplicate_rows[key]} labelled findings "
-                "(same repo, commit, place and why); each finding counts once"
+                "(same repo, commit, place and quoted code of why); each finding counts once"
             )
         reasons = bar_failures(
             "overall bar", labels[key], repositories[key], MIN_LABELS, MIN_REPOSITORIES

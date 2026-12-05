@@ -26,13 +26,17 @@ Each `[[repo]]` of `tools/oracle_corpus.toml` has a `split`. The detectors were 
 `dev` repositories, `pudl`, `urllib3`, `click` and `attrs`. The `heldout` repositories, `OpenBB`,
 `superset` and `httpx`, measure whether a kind still holds on code it was not tuned on. Every
 `repo` in `labels.csv` must appear in the corpus with `split` `dev` or `heldout`, or the gate fails.
+Each `name` must appear once in the corpus. A second entry with the same `name` fails the gate
+rather than replacing the earlier `split`.
 
 `.github/scripts/check_blocking_gate.py` reads this file, `tools/oracle_corpus.toml` and
 `src/ledger/blocking_kinds.txt`. A kind may be in `blocking_kinds.txt` only when its rows clear
 both bars. A `true` label means the oracle could not prove the finding wrong. Every `label` must be
-`true` or `false`, or the gate fails and leaves the row out of every count. A finding is its `repo`,
-`commit`, `place` and `why`, so two expressions on one line count twice, while a repeated row counts
-once and fails the gate for a promoted kind.
+`true` or `false`, or the gate fails and leaves the row out of every count. A finding is its `workflow`,
+`kind`, `repo`, `commit`, `place` and the code that `why` quotes in backticks, compared by its
+Python syntax tree. Two expressions on one line therefore count twice. Rewording the prose of `why`,
+adding spaces, or quoting no code at all, as `untangle unreferenced` rows do, never makes a new
+finding. A repeated finding counts once and fails the gate for a promoted kind.
 
 | Bar | Rows | Labels | Repositories | Precision | Wilson 95% lower bound |
 | --- | --- | --- | --- | --- | --- |
