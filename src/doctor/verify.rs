@@ -178,21 +178,29 @@ fn probe_uv_lock(root: &Path, xdg_dir: &Path, report: &mut LiveProbeReport) {
 }
 
 fn probe_ty_locked(root: &Path, xdg_dir: &Path, report: &mut LiveProbeReport) {
-    let Some(ty) = find_executable(Tool::Ty.name(), root) else {
-        report
-            .unverified
-            .push("ty not found on PATH or venv".to_owned());
-        return;
-    };
-    if ty.to_string_lossy().contains("mise/shims") {
-        report
-            .unverified
-            .push("ty shim has no configured version in this repository".to_owned());
-        return;
-    }
     let lock_path = root.join("uv.lock");
     let before_hash = file_sha256(&lock_path);
-    let output = isolated_command(&ty, root, xdg_dir).arg("check").output();
+    let output = if lock_path.is_file()
+        && let Some(uv) = find_executable("uv", root)
+    {
+        isolated_command(&uv, root, xdg_dir)
+            .args(["run", "--locked", "--isolated", "ty", "check"])
+            .output()
+    } else {
+        let Some(ty) = find_executable(Tool::Ty.name(), root) else {
+            report
+                .unverified
+                .push("ty not found on PATH or venv".to_owned());
+            return;
+        };
+        if ty.to_string_lossy().contains("mise/shims") {
+            report
+                .unverified
+                .push("ty shim has no configured version in this repository".to_owned());
+            return;
+        }
+        isolated_command(&ty, root, xdg_dir).arg("check").output()
+    };
     let after_hash = file_sha256(&lock_path);
     if before_hash.is_some() && before_hash != after_hash {
         report.findings.push(DoctorConflict {
