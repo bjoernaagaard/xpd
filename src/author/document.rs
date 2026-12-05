@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::str::FromStr;
 
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result, bail, ensure};
 use ast_grep_config::{DeserializeEnv, GlobalRules, SerializableGlobalRule, SerializableRule};
 use ast_grep_core::matcher::Pattern;
 use ast_grep_language::SupportLang;
@@ -115,6 +115,7 @@ pub(super) struct RuleDoc {
     pub(super) unless_holds: BTreeMap<String, Value>,
     pub(super) unless_imported: Option<Value>,
     pub(super) public_id: Option<String>,
+    pub(super) allow_unfiltered: bool,
 }
 
 /// A rule document in the order a person writes one.
@@ -159,6 +160,13 @@ struct MetadataYaml<'a> {
     unless_imported: Option<&'a Value>,
 }
 
+/// Whether `checked_yaml` should also verify `xpd doctor` banned-API overlap.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum DoctorCheck {
+    Check,
+    Skip,
+}
+
 impl RuleDoc {
     fn yaml(&self, metadata: Option<MetadataYaml<'_>>) -> Result<String> {
         let document = RuleYaml {
@@ -176,9 +184,13 @@ impl RuleDoc {
         Ok(serde_saphyr::to_string(&document)?)
     }
 
-    /// The rule file's text, after checking it as `ast-grep scan` reads it, with the project's
-    /// utilities, and as `xpd check` reads it.
-    pub(super) fn checked_yaml(&self, utils: &GlobalRules) -> Result<String> {
+    /// The rule file's text and compiled rule, after checking it as `ast-grep scan` and `xpd check`
+    /// read it, verifying prefilter tokens, and checking `xpd doctor` overlap when requested.
+    pub(super) fn checked_yaml(
+        &self,
+        utils: &GlobalRules,
+        doctor_check: DoctorCheck,
+    ) -> Result<(String, Rule)> {
         let metadata = MetadataYaml {
             public_id: self.public_id.as_deref(),
             fix: self.fix.as_ref().map(|(_, safety)| *safety),
@@ -227,7 +239,13 @@ impl RuleDoc {
                 "--since {since} is not before --until {until}"
             );
         }
-        Ok(text)
+        if self.language == SupportLang::Python && !self.allow_unfiltered {
+            check_prefilter(&text)?;
+        }
+        if doctor_check == DoctorCheck::Check && self.language == SupportLang::Python {
+            check_doctor_probes(&rule)?;
+        }
+        Ok((text, rule))
     }
 
     /// The Markdown that explains the rule, in the form of xpd's own rule pages: the message,
@@ -292,17 +310,111 @@ struct TestCase {
     invalid: Vec<String>,
 }
 
-pub(super) fn empty_test(id: &str) -> Result<String> {
+/// Default adversarial Python `valid:` snippets covering common false-positive shapes.
+const ADVERSARIAL_PYTHON_VALID: &[&str] = &[
+    "def stub_signature(value: int) -> str: ...",
+    "try:\n    result = primary_call()\nexcept KeyError:\n    result = fallback_call()",
+    "if flag:\n    branch_a()\nelse:\n    branch_b()",
+    "def stateful_helper(state: list[int], item: int) -> None:\n    state.append(item)",
+];
+
+fn check_prefilter(yaml_text: &str) -> Result<()> {
+    let doc: Value = ast_grep_config::from_str(yaml_text)
+        .context("cannot parse rule YAML for prefilter check")?;
+    let groups = crate::pack_prefilter::extract_doc_groups(&doc, &BTreeMap::new());
+    ensure!(
+        !groups.is_empty(),
+        "prefilter: rule pattern extracts no literal tokens; add a selective symbol or pass --allow-unfiltered"
+    );
+    let all_generic = groups.iter().all(|group| {
+        group
+            .iter()
+            .all(|token| crate::pack_prefilter::is_generic_token(token))
+    });
+    if all_generic {
+        let tokens: Vec<&str> = groups
+            .iter()
+            .flat_map(|g| g.iter().map(String::as_str))
+            .collect();
+        bail!(
+            "prefilter: rule pattern extracts only generic tokens ({}); add a selective symbol or pass --allow-unfiltered",
+            tokens.join(", ")
+        );
+    }
+    Ok(())
+}
+
+fn check_doctor_probes(rule: &Rule) -> Result<()> {
+    for probe in crate::doctor::spec::doctor_banned_api_probes() {
+        let root = crate::syntax::parse_as(probe.source, SupportLang::Python);
+        let matched = root
+            .root()
+            .find_all(&rule.config.matcher)
+            .any(|m| m.start_pos().line() + 1 == probe.target_line);
+        if !matched {
+            continue;
+        }
+        let leaf = probe.api.rsplit('.').next().unwrap_or(probe.api);
+        let control_source = probe.source.replace(leaf, "__xpd_control_probe__");
+        let control_root = crate::syntax::parse_as(&control_source, SupportLang::Python);
+        let matches_control = control_root
+            .root()
+            .find_all(&rule.config.matcher)
+            .any(|m| m.start_pos().line() + 1 == probe.target_line);
+        if !matches_control {
+            bail!(
+                "xpd doctor already enforces `{}` ({}); rely on xpd doctor instead of duplicating it as an xpd rule",
+                probe.api,
+                probe.reason
+            );
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn empty_test(
+    id: &str,
+    language: SupportLang,
+    candidate: Option<(&Rule, bool)>,
+) -> Result<String> {
+    let valid = if language == SupportLang::Python {
+        if let Some((rule, allow_unfiltered)) = candidate {
+            let matched = ADVERSARIAL_PYTHON_VALID.iter().find(|snippet| {
+                let root = crate::syntax::parse_as(snippet, SupportLang::Python);
+                root.root().find(&rule.config.matcher).is_some()
+            });
+            if let Some(snippet) = matched {
+                ensure!(
+                    allow_unfiltered,
+                    "the new rule matches adversarial valid placeholder {snippet:?}; tighten --pattern or pass --allow-unfiltered"
+                );
+                Vec::new()
+            } else {
+                ADVERSARIAL_PYTHON_VALID
+                    .iter()
+                    .map(|s| (*s).to_owned())
+                    .collect()
+            }
+        } else {
+            ADVERSARIAL_PYTHON_VALID
+                .iter()
+                .map(|s| (*s).to_owned())
+                .collect()
+        }
+    } else {
+        Vec::new()
+    };
+    let expected_valid_len = valid.len();
     let text = serde_saphyr::to_string(&TestCase {
         id: id.to_owned(),
-        valid: Vec::new(),
+        valid,
         invalid: Vec::new(),
     })?;
     let read: TestCase =
         ast_grep_config::from_str(&text).context("the test case does not parse")?;
     ensure!(
-        read.id == id && read.valid.is_empty() && read.invalid.is_empty(),
-        "the test case does not keep its id"
+        read.id == id && read.valid.len() == expected_valid_len && read.invalid.is_empty(),
+        "the test case does not keep its id and valid placeholders"
     );
     Ok(text)
 }

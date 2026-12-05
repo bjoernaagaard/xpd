@@ -113,6 +113,10 @@ impl Pack {
         }
     }
 
+    pub(in crate::author) fn is_every_file(&self) -> bool {
+        self.gate == Gate::EveryFile
+    }
+
     pub(in crate::author) fn classify(&mut self, category: Option<Category>) -> Result<()> {
         ensure!(
             !self.declared || category.is_none(),
@@ -445,8 +449,13 @@ impl Project {
         doc: &RuleDoc,
         pack: Option<&Pack>,
         changes: &mut Changes,
-    ) -> Result<()> {
-        let text = doc.checked_yaml(&self.utils()?)?;
+    ) -> Result<crate::rule::Rule> {
+        let doctor_check = if pack.is_none_or(|p| p.module == "python" || p.is_every_file()) {
+            document::DoctorCheck::Check
+        } else {
+            document::DoctorCheck::Skip
+        };
+        let (text, rule) = doc.checked_yaml(&self.utils()?, doctor_check)?;
         let dirs = pack.map_or(&self.config.rule_dirs, |pack| &pack.rule_dirs);
         let dir = dirs.first().with_context(|| match pack {
             Some(pack) => format!("pack {} in {XPD_CONFIG} has no ruleDirs", pack.module),
@@ -465,23 +474,77 @@ impl Project {
             };
             changes.stage(inside(&self.root, XPD_CONFIG)?, text, mode);
         }
+        Ok(rule)
+    }
+
+    /// Adds a test case for the newly created rule `doc`, checking Python adversarial `valid:`
+    /// placeholders against `rule`.
+    pub(in crate::author) fn add_test_for_rule(
+        &self,
+        doc: &RuleDoc,
+        rule: &crate::rule::Rule,
+        dir: Option<&str>,
+        changes: &mut Changes,
+    ) -> Result<()> {
+        let id = doc.id.to_string();
+        let dirs = self.test_dirs();
+        let dir = dir
+            .or(dirs.first().map(String::as_str))
+            .with_context(|| format!("{SGCONFIG} has no testConfigs"))?;
+        let path = inside(&self.root, &format!("{dir}/{id}-test.yml"))?;
+        let text = document::empty_test(&id, doc.language, Some((rule, doc.allow_unfiltered)))?;
+        changes.stage(path, text, WriteMode::Create);
         Ok(())
     }
 
-    /// Adds an empty test case for the rule `id`, in `dir` or the first test folder.
+    /// Adds a test case for an existing rule `id`, in `dir` or the first test folder.
     pub(in crate::author) fn add_test(
         &self,
         id: &str,
         dir: Option<&str>,
         changes: &mut Changes,
     ) -> Result<()> {
+        let language = self.rule_language(id)?.unwrap_or(SupportLang::Python);
         let dirs = self.test_dirs();
         let dir = dir
             .or(dirs.first().map(String::as_str))
             .with_context(|| format!("{SGCONFIG} has no testConfigs"))?;
         let path = inside(&self.root, &format!("{dir}/{id}-test.yml"))?;
-        changes.stage(path, document::empty_test(id)?, WriteMode::Create);
+        changes.stage(
+            path,
+            document::empty_test(id, language, None)?,
+            WriteMode::Create,
+        );
         Ok(())
+    }
+
+    fn rule_language(&self, target_id: &str) -> Result<Option<SupportLang>> {
+        let target = RuleId::parse(target_id);
+        for (path, text) in self.yaml_files(&self.config.rule_dirs)? {
+            let documents: Vec<Value> = ast_grep_config::from_multiple(&text)
+                .with_context(|| format!("{} does not parse", path.display()))?;
+            let stem = path
+                .file_stem()
+                .and_then(|stem| stem.to_str())
+                .unwrap_or_default();
+            for document in documents {
+                let id = document.get("id").and_then(Value::as_str).unwrap_or(stem);
+                let public_id = document
+                    .pointer("/metadata/publicId")
+                    .and_then(Value::as_str);
+                if RuleId::parse(id) == target
+                    || public_id.is_some_and(|p| RuleId::parse(p) == target)
+                {
+                    if let Some(lang) = document.get("language").and_then(Value::as_str)
+                        && let Ok(parsed) = lang.parse::<SupportLang>()
+                    {
+                        return Ok(Some(parsed));
+                    }
+                    return Ok(None);
+                }
+            }
+        }
+        Ok(None)
     }
 
     /// Adds a global utility, in `dir` or the first utility folder.

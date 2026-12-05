@@ -160,6 +160,9 @@ struct RuleArgs {
     /// Also create an empty test case for the rule.
     #[arg(long)]
     with_test: bool,
+    /// Permit a pattern whose prefilter tokens are empty or generic-only.
+    #[arg(long)]
+    allow_unfiltered: bool,
 }
 
 #[derive(Debug, clap::Args)]
@@ -362,6 +365,7 @@ fn choose_item() -> Result<Item> {
             unless_imported: None,
             public_id: None,
             with_test: false,
+            allow_unfiltered: false,
         })),
         "test" => Item::Test(TestArgs { id: None }),
         _ => Item::Util(UtilArgs {
@@ -526,11 +530,12 @@ fn new_rule(args: RuleArgs, project: &Project, mode: Mode) -> Result<Outcome> {
         unless_holds: document::conditions(&args.unless_holds, "--unless-holds")?,
         unless_imported: (args.unless_imported.as_deref().map(document::yaml_rule)).transpose()?,
         public_id: args.public_id,
+        allow_unfiltered: args.allow_unfiltered,
     };
     let mut changes = Changes::default();
-    project.add_rule(&doc, pack.as_ref(), &mut changes)?;
+    let compiled = project.add_rule(&doc, pack.as_ref(), &mut changes)?;
     if with_test {
-        project.add_test(&doc.id.to_string(), None, &mut changes)?;
+        project.add_test_for_rule(&doc, &compiled, None, &mut changes)?;
     }
     Outcome::of("rule", Some(doc.id.to_string()), changes)
 }
