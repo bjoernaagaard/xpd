@@ -98,11 +98,11 @@ Run `xpd <command> -h` or read the [command reference](https://xpd-docs.aagaardb
 | Library lookup | `find`, `api` | Search bundled library symbols, rules, and playbooks with semantic and keyword ranking |
 | Data profiling and proof | `profile`, `equiv` | Profile data files and prove refactors preserve `result` |
 | Authoring and media | `rules new`, `rules test`, `rules run`, `rules outline`, `animate` | Author custom ast-grep rules, map modules, and inspect or render editable ManimGX animations with `animate catalog`, `animate inspect`, and `--profile draft` |
-| Integrations | `hook`, `mcp`, `doctor`, `skill`, `completions` | Run the 4-tool MCP server, Ruff and ty profile doctor, bundled agent skills, and shell completions |
+| Integrations | `hook`, `mcp`, `doctor`, `skill`, `completions` | Run the 6-tool MCP server, strict-core and overlay Duroxide `doctor`, bundled agent skills, and shell completions |
 
 ## Connect agents and editors
 
-Install the xpd plugin in Claude Code or Codex to check Python edits automatically and enable the 4-tool MCP server and all 5 bundled skills (`xpd`, `xpd-animate`, `xpd-enhance`, `xpd-look`, `xpd-quest`) in one step.
+Install the xpd plugin in Claude Code or Codex to check Python edits automatically and enable the 6-tool MCP server and all 5 bundled skills (`xpd`, `xpd-animate`, `xpd-enhance`, `xpd-look`, `xpd-quest`) in one step.
 
 ```sh
 claude plugin marketplace add https://git.cafe/dynd/xpd.git

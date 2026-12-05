@@ -76,6 +76,13 @@ When two xpd rules pull in different directions, the higher level wins.
   (also `xpd rules new` and `xpd rules test` for custom packs).
 - `xpd equiv script.py --since HEAD` (or `old.py new.py`): execute both versions and prove the
   resulting pandas `DataFrame` or `Series` named `result` matches.
-- `xpd doctor [--kind <kind>] [--tools ruff,ty,pytest] [--check] --format json`: audit
-  `pyproject.toml` Ruff, ty, and pytest settings against xpd's profile (`--tools` scopes to a
-  subset, `--check` exits 1 on drift, and `--apply` runs only when the user asks to edit config).
+- `xpd doctor`: verify and converge `pyproject.toml`, managed test guards (`tests/conftest.py`, `tests/ruff.toml`), and lock files against xpd's strict core (Ruff, `ty 1.1.0`, `pytest 9.2`, and `uv`) plus composable overlays (`--overlay <name>`). Run `--apply` or `start` only when the user asks to edit config.
+
+| Command | What it does |
+| --- | --- |
+| `xpd doctor [--overlay ...]` | Print planned changes, conflicts, and a unified diff without writing files or creating the SQLite ledger. |
+| `xpd doctor --check` | Run isolated `ruff`, `uv lock --check`, `ty check`, and `pytest --collect-only` probes. Exit `1` on unwaived drift or `2` on invalid config. |
+| `xpd doctor --apply [--overlay ...]` | Apply edits through the durable `xpd.doctor.workflow` Duroxide orchestration with automatic rollback on failure. |
+| `xpd doctor start \| status \| resume` | Start, inspect, or resume a tracked `xpd.doctor.workflow` run in `<git-common-dir>/xpd-ledger.sqlite`. |
+| `xpd doctor waive <id> --reason "<why>"` | Record an explicit strict-core waiver in `[tool.xpd.doctor]` (surfaced as `RecordedDebt` in `xpd audit`). |
+| `xpd doctor --dump-spec [--overlay ...]` | Print the composed `EffectiveSpec` JSON without inspecting a project. |

@@ -24,9 +24,9 @@ Check `xpd <command> -h`, `xpd <workflow> --questions --format json`, `xpd find 
 - `xpd find "<task>" [--package <pkg>]` and `xpd api <symbol>`: search bundled symbols, rules,
   and recipes (`xpd api xpd/recipe/dspy-program`); pass one symbol per `xpd api` call.
 - `xpd profile <data-file>`: inspect dtypes, nulls, cardinality, and memory (needs pandas).
-- `xpd audit`, `xpd enhance`, `xpd rules`, `xpd equiv`, `xpd doctor [--tools ruff,ty,pytest]`:
-  read [references/enhance-and-audit.md](references/enhance-and-audit.md) first (`--apply` on
-  `doctor` only when asked).
+- `xpd audit`, `xpd enhance`, `xpd rules`, `xpd equiv`, `xpd doctor [--check | --apply] [--overlay ...]`:
+  read [references/enhance-and-audit.md](references/enhance-and-audit.md) first (run `--apply` or
+  `xpd doctor start` only when the user asks to edit project config).
 - `xpd quest start ["<goal>"] --format json`: open-ended workflow triage (`xpd-quest`).
 - `xpd animate catalog|inspect|guide|start`: ManimGX motion videos (`xpd-animate`).
 - `xpd charts|tables|views create start <spec.json>`: make a new chart, table, or view from a
@@ -36,8 +36,8 @@ Check `xpd <command> -h`, `xpd <workflow> --questions --format json`, `xpd find 
 - To improve how a dashboard, chart, or table looks, use `xpd-look`: render it, look at the
   picture, and fix what you see, with no ledger.
 
-MCP exposes only four tools (`discovery_gate`, `animate_status`, `animate_render`,
-`animate_artifact`); run all other `xpd` commands in the shell.
+MCP exposes six tools (`discovery_gate`, `fix_plan`, `fix_apply_plan`, `animate_status`,
+`animate_render`, `animate_artifact`). Run all other `xpd` commands in the shell.
 
 ## Recorded review ledgers (7-step contract)
 
