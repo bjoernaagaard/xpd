@@ -30,7 +30,7 @@ pub(crate) mod durable;
 mod durable_store;
 pub(crate) mod fact_cache;
 mod feature_evidence;
-mod gate_judge;
+pub(crate) mod gate_judge;
 pub(crate) mod gix_source;
 mod model_evidence;
 mod orchestration;
@@ -954,7 +954,13 @@ fn print_ledger_output<K: LedgerKind, R: Serialize>(
         } else {
             view.group_by
         };
-        let clusters = packets::build_clusters(&selected_findings, all_checklist, effective_group);
+        let mut clusters =
+            packets::build_clusters(&selected_findings, all_checklist, effective_group);
+        if effective_group == packets::GroupBy::Module
+            && let Some(capture) = ledger.pytest.as_ref()
+        {
+            packets::merge_pytest_modules(&mut clusters, capture);
+        }
         let packet = packets::build_packet(
             K::WORKFLOW,
             effective_group,
@@ -982,11 +988,14 @@ fn print_ledger_output<K: LedgerKind, R: Serialize>(
         );
     }
     if view.group_by != packets::GroupBy::None {
-        ledger.clusters = Some(packets::build_clusters(
-            &selected_findings,
-            all_checklist,
-            view.group_by,
-        ));
+        let mut clusters =
+            packets::build_clusters(&selected_findings, all_checklist, view.group_by);
+        if view.group_by == packets::GroupBy::Module
+            && let Some(capture) = ledger.pytest.as_ref()
+        {
+            packets::merge_pytest_modules(&mut clusters, capture);
+        }
+        ledger.clusters = Some(clusters);
     }
     match view.format {
         Format::Json => println!("{}", serde_json::to_string(ledger)?),

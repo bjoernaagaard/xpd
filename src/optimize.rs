@@ -2,6 +2,7 @@ mod optimize_javascript;
 mod optimize_native;
 mod optimize_python;
 pub(crate) mod pytest_capture;
+pub(crate) mod pytest_comparison;
 pub(crate) mod runtime;
 
 use std::borrow::Cow;
@@ -244,7 +245,13 @@ impl OptimizeArgs {
             return catalog.print(self.select.format_override().unwrap_or(default));
         }
         let pytest = (self.pytest_capture.as_deref())
-            .map(pytest_capture::read_pytest_capture)
+            .map(|manifest| {
+                let mut roots: Vec<PathBuf> = self.select.paths().to_vec();
+                if let Some(top) = crate::ledger::git_repository(&self.select.paths()[0]) {
+                    roots.push(top);
+                }
+                pytest_capture::read_pytest_capture(manifest, &roots)
+            })
             .transpose()?;
         let header = |ledger: &Ledger<Kind, Read>| {
             let Read {
@@ -259,10 +266,19 @@ impl OptimizeArgs {
                 format!("{files} files")
             };
             let capture = ledger.pytest.as_ref().map_or_else(String::new, |capture| {
+                let elapsed = match (
+                    capture.suite_elapsed_seconds,
+                    capture.suite_elapsed_source.as_deref(),
+                ) {
+                    (Some(secs), Some(source)) => format!(", elapsed {secs:.2}s ({source})"),
+                    _ => String::new(),
+                };
                 format!(
-                    "pytest capture at {}: {} cases\n",
+                    "pytest capture at {} ({}): {} cases, {:.2}s case total{elapsed}\n",
                     capture.revision,
-                    capture.cases.len()
+                    capture.mode.as_str(),
+                    capture.total_cases,
+                    capture.total_case_seconds,
                 )
             });
             format!(

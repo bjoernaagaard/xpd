@@ -250,6 +250,11 @@ pub(super) fn measure_workload_in(
                         min_ms: round_ms(workload.min_ms),
                         max_ms: round_ms(workload.max_ms),
                         runs: workload.runs,
+                        samples_ms: workload
+                            .samples_ms
+                            .as_ref()
+                            .map(|samples| samples.iter().copied().map(round_ms).collect()),
+                        unit: Some("ms".to_owned()),
                     };
                     (workload.name.clone(), timing)
                 })
@@ -261,6 +266,8 @@ pub(super) fn measure_workload_in(
                 min_ms: sum(|t| t.min_ms),
                 max_ms: sum(|t| t.max_ms),
                 runs: workloads.values().map(|t| t.runs).min().unwrap_or(1),
+                samples_ms: None,
+                unit: Some("ms".to_owned()),
             };
             Ok(BenchTiming { total, workloads })
         }
@@ -274,31 +281,34 @@ fn measure_bench_in(folder: &Path, command: &str, runs: usize) -> Result<Timing>
         passed,
         "benchmark `{command}` failed during warmup:\n{printed}"
     );
-    let mut samples = Vec::with_capacity(runs);
+    let mut ordered_samples = Vec::with_capacity(runs);
     for run in 1..=runs {
         let started = Instant::now();
         let (passed, printed) = shell_check_passes_in(folder, command);
-        let elapsed_ms = started.elapsed().as_secs_f64() * 1000.0;
+        let elapsed_ms = round_ms(started.elapsed().as_secs_f64() * 1000.0);
         ensure!(
             passed,
             "benchmark `{command}` failed on run {run}/{runs}:\n{printed}"
         );
-        samples.push(elapsed_ms);
+        ordered_samples.push(elapsed_ms);
     }
-    samples.sort_by(f64::total_cmp);
-    let mid = samples.len() / 2;
-    let median = if samples.len() % 2 == 1 {
-        samples[mid]
+    let mut sorted = ordered_samples.clone();
+    sorted.sort_by(f64::total_cmp);
+    let mid = sorted.len() / 2;
+    let median = if sorted.len() % 2 == 1 {
+        sorted[mid]
     } else {
-        f64::midpoint(samples[mid - 1], samples[mid])
+        f64::midpoint(sorted[mid - 1], sorted[mid])
     };
-    let p95_idx = ((samples.len() - 1) * 95).div_ceil(100);
+    let p95_idx = ((sorted.len() - 1) * 95).div_ceil(100);
     Ok(Timing {
         median_ms: round_ms(median),
-        p95_ms: Some(round_ms(samples[p95_idx])),
-        min_ms: round_ms(samples[0]),
-        max_ms: round_ms(*samples.last().expect("runs is at least 1")),
+        p95_ms: Some(round_ms(sorted[p95_idx])),
+        min_ms: round_ms(sorted[0]),
+        max_ms: round_ms(*sorted.last().expect("runs is at least 1")),
         runs,
+        samples_ms: Some(ordered_samples),
+        unit: Some("ms".to_owned()),
     })
 }
 
@@ -534,6 +544,7 @@ pub(super) fn build_initial_journal(
     adapter: (Option<String>, Option<String>),
     review_scope: ModuleReviewScope,
     mode: StartMode,
+    pytest_capture: Option<&Path>,
     found: SurveyProbe<'_>,
 ) -> Result<RunJournal> {
     if mode == StartMode::CleanHead {
@@ -561,6 +572,23 @@ pub(super) fn build_initial_journal(
         StartMode::CleanHead => head,
         StartMode::WorkingTree => snapshot_working_tree(&workspace.top, &head, &paths)?,
     };
+    let pytest_baseline = pytest_capture
+        .map(
+            |manifest| -> Result<crate::optimize::pytest_capture::PytestCaptureSnapshot> {
+                let manifest_path = here.join(manifest);
+                let mut roots: Vec<PathBuf> = paths.iter().map(|p| workspace.top.join(p)).collect();
+                roots.push(workspace.top.clone());
+                let capture =
+                    crate::optimize::pytest_capture::read_pytest_capture(&manifest_path, &roots)?;
+                ensure!(
+                    capture.revision == base,
+                    "pytest capture revision {} does not match baseline commit {base}",
+                    capture.revision
+                );
+                Ok(capture.snapshot())
+            },
+        )
+        .transpose()?;
     let lines = count_lines(&paths);
     let workload = match (bench, adapter.as_ref()) {
         (Some((command, runs)), _) => Some((WorkloadSource::BenchCommand, command, runs)),
@@ -599,6 +627,8 @@ pub(super) fn build_initial_journal(
         feature_evidence: None,
         model_evidence: None,
         chart_evidence: None,
+        pytest_baseline,
+        pytest_finish: None,
         was: 0,
         was_lines: lines,
         current_lines: lines,

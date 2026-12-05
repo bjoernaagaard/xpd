@@ -56,6 +56,10 @@ pub mod pack_admission {
         scan_sample_for_rule,
     };
 }
+#[doc(hidden)]
+pub mod timing_judge {
+    pub use crate::ledger::gate_judge::{TimingVerdict, judge_timing_json};
+}
 mod package_check;
 mod preprocessing_coverage;
 mod present;

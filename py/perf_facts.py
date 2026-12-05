@@ -44,6 +44,7 @@ def time_callable(fn: Callable[[], object]) -> dict[str, object]:
         "min_ms": ordered[0],
         "max_ms": ordered[-1],
         "runs": TIMING_RUNS,
+        "samples_ms": elapsed,
     }
 
 
