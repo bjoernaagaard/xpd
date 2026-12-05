@@ -42,6 +42,8 @@ pub(super) struct Workload {
     max_ms: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     runs: Option<usize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    samples_ms: Option<Vec<f64>>,
     peak_bytes: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     loaded_from: Option<String>,
@@ -89,6 +91,7 @@ pub(crate) struct WorkloadTiming {
     pub(crate) min_ms: f64,
     pub(crate) max_ms: f64,
     pub(crate) runs: usize,
+    pub(crate) samples_ms: Option<Vec<f64>>,
 }
 
 /// Measures an optimize `--adapter` in `work_dir` and returns the timing of each workload, for
@@ -107,6 +110,7 @@ pub(crate) fn measure_timings(adapter: &str, work_dir: &Path) -> Result<Vec<Work
             min_ms: workload.min_ms.unwrap_or(workload.median_ms),
             max_ms: workload.max_ms.unwrap_or(workload.median_ms),
             runs: workload.runs.unwrap_or(1).max(1),
+            samples_ms: workload.samples_ms.clone(),
         })
         .collect())
 }

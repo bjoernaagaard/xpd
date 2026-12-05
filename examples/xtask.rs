@@ -103,6 +103,12 @@ enum XtaskCommand {
     CheckCoordinators,
     /// Enforce AST-root indexing, `severity: error` admission, and `xpd doctor` overlap ratchets.
     CheckRuleAdmission,
+    /// Dev-only differential harness feeding serialized timings into the ledger timing judge.
+    JudgeTiming {
+        /// Serialized JSON object `{before, after, require_speedup?}`.
+        #[arg(long)]
+        json: String,
+    },
 }
 
 #[derive(Debug, clap::Args)]
@@ -184,6 +190,11 @@ fn main() -> Result<()> {
         }
         XtaskCommand::CheckCoordinators => pack_tools::check_coordinators(),
         XtaskCommand::CheckRuleAdmission => check_rule_admission(),
+        XtaskCommand::JudgeTiming { json } => {
+            let verdict = xpd::timing_judge::judge_timing_json(&json)?;
+            println!("{}", serde_json::to_string(&verdict)?);
+            Ok(())
+        }
     }
 }
 

@@ -1,6 +1,6 @@
-Record the current commit, paths and project checks. Start from a clean tracked tree.
+Record the current commit, paths, project checks, benchmark workload, and optional baseline `--pytest-capture MANIFEST`. Start from a clean tracked tree.
 
-Run `xpd optimize start . --check "your-project-check"`.
+Run `xpd optimize start . --check "your-project-check" --bench "your-workload" [--pytest-capture BASE.json]`.
 
 ## Example
 

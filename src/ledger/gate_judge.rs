@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use anyhow::{Context, Result, bail, ensure};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use super::ChecklistOwners;
 use super::chart_evidence::{self, ChartEvidence};
@@ -24,6 +24,229 @@ const MAX_SLOWDOWN: f64 = 1.15;
 /// fix in a workflow with `BenchmarkPolicy::RequireSpeedup`.
 const MIN_SPEEDUP: f64 = 0.98;
 
+/// Structured timing judgment preserving ranges, spread, measured samples, and exact verdict.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TimingVerdict {
+    pub kept: bool,
+    pub verdict: String,
+    pub workload: String,
+    pub unit: String,
+    pub before_range_ms: [f64; 2],
+    pub after_range_ms: [f64; 2],
+    pub before_spread_ms: f64,
+    pub after_spread_ms: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before_samples_ms: Option<Vec<f64>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after_samples_ms: Option<Vec<f64>>,
+    pub reason: String,
+}
+
+fn round_spread(min_ms: f64, max_ms: f64) -> f64 {
+    ((max_ms - min_ms) * 100.0).round() / 100.0
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum VerdictState {
+    Kept,
+    Rejected,
+}
+
+fn build_verdict(
+    state: VerdictState,
+    verdict: &str,
+    workload: &str,
+    before: &Timing,
+    after: &Timing,
+    reason: String,
+) -> TimingVerdict {
+    TimingVerdict {
+        kept: state == VerdictState::Kept,
+        verdict: verdict.to_owned(),
+        workload: workload.to_owned(),
+        unit: after
+            .unit
+            .clone()
+            .or_else(|| before.unit.clone())
+            .unwrap_or_else(|| "ms".to_owned()),
+        before_range_ms: [before.min_ms, before.max_ms],
+        after_range_ms: [after.min_ms, after.max_ms],
+        before_spread_ms: round_spread(before.min_ms, before.max_ms),
+        after_spread_ms: round_spread(after.min_ms, after.max_ms),
+        before_samples_ms: before.samples_ms.clone(),
+        after_samples_ms: after.samples_ms.clone(),
+        reason,
+    }
+}
+
+/// Evaluates `before` vs `after` with the exact gate rules and returns a structured [`TimingVerdict`].
+pub(crate) fn judge_timing_verdict(
+    before: &BenchTiming,
+    after: &BenchTiming,
+    speedup: Speedup,
+    policy: BenchmarkPolicy,
+) -> TimingVerdict {
+    if before.workloads.is_empty() || after.workloads.is_empty() {
+        return judge_total_verdict(&before.total, &after.total, speedup, policy);
+    }
+    judge_workloads_verdict(before, after, speedup, policy)
+}
+
+fn judge_total_verdict(
+    before: &Timing,
+    after: &Timing,
+    speedup: Speedup,
+    policy: BenchmarkPolicy,
+) -> TimingVerdict {
+    if speedup == Speedup::Required
+        && let Err((verdict, reason)) = check_speedup_classified(before, after)
+    {
+        return build_verdict(
+            VerdictState::Rejected,
+            verdict,
+            "total",
+            before,
+            after,
+            reason,
+        );
+    }
+    if let Err(reason) = check_slowdown(before, after, Slowdown::of_total(policy)) {
+        return build_verdict(
+            VerdictState::Rejected,
+            "regressed",
+            "total",
+            before,
+            after,
+            reason,
+        );
+    }
+    build_verdict(
+        VerdictState::Kept,
+        "kept",
+        "total",
+        before,
+        after,
+        format!(
+            "Benchmark improved from {:.2} ms to {:.2} ms with disjoint intervals.",
+            before.median_ms, after.median_ms
+        ),
+    )
+}
+
+fn judge_workloads_verdict(
+    before: &BenchTiming,
+    after: &BenchTiming,
+    speedup: Speedup,
+    policy: BenchmarkPolicy,
+) -> TimingVerdict {
+    if before.workloads.keys().ne(after.workloads.keys()) {
+        let names = |timing: &BenchTiming| {
+            (timing.workloads.keys().cloned())
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+        let reason = format!(
+            "The adapter's workloads changed from {} to {}, so the gate cannot compare them.",
+            names(before),
+            names(after)
+        );
+        return build_verdict(
+            VerdictState::Rejected,
+            "workload_mismatch",
+            "total",
+            &before.total,
+            &after.total,
+            reason,
+        );
+    }
+    let pairs = || {
+        (before.workloads.iter())
+            .filter_map(|(name, b)| Some((name, b, after.workloads.get(name)?)))
+    };
+    for (name, b, a) in pairs() {
+        if let Err(reason) = check_slowdown(b, a, Slowdown::of_workload(policy)) {
+            return build_verdict(
+                VerdictState::Rejected,
+                "regressed",
+                name,
+                b,
+                a,
+                format!("Workload {name}: {reason}"),
+            );
+        }
+    }
+    if speedup == Speedup::Required
+        && !pairs().any(|(_, b, a)| check_speedup_classified(b, a).is_ok())
+    {
+        let mut chosen_verdict = "insufficient_speedup";
+        let mut chosen_pair: Option<(&str, &Timing, &Timing)> = None;
+        let mut reasons = Vec::new();
+        for (name, b, a) in pairs() {
+            if let Err((kind, err)) = check_speedup_classified(b, a) {
+                if chosen_pair.is_none() || kind == "inconclusive_overlap" {
+                    chosen_verdict = kind;
+                    chosen_pair = Some((name.as_str(), b, a));
+                }
+                reasons.push(format!("{name}: {err}"));
+            }
+        }
+        let (workload, b, a) = chosen_pair.unwrap_or(("total", &before.total, &after.total));
+        return build_verdict(
+            VerdictState::Rejected,
+            chosen_verdict,
+            workload,
+            b,
+            a,
+            format!(
+                "No workload proved a speedup of at least 2% with timings that do not overlap. {}",
+                reasons.join(" ")
+            ),
+        );
+    }
+    build_verdict(
+        VerdictState::Kept,
+        "kept",
+        "total",
+        &before.total,
+        &after.total,
+        format!(
+            "Workloads passed timing gate ({:.2} ms -> {:.2} ms).",
+            before.total.median_ms, after.total.median_ms
+        ),
+    )
+}
+
+/// Evaluates a JSON payload `{before, after, require_speedup?}` through [`judge_timing_verdict`].
+///
+/// # Errors
+///
+/// Returns an error when `input` is not valid JSON matching the `{before, after}` timing shape.
+pub fn judge_timing_json(input: &str) -> Result<TimingVerdict> {
+    #[derive(Deserialize)]
+    struct PairInput {
+        before: BenchTiming,
+        after: BenchTiming,
+        #[serde(default = "default_true")]
+        require_speedup: bool,
+    }
+    fn default_true() -> bool {
+        true
+    }
+    let parsed: PairInput =
+        serde_json::from_str(input).context("invalid JSON for judge-timing differential input")?;
+    let (speedup, policy) = if parsed.require_speedup {
+        (Speedup::Required, BenchmarkPolicy::RequireSpeedup)
+    } else {
+        (Speedup::Optional, BenchmarkPolicy::NonOverlappingSlowdown)
+    };
+    Ok(judge_timing_verdict(
+        &parsed.before,
+        &parsed.after,
+        speedup,
+        policy,
+    ))
+}
+
 /// Judges the timing of a fix. With a workload for each name, every workload is judged on its
 /// own: none may regress, and when a speedup is needed at least one workload must prove it.
 /// Without workloads, such as for `--bench` or a journal written before workloads were
@@ -34,48 +257,17 @@ fn judge_timing(
     speedup: Speedup,
     policy: BenchmarkPolicy,
 ) -> Result<(), String> {
-    let needs_speedup = speedup == Speedup::Required;
-    if before.workloads.is_empty() || after.workloads.is_empty() {
-        if needs_speedup {
-            check_speedup(before.total, after.total)?;
-        }
-        return check_slowdown(before.total, after.total, Slowdown::of_total(policy));
+    let verdict = judge_timing_verdict(before, after, speedup, policy);
+    if verdict.kept {
+        Ok(())
+    } else {
+        Err(verdict.reason)
     }
-    if before.workloads.keys().ne(after.workloads.keys()) {
-        let names = |timing: &BenchTiming| {
-            (timing.workloads.keys().cloned())
-                .collect::<Vec<_>>()
-                .join(", ")
-        };
-        return Err(format!(
-            "The adapter's workloads changed from {} to {}, so the gate cannot compare them.",
-            names(before),
-            names(after)
-        ));
-    }
-    let pairs = || {
-        (before.workloads.iter())
-            .filter_map(|(name, b)| Some((name, *b, *after.workloads.get(name)?)))
-    };
-    for (name, b, a) in pairs() {
-        check_slowdown(b, a, Slowdown::of_workload(policy))
-            .map_err(|reason| format!("Workload {name}: {reason}"))?;
-    }
-    if needs_speedup && !pairs().any(|(_, b, a)| check_speedup(b, a).is_ok()) {
-        let reasons: Vec<String> = pairs()
-            .filter_map(|(name, b, a)| check_speedup(b, a).err().map(|e| format!("{name}: {e}")))
-            .collect();
-        return Err(format!(
-            "No workload proved a speedup of at least 2% with timings that do not overlap. {}",
-            reasons.join(" ")
-        ));
-    }
-    Ok(())
 }
 
 /// Whether a gate needs a fix to prove a speedup.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Speedup {
+pub(crate) enum Speedup {
     Required,
     Optional,
 }
@@ -115,7 +307,7 @@ impl Slowdown {
 }
 
 /// Rejects a slowdown of more than 15% in the median that also shows what `rule` asks for.
-fn check_slowdown(before: Timing, after: Timing, rule: Slowdown) -> Result<(), String> {
+fn check_slowdown(before: &Timing, after: &Timing, rule: Slowdown) -> Result<(), String> {
     if before.median_ms > 0.0
         && after.median_ms > before.median_ms * MAX_SLOWDOWN
         && after.median_ms - before.median_ms > rule.floor_ms
@@ -132,18 +324,24 @@ fn check_slowdown(before: Timing, after: Timing, rule: Slowdown) -> Result<(), S
 }
 
 /// Rejects a benchmark comparison unless median duration drops by at least 2% and the timing
-/// intervals do not overlap (`after.max_ms < before.min_ms`).
-fn check_speedup(before: Timing, after: Timing) -> Result<(), String> {
+/// intervals do not overlap (`after.max_ms < before.min_ms`), classifying the rejection kind.
+fn check_speedup_classified(before: &Timing, after: &Timing) -> Result<(), (&'static str, String)> {
     if before.median_ms > 0.0 && after.median_ms > before.median_ms * MIN_SPEEDUP {
-        return Err(format!(
-            "Benchmark median went from {:.2} ms to {:.2} ms (needs at least 2% speedup).",
-            before.median_ms, after.median_ms
+        return Err((
+            "insufficient_speedup",
+            format!(
+                "Benchmark median went from {:.2} ms to {:.2} ms (needs at least 2% speedup).",
+                before.median_ms, after.median_ms
+            ),
         ));
     }
     if before.median_ms > 0.0 && after.max_ms >= before.min_ms {
-        return Err(format!(
-            "Benchmark intervals overlapped (before {:.2}-{:.2} ms, after {:.2}-{:.2} ms); speedup is within run-to-run noise.",
-            before.min_ms, before.max_ms, after.min_ms, after.max_ms
+        return Err((
+            "inconclusive_overlap",
+            format!(
+                "Benchmark intervals overlapped (before {:.2}-{:.2} ms, after {:.2}-{:.2} ms); speedup is within run-to-run noise.",
+                before.min_ms, before.max_ms, after.min_ms, after.max_ms
+            ),
         ));
     }
     Ok(())
