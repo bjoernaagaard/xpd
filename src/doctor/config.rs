@@ -206,6 +206,29 @@ impl Waiver {
         );
         Ok(())
     }
+
+    /// Whether this waiver covers the repo-relative `rel_path` of one finding.
+    ///
+    /// An unscoped waiver (`files = []`) covers every finding, including project-wide settings.
+    /// A file-scoped waiver covers only a finding whose `/`-separated path matches one of its
+    /// `files` globs (`*` never crosses `/`), so it never covers a project-wide finding (`None`).
+    /// An invalid glob matches nothing, keeping the finding blocking.
+    pub fn matches_path(&self, rel_path: Option<&str>) -> bool {
+        if self.files.is_empty() {
+            return true;
+        }
+        let Some(rel_path) = rel_path else {
+            return false;
+        };
+        let normalized = rel_path.replace('\\', "/");
+        let normalized = normalized.trim_start_matches("./");
+        self.files.iter().any(|pattern| {
+            globset::GlobBuilder::new(pattern.trim_start_matches("./"))
+                .literal_separator(true)
+                .build()
+                .is_ok_and(|glob| glob.compile_matcher().is_match(normalized))
+        })
+    }
 }
 
 /// Project-level `[tool.xpd.doctor]` configuration parsed from `pyproject.toml`.

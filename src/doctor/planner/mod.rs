@@ -193,7 +193,12 @@ pub fn compute_plan(root: &Path, request: &PlanRequest) -> Result<DoctorPlan> {
     reject_legacy_pytest_ini_options(&doc, &mut conflicts);
     reject_unknown_doctor_keys(&doc, &mut conflicts);
 
-    let waiver_ids: BTreeSet<String> = config.waivers.iter().map(|w| w.id.clone()).collect();
+    let waiver_ids: BTreeSet<String> = config
+        .waivers
+        .iter()
+        .filter(|w| w.files.is_empty())
+        .map(|w| w.id.clone())
+        .collect();
     let uses_pytest = if project_uses_pytest(root, &doc) {
         PytestUsage::Active
     } else {
@@ -220,7 +225,7 @@ pub fn compute_plan(root: &Path, request: &PlanRequest) -> Result<DoctorPlan> {
         root,
         &mut doc,
         &spec,
-        &waiver_ids,
+        &config.waivers,
         &mut changes,
         &mut conflicts,
     )?;
@@ -234,7 +239,7 @@ pub fn compute_plan(root: &Path, request: &PlanRequest) -> Result<DoctorPlan> {
         &mut conflicts,
         &mut managed_files,
     )?;
-    ty::scan_python_sources(root, &waiver_ids, &mut conflicts)?;
+    ty::scan_python_sources(root, &config.waivers, &mut conflicts)?;
 
     stamp_doctor_table(&mut doc, &config, &mut changes)?;
 
@@ -372,6 +377,23 @@ pub(super) fn severity_for(
     waivers: &BTreeSet<String>,
 ) -> DriftSeverity {
     if waivers.contains(id) {
+        return DriftSeverity::Waived;
+    }
+    match tier {
+        PolicyTier::StrictCore | PolicyTier::ComposableOverlay => DriftSeverity::Blocking,
+    }
+}
+
+/// Severity of one finding at the repo-relative `path`, honoring `waiver.files` globs.
+///
+/// Pass `None` for project-wide settings so that only unscoped waivers (`files = []`) apply.
+pub(super) fn severity_for_path(
+    id: &str,
+    path: Option<&str>,
+    tier: PolicyTier,
+    waivers: &[Waiver],
+) -> DriftSeverity {
+    if waivers.iter().any(|w| w.id == id && w.matches_path(path)) {
         return DriftSeverity::Waived;
     }
     match tier {
