@@ -674,6 +674,7 @@ fn case_fail_closed_mutations(h: &Harness) -> Result<()> {
         )?;
         fs::copy(base.join("tests/ruff.toml"), dir.join("tests/ruff.toml"))?;
         fs::copy(base.join("uv.lock"), dir.join("uv.lock"))?;
+        fs::copy(base.join(".python-version"), dir.join(".python-version"))?;
         fs::write(dir.join(rel), content)?;
 
         let chk = h.xpd(&["doctor", "--check", "--format", "json"], &dir)?;
@@ -692,6 +693,11 @@ fn case_fail_closed_mutations(h: &Harness) -> Result<()> {
 
 fn case_duroxide_rollback_resume_and_debt(h: &Harness) -> Result<()> {
     let dir = h.repo("rollback")?;
+    fs::create_dir_all(dir.join("src/broken_lock"))?;
+    fs::write(
+        dir.join("src/broken_lock/__init__.py"),
+        "def ok() -> int:\n    return 1\n",
+    )?;
     let initial_toml = "[project]\n\
 name = \"broken-lock\"\n\
 version = \"0.1.0\"\n\

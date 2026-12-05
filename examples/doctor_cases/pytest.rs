@@ -99,6 +99,7 @@ fn write_pytest_project(dir: &Path, pyproject_extra: &str, conftest: Option<&str
             "[project]\nname = \"demo\"\nversion = \"0.1.0\"\nrequires-python = \">=3.14\"\n{pyproject_extra}"
         ),
     )?;
+    fs::write(dir.join(".python-version"), "3.14\n")?;
     if let Some(text) = conftest {
         fs::write(dir.join("tests/conftest.py"), text)?;
     }
@@ -464,6 +465,7 @@ fn converged_variant(
         "tests/conftest.py",
         "tests/ruff.toml",
         "uv.lock",
+        ".python-version",
     ] {
         let to = dir.join(rel);
         if let Some(parent) = to.parent() {

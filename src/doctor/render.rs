@@ -47,6 +47,20 @@ pub fn render_plan_text(plan: &DoctorPlan) -> String {
         }
     }
 
+    if !plan.advice_notes.is_empty() {
+        let _ = writeln!(out, "Advice notes (non-blocking guidance):");
+        for note in &plan.advice_notes {
+            let _ = writeln!(out, "  [NOTE] {note}");
+        }
+    }
+
+    if !plan.probes.unverified.is_empty() {
+        let _ = writeln!(out, "Unverified probes (not checked in this run):");
+        for probe in &plan.probes.unverified {
+            let _ = writeln!(out, "  [UNVERIFIED] {probe}");
+        }
+    }
+
     if !plan.bench_hints.is_empty() {
         let _ = writeln!(out, "Benchmark hints (for `xpd optimize`):");
         for hint in &plan.bench_hints {

@@ -217,7 +217,14 @@ fn set_requires_python(dir: &Path, spec: &str) -> Result<()> {
     edit_pyproject(dir, |doc| {
         doc["project"]["requires-python"] = toml_edit::value(spec);
         Ok(())
-    })
+    })?;
+    let pin = dir.join(".python-version");
+    if pin.is_file()
+        && let Some(ver) = spec.strip_prefix(">=")
+    {
+        fs::write(&pin, format!("{ver}\n"))?;
+    }
+    Ok(())
 }
 
 /// One Ruff diagnostic reduced to its rule code, row, and message.
@@ -653,8 +660,21 @@ fn case_u14_single_apply_fixed_point(h: &Harness) -> Result<()> {
     ];
     for (label, floor, written_floor, expected) in variants {
         let name = format!("ruff-u14-{label}");
-        let dir = write_project(h, &name, &project_pyproject(&name, floor, ""))?;
+        let extra = if label == "purelib" {
+            "\n[project.urls]\nHomepage = \"https://example.invalid\"\n"
+        } else {
+            ""
+        };
+        let dir = write_project(h, &name, &project_pyproject(&name, floor, extra))?;
         if label == "purelib" {
+            edit_pyproject(&dir, |doc| {
+                doc["project"]["license"] = toml_edit::value("MIT");
+                let mut files = toml_edit::Array::new();
+                files.push("LICENSE");
+                doc["project"]["license-files"] = toml_edit::value(files);
+                Ok(())
+            })?;
+            fs::write(dir.join("LICENSE"), "MIT\n")?;
             fs::write(dir.join("src/ruff_u14_purelib/py.typed"), "")?;
         }
         apply(h, &dir).with_context(|| format!("U14 `{label}` must converge in one --apply"))?;
@@ -713,8 +733,8 @@ fn verify_overlay_specs(h: &Harness) -> Result<()> {
         json_strings(&cli["ruff"]["ignore"])
             .iter()
             .any(|c| c == "T20")
-            && json_strings(&cli["packaging"]["uv_environments"]).len() == 2,
-        "cli-app must ignore T20 and pin two uv environments"
+            && cli["packaging"].get("uv_environments").is_none(),
+        "cli-app must ignore T20 and leave uv environments user-owned"
     );
     let sci = dump_spec(h, Some("scientific"))?;
     let sci_ignore = json_strings(&sci["ruff"]["ignore"]);
