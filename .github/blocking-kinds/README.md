@@ -58,8 +58,8 @@ A repeated finding counts once and fails the gate for a promoted kind.
 | `optimize repeated-call` | 594 | 616 | 6 | 488 | 510 | OpenBB, superset | yes |
 | `optimize repeated-mask` | 50 | 51 | 3 | 31 | 31 | OpenBB, superset | yes |
 | `untangle unreferenced` | 222 | 236 | 5 | 186 | 200 | OpenBB, superset | yes |
-| `data-prep no-inplace` | 39 | 39 | 3 | 36 | 36 | OpenBB, superset | advice-only (overall 100.0% / 91.0% LB, held-out 100.0% / 90.4% LB; pending promotion approval) |
-| `data-prep silent-dtype-coercion` | 83 | 83 | 3 | 65 | 65 | OpenBB, superset | advice-only (overall 100.0% / 95.6% LB, held-out 100.0% / 94.4% LB; pending promotion approval) |
+| `data-prep no-inplace` | 39 | 39 | 3 | 36 | 36 | OpenBB, superset | yes (overall 100.0% / 91.0% LB, held-out 100.0% / 90.4% LB) |
+| `data-prep silent-dtype-coercion` | 83 | 83 | 3 | 65 | 65 | OpenBB, superset | yes (overall 100.0% / 95.6% LB, held-out 100.0% / 94.4% LB) |
 | `data-prep merge-without-validate` | 110 | 139 | 3 | 10 | 10 | OpenBB, superset | no (overall 79.1% / 71.6% LB, held-out 100.0% / 72.2% LB; below both bars) |
 
 No `harden` kind has an oracle that can prove a finding wrong without running the tests, so

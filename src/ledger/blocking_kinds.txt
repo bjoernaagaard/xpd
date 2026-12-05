@@ -9,6 +9,8 @@
 untangle unreferenced
 optimize repeated-call
 optimize repeated-mask
+data-prep no-inplace
+data-prep silent-dtype-coercion
 
 # Advice-only static finding kinds across the 10 non-presentation ProvenKinds workflows.
 # Format: `# advice-only: <workflow> <kind> | <reason>`
@@ -26,10 +28,9 @@ optimize repeated-mask
 # advice-only: data-prep lambda-in-assign | unproven static data-prep heuristic; awaiting multi-repo oracle labels
 # advice-only: data-prep merge-asof-unsorted | unproven static data-prep heuristic; awaiting multi-repo oracle labels
 # advice-only: data-prep merge-without-on | unproven static data-prep heuristic; awaiting multi-repo oracle labels
-# advice-only: data-prep merge-without-validate | unproven static data-prep heuristic; awaiting multi-repo oracle labels
+# advice-only: data-prep merge-without-validate | oracle-evaluated below bar (overall 110/139 = 79.1% across 3 repos, 71.6% Wilson LB; held-out 10/10 = 100.0% across 2 repos, 72.2% Wilson LB)
 # advice-only: data-prep nan-to-int | unproven static data-prep heuristic; awaiting multi-repo oracle labels
 # advice-only: data-prep nested-step-calls | unproven static data-prep heuristic; awaiting multi-repo oracle labels
-# advice-only: data-prep no-inplace | unproven static data-prep heuristic; awaiting multi-repo oracle labels
 # advice-only: data-prep polars-join-asof-unsorted | unproven static data-prep heuristic; awaiting multi-repo oracle labels
 # advice-only: data-prep polars-join-without-validate | unproven static data-prep heuristic; awaiting multi-repo oracle labels
 # advice-only: data-prep polars-null-comparison | unproven static data-prep heuristic; awaiting multi-repo oracle labels
@@ -39,7 +40,6 @@ optimize repeated-mask
 # advice-only: data-prep scaled-target-without-inverse | unproven static data-prep heuristic; awaiting multi-repo oracle labels
 # advice-only: data-prep scaler-fit-before-split | unproven static data-prep heuristic; awaiting multi-repo oracle labels
 # advice-only: data-prep script-steps | unproven static data-prep heuristic; awaiting multi-repo oracle labels
-# advice-only: data-prep silent-dtype-coercion | unproven static data-prep heuristic; awaiting multi-repo oracle labels
 # advice-only: data-prep stateful-function-transformer | unproven static data-prep heuristic; awaiting multi-repo oracle labels
 # advice-only: data-prep transformed-target-pair | unproven static data-prep heuristic; awaiting multi-repo oracle labels
 # advice-only: data-prep unfitted-keep-subsampling | unproven static data-prep heuristic; awaiting multi-repo oracle labels
