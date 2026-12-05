@@ -76,7 +76,7 @@ When two xpd rules pull in different directions, the higher level wins.
   (also `xpd rules new` and `xpd rules test` for custom packs).
 - `xpd equiv script.py --since HEAD` (or `old.py new.py`): execute both versions and prove the
   resulting pandas `DataFrame` or `Series` named `result` matches.
-- `xpd doctor`: verify and converge `pyproject.toml`, managed test guards (`tests/conftest.py`, `tests/ruff.toml`), and lock files against xpd's strict core (Ruff, `ty 1.1.0`, `pytest 9.2`, and `uv`) plus composable overlays (`--overlay <name>`). Run `--apply` or `start` only when the user asks to edit config.
+- `xpd doctor`: verify and converge `pyproject.toml`, managed test guards (`<testpath>/conftest.py` and `<testpath>/ruff.toml` for every existing `[tool.pytest].testpaths` directory, `tests` by default), and lock files against xpd's strict core (Ruff, `ty 1.1.0`, `pytest 9.2`, and `uv`) plus composable overlays (`--overlay <name>`). `[tool.xpd.doctor]` holds only `overlays` and `waivers`. Unknown keys (`xpd:unknown-doctor-key`), `[tool.xpd.profile]` (`xpd:legacy-profile`), and `[tool.pytest.ini_options]` (`pytest:legacy-ini-options`) block until fixed by hand. A plain run is offline and lists skipped probes in `probes.unverified`. `--apply` ends `completed`, `rolled-back` (files restored byte for byte), or `failed` (blocked before any write). Run `--apply` or `start` only when the user asks to edit config.
 
 | Command | What it does |
 | --- | --- |
