@@ -5,6 +5,17 @@
 //! cargo run --example doctor_cases -- target/debug/xpd
 //! ```
 
+#[path = "doctor_cases/packaging.rs"]
+mod packaging_cases;
+#[path = "doctor_cases/pytest.rs"]
+mod pytest_cases;
+#[path = "doctor_cases/ruff.rs"]
+mod ruff_cases;
+#[path = "doctor_cases/ty.rs"]
+mod ty_cases;
+#[path = "doctor_cases/verify_workflow.rs"]
+mod verify_workflow_cases;
+
 use std::collections::BTreeMap;
 use std::env;
 use std::fs;
@@ -14,6 +25,11 @@ use std::process::{Command, ExitCode, Output};
 use anyhow::{Context, Result, ensure};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
+
+/// One named E2E oracle suite function registered in `doctor_cases`.
+pub(crate) type SuiteFn = fn(&Harness) -> Result<()>;
+/// Named oracle suite entry `(suite_name, function)`.
+pub(crate) type SuiteEntry = (&'static str, SuiteFn);
 
 fn main() -> ExitCode {
     match run() {
@@ -28,11 +44,11 @@ fn main() -> ExitCode {
     }
 }
 
-struct Harness {
-    xpd: PathBuf,
-    scratch: PathBuf,
-    xdg: PathBuf,
-    uv_cache: PathBuf,
+pub(crate) struct Harness {
+    pub(crate) xpd: PathBuf,
+    pub(crate) scratch: PathBuf,
+    pub(crate) xdg: PathBuf,
+    pub(crate) uv_cache: PathBuf,
 }
 
 impl Harness {
@@ -51,7 +67,7 @@ impl Harness {
         })
     }
 
-    fn repo(&self, name: &str) -> Result<PathBuf> {
+    pub(crate) fn repo(&self, name: &str) -> Result<PathBuf> {
         let dir = self.scratch.join(name);
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir)?;
@@ -60,7 +76,7 @@ impl Harness {
         Ok(dir)
     }
 
-    fn cmd(&self, program: &str, args: &[&str], dir: &Path) -> Result<Output> {
+    pub(crate) fn cmd(&self, program: &str, args: &[&str], dir: &Path) -> Result<Output> {
         let mut cmd = Command::new(program);
         cmd.args(args).current_dir(dir);
         for (key, _) in env::vars_os() {
@@ -77,7 +93,7 @@ impl Harness {
             .with_context(|| format!("cannot execute `{program}` in {}", dir.display()))
     }
 
-    fn xpd(&self, args: &[&str], dir: &Path) -> Result<Output> {
+    pub(crate) fn xpd(&self, args: &[&str], dir: &Path) -> Result<Output> {
         self.cmd(&self.xpd.to_string_lossy(), args, dir)
     }
 }
@@ -89,29 +105,87 @@ impl Drop for Harness {
 }
 
 fn run() -> Result<usize> {
-    let xpd = env::args_os()
-        .nth(1)
-        .map_or_else(
-            || {
-                env::var_os("CARGO_TARGET_DIR")
-                    .map_or_else(|| PathBuf::from("target"), PathBuf::from)
-                    .join("debug/xpd")
-            },
-            PathBuf::from,
-        )
+    let mut xpd_arg: Option<PathBuf> = None;
+    let mut filter: Option<String> = None;
+    let mut args = env::args_os().skip(1);
+    while let Some(arg) = args.next() {
+        if arg == "--filter" {
+            let val = args
+                .next()
+                .context("--filter requires a substring argument")?;
+            filter = Some(val.to_string_lossy().into_owned());
+        } else if let Some(s) = arg.to_str().and_then(|s| s.strip_prefix("--filter=")) {
+            filter = Some(s.to_owned());
+        } else if xpd_arg.is_none() {
+            xpd_arg = Some(PathBuf::from(arg));
+        } else {
+            anyhow::bail!("unexpected argument `{}`", arg.to_string_lossy());
+        }
+    }
+    let xpd = xpd_arg
+        .unwrap_or_else(|| {
+            env::var_os("CARGO_TARGET_DIR")
+                .map_or_else(|| PathBuf::from("target"), PathBuf::from)
+                .join("debug/xpd")
+        })
         .canonicalize()
         .context("cannot locate xpd binary")?;
     let h = Harness::new(xpd)?;
 
-    case_ownership_baseline_zero_ledger(&h)?;
-    case_preservation_and_convergence(&h)?;
-    case_overlay_matrix_and_conflicts(&h)?;
-    case_fail_closed_mutations(&h)?;
-    case_duroxide_rollback_resume_and_debt(&h)?;
-    case_legacy_profile_rejected(&h)?;
-    case_schema_free_doctor_table(&h)?;
-    Ok(7)
+    let mut suites: Vec<SuiteEntry> = vec![
+        (
+            "ownership_baseline_zero_ledger",
+            case_ownership_baseline_zero_ledger,
+        ),
+        (
+            "preservation_and_convergence",
+            case_preservation_and_convergence,
+        ),
+        (
+            "overlay_matrix_and_conflicts",
+            case_overlay_matrix_and_conflicts,
+        ),
+        ("fail_closed_mutations", case_fail_closed_mutations),
+        (
+            "duroxide_rollback_resume_and_debt",
+            case_duroxide_rollback_resume_and_debt,
+        ),
+        ("legacy_profile_rejected", case_legacy_profile_rejected),
+        ("schema_free_doctor_table", case_schema_free_doctor_table),
+        (
+            "legacy_pytest_ini_options_rejected",
+            case_legacy_pytest_ini_options_rejected,
+        ),
+        (
+            "exclude_newer_package_user_owned",
+            case_exclude_newer_package_user_owned,
+        ),
+    ];
+    suites.extend(ruff_cases::suites());
+    suites.extend(pytest_cases::suites());
+    suites.extend(packaging_cases::suites());
+    suites.extend(ty_cases::suites());
+    suites.extend(verify_workflow_cases::suites());
+
+    let mut passed = 0usize;
+    for (name, func) in suites {
+        if let Some(ref needle) = filter
+            && !name.contains(needle.as_str())
+        {
+            continue;
+        }
+        func(&h).with_context(|| format!("oracle suite `{name}` failed"))?;
+        passed += 1;
+    }
+    ensure!(
+        passed > 0,
+        "filter {:?} matched zero oracle suites",
+        filter.as_deref().unwrap_or("")
+    );
+    Ok(passed)
 }
+
+pub(crate) const COOLDOWN_TY_FIXTURE: &str = "\n[tool.uv.exclude-newer-package]\nty = false\n";
 
 const OWNERSHIP_PYPROJECT: &str = "# User top comment must survive\n\
 [project]\n\
@@ -128,6 +202,9 @@ extend-select = [\"PYI033\"]\n\
 [tool.ruff.lint.flake8-tidy-imports.banned-api]\n\
 \"requests\".msg = \"Use httpx instead.\"\n\
 \"pytest.skip\".msg = \"stale arbitrary text from an older doctor\"\n\
+\n\
+[tool.uv.exclude-newer-package]\n\
+ty = false\n\
 \n\
 [tool.xpd.doctor]\n\
 schema = 7\n\
@@ -168,7 +245,7 @@ fn write_ownership_fixture(dir: &Path) -> Result<()> {
     Ok(())
 }
 
-fn git_common_dir(h: &Harness, dir: &Path) -> Result<PathBuf> {
+pub(crate) fn git_common_dir(h: &Harness, dir: &Path) -> Result<PathBuf> {
     let out = h.cmd("git", &["rev-parse", "--git-common-dir"], dir)?;
     ensure!(
         out.status.success(),
@@ -178,7 +255,7 @@ fn git_common_dir(h: &Harness, dir: &Path) -> Result<PathBuf> {
     Ok(dir.join(raw.trim()))
 }
 
-fn ledger_artifacts(common_dir: &Path) -> Vec<PathBuf> {
+pub(crate) fn ledger_artifacts(common_dir: &Path) -> Vec<PathBuf> {
     LEDGER_FILES
         .iter()
         .map(|name| common_dir.join(name))
@@ -186,7 +263,7 @@ fn ledger_artifacts(common_dir: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
-fn tree_digest(root: &Path) -> Result<BTreeMap<String, String>> {
+pub(crate) fn tree_digest(root: &Path) -> Result<BTreeMap<String, String>> {
     let mut digest = BTreeMap::new();
     let mut pending = vec![root.to_path_buf()];
     while let Some(current) = pending.pop() {
@@ -204,7 +281,7 @@ fn tree_digest(root: &Path) -> Result<BTreeMap<String, String>> {
     Ok(digest)
 }
 
-fn describe_tree_change(
+pub(crate) fn describe_tree_change(
     before: &BTreeMap<String, String>,
     after: &BTreeMap<String, String>,
 ) -> Vec<String> {
@@ -379,7 +456,10 @@ requires-python = \">=3.14\"\n\
 keep_me = \"untouched\"\n\
 \n\
 [tool.ruff.lint.flake8-tidy-imports.banned-api]\n\
-\"requests\".msg = \"Use httpx instead.\"\n",
+\"requests\".msg = \"Use httpx instead.\"\n\
+\n\
+[tool.uv.exclude-newer-package]\n\
+ty = false\n",
     )?;
 
     let sqlite_path = dir.join(".git/xpd-ledger.sqlite");
@@ -533,7 +613,7 @@ fn case_fail_closed_mutations(h: &Harness) -> Result<()> {
     )?;
     fs::write(
         base.join("pyproject.toml"),
-        "[project]\nname = \"app\"\nversion = \"0.1.0\"\nrequires-python = \">=3.14\"\n",
+        dir_base_pyproject_with_ty_cooldown("app"),
     )?;
     let applied = h.xpd(&["doctor", "--apply", "--overlay", "uv-build"], &base)?;
     ensure!(applied.status.success(), "base apply failed");
@@ -649,7 +729,7 @@ dependencies = [\"nonexistent-package-xpd-rollback-oracle-999999==99.99.99\"]\n"
     )?;
     fs::write(
         wf_dir.join("pyproject.toml"),
-        "[project]\nname = \"wf\"\nversion = \"0.1.0\"\nrequires-python = \">=3.14\"\n",
+        dir_base_pyproject_with_ty_cooldown("wf"),
     )?;
     let started = h.xpd(
         &[
@@ -762,7 +842,7 @@ fn case_legacy_profile_rejected(h: &Harness) -> Result<()> {
     let control = h.repo("legacy-profile-control")?;
     write_legacy_profile_fixture(
         &control,
-        &format!("{LEGACY_PROFILE_BASE}{CURRENT_DOCTOR_TABLE}"),
+        &format!("{LEGACY_PROFILE_BASE}{COOLDOWN_TY_FIXTURE}{CURRENT_DOCTOR_TABLE}"),
     )?;
     let apply = h.xpd(&["doctor", "--apply", "--format", "json"], &control)?;
     ensure!(
@@ -871,7 +951,7 @@ fn ensure_no_version_fields(label: &str, json: &Value) -> Result<()> {
     Ok(())
 }
 
-fn has_blocking_change(plan: &Value, id: &str) -> bool {
+pub(crate) fn has_blocking_change(plan: &Value, id: &str) -> bool {
     plan["changes"].as_array().is_some_and(|items| {
         items
             .iter()
@@ -890,7 +970,12 @@ fn has_unknown_doctor_key_conflict(plan: &Value) -> bool {
     })
 }
 
-fn xpd_json(h: &Harness, dir: &Path, args: &[&str], expected_exit: i32) -> Result<Value> {
+pub(crate) fn xpd_json(
+    h: &Harness,
+    dir: &Path,
+    args: &[&str],
+    expected_exit: i32,
+) -> Result<Value> {
     let out = h.xpd(args, dir)?;
     ensure!(
         out.status.code() == Some(expected_exit),
@@ -915,7 +1000,10 @@ fn doctor_table_keys(pyproject: &str) -> Result<Vec<String>> {
 
 fn case_schema_free_doctor_table(h: &Harness) -> Result<()> {
     let absent = h.repo("schema-free-absent")?;
-    write_legacy_profile_fixture(&absent, LEGACY_PROFILE_BASE)?;
+    write_legacy_profile_fixture(
+        &absent,
+        &format!("{LEGACY_PROFILE_BASE}{COOLDOWN_TY_FIXTURE}"),
+    )?;
     let plan = xpd_json(h, &absent, &["doctor", "--format", "json"], 0)?;
     ensure_no_version_fields("absent-table plan JSON", &plan)?;
     let spec = xpd_json(h, &absent, &["doctor", "--dump-spec"], 0)?;
@@ -942,7 +1030,10 @@ fn case_schema_free_doctor_table(h: &Harness) -> Result<()> {
     ];
     for (name, version_keys) in stale_variants {
         let dir = h.repo(name)?;
-        let pyproject = format!("{LEGACY_PROFILE_BASE}{}", stale_doctor_table(version_keys));
+        let pyproject = format!(
+            "{LEGACY_PROFILE_BASE}{COOLDOWN_TY_FIXTURE}{}",
+            stale_doctor_table(version_keys)
+        );
         write_legacy_profile_fixture(&dir, &pyproject)?;
         let plan = xpd_json(h, &dir, &["doctor", "--format", "json"], 0)?;
         ensure_no_version_fields(&format!("`{name}` plan JSON"), &plan)?;
@@ -1002,7 +1093,232 @@ fn case_schema_free_doctor_table(h: &Harness) -> Result<()> {
     Ok(())
 }
 
-fn sha256_hex(bytes: &[u8]) -> String {
+pub(crate) fn has_conflict_matching(plan: &Value, needle: &str) -> bool {
+    plan["conflicts"].as_array().is_some_and(|items| {
+        items.iter().any(|c| {
+            c["severity"].as_str() == Some("blocking")
+                && c["message"].as_str().is_some_and(|m| m.contains(needle))
+        })
+    })
+}
+
+pub(crate) fn has_change_id(plan: &Value, id: &str) -> bool {
+    plan["changes"]
+        .as_array()
+        .is_some_and(|items| items.iter().any(|c| c["id"].as_str() == Some(id)))
+}
+
+fn verify_legacy_ini_options_blocks(h: &Harness, dir: &Path, name: &str) -> Result<()> {
+    let path = dir.join("pyproject.toml");
+    let before = sha256_hex(&fs::read(&path)?);
+    let plan = xpd_json(h, dir, &["doctor", "--format", "json"], 0)?;
+    ensure!(
+        has_conflict_matching(&plan, "pytest:legacy-ini-options"),
+        "`{name}` must report blocking pytest:legacy-ini-options conflict, got {}",
+        plan["conflicts"]
+    );
+    ensure!(
+        !has_change_id(&plan, "pytest:native-toml-table"),
+        "`{name}` must not emit legacy pytest:native-toml-table change, got {}",
+        plan["changes"]
+    );
+    let diff = plan["diff"].as_str().context("plan missing diff")?;
+    ensure!(
+        !diff
+            .lines()
+            .any(|line| line.starts_with("-[tool.pytest.ini_options")),
+        "`{name}` must not delete or translate [tool.pytest.ini_options]"
+    );
+    xpd_json(h, dir, &["doctor", "--check", "--format", "json"], 1)?;
+    let apply = h.xpd(&["doctor", "--apply", "--format", "json"], dir)?;
+    ensure!(
+        !apply.status.success(),
+        "`{name}` --apply must refuse while [tool.pytest.ini_options] exists"
+    );
+    let after = sha256_hex(&fs::read(&path)?);
+    ensure!(
+        before == after,
+        "`{name}` refused --apply changed pyproject.toml ({before} -> {after})"
+    );
+    Ok(())
+}
+
+fn case_legacy_pytest_ini_options_rejected(h: &Harness) -> Result<()> {
+    let ini_block = "\n[tool.pytest.ini_options]\naddopts = \"-ra\"\n";
+
+    let dir_a = h.repo("legacy-ini-with-tests")?;
+    write_legacy_profile_fixture(&dir_a, &format!("{LEGACY_PROFILE_BASE}{ini_block}"))?;
+    verify_legacy_ini_options_blocks(h, &dir_a, "ini-with-tests")?;
+
+    let dir_b = h.repo("legacy-ini-no-tests")?;
+    fs::create_dir_all(dir_b.join("src/notests"))?;
+    fs::write(
+        dir_b.join("src/notests/__init__.py"),
+        "def ok() -> int:\n    return 1\n",
+    )?;
+    fs::write(
+        dir_b.join("pyproject.toml"),
+        format!("{LEGACY_PROFILE_BASE}{ini_block}"),
+    )?;
+    verify_legacy_ini_options_blocks(h, &dir_b, "ini-without-tests")?;
+
+    let dir_c = h.repo("legacy-ini-alongside-native")?;
+    write_legacy_profile_fixture(
+        &dir_c,
+        &format!("{LEGACY_PROFILE_BASE}\n[tool.pytest]\nminversion = \"9.2\"\n{ini_block}"),
+    )?;
+    verify_legacy_ini_options_blocks(h, &dir_c, "ini-alongside-native")?;
+
+    let control = h.repo("native-pytest-control")?;
+    write_legacy_profile_fixture(
+        &control,
+        &format!("{LEGACY_PROFILE_BASE}\n[tool.pytest]\nminversion = \"9.2\"\n"),
+    )?;
+    let plan = xpd_json(h, &control, &["doctor", "--format", "json"], 0)?;
+    ensure!(
+        !has_conflict_matching(&plan, "pytest:legacy-ini-options"),
+        "native-only [tool.pytest] control must not report pytest:legacy-ini-options"
+    );
+    ensure!(
+        !has_change_id(&plan, "pytest:native-toml-table"),
+        "native-only [tool.pytest] control must not emit pytest:native-toml-table"
+    );
+    Ok(())
+}
+
+fn parsed_exclude_newer_package(pyproject: &str) -> Result<Option<BTreeMap<String, String>>> {
+    let doc: toml_edit::DocumentMut = pyproject.parse().context("cannot parse pyproject.toml")?;
+    let Some(tbl) = doc
+        .get("tool")
+        .and_then(|t| t.get("uv"))
+        .and_then(|u| u.get("exclude-newer-package"))
+        .and_then(toml_edit::Item::as_table_like)
+    else {
+        return Ok(None);
+    };
+    let mut map = BTreeMap::new();
+    for (k, v) in tbl.iter() {
+        map.insert(k.to_owned(), v.to_string().trim().to_owned());
+    }
+    Ok(Some(map))
+}
+
+fn verify_tool_only_exclude_newer_preserved(
+    h: &Harness,
+    name: &str,
+    pyproject: &str,
+    expected: Option<&BTreeMap<String, String>>,
+) -> Result<()> {
+    let dir = h.repo(name)?;
+    fs::write(
+        dir.join("tool.py"),
+        "# /// script\n# requires-python = \">=3.14\"\n# dependencies = []\n# ///\nprint(1)\n",
+    )?;
+    fs::write(dir.join("pyproject.toml"), pyproject)?;
+    for pass in [1, 2] {
+        xpd_json(h, &dir, &["doctor", "--apply", "--format", "json"], 0)
+            .with_context(|| format!("{name} apply pass {pass}"))?;
+        let parsed =
+            parsed_exclude_newer_package(&fs::read_to_string(dir.join("pyproject.toml"))?)?;
+        ensure!(
+            parsed.as_ref() == expected,
+            "{name} pass {pass} altered exclude-newer-package: {parsed:?} != {expected:?}"
+        );
+    }
+    Ok(())
+}
+
+fn case_exclude_newer_package_user_owned(h: &Harness) -> Result<()> {
+    let pkg_absent = h.repo("excl-pkg-absent")?;
+    write_legacy_profile_fixture(&pkg_absent, LEGACY_PROFILE_BASE)?;
+    let plan = xpd_json(h, &pkg_absent, &["doctor", "--format", "json"], 0)?;
+    ensure!(
+        !has_change_id(&plan, "uv:exclude-newer-package:ty"),
+        "absent exclude-newer-package must never plan uv:exclude-newer-package:ty, got {}",
+        plan["changes"]
+    );
+    let diff = plan["diff"].as_str().context("plan missing diff")?;
+    ensure!(
+        !diff.contains("exclude-newer-package"),
+        "absent exclude-newer-package diff must not inject table: {diff}"
+    );
+    verify_tool_only_exclude_newer_preserved(
+        h,
+        "excl-script-absent",
+        "[tool.ruff]\nline-length = 100\n",
+        None,
+    )?;
+
+    let pkg_user_ty = h.repo("excl-pkg-user-ty")?;
+    write_legacy_profile_fixture(
+        &pkg_user_ty,
+        &format!("{LEGACY_PROFILE_BASE}\n[tool.uv.exclude-newer-package]\nty = false\n"),
+    )?;
+    let mut expected_ty = BTreeMap::new();
+    expected_ty.insert("ty".to_owned(), "false".to_owned());
+    for pass in [1, 2] {
+        let plan = xpd_json(h, &pkg_user_ty, &["doctor", "--format", "json"], 0)?;
+        ensure!(
+            !has_change_id(&plan, "uv:exclude-newer-package:ty"),
+            "user ty=false pass {pass} must not plan uv:exclude-newer-package:ty"
+        );
+        xpd_json(
+            h,
+            &pkg_user_ty,
+            &["doctor", "--apply", "--format", "json"],
+            0,
+        )
+        .with_context(|| format!("user ty=false apply pass {pass}"))?;
+        let parsed =
+            parsed_exclude_newer_package(&fs::read_to_string(pkg_user_ty.join("pyproject.toml"))?)?;
+        ensure!(
+            parsed.as_ref() == Some(&expected_ty),
+            "user ty=false pass {pass} altered exclude-newer-package: {parsed:?}"
+        );
+    }
+    xpd_json(
+        h,
+        &pkg_user_ty,
+        &["doctor", "--check", "--format", "json"],
+        0,
+    )?;
+
+    let mut expected_foo = BTreeMap::new();
+    expected_foo.insert("foo".to_owned(), "\"2026-01-01T00:00:00Z\"".to_owned());
+    verify_tool_only_exclude_newer_preserved(
+        h,
+        "excl-script-other-pkg",
+        "[tool.uv.exclude-newer-package]\nfoo = \"2026-01-01T00:00:00Z\"\n",
+        Some(&expected_foo),
+    )?;
+
+    let pkg_other_plan = h.repo("excl-pkg-other-cutoff")?;
+    write_legacy_profile_fixture(
+        &pkg_other_plan,
+        &format!(
+            "{LEGACY_PROFILE_BASE}\n[tool.uv.exclude-newer-package]\nfoo = \"2026-01-01T00:00:00Z\"\n"
+        ),
+    )?;
+    let plan_other = xpd_json(h, &pkg_other_plan, &["doctor", "--format", "json"], 0)?;
+    ensure!(
+        !has_change_id(&plan_other, "uv:exclude-newer-package:ty"),
+        "other-cutoff packaged plan must not plan uv:exclude-newer-package:ty"
+    );
+    let diff_other = plan_other["diff"].as_str().context("plan missing diff")?;
+    ensure!(
+        !diff_other.contains("exclude-newer-package"),
+        "other-cutoff packaged plan diff must not touch exclude-newer-package: {diff_other}"
+    );
+    Ok(())
+}
+
+fn dir_base_pyproject_with_ty_cooldown(name: &str) -> String {
+    format!(
+        "[project]\nname = \"{name}\"\nversion = \"0.1.0\"\nrequires-python = \">=3.14\"\n{COOLDOWN_TY_FIXTURE}"
+    )
+}
+
+pub(crate) fn sha256_hex(bytes: &[u8]) -> String {
     let mut hasher = Sha256::new();
     hasher.update(bytes);
     format!("{:x}", hasher.finalize())

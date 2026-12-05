@@ -106,7 +106,6 @@ pub struct TySpec {
     pub project_manager_project: Option<String>,
     pub project_manager_script: Option<String>,
     pub baseline: Option<String>,
-    pub src_exclude: Vec<String>,
     pub rules: BTreeMap<String, String>,
     pub overrides: Vec<TyOverride>,
 }
@@ -387,7 +386,6 @@ fn strict_ty() -> TySpec {
         project_manager_project: Some("uv".to_owned()),
         project_manager_script: None,
         baseline: None,
-        src_exclude: Vec::new(),
         rules,
         overrides,
     }

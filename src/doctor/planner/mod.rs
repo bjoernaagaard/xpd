@@ -1,0 +1,705 @@
+//! Tokio-free analyzer and non-destructive `toml_edit` planner for `xpd doctor`.
+
+mod packaging;
+mod pytest;
+mod ruff;
+mod ty;
+
+use std::collections::BTreeSet;
+use std::fmt::Write as _;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use anyhow::{Context, Result};
+use serde::Serialize;
+use toml_edit::{Array, DocumentMut, Item, Table, Value};
+
+use super::config::{
+    DoctorConfig, LoadedConfig, Overlay, Waiver, doctor_table_has_stale_version_keys, ensure_table,
+    nested_table, read_doctor_config, strip_stale_version_keys, unknown_doctor_keys,
+    validate_overlays, write_doctor_config,
+};
+use super::overlays::{compose, detect_overlays};
+use super::spec::EffectiveSpec;
+
+/// Policy tier separating fail-closed invariants from composable overlays.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum PolicyTier {
+    StrictCore,
+    ComposableOverlay,
+}
+
+/// Severity of one detected configuration or policy finding.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum DriftSeverity {
+    Blocking,
+    Advisory,
+    Waived,
+}
+
+/// One planned change or finding comparing a project against its [`EffectiveSpec`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct DoctorChange {
+    pub id: String,
+    pub tool: &'static str,
+    pub tier: PolicyTier,
+    pub severity: DriftSeverity,
+    pub path: String,
+    pub old: String,
+    pub new: String,
+    pub reason: String,
+}
+
+/// A structural conflict that blocks convergence until resolved.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct DoctorConflict {
+    pub file: PathBuf,
+    pub message: String,
+    pub severity: DriftSeverity,
+}
+
+/// One managed file written alongside `pyproject.toml` during apply.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ManagedFile {
+    pub path: PathBuf,
+    pub before: Option<String>,
+    pub after: String,
+    pub reason: String,
+}
+
+/// Complete read-only plan produced without booting Tokio or touching disk.
+#[derive(Debug, Clone, Serialize)]
+pub struct DoctorPlan {
+    pub root: PathBuf,
+    pub overlays: BTreeSet<Overlay>,
+    pub waivers: Vec<Waiver>,
+    pub changes: Vec<DoctorChange>,
+    pub conflicts: Vec<DoctorConflict>,
+    pub managed_files: Vec<ManagedFile>,
+    pub bench_hints: Vec<String>,
+    pub advice_notes: Vec<String>,
+    pub diff: String,
+    #[serde(skip_serializing)]
+    pub pyproject_before: Option<String>,
+    #[serde(skip_serializing)]
+    pub pyproject_after: String,
+    #[serde(skip_serializing)]
+    pub spec: EffectiveSpec,
+}
+
+impl DoctorPlan {
+    /// Whether any blocking drift or conflict remains unwaived.
+    pub fn has_blocking_drift(&self) -> bool {
+        self.changes
+            .iter()
+            .any(|c| c.severity == DriftSeverity::Blocking)
+            || self
+                .conflicts
+                .iter()
+                .any(|c| c.severity == DriftSeverity::Blocking)
+    }
+
+    /// Whether any file edit would be written on apply.
+    pub fn has_edits(&self) -> bool {
+        self.pyproject_before.as_deref() != Some(self.pyproject_after.as_str())
+            || self
+                .managed_files
+                .iter()
+                .any(|f| f.before.as_deref() != Some(f.after.as_str()))
+    }
+}
+
+/// Input parameters for computing a [`DoctorPlan`].
+#[derive(Debug, Clone, Default)]
+pub struct PlanRequest {
+    /// Additional overlays requested on the CLI.
+    pub extra_overlays: Vec<Overlay>,
+    /// Optional waiver appended during a `waive` operation.
+    pub add_waiver: Option<Waiver>,
+}
+
+/// Whether a repository currently uses pytest.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum PytestUsage {
+    Active,
+    Absent,
+}
+
+/// Target boolean value for a TOML setting without passing raw `bool` parameters.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum BoolTarget {
+    True,
+    False,
+}
+
+impl BoolTarget {
+    const fn as_bool(self) -> bool {
+        matches!(self, Self::True)
+    }
+}
+
+macro_rules! bool_target {
+    ($flag:expr) => {
+        if $flag {
+            BoolTarget::True
+        } else {
+            BoolTarget::False
+        }
+    };
+}
+pub(super) use bool_target;
+
+/// Computes a complete, Tokio-free [`DoctorPlan`] for the repository at `root`.
+///
+/// # Errors
+///
+/// Returns an error if `pyproject.toml` is invalid TOML, `[tool.xpd.doctor]` has invalid overlays/waivers, or conflicting overlays are requested.
+pub fn compute_plan(root: &Path, request: &PlanRequest) -> Result<DoctorPlan> {
+    let pyproject_path = root.join("pyproject.toml");
+    let pyproject_before = if pyproject_path.is_file() {
+        Some(
+            fs::read_to_string(&pyproject_path)
+                .with_context(|| format!("cannot read {}", pyproject_path.display()))?,
+        )
+    } else {
+        None
+    };
+
+    let mut doc: DocumentMut = pyproject_before
+        .as_deref()
+        .unwrap_or("")
+        .parse()
+        .context("cannot parse pyproject.toml")?;
+
+    let mut config = resolve_config(root, &doc, request)?;
+    if let Some(waiver) = &request.add_waiver {
+        waiver.validate()?;
+        if !config
+            .waivers
+            .iter()
+            .any(|w| w.id == waiver.id && w.files == waiver.files)
+        {
+            config.waivers.push(waiver.clone());
+        }
+    }
+
+    let spec = compose(&config.overlays)?;
+    let mut changes = Vec::new();
+    let mut conflicts = Vec::new();
+    let mut managed_files = Vec::new();
+    reject_legacy_profile(&doc, &mut conflicts);
+    reject_legacy_pytest_ini_options(&doc, &mut conflicts);
+    reject_unknown_doctor_keys(&doc, &mut conflicts);
+
+    let waiver_ids: BTreeSet<String> = config.waivers.iter().map(|w| w.id.clone()).collect();
+    let uses_pytest = if project_uses_pytest(root, &doc) {
+        PytestUsage::Active
+    } else {
+        PytestUsage::Absent
+    };
+
+    packaging::plan_packaging(
+        root,
+        &mut doc,
+        &spec,
+        &waiver_ids,
+        &mut changes,
+        &mut conflicts,
+    )?;
+    ruff::plan_ruff(
+        root,
+        &mut doc,
+        &spec,
+        &waiver_ids,
+        &mut changes,
+        &mut conflicts,
+    )?;
+    ty::plan_ty(
+        root,
+        &mut doc,
+        &spec,
+        &waiver_ids,
+        &mut changes,
+        &mut conflicts,
+    )?;
+    pytest::plan_pytest(
+        root,
+        &mut doc,
+        &spec,
+        uses_pytest,
+        &waiver_ids,
+        &mut changes,
+        &mut conflicts,
+        &mut managed_files,
+    )?;
+    ty::scan_python_sources(root, &waiver_ids, &mut conflicts)?;
+
+    stamp_doctor_table(&mut doc, &config, &mut changes)?;
+
+    let pyproject_after = doc.to_string();
+    let diff = unified_diff(
+        "pyproject.toml",
+        pyproject_before.as_deref().unwrap_or(""),
+        &pyproject_after,
+    );
+
+    Ok(DoctorPlan {
+        root: root.to_path_buf(),
+        overlays: config.overlays,
+        waivers: config.waivers,
+        changes,
+        conflicts,
+        managed_files,
+        bench_hints: spec.bench_hints.clone(),
+        advice_notes: spec.advice_notes.clone(),
+        diff,
+        pyproject_before,
+        pyproject_after,
+        spec,
+    })
+}
+
+/// Pushes a blocking `xpd:legacy-profile` conflict when `[tool.xpd.profile]` exists, leaving the table untouched.
+fn reject_legacy_profile(doc: &DocumentMut, conflicts: &mut Vec<DoctorConflict>) {
+    if nested_table(doc.as_table(), &["tool", "xpd", "profile"]).is_some() {
+        conflicts.push(DoctorConflict {
+            file: PathBuf::from("pyproject.toml"),
+            message: "xpd:legacy-profile: [tool.xpd.profile] is no longer read; move its settings to [tool.xpd.doctor] by hand and delete the table".to_owned(),
+            severity: DriftSeverity::Blocking,
+        });
+    }
+}
+
+/// Pushes a blocking `pytest:legacy-ini-options` conflict when `[tool.pytest.ini_options]` exists, leaving the table untouched.
+fn reject_legacy_pytest_ini_options(doc: &DocumentMut, conflicts: &mut Vec<DoctorConflict>) {
+    if nested_table(doc.as_table(), &["tool", "pytest", "ini_options"]).is_some() {
+        conflicts.push(DoctorConflict {
+            file: PathBuf::from("pyproject.toml"),
+            message: "pytest:legacy-ini-options: [tool.pytest.ini_options] is no longer migrated; move settings to native [tool.pytest] and delete [tool.pytest.ini_options]".to_owned(),
+            severity: DriftSeverity::Blocking,
+        });
+    }
+}
+
+/// Pushes a blocking `xpd:unknown-doctor-key` conflict for every key `[tool.xpd.doctor]` does not define.
+fn reject_unknown_doctor_keys(doc: &DocumentMut, conflicts: &mut Vec<DoctorConflict>) {
+    for key in unknown_doctor_keys(doc) {
+        conflicts.push(DoctorConflict {
+            file: PathBuf::from("pyproject.toml"),
+            message: format!(
+                "xpd:unknown-doctor-key: [tool.xpd.doctor].{key} is not a doctor setting; remove it by hand"
+            ),
+            severity: DriftSeverity::Blocking,
+        });
+    }
+}
+
+fn resolve_config(root: &Path, doc: &DocumentMut, request: &PlanRequest) -> Result<DoctorConfig> {
+    let mut config = match read_doctor_config(doc)? {
+        LoadedConfig::Current(cfg) => cfg,
+        LoadedConfig::Absent => DoctorConfig {
+            overlays: detect_overlays(root, doc),
+            waivers: Vec::new(),
+        },
+    };
+    for &overlay in &request.extra_overlays {
+        if overlay.is_backend() {
+            config.overlays.retain(|existing| !existing.is_backend());
+        }
+        config.overlays.insert(overlay);
+    }
+    validate_overlays(&config.overlays)?;
+    Ok(config)
+}
+
+fn stamp_doctor_table(
+    doc: &mut DocumentMut,
+    config: &DoctorConfig,
+    changes: &mut Vec<DoctorChange>,
+) -> Result<()> {
+    let config_changed = match read_doctor_config(doc)? {
+        LoadedConfig::Current(existing) => existing != *config,
+        LoadedConfig::Absent => true,
+    };
+    let stale_version_keys = doctor_table_has_stale_version_keys(doc);
+    if !config_changed && !stale_version_keys {
+        return Ok(());
+    }
+    if config_changed {
+        write_doctor_config(doc, config)?;
+    } else {
+        strip_stale_version_keys(doc);
+    }
+    let overlays: Vec<&str> = config.overlays.iter().map(|o| o.as_str()).collect();
+    changes.push(DoctorChange {
+        id: "xpd:doctor-table".to_owned(),
+        tool: "xpd",
+        tier: PolicyTier::StrictCore,
+        severity: DriftSeverity::Blocking,
+        path: "tool.xpd.doctor".to_owned(),
+        old: if stale_version_keys {
+            "stale schema/revision keys".to_owned()
+        } else {
+            "<missing>".to_owned()
+        },
+        new: format!("overlays = [{}]", overlays.join(", ")),
+        reason: "Record doctor overlays and waivers in [tool.xpd.doctor] and strip stale schema/revision keys.".to_owned(),
+    });
+    Ok(())
+}
+
+pub(super) fn project_uses_pytest(root: &Path, doc: &DocumentMut) -> bool {
+    let has_native_pytest_table = nested_table(doc.as_table(), &["tool"])
+        .and_then(|tool| tool.get("pytest"))
+        .is_some_and(|item| match item {
+            Item::Table(tbl) => !tbl.is_implicit() || tbl.iter().any(|(k, _)| k != "ini_options"),
+            Item::Value(Value::InlineTable(tbl)) => {
+                tbl.is_empty() || tbl.iter().any(|(k, _)| k != "ini_options")
+            }
+            _ => false,
+        });
+    has_native_pytest_table
+        || dep_group_has_package(doc, "dev", "pytest")
+        || root.join("tests").is_dir()
+        || root.join("e2e").is_dir()
+}
+
+pub(super) fn severity_for(
+    id: &str,
+    tier: PolicyTier,
+    waivers: &BTreeSet<String>,
+) -> DriftSeverity {
+    if waivers.contains(id) {
+        return DriftSeverity::Waived;
+    }
+    match tier {
+        PolicyTier::StrictCore | PolicyTier::ComposableOverlay => DriftSeverity::Blocking,
+    }
+}
+
+pub(super) fn ensure_path<'a>(root: &'a mut Table, path: &[&str]) -> Result<&'a mut Table> {
+    let mut current = root;
+    for segment in path {
+        current = ensure_table(current, segment)?;
+    }
+    Ok(current)
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "uniform TOML key planner records tier, waiver, and change metadata"
+)]
+pub(super) fn set_str_key(
+    doc: &mut DocumentMut,
+    path: &[&str],
+    key: &str,
+    expected: &str,
+    tool: &'static str,
+    id: &str,
+    tier: PolicyTier,
+    waivers: &BTreeSet<String>,
+    changes: &mut Vec<DoctorChange>,
+) -> Result<()> {
+    let current = nested_table(doc.as_table(), path)
+        .and_then(|t| t.get(key))
+        .and_then(Item::as_str)
+        .map(str::to_owned);
+    if current.as_deref() == Some(expected) {
+        return Ok(());
+    }
+    let severity = severity_for(id, tier, waivers);
+    if severity != DriftSeverity::Waived {
+        let table = ensure_path(doc.as_table_mut(), path)?;
+        table.insert(key, toml_edit::value(expected));
+    }
+    changes.push(DoctorChange {
+        id: id.to_owned(),
+        tool,
+        tier,
+        severity,
+        path: format!("{}.{key}", path.join(".")),
+        old: current.unwrap_or_else(|| "<missing>".to_owned()),
+        new: expected.to_owned(),
+        reason: format!("Hold `{}.{key}` to `{expected}`.", path.join(".")),
+    });
+    Ok(())
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "uniform TOML key planner records tier, waiver, and change metadata"
+)]
+pub(super) fn set_int_key(
+    doc: &mut DocumentMut,
+    path: &[&str],
+    key: &str,
+    expected: i64,
+    tool: &'static str,
+    id: &str,
+    tier: PolicyTier,
+    waivers: &BTreeSet<String>,
+    changes: &mut Vec<DoctorChange>,
+) -> Result<()> {
+    let current = nested_table(doc.as_table(), path)
+        .and_then(|t| t.get(key))
+        .and_then(Item::as_integer);
+    if current == Some(expected) {
+        return Ok(());
+    }
+    let severity = severity_for(id, tier, waivers);
+    if severity != DriftSeverity::Waived {
+        let table = ensure_path(doc.as_table_mut(), path)?;
+        table.insert(key, toml_edit::value(expected));
+    }
+    changes.push(DoctorChange {
+        id: id.to_owned(),
+        tool,
+        tier,
+        severity,
+        path: format!("{}.{key}", path.join(".")),
+        old: current.map_or_else(|| "<missing>".to_owned(), |v| v.to_string()),
+        new: expected.to_string(),
+        reason: format!("Hold `{}.{key}` to `{expected}`.", path.join(".")),
+    });
+    Ok(())
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "uniform TOML key planner records tier, waiver, and change metadata"
+)]
+pub(super) fn set_bool_key(
+    doc: &mut DocumentMut,
+    path: &[&str],
+    key: &str,
+    expected: BoolTarget,
+    tool: &'static str,
+    id: &str,
+    tier: PolicyTier,
+    waivers: &BTreeSet<String>,
+    changes: &mut Vec<DoctorChange>,
+) -> Result<()> {
+    let target = expected.as_bool();
+    let current = nested_table(doc.as_table(), path)
+        .and_then(|t| t.get(key))
+        .and_then(Item::as_bool);
+    if current == Some(target) {
+        return Ok(());
+    }
+    let severity = severity_for(id, tier, waivers);
+    if severity != DriftSeverity::Waived {
+        let table = ensure_path(doc.as_table_mut(), path)?;
+        table.insert(key, toml_edit::value(target));
+    }
+    changes.push(DoctorChange {
+        id: id.to_owned(),
+        tool,
+        tier,
+        severity,
+        path: format!("{}.{key}", path.join(".")),
+        old: current.map_or_else(|| "<missing>".to_owned(), |v| v.to_string()),
+        new: target.to_string(),
+        reason: format!("Hold `{}.{key}` to `{target}`.", path.join(".")),
+    });
+    Ok(())
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "uniform TOML key planner records tier, waiver, and change metadata"
+)]
+pub(super) fn set_str_array_exact(
+    doc: &mut DocumentMut,
+    path: &[&str],
+    key: &str,
+    expected: &[&str],
+    tool: &'static str,
+    id: &str,
+    tier: PolicyTier,
+    waivers: &BTreeSet<String>,
+    changes: &mut Vec<DoctorChange>,
+) -> Result<()> {
+    let current = read_string_array(doc, path, key);
+    let expected_vec: Vec<String> = expected.iter().map(|s| (*s).to_owned()).collect();
+    if current == expected_vec {
+        return Ok(());
+    }
+    let severity = severity_for(id, tier, waivers);
+    if severity != DriftSeverity::Waived {
+        let table = ensure_path(doc.as_table_mut(), path)?;
+        let mut arr = Array::new();
+        for item in expected {
+            arr.push(*item);
+        }
+        table.insert(key, toml_edit::value(arr));
+    }
+    changes.push(DoctorChange {
+        id: id.to_owned(),
+        tool,
+        tier,
+        severity,
+        path: format!("{}.{key}", path.join(".")),
+        old: format!("{current:?}"),
+        new: format!("{expected:?}"),
+        reason: format!("Hold `{}.{key}` to `{expected:?}`.", path.join(".")),
+    });
+    Ok(())
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "uniform TOML key planner records tier, waiver, and change metadata"
+)]
+pub(super) fn ensure_str_array_items(
+    doc: &mut DocumentMut,
+    path: &[&str],
+    key: &str,
+    required: &[&str],
+    tool: &'static str,
+    id: &str,
+    tier: PolicyTier,
+    waivers: &BTreeSet<String>,
+    changes: &mut Vec<DoctorChange>,
+) -> Result<()> {
+    let existing = read_string_array(doc, path, key);
+    let missing: Vec<&str> = required
+        .iter()
+        .copied()
+        .filter(|item| !existing.iter().any(|e| e == item))
+        .collect();
+    if missing.is_empty() {
+        return Ok(());
+    }
+    let severity = severity_for(id, tier, waivers);
+    if severity != DriftSeverity::Waived {
+        let table = ensure_path(doc.as_table_mut(), path)?;
+        ensure_array_contains(table, key, &missing)?;
+    }
+    changes.push(DoctorChange {
+        id: id.to_owned(),
+        tool,
+        tier,
+        severity,
+        path: format!("{}.{key}", path.join(".")),
+        old: format!("missing {} items", missing.len()),
+        new: missing.join(", "),
+        reason: format!(
+            "Ensure `{}.{key}` includes required entries without removing user items.",
+            path.join(".")
+        ),
+    });
+    Ok(())
+}
+
+pub(super) fn ensure_array_contains(table: &mut Table, key: &str, values: &[&str]) -> Result<()> {
+    if !table.contains_key(key) {
+        table.insert(key, toml_edit::value(Array::new()));
+    }
+    let array = table
+        .get_mut(key)
+        .and_then(Item::as_array_mut)
+        .with_context(|| format!("expected `{key}` to be a TOML array"))?;
+    for &value in values {
+        let present = array.iter().filter_map(Value::as_str).any(|s| s == value);
+        if !present {
+            array.push(value);
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn read_string_array(doc: &DocumentMut, path: &[&str], key: &str) -> Vec<String> {
+    nested_table(doc.as_table(), path)
+        .and_then(|t| t.get(key))
+        .and_then(Item::as_array)
+        .map(|arr| {
+            arr.iter()
+                .filter_map(Value::as_str)
+                .map(str::to_owned)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+pub(super) fn dep_group_has_package(doc: &DocumentMut, group: &str, package: &str) -> bool {
+    nested_table(doc.as_table(), &["dependency-groups"])
+        .and_then(|g| g.get(group))
+        .and_then(Item::as_array)
+        .is_some_and(|arr| {
+            arr.iter()
+                .filter_map(Value::as_str)
+                .any(|spec| package_name_of(spec).eq_ignore_ascii_case(package))
+        })
+}
+
+pub(super) fn dependency_mentions_package(doc: &DocumentMut, package: &str) -> bool {
+    let in_deps = nested_table(doc.as_table(), &["project"])
+        .and_then(|p| p.get("dependencies"))
+        .and_then(Item::as_array)
+        .is_some_and(|arr| {
+            arr.iter()
+                .filter_map(Value::as_str)
+                .any(|spec| package_name_of(spec).eq_ignore_ascii_case(package))
+        });
+    if in_deps {
+        return true;
+    }
+    if let Some(groups) = nested_table(doc.as_table(), &["dependency-groups"]) {
+        for (_, item) in groups.iter() {
+            if let Some(arr) = item.as_array()
+                && arr
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .any(|spec| package_name_of(spec).eq_ignore_ascii_case(package))
+            {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+pub(super) fn package_name_of(spec: &str) -> &str {
+    spec.trim()
+        .split(|c: char| !c.is_ascii_alphanumeric() && c != '-' && c != '_')
+        .next()
+        .unwrap_or("")
+}
+
+pub(super) fn item_display(item: &Item) -> String {
+    item.to_string().trim().to_owned()
+}
+
+pub(super) fn toml_quote(text: &str) -> String {
+    Value::from(text).to_string()
+}
+
+fn unified_diff(name: &str, before: &str, after: &str) -> String {
+    if before == after {
+        return String::new();
+    }
+    let mut out = String::new();
+    let _ = writeln!(out, "--- a/{name}");
+    let _ = writeln!(out, "+++ b/{name}");
+    let old_lines: Vec<&str> = before.lines().collect();
+    let new_lines: Vec<&str> = after.lines().collect();
+    let mut i = 0;
+    let mut j = 0;
+    while i < old_lines.len() || j < new_lines.len() {
+        if i < old_lines.len() && j < new_lines.len() && old_lines[i] == new_lines[j] {
+            i += 1;
+            j += 1;
+        } else if i < old_lines.len()
+            && (j >= new_lines.len() || !new_lines[j..].contains(&old_lines[i]))
+        {
+            let _ = writeln!(out, "-{}", old_lines[i]);
+            i += 1;
+        } else {
+            let _ = writeln!(out, "+{}", new_lines[j]);
+            j += 1;
+        }
+    }
+    out
+}
