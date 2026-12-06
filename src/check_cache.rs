@@ -9,6 +9,7 @@ use std::fmt::Write as _;
 use std::fs;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
+use std::time::UNIX_EPOCH;
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};
@@ -273,6 +274,17 @@ impl CheckCache {
     }
 }
 
+fn append_binary_stamp(fp: &mut String) {
+    if let Ok(meta) = env::current_exe().and_then(|path| fs::metadata(&path)) {
+        let mtime_nanos = meta
+            .modified()
+            .ok()
+            .and_then(|ts| ts.duration_since(UNIX_EPOCH).ok())
+            .map_or(0, |dur| dur.as_nanos());
+        let _ = write!(fp, "exe={}:{mtime_nanos}\0", meta.len());
+    }
+}
+
 fn compute_fingerprint(
     settings: &Settings,
     filters: &Filters,
@@ -284,6 +296,7 @@ fn compute_fingerprint(
         EMBEDDED_RULES_DIGEST,
         filters.severity,
     );
+    append_binary_stamp(&mut fp);
     let mut rules = filters.rules.clone();
     rules.sort();
     for rule in &rules {
