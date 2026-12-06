@@ -196,7 +196,7 @@ Install the [Generic LSP Client](https://marketplace.visualstudio.com/items?item
 
 | Rule | Behavior in cell files |
 | --- | --- |
-| [`python/import-side-effect`](../../rules/python/import-side-effect/) and [`pandas/script-steps`](../../rules/pandas/script-steps/) | Skipped |
+| [`python/import-side-effect`](../../rules/python/import-side-effect/) | Skipped |
 | [`numpy/result-discarded`](../../rules/numpy/result-discarded/) | Ignores the final expression of each cell |
 | [`pandas/filter-ladder`](../../rules/pandas/filter-ladder/), [`pandas/reassign-ladder`](../../rules/pandas/reassign-ladder/), [`pandas/frame-column-write`](../../rules/pandas/frame-column-write/) | Cell markers reset statement runs |
 

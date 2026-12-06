@@ -46,7 +46,7 @@ def validations(returns, grid):
     cross_val_predict(MeanRisk(raise_on_failure=False), returns, cv=walk)
     model = MeanRisk()
     for train, test in WalkForward(10, 20, expand_train=True).split(returns):
-        model.fit(returns.iloc[train])  # xpd: skfolio-fit-loop-vs-online
+        model.fit(returns.iloc[train])
         model.predict(returns.iloc[test])
     online_predict(MeanRisk(prior_estimator=EmpiricalPrior(mu_estimator=EWMu(half_life=8), covariance_estimator=EWCovariance(half_life=8))), returns, warmup_size=20, test_size=10)
 

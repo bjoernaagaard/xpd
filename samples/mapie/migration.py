@@ -147,7 +147,7 @@ def weights_in_fit_params():
 
 
 @case
-def deprecated_risk_class():  # xpd: look-alike-definition
+def deprecated_risk_class():
     X, y = table()
     labels = (y > 0).astype(int)
     model = LogisticRegression().fit(X[:200], labels[:200])

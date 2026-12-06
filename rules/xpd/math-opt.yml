@@ -139,7 +139,6 @@ rules:
   skfolio/skfolio-cpcv-zero-purge: pack-rule
   skfolio/skfolio-estimator-on-optimizer: pack-rule
   skfolio/skfolio-factor-model-class: pack-rule
-  skfolio/skfolio-fit-loop-vs-online: pack-rule
   skfolio/skfolio-fit-on-holdout: fit-on-holdout
   skfolio/skfolio-grid-search-vs-online: pack-rule
   skfolio/skfolio-hierarchical-seriation: pack-rule

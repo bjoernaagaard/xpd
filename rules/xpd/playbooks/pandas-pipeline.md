@@ -69,7 +69,6 @@ For model preparation (including `skrub` `Cleaner`/`TableReport`/`fuzzy_join`/`J
 - pandas/filter-ladder
 - pandas/reassign-ladder
 - pandas/nested-step-calls
-- pandas/script-steps
 - pandas/lambda-in-assign
 - pandas/no-inplace
 - pandas/read-parquet-all-columns

@@ -69,8 +69,8 @@ def lagged_columns():
 @case
 def removed_outliers():
     X, y = data()
-    regression = Pipeline([("remove", OutlierRemover(IsolationForest(random_state=0), refit=True)), ("model", LinearRegression())])  # xpd: outlier-remover-before-model
-    forest = make_pipeline(StandardScaler(), OutlierRemover(IsolationForest(random_state=0)), RandomForestClassifier(n_estimators=5, random_state=0))  # xpd: outlier-remover-before-model
+    regression = Pipeline([("remove", OutlierRemover(IsolationForest(random_state=0), refit=True)), ("model", LinearRegression())])
+    forest = make_pipeline(StandardScaler(), OutlierRemover(IsolationForest(random_state=0)), RandomForestClassifier(n_estimators=5, random_state=0))
     clusters = make_pipeline(OutlierRemover(IsolationForest(random_state=0), refit=True), KMeans(2, n_init=1, random_state=0)).fit(X)
     alone = OutlierRemover(IsolationForest(random_state=0), refit=True).fit(X)
     mask = IsolationForest(random_state=0).fit_predict(X) != -1

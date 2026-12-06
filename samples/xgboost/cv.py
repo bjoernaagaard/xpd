@@ -25,7 +25,7 @@ def run_cv(dtrain, X):
 
 def manual_loop(X, y, splitter, trial):
     models = []
-    for tr, te in splitter.split(X, y):  # xpd: xgboost-manual-cv-loop
+    for tr, te in splitter.split(X, y):
         dtr = xgb.DMatrix(X[tr], label=y[tr])
         dva = xgb.DMatrix(X[te], label=y[te])
         models.append(xgb.train({"objective": "reg:squarederror"}, dtr, evals=[(dva, "val")]))

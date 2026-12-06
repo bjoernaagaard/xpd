@@ -198,7 +198,7 @@ def printoptions_restore():
 @case
 def strided_views():
     x = np.arange(8.0)
-    windows = np.lib.stride_tricks.as_strided(x, shape=(6, 3), strides=(8, 8))  # xpd: as-strided
+    windows = np.lib.stride_tricks.as_strided(x, shape=(6, 3), strides=(8, 8))
     safe = np.lib.stride_tricks.sliding_window_view(x, 3)
     repeated = np.broadcast_to(x, (2, 8))
     return windows.copy(), safe, repeated

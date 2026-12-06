@@ -328,7 +328,6 @@ For compatible pipelines, cite the `xpd check`, `xpd equiv`, and MCP `discovery_
 - sklearn/unscaled-pipeline-estimator
 - sklearn/make-scorer-loss-direction
 - sklearn/tuned-threshold-prefit-refit
-- sklearn/tune-on-test
 - sklearn/class-weight-balanced-uncalibrated
 - lightgbm/cv-regression-stratified
 - lightgbm/early-stop-on-test
@@ -336,7 +335,6 @@ For compatible pipelines, cite the `xpd check`, `xpd equiv`, and MCP `discovery_
 - lightgbm/sample-weight-without-eval-weight
 - xgboost/cv-shuffled-time-series
 - xgboost/early-stop-on-test
-- xgboost/xgboost-manual-cv-loop
 - xgboost/sample-weight-without-eval-weight
 - optuna/unseeded-sampler
 - optuna/log-distribution-nonpositive-low

@@ -9,7 +9,6 @@ The scikit-learn pack catches train and test leakage, split and group errors, sw
 - fit-on-test
 - fit-before-split
 - cross-val-on-fitted-data
-- tune-on-test
 - stateful-function-transformer
 
 ## Splits and groups
@@ -18,10 +17,7 @@ The scikit-learn pack catches train and test leakage, split and group errors, sw
 - missing-groups
 - leave-one-out-score
 - manual-cv-loop
-- manual-param-sweep
-- manual-threshold-loop
 - manual-bootstrap-loop
-- fit-per-group-loop
 
 ## Metrics and scoring
 

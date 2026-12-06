@@ -8,5 +8,5 @@ import xgboost as xgb
 
 
 def per_quantile(X, y):
-    return [xgb.XGBRegressor(objective="reg:quantileerror", quantile_alpha=q).fit(X, y) for q in [0.1, 0.5, 0.9]]  # xpd: manual-param-sweep
+    return [xgb.XGBRegressor(objective="reg:quantileerror", quantile_alpha=q).fit(X, y) for q in [0.1, 0.5, 0.9]]
 

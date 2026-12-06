@@ -1,7 +1,7 @@
 import pandas as pd
 
 
-def north_features(base: pd.DataFrame) -> dict[str, pd.Series]:  # xpd: look-alike-definition
+def north_features(base: pd.DataFrame) -> dict[str, pd.Series]:
     return {
         "north_net": base["north_import"] - base["north_export"],
         "north_total": base["north_import"] + base["north_export"],
@@ -62,7 +62,7 @@ def build_features(base: pd.DataFrame) -> pd.DataFrame:
     return base.assign(**derived)
 
 
-async def load_wind_forecast(client, start: pd.Timestamp, end: pd.Timestamp) -> pd.DataFrame:  # xpd: look-alike-definition
+async def load_wind_forecast(client, start: pd.Timestamp, end: pd.Timestamp) -> pd.DataFrame:
     cached = await client.cache_get("wind_forecast", start, end)
     if cached is not None:
         return cached

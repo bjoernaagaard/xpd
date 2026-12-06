@@ -128,7 +128,7 @@ def sorted_for_display():
 
 
 @case
-def leave_one_out_score():  # xpd: look-alike-definition
+def leave_one_out_score():
     r = np.random.default_rng(0)
     X = r.normal(size=(30, 2))
     y = X[:, 0] + r.normal(size=30)

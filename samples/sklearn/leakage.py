@@ -256,7 +256,7 @@ def tune_on_test():
     df = frame()
     X_train, X_test, y_train, y_test = split(df)
     scores = []
-    for k in range(1, 10):  # xpd: tune-on-test
+    for k in range(1, 10):
         model = KNeighborsClassifier(n_neighbors=k)
         model.fit(X_train, y_train)
         scores.append(model.score(X_test, y_test))
@@ -264,7 +264,7 @@ def tune_on_test():
         model = KNeighborsClassifier(n_neighbors=k).fit(X_train, y_train)
         print(k, model.score(X_test, y_test))
     best_score, best_k = 0.0, None
-    for k in range(1, 10):  # xpd: tune-on-test
+    for k in range(1, 10):
         model = KNeighborsClassifier(n_neighbors=k).fit(X_train, y_train)
         score = model.score(X_test, y_test)
         if score > best_score:

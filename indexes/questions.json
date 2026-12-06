@@ -390,10 +390,6 @@
     "expected": "feature-engineering/target-encoder-before-outer-cv"
   },
   {
-    "query": "duplicate-feature-computation",
-    "expected": "feature-engineering/duplicate-feature-computation"
-  },
-  {
     "query": "coreforecast LocalRobustScaler invalid scale argument",
     "expected": "coreforecast/local-robust-invalid-scale"
   },
@@ -771,10 +767,6 @@
     "expected": "lightgbm/lightgbm-manual-cv-loop"
   },
   {
-    "query": "replace hand-rolled XGBoost fold loop calling xgboost.train with xgboost.cv folds",
-    "expected": "xgboost/xgboost-manual-cv-loop"
-  },
-  {
     "query": "integer shift or rolling window on DatetimeIndex counts rows across timestamp gaps without asfreq or freq",
     "expected": "pandas/integer-lag-on-datetime-index"
   },
@@ -847,14 +839,6 @@
     "expected": "sklearn/manual-cv-loop"
   },
   {
-    "query": "hand-rolled hyperparameter sweep loop building an estimator per value and scoring it, use validation_curve or GridSearchCV",
-    "expected": "sklearn/manual-param-sweep"
-  },
-  {
-    "query": "loop over decision thresholds computing f1_score per threshold instead of precision_recall_curve or TunedThresholdClassifierCV",
-    "expected": "sklearn/manual-threshold-loop"
-  },
-  {
     "query": "manual permutation importance or partial dependence loop shuffling a column and predicting",
     "expected": "sklearn/manual-importance-loop"
   },
@@ -863,24 +847,12 @@
     "expected": "sklearn/manual-bootstrap-loop"
   },
   {
-    "query": "loop over df.groupby groups fitting one model per group, use sklego GroupedPredictor",
-    "expected": "sklearn/fit-per-group-loop"
-  },
-  {
     "query": "numpy reduction of one column X[:, j] per loop pass instead of axis=0",
     "expected": "numpy/axis-reduce-loop"
   },
   {
     "query": "scipy.stats spearmanr pearsonr ttest_ind called once per column in a loop instead of axis=0",
     "expected": "scipy/stats-in-column-loop"
-  },
-  {
-    "query": "loop over candidate config dicts building make(**cfg) and scoring each, use GridSearchCV with a list of param grids",
-    "expected": "sklearn/manual-param-sweep"
-  },
-  {
-    "query": "one XGBRegressor per quantile in a loop instead of quantile_alpha list multi-quantile",
-    "expected": "sklearn/manual-param-sweep"
   },
   {
     "query": "cross-validation splitters for hyperparameter optimization",

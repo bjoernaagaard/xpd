@@ -1,4 +1,4 @@
-# xpd: module-too-large
+
 """SciPy names that are gone or that warn.
 
 A line that xpd reports ends with a comment that names the rule. Each case returns what the

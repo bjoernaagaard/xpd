@@ -53,11 +53,11 @@ def date_windows(df, windows, est):
 
 
 def sweeps(X_val, y_val, alphas):
-    by_alpha = [Ridge(alpha=a).fit(X, Y).score(X_val, y_val) for a in alphas]  # xpd: manual-param-sweep
-    coefs = [Lasso(alpha=a).fit(X, Y).coef_ for a in alphas]  # xpd: manual-param-sweep
+    by_alpha = [Ridge(alpha=a).fit(X, Y).score(X_val, y_val) for a in alphas]
+    coefs = [Lasso(alpha=a).fit(X, Y).coef_ for a in alphas]
     acc = []
     for k in range(1, 10):
-        knn = KNeighborsClassifier(n_neighbors=k)  # xpd: manual-param-sweep
+        knn = KNeighborsClassifier(n_neighbors=k)
         knn.fit(X, LABELS)
         acc.append(knn.score(X_val, y_val))
     seeds = [LogisticRegression(random_state=s).fit(X, LABELS).score(X, LABELS) for s in range(3)]
@@ -65,7 +65,7 @@ def sweeps(X_val, y_val, alphas):
 
 
 def thresholds(proba):
-    f1 = [f1_score(LABELS, (proba >= t).astype(int)) for t in np.linspace(0, 1, 11)]  # xpd: manual-threshold-loop
+    f1 = [f1_score(LABELS, (proba >= t).astype(int)) for t in np.linspace(0, 1, 11)]
     return f1
 
 
@@ -106,19 +106,19 @@ def bootstrap(est, n_boot):
 
 def per_group(df: pd.DataFrame, est):
     models = {}
-    for key, part in df.groupby("g"):  # xpd: fit-per-group-loop
+    for key, part in df.groupby("g"):
         models[key] = clone(est).fit(part[["x"]], part["y"])
     return models
 
 
 def factory_and_candidates(X_val, y_val, make, candidates):
-    by_depth = [make(d).fit(X, Y).score(X_val, y_val) for d in [2, 4, 8]]  # xpd: manual-param-sweep
+    by_depth = [make(d).fit(X, Y).score(X_val, y_val) for d in [2, 4, 8]]
     by_config = []
     for cfg in candidates:
-        by_config.append(make(**cfg).fit(X, Y).score(X_val, y_val))  # xpd: manual-param-sweep
+        by_config.append(make(**cfg).fit(X, Y).score(X_val, y_val))
     by_family = [make(name).fit(X, Y).score(X_val, y_val) for name in ["ridge", "lasso"]]
     return by_depth, by_config, by_family
 
 
 def quantiles():
-    return [GradientBoostingRegressor(loss="quantile", alpha=q, random_state=0).fit(X, Y) for q in [0.1, 0.9]]  # xpd: manual-param-sweep
+    return [GradientBoostingRegressor(loss="quantile", alpha=q, random_state=0).fit(X, Y) for q in [0.1, 0.9]]

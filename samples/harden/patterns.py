@@ -5,5 +5,5 @@ import time
 
 def poll_once(check):
     if not check():
-        time.sleep(0.2)  # xpd: sleep-or-retry
+        time.sleep(0.2)
     return check()

@@ -22,7 +22,7 @@ def case(fn):
     return fn
 
 
-class RowsPerObjective(Problem):  # xpd: look-alike-definition
+class RowsPerObjective(Problem):
     def __init__(self):
         super().__init__(n_var=2, n_obj=2, n_ieq_constr=2, xl=0.0, xu=1.0)
 
@@ -101,7 +101,7 @@ def value_returned_and_value_written():
     return ReturnsTheValue().evaluate(X), WritesTheValue().evaluate(X), HandsOutToAHelper().evaluate(X), NotAProblem()._evaluate(X, {})
 
 
-class ConstraintNotCounted(Problem):  # xpd: look-alike-definition
+class ConstraintNotCounted(Problem):
     def __init__(self):
         super().__init__(n_var=2, n_obj=1, xl=0.0, xu=1.0)
 

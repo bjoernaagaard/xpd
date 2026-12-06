@@ -126,10 +126,7 @@ rules:
   sklearn/leave-one-out-score: metric-response
   sklearn/make-scorer-loss-direction: metric-loss-mismatch
   sklearn/manual-cv-loop: cv-optimization
-  sklearn/manual-param-sweep: cv-optimization
-  sklearn/manual-threshold-loop: cv-optimization
   sklearn/manual-bootstrap-loop: cv-optimization
-  sklearn/fit-per-group-loop: grouped-predictor
   sklearn/manual-importance-loop: model-explanation
   sklearn/metadata-routing: split-mismatch
   sklearn/metric-arguments-swapped: metric-response
@@ -142,7 +139,6 @@ rules:
   sklearn/score-on-training-rows: validation-leakage
   sklearn/stateful-function-transformer: validation-leakage
   sklearn/transformed-target-pair: metric-response
-  sklearn/tune-on-test: test-set-tuning
   sklearn/tuned-threshold-prefit-refit: validation-leakage
   sklearn/unknown-scoring-name: metric-response
   sklearn/unscaled-pipeline-estimator: unscaled-model
@@ -166,7 +162,6 @@ rules:
   lightgbm/sample-weight-without-eval-weight: boosting-validation
   xgboost/cv-shuffled-time-series: split-mismatch
   xgboost/early-stop-on-test: test-set-tuning
-  xgboost/xgboost-manual-cv-loop: cv-optimization
   xgboost/native-predict-after-early-stopping: boosting-validation
   xgboost/quantile-eval-without-train-ref: boosting-validation
   xgboost/removed-fit-keywords: boosting-validation

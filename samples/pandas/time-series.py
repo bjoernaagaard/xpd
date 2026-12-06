@@ -334,7 +334,7 @@ def frequency_in_more_calls_that_stays(df):
 
 
 @case
-def removed_timedelta_units(df):  # xpd: look-alike-definition
+def removed_timedelta_units(df):
     ts = df.set_index("d").sort_index()[["b"]]
     return (
         pd.Timedelta(1, unit="T"),  # xpd: removed-in-pandas-3

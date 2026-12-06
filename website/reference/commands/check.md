@@ -36,20 +36,6 @@ $ xpd check samples/bad.py --format json | jq -c '{fixed, fixable, issue: .issue
 | `--fix --unsafe-fixes` | Apply safe and unsafe fixes, then report remaining issues |
 | `--fix --review` | Prompt interactively before writing each fix |
 
-When a recorded module shrinks, `--fix` updates its statement ceiling in `pyproject.toml`. Once the module and all its functions fit their limits, the fix removes the entry.
-
-```console
-$ mkdir -p ratchet && cd ratchet
-$ awk 'BEGIN { for (i = 1; i <= 301; i++) print "value_" i " = " i }' > pipeline.py
-$ printf '[tool.xpd.ratchet."pipeline.py"]\nstatements = 306\n' > pyproject.toml
-$ xpd check --fix pipeline.py --format json
-{"fixable":0,"fixed":1,"issues":[]}
-$ cat pyproject.toml
-[tool.xpd.ratchet."pipeline.py"]
-statements = 301
-$ cd ..
-```
-
 ## Project rules
 
 `xpd` loads local rules from the nearest `sgconfig.yml` or `sgconfig.yaml` (or `--config`). Scaffold a rule project with [`xpd rules new project`](../rules/new/project/).

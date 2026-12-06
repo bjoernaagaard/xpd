@@ -59,7 +59,7 @@ def random_against_fixed():
     fixed = PanelOLS(y, X, entity_effects=True).fit(cov_type="unadjusted")
     random = RandomEffects(y, X).fit(cov_type="unadjusted")
 
-    def hausman(fe, re):  # xpd: hand-written-hausman
+    def hausman(fe, re):
         b = fe.params - re.params
         v = fe.cov - re.cov
         return float(b @ np.linalg.inv(v) @ b)  # xpd: float-around-number

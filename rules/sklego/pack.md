@@ -19,7 +19,6 @@ The scikit-lego pack catches silent argument mistakes, pipeline ordering traps, 
 
 - add-lags-positive
 - decay-on-shuffled-rows
-- outlier-remover-before-model
 - decay-without-sample-weight
 - zero-inflated-roles
 

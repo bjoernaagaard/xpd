@@ -1,4 +1,4 @@
-# xpd: module-too-large
+
 """Style that xpd reports in any Python file, and the same code without it.
 
 A line that xpd reports ends with a comment that names the rule.
@@ -16,7 +16,7 @@ from datetime import date, datetime
 from functools import cache
 from pathlib import *  # xpd: wildcard-import
 from typing import Any, NamedTuple, NewType, TypeVar
-from unittest.mock import patch  # xpd: mock-import
+from unittest.mock import patch
 
 import toml
 import tomli  # xpd: toml-without-tomllib

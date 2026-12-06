@@ -36,7 +36,6 @@ The NumPy pack catches silent bugs, NumPy 2.5 deprecations and removals, slow Py
 - growth-in-loop
 - per-value-comprehension
 - builtin-on-array
-- np-vectorize
 - recurrence-loop
 - slice-fill-loop
 - mask-per-label
@@ -80,6 +79,5 @@ The NumPy pack catches silent bugs, NumPy 2.5 deprecations and removals, slow Py
 - dot-on-matrices
 - mergesort-kind
 - printoptions-restore
-- as-strided
 - numpy-import-alias
 - unpackbits-popcount

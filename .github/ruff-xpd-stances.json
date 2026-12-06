@@ -2,9 +2,7 @@
   "A004": {
     "python/import-alias": "agrees"
   },
-  "ANN001": {
-    "python/mock-import": "agrees"
-  },
+  "ANN001": {},
   "B018": {
     "polars/polars-collect-then-lazy": "agrees",
     "polars/polars-pandas-round-trip": "agrees"

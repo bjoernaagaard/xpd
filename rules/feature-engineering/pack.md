@@ -5,4 +5,3 @@ Contextual rules evaluated by `xpd feature-engineering` against a declared featu
 - rolling-includes-current
 - rolling-crosses-groups
 - target-encoder-before-outer-cv
-- duplicate-feature-computation

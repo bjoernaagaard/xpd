@@ -10,10 +10,7 @@ and the read-only Python review workflow.
 | Names | `module-private-name`, `vague-module-name`, `generic-verb-name`, `import-alias`, `wildcard-import` |
 | Search | `error-message-prefix`, `deprecated-without-decorator`, `interpolated-key`, `hasattr-probe` |
 | Shims and aliases | `pass-through-function`, `symbol-alias`, `parameter-alias`, `dual-key-fallback`, `fallback-on-exception` |
-| Modules | `import-side-effect`, `module-too-large` |
 | Types | `dict-str-any`, `id-without-newtype`, `record-without-namedtuple`, `json-without-type`, `same-type-conversion`, `float-around-number` |
-| Functions | `multi-line-call-argument`, `repeated-block`, `function-too-large`, `look-alike-definition` |
-| Tests | `mock-import`, `test-skip`, `test-rerun`, `test-sleep`, `test-suppressed-health-check` |
 | Comprehensions | `comprehension-merges-dicts`, `unpacked-comprehension`, `comprehension-two-fors`, `comprehension-multi-line`, `comprehension-among-arguments` |
 | Standard library | `setdefault-without-defaultdict`, `counting-loop-without-counter`, `strptime-without-fromisoformat`, `elapsed-without-perf-counter`, `toml-without-tomllib` |
 | Speed and memory | `front-insert-in-loop`, `orjson-loads-decoded`, `slotted-base-without-slots` |
@@ -52,7 +49,6 @@ Keep one name, one import path, and one key per concept. Delete pass-through wra
 Keep calls and environment reads out of the top level of a module so an import runs no work, and keep module statement counts under the size ratchet.
 
 - import-side-effect
-- module-too-large
 
 ## Types
 
@@ -71,17 +67,13 @@ Keep multi-line expressions out of call argument lists so each step has a name, 
 
 - multi-line-call-argument
 - repeated-block
-- function-too-large
-- look-alike-definition
 
 ## Tests
 
 Test with real objects and let every test run once, because a mock, a skip, a rerun or a sleep lets a test pass while the code is wrong.
 
-- mock-import
 - test-skip
 - test-rerun
-- test-sleep
 - test-suppressed-health-check
 
 ## Comprehensions

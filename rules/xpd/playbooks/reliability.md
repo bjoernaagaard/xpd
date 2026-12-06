@@ -32,6 +32,5 @@ def parse_port(value: str) -> int:
 ## Rules
 
 - python/test-rerun
-- python/test-sleep
 - python/test-suppressed-health-check
 - python/test-skip

@@ -3432,9 +3432,7 @@
         "callable": "class",
         "category": "features",
         "role": "fit or apply a feature transform to model inputs",
-        "rules": [
-          "sklego/outlier-remover-before-model"
-        ]
+        "rules": []
       },
       "sklego.preprocessing.PandasTypeSelector": {
         "aliases": [

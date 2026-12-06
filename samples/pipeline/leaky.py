@@ -71,7 +71,7 @@ def pipeline(strength: float) -> Pipeline:
 
 
 best_score, best_strength = 0.0, 1.0
-for strength in (0.01, 0.1, 1.0, 10.0):  # xpd: tune-on-test
+for strength in (0.01, 0.1, 1.0, 10.0):
     candidate = pipeline(strength=strength)
     candidate.fit(X_train, y_train)
     score = candidate.score(X_test, y_test)

@@ -82,7 +82,7 @@ def epoch_view(stamps: pd.Series) -> pd.Series:
     return stamps.view("int64")
 
 
-async def load_wind_forecast(client, start: pd.Timestamp, end: pd.Timestamp) -> pd.DataFrame:  # xpd: look-alike-definition
+async def load_wind_forecast(client, start: pd.Timestamp, end: pd.Timestamp) -> pd.DataFrame:
     cached = await client.cache_get("wind_forecast", start, end)
     if cached is not None:
         return cached

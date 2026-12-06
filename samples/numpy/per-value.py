@@ -23,10 +23,10 @@ def bigger(a, b):
 @case
 def vectorize():
     a, b = np.arange(10.0), np.full(10, 4.5)
-    return np.vectorize(bigger)(a, b)  # xpd: np-vectorize
+    return np.vectorize(bigger)(a, b)
 
 
-@np.vectorize  # xpd: np-vectorize
+@np.vectorize
 def clipped(x):
     return min(x, 3.0)
 

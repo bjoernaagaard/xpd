@@ -30,7 +30,7 @@ def test_total_skipped() -> None:
 def test_worker_with_reruns() -> None:
     done = threading.Event()
     start(done)
-    time.sleep(0.5)  # xpd: test-sleep
+    time.sleep(0.5)
     assert done.is_set()
 
 

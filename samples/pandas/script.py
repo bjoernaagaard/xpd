@@ -11,7 +11,7 @@ import pandas as pd
 RATE = 1.25
 
 r = np.random.default_rng(0)
-df = pd.DataFrame({  # xpd: script-steps
+df = pd.DataFrame({
     "price": r.normal(100, 15, 200).round(2),
     "qty": r.integers(1, 9, 200),
     "city": r.choice(["Oslo", "Bergen", "Trondheim"], 200),

@@ -1,8 +1,0 @@
-id: sleep-or-retry
-language: python
-severity: info
-message: This code waits a fixed duration or retries blindly instead of waiting on a real condition.
-rule:
-  kind: module
-metadata:
-  rustAnalyzer: true

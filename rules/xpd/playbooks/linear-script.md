@@ -65,7 +65,6 @@ result = nordic_orders(pd.read_csv("orders.csv"))
 
 - pandas/filter-ladder
 - pandas/frame-column-write
-- pandas/script-steps
 - pandas/reassign-ladder
 - pandas/nested-step-calls
 - pandas/chained-assignment

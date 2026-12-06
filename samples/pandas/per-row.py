@@ -350,9 +350,9 @@ def bigger(b, w):
 @case
 def np_vectorize(df):
     return (
-        np.vectorize(bigger)(df["a"], df["w"]),  # xpd: np-vectorize
-        np.frompyfunc(bigger, 2, 1)(df["a"], df["w"]),  # xpd: np-vectorize
-        np.apply_along_axis(lambda row: row[0] * row[1], 1, df[["a", "w"]].to_numpy()),  # xpd: np-vectorize
+        np.vectorize(bigger)(df["a"], df["w"]),
+        np.frompyfunc(bigger, 2, 1)(df["a"], df["w"]),
+        np.apply_along_axis(lambda row: row[0] * row[1], 1, df[["a", "w"]].to_numpy()),
     )
 
 

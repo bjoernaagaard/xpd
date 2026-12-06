@@ -38,7 +38,6 @@ The linearmodels pack catches formulas and arguments that fit the wrong model, m
 
 - statsmodels-result-name
 - invalid-compare-precision
-- hand-written-hausman
 
 ## Removed and deprecated forms
 

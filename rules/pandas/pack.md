@@ -153,7 +153,6 @@ The pandas pack catches broken pandas 3 copy-on-write code, slow Python row loop
 - filter-ladder
 - frame-column-write
 - nested-step-calls
-- script-steps
 
 ## Charts
 

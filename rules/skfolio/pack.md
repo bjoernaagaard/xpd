@@ -35,7 +35,6 @@ The skfolio pack catches skfolio 1.14 migrations, financial validation leaks, re
 
 ## Online evaluation and metadata
 
-- skfolio-fit-loop-vs-online
 - skfolio-grid-search-vs-online
 - skfolio-metadata-routing-setup
 
