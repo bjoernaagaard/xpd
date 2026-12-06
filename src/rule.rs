@@ -119,6 +119,9 @@ metadata! {
     /// The captured variable must satisfy `NumPy` array facts proven from the file.
     #[serde(default)]
     array: BTreeMap<String, arrays::ArrayReq> => "array",
+    /// Rule relies on IEEE-754 float reassociation or finiteness under `[tool.xpd] safe-numeric`.
+    #[serde(default)]
+    safe_numeric: bool => "safeNumeric",
     /// The minimum number of top-level frame statements for the rule to match a script.
     frame_script: Option<usize> => "frameScript",
     /// Drops a matched join call when both of its keys are proven unique.
@@ -159,7 +162,7 @@ impl Metadata {
             fields.retain(|key, _| matches!(key.as_str(), "fix" | "publicId"));
         }
         serde_json::from_value(value).context(
-            "metadata may hold fix: safe or unsafe, publicId: <name>, since: \"<version>\", until: \"<version>\", holds: { <VARIABLE>: <rule> }, unlessHolds: { <VARIABLE>: <rule> }, unlessImported: <rule>, style: house, frame: { <VARIABLE>: any or parameter }, array: { <VARIABLE>: { ... } } and frameScript: <count>",
+            "metadata may hold fix: safe or unsafe, publicId: <name>, since: \"<version>\", until: \"<version>\", holds: { <VARIABLE>: <rule> }, unlessHolds: { <VARIABLE>: <rule> }, unlessImported: <rule>, style: house, frame: { <VARIABLE>: any or parameter }, array: { <VARIABLE>: { ... } }, safeNumeric: true and frameScript: <count>",
         )
     }
 }
@@ -223,6 +226,8 @@ pub(crate) struct Rule {
     pub(crate) rust_analyzer: bool,
     /// Whether this rule is fixed by a workspace-level codemod.
     pub(crate) workspace_fix: bool,
+    /// Whether this rule belongs to the `[tool.xpd] safe-numeric` real-float safe tier.
+    pub(crate) safe_numeric: bool,
 }
 
 /// One entry of a rule's `files:` or `ignores:`, as ast-grep writes it.
@@ -322,6 +327,10 @@ fn validate_rule_metadata(
         "metadata.fixImports needs an unsafe fix in a Python rule pack"
     );
     ensure!(
+        !metadata.safe_numeric || (python_checks && fix == Some(Applicability::Safe)),
+        "metadata.safeNumeric requires a safe Python pack rule"
+    );
+    ensure!(
         python_checks
             || (metadata.holds.is_empty()
                 && metadata.unless_holds.is_empty()
@@ -410,6 +419,7 @@ impl Rule {
             required_tokens: &[],
             rust_analyzer: metadata.rust_analyzer,
             workspace_fix: metadata.workspace_fix,
+            safe_numeric: metadata.safe_numeric,
         })
     }
 

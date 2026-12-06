@@ -41,6 +41,8 @@ const DOCTOR: &str = "doctor";
 pub(crate) const RATCHET: &str = "ratchet";
 /// The key of extra non-Python languages enabled for `xpd check`.
 const LANGUAGES: &str = "languages";
+/// The key toggling real-float reassociation-safe vectorization rules (default `true`).
+const SAFE_NUMERIC: &str = "safe-numeric";
 
 /// Recorded statement ceilings for one existing oversized file in `[tool.xpd.ratchet]`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -110,12 +112,25 @@ impl SizeRatchet {
 }
 
 /// What the settings files say for one project.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Settings {
     pub(crate) style: Style,
     pub(crate) ratchet: SizeRatchet,
     pub(crate) references: ReferenceRules,
     pub(crate) languages: Vec<SupportLang>,
+    pub(crate) safe_numeric: bool,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            style: Style::default(),
+            ratchet: SizeRatchet::default(),
+            references: ReferenceRules::default(),
+            languages: Vec::new(),
+            safe_numeric: true,
+        }
+    }
 }
 
 impl Settings {
@@ -127,49 +142,60 @@ impl Settings {
     }
 
     pub(crate) fn find_in(project: &Path, invocation_dir: &Path) -> Result<Self> {
-        let (project_style, ratchet, references, languages) = match project_table(project)? {
-            Some((file, doc)) => {
-                let table = toml::get(&doc, &PROJECT_TABLE).and_then(|item| item.as_table_like());
-                match table {
-                    Some(table) => {
-                        let style = style(
-                            table,
-                            &file,
-                            &[STYLE, DOCTOR, RATCHET, "references", LANGUAGES],
-                        )?;
-                        let ratchet = load_ratchet(table, &file)?;
-                        let languages = load_languages(table, &file)?;
-                        (
-                            style,
-                            ratchet,
-                            ReferenceRules::load(table, &file)?,
-                            languages,
-                        )
+        let (project_style, ratchet, references, languages, project_safe_numeric) =
+            match project_table(project)? {
+                Some((file, doc)) => {
+                    let table =
+                        toml::get(&doc, &PROJECT_TABLE).and_then(|item| item.as_table_like());
+                    match table {
+                        Some(table) => {
+                            let style = style(
+                                table,
+                                &file,
+                                &[
+                                    STYLE,
+                                    DOCTOR,
+                                    RATCHET,
+                                    "references",
+                                    LANGUAGES,
+                                    SAFE_NUMERIC,
+                                ],
+                            )?;
+                            let ratchet = load_ratchet(table, &file)?;
+                            let languages = load_languages(table, &file)?;
+                            let safe_numeric = load_safe_numeric(table, &file)?;
+                            (
+                                style,
+                                ratchet,
+                                ReferenceRules::load(table, &file)?,
+                                languages,
+                                safe_numeric,
+                            )
+                        }
+                        None => (
+                            None,
+                            SizeRatchet::default(),
+                            ReferenceRules::default(),
+                            Vec::new(),
+                            None,
+                        ),
                     }
-                    None => (
-                        None,
-                        SizeRatchet::default(),
-                        ReferenceRules::default(),
-                        Vec::new(),
-                    ),
                 }
-            }
-            None => (
-                None,
-                SizeRatchet::default(),
-                ReferenceRules::default(),
-                Vec::new(),
-            ),
-        };
-        let style = match project_style {
-            Some(style) => Some(style),
-            None => user_style(invocation_dir)?,
-        };
+                None => (
+                    None,
+                    SizeRatchet::default(),
+                    ReferenceRules::default(),
+                    Vec::new(),
+                    None,
+                ),
+            };
+        let (user_style_val, user_safe_numeric) = user_settings(invocation_dir)?;
         Ok(Self {
-            style: style.unwrap_or_default(),
+            style: project_style.or(user_style_val).unwrap_or_default(),
             ratchet,
             references,
             languages,
+            safe_numeric: project_safe_numeric.or(user_safe_numeric).unwrap_or(true),
         })
     }
 }
@@ -192,15 +218,36 @@ fn project_table(project: &Path) -> Result<Option<(PathBuf, toml::Toml)>> {
     Ok(None)
 }
 
-/// The style that the user's own file sets. `None` without such a file.
-fn user_style(invocation_dir: &Path) -> Result<Option<Style>> {
+/// The style and `safe-numeric` flag from the user's own file.
+fn user_settings(invocation_dir: &Path) -> Result<(Option<Style>, Option<bool>)> {
     let Some(file) = user_file() else {
-        return Ok(None);
+        return Ok((None, None));
     };
     match toml::read(&invocation_dir.join(&file)).map_err(|error| anyhow!(error))? {
-        Some(doc) => style(doc.as_table(), &file, &[STYLE]),
-        None => Ok(None),
+        Some(doc) => {
+            let table = doc.as_table();
+            let s = style(table, &file, &[STYLE, SAFE_NUMERIC])?;
+            let sn = load_safe_numeric(table, &file)?;
+            Ok((s, sn))
+        }
+        None => Ok((None, None)),
     }
+}
+
+/// Loads `[tool.xpd] safe-numeric = true|false` from `table` in `file`.
+fn load_safe_numeric(table: &dyn TableLike, file: &Path) -> Result<Option<bool>> {
+    let Some(item) = table.get(SAFE_NUMERIC) else {
+        return Ok(None);
+    };
+    if let Some(flag) = item.as_bool() {
+        return Ok(Some(flag));
+    }
+    let found = toml::Observed::of_item(item)
+        .map_or_else(|| "an array of tables".to_owned(), |value| value.show());
+    bail!(
+        "invalid setting value in {}: {SAFE_NUMERIC} is {found}, and must be true or false",
+        file.display()
+    )
 }
 
 /// The user's settings file: `xpd/config.toml` in `$XDG_CONFIG_HOME`, or else in `.config` in

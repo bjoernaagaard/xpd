@@ -275,6 +275,7 @@ struct ScanKey {
     language: SupportLang,
     edits: Edits,
     suppressions: bool,
+    safe_numeric: bool,
     paths: Vec<bool>,
 }
 
@@ -405,7 +406,8 @@ impl<'c> ScanCache<'c> {
                     .active_rules(pack)
                     .filter(runs_here)
                     .filter(|rule| {
-                        !reference_rule(rule) || settings.references.enabled(rule.id.name(), file)
+                        (!reference_rule(rule) || settings.references.enabled(rule.id.name(), file))
+                            && (!rule.safe_numeric || settings.safe_numeric)
                     })
                     .filter(|rule| match key.edits {
                         Edits::Report => true,
@@ -1153,6 +1155,7 @@ fn analyze_parsed(
             language,
             edits,
             suppressions,
+            safe_numeric: settings.safe_numeric,
         },
         file,
         settings,
