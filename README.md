@@ -91,9 +91,8 @@ Run `xpd <command> -h` or read the [command reference](https://xpd-docs.aagaardb
 
 | Area | Commands | What they do |
 | --- | --- | --- |
-| Guided meta-workflows | `quest`, `enhance` | Clarify an open-ended goal and sequence workflows step by step (`quest`), or triage and coordinate `harden`, `discover`, `untangle`, and `optimize` (`enhance`) |
-| Lint, audit, and editors | `check`, `audit`, `rules`, `lsp` | Lint files, aggregate read-only audits with `--since` regression gating, and serve editor diagnostics plus workspace structural hints |
-| Code quality ledgers | `enhance untangle`, `enhance harden`, `enhance discover`, `optimize` | Audit coupling (`--map` for Python and Rust, `--move`, `--inline-facade`), silent failures or flaky tests, search-unfriendly names, and honest-performance CPU or memory waste |
+| Guided meta-workflow | `quest` | Clarify an open-ended goal and sequence workflows step by step |
+| Lint, audit, and editors | `check`, `audit`, `rules`, `lsp` | Lint files (including built-in `optimize`, `harden`, and `untangle` packs), aggregate read-only audits with `--since` regression gating, and serve editor diagnostics plus workspace structural hints |
 | Data, ML, and visual workflows | `data-prep`, `time-series`, `feature-engineering`, `modeling`, `math-opt`, `charts` | Guide and verify ingestion and scaling, time series diagnostics, feature engineering lift, model selection and calibration, numerical solvers, and charts or tables across ten visualization and table books |
 | Library lookup | `find`, `api` | Search bundled library symbols, rules, and playbooks with semantic and keyword ranking |
 | Data profiling and proof | `profile`, `equiv` | Profile data files and prove refactors preserve `result` |
@@ -102,7 +101,7 @@ Run `xpd <command> -h` or read the [command reference](https://xpd-docs.aagaardb
 
 ## Connect agents and editors
 
-Install the xpd plugin in Claude Code or Codex to check Python edits automatically and enable the 3-tool MCP server and all 4 bundled skills (`xpd`, `xpd-enhance`, `xpd-look`, `xpd-quest`) in one step.
+Install the xpd plugin in Claude Code or Codex to check Python edits automatically and enable the 3-tool MCP server and all 3 bundled skills (`xpd`, `xpd-look`, `xpd-quest`) in one step.
 
 ```sh
 claude plugin marketplace add https://git.cafe/dynd/xpd.git
@@ -116,7 +115,7 @@ claude plugin install xpd@xpd
 | Add the discovery gate and fix plan MCP tools | `claude mcp add xpd -- uvx xpd mcp` | [Connect an agent with MCP](https://xpd-docs.aagaardbs.workers.dev/guides/mcp/) |
 | Run a unified read-only repository audit | `xpd audit src/ --since main` | [Audit a repository](https://xpd-docs.aagaardbs.workers.dev/guides/audit/) |
 | Lint, quick-fix, and view workspace hints in an editor | Configure `xpd lsp` | [Use xpd in an editor](https://xpd-docs.aagaardbs.workers.dev/guides/editors/) |
-| Refactor coupling | `xpd enhance` | [Untangle](https://xpd-docs.aagaardbs.workers.dev/guides/untangle/) |
+| Check performance, reliability, and coupling rules | `xpd check src/` | [Optimize](https://xpd-docs.aagaardbs.workers.dev/rules/optimize/), [Harden](https://xpd-docs.aagaardbs.workers.dev/rules/harden/), and [Untangle](https://xpd-docs.aagaardbs.workers.dev/rules/untangle/) |
 
 ## License
 

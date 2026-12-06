@@ -5,13 +5,13 @@ sidebar:
   order: 1
 ---
 
-Install the xpd plugin in Claude Code or Codex to expose xpd's 3-tool MCP server and all 4 bundled skills in one step. Agents run `xpd check`, `xpd audit`, `xpd find`, `xpd api`, and recorded ledgers directly in the shell, and use MCP for discovery gates and fix plans.
+Install the xpd plugin in Claude Code or Codex to expose xpd's 3-tool MCP server and all 3 bundled skills in one step. Agents run `xpd check`, `xpd audit`, `xpd find`, `xpd api`, and recorded ledgers directly in the shell, and use MCP for discovery gates and fix plans.
 
 | Setup option | What the agent gets | Requires |
 | --- | --- | --- |
-| [Agent plugin](#agent-plugin) | After-edit warnings, 3-tool MCP server and all 4 bundled skills | Claude Code or Codex, `xpd` on `PATH`, and [uv](https://docs.astral.sh/uv/) |
+| [Agent plugin](#agent-plugin) | After-edit warnings, 3-tool MCP server and all 3 bundled skills | Claude Code or Codex, `xpd` on `PATH`, and [uv](https://docs.astral.sh/uv/) |
 | [MCP server](../mcp/) | Discovery gate, fix plan tools, workflow prompts, and rule/skill resources | `uv` |
-| [Agent skill](#agent-skill) | Lean instructions for `xpd audit`, all 10 ledgers, and Python style | Nothing |
+| [Agent skill](#agent-skill) | Lean instructions for `xpd audit`, all 9 domain ledgers, and Python style | Nothing |
 
 ## Agent plugin
 
@@ -35,7 +35,7 @@ xpd repository (loaded as a plugin)
 ├── .agents/plugins/marketplace.json    Codex marketplace listing
 ├── hooks/hooks.json                    runs xpd hook after edits
 ├── mcp.json                            starts uvx xpd@<version> mcp
-└── skills/                             xpd, xpd-enhance, xpd-look, xpd-quest
+└── skills/                             xpd, xpd-look, xpd-quest
 ```
 
 After an edit, [`xpd hook`](../../commands/hook/) sends warnings and errors from the edited Python files to the agent. Clean edits produce no message. The hook requires an `xpd` binary with the `hook` command on `PATH`.
@@ -62,8 +62,7 @@ mkdir -p .claude/skills/xpd && xpd skill > .claude/skills/xpd/SKILL.md
 
 | Skill | Purpose |
 | --- | --- |
-| `xpd` | Everyday `xpd` CLI commands plus the shared 7-step recorded ledger router for all 10 review workflows (`charts`, `data-prep`, `time-series`, `feature-engineering`, `modeling`, `math-opt`, `untangle`, `optimize`, `harden`, and `discover`) |
-| `xpd-enhance` | Running a full `xpd enhance` on a codebase to the finish: dead, copied and look-alike code first, then `harden`, `discover` and `optimize` |
+| `xpd` | Everyday `xpd` CLI commands plus the shared 7-step recorded ledger router for all 9 domain workflows (`charts`, `tables`, `views`, `data-prep`, `time-series`, `feature-engineering`, `modeling`, `math-opt`, and `dspy`) |
 | `xpd-look` | Improving a dashboard, chart, table, or report by rendering it and fixing what the picture shows, with no rule ledger |
 | `xpd-quest` | Clarifying open-ended goals and guiding multi-workflow quests with `xpd quest` |
 

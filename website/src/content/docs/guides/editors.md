@@ -181,7 +181,7 @@ Install the [Generic LSP Client](https://marketplace.visualstudio.com/items?item
 
 ## Code actions, hover, and cell files
 
-`xpd lsp` runs the same rules as [`xpd check`](../../commands/check/), respects `# ast-grep-ignore: <pack>/<rule>`, and links every diagnostic `codeDescription` to its rule page. Hover over any diagnostic to read the rule documentation inline. On file open and save, `xpd lsp` also publishes workspace-level structural `HINT` diagnostics from `xpd enhance untangle` (`untangle/import-cycle`, `untangle/orphaned-module`, and `untangle/single-use-module`).
+`xpd lsp` runs the same rules as [`xpd check`](../../commands/check/), respects `# ast-grep-ignore: <pack>/<rule>`, and links every diagnostic `codeDescription` to its rule page. Hover over any diagnostic to read the rule documentation inline. On file open and save, `xpd lsp` also publishes workspace-level structural diagnostics from the [`untangle`](../../rules/untangle/) rule pack (`untangle/import-cycle`, `untangle/orphaned-module`, and `untangle/single-use-module`).
 
 | Code action | Kind | Offered when |
 | --- | --- | --- |

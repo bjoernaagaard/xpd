@@ -75,7 +75,7 @@ Select overlays with `--overlay` or `[tool.xpd.doctor].overlays`.
 | Build backend (at most one) | `uv-build` (default), `hatch-vcs`, `maturin`, `scikit-build-core`, `meson-python` |
 | Project target | `pure-lib`, `cli-app`, `pep723-script`, `container` |
 | Domain typing and lint | `pure-python`, `scientific`, `legacy-baseline`, `py314` |
-| Profiling and benchmarking | `perf`, `bench` (exports benchmark hints to `xpd optimize`) |
+| Profiling and benchmarking | `perf`, `bench` |
 
 ## Exit status
 

@@ -7,8 +7,8 @@ Run `xpd audit` to combine `xpd check`, static ledger workflows, `--since` regre
 
 ```mermaid
 flowchart LR
-    Paths["Target paths"] --> Check["xpd check (read-only)"]
-    Paths --> Workflows["Static ledger surveys (default 4 or all 10)"]
+    Paths["Target paths"] --> Check["xpd check + xpd doctor (read-only)"]
+    Paths --> Workflows["Optional domain workflows (--workflows)"]
     Git["Optional --since commit"] --> Diff["New and resolved deltas"]
     Store["Existing Duroxide store (read-only)"] --> Debt["Accepted debt and open fixes"]
     Check --> Report["Text summary or JSON schema v1"]
@@ -19,24 +19,24 @@ flowchart LR
 
 ## Run a default audit
 
-Without `--workflows`, `xpd audit` runs `xpd check` together with the four general-purpose static workflows (`untangle`, `harden`, `optimize`, and `discover`). Terminal runs print a summary table, and piped runs print versioned JSON (`schema_version: 1`).
+Without `--workflows`, `xpd audit` runs `xpd check` (including the `optimize`, `harden`, and `untangle` rule packs) alongside `xpd doctor`. Terminal runs print a summary table, and piped runs print versioned JSON (`schema_version: 1`).
 
 ```sh
 xpd audit src/
 xpd audit src/ --format json
 ```
 
-Pass `--workflows all` to audit all ten registered static workflows, or pass a comma-separated subset.
+Pass `--workflows all` to audit all nine registered domain workflows, or pass a comma-separated subset.
 
 ```sh
 xpd audit src/ --workflows all --format json
-xpd audit src/ --workflows untangle,harden,data-prep
+xpd audit src/ --workflows data-prep,modeling
 ```
 
 | Flag | Purpose |
 | --- | --- |
 | `--since <commit>` | Compare current issues and workflow findings against an earlier Git commit |
-| `--workflows <list>` | Select specific workflows or `all` (default is `untangle,harden,optimize,discover`) |
+| `--workflows <list>` | Select specific domain workflows or `all` (none by default) |
 | `--fail-on-regression` | Exit `1` when `--since` finds net new issues or findings, or when `check` reports errors |
 | `--format text` or `--format json` | Select human summary text or machine-readable JSON |
 

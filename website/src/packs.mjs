@@ -34,6 +34,9 @@ export const PACKS = [
   'hamilton',
   'dspy',
   'python',
+  'optimize',
+  'harden',
+  'untangle',
   'xpd',
 ];
 

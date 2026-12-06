@@ -45,13 +45,6 @@ export default defineConfig({
           ],
         },
         {
-          label: 'Code quality ledgers',
-          collapsed: true,
-          items: [
-            ...['untangle', 'optimize', 'harden', 'discover'].map((id) => ({ slug: `guides/${id}` })),
-          ],
-        },
-        {
           label: 'Data and ML ledgers',
           collapsed: true,
           items: [
