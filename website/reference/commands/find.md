@@ -1,4 +1,4 @@
-Run `xpd find "<task>"` before choosing a library function to search xpd's bundled library symbols, rules, worked recipes, and playbooks without installing those libraries. Read any chosen entry in full with [`xpd api`](../api/).
+Run `xpd find "<task>"` before choosing a library function to search xpd's bundled library symbols, rules, worked recipes, and playbooks without installing those libraries. Pass an exact dotted name (such as `xpd find pandas.DataFrame.merge`, or force with `--exact`) to print the full signature, members, and guarding rules without loading the embedding model.
 
 ## Examples
 

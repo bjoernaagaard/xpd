@@ -14,7 +14,7 @@ sequenceDiagram
     participant Binary as xpd binary
     Agent->>Server: fix_plan(paths=["pipeline.py"])
     Server->>Server: Validate path stays inside project root
-    Server->>Binary: xpd fix --plan --format json pipeline.py
+    Server->>Binary: xpd check --plan --format json pipeline.py
     Binary-->>Server: JSON fix plans with typed holes
     Server-->>Agent: Structured plans to answer with fix_apply_plan
 ```
@@ -48,8 +48,8 @@ Browse schemas and live examples in the [MCP reference](../../mcp/).
 
 | Tool group | Tools | Built on |
 | --- | --- | --- |
-| Discovery gate | [`discovery_gate`](../../mcp/tools/discovery_gate/) | `xpd api` and Python AST inspection |
-| Fix plans | [`fix_plan`](../../mcp/tools/fix_plan/), [`fix_apply_plan`](../../mcp/tools/fix_apply_plan/) | `xpd fix --plan` and `xpd fix --apply-plan` |
+| Discovery gate | [`discovery_gate`](../../mcp/tools/discovery_gate/) | `xpd find --exact` and Python AST inspection |
+| Fix plans | [`fix_plan`](../../mcp/tools/fix_plan/), [`fix_apply_plan`](../../mcp/tools/fix_apply_plan/) | `xpd check --plan` and `xpd check --apply-plan` |
 
 The server also serves four workflow [prompts](../../mcp/prompts/) and rule and skill [resources](../../mcp/resources/).
 

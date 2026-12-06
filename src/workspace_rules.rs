@@ -18,6 +18,7 @@ use sha2::{Digest as _, Sha256};
 use crate::catalog::Catalog;
 use crate::category::RuleCategory;
 use crate::embed::cache_folder;
+use crate::fix_safety::Applicability;
 use crate::ledger::gix_source::Listing;
 use crate::ledger::{self, Tree};
 use crate::pack::{EMBEDDED_RULES_DIGEST, Pack};
@@ -32,7 +33,7 @@ use crate::untangle::{
     zones::{is_generated_content, is_minified_js},
 };
 
-const CACHE_SUBDIR: &str = "workspace-facts-v2";
+const CACHE_SUBDIR: &str = "workspace-facts-v3";
 const MAX_FACT_ENTRIES: usize = 8192;
 
 /// Output of the Stage B workspace pass: emitted issues and suppression directive lines consumed.
@@ -50,6 +51,8 @@ struct CachedWorkspaceIssue {
     position: Option<Position>,
     severity: Severity,
     message: String,
+    #[serde(default)]
+    fix: Option<Applicability>,
     help: Option<String>,
     related: Vec<RelatedLocation>,
 }
@@ -63,6 +66,7 @@ impl From<&Issue> for CachedWorkspaceIssue {
             position: issue.position,
             severity: issue.severity,
             message: issue.message.clone(),
+            fix: issue.fix,
             help: issue.help.clone(),
             related: issue.related.clone(),
         }
@@ -78,7 +82,7 @@ impl From<CachedWorkspaceIssue> for Issue {
             position: cached.position,
             severity: cached.severity,
             message: cached.message,
-            fix: None,
+            fix: cached.fix,
             fix_plan: None,
             help: cached.help,
             related: cached.related,
@@ -532,7 +536,7 @@ fn build_workspace_issues(
             position: primary_line.map(|line| Position { line, column: 1 }),
             severity: rule.severity_under(catalog.style),
             message: diagnostic.message,
-            fix: None,
+            fix: rule.workspace_fix.then_some(rule.fix).flatten(),
             fix_plan: None,
             help: pack
                 .page(rule.id.name())

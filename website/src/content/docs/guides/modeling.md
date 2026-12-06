@@ -42,6 +42,6 @@ $ xpd modeling --questions --format json | jq -c '[.questions[].id]'
 
 ## Related proofs
 
-Use `xpd data-prep` for raw hygiene, `xpd time-series` for series structure, `xpd feature-engineering` for features, separate feature/target transforms, grouped transforms, and sample weights, `xpd api xpd/recipe/modeling` for the full runnable model-selection recipe, and `xpd api xpd/recipe/model-explanation` for TreeSHAP (`shap`), held-out LOCO/CFI/SAGE (`fippy`), and ALE/RHALE region curves (`effector`). For a compatible saved pipeline, cite `xpd check`, `xpd equiv`, and MCP `discovery_gate` verdicts at the reviewed commit under `pipeline-evidence`.
+Use `xpd data-prep` for raw hygiene, `xpd time-series` for series structure, `xpd feature-engineering` for features, separate feature/target transforms, grouped transforms, and sample weights, `xpd find xpd/recipe/modeling` for the full runnable model-selection recipe, and `xpd find xpd/recipe/model-explanation` for TreeSHAP (`shap`), held-out LOCO/CFI/SAGE (`fippy`), and ALE/RHALE region curves (`effector`). For a compatible saved pipeline, cite `xpd check`, `xpd equiv`, and MCP `discovery_gate` verdicts at the reviewed commit under `pipeline-evidence`.
 
 See the [command reference](../../commands/modeling/) for the full adapter contract, recorded walkthrough, and exit codes.

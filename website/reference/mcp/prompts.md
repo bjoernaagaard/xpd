@@ -26,6 +26,6 @@ change.
 ## build_pipeline
 
 The agent builds a scikit-learn model from a data file and saves it with its contract. It
-chooses a library with `xpd find`, `xpd api` and the `discovery_gate` tool, asks the user
+chooses a library with `xpd find` and the `discovery_gate` tool, asks the user
 before it adds a dependency, and proves the pipeline with `xpd check`, `xpd modeling`, and
 `xpd equiv`.

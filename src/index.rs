@@ -8,8 +8,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::category::{Categories, Category, IndexCategories};
 use crate::embed::Model;
-use crate::outline::{self, Callable, ParameterText};
 use crate::pack_names::{TransformerMethods, public_module, transformer_methods};
+use crate::python_outline::{self as outline, Callable, ParameterText};
 use crate::search::{
     DIMENSIONS, TAG_ARRAY, TAG_FALSE, TAG_NULL, TAG_OBJECT, TAG_STRING, TAG_TRUE, VECTORS_HEADER,
     tokens,

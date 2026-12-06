@@ -52,7 +52,7 @@ The adapter's `figures()` may return a great-tables `GT`, a pandas `Styler`, or 
 | `table-total-not-set-apart` | A subtotal or total row with no heavier rule above it and no bold figures |
 | `table-cramped-cells` | Data cells with less than 8 px of left plus right padding |
 
-Start a new presentation table from the great-tables recipe with `xpd api xpd/recipe/great-table`, which draws a `GT` in the Warm Editorial theme and passes every check above.
+Start a new presentation table from the great-tables recipe with `xpd find xpd/recipe/great-table`, which draws a `GT` in the Warm Editorial theme and passes every check above.
 
 ## Create a table from a spec
 

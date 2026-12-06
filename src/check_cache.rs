@@ -26,7 +26,7 @@ use crate::settings::Settings;
 use crate::severity::Severity;
 use crate::venv::Distributions;
 
-const CACHE_SUBDIR: &str = "check-v2";
+const CACHE_SUBDIR: &str = "check-v3";
 const MAX_CHECK_ENTRIES: usize = 8192;
 
 fn cache_disabled() -> bool {

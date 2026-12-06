@@ -18,13 +18,45 @@ impl Workspace {
     pub(crate) fn fix_workspace(
         &self,
         paths: &[PathBuf],
-        single_file_count: usize,
+        scanned: crate::scan::Scanned,
+        allowed: Applicability,
     ) -> Result<Report> {
-        let count = crate::rewrite::workspace::apply(self, paths)?;
-        self.check_report(
-            self.scan_files(&self.collect_files(paths)?, None)?,
-            single_file_count + count,
-        )
+        let single_file_count = scanned.fixed;
+        let has_dir = paths.iter().any(|p| self.root.join(p).is_dir());
+        let has_python_ws_issue = allowed >= Applicability::Unsafe
+            && scanned.issues.iter().any(|issue| {
+                issue.id.package() == "python"
+                    && matches!(
+                        issue.id.name(),
+                        "import-alias"
+                            | "module-private-name"
+                            | "pass-through-function"
+                            | "symbol-alias"
+                            | "wildcard-import"
+                    )
+            });
+        let has_untangle_ws_issue = has_dir
+            && scanned.issues.iter().any(|issue| {
+                issue.id.package() == "untangle" && issue.fix.is_some_and(|level| level <= allowed)
+            });
+        if !has_python_ws_issue && !has_untangle_ws_issue {
+            return self.check_report(scanned, single_file_count);
+        }
+        let count = crate::rewrite::workspace::apply(self, paths, allowed)?;
+        if count == 0 {
+            return self.check_report(scanned, single_file_count);
+        }
+        let files = self.collect_files(paths)?;
+        let rescanned = self.scan_files(&files, None)?;
+        let rescanned = crate::workspace::attach_workspace_rules(
+            &self.root,
+            paths,
+            &self.catalog,
+            &files,
+            None,
+            rescanned,
+        )?;
+        self.check_report(rescanned, single_file_count + count)
     }
 
     pub(crate) fn check_report(

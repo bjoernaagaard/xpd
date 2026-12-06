@@ -4,13 +4,13 @@ Read this file when running `data-prep`, `time-series`, `feature-engineering`, `
 `math-opt`. Pull full checklists with `xpd <workflow> --questions --format json` and check
 `packages.installed` vs `packages.missing` before writing manual replacements.
 
-## Recipes to check with `xpd api`
+## Recipes to check with `xpd find`
 
-- `xpd api xpd/recipe/pandas-pipeline` and `xpd api xpd/recipe/feature-module`
-- `xpd api xpd/recipe/feature-representation`
-- `xpd api xpd/recipe/nixtla-forecasting`
-- `xpd api xpd/recipe/modeling` and `xpd api xpd/recipe/model-explanation`
-- `xpd api xpd/recipe/math-opt`
+- `xpd find xpd/recipe/pandas-pipeline` and `xpd find xpd/recipe/feature-module`
+- `xpd find xpd/recipe/feature-representation`
+- `xpd find xpd/recipe/nixtla-forecasting`
+- `xpd find xpd/recipe/modeling` and `xpd find xpd/recipe/model-explanation`
+- `xpd find xpd/recipe/math-opt`
 
 ## Workflow specifics
 

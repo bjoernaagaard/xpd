@@ -3,11 +3,11 @@ title: Get started
 description: Install xpd, lint a pandas file, run a unified repository audit, and explore guides for ledgers, libraries, editors, and coding agents.
 ---
 
-Run `uvx xpd check .` in any Python project to find slow or broken library calls without importing or running your code, or run `uvx xpd audit .` for a read-only summary across linter rules, static review workflows, `--since` regression deltas, and recorded ledger debt.
+Run `uvx xpd check .` in any Python project to find slow or broken library calls without importing or running your code, or run `uvx xpd check --audit .` for a read-only summary across linter rules, static review workflows, `--since` regression deltas, and recorded ledger debt.
 
 ```mermaid
 flowchart LR
-    A["xpd check . or xpd audit ."] --> B["Parse source files statically"]
+    A["xpd check . or xpd check --audit ."] --> B["Parse source files statically"]
     B --> C["Detect imported libraries and structure"]
     C --> D["Run matching packs and static workflows"]
     D --> E["Report issues, deltas, and optional fixes"]

@@ -38,7 +38,7 @@ $ xpd check samples/bad.py --format json | jq -c '{fixed, fixable, issue: .issue
 
 ## Project rules
 
-`xpd` loads local rules from the nearest `sgconfig.yml` or `sgconfig.yaml` (or `--config`). Scaffold a rule project with [`xpd rules new project`](../rules/new/project/).
+`xpd` loads local rules from the nearest `sgconfig.yml` or `sgconfig.yaml` (or `--config`). Use `--plan` and `--apply-plan` for typed-hole fix plans, or `--audit` / `--strict-clean` / `--since` for read-only repository audits.
 
 | File or key | Contents |
 | --- | --- |

@@ -1,7 +1,10 @@
 import json
 import math
+import re
 import runpy
 import sys
+from collections import defaultdict
+from collections.abc import Iterator
 from contextlib import redirect_stdout
 from itertools import combinations
 from pathlib import Path
@@ -15,6 +18,69 @@ MIN_KURTOSIS_ROWS = 4
 MIN_CORRELATION_ROWS = 30
 MISSINGNESS_CORRELATION = 0.3
 ZERO_INFLATION_SHARE = 0.5
+SHARED_WIDE_COLUMNS = 3
+YEAR_RE = re.compile(r"(19|20)\d{2}")
+DATE_RE = re.compile(r"\d{4}-\d{2}(-\d{2})?")
+STEM_RE = re.compile(r"(.*[^\d_ .-])[_ .-]?\d+")
+
+
+def unique_count(series: pd.Series) -> int | None:
+    try:
+        return series.nunique()
+    except TypeError:
+        return None
+
+
+def listed(names: list[str]) -> str:
+    if len(names) <= SHARED_WIDE_COLUMNS:
+        return ", ".join(names[:-1]) + " and " + names[-1]
+    return ", ".join(names[:SHARED_WIDE_COLUMNS]) + f" and {len(names) - SHARED_WIDE_COLUMNS} more"
+
+
+def wide_findings(names: list[str]) -> Iterator[dict[str, object]]:
+    groups: defaultdict[str, list[str]] = defaultdict(list)
+    for name in names:
+        if YEAR_RE.fullmatch(name):
+            groups["a year"].append(name)
+        elif DATE_RE.fullmatch(name):
+            groups["a date"].append(name)
+        elif stem := STEM_RE.fullmatch(name):
+            groups[stem.group(1)].append(name)
+    for what, columns in groups.items():
+        if len(columns) < SHARED_WIDE_COLUMNS:
+            continue
+        others = [name for name in names if name not in columns]
+        if what in ("a year", "a date"):
+            held = f"are values of one variable, {what}"
+        else:
+            held = f"share the stem {what} and differ in a number, which is a value"
+        yield {
+            "finding": "values-as-column-names",
+            "columns": columns,
+            "message": (
+                f"The column names {listed(columns)} {held}, so the file is wide. "
+                f"df.melt(id_vars={json.dumps(others)}, var_name=..., value_name=...) gives one "
+                "row per value, with the names in a column of their own."
+            ),
+        }
+
+
+def category_finding(series: pd.Series, unique: int | None, used: int) -> dict[str, object] | None:
+    if unique is None or not pd.api.types.is_string_dtype(series.dtype) or unique * 2 > len(series):
+        return None
+    as_category = int(series.astype("category").memory_usage(deep=True, index=False))
+    if as_category * 2 > used:
+        return None
+    return {
+        "finding": "category-candidate",
+        "columns": [str(series.name)],
+        "message": (
+            f"{series.name} holds {unique:,} distinct texts in {len(series):,} rows. "
+            f"As a category it took {as_category:,} bytes, where it takes {used:,} "
+            f"as {series.dtype}. Pass "
+            f'dtype={{"{series.name}": "category"}} to the reader, or call astype("category").'
+        ),
+    }
 
 
 class DataAdapterError(ValueError):
@@ -115,7 +181,7 @@ def missingness(frame: pd.DataFrame) -> list[dict[str, object]] | None:
 
 
 def measure_data_facts(
-    frame: pd.DataFrame, target: str | None, model_family: str, profile: dict
+    frame: pd.DataFrame, target: str | None, model_family: str
 ) -> dict[str, object]:
     frame = frame.set_axis([str(column) for column in frame.columns], axis=1)
     if not frame.columns.is_unique:
@@ -125,11 +191,11 @@ def measure_data_facts(
         (name for name in frame.columns if name in {"target", "y", "label"}), None
     )
     memory = frame.memory_usage(deep=True, index=False)
-    findings = list(profile["wide_findings"](list(frame.columns)))
+    findings = list(wide_findings(list(frame.columns)))
     numeric_frame = frame.select_dtypes(include="number")
     columns = []
     for index, (name, series) in enumerate(frame.items()):
-        unique = profile["unique_count"](series)
+        unique = unique_count(series)
         used = int(memory[name])
         numeric = name in numeric_frame
         datetime = pd.api.types.is_datetime64_any_dtype(series.dtype)
@@ -150,7 +216,7 @@ def measure_data_facts(
             "datetime": datetime,
             "key_like": key_like,
         }
-        if finding := profile["category_finding"](series, unique, used):
+        if finding := category_finding(series, unique, used):
             findings.append(finding)
         counts = (
             series.value_counts()
@@ -183,13 +249,13 @@ def measure_data_facts(
     }
 
 
-def main(profile: dict, target: str | None) -> None:
+def main(target: str | None) -> None:
     path = Path(sys.argv[1]).resolve()
     sys.path.insert(0, str(path.parent))
     with redirect_stdout(sys.stderr):
         adapter = runpy.run_path(str(path))
         frame = as_frame(adapter["columns"]())
         result = measure_data_facts(
-            frame, target or adapter.get("target"), adapter.get("model_family", "unknown"), profile
+            frame, target or adapter.get("target"), adapter.get("model_family", "unknown")
         )
     print(json.dumps(result, allow_nan=False))

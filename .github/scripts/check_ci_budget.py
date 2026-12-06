@@ -166,7 +166,6 @@ def check_cache_isolation() -> list[str]:
 
 def _check_lefthook_hooks(hooks: dict[str, str]) -> list[str]:
     ci_only_cmds = (
-        "verify_post_edit_hook.mjs",
         "check_host_supervision.py",
         "cargo deny check",
         "check_rule_conflicts.py",

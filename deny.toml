@@ -5,7 +5,6 @@ all-features = true
 yanked = "deny"
 unused-ignored-advisory = "deny"
 ignore = [
-    { id = "RUSTSEC-2021-0139", reason = "ast-grep terminal colors; unmaintained-only advisory" },
     { id = "RUSTSEC-2024-0436", reason = "libcst compile-time macro; unmaintained-only advisory" },
 ]
 
@@ -14,7 +13,6 @@ allow = ["Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "MIT", "MIT-0", "N
 confidence-threshold = 0.8
 exceptions = [
     { crate = "libcst@1.9.0", allow = ["PSF-2.0"] },
-    { crate = "option-ext@0.2.0", allow = ["MPL-2.0"] },
     { crate = "xpd", allow = ["MPL-2.0", "PSF-2.0"] },
 ]
 

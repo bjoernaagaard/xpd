@@ -11,23 +11,23 @@ description: >-
 # xpd
 
 Use `xpd` to lint Python library habits, audit repositories, look up bundled APIs and playbooks,
-profile data files, prove data refactors equivalent, or run recorded Duroxide review ledgers.
+prove data refactors equivalent, or run recorded Duroxide review ledgers.
 Check `xpd <command> -h`, `xpd <workflow> --questions --format json`, `xpd find "<task>"`, and
-`xpd api <symbol>` (one symbol per call) for exact flags, checklists, and signatures.
+`xpd find <symbol>` (one symbol per call) for exact flags, checklists, and signatures.
 
 ## Make a project right
 
-When the user asks to doctor, check, fix, audit, clean up or enhance a project, alone or chained
+When the user asks to check, fix, audit, clean up or enhance a project, alone or chained
 in one request, run this loop and nothing else:
 
-1. Run `xpd audit <paths> --strict-clean --format json`.
+1. Run `xpd check <paths> --strict-clean --format json`.
 2. Run the command in `next.command`, and do what `next.then` says with its output.
 3. Go back to step 1. Stop only when the audit exits 0 and `next` is `null`.
 
-- The user's request is the go-ahead for every `next` command, `xpd doctor --apply` included.
-- A finished doctor or check pass is one turn of the loop, never the end. Do not end the turn,
+- The user's request is the go-ahead for every `next` command.
+- A finished check pass is one turn of the loop, never the end. Do not end the turn,
   report done or summarize while the audit exits 1.
-- Never waive doctor drift or add an ignore comment only to make the audit pass. Keep a warning
+- Never add an ignore comment only to make the audit pass. Keep a warning
   with `# ast-grep-ignore: <pack>/<rule>` only when the code is right as written.
 - Report the final audit totals and the list of `next` commands you ran.
 
@@ -36,15 +36,13 @@ in one request, run this loop and nothing else:
 - `xpd check <paths> --fail-on warning --format json`: static lint without running Python,
   including library packs, `python`, `optimize`, `harden`, and `untangle`. Always pass
   `--fail-on warning` and fix every `error` and `warning` (or justify an intentional warning
-  above with `# ast-grep-ignore: <pack>/<rule>`). Use `xpd fix` (`--unsafe-fixes` with diff
+  above with `# ast-grep-ignore: <pack>/<rule>`). Use `xpd check --fix` (`--unsafe-fixes` with diff
   review). Set `style = "strict"` in `[tool.xpd]` for house style, and `languages = ["ts", "go",
   "rust"]` when checking non-Python files alongside Python.
-- `xpd find "<task>" [--package <pkg>]` and `xpd api <symbol>`: search bundled symbols, rules,
-  and recipes (`xpd api xpd/recipe/dspy-program`); pass one symbol per `xpd api` call.
-- `xpd profile <data-file>`: inspect dtypes, nulls, cardinality, and memory (needs pandas).
-- `xpd audit`, `xpd rules`, `xpd equiv`, `xpd doctor [--check | --apply] [--overlay ...]`:
-  read [references/enhance-and-audit.md](references/enhance-and-audit.md) first (run `--apply` or
-  `xpd doctor start` when the user asks to edit project config or the audit loop names it).
+- `xpd find "<task>" [--package <pkg>]` and `xpd find <symbol> [--exact]`: search bundled symbols,
+  rules, and recipes (`xpd find xpd/recipe/dspy-program`); pass one symbol per exact lookup.
+- `xpd check --audit`, `xpd check --plan`, `xpd check --apply-plan`, and `xpd equiv`:
+  read [references/enhance-and-audit.md](references/enhance-and-audit.md) first.
 - `xpd quest start ["<goal>"] --format json`: open-ended workflow triage (`xpd-quest`).
 - `xpd charts|tables|views create start <spec.json>`: make a new chart, table, or view from a
   declared spec as a durable run that scaffolds, renders, measures, and gates it.

@@ -1,0 +1,185 @@
+{
+  "profiles": {
+    "core": {
+      "ty": {
+        "error_on_warning": false,
+        "respect_type_ignore_comments": false,
+        "return_type_inference": null,
+        "strict_generic_narrowing": null,
+        "strict_equality_semantics": null,
+        "project_manager_project": "uv",
+        "project_manager_script": null,
+        "baseline": null,
+        "rules": {
+          "blanket-ignore-comment": "error",
+          "disjoint-cast": "error",
+          "invalid-ignore-comment": "error",
+          "missing-direct-dependency": "warn",
+          "missing-type-argument": "warn",
+          "possibly-unresolved-reference": "warn",
+          "redundant-cast": "error",
+          "renamed-rule-in-ignore-comment": "error",
+          "suspicious-type-is-narrowing": "error",
+          "unknown-rule-in-ignore-comment": "error",
+          "unused-awaitable": "error",
+          "unused-ignore-comment": "error"
+        },
+        "overrides": [
+          {
+            "include": ["*.pyi", "**/*.pyi"],
+            "rules": {
+              "useless-overload-body": "ignore"
+            }
+          }
+        ]
+      }
+    },
+    "pure-python": {
+      "ty": {
+        "error_on_warning": false,
+        "respect_type_ignore_comments": false,
+        "return_type_inference": null,
+        "strict_generic_narrowing": true,
+        "strict_equality_semantics": true,
+        "project_manager_project": "uv",
+        "project_manager_script": null,
+        "baseline": null,
+        "rules": {
+          "blanket-ignore-comment": "error",
+          "disjoint-cast": "error",
+          "invalid-ignore-comment": "error",
+          "missing-direct-dependency": "error",
+          "missing-type-argument": "warn",
+          "possibly-unresolved-reference": "error",
+          "redundant-cast": "error",
+          "renamed-rule-in-ignore-comment": "error",
+          "suspicious-type-is-narrowing": "error",
+          "truthiness-test-of-none-union": "warn",
+          "unknown-rule-in-ignore-comment": "error",
+          "unsound-assignment": "error",
+          "unsound-return": "error",
+          "unsound-yield": "error",
+          "unused-awaitable": "error",
+          "unused-ignore-comment": "error"
+        },
+        "overrides": [
+          {
+            "include": ["*.pyi", "**/*.pyi"],
+            "rules": {
+              "useless-overload-body": "ignore"
+            }
+          }
+        ]
+      }
+    },
+    "scientific": {
+      "ty": {
+        "error_on_warning": false,
+        "respect_type_ignore_comments": false,
+        "return_type_inference": null,
+        "strict_generic_narrowing": null,
+        "strict_equality_semantics": null,
+        "project_manager_project": "uv",
+        "project_manager_script": null,
+        "baseline": null,
+        "rules": {
+          "blanket-ignore-comment": "error",
+          "disjoint-cast": "error",
+          "invalid-ignore-comment": "error",
+          "missing-direct-dependency": "warn",
+          "missing-type-argument": "warn",
+          "possibly-unresolved-reference": "warn",
+          "redundant-cast": "error",
+          "renamed-rule-in-ignore-comment": "error",
+          "suspicious-type-is-narrowing": "error",
+          "unknown-rule-in-ignore-comment": "error",
+          "unused-awaitable": "error",
+          "unused-ignore-comment": "error"
+        },
+        "overrides": [
+          {
+            "include": ["src/**/*.py"],
+            "rules": {
+              "unsound-assignment": "error",
+              "unsound-return": "error"
+            }
+          },
+          {
+            "include": ["*.pyi", "**/*.pyi"],
+            "rules": {
+              "useless-overload-body": "ignore"
+            }
+          }
+        ]
+      }
+    },
+    "pep723-script": {
+      "ty": {
+        "error_on_warning": false,
+        "respect_type_ignore_comments": false,
+        "return_type_inference": null,
+        "strict_generic_narrowing": null,
+        "strict_equality_semantics": null,
+        "project_manager_project": null,
+        "project_manager_script": "uv",
+        "baseline": null,
+        "rules": {
+          "blanket-ignore-comment": "error",
+          "disjoint-cast": "error",
+          "invalid-ignore-comment": "error",
+          "missing-direct-dependency": "warn",
+          "missing-type-argument": "warn",
+          "possibly-unresolved-reference": "warn",
+          "redundant-cast": "error",
+          "renamed-rule-in-ignore-comment": "error",
+          "suspicious-type-is-narrowing": "error",
+          "unknown-rule-in-ignore-comment": "error",
+          "unused-awaitable": "error",
+          "unused-ignore-comment": "error"
+        },
+        "overrides": [
+          {
+            "include": ["*.pyi", "**/*.pyi"],
+            "rules": {
+              "useless-overload-body": "ignore"
+            }
+          }
+        ]
+      }
+    },
+    "legacy-baseline": {
+      "ty": {
+        "error_on_warning": false,
+        "respect_type_ignore_comments": false,
+        "return_type_inference": null,
+        "strict_generic_narrowing": null,
+        "strict_equality_semantics": null,
+        "project_manager_project": "uv",
+        "project_manager_script": null,
+        "baseline": "ty-baseline.json",
+        "rules": {
+          "blanket-ignore-comment": "error",
+          "disjoint-cast": "error",
+          "invalid-ignore-comment": "error",
+          "missing-direct-dependency": "warn",
+          "missing-type-argument": "warn",
+          "possibly-unresolved-reference": "warn",
+          "redundant-cast": "error",
+          "renamed-rule-in-ignore-comment": "error",
+          "suspicious-type-is-narrowing": "error",
+          "unknown-rule-in-ignore-comment": "error",
+          "unused-awaitable": "error",
+          "unused-ignore-comment": "error"
+        },
+        "overrides": [
+          {
+            "include": ["*.pyi", "**/*.pyi"],
+            "rules": {
+              "useless-overload-body": "ignore"
+            }
+          }
+        ]
+      }
+    }
+  }
+}

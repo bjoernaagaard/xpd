@@ -25,3 +25,33 @@ def loop_work(rows, lookup, compute, base):
         if row in allowed:  # xpd: linear-scan-in-loop
             seen.append(row * factor)
     return seen
+
+
+def same_line_repeated_call(compute, value):
+    return compute(value) + compute(value)  # xpd: repeated-call
+
+
+def long_repeated_call(compute_weighted_series, primary_input_vector, secondary_weight_vector):
+    first = compute_weighted_series(primary_input_vector, secondary_weight_vector, normalize=True)  # xpd: repeated-call
+    second = compute_weighted_series(primary_input_vector, secondary_weight_vector, normalize=True)
+    return first + second
+
+
+def multiline_loop_invariant_call(rows, compute_weighted_series, primary_input_vector, secondary_weight_vector):
+    total = 0
+    for row in rows:
+        weight = compute_weighted_series(  # xpd: loop-invariant-call
+            primary_input_vector,
+            secondary_weight_vector,
+            normalize=True,
+        )
+        total += row * weight
+    return total
+
+
+def cross_block_repeated_call(compute, value, flag):
+    out = 0
+    if flag:
+        out += compute(value)  # xpd: repeated-call
+    out += compute(value)
+    return out

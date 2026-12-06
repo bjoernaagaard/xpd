@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use super::call_edit::CallEditSpec;
 use super::call_edit::apply_call_edit;
 use super::files::ByteEdit;
+use crate::fix_safety::Applicability;
 use crate::report::Issue;
 use crate::syntax::{Node, Root};
 
@@ -28,6 +29,7 @@ pub(crate) fn plan_untangle_mutations(
     sources: &BTreeMap<PathBuf, Root>,
     selected: &BTreeSet<PathBuf>,
     issues: &[Issue],
+    allowed: Applicability,
 ) -> Vec<PlannedUntangle> {
     let mut out = Vec::new();
     let mut exclusive_files: BTreeSet<PathBuf> = BTreeSet::new();
@@ -52,12 +54,12 @@ pub(crate) fn plan_untangle_mutations(
                     push_non_overlapping(&mut batched_edits, &abs, &rule_id, edits);
                 }
             }
-            "unreferenced" => {
+            "unreferenced" if allowed >= Applicability::Unsafe => {
                 if let Some(edits) = fix_unreferenced_def(tree, line) {
                     push_non_overlapping(&mut batched_edits, &abs, &rule_id, edits);
                 }
             }
-            "import-cycle" => {
+            "import-cycle" if allowed >= Applicability::Unsafe => {
                 let ctx = UntanglePlanCtx {
                     root,
                     sources,
@@ -70,14 +72,18 @@ pub(crate) fn plan_untangle_mutations(
                     out.push(planned);
                 }
             }
-            "orphaned-module" if !batched_edits.contains_key(&abs) => {
+            "orphaned-module"
+                if allowed >= Applicability::Unsafe && !batched_edits.contains_key(&abs) =>
+            {
                 exclusive_files.insert(abs.clone());
                 out.push(PlannedUntangle {
                     rule: rule_id,
                     mutations: vec![UntangleMutation::DeleteFile { path: abs }],
                 });
             }
-            "single-use-module" if !batched_edits.contains_key(&abs) => {
+            "single-use-module"
+                if allowed >= Applicability::Unsafe && !batched_edits.contains_key(&abs) =>
+            {
                 if let Some(planned) = plan_single_use_mutation(
                     root,
                     sources,

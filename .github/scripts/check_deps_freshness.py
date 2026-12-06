@@ -221,53 +221,10 @@ def check_cargo_direct_outdated() -> list[DriftItem]:
     return items
 
 
-def doctor_tool_pins() -> dict[str, str]:
-    """Read pinned `ruff`, `ty`, `uv` from `mise.toml` and `pytest` from `src/doctor/spec.rs`."""
-    mise_data = tomllib.loads((ROOT / "mise.toml").read_text(encoding="utf-8"))
-    tools = mise_data.get("tools", {})
-    pins: dict[str, str] = {}
-    for tool in ("ruff", "ty", "uv"):
-        raw = tools.get(tool)
-        if isinstance(raw, dict):
-            raw = raw.get("version")
-        if not isinstance(raw, str) or not raw:
-            abort(f"mise.toml [tools] is missing `{tool}`")
-        pins[tool] = raw
-    spec_text = (ROOT / "src" / "doctor" / "spec.rs").read_text(encoding="utf-8")
-    match = PYTEST_RELEASE_RE.search(spec_text)
-    if not match:
-        abort("src/doctor/spec.rs is missing `PYTEST_RELEASE`")
-    pins["pytest"] = match.group(1)
-    return pins
-
-
-def check_pypi_doctor_tools() -> list[DriftItem]:
-    """Compare pinned `xpd doctor` tool releases against latest PyPI releases."""
-    pins = doctor_tool_pins()
-    names = sorted(pins)
-
-    def fetch_latest(pkg: str) -> str:
-        payload = json.loads(fetch_text(f"https://pypi.org/pypi/{pkg}/json"))
-        version = str(payload.get("info", {}).get("version") or "")
-        if not version:
-            abort(f"no stable release found on PyPI for `{pkg}`")
-        return version
-
-    with ThreadPoolExecutor(max_workers=4) as pool:
-        latest_by_name = dict(zip(names, pool.map(fetch_latest, names), strict=True))
-
-    return [
-        DriftItem("pypi-doctor", name, pins[name], latest_by_name[name])
-        for name in names
-        if pins[name] != latest_by_name[name]
-    ]
-
-
 def render_issue_body(items: list[DriftItem]) -> str:
     """Format lagging items into one deterministic Markdown tracking issue body."""
     sections = (
         ("mise", "mise.toml toolchain pins"),
-        ("pypi-doctor", "xpd doctor PyPI pins"),
         ("npm", "website npm packages"),
         ("cargo", "Cargo.toml direct crates"),
     )
@@ -391,7 +348,6 @@ def main() -> int:
 
     items: list[DriftItem] = []
     items.extend(check_mise_outdated())
-    items.extend(check_pypi_doctor_tools())
     items.extend(check_npm_outdated())
     items.extend(check_cargo_direct_outdated())
 
@@ -401,7 +357,7 @@ def main() -> int:
 
     by_source = {
         source: [asdict(item) for item in items if item.source == source]
-        for source in ("mise", "pypi-doctor", "npm", "cargo")
+        for source in ("mise", "npm", "cargo")
     }
     if args.json:
         report = {

@@ -1,281 +1,220 @@
-"""Verify `xpd fix` convergence, `xpd hook` latency/exit parity, and `xpd doctor` rule parity."""
+"""Verify unified `xpd check` convergence, `--plan`/`--apply-plan`, legacy doctor, and CLI modes."""
+
+# ruff: noqa: INP001, S603, T201
 
 import json
 import os
 import pathlib
+import re
+import shutil
 import subprocess
 import sys
 import tempfile
-import time
-import tomllib
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-HOOK_LATENCY_BUDGET_SECONDS = 1.0
-
-
-def tool_env() -> dict[str, str]:
-    env = os.environ.copy()
-    proc = subprocess.run(
-        ["mise", "bin-paths"],
-        cwd=ROOT,
-        capture_output=True,
-        text=True,
-        timeout=10.0,
-        check=False,
-    )
-    if proc.returncode == 0 and proc.stdout.strip():
-        extra = [line.strip() for line in proc.stdout.splitlines() if line.strip()]
-        env["PATH"] = os.pathsep.join([*extra, env.get("PATH", "")])
-    return env
-
-
-def run_cmd(
-    args: list[str],
-    cwd: pathlib.Path,
-    env: dict[str, str],
-    stdin: str | None = None,
-) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        args,
-        cwd=cwd,
-        env=env,
-        input=stdin,
-        capture_output=True,
-        text=True,
-        timeout=30.0,
-        check=False,
-    )
-
-
-def check_fix(binary: str, env: dict[str, str], errors: list[str]) -> None:
-    with tempfile.TemporaryDirectory(prefix="xpd-fix-gate-") as tmp:
-        root = pathlib.Path(tmp)
-        (root / "pyproject.toml").write_text(
-            '[project]\nname = "demo"\nversion = "0.1.0"\nrequires-python = ">=3.13"\n',
-            encoding="utf-8",
-        )
-        dirty = root / "dirty.py"
-        original = (
-            "import os\n"
-            "import sys\n"
-            "import pandas as pd\n\n"
-            "def chart(df: pd.DataFrame):\n"
-            "    return df.plot(kind='bar', x='team', y='score')\n"
-        )
-        dirty.write_text(original, encoding="utf-8")
-
-        pass1 = run_cmd([binary, "fix", "--format", "json", str(dirty)], cwd=root, env=env)
-        if pass1.returncode not in (0, 1):
-            errors.append(f"`xpd fix` pass 1 failed with exit {pass1.returncode}: {pass1.stderr}")
-            return
-        try:
-            report1 = json.loads(pass1.stdout)
-        except json.JSONDecodeError as exc:
-            errors.append(f"`xpd fix` pass 1 emitted invalid JSON: {exc}; stdout={pass1.stdout!r}")
-            return
-
-        step_tools = [step.get("tool") for step in report1.get("tools", [])]
-        expected_prefix = ["ruff", "xpd", "ty"]
-        if step_tools[:3] != expected_prefix:
-            errors.append(
-                f"`xpd fix` tool order was {step_tools!r}, expected prefix {expected_prefix!r}"
-            )
-        if report1.get("changed_files", 0) == 0:
-            errors.append("`xpd fix` pass 1 reported 0 changed_files on dirty fixture")
-
-        after_pass1 = dirty.read_text(encoding="utf-8")
-        if after_pass1 == original:
-            errors.append("`xpd fix` pass 1 made no edits to dirty Python fixture")
-        if "df.plot.bar(" not in after_pass1:
-            errors.append(f"`xpd fix` pass 1 did not apply xpd safe fix: {after_pass1!r}")
-
-        pass2 = run_cmd([binary, "fix", "--format", "json", str(dirty)], cwd=root, env=env)
-        if pass2.returncode not in (0, 1):
-            errors.append(f"`xpd fix` pass 2 failed with exit {pass2.returncode}: {pass2.stderr}")
-            return
-        try:
-            report2 = json.loads(pass2.stdout)
-        except json.JSONDecodeError as exc:
-            errors.append(f"`xpd fix` pass 2 emitted invalid JSON: {exc}")
-            return
-
-        after_pass2 = dirty.read_text(encoding="utf-8")
-        if after_pass2 != after_pass1:
-            errors.append("`xpd fix` pass 2 was not idempotent (file changed on second pass)")
-        nonzero_steps = [
-            step["tool"] for step in report2.get("tools", []) if step.get("changed_files", 0) != 0
-        ]
-        if nonzero_steps or report2.get("changed_files", 0) != 0:
-            errors.append(
-                f"`xpd fix` pass 2 reported changed files: total={report2.get('changed_files')}, tools={nonzero_steps}"
-            )
-
-
-def check_hook(binary: str, env: dict[str, str], errors: list[str]) -> None:
-    with tempfile.TemporaryDirectory(prefix="xpd-hook-gate-") as tmp:
-        root = pathlib.Path(tmp)
-        (root / "pyproject.toml").write_text('[tool.xpd]\nstyle = "strict"\n', encoding="utf-8")
-        edited = root / "edited.py"
-        source = (
-            "import pandas as pd\n"
-            "df = pd.DataFrame({'a': [1, 2]})\n"
-            "df.plot(kind='bar', x='a', y='a')\n"
-            "for i, row in df.iterrows():\n"
-            "    print(i, row)\n"
-        )
-        edited.write_text(source, encoding="utf-8")
-        payload = json.dumps(
-            {
-                "cwd": str(root),
-                "hook_event_name": "PostToolUse",
-                "tool_name": "Edit",
-                "tool_input": {"file_path": str(edited)},
-            }
-        )
-        started = time.monotonic()
-        res = run_cmd([binary, "hook"], cwd=root, env=env, stdin=payload)
-        elapsed = time.monotonic() - started
-        if res.returncode != 0:
-            errors.append(f"`xpd hook` exited {res.returncode}, expected 0; stderr={res.stderr!r}")
-        if res.stderr:
-            errors.append(f"`xpd hook` wrote unexpected stderr: {res.stderr!r}")
-        if elapsed > HOOK_LATENCY_BUDGET_SECONDS:
-            errors.append(
-                f"`xpd hook` took {elapsed:.3f}s, exceeding {HOOK_LATENCY_BUDGET_SECONDS:.1f}s budget"
-            )
-        try:
-            out = json.loads(res.stdout)
-            ctx = out["hookSpecificOutput"]["additionalContext"]
-            if "auto-fixed 1 safe issue(s)" not in ctx:
-                errors.append(
-                    f"`xpd hook` missing safe auto-fix notice in additionalContext: {ctx!r}"
-                )
-            if "iterrows" not in ctx:
-                errors.append(f"`xpd hook` missing remaining finding in additionalContext: {ctx!r}")
-        except (json.JSONDecodeError, KeyError, TypeError) as exc:
-            errors.append(f"`xpd hook` returned invalid output ({exc}): {res.stdout!r}")
-        edited_after = edited.read_text(encoding="utf-8")
-        if "df.plot.bar(" not in edited_after or "df.plot(kind=" in edited_after:
-            errors.append(f"`xpd hook` did not persist safe fix to disk: {edited_after!r}")
-
-        clean = root / "clean.py"
-        clean_src = "total = 1 + 2\n"
-        clean.write_text(clean_src, encoding="utf-8")
-        clean_payload = json.dumps(
-            {
-                "cwd": str(root),
-                "hook_event_name": "PostToolUse",
-                "tool_name": "Edit",
-                "tool_input": {"file_path": str(clean)},
-            }
-        )
-        clean_res = run_cmd([binary, "hook"], cwd=root, env=env, stdin=clean_payload)
-        if clean_res.returncode != 0 or clean_res.stdout or clean_res.stderr:
-            errors.append(
-                f"`xpd hook` on clean file was not silent: rc={clean_res.returncode} out={clean_res.stdout!r} err={clean_res.stderr!r}"
-            )
-        if clean.read_text(encoding="utf-8") != clean_src:
-            errors.append("`xpd hook` unexpectedly modified clean file")
-
-
-def check_doctor(binary: str, env: dict[str, str], errors: list[str]) -> None:
-    mise = tomllib.loads((ROOT / "mise.toml").read_text(encoding="utf-8"))
-    mise_ruff = mise["tools"]["ruff"]
-    mise_ty = mise["tools"]["ty"]
-    mise_uv = mise["tools"]["uv"]
-
-    spec_proc = run_cmd([binary, "doctor", "--dump-spec"], cwd=ROOT, env=env)
-    if spec_proc.returncode != 0:
-        errors.append(f"`xpd doctor --dump-spec` exited {spec_proc.returncode}: {spec_proc.stderr}")
-        return
-    try:
-        spec = json.loads(spec_proc.stdout)
-    except json.JSONDecodeError as exc:
-        errors.append(f"`xpd doctor --dump-spec` invalid JSON: {exc}")
-        return
-
-    pins = spec["pins"]
-    if pins.get("ruff") != mise_ruff:
-        errors.append(f"doctor spec ruff pin {pins.get('ruff')!r} != mise.toml {mise_ruff!r}")
-    if pins.get("ty") != mise_ty:
-        errors.append(f"doctor spec ty pin {pins.get('ty')!r} != mise.toml {mise_ty!r}")
-    if pins.get("uv") != mise_uv:
-        errors.append(f"doctor spec uv pin {pins.get('uv')!r} != mise.toml {mise_uv!r}")
-
-    req_ver = spec["ruff"]["required_version"]
-    if mise_ruff not in req_ver:
-        errors.append(f"doctor ruff required-version {req_ver!r} does not reference {mise_ruff!r}")
-
-    ruff_ver_proc = run_cmd(["ruff", "--version"], cwd=ROOT, env=env)
-    ruff_tokens = ruff_ver_proc.stdout.strip().split()
-    ruff_actual = ruff_tokens[1] if len(ruff_tokens) >= 2 else ""
-    if ruff_ver_proc.returncode != 0 or ruff_actual != mise_ruff:
-        errors.append(
-            f"installed ruff version {ruff_actual!r} ({ruff_ver_proc.stdout.strip()!r}) != mise.toml {mise_ruff!r}"
-        )
-    ty_ver_proc = run_cmd(["ty", "--version"], cwd=ROOT, env=env)
-    ty_tokens = ty_ver_proc.stdout.strip().split()
-    ty_actual = ty_tokens[1] if len(ty_tokens) >= 2 else ""
-    if ty_ver_proc.returncode != 0 or ty_actual != mise_ty:
-        errors.append(
-            f"installed ty version {ty_actual!r} ({ty_ver_proc.stdout.strip()!r}) != mise.toml {mise_ty!r}"
-        )
-
-    ruff_rules_proc = run_cmd(
-        ["ruff", "rule", "--all", "--output-format", "json"], cwd=ROOT, env=env
-    )
-    if ruff_rules_proc.returncode != 0:
-        errors.append(f"`ruff rule --all` failed: {ruff_rules_proc.stderr}")
-    else:
-        ruff_rules = json.loads(ruff_rules_proc.stdout)
-        valid_codes = {r["code"] for r in ruff_rules if isinstance(r.get("code"), str)}
-        for sel in [*spec["ruff"]["extend_select"], *spec["ruff"]["unfixable"]]:
-            if sel not in valid_codes:
-                errors.append(
-                    f"doctor spec ruff code `{sel}` does not exist in ruff {mise_ruff}"
-                )
-        for sel in spec["ruff"]["ignore"]:
-            if not any(code == sel or code.startswith(sel) for code in valid_codes):
-                errors.append(
-                    f"doctor spec ruff ignore `{sel}` matches no rule in ruff {mise_ruff}"
-                )
-
-    ty_rules_proc = run_cmd(["ty", "explain", "rule", "--output-format", "json"], cwd=ROOT, env=env)
-    if ty_rules_proc.returncode != 0:
-        errors.append(f"`ty explain rule --output-format json` failed: {ty_rules_proc.stderr}")
-    else:
-        ty_rules = json.loads(ty_rules_proc.stdout)
-        valid_ty = {r["name"] for r in ty_rules}
-        for name in spec["ty"]["rules"]:
-            if name not in valid_ty:
-                errors.append(f"doctor spec ty rule `{name}` does not exist in ty {mise_ty}")
-
-    doc_proc = run_cmd([binary, "doctor", "--format", "json"], cwd=ROOT, env=env)
-    if doc_proc.returncode != 0:
-        errors.append(f"`xpd doctor --format json` exited {doc_proc.returncode}: {doc_proc.stderr}")
-    else:
-        try:
-            doc_json = json.loads(doc_proc.stdout)
-            stale = [key for key in ("schema", "revision") if key in doc_json or key in spec]
-            if stale:
-                errors.append(f"`xpd doctor` JSON or --dump-spec still emits doctor {stale}")
-            if not isinstance(doc_json.get("overlays"), list):
-                errors.append(f"`xpd doctor` JSON overlays is not a list: {doc_json.get('overlays')!r}")
-            if "src_exclude" in spec.get("ty", {}):
-                errors.append("`xpd doctor --dump-spec` still emits dead ty.src_exclude")
-        except json.JSONDecodeError as exc:
-            errors.append(f"`xpd doctor --format json` invalid JSON: {exc}")
+ALLOWED_MODE_FLAGS = frozenset({"--fix", "--unsafe-fixes", "--plan", "--apply-plan", "--format"})
 
 
 def drop_git_environment() -> None:
-    """Drop every GIT_ variable, which a hook inside `git commit` or `git push` exports.
-
-    With them set, the `git` and `xpd` runs of this check, even in temporary projects, would act
-    on the repository being committed: from a worktree `git init` writes core.bare = true into
-    its shared config.
-    """
+    """Drop every GIT_ variable exported inside git hooks."""
     for key in [key for key in os.environ if key.startswith("GIT_")]:
         del os.environ[key]
+
+
+def run_cmd(
+    cmd: list[str], cwd: pathlib.Path, env: dict[str, str], stdin: str | None = None
+) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        cmd, cwd=cwd, env=env, input=stdin, capture_output=True, text=True, check=False
+    )
+
+
+def check_cli_modes(binary: str, env: dict[str, str], errors: list[str]) -> None:
+    help_text = run_cmd([binary, "check", "--help"], ROOT, env).stdout
+    required_flags = (
+        "--fix",
+        "--unsafe-fixes",
+        "--plan",
+        "--apply-plan",
+        "--strict-clean",
+        "--audit",
+    )
+    errors.extend(
+        f"`xpd check --help` missing `{flag}`" for flag in required_flags if flag not in help_text
+    )
+    declared_flags = set(re.findall(r"(?m)^\s+(?:-[a-zA-Z],\s+)?(--[a-z][a-z0-9-]*)\b", help_text))
+    unexpected_mode_flags = sorted(
+        flag
+        for flag in declared_flags
+        if any(tok in flag for tok in ("fix", "plan", "workspace", "tool", "format"))
+        and flag not in ALLOWED_MODE_FLAGS
+    )
+    errors.extend(
+        f"`xpd check --help` exposes forbidden fix/mode flag `{flag}`"
+        for flag in unexpected_mode_flags
+    )
+    top_help = run_cmd([binary, "--help"], ROOT, env).stdout
+    removed_cmds = ("fix", "audit", "doctor", "hook", "profile", "rules", "api")
+    errors.extend(
+        f"`xpd --help` still lists removed command `{cmd}`"
+        for cmd in removed_cmds
+        if any(line.startswith(f"  {cmd} ") for line in top_help.splitlines())
+    )
+
+
+def check_convergence_and_legacy_doctor(
+    binary: str, env: dict[str, str], errors: list[str]
+) -> None:
+    with tempfile.TemporaryDirectory(prefix="xpd-check-gate-") as tmp:
+        project = pathlib.Path(tmp)
+        (project / "pyproject.toml").write_text(
+            '[project]\nname = "sample"\nversion = "0.1.0"\n\n[tool.xpd.doctor]\nschema = 1\n',
+            encoding="utf-8",
+        )
+        target = project / "bad.py"
+        target.write_text(
+            "import numpy as np\n\ndef f(x, y):\n    return np.alltrue(x) and bool(y)\n",
+            encoding="utf-8",
+        )
+        res = run_cmd([binary, "check", str(target), "--fix", "--format", "json"], project, env)
+        if res.returncode != 0:
+            errors.append(f"`xpd check --fix` failed: rc={res.returncode} stderr={res.stderr!r}")
+            return
+        data = json.loads(res.stdout)
+        if data.get("fixed", 0) < 1 or data.get("issues"):
+            errors.append(f"`xpd check --fix` did not converge: {data}")
+        audit = run_cmd(
+            [binary, "check", str(target), "--strict-clean", "--format", "json"], project, env
+        )
+        if audit.returncode != 0:
+            errors.append(
+                f"`xpd check --strict-clean` failed on clean file: "
+                f"rc={audit.returncode} out={audit.stdout!r}"
+            )
+
+
+def check_workspace_modes(binary: str, env: dict[str, str], errors: list[str]) -> None:
+    with tempfile.TemporaryDirectory(prefix="xpd-ws-gate-") as tmp:
+        project = pathlib.Path(tmp)
+        (project / "pyproject.toml").write_text(
+            '[project]\nname = "wsdemo"\nversion = "0.1.0"\n[tool.xpd]\nstyle = "strict"\n',
+            encoding="utf-8",
+        )
+        ws_dir = project / "untangle_demo"
+        shutil.copytree(ROOT / "samples" / "untangle", ws_dir)
+        main_py = ws_dir / "main.py"
+        orphan = ws_dir / "orphan_util.py"
+        cycle_a = ws_dir / "cycle_a.py"
+        cycle_b = ws_dir / "cycle_b.py"
+
+        safe_res = run_cmd(
+            [binary, "check", str(ws_dir), "--fix", "--format", "json"], project, env
+        )
+        if safe_res.returncode not in (0, 1):
+            errors.append(
+                f"safe workspace `--fix` failed: rc={safe_res.returncode} {safe_res.stderr!r}"
+            )
+            return
+        if "ascending=True" in main_py.read_text(encoding="utf-8"):
+            errors.append("`xpd check --fix` missed safe `untangle/default-argument`")
+        if not orphan.exists() or "def unused_helper" not in main_py.read_text(encoding="utf-8"):
+            errors.append("`xpd check --fix` applied unsafe fixes without `--unsafe-fixes`")
+
+        unsafe_res = run_cmd(
+            [binary, "check", str(ws_dir), "--fix", "--unsafe-fixes", "--format", "json"],
+            project,
+            env,
+        )
+        if unsafe_res.returncode not in (0, 1):
+            errors.append(
+                f"unsafe `--fix --unsafe-fixes` failed: "
+                f"rc={unsafe_res.returncode} {unsafe_res.stderr!r}"
+            )
+            return
+        if orphan.exists():
+            errors.append("`xpd check --fix --unsafe-fixes` missed `untangle/orphaned-module`")
+        has_tc = "TYPE_CHECKING" in cycle_a.read_text(
+            encoding="utf-8"
+        ) or "TYPE_CHECKING" in cycle_b.read_text(encoding="utf-8")
+        if not has_tc:
+            errors.append("`xpd check --fix --unsafe-fixes` did not break `untangle/import-cycle`")
+        if "def unused_helper" in main_py.read_text(encoding="utf-8"):
+            errors.append("`xpd check --fix --unsafe-fixes` missed `untangle/unreferenced`")
+        remaining = json.loads(unsafe_res.stdout).get("issues")
+        if remaining:
+            errors.append(f"workspace `--fix --unsafe-fixes` left issues: {remaining}")
+
+
+def check_plan_mode(binary: str, env: dict[str, str], errors: list[str]) -> None:
+    with tempfile.TemporaryDirectory(prefix="xpd-plan-gate-") as tmp:
+        project = pathlib.Path(tmp)
+        (project / "pyproject.toml").write_text(
+            '[project]\nname = "plandemo"\nversion = "0.1.0"\n',
+            encoding="utf-8",
+        )
+        plan_file = project / "merge.py"
+        plan_file.write_text(
+            "import pandas as pd\n\n"
+            "def join_frames(a: pd.DataFrame, b: pd.DataFrame) -> pd.DataFrame:\n"
+            "    return pd.merge(a, b, on='k')\n",
+            encoding="utf-8",
+        )
+        plan_res = run_cmd(
+            [binary, "check", str(plan_file), "--plan", "--format", "json"], project, env
+        )
+        if plan_res.returncode != 0:
+            errors.append(
+                f"`xpd check --plan` failed: rc={plan_res.returncode} {plan_res.stderr!r}"
+            )
+            return
+        plans = json.loads(plan_res.stdout).get("plans", [])
+        if not plans:
+            errors.append("`xpd check --plan` returned zero plans on `pd.merge` fixture")
+            return
+        first = plans[0]
+        payload = json.dumps(
+            {
+                "answers": [
+                    {
+                        "plan_id": first["plan_id"],
+                        "file_sha256": first["file_sha256"],
+                        "params": first["candidates"][0],
+                    }
+                ]
+            }
+        )
+        apply_res = run_cmd(
+            [binary, "check", str(plan_file), "--apply-plan", "-", "--format", "json"],
+            project,
+            env,
+            stdin=payload,
+        )
+        if apply_res.returncode != 0:
+            errors.append(
+                f"`xpd check --apply-plan -` failed: rc={apply_res.returncode} {apply_res.stderr!r}"
+            )
+            return
+        applied = json.loads(apply_res.stdout)
+        rewritten = plan_file.read_text(encoding="utf-8")
+        if applied.get("applied", 0) < 1 or "validate=" not in rewritten:
+            errors.append(f"`xpd check --apply-plan -` did not rewrite `pd.merge`: {applied}")
+
+
+def check_zero_dead_zone(binary: str, env: dict[str, str], errors: list[str]) -> None:
+    res = run_cmd([binary, "check", "samples", "--unsafe-fixes", "--format", "json"], ROOT, env)
+    if res.returncode not in (0, 1):
+        errors.append(f"`xpd check samples` failed: rc={res.returncode} {res.stderr!r}")
+        return
+    data = json.loads(res.stdout)
+    dead = [
+        f"{item['package']}/{item['rule']}@{item['file']}:{item['line']}"
+        for item in data.get("issues", [])
+        if item["package"] in ("optimize", "untangle")
+        and item.get("fix") is None
+        and item.get("fix_plan") is None
+    ]
+    if dead:
+        errors.append(f"dead-zone findings in optimize/untangle ({len(dead)}): {dead[:5]}")
 
 
 def main() -> int:
@@ -284,14 +223,18 @@ def main() -> int:
         pathlib.Path(os.environ.get("CARGO_TARGET_DIR") or (ROOT / "target")) / "debug/xpd"
     )
     binary = str(pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else default_xpd).resolve())
-    env = tool_env()
+    env = {**os.environ, "XPD_NO_CACHE": "1"}
     errors: list[str] = []
-    check_fix(binary, env, errors)
-    check_hook(binary, env, errors)
-    check_doctor(binary, env, errors)
+    check_cli_modes(binary, env, errors)
+    check_convergence_and_legacy_doctor(binary, env, errors)
+    check_workspace_modes(binary, env, errors)
+    check_plan_mode(binary, env, errors)
+    check_zero_dead_zone(binary, env, errors)
     for error in errors:
-        print(f"fix/hook/doctor: {error}", file=sys.stderr)
-    print(f"fix/hook/doctor: convergence + hook + doctor parity, {len(errors)} failures")
+        print(f"check gate: {error}", file=sys.stderr)
+    print(
+        f"check gate: 3-mode + workspace/plan + legacy doctor + dead-zone, {len(errors)} failures"
+    )
     return 1 if errors else 0
 
 

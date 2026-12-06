@@ -52,7 +52,7 @@ function reviewQuestions(rule, exampleGalleries) {
 
 export function generateRules(xpd, exampleIds = new Set()) {
   const catalog = JSON.parse(
-    run(xpd, ['rules', '--builtin', '--format', 'json'], { cwd: repository }),
+    run(xpd, ['catalog', '--builtin', '--format', 'json'], { cwd: repository }),
   );
 
   const grouped = new Map();

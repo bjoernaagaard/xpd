@@ -5,42 +5,40 @@ sidebar:
   order: 5
 ---
 
-Run `xpd rules new project` and `xpd rules new rule` to turn any code pattern into a tested lint rule that runs in `xpd check` and `xpd lsp`. Every rule is an [ast-grep](https://ast-grep.github.io/guide/rule-config.html) YAML file paired with a Markdown explanation.
+Add a `sgconfig.yml` and an [ast-grep](https://ast-grep.github.io/guide/rule-config.html) YAML rule file paired with a Markdown explanation so `xpd check` and `xpd lsp` run your project's custom rules alongside built-in packs.
 
 ```mermaid
 flowchart LR
-    A["xpd rules new project"] --> B["xpd rules new rule <id>"]
-    B --> C["Add valid and invalid cases"]
-    C --> D["xpd rules test --update-all"]
-    D --> E["xpd check reports local/<id>"]
+    A["sgconfig.yml + rules/<id>.yml"] --> B["Optional xpd.yml pack config"]
+    B --> C["xpd check reports local/<id>"]
 ```
 
-## Create and test a project rule
+## Create a project rule
 
-Initialize the rule folders, scaffold a `no-print` rule, and check `app.py`.
+Place `sgconfig.yml` and `rules/no-print.yml` in the project root, then run `xpd check` on `app.py`.
 
-```console
-$ xpd rules new project --yes
-Created project
-  created  /tmp/project/sgconfig.yml
-  created  /tmp/project/xpd.yml
-  created  /tmp/project/rules/.gitkeep
-  created  /tmp/project/rule-tests/.gitkeep
-  created  /tmp/project/utils/.gitkeep
-$ xpd rules new rule no-print --language python --pattern 'print($X)' --message 'Use the logger, so the output has a level and a time.' --with-test --yes
-Created rule no-print
-  created  /tmp/project/rules/no-print.yml
-  created  /tmp/project/rules/no-print.md
-  created  /tmp/project/rule-tests/no-print-test.yml
+```yaml title="sgconfig.yml"
+ruleDirs:
+  - rules
+utilDirs:
+  - utils
+```
+
+```yaml title="rules/no-print.yml"
+id: no-print
+language: python
+severity: warning
+message: Use the logger, so the output has a level and a time.
+rule:
+  pattern: print($X)
 ```
 
 ```text
 .
-├── sgconfig.yml                  ruleDirs: rules, utilDirs: utils, testConfigs: rule-tests
-├── xpd.yml                       project packs
-├── rules/no-print.yml            ast-grep rule definition
-├── rules/no-print.md             explanation shown on editor hover and in xpd rules
-└── rule-tests/no-print-test.yml  valid and invalid test cases
+├── sgconfig.yml          ruleDirs: rules, utilDirs: utils
+├── xpd.yml               optional project packs
+├── rules/no-print.yml    ast-grep rule definition
+└── rules/no-print.md     explanation shown on editor hover
 ```
 
 ```python title="app.py"
@@ -50,44 +48,13 @@ print("loaded")
 logging.info("loaded")
 ```
 
-```console
-$ xpd check app.py --format text
-app.py:3:1: warning [local/no-print] Use the logger, so the output has a level and a time.
-xpd: 1 issue
-```
-
-Add `valid` and `invalid` examples to `rule-tests/no-print-test.yml`, write snapshots with `--update-all`, and verify with `xpd rules test`.
-
-```yaml title="rule-tests/no-print-test.yml"
-id: no-print
-valid:
-  - logging.info("loaded")
-invalid:
-  - print("loaded")
-```
-
-```console
-$ xpd rules test --update-all
-no-print: passed
-no-print: updated
-2 cases, 0 failed
-$ xpd rules test
-no-print: passed
-no-print: passed
-2 cases, 0 failed
+```sh
+xpd check app.py --format text
 ```
 
 ## Scope rules to one library pack
 
-Pass `--pack <module>` so a rule runs only on files that import that library, and add `--fix` and `--fix-safety` for automatic rewrites. See [`xpd rules new rule`](../../commands/rules/new/rule/) and [`xpd check`](../../commands/check/#project-rules).
-
-```console
-$ xpd rules new rule old-api --pack mylib --pattern 'mylib.old($X)' --fix 'mylib.new($X)' --fix-safety safe --message 'old() was removed in 2.0.' --yes
-Created rule mylib/old-api
-  created  /tmp/project/rules/mylib/old-api.yml
-  created  /tmp/project/rules/mylib/old-api.md
-  modified /tmp/project/xpd.yml
-```
+Add a pack entry in `xpd.yml` so a rule runs only on files that import that library, and declare `fix:` with `metadata.fix: safe` or `unsafe` for automatic rewrites. See [`xpd check`](../../commands/check/#project-rules).
 
 Assign categories on a pack with `--category` or in `xpd.yml` (`pack.yml` for built-in packs). The longest dotted module prefix wins, falling back to `defaultCategory` and then `workflow`.
 

@@ -1,4 +1,4 @@
-"""Verify `xpd profile` and `xpd equiv` across data edge cases (NaN, tz, empty, mixed, formats)."""
+"""Verify `xpd equiv` across data edge cases (NaN, tz, empty, mixed, formats)."""
 
 import concurrent.futures
 import json
@@ -287,11 +287,10 @@ def main() -> int:
     errors: list[str] = []
     with tempfile.TemporaryDirectory(prefix="xpd-data-gate-") as tmp:
         root = pathlib.Path(tmp)
-        check_profile(binary, root, errors)
         check_equiv(binary, root, errors)
     for error in errors:
         print(f"data tools: {error}", file=sys.stderr)
-    print(f"data tools: profile (6 fixtures) + equiv (7 cases), {len(errors)} failures")
+    print(f"data tools: equiv (7 cases), {len(errors)} failures")
     return 1 if errors else 0
 
 

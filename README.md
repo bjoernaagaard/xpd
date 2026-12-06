@@ -1,6 +1,6 @@
 # xpd
 
-`xpd` is a fast static analyzer, API search engine, and recorded review workbench for Python codebases, data pipelines, and coding agents. Run `uvx xpd check .` to catch slow or wrong library calls without running Python, or run `uvx xpd audit .` for a unified read-only health report across linter rules, static review workflows, `--since` regression deltas, and recorded ledger debt.
+`xpd` is a fast static analyzer, API search engine, and recorded review workbench for Python codebases, data pipelines, and coding agents. Run `uvx xpd check .` to catch slow or wrong library calls without running Python, or run `uvx xpd check . --audit` for a unified read-only health report across linter rules, static review workflows, `--since` regression deltas, and recorded ledger debt.
 
 Read the full documentation at <https://xpd-docs.aagaardbs.workers.dev/>.
 
@@ -9,7 +9,7 @@ flowchart LR
     Code["Python, TSX, and Rust files"] --> Lint["Lint and audit (xpd check, audit, lsp)"]
     Code --> Search["Search bundled APIs (xpd find, api)"]
     Code --> Ledgers["Recorded workflows (quest, enhance, optimize, data, ML, charts)"]
-    Code --> Proof["Data profiling and proof (xpd profile, equiv)"]
+    Code --> Proof["Equivalence proof (xpd equiv)"]
     Code --> Agent["Agent tools (xpd mcp, plugin)"]
 ```
 
@@ -79,10 +79,10 @@ Set `style = "strict"` in `[tool.xpd]` of `pyproject.toml` or in `~/.config/xpd/
 
 ## Audit a repository in one command
 
-Run `xpd audit` for a read-only rollup of `xpd check`, static ledger workflows (`untangle`, `harden`, `optimize`, `discover`, or `--workflows all`), `--since` regression counts, and recorded ledger debt. Add `--fail-on-regression` in CI or local gates to exit `1` when new issues appear.
+Run `xpd check --audit` for a read-only rollup of `xpd check`, static ledger workflows (`--workflows all`), `--since` regression counts, and recorded ledger debt. Add `--fail-on-regression` in CI or local gates to exit `1` when new issues appear.
 
 ```sh
-xpd audit src/ --since HEAD~1 --fail-on-regression
+xpd check src/ --since HEAD~1 --fail-on-regression
 ```
 
 ## Commands at a glance
@@ -113,7 +113,7 @@ claude plugin install xpd@xpd
 | Connect agents with MCP and bundled skills | Install the Claude Code or Codex plugin | [Claude Code and other agents](https://xpd-docs.aagaardbs.workers.dev/guides/claude-code/) |
 | Install only the agent skills | `npx skills add https://git.cafe/dynd/xpd.git` | [Agent skills](https://xpd-docs.aagaardbs.workers.dev/guides/claude-code/#agent-skill) |
 | Add the discovery gate and fix plan MCP tools | `claude mcp add xpd -- uvx xpd mcp` | [Connect an agent with MCP](https://xpd-docs.aagaardbs.workers.dev/guides/mcp/) |
-| Run a unified read-only repository audit | `xpd audit src/ --since main` | [Audit a repository](https://xpd-docs.aagaardbs.workers.dev/guides/audit/) |
+| Run a unified read-only repository audit | `xpd check src/ --since main` | [Audit a repository](https://xpd-docs.aagaardbs.workers.dev/guides/audit/) |
 | Lint, quick-fix, and view workspace hints in an editor | Configure `xpd lsp` | [Use xpd in an editor](https://xpd-docs.aagaardbs.workers.dev/guides/editors/) |
 | Check performance, reliability, and coupling rules | `xpd check src/` | [Optimize](https://xpd-docs.aagaardbs.workers.dev/rules/optimize/), [Harden](https://xpd-docs.aagaardbs.workers.dev/rules/harden/), and [Untangle](https://xpd-docs.aagaardbs.workers.dev/rules/untangle/) |
 
@@ -124,7 +124,7 @@ You may use `xpd` under MIT or Apache-2.0. Bundled recipes and dependencies keep
 | Component | License | Location |
 | --- | --- | --- |
 | `xpd` source and playbooks | MIT or Apache-2.0 | `LICENSE-MIT`, `LICENSE-APACHE` |
-| Library recipes | Library license (MIT, BSD-3-Clause, Apache-2.0, or NCSA) | `licenses/` (`xpd api <recipe>` prints license and source) |
+| Library recipes | Library license (MIT, BSD-3-Clause, Apache-2.0, or NCSA) | `licenses/` (`xpd find <recipe>` prints license and source) |
 | `option-ext` | MPL-2.0 | `licenses/option-ext-LICENSE.txt`, `licenses/option-ext-0.2.0-source.tar.gz` |
 | `libcst` | MIT and PSF-2.0 | `licenses/libcst-LICENSE` |
 | EmbeddingGemma (`xpd find` download) | Gemma Terms of Use (<https://ai.google.dev/gemma/terms>) | Downloaded on first `xpd find`, not shipped |

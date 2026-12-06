@@ -1333,9 +1333,6 @@
     "python/pass-through-function",
     "python/same-type-conversion",
     "python/symbol-alias",
-    "python/test-rerun",
-    "python/test-skip",
-    "python/toml-without-tomllib",
     "python/wildcard-import"
   ],
   "admitted_error_rules": {}

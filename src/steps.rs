@@ -16,7 +16,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use ast_grep_core::Node;
 
 use crate::graph_diagnostic::{Finding, Level};
-use crate::outline::{self, Function};
+use crate::python_outline::{self as outline, Function};
 use crate::syntax::{self, Node as Syntax, string_literal};
 
 /// Methods that keep the columns of the frame they are called on.

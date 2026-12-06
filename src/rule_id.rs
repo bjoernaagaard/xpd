@@ -90,18 +90,6 @@ impl RuleId {
             .map(|document| document.path.as_path())
     }
 
-    pub(crate) fn matches_case(&self, declared: &Self, case: &str) -> bool {
-        if self.name == case {
-            return true;
-        }
-        let case = Self::parse(case);
-        if case.pack.is_some() {
-            (self.pack == case.pack && self.name == case.name) || *declared == case
-        } else {
-            declared.name.rsplit('/').next() == Some(case.name())
-        }
-    }
-
     pub(crate) fn document_name(
         id: &str,
         path: &Path,

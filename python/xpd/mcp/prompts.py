@@ -24,7 +24,7 @@ def register_prompts(mcp: FastMCP, review_uri: str) -> None:
 
 1. Run `xpd check {path} --format json`.
 2. Run `xpd check {path} --fix` to write the safe fixes.
-3. For each issue left, read the rule with `xpd api <pack>/<rule>` and change the code as its
+3. For each issue left, read the rule with `xpd find <pack>/<rule>` and change the code as its
    example shows. Fix every `error`. Fix a `warning` unless you can say why the code is right
    here, and say so. Don't silence rules.
 4. If an issue has an unsafe fix, ask the user before you run `xpd check {path} --fix
@@ -57,8 +57,8 @@ def register_prompts(mcp: FastMCP, review_uri: str) -> None:
 1. Read {review_uri} and follow it. It cites a rule for every finding.
 2. If {target} is a git range, list the changed .py files with git and review those.
 3. Run `xpd check <files> --format json`. Each issue is a finding. Cite it as
-   `<package>/<rule>` and link the rule's `url`, which `xpd rules --rule <package>/<rule>
-   --format json` prints.
+   `<package>/<rule>` and read its documentation with `xpd find <package>/<rule>` or
+   `xpd://rules/<package>/<rule>`.
 4. Then read the code for what a linter cannot see, as the skill describes.
 5. Report the findings, worst first, each with the file and line, the rule, and the fix. Change
    no file unless the user asks."""
@@ -73,8 +73,8 @@ def register_prompts(mcp: FastMCP, review_uri: str) -> None:
         """
         return f"""Refactor {path} so that: {goal}
 
-1. If the script reads a data file, run `xpd profile <file>` first, so your choices fit the
-   real dtypes, nulls and sizes.
+1. Inspect the data file's schema, dtypes, nulls, and sizes first so your choices fit the
+   real data.
 2. The script must leave its output in a variable named `result`. Add one if it is missing,
    and commit that before you change anything else, so the commit holds the old script.
 3. Change {path}. Run `xpd check {path}` and fix what it reports.
@@ -98,7 +98,7 @@ def register_prompts(mcp: FastMCP, review_uri: str) -> None:
         return f"""Build a model that predicts {target} from {data}. Write three scripts in the \
 project root, which is where each of them runs, and save the model in the folder model.
 
-First run `xpd find "{found}" --format json`, then `xpd api <name> --format json` on the
+First run `xpd find "{found}" --format json`, then `xpd find <name> --format json` on the
 candidates. Keep each candidate's kind, name, signature, summary and guarding rules. Kinds may
 include recipes as well as symbols and rules. Choose a candidate and state why. For a recipe,
 name its indexed callable symbols too.
@@ -106,8 +106,7 @@ Check the project's dependency declaration and environment. Say when a chosen li
 not installed. Get permission before adding it through the project's dependency manager.
 Never install silently, and do not treat successful discovery as proof of installation.
 
-1. Run `xpd profile {data}`. Choose the steps from the real dtypes, nulls and distinct
-   values. The target must have no nulls.
+1. Inspect {data} for real dtypes, nulls, and distinct values (the target must have no nulls).
 2. Write features.py. It holds the features that read one row at a time, as step code: each
    step returns `frame.assign(...)`, and one function runs them as `frame.pipe(a).pipe(b)`.
    A step reads only input columns and columns of earlier steps, and never {target}.

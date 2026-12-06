@@ -13,7 +13,6 @@ use clap::{CommandFactory, Parser, Subcommand, ValueEnum};
 use clap_complete::Generator;
 use serde_json::Value;
 
-use crate::author;
 use crate::catalog::{self, Catalog, Filters};
 use crate::category::Category;
 use crate::check::FixMode;
@@ -21,9 +20,7 @@ use crate::fix_safety::Applicability;
 use crate::index::{self, Kind};
 use crate::lsp;
 use crate::mcp;
-use crate::outline::OutlineArgs;
 use crate::output::{self, Format};
-use crate::query::RunArgs;
 use crate::settings::Settings;
 use crate::skills;
 use crate::style::Style;
@@ -33,8 +30,7 @@ use crate::workspace::Workspace;
 
 /// The agent skill that `xpd skill` prints.
 const SKILL: &str = include_str!("../skills/xpd/SKILL.md");
-/// The scripts that `profile` and `equiv` hand to the project's Python.
-const PROFILE_PY: &str = include_str!("../py/profile.py");
+/// The script that `equiv` hands to the project's Python.
 const EQUIV_PY: &str = include_str!("../py/equiv.py");
 
 /// Exit code when xpd itself fails, as opposed to finding issues.
@@ -59,26 +55,8 @@ enum CheckFormat {
     Github,
 }
 
-/// What `xpd rules` does in place of listing the rules.
-#[derive(Debug, Subcommand)]
-enum RulesCommand {
-    /// Create a rule project, or a rule, test case or utility in one.
-    New(author::NewArgs),
-    /// Check rule examples and review diagnostic and fix snapshots.
-    Test(crate::cases::Options),
-    /// Search code by syntax, in any language ast-grep parses, and preview or apply a rewrite.
-    #[command(visible_alias = "query")]
-    Run(RunArgs),
-    /// Map the files of a project: imports, definitions and their members, with line numbers.
-    Outline(OutlineArgs),
-    /// Verify that rule fixes produce valid code and converge in memory.
-    VerifyFixes(crate::verify_fixes::Args),
-}
-
 #[derive(Debug, clap::Args)]
-struct RulesOptions {
-    #[command(subcommand)]
-    command: Option<RulesCommand>,
+struct CatalogOptions {
     /// List only the rules that ship with xpd, without the project's own rules.
     #[arg(long, conflicts_with = "config")]
     builtin: bool,
@@ -105,8 +83,18 @@ struct RulesOptions {
 
 #[derive(Debug, clap::Args)]
 struct FindArgs {
-    /// The task, in your own words, such as "grouped regression".
+    /// A task in your own words (e.g. "grouped regression"), or an exact dotted symbol/rule/recipe name.
     query: Option<String>,
+    /// Force exact symbol, rule, or recipe lookup (prints full signature, members, and guarding rules).
+    #[arg(
+        long,
+        requires = "query",
+        conflicts_with_all = ["package", "kind", "category", "role", "limit", "check", "write_vectors"]
+    )]
+    exact: bool,
+    /// Show the entry's categories during exact lookup.
+    #[arg(long, conflicts_with_all = ["check", "write_vectors"])]
+    categories: bool,
     /// Search only this library, by its Python import name, such as `sklearn`.
     #[arg(long)]
     package: Option<String>,
@@ -139,6 +127,10 @@ struct FindArgs {
 }
 
 #[derive(Debug, clap::Args)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent command line switches for unified check modes"
+)]
 struct CheckArgs {
     /// Files or directories (directories respect .gitignore).
     #[arg(default_value = ".")]
@@ -148,10 +140,67 @@ struct CheckArgs {
     format: Option<CheckFormat>,
     #[command(flatten)]
     fixes: FixArgs,
-    /// Apply workspace Python codemods across local callers after single-file fixes.
-    /// Requires --fix and --unsafe-fixes.
-    #[arg(long, requires_all = ["fix", "unsafe_fixes"], conflicts_with = "review")]
-    workspace: bool,
+    /// Emit parameterized fix plans (JSON) for domain-judgment rules without editing files.
+    #[arg(
+        long,
+        conflicts_with_all = [
+            "fix",
+            "review",
+            "unsafe_fixes",
+            "apply_plan",
+            "audit",
+            "since",
+            "workflows",
+            "fail_on_regression",
+            "fail_on_debt_increase",
+            "strict_clean",
+        ]
+    )]
+    plan: bool,
+    /// Apply answered fix plans from a JSON file (`-` reads stdin) atomically via rollback journal.
+    #[arg(
+        long,
+        value_name = "PATH",
+        conflicts_with_all = [
+            "fix",
+            "review",
+            "unsafe_fixes",
+            "plan",
+            "audit",
+            "since",
+            "workflows",
+            "fail_on_regression",
+            "fail_on_debt_increase",
+            "strict_clean",
+        ]
+    )]
+    apply_plan: Option<PathBuf>,
+    /// Run a unified read-only audit aggregating lint diagnostics, static workflows, and ledger debt.
+    #[arg(long, conflicts_with_all = ["fix", "review", "unsafe_fixes", "plan", "apply_plan"])]
+    audit: bool,
+    /// Compare findings against this git commit and report new and resolved counts (activates audit mode).
+    #[arg(
+        long,
+        value_name = "COMMIT",
+        conflicts_with_all = ["fix", "review", "unsafe_fixes", "plan", "apply_plan"]
+    )]
+    since: Option<String>,
+    /// Comma-separated static workflows to run in audit mode, or `all` for every registered workflow.
+    #[arg(
+        long,
+        value_delimiter = ',',
+        conflicts_with_all = ["fix", "review", "unsafe_fixes", "plan", "apply_plan"]
+    )]
+    workflows: Vec<String>,
+    /// Exit 1 when `--since` detects net new issues or findings, or when check finds errors (activates audit mode).
+    #[arg(long, conflicts_with_all = ["fix", "review", "unsafe_fixes", "plan", "apply_plan"])]
+    fail_on_regression: bool,
+    /// Exit 1 for newly accepted workflow findings or checklist exceptions (activates audit mode).
+    #[arg(long, conflicts_with_all = ["fix", "review", "unsafe_fixes", "plan", "apply_plan"])]
+    fail_on_debt_increase: bool,
+    /// Exit 1 for any check error or warning, blocking workflow finding, open fix, or newly accepted debt (activates audit mode).
+    #[arg(long, conflicts_with_all = ["fix", "review", "unsafe_fixes", "plan", "apply_plan"])]
+    strict_clean: bool,
     /// Run only this package or rule, as `pandas`, `chained-assignment` or
     /// `pandas/chained-assignment`. Repeat it to name several.
     #[arg(long = "rule", value_name = "NAME")]
@@ -189,31 +238,12 @@ struct FixArgs {
 
 #[derive(Debug, Subcommand)]
 enum Cmd {
-    /// Find libraries and rules for a task, without importing Python.
-    Find(FindArgs),
-    /// Show a public symbol's call signature, summary, members and guarding rules.
-    ///
-    /// A parameter keeps its type annotation and its default. A stub file writes `...` for a
-    /// default, which says only that the parameter is optional. Reviewed native ufuncs show
-    /// their default `NumPy` call signature. Pass a name returned by `find`, a class member,
-    /// a rule or a recipe.
+    /// Find libraries, rules, recipes, or inspect an exact symbol signature without importing Python.
     #[command(after_long_help = "Examples:
-  xpd api sklego.model_selection.TimeGapSplit
-  xpd api mapie.regression.TimeSeriesRegressor.update
-  xpd api pandas.DataFrame.merge --format json")]
-    Api {
-        /// A dotted name, such as `pandas.DataFrame` or `pandas.DataFrame.merge`.
-        name: String,
-        /// Show the entry's categories.
-        #[arg(long)]
-        categories: bool,
-        /// Print text, or JSON with the entry's parameters, members and rules.
-        #[arg(long, value_enum, default_value = "text")]
-        format: Format,
-        /// Additional index generated from local source.
-        #[arg(long)]
-        index: Option<PathBuf>,
-    },
+  xpd find \"grouped regression\"
+  xpd find pandas.DataFrame.merge --format json
+  xpd find sklego.model_selection.TimeGapSplit --exact")]
+    Find(FindArgs),
     /// Lint Python files. Exit 0 when clean, 1 on any issue of the --fail-on severity, which is
     /// error by default, 2 if xpd can't run.
     ///
@@ -226,18 +256,12 @@ enum Cmd {
   xpd check src/
   xpd check analysis.py --format json
   xpd check . --fix
-  xpd check . --fix --unsafe-fixes")]
+  xpd check . --fix --unsafe-fixes
+  xpd check . --plan --format json
+  xpd check . --apply-plan answers.json
+  xpd check . --strict-clean --format json")]
     #[command(visible_alias = "scan")]
     Check(CheckArgs),
-    /// Apply Ruff, xpd and ty fixes, then format the changed Python files.
-    Fix(crate::fix_driver::FixOptions),
-    /// Apply safe fixes and report remaining warnings and errors after a Python edit.
-    Hook,
-    /// Profile a data file (csv, parquet, feather, json, xlsx). Needs pandas.
-    Profile {
-        /// The data file.
-        file: PathBuf,
-    },
     /// Check that two scripts produce an equal `result` (`DataFrame` or Series). Needs pandas.
     ///
     /// With `--since`, name one script, and xpd compares it with the version of the same file
@@ -277,25 +301,6 @@ enum Cmd {
     MathOpt(crate::math_opt::MathOptArgs),
     /// Review `DSPy` 3.5 modules, typed signatures, adapters, concurrency, and optimizers.
     Dspy(crate::dspy::DspyArgs),
-    Audit(crate::audit::AuditArgs),
-    /// List every rule and package check, or write, test and try rules of your own.
-    ///
-    /// Without a command, it lists every rule with its severity, fix and documentation.
-    /// The JSON has one object per rule, with `package`, `rule`, `severity`, `style`,
-    /// `severities`, `message`, `fix`, `since`, `url` and `doc`, the Markdown that explains the
-    /// rule. `style` is `house` for a rule of the house style, and `severities` holds the
-    /// severity without a style setting and the one with `style = "strict"`.
-    #[command(
-        args_conflicts_with_subcommands = true,
-        after_long_help = "Examples:
-  xpd rules
-  xpd rules --format json | jq '.[] | select(.package == \"numpy\")'
-  xpd rules new rule team/no-iterrows --pattern '$DF.iterrows()' --message 'Loop over columns.' --yes
-  xpd rules test"
-    )]
-    Rules(RulesOptions),
-    /// Verify and converge Ruff, ty, pytest, packaging, and profiling configuration via Duroxide workflows.
-    Doctor(crate::doctor::DoctorArgs),
     /// Print the agent skill (SKILL.md) for this xpd version.
     Skill {
         /// Print every skill that ships with xpd, with the path and text of each of its files,
@@ -328,6 +333,9 @@ enum Cmd {
     /// site's command reference.
     #[command(hide = true)]
     Commands,
+    /// Print the rule catalog as JSON or text for MCP, documentation, and internal scripts.
+    #[command(hide = true)]
+    Catalog(CatalogOptions),
 }
 
 /// Runs the command the arguments name.
@@ -337,13 +345,7 @@ pub fn run() -> ExitCode {
     let cli = Cli::parse();
     if uses_thread_pool(&cli.cmd) {
         let requested_jobs = match &cli.cmd {
-            Cmd::Rules(RulesOptions {
-                command: Some(RulesCommand::VerifyFixes(args)),
-                ..
-            }) => args.jobs,
             Cmd::Check(args) => args.jobs,
-            Cmd::Fix(args) => args.jobs,
-            Cmd::Audit(args) => args.jobs,
             _ => None,
         };
         if let Err(error) = configure_thread_pool(requested_jobs) {
@@ -353,28 +355,7 @@ pub fn run() -> ExitCode {
     }
     match cli.cmd {
         Cmd::Check(args) => command_result(check(args, default_format)),
-        Cmd::Fix(args) => command_result(crate::fix_driver::run(&args, default_format)),
-        Cmd::Hook => {
-            crate::hook::run();
-            ExitCode::SUCCESS
-        }
         Cmd::Find(args) => unit_result(find(args)),
-        Cmd::Api {
-            name,
-            format,
-            index,
-            categories,
-        } => unit_result((|| {
-            let entries = index::load(index.as_deref())?;
-            let mut entry =
-                index::api(&entries, &name)?.with_context(|| format!("no entry named {name}"))?;
-            entry.keywords.clear();
-            if categories {
-                entry.categories =
-                    entries.entry_categories(&catalog::current_categories()?, &entry);
-            }
-            print_entries(&[entry], format, Detail::Full)
-        })()),
         Cmd::Present(args) => command_result(args.run(default_format)),
         Cmd::Charts(args) => command_result(args.run(default_format)),
         Cmd::Tables(args) => command_result(args.run(default_format)),
@@ -385,16 +366,12 @@ pub fn run() -> ExitCode {
         Cmd::Modeling(args) => command_result(args.run(default_format)),
         Cmd::MathOpt(args) => command_result(args.run(default_format)),
         Cmd::Dspy(args) => command_result(args.run(default_format)),
-        Cmd::Audit(args) => command_result(args.run(default_format)),
-        Cmd::Profile { file } => run_py(PROFILE_PY, &[file]),
         Cmd::Equiv {
             scripts,
             since,
             contract,
         } => command_result(equiv(&scripts, since.as_deref(), contract)),
         Cmd::Quest(command) => command_result(command.run(default_format)),
-        Cmd::Rules(options) => command_result(rules(options, default_format)),
-        Cmd::Doctor(args) => command_result(args.run(default_format)),
         Cmd::Skill { json: false } => output::print_out(SKILL),
         Cmd::Skill { json: true } => output::print_out(&format!("{}\n", skills::to_json())),
         Cmd::Mcp { args } => mcp::run(&args),
@@ -403,12 +380,15 @@ pub fn run() -> ExitCode {
         Cmd::Commands => {
             output::print_out(&format!("{}\n", crate::commands::to_json(Cli::command())))
         }
+        Cmd::Catalog(options) => command_result(catalog_cmd(options, default_format)),
     }
 }
 
 fn find(args: FindArgs) -> Result<()> {
     let FindArgs {
         query,
+        exact,
+        categories,
         package,
         kind,
         category,
@@ -426,6 +406,28 @@ fn find(args: FindArgs) -> Result<()> {
         return check_ranking(index.as_deref(), &path);
     }
     let entries = index::load(index.as_deref())?;
+    let try_exact = exact
+        || (package.is_none()
+            && kind.is_none()
+            && category.is_none()
+            && role.is_none()
+            && limit.is_none()
+            && query
+                .as_deref()
+                .is_some_and(|q| !q.is_empty() && !q.chars().any(char::is_whitespace)));
+    if try_exact && let Some(name) = query.as_deref() {
+        if let Some(mut entry) = index::api(&entries, name)? {
+            entry.keywords.clear();
+            if categories {
+                entry.categories =
+                    entries.entry_categories(&catalog::current_categories()?, &entry);
+            }
+            return print_entries(&[entry], format, Detail::Full);
+        }
+        if exact {
+            anyhow::bail!("no entry named {name}");
+        }
+    }
     let found = match (query, role) {
         (None, Some(wanted_role)) => {
             index::list_by_role(&entries, wanted_role, package.as_deref(), limit)
@@ -536,9 +538,8 @@ fn print_matches(mut found: index::Matches, kind: Option<Kind>, format: Format) 
     Ok(())
 }
 
-fn rules(options: RulesOptions, default: Format) -> Result<ExitCode> {
-    let RulesOptions {
-        command,
+fn catalog_cmd(options: CatalogOptions, default: Format) -> Result<ExitCode> {
+    let CatalogOptions {
         format,
         builtin,
         config,
@@ -547,14 +548,6 @@ fn rules(options: RulesOptions, default: Format) -> Result<ExitCode> {
         category,
         categories,
     } = options;
-    match command {
-        Some(RulesCommand::New(args)) => return author::run(args),
-        Some(RulesCommand::Test(options)) => return crate::cases::run(&options),
-        Some(RulesCommand::Run(args)) => return args.run(),
-        Some(RulesCommand::Outline(args)) => return args.run(),
-        Some(RulesCommand::VerifyFixes(args)) => return args.run(default),
-        None => {}
-    }
     let format = format.unwrap_or(default);
     let filters = Filters { rules, severity };
     let project = std::env::current_dir().unwrap_or_default();
@@ -619,6 +612,19 @@ fn rules(options: RulesOptions, default: Format) -> Result<ExitCode> {
     Ok(ExitCode::SUCCESS)
 }
 
+fn check_mode_format(format: Option<CheckFormat>, fallback: Format) -> Result<Format> {
+    match format {
+        Some(CheckFormat::Text) => Ok(Format::Text),
+        Some(CheckFormat::Json) => Ok(Format::Json),
+        Some(CheckFormat::Sarif | CheckFormat::Github) => {
+            anyhow::bail!(
+                "--format sarif and --format github are not supported with --plan, --apply-plan, or audit flags"
+            );
+        }
+        None => Ok(fallback),
+    }
+}
+
 fn check(args: CheckArgs, default_format: Format) -> Result<ExitCode> {
     let CheckArgs {
         paths,
@@ -628,14 +634,60 @@ fn check(args: CheckArgs, default_format: Format) -> Result<ExitCode> {
             review,
             unsafe_fixes,
         },
+        plan,
+        apply_plan,
+        audit,
+        since,
+        workflows,
+        fail_on_regression,
+        fail_on_debt_increase,
+        strict_clean,
         rules,
         severity,
         fail_on,
         config,
         category_summary,
-        workspace: workspace_fixes,
         jobs: _,
     } = args;
+    let audit_mode = audit
+        || since.is_some()
+        || !workflows.is_empty()
+        || fail_on_regression
+        || fail_on_debt_increase
+        || strict_clean;
+    if plan || apply_plan.is_some() || audit_mode {
+        let fallback = if plan { Format::Json } else { default_format };
+        let mode_format = check_mode_format(format, fallback)?;
+        let root = std::env::current_dir()?;
+        if plan {
+            return crate::fix_driver::run_plan(
+                &root,
+                config.as_deref(),
+                &paths,
+                rules,
+                mode_format,
+            );
+        }
+        if let Some(plan_path) = apply_plan {
+            return crate::fix_driver::run_apply_plan(
+                &root,
+                config.as_deref(),
+                &paths,
+                rules,
+                &plan_path,
+                mode_format,
+            );
+        }
+        return crate::audit::AuditOptions {
+            paths,
+            since,
+            workflows,
+            fail_on_regression,
+            fail_on_debt_increase,
+            strict_clean,
+        }
+        .run(mode_format);
+    }
     let format = format.unwrap_or(match default_format {
         Format::Text => CheckFormat::Text,
         Format::Json => CheckFormat::Json,
@@ -652,42 +704,57 @@ fn check(args: CheckArgs, default_format: Format) -> Result<ExitCode> {
     };
     let root = std::env::current_dir()?;
     let filters = Filters { rules, severity };
-    let (workspace, report) = match fixes {
+    let (workspace, report) = run_lint_mode(root, config.as_deref(), &filters, &paths, fixes)?;
+    print_check_report(&report, format, allowed);
+    if category_summary {
+        let policy = catalog::load_categories(
+            workspace
+                .catalog
+                .project
+                .as_ref()
+                .map(|project| project.config.as_path()),
+        )?;
+        print_category_summary(&policy, &report);
+    }
+    if report.skipped > 0 {
+        Ok(ExitCode::from(CHECK_FAILED))
+    } else if report.has_issues_from(fail_on) {
+        Ok(ExitCode::FAILURE)
+    } else {
+        Ok(ExitCode::SUCCESS)
+    }
+}
+
+fn run_lint_mode(
+    root: PathBuf,
+    config: Option<&Path>,
+    filters: &Filters,
+    paths: &[PathBuf],
+    fixes: FixMode,
+) -> Result<(Workspace, crate::report::Report)> {
+    match fixes {
         FixMode::Apply(fix) => {
             let (workspace, scanned) =
-                Workspace::scan_check_with_fix(root, config.as_deref(), &filters, &paths, fix)?;
-            let report = if workspace_fixes {
-                workspace.fix_workspace(&paths, scanned.fixed)?
+                Workspace::scan_check_with_fix(root, config, filters, paths, fix)?;
+            let report = if let Some(allowed) = fix {
+                workspace.fix_workspace(paths, scanned, allowed)?
             } else {
                 let count = scanned.fixed;
                 workspace.check_report(scanned, count)?
             };
-            (workspace, report)
+            Ok((workspace, report))
         }
         FixMode::Review(allowed) => {
-            let (workspace, scanned) = Workspace::scan_check_with_review(
-                root,
-                config.as_deref(),
-                &filters,
-                &paths,
-                allowed,
-            )?;
+            let (workspace, scanned) =
+                Workspace::scan_check_with_review(root, config, filters, paths, allowed)?;
             let count = scanned.fixed;
             let report = workspace.check_report(scanned, count)?;
-            (workspace, report)
+            Ok((workspace, report))
         }
-    };
-    let policy = category_summary
-        .then(|| {
-            catalog::load_categories(
-                workspace
-                    .catalog
-                    .project
-                    .as_ref()
-                    .map(|project| project.config.as_path()),
-            )
-        })
-        .transpose()?;
+    }
+}
+
+fn print_check_report(report: &crate::report::Report, format: CheckFormat, allowed: Applicability) {
     match format {
         CheckFormat::Json => println!("{}", report.to_json(allowed)),
         CheckFormat::Sarif => println!("{}", report.sarif()),
@@ -702,16 +769,6 @@ fn check(args: CheckArgs, default_format: Format) -> Result<ExitCode> {
             }
             eprintln!("xpd: {}", report.summary(allowed));
         }
-    }
-    if let Some(policy) = policy {
-        print_category_summary(&policy, &report);
-    }
-    if report.skipped > 0 {
-        Ok(ExitCode::from(CHECK_FAILED))
-    } else if report.has_issues_from(fail_on) {
-        Ok(ExitCode::FAILURE)
-    } else {
-        Ok(ExitCode::SUCCESS)
     }
 }
 
@@ -1072,9 +1129,6 @@ fn check_ranking(index: Option<&std::path::Path>, path: &std::path::Path) -> Res
 fn uses_thread_pool(cmd: &Cmd) -> bool {
     match cmd {
         Cmd::Check(_)
-        | Cmd::Fix(_)
-        | Cmd::Hook
-        | Cmd::Audit(_)
         | Cmd::Present(_)
         | Cmd::Charts(_)
         | Cmd::Tables(_)
@@ -1086,12 +1140,9 @@ fn uses_thread_pool(cmd: &Cmd) -> bool {
         | Cmd::MathOpt(_)
         | Cmd::Dspy(_)
         | Cmd::Quest(_)
-        | Cmd::Rules(_)
-        | Cmd::Doctor { .. }
+        | Cmd::Catalog(_)
         | Cmd::Lsp => true,
         Cmd::Find(_)
-        | Cmd::Api { .. }
-        | Cmd::Profile { .. }
         | Cmd::Equiv { .. }
         | Cmd::Skill { .. }
         | Cmd::Mcp { .. }

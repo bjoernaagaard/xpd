@@ -9,6 +9,7 @@ use super::files::{
     ByteEdit, FileEdit, apply_byte_edits, collect_python_files, write_python_files,
 };
 use super::untangle_fixes::{UntangleMutation, plan_untangle_mutations};
+use crate::fix_safety::Applicability;
 use crate::imports;
 use crate::names::{is_bound, is_parameter_name};
 use crate::source::File;
@@ -48,8 +49,15 @@ pub(crate) fn project_root(workspace_root: &Path, paths: &[PathBuf]) -> Result<P
     Ok(root.to_owned())
 }
 
-pub(crate) fn apply(workspace: &Workspace, paths: &[PathBuf]) -> Result<usize> {
+pub(crate) fn apply(
+    workspace: &Workspace,
+    paths: &[PathBuf],
+    allowed: Applicability,
+) -> Result<usize> {
     let selected = workspace.collect_files(paths)?;
+    if selected.is_empty() {
+        return Ok(0);
+    }
     let root = project_root(&workspace.root, paths)?;
     let original = collect_python_files(&root)?
         .into_iter()
@@ -74,6 +82,7 @@ pub(crate) fn apply(workspace: &Workspace, paths: &[PathBuf]) -> Result<usize> {
         &root,
         &selected,
         &selected_abs,
+        allowed,
         &mut sources,
         &mut |_| {
             fixed += 1;
@@ -120,6 +129,7 @@ pub(crate) fn verify_in_memory(
         root,
         selected,
         &selected_abs,
+        Applicability::Unsafe,
         &mut sources,
         &mut |rule| {
             *report.by_rule.entry(rule.to_owned()).or_default() += 1;
@@ -157,6 +167,7 @@ pub(crate) fn verify_in_memory(
         root,
         &remaining_selected,
         &remaining_abs,
+        Applicability::Unsafe,
         &mut sources,
         &mut |rule| {
             second_count += 1;
@@ -189,70 +200,73 @@ fn run_workspace_passes(
     root: &Path,
     selected: &[PathBuf],
     selected_abs: &BTreeSet<PathBuf>,
+    allowed: Applicability,
     sources: &mut Sources,
     record: &mut impl FnMut(&str),
 ) -> Result<BTreeSet<PathBuf>> {
-    let py_catalog = workspace.catalog.with_rules_filter(vec![
-        "python/import-alias".to_owned(),
-        "python/module-private-name".to_owned(),
-        "python/pass-through-function".to_owned(),
-        "python/symbol-alias".to_owned(),
-        "python/wildcard-import".to_owned(),
-    ]);
-    let cache = crate::scan::ScanCache::new(&py_catalog);
-    for _ in 0..10 {
-        let mut progressed = false;
-        for path in selected {
-            let Ok(disk) = fs::canonicalize(workspace.root.join(path))
-                .or_else(|_| fs::canonicalize(root.join(path)))
-            else {
-                continue;
-            };
-            while let Some(tree) = sources.get(&disk) {
-                let found = cache.report(
-                    File {
-                        path,
-                        disk: Some(&disk),
-                    },
-                    tree.source(),
-                    &workspace.settings,
-                );
-                let Some((rule_id, edits)) = found
-                    .found
-                    .iter()
-                    .filter(|f| f.id().package() == "python")
-                    .find_map(|f| {
-                        let matched = tree.root().dfs().find(|n| {
-                            n.range() == f.range
-                                && matches!(
-                                    n.kind().as_ref(),
-                                    "aliased_import"
-                                        | "assignment"
-                                        | "type_alias_statement"
-                                        | "function_definition"
-                                        | "class_definition"
-                                        | "import_from_statement"
-                                )
-                        })?;
-                        plan(sources, &disk, tree, f.id().name(), &matched)
-                            .map(|e| (f.id().to_string(), e))
-                    })
+    if allowed >= Applicability::Unsafe {
+        let py_catalog = workspace.catalog.with_rules_filter(vec![
+            "python/import-alias".to_owned(),
+            "python/module-private-name".to_owned(),
+            "python/pass-through-function".to_owned(),
+            "python/symbol-alias".to_owned(),
+            "python/wildcard-import".to_owned(),
+        ]);
+        let cache = crate::scan::ScanCache::new(&py_catalog);
+        for _ in 0..10 {
+            let mut progressed = false;
+            for path in selected {
+                let Ok(disk) = fs::canonicalize(workspace.root.join(path))
+                    .or_else(|_| fs::canonicalize(root.join(path)))
                 else {
-                    break;
+                    continue;
                 };
-                for (file, changes) in edits {
-                    let before = sources.get_mut(&file).context("missing workspace source")?;
-                    *before = syntax::parse(&apply_byte_edits(before.source(), changes));
+                while let Some(tree) = sources.get(&disk) {
+                    let found = cache.report(
+                        File {
+                            path,
+                            disk: Some(&disk),
+                        },
+                        tree.source(),
+                        &workspace.settings,
+                    );
+                    let Some((rule_id, edits)) = found
+                        .found
+                        .iter()
+                        .filter(|f| f.id().package() == "python")
+                        .find_map(|f| {
+                            let matched = tree.root().dfs().find(|n| {
+                                n.range() == f.range
+                                    && matches!(
+                                        n.kind().as_ref(),
+                                        "aliased_import"
+                                            | "assignment"
+                                            | "type_alias_statement"
+                                            | "function_definition"
+                                            | "class_definition"
+                                            | "import_from_statement"
+                                    )
+                            })?;
+                            plan(sources, &disk, tree, f.id().name(), &matched)
+                                .map(|e| (f.id().to_string(), e))
+                        })
+                    else {
+                        break;
+                    };
+                    for (file, changes) in edits {
+                        let before = sources.get_mut(&file).context("missing workspace source")?;
+                        *before = syntax::parse(&apply_byte_edits(before.source(), changes));
+                    }
+                    record(&rule_id);
+                    progressed = true;
                 }
-                record(&rule_id);
-                progressed = true;
+            }
+            if !progressed {
+                break;
             }
         }
-        if !progressed {
-            break;
-        }
     }
-    let deleted = apply_untangle_workspace(workspace, root, selected_abs, sources, record);
+    let deleted = apply_untangle_workspace(workspace, root, selected_abs, allowed, sources, record);
     Ok(deleted)
 }
 
@@ -260,6 +274,7 @@ fn apply_untangle_workspace(
     workspace: &Workspace,
     root: &Path,
     selected_abs: &BTreeSet<PathBuf>,
+    allowed: Applicability,
     sources: &mut Sources,
     record: &mut impl FnMut(&str),
 ) -> BTreeSet<PathBuf> {
@@ -278,7 +293,7 @@ fn apply_untangle_workspace(
         else {
             break;
         };
-        let planned = plan_untangle_mutations(root, sources, selected_abs, &pass.issues);
+        let planned = plan_untangle_mutations(root, sources, selected_abs, &pass.issues, allowed);
         if planned.is_empty() {
             break;
         }

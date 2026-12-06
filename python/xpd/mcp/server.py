@@ -17,15 +17,16 @@ from xpd.mcp.settings import Settings
 def instructions(skill_uris: dict[str, str]) -> str:
     return f"""\
 xpd lints Python for slow or wrong habits with pandas, NumPy, SciPy, scikit-learn, scikit-lego, \
-MAPIE, Category Encoders, linearmodels, arch, pymoo, plotly and Apache Hamilton, profiles data \
-files, and checks that a refactor keeps its result. Its commands run in your shell, and this \
-server adds what a command cannot do. Every path is relative to the project root.
+MAPIE, Category Encoders, linearmodels, arch, pymoo, plotly and Apache Hamilton, and checks that \
+a refactor keeps its result. Its commands run in your shell, and this server adds what a command \
+cannot do. Every path is relative to the project root.
 
-- Before choosing a library, run `xpd find "<task>"`, then `xpd api <name>` with a returned \
-name. `xpd api Class.method` prints a method's parameters with their defaults.
+- Before choosing a library, run `xpd find "<task>"`, then `xpd find <name>` with a returned \
+name. `xpd find Class.method` prints a method's parameters with their defaults.
 - After you write or change Python, run `xpd check <paths>`. Fix every error. Fix a warning \
-unless you can say why the code is right. `xpd check --fix` writes the safe fixes, and \
-`xpd api <pack>/<rule>` explains a rule.
+unless you can say why the code is right. `xpd check <paths> --fix` writes safe fixes, \
+`xpd check <paths> --fix --unsafe-fixes` adds unsafe fixes, `xpd check <paths> --strict-clean \
+--format json` runs a read-only audit, and `xpd find <pack>/<rule>` explains a rule.
 - When you make, change or review a chart, in plotly or any other library, run \
 `xpd charts <file>` and answer each question of Tufte's book that it prints.
 - To make a new chart, table or view, write a spec and run \
@@ -33,10 +34,8 @@ unless you can say why the code is right. `xpd check --fix` writes the safe fixe
 then follow the next command each reply prints.
 - For model feature engineering, run `xpd feature-engineering` and follow \
 {skill_uris["xpd"]}.
-- Before you choose methods for a data file, run `xpd profile <file>`.
 - After you refactor data logic, run `xpd equiv <script.py> --since HEAD`. The refactor is done \
 when it prints `"equivalent": true`.
-- Before and after a refactor of a codebase, run `xpd enhance` (or `xpd enhance untangle`).
 - For open-ended goals when you are unsure which workflow fits, run `xpd quest start`.
 - To build a model from a data file, follow the `build_pipeline` prompt and call \
 `{ToolName.DISCOVERY_GATE}` on the files once the library is chosen.

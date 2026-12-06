@@ -101,8 +101,10 @@ enum XtaskCommand {
     },
     /// Fuzz the shared coordinator `TrackQueue` across 1,200 randomized transition sequences.
     CheckCoordinators,
-    /// Enforce AST-root indexing, `severity: error` admission, and `xpd doctor` overlap ratchets.
+    /// Enforce AST-root indexing, `severity: error` admission, and Ruff overlap ratchets.
     CheckRuleAdmission,
+    /// Verify that rule fixes produce valid code and converge in memory.
+    VerifyFixes(xpd::verify_fixes::Args),
     /// Dev-only differential harness feeding serialized timings into the ledger timing judge.
     JudgeTiming {
         /// Serialized JSON object `{before, after, require_speedup?}`.
@@ -190,6 +192,18 @@ fn main() -> Result<()> {
         }
         XtaskCommand::CheckCoordinators => pack_tools::check_coordinators(),
         XtaskCommand::CheckRuleAdmission => check_rule_admission(),
+        XtaskCommand::VerifyFixes(args) => {
+            if let Some(jobs) = args.jobs {
+                let _ = rayon::ThreadPoolBuilder::new()
+                    .num_threads(jobs.get())
+                    .build_global();
+            }
+            let code = args.run_cli()?;
+            if code != std::process::ExitCode::SUCCESS {
+                std::process::exit(1);
+            }
+            Ok(())
+        }
         XtaskCommand::JudgeTiming { json } => {
             let verdict = xpd::timing_judge::judge_timing_json(&json)?;
             println!("{}", serde_json::to_string(&verdict)?);
@@ -1351,17 +1365,8 @@ fn read_admitted_error_rules(
     Ok(admitted)
 }
 
-fn doctor_and_stance_overlaps(root: &Path) -> Result<BTreeSet<String>> {
+fn stance_overlaps(root: &Path) -> Result<BTreeSet<String>> {
     let mut overlaps = BTreeSet::new();
-    for probe in xpd::doctor::spec::doctor_banned_api_probes() {
-        for rule_id in xpd::pack_admission::python_pack_matches_on_line(
-            probe.path,
-            probe.source,
-            probe.target_line,
-        )? {
-            overlaps.insert(rule_id);
-        }
-    }
     let stances_path = root.join(".github/ruff-xpd-stances.json");
     let stances: Value = serde_json::from_str(
         &fs::read_to_string(&stances_path)
@@ -1494,10 +1499,10 @@ fn check_rule_admission() -> Result<()> {
         }
     }
 
-    let seen_overlap = doctor_and_stance_overlaps(&root)?;
+    let seen_overlap = stance_overlaps(&root)?;
     for item in seen_overlap.difference(&pinned_overlap) {
         failures.push(format!(
-            "legacy_python_overlap: unpinned doctor/Ruff overlap `{item}`"
+            "legacy_python_overlap: unpinned Ruff overlap `{item}`"
         ));
     }
     for stale in pinned_overlap.difference(&seen_overlap) {

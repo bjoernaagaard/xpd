@@ -36,7 +36,7 @@ Inputs = tuple[tuple[str, int, int], ...]
 
 
 class Catalog(NamedTuple):
-    """Every rule that `xpd rules` lists: the built-in rules, and those of the project's own
+    """Every rule that `xpd catalog` lists: the built-in rules, and those of the project's own
     rule project when the root has one."""
 
     rules: tuple[Rule, ...]
@@ -144,7 +144,7 @@ def inputs(root: Path) -> Inputs:
 @dataclass
 class Catalogs:
     """The catalog of each project root. It is read once, and again only when a file that
-    `xpd rules` reads there has changed, since a run takes over a second."""
+    `xpd catalog` reads there has changed, since a run takes over a second."""
 
     xpd: Xpd
     project: Project

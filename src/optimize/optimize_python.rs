@@ -2,6 +2,7 @@
 //! time, including repeated calls, masks, loop-invariant work, and linear scans.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
+use std::ops::Range;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
@@ -230,12 +231,17 @@ const MASK_CALLS: &[&str] = &[
 /// Fewest elements in a list literal inside a loop before membership testing is worth a set.
 const LINEAR_LIST_LEN: usize = 4;
 
+type Occurrence = (usize, Range<usize>);
+type RepeatedGroup = (String, Vec<Occurrence>);
+
 /// A finding that one file holds on its own.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub(super) struct Local {
     pub(super) kind: Kind,
     /// The lines of its places, the first of them first.
     pub(super) lines: Vec<usize>,
+    /// Exact byte ranges of the matched expressions in source order.
+    pub(super) spans: Vec<Range<usize>>,
     /// What it is about, without a line, so that it has the same key at another commit.
     pub(super) key: String,
     pub(super) evidence: String,
@@ -1037,9 +1043,9 @@ impl<'t> Function<'t> {
             })
     }
 
-    /// Lines of the first run of occurrences of one expression with nothing it reads written in
-    /// between and not split across mutually exclusive branch arms.
-    fn repeated_lines(&self, nodes: Vec<&Node<'t>>) -> Option<Vec<usize>> {
+    /// Lines and byte ranges of the first run of occurrences of one expression with nothing it
+    /// reads written in between and not split across mutually exclusive branch arms.
+    fn repeated_occurrences(&self, nodes: Vec<&Node<'t>>) -> Option<Vec<(usize, Range<usize>)>> {
         if nodes.len() < 2 {
             return None;
         }
@@ -1069,7 +1075,7 @@ impl<'t> Function<'t> {
                 .collect();
             let guards: Vec<_> = run.iter().map(|node| guards_of(node, &self.node)).collect();
             (0..run.len()).find_map(|first| {
-                let lines: Vec<usize> = (first..run.len())
+                let items: Vec<(usize, Range<usize>)> = (first..run.len())
                     .filter(|other| {
                         *other == first
                             || (!exclusive(
@@ -1083,9 +1089,9 @@ impl<'t> Function<'t> {
                                 line(run[*other]),
                             ))
                     })
-                    .map(|other| line(run[other]))
+                    .map(|other| (line(run[other]), run[other].range()))
                     .collect();
-                (lines.len() > 1).then_some(lines)
+                (items.len() > 1).then_some(items)
             })
         })
     }
@@ -1105,18 +1111,27 @@ impl<'t> Function<'t> {
         names
     }
 
-    /// Builds a repeated-call or repeated-mask finding for `text` across `lines`.
-    fn repeated_finding(&self, kind: Kind, action: &str, text: &str, lines: &[usize]) -> Local {
+    /// Builds a repeated-call or repeated-mask finding for `text` across `occurrences`.
+    fn repeated_finding(
+        &self,
+        kind: Kind,
+        action: &str,
+        text: &str,
+        occurrences: &[(usize, Range<usize>)],
+    ) -> Local {
+        let lines: Vec<usize> = occurrences.iter().map(|(l, _)| *l).collect();
+        let spans: Vec<Range<usize>> = occurrences.iter().map(|(_, r)| r.clone()).collect();
         Local {
             kind,
-            lines: lines.to_vec(),
+            lines: lines.clone(),
+            spans,
             key: format!("{}\n{text}", self.name),
             evidence: format!(
                 "{} {action} `{}` {} times, on {}, and changes nothing it reads in between.",
                 self.name,
                 quoted(text),
                 lines.len(),
-                listed(lines)
+                listed(&lines)
             ),
             weight: lines.len() * text.len(),
         }
@@ -1128,10 +1143,10 @@ impl<'t> Function<'t> {
         for call in self.calls() {
             by_text.entry(one_line(call)).or_default().push(call);
         }
-        let mut found: Vec<(String, Vec<usize>)> = Vec::new();
+        let mut found: Vec<RepeatedGroup> = Vec::new();
         for (text, calls) in by_text {
-            if let Some(lines) = self.repeated_lines(calls) {
-                found.push((text, lines));
+            if let Some(occurrences) = self.repeated_occurrences(calls) {
+                found.push((text, occurrences));
             }
         }
         let texts: HashSet<String> = found.iter().map(|(text, _)| text.clone()).collect();
@@ -1142,7 +1157,9 @@ impl<'t> Function<'t> {
         };
         let locals = (found.iter())
             .filter(|(text, _)| outermost(text))
-            .map(|(text, lines)| self.repeated_finding(Kind::RepeatedCall, "computes", text, lines))
+            .map(|(text, occurrences)| {
+                self.repeated_finding(Kind::RepeatedCall, "computes", text, occurrences)
+            })
             .collect();
         (locals, texts)
     }
@@ -1186,10 +1203,10 @@ impl<'t> Function<'t> {
         for node in &candidates {
             by_text.entry(one_line(node)).or_default().push(node);
         }
-        let mut found: Vec<(String, Vec<usize>)> = Vec::new();
+        let mut found: Vec<RepeatedGroup> = Vec::new();
         for (text, nodes) in by_text {
-            if let Some(lines) = self.repeated_lines(nodes) {
-                found.push((text, lines));
+            if let Some(occurrences) = self.repeated_occurrences(nodes) {
+                found.push((text, occurrences));
             }
         }
         let mut covered: HashSet<String> = found.iter().map(|(text, _)| text.clone()).collect();
@@ -1202,12 +1219,12 @@ impl<'t> Function<'t> {
         };
         (found.iter())
             .filter(|(text, _)| outermost(text))
-            .map(|(text, lines)| {
+            .map(|(text, occurrences)| {
                 self.repeated_finding(
                     Kind::RepeatedMask,
                     "evaluates mask or masked slice",
                     text,
-                    lines,
+                    occurrences,
                 )
             })
             .collect()
@@ -1310,6 +1327,7 @@ impl<'t> Function<'t> {
                 Local {
                     kind: Kind::LoopInvariantCall,
                     lines: vec![line(call)],
+                    spans: vec![call.range()],
                     key: format!("{}\n{text}", self.name),
                     evidence: format!(
                         "The loop on line {repeating} of {} computes `{}` on every pass, and changes nothing that the call reads.",
@@ -1405,6 +1423,7 @@ impl<'t> Function<'t> {
         Local {
             kind: Kind::MaterializedForOne,
             lines: vec![line(node)],
+            spans: vec![node.range()],
             key: format!("{}\n{text}", self.name),
             evidence: format!("`{}` in {} {reason}.", quoted(&text), self.name),
             weight: text.len(),
@@ -1417,6 +1436,14 @@ impl<'t> Function<'t> {
         let list_vars = self.assigned_matching(is_list_expr);
         let mut found = Vec::new();
         let mut seen = HashSet::new();
+        let linear_local = |node: &Node<'_>, text: &str, evidence: String, weight: usize| Local {
+            kind: Kind::LinearScanInLoop,
+            lines: vec![line(node)],
+            spans: vec![node.range()],
+            key: format!("{}\n{text}", self.name),
+            evidence,
+            weight,
+        };
         for node in &self.nodes {
             let kind = node.kind();
             if kind != "comparison_operator" && kind != "subscript" {
@@ -1447,18 +1474,13 @@ impl<'t> Function<'t> {
                 if linear_literal || linear_var {
                     let text = one_line(node);
                     if seen.insert((line(node), text.clone())) {
-                        found.push(Local {
-                            kind: Kind::LinearScanInLoop,
-                            lines: vec![line(node)],
-                            key: format!("{}\n{text}", self.name),
-                            evidence: format!(
-                                "The loop on line {} of {} tests `{}` against a list on every pass; a set checks membership in constant time.",
-                                line(&repeating),
-                                self.name,
-                                quoted(&text)
-                            ),
-                            weight: text.len(),
-                        });
+                        let evidence = format!(
+                            "The loop on line {} of {} tests `{}` against a list on every pass; a set checks membership in constant time.",
+                            line(&repeating),
+                            self.name,
+                            quoted(&text)
+                        );
+                        found.push(linear_local(node, &text, evidence, text.len()));
                     }
                 }
             } else if !is_lhs(node)
@@ -1496,18 +1518,13 @@ impl<'t> Function<'t> {
                 if filters_self && depends_on_loop {
                     let text = one_line(node);
                     if seen.insert((line(node), text.clone())) {
-                        found.push(Local {
-                            kind: Kind::LinearScanInLoop,
-                            lines: vec![line(node)],
-                            key: format!("{}\n{text}", self.name),
-                            evidence: format!(
-                                "The loop on line {} of {} filters `{frame_name}` with `{}` on every pass; grouping once avoids rescanning the frame.",
-                                line(&repeating),
-                                self.name,
-                                quoted(&text)
-                            ),
-                            weight: text.len() * 2,
-                        });
+                        let evidence = format!(
+                            "The loop on line {} of {} filters `{frame_name}` with `{}` on every pass; grouping once avoids rescanning the frame.",
+                            line(&repeating),
+                            self.name,
+                            quoted(&text)
+                        );
+                        found.push(linear_local(node, &text, evidence, text.len() * 2));
                     }
                 }
             }

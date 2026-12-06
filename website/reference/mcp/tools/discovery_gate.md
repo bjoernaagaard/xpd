@@ -1,5 +1,5 @@
 Use `discovery_gate` after choosing a library with [`xpd find`](../../../commands/find/) and
-[`xpd api`](../../../commands/api/), before any project code runs. It checks that the files call the chosen symbols
+[`xpd find --exact`](../../../commands/find/), before any project code runs. It checks that the files call the chosen symbols
 with names and keywords that xpd's index knows, and that the record of the choice is consistent.
 It reads the source and runs nothing.
 
@@ -8,7 +8,7 @@ discovery_gate(paths, discovery)
   fail if choice.name is not among the candidates
   fail if the choice is a symbol and choice.symbols leaves it out
   for each direct call to a name from the modules of choice.symbols
-    fail if api does not know it as a callable symbol
+    fail if xpd find --exact does not know it as a callable symbol
     fail on a keyword that is not among its indexed parameters, and on ** arguments
   fail for each chosen symbol that no call uses
 ```

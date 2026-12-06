@@ -17,7 +17,7 @@ use crate::source::File;
 use crate::workspace::Workspace;
 
 #[derive(Debug, clap::Args)]
-pub(crate) struct Args {
+pub struct Args {
     /// Files or directories to verify.
     #[arg(default_value = ".")]
     paths: Vec<PathBuf>,
@@ -38,7 +38,7 @@ pub(crate) struct Args {
     format: Option<Format>,
     /// Maximum number of worker threads.
     #[arg(short = 'j', long, value_name = "NUM")]
-    pub(crate) jobs: Option<NonZeroUsize>,
+    pub jobs: Option<NonZeroUsize>,
 }
 
 #[derive(Serialize, PartialEq, Eq, PartialOrd, Ord)]
@@ -564,6 +564,17 @@ fn walk_python_relative(root: &std::path::Path) -> Result<Vec<PathBuf>> {
 }
 
 impl Args {
+    /// Runs in-memory fix verification using terminal-aware default output formatting.
+    pub fn run_cli(self) -> Result<ExitCode> {
+        use std::io::IsTerminal as _;
+        let default_format = if std::io::stdout().is_terminal() {
+            Format::Text
+        } else {
+            Format::Json
+        };
+        self.run(default_format)
+    }
+
     pub(crate) fn run(self, default_format: Format) -> Result<ExitCode> {
         let start = Instant::now();
         let allowed = if self.unsafe_fixes {

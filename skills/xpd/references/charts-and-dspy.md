@@ -2,7 +2,7 @@
 
 Read this file when running `xpd present`, `xpd charts`, `xpd tables`, `xpd views`, or `xpd dspy`.
 Pull focused checklists with `xpd <workflow> --questions --format json` and verify APIs with
-`xpd find` and `xpd api`.
+`xpd find` (including exact lookup via `xpd find <name>`).
 
 ## `xpd present` (`charts`, `tables`, `views`)
 
@@ -13,7 +13,7 @@ that match detected artifacts or open ledgers, and coordinates durable multi-tra
 | Track | Command | Scope |
 | --- | --- | --- |
 | `charts` | `xpd charts` | Single-panel statistical charts in Plotly, Matplotlib, Seaborn, pandas, and JS/TS Plotly (110 principles) |
-| `tables` | `xpd tables` | Presentation tables and data grids in great-tables `GT`, pandas `Styler`, `go.Table`, Dash AG Grid, and AG Grid React/Community (45 principles); start a new table from `xpd api xpd/recipe/great-table` |
+| `tables` | `xpd tables` | Presentation tables and data grids in great-tables `GT`, pandas `Styler`, `go.Table`, Dash AG Grid, and AG Grid React/Community (45 principles); start a new table from `xpd find xpd/recipe/great-table` |
 | `views` | `xpd views` | Multi-panel layouts, Dash dashboards, geospatial maps, networks, hierarchies, flows, and report narrative (69 principles) |
 
 - **New figure**: create a chart, table, or view with `xpd <track> create start <spec.json>`, never
@@ -26,8 +26,8 @@ that match detected artifacts or open ledgers, and coordinates durable multi-tra
   returned `contentHeight` to show it to the user. Show a screenshot with Markdown image syntax
   and its absolute path. Cite a measured `fact` wherever a question lists facts, and fix a
   finding or accept it with a reason. For connections between entities, use the `network` form with task `associations` and roles `source` and `target`. For a report page, use the `view` form with task `layout-and-type` and roles `category` and `value`. Write Dash dashboards by hand.
-- **Playbook**: run `xpd api xpd/recipe/plotly-chart` before building or revising Plotly figures.
-- **Theme guidance**: default to **Warm Editorial** (`pio.templates["warm_editorial"]` in `xpd api xpd/recipe/plotly-chart`) instead of bare `"simple_white"` or Plotly's tinted stock theme. Users expect proactive help choosing a look: if the user has not picked a theme or dislikes Warm Editorial or the other passing presets (Slate Dark `"plotly_dark+xgridoff"`, Soft Grid `"plotly_white+xgridoff"`, Transparent host-matched `rgba(0,0,0,0)`), suggest fitting options and tailor a custom non-tinted theme with them.
+- **Playbook**: run `xpd find xpd/recipe/plotly-chart` before building or revising Plotly figures.
+- **Theme guidance**: default to **Warm Editorial** (`pio.templates["warm_editorial"]` in `xpd find xpd/recipe/plotly-chart`) instead of bare `"simple_white"` or Plotly's tinted stock theme. Users expect proactive help choosing a look: if the user has not picked a theme or dislikes Warm Editorial or the other passing presets (Slate Dark `"plotly_dark+xgridoff"`, Soft Grid `"plotly_white+xgridoff"`, Transparent host-matched `rgba(0,0,0,0)`), suggest fitting options and tailor a custom non-tinted theme with them.
 - **Cross-track hints**: each workflow scans only its own artifacts (`xpd charts` skips tables and maps and prints a hint to run `xpd tables` or `xpd views`).
 - **Filter scope**: narrow checklists with `--book <book>` and `--tier wrong|bad|ugly`.
 - **Adapters**: pass `--adapter figures.py` exposing `figures()` for Python figures and tables, or a command adapter printing JSON metadata for JS/TS charts and AG Grid tables.
@@ -38,8 +38,8 @@ that match detected artifacts or open ledgers, and coordinates durable multi-tra
 Review and harden DSPy 3.5 modules, typed signatures, adapters, concurrency, caching, and
 optimizers against the bundled 669-symbol DSPy 3.5.0 index.
 
-- **Playbook and index**: check `xpd api xpd/recipe/dspy-program`,
-  `xpd find "<task>" --package dspy`, and `xpd api dspy.<Symbol>` before writing custom wrappers.
+- **Playbook and index**: check `xpd find xpd/recipe/dspy-program`,
+  `xpd find "<task>" --package dspy`, and `xpd find dspy.<Symbol>` before writing custom wrappers.
 - **Survey options**:
   - `xpd dspy <paths> --group-by module --all-modules --format json`
   - Add `--packet 1` (with optional `--budget-lines N`) for deterministic context-budgeted review

@@ -40,7 +40,7 @@ export const PACKS = [
   'xpd',
 ];
 
-/** Orders packs discovered from `xpd rules` using `PACKS`, appending any new packs alphabetically. */
+/** Orders packs discovered from `xpd catalog` using `PACKS`, appending any new packs alphabetically. */
 export function orderedPacks(packs) {
   const rank = new Map(PACKS.map((pack, index) => [pack, index]));
   return [...packs].sort((a, b) => {

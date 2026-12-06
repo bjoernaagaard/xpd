@@ -5,7 +5,7 @@ with the text `chained` in the pandas pack completes to `chained-assignment`.
 
 ## xpd://rules
 
-Every rule as a JSON list, with the same fields as `xpd rules --format json` and without `doc`.
+Every rule as a JSON list, with the same fields as `xpd catalog --format json` and without `doc`.
 It lists the project's own rules as well, and reads them again after the project's
 `sgconfig.yml`, `xpd.yml` or a rule file has changed.
 
@@ -15,7 +15,7 @@ The resource holds the installed xpd version and nothing else.
 
 ## skill://xpd/
 
-The unified skill that `xpd skill` prints, covering everyday CLI commands, `xpd audit`, `xpd quest`, and all recorded domain workflows. Each skill's `_manifest` lists its files with their size and SHA-256 hash, and clients that support the Skills extension list the skills.
+The unified skill that `xpd skill` prints, covering everyday CLI commands, `xpd check --audit`, `xpd quest`, and all recorded domain workflows. Each skill's `_manifest` lists its files with their size and SHA-256 hash, and clients that support the Skills extension list the skills.
 
 ## skill://xpd-quest/
 
@@ -28,7 +28,7 @@ The rules of one pack, such as `xpd://rules/pandas`, as a JSON list.
 ## xpd://rules/{package}/{rule}
 
 One rule's documentation as Markdown, the same text as its [rule page](../../rules/) and the
-`doc` that `xpd rules` prints. `xpd://rules/pandas/no-inplace` starts like this.
+`doc` that `xpd catalog` prints. `xpd://rules/pandas/no-inplace` starts like this.
 
 ````markdown
 `inplace=True` gives no speedup and keeps the call out of a method chain. Assign the result instead.

@@ -1,7 +1,7 @@
 """Fail when a finding kind may block without oracle proof or remains unclassified.
 
 `src/ledger/blocking_kinds.txt` names the kinds that may stop a recorded run or
-`xpd audit --strict-clean` (`<workflow> <kind>`) and explicitly accounts for every other static
+`xpd check --strict-clean` (`<workflow> <kind>`) and explicitly accounts for every other static
 finding kind across all 10 non-presentation `ProvenKinds` workflows under `# advice-only:`
 (`<workflow> <kind> | <reason>`). Each promoted kind needs rows in
 `.github/blocking-kinds/labels.csv` that clear two bars. Overall: at least 30 from at least 2
@@ -317,9 +317,7 @@ def main() -> int:
             continue
         corpus_names.add(name)
         if split not in SPLITS:
-            errors.append(
-                f"oracle_corpus.toml: repo `{name}` has split {split!r}, needs {SPLITS}"
-            )
+            errors.append(f"oracle_corpus.toml: repo `{name}` has split {split!r}, needs {SPLITS}")
             continue
         split_of[name] = split
 
@@ -376,7 +374,9 @@ def main() -> int:
         if line.startswith("# advice-only:"):
             entry = line.removeprefix("# advice-only:").strip()
             if "|" not in entry:
-                errors.append(f"blocking_kinds.txt: `{line}` must be `# advice-only: <workflow> <kind> | <reason>`")
+                errors.append(
+                    f"blocking_kinds.txt: `{line}` must be `# advice-only: <workflow> <kind> | <reason>`"
+                )
                 continue
             head, reason = (part.strip() for part in entry.split("|", 1))
             parts = head.split(" ", 1)
@@ -406,9 +406,13 @@ def main() -> int:
 
     for key in promoted:
         if key not in all_kinds:
-            errors.append(f"blocking_kinds.txt: promoted `{key[0]} {key[1]}` is not a static kind of `{key[0]}`")
+            errors.append(
+                f"blocking_kinds.txt: promoted `{key[0]} {key[1]}` is not a static kind of `{key[0]}`"
+            )
         if key in advice:
-            errors.append(f"blocking_kinds.txt: `{key[0]} {key[1]}` is listed as both promoted and advice-only")
+            errors.append(
+                f"blocking_kinds.txt: `{key[0]} {key[1]}` is listed as both promoted and advice-only"
+            )
         if duplicate_rows[key]:
             errors.append(
                 f"labels.csv: `{key[0]} {key[1]}` repeats {duplicate_rows[key]} labelled findings "
@@ -430,11 +434,15 @@ def main() -> int:
 
     for key in sorted(advice):
         if key not in all_kinds:
-            errors.append(f"blocking_kinds.txt: advice-only `{key[0]} {key[1]}` is not a static kind of `{key[0]}`")
+            errors.append(
+                f"blocking_kinds.txt: advice-only `{key[0]} {key[1]}` is not a static kind of `{key[0]}`"
+            )
 
     unclassified = sorted(all_kinds - promoted_set - set(advice))
     for workflow, kind in unclassified:
-        errors.append(f"unclassified static kind `{workflow} {kind}` (promote with oracle proof or record under `# advice-only:`)")
+        errors.append(
+            f"unclassified static kind `{workflow} {kind}` (promote with oracle proof or record under `# advice-only:`)"
+        )
 
     for path in sorted((ROOT / "src").rglob("*.rs")):
         if path != ROOT / "src/ledger.rs" and re.search(

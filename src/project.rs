@@ -1,11 +1,9 @@
 //! The layout of a local rule project, before paths are resolved or files are compiled.
 
-use std::collections::HashMap;
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use ast_grep_language::SupportLang;
 use serde::{Deserialize, Serialize};
 
 pub(crate) const SGCONFIG: &str = "sgconfig.yml";
@@ -42,14 +40,6 @@ pub(crate) fn ancestors_within<'a>(
         })
 }
 
-pub(crate) fn nearest_config(from: &Path) -> Option<PathBuf> {
-    let bound = boundary();
-    let canonical = fs::canonicalize(from)
-        .or_else(|_| std::path::absolute(from))
-        .unwrap_or_else(|_| from.to_path_buf());
-    ancestors_within(&canonical, bound.as_deref()).find_map(|folder| folder.config)
-}
-
 pub(crate) struct ProjectFolder<'a> {
     root: &'a Path,
     pub(crate) config: Option<PathBuf>,
@@ -81,28 +71,6 @@ pub(crate) struct TestFolder<Directory = PathBuf, Snapshot = PathBuf> {
     pub(crate) test_dir: Directory,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) snapshot_dir: Option<Snapshot>,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct OutlineFolders {
-    #[serde(default)]
-    pub(crate) outline_rules: HashMap<SupportLang, PathBuf>,
-    #[serde(default)]
-    pub(crate) outline_dirs: Vec<PathBuf>,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(bound(deserialize = "Pack: Deserialize<'de>"))]
-pub(crate) struct PackList<Pack> {
-    #[serde(default)]
-    pub(crate) packs: Vec<Pack>,
-}
-
-impl<Pack> Default for PackList<Pack> {
-    fn default() -> Self {
-        Self { packs: Vec::new() }
-    }
 }
 
 macro_rules! pack_entry {

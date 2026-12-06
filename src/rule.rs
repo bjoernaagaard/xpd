@@ -161,6 +161,10 @@ impl Metadata {
 }
 
 /// One rule document of a pack.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent rule capability flags"
+)]
 pub(crate) struct Rule {
     pub(crate) id: RuleId,
     pub(crate) declared_id: RuleId,
@@ -210,6 +214,8 @@ pub(crate) struct Rule {
     pub(crate) required_tokens: &'static [&'static [&'static str]],
     /// Whether a Rust analyzer owns matching instead of ast-grep scanning this rule's YAML shape.
     pub(crate) rust_analyzer: bool,
+    /// Whether this rule is fixed by a workspace-level codemod.
+    pub(crate) workspace_fix: bool,
 }
 
 /// One entry of a rule's `files:` or `ignores:`, as ast-grep writes it.
@@ -371,6 +377,7 @@ impl Rule {
             unless_keys_proven: metadata.unless_keys_proven,
             required_tokens: &[],
             rust_analyzer: metadata.rust_analyzer,
+            workspace_fix: metadata.workspace_fix,
         })
     }
 

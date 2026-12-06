@@ -352,23 +352,6 @@ impl Workspace {
         })
     }
 
-    pub(crate) fn load(
-        root: PathBuf,
-        config: Option<&Path>,
-        settings: Settings,
-        venv: Option<Venv>,
-        filters: &Filters,
-    ) -> Result<Self> {
-        Self::load_with_local_languages(
-            root,
-            config,
-            settings,
-            venv,
-            filters,
-            LocalRuleLanguages::All,
-        )
-    }
-
     fn load_with_local_languages(
         root: PathBuf,
         config: Option<&Path>,
@@ -527,7 +510,7 @@ impl CheckContext {
     }
 }
 
-fn attach_workspace_rules(
+pub(crate) fn attach_workspace_rules(
     root: &Path,
     paths: &[PathBuf],
     catalog: &Catalog,

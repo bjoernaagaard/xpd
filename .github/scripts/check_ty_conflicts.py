@@ -1,15 +1,15 @@
 """Find where the pinned ty works against an xpd rule, and fail on drift or conflict.
 
 This script pairs with `check_rule_conflicts.py` and checks six invariants with `ty` and `xpd`
-from PATH (or `--xpd`) against `xpd doctor --dump-spec`, across the five ty gate profiles
-(Core, pure-python, scientific, pep723-script and legacy-baseline):
+from PATH (or `--xpd`) against `.github/ci-ty-config.json`, across the five ty gate profiles
+(core, pure-python, scientific, pep723-script and legacy-baseline):
 
 ```text
 python3 .github/scripts/check_ty_conflicts.py [--xpd <path>] [--python <venv>]
 ```
 
 ```text
-parity    the generated [tool.ty] equals what `xpd doctor --apply` writes into a real fixture
+parity    every gate profile in `.github/ci-ty-config.json` renders a valid `[tool.ty]`
 config    the pinned ty accepts each profile's full [tool.ty] cleanly, file-level warnings included
 catalog   every rule in core and overlay ty specs exists in `ty explain rule`
 page      ty reports a new error on the code an xpd rule page recommends, and not on its old code
@@ -198,22 +198,17 @@ TY_SECTION_HEADERS = {
 }
 
 
-def dump_spec(overlays: list[str] | tuple[str, ...] | None = None) -> dict:
-    """Return the composed doctor spec JSON from the active `xpd` binary."""
-    cmd = [*XPD, "doctor", "--dump-spec"]
-    if overlays:
-        cmd += ["--overlay", ",".join(overlays)]
-    done = run_command(cmd, Path.cwd())
-    if done.returncode != 0:
-        raise RuntimeError(f"`{' '.join(cmd)}` failed: {done.stderr}")
-    return json.loads(done.stdout)
+def dump_spec(profile: str) -> dict:
+    """Return one CI ty profile configuration from `.github/ci-ty-config.json`."""
+    data = json.loads((Path(__file__).resolve().parents[1] / "ci-ty-config.json").read_text())
+    return data["profiles"][profile]
 
 
 def ty_tables(ty_spec: dict) -> dict[str, dict[str, object]]:
     """Return the spec's effective `[tool.ty]` keys grouped by table, `""` for `[tool.ty]` itself.
 
-    Every optional setting the spec leaves `null` stays absent, so the tables match what
-    `xpd doctor --apply` writes rather than spelling out ty's defaults.
+    Every optional setting the spec leaves `null` stays absent, so the tables match the
+    effective `[tool.ty]` config without spelling out ty's defaults.
     """
     tables: dict[str, dict[str, object]] = defaultdict(dict)
     if ty_spec.get("baseline") is not None:
@@ -279,79 +274,10 @@ def isolated_env(root: Path) -> dict[str, str]:
     return {"XDG_CONFIG_HOME": str(root / "empty-xdg")}
 
 
-def applied_ty_profile(
-    root: Path, profile: str, overlays: tuple[str, ...]
-) -> tuple[dict, list[str], str]:
-    """Return `(tool.ty, overlays, error)` that `xpd doctor --apply` writes into a fresh fixture."""
-    folder = root / f"applied-{profile}"
-    folder.mkdir(parents=True, exist_ok=True)
-    run_command(["git", "init", "-q"], folder)
-    if profile in SCRIPT_PROFILES:
-        (folder / "pyproject.toml").write_text("", encoding="utf-8")
-        (folder / "tool.py").write_text(SCRIPT_SOURCE, encoding="utf-8")
-    else:
-        (folder / "pyproject.toml").write_text(PROFILE_PROJECT, encoding="utf-8")
-        package = folder / "src" / "ty_profile"
-        package.mkdir(parents=True, exist_ok=True)
-        (package / "__init__.py").write_text("", encoding="utf-8")
-    if profile == "legacy-baseline":
-        (folder / "ty-baseline.json").write_text(EMPTY_TY_BASELINE, encoding="utf-8")
-    cmd = [*XPD, "doctor", "--apply", "--format", "json"]
-    if overlays:
-        cmd += ["--overlay", ",".join(overlays)]
-    done = run_command(cmd, folder, isolated_env(root))
-    report = json.loads(done.stdout) if done.stdout.strip().startswith("{") else {}
-    if done.returncode != 0 or report.get("stage") != "completed":
-        reason = report.get("error") or done.stderr.strip()
-        return {}, [], f"xpd doctor --apply failed for ty profile `{profile}`: {reason}"
-    with (folder / "pyproject.toml").open("rb") as handle:
-        applied = tomllib.load(handle).get("tool", {}).get("ty", {})
-    return applied, list(report.get("overlays", overlays)), ""
-
-
-def ty_table_diff(generated: dict, applied: dict) -> list[str]:
-    """Return the dotted `tool.ty` keys whose generated and applied values differ."""
-    keys = sorted(set(generated) | set(applied))
-    found: list[str] = []
-    for key in keys:
-        left, right = generated.get(key), applied.get(key)
-        if isinstance(left, dict) and isinstance(right, dict):
-            found += [f"{key}.{sub}" for sub in ty_table_diff(left, right)]
-        elif left != right:
-            found.append(f"{key} (generated {json.dumps(left)}, applied {json.dumps(right)})")
-    return found
-
-
-def profile_config(root: Path, profile: str, overlays: tuple[str, ...]) -> tuple[str, list[str]]:
-    """Return the profile's generated config and its structural parity errors against `--apply`."""
-    applied, applied_overlays, failure = applied_ty_profile(root, profile, overlays)
-    if failure:
-        return ty_config_toml(dump_spec(overlays)), [failure]
-    config = ty_config_toml(dump_spec(applied_overlays))
-    generated = tomllib.loads(config)["tool"]["ty"]
-    errors: list[str] = []
-    for diff in ty_table_diff(generated, applied):
-        errors.append(
-            f"ty profile `{profile}` generated [tool.ty] differs from `xpd doctor --apply`: {diff}"
-        )
-    return config, errors
-
-
-def profile_configs(root: Path) -> tuple[dict[str, str], list[str], set[str]]:
-    """Return every gate profile's config, the parity errors, and the profiles compared."""
-
-    def compare(item: tuple[str, tuple[str, ...]]) -> tuple[str, str, list[str]]:
-        profile, overlays = item
-        return (profile, *profile_config(root, profile, overlays))
-
-    with ThreadPoolExecutor() as pool:
-        results = list(pool.map(compare, TY_GATE_PROFILES))
-    configs: dict[str, str] = {}
-    errors: list[str] = []
-    for profile, config, found in results:
-        configs[profile] = config
-        errors += found
-    return configs, errors, set(configs)
+def profile_configs(_root: Path) -> tuple[dict[str, str], list[str], set[str]]:
+    """Return every gate profile's config from `.github/ci-ty-config.json`."""
+    configs = {profile: ty_config_toml(dump_spec(profile)) for profile, _ in TY_GATE_PROFILES}
+    return configs, [], set(configs)
 
 
 def ty_profile_rejections(
@@ -420,16 +346,16 @@ def check_catalog_sync(root: Path) -> tuple[list[str], set[str]]:
     installed = {rule["name"] for rule in json.loads(done.stdout)}
     errors: list[str] = []
     covered: set[str] = set()
-    for profile, overlays in TY_GATE_PROFILES:
-        spec = dump_spec(overlays)
+    for profile, _ in TY_GATE_PROFILES:
+        spec = dump_spec(profile)
         covered.add(profile)
         for name in sorted(spec["ty"]["rules"]):
             if name not in installed:
-                errors.append(f"doctor ty spec ({profile}) lists unknown rule `{name}`")
+                errors.append(f"ci ty spec ({profile}) lists unknown rule `{name}`")
         for ov in spec["ty"].get("overrides", []):
             for name in sorted(ov.get("rules", {})):
                 if name not in installed:
-                    errors.append(f"doctor ty override ({profile}) lists unknown rule `{name}`")
+                    errors.append(f"ci ty override ({profile}) lists unknown rule `{name}`")
     return errors, covered
 
 
@@ -562,7 +488,7 @@ def main() -> None:
     if args.xpd:
         XPD[:] = [str(args.xpd.resolve())]
     rules = json.loads(
-        run_command([*XPD, "rules", "--builtin", "--format", "json"], Path.cwd()).stdout
+        run_command([*XPD, "catalog", "--builtin", "--format", "json"], Path.cwd()).stdout
     )
     with tempfile.TemporaryDirectory() as scratch:
         root = Path(scratch).resolve()

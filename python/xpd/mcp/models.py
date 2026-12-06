@@ -15,7 +15,7 @@ class Output(BaseModel):
 
 
 class RuleSummary(Output):
-    """One rule or package check of `xpd rules`, without its documentation."""
+    """One rule or package check of `xpd catalog`, without its documentation."""
 
     package: str = Field(description="Module name of the pack, such as pandas or sklearn.")
     rule: str
@@ -54,7 +54,7 @@ class PlanHole(Output):
 
 
 class PlanEntry(Output):
-    """One parameterized fix plan extracted by `xpd fix --plan`."""
+    """One parameterized fix plan extracted by `xpd check --plan`."""
 
     plan_id: str
     kind: str
@@ -70,7 +70,7 @@ class PlanEntry(Output):
 
 
 class PlanBundle(Output):
-    """Output of `xpd fix --plan --format json`."""
+    """Output of `xpd check --plan --format json`."""
 
     root: str
     total_plans: int
@@ -88,7 +88,7 @@ class PlanAnswer(BaseModel):
 
 
 class ApplyPlanReport(Output):
-    """Output of `xpd fix --apply-plan - --format json`."""
+    """Output of `xpd check --apply-plan - --format json`."""
 
     applied: int
     files_changed: int

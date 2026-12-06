@@ -8,9 +8,9 @@
 //! ```
 //!
 //! The user's file holds the same keys at its top, as in `style = "strict"`. A key that the
-//! project file sets wins over the user's file. The project file also holds the record of
-//! `xpd doctor`'s configuration, the `[tool.xpd.doctor]` table, and any recorded size ratchet
-//! ceilings in `[tool.xpd.ratchet]`.
+//! project file sets wins over the user's file. The project file also tolerates legacy
+//! `[tool.xpd.doctor]` tables silently and holds recorded size ratchet ceilings in
+//! `[tool.xpd.ratchet]`.
 
 use std::collections::BTreeMap;
 use std::env;
@@ -34,7 +34,7 @@ const PROJECT_FILE: &str = "pyproject.toml";
 const PROJECT_TABLE: [&str; 2] = ["tool", "xpd"];
 /// The key of the house style.
 const STYLE: &str = "style";
-/// The key of the doctor record, which only the project file holds.
+/// Legacy doctor table key, silently tolerated in existing `pyproject.toml` files.
 const DOCTOR: &str = "doctor";
 /// The key of the recorded size ratchet, which only the project file holds.
 const RATCHET: &str = "ratchet";

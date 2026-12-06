@@ -591,7 +591,6 @@ fn matched_rules<'p, 'r>(
 #[derive(Debug)]
 pub(crate) struct Found {
     issue: Issue,
-    pub(crate) labels: Vec<Label>,
     /// The bytes of the source that the rule matched.
     pub(crate) range: Range<usize>,
     /// What the rule's fix writes for this match. `None` when the issue has no fix.
@@ -612,7 +611,6 @@ impl Found {
     pub(crate) fn from_cached(issue: Issue, range: Range<usize>, fix: Option<Fix>) -> Self {
         Self {
             issue,
-            labels: Vec::new(),
             range,
             fix,
             fix_plan: None,
@@ -635,7 +633,6 @@ impl Found {
 
     pub(crate) fn invalid_rule(file: PathBuf, text: &str, message: String) -> Self {
         Self {
-            labels: Vec::new(),
             issue: Issue {
                 id: RuleId::qualified(OWN_PACK, "invalid-rule"),
                 category: crate::category::RuleCategory::Bundled,
@@ -653,13 +650,6 @@ impl Found {
             fix_plan: None,
         }
     }
-}
-
-#[derive(Debug)]
-pub(crate) struct Label {
-    pub(crate) range: Range<usize>,
-    pub(crate) style: ast_grep_config::LabelStyle,
-    pub(crate) message: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1067,11 +1057,6 @@ fn citation_findings(
                     position: Some(Position { line, column }),
                     ..issue.clone()
                 },
-                labels: vec![Label {
-                    range: range.clone(),
-                    style: ast_grep_config::LabelStyle::Primary,
-                    message: None,
-                }],
                 range,
                 fix: doc_fix.take(),
                 fix_plan: None,
@@ -1093,6 +1078,88 @@ fn module_ratchet_fix(
             .map(|_| Applicability::Safe)
     } else {
         None
+    }
+}
+
+fn workspace_fix_level(rule: &Rule) -> Option<Applicability> {
+    if rule.workspace_fix {
+        rule.fix
+    } else if rule.id.package() == "python"
+        && matches!(
+            rule.id.name(),
+            "import-alias"
+                | "module-private-name"
+                | "pass-through-function"
+                | "symbol-alias"
+                | "wildcard-import"
+        )
+    {
+        Some(Applicability::Unsafe)
+    } else {
+        None
+    }
+}
+
+fn ensure_optimize_fallback_plans(found: &mut [Found]) {
+    for finding in found {
+        if finding.id().package() == "optimize"
+            && finding.fix.is_none()
+            && finding.fix_plan.is_none()
+        {
+            let spec = optimize_refactor_brief(finding.id().name());
+            finding.issue.fix_plan = Some(spec.kind_name());
+            finding.fix_plan = Some(spec);
+        }
+    }
+}
+
+struct MatchCtx<'a> {
+    file: File<'a>,
+    catalog: &'a Catalog,
+    settings: &'a Settings,
+    file_sizes: &'a OnceCell<FileSizeSummary>,
+    mode: ReportMode,
+}
+
+fn build_matched_issue(
+    ctx: &MatchCtx<'_>,
+    pack: &Pack,
+    rule: &Rule,
+    m: &NodeMatch<'_, StrDoc<SupportLang>>,
+    message: String,
+) -> Issue {
+    let start = m.start_pos();
+    let full = ctx.mode == ReportMode::Full;
+    Issue {
+        id: rule.id.clone(),
+        category: pack.rule_category(),
+        file: ctx.file.path.to_path_buf(),
+        position: Some(Position {
+            line: start.line() + 1,
+            column: start.column(m) + 1,
+        }),
+        severity: rule.severity_under(ctx.catalog.style),
+        message,
+        fix: full
+            .then(|| {
+                module_ratchet_fix(rule, ctx.file, ctx.settings, ctx.file_sizes)
+                    .or_else(|| workspace_fix_level(rule))
+            })
+            .flatten(),
+        fix_plan: full
+            .then(|| {
+                rule.fix_plan
+                    .as_ref()
+                    .map(crate::rewrite::plan::FixPlanSpec::kind_name)
+            })
+            .flatten(),
+        help: full
+            .then(|| {
+                pack.page(rule.id.name())
+                    .or_else(|| rule.config.url.clone())
+            })
+            .flatten(),
+        related: Vec::new(),
     }
 }
 
@@ -1147,13 +1214,10 @@ fn analyze_parsed(
             .flatten();
 
         let unbound = if level.is_some() {
-            unbound_names(
-                pack,
-                parsed
-                    .imports
-                    .get_or_init(|| imports(parsed.index(), language))
-                    .as_deref(),
-            )
+            let imps = parsed
+                .imports
+                .get_or_init(|| imports(parsed.index(), language));
+            unbound_names(pack, imps.as_deref())
         } else {
             Vec::new()
         };
@@ -1163,36 +1227,15 @@ fn analyze_parsed(
             else {
                 continue;
             };
-            let start = m.start_pos();
             let fix = level.and_then(|level| context.build(rule, &m, pack, &unbound, level));
-            let issue = Issue {
-                id: rule.id.clone(),
-                category: pack.rule_category(),
-                file: file.path.to_path_buf(),
-                position: Some(Position {
-                    line: start.line() + 1,
-                    column: start.column(&m) + 1,
-                }),
-                severity: rule.severity_under(catalog.style),
-                message,
-                fix: (mode == ReportMode::Full)
-                    .then(|| module_ratchet_fix(rule, file, settings, &file_sizes))
-                    .flatten(),
-                fix_plan: (mode == ReportMode::Full)
-                    .then(|| {
-                        rule.fix_plan
-                            .as_ref()
-                            .map(crate::rewrite::plan::FixPlanSpec::kind_name)
-                    })
-                    .flatten(),
-                help: match mode {
-                    ReportMode::Full => pack
-                        .page(rule.id.name())
-                        .or_else(|| rule.config.url.clone()),
-                    ReportMode::FindingsOnly => None,
-                },
-                related: Vec::new(),
+            let ctx = MatchCtx {
+                file,
+                catalog,
+                settings,
+                file_sizes: &file_sizes,
+                mode,
             };
+            let issue = build_matched_issue(&ctx, pack, rule, &m, message);
             push_matched_found(&mut found, rule, &m, src, issue, fix, mode);
         }
     }
@@ -1202,6 +1245,7 @@ fn analyze_parsed(
         append_rust_analyzer_findings(file, parsed, catalog, edits, &mut found);
         if matches!(edits, Edits::Report) {
             parsed.validate(found.iter_mut().map(|finding| &mut finding.fix));
+            ensure_optimize_fallback_plans(&mut found);
         }
     }
     Linted {
@@ -1281,6 +1325,7 @@ impl RustAnalyzerSink<'_> {
         lines: &[usize],
         message: String,
         fix: Option<Fix>,
+        fix_plan: Option<crate::rewrite::plan::FixPlanSpec>,
     ) {
         let primary_line = lines.first().copied().unwrap_or(1);
         if let Some(sup) = self.suppressions.as_ref()
@@ -1289,17 +1334,22 @@ impl RustAnalyzerSink<'_> {
             self.consumed_lines.insert(dir_line);
             return;
         }
+        let mut seen_related = HashSet::from([primary_line]);
         let related: Vec<RelatedLocation> = lines
             .iter()
             .skip(1)
-            .map(|&line| RelatedLocation {
+            .copied()
+            .filter(|line| seen_related.insert(*line))
+            .map(|line| RelatedLocation {
                 file: self.file.path.to_path_buf(),
                 position: Some(Position { line, column: 1 }),
                 message: "Also computed here".to_owned(),
             })
             .collect();
         let range = line_byte_range(self.src, primary_line);
-        let fix_level = fix.as_ref().map(|f| f.level);
+        let fix_plan_name = fix_plan
+            .as_ref()
+            .map(crate::rewrite::plan::FixPlanSpec::kind_name);
         self.found.push(Found {
             issue: Issue {
                 id: rule.id.clone(),
@@ -1311,18 +1361,42 @@ impl RustAnalyzerSink<'_> {
                 }),
                 severity: rule.severity_under(self.catalog.style),
                 message,
-                fix: fix_level,
-                fix_plan: None,
+                fix: None,
+                fix_plan: fix_plan_name,
                 help: pack
                     .page(rule.id.name())
                     .or_else(|| rule.config.url.clone()),
                 related,
             },
-            labels: Vec::new(),
             range,
             fix,
-            fix_plan: None,
+            fix_plan,
         });
+    }
+}
+
+fn optimize_refactor_brief(rule: &str) -> crate::rewrite::plan::FixPlanSpec {
+    let contract = match rule {
+        "repeated-call" => {
+            "Hoist the repeated pure call into one local variable at the lowest safe enclosing scope and reuse it without changing control-flow or exception semantics."
+        }
+        "repeated-mask" => {
+            "Bind the repeated boolean mask or masked slice once at the lowest safe enclosing scope and reuse the local variable."
+        }
+        "loop-invariant-call" => {
+            "Hoist the loop-invariant call outside the loop or comprehension while preserving any conditional guard or exception handling."
+        }
+        "materialized-for-one" => {
+            "Replace the full sort, diff, or cumulative materialization with a single-pass selection (min, max, argmin, argmax, nsmallest, nlargest, or direct element arithmetic)."
+        }
+        "linear-scan-in-loop" => {
+            "Pre-index the looped membership list or repeated frame filter into a set or grouped mapping before the loop."
+        }
+        _ => "Refactor the flagged optimization finding while preserving observable behavior.",
+    };
+    crate::rewrite::plan::FixPlanSpec::RefactorBrief {
+        contract: contract.to_owned(),
+        verify: Some("xpd check <file> --rule optimize".to_owned()),
     }
 }
 
@@ -1379,7 +1453,7 @@ fn append_rust_analyzer_findings(
             crate::discover::check_non_python_file(file.path, language, parsed.root)
         {
             if let Some(&rule) = rules.get(rule_name) {
-                sink.push_with_fix(pack, rule, &[line], message, None);
+                sink.push_with_fix(pack, rule, &[line], message, None, None);
             }
         }
     }
@@ -1416,11 +1490,9 @@ fn push_optimize_and_harden(
     if optimize_pass == OptimizePass::Run
         && let Some((pack, rules)) = active_pack_rules(catalog, "optimize")
     {
-        for (rule_name, lines, message) in
-            crate::optimize::check_file(file.path, language, parsed.root)
-        {
-            let primary_line = lines.first().copied().unwrap_or(1);
-            if rule_name == "materialized-for-one"
+        for finding in crate::optimize::check_file(file.path, language, parsed.root) {
+            let primary_line = finding.lines.first().copied().unwrap_or(1);
+            if finding.rule == "materialized-for-one"
                 && line_has_any_rule(
                     existing_by_line,
                     primary_line,
@@ -1433,17 +1505,18 @@ fn push_optimize_and_harden(
             {
                 continue;
             }
-            if let Some(&rule) = rules.get(rule_name) {
+            if let Some(&rule) = rules.get(finding.rule) {
                 let fix = crate::rewrite::native_fixes::optimize_fix(
-                    rule_name,
+                    finding.rule,
                     language,
                     parsed.root,
                     src,
-                    &lines,
-                    &message,
+                    &finding.lines,
+                    &finding.spans,
                 )
                 .filter(|f| edits.includes(f.level));
-                sink.push_with_fix(pack, rule, &lines, message, fix);
+                let fix_plan = fix.is_none().then(|| optimize_refactor_brief(finding.rule));
+                sink.push_with_fix(pack, rule, &finding.lines, finding.message, fix, fix_plan);
             }
         }
     }
@@ -1474,7 +1547,7 @@ fn push_optimize_and_harden(
                     line,
                 )
                 .filter(|f| edits.includes(f.level));
-                sink.push_with_fix(pack, rule, &[line], message, fix);
+                sink.push_with_fix(pack, rule, &[line], message, fix, None);
             }
         }
     }
@@ -1512,22 +1585,8 @@ fn push_matched_found(
         found.extend(citation_findings(m, src, &issue, fix));
         return;
     }
-    let labels = match mode {
-        ReportMode::Full => rule
-            .config
-            .get_labels(m)
-            .into_iter()
-            .map(|label| Label {
-                range: label.range(),
-                style: label.style,
-                message: label.message.map(str::to_owned),
-            })
-            .collect(),
-        ReportMode::FindingsOnly => Vec::new(),
-    };
     found.push(Found {
         issue,
-        labels,
         range: m.range(),
         fix,
         fix_plan: (mode == ReportMode::Full)

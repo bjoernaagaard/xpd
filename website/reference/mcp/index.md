@@ -15,7 +15,7 @@ sequenceDiagram
     participant Binary as xpd binary
     Agent->>Server: fix_plan(paths=["pipeline.py"])
     Server->>Server: Verify path stays inside project root
-    Server->>Binary: xpd fix --plan --format json pipeline.py
+    Server->>Binary: xpd check --plan --format json pipeline.py
     Binary-->>Server: JSON fix plans with typed holes
     Server-->>Agent: Structured plans to answer with fix_apply_plan
 ```

@@ -1,9 +1,8 @@
-//! Unified read-only `xpd audit` command aggregating `xpd check`, static ledger workflows,
-//! `--since` regression deltas, and recorded ledger debt without executing project code.
+//! Unified read-only audit mode for `xpd check --audit` aggregating `xpd check`, static ledger
+//! workflows, `--since` regression deltas, and recorded ledger debt without executing project code.
 
 use std::collections::{BTreeMap, HashSet};
 use std::fmt::Write as _;
-use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::OnceLock;
@@ -27,47 +26,15 @@ const DEFAULT_WORKFLOWS: &[WorkflowId] = &[];
 /// Maximum regression entries printed inline in text mode.
 const MAX_TEXT_REGRESSIONS: usize = 20;
 
-/// Run a unified, read-only audit across `xpd check` and registered static ledger workflows.
-///
-/// Aggregates linter issue counts, static workflow findings, optional `--since` regression deltas
-/// with file and line locations, and recorded ledger debt from the worktree store without
-/// executing project code or runtime adapters.
-#[derive(Debug, clap::Args)]
-#[command(after_long_help = "Examples:
-  xpd audit
-  xpd audit src/ --format json
-  xpd audit src/ --strict-clean
-  xpd audit src/ --since HEAD~1 --fail-on-debt-increase
-  xpd audit src/ --since HEAD~1 --fail-on-regression
-  xpd audit src/ --workflows data-prep,modeling
-  xpd audit src/ --workflows all --format json")]
-pub(crate) struct AuditArgs {
-    /// Files or directories to audit (directories respect .gitignore).
-    #[arg(default_value = ".")]
-    paths: Vec<PathBuf>,
-    /// Compare findings against this commit and report new and resolved counts.
-    #[arg(long, value_name = "COMMIT")]
-    since: Option<String>,
-    /// Comma-separated static workflows to run, or `all` for every registered workflow.
-    #[arg(long, value_delimiter = ',')]
-    workflows: Vec<String>,
-    /// Exit 1 when `--since` detects net new issues or findings, or when `check` finds errors.
-    #[arg(long)]
-    fail_on_regression: bool,
-    /// Exit 1 for newly accepted findings or checklist exceptions. Compare with the previous run
-    /// by default, or with runs finished at or before the commit given by `--since`.
-    #[arg(long)]
-    fail_on_debt_increase: bool,
-    /// Exit 1 for any check error or warning, doctor drift, blocking workflow finding, open fix, or
-    /// newly accepted debt. The report's `next` names the one command to run until it exits 0.
-    #[arg(long)]
-    strict_clean: bool,
-    /// Output format. Default: text on a terminal, json otherwise.
-    #[arg(long, value_enum)]
-    format: Option<Format>,
-    /// Maximum worker threads to use (overrides `RAYON_NUM_THREADS` and the default cap of 8).
-    #[arg(short = 'j', long, visible_alias = "threads", value_name = "NUM")]
-    pub(crate) jobs: Option<NonZeroUsize>,
+/// Options controlling read-only audit mode inside `xpd check`.
+#[derive(Debug)]
+pub(crate) struct AuditOptions {
+    pub(crate) paths: Vec<PathBuf>,
+    pub(crate) since: Option<String>,
+    pub(crate) workflows: Vec<String>,
+    pub(crate) fail_on_regression: bool,
+    pub(crate) fail_on_debt_increase: bool,
+    pub(crate) strict_clean: bool,
 }
 
 /// Summary of `xpd check` diagnostics for an audit run.
@@ -133,7 +100,7 @@ struct AuditTotals {
     open_fixes: usize,
 }
 
-/// Complete JSON report emitted by `xpd audit --format json`.
+/// Complete JSON report emitted by `xpd check --audit --format json`.
 #[derive(Debug, Serialize)]
 struct AuditReport {
     schema_version: u32,
@@ -144,8 +111,6 @@ struct AuditReport {
     workflows: Vec<WorkflowSummary>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     regressions: Vec<AuditRegression>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    doctor: Option<crate::doctor::DoctorAuditSummary>,
     totals: AuditTotals,
     regression: bool,
     debt_increased: bool,
@@ -180,9 +145,9 @@ struct SeverityCounts {
     hints: usize,
 }
 
-impl AuditArgs {
+impl AuditOptions {
     /// Runs the unified read-only audit and prints text or JSON output.
-    pub(crate) fn run(self, default: Format) -> Result<ExitCode> {
+    pub(crate) fn run(self, format: Format) -> Result<ExitCode> {
         let selected = resolve_workflows(&self.workflows)?;
         let top = ledger::git_repository(&self.paths[0]);
         let current_tree = Tree {
@@ -209,17 +174,9 @@ impl AuditArgs {
             Some(repo) => ledger::recorded_ledger_debt(repo, &selected, self.since.as_deref())?,
             None => BTreeMap::new(),
         };
-        let audit_root = if self.paths[0].is_dir() {
-            self.paths[0].clone()
-        } else {
-            self.paths[0]
-                .parent()
-                .map_or_else(|| PathBuf::from("."), Path::to_path_buf)
-        };
-        let doctor = crate::doctor::audit_summary(&audit_root);
-        let mut report = build_report(&self.paths, current, baseline, debt, doctor);
-        report.next = next_step::next_step(&report, &audit_root);
-        match self.format.unwrap_or(default) {
+        let mut report = build_report(&self.paths, current, baseline, debt);
+        report.next = next_step::next_step(&report);
+        match format {
             Format::Json => println!("{}", serde_json::to_string(&report)?),
             Format::Text => print!("{}", format_text(&report)),
         }
@@ -459,7 +416,6 @@ fn build_report(
     current: TreeAudit,
     baseline: Option<(String, Option<TreeAudit>)>,
     mut debt: BTreeMap<WorkflowId, RecordedDebt>,
-    doctor: Option<crate::doctor::DoctorAuditSummary>,
 ) -> AuditReport {
     let (since, base_issues, mut base_workflows) = match baseline {
         Some((commit, Some(base))) => (
@@ -500,18 +456,11 @@ fn build_report(
     } else {
         check.errors > 0
     };
-    let doctor_new_waivers = doctor.as_ref().map_or(0, |d| d.new_accepted_waivers);
-    let doctor_blocking = doctor
-        .as_ref()
-        .is_some_and(crate::doctor::DoctorAuditSummary::has_blocking);
-    let debt_increased = totals.new_accepted_findings > 0
-        || totals.new_accepted_checklist > 0
-        || doctor_new_waivers > 0;
+    let debt_increased = totals.new_accepted_findings > 0 || totals.new_accepted_checklist > 0;
     let strict_clean = check.errors == 0
         && check.warnings == 0
         && totals.workflow_findings == 0
         && totals.open_fixes == 0
-        && !doctor_blocking
         && !debt_increased;
     AuditReport {
         schema_version: 1,
@@ -523,7 +472,6 @@ fn build_report(
         check,
         workflows,
         regressions,
-        doctor,
         totals,
         regression,
         debt_increased,
@@ -762,21 +710,11 @@ fn format_text(report: &AuditReport) -> String {
             );
         }
     }
-    append_doctor_and_totals(&mut out, report);
+    append_totals(&mut out, report);
     out
 }
 
-fn append_doctor_and_totals(out: &mut String, report: &AuditReport) {
-    if let Some(doc) = &report.doctor {
-        let _ = writeln!(
-            out,
-            "Doctor: {} blocking changes, {} conflicts, {} waivers{}",
-            doc.blocking_changes,
-            doc.blocking_conflicts,
-            doc.accepted_waivers,
-            new_debt_note(doc.new_accepted_waivers)
-        );
-    }
+fn append_totals(out: &mut String, report: &AuditReport) {
     let totals = &report.totals;
     let _ = writeln!(
         out,

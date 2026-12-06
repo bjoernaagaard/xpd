@@ -79,7 +79,7 @@ A command adapter executes at the Git root of the measured tree and prints the s
 | [approve](approve/) | Approve a fix that changes an interface. |
 | [drop](drop/) | Record a reason for abandoning a fix. |
 
-See the [feature review guide](../../guides/feature-engineering/) for the review sequence and `xpd api xpd/recipe/feature-representation` for runnable examples across all bundled feature libraries.
+See the [feature review guide](../../guides/feature-engineering/) for the review sequence and `xpd find xpd/recipe/feature-representation` for runnable examples across all bundled feature libraries.
 
 ## Exit status
 

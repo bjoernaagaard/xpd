@@ -6,7 +6,6 @@ use serde_json::Value;
 
 use crate::ledger::adapter_runner::invoke_adapter;
 
-const PROFILE: &str = include_str!("../../py/profile.py");
 const RUNNER: &str = include_str!("../../py/data_facts.py");
 const RECORDED_TARGET: &str = "xpd-data-prep:";
 
@@ -149,13 +148,10 @@ pub(super) fn measure(spec: &str, directory: &Path) -> Result<Option<Facts>> {
     let Some(command) = command else {
         return Ok(None);
     };
-    let source = serde_json::to_string(PROFILE)?;
     let selected = target
         .as_ref()
         .map_or_else(|| Ok("None".to_owned()), serde_json::to_string)?;
-    let runner = format!(
-        "profile = {{\"__name__\": \"xpd_profile\"}}\nexec({source}, profile)\n{RUNNER}\nmain(profile, {selected})"
-    );
+    let runner = format!("{RUNNER}\nmain({selected})");
     let payload = invoke_adapter(&command, directory, &runner)?;
     ensure!(
         payload["columns"].is_array(),

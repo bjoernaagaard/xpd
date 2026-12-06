@@ -10,7 +10,7 @@ use std::collections::BTreeSet;
 use ast_grep_core::Node;
 
 use crate::graph_diagnostic::{Finding, Level};
-use crate::outline::{self, Function, Parameter};
+use crate::python_outline::{self as outline, Function, Parameter};
 use crate::syntax::{self, string_literal};
 
 /// Decorators that build nodes in a way this module does not read.

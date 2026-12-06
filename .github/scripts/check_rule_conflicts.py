@@ -77,9 +77,8 @@ def run(command: list[str], cwd: Path) -> str:
 
 
 def dump_scientific_spec() -> dict:
-    """Return the composed doctor spec with the scientific overlay from the active `xpd` binary."""
-    raw = run([*XPD, "doctor", "--dump-spec", "--overlay", "scientific"], Path.cwd())
-    return json.loads(raw)
+    """Return the local CI Ruff baseline configuration from `.github/ci-ruff-config.json`."""
+    return json.loads((Path(__file__).resolve().parents[1] / "ci-ruff-config.json").read_text())
 
 
 def settings_toml(spec: dict) -> str:
@@ -398,7 +397,7 @@ def main() -> None:
     spec = dump_scientific_spec()
     config = settings_toml(spec)
     samples = {str(path): path.read_text() for path in sorted(SAMPLES.rglob("*.py"))}
-    rules = json.loads(run([*XPD, "rules", "--builtin", "--format", "json"], Path.cwd()))
+    rules = json.loads(run([*XPD, "catalog", "--builtin", "--format", "json"], Path.cwd()))
     with tempfile.TemporaryDirectory() as scratch:
         root = Path(scratch).resolve()
         (root / "pyproject.toml").write_text(config)

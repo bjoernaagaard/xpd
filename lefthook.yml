@@ -93,7 +93,7 @@ pre-commit:
                 - name: sample marks
                   run: python3 .github/scripts/check_sample_marks.py "${CARGO_TARGET_DIR:-target}/debug/xpd"
                 - name: verify fixes
-                  run: '"${CARGO_TARGET_DIR:-target}/debug/xpd" rules verify-fixes samples --unsafe-fixes'
+                  run: '"${CARGO_TARGET_DIR:-target}/debug/examples/xtask" verify-fixes samples --unsafe-fixes --verify-plans'
                 - name: rule admission
                   run: '"${CARGO_TARGET_DIR:-target}/debug/examples/xtask" check-rule-admission'
                 - name: untangle external
@@ -120,15 +120,13 @@ ci:
         piped: true
         jobs:
           - name: build
-            run: cargo build --quiet --bin xpd --example xtask --example doctor_cases
+            run: cargo build --quiet --bin xpd --example xtask
           - name: verify wave
             group:
               parallel: true
               jobs:
                 - name: verify binary
                   group: *verify_binary
-                - name: post-edit hook
-                  run: node examples/verify_post_edit_hook.mjs "${CARGO_TARGET_DIR:-target}/debug/xpd"
                 - name: host supervision
                   run: python3 .github/scripts/check_host_supervision.py
                 - name: deny
@@ -137,8 +135,6 @@ ci:
                   run: python3 .github/scripts/check_rule_conflicts.py --xpd "${CARGO_TARGET_DIR:-target}/debug/xpd"
                 - name: ty conflicts
                   run: python3 .github/scripts/check_ty_conflicts.py --xpd "${CARGO_TARGET_DIR:-target}/debug/xpd"
-                - name: doctor cases
-                  run: '"${CARGO_TARGET_DIR:-target}/debug/examples/doctor_cases" "${CARGO_TARGET_DIR:-target}/debug/xpd"'
           - name: perf budget
             run: python3 .github/scripts/check_perf_budget.py "${CARGO_TARGET_DIR:-target}/debug/xpd"
 
