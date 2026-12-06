@@ -12,6 +12,7 @@ use ast_grep_language::SupportLang;
 use globset::{Glob, GlobBuilder, GlobSet, GlobSetBuilder};
 use serde::Deserialize;
 
+use crate::arrays;
 use crate::fix_safety::Applicability;
 use crate::frames;
 use crate::imports;
@@ -115,6 +116,9 @@ metadata! {
     /// The captured variable must hold a pandas frame at the start of the statement.
     #[serde(default)]
     frame: BTreeMap<String, frames::Role> => "frame",
+    /// The captured variable must satisfy `NumPy` array facts proven from the file.
+    #[serde(default)]
+    array: BTreeMap<String, arrays::ArrayReq> => "array",
     /// The minimum number of top-level frame statements for the rule to match a script.
     frame_script: Option<usize> => "frameScript",
     /// Drops a matched join call when both of its keys are proven unique.
@@ -155,7 +159,7 @@ impl Metadata {
             fields.retain(|key, _| matches!(key.as_str(), "fix" | "publicId"));
         }
         serde_json::from_value(value).context(
-            "metadata may hold fix: safe or unsafe, publicId: <name>, since: \"<version>\", until: \"<version>\", holds: { <VARIABLE>: <rule> }, unlessHolds: { <VARIABLE>: <rule> }, unlessImported: <rule>, style: house, frame: { <VARIABLE>: any or parameter } and frameScript: <count>",
+            "metadata may hold fix: safe or unsafe, publicId: <name>, since: \"<version>\", until: \"<version>\", holds: { <VARIABLE>: <rule> }, unlessHolds: { <VARIABLE>: <rule> }, unlessImported: <rule>, style: house, frame: { <VARIABLE>: any or parameter }, array: { <VARIABLE>: { ... } } and frameScript: <count>",
         )
     }
 }
@@ -204,6 +208,9 @@ pub(crate) struct Rule {
     /// From `metadata.frame`: each variable of the rule that must name a pandas frame, which
     /// `frames::holds` proves from the file.
     frames: Vec<(String, frames::Role)>,
+    /// From `metadata.array`: each variable of the rule that must satisfy static `NumPy` array
+    /// proofs from `arrays::Arrays`.
+    arrays: Vec<(String, arrays::ArrayReq)>,
     /// From `metadata.frameScript`: the fewest frame statements at the top of a module that
     /// make it a script, which `frames::script_start` counts.
     frame_script: Option<usize>,
@@ -264,6 +271,71 @@ fn frame_roles(
     Ok(roles.into_iter().collect())
 }
 
+/// The variables of `metadata.array` with their static requirements. Each must be a variable of
+/// the rule.
+fn array_reqs(
+    reqs: BTreeMap<String, arrays::ArrayReq>,
+    config: &RuleConfig<SupportLang>,
+) -> Result<Vec<(String, arrays::ArrayReq)>> {
+    for variable in reqs.keys() {
+        ensure!(
+            config.matcher.defined_vars().contains(variable.as_str()),
+            "metadata.array names ${variable}, which the rule does not match"
+        );
+    }
+    Ok(reqs.into_iter().collect())
+}
+
+/// Validates fix and Python-check metadata invariants for one parsed rule document.
+fn validate_rule_metadata(
+    metadata: &Metadata,
+    config: &RuleConfig<SupportLang>,
+    origin: Origin,
+) -> Result<(Option<Applicability>, bool)> {
+    ensure!(
+        metadata.structural_fix.is_none()
+            || (config.language == SupportLang::Python
+                && config.fixer.is_empty()
+                && metadata.rewrite.is_none()
+                && metadata.fix.is_some()),
+        "metadata.structuralFix requires a Python fix without a template"
+    );
+    ensure!(
+        metadata.rewrite.is_none()
+            || (config.language == SupportLang::Python
+                && config.fixer.is_empty()
+                && metadata.structural_fix.is_none()),
+        "metadata.rewrite requires a Python rule without fix: or metadata.structuralFix"
+    );
+    ensure!(
+        metadata.fix_plan.is_none() || config.language == SupportLang::Python,
+        "metadata.fixPlan works only in Python rules"
+    );
+    let fix_count = config.fixer.len()
+        + usize::from(metadata.structural_fix.is_some())
+        + usize::from(metadata.rewrite.is_some())
+        + usize::from(metadata.fix.is_some() && (metadata.rust_analyzer || metadata.workspace_fix));
+    let fix = origin.fix_policy().resolve(fix_count, metadata.fix)?;
+    let python_checks = origin != Origin::Structural && config.language == SupportLang::Python;
+    ensure!(
+        metadata.fix_imports.is_empty() || (python_checks && fix == Some(Applicability::Unsafe)),
+        "metadata.fixImports needs an unsafe fix in a Python rule pack"
+    );
+    ensure!(
+        python_checks
+            || (metadata.holds.is_empty()
+                && metadata.unless_holds.is_empty()
+                && metadata.unless_imported.is_none()
+                && metadata.frame.is_empty()
+                && metadata.array.is_empty()
+                && metadata.frame_script.is_none()
+                && !metadata.unless_keys_proven),
+        "metadata.holds, unlessHolds, unlessImported, frame, array, frameScript and unlessKeysProven read Python code, and the rule's language is {}",
+        config.language
+    );
+    Ok((fix, python_checks))
+}
+
 impl Rule {
     /// Document number `number`, from 1, of the rule file `source`. `pack` is the module of
     /// the pack that holds the file. Without one the rule is structural, and its package is
@@ -280,50 +352,9 @@ impl Rule {
         number: usize,
     ) -> Result<Self> {
         let metadata = Metadata::read(&config, origin)?;
-        ensure!(
-            metadata.structural_fix.is_none()
-                || (config.language == SupportLang::Python
-                    && config.fixer.is_empty()
-                    && metadata.rewrite.is_none()
-                    && metadata.fix.is_some()),
-            "metadata.structuralFix requires a Python fix without a template"
-        );
-        ensure!(
-            metadata.rewrite.is_none()
-                || (config.language == SupportLang::Python
-                    && config.fixer.is_empty()
-                    && metadata.structural_fix.is_none()),
-            "metadata.rewrite requires a Python rule without fix: or metadata.structuralFix"
-        );
-        ensure!(
-            metadata.fix_plan.is_none() || config.language == SupportLang::Python,
-            "metadata.fixPlan works only in Python rules"
-        );
-        let fix_count = config.fixer.len()
-            + usize::from(metadata.structural_fix.is_some())
-            + usize::from(metadata.rewrite.is_some())
-            + usize::from(
-                metadata.fix.is_some() && (metadata.rust_analyzer || metadata.workspace_fix),
-            );
-        let fix = origin.fix_policy().resolve(fix_count, metadata.fix)?;
-        let python_checks = origin != Origin::Structural && config.language == SupportLang::Python;
-        ensure!(
-            metadata.fix_imports.is_empty()
-                || (python_checks && fix == Some(Applicability::Unsafe)),
-            "metadata.fixImports needs an unsafe fix in a Python rule pack"
-        );
-        ensure!(
-            python_checks
-                || (metadata.holds.is_empty()
-                    && metadata.unless_holds.is_empty()
-                    && metadata.unless_imported.is_none()
-                    && metadata.frame.is_empty()
-                    && metadata.frame_script.is_none()
-                    && !metadata.unless_keys_proven),
-            "metadata.holds, unlessHolds, unlessImported, frame, frameScript and unlessKeysProven read Python code, and the rule's language is {}",
-            config.language
-        );
+        let (fix, python_checks) = validate_rule_metadata(&metadata, &config, origin)?;
         let frames = frame_roles(metadata.frame, &config)?;
+        let arrays = array_reqs(metadata.array, &config)?;
         let files = config.files.as_ref().map(glob_set).transpose()?;
         let ignores = config.ignores.as_ref().map(glob_set).transpose()?;
         let env = config.matcher.get_env(config.language);
@@ -373,6 +404,7 @@ impl Rule {
             unless_imported,
             style: metadata.style,
             frames,
+            arrays,
             frame_script: metadata.frame_script,
             unless_keys_proven: metadata.unless_keys_proven,
             required_tokens: &[],
@@ -472,12 +504,25 @@ impl Rule {
                 *script.get_or_init(|| frames.script_start(root, least)) == Some(found.node_id())
             })
         };
+        let arrays_cell = std::cell::OnceCell::new();
+        let arrays_ok = |found: &NodeMatch<'r, StrDoc<SupportLang>>| {
+            if self.arrays.is_empty() {
+                return true;
+            }
+            let array_facts = arrays_cell.get_or_init(|| arrays::Arrays::new(root));
+            let env = found.get_env();
+            self.arrays.iter().all(|(variable, req)| {
+                env.get_match(variable)
+                    .is_none_or(|usage| array_facts.holds(usage, req, env))
+            })
+        };
         let found: Vec<_> = matches
             .into_iter()
             .filter(|found| {
                 proven(found, &self.holds)
                     && (self.unless_holds.is_empty() || !proven(found, &self.unless_holds))
                     && is_frame(found)
+                    && arrays_ok(found)
                     && keys_unproven(found)
                     && starts_script(found)
             })
