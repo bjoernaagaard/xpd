@@ -49,21 +49,7 @@ pub(super) struct RustGraph {
     pub(super) modules: Vec<RustModule>,
     pub(super) edges: Vec<RustEdge>,
     pub(super) cycle_sccs: Vec<Vec<usize>>,
-    pub(super) cycle_nodes: BTreeSet<usize>,
     pub(super) orphan_nodes: BTreeSet<usize>,
-}
-
-impl RustGraph {
-    pub(super) fn tracked_import_pairs<'a>(
-        &'a self,
-        tracked: &'a HashMap<String, String>,
-    ) -> impl Iterator<Item = (&'a str, &'a str)> + 'a {
-        self.edges.iter().filter_map(|edge| {
-            let from = tracked.get(&self.modules[edge.from].shown)?;
-            let to = tracked.get(&self.modules[edge.to].shown)?;
-            Some((from.as_str(), to.as_str()))
-        })
-    }
 }
 
 /// Builds a Rust `mod` and `use` graph from pre-extracted [`RustModule`] facts.
@@ -76,7 +62,6 @@ pub(super) fn build_rust_graph_from_modules(
             modules: Vec::new(),
             edges: Vec::new(),
             cycle_sccs: Vec::new(),
-            cycle_nodes: BTreeSet::new(),
             orphan_nodes: BTreeSet::new(),
         };
     }
@@ -125,7 +110,6 @@ pub(super) fn build_rust_graph_from_modules(
         modules,
         edges,
         cycle_sccs,
-        cycle_nodes,
         orphan_nodes,
     }
 }

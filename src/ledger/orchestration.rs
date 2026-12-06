@@ -26,8 +26,6 @@ use super::gate_judge::{
 use super::model_evidence::{self, ModelEvidence};
 pub(super) use super::run_journal::{AnswerRecord, Answered, BenchTiming, Goal, WorkloadSource};
 use super::workflow_registry::{FeatureEvidencePolicy, WorkflowId};
-use crate::optimize::pytest_capture::PytestCaptureSnapshot;
-use crate::optimize::pytest_comparison::PytestFinishRecord;
 
 /// The name the orchestration is registered and started under.
 pub(crate) const ORCHESTRATION_NAME: &str = "LedgerRun";
@@ -163,10 +161,6 @@ pub(crate) struct JournalState {
     pub(super) model_evidence: Option<ModelEvidence>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) chart_evidence: Option<ChartEvidence>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(super) pytest_baseline: Option<PytestCaptureSnapshot>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(super) pytest_finish: Option<PytestFinishRecord>,
 }
 
 /// The stage that comes next, with what to do in it.
@@ -339,8 +333,6 @@ pub(crate) struct BaselineOutput {
     pub(super) model_evidence: Option<ModelEvidence>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) chart_evidence: Option<ChartEvidence>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(super) pytest_baseline: Option<PytestCaptureSnapshot>,
 }
 
 /// What `ValidatePlan` returns: the finding ids and per-figure checklist items of the working tree.
@@ -415,8 +407,6 @@ pub(crate) struct FinishOutput {
     pub(super) model_evidence: Option<ModelEvidence>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) chart_evidence: Option<ChartEvidence>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(super) pytest_finish: Option<PytestFinishRecord>,
 }
 
 /// One mutating command on the `commands` queue.
@@ -1020,7 +1010,6 @@ async fn apply_finish(ctx: &OrchestrationContext, state: &mut JournalState) -> R
     state.feature_evidence = output.feature_evidence;
     state.model_evidence = output.model_evidence;
     state.chart_evidence = output.chart_evidence;
-    state.pytest_finish = output.pytest_finish;
     state.finished = true;
     Ok(())
 }
@@ -1038,8 +1027,6 @@ fn journal_from_baseline(baseline: BaselineOutput) -> JournalState {
         feature_evidence: baseline.feature_evidence,
         model_evidence: baseline.model_evidence,
         chart_evidence: baseline.chart_evidence,
-        pytest_baseline: baseline.pytest_baseline,
-        pytest_finish: None,
         was: baseline.was,
         was_lines: baseline.was_lines,
         current_lines: baseline.was_lines,

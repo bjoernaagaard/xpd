@@ -7,35 +7,21 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::hash::{DefaultHasher, Hash, Hasher};
-use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-use crate::ledger::{FindingPlace, twins};
+use crate::ledger::twins;
 use crate::syntax::Node;
 
-use super::zones::{Zone, classify_file_zone};
-use super::{Finding, UntangleKind};
-
-/// The fewest tokens of a function or class that can be a look-alike. A shorter one resembles
-/// another by chance.
-const TOKENS: usize = 40;
 /// The fewest tokens of a function or class for commit-time `python/look-alike-definition`
 /// reporting. Twice the advisory floor so merging two definitions into one parameterized
 /// definition plus callers deletes code instead of adding wrapper overhead, while remaining
 /// invariant to line wrapping by formatters.
 const COMMIT_TOKENS: usize = 80;
-/// The fewest tokens of a module that can be a look-alike.
-const MODULE_TOKENS: usize = 200;
 /// How many tokens in a row make one piece of code that two definitions can share.
 const RUN: usize = 3;
 /// The share of code, in percent, that makes two definitions alike on its own.
 const ALIKE_PERCENT: usize = 80;
-/// The share of code, in percent, that makes two definitions alike when their parameters or
-/// the words of their names also agree.
-const ALIKE_WITH_NAME_PERCENT: usize = 60;
-/// The share of name words, in percent, that two names must have in common to agree.
-const NAME_PERCENT: usize = 50;
 /// The fewest parameters that make equal parameter lists a sign of the same job.
 const PARAMETERS: usize = 2;
 /// How many sketch values describe the code of one definition.
@@ -85,16 +71,6 @@ impl DefinitionKind {
             Self::Module => "modules",
         }
     }
-}
-
-/// How strictly two definitions must match to be reported as look-alikes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum MatchMode {
-    /// Advisory `xpd untangle` report: uses both the plain and name/parameter similarity bars.
-    Advisory,
-    /// Commit-time `python/look-alike-definition` check: uses only `ALIKE_PERCENT`, skips
-    /// same-named methods on different classes, and requires `COMMIT_TOKENS`.
-    CommitTime,
 }
 
 /// One function, class or module of a file, as far as look-alikes need it.
@@ -310,11 +286,7 @@ pub(crate) fn definitions(root: &Node<'_>) -> Vec<Definition> {
         .into_iter()
         .filter_map(|span| {
             let (first, end) = span.leaves;
-            let fewest = match span.kind {
-                DefinitionKind::Module => MODULE_TOKENS,
-                DefinitionKind::Function | DefinitionKind::Class => TOKENS,
-            };
-            if end - first < fewest {
+            if span.kind == DefinitionKind::Module || end - first < COMMIT_TOKENS {
                 return None;
             }
             let texts: Vec<&str> = leaves[first..end].iter().map(|leaf| leaf.text).collect();
@@ -335,25 +307,6 @@ pub(crate) fn definitions(root: &Node<'_>) -> Vec<Definition> {
             })
         })
         .collect()
-}
-
-/// The words of a name, in lower case: `load_priceData` gives `load`, `price` and `data`.
-fn name_words(name: &str) -> BTreeSet<String> {
-    let mut words = BTreeSet::new();
-    let mut word = String::new();
-    for letter in name.chars() {
-        let starts_word = letter.is_uppercase() && word.chars().any(char::is_lowercase);
-        if (!letter.is_alphanumeric() || starts_word) && !word.is_empty() {
-            words.insert(std::mem::take(&mut word).to_lowercase());
-        }
-        if letter.is_alphanumeric() {
-            word.push(letter);
-        }
-    }
-    if !word.is_empty() {
-        words.insert(word.to_lowercase());
-    }
-    words
 }
 
 /// How many values the sorted lists `a` and `b` share.
@@ -392,10 +345,6 @@ type At = (usize, usize);
 struct Likeness {
     /// The share of code they have in common, in percent.
     code: usize,
-    same_parameters: bool,
-    /// The name words they have in common, when enough of them agree. Empty for equal names,
-    /// which methods of one protocol share without doing the same work.
-    words: Vec<String>,
 }
 
 /// Whether `a` and `b` are same-named methods on different classes implementing one interface.
@@ -409,39 +358,13 @@ fn same_named_methods_of_different_classes(a: &Definition, b: &Definition) -> bo
         )
 }
 
-fn likeness(
-    a: &Definition,
-    name_a: &str,
-    b: &Definition,
-    name_b: &str,
-    mode: MatchMode,
-) -> Option<Likeness> {
+fn likeness(a: &Definition, b: &Definition) -> Option<Likeness> {
     if a.exact == b.exact {
         return None;
     }
     let shared = shared_count(&a.runs, &b.runs);
     let code = shared * 100 / (a.runs.len() + b.runs.len() - shared).max(1);
-    let same_parameters = a.parameters.len() >= PARAMETERS && a.parameters == b.parameters;
-    let (words_a, words_b) = (name_words(name_a), name_words(name_b));
-    let common: Vec<String> = words_a.intersection(&words_b).cloned().collect();
-    let all = words_a.union(&words_b).count().max(1);
-    let words = if name_a != name_b && common.len() * 100 >= all * NAME_PERCENT {
-        common
-    } else {
-        Vec::new()
-    };
-    let alike = match mode {
-        MatchMode::Advisory => {
-            code >= ALIKE_PERCENT
-                || (code >= ALIKE_WITH_NAME_PERCENT && (same_parameters || !words.is_empty()))
-        }
-        MatchMode::CommitTime => code >= ALIKE_PERCENT,
-    };
-    alike.then_some(Likeness {
-        code,
-        same_parameters,
-        words,
-    })
+    (code >= ALIKE_PERCENT).then_some(Likeness { code })
 }
 
 /// The pairs of definitions worth comparing: those that share a band of their sketches or a
@@ -507,23 +430,8 @@ impl Files<'_> {
         outer.0 == inner.0 && outer != inner && a.lines.0 <= b.lines.0 && b.lines.1 <= a.lines.1
     }
 
-    /// The pairs of definitions that are alike. A pair inside a pair of alike classes or
-    /// modules is left out, so each look-alike is named once, at its full size.
-    fn alike_pairs(&self) -> Vec<(At, At, Likeness)> {
-        let compared: Vec<At> = (self.files.iter().enumerate())
-            .filter(|(_, (file, _))| {
-                let zone = classify_file_zone(Path::new(file));
-                zone != Zone::Test && !zone.is_generated_or_vendor()
-            })
-            .flat_map(|(file, (_, definitions))| {
-                (0..definitions.len()).map(move |index| (file, index))
-            })
-            .collect();
-        self.alike_pairs_for(&compared, MatchMode::Advisory)
-    }
-
     /// Computes look-alike pairs among `compared`, dropping pairs nested inside outer pairs.
-    fn alike_pairs_for(&self, compared: &[At], mode: MatchMode) -> Vec<(At, At, Likeness)> {
+    fn alike_pairs_for(&self, compared: &[At]) -> Vec<(At, At, Likeness)> {
         let mut alike: Vec<(At, At, Likeness)> = (candidate_pairs(self.files, compared)
             .into_iter())
         .filter(|&(first, other)| !self.contains(first, other) && !self.contains(other, first))
@@ -532,10 +440,10 @@ impl Files<'_> {
             if a.kind != b.kind {
                 return None;
             }
-            if mode == MatchMode::CommitTime && same_named_methods_of_different_classes(a, b) {
+            if same_named_methods_of_different_classes(a, b) {
                 return None;
             }
-            let found = likeness(a, self.name_of(first), b, self.name_of(other), mode)?;
+            let found = likeness(a, b)?;
             Some((first, other, found))
         })
         .collect();
@@ -550,45 +458,6 @@ impl Files<'_> {
             })
         });
         alike
-    }
-
-    /// The finding for the definitions `members`, of which `closest` are the most alike.
-    fn finding(&self, members: &BTreeSet<At>, closest: &(At, At, Likeness)) -> Finding {
-        let (first, other, found) = closest;
-        let mut shares = vec![format!("{}% of their code", found.code)];
-        if found.same_parameters {
-            let parameters = self.definition(*first).parameters.join(", ");
-            shares.push(format!("the parameters `{parameters}`"));
-        }
-        if !found.words.is_empty() {
-            shares.push(format!("the name words `{}`", found.words.join("`, `")));
-        }
-        let mut names: Vec<String> = (members.iter().take(NAMES_SHOWN))
-            .map(|&at| format!("`{}`", self.name_of(at)))
-            .collect();
-        if members.len() > NAMES_SHOWN {
-            names.push(format!("{} more", members.len() - NAMES_SHOWN));
-        }
-        Finding {
-            kind: UntangleKind::LookAlike,
-            key: (members.iter())
-                .map(|&at| format!("{}\t{}", self.files[at.0].0, self.name_of(at)))
-                .collect::<Vec<_>>()
-                .join("\n"),
-            places: (members.iter())
-                .map(|&at| FindingPlace::lines(self.files[at.0].0, self.definition(at).lines))
-                .collect(),
-            evidence: format!(
-                "These {} {} do much the same work ({}). `{}` and `{}` share {}.",
-                members.len(),
-                self.definition(*first).kind.plural(),
-                names.join(", "),
-                self.name_of(*first),
-                self.name_of(*other),
-                shares.join(", ")
-            ),
-            weight: (members.iter()).map(|&at| self.definition(at).tokens).sum(),
-        }
     }
 }
 
@@ -618,23 +487,6 @@ fn group_alike_pairs(alike: &[AlikePair]) -> Vec<(BTreeSet<At>, &AlikePair)> {
         .collect()
 }
 
-/// The look-alikes among the files people write. Tests repeat their setup on purpose, and
-/// generated and vendored files are not refactored by hand.
-pub(super) fn look_alike_findings(files: &[(&str, &[Definition])]) -> Vec<Finding> {
-    let stems = (files.iter())
-        .map(|(file, _)| {
-            let stem = Path::new(file).file_stem();
-            stem.map_or_else(String::new, |stem| stem.to_string_lossy().into_owned())
-        })
-        .collect();
-    let surveyed = Files { files, stems };
-    let alike = surveyed.alike_pairs();
-    group_alike_pairs(&alike)
-        .into_iter()
-        .map(|(members, closest)| surveyed.finding(&members, closest))
-        .collect()
-}
-
 /// Runs the look-alike detector on definitions within a single parsed file and maps each
 /// look-alike group's earliest definition line (1-indexed) to its commit-time diagnostic message.
 pub(crate) fn same_file_look_alike_messages(root: &Node<'_>) -> HashMap<usize, String> {
@@ -653,7 +505,7 @@ pub(crate) fn same_file_look_alike_messages(root: &Node<'_>) -> HashMap<usize, S
         files: &files,
         stems: vec![String::new()],
     };
-    let alike = surveyed.alike_pairs_for(&compared, MatchMode::CommitTime);
+    let alike = surveyed.alike_pairs_for(&compared);
     let mut messages = HashMap::new();
     for (members, closest) in group_alike_pairs(&alike) {
         let mut ordered: Vec<At> = members.iter().copied().collect();

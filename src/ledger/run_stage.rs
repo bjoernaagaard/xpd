@@ -8,11 +8,6 @@ use std::process::ExitCode;
 use anyhow::{Result, ensure};
 use serde::Serialize;
 
-use crate::optimize::pytest_capture::read_pytest_capture;
-use crate::optimize::pytest_comparison::{
-    PytestComparison, PytestFinishRecord, WorkloadAcknowledgement, WorkloadVerdict,
-    collect_changed_test_blobs, compare_snapshots,
-};
 use crate::output::Format;
 
 use super::chart_evidence::ChartEvidence;
@@ -82,9 +77,6 @@ pub(crate) enum Action {
         /// Replace a run that is not finished.
         #[arg(long)]
         restart: bool,
-        /// Optional version 1 pytest capture manifest recorded on the baseline commit (`optimize` only).
-        #[arg(long, value_name = "MANIFEST")]
-        pytest_capture: Option<PathBuf>,
     },
     /// Record the plan of a round: the fixes in order, and the findings that are right as they
     /// are.
@@ -135,17 +127,7 @@ pub(crate) enum Action {
     Status,
     /// End the run: compare findings, line count and benchmark timing with the start commit.
     /// Exit 1 while a fix is open or a new finding has no reason.
-    Finish {
-        /// Version 1 pytest capture manifest recorded on the evaluated candidate commit (`optimize` only).
-        #[arg(long, value_name = "MANIFEST")]
-        pytest_capture: Option<PathBuf>,
-        /// Canonical comparison digest acknowledging a reviewed workload change (`optimize` only).
-        #[arg(long, value_name = "DIGEST")]
-        ack_workload: Option<String>,
-        /// Non-empty explanation recorded alongside `--ack-workload` (`optimize` only).
-        #[arg(long, value_name = "TEXT")]
-        reason: Option<String>,
-    },
+    Finish,
 }
 
 fn validate_action_flags(workflow: WorkflowId, action: &Action) -> Result<()> {
@@ -170,39 +152,7 @@ fn validate_action_flags(workflow: WorkflowId, action: &Action) -> Result<()> {
                     ..
                 }
             ),
-        "--all-modules is only available for module-question workflows (discover, dspy, harden, untangle, optimize)"
-    );
-    ensure!(
-        !spec.benchmark.requires_workload()
-            || !matches!(
-                action,
-                Action::Start {
-                    bench: None,
-                    adapter: None,
-                    ..
-                }
-            ),
-        "xpd optimize start requires a real project workload via `--bench \"<command>\"` or `--adapter <file>`; if the project has no runnable benchmark, skip optimize"
-    );
-    ensure!(
-        workflow == WorkflowId::Optimize
-            || !matches!(
-                action,
-                Action::Start {
-                    pytest_capture: Some(_),
-                    ..
-                } | Action::Finish {
-                    pytest_capture: Some(_),
-                    ..
-                } | Action::Finish {
-                    ack_workload: Some(_),
-                    ..
-                } | Action::Finish {
-                    reason: Some(_),
-                    ..
-                }
-            ),
-        "--pytest-capture, --ack-workload, and --reason are only available for xpd optimize"
+        "--all-modules is only available for module-question workflows (dspy)"
     );
     Ok(())
 }
@@ -347,7 +297,7 @@ pub(super) fn run_ledger_action<K: LedgerKind, R: Serialize>(
                 .map(|entry| (entry.legacy_id, entry.id))
                 .collect())
         };
-    let (journal, kept, pytest_comparison) =
+    let (journal, kept) =
         execute_durable_stage::<K>(action, &workspace, &here, workflow, &found, &renamed)?;
     let cached_pairs = last_head_checklist.into_inner();
     let coverage = compute_stage_coverage(
@@ -357,13 +307,7 @@ pub(super) fn run_ledger_action<K: LedgerKind, R: Serialize>(
         cached_pairs.as_deref(),
         &surveyed,
     );
-    print_stage_result(
-        workflow,
-        format,
-        &journal,
-        coverage,
-        pytest_comparison.as_ref(),
-    )?;
+    print_stage_result(workflow, format, &journal, coverage)?;
     Ok(if kept {
         ExitCode::SUCCESS
     } else {
@@ -514,7 +458,6 @@ fn print_stage_result(
     format: Format,
     journal: &RunJournal,
     coverage: Option<ReviewCoverage>,
-    pytest_comparison: Option<&PytestComparison>,
 ) -> Result<()> {
     match format {
         Format::Json => {
@@ -525,34 +468,17 @@ fn print_stage_result(
             if let Some(coverage) = coverage {
                 summary["coverage"] = serde_json::to_value(coverage)?;
             }
-            let mut body = serde_json::json!({
+            let body = serde_json::json!({
                 "run": journal,
                 "summary": summary,
                 "next": journal.next(workflow),
             });
-            if let Some(comparison) = pytest_comparison {
-                body["pytest_comparison"] = serde_json::to_value(comparison)?;
-            }
             println!("{body}");
         }
         Format::Text => {
             print!("{}", journal.text(workflow));
             if let Some(coverage) = coverage {
                 println!("  {}", coverage.summary_line());
-            }
-            if let Some(comparison) = pytest_comparison {
-                println!(
-                    "  pytest workload comparison: {:?} (digest {})",
-                    comparison.verdict, comparison.comparison_digest
-                );
-                if !comparison.changed_source_blobs.is_empty() {
-                    let paths: Vec<&str> = comparison
-                        .changed_source_blobs
-                        .iter()
-                        .map(|blob| blob.path.as_str())
-                        .collect();
-                    println!("  changed test/config files: {}", paths.join(", "));
-                }
             }
         }
     }
@@ -604,7 +530,7 @@ fn execute_durable_stage<K: LedgerKind>(
     workflow: WorkflowId,
     found: SurveyProbe<'_>,
     renamed: Renamed<'_>,
-) -> Result<(RunJournal, bool, Option<PytestComparison>)> {
+) -> Result<(RunJournal, bool)> {
     quiet_runtime_logs();
     let store = WorktreeRunStore::open(workspace, workflow)?;
     let _lock = match action {
@@ -626,7 +552,6 @@ fn execute_durable_stage<K: LedgerKind>(
         all_modules,
         restart,
         working_tree,
-        pytest_capture,
     } = action
     {
         let bench = bench.map(|cmd| (cmd, bench_runs));
@@ -638,15 +563,13 @@ fn execute_durable_stage<K: LedgerKind>(
             target,
             all_modules,
             restart,
-            pytest_capture: pytest_capture.as_deref(),
             mode: if working_tree {
                 StartMode::WorkingTree
             } else {
                 StartMode::CleanHead
             },
         };
-        let (journal, kept) = start_run(&store, workspace, here, latest.as_ref(), started, found)?;
-        return Ok((journal, kept, None));
+        return start_run(&store, workspace, here, latest.as_ref(), started, found);
     }
     let (generation, journal) = open_run(latest.as_ref(), workflow)?;
     let at = RunHandle {
@@ -657,19 +580,10 @@ fn execute_durable_stage<K: LedgerKind>(
     };
     match action {
         Action::Start { .. } => unreachable!("a start returned above"),
-        Action::Status => Ok((at.journal, true, None)),
-        Action::Plan { file } => {
-            let (journal, kept) = plan_run::<K>(&at, &plan_text(here, &file)?, found)?;
-            Ok((journal, kept, None))
-        }
-        Action::Approve { fix } => {
-            let (journal, kept) = approve_run(at, fix)?;
-            Ok((journal, kept, None))
-        }
-        Action::Drop { fix, reason } => {
-            let (journal, kept) = drop_run(at, fix, reason)?;
-            Ok((journal, kept, None))
-        }
+        Action::Status => Ok((at.journal, true)),
+        Action::Plan { file } => plan_run::<K>(&at, &plan_text(here, &file)?, found),
+        Action::Approve { fix } => approve_run(at, fix),
+        Action::Drop { fix, reason } => drop_run(at, fix, reason),
         Action::Gate {
             fix,
             working_tree,
@@ -683,21 +597,9 @@ fn execute_durable_stage<K: LedgerKind>(
             } else {
                 GateMode::Committed
             };
-            let (journal, kept) = gate_run(at, &fix, mode, commit.as_deref(), found)?;
-            Ok((journal, kept, None))
+            gate_run(at, &fix, mode, commit.as_deref(), found)
         }
-        Action::Finish {
-            pytest_capture,
-            ack_workload,
-            reason,
-        } => finish_run(
-            at,
-            here,
-            pytest_capture.as_deref(),
-            ack_workload.as_deref(),
-            reason.as_deref(),
-            found,
-        ),
+        Action::Finish => finish_run(at, found),
     }
 }
 
@@ -710,7 +612,6 @@ struct StartedArgs<'a> {
     target: Option<String>,
     all_modules: bool,
     restart: bool,
-    pytest_capture: Option<&'a Path>,
     mode: StartMode,
 }
 
@@ -770,7 +671,6 @@ fn start_run(
         (started.adapter, started.target),
         review_scope,
         started.mode,
-        started.pytest_capture,
         found,
     )?;
     if let Some(open) = open {
@@ -914,93 +814,7 @@ fn gate_run(
     Ok((journal, false))
 }
 
-enum PytestFinishEval {
-    Skip,
-    Blocked(PytestComparison),
-    Ready(PytestFinishRecord),
-}
-
-fn evaluate_pytest_finish(
-    at: &RunHandle<'_>,
-    here: &Path,
-    pytest_capture: Option<&Path>,
-    ack_workload: Option<&str>,
-    reason: Option<&str>,
-) -> Result<PytestFinishEval> {
-    let Some(baseline) = at.journal.pytest_baseline.as_ref() else {
-        ensure!(
-            pytest_capture.is_none() && ack_workload.is_none() && reason.is_none(),
-            "this run has no recorded baseline --pytest-capture; start a run with `--pytest-capture <BASE>` to compare workloads"
-        );
-        return Ok(PytestFinishEval::Skip);
-    };
-    let manifest_arg = pytest_capture.ok_or_else(|| {
-        anyhow::anyhow!(
-            "this optimize run recorded a baseline --pytest-capture; pass `--pytest-capture <AFTER>` to `xpd optimize finish`"
-        )
-    })?;
-    let manifest_path = here.join(manifest_arg);
-    let head = at.workspace.head()?;
-    let mut roots: Vec<PathBuf> = at
-        .journal
-        .paths
-        .iter()
-        .map(|p| at.workspace.top.join(p))
-        .collect();
-    roots.push(at.workspace.top.clone());
-    let after = read_pytest_capture(&manifest_path, &roots)?;
-    ensure!(
-        after.revision == head,
-        "pytest capture revision {} does not match evaluated candidate commit {head}",
-        after.revision
-    );
-    let changed_blobs = collect_changed_test_blobs(&at.workspace.top, &at.journal.base, &head)?;
-    let comparison = compare_snapshots(baseline, &after.snapshot(), changed_blobs);
-    match comparison.verdict {
-        WorkloadVerdict::HardBlocked => {
-            eprintln!(
-                "xpd: pytest workload comparison hard-blocked finish (digest {})",
-                comparison.comparison_digest
-            );
-            Ok(PytestFinishEval::Blocked(comparison))
-        }
-        WorkloadVerdict::ReviewRequired => {
-            let ack = ack_workload.map_or("", str::trim);
-            let why = reason.map_or("", str::trim);
-            if ack != comparison.comparison_digest || why.is_empty() {
-                eprintln!(
-                    "xpd: pytest workload change requires review. Inspect changed files and rerun with `--ack-workload {} --reason \"...\"`",
-                    comparison.comparison_digest
-                );
-                return Ok(PytestFinishEval::Blocked(comparison));
-            }
-            Ok(PytestFinishEval::Ready(PytestFinishRecord {
-                verdict: WorkloadVerdict::ReviewedWorkloadChange,
-                acknowledgement: Some(WorkloadAcknowledgement {
-                    digest: ack.to_owned(),
-                    reason: why.to_owned(),
-                }),
-                comparison,
-            }))
-        }
-        WorkloadVerdict::UnchangedWorkload | WorkloadVerdict::ReviewedWorkloadChange => {
-            Ok(PytestFinishEval::Ready(PytestFinishRecord {
-                verdict: WorkloadVerdict::UnchangedWorkload,
-                acknowledgement: None,
-                comparison,
-            }))
-        }
-    }
-}
-
-fn finish_run(
-    at: RunHandle<'_>,
-    here: &Path,
-    pytest_capture: Option<&Path>,
-    ack_workload: Option<&str>,
-    reason: Option<&str>,
-    found: SurveyProbe<'_>,
-) -> Result<(RunJournal, bool, Option<PytestComparison>)> {
+fn finish_run(at: RunHandle<'_>, found: SurveyProbe<'_>) -> Result<(RunJournal, bool)> {
     ensure!(
         !at.journal.finished,
         "the run is finished. `xpd {} start` starts another.",
@@ -1015,19 +829,10 @@ fn finish_run(
         && let Some(open) = at.journal.open()
     {
         eprintln!("xpd: the fix {} is still open", open.id);
-        return Ok((at.journal, false, None));
+        return Ok((at.journal, false));
     }
     require_locked_feature_head(&at.journal, at.workspace)?;
-    let pytest_finish =
-        match evaluate_pytest_finish(&at, here, pytest_capture, ack_workload, reason)? {
-            PytestFinishEval::Skip => None,
-            PytestFinishEval::Blocked(comparison) => {
-                return Ok((at.journal, false, Some(comparison)));
-            }
-            PytestFinishEval::Ready(record) => Some(record),
-        };
     let surveyed = measure_finish(&at.journal, at.workspace, found)?;
-    let comparison_preview = pytest_finish.as_ref().map(|rec| rec.comparison.clone());
     let measurements = LocalMeasurements {
         finish: Some(FinishOutput {
             checklist_requires_na: surveyed
@@ -1044,7 +849,6 @@ fn finish_run(
             feature_evidence: surveyed.feature_evidence.clone(),
             model_evidence: surveyed.model_evidence.clone(),
             chart_evidence: surveyed.chart_evidence.clone(),
-            pytest_finish,
         }),
         ..at.measurements()
     };
@@ -1052,12 +856,12 @@ fn finish_run(
     if receipt.outcome == ReceiptOutcome::Applied {
         report_finish(&journal, &surveyed);
         remove_if_present(&migrated_path(&at.workspace.journal))?;
-        return Ok((journal, true, comparison_preview));
+        return Ok((journal, true));
     }
     let unexplained = unexplained_findings(&journal, &surveyed);
     if !unexplained.is_empty() {
         report_unexplained(&surveyed, &unexplained);
-        return Ok((journal, false, comparison_preview));
+        return Ok((journal, false));
     }
     let unanswered = unanswered_checklist(&journal, &surveyed);
     ensure!(
@@ -1066,7 +870,7 @@ fn finish_run(
         receipt.detail.unwrap_or_default()
     );
     report_unanswered(&unanswered);
-    Ok((journal, false, comparison_preview))
+    Ok((journal, false))
 }
 
 /// What to try when a gate that compared several commits did not keep the fix: the gate

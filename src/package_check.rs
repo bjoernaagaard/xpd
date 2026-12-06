@@ -187,6 +187,7 @@ pub(crate) fn missing(
                 fix: None,
                 fix_plan: None,
                 help: pack.page(&check.id),
+                related: Vec::new(),
             })
         })
         .collect())

@@ -1,6 +1,6 @@
 //! Directed Python module import graph, Tarjan cycle detection, and orphan/facade/single-use checks.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 
 use crate::imports::ImportScope;
@@ -77,39 +77,12 @@ pub(super) fn volatile_edges<'a>(
     findings
 }
 
-/// One resolved import edge between two surveyed Python modules.
+/// One resolved import edge between two surveyed modules.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct ModuleImportEdge {
     pub(super) from: usize,
     pub(super) to: usize,
     pub(super) eager: bool,
-}
-
-/// Every resolved import edge between surveyed Python modules, noting whether an eager
-/// top-level import connects the pair.
-pub(super) fn resolve_module_edges(modules: &[SurveyedModule]) -> Vec<ModuleImportEdge> {
-    let graph = ModuleImportGraph::new(modules);
-    let mut found = Vec::new();
-    for (from, targets) in graph.imports.iter().enumerate() {
-        for &to in targets.keys() {
-            let eager = graph.eager_imports[from].contains_key(&to);
-            found.push(ModuleImportEdge { from, to, eager });
-        }
-    }
-    found
-}
-
-/// Each import between two tracked modules, as the importer and the imported module.
-pub(super) fn tracked_import_pairs(modules: &[SurveyedModule]) -> HashSet<(&str, &str)> {
-    let graph = ModuleImportGraph::new(modules);
-    let tracked = |module: usize| modules[module].tracked.as_deref();
-    (graph.imports.iter().enumerate())
-        .flat_map(|(importer, imports)| {
-            imports
-                .keys()
-                .filter_map(move |&imported| Some((tracked(importer)?, tracked(imported)?)))
-        })
-        .collect()
 }
 
 /// Which module imports which, by the index of each in the list of surveyed modules.

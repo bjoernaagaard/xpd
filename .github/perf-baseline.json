@@ -1,12 +1,12 @@
 {
-  "optimize-start": {
-    "max": 0.4541,
-    "median": 0.4396,
-    "min": 0.3337
+  "check-python": {
+    "max": 0.0198,
+    "median": 0.0191,
+    "min": 0.0163
   },
   "untangle-subpath": {
-    "max": 0.073,
-    "median": 0.0583,
-    "min": 0.0486
+    "max": 0.0586,
+    "median": 0.0475,
+    "min": 0.0452
   }
 }

@@ -1,0 +1,8 @@
+id: import-cycle
+language: python
+severity: warning
+message: These modules import each other in a cycle. Break the cycle by moving shared types or helpers into a lower layer.
+rule:
+  kind: module
+metadata:
+  rustAnalyzer: true

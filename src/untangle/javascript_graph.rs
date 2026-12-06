@@ -3,6 +3,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::path::{Component, Path, PathBuf};
 
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::javascript::{self, JsBindings};
@@ -26,6 +27,7 @@ const SINGLE_USE_MIN_LOC: usize = 20;
 /// Maximum lines for a single-use JS/TS helper module to be flagged as an inlining candidate.
 const SINGLE_USE_MAX_LOC: usize = 300;
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub(super) struct Module {
     pub(super) shown: String,
     pub(super) tracked: Option<String>,

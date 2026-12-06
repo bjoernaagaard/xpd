@@ -127,6 +127,14 @@ impl Workspace {
             fix,
             scan::collect_scanned(results),
         )?;
+        let scanned = attach_workspace_rules(
+            &workspace.root,
+            paths,
+            &workspace.catalog,
+            &files,
+            None,
+            scanned,
+        )?;
         Ok((workspace, scanned))
     }
 
@@ -153,6 +161,7 @@ impl Workspace {
         if misses.is_empty() {
             ctx.catalog
                 .add_manifest_package_checks(ctx.selected.as_ref(), installed)?;
+            ctx.catalog.add_untangle_pack(ctx.selected.as_ref())?;
         } else {
             let (needed, corpus_tokens) = collect_corpus_hints(&ctx.sources, &misses);
             let local = ctx.catalog.packs.clone();
@@ -200,7 +209,14 @@ impl Workspace {
             .into_iter()
             .map(|linted| linted.map(|l| (l, 0, None)))
             .collect();
-        let scanned = scan::collect_scanned(per_file);
+        let scanned = attach_workspace_rules(
+            &ctx.root,
+            paths,
+            &ctx.catalog,
+            &ctx.files,
+            Some(&ctx.sources),
+            scan::collect_scanned(per_file),
+        )?;
         Ok((ctx.into_workspace(), scanned))
     }
 
@@ -429,57 +445,6 @@ impl Workspace {
         })
     }
 
-    /// Opens a rule workspace compiled only for the rules of `track` and modules in `needed`.
-    pub(crate) fn open_track_rules(
-        root: PathBuf,
-        languages: LocalRuleLanguages,
-        track: pack::TrackRuleSet,
-        needed: Option<&HashSet<&str>>,
-    ) -> Result<Self> {
-        let settings = Settings::find(&root)?;
-        let environment = inventory(Venv::find_from(&root));
-        let config = Catalog::config(&root, None)?;
-        let catalog = Catalog::load_track_rules(
-            config.as_deref(),
-            distributions(&environment),
-            settings.style,
-            languages,
-            track,
-            needed,
-        )?;
-        Ok(Self {
-            root,
-            settings,
-            catalog: Arc::new(catalog),
-            environment,
-        })
-    }
-
-    /// Opens a bundled-only rule workspace compiled only for `track` and modules in `needed`.
-    pub(crate) fn bundled_track(
-        style: Style,
-        track: pack::TrackRuleSet,
-        needed: Option<&HashSet<&str>>,
-    ) -> Result<Self> {
-        let catalog = Catalog::load_track_rules(
-            None,
-            None,
-            style,
-            LocalRuleLanguages::Ledger,
-            track,
-            needed,
-        )?;
-        Ok(Self {
-            root: PathBuf::new(),
-            settings: Settings {
-                style,
-                ..Settings::default()
-            },
-            catalog: Arc::new(catalog),
-            environment: None,
-        })
-    }
-
     pub(crate) fn bundled(style: Style) -> Result<Self> {
         Ok(Self {
             root: PathBuf::new(),
@@ -493,7 +458,7 @@ impl Workspace {
     }
 
     pub(crate) fn collect_files(&self, paths: &[PathBuf]) -> Result<Vec<PathBuf>> {
-        scan::collect_files(&self.root, paths, &self.catalog)
+        scan::collect_files(&self.root, paths, &self.catalog, &self.settings)
     }
 
     pub(crate) fn scan_files(
@@ -562,6 +527,45 @@ impl CheckContext {
     }
 }
 
+fn attach_workspace_rules(
+    root: &Path,
+    paths: &[PathBuf],
+    catalog: &Catalog,
+    files: &[PathBuf],
+    preloaded_sources: Option<&[Option<String>]>,
+    mut scanned: Scanned,
+) -> Result<Scanned> {
+    use rayon::prelude::*;
+
+    if !paths.iter().any(|path| root.join(path).is_dir()) {
+        return Ok(scanned);
+    }
+    let loaded;
+    let sources = if let Some(existing) = preloaded_sources {
+        existing
+    } else {
+        loaded = files
+            .par_iter()
+            .map(|path| {
+                let disk = root.join(path);
+                crate::source::read_source(File {
+                    path,
+                    disk: Some(&disk),
+                })
+            })
+            .collect::<Vec<_>>();
+        &loaded
+    };
+    let pass = crate::workspace_rules::run(root, paths, catalog, files, sources)?;
+    if !pass.issues.is_empty() {
+        scanned.issues.extend(pass.issues);
+    }
+    if !pass.consumed_suppressions.is_empty() {
+        crate::suppression::drop_consumed_unused(&mut scanned.issues, &pass.consumed_suppressions);
+    }
+    Ok(scanned)
+}
+
 fn prepare_check_context(
     root: PathBuf,
     config: Option<&Path>,
@@ -576,7 +580,7 @@ fn prepare_check_context(
     let config = Catalog::config(&root, config)?;
     let (catalog, selected) =
         Catalog::check_local(config.as_deref(), installed, settings.style, filters)?;
-    let files = scan::collect_files(&root, paths, &catalog)?;
+    let files = scan::collect_files(&root, paths, &catalog, &settings)?;
     let sources: Vec<Option<String>> = files
         .par_iter()
         .map(|path| {

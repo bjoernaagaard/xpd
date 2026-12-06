@@ -478,9 +478,6 @@ pub(crate) const fn recommended(workflow: WorkflowId) -> &'static [RecommendedPa
         WorkflowId::MathOpt => MATH_OPT_PACKAGES,
         WorkflowId::Modeling => MODELING_PACKAGES,
         WorkflowId::TimeSeries => TIME_SERIES_PACKAGES,
-        WorkflowId::Discover | WorkflowId::Harden | WorkflowId::Optimize | WorkflowId::Untangle => {
-            &[]
-        }
     }
 }
 

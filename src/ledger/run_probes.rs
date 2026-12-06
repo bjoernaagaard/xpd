@@ -227,8 +227,7 @@ fn round_ms(ms: f64) -> f64 {
     (ms * 100.0).round() / 100.0
 }
 
-/// Times a recorded workload (`--bench` command or `--adapter` spec) inside `folder`. An
-/// adapter gives the timing of each workload, and the total is the sum of them.
+/// Times a recorded `--bench` workload inside `folder`.
 pub(super) fn measure_workload_in(
     folder: &Path,
     source: WorkloadSource,
@@ -241,35 +240,9 @@ pub(super) fn measure_workload_in(
             workloads: BTreeMap::new(),
         }),
         WorkloadSource::Adapter => {
-            let measured = crate::optimize::runtime::measure_timings(command, folder)?;
-            let workloads: BTreeMap<String, Timing> = (measured.iter())
-                .map(|workload| {
-                    let timing = Timing {
-                        median_ms: round_ms(workload.median_ms),
-                        p95_ms: workload.p95_ms.map(round_ms),
-                        min_ms: round_ms(workload.min_ms),
-                        max_ms: round_ms(workload.max_ms),
-                        runs: workload.runs,
-                        samples_ms: workload
-                            .samples_ms
-                            .as_ref()
-                            .map(|samples| samples.iter().copied().map(round_ms).collect()),
-                        unit: Some("ms".to_owned()),
-                    };
-                    (workload.name.clone(), timing)
-                })
-                .collect();
-            let sum = |field: fn(&Timing) -> f64| round_ms(workloads.values().map(field).sum());
-            let total = Timing {
-                median_ms: sum(|t| t.median_ms),
-                p95_ms: (workloads.values().map(|t| t.p95_ms).sum::<Option<f64>>()).map(round_ms),
-                min_ms: sum(|t| t.min_ms),
-                max_ms: sum(|t| t.max_ms),
-                runs: workloads.values().map(|t| t.runs).min().unwrap_or(1),
-                samples_ms: None,
-                unit: Some("ms".to_owned()),
-            };
-            Ok(BenchTiming { total, workloads })
+            anyhow::bail!(
+                "performance adapters were removed with `xpd optimize`; pass `--bench` instead"
+            )
         }
     }
 }
@@ -544,7 +517,6 @@ pub(super) fn build_initial_journal(
     adapter: (Option<String>, Option<String>),
     review_scope: ModuleReviewScope,
     mode: StartMode,
-    pytest_capture: Option<&Path>,
     found: SurveyProbe<'_>,
 ) -> Result<RunJournal> {
     if mode == StartMode::CleanHead {
@@ -572,23 +544,6 @@ pub(super) fn build_initial_journal(
         StartMode::CleanHead => head,
         StartMode::WorkingTree => snapshot_working_tree(&workspace.top, &head, &paths)?,
     };
-    let pytest_baseline = pytest_capture
-        .map(
-            |manifest| -> Result<crate::optimize::pytest_capture::PytestCaptureSnapshot> {
-                let manifest_path = here.join(manifest);
-                let mut roots: Vec<PathBuf> = paths.iter().map(|p| workspace.top.join(p)).collect();
-                roots.push(workspace.top.clone());
-                let capture =
-                    crate::optimize::pytest_capture::read_pytest_capture(&manifest_path, &roots)?;
-                ensure!(
-                    capture.revision == base,
-                    "pytest capture revision {} does not match baseline commit {base}",
-                    capture.revision
-                );
-                Ok(capture.snapshot())
-            },
-        )
-        .transpose()?;
     let lines = count_lines(&paths);
     let workload = match (bench, adapter.as_ref()) {
         (Some((command, runs)), _) => Some((WorkloadSource::BenchCommand, command, runs)),
@@ -627,8 +582,6 @@ pub(super) fn build_initial_journal(
         feature_evidence: None,
         model_evidence: None,
         chart_evidence: None,
-        pytest_baseline,
-        pytest_finish: None,
         was: 0,
         was_lines: lines,
         current_lines: lines,

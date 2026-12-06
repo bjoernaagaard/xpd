@@ -9,6 +9,8 @@ use std::collections::{HashSet, VecDeque};
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use serde::{Deserialize, Serialize};
+
 use crate::syntax::{self, Node, Root};
 
 /// The file that makes a folder a package.
@@ -103,7 +105,7 @@ fn loaded_by(path: &Path, root: &Root) -> Vec<PathBuf> {
 }
 
 /// Where an import statement sits in a module.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub(crate) enum ImportScope {
     /// Executed when the module itself is imported.
     TopLevel,
@@ -114,7 +116,7 @@ pub(crate) enum ImportScope {
 }
 
 /// One name that a module of the project gives to the file that imports it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Import {
     /// The file of the imported module.
     pub(crate) module: PathBuf,

@@ -277,9 +277,6 @@ enum Cmd {
     MathOpt(crate::math_opt::MathOptArgs),
     /// Review `DSPy` 3.5 modules, typed signatures, adapters, concurrency, and optimizers.
     Dspy(crate::dspy::DspyArgs),
-    /// Triage and coordinate codebase enhancement workflows (harden, discover, untangle, optimize).
-    Enhance(crate::enhance::EnhanceArgs),
-    Optimize(crate::optimize::OptimizeArgs),
     Audit(crate::audit::AuditArgs),
     /// List every rule and package check, or write, test and try rules of your own.
     ///
@@ -388,8 +385,6 @@ pub fn run() -> ExitCode {
         Cmd::Modeling(args) => command_result(args.run(default_format)),
         Cmd::MathOpt(args) => command_result(args.run(default_format)),
         Cmd::Dspy(args) => command_result(args.run(default_format)),
-        Cmd::Enhance(args) => command_result(args.run(default_format)),
-        Cmd::Optimize(args) => command_result(args.run(default_format)),
         Cmd::Audit(args) => command_result(args.run(default_format)),
         Cmd::Profile { file } => run_py(PROFILE_PY, &[file]),
         Cmd::Equiv {
@@ -1090,8 +1085,6 @@ fn uses_thread_pool(cmd: &Cmd) -> bool {
         | Cmd::Modeling(_)
         | Cmd::MathOpt(_)
         | Cmd::Dspy(_)
-        | Cmd::Enhance(_)
-        | Cmd::Optimize(_)
         | Cmd::Quest(_)
         | Cmd::Rules(_)
         | Cmd::Doctor { .. }

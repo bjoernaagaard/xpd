@@ -1,0 +1,8 @@
+id: materialized-for-one
+language: python
+severity: warning
+message: This expression sorts or collects an entire sequence only to read a single element. Use min, max, or a single-pass selection instead.
+rule:
+  kind: module
+metadata:
+  rustAnalyzer: true

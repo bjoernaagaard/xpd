@@ -16,8 +16,6 @@ use super::gate_judge::{TimingVerdict, approval_reason};
 use super::model_evidence::ModelEvidence;
 use super::orchestration::{FixOutcome, MAX_GATE_ATTEMPTS};
 use super::workflow_registry::{BlockingPolicy, WorkflowId};
-use crate::optimize::pytest_capture::PytestCaptureSnapshot;
-use crate::optimize::pytest_comparison::PytestFinishRecord;
 
 /// One check command recorded at the start of a ledger run.
 #[derive(Debug, Serialize, Deserialize)]
@@ -220,10 +218,6 @@ pub(super) struct RunJournal {
     pub(super) model_evidence: Option<ModelEvidence>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) chart_evidence: Option<ChartEvidence>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(super) pytest_baseline: Option<PytestCaptureSnapshot>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(super) pytest_finish: Option<PytestFinishRecord>,
     /// How many findings the base had.
     pub(super) was: usize,
     /// Total lines of code in `paths` at the start commit.
@@ -429,25 +423,6 @@ impl RunJournal {
         }
         if let Some(adapter) = &self.adapter {
             let _ = writeln!(text, "  adapter: {adapter}");
-        }
-        if let Some(baseline) = &self.pytest_baseline {
-            let _ = writeln!(
-                text,
-                "  pytest baseline: {} ({} cases, {} passed, {} skipped)",
-                &baseline.revision[..baseline.revision.len().min(12)],
-                baseline.total_cases,
-                baseline.passed,
-                baseline.skipped
-            );
-        }
-        if let Some(finish) = &self.pytest_finish {
-            let _ = writeln!(
-                text,
-                "  pytest finish: {:?} (digest {})",
-                finish.verdict,
-                &finish.comparison.comparison_digest
-                    [..finish.comparison.comparison_digest.len().min(12)]
-            );
         }
         for (round, fixes) in self.rounds.iter().enumerate() {
             let _ = writeln!(text, "  round {}", round + 1);

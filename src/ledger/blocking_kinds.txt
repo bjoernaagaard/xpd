@@ -4,15 +4,12 @@
 # its findings across at least 2 repositories, at least 90% were right, and the lower end of
 # the Wilson 95% interval is at least 75%.
 # `.github/scripts/check_blocking_gate.py` fails the commit when a kind here lacks those labels
-# in `.github/blocking-kinds/labels.csv`, or when any static kind in the 10 ProvenKinds
+# in `.github/blocking-kinds/labels.csv`, or when any static kind in the 6 ProvenKinds
 # workflows is neither promoted below nor recorded under `# advice-only:`.
-untangle unreferenced
-optimize repeated-call
-optimize repeated-mask
 data-prep no-inplace
 data-prep silent-dtype-coercion
 
-# Advice-only static finding kinds across the 10 non-presentation ProvenKinds workflows.
+# Advice-only static finding kinds across the 6 non-presentation ProvenKinds workflows.
 # Format: `# advice-only: <workflow> <kind> | <reason>`
 # advice-only: data-prep apply-cast | unproven static data-prep heuristic; awaiting multi-repo oracle labels
 # advice-only: data-prep arbitrary-outlier-capper-empty | unproven static data-prep heuristic; awaiting multi-repo oracle labels
@@ -44,17 +41,6 @@ data-prep silent-dtype-coercion
 # advice-only: data-prep transformed-target-pair | unproven static data-prep heuristic; awaiting multi-repo oracle labels
 # advice-only: data-prep unfitted-keep-subsampling | unproven static data-prep heuristic; awaiting multi-repo oracle labels
 # advice-only: data-prep vectorizer-fit-then-transform | unproven static data-prep heuristic; awaiting multi-repo oracle labels
-# advice-only: discover deprecated-without-decorator | subjective naming or discoverability heuristic; awaiting multi-repo oracle labels
-# advice-only: discover error-message-prefix | oracle-evaluated below bar (9/28 true across 2 repo(s), 32.1% precision, 17.9% Wilson LB)
-# advice-only: discover generic-verb-name | subjective naming or discoverability heuristic; awaiting multi-repo oracle labels
-# advice-only: discover hasattr-probe | oracle-evaluated below bar (15/28 true across 1 repo(s), 53.6% precision, 35.8% Wilson LB)
-# advice-only: discover id-without-newtype | subjective naming or discoverability heuristic; awaiting multi-repo oracle labels
-# advice-only: discover import-alias | oracle-evaluated below bar (24/50 true across 2 repo(s), 48.0% precision, 34.8% Wilson LB)
-# advice-only: discover interpolated-key | subjective naming or discoverability heuristic; awaiting multi-repo oracle labels
-# advice-only: discover module-private-name | oracle-evaluated below bar (8/50 true across 2 repo(s), 16.0% precision, 8.3% Wilson LB)
-# advice-only: discover name-collision | subjective naming or discoverability heuristic; awaiting multi-repo oracle labels
-# advice-only: discover vague-module-name | subjective naming or discoverability heuristic; awaiting multi-repo oracle labels
-# advice-only: discover wildcard-import | subjective naming or discoverability heuristic; awaiting multi-repo oracle labels
 # advice-only: dspy cache-disabled-in-module | unproven static DSPy workflow heuristic; awaiting multi-repo oracle labels
 # advice-only: dspy configure-in-forward | unproven static DSPy workflow heuristic; awaiting multi-repo oracle labels
 # advice-only: dspy direct-forward-call | unproven static DSPy workflow heuristic; awaiting multi-repo oracle labels
@@ -168,12 +154,6 @@ data-prep silent-dtype-coercion
 # advice-only: feature-engineering weight-col-on-pipeline | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
 # advice-only: feature-engineering wrapper-fit-returns-none | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
 # advice-only: feature-engineering zero-regularization | unproven static feature-engineering heuristic; awaiting multi-repo oracle labels
-# advice-only: harden disabled-test | unproven static reliability heuristic; awaiting multi-repo oracle labels
-# advice-only: harden dual-key-fallback | unproven static reliability heuristic; awaiting multi-repo oracle labels
-# advice-only: harden fallback-on-exception | unproven static reliability heuristic; awaiting multi-repo oracle labels
-# advice-only: harden flaky-test | unproven static reliability heuristic; awaiting multi-repo oracle labels
-# advice-only: harden rule-issue | unproven static reliability heuristic; awaiting multi-repo oracle labels
-# advice-only: harden sleep-or-retry | unproven static reliability heuristic; awaiting multi-repo oracle labels
 # advice-only: math-opt constraint-unit-mismatch | unproven static mathematical-optimization heuristic; awaiting multi-repo oracle labels
 # advice-only: math-opt fit-on-holdout | unproven static mathematical-optimization heuristic; awaiting multi-repo oracle labels
 # advice-only: math-opt non-dcp-problem | unproven static mathematical-optimization heuristic; awaiting multi-repo oracle labels
@@ -194,12 +174,6 @@ data-prep silent-dtype-coercion
 # advice-only: modeling unscaled-model | unproven static modeling heuristic; awaiting multi-repo oracle labels
 # advice-only: modeling validation-leakage | unproven static modeling heuristic; awaiting multi-repo oracle labels
 # advice-only: modeling validation-reproducibility | unproven static modeling heuristic; awaiting multi-repo oracle labels
-# advice-only: optimize linear-scan-in-loop | unproven static performance heuristic; awaiting multi-repo oracle labels
-# advice-only: optimize loop-invariant-call | oracle-evaluated below bar (9/11 true across 1 repo(s), 81.8% precision, 52.3% Wilson LB)
-# advice-only: optimize materialized-for-one | unproven static performance heuristic; awaiting multi-repo oracle labels
-# advice-only: optimize matrix-reduced | unproven static performance heuristic; awaiting multi-repo oracle labels
-# advice-only: optimize redundant-key-check | unproven static performance heuristic; awaiting multi-repo oracle labels
-# advice-only: optimize rule-issue | unproven static performance heuristic; awaiting multi-repo oracle labels
 # advice-only: time-series analytic-forecast-horizon | unproven static time-series heuristic; awaiting multi-repo oracle labels
 # advice-only: time-series arch-ignored-argument | unproven static time-series heuristic; awaiting multi-repo oracle labels
 # advice-only: time-series arch-rejected-number | unproven static time-series heuristic; awaiting multi-repo oracle labels
@@ -241,16 +215,3 @@ data-prep silent-dtype-coercion
 # advice-only: time-series too-many-effects | unproven static time-series heuristic; awaiting multi-repo oracle labels
 # advice-only: time-series ungrouped-lag | unproven static time-series heuristic; awaiting multi-repo oracle labels
 # advice-only: time-series unscaled-returns | unproven static time-series heuristic; awaiting multi-repo oracle labels
-# advice-only: untangle changes-together | structural or subjective refactoring heuristic; awaiting multi-repo oracle labels
-# advice-only: untangle constant-parameter | structural or subjective refactoring heuristic; awaiting multi-repo oracle labels
-# advice-only: untangle copy | oracle-evaluated below bar (19/43 true across 2 repo(s), 44.2% precision, 30.4% Wilson LB)
-# advice-only: untangle default-argument | structural or subjective refactoring heuristic; awaiting multi-repo oracle labels
-# advice-only: untangle import-cycle | structural or subjective refactoring heuristic; awaiting multi-repo oracle labels
-# advice-only: untangle look-alike | structural or subjective refactoring heuristic; awaiting multi-repo oracle labels
-# advice-only: untangle near-copy | structural or subjective refactoring heuristic; awaiting multi-repo oracle labels
-# advice-only: untangle one-caller-parameter | structural or subjective refactoring heuristic; awaiting multi-repo oracle labels
-# advice-only: untangle orphaned-module | structural or subjective refactoring heuristic; awaiting multi-repo oracle labels
-# advice-only: untangle parameter-alias | structural or subjective refactoring heuristic; awaiting multi-repo oracle labels
-# advice-only: untangle single-use-module | structural or subjective refactoring heuristic; awaiting multi-repo oracle labels
-# advice-only: untangle test-only-helper | oracle-evaluated below bar (13/26 true across 2 repo(s), 50.0% precision, 32.1% Wilson LB)
-# advice-only: untangle volatile-import | structural or subjective refactoring heuristic; awaiting multi-repo oracle labels

@@ -543,19 +543,19 @@ fn append_specialist_objectives(intent: &str, steps: &mut Vec<QuestObjective>) {
     if has_any(intent, PERF_TERMS) {
         steps.push(objective(
             "optimize",
-            "Measure baseline, targets, comparators, and hardware ceilings before tuning",
-            "optimize",
-            "xpd optimize . --format json",
-            "Eliminate measured CPU, memory, and I/O waste using honest-performance evidence.",
+            "Find repeated calls, repeated masks, materialized sorts, and quadratic loops",
+            "check",
+            "xpd check . --rule optimize --format json",
+            "Inspect static optimize findings and fix real hotspots with benchmarks.",
         ));
     }
     if has_any(intent, ENHANCE_TERMS) {
         steps.push(objective(
-            "enhance",
-            "Triage codebase reliability, searchability, coupling, and speed",
-            "enhance",
-            "xpd enhance start .",
-            "Inspect harden, discover, untangle, and optimize signals and run the chosen tracks.",
+            "check",
+            "Check codebase reliability, searchability, coupling, and speed rules",
+            "check",
+            "xpd check . --fail-on warning --format json",
+            "Fix errors and warnings across library, python, harden, untangle, and optimize rules.",
         ));
     }
 }
@@ -604,11 +604,11 @@ fn derive_objectives(intent: &str, workspace: &WorkspaceSnapshot) -> Vec<QuestOb
                 "See current lint issues, workflow signals, and recorded debt in one view.",
             ));
             steps.push(objective(
-                "enhance",
-                "Run recommended codebase improvements",
-                "enhance",
-                "xpd enhance start .",
-                "Let xpd recommend which of harden, discover, untangle, and optimize apply here.",
+                "check",
+                "Run xpd check across all code quality and performance rules",
+                "check",
+                "xpd check . --fail-on warning --format json",
+                "Fix errors and warnings directly with inline `# ast-grep-ignore:` where intentional.",
             ));
         }
     }

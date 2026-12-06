@@ -9,7 +9,6 @@ List the bundled skill names.
 ```console
 $ xpd skill --json | jq -r '.[].name'
 xpd
-xpd-enhance
 xpd-look
 xpd-quest
 ```

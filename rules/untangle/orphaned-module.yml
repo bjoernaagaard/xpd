@@ -1,0 +1,8 @@
+id: orphaned-module
+language: python
+severity: hint
+message: No other surveyed module imports this production module.
+rule:
+  kind: module
+metadata:
+  rustAnalyzer: true

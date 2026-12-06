@@ -1,0 +1,8 @@
+id: repeated-call
+language: python
+severity: warning
+message: This function computes the same call more than once with nothing changed in between. Compute it once and reuse the value.
+rule:
+  kind: module
+metadata:
+  rustAnalyzer: true

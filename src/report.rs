@@ -18,6 +18,14 @@ pub(crate) struct Position {
     pub(crate) column: usize,
 }
 
+/// One secondary file location related to an [`Issue`], such as the other modules in an import cycle.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct RelatedLocation {
+    pub(crate) file: PathBuf,
+    pub(crate) position: Option<Position>,
+    pub(crate) message: String,
+}
+
 /// One thing a rule or a package check found.
 #[derive(Debug, Clone)]
 pub(crate) struct Issue {
@@ -33,6 +41,8 @@ pub(crate) struct Issue {
     /// Typed-hole fix plan kind when the rule declares `metadata.fixPlan`.
     pub(crate) fix_plan: Option<&'static str>,
     pub(crate) help: Option<String>,
+    /// Secondary locations referenced by multi-place rules.
+    pub(crate) related: Vec<RelatedLocation>,
 }
 
 impl Issue {
@@ -66,6 +76,21 @@ impl Issue {
         });
         if let Some(plan) = self.fix_plan {
             obj["fix_plan"] = json!(plan);
+        }
+        if !self.related.is_empty() {
+            obj["related"] = json!(
+                self.related
+                    .iter()
+                    .map(|loc| {
+                        json!({
+                            "file": loc.file.display().to_string(),
+                            "line": loc.position.map(|at| at.line),
+                            "column": loc.position.map(|at| at.column),
+                            "message": loc.message,
+                        })
+                    })
+                    .collect::<Vec<_>>()
+            );
         }
         obj
     }
@@ -121,13 +146,38 @@ impl Report {
                         "startColumn": position.column,
                     });
                 }
-                json!({
+                let mut result = json!({
                     "ruleId": id,
                     "ruleIndex": indexes[&id],
                     "level": level,
                     "message": {"text": issue.message},
                     "locations": [{"physicalLocation": location}],
-                })
+                });
+                if !issue.related.is_empty() {
+                    let related: Vec<Value> = issue
+                        .related
+                        .iter()
+                        .enumerate()
+                        .map(|(idx, loc)| {
+                            let mut physical = json!({
+                                "artifactLocation": {"uri": artifact_uri(&loc.file)},
+                            });
+                            if let Some(position) = loc.position {
+                                physical["region"] = json!({
+                                    "startLine": position.line,
+                                    "startColumn": position.column,
+                                });
+                            }
+                            json!({
+                                "id": idx + 1,
+                                "physicalLocation": physical,
+                                "message": {"text": loc.message},
+                            })
+                        })
+                        .collect();
+                    result["relatedLocations"] = json!(related);
+                }
+                result
             })
             .collect();
         json!({

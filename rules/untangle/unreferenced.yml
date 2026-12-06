@@ -1,0 +1,8 @@
+id: unreferenced
+language: python
+severity: warning
+message: No file in the surveyed workspace references this definition outside its declaration.
+rule:
+  kind: module
+metadata:
+  rustAnalyzer: true

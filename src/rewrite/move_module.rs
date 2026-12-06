@@ -18,7 +18,6 @@ use crate::syntax::{self, Node};
 pub(crate) struct PlannedFileUpdate {
     pub(crate) original: String,
     pub(crate) updated: String,
-    pub(crate) rewrites: usize,
 }
 
 /// Complete, validated plan for moving a Python module and updating every importer in a workspace.
@@ -34,7 +33,6 @@ pub(crate) struct MovePlan {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SyntaxCheck {
     Validate,
-    Defer,
 }
 
 /// Computes all workspace import edits required to move `from` to `to` without touching disk.
@@ -88,7 +86,6 @@ pub(crate) fn plan_move_module(
                 PlannedFileUpdate {
                     original,
                     updated: rewritten,
-                    rewrites,
                 },
             );
         }

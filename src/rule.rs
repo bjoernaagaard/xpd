@@ -120,6 +120,9 @@ metadata! {
     /// Drops a matched join call when both of its keys are proven unique.
     #[serde(default)]
     unless_keys_proven: bool => "unlessKeysProven",
+    /// Rule matching and diagnostic emission are owned by a Rust analyzer instead of ast-grep.
+    #[serde(default)]
+    rust_analyzer: bool => "rustAnalyzer",
 }
 
 pub(crate) fn pack_setting(
@@ -202,6 +205,8 @@ pub(crate) struct Rule {
     unless_keys_proven: bool,
     /// Conservative CNF identifier groups required in source text for this rule to match.
     pub(crate) required_tokens: &'static [&'static [&'static str]],
+    /// Whether a Rust analyzer owns matching instead of ast-grep scanning this rule's YAML shape.
+    pub(crate) rust_analyzer: bool,
 }
 
 /// One entry of a rule's `files:` or `ignores:`, as ast-grep writes it.
@@ -361,6 +366,7 @@ impl Rule {
             frame_script: metadata.frame_script,
             unless_keys_proven: metadata.unless_keys_proven,
             required_tokens: &[],
+            rust_analyzer: metadata.rust_analyzer,
         })
     }
 

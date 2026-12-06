@@ -1,0 +1,8 @@
+id: loop-invariant-call
+language: python
+severity: info
+message: This loop computes a call on every iteration without changing anything it reads. Hoist the call outside the loop.
+rule:
+  kind: module
+metadata:
+  rustAnalyzer: true

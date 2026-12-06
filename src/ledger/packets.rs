@@ -10,7 +10,6 @@ use clap::ValueEnum;
 use serde::Serialize;
 
 use super::{ChecklistEntry, FindingPlace, LedgerEntry, LedgerKind, WorkflowId};
-use crate::optimize::pytest_capture::{PytestCapture, PytestNodeCost};
 
 /// Lines of context shown before and after a line-anchored finding inside a review packet.
 const EXCERPT_RADIUS: usize = 8;
@@ -41,19 +40,6 @@ pub(crate) struct ClusterFinding {
     pub(crate) evidence: String,
 }
 
-/// Measured pytest cost attached to one module cluster when `--pytest-capture` is supplied.
-#[derive(Debug, Clone, Serialize)]
-pub(crate) struct PytestModulePacket {
-    pub(crate) module: String,
-    pub(crate) resolved: bool,
-    pub(crate) seconds: f64,
-    pub(crate) cases: usize,
-    pub(crate) share: Option<f64>,
-    pub(crate) suite_elapsed_seconds: Option<f64>,
-    pub(crate) suite_elapsed_source: Option<String>,
-    pub(crate) nodes: Vec<PytestNodeCost>,
-}
-
 /// One deterministic work cluster built from ledger findings and module checklist items.
 #[derive(Debug, Clone, Serialize)]
 pub(crate) struct FindingCluster {
@@ -66,8 +52,6 @@ pub(crate) struct FindingCluster {
     pub(crate) findings: Vec<ClusterFinding>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(crate) checklist: Vec<ChecklistEntry>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) pytest: Option<PytestModulePacket>,
 }
 
 /// Bounded source excerpt included in a review packet.
@@ -261,76 +245,6 @@ pub(crate) fn build_clusters<K: LedgerKind>(
     clusters
 }
 
-/// Unions measured pytest modules into module-grouped clusters, ordering timed modules first
-/// by unrounded time descending then canonical module name ascending, followed by static-only
-/// modules in their existing order.
-pub(crate) fn merge_pytest_modules(clusters: &mut Vec<FindingCluster>, capture: &PytestCapture) {
-    let mut nodes_by_module: BTreeMap<(&str, bool), Vec<PytestNodeCost>> = BTreeMap::new();
-    for node in &capture.nodes {
-        nodes_by_module
-            .entry((node.module.as_str(), node.resolved))
-            .or_default()
-            .push(node.clone());
-    }
-    let mut remaining: BTreeMap<(String, bool), PytestModulePacket> = BTreeMap::new();
-    for module in &capture.modules {
-        let nodes = nodes_by_module
-            .remove(&(module.module.as_str(), module.resolved))
-            .unwrap_or_default();
-        remaining.insert(
-            (module.module.clone(), module.resolved),
-            PytestModulePacket {
-                module: module.module.clone(),
-                resolved: module.resolved,
-                seconds: module.seconds,
-                cases: module.cases,
-                share: module.share,
-                suite_elapsed_seconds: capture.suite_elapsed_seconds,
-                suite_elapsed_source: capture.suite_elapsed_source.clone(),
-                nodes,
-            },
-        );
-    }
-
-    let mut static_only = Vec::new();
-    let mut timed = Vec::new();
-    for mut cluster in clusters.drain(..) {
-        let key_path = cluster
-            .files
-            .first()
-            .map_or(cluster.label.as_str(), String::as_str)
-            .trim_start_matches("./");
-        if let Some(packet) = remaining.remove(&(key_path.to_owned(), true)) {
-            cluster.pytest = Some(packet);
-            timed.push(cluster);
-        } else {
-            static_only.push(cluster);
-        }
-    }
-
-    for ((module, resolved), packet) in remaining {
-        timed.push(FindingCluster {
-            cluster_id: format!("module:{module}"),
-            label: module.clone(),
-            files: if resolved { vec![module] } else { Vec::new() },
-            kinds: Vec::new(),
-            finding_ids: Vec::new(),
-            weight: 0,
-            findings: Vec::new(),
-            checklist: Vec::new(),
-            pytest: Some(packet),
-        });
-    }
-
-    timed.sort_by(|left, right| {
-        let ls = left.pytest.as_ref().map_or(0.0, |p| p.seconds);
-        let rs = right.pytest.as_ref().map_or(0.0, |p| p.seconds);
-        rs.total_cmp(&ls).then_with(|| left.label.cmp(&right.label))
-    });
-    clusters.extend(timed);
-    clusters.extend(static_only);
-}
-
 /// Builds one 1-indexed context-budgeted [`ReviewPacket`] from `clusters`.
 pub(crate) fn build_packet(
     workflow: WorkflowId,
@@ -435,36 +349,6 @@ pub(crate) fn render_packet_text(header: &str, packet: &ReviewPacket) -> String 
         packet.budget_lines,
         if packet.truncated { ", truncated" } else { "" },
     );
-    if let Some(pytest) = &packet.cluster.pytest {
-        let share = pytest
-            .share
-            .map_or_else(|| "n/a".to_owned(), |s| format!("{:.1}%", s * 100.0));
-        let elapsed = match (
-            pytest.suite_elapsed_seconds,
-            pytest.suite_elapsed_source.as_deref(),
-        ) {
-            (Some(secs), Some(source)) => format!("{secs:.2}s ({source})"),
-            (Some(secs), None) => format!("{secs:.2}s"),
-            (None, _) => "absent".to_owned(),
-        };
-        let _ = writeln!(
-            text,
-            "\nPytest cost: {} {:.2}s ({} cases, share {share}, suite elapsed {elapsed})",
-            pytest.module, pytest.seconds, pytest.cases
-        );
-        for node in pytest.nodes.iter().take(10) {
-            let phase_text = match &node.phases {
-                Some(phases) => format!(
-                    " [setup: {}, call: {}, teardown: {}]",
-                    format_opt_secs(phases.setup_seconds),
-                    format_opt_secs(phases.call_seconds),
-                    format_opt_secs(phases.teardown_seconds),
-                ),
-                None => " [phases: absent]".to_owned(),
-            };
-            let _ = writeln!(text, "  {:.2}s  {}{phase_text}", node.seconds, node.node_id);
-        }
-    }
     if !packet.cluster.findings.is_empty() {
         let _ = writeln!(text, "\nFindings:");
         for finding in &packet.cluster.findings {
@@ -499,10 +383,6 @@ pub(crate) fn render_packet_text(header: &str, packet: &ReviewPacket) -> String 
         let _ = writeln!(text, "\nNext packet: {next}");
     }
     text
-}
-
-fn format_opt_secs(value: Option<f64>) -> String {
-    value.map_or_else(|| "absent".to_owned(), |secs| format!("{secs:.2}s"))
 }
 
 struct ClusterBuilder {
@@ -559,7 +439,6 @@ impl ClusterBuilder {
             weight: self.weight,
             findings: self.findings,
             checklist: self.checklist,
-            pytest: None,
         }
     }
 }

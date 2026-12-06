@@ -7,54 +7,12 @@ use crate::index::{self, Library, Method};
 use crate::ledger::{
     FindingPlace,
     python_ast::{called_method_name, imports_of, root_name},
-    twins,
 };
 use crate::syntax::{Node, Root};
 
-use super::{Finding, Surveyed, UntangleKind};
+use super::{Finding, UntangleKind};
 
 const CLASSES_SHOWN: usize = 3;
-
-/// How many texts that near copies differ in the evidence names.
-const SWAPS_SHOWN: usize = 3;
-/// How many characters of one such text the evidence quotes.
-const SWAP_CHARS: usize = 30;
-/// `text` on one line, cut to the length the evidence quotes for a text that differs.
-fn swapped(text: &str) -> String {
-    crate::output::quote_one_line(text, SWAP_CHARS)
-}
-
-/// The near copies among the files.
-pub(super) fn near_copies(files: &[(&str, twins::Shapes)]) -> Vec<Finding> {
-    (twins::near_copy_groups(files).into_iter())
-        .map(|twins| {
-            let (_, block) = twins.members[0];
-            let lines = block.lines.1 - block.lines.0 + 1;
-            let mut differ: Vec<String> = (twins.swaps.iter().take(SWAPS_SHOWN))
-                .map(|(here, there)| format!("`{}` and `{}`", swapped(here), swapped(there)))
-                .collect();
-            if twins.swaps.len() > SWAPS_SHOWN {
-                differ.push(format!("{} more", twins.swaps.len() - SWAPS_SHOWN));
-            }
-            let swaps: Vec<String> = (twins.swaps.iter())
-                .map(|(here, there)| format!("{here}\t{there}"))
-                .collect();
-            Finding {
-                kind: UntangleKind::NearCopy,
-                key: format!("{:016x}\n{}", block.shape, swaps.join("\n")),
-                places: (twins.members.iter())
-                    .map(|(file, block)| FindingPlace::lines(file, block.lines))
-                    .collect(),
-                evidence: format!(
-                    "These {} stretches of {lines} lines are the same code but for {}.",
-                    twins.members.len(),
-                    differ.join(", ")
-                ),
-                weight: block.tokens * twins.members.len(),
-            }
-        })
-        .collect()
-}
 
 /// What a call names as the thing it calls.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -151,9 +109,9 @@ struct Defaults {
 }
 
 impl Defaults {
-    fn new(files: &[Surveyed]) -> Result<Self> {
-        let facts = || files.iter().filter_map(|file| file.defaults.as_ref());
-        let packages: BTreeSet<String> = facts()
+    fn from_facts(facts_list: &[&DefaultArgFacts]) -> Result<Self> {
+        let packages: BTreeSet<String> = facts_list
+            .iter()
             .flat_map(|facts| facts.packages.iter().cloned())
             .collect();
         let library = index::load(None)?;
@@ -161,7 +119,10 @@ impl Defaults {
             methods: index::methods(&library, &packages)?,
             library,
             symbols: HashMap::new(),
-            own: (facts().flat_map(|facts| facts.functions.iter().cloned())).collect(),
+            own: facts_list
+                .iter()
+                .flat_map(|facts| facts.functions.iter().cloned())
+                .collect(),
         })
     }
 
@@ -275,17 +236,17 @@ pub(super) fn extract_default_arg_facts(root: &Root) -> DefaultArgFacts {
     facts
 }
 
-pub(super) fn default_arguments(surveyed: &[Surveyed]) -> Result<Vec<Finding>> {
+pub(super) fn default_arguments_from_facts(
+    files: &[(&str, Option<&str>, &DefaultArgFacts)],
+) -> Result<Vec<Finding>> {
     let mut findings = Vec::new();
     let mut defaults = None;
-    for file in surveyed {
-        let Some(facts) = &file.defaults else {
-            continue;
-        };
+    let fact_refs: Vec<&DefaultArgFacts> = files.iter().map(|(_, _, facts)| *facts).collect();
+    for &(shown, tracked, facts) in files {
         for keyword in &facts.keywords {
             let defaults = match &mut defaults {
                 Some(defaults) => defaults,
-                None => defaults.insert(Defaults::new(surveyed)?),
+                None => defaults.insert(Defaults::from_facts(&fact_refs)?),
             };
             let Some(evidence) = defaults.passed(keyword, &facts.packages)? else {
                 continue;
@@ -295,12 +256,8 @@ pub(super) fn default_arguments(surveyed: &[Surveyed]) -> Result<Vec<Finding>> {
             };
             findings.push(Finding {
                 kind: UntangleKind::DefaultArgument,
-                key: format!(
-                    "{}\n{callee}\n{}",
-                    file.tracked.as_deref().unwrap_or(&file.shown),
-                    keyword.name
-                ),
-                places: vec![FindingPlace::line(&file.shown, keyword.line)],
+                key: format!("{}\n{callee}\n{}", tracked.unwrap_or(shown), keyword.name),
+                places: vec![FindingPlace::line(shown, keyword.line)],
                 evidence,
                 weight: 1,
             });

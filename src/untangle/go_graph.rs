@@ -3,6 +3,8 @@
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
+use serde::{Deserialize, Serialize};
+
 use crate::ledger::{FindingPlace, Tree, gix_source::Listing};
 use crate::native_code;
 use crate::syntax::Root;
@@ -21,6 +23,7 @@ const SINGLE_USE_MIN_LOC: usize = 20;
 /// Maximum production lines for a single-use internal Go package to be flagged.
 const SINGLE_USE_MAX_LOC: usize = 300;
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub(super) struct GoFile {
     pub(super) shown: String,
     pub(super) tracked: Option<String>,

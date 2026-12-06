@@ -1,11 +1,11 @@
 ---
 name: xpd
 description: >-
-  Lint Python data and Plotly code (pandas, NumPy, scikit-learn, Polars, Plotly, DSPy), audit
-  branch static quality and reliability regressions, search bundled APIs, profile data, prove
-  refactors equivalent, and run recorded xpd review ledgers for present (charts, tables, views),
-  data-prep, time-series, feature-engineering, modeling, math-opt, dspy, enhance (untangle,
-  harden, discover), and optimize.
+  Lint Python data and Plotly code (pandas, NumPy, scikit-learn, Polars, Plotly, DSPy) plus
+  built-in optimize, harden, and untangle rule packs, audit branch static quality and reliability
+  regressions, search bundled APIs, profile data, prove refactors equivalent, and run recorded
+  xpd review ledgers for present (charts, tables, views), data-prep, time-series,
+  feature-engineering, modeling, math-opt, and dspy.
 ---
 
 # xpd
@@ -25,29 +25,29 @@ in one request, run this loop and nothing else:
 3. Go back to step 1. Stop only when the audit exits 0 and `next` is `null`.
 
 - The user's request is the go-ahead for every `next` command, `xpd doctor --apply` included.
-- A finished doctor, check or track is one turn of the loop, never the end. Do not end the turn,
+- A finished doctor or check pass is one turn of the loop, never the end. Do not end the turn,
   report done or summarize while the audit exits 1.
-- Never skip a track, accept a finding, waive doctor drift, or add an ignore comment only to make
-  the audit pass. Ask the user first when a fix changes an interface or a file outside the paths.
+- Never waive doctor drift or add an ignore comment only to make the audit pass. Keep a warning
+  with `# ast-grep-ignore: <pack>/<rule>` only when the code is right as written.
 - Report the final audit totals and the list of `next` commands you ran.
 
 ## Everyday commands
 
-- `xpd check <paths> --fail-on warning --format json`: static lint without running Python. Always
-  pass `--fail-on warning` and fix every `error` and `warning` (or justify an intentional warning
-  above with `# ast-grep-ignore: <pack>/<rule>`). Use `--fix` (`--unsafe-fixes` with diff review).
-  Set `style = "strict"` in `[tool.xpd]` for house style.
+- `xpd check <paths> --fail-on warning --format json`: static lint without running Python,
+  including library packs, `python`, `optimize`, `harden`, and `untangle`. Always pass
+  `--fail-on warning` and fix every `error` and `warning` (or justify an intentional warning
+  above with `# ast-grep-ignore: <pack>/<rule>`). Use `xpd fix` (`--unsafe-fixes` with diff
+  review). Set `style = "strict"` in `[tool.xpd]` for house style, and `languages = ["ts", "go",
+  "rust"]` when checking non-Python files alongside Python.
 - `xpd find "<task>" [--package <pkg>]` and `xpd api <symbol>`: search bundled symbols, rules,
   and recipes (`xpd api xpd/recipe/dspy-program`); pass one symbol per `xpd api` call.
 - `xpd profile <data-file>`: inspect dtypes, nulls, cardinality, and memory (needs pandas).
-- `xpd audit`, `xpd enhance`, `xpd rules`, `xpd equiv`, `xpd doctor [--check | --apply] [--overlay ...]`:
+- `xpd audit`, `xpd rules`, `xpd equiv`, `xpd doctor [--check | --apply] [--overlay ...]`:
   read [references/enhance-and-audit.md](references/enhance-and-audit.md) first (run `--apply` or
   `xpd doctor start` when the user asks to edit project config or the audit loop names it).
 - `xpd quest start ["<goal>"] --format json`: open-ended workflow triage (`xpd-quest`).
 - `xpd charts|tables|views create start <spec.json>`: make a new chart, table, or view from a
   declared spec as a durable run that scaffolds, renders, measures, and gates it.
-- For a full enhance of a codebase, use `xpd-enhance`: every track in order, each fix gated,
-  with dead, copied and look-alike code removed first.
 - To improve how a dashboard, chart, or table looks, use `xpd-look`: render it, look at the
   picture, and fix what you see, with no ledger.
 
@@ -93,7 +93,3 @@ Read the linked reference file before running a workflow track:
 | `tables` | Presentation tables in great-tables, pandas Styler, `go.Table` and AG Grid in Python and JS/TS | [references/charts-and-dspy.md](references/charts-and-dspy.md) |
 | `views` | Multi-panel layouts, Dash dashboards, maps, networks, hierarchies, and report narrative | [references/charts-and-dspy.md](references/charts-and-dspy.md) |
 | `dspy` | DSPy 3.5 modules, typed signatures, adapters, concurrency, optimizers | [references/charts-and-dspy.md](references/charts-and-dspy.md) |
-| `untangle` | Coupling (`--map`), wrappers, aliases, shims, dead or facade modules | [references/enhance-and-audit.md](references/enhance-and-audit.md) |
-| `harden` | Swallowed exceptions, fallbacks, sleep retries, flaky or skipped tests | [references/enhance-and-audit.md](references/enhance-and-audit.md) |
-| `discover` | Plain-text searchability, name collisions, wildcard imports, keys | [references/enhance-and-audit.md](references/enhance-and-audit.md) |
-| `optimize` | Repeated masks or scans, CPU/memory waste, honest benchmarks | [references/enhance-and-audit.md](references/enhance-and-audit.md) |

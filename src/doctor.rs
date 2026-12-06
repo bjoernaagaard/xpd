@@ -181,16 +181,6 @@ pub(crate) fn audit_summary(root: &Path) -> Option<DoctorAuditSummary> {
     }
 }
 
-/// Returns benchmark hints from the repository's `bench` overlay for `xpd optimize`.
-pub(crate) fn bench_hints(root: &Path) -> Vec<String> {
-    if !root.join("pyproject.toml").is_file() {
-        return Vec::new();
-    }
-    compute_plan(root, &PlanRequest::default())
-        .map(|plan| plan.bench_hints)
-        .unwrap_or_default()
-}
-
 impl DoctorArgs {
     /// Executes `xpd doctor` and prints redacted text or JSON output.
     pub(crate) fn run(self, default_format: Format) -> Result<ExitCode> {

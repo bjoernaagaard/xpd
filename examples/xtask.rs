@@ -321,25 +321,25 @@ fn replace_once(path: &Path, target: &str, replacement: &str) -> Result<()> {
 fn update_workflow_registry(path: &Path, slug: &str, pascal: &str) -> Result<()> {
     replace_once(
         path,
-        "    Untangle,\n}",
-        &format!("    Untangle,\n    {pascal},\n}}"),
+        "    Views,\n}",
+        &format!("    Views,\n    {pascal},\n}}"),
     )?;
     replace_once(
         path,
-        "        Self::Untangle,\n    ];",
-        &format!("        Self::Untangle,\n        Self::{pascal},\n    ];"),
+        "        Self::Views,\n    ];",
+        &format!("        Self::Views,\n        Self::{pascal},\n    ];"),
     )?;
     replace_once(
         path,
-        "            Self::Untangle => \"untangle\",\n        }",
+        "            Self::Views => \"views\",\n        }",
         &format!(
-            "            Self::Untangle => \"untangle\",\n            Self::{pascal} => \"{slug}\",\n        }}"
+            "            Self::Views => \"views\",\n            Self::{pascal} => \"{slug}\",\n        }}"
         ),
     )?;
     replace_once(
         path,
-        "            Self::Discover | Self::Untangle => base,",
-        &format!("            Self::Discover | Self::Untangle | Self::{pascal} => base,"),
+        "            Self::Dspy => base,",
+        &format!("            Self::Dspy | Self::{pascal} => base,"),
     )?;
     Ok(())
 }
@@ -347,8 +347,8 @@ fn update_workflow_registry(path: &Path, slug: &str, pascal: &str) -> Result<()>
 fn update_worker(path: &Path, pascal: &str) -> Result<()> {
     replace_once(
         path,
-        "        | WorkflowId::Untangle => Ok(()),",
-        &format!("        | WorkflowId::Untangle\n        | WorkflowId::{pascal} => Ok(()),"),
+        "        | WorkflowId::Dspy => Ok(()),",
+        &format!("        | WorkflowId::Dspy\n        | WorkflowId::{pascal} => Ok(()),"),
     )
 }
 

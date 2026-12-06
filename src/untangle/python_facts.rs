@@ -3,13 +3,15 @@
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
+use serde::{Deserialize, Serialize};
+
 use crate::imports::{self, Import};
 use crate::syntax::{Node, Root};
 
+use super::Finding;
 use super::module_graph::ModuleImportGraph;
 use super::symbol_reach::ProjectSymbolIndex;
 use super::zones::{EntryPoints, Zone, classify_file_zone};
-use super::{Finding, UntangleKind};
 
 /// One surveyed Python file of the project with its extracted syntax facts.
 #[derive(Debug)]
@@ -32,7 +34,7 @@ impl SurveyedModule {
 }
 
 /// Syntax and structural facts extracted from one Python file in isolation.
-#[derive(Debug)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub(super) struct ModuleFacts {
     pub(super) zone: Zone,
     pub(super) module_name: Option<String>,
@@ -57,23 +59,8 @@ pub(super) struct ModuleFacts {
     pub(super) calls: Vec<ParsedCall>,
 }
 
-impl ModuleFacts {
-    /// Intent zone classified for this module's path.
-    pub(super) fn zone(&self) -> Zone {
-        self.zone
-    }
-
-    /// Total line count of this module.
-    pub(super) fn loc(&self) -> usize {
-        self.loc
-    }
-}
-
-/// A finding of one file: its kind, its line, its evidence and how strong the evidence is.
-pub(super) type LocalUntangleFinding = (UntangleKind, usize, String, usize);
-
 /// A function or class at the top of a Python module.
-#[derive(Debug)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub(super) struct TopLevelDefinition {
     pub(super) name: String,
     pub(super) line: usize,
@@ -86,7 +73,7 @@ pub(super) struct TopLevelDefinition {
 }
 
 /// One formal parameter of a top-level Python function.
-#[derive(Debug)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub(super) struct FunctionParameter {
     pub(super) name: String,
     pub(super) default: bool,
@@ -95,7 +82,7 @@ pub(super) struct FunctionParameter {
 }
 
 /// One call site, indexed by the last part of the name it calls.
-#[derive(Debug)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub(super) struct ParsedCall {
     pub(super) name: String,
     pub(super) line: usize,

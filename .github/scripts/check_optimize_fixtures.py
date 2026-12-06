@@ -1,6 +1,6 @@
-"""Fail when `xpd optimize` repeats a call that control flow keeps apart, or misses a true one.
+"""Fail when `xpd check --rule optimize` repeats a call that control flow keeps apart, or misses a true one.
 
-The check writes a throwaway Git project and reads `xpd optimize --format json`:
+The check writes a throwaway Git project and reads `xpd check . --rule optimize --format json`:
 
 - Not `repeated-call`: a retry loop whose `try` body returns the call and whose last line
   calls it again (pudl `helpers.retry`), a call in a `try` body repeated after the `try`,
@@ -8,19 +8,14 @@ The check writes a throwaway Git project and reads `xpd optimize --format json`:
   `Generator` PRNG draw, and consecutive `if` guards testing the same variable against
   disjoint literals.
 - `repeated-call` and `repeated-mask`: the same call or mask computed twice in a row.
-- No finding of any track points into a `.pyi` stub that declares the same functions.
-- `--pytest-capture MANIFEST` reads a version 1 manifest (`junit.path` relative to the
-  manifest directory, `junit.sha256` over its bytes) from an unrelated working directory,
-  exits 0, and reports `pytest.revision` plus `pytest.cases`, each case with the exact JUnit
-  `classname` and `name`. Neither pytest nor the project's modules run: the project's
-  `conftest.py`, test module and a `pytest` on `PATH` each leave a sentinel when executed.
+- No finding of `optimize`, `harden`, or `untangle` points into a `.pyi` stub that declares
+  the same functions.
 
 Usage: check_optimize_fixtures.py XPD
 """
 
 # ruff: noqa: INP001, S603, S607, T201
 
-import hashlib
 import json
 import os
 import subprocess
@@ -128,48 +123,18 @@ NOT_REPEATED = [
     "disjoint_if.py",
 ]
 REPEATED = [("repeated-call", "repeat.py"), ("repeated-mask", "repeat.py")]
-CAPTURE_REVISION = "0123456789abcdef0123456789abcdef01234567"
-CAPTURE_CLASSNAME = "tests.test_widgets.TestScale"
-CAPTURE_NAME = "test_scale[2.5-unit pair]"
-CAPTURE_JUNIT = f"""\
-<?xml version="1.0" encoding="utf-8"?>
-<testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="0" skipped="0" \
-tests="1" time="0.250"><testcase classname="{CAPTURE_CLASSNAME}" name="{CAPTURE_NAME}" \
-time="0.125" /></testsuite></testsuites>
-"""
-SENTINEL = """\
-from pathlib import Path
-
-Path(__file__).with_name("executed-" + Path(__file__).stem).write_text("ran")
-"""
-CAPTURE_PROJECT = {
-    "tests/conftest.py": SENTINEL,
-    "tests/test_widgets.py": SENTINEL
-    + """
-
-class TestScale:
-    def test_scale(self):
-        assert 2.5 * 2 == 5.0
-""",
-}
-FAKE_PYTEST = """\
-#!/bin/sh
-touch "$(dirname "$0")/executed-pytest"
-exit 3
-"""
-TRACKS = [["optimize"], ["enhance", "untangle"], ["enhance", "harden"], ["enhance", "discover"]]
+PACKS = ["optimize", "untangle", "harden"]
 
 
-def findings(xpd: str, project: Path, track: list[str]) -> list[dict]:
+def check_issues(xpd: str, project: Path, pack: str) -> list[dict]:
     result = subprocess.run(
-        [xpd, *track, ".", "--format", "json", "--limit", "0"],
+        [xpd, "check", ".", "--rule", pack, "--format", "json"],
         cwd=project,
         check=False,
         capture_output=True,
         text=True,
     )
-    data = json.loads(result.stdout)
-    return data["findings"] + data.get("advice", [])
+    return json.loads(result.stdout).get("issues", [])
 
 
 def commit_all(project: Path) -> None:
@@ -180,63 +145,6 @@ def commit_all(project: Path) -> None:
             check=True,
             capture_output=True,
         )
-
-
-def pytest_capture_errors(xpd: str, root: Path) -> list[str]:
-    """Run `optimize --pytest-capture` on a valid minimal manifest from an unrelated cwd."""
-    project, capture, elsewhere, bin_dir = (root / n for n in ["project", "capture", "cwd", "bin"])
-    for name, text in CAPTURE_PROJECT.items():
-        (project / name).parent.mkdir(parents=True, exist_ok=True)
-        (project / name).write_text(text, encoding="utf-8")
-    commit_all(project)
-    (capture / "reports").mkdir(parents=True)
-    junit = CAPTURE_JUNIT.encode()
-    (capture / "reports" / "run.xml").write_bytes(junit)
-    manifest = capture / "manifest.json"
-    manifest.write_text(
-        json.dumps(
-            {
-                "version": 1,
-                "revision": CAPTURE_REVISION,
-                "mode": "serial",
-                "junit": {"path": "reports/run.xml", "sha256": hashlib.sha256(junit).hexdigest()},
-            }
-        ),
-        encoding="utf-8",
-    )
-    elsewhere.mkdir()
-    bin_dir.mkdir()
-    (bin_dir / "pytest").write_text(FAKE_PYTEST, encoding="utf-8")
-    (bin_dir / "pytest").chmod(0o755)
-    result = subprocess.run(
-        [xpd, "optimize", str(project), "--pytest-capture", str(manifest), "--format", "json"],
-        cwd=elsewhere,
-        env={**os.environ, "PATH": f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}"},
-        check=False,
-        capture_output=True,
-        text=True,
-    )
-    errors = [
-        f"pytest-capture: {path.relative_to(root)} exists, so pytest or the project ran"
-        for path in sorted(root.rglob("executed-*"))
-    ]
-    if result.returncode != 0:
-        first = next((line for line in result.stderr.splitlines() if line.strip()), "")
-        return [
-            *errors,
-            f"pytest-capture: valid manifest rejected (exit {result.returncode}): {first}",
-        ]
-    report = json.loads(result.stdout).get("pytest")
-    if not isinstance(report, dict):
-        return [*errors, "pytest-capture: JSON report has no pytest object"]
-    if report.get("revision") != CAPTURE_REVISION:
-        errors.append(
-            f"pytest-capture: revision {report.get('revision')!r} != {CAPTURE_REVISION!r}"
-        )
-    cases = [(c.get("classname"), c.get("name")) for c in report.get("cases") or []]
-    if cases != [(CAPTURE_CLASSNAME, CAPTURE_NAME)]:
-        errors.append(f"pytest-capture: cases {cases!r} != [{(CAPTURE_CLASSNAME, CAPTURE_NAME)!r}]")
-    return errors
 
 
 def drop_git_environment() -> None:
@@ -260,8 +168,8 @@ def main() -> int:
         for name, text in FILES.items():
             (project / name).write_text(text, encoding="utf-8")
         commit_all(project)
-        optimize = findings(xpd, project, ["optimize"])
-        places = {(f["kind"], f["places"][0]["path"].removeprefix("./")) for f in optimize}
+        optimize = check_issues(xpd, project, "optimize")
+        places = {(issue["rule"], issue["file"].removeprefix("./")) for issue in optimize}
         errors.extend(
             f"{name}: reported as repeated-call, though it is not a redundant pure call"
             for name in NOT_REPEATED
@@ -272,14 +180,13 @@ def main() -> int:
             for kind, name in REPEATED
             if (kind, name) not in places
         )
-        for track in TRACKS:
+        for pack in PACKS:
+            issues = optimize if pack == "optimize" else check_issues(xpd, project, pack)
             errors.extend(
-                f"{' '.join(track)}: {f['kind']} points into the stub {place['path']}"
-                for f in (optimize if track == ["optimize"] else findings(xpd, project, track))
-                for place in f["places"]
-                if place["path"].endswith(".pyi")
+                f"{pack}: {issue['rule']} points into the stub {issue['file']}"
+                for issue in issues
+                if issue["file"].endswith(".pyi")
             )
-        errors.extend(pytest_capture_errors(xpd, Path(tmp) / "capture-check"))
     for error in errors:
         print(f"optimize fixtures: {error}", file=sys.stderr)
     print(f"optimize fixtures: {len(errors)} failures")

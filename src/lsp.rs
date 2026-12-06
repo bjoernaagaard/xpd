@@ -531,8 +531,8 @@ struct Server<'c> {
     documents: HashMap<String, Document>,
     /// The file that holds each project's package warnings, by the project's folder.
     package_files: HashMap<PathBuf, Uri>,
-    /// Workspace-level structural hints per project root, keyed by canonical file path.
-    structural_hints: HashMap<PathBuf, HashMap<PathBuf, Vec<crate::untangle::WorkspaceHint>>>,
+    /// Workspace-level diagnostics per project root, keyed by canonical file path.
+    structural_hints: HashMap<PathBuf, HashMap<PathBuf, Vec<Issue>>>,
     /// Last time workspace-level structural hints were computed per project root.
     structural_hints_at: HashMap<PathBuf, std::time::Instant>,
     /// The open documents whose issues the client does not have yet, when the server pushes
@@ -887,8 +887,14 @@ impl<'c> Server<'c> {
         let should_scan_hints = !self.structural_hints.contains_key(root)
             || (matches!(reload, Reload::WithImports) && cooled_down);
         if should_scan_hints {
-            self.structural_hints
-                .insert(root.to_path_buf(), crate::untangle::workspace_hints(root));
+            let hints = self
+                .workspace
+                .get_or_load_project(root)
+                .map(|loaded| {
+                    crate::workspace_rules::lsp_workspace_issues(root, &loaded.workspace.catalog)
+                })
+                .unwrap_or_default();
+            self.structural_hints.insert(root.to_path_buf(), hints);
             self.structural_hints_at.insert(root.to_path_buf(), now);
         }
         if self.workspace.refresh(root)? || matches!(reload, Reload::WithImports) {
@@ -1041,8 +1047,11 @@ impl<'c> Server<'c> {
                 let (document, linted) = lint(&mut self.workspace, document)?;
                 let mut found = diagnostics(document, linted, self.client.encoding);
                 if !self.structural_hints.contains_key(&root) {
-                    self.structural_hints
-                        .insert(root.clone(), crate::untangle::workspace_hints(&root));
+                    let hints = crate::workspace_rules::lsp_workspace_issues(
+                        &root,
+                        &linted.workspace.catalog,
+                    );
+                    self.structural_hints.insert(root.clone(), hints);
                     self.structural_hints_at
                         .insert(root.clone(), std::time::Instant::now());
                 }
@@ -1344,7 +1353,7 @@ fn edit(
 }
 
 fn append_structural_hints(
-    hints_by_project: &HashMap<PathBuf, HashMap<PathBuf, Vec<crate::untangle::WorkspaceHint>>>,
+    hints_by_project: &HashMap<PathBuf, HashMap<PathBuf, Vec<Issue>>>,
     root: &Path,
     file_path: Option<&Path>,
     out: &mut Vec<Diagnostic>,
@@ -1355,19 +1364,40 @@ fn append_structural_hints(
     let Some(project_hints) = hints_by_project.get(root) else {
         return;
     };
-    let Some(file_hints) = project_hints.get(path) else {
+    let Some(file_issues) = project_hints.get(path) else {
         return;
     };
-    for hint in file_hints {
-        let line = u32::try_from(hint.line.saturating_sub(1)).unwrap_or(u32::MAX);
+    for issue in file_issues {
+        let line = u32::try_from(issue.position.map_or(0, |pos| pos.line.saturating_sub(1)))
+            .unwrap_or(u32::MAX);
         let pos = lsp_types::Position::new(line, 0);
-        out.push(Diagnostic {
-            range: lsp_types::Range::new(pos, pos),
-            severity: Some(DiagnosticSeverity::HINT),
-            code: Some(NumberOrString::String(format!("untangle/{}", hint.kind))),
-            source: Some(SOURCE.to_owned()),
-            message: hint.message.clone(),
-            ..Diagnostic::default()
-        });
+        let related_information: Vec<lsp_types::DiagnosticRelatedInformation> = issue
+            .related
+            .iter()
+            .filter_map(|rel| {
+                let rel_path = root.join(&rel.file);
+                let uri = uri::from_path(&rel_path)?;
+                let rel_line = u32::try_from(rel.position.map_or(0, |p| p.line.saturating_sub(1)))
+                    .unwrap_or(u32::MAX);
+                let rel_pos = lsp_types::Position::new(rel_line, 0);
+                Some(lsp_types::DiagnosticRelatedInformation {
+                    location: lsp_types::Location {
+                        uri,
+                        range: lsp_types::Range::new(rel_pos, rel_pos),
+                    },
+                    message: rel.message.clone(),
+                })
+            })
+            .collect();
+        let mut diag = diagnostic(
+            issue,
+            lsp_types::Range::new(pos, pos),
+            issue.help.as_deref(),
+        );
+        diag.code = Some(NumberOrString::String(issue.id.to_string()));
+        if !related_information.is_empty() {
+            diag.related_information = Some(related_information);
+        }
+        out.push(diag);
     }
 }

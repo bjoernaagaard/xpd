@@ -1,0 +1,8 @@
+id: single-use-module
+language: python
+severity: hint
+message: Only one non-test module imports this helper module. Consider folding it into its sole caller.
+rule:
+  kind: module
+metadata:
+  rustAnalyzer: true

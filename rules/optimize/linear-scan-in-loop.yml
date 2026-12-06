@@ -1,0 +1,8 @@
+id: linear-scan-in-loop
+language: python
+severity: info
+message: This loop scans a sequence or filters a whole frame on every iteration. Pre-index into a set or mapping outside the loop.
+rule:
+  kind: module
+metadata:
+  rustAnalyzer: true

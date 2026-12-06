@@ -24,16 +24,12 @@ impl std::error::Error for UnknownWorkflowError {}
 pub(crate) enum WorkflowId {
     Charts,
     DataPrep,
-    Discover,
     Dspy,
     FeatureEngineering,
-    Harden,
     MathOpt,
     Modeling,
-    Optimize,
     Tables,
     TimeSeries,
-    Untangle,
     Views,
 }
 
@@ -67,7 +63,7 @@ impl WorkflowAdapterPolicy {
 /// How a workflow handles checklist questions, fix goals, finding removal, and empty inventories.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ChecklistPolicy {
-    /// Module-level structural questions (`untangle`, `optimize`, `harden`, `discover`).
+    /// Module-level structural questions (`dspy`).
     ModuleQuestions,
     /// Pipeline or series questions with soft-fail when finishing with an open fix.
     PipelineQuestions,
@@ -267,16 +263,6 @@ impl WorkflowSpec {
         self.chart_evidence = chart_evidence;
         self
     }
-
-    const fn with_benchmark(mut self, benchmark: BenchmarkPolicy) -> Self {
-        self.benchmark = benchmark;
-        self
-    }
-
-    const fn with_check_determinism(mut self, check_determinism: CheckDeterminismPolicy) -> Self {
-        self.check_determinism = check_determinism;
-        self
-    }
 }
 
 impl WorkflowId {
@@ -284,16 +270,12 @@ impl WorkflowId {
     pub(crate) const ALL: &'static [Self] = &[
         Self::Charts,
         Self::DataPrep,
-        Self::Discover,
         Self::Dspy,
         Self::FeatureEngineering,
-        Self::Harden,
         Self::MathOpt,
         Self::Modeling,
-        Self::Optimize,
         Self::Tables,
         Self::TimeSeries,
-        Self::Untangle,
         Self::Views,
     ];
 
@@ -302,28 +284,19 @@ impl WorkflowId {
         match self {
             Self::Charts => "charts",
             Self::DataPrep => "data-prep",
-            Self::Discover => "discover",
             Self::Dspy => "dspy",
             Self::FeatureEngineering => "feature-engineering",
-            Self::Harden => "harden",
             Self::MathOpt => "math-opt",
             Self::Modeling => "modeling",
-            Self::Optimize => "optimize",
             Self::Tables => "tables",
             Self::TimeSeries => "time-series",
-            Self::Untangle => "untangle",
             Self::Views => "views",
         }
     }
 
-    /// Relative CLI path beneath `xpd` (`"enhance harden"` for folded tracks, else `as_str`).
+    /// Relative CLI path beneath `xpd`.
     pub(crate) const fn cli_path(self) -> &'static str {
-        match self {
-            Self::Discover => "enhance discover",
-            Self::Harden => "enhance harden",
-            Self::Untangle => "enhance untangle",
-            _ => self.as_str(),
-        }
+        self.as_str()
     }
 
     /// Whether a finding of `kind` may stop a recorded run or `xpd audit --strict-clean`.
@@ -365,14 +338,12 @@ impl WorkflowId {
             Self::DataPrep => base
                 .with_adapter(WorkflowAdapterPolicy::DataPrepTarget)
                 .with_checklist(ChecklistPolicy::PipelineQuestions),
-            Self::Dspy | Self::Discover | Self::Untangle => base,
+            Self::Dspy => base,
             Self::FeatureEngineering => base
                 .with_adapter(WorkflowAdapterPolicy::CommittedPython)
                 .with_checklist(ChecklistPolicy::FeatureQuestions)
                 .with_head(HeadMeasurementPolicy::LockedKeptCommit)
                 .with_feature_evidence(FeatureEvidencePolicy::FoldAblation),
-            Self::Harden => base
-                .with_check_determinism(CheckDeterminismPolicy::RepeatFirstStdoutHash),
             Self::Modeling => base
                 .with_adapter(WorkflowAdapterPolicy::CommittedModelFacts)
                 .with_checklist(ChecklistPolicy::RequiredInventory {
@@ -386,7 +357,6 @@ impl WorkflowId {
                     empty_error: "no optimization problems found in the selected Python files",
                 })
                 .with_head(HeadMeasurementPolicy::CommittedHead),
-            Self::Optimize => base.with_benchmark(BenchmarkPolicy::RequireSpeedup),
             Self::TimeSeries => base
                 .with_adapter(WorkflowAdapterPolicy::FactsRequiredOnWorker)
                 .with_checklist(ChecklistPolicy::PipelineQuestions)

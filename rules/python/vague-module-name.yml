@@ -1,6 +1,6 @@
 id: vague-module-name
 language: python
-severity: warning
+severity: info
 message: This module's name does not say what it holds. Name it after its contents, and split it when the contents have no single name.
 files:
   - "**/{util,utils,helper,helpers,common,misc,config,types,constants,handlers}.py"
@@ -8,5 +8,6 @@ files:
 rule:
   kind: module
 metadata:
+  style: house
   fixPlan:
     kind: renameModule

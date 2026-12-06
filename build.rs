@@ -49,8 +49,16 @@ mod workflow_role;
 const MANIFEST: &str = "pack.yml";
 /// The file in a pack folder that introduces the pack and groups its rules.
 const PACK_PAGE: &str = "pack.md";
-/// Workflow-internal packs under `rules/` that are not Python libraries and carry no API index.
-const NON_LIBRARY_PACKS: &[&str] = &["feature-engineering", "time-series"];
+/// Workflow-internal and Rust-backed packs under `rules/` that are not Python libraries and carry no API index.
+const NON_LIBRARY_PACKS: &[&str] = &[
+    "feature-engineering",
+    "harden",
+    "optimize",
+    "time-series",
+    "untangle",
+];
+/// Embedded packs whose rules are matched by Rust analyzers rather than ast-grep token prefilters.
+const RUST_ANALYZER_PACKS: &[&str] = &["harden", "optimize", "untangle"];
 /// The folder in `rules/xpd/` that holds the playbooks, which are xpd's own recipes.
 const PLAYBOOKS: &str = "playbooks";
 /// Where the source of a playbook can be read.
@@ -530,15 +538,12 @@ fn pack_source<'a>(
                 documents.iter().all(|doc| public_id(doc) == public),
                 "rules/{module}/{name}: publicId must agree across documents"
             );
-            let has_error = documents
-                .iter()
-                .any(|doc| doc["severity"].as_str() == Some("error"));
             selectors.push(rule_selector(&documents, &public, &path)?);
             let offsets = document_offsets(&yaml, &documents);
             let doc_tokens = doc_tokens_literal(&documents, &pack_utils);
             admission.admit_rule(&path, &documents, &pack_utils);
             rules.push(format!(
-                "            RuleSource {{ document_offsets: &[{offsets}], doc_tokens: &[{doc_tokens}], public_id: {public:?}, has_error: {has_error}, path: {path:?}, yaml: {include} }},\n"
+                "            RuleSource {{ document_offsets: &[{offsets}], doc_tokens: &[{doc_tokens}], public_id: {public:?}, path: {path:?}, yaml: {include} }},\n"
             ));
             if let Some(first) = owners.insert(id.to_owned(), module) {
                 bail!("rules/{module}: the id {id} is also a rule of rules/{first}");
@@ -724,6 +729,12 @@ impl Admission {
         documents: &[Value],
         pack_utils: &BTreeMap<String, Value>,
     ) {
+        if documents
+            .iter()
+            .all(|doc| doc["metadata"]["rustAnalyzer"].as_bool() == Some(true))
+        {
+            return;
+        }
         let groups: Vec<_> = documents
             .iter()
             .map(|doc| extract_doc_groups(doc, pack_utils))
@@ -742,7 +753,7 @@ impl Admission {
     }
 
     fn admit_pack(&mut self, module: &str, header: &Value) {
-        if header["everyFile"].as_bool() == Some(true) {
+        if header["everyFile"].as_bool() == Some(true) && !RUST_ANALYZER_PACKS.contains(&module) {
             self.admit(EVERY_FILE_PACKS, module);
         }
         if has_unconditional_package_checks(header) {
@@ -937,7 +948,7 @@ fn util_sources(module: &str, utils: &Path) -> Result<(Vec<String>, BTreeMap<Str
         }
         let include = include(&format!("/{path}"));
         sources.push(format!(
-            "            RuleSource {{ document_offsets: &[], doc_tokens: &[], public_id: \"\", has_error: false, path: {path:?}, yaml: {include} }},\n"
+            "            RuleSource {{ document_offsets: &[], doc_tokens: &[], public_id: \"\", path: {path:?}, yaml: {include} }},\n"
         ));
     }
     Ok((sources, parsed))
@@ -1584,7 +1595,6 @@ fn verify_bundled_skills() -> Result<String> {
         xpd_skill_path.display()
     );
     for (cluster, expected_name) in [
-        ("skills/xpd-enhance/SKILL.md", "name: xpd-enhance"),
         ("skills/xpd-look/SKILL.md", "name: xpd-look"),
         ("skills/xpd-quest/SKILL.md", "name: xpd-quest"),
     ] {

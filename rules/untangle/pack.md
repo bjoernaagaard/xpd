@@ -1,0 +1,11 @@
+# Untangle
+
+Workspace graph and library-index rules that detect unreferenced definitions, circular module imports, redundant default keyword arguments, and orphaned or single-use modules.
+
+## Rules
+
+- unreferenced
+- import-cycle
+- default-argument
+- orphaned-module
+- single-use-module

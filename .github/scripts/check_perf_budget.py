@@ -1,13 +1,11 @@
-"""Fail when subpath `untangle` or one `optimize start --adapter` pass gets slower.
+"""Fail when subpath `untangle` or Python `xpd check` gets slower.
 
-The check builds a throwaway Go and JavaScript monorepo and a small Python project with a
-performance adapter, times two commands with hyperfine, and compares each median with
-`.github/perf-baseline.json`:
+The check builds a throwaway Go and JavaScript monorepo and a small Python project, times two
+commands with hyperfine, and compares each median with `.github/perf-baseline.json`:
 
-- `untangle-subpath`: `xpd enhance untangle internal` in the monorepo, which reads every Go and
-  JavaScript file outside `internal` for the names used there.
-- `optimize-start`: `xpd optimize start --adapter perf_adapter.py .` from a clean ledger,
-  which runs the adapter once.
+- `untangle-subpath`: `xpd check internal --rule untangle` in the monorepo, which reads every
+  Go and JavaScript file outside `internal` for the names used there.
+- `check-python`: `xpd check .` in the Python project with cache disabled.
 
 A command fails when its median is more than 1.5 times the baseline median and even its
 fastest run is more than 1.5 times the baseline's slowest, so noise on a busy machine, which
@@ -128,11 +126,15 @@ def main() -> int:
         adapter_project(project)
         times = timed(
             {
-                "untangle-subpath": (mono, "", f"{xpd} enhance untangle internal"),
-                "optimize-start": (
+                "untangle-subpath": (
+                    mono,
+                    "",
+                    f"XPD_NO_CACHE=1 {xpd} check internal --rule untangle --format json",
+                ),
+                "check-python": (
                     project,
-                    f"rm -f {project}/.git/xpd-ledger.sqlite*",
-                    f"{xpd} optimize start --adapter perf_adapter.py .",
+                    "",
+                    f"XPD_NO_CACHE=1 {xpd} check . --format json",
                 ),
             },
             Path(tmp) / "hyperfine.json",

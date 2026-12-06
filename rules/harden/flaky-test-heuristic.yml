@@ -1,0 +1,8 @@
+id: flaky-test-heuristic
+language: python
+severity: hint
+message: This test reads the wall clock, draws unseeded randomness, or uses a rerun decorator, which can make runs nondeterministic.
+rule:
+  kind: module
+metadata:
+  rustAnalyzer: true

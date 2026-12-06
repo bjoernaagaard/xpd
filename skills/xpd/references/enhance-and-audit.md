@@ -1,54 +1,34 @@
-# Audits, enhance tracks, benchmarks, rules, and doctor
+# Audits, built-in quality packs, rules, and doctor
 
-Read this file when running `xpd audit`, `xpd enhance` (`untangle`, `harden`, `discover`),
-`xpd optimize`, `xpd rules`, `xpd equiv`, or `xpd doctor`.
+Read this file when running `xpd audit`, `xpd check` (`optimize`, `harden`, `untangle`),
+`xpd rules`, `xpd equiv`, or `xpd doctor`.
 
 ## `xpd audit`
 
-The audit reads check issues, static workflow findings and open ledger fixes without
-executing project code. Choose the gate for the question at hand.
+The audit reads `xpd check` issues, `xpd doctor` status, and any selected domain ledger workflows
+without executing project code. Choose the gate for the question at hand.
 
 | Question | Command | Failure condition |
 | --- | --- | --- |
-| Is the current tree clean? | `xpd audit <paths> --strict-clean --format json` | Any `xpd check` error or warning, doctor drift, blocking workflow finding, open fix or newly accepted debt. In `untangle`, `unreferenced` blocks (oracle-proven in `blocking_kinds.txt`); every unproven kind across the non-presentation workflows is in `advice`. `next.command` names the one command to run, and `next.then` says what to do with its output. `next` is `null` only when the tree is clean. Use this gate to finish a full cleanup. |
+| Is the current tree clean? | `xpd audit <paths> --strict-clean --format json` | Any `xpd check` error or warning, doctor drift, blocking workflow finding, open fix or newly accepted debt. `next.command` names the one command to run, and `next.then` says what to do with its output. `next` is `null` only when the tree is clean. Use this gate to finish a full cleanup. |
 | Did the change introduce findings? | `xpd audit <paths> --since <commit> --fail-on-regression --format json` | New check issues or workflow findings relative to the commit. |
 | Did the ledger gain exceptions? | `xpd audit <paths> --fail-on-debt-increase --format json` | Newly accepted findings or checklist exceptions since the previous run. Add `--since <commit>` to compare against runs finished at or before that commit. |
 
-## `xpd enhance` coordinator and four tracks
+## Built-in `optimize`, `harden`, and `untangle` rule packs
 
-Triage all four tracks in one command (`xpd enhance <paths> --format json`) or run a durable
-multi-track coordinator:
+Codebase cleanup, reliability, and performance checks run directly inside `xpd check` with zero
+SQLite ledgers and full inline suppression support (`# ast-grep-ignore: <pack>/<rule>` in Python,
+`// ast-grep-ignore: <pack>/<rule>` in JS/TS/Go/Rust):
 
-```sh
-xpd enhance start <paths> --format json
-xpd enhance select <run> --workflows harden,untangle
-xpd enhance advance <run> --note "<summary>"
-xpd enhance status <run> --format json
-```
-
-Go, Rust, JavaScript, and TypeScript use source analysis without Python `xpd check` rules.
-
-| Track | Command | Key findings and special gates |
+| Pack | Scope | Rules |
 | --- | --- | --- |
-| `untangle` | `xpd enhance untangle <paths> --limit 0 --format json` | Coupling (`--map` for Python, Go, Rust, JS, TS), copies, near copies, `look-alike` functions, classes and modules that share most of their code, parameters or name words, `parameter-alias`, dead modules. Supports `--move <from> <to>`, `--inline-facade <file>` (`--apply`), and goals `shorter` or `design`. |
-| `harden` | `xpd enhance harden <paths> --limit 0 --format json` | Silent failures (`dual-key-fallback`, `fallback-on-exception`), fixed waits (`sleep-or-retry`), and skipped or flaky tests. Determinism gate runs `--check` twice and requires identical exit code and stdout SHA-256. See `xpd api xpd/recipe/reliability`. |
-| `discover` | `xpd enhance discover <paths> --limit 0 --format json` | Plain-text searchability (`name-collision`, `generic-verb-name`, `vague-module-name`, `import-alias`, `wildcard-import`, `hasattr-probe`, `interpolated-key`, `error-message-prefix`). Renames that introduce a `name-collision` fail the gate. |
-| `optimize` | `xpd optimize <paths> --limit 0 --format json` | CPU, memory, and I/O waste (`repeated-call`, `repeated-mask`, `redundant-key-check`, `loop-invariant-call`, `linear-scan-in-loop`). Pass `--bench "<workload>"` and/or `--adapter perf.py` (`workloads()`, optional `targets()`, optional `comparators()`), with goals `faster`, `both`, or `design`. For recorded pytest captures without running pytest, pass `--pytest-capture MANIFEST` on standalone `xpd optimize` (with `--group-by module --packet N` to rank measured modules first), `xpd optimize start --pytest-capture BASE`, and `xpd optimize finish --pytest-capture AFTER [--ack-workload DIGEST --reason TEXT]`. Hard blockers (missing cases, new skips, failures, errors, ambiguous matches) cannot be acknowledged; changed constructors or test/config blobs require explicit diff review (`reviewed_workload_change`). Fresh benchmarks retain ordered `samples_ms` and structured `timing_verdicts` (`inconclusive_overlap` vs `insufficient_speedup`), while legacy ledgers stay readable and report raw samples unavailable. |
+| `optimize` | Single-file | `repeated-call` (`warning`), `repeated-mask` (`warning`), `materialized-for-one` (`warning`), `loop-invariant-call` (`info`), `linear-scan-in-loop` (`info`) |
+| `harden` | Single-file | `disabled-test` (`warning`, non-Python; Python uses `python/test-skip`), `sleep-or-retry` (`info`), `flaky-test-heuristic` (`hint`) |
+| `untangle` | Cached workspace pass (directory targets) | `unreferenced` (`warning`), `import-cycle` (`warning`), `default-argument` (`info`), `orphaned-module` (`hint`), `single-use-module` (`hint`) |
 
-Use `--limit 0` for complete track listings. When a limit hides findings, the command warns
-on stderr and reports `"truncated": true`, `shown` and `total` in JSON.
-
-With pre-existing tracked edits, start the ledger from the working tree, for example
-`xpd enhance untangle start <paths> --working-tree --check "<command>"`. Gate each fix with
-`xpd enhance untangle gate <fix-id> --working-tree`. Use `--staged` on the gate when the
-index isolates the fix. Preserve existing edits in both the index and the working tree.
-
-In a checkout where other writers commit, gate each fix with
-`xpd enhance untangle gate <fix-id> --commit <rev>`. The gate compares that one commit with
-its parent, so commits and uncommitted edits of other writers stay out of the verdict. The
-checks run in a copy of the commit when the checkout differs from it, and a check that the
-parent commit already fails is reported without rejecting the fix. Findings that outside
-commits added do not block `finish`, and `xpd audit --strict-clean` still reports them.
+Non-Python files (JS/TS/Go/Rust) are automatically scanned when a directory contains no `.py`
+files, when explicit file paths are passed, or when `[tool.xpd] languages = [...]` is configured
+in `pyproject.toml`.
 
 ## Rule interactions
 
@@ -56,17 +36,11 @@ When two xpd rules pull in different directions, the higher level wins.
 
 | Level | Rules | Example |
 | --- | --- | --- |
-| 1 | An optimized operation of a library such as pandas or NumPy, which `xpd optimize` reports | `redundant-key-check` wins over `merge-without-validate` |
-| 2 | A clean code rule of a library pack | `pandas/inline-column-list` |
-| 3 | A rule of the `python` pack, about the standard library | `python/function-too-large` |
+| 1 | Performance rules in `optimize` and library packs | `optimize/repeated-call` |
+| 2 | Clean code rules in a library pack | `pandas/inline-column-list` |
+| 3 | Rules of the `python` pack about the standard library | `python/function-too-large` |
 
 `.github/scripts/check_rule_conflicts.py` fails when a rule page recommends code that a higher level reports.
-
-| Finding or edit | Findings it can introduce | Plan the fix |
-| --- | --- | --- |
-| `copy`, `near-copy`, `look-alike` | `volatile-import`, `constant-parameter`, `one-caller-parameter` | Put shared behavior with its owner, redirect callers and parameterize only values that vary across callers. |
-| Inlining helpers | `python/function-too-large`, `python/module-too-large`, `python/multi-line-call-argument` | Check caller size and call layout before inlining the body. |
-| `loop-invariant-call`, `matrix-reduced` | `default-argument`, structural findings in `untangle` | Compute reusable values where their inputs are stable. Keep the existing interface where possible and rescan the surrounding code. |
 
 ## `xpd rules`, `xpd equiv`, and `xpd doctor`
 

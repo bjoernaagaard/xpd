@@ -3,6 +3,8 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 
+use serde::{Deserialize, Serialize};
+
 use crate::syntax::{Node, Root};
 
 use super::symbol_reach;
@@ -16,7 +18,7 @@ enum PackageExportScope {
 }
 
 /// A top-level Go function or type declaration.
-#[derive(Debug)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub(super) struct GoDefinition {
     pub(super) name: String,
     pub(super) line: usize,
@@ -27,7 +29,7 @@ pub(super) struct GoDefinition {
 }
 
 /// Per-file syntax facts extracted from one Go source file.
-#[derive(Debug)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub(super) struct GoFileFacts {
     pub(super) package_name: String,
     pub(super) generated_or_vendor: bool,

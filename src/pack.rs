@@ -68,7 +68,6 @@ struct RuleSource {
     document_offsets: &'static [usize],
     doc_tokens: &'static [&'static [&'static [&'static str]]],
     public_id: &'static str,
-    has_error: bool,
     path: &'static str,
     yaml: &'static str,
 }
@@ -78,7 +77,6 @@ struct RuleSource {
 pub(crate) struct RuleCandidate<'a> {
     pub(crate) module: &'a str,
     pub(crate) public_id: &'a str,
-    pub(crate) has_error: bool,
 }
 
 /// Embedded rule predicate scoped to one workflow for narrowed, lazy pack compilation.
@@ -93,119 +91,11 @@ impl WorkflowRuleSelection<'_> {
         (self.matches_source)(RuleCandidate {
             module,
             public_id: rule.public_id,
-            has_error: rule.has_error,
         })
     }
 
     fn selects_compiled(&self, rule: &Rule) -> bool {
         (self.matches_compiled)(rule)
-    }
-}
-
-/// Which embedded rules an enhancement track can emit.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub(crate) enum TrackRuleSet {
-    Harden,
-    Discover,
-    Untangle,
-    Optimize,
-}
-
-impl TrackRuleSet {
-    pub(crate) const fn workflow(self) -> crate::ledger::WorkflowId {
-        match self {
-            Self::Harden => crate::ledger::WorkflowId::Harden,
-            Self::Discover => crate::ledger::WorkflowId::Discover,
-            Self::Untangle => crate::ledger::WorkflowId::Untangle,
-            Self::Optimize => crate::ledger::WorkflowId::Optimize,
-        }
-    }
-}
-
-/// Python-pack rules that `xpd enhance harden` maps to reliability kinds regardless of severity.
-pub(crate) const HARDEN_EXTRA_RULES: &[&str] = &[
-    "dual-key-fallback",
-    "fallback-on-exception",
-    "test-skip",
-    "test-sleep",
-    "test-rerun",
-    "test-suppressed-health-check",
-    "mock-import",
-];
-
-/// Python-pack rules excluded from `xpd enhance harden` even when severity is error.
-pub(crate) const HARDEN_EXCLUDED_RULES: &[&str] = &[
-    "pass-through-function",
-    "vague-module-name",
-    "symbol-alias",
-    "parameter-alias",
-    "import-alias",
-    "wildcard-import",
-    "hasattr-probe",
-];
-
-/// Python-pack rules that `xpd enhance discover` maps to searchability kinds.
-pub(crate) const DISCOVER_RULES: &[&str] = &[
-    "generic-verb-name",
-    "vague-module-name",
-    "module-private-name",
-    "import-alias",
-    "wildcard-import",
-    "interpolated-key",
-    "hasattr-probe",
-    "error-message-prefix",
-    "deprecated-without-decorator",
-    "id-without-newtype",
-];
-
-/// Python-pack rules that `xpd enhance untangle` maps to structural kinds.
-pub(crate) const UNTANGLE_RULES: &[&str] = &["parameter-alias"];
-
-impl TrackRuleSet {
-    fn matches_source_candidate(self, candidate: RuleCandidate<'_>) -> bool {
-        match self {
-            Self::Harden => {
-                if candidate.module == "python" {
-                    if HARDEN_EXCLUDED_RULES.contains(&candidate.public_id) {
-                        return false;
-                    }
-                    if HARDEN_EXTRA_RULES.contains(&candidate.public_id) {
-                        return true;
-                    }
-                }
-                candidate.has_error
-            }
-            Self::Discover => {
-                candidate.module == "python" && DISCOVER_RULES.contains(&candidate.public_id)
-            }
-            Self::Untangle => {
-                candidate.module == "python" && UNTANGLE_RULES.contains(&candidate.public_id)
-            }
-            Self::Optimize => crate::optimize::PERFORMANCE_RULES.iter().any(|qualified| {
-                qualified
-                    .split_once('/')
-                    .is_some_and(|(pkg, id)| pkg == candidate.module && id == candidate.public_id)
-            }),
-        }
-    }
-
-    fn matches_compiled(self, rule: &Rule) -> bool {
-        match self {
-            Self::Harden => {
-                let package = rule.id.package();
-                let name = rule.id.name();
-                if package == "python" {
-                    if HARDEN_EXCLUDED_RULES.contains(&name) {
-                        return false;
-                    }
-                    if HARDEN_EXTRA_RULES.contains(&name) {
-                        return true;
-                    }
-                }
-                rule.config.severity == Severity::Error
-            }
-            Self::Discover | Self::Untangle | Self::Optimize => true,
-        }
     }
 }
 
@@ -1064,11 +954,16 @@ impl Pack {
         }
     }
 
+    /// Whether this pack came from a project's local rule config rather than embedded rules.
+    pub(crate) fn is_local(&self) -> bool {
+        self.root.is_some()
+    }
+
     /// Whether the pack has a rule for files of `language`.
     fn has_rules_for(&self, language: SupportLang) -> bool {
         self.rules
             .iter()
-            .any(|rule| rule.config.language == language)
+            .any(|rule| rule.rust_analyzer || rule.config.language == language)
     }
 
     /// Whether the pack's rules can run on `src` before parsing. An `alsoOn` rule can match
@@ -1274,21 +1169,6 @@ pub(crate) fn workflow_packs(
         .map(|&index| compile_cached_workflow_source(selection, index))
         .collect::<Result<_>>()?;
     Ok(packs.into_iter().flatten().collect())
-}
-
-/// Embedded packs narrowed to the rules of `track` and optionally to modules referenced in `needed`.
-pub(crate) fn track_packs(
-    track: TrackRuleSet,
-    needed: Option<&HashSet<&str>>,
-) -> Result<Vec<Arc<Pack>>> {
-    let matches_source = |candidate: RuleCandidate<'_>| track.matches_source_candidate(candidate);
-    let matches_compiled = |rule: &Rule| track.matches_compiled(rule);
-    let selection = WorkflowRuleSelection {
-        workflow: track.workflow(),
-        matches_source: &matches_source,
-        matches_compiled: &matches_compiled,
-    };
-    workflow_packs(&selection, needed)
 }
 
 fn compile_cached_source(index: usize) -> Result<Arc<Pack>> {

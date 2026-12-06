@@ -1,0 +1,8 @@
+id: repeated-mask
+language: python
+severity: warning
+message: This function computes the same boolean mask or masked slice more than once. Bind the mask once and reuse it.
+rule:
+  kind: module
+metadata:
+  rustAnalyzer: true

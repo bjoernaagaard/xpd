@@ -205,38 +205,6 @@ impl Catalog {
         })
     }
 
-    /// Loads the project catalog narrowed to the rules of `track` and active modules in `needed`.
-    pub(crate) fn load_track_rules(
-        config: Option<&Path>,
-        installed: Option<&Distributions>,
-        style: Style,
-        languages: LocalRuleLanguages,
-        track: pack::TrackRuleSet,
-        needed: Option<&HashSet<&str>>,
-    ) -> Result<Self> {
-        let (local, project) = match config {
-            Some(config) if languages == LocalRuleLanguages::All => {
-                let (project, packs) = LocalProject::read(config)?;
-                (packs, Some(project))
-            }
-            Some(config) => {
-                let (project, packs) = LocalProject::read_with_languages(config, languages)?;
-                (packs, Some(project))
-            }
-            None => (Vec::new(), None),
-        };
-        let mut packs = pack::track_packs(track, needed).context("invalid embedded rules")?;
-        packs.extend(local.into_iter().map(Arc::new));
-        let versions = installed_pack_versions(&packs, installed);
-        Ok(Self {
-            packs,
-            project,
-            style,
-            versions,
-            filters: Filters::default(),
-        })
-    }
-
     /// Reads local packs and validates selectors before discovering target files.
     pub(crate) fn check_local(
         config: Option<&Path>,
@@ -295,6 +263,18 @@ impl Catalog {
         self.versions
             .extend(installed_pack_versions(&packs, installed));
         self.packs = packs;
+        Ok(())
+    }
+
+    /// Ensures the embedded `untangle` workspace pack is loaded on warm-cache runs when selected.
+    pub(crate) fn add_untangle_pack(&mut self, selected: Option<&HashSet<&str>>) -> Result<()> {
+        if selected.is_some_and(|modules| !modules.contains("untangle"))
+            || self.packs.iter().any(|pack| pack.module == "untangle")
+        {
+            return Ok(());
+        }
+        let pack = pack::embedded_pack("untangle").context("invalid embedded rules")?;
+        self.packs.push(pack);
         Ok(())
     }
 

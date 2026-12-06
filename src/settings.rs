@@ -17,6 +17,7 @@ use std::env;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, anyhow, bail, ensure};
+use ast_grep_language::SupportLang;
 use toml_edit::TableLike;
 
 use crate::bloat::{
@@ -37,6 +38,8 @@ const STYLE: &str = "style";
 const DOCTOR: &str = "doctor";
 /// The key of the recorded size ratchet, which only the project file holds.
 const RATCHET: &str = "ratchet";
+/// The key of extra non-Python languages enabled for `xpd check`.
+const LANGUAGES: &str = "languages";
 
 /// Recorded statement ceilings for one existing oversized file in `[tool.xpd.ratchet]`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -111,6 +114,7 @@ pub(crate) struct Settings {
     pub(crate) style: Style,
     pub(crate) ratchet: SizeRatchet,
     pub(crate) references: ReferenceRules,
+    pub(crate) languages: Vec<SupportLang>,
 }
 
 impl Settings {
@@ -122,19 +126,39 @@ impl Settings {
     }
 
     pub(crate) fn find_in(project: &Path, invocation_dir: &Path) -> Result<Self> {
-        let (project_style, ratchet, references) = match project_table(project)? {
+        let (project_style, ratchet, references, languages) = match project_table(project)? {
             Some((file, doc)) => {
                 let table = toml::get(&doc, &PROJECT_TABLE).and_then(|item| item.as_table_like());
                 match table {
                     Some(table) => {
-                        let style = style(table, &file, &[STYLE, DOCTOR, RATCHET, "references"])?;
+                        let style = style(
+                            table,
+                            &file,
+                            &[STYLE, DOCTOR, RATCHET, "references", LANGUAGES],
+                        )?;
                         let ratchet = load_ratchet(table, &file)?;
-                        (style, ratchet, ReferenceRules::load(table, &file)?)
+                        let languages = load_languages(table, &file)?;
+                        (
+                            style,
+                            ratchet,
+                            ReferenceRules::load(table, &file)?,
+                            languages,
+                        )
                     }
-                    None => (None, SizeRatchet::default(), ReferenceRules::default()),
+                    None => (
+                        None,
+                        SizeRatchet::default(),
+                        ReferenceRules::default(),
+                        Vec::new(),
+                    ),
                 }
             }
-            None => (None, SizeRatchet::default(), ReferenceRules::default()),
+            None => (
+                None,
+                SizeRatchet::default(),
+                ReferenceRules::default(),
+                Vec::new(),
+            ),
         };
         let style = match project_style {
             Some(style) => Some(style),
@@ -144,6 +168,7 @@ impl Settings {
             style: style.unwrap_or_default(),
             ratchet,
             references,
+            languages,
         })
     }
 }
@@ -220,6 +245,40 @@ fn style(table: &dyn TableLike, file: &Path, keys: &[&str]) -> Result<Option<Sty
         "invalid setting value in {file}: {STYLE} is {found}, and the allowed values are {}",
         allowed.join(" and ")
     )
+}
+
+/// Loads `[tool.xpd] languages = [...]` from `table` in `file`.
+fn load_languages(table: &dyn TableLike, file: &Path) -> Result<Vec<SupportLang>> {
+    let Some(item) = table.get(LANGUAGES) else {
+        return Ok(Vec::new());
+    };
+    let display = file.display();
+    let Some(array) = item.as_array() else {
+        bail!("invalid setting value in {display}: {LANGUAGES} must be an array of language names");
+    };
+    let mut languages = Vec::new();
+    for value in array {
+        let Some(raw) = value.as_str() else {
+            bail!("invalid setting value in {display}: each entry of {LANGUAGES} must be a string");
+        };
+        let mapped: &[SupportLang] = match raw.to_ascii_lowercase().as_str() {
+            "python" | "py" => &[SupportLang::Python],
+            "javascript" | "js" | "jsx" => &[SupportLang::JavaScript],
+            "typescript" | "ts" => &[SupportLang::TypeScript, SupportLang::Tsx],
+            "tsx" => &[SupportLang::Tsx],
+            "go" => &[SupportLang::Go],
+            "rust" | "rs" => &[SupportLang::Rust],
+            _ => bail!(
+                "invalid setting value in {display}: {LANGUAGES} does not support {raw:?}. Allowed values are python, javascript, typescript, tsx, go, and rust"
+            ),
+        };
+        for &lang in mapped {
+            if !languages.contains(&lang) {
+                languages.push(lang);
+            }
+        }
+    }
+    Ok(languages)
 }
 
 /// Loads `[tool.xpd.ratchet]` from `table` in `file` and checks git `HEAD` monotonicity.

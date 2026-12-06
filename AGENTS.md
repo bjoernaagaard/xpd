@@ -10,4 +10,4 @@
 
 ## Agent work on code
 
-6. **Make code right with the audit loop, not one command at a time.** For any request to doctor, check, fix, audit, clean up or enhance code, run `xpd audit <paths> --strict-clean --format json`, run its `next.command`, do what `next.then` says, and repeat until it exits 0 with `next: null`. A finished doctor, check or track is never the end. Do not skip `optimize` for a missing benchmark (time the slowest real command instead), accept findings, waive doctor drift or add ignore comments to make the audit pass, and give every advice kind a verdict in the reply. The `xpd` and `xpd-enhance` skills carry the full loop.
+6. **Make code right with the audit loop, not one command at a time.** For any request to doctor, check, fix, audit, clean up or enhance code, run `xpd audit <paths> --strict-clean --format json`, run its `next.command`, do what `next.then` says, and repeat until it exits 0 with `next: null`. A finished doctor or check pass is never the end. Do not waive doctor drift or add `# ast-grep-ignore:` comments just to make the audit pass. The `xpd` skill carries the full loop.

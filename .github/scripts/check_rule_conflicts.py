@@ -107,14 +107,18 @@ def settings_toml(spec: dict) -> str:
 
 
 def xpd_issues(root: Path, targets: list[str]) -> list[dict[str, str]]:
-    """Return the issues of `xpd check`, each with its file relative to `root`."""
+    """Return the single-file issues of `xpd check`, each with its file relative to `root`."""
     report = json.loads(run([*XPD, "check", *targets, "--format", "json"], root))
     issues = report["issues"] if isinstance(report, dict) else report
+    filtered = []
     for issue in issues:
+        if issue.get("package") == "untangle":
+            continue
         file = Path(issue["file"])
         issue["file"] = str(file.relative_to(root) if file.is_absolute() else file)
         issue["id"] = f"{issue['package']}/{issue['rule']}"
-    return issues
+        filtered.append(issue)
+    return filtered
 
 
 def xpd_counts(root: Path, targets: list[str]) -> Counter[tuple[str, str]]:
@@ -260,14 +264,12 @@ def example_pairs(root: Path, config: str, spec: dict) -> list[Pair]:
 
 
 def optimize_counts(folder: Path) -> Counter[tuple[str, str]]:
-    """Count what `xpd optimize` reports in `folder`, by file and by rule or finding kind."""
+    """Count what `xpd check --rule optimize` reports in `folder`, by file and rule."""
     run(["git", "init", "--quiet", "."], folder)
-    listed = json.loads(run([*XPD, "optimize", ".", "--limit", "0", "--format", "json"], folder))
+    listed = json.loads(run([*XPD, "check", ".", "--rule", "optimize", "--format", "json"], folder))
     counts: Counter[tuple[str, str]] = Counter()
-    for finding in listed["findings"]:
-        kind = finding["kind"]
-        what = finding["evidence"].split("`")[1] if kind == "rule-issue" else kind
-        counts[Path(finding["places"][0]["path"]).name, what] += 1
+    for issue in listed.get("issues", []):
+        counts[Path(issue["file"]).name, issue["rule"]] += 1
     return counts
 
 
@@ -293,7 +295,7 @@ def priority_failures(root: Path, config: str, rules: list[dict[str, str]]) -> l
         if (
             count > was[file, rule]
             and page.startswith("python/")
-            and not rule.startswith("python/")
+            and not rule.startswith(("python/", "untangle/", "harden/", "optimize/"))
         ):
             lines.append(f"{page} recommends code that the library rule {rule} reports")
     return lines

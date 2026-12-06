@@ -52,7 +52,6 @@ pub(crate) mod twins;
 pub(crate) mod workflow_registry;
 pub(crate) use workflow_registry::WorkflowId;
 
-use crate::optimize::pytest_capture::PytestCapture;
 use crate::output::Format;
 use workflow_registry::{
     BlockingPolicy, ChecklistPolicy, FeatureEvidencePolicy, HeadMeasurementPolicy,
@@ -143,14 +142,6 @@ impl FindingPlace {
     pub(crate) fn line(path: &str, line: usize) -> Self {
         Self {
             line: Some(line),
-            ..Self::file(path)
-        }
-    }
-
-    pub(crate) fn lines(path: &str, (line, end_line): (usize, usize)) -> Self {
-        Self {
-            line: Some(line),
-            end_line: Some(end_line),
             ..Self::file(path)
         }
     }
@@ -322,34 +313,31 @@ pub(crate) struct AuditFinding {
 #[derive(Debug, Default)]
 pub(crate) struct AuditSurvey {
     pub(crate) findings: Vec<AuditFinding>,
-    /// The findings of kinds that do not block, which no run or audit counts.
-    pub(crate) advice: Vec<AuditFinding>,
     pub(crate) checklist_items: usize,
 }
 
 impl AuditSurvey {
     /// Extracts stable finding IDs, kind names, places, evidence, and checklist count.
     pub(crate) fn from_output<K: LedgerKind, R>(output: SurveyOutput<K, R>) -> Self {
-        let compact = |entries: Vec<LedgerEntry<K>>| -> Vec<AuditFinding> {
-            (entries.into_iter())
-                .map(|entry| {
-                    let place = entry
-                        .finding
-                        .places
-                        .first()
-                        .map_or_else(String::new, FindingPlace::text);
-                    AuditFinding {
-                        id: entry.id,
-                        kind: entry.finding.kind.name(),
-                        place,
-                        evidence: entry.finding.evidence,
-                    }
-                })
-                .collect()
-        };
+        let findings = output
+            .findings
+            .into_iter()
+            .map(|entry| {
+                let place = entry
+                    .finding
+                    .places
+                    .first()
+                    .map_or_else(String::new, FindingPlace::text);
+                AuditFinding {
+                    id: entry.id,
+                    kind: entry.finding.kind.name(),
+                    place,
+                    evidence: entry.finding.evidence,
+                }
+            })
+            .collect();
         Self {
-            findings: compact(output.findings),
-            advice: compact(output.advice),
+            findings,
             checklist_items: output.checklist.len(),
         }
     }
@@ -639,11 +627,6 @@ impl<K: LedgerKind> Select<K> {
         self.format
     }
 
-    /// Selected paths from the command line.
-    pub(crate) fn paths(&self) -> &[PathBuf] {
-        &self.paths
-    }
-
     /// Prints the ledger of the paths, or runs a stage of a ledger run, forwarding an optional
     /// runtime `adapter` and any per-figure checklist items returned by `survey`.
     pub(crate) fn print_with<R: Serialize>(
@@ -660,31 +643,7 @@ impl<K: LedgerKind> Select<K> {
         ) -> Result<SurveyOutput<K, R>>,
         header: impl FnOnce(&Ledger<K, R>) -> String,
     ) -> Result<ExitCode> {
-        self.print_ledger(default, adapter, survey, header, |_| true, None)
-    }
-
-    /// Prints the ledger of standalone `xpd optimize` with the recorded pytest run of
-    /// `--pytest-capture` beside it. A ledger stage takes no capture.
-    pub(crate) fn print_with_pytest_capture<R: Serialize>(
-        self,
-        default: Format,
-        adapter: Option<&str>,
-        survey: impl Fn(
-            &[PathBuf],
-            Tree<'_>,
-            Option<&Path>,
-            &str,
-            Option<&str>,
-            AdapterPolicy,
-        ) -> Result<SurveyOutput<K, R>>,
-        header: impl FnOnce(&Ledger<K, R>) -> String,
-        pytest: PytestCapture,
-    ) -> Result<ExitCode> {
-        anyhow::ensure!(
-            self.action.is_none(),
-            "--pytest-capture is only available on standalone `xpd optimize`, not a ledger stage"
-        );
-        self.print_ledger(default, adapter, survey, header, |_| true, Some(pytest))
+        self.print_ledger(default, adapter, survey, header, |_| true)
     }
 
     /// Prints a ledger with Python package suggestions only when the survey needs them.
@@ -703,14 +662,7 @@ impl<K: LedgerKind> Select<K> {
         header: impl FnOnce(&Ledger<K, R>) -> String,
         needs_python_packages: impl FnOnce(&R) -> bool,
     ) -> Result<ExitCode> {
-        self.print_ledger(
-            default,
-            adapter,
-            survey,
-            header,
-            needs_python_packages,
-            None,
-        )
+        self.print_ledger(default, adapter, survey, header, needs_python_packages)
     }
 
     fn print_ledger<R: Serialize>(
@@ -727,7 +679,6 @@ impl<K: LedgerKind> Select<K> {
         ) -> Result<SurveyOutput<K, R>>,
         header: impl FnOnce(&Ledger<K, R>) -> String,
         needs_python_packages: impl FnOnce(&R) -> bool,
-        pytest: Option<PytestCapture>,
     ) -> Result<ExitCode> {
         if let Some(action) = self.action {
             return run_stage::run_ledger_action(action, self.format.unwrap_or(default), survey);
@@ -735,7 +686,7 @@ impl<K: LedgerKind> Select<K> {
         let spec = K::WORKFLOW.spec();
         anyhow::ensure!(
             spec.checklist == ChecklistPolicy::ModuleQuestions || !self.all_modules,
-            "--all-modules is only available for module-question workflows (discover, dspy, harden, untangle, optimize)"
+            "--all-modules is only available for module-question workflows (dspy)"
         );
         let top = git_repository(&self.paths[0]);
         let recorded = if spec.feature_evidence == FeatureEvidencePolicy::FoldAblation {
@@ -812,7 +763,6 @@ impl<K: LedgerKind> Select<K> {
             listed,
         );
         ledger.coverage = coverage;
-        ledger.pytest = pytest;
         print_ledger_output(
             &mut ledger,
             &raw_findings,
@@ -954,13 +904,7 @@ fn print_ledger_output<K: LedgerKind, R: Serialize>(
         } else {
             view.group_by
         };
-        let mut clusters =
-            packets::build_clusters(&selected_findings, all_checklist, effective_group);
-        if effective_group == packets::GroupBy::Module
-            && let Some(capture) = ledger.pytest.as_ref()
-        {
-            packets::merge_pytest_modules(&mut clusters, capture);
-        }
+        let clusters = packets::build_clusters(&selected_findings, all_checklist, effective_group);
         let packet = packets::build_packet(
             K::WORKFLOW,
             effective_group,
@@ -988,13 +932,7 @@ fn print_ledger_output<K: LedgerKind, R: Serialize>(
         );
     }
     if view.group_by != packets::GroupBy::None {
-        let mut clusters =
-            packets::build_clusters(&selected_findings, all_checklist, view.group_by);
-        if view.group_by == packets::GroupBy::Module
-            && let Some(capture) = ledger.pytest.as_ref()
-        {
-            packets::merge_pytest_modules(&mut clusters, capture);
-        }
+        let clusters = packets::build_clusters(&selected_findings, all_checklist, view.group_by);
         ledger.clusters = Some(clusters);
     }
     match view.format {
@@ -1044,9 +982,6 @@ pub(crate) struct Ledger<K: LedgerKind, R> {
     /// Deterministic module and checklist review coverage counters.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) coverage: Option<packets::ReviewCoverage>,
-    /// With `xpd optimize --pytest-capture`: the recorded pytest run, read without running it.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) pytest: Option<PytestCapture>,
 }
 
 impl<K: LedgerKind, R> Ledger<K, R> {
@@ -1106,7 +1041,6 @@ impl<K: LedgerKind, R> Ledger<K, R> {
             clusters: None,
             packet: None,
             coverage: None,
-            pytest: None,
         }
     }
 
@@ -1420,22 +1354,6 @@ pub(crate) fn workflow_rules_workspace(
         needed,
     )
     .or_else(|_| Workspace::bundled_workflow(Style::Default, selection, needed))
-}
-
-/// Opens a track-narrowed rule workspace using the ledger language policy and active modules.
-pub(crate) fn track_rules_workspace(
-    paths: &[PathBuf],
-    tree: Tree<'_>,
-    track: crate::pack::TrackRuleSet,
-    needed: Option<&HashSet<&str>>,
-) -> Result<Workspace> {
-    Workspace::open_track_rules(
-        rules_workspace_root(paths, tree),
-        LocalRuleLanguages::Ledger,
-        track,
-        needed,
-    )
-    .or_else(|_| Workspace::bundled_track(Style::Default, track, needed))
 }
 
 pub(crate) fn analysis_pack_workspace(

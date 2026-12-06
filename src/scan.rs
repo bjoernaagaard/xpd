@@ -23,12 +23,13 @@ use crate::names::FileIndex;
 use crate::pack::Pack;
 use crate::pack_names::OWN_PACK;
 use crate::package_check::Calls;
-use crate::report::{Issue, Position};
+use crate::report::{Issue, Position, RelatedLocation};
 use crate::rule::Rule;
 use crate::rule_id::RuleId;
 use crate::settings::Settings;
 use crate::severity::Severity;
 use crate::source::{File, files_under, is_python, language_of, read_source};
+use crate::suppression::FileSuppressions;
 use crate::syntax::{Node, Root, parse_as, parses_python_cells};
 use crate::venv::Distributions;
 
@@ -78,20 +79,32 @@ fn syntax_errors(root: &Root) -> usize {
         .count()
 }
 
-/// The files under `paths` that `catalog` has rules for, each once: the Python files, and the
-/// files of each other language that a rule names. A path that is a file is always taken.
+/// The files under `paths` that `catalog` and `settings` select, each once: Python files,
+/// languages declared by local project rules or `[tool.xpd] languages`, and JS/TS/Go/Rust files
+/// automatically when no Python files exist under `paths`. A path that is a file is always taken.
 /// Folders respect `.gitignore`.
 pub(crate) fn collect_files(
     root: &Path,
     paths: &[PathBuf],
     catalog: &Catalog,
+    settings: &Settings,
 ) -> Result<Vec<PathBuf>> {
-    let languages: HashSet<SupportLang> = (catalog.packs.iter())
+    let mut languages: HashSet<SupportLang> = (catalog.packs.iter())
+        .filter(|pack| pack.is_local())
         .flat_map(|pack| catalog.active_rules(pack).map(|rule| rule.config.language))
         .filter(|language| *language != SupportLang::Python)
         .collect();
-    files_under(root, paths, |path| {
+    languages.extend(settings.languages.iter().copied());
+    let primary = files_under(root, paths, |path| {
         is_python(path) || SupportLang::from_path(path).is_some_and(|l| languages.contains(&l))
+    })?;
+    if !primary.is_empty() || !settings.languages.is_empty() {
+        return Ok(primary);
+    }
+    files_under(root, paths, |path| {
+        SupportLang::from_path(path).is_some_and(|lang| {
+            crate::javascript::is_js_ts(lang) || crate::native_code::is_go_rust(lang)
+        })
     })
 }
 
@@ -378,8 +391,9 @@ impl<'c> ScanCache<'c> {
         for &idx in &key.packs {
             let pack = self.catalog.packs[idx].as_ref();
             let path = pack.glob_path(file);
-            let runs_here =
-                |rule: &&Rule| rule.config.language == key.language && rule.runs_on(&path);
+            let runs_here = |rule: &&Rule| {
+                !rule.rust_analyzer && rule.config.language == key.language && rule.runs_on(&path)
+            };
             selected.extend(
                 self.catalog
                     .active_rules(pack)
@@ -628,6 +642,7 @@ impl Found {
                 fix: None,
                 fix_plan: None,
                 help: None,
+                related: Vec::new(),
             },
             range: 0..text.lines().next().map_or(0, str::len),
             fix: None,
@@ -1162,17 +1177,222 @@ fn analyze_parsed(
                         .or_else(|| rule.config.url.clone()),
                     ReportMode::FindingsOnly => None,
                 },
+                related: Vec::new(),
             };
             push_matched_found(&mut found, rule, &m, src, issue, fix, mode);
         }
     }
     if matches!(edits, Edits::Report) && mode == ReportMode::Full {
+        append_rust_analyzer_findings(file, parsed, catalog, &mut found);
         parsed.validate(found.iter_mut().map(|finding| &mut finding.fix));
     }
     Linted {
         found,
         calls,
         cross_file,
+    }
+}
+
+fn line_byte_range(src: &str, one_based_line: usize) -> Range<usize> {
+    let target = one_based_line.saturating_sub(1);
+    let mut offset = 0;
+    for (idx, line) in src.split_inclusive('\n').enumerate() {
+        if idx == target {
+            let trimmed = line.trim_end_matches(['\r', '\n']);
+            return offset..offset + trimmed.len();
+        }
+        offset += line.len();
+    }
+    src.len()..src.len()
+}
+
+fn active_pack_rules<'c>(
+    catalog: &'c Catalog,
+    package: &str,
+) -> Option<(&'c Pack, HashMap<&'c str, &'c Rule>)> {
+    let pack = catalog.packs.iter().find(|p| p.module == package)?;
+    let rules: HashMap<&str, &Rule> = catalog
+        .active_rules(pack)
+        .map(|rule| (rule.id.name(), rule))
+        .collect();
+    (!rules.is_empty()).then_some((pack.as_ref(), rules))
+}
+
+fn existing_rules_by_line(found: &[Found]) -> HashMap<usize, Vec<(String, String)>> {
+    let mut by_line: HashMap<usize, Vec<(String, String)>> = HashMap::new();
+    for item in found {
+        let issue = item.raw_issue();
+        if let Some(pos) = issue.position {
+            by_line
+                .entry(pos.line)
+                .or_default()
+                .push((issue.id.package().to_owned(), issue.id.name().to_owned()));
+        }
+    }
+    by_line
+}
+
+fn line_has_any_rule(
+    by_line: &HashMap<usize, Vec<(String, String)>>,
+    line: usize,
+    pairs: &[(&str, &str)],
+) -> bool {
+    by_line.get(&line).is_some_and(|existing| {
+        existing.iter().any(|(pkg, name)| {
+            pairs
+                .iter()
+                .any(|&(p, n)| pkg.as_str() == p && name.as_str() == n)
+        })
+    })
+}
+
+struct RustAnalyzerSink<'a> {
+    file: File<'a>,
+    src: &'a str,
+    catalog: &'a Catalog,
+    suppressions: Option<FileSuppressions>,
+    consumed_lines: HashSet<usize>,
+    found: &'a mut Vec<Found>,
+}
+
+impl RustAnalyzerSink<'_> {
+    fn push(&mut self, pack: &Pack, rule: &Rule, lines: &[usize], message: String) {
+        let primary_line = lines.first().copied().unwrap_or(1);
+        if let Some(sup) = self.suppressions.as_ref()
+            && let Some(dir_line) = sup.matching_directive_line(primary_line, &rule.id)
+        {
+            self.consumed_lines.insert(dir_line);
+            return;
+        }
+        let related: Vec<RelatedLocation> = lines
+            .iter()
+            .skip(1)
+            .map(|&line| RelatedLocation {
+                file: self.file.path.to_path_buf(),
+                position: Some(Position { line, column: 1 }),
+                message: "Also computed here".to_owned(),
+            })
+            .collect();
+        let range = line_byte_range(self.src, primary_line);
+        self.found.push(Found {
+            issue: Issue {
+                id: rule.id.clone(),
+                category: pack.rule_category(),
+                file: self.file.path.to_path_buf(),
+                position: Some(Position {
+                    line: primary_line,
+                    column: 1,
+                }),
+                severity: rule.severity_under(self.catalog.style),
+                message,
+                fix: None,
+                fix_plan: None,
+                help: pack
+                    .page(rule.id.name())
+                    .or_else(|| rule.config.url.clone()),
+                related,
+            },
+            labels: Vec::new(),
+            range,
+            fix: None,
+            fix_plan: None,
+        });
+    }
+}
+
+fn append_rust_analyzer_findings(
+    file: File<'_>,
+    parsed: &Parsed<'_>,
+    catalog: &Catalog,
+    found: &mut Vec<Found>,
+) {
+    let src = parsed.src;
+    if crate::untangle::zones::is_generated_content(file.path, src)
+        || crate::untangle::zones::is_minified_js(file.path, src)
+    {
+        return;
+    }
+    let language = parsed.language;
+    let existing_by_line = existing_rules_by_line(found);
+    let suppressions = src
+        .contains("ast-grep-ignore")
+        .then(|| FileSuppressions::parse(src, language));
+    let mut sink = RustAnalyzerSink {
+        file,
+        src,
+        catalog,
+        suppressions,
+        consumed_lines: HashSet::new(),
+        found,
+    };
+
+    if let Some((pack, rules)) = active_pack_rules(catalog, "optimize") {
+        for (rule_name, lines, message) in
+            crate::optimize::check_file(file.path, language, parsed.root)
+        {
+            let primary_line = lines.first().copied().unwrap_or(1);
+            if rule_name == "materialized-for-one"
+                && line_has_any_rule(
+                    &existing_by_line,
+                    primary_line,
+                    &[
+                        ("pandas", "sort-then-head"),
+                        ("numpy", "sort-then-select"),
+                        ("numpy", "reduce-last"),
+                    ],
+                )
+            {
+                continue;
+            }
+            if let Some(&rule) = rules.get(rule_name) {
+                sink.push(pack, rule, &lines, message);
+            }
+        }
+    }
+    if let Some((pack, rules)) = active_pack_rules(catalog, "harden") {
+        for (rule_name, line, message) in
+            crate::harden::check_file(file.path, language, parsed.root)
+        {
+            if rule_name == "flaky-test-heuristic"
+                && line_has_any_rule(
+                    &existing_by_line,
+                    line,
+                    &[
+                        ("python", "test-rerun"),
+                        ("python", "test-sleep"),
+                        ("python", "test-suppressed-health-check"),
+                        ("python", "mock-import"),
+                    ],
+                )
+            {
+                continue;
+            }
+            if let Some(&rule) = rules.get(rule_name) {
+                sink.push(pack, rule, &[line], message);
+            }
+        }
+    }
+    if language != SupportLang::Python
+        && let Some((pack, rules)) = active_pack_rules(catalog, "python")
+    {
+        for (rule_name, line, message) in
+            crate::discover::check_non_python_file(file.path, language, parsed.root)
+        {
+            if let Some(&rule) = rules.get(rule_name) {
+                sink.push(pack, rule, &[line], message);
+            }
+        }
+    }
+    let consumed = sink.consumed_lines;
+    if !consumed.is_empty() {
+        found.retain(|item| {
+            let issue = item.raw_issue();
+            !(issue.id.package() == "xpd"
+                && issue.id.name() == "unused-suppression"
+                && issue
+                    .position
+                    .is_some_and(|pos| consumed.contains(&pos.line)))
+        });
     }
 }
 

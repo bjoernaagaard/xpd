@@ -40,15 +40,11 @@ EXPRESSION_KINDS = frozenset({("optimize", "repeated-call"), ("optimize", "repea
 
 PROVEN_KIND_WORKFLOWS: tuple[tuple[str, str], ...] = (
     ("data-prep", "src/data_prep.rs"),
-    ("discover", "src/discover.rs"),
     ("dspy", "src/dspy.rs"),
     ("feature-engineering", "src/feature_engineering.rs"),
-    ("harden", "src/harden.rs"),
     ("math-opt", "src/math_opt.rs"),
     ("modeling", "src/modeling.rs"),
-    ("optimize", "src/optimize.rs"),
     ("time-series", "src/time_series.rs"),
-    ("untangle", "src/untangle.rs"),
 )
 
 

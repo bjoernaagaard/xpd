@@ -39,12 +39,6 @@ pub(crate) fn truncate_chars(text: &str, max: usize, ellipsis: &str) -> String {
     format!("{cut}{ellipsis}")
 }
 
-/// `text` collapsed onto one line and cut to at most `max` characters with `…`.
-pub(crate) fn quote_one_line(text: &str, max: usize) -> String {
-    let one_line = text.split_whitespace().collect::<Vec<_>>().join(" ");
-    truncate_chars(&one_line, max, "…")
-}
-
 /// How `graph`, `rules`, `find`, `api`, `rules new` and `rules test` print what they found.
 #[derive(Debug, Clone, Copy, ValueEnum)]
 pub(crate) enum Format {

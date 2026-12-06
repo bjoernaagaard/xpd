@@ -1019,31 +1019,39 @@ def label_data_prep_repo(xpd: str, repo: dict) -> list[dict[str, str]]:
 
 def label_repo(xpd: str, repo: dict) -> list[dict[str, str]]:
     folder = checkout(repo)
+    rule_args = [arg for kind in KINDS for arg in ("--rule", f"optimize/{kind}")]
     output = run(
         xpd,
-        "optimize",
+        "check",
         ".",
+        *rule_args,
         "--format",
         "json",
-        "--limit",
-        "0",
-        "--kind",
-        ",".join(KINDS),
         cwd=folder,
     )
     data = json.loads(output)
     rows = []
-    for finding in data["findings"] + data.get("advice", []):
-        if finding["kind"] not in KINDS:
+    for issue in data.get("issues", []):
+        kind = issue["rule"]
+        if kind not in KINDS:
             continue
-        path = finding["places"][0]["path"].removeprefix("./")
-        lines = sorted({place["line"] for place in finding["places"]})
+        path = issue["file"].removeprefix("./")
+        lines = sorted(
+            {
+                issue["line"],
+                *(
+                    rel["line"]
+                    for rel in issue.get("related", [])
+                    if rel.get("line") is not None
+                ),
+            }
+        )
         source = (folder / path).read_text(encoding="utf-8", errors="replace")
-        right, why = label_finding(source, finding["kind"], lines, finding["evidence"])
+        right, why = label_finding(source, kind, lines, issue["message"])
         rows.append(
             {
                 "workflow": "optimize",
-                "kind": finding["kind"],
+                "kind": kind,
                 "repo": repo["name"],
                 "commit": repo["label"],
                 "place": f"{path}:{lines[0]}",

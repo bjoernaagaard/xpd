@@ -36,6 +36,7 @@ WARM_EDITORIAL_RULE = "#E7DDD2"
 
 def warm_editorial_table(table: GT) -> GT:
     """Style a great-tables table in Warm Editorial, with horizontal rules only."""
+    muted_text = style.text(color=WARM_EDITORIAL_MUTED)
     return (
         table.opt_table_font(font=["Inter", "system-ui", "sans-serif"])
         .opt_align_table_header(align="left")
@@ -69,8 +70,8 @@ def warm_editorial_table(table: GT) -> GT:
             style=style.text(font="Georgia, 'Times New Roman', serif", weight="600"),
             locations=loc.title(),
         )
-        .tab_style(style=style.text(color=WARM_EDITORIAL_MUTED), locations=loc.subtitle())
-        .tab_style(style=style.text(color=WARM_EDITORIAL_MUTED), locations=loc.source_notes())
+        .tab_style(style=muted_text, locations=loc.subtitle())
+        .tab_style(style=muted_text, locations=loc.source_notes())
     )
 
 

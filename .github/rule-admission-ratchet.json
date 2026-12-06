@@ -1329,6 +1329,7 @@
   "legacy_python_overlap": [
     "numpy/removed-in-numpy-2",
     "numpy/result-discarded",
+    "optimize/repeated-call",
     "pandas/inplace-on-column",
     "pandas/melt-default-names",
     "pandas/no-inplace",

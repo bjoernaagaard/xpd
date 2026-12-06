@@ -1,7 +1,7 @@
-"""Fail when a subpath `untangle` misjudges names used outside it or reads the repository badly.
+"""Fail when a subpath `untangle/unreferenced` misjudges names used outside it or reads the repository badly.
 
 The check builds a throwaway Git repository with Go and JavaScript packages, then runs
-`xpd enhance untangle internal --kind unreferenced` on the packages that define the names:
+`xpd check internal --rule untangle/unreferenced` on the packages that define the names:
 
 - A Go function and a JavaScript export that only `cmd/b`, outside `internal`, uses are
   not `unreferenced`; a Go function and a JavaScript export that nothing uses are.
@@ -26,7 +26,7 @@ from pathlib import Path
 FILLER_PACKAGES = 40
 FILES_PER_PACKAGE = 5
 MIN_READER_THREADS = 2
-UNTANGLE = ["enhance", "untangle", "internal"]
+UNTANGLE = ["check", "internal", "--rule", "untangle/unreferenced"]
 
 
 def git(repo: Path, *args: str) -> None:
@@ -96,7 +96,7 @@ def build(repo: Path) -> None:
 
 def unreferenced(xpd: str, repo: Path) -> set[str]:
     result = subprocess.run(
-        [xpd, *UNTANGLE, "--kind", "unreferenced", "--format", "json", "--limit", "0"],
+        [xpd, *UNTANGLE, "--format", "json"],
         cwd=repo,
         check=False,
         capture_output=True,
@@ -104,16 +104,18 @@ def unreferenced(xpd: str, repo: Path) -> set[str]:
     )
     data = json.loads(result.stdout)
     return {
-        evidence
-        for finding in data["findings"] + data.get("advice", [])
-        for evidence in [finding["evidence"]]
+        issue["message"]
+        for issue in data.get("issues", [])
+        if issue.get("rule") == "unreferenced"
     }
 
 
 def traced_reads(xpd: str, repo: Path, trace: Path) -> tuple[collections.Counter[str], set[str]]:
+    env = {**os.environ, "XPD_NO_CACHE": "1"}
     subprocess.run(
         ["strace", "-f", "-e", "trace=openat,execve", "-o", str(trace), xpd, *UNTANGLE],
         cwd=repo,
+        env=env,
         check=False,
         capture_output=True,
     )

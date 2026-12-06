@@ -1,7 +1,7 @@
 //! The work that Python code does again or for nothing, read from the syntax of one file at a
-//! time, including repeated calls and matrices built only to reduce them.
+//! time, including repeated calls, masks, loop-invariant work, and linear scans.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
@@ -196,39 +196,17 @@ const FRESH: &[&str] = &[
     "deque",
     "empty",
     "empty_like",
+    "figure",
     "full",
     "full_like",
+    "make_column_transformer",
+    "make_pipeline",
     "ones",
     "ones_like",
+    "subplots",
     "zeros",
     "zeros_like",
 ];
-
-/// Calls that reduce an array along an axis.
-const REDUCERS: &[&str] = &[
-    "all",
-    "any",
-    "argmax",
-    "argmin",
-    "average",
-    "count_nonzero",
-    "logsumexp",
-    "max",
-    "mean",
-    "median",
-    "min",
-    "nanmax",
-    "nanmean",
-    "nanmin",
-    "nansum",
-    "prod",
-    "std",
-    "sum",
-    "var",
-];
-
-/// Calls that contract an array with another, like matrix multiplication.
-const CONTRACTORS: &[&str] = &["dot", "einsum", "matmul", "tensordot"];
 
 /// Calls that return a boolean mask over an array or frame.
 const MASK_CALLS: &[&str] = &[
@@ -1278,10 +1256,22 @@ impl<'t> Function<'t> {
         None
     }
 
+    /// Returns the set of names written anywhere inside `repeating`, cached by its start byte.
+    fn loop_writes<'c>(
+        repeating: &Node<'t>,
+        cache: &'c mut HashMap<usize, HashSet<String>>,
+    ) -> &'c HashSet<String> {
+        cache.entry(repeating.range().start).or_insert_with(|| {
+            let mut inside = vec![repeating.clone()];
+            scope(repeating, &mut inside);
+            inside.iter().flat_map(writes).collect()
+        })
+    }
+
     /// The calls that a loop or comprehension repeats though it changes nothing they read. A call
     /// with no argument counts only at the end of a chain of calls, as `.mean()` after a
     /// `groupby`, because such a call on a plain name often reads state that the loop changes.
-    fn invariant(&self) -> Vec<Local> {
+    fn invariant(&self, loop_cache: &mut HashMap<usize, HashSet<String>>) -> Vec<Local> {
         let mut found: Vec<(Node<'t>, usize)> = Vec::new();
         for call in self.calls() {
             let used = call
@@ -1305,10 +1295,8 @@ impl<'t> Function<'t> {
             let Some(repeating) = self.loop_around(call) else {
                 continue;
             };
-            let mut inside = vec![repeating.clone()];
-            scope(&repeating, &mut inside);
-            let changed: HashSet<String> = inside.iter().flat_map(writes).collect();
-            if reads(call).is_disjoint(&changed) {
+            let changed = Self::loop_writes(&repeating, loop_cache);
+            if reads(call).is_disjoint(changed) {
                 found.push((call.clone(), line(&repeating)));
             }
         }
@@ -1425,52 +1413,62 @@ impl<'t> Function<'t> {
 
     /// O(n*m) scans inside loops: membership tests against a list, or filtering a whole frame on
     /// every iteration instead of grouping once.
-    fn linear_scans(&self) -> Vec<Local> {
+    fn linear_scans(&self, loop_cache: &mut HashMap<usize, HashSet<String>>) -> Vec<Local> {
         let list_vars = self.assigned_matching(is_list_expr);
         let mut found = Vec::new();
         let mut seen = HashSet::new();
         for node in &self.nodes {
-            let Some(repeating) = self.loop_around(node) else {
+            let kind = node.kind();
+            if kind != "comparison_operator" && kind != "subscript" {
                 continue;
-            };
-            let mut inside = vec![repeating.clone()];
-            scope(&repeating, &mut inside);
-            let changed: HashSet<String> = inside.iter().flat_map(writes).collect();
-            if node.kind() == "comparison_operator" {
+            }
+            if kind == "comparison_operator" {
                 let has_in = node
                     .children()
                     .any(|child| matches!(child.text().as_ref(), "in" | "not in"));
-                let rhs = node.children().filter(Node::is_named).last();
-                if has_in && let Some(rhs) = rhs {
-                    let linear_literal = rhs.kind() == "list"
-                        && rhs.children().filter(Node::is_named).count() >= LINEAR_LIST_LEN;
-                    let linear_var = rhs.kind() == "identifier"
-                        && list_vars.contains(rhs.text().as_ref())
-                        && !changed.contains(rhs.text().as_ref());
-                    if linear_literal || linear_var {
-                        let text = one_line(node);
-                        if seen.insert((line(node), text.clone())) {
-                            found.push(Local {
-                                kind: Kind::LinearScanInLoop,
-                                lines: vec![line(node)],
-                                key: format!("{}\n{text}", self.name),
-                                evidence: format!(
-                                    "The loop on line {} of {} tests `{}` against a list on every pass; a set checks membership in constant time.",
-                                    line(&repeating),
-                                    self.name,
-                                    quoted(&text)
-                                ),
-                                weight: text.len(),
-                            });
-                        }
+                if !has_in {
+                    continue;
+                }
+                let Some(rhs) = node.children().filter(Node::is_named).last() else {
+                    continue;
+                };
+                let linear_literal = rhs.kind() == "list"
+                    && rhs.children().filter(Node::is_named).count() >= LINEAR_LIST_LEN;
+                let maybe_var =
+                    rhs.kind() == "identifier" && list_vars.contains(rhs.text().as_ref());
+                if !linear_literal && !maybe_var {
+                    continue;
+                }
+                let Some(repeating) = self.loop_around(node) else {
+                    continue;
+                };
+                let linear_var = maybe_var
+                    && !Self::loop_writes(&repeating, loop_cache).contains(rhs.text().as_ref());
+                if linear_literal || linear_var {
+                    let text = one_line(node);
+                    if seen.insert((line(node), text.clone())) {
+                        found.push(Local {
+                            kind: Kind::LinearScanInLoop,
+                            lines: vec![line(node)],
+                            key: format!("{}\n{text}", self.name),
+                            evidence: format!(
+                                "The loop on line {} of {} tests `{}` against a list on every pass; a set checks membership in constant time.",
+                                line(&repeating),
+                                self.name,
+                                quoted(&text)
+                            ),
+                            weight: text.len(),
+                        });
                     }
                 }
-            } else if node.kind() == "subscript"
-                && !is_lhs(node)
+            } else if !is_lhs(node)
                 && let Some(value) = node.field("value")
                 && let Some(idx) = node.field("subscript")
                 && idx.kind() == "comparison_operator"
             {
+                let Some(repeating) = self.loop_around(node) else {
+                    continue;
+                };
                 let frame = if value.kind() == "attribute"
                     && value
                         .field("attribute")
@@ -1483,6 +1481,7 @@ impl<'t> Function<'t> {
                 let Some(frame_name) = root_name(&frame) else {
                     continue;
                 };
+                let changed = Self::loop_writes(&repeating, loop_cache);
                 if changed.contains(&frame_name) {
                     continue;
                 }
@@ -1493,7 +1492,7 @@ impl<'t> Function<'t> {
                             .and_then(|v| root_name(&v))
                             .is_some_and(|name| name == frame_name)
                 });
-                let depends_on_loop = !reads(&idx).is_disjoint(&changed);
+                let depends_on_loop = !reads(&idx).is_disjoint(changed);
                 if filters_self && depends_on_loop {
                     let text = one_line(node);
                     if seen.insert((line(node), text.clone())) {
@@ -1515,287 +1514,10 @@ impl<'t> Function<'t> {
         }
         found
     }
-
-    /// Every outermost expression of the function that sets every element of one array against
-    /// every element of another, as `prices[:, None] - bids`.
-    fn outers(&self) -> Vec<Node<'t>> {
-        let adds_axis = |subscript: &Node<'_>| {
-            subscript
-                .field_children("subscript")
-                .any(|index| index.kind() == "none" || index.text().ends_with("newaxis"))
-        };
-        let mut found: Vec<Node<'t>> = Vec::new();
-        for node in self
-            .nodes
-            .iter()
-            .filter(|node| node.kind() == "subscript" && adds_axis(node))
-        {
-            let mut whole = None;
-            for above in node.ancestors() {
-                match above.kind().as_ref() {
-                    "binary_operator" | "comparison_operator" => whole = Some(above),
-                    "parenthesized_expression" | "unary_operator" => {}
-                    _ => break,
-                }
-            }
-            if let Some(whole) = whole
-                && !found
-                    .iter()
-                    .any(|existing| existing.range() == whole.range())
-            {
-                found.push(whole);
-            }
-        }
-        found
-    }
-
-    /// Whether `node` reduces or contracts an array (a reduction call or `@` matrix multiply).
-    fn reduction_kind(node: &Node<'_>) -> Option<bool> {
-        match node.kind().as_ref() {
-            "binary_operator"
-                if node
-                    .field("operator")
-                    .is_some_and(|op| op.text().as_ref() == "@") =>
-            {
-                Some(true)
-            }
-            "call" => {
-                let name = called_method_name(node)?;
-                if CONTRACTORS.contains(&name.as_str()) {
-                    return Some(true);
-                }
-                if REDUCERS.contains(&name.as_str()) {
-                    let has_axis = (node.field("arguments")).is_some_and(|arguments| {
-                        (arguments.children())
-                            .filter(|argument| argument.kind() == "keyword_argument")
-                            .any(|argument| {
-                                (argument.field("name")).is_some_and(|n| n.text() == "axis")
-                            })
-                    });
-                    return Some(has_axis);
-                }
-                None
-            }
-            _ => None,
-        }
-    }
-}
-
-/// A function that returns a matrix of every element against every other: its line and text.
-type Outer = (usize, String);
-
-/// Whether `text` calls the helper named `helper`, directly or as a method.
-fn calls_helper(text: &str, helper: &str) -> bool {
-    text.contains(&format!(".{helper}(")) || text.starts_with(&format!("{helper}("))
-}
-
-/// Whether `node` reads the tainted variable `name` as an array value (not as an attribute
-/// container like `solved.fun`, where `solved` is a result object).
-fn uses_array(node: &Node<'_>, name: &str) -> bool {
-    for inner in node.dfs().filter(|inner| inner.kind() == "identifier") {
-        if inner.text().as_ref() != name {
-            continue;
-        }
-        let Some(parent) = inner.parent() else {
-            return true;
-        };
-        if parent.kind() == "attribute"
-            && parent
-                .field("object")
-                .is_some_and(|obj| obj.range() == inner.range())
-        {
-            let attr = parent
-                .field("attribute")
-                .map(|attr| attr.text().into_owned());
-            if attr
-                .as_deref()
-                .is_some_and(|a| REDUCERS.contains(&a) || matches!(a, "T" | "real" | "imag"))
-            {
-                return true;
-            }
-            continue;
-        }
-        if parent.kind() == "keyword_argument"
-            && parent
-                .field("name")
-                .is_some_and(|kw| kw.range() == inner.range())
-        {
-            continue;
-        }
-        return true;
-    }
-    false
-}
-
-/// Whether `rhs` transforms a tainted matrix into another matrix of the same shape (rather than
-/// passing it as an initial guess to a solver or optimizer).
-fn preserves_matrix(rhs: &Node<'_>, name: &str) -> bool {
-    if !uses_array(rhs, name) {
-        return false;
-    }
-    match rhs.kind().as_ref() {
-        "binary_operator"
-        | "unary_operator"
-        | "comparison_operator"
-        | "subscript"
-        | "parenthesized_expression" => true,
-        "call" => !called_method_name(rhs).is_some_and(|c| {
-            matches!(
-                c.as_str(),
-                "least_squares"
-                    | "minimize"
-                    | "linprog"
-                    | "solve_ivp"
-                    | "root"
-                    | "brentq"
-                    | "fit"
-                    | "fit_transform"
-            )
-        }),
-        _ => false,
-    }
-}
-
-/// Returns the tracked matrix metadata for the first variable preserved by `right`, in
-/// deterministic name order.
-fn preserved_matrix<T: Clone>(tracked: &BTreeMap<String, T>, right: &Node<'_>) -> Option<T> {
-    tracked
-        .iter()
-        .find_map(|(name, info)| preserves_matrix(right, name).then(|| info.clone()))
-}
-
-/// Functions that return an outer-broadcast matrix, mapped to its build line and text.
-fn returned_outers(functions: &[Function<'_>]) -> BTreeMap<String, Outer> {
-    let mut returned: BTreeMap<String, Outer> = BTreeMap::new();
-    for function in functions {
-        let outers = function.outers();
-        if outers.is_empty() {
-            continue;
-        }
-        let mut bound: BTreeMap<String, Outer> = BTreeMap::new();
-        for node in &function.nodes {
-            if node.kind() == "assignment"
-                && let Some(left) = node.field("left").filter(|l| l.kind() == "identifier")
-                && let Some(right) = node.field("right")
-            {
-                if let Some(outer) = outers.iter().find(|o| within(o, &right)) {
-                    bound.insert(left.text().into_owned(), (line(outer), one_line(outer)));
-                } else if let Some(hit) = preserved_matrix(&bound, &right) {
-                    bound.insert(left.text().into_owned(), hit);
-                }
-            }
-            if node.kind() == "return_statement" {
-                if let Some(outer) = outers.iter().find(|o| within(o, node)) {
-                    returned.insert(function.name.clone(), (line(outer), one_line(outer)));
-                    break;
-                }
-                if let Some(hit) = bound
-                    .iter()
-                    .find_map(|(name, info)| uses_array(node, name).then(|| info.clone()))
-                {
-                    returned.insert(function.name.clone(), hit);
-                    break;
-                }
-            }
-        }
-    }
-    returned
-}
-
-/// The matrices that the functions build and reduce or contract, in one function or in a caller
-/// of the function that returns the matrix, tracking local variable bindings in between.
-fn reduced(functions: &[Function<'_>]) -> Vec<Local> {
-    let returned = returned_outers(functions);
-    let mut found = Vec::new();
-    let mut seen: HashSet<(String, String)> = HashSet::new();
-    for function in functions {
-        let outers = function.outers();
-        let mut tainted: BTreeMap<String, (usize, String, String)> = BTreeMap::new();
-        for node in &function.nodes {
-            if node.kind() == "assignment"
-                && let Some(left) = node.field("left").filter(|l| l.kind() == "identifier")
-                && let Some(right) = node.field("right")
-            {
-                let right_text = right.text();
-                if let Some(outer) = outers.iter().find(|o| within(o, &right)) {
-                    tainted.insert(
-                        left.text().into_owned(),
-                        (line(outer), one_line(outer), String::new()),
-                    );
-                } else if let Some((helper, (built, text))) = returned
-                    .iter()
-                    .find(|(helper, _)| calls_helper(&right_text, helper))
-                {
-                    tainted.insert(
-                        left.text().into_owned(),
-                        (*built, text.clone(), format!(", through {helper}")),
-                    );
-                } else if let Some(hit) = preserved_matrix(&tainted, &right) {
-                    tainted.insert(left.text().into_owned(), hit);
-                }
-            }
-            let Some(explicit_sink) = Function::reduction_kind(node) else {
-                continue;
-            };
-            let node_text = node.text();
-            let source = if let Some(outer) = outers.iter().find(|o| within(o, node)) {
-                Some((line(outer), one_line(outer), String::new()))
-            } else if let Some((helper, (built, text))) = returned
-                .iter()
-                .find(|(helper, _)| calls_helper(&node_text, helper))
-            {
-                Some((*built, text.clone(), format!(", through {helper}")))
-            } else if let Some(hit) = tainted
-                .iter()
-                .find_map(|(name, info)| uses_array(node, name).then(|| info.clone()))
-            {
-                Some(hit)
-            } else if explicit_sink && node.kind() == "call" {
-                outers
-                    .iter()
-                    .find(|outer| line(node) > outer.end_pos().line() + 1 && !within(node, outer))
-                    .map(|outer| (line(outer), one_line(outer), String::new()))
-            } else {
-                None
-            };
-            if let Some((built, text, by)) = source
-                && seen.insert((function.name.clone(), text.clone()))
-            {
-                let at = line(node);
-                found.push(Local {
-                    kind: Kind::MatrixReduced,
-                    lines: vec![built, at],
-                    key: format!("{}\n{text}", function.name),
-                    evidence: format!(
-                        "`{}` holds one value for each pair of elements of its two sides, and line {at} of {} reduces it{by}.",
-                        quoted(&text),
-                        function.name
-                    ),
-                    weight: text.len(),
-                });
-            }
-        }
-    }
-    found
 }
 
 /// The facts of the Python file at `path`, whose parsed source is `root`. A test repeats a call
 /// to say what it checks, so the calls of a test file are left out.
-/// A finding for each join validation or uniqueness test that repeats a proven guarantee.
-fn redundant_key_checks(root: &Root) -> Vec<Local> {
-    crate::key_guarantees::KeyGuarantees::new()
-        .redundant_checks(root)
-        .into_iter()
-        .map(|check| Local {
-            kind: Kind::RedundantKeyCheck,
-            lines: vec![check.line],
-            key: check.subject,
-            evidence: check.evidence,
-            weight: 2,
-        })
-        .collect()
-}
-
 pub(super) fn facts(path: &Path, root: &Root) -> Facts {
     let mut facts = Facts::default();
     let mut functions = Vec::new();
@@ -1814,17 +1536,14 @@ pub(super) fn facts(path: &Path, root: &Root) -> Facts {
     let test = source::is_test(path);
     for function in &functions {
         if !test {
+            let mut loop_cache = HashMap::new();
             let (repeated, covered_calls) = function.repeated();
             facts.local.extend(repeated);
             facts.local.extend(function.repeated_masks(&covered_calls));
-            facts.local.extend(function.invariant());
+            facts.local.extend(function.invariant(&mut loop_cache));
             facts.local.extend(function.materialized_for_one());
-            facts.local.extend(function.linear_scans());
+            facts.local.extend(function.linear_scans(&mut loop_cache));
         }
-    }
-    facts.local.extend(reduced(&functions));
-    if !test {
-        facts.local.extend(redundant_key_checks(root));
     }
     facts
 }

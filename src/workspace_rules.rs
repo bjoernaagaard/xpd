@@ -1,0 +1,522 @@
+//! Stage B cached workspace-level rule pass for `xpd check` (`untangle/*`).
+//!
+//! Runs after per-file scanning when the target includes a directory and at least one workspace
+//! rule is active in the catalog. Stores per-file facts and corpus-level results under
+//! `$XDG_CACHE_HOME/xpd/workspace-facts-v2/`.
+
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::env;
+use std::fmt::Write as _;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use anyhow::Result;
+use rayon::prelude::*;
+use serde::{Deserialize, Serialize};
+use sha2::{Digest as _, Sha256};
+
+use crate::catalog::Catalog;
+use crate::category::RuleCategory;
+use crate::embed::cache_folder;
+use crate::ledger::gix_source::Listing;
+use crate::ledger::{self, Tree};
+use crate::pack::{EMBEDDED_RULES_DIGEST, Pack};
+use crate::report::{Issue, Position, RelatedLocation};
+use crate::rule::Rule;
+use crate::rule_id::RuleId;
+use crate::severity::Severity;
+use crate::source;
+use crate::suppression::FileSuppressions;
+use crate::untangle::{
+    self, WorkspaceFileFacts,
+    zones::{is_generated_content, is_minified_js},
+};
+
+const CACHE_SUBDIR: &str = "workspace-facts-v2";
+const MAX_FACT_ENTRIES: usize = 8192;
+
+/// Output of the Stage B workspace pass: emitted issues and suppression directive lines consumed.
+#[derive(Debug, Default)]
+pub(crate) struct WorkspacePass {
+    pub(crate) issues: Vec<Issue>,
+    pub(crate) consumed_suppressions: HashMap<PathBuf, HashSet<usize>>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct CachedWorkspaceIssue {
+    id: RuleId,
+    category: RuleCategory,
+    file: PathBuf,
+    position: Option<Position>,
+    severity: Severity,
+    message: String,
+    help: Option<String>,
+    related: Vec<RelatedLocation>,
+}
+
+impl From<&Issue> for CachedWorkspaceIssue {
+    fn from(issue: &Issue) -> Self {
+        Self {
+            id: issue.id.clone(),
+            category: issue.category,
+            file: issue.file.clone(),
+            position: issue.position,
+            severity: issue.severity,
+            message: issue.message.clone(),
+            help: issue.help.clone(),
+            related: issue.related.clone(),
+        }
+    }
+}
+
+impl From<CachedWorkspaceIssue> for Issue {
+    fn from(cached: CachedWorkspaceIssue) -> Self {
+        Self {
+            id: cached.id,
+            category: cached.category,
+            file: cached.file,
+            position: cached.position,
+            severity: cached.severity,
+            message: cached.message,
+            fix: None,
+            fix_plan: None,
+            help: cached.help,
+            related: cached.related,
+        }
+    }
+}
+
+#[derive(Debug, Default, Serialize, Deserialize)]
+struct StoredCorpusCache {
+    rules_fingerprint: String,
+    corpus_key: String,
+    corpus_issues: Vec<CachedWorkspaceIssue>,
+    consumed_suppressions: Vec<(PathBuf, Vec<usize>)>,
+}
+
+#[derive(Debug, Default, Serialize, Deserialize)]
+struct StoredFactsCache {
+    rules_fingerprint: String,
+    file_facts: HashMap<String, WorkspaceFileFacts>,
+}
+
+fn cache_disabled() -> bool {
+    env::var_os("XPD_NO_CACHE").is_some_and(|val| !val.is_empty() && val != "0")
+}
+
+fn sha256_hex(bytes: &[u8]) -> String {
+    let digest = Sha256::digest(bytes);
+    let mut hex = String::with_capacity(64);
+    for byte in digest {
+        let _ = write!(hex, "{byte:02x}");
+    }
+    hex
+}
+
+fn atomic_write(path: &Path, bytes: &[u8]) {
+    let Some(parent) = path.parent() else {
+        return;
+    };
+    if fs::create_dir_all(parent).is_err() {
+        return;
+    }
+    let tmp = parent.join(format!(
+        ".{}.{}.tmp",
+        path.file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("cache"),
+        std::process::id()
+    ));
+    if fs::write(&tmp, bytes).is_ok() && fs::rename(&tmp, path).is_err() {
+        let _ = fs::remove_file(&tmp);
+    }
+}
+
+fn active_untangle_rules(catalog: &Catalog) -> Option<(&crate::pack::Pack, HashMap<&str, &Rule>)> {
+    let pack = catalog.packs.iter().find(|p| p.module == "untangle")?;
+    let rules: HashMap<&str, &Rule> = catalog
+        .active_rules(pack)
+        .map(|rule| (rule.id.name(), rule))
+        .collect();
+    (!rules.is_empty()).then_some((pack.as_ref(), rules))
+}
+
+fn file_fact_key(shown: &str, text: &str) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(shown.as_bytes());
+    hasher.update([0]);
+    hasher.update(text.as_bytes());
+    let digest = hasher.finalize();
+    let mut hex = String::with_capacity(64);
+    for byte in digest {
+        let _ = write!(hex, "{byte:02x}");
+    }
+    hex
+}
+
+fn compute_rules_fingerprint(catalog: &Catalog, rules: &HashMap<&str, &Rule>) -> String {
+    let mut names: Vec<&str> = rules.keys().copied().collect();
+    names.sort_unstable();
+    let raw = format!(
+        "v={}\0d={}\0style={:?}\0rules={}",
+        env!("CARGO_PKG_VERSION"),
+        EMBEDDED_RULES_DIGEST,
+        catalog.style,
+        names.join(",")
+    );
+    sha256_hex(raw.as_bytes())
+}
+
+fn compute_corpus_key(rules_fp: &str, keyed_files: &[(&str, &str)]) -> String {
+    let mut sorted: Vec<(&str, &str)> = keyed_files.to_vec();
+    sorted.sort_unstable();
+    let mut hasher = Sha256::new();
+    hasher.update(rules_fp.as_bytes());
+    hasher.update([0]);
+    for (shown, key) in sorted {
+        hasher.update(shown.as_bytes());
+        hasher.update([0]);
+        hasher.update(key.as_bytes());
+        hasher.update([0]);
+    }
+    let digest = hasher.finalize();
+    let mut hex = String::with_capacity(64);
+    for byte in digest {
+        let _ = write!(hex, "{byte:02x}");
+    }
+    hex
+}
+
+/// One non-generated source file participating in Stage B workspace evaluation.
+struct WorkspaceEntry<'a> {
+    shown: String,
+    path: &'a PathBuf,
+    text: &'a str,
+    key: String,
+}
+
+/// Runs Stage B workspace rules over the already-collected `files` and `sources`.
+pub(crate) fn run(
+    root: &Path,
+    paths: &[PathBuf],
+    catalog: &Catalog,
+    files: &[PathBuf],
+    sources: &[Option<String>],
+) -> Result<WorkspacePass> {
+    if !paths.iter().any(|path| root.join(path).is_dir()) || files.is_empty() {
+        return Ok(WorkspacePass::default());
+    }
+    let Some((pack, active_rules)) = active_untangle_rules(catalog) else {
+        return Ok(WorkspacePass::default());
+    };
+    let (entries, by_shown) = collect_workspace_entries(files, sources);
+    if entries.is_empty() {
+        return Ok(WorkspacePass::default());
+    }
+    let rules_fp = compute_rules_fingerprint(catalog, &active_rules);
+    let keyed_refs: Vec<(&str, &str)> = entries
+        .iter()
+        .map(|entry| (entry.shown.as_str(), entry.key.as_str()))
+        .collect();
+    let corpus_key = compute_corpus_key(&rules_fp, &keyed_refs);
+    let cache_paths = workspace_cache_paths(root);
+
+    if let Some((corpus_path, _)) = cache_paths.as_ref()
+        && let Some(hit) = load_corpus_cache(corpus_path, &rules_fp, &corpus_key)
+    {
+        return Ok(WorkspacePass {
+            issues: hit.corpus_issues.into_iter().map(Issue::from).collect(),
+            consumed_suppressions: hit
+                .consumed_suppressions
+                .into_iter()
+                .map(|(path, lines)| (path, lines.into_iter().collect()))
+                .collect(),
+        });
+    }
+
+    let first_target = root.join(&paths[0]);
+    let top = ledger::git_repository(&first_target);
+    let tree = Tree {
+        top: top.as_deref(),
+        shown_from: None,
+    };
+    let resolved_paths: Vec<PathBuf> = paths.iter().map(|path| root.join(path)).collect();
+    let listing = Listing::of(&resolved_paths, tree, top.as_deref(), "HEAD")?;
+
+    let mut stored_facts = load_facts_cache(
+        cache_paths.as_ref().map(|(_, facts)| facts.as_path()),
+        &rules_fp,
+    );
+    let (all_facts, facts_dirty) =
+        resolve_workspace_facts(root, &entries, tree, &listing, &mut stored_facts);
+    let defaults_mode = if active_rules.contains_key("default-argument") {
+        untangle::DefaultArgsMode::Include
+    } else {
+        untangle::DefaultArgsMode::Skip
+    };
+    let diagnostics = untangle::evaluate_workspace_graph(all_facts, tree, &listing, defaults_mode)?;
+    let (mut issues, consumed_suppressions) = build_workspace_issues(
+        diagnostics,
+        pack,
+        catalog,
+        &active_rules,
+        files,
+        sources,
+        &by_shown,
+    );
+    issues.sort_by(|a, b| {
+        a.file
+            .cmp(&b.file)
+            .then_with(|| a.position.cmp(&b.position))
+            .then_with(|| a.id.to_string().cmp(&b.id.to_string()))
+    });
+
+    if let Some((corpus_path, facts_path)) = cache_paths.as_ref() {
+        let mut consumed_vec: BTreeMap<PathBuf, Vec<usize>> = BTreeMap::new();
+        for (file, lines) in &consumed_suppressions {
+            let mut sorted: Vec<usize> = lines.iter().copied().collect();
+            sorted.sort_unstable();
+            consumed_vec.insert(file.clone(), sorted);
+        }
+        let corpus_cache = StoredCorpusCache {
+            rules_fingerprint: rules_fp,
+            corpus_key,
+            corpus_issues: issues.iter().map(CachedWorkspaceIssue::from).collect(),
+            consumed_suppressions: consumed_vec.into_iter().collect(),
+        };
+        if let Ok(bytes) = serde_json::to_vec(&corpus_cache) {
+            atomic_write(corpus_path, &bytes);
+        }
+        if facts_dirty && let Ok(bytes) = serde_json::to_vec(&stored_facts) {
+            atomic_write(facts_path, &bytes);
+        }
+    }
+
+    Ok(WorkspacePass {
+        issues,
+        consumed_suppressions,
+    })
+}
+
+fn collect_workspace_entries<'a>(
+    files: &'a [PathBuf],
+    sources: &'a [Option<String>],
+) -> (Vec<WorkspaceEntry<'a>>, HashMap<String, usize>) {
+    let raw: Vec<(usize, WorkspaceEntry<'a>)> = files
+        .par_iter()
+        .zip(sources.par_iter())
+        .enumerate()
+        .filter_map(|(idx, (path, source_opt))| {
+            let text = source_opt.as_deref()?;
+            if is_generated_content(path, text) || is_minified_js(path, text) {
+                return None;
+            }
+            let shown = path.to_string_lossy().replace('\\', "/");
+            let key = file_fact_key(&shown, text);
+            Some((
+                idx,
+                WorkspaceEntry {
+                    shown,
+                    path,
+                    text,
+                    key,
+                },
+            ))
+        })
+        .collect();
+    let mut entries = Vec::with_capacity(raw.len());
+    let mut by_shown = HashMap::with_capacity(raw.len());
+    for (idx, entry) in raw {
+        by_shown.insert(entry.shown.clone(), idx);
+        entries.push(entry);
+    }
+    (entries, by_shown)
+}
+
+fn workspace_cache_paths(root: &Path) -> Option<(PathBuf, PathBuf)> {
+    if cache_disabled() {
+        return None;
+    }
+    cache_folder().ok().map(|base| {
+        let canonical = fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
+        let project_key = sha256_hex(canonical.as_os_str().as_encoded_bytes());
+        let dir = base.join(CACHE_SUBDIR);
+        (
+            dir.join(format!("{project_key}.corpus.json")),
+            dir.join(format!("{project_key}.facts.json")),
+        )
+    })
+}
+
+fn load_corpus_cache(path: &Path, rules_fp: &str, corpus_key: &str) -> Option<StoredCorpusCache> {
+    let bytes = fs::read(path).ok()?;
+    let stored = serde_json::from_slice::<StoredCorpusCache>(&bytes).ok()?;
+    (stored.rules_fingerprint == rules_fp && stored.corpus_key == corpus_key).then_some(stored)
+}
+
+fn load_facts_cache(path: Option<&Path>, rules_fp: &str) -> StoredFactsCache {
+    path.and_then(|file| fs::read(file).ok())
+        .and_then(|bytes| serde_json::from_slice::<StoredFactsCache>(&bytes).ok())
+        .filter(|cache| cache.rules_fingerprint == rules_fp)
+        .unwrap_or_else(|| StoredFactsCache {
+            rules_fingerprint: rules_fp.to_owned(),
+            ..StoredFactsCache::default()
+        })
+}
+
+fn resolve_workspace_facts(
+    root: &Path,
+    entries: &[WorkspaceEntry<'_>],
+    tree: Tree<'_>,
+    listing: &Listing,
+    stored: &mut StoredFactsCache,
+) -> (Vec<WorkspaceFileFacts>, bool) {
+    let mut facts_slots: Vec<Option<WorkspaceFileFacts>> = vec![None; entries.len()];
+    let mut misses: Vec<(usize, &WorkspaceEntry<'_>)> = Vec::new();
+    for (slot, entry) in entries.iter().enumerate() {
+        if let Some(hit) = stored.file_facts.get(&entry.key) {
+            facts_slots[slot] = Some(hit.clone());
+        } else {
+            misses.push((slot, entry));
+        }
+    }
+    let dirty = !misses.is_empty();
+    if dirty {
+        let computed: Vec<(usize, String, WorkspaceFileFacts)> = misses
+            .into_par_iter()
+            .map(|(slot, entry)| {
+                let disk = root.join(entry.path);
+                let absolute = fs::canonicalize(&disk)
+                    .or_else(|_| std::path::absolute(&disk))
+                    .unwrap_or(disk);
+                let tracked = tree.tracked(&absolute);
+                let language = source::language_of(entry.path);
+                let facts = untangle::extract_workspace_file(
+                    entry.shown.clone(),
+                    tracked,
+                    absolute,
+                    language,
+                    entry.text,
+                    tree,
+                    listing,
+                );
+                (slot, entry.key.clone(), facts)
+            })
+            .collect();
+        if stored.file_facts.len() + computed.len() > MAX_FACT_ENTRIES {
+            stored.file_facts.clear();
+        }
+        for (slot, key, facts) in computed {
+            stored.file_facts.insert(key, facts.clone());
+            facts_slots[slot] = Some(facts);
+        }
+    }
+    (facts_slots.into_iter().flatten().collect(), dirty)
+}
+
+fn build_workspace_issues(
+    diagnostics: Vec<untangle::WorkspaceDiagnostic>,
+    pack: &Pack,
+    catalog: &Catalog,
+    active_rules: &HashMap<&str, &Rule>,
+    files: &[PathBuf],
+    sources: &[Option<String>],
+    by_shown: &HashMap<String, usize>,
+) -> (Vec<Issue>, HashMap<PathBuf, HashSet<usize>>) {
+    let mut suppressions_cache: HashMap<usize, FileSuppressions> = HashMap::new();
+    let mut consumed_suppressions: HashMap<PathBuf, HashSet<usize>> = HashMap::new();
+    let mut issues = Vec::new();
+    for diagnostic in diagnostics {
+        let Some(&rule) = active_rules.get(diagnostic.rule) else {
+            continue;
+        };
+        let Some((primary_shown, primary_line)) = diagnostic.places.first() else {
+            continue;
+        };
+        let Some(&file_idx) = by_shown.get(primary_shown.as_str()) else {
+            continue;
+        };
+        let primary_path = &files[file_idx];
+        if let Some(text) = sources[file_idx].as_deref()
+            && text.contains("ast-grep-ignore")
+        {
+            let sup = suppressions_cache.entry(file_idx).or_insert_with(|| {
+                FileSuppressions::parse(text, source::language_of(primary_path))
+            });
+            let matched_line = match primary_line {
+                Some(line) => sup
+                    .matching_directive_line(*line, &rule.id)
+                    .or_else(|| sup.matching_file_directive_line(&rule.id)),
+                None => sup.matching_file_directive_line(&rule.id),
+            };
+            if let Some(dir_line) = matched_line {
+                consumed_suppressions
+                    .entry(primary_path.clone())
+                    .or_default()
+                    .insert(dir_line);
+                continue;
+            }
+        }
+        let related: Vec<RelatedLocation> = diagnostic
+            .places
+            .iter()
+            .skip(1)
+            .map(|(shown, line)| {
+                let path = by_shown
+                    .get(shown.as_str())
+                    .map_or_else(|| PathBuf::from(shown), |&idx| files[idx].clone());
+                RelatedLocation {
+                    file: path,
+                    position: line.map(|l| Position { line: l, column: 1 }),
+                    message: format!("Also part of {}", rule.id),
+                }
+            })
+            .collect();
+        issues.push(Issue {
+            id: rule.id.clone(),
+            category: pack.rule_category(),
+            file: primary_path.clone(),
+            position: primary_line.map(|line| Position { line, column: 1 }),
+            severity: rule.severity_under(catalog.style),
+            message: diagnostic.message,
+            fix: None,
+            fix_plan: None,
+            help: pack
+                .page(rule.id.name())
+                .or_else(|| rule.config.url.clone()),
+            related,
+        });
+    }
+    (issues, consumed_suppressions)
+}
+
+/// Lightweight Python-only workspace diagnostics used by `xpd lsp` when a project opens.
+pub(crate) fn lsp_workspace_issues(root: &Path, catalog: &Catalog) -> HashMap<PathBuf, Vec<Issue>> {
+    let mut by_file: HashMap<PathBuf, Vec<Issue>> = HashMap::new();
+    if !root.is_dir() {
+        return by_file;
+    }
+    let paths = vec![PathBuf::from(".")];
+    let settings = crate::settings::Settings::default();
+    let Ok(files) = crate::scan::collect_files(root, &paths, catalog, &settings) else {
+        return by_file;
+    };
+    if files.is_empty() || files.len() > 250 {
+        return by_file;
+    }
+    let sources: Vec<Option<String>> = files
+        .par_iter()
+        .map(|path| fs::read_to_string(root.join(path)).ok())
+        .collect();
+    let Ok(pass) = run(root, &paths, catalog, &files, &sources) else {
+        return by_file;
+    };
+    for issue in pass.issues {
+        let disk = root.join(&issue.file);
+        let canonical = fs::canonicalize(&disk)
+            .or_else(|_| std::path::absolute(&disk))
+            .unwrap_or(disk);
+        by_file.entry(canonical).or_default().push(issue);
+    }
+    by_file
+}

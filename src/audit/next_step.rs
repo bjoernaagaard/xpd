@@ -5,15 +5,6 @@ use std::path::Path;
 use serde::Serialize;
 
 use super::{AuditReport, WorkflowSummary};
-use crate::ledger::WorkflowId;
-
-/// Workflow order for the loop. Removing dead and copied code first shrinks every later track.
-const TRACK_ORDER: &[WorkflowId] = &[
-    WorkflowId::Untangle,
-    WorkflowId::Harden,
-    WorkflowId::Discover,
-    WorkflowId::Optimize,
-];
 
 /// The single next command of the audit loop and what to do with its output.
 #[derive(Debug, Serialize)]
@@ -114,21 +105,15 @@ fn findings_step(report: &AuditReport, paths: &str) -> Option<NextStep> {
     Some(NextStep::new(
         command,
         format!(
-            "List every finding with `xpd {cli} {paths} --limit 0 --format json`. Plan, fix and gate each one \
-             as the xpd-enhance skill says, run `xpd {cli} finish`, then run this audit again."
+            "List every finding with `xpd {cli} {paths} --limit 0 --format json`. Plan, fix and gate each one, \
+             run `xpd {cli} finish`, then run this audit again."
         ),
     ))
 }
 
-/// Summaries in loop order, then any other selected workflow in report order.
+/// Selected workflows in report order.
 fn ordered(workflows: &[WorkflowSummary]) -> impl Iterator<Item = &WorkflowSummary> {
-    let ranked = TRACK_ORDER
-        .iter()
-        .filter_map(|id| workflows.iter().find(|w| w.workflow == *id));
-    let rest = workflows
-        .iter()
-        .filter(|w| !TRACK_ORDER.contains(&w.workflow));
-    ranked.chain(rest)
+    workflows.iter()
 }
 
 fn in_root(root: &Path, command: &str) -> String {

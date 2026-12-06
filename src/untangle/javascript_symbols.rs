@@ -3,6 +3,8 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::Path;
 
+use serde::{Deserialize, Serialize};
+
 use crate::javascript;
 use crate::syntax::{Node, Root};
 
@@ -10,7 +12,7 @@ use super::symbol_reach;
 use super::{Finding, UntangleKind};
 
 /// Intent classification for a JavaScript or TypeScript file.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) enum JsZone {
     Production,
     Test,
@@ -20,7 +22,7 @@ pub(super) enum JsZone {
 }
 
 /// How a JS/TS module exports symbols.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) enum ExportSurface {
     /// No exports (script or side-effect module).
     None,
@@ -31,7 +33,7 @@ pub(super) enum ExportSurface {
 }
 
 /// How a top-level JavaScript or TypeScript definition is exposed.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) enum ExportKind {
     Private,
     Named,
@@ -46,7 +48,7 @@ enum Decoration {
 }
 
 /// A top-level function, class, interface, type alias, or enum declaration.
-#[derive(Debug)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub(super) struct JsDefinition {
     pub(super) name: String,
     pub(super) line: usize,
@@ -57,7 +59,7 @@ pub(super) struct JsDefinition {
 }
 
 /// Per-file symbol and structural facts extracted from one JS/TS module.
-#[derive(Debug)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub(super) struct JsFileFacts {
     pub(super) zone: JsZone,
     pub(super) has_shebang: bool,

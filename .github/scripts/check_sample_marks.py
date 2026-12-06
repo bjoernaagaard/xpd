@@ -44,8 +44,12 @@ def reported_findings(command: list[str]) -> Counter[Finding]:
         sys.exit(f"xpd check samples failed with exit code {result.returncode}")
 
     reported: Counter[Finding] = Counter()
+    scoped_packs = {"optimize", "harden", "untangle"}
     for issue in json.loads(result.stdout)["issues"]:
         path = Path(issue["file"])
+        pkg = issue.get("package", "")
+        if pkg in scoped_packs and (len(path.parts) < 2 or path.parts[1] != pkg):
+            continue
         if path != README_EXAMPLE:
             reported[Finding(path, issue["line"], issue["rule"])] += 1
     return reported

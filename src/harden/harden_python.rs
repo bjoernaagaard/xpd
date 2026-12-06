@@ -33,16 +33,6 @@ fn sleeps(call: &Node<'_>) -> bool {
     })
 }
 
-pub(super) fn rule_pattern(rule: &str) -> Option<&'static str> {
-    match rule {
-        "python/test-sleep" => Some("fixed wait"),
-        "python/test-rerun" => Some("rerun"),
-        "python/test-suppressed-health-check" => Some("suppressed health check"),
-        "python/mock-import" => Some("mock import"),
-        _ => None,
-    }
-}
-
 pub(super) fn test_scope(root: &Root, line: usize) -> usize {
     root.root()
         .dfs()

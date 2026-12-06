@@ -25,7 +25,7 @@
 use std::collections::BTreeSet;
 
 use crate::names::{self, Binders, Binding};
-use crate::syntax::{self, Node, Root};
+use crate::syntax::{self, Node};
 
 /// How deep a value is followed through names and method chains before the proof gives up.
 const PROOF_DEPTH: usize = 24;
@@ -167,15 +167,6 @@ impl KeyGuarantee {
     fn covers(&self, key: &BTreeSet<String>, strength: Strength) -> bool {
         self.key.is_subset(key) && self.strength >= strength
     }
-
-    /// The proof as text, such as `line 8 (groupby)`.
-    pub(crate) fn proof(&self) -> String {
-        self.steps
-            .iter()
-            .map(|step| format!("line {} ({})", step.line, step.operation))
-            .collect::<Vec<_>>()
-            .join(", then ")
-    }
 }
 
 /// Reads the column names that an argument spells out or that a name it passes holds.
@@ -232,15 +223,6 @@ struct KeyTest {
     engine: Engine,
 }
 
-/// A runtime check that repeats a guarantee, for the optimize ledger.
-#[derive(Debug, Clone)]
-pub(crate) struct RedundantKeyCheck {
-    pub(crate) line: usize,
-    /// What the check is about, without a line, so that it has the same key at another commit.
-    pub(crate) subject: String,
-    pub(crate) evidence: String,
-}
-
 /// The key proofs of one file.
 #[derive(Default)]
 pub(crate) struct KeyGuarantees<'t> {
@@ -276,89 +258,6 @@ impl<'t> KeyGuarantees<'t> {
             "right" => unique_on(&site.left),
             _ => unique_on(&site.left) && unique_on(&site.right),
         }
-    }
-
-    /// Every runtime check of `root` that repeats a guarantee: a `validate=` whose checked
-    /// sides are proven, a standalone uniqueness test of a proven key, and a pandas
-    /// `validate="many_to_many"`, which checks nothing and still scans both keys.
-    pub(crate) fn redundant_checks(&self, root: &'t Root) -> Vec<RedundantKeyCheck> {
-        let mut found = Vec::new();
-        for node in root.root().dfs() {
-            if let Some(check) = self.redundant_validation(&node) {
-                found.push(check);
-            } else if let Some(check) = self.redundant_test(&node) {
-                found.push(check);
-            }
-        }
-        found
-    }
-
-    fn redundant_validation(&self, call: &Node<'t>) -> Option<RedundantKeyCheck> {
-        let statement = names::statement_around(call.clone())?;
-        let site = join_site(call, &|node| self.names_at(node, &statement))?;
-        let validation = site.validation?;
-        let subject = format!(
-            "{} on {}",
-            site.right.text(),
-            site.key.iter().cloned().collect::<Vec<_>>().join(", ")
-        );
-        if validation == Validation::ManyToMany {
-            return site.is_merge.then(|| RedundantKeyCheck {
-                line: line_of(call),
-                subject: format!("many_to_many {subject}"),
-                evidence: "`validate=\"many_to_many\"` accepts every join, and pandas still scans both keys for it. Remove the argument, or name the cardinality the data must have.".to_owned(),
-            });
-        }
-        let proof_of = |value: &Node<'t>| {
-            (self.of_value(value, &statement, 0).into_iter())
-                .find(|proof| proof.covers(&site.key, Strength::AmongPresentKeys))
-        };
-        let mut proofs = Vec::new();
-        if validation.checks_left() {
-            proofs.push(format!("the left key by {}", proof_of(&site.left)?.proof()));
-        }
-        if validation.checks_right() {
-            proofs.push(format!(
-                "the right key by {}",
-                proof_of(&site.right)?.proof()
-            ));
-        }
-        Some(RedundantKeyCheck {
-            line: line_of(call),
-            subject: format!("validate {subject}"),
-            evidence: format!(
-                "`validate=` scans keys that are already unique: {}. Remove the argument when that proof is the one you rely on.",
-                proofs.join(", and ")
-            ),
-        })
-    }
-
-    fn redundant_test(&self, node: &Node<'t>) -> Option<RedundantKeyCheck> {
-        if node
-            .parent()
-            .is_some_and(|parent| key_test(&parent).is_some())
-        {
-            return None;
-        }
-        let test = key_test(node)?;
-        let statement = names::statement_around(node.clone())?;
-        let needed = match test.engine {
-            Engine::Pandas => Strength::AmongPresentKeys,
-            Engine::Polars => Strength::AllKeys,
-        };
-        let proof = (self.of_name(&statement, &test.name, 0).into_iter())
-            .find(|proof| proof.covers(&test.key, needed))?;
-        let key = test.key.iter().cloned().collect::<Vec<_>>().join(", ");
-        Some(RedundantKeyCheck {
-            line: line_of(node),
-            subject: format!("test {} on {key}", test.name),
-            evidence: format!(
-                "`{}` scans a key that is already unique in `{}` by {}. Remove the check when that proof is the one you rely on.",
-                one_line(&node.text()),
-                test.name,
-                proof.proof()
-            ),
-        })
     }
 
     /// The column names that `node` spells out, or that the name it is holds: a name that the

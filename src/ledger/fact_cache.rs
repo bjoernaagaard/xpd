@@ -17,13 +17,12 @@ use sha2::{Digest as _, Sha256};
 use crate::catalog::Catalog;
 use crate::embed::cache_folder;
 use crate::ledger::{FindingPlace, LedgerFinding, Tree, WorkflowId};
-use crate::pack::{self, EMBEDDED_RULES_DIGEST, TrackRuleSet};
+use crate::pack::{self, EMBEDDED_RULES_DIGEST};
 use crate::settings::Settings;
 use crate::venv::Venv;
 
 const CACHE_SUBDIR: &str = "survey-v1";
 const MAX_TRACK_ENTRIES: usize = 4096;
-const MAX_HISTORY_ENTRIES: usize = 4096;
 
 /// Serializable copy of [`LedgerFinding`] preserving `key` and `weight` for cache round-trips.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -122,15 +121,6 @@ impl ChecklistScope {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum VenvFingerprint {
     Included,
-    Ignored,
-}
-
-fn workflow_venv_fingerprint(workflow: WorkflowId) -> VenvFingerprint {
-    if matches!(workflow, WorkflowId::Discover | WorkflowId::Untangle) {
-        VenvFingerprint::Ignored
-    } else {
-        VenvFingerprint::Included
-    }
 }
 
 /// Resolves the canonical project root key and rules fingerprint for a workflow's persistent cache.
@@ -205,18 +195,6 @@ pub(crate) struct TrackFileCache<V> {
 }
 
 impl<V: Serialize + DeserializeOwned> TrackFileCache<V> {
-    /// Opens an existing cache matching `rules_fingerprint`, or an empty cache on miss/mismatch.
-    pub(crate) fn open(paths: &[PathBuf], tree: Tree<'_>, track: TrackRuleSet) -> Self {
-        let workflow = track.workflow();
-        Self::open_workflow(
-            paths,
-            tree,
-            workflow,
-            workflow_venv_fingerprint(workflow),
-            "",
-        )
-    }
-
     /// Opens an existing per-workflow cache matching its rules and extra configuration fingerprint.
     pub(crate) fn open_workflow(
         paths: &[PathBuf],
@@ -290,33 +268,6 @@ pub(crate) fn file_cache_key(content_key: &str, shown: &str, named: &str) -> Str
     format!("{content_key}\0{shown}\0{named}")
 }
 
-/// Loads cached immutable `commit_oid -> changed_files` entries for repository `top`.
-pub(crate) fn load_history_cache(top: &Path) -> (Option<PathBuf>, HashMap<String, Vec<String>>) {
-    let Some(root) = cache_root() else {
-        return (None, HashMap::new());
-    };
-    let repo_key = sha256_hex(top.as_os_str().as_encoded_bytes());
-    let path = root.join("history").join(format!("{repo_key}.tsv"));
-    let mut map = HashMap::new();
-    if let Ok(text) = fs::read_to_string(&path) {
-        for line in text.lines() {
-            let mut parts = line.split('\t');
-            let Some(oid) = parts.next() else {
-                continue;
-            };
-            if oid.is_empty() {
-                continue;
-            }
-            let files: Vec<String> = parts
-                .filter(|part| !part.is_empty())
-                .map(str::to_owned)
-                .collect();
-            map.insert(oid.to_owned(), files);
-        }
-    }
-    (Some(path), map)
-}
-
 /// Persisted finding IDs, checklist owners, and optional stage evidence for one immutable git commit.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub(super) struct CommitSurveySnapshot {
@@ -345,13 +296,8 @@ fn commit_snapshot_path(
         top: Some(top),
         shown_from: None,
     };
-    let (_, rules_fp) = workflow_cache_context(
-        paths,
-        tree,
-        workflow,
-        workflow_venv_fingerprint(workflow),
-        "",
-    )?;
+    let (_, rules_fp) =
+        workflow_cache_context(paths, tree, workflow, VenvFingerprint::Included, "")?;
     let mut key_buf = format!(
         "advice\0{}\0{}\0{commit_oid}\0{}\0{rules_fp}\0{}",
         top.display(),
@@ -397,18 +343,4 @@ pub(super) fn save_commit_snapshot(
     if let Ok(bytes) = serde_json::to_vec(snapshot) {
         atomic_write(&path, &bytes);
     }
-}
-
-/// Atomically persists cached commit-diff entries (capped to [`MAX_HISTORY_ENTRIES`]).
-pub(crate) fn save_history_cache(path: &Path, entries: &HashMap<String, Vec<String>>) {
-    let mut out = String::new();
-    for (oid, files) in entries.iter().take(MAX_HISTORY_ENTRIES) {
-        out.push_str(oid);
-        for file in files {
-            out.push('\t');
-            out.push_str(file);
-        }
-        out.push('\n');
-    }
-    atomic_write(path, out.as_bytes());
 }
