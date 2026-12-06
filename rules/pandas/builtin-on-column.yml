@@ -99,4 +99,17 @@ ignores: ["**/tests/**", "**/test_*.py", "**/*_test.py", "**/conftest.py"]
 message: unique() builds every distinct value to count them. Write $S.nunique(dropna=False), or $S.nunique() to leave missing values out.
 rule: { pattern: len($S.unique()) }
 fix: $S.nunique(dropna=False)
-metadata: { fix: unsafe }
+metadata:
+  fix: unsafe
+  unlessFrame: { S: vector }
+---
+id: builtin-on-column
+language: python
+severity: warning
+ignores: ["**/tests/**", "**/test_*.py", "**/*_test.py", "**/conftest.py"]
+message: unique() builds every distinct value to count them. Write $S.nunique(dropna=False), or $S.nunique() to leave missing values out.
+rule: { pattern: len($S.unique()) }
+fix: $S.nunique(dropna=False)
+metadata:
+  fix: safe
+  frame: { S: vector }

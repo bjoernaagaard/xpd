@@ -490,6 +490,17 @@ def builtins_that_hash_or_walk_a_column(df):
 
 
 @case
+def unique_counts_of_proven_vectors():
+    made = frame(400, seed=4).set_index("k")
+    keys = pd.Series(["g1", None, "g1", np.nan, "g2"], dtype=object)
+    return (
+        len(made.index.unique()),  # xpd: builtin-on-column
+        len(keys.unique()),  # xpd: builtin-on-column
+        len(made.columns.unique()),  # xpd: builtin-on-column
+    )
+
+
+@case
 def column_methods_instead_of_builtins(df):
     names = {"k": ["x", "y"]}["k"]
     return (df["a"] > 50).sum(), set(df["k"].unique()), df["k"].value_counts(), df["a"].tolist(), df["a"].to_numpy(), len(names), sum([1, 2])
