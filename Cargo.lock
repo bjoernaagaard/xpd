@@ -4207,7 +4207,7 @@ dependencies = [
 
 [[package]]
 name = "xpd"
-version = "6.1.0"
+version = "7.0.0"
 dependencies = [
  "anyhow",
  "ast-grep",
