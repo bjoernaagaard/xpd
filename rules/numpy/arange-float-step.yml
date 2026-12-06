@@ -77,4 +77,4 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "np.linspace(start, stop, num)"
+    example: "np.linspace(start, stop, num)"

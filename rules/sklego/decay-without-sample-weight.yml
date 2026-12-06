@@ -47,7 +47,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "DecayEstimator(estimator)"
+    example: "DecayEstimator(estimator)"
 ---
 id: decay-without-sample-weight
 language: python
@@ -72,4 +72,4 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "DecayEstimator(Ridge())"
+    example: "DecayEstimator(Ridge())"

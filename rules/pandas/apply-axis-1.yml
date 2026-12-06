@@ -97,7 +97,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "df['a'] + df['b']"
+    example: "df['a'] + df['b']"
 ---
 id: apply-axis-1
 language: python
@@ -118,4 +118,4 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "df['a'] + df['b']"
+    example: "df['a'] + df['b']"

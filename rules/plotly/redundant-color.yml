@@ -103,4 +103,4 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "go.Bar(x=x, y=y)"
+    example: "go.Bar(x=x, y=y)"

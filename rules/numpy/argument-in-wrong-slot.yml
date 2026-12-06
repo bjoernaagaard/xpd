@@ -160,7 +160,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "np.linspace(start, stop, 10)"
+    example: "np.linspace(start, stop, 10)"
 ---
 id: argument-in-wrong-slot
 language: python

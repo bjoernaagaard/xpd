@@ -26,7 +26,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "accuracy_score(y, model.predict(X))"
+    example: "accuracy_score(y, model.predict(X))"
 ---
 id: thresholder-score
 language: python
@@ -49,4 +49,4 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "accuracy_score(y, model.predict(X))"
+    example: "accuracy_score(y, model.predict(X))"

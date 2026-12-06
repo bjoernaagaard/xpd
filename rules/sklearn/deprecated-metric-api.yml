@@ -166,7 +166,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "display.from_estimator(model, X, y, curve_kwargs={})"
+    example: "display.from_estimator(model, X, y, curve_kwargs={})"
 ---
 id: deprecated-metric-api
 language: python

@@ -83,4 +83,4 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "StandardScaler()"
+    example: "StandardScaler()"

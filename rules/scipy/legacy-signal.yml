@@ -81,7 +81,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "scipy.signal.ShortTimeFFT(win, hop=hop, fs=fs)"
+    example: "scipy.signal.ShortTimeFFT(win, hop=hop, fs=fs)"
 ---
 id: legacy-signal
 language: python

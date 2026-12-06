@@ -151,7 +151,7 @@ metadata:
   since: "2.0"
   fixPlan:
     kind: replaceNode
-    defaultValue: "np"
+    example: "np"
 ---
 id: deprecated-in-numpy-2
 language: python
@@ -196,7 +196,7 @@ constraints:
 metadata:
   fixPlan:
     kind: replaceNode
-    defaultValue: "np.dtype(code).name"
+    example: "np.dtype(code).name"
 ---
 id: deprecated-in-numpy-2
 language: python
@@ -273,7 +273,7 @@ transform:
 metadata:
   fixPlan:
     kind: replaceNode
-    defaultValue: "assert_raises"
+    example: "assert_raises"
 ---
 id: deprecated-in-numpy-2
 language: python
@@ -399,7 +399,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "rng.integers(low, high + 1)"
+    example: "rng.integers(low, high + 1)"
 ---
 id: deprecated-in-numpy-2
 language: python
@@ -419,7 +419,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: 'np.timedelta64(0, "s")'
+    example: 'np.timedelta64(0, "s")'
 ---
 id: deprecated-in-numpy-2
 language: python
@@ -477,7 +477,7 @@ rule:
 metadata:
   fixPlan:
     kind: replaceNode
-    defaultValue: '"2020-01-01T00:00:00"'
+    example: '"2020-01-01T00:00:00"'
 ---
 id: deprecated-in-numpy-2
 language: python
@@ -603,4 +603,4 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: statement
-    defaultValue: "view = np.lib.stride_tricks.as_strided(x, strides=strides)"
+    example: "view = np.lib.stride_tricks.as_strided(x, strides=strides)"

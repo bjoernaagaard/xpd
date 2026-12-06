@@ -68,7 +68,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "pd.concat([df, other], ignore_index=True)"
+    example: "pd.concat([df, other], ignore_index=True)"
 ---
 id: frame-append
 language: python

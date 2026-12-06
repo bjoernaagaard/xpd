@@ -34,7 +34,6 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: statement
-    defaultValue: "pass"
 ---
 id: test-skip
 language: python

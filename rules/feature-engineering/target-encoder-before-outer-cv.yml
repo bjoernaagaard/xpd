@@ -12,4 +12,4 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "make_pipeline(encoder, estimator)"
+    example: "make_pipeline(encoder, estimator)"

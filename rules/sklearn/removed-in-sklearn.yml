@@ -130,7 +130,6 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: statement
-    defaultValue: "pass"
 ---
 id: removed-in-sklearn
 language: python
@@ -1308,7 +1307,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "CalibratedClassifierCV(FrozenEstimator(estimator))"
+    example: "CalibratedClassifierCV(FrozenEstimator(estimator))"
 ---
 id: removed-in-sklearn
 language: python
@@ -1384,7 +1383,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "KFold(n_splits=5)"
+    example: "KFold(n_splits=5)"
 ---
 id: removed-in-sklearn
 language: python
@@ -1413,7 +1412,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "estimator()"
+    example: "estimator()"
 ---
 id: removed-in-sklearn
 language: python
@@ -1442,7 +1441,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "estimator(arg)"
+    example: "estimator(arg)"
 ---
 id: removed-in-sklearn
 language: python
@@ -1471,7 +1470,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "estimator(a, b)"
+    example: "estimator(a, b)"
 ---
 id: removed-in-sklearn
 language: python
@@ -1500,4 +1499,4 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "estimator(a, b, c)"
+    example: "estimator(a, b, c)"

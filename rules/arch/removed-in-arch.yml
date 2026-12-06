@@ -242,7 +242,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "Normal(seed=0)"
+    example: "Normal(seed=0)"
 ---
 id: removed-in-arch
 language: python
@@ -563,7 +563,6 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: statement
-    defaultValue: "pass"
 ---
 id: removed-in-arch
 language: python

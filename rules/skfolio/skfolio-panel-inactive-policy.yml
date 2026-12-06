@@ -188,7 +188,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "AssetPanel(fields=fields, active_mask=active_mask)"
+    example: "AssetPanel(fields=fields, active_mask=active_mask)"
 ---
 id: skfolio-panel-inactive-policy
 language: python
@@ -216,7 +216,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "model.fit(X, characteristics=panel)"
+    example: "model.fit(X, characteristics=panel)"
   since: 1.14.4
   holds:
     MODEL:

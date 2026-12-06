@@ -35,4 +35,4 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "callback"
+    example: "callback"

@@ -31,7 +31,7 @@ utils:
 metadata:
   fixPlan:
     kind: replaceNode
-    defaultValue: "x[mask]"
+    example: "x[mask]"
 ---
 id: write-to-copy
 language: python
@@ -59,4 +59,4 @@ rule:
 metadata:
   fixPlan:
     kind: replaceNode
-    defaultValue: "x"
+    example: "x"

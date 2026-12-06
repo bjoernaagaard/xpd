@@ -98,7 +98,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "model.fit(X, y, eval_X=X_val, eval_y=y_val)"
+    example: "model.fit(X, y, eval_X=X_val, eval_y=y_val)"
   since: '4.7'
   unlessHolds:
     VERSION_RECEIVER: {kind: identifier}
@@ -134,7 +134,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "model.fit(X, y, eval_X=X_val, eval_y=y_val)"
+    example: "model.fit(X, y, eval_X=X_val, eval_y=y_val)"
   since: '4.7'
   unlessHolds:
     VERSION_RECEIVER: {kind: identifier}

@@ -18,7 +18,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "GroupedClassifier(estimator, groups)"
+    example: "GroupedClassifier(estimator, groups)"
 ---
 id: grouped-shrinkage-arguments
 language: python

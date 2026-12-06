@@ -634,7 +634,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "df.to_numpy()"
+    example: "df.to_numpy()"
 ---
 id: removed-in-pandas-3
 language: python
@@ -700,7 +700,7 @@ constraints:
 metadata:
   fixPlan:
     kind: replaceNode
-    defaultValue: "pd.Index"
+    example: "pd.Index"
 ---
 id: removed-in-pandas-3
 language: python
@@ -760,7 +760,6 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: statement
-    defaultValue: "pass"
 ---
 id: removed-in-pandas-3
 language: python
@@ -825,7 +824,7 @@ constraints:
 metadata:
   fixPlan:
     kind: replaceNode
-    defaultValue: "df.shift(freq='D')"
+    example: "df.shift(freq='D')"
 ---
 id: removed-in-pandas-3
 language: python
@@ -917,7 +916,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "df"
+    example: "df"
 ---
 id: removed-in-pandas-3
 language: python
@@ -1065,7 +1064,7 @@ utils:
 metadata:
   fixPlan:
     kind: replaceNode
-    defaultValue: "ValueError"
+    example: "ValueError"
 ---
 id: removed-in-pandas-3
 language: python
@@ -1101,7 +1100,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "df.T.groupby(level=0)"
+    example: "df.T.groupby(level=0)"
 ---
 id: removed-in-pandas-3
 language: python

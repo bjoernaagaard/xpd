@@ -34,7 +34,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: 'OneHotEncoder(sparse_output=False).set_output(transform="pandas")'
+    example: 'OneHotEncoder(sparse_output=False).set_output(transform="pandas")'
 ---
 id: pandas-output-sparse
 language: python

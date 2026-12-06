@@ -52,4 +52,4 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "np.bitwise_count(x).sum()"
+    example: "np.bitwise_count(x).sum()"

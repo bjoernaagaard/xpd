@@ -37,7 +37,7 @@ utils:
 metadata:
   fixPlan:
     kind: replaceNode
-    defaultValue: 'df.select_dtypes(include=["object", "string"])'
+    example: 'df.select_dtypes(include=["object", "string"])'
 ---
 id: object-dtype-check
 language: python
@@ -108,7 +108,7 @@ constraints:
 metadata:
   fixPlan:
     kind: replaceNode
-    defaultValue: "pd.api.types.is_string_dtype(s)"
+    example: "pd.api.types.is_string_dtype(s)"
 ---
 id: object-dtype-check
 language: python
@@ -207,4 +207,4 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: 'df.select_dtypes(include=["object", "string"])'
+    example: 'df.select_dtypes(include=["object", "string"])'

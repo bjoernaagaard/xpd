@@ -73,4 +73,4 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "s.rolling(w).max()"
+    example: "s.rolling(w).max()"

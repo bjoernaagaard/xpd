@@ -59,4 +59,4 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "s - s.mean()"
+    example: "s - s.mean()"

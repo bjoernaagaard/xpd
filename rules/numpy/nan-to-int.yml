@@ -45,4 +45,4 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "np.nan_to_num(x, nan=0).astype(int)"
+    example: "np.nan_to_num(x, nan=0).astype(int)"

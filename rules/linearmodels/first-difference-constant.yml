@@ -44,7 +44,7 @@ utils:
 metadata:
   fixPlan:
     kind: replaceNode
-    defaultValue: '"y ~ x"'
+    example: '"y ~ x"'
 ---
 id: first-difference-constant
 language: python

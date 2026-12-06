@@ -46,7 +46,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "scipy.special.logsumexp(x)"
+    example: "scipy.special.logsumexp(x)"
 ---
 id: logaddexp
 language: python
@@ -78,4 +78,4 @@ constraints:
 metadata:
   fixPlan:
     kind: replaceNode
-    defaultValue: "scipy.special.softmax(x)"
+    example: "scipy.special.softmax(x)"

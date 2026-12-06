@@ -46,4 +46,4 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "pd.merge_asof(left.sort_values(on), right.sort_values(on), on=on)"
+    example: "pd.merge_asof(left.sort_values(on), right.sort_values(on), on=on)"

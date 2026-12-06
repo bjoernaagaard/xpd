@@ -31,7 +31,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: statement
-    defaultValue: "wrapper.fit(X, y)"
+    example: "wrapper.fit(X, y)"
 ---
 id: wrapper-fit-returns-none
 language: python
@@ -46,7 +46,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: statement
-    defaultValue: "wrapper.fit(X, y)"
+    example: "wrapper.fit(X, y)"
 ---
 id: wrapper-fit-returns-none
 language: python
@@ -67,4 +67,4 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: statement
-    defaultValue: "wrapper.fit(X, y)"
+    example: "wrapper.fit(X, y)"

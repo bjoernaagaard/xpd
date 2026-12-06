@@ -24,7 +24,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "scorer"
+    example: "scorer"
 ---
 id: scorer-called-as-metric
 language: python
@@ -41,4 +41,4 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "scorer(sensitive_column)(model, X, y)"
+    example: "scorer(sensitive_column)(model, X, y)"

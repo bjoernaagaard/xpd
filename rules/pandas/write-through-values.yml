@@ -33,4 +33,4 @@ rule:
 metadata:
   fixPlan:
     kind: replaceNode
-    defaultValue: "df.loc[idx, col]"
+    example: "df.loc[idx, col]"

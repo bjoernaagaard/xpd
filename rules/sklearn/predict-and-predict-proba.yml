@@ -84,4 +84,4 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "model.classes_[np.argmax(proba, axis=1)]"
+    example: "model.classes_[np.argmax(proba, axis=1)]"

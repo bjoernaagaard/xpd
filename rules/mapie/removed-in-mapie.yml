@@ -608,7 +608,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "SplitConformalRegressor(estimator, prefit=True)"
+    example: "SplitConformalRegressor(estimator, prefit=True)"
 ---
 id: removed-in-mapie
 language: python

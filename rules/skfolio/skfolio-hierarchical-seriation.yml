@@ -64,7 +64,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "SchurComplementary(seriation_estimator=HierarchicalSeriation())"
+    example: "SchurComplementary(seriation_estimator=HierarchicalSeriation())"
   since: 1.14.4
   holds: {F: {regex: '(^|\.)(?:HierarchicalRiskParity|SchurComplementary)$'}}
 ---

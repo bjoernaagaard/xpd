@@ -13,7 +13,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: statement
-    defaultValue: "sklearn.metrics.get_scorer_names()"
+    example: "sklearn.metrics.get_scorer_names()"
 ---
 id: removed-metric-api
 language: python
@@ -50,7 +50,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: statement
-    defaultValue: "from sklearn.metrics import ConfusionMatrixDisplay, RocCurveDisplay"
+    example: "from sklearn.metrics import ConfusionMatrixDisplay, RocCurveDisplay"
 ---
 id: removed-metric-api
 language: python
@@ -67,7 +67,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: statement
-    defaultValue: "from sklearn.metrics import jaccard_score"
+    example: "from sklearn.metrics import jaccard_score"
 ---
 id: removed-metric-api
 language: python
@@ -236,7 +236,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "make_scorer(root_mean_squared_error, greater_is_better=False)"
+    example: "make_scorer(root_mean_squared_error, greater_is_better=False)"
 ---
 id: removed-metric-api
 language: python
@@ -716,5 +716,5 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: 'RocCurveDisplay.from_estimator(model, X_test, y_test, name="model")'
+    example: 'RocCurveDisplay.from_estimator(model, X_test, y_test, name="model")'
   since: "1.7"

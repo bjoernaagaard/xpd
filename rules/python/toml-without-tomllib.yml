@@ -69,4 +69,4 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: statement
-    defaultValue: "import tomllib"
+    example: "import tomllib"

@@ -55,4 +55,4 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "AbsorbingLS(y, X, absorb=cats.astype('category'))"
+    example: "AbsorbingLS(y, X, absorb=cats.astype('category'))"

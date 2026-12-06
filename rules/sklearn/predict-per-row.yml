@@ -62,7 +62,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "model.predict(X)"
+    example: "model.predict(X)"
 ---
 id: predict-per-row
 language: python
@@ -104,4 +104,4 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "model.predict(X)"
+    example: "model.predict(X)"

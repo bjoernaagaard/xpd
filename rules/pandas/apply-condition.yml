@@ -122,4 +122,4 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "np.where(cond, a, b)"
+    example: "np.where(cond, a, b)"

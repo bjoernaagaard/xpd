@@ -150,4 +150,4 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "left.join(right)"
+    example: "left.join(right)"

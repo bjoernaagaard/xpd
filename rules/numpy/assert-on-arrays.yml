@@ -241,7 +241,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: statement
-    defaultValue: "np.testing.assert_allclose(a, b)"
+    example: "np.testing.assert_allclose(a, b)"
 ---
 id: assert-on-arrays
 language: python
@@ -366,4 +366,4 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: statement
-    defaultValue: "np.testing.assert_array_equal(a, b)"
+    example: "np.testing.assert_array_equal(a, b)"

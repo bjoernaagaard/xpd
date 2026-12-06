@@ -82,4 +82,4 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "pytest.raises(ValueError)"
+    example: "pytest.raises(ValueError)"

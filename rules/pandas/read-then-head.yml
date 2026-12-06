@@ -48,4 +48,4 @@ constraints:
 metadata:
   fixPlan:
     kind: replaceNode
-    defaultValue: "pd.read_csv(path, nrows=n)"
+    example: "pd.read_csv(path, nrows=n)"

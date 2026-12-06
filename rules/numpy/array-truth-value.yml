@@ -300,4 +300,4 @@ utils:
 metadata:
   fixPlan:
     kind: replaceNode
-    defaultValue: "x[mask]"
+    example: "x[mask]"

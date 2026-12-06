@@ -132,4 +132,4 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "scipy.sparse.lil_array(shape)"
+    example: "scipy.sparse.lil_array(shape)"

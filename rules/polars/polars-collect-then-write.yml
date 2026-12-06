@@ -55,7 +55,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "lf.sink_parquet(path)"
+    example: "lf.sink_parquet(path)"
   holds:
     R:
       matches: polars-lazyframe

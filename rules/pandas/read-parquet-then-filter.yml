@@ -54,4 +54,4 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: statement
-    defaultValue: "df = pd.read_parquet(path, filters=[(col, '>', val)])"
+    example: "df = pd.read_parquet(path, filters=[(col, '>', val)])"

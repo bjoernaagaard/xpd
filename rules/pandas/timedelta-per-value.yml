@@ -70,4 +70,4 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: 'pd.to_timedelta(s, unit="s")'
+    example: 'pd.to_timedelta(s, unit="s")'

@@ -32,7 +32,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "s.map(lookup)"
+    example: "s.map(lookup)"
 ---
 id: lookup-per-row
 language: python

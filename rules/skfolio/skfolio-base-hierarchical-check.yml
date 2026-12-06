@@ -27,7 +27,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "isinstance(opt, BaseOptimization)"
+    example: "isinstance(opt, BaseOptimization)"
   since: 1.14.4
   holds:
     BASE: {regex: '(^|\.)(?:BaseHierarchicalOptimization)$'}

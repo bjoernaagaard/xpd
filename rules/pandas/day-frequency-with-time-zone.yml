@@ -48,7 +48,7 @@ utils:
 metadata:
   fixPlan:
     kind: replaceNode
-    defaultValue: '"24h"'
+    example: '"24h"'
 ---
 id: day-frequency-with-time-zone
 language: python
@@ -98,7 +98,7 @@ utils:
 metadata:
   fixPlan:
     kind: replaceNode
-    defaultValue: "x + pd.Timedelta(hours=24)"
+    example: "x + pd.Timedelta(hours=24)"
 ---
 id: day-frequency-with-time-zone
 language: python
@@ -123,4 +123,4 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: 'df.resample("24h")'
+    example: 'df.resample("24h")'

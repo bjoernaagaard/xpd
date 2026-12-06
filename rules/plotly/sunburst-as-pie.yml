@@ -49,4 +49,4 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "px.treemap(df, path=path, values=values)"
+    example: "px.treemap(df, path=path, values=values)"

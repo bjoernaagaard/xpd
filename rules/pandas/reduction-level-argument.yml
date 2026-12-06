@@ -22,4 +22,4 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "df.groupby(level=0).sum()"
+    example: "df.groupby(level=0).sum()"

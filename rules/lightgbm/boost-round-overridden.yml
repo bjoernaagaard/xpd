@@ -48,7 +48,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "lgb.train(params, train_set, valid_sets=[valid_set])"
+    example: "lgb.train(params, train_set, valid_sets=[valid_set])"
   fix: unsafe
   rewrite:
     op: callEdit

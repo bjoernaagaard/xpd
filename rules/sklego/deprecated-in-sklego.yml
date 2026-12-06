@@ -133,7 +133,7 @@ metadata:
   since: "0.7"
   fixPlan:
     kind: replaceNode
-    defaultValue: "()"
+    example: "()"
 ---
 id: deprecated-in-sklego
 language: python

@@ -109,7 +109,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "accuracy_score(y, pred)"
+    example: "accuracy_score(y, pred)"
 ---
 id: score-after-predict
 language: python

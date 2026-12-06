@@ -80,7 +80,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "df.top_k(n, by=col)"
+    example: "df.top_k(n, by=col)"
   holds:
     R:
       matches: polars-frame

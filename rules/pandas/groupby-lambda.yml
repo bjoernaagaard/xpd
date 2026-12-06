@@ -189,7 +189,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: 'df.resample("D").agg("max")'
+    example: 'df.resample("D").agg("max")'
 ---
 id: groupby-lambda
 language: python
@@ -219,4 +219,4 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "(df['b'] > 0).groupby(df['k']).sum()"
+    example: "(df['b'] > 0).groupby(df['k']).sum()"

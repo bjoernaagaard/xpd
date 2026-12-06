@@ -81,4 +81,4 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "np.isclose(a, b, rtol=1e-5)"
+    example: "np.isclose(a, b, rtol=1e-5)"

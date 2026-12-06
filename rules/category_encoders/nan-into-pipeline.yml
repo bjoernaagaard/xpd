@@ -18,7 +18,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: 'OneHotEncoder(handle_unknown="value", handle_missing="value")'
+    example: 'OneHotEncoder(handle_unknown="value", handle_missing="value")'
 ---
 id: nan-into-pipeline
 language: python

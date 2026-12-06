@@ -81,4 +81,4 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: statement
-    defaultValue: "counts = Counter(items)"
+    example: "counts = Counter(items)"

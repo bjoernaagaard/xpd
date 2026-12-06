@@ -77,7 +77,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: statement
-    defaultValue: "assert_frame_equal(left, right)"
+    example: "assert_frame_equal(left, right)"
   holds:
     R:
       matches: polars-dataframe

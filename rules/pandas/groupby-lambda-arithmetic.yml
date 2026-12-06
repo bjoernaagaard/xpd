@@ -65,4 +65,4 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "(s - g.transform('min')) / (g.transform('max') - g.transform('min'))"
+    example: "(s - g.transform('min')) / (g.transform('max') - g.transform('min'))"

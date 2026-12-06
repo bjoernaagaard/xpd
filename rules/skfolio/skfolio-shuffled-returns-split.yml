@@ -221,7 +221,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "WalkForward(train_size=252, test_size=60).split(X)"
+    example: "WalkForward(train_size=252, test_size=60).split(X)"
 ---
 id: skfolio-shuffled-returns-split
 language: python

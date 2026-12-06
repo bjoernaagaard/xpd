@@ -47,4 +47,4 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "df.groupby(key).agg('mean')"
+    example: "df.groupby(key).agg('mean')"

@@ -514,7 +514,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "s.cast(pl.String).cast(pl.Categorical)"
+    example: "s.cast(pl.String).cast(pl.Categorical)"
   since: '2.0'
   holds:
     R:
@@ -621,7 +621,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "pl.Series([[v]])"
+    example: "pl.Series([[v]])"
   since: '2.0'
   holds:
     R:

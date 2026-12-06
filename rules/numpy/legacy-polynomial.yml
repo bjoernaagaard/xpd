@@ -135,7 +135,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "np.polynomial.Polynomial(coef[::-1])"
+    example: "np.polynomial.Polynomial(coef[::-1])"
 ---
 id: legacy-polynomial
 language: python
@@ -164,4 +164,4 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "np.polynomial.Polynomial.fit(x, y, deg)"
+    example: "np.polynomial.Polynomial.fit(x, y, deg)"

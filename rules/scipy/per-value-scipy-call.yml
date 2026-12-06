@@ -96,7 +96,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "fn(np.asarray(xs))"
+    example: "fn(np.asarray(xs))"
 ---
 id: per-value-scipy-call
 language: python
@@ -208,7 +208,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "dist.pdf(np.asarray(xs))"
+    example: "dist.pdf(np.asarray(xs))"
 ---
 id: per-value-scipy-call
 language: python
@@ -266,7 +266,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "dist.pdf(np.asarray(xs))"
+    example: "dist.pdf(np.asarray(xs))"
 ---
 id: per-value-scipy-call
 language: python
@@ -322,4 +322,4 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "scoreatpercentile(a, np.asarray(xs))"
+    example: "scoreatpercentile(a, np.asarray(xs))"

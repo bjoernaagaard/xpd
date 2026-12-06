@@ -168,7 +168,7 @@ rule:
 metadata:
   fixPlan:
     kind: replaceNode
-    defaultValue: "df.group_by"
+    example: "df.group_by"
   holds:
     R:
       any:

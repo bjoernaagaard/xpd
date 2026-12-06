@@ -57,4 +57,3 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: statement
-    defaultValue: "pass"

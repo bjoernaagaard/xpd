@@ -32,7 +32,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "np.random.default_rng(0)"
+    example: "np.random.default_rng(0)"
 ---
 id: legacy-random
 language: python

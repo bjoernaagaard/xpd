@@ -134,7 +134,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "np.testing.assert_allclose(actual, desired, rtol=0, atol=1.5e-7)"
+    example: "np.testing.assert_allclose(actual, desired, rtol=0, atol=1.5e-7)"
 ---
 id: almost-equal-assert
 language: python
@@ -189,4 +189,4 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "np.testing.assert_allclose(actual, desired, rtol=1e-7)"
+    example: "np.testing.assert_allclose(actual, desired, rtol=1e-7)"

@@ -22,7 +22,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "roc_auc_score(y_true, model.predict_proba(X)[:, 1])"
+    example: "roc_auc_score(y_true, model.predict_proba(X)[:, 1])"
 ---
 id: auc-from-labels
 language: python
@@ -61,7 +61,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: statement
-    defaultValue: "scores = model.predict_proba(X)[:, 1]"
+    example: "scores = model.predict_proba(X)[:, 1]"
 ---
 id: auc-from-labels
 language: python
@@ -161,7 +161,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: statement
-    defaultValue: "probs = model.predict_proba(X)"
+    example: "probs = model.predict_proba(X)"
 ---
 id: auc-from-labels
 language: python
@@ -244,7 +244,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "roc_auc_score(y_true, model.predict_proba(X)[:, 1])"
+    example: "roc_auc_score(y_true, model.predict_proba(X)[:, 1])"
 ---
 id: auc-from-labels
 language: python
@@ -317,7 +317,7 @@ constraints:
 metadata:
   fixPlan:
     kind: replaceNode
-    defaultValue: "model.predict_proba(X)[:, 1]"
+    example: "model.predict_proba(X)[:, 1]"
 ---
 id: auc-from-labels
 language: python

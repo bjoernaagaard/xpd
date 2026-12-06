@@ -83,4 +83,4 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "np.dot(d, d) / d.size"
+    example: "np.dot(d, d) / d.size"

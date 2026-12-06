@@ -541,7 +541,7 @@ rule:
 metadata:
   fixPlan:
     kind: replaceNode
-    defaultValue: scipy.constants
+    example: scipy.constants
 ---
 id: deprecated-in-scipy
 language: python
@@ -1186,7 +1186,7 @@ rule:
 metadata:
   fixPlan:
     kind: replaceNode
-    defaultValue: scipy.fftpack
+    example: scipy.fftpack
 ---
 id: deprecated-in-scipy
 language: python
@@ -1831,7 +1831,7 @@ rule:
 metadata:
   fixPlan:
     kind: replaceNode
-    defaultValue: scipy.integrate
+    example: scipy.integrate
 ---
 id: deprecated-in-scipy
 language: python
@@ -2476,7 +2476,7 @@ rule:
 metadata:
   fixPlan:
     kind: replaceNode
-    defaultValue: scipy.interpolate
+    example: scipy.interpolate
 ---
 id: deprecated-in-scipy
 language: python
@@ -3121,7 +3121,7 @@ rule:
 metadata:
   fixPlan:
     kind: replaceNode
-    defaultValue: scipy.io
+    example: scipy.io
 ---
 id: deprecated-in-scipy
 language: python
@@ -3928,7 +3928,7 @@ rule:
 metadata:
   fixPlan:
     kind: replaceNode
-    defaultValue: scipy.io.arff
+    example: scipy.io.arff
 ---
 id: deprecated-in-scipy
 language: python
@@ -4735,7 +4735,7 @@ rule:
 metadata:
   fixPlan:
     kind: replaceNode
-    defaultValue: scipy.io.matlab
+    example: scipy.io.matlab
 ---
 id: deprecated-in-scipy
 language: python
@@ -5380,7 +5380,7 @@ rule:
 metadata:
   fixPlan:
     kind: replaceNode
-    defaultValue: scipy.linalg
+    example: scipy.linalg
 ---
 id: deprecated-in-scipy
 language: python
@@ -6025,7 +6025,7 @@ rule:
 metadata:
   fixPlan:
     kind: replaceNode
-    defaultValue: scipy.ndimage
+    example: scipy.ndimage
 ---
 id: deprecated-in-scipy
 language: python
@@ -6670,7 +6670,7 @@ rule:
 metadata:
   fixPlan:
     kind: replaceNode
-    defaultValue: scipy.optimize
+    example: scipy.optimize
 ---
 id: deprecated-in-scipy
 language: python
@@ -7315,7 +7315,7 @@ rule:
 metadata:
   fixPlan:
     kind: replaceNode
-    defaultValue: scipy.signal
+    example: scipy.signal
 ---
 id: deprecated-in-scipy
 language: python
@@ -8122,7 +8122,7 @@ rule:
 metadata:
   fixPlan:
     kind: replaceNode
-    defaultValue: scipy.signal.windows
+    example: scipy.signal.windows
 ---
 id: deprecated-in-scipy
 language: python
@@ -8767,7 +8767,7 @@ rule:
 metadata:
   fixPlan:
     kind: replaceNode
-    defaultValue: scipy.sparse
+    example: scipy.sparse
 ---
 id: deprecated-in-scipy
 language: python
@@ -9574,7 +9574,7 @@ rule:
 metadata:
   fixPlan:
     kind: replaceNode
-    defaultValue: scipy.sparse.linalg
+    example: scipy.sparse.linalg
 ---
 id: deprecated-in-scipy
 language: python
@@ -10219,7 +10219,7 @@ rule:
 metadata:
   fixPlan:
     kind: replaceNode
-    defaultValue: scipy.spatial
+    example: scipy.spatial
 ---
 id: deprecated-in-scipy
 language: python
@@ -11026,7 +11026,7 @@ rule:
 metadata:
   fixPlan:
     kind: replaceNode
-    defaultValue: scipy.spatial.transform
+    example: scipy.spatial.transform
 ---
 id: deprecated-in-scipy
 language: python
@@ -11671,7 +11671,7 @@ rule:
 metadata:
   fixPlan:
     kind: replaceNode
-    defaultValue: scipy.special
+    example: scipy.special
 ---
 id: deprecated-in-scipy
 language: python
@@ -12316,7 +12316,7 @@ rule:
 metadata:
   fixPlan:
     kind: replaceNode
-    defaultValue: scipy.stats
+    example: scipy.stats
 ---
 id: deprecated-in-scipy
 language: python
@@ -12961,7 +12961,7 @@ rule:
 metadata:
   fixPlan:
     kind: replaceNode
-    defaultValue: scipy.stats.mstats
+    example: scipy.stats.mstats
 ---
 id: deprecated-in-scipy
 language: python
@@ -13759,7 +13759,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "tri.find_simplex(xi)"
+    example: "tri.find_simplex(xi)"
 ---
 id: deprecated-in-scipy
 language: python
@@ -14532,7 +14532,7 @@ rule:
 metadata:
   fixPlan:
     kind: replaceNode
-    defaultValue: "mpmath.pade"
+    example: "mpmath.pade"
 ---
 id: deprecated-in-scipy
 language: python
@@ -14683,7 +14683,7 @@ rule:
 metadata:
   fixPlan:
     kind: replaceNode
-    defaultValue: "scipy.fft.fft"
+    example: "scipy.fft.fft"
 ---
 id: deprecated-in-scipy
 language: python

@@ -60,7 +60,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "df.with_columns()"
+    example: "df.with_columns()"
   holds:
     R:
       matches: polars-frame

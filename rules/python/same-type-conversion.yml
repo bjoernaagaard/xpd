@@ -93,7 +93,7 @@ rule:
 metadata:
   fixPlan:
     kind: replaceNode
-    defaultValue: "a / b"
+    example: "a / b"
 ---
 id: same-type-conversion
 language: python

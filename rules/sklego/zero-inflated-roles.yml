@@ -68,7 +68,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "ZeroInflatedRegressor(classifier=classifier, regressor=regressor)"
+    example: "ZeroInflatedRegressor(classifier=classifier, regressor=regressor)"
 ---
 id: zero-inflated-roles
 language: python
@@ -109,4 +109,4 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "ZeroInflatedRegressor(classifier=classifier, regressor=regressor)"
+    example: "ZeroInflatedRegressor(classifier=classifier, regressor=regressor)"

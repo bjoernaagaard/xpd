@@ -14,7 +14,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "cross_val_predict(estimator, X, y, cv=LeaveOneOut())"
+    example: "cross_val_predict(estimator, X, y, cv=LeaveOneOut())"
 ---
 id: leave-one-out-score
 language: python

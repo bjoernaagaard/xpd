@@ -134,7 +134,7 @@ utils:
 metadata:
   fixPlan:
     kind: replaceNode
-    defaultValue: "pd.api.types.is_datetime64_any_dtype(s)"
+    example: "pd.api.types.is_datetime64_any_dtype(s)"
 ---
 id: datetime-unit-check
 language: python

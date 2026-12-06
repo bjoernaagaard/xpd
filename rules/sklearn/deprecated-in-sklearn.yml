@@ -48,7 +48,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "CalibratedClassifierCV(SVC(), ensemble=False)"
+    example: "CalibratedClassifierCV(SVC(), ensemble=False)"
 ---
 id: deprecated-in-sklearn
 language: python
@@ -93,7 +93,7 @@ metadata:
   since: "1.9"
   fixPlan:
     kind: replaceNode
-    defaultValue: "model.calibrated_classifiers_"
+    example: "model.calibrated_classifiers_"
 ---
 id: deprecated-in-sklearn
 language: python
@@ -476,7 +476,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: 'SGDClassifier(loss="hinge", penalty=None, learning_rate="pa1", eta0=1.0)'
+    example: 'SGDClassifier(loss="hinge", penalty=None, learning_rate="pa1", eta0=1.0)'
 ---
 id: deprecated-in-sklearn
 language: python
@@ -534,7 +534,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: 'SGDRegressor(loss="epsilon_insensitive", penalty=None, learning_rate="pa1", eta0=1.0)'
+    example: 'SGDRegressor(loss="epsilon_insensitive", penalty=None, learning_rate="pa1", eta0=1.0)'
 ---
 id: deprecated-in-sklearn
 language: python

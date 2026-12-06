@@ -76,4 +76,4 @@ utils:
 metadata:
   fixPlan:
     kind: replaceNode
-    defaultValue: "pd.IndexSlice[:, :]"
+    example: "pd.IndexSlice[:, :]"

@@ -131,7 +131,7 @@ rule:
 metadata:
   fixPlan:
     kind: replaceNode
-    defaultValue: "df.nlargest(n, col)"
+    example: "df.nlargest(n, col)"
 ---
 id: sort-then-head
 language: python

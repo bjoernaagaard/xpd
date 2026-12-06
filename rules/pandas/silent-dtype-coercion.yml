@@ -40,4 +40,4 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "s.astype('Int64')"
+    example: "s.astype('Int64')"

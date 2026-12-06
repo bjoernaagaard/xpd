@@ -56,4 +56,4 @@ utils:
 metadata:
   fixPlan:
     kind: replaceNode
-    defaultValue: "0.5"
+    example: "0.5"

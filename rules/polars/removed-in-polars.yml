@@ -137,7 +137,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "df.unpivot()"
+    example: "df.unpivot()"
   since: '2.0'
   holds:
     R:
@@ -245,7 +245,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: 'df.with_row_index(name="row_nr")'
+    example: 'df.with_row_index(name="row_nr")'
   since: '2.0'
   holds:
     R:
@@ -295,7 +295,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "df.select(pl.all().approx_n_unique())"
+    example: "df.select(pl.all().approx_n_unique())"
   since: '2.0'
   holds:
     R:
@@ -360,7 +360,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "lf.head().collect()"
+    example: "lf.head().collect()"
   since: '2.0'
   holds:
     R:
@@ -416,7 +416,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: 'pl.concat([lf, other], how="horizontal")'
+    example: 'pl.concat([lf, other], how="horizontal")'
   since: '2.0'
   holds:
     R:
@@ -471,7 +471,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "df.with_row_index().group_by(key).agg(pl.col('index'))"
+    example: "df.with_row_index().group_by(key).agg(pl.col('index'))"
   since: '2.0'
   holds:
     R:
@@ -498,7 +498,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "expr.list.explode()"
+    example: "expr.list.explode()"
   since: '2.0'
   holds:
     R:
@@ -524,7 +524,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "lf.collect().rechunk()"
+    example: "lf.collect().rechunk()"
   since: '2.0'
   holds:
     R:
@@ -575,7 +575,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "s.shrink_dtype()"
+    example: "s.shrink_dtype()"
   since: '2.0'
   holds:
     R:
@@ -601,7 +601,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "pl.plugins.register_plugin_function()"
+    example: "pl.plugins.register_plugin_function()"
   since: '2.0'
   holds:
     R:
@@ -652,7 +652,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "pl.Enum(categories)"
+    example: "pl.Enum(categories)"
   since: '2.0'
   holds:
     R:
@@ -707,7 +707,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "expr.dt.replace_time_zone(None)"
+    example: "expr.dt.replace_time_zone(None)"
   since: '2.0'
   holds:
     R:
@@ -741,7 +741,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: 'expr.cast(pl.Int64).cast(pl.Datetime("us"))'
+    example: 'expr.cast(pl.Int64).cast(pl.Datetime("us"))'
   since: '2.0'
   holds:
     R:
@@ -798,7 +798,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: 'expr.str.split("").explode()'
+    example: 'expr.str.split("").explode()'
   since: '2.0'
   holds:
     R:
@@ -867,7 +867,7 @@ rule:
 metadata:
   fixPlan:
     kind: replaceNode
-    defaultValue: "False"
+    example: "False"
   since: '2.0'
   holds:
     R:
@@ -901,7 +901,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "pl.Categories()"
+    example: "pl.Categories()"
   since: '2.0'
   holds:
     R:
@@ -934,7 +934,7 @@ rule:
 metadata:
   fixPlan:
     kind: replaceNode
-    defaultValue: "True"
+    example: "True"
   since: '2.0'
   holds:
     R:
@@ -958,7 +958,7 @@ rule:
 metadata:
   fixPlan:
     kind: replaceNode
-    defaultValue: "pl.col('index')"
+    example: "pl.col('index')"
   since: '2.0'
   holds:
     F:
@@ -981,7 +981,7 @@ rule:
 metadata:
   fixPlan:
     kind: replaceNode
-    defaultValue: "pl.scan_csv"
+    example: "pl.scan_csv"
   since: '2.0'
   holds:
     F:
@@ -1035,7 +1035,7 @@ rule:
 metadata:
   fixPlan:
     kind: replaceNode
-    defaultValue: "pl.thread_pool_size"
+    example: "pl.thread_pool_size"
   since: '2.0'
   holds:
     F:
@@ -1069,7 +1069,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "pl.struct()"
+    example: "pl.struct()"
   since: '2.0'
   holds:
     R:
@@ -1133,7 +1133,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: 'df.group_by(key).len(name="count")'
+    example: 'df.group_by(key).len(name="count")'
   since: '2.0'
   holds:
     R:
@@ -1186,7 +1186,7 @@ rule:
 metadata:
   fixPlan:
     kind: replaceNode
-    defaultValue: "pl.len()"
+    example: "pl.len()"
   since: '2.0'
   holds:
     F:
@@ -1205,7 +1205,7 @@ rule:
 metadata:
   fixPlan:
     kind: replaceNode
-    defaultValue: "pl.Enum(categories)"
+    example: "pl.Enum(categories)"
   since: '2.0'
   holds:
     L:
@@ -1289,7 +1289,6 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: statement
-    defaultValue: "pass"
   since: '2.0'
 ---
 id: removed-in-polars

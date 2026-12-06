@@ -12,7 +12,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: kwargValue
-    defaultValue: "StarmapParallelization(pool.starmap)"
+    example: "StarmapParallelization(pool.starmap)"
 ---
 id: elementwise-runner
 language: python

@@ -122,7 +122,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "pipe.fit(X, y, sample_weight=sample_weight)"
+    example: "pipe.fit(X, y, sample_weight=sample_weight)"
 ---
 id: metadata-routing
 language: python
@@ -149,4 +149,4 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "cross_val_score(estimator, X, y)"
+    example: "cross_val_score(estimator, X, y)"

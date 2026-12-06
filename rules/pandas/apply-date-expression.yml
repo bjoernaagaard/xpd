@@ -132,7 +132,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "s.dt.weekday >= 5"
+    example: "s.dt.weekday >= 5"
 ---
 id: apply-date-expression
 language: python
@@ -224,4 +224,4 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "s.dt.hour * 60 + s.dt.minute"
+    example: "s.dt.hour * 60 + s.dt.minute"

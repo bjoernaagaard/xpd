@@ -39,7 +39,7 @@ constraints:
 metadata:
   fixPlan:
     kind: replaceNode
-    defaultValue: "df[col].tolist()"
+    example: "df[col].tolist()"
 ---
 id: list-over-column
 language: python
@@ -63,4 +63,4 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: statement
-    defaultValue: "out = df[col].tolist()"
+    example: "out = df[col].tolist()"

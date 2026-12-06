@@ -104,7 +104,7 @@ constraints:
 metadata:
   fixPlan:
     kind: replaceNode
-    defaultValue: "obj.get(key)"
+    example: "obj.get(key)"
 ---
 id: dual-key-fallback
 language: python

@@ -12,11 +12,17 @@ use crate::names::{
 use crate::syntax::Node;
 use crate::text_edit::Replacement;
 
-/// Deletes a standalone `has_terminated = False` statement or replaces it with `pass`.
+/// Deletes a standalone statement (or matched assignment) or replaces it with `pass` if sole in a block.
 pub(super) fn delete_or_pass_statement(
     matched: &Node<'_>,
     source: &str,
 ) -> Option<Vec<Replacement>> {
+    if matches!(
+        matched.kind().as_ref(),
+        "expression_statement" | "import_statement" | "import_from_statement"
+    ) {
+        return validate_edits(vec![delete_statement_or_pass(matched, source)?]);
+    }
     if matched.kind() != "assignment" {
         return None;
     }

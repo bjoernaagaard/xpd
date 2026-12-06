@@ -51,7 +51,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "go.Bar(x=x, y=y)"
+    example: "go.Bar(x=x, y=y)"
 ---
 id: pattern-fill
 language: python
@@ -96,4 +96,4 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "go.Scatter(x=x, y=y)"
+    example: "go.Scatter(x=x, y=y)"

@@ -89,7 +89,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "model.fit(linear_returns)"
+    example: "model.fit(linear_returns)"
   since: 1.14.4
   holds:
     MODEL: {matches: skfolio-optimizer}

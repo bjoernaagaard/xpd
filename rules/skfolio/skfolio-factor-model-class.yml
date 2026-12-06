@@ -130,7 +130,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "model.fit(X, factors=factors)"
+    example: "model.fit(X, factors=factors)"
   since: 1.14.4
   holds:
     MODEL:
@@ -218,7 +218,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "model.fit(X, factors=factors)"
+    example: "model.fit(X, factors=factors)"
   since: 1.14.4
   holds:
     MODEL:

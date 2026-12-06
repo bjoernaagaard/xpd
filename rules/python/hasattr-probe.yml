@@ -26,4 +26,4 @@ metadata:
   style: house
   fixPlan:
     kind: replaceNode
-    defaultValue: "isinstance(obj, Protocol)"
+    example: "isinstance(obj, Protocol)"

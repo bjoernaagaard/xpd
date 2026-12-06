@@ -461,32 +461,39 @@ fn build_plan_details(
         FixPlanSpec::ReplaceNode {
             choices,
             default_value,
+            example,
             target,
-        } => replace_node_details(node, choices, default_value.as_deref(), *target),
-        FixPlanSpec::DeleteOrphanedModule => (
-            vec![HoleSpec {
-                name: "confirm_delete".to_owned(),
-                kind: "boolean".to_owned(),
-                choices: Vec::new(),
-                default: None,
-            }],
-            json!({ "file": file.path.display().to_string(), "top_level_definitions": top_level_definitions(tree) }),
-            vec![json!({ "confirm_delete": true })],
+        } => replace_node_details(
+            node,
+            choices,
+            default_value.as_deref(),
+            example.as_deref(),
+            *target,
         ),
-        FixPlanSpec::DeleteUnreferencedDef => (
-            vec![HoleSpec {
-                name: "confirm_delete".to_owned(),
-                kind: "boolean".to_owned(),
-                choices: Vec::new(),
-                default: None,
-            }],
-            json!({ "snippet": node.text().into_owned() }),
-            vec![json!({ "confirm_delete": true })],
-        ),
+        FixPlanSpec::DeleteOrphanedModule => confirm_delete_details(json!({
+            "file": file.path.display().to_string(),
+            "top_level_definitions": top_level_definitions(tree),
+        })),
+        FixPlanSpec::DeleteUnreferencedDef => confirm_delete_details(json!({
+            "snippet": node.text().into_owned(),
+        })),
         FixPlanSpec::RefactorBrief { contract, verify } => {
             refactor_brief_details(node, contract, verify.as_deref())
         }
     }
+}
+
+fn confirm_delete_details(evidence: Value) -> (Vec<HoleSpec>, Value, Vec<Value>) {
+    (
+        vec![HoleSpec {
+            name: "confirm_delete".to_owned(),
+            kind: "boolean".to_owned(),
+            choices: Vec::new(),
+            default: None,
+        }],
+        evidence,
+        vec![json!({ "confirm_delete": true })],
+    )
 }
 
 fn inject_call_arg_details(
@@ -1025,6 +1032,7 @@ fn replace_node_details(
     node: &Node<'_>,
     choices: &[String],
     default_value: Option<&str>,
+    example: Option<&str>,
     target: ReplaceTarget,
 ) -> (Vec<HoleSpec>, Value, Vec<Value>) {
     let resolved = resolve_replace_target(node, target).unwrap_or_else(|| node.clone());
@@ -1053,11 +1061,16 @@ fn replace_node_details(
         choices: choices.to_vec(),
         default,
     }];
-    let ev = json!({
-        "current_source": resolved.text().into_owned(),
-        "node_kind": resolved.kind().as_ref(),
-    });
-    (holes, ev, candidates)
+    let mut ev = serde_json::Map::new();
+    ev.insert(
+        "current_source".to_owned(),
+        json!(resolved.text().into_owned()),
+    );
+    ev.insert("node_kind".to_owned(), json!(resolved.kind().as_ref()));
+    if let Some(ex) = example {
+        ev.insert("example".to_owned(), json!(ex));
+    }
+    (holes, Value::Object(ev), candidates)
 }
 
 pub(crate) fn enclosing_refactor_target<'t>(node: &Node<'t>) -> Option<Node<'t>> {

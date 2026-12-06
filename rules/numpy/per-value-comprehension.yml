@@ -267,7 +267,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "np.asarray(items)"
+    example: "np.asarray(items)"
 ---
 id: per-value-comprehension
 language: python
@@ -538,7 +538,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "np.arange(n)"
+    example: "np.arange(n)"
 ---
 id: per-value-comprehension
 language: python

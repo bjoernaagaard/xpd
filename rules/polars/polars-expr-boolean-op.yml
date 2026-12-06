@@ -169,7 +169,7 @@ rule:
 metadata:
   fixPlan:
     kind: replaceNode
-    defaultValue: "(a) & (b)"
+    example: "(a) & (b)"
   holds:
     R:
       matches: polars-element

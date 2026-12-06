@@ -42,7 +42,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "ThresholdOptimizer(estimator=LogisticRegression())"
+    example: "ThresholdOptimizer(estimator=LogisticRegression())"
 ---
 id: superseded-estimator
 language: python

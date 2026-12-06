@@ -117,7 +117,7 @@ rule:
 metadata:
   fixPlan:
     kind: replaceNode
-    defaultValue: "lf.collect_schema()"
+    example: "lf.collect_schema()"
   holds:
     R:
       matches: polars-lazyframe
@@ -177,7 +177,7 @@ rule:
 metadata:
   fixPlan:
     kind: replaceNode
-    defaultValue: "lf.collect_schema().len()"
+    example: "lf.collect_schema().len()"
   holds:
     R:
       matches: polars-lazyframe

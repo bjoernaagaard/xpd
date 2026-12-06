@@ -14,7 +14,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "model.predict(X_test)"
+    example: "model.predict(X_test)"
 ---
 id: fit-on-test
 language: python
@@ -28,7 +28,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "model.predict(X_test)"
+    example: "model.predict(X_test)"
 ---
 id: fit-on-test
 language: python
@@ -67,7 +67,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "transformer.transform(X_test)"
+    example: "transformer.transform(X_test)"
 ---
 id: fit-on-test
 language: python
@@ -94,7 +94,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "transformer.transform(X_test)"
+    example: "transformer.transform(X_test)"
 ---
 id: fit-on-test
 language: python
@@ -120,4 +120,4 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "scaler.transform(X_test)"
+    example: "scaler.transform(X_test)"

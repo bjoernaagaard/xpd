@@ -83,7 +83,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "WalkForward(10, 20, expand_train=False)"
+    example: "WalkForward(10, 20, expand_train=False)"
   since: '1.0'
   holds: {F: {regex: '(^|\.)(?:WalkForward)$'}}
   fix: unsafe

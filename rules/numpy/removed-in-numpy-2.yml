@@ -503,7 +503,7 @@ transform:
 metadata:
   fixPlan:
     kind: replaceNode
-    defaultValue: "asarray"
+    example: "asarray"
 ---
 id: removed-in-numpy-2
 language: python
@@ -801,7 +801,7 @@ transform:
 metadata:
   fixPlan:
     kind: replaceNode
-    defaultValue: "np"
+    example: "np"
 ---
 id: removed-in-numpy-2
 language: python
@@ -964,7 +964,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: statement
-    defaultValue: "x[index] = value"
+    example: "x[index] = value"
 ---
 id: removed-in-numpy-2
 language: python
@@ -1057,7 +1057,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "np.reshape(a, shape)"
+    example: "np.reshape(a, shape)"
 ---
 id: removed-in-numpy-2
 language: python

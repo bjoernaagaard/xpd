@@ -32,7 +32,7 @@ utils:
 metadata:
   fixPlan:
     kind: replaceNode
-    defaultValue: '"step"'
+    example: '"step"'
 ---
 id: pipeline-step-form
 language: python
@@ -108,4 +108,4 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "imblearn.pipeline.make_pipeline(sampler, estimator)"
+    example: "imblearn.pipeline.make_pipeline(sampler, estimator)"

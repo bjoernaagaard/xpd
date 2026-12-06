@@ -82,4 +82,4 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "pd.read_csv(path)"
+    example: "pd.read_csv(path)"

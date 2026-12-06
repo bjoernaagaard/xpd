@@ -22,7 +22,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "pm.sample(nuts={})"
+    example: "pm.sample(nuts={})"
   fix: unsafe
   rewrite:
     op: callEdit

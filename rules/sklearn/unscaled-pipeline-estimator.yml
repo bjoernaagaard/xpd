@@ -156,6 +156,6 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "make_pipeline(StandardScaler(), estimator)"
+    example: "make_pipeline(StandardScaler(), estimator)"
   holds:
     PIPE: { regex: '(^|\.)(Pipeline|make_pipeline)$' }

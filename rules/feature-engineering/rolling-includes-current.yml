@@ -10,4 +10,4 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "s.shift(1).rolling(window)"
+    example: "s.shift(1).rolling(window)"

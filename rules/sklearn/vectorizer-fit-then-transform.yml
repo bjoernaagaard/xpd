@@ -50,4 +50,4 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: statement
-    defaultValue: "X_vec = vectorizer.fit_transform(docs)"
+    example: "X_vec = vectorizer.fit_transform(docs)"

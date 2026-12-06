@@ -44,4 +44,4 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: 'df.groupby(pd.Grouper(freq="MS"))'
+    example: 'df.groupby(pd.Grouper(freq="MS"))'

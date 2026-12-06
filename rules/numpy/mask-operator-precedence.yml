@@ -69,4 +69,4 @@ utils:
 metadata:
   fixPlan:
     kind: replaceNode
-    defaultValue: "(a > 0) & (b > 0)"
+    example: "(a > 0) & (b > 0)"

@@ -246,6 +246,8 @@ pub(crate) enum FixPlanSpec {
         #[serde(default, rename = "defaultValue")]
         default_value: Option<String>,
         #[serde(default)]
+        example: Option<String>,
+        #[serde(default)]
         target: ReplaceTarget,
     },
     DeleteOrphanedModule,

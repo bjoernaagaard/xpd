@@ -108,7 +108,7 @@ utils:
 metadata:
   fixPlan:
     kind: replaceNode
-    defaultValue: "res.cov"
+    example: "res.cov"
 ---
 id: statsmodels-result-name
 language: python
@@ -135,4 +135,4 @@ utils:
 metadata:
   fixPlan:
     kind: replaceNode
-    defaultValue: "res.cov"
+    example: "res.cov"

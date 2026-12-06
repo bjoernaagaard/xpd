@@ -82,4 +82,4 @@ utils:
 metadata:
   fixPlan:
     kind: replaceNode
-    defaultValue: '["entity", "time"]'
+    example: '["entity", "time"]'

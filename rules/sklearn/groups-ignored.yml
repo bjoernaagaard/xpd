@@ -235,4 +235,4 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    defaultValue: "search.fit(X, y, groups=groups)"
+    example: "search.fit(X, y, groups=groups)"

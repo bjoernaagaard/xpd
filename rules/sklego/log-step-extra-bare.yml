@@ -8,7 +8,7 @@ rule:
 metadata:
   fixPlan:
     kind: replaceNode
-    defaultValue: "@log_step_extra()"
+    example: "@log_step_extra()"
 ---
 id: log-step-extra-bare
 language: python
