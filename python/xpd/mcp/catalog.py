@@ -56,7 +56,10 @@ class Catalog(NamedTuple):
         for entry in self.of(package):
             if entry.rule == rule:
                 return entry
-        msg = f"The {package} pack has no rule {rule!r}. The rules tool lists them."
+        msg = (
+            f"The {package} pack has no rule {rule!r}. "
+            f"Run `xpd catalog` or read `xpd://rules/{package}` to list them."
+        )
         raise ToolError(msg)
 
     def complete(

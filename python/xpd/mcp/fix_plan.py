@@ -5,11 +5,9 @@ import json
 from fastmcp import Context, FastMCP
 from mcp.types import InputRequiredResult
 
-from xpd.mcp.base import READS, RUNS_CODE, rooted
 from xpd.mcp.binary import FIX_APPLY_PLAN, FIX_PLAN, Xpd
-from xpd.mcp.models import ApplyPlanReport, PlanAnswer, PlanBundle
-from xpd.mcp.names import ToolName
-from xpd.mcp.root import Project
+from xpd.mcp.models import ApplyPlanReport, PlanAnswer, PlanBundle, ToolName
+from xpd.mcp.root import READS, RUNS_CODE, Project, rooted
 
 
 def register_fix_plan(mcp: FastMCP, xpd: Xpd, project: Project) -> None:

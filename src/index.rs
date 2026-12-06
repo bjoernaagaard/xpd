@@ -147,7 +147,7 @@ enum Definition {
     },
 }
 
-/// A member as py/index.py writes it, with the definitions whose parameters it takes.
+/// A member as `py/griffe_index.py` writes it, with the definitions whose parameters it takes.
 #[derive(Debug, Deserialize)]
 struct ResolvedMember {
     name: String,
@@ -156,7 +156,7 @@ struct ResolvedMember {
     property: bool,
 }
 
-/// An entry as py/index.py writes it: Griffe's public name and documentation, and the
+/// An entry as `py/griffe_index.py` writes it: Griffe's public name and documentation, and the
 /// definitions whose parameters it takes.
 #[derive(Debug, Deserialize)]
 struct Resolved {
@@ -260,7 +260,7 @@ pub(crate) fn generate(source: &Path, package: &str, version: &str) -> Result<In
     let output = std::process::Command::new(venv::project_python())
         .arg("-I")
         .arg("-c")
-        .arg(include_str!("../py/index.py"))
+        .arg(include_str!("../py/griffe_index.py"))
         .arg(source)
         .arg(package)
         .arg(version)

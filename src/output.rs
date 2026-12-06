@@ -1,3 +1,5 @@
+//! Output format selection, child-process exit-code translation, and text truncation helpers.
+
 use std::process::ExitCode;
 use std::sync::LazyLock;
 
@@ -11,7 +13,7 @@ pub(crate) fn print_out(text: &str) -> ExitCode {
 }
 
 /// The shell exit code for a child command that could not be started.
-pub(crate) const NOT_STARTED: u8 = 127;
+pub(crate) const SPAWN_FAILED_EXIT: u8 = 127;
 
 /// Translates a child process `status()` result into an [`ExitCode`], reporting `what` on error.
 pub(crate) fn child_exit_code(
@@ -25,7 +27,7 @@ pub(crate) fn child_exit_code(
             .map_or(ExitCode::FAILURE, ExitCode::from),
         Err(error) => {
             eprintln!("xpd: {what}: {error}");
-            ExitCode::from(NOT_STARTED)
+            ExitCode::from(SPAWN_FAILED_EXIT)
         }
     }
 }

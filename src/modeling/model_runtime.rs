@@ -1,3 +1,5 @@
+//! Runtime adapter runner, static survey coordination, and findings builder for `xpd modeling`.
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Component, Path, PathBuf};
 

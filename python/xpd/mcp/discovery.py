@@ -7,11 +7,9 @@ from fastmcp import Context, FastMCP
 from fastmcp.exceptions import ToolError
 from mcp.types import InputRequiredResult
 
-from xpd.mcp.base import READS, rooted
 from xpd.mcp.binary import API, Xpd
-from xpd.mcp.models import Discovery, DiscoveryEntry, DiscoveryProof, Gate
-from xpd.mcp.names import ToolName
-from xpd.mcp.root import Project
+from xpd.mcp.models import Discovery, DiscoveryEntry, DiscoveryProof, Gate, ToolName
+from xpd.mcp.root import READS, Project, rooted
 
 
 def dotted(node: ast.expr) -> str | None:
@@ -132,7 +130,7 @@ def register_discovery(mcp: FastMCP, xpd: Xpd, project: Project) -> None:
         instance methods, runtime aliases, shadowing, argument values, positional binding,
         required arguments, or dependency availability. The index may omit valid APIs and
         inherited or variadic parameters. It runs no project code and imports no library.
-        Pass its result as proof.discovery, and save discovery in the training contract.
+        Save the recorded discovery alongside the model training contract.
 
         Args:
             paths: The Python files or folders to check, inside the project root.

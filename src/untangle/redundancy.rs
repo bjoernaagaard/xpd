@@ -1,3 +1,5 @@
+//! Redundant default-argument detector comparing call keywords against indexed library defaults.
+
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use anyhow::Result;

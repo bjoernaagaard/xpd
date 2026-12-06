@@ -1,3 +1,5 @@
+//! Checked byte-edit application, Python syntax validation, and atomic journaled file writes.
+
 use crate::journal::Journal;
 use anyhow::{Result, ensure};
 use ast_grep_core::Language;

@@ -1,3 +1,5 @@
+//! `xpd data-prep`: review ledger for feature and target preparation before modeling.
+
 mod column_adapter;
 mod survey;
 

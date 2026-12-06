@@ -1,3 +1,5 @@
+//! Top-level `xpd check` orchestration across single-file fixes, workspace rewrites, and review.
+
 use std::path::PathBuf;
 
 use anyhow::Result;

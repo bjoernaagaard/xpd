@@ -1,3 +1,5 @@
+//! Project linting style presets (`default`, `strict`) controlling rule severity floors.
+
 use serde::Deserialize;
 
 use crate::severity::Severity;

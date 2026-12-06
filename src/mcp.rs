@@ -19,7 +19,7 @@ const HAS_FASTMCP: &str =
 /// The command that installs and starts the server in one step.
 const INSTALL: &str = "xpd mcp needs xpd installed as a Python package. Run it as: uvx xpd mcp";
 /// Exit code when the server cannot start.
-const NOT_STARTED: u8 = 2;
+const MCP_UNAVAILABLE_EXIT: u8 = 2;
 
 /// Runs `python -m xpd.mcp ARGS...` with `XPD_BIN` set to this binary, and passes on its exit
 /// code. The arguments pass through untouched, so `xpd mcp -h` prints the server's help.
@@ -28,14 +28,14 @@ pub(crate) fn run(args: &[OsString]) -> ExitCode {
         Ok(exe) => exe,
         Err(e) => {
             eprintln!("xpd: cannot find the xpd binary: {e}");
-            return ExitCode::from(NOT_STARTED);
+            return ExitCode::from(MCP_UNAVAILABLE_EXIT);
         }
     };
     let python = exe.with_file_name(PYTHON);
     let ready = Command::new(&python).args(["-c", HAS_FASTMCP]).status();
     if !ready.is_ok_and(|status| status.success()) {
         eprintln!("xpd: {INSTALL}");
-        return ExitCode::from(NOT_STARTED);
+        return ExitCode::from(MCP_UNAVAILABLE_EXIT);
     }
     let mut server = Command::new(&python);
     server
@@ -52,7 +52,7 @@ fn start(server: &mut Command) -> ExitCode {
 
     let e = server.exec();
     eprintln!("xpd: cannot start the MCP server: {e}");
-    ExitCode::from(NOT_STARTED)
+    ExitCode::from(MCP_UNAVAILABLE_EXIT)
 }
 
 /// Windows has no exec, so this process waits for the server and passes on its exit code.

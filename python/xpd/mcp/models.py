@@ -1,8 +1,18 @@
 """The JSON that the xpd binary prints, parsed at the boundary where the server reads it."""
 
+from enum import StrEnum, auto
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, computed_field
+
+
+class ToolName(StrEnum):
+    """Public MCP tool names shared by registration and workflow instructions."""
+
+    DISCOVERY_GATE = auto()
+    FIX_PLAN = auto()
+    FIX_APPLY_PLAN = auto()
+
 
 Severity = Literal["error", "warning", "info", "hint"]
 FixSafety = Literal["safe", "unsafe"]
@@ -141,7 +151,7 @@ class DiscoveryEntry(Output):
 
 
 class DiscoveryMatches(Output):
-    """Candidates ranked separately within each kind, including entries read through api."""
+    """Candidates ranked within each kind, including entries read via `xpd find --exact`."""
 
     symbols: list[DiscoveryEntry] = Field(default_factory=list)
     rules: list[DiscoveryEntry] = Field(default_factory=list)

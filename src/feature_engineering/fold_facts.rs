@@ -1,3 +1,5 @@
+//! Runtime fold-ablation adapter runner and evidence parsing for `xpd feature-engineering`.
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::path::Path;

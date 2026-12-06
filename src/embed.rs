@@ -35,7 +35,6 @@ const DOWNLOAD_PY: &str = "import shutil, sys, urllib.request
 with urllib.request.urlopen(sys.argv[1], timeout=60) as response, open(sys.argv[2], 'xb') as out:
     shutil.copyfileobj(response, out, 1 << 20)";
 
-/// The loaded model.
 #[derive(Debug)]
 pub(crate) struct Model {
     /// Declared first, because it must be freed before the backend.

@@ -1,3 +1,5 @@
+//! Comprehension-to-loop expansion and dictionary unpacking structural rewrites.
+
 use super::StructuralFix;
 use super::scope::{fresh_name, replace_ranges};
 use crate::names::FileIndex;

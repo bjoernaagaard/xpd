@@ -1,3 +1,5 @@
+//! Generic token and rule-pack naming helpers shared between `build.rs` and runtime search.
+
 pub(crate) const OWN_PACK: &str = "xpd";
 
 pub(crate) type RuleSymbol<'a> = (&'a str, &'a str, &'a str, TransformerMethods);

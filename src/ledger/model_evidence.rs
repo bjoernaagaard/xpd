@@ -1,3 +1,5 @@
+//! Model-training fact tracking and checklist invalidation for `xpd modeling`.
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::LazyLock;
 

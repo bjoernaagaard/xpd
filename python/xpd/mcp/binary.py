@@ -17,7 +17,6 @@ from pydantic import TypeAdapter
 
 from xpd.mcp.models import ApplyPlanReport, DiscoveryEntry, PlanBundle, Rule, SkillSource
 
-FINDINGS = frozenset({0, 1})
 SUCCESS = frozenset({0})
 
 

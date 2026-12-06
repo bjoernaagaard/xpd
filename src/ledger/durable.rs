@@ -544,7 +544,7 @@ pub(crate) async fn wait_for_workflow_receipt<T: DeserializeOwned>(
         biased;
         reply = client.wait_for_kv_value_typed::<Option<String>>(run_id, receipt, timeout) => {
             if let Some(rejected) = reply? {
-                bail!("{rejected}");
+                bail!("workflow command rejected: {rejected}");
             }
             read_mirrored_workflow_state(client, run_id, None, workflow_label)
                 .await?

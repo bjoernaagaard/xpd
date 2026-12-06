@@ -1,3 +1,5 @@
+//! Qualified `<pack>/<rule>` rule identifier parsing, display, and ordering.
+
 use std::fmt;
 use std::path::{Path, PathBuf};
 

@@ -1,3 +1,5 @@
+//! Multi-site single-file Python structural rewrites such as `__slots__` and front-insert.
+
 use super::scope::{body_insertion_point, enclosing_scope, indent_of, scope_allows_rewrite};
 use crate::names::is_identifier_named;
 use crate::syntax::Node;

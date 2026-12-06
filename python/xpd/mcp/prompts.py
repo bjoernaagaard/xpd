@@ -4,7 +4,7 @@ it is done."""
 from fastmcp import FastMCP
 
 from xpd.mcp.catalog import PACK_URI, RULE_URI
-from xpd.mcp.names import ToolName
+from xpd.mcp.models import ToolName
 
 
 def discovery_task(target: str, task: str = "") -> str:

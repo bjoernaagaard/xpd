@@ -1,3 +1,5 @@
+//! `xpd modeling`: review ledger for model selection, validation, calibration, and baselines.
+
 mod model_runtime;
 mod model_static;
 

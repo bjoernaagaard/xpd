@@ -1,3 +1,5 @@
+//! Expression binding and sort-order structural rewrites for Python comprehensions and calls.
+
 use super::scope::fresh_name;
 use crate::names::FileIndex;
 use crate::syntax::Node;

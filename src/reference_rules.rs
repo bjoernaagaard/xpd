@@ -1,3 +1,5 @@
+//! Docstring citation analysis and automatic `References` section rewrites for Python code.
+
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
 use std::fs;

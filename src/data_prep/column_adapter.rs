@@ -1,3 +1,5 @@
+//! Runtime adapter runner and fact interpreter for `xpd data-prep` column statistics.
+
 use std::path::Path;
 
 use anyhow::{Context as _, Result, ensure};

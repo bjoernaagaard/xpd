@@ -1,3 +1,5 @@
+//! Atomic rollback journal that snapshots and restores files around multi-file rewrites.
+
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::ErrorKind;

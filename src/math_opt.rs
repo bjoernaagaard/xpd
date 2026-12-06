@@ -1,3 +1,5 @@
+//! `xpd math-opt`: review ledger for mathematical optimization formulations and solvers.
+
 use crate::math_opt_static as static_review;
 
 use std::collections::{BTreeMap, BTreeSet};

@@ -371,10 +371,13 @@ pub(crate) fn parse_ratchet_table(
 /// Parses a strictly positive integer ceiling from a TOML item.
 fn parse_positive_usize(item: Option<&toml_edit::Item>, label: &str) -> Result<usize> {
     let Some(raw) = item.and_then(toml_edit::Item::as_integer) else {
-        bail!("{label} must be a positive integer");
+        bail!("invalid setting {label}: must be a positive integer");
     };
-    ensure!(raw > 0, "{label} must be a positive integer");
-    usize::try_from(raw).map_err(|_| anyhow!("{label} is out of range"))
+    ensure!(
+        raw > 0,
+        "invalid setting {label}: must be a positive integer"
+    );
+    usize::try_from(raw).map_err(|_| anyhow!("invalid setting {label}: value is out of range"))
 }
 
 /// Normalizes a relative path key to forward slashes without a leading `./`.

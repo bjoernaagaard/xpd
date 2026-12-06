@@ -1,6 +1,8 @@
-"""The project root. Tools read files, `fix` writes them and `equiv` runs scripts, so every path
-a client passes must resolve inside it."""
+"""The project root and shared MCP tool wrappers. Tools inspect files and apply fix plans inside
+the project root, so every path a client passes must resolve inside it."""
 
+from collections.abc import Awaitable, Callable
+from functools import wraps
 from pathlib import Path
 from typing import NamedTuple
 from urllib.parse import urlparse
@@ -14,6 +16,7 @@ from mcp.types import (
     ListRootsRequest,
     ListRootsResult,
     RootsCapability,
+    ToolAnnotations,
 )
 from mcp_types.version import MODERN_PROTOCOL_VERSIONS
 
@@ -109,3 +112,26 @@ def local_folder(uri: str) -> Path | None:
         return None
     path = Path(url2pathname(parsed.path.replace("%3A", ":").replace("%3a", ":")))
     return path if path.is_dir() else None
+
+
+def rooted[**P, R](
+    tool: Callable[P, Awaitable[R]],
+) -> Callable[P, Awaitable[R | InputRequiredResult]]:
+    """Return the roots request on protocols that resume tools in another round."""
+
+    @wraps(tool)
+    async def call(*args: P.args, **kwargs: P.kwargs) -> R | InputRequiredResult:
+        try:
+            return await tool(*args, **kwargs)
+        except RootsRequiredError as error:
+            return error.request
+
+    return call
+
+
+READS = ToolAnnotations(
+    readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False
+)
+RUNS_CODE = ToolAnnotations(
+    readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=True
+)

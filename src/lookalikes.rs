@@ -47,7 +47,6 @@ const CLASSES: [&str; 3] = ["class_definition", "class_declaration", "class"];
 /// The parameter names that every method of a language carries.
 const RECEIVERS: [&str; 3] = ["self", "cls", "this"];
 
-/// What a definition is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub(crate) enum DefinitionKind {
     Function,

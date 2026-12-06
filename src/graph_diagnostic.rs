@@ -1,3 +1,5 @@
+//! Multi-location diagnostic representation emitted by workspace and graph analyzers.
+
 use serde::{Deserialize, Serialize};
 
 /// How sure a finding is.

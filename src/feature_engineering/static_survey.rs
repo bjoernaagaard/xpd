@@ -1,3 +1,5 @@
+//! Static AST survey and rule matching for the `xpd feature-engineering` ledger workflow.
+
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;

@@ -1,3 +1,5 @@
+//! Scope lookup, fresh identifier generation, and source range splicing for Python rewriters.
+
 use crate::names::FileIndex;
 use crate::syntax::Node;
 pub(super) fn fresh_name(index: &FileIndex<'_>, base: &str) -> String {

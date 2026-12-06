@@ -9,7 +9,7 @@ from fastmcp.skills.provider import SkillCatalogProvider
 
 from xpd.mcp import catalog, discovery, fix_plan, prompts
 from xpd.mcp.binary import BUILTIN_RULES, SKILLS, Xpd, find_binary
-from xpd.mcp.names import ToolName
+from xpd.mcp.models import ToolName
 from xpd.mcp.root import Project, Root
 from xpd.mcp.settings import Settings
 

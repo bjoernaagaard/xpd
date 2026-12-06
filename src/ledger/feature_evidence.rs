@@ -1,3 +1,5 @@
+//! Fold-ablation evidence tracking and checklist invalidation for `xpd feature-engineering`.
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;

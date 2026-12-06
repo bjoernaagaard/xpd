@@ -1,3 +1,5 @@
+//! File survey and runtime adapter coordination for the `xpd time-series` ledger workflow.
+
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 

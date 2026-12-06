@@ -1,3 +1,5 @@
+//! Tree-sitter parsing and lightweight Python AST query helpers shared across analyzers.
+
 use ast_grep_core::AstGrep;
 use ast_grep_core::tree_sitter::StrDoc;
 use ast_grep_language::SupportLang;

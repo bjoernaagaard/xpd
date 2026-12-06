@@ -1,3 +1,5 @@
+//! File survey and cached fact extraction for the `xpd data-prep` ledger workflow.
+
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 

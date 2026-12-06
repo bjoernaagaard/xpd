@@ -1,3 +1,5 @@
+//! Query tokenization and BM25-style keyword scoring over embedded API and rule records.
+
 /// The values that `indexes/vectors.bin` keeps of each vector.
 pub(crate) const DIMENSIONS: usize = 256;
 /// The start of `indexes/vectors.bin`, shared between build.rs and runtime.

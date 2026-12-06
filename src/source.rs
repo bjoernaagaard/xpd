@@ -1,3 +1,5 @@
+//! Source file language detection, relative path formatting, and text loading helpers.
+
 use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};

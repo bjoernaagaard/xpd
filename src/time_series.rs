@@ -1,3 +1,5 @@
+//! `xpd time-series`: review ledger for cadence, seasonalities, breaks, and forecast setup.
+
 mod static_rules;
 mod survey;
 

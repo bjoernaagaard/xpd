@@ -1,3 +1,5 @@
+//! `xpd feature-engineering`: review ledger for cutoff-safe feature creation and fold lift.
+
 mod fold_facts;
 mod static_survey;
 

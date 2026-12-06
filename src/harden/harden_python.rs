@@ -1,3 +1,5 @@
+//! Static Python AST detectors for the `harden` rule pack.
+
 use std::collections::HashMap;
 use std::path::Path;
 

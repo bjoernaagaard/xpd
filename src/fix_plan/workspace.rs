@@ -1,3 +1,5 @@
+//! Cross-file workspace autofix runner coordinating Python import rewrites and untangle codemods.
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::ops::Range;

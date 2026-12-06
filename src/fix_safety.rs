@@ -1,3 +1,5 @@
+//! Safe versus unsafe autofix applicability levels shared across rules, edits, and CLI flags.
+
 use std::fmt;
 
 use clap::{ValueEnum, builder::PossibleValue};

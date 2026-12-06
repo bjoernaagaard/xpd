@@ -1,3 +1,5 @@
+//! Diagnostic severity levels (`error`, `warning`, `info`, `hint`) and ordering.
+
 use std::fmt;
 
 use clap::{ValueEnum, builder::PossibleValue};

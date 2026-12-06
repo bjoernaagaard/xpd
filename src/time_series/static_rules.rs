@@ -1,3 +1,5 @@
+//! Static Python AST checks for time-series cadence, leakage, and split ordering.
+
 use std::sync::OnceLock;
 
 use anyhow::Result;

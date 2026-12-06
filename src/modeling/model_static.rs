@@ -1,3 +1,5 @@
+//! Static Python AST detectors for leakage, calibration, and estimator misuse in `xpd modeling`.
+
 use std::collections::BTreeMap;
 
 use crate::ledger::LedgerFinding;

@@ -1,3 +1,5 @@
+//! Pure static Python AST checks for CVXPY, pymoo, `PyMC`, and skfolio optimization code.
+
 use crate::names::{Binding, is_bound, is_parameter_name, origin};
 use crate::python_ast::{
     assignments, call_receiver, called_method_name, enclosing_scope, identifier, is_python_scope,
