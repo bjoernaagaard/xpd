@@ -32,6 +32,6 @@ The rule leaves alone the cases in the list:
 
 ## How to fix it
 
-xpd has no automatic fix, so make the change by hand.
+Run `xpd check --fix --unsafe-fixes` to apply the automatic fix, or `xpd check --plan` / MCP `fix_plan` when a site needs a refactor brief.
 
 Rename every caller to use the canonical symbol or attribute directly, and delete the alias in the same commit. If a type alias needs distinct nominal checking, replace it with `typing.NewType`.

@@ -13,7 +13,7 @@ The rule reports `frame.loc[frame.index.repeat(n)]`, and `frame.iloc[np.repeat(.
 
 ## How to fix it
 
-xpd has no automatic fix, so make the change by hand.
+Run `xpd check --fix --unsafe-fixes` to apply the automatic fix, or `xpd check --plan` / MCP `fix_plan` when a site needs a refactor brief.
 
 The repeat copies every row through the index, and the lines after it reset the index and tile
 a column for the position inside each copy. A cross merge pairs every row with every position

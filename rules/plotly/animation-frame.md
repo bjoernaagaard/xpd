@@ -19,7 +19,7 @@ figure they come from is reported where it is made. It also leaves alone `frames
 
 ## How to fix it
 
-xpd has no automatic fix, so make the change by hand.
+Run `xpd check --fix --unsafe-fixes` for directly fixable forms, and `xpd check --plan` / `--apply-plan` (or MCP `fix_plan` / `fix_apply_plan`) for parameterized forms.
 
 "Small multiples resemble the frames of a movie: a series of graphics, showing the same
 combination of variables, indexed by changes in another variable" (page 170). The book lists

@@ -20,7 +20,7 @@ that writes `.shift`, `.diff`, `.pct_change`, `.clip`, `.rank`, a cumulative met
 
 ## How to fix it
 
-xpd has no automatic fix, so make the change by hand.
+Run `xpd check --fix --unsafe-fixes` to apply the automatic fix, or `xpd check --plan` / MCP `fix_plan` when a site needs a refactor brief.
 
 A frame takes a list of names and reduces every column in one call, and the result is a table
 with one row per column. On pandas 3.1.1 the two forms gave the same count, mean absolute error,

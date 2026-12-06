@@ -17,7 +17,7 @@ The rule reports a lambda inside a pair of named aggregation, as in
 
 ## How to fix it
 
-xpd has no automatic fix, so make the change by hand.
+Run `xpd check --fix --unsafe-fixes` to apply the automatic fix, or `xpd check --plan` / MCP `fix_plan` when a site needs a refactor brief.
 
 The lambda runs in Python once per group. The condition and the square are the same for every
 row, so they are columns, and the reduction that is left has a built-in name that pandas runs

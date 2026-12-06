@@ -22,4 +22,4 @@ The rule reports `np.random.seed`, `np.random.rand`, `np.random.randint`, `np.ra
 
 ## How to fix it
 
-xpd has no automatic fix. A Generator draws a different stream from the same seed, and `np.random.seed` elsewhere would no longer reach the rewritten call. Make the change by hand.
+A Generator draws a different stream from the same seed, and `np.random.seed` elsewhere would no longer reach the rewritten call. Run `xpd check --fix --unsafe-fixes` for directly fixable forms, and `xpd check --plan` / `--apply-plan` (or MCP `fix_plan` / `fix_apply_plan`) for parameterized forms.

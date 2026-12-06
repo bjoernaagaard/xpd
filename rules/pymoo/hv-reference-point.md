@@ -16,4 +16,4 @@ The rule reports `ref_point=F.max(axis=0)` and `ref_point=np.max(F, axis=0)` on 
 
 ## How to fix it
 
-The severity is warning for a reference point taken from the solutions, error for none. xpd has no automatic fix, so make the change by hand.
+The severity is warning for a reference point taken from the solutions, error for none. Run `xpd check --fix --unsafe-fixes` for directly fixable forms, and `xpd check --plan` / `--apply-plan` (or MCP `fix_plan` / `fix_apply_plan`) for parameterized forms.

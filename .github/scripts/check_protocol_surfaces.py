@@ -415,10 +415,19 @@ def check_mcp(binary: str, errors: list[str]) -> None:
 
             list_id = client.request("tools/list", {})
             list_resp = client.wait_for_response(list_id)
-            tools = {t["name"] for t in list_resp.get("result", {}).get("tools", [])}
+            tool_map = {t["name"]: t for t in list_resp.get("result", {}).get("tools", [])}
+            tools = set(tool_map)
             if tools != EXPECTED_MCP_TOOLS:
                 errors.append(
                     f"MCP tools/list mismatch: got {sorted(tools)}, expected {sorted(EXPECTED_MCP_TOOLS)}"
+                )
+            apply_ann = tool_map.get("fix_apply_plan", {}).get("annotations") or {}
+            if (
+                apply_ann.get("openWorldHint") is not False
+                or apply_ann.get("destructiveHint") is not False
+            ):
+                errors.append(
+                    f"MCP fix_apply_plan annotations must be local/non-destructive: {apply_ann!r}"
                 )
 
             valid_calls: list[tuple[str, dict]] = [

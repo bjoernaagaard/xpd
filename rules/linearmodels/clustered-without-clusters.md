@@ -15,7 +15,7 @@ The rule reads `cov_type` when it is a string literal and skips calls that unpac
 
 ## How to fix it
 
-xpd has no automatic fix. Because the code does not show whether to cluster by entity or by time, and the groups for `clusters=` are not in the file. Make the change by hand.
+The code does not show whether to cluster by entity or by time, and the groups for `clusters=` are not in the file. Run `xpd check --fix --unsafe-fixes` for directly fixable forms, and `xpd check --plan` / `--apply-plan` (or MCP `fix_plan` / `fix_apply_plan`) for parameterized forms.
 
 On 7.1 and 7.0, `PanelOLS` with entity effects on the wage panel gave the following first standard errors:
 

@@ -22,4 +22,4 @@ scripts. Its message names the call that replaces each one:
 
 ## How to fix it
 
-xpd has no automatic fix. Because the newer functions take other argument names and return an OptimizeResult. Make the change by hand.
+The newer functions take other argument names and return an OptimizeResult. Run `xpd check --fix --unsafe-fixes` to apply the automatic fix, or `xpd check --plan` / MCP `fix_plan` when a site needs a refactor brief.

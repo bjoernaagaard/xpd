@@ -14,7 +14,7 @@ which a centring step puts near zero.
 
 ## How to fix it
 
-xpd has no automatic fix, so make the change by hand.
+Run `xpd check --plan` and `xpd check --apply-plan` (or MCP `fix_plan` and `fix_apply_plan`) to apply a parameterized fix plan with your chosen values.
 
 xpd gives the replacement as advice and doesn't apply it, because the threshold has other
 units.

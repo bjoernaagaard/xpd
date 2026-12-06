@@ -11,6 +11,6 @@ The rule reports a loop or comprehension over `zip(df["a"], df["w"])`, which wor
 
 ## How to fix it
 
-xpd has no automatic fix, so make the change by hand.
+Run `xpd check --fix --unsafe-fixes` for directly fixable forms, and `xpd check --plan` / `--apply-plan` (or MCP `fix_plan` / `fix_apply_plan`) for parameterized forms.
 
 Keep the result as a Series when the next step takes one, and call `tolist` only where the next step needs a list.

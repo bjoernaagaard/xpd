@@ -12,7 +12,7 @@ selects with `values[labels == k]`.
 
 ## How to fix it
 
-xpd has no automatic fix, so make the change by hand.
+Run `xpd check --fix --unsafe-fixes` for directly fixable forms, and `xpd check --plan` / `--apply-plan` (or MCP `fix_plan` / `fix_apply_plan`) for parameterized forms.
 
 The comprehension compares the same array with one label per pass. Broadcasting compares it
 with all labels at once and gives one row per label, and on NumPy 2.5.5 the two forms were

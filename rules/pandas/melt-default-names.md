@@ -11,4 +11,4 @@ The rule reports `melt` without `var_name`, which names the column of old column
 
 ## How to fix it
 
-xpd has no automatic fix, so make the change by hand.
+Run `xpd check --plan` and `xpd check --apply-plan` (or MCP `fix_plan` and `fix_apply_plan`) to apply a parameterized fix plan with your chosen values.

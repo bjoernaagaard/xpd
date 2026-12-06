@@ -17,7 +17,7 @@ The rule also checks calls chained after fitting an assigned pipeline, because `
 
 ## How to fix it
 
-xpd has no automatic fix, so make the change by hand.
+Run `xpd check --fix --unsafe-fixes` to apply the automatic fix, or `xpd check --plan` / MCP `fix_plan` when a site needs a refactor brief.
 
 For each of the three classes, `set_output` raised ValueError "Unable to configure output for
 ColumnSelector(...) because `set_output` is not available.", and `get_feature_names_out` raised

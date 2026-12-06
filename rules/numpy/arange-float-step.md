@@ -13,4 +13,4 @@ The rule leaves a step alone that is a multiple of 1/64, such as 0.5 or 0.25, be
 
 ## How to fix it
 
-xpd has no automatic fix, so make the change by hand.
+Run `xpd check --fix --unsafe-fixes` for directly fixable forms, and `xpd check --plan` / `--apply-plan` (or MCP `fix_plan` / `fix_apply_plan`) for parameterized forms.

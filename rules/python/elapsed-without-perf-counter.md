@@ -20,7 +20,7 @@ of a file, because that value is a time of day.
 
 ## How to fix it
 
-xpd has no automatic fix, so make the change by hand.
+Run `xpd check --fix --unsafe-fixes` to apply the automatic fix, or `xpd check --plan` / MCP `fix_plan` when a site needs a refactor brief.
 
 `time.time()` reads the clock of the system, which a person or a time server can set. The
 Python documentation says it can return "a lower value than a previous call if the system clock

@@ -31,7 +31,7 @@ The rule leaves alone the cases in the list:
 
 ## How to fix it
 
-xpd has no automatic fix, so make the change by hand.
+Run `xpd check --plan` and `xpd check --apply-plan` (or MCP `fix_plan` and `fix_apply_plan`) to apply a parameterized fix plan with your chosen values.
 
 Write every name out whole, in a dict or a `match` from the value to its name, or call the
 function by its own name. Each full name is then in the source, and a search for it finds the

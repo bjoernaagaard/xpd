@@ -14,4 +14,4 @@ HierarchicalForecast 1.5.3 raised `ValueError` asking for `Y_df`. With fitted va
 
 ## How to fix it
 
-Fit the base models on the training set and pass a frame with one row per series and training time, the actual target, and a fitted column for each base model. For StatsForecast, call `forecast(..., fitted=True)` and then `forecast_fitted_values()`. xpd has no automatic fix.
+Fit the base models on the training set and pass a frame with one row per series and training time, the actual target, and a fitted column for each base model. For StatsForecast, call `forecast(..., fitted=True)` and then `forecast_fitted_values()`. Run `xpd check --plan` and `xpd check --apply-plan` (or MCP `fix_plan` and `fix_apply_plan`) to apply a parameterized fix plan with your chosen values.

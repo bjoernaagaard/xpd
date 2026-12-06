@@ -26,7 +26,7 @@ The rule leaves alone the cases in the list:
 
 ## How to fix it
 
-xpd has no automatic fix, so make the change by hand.
+Run `xpd check --fix --unsafe-fixes` to apply the automatic fix, or `xpd check --plan` / MCP `fix_plan` when a site needs a refactor brief.
 
 `__all__` says in one place which names callers may import, and `from module import *`, type
 checkers and documentation tools all read it. An underscore says the same thing once per name

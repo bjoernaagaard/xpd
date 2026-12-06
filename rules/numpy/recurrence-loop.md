@@ -16,7 +16,7 @@ The rule reports a `for` loop over `range` that writes `x[t]` from `x[t - 1]` of
 
 ## How to fix it
 
-xpd has no automatic fix, so make the change by hand.
+Run `xpd check --fix --unsafe-fixes` for directly fixable forms, and `xpd check --plan` / `--apply-plan` (or MCP `fix_plan` / `fix_apply_plan`) for parameterized forms.
 
 The loop is a linear recurrence, which `scipy.signal.lfilter` computes in one call. On NumPy
 2.5.5 and SciPy 1.18.1 the two forms differed by 4e-15 over 5,000 steps, with the same random

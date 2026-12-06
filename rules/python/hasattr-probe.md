@@ -18,6 +18,6 @@ The rule leaves alone standalone `hasattr` checks inside test files (`tests/**`,
 
 ## How to fix it
 
-xpd has no automatic fix, so make the change by hand.
+Run `xpd check --fix --unsafe-fixes` for directly fixable forms, and `xpd check --plan` / `--apply-plan` (or MCP `fix_plan` / `fix_apply_plan`) for parameterized forms.
 
 Remove legacy dual-attribute fallbacks and read the single canonical attribute. When genuinely polymorphic objects need runtime capability checks, define a `@runtime_checkable` `typing.Protocol` and check `isinstance(obj, MyProtocol)` so both static search and the type checker see the contract.

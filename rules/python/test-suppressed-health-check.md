@@ -25,7 +25,7 @@ they are about speed.
 
 ## How to fix it
 
-xpd has no automatic fix, so make the change by hand.
+Run `xpd check --fix --unsafe-fixes` to apply the automatic fix, or `xpd check --plan` / MCP `fix_plan` when a site needs a refactor brief.
 
 Hypothesis runs the test function once for each generated input, but pytest sets up a function
 fixture such as `tmp_path` once for the whole test. One input can then see the files that an

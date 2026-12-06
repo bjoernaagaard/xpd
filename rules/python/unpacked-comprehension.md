@@ -15,7 +15,7 @@ The rule reports a dict literal that unpacks a dict comprehension with `**`.
 
 ## How to fix it
 
-xpd has no automatic fix, so make the change by hand.
+Run `xpd check --fix --unsafe-fixes` for directly fixable forms, and `xpd check --plan` / `--apply-plan` (or MCP `fix_plan` / `fix_apply_plan`) for parameterized forms.
 
 The literal builds a dict, unpacks it and merges it in one expression. A reader has to work
 through the comprehension to know which keys the result has.

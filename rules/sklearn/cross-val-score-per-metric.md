@@ -14,7 +14,7 @@ The rule reports `cross_val_score(model, X, y, scoring="accuracy")` followed by
 
 ## How to fix it
 
-xpd has no automatic fix, so make the change by hand.
+Run `xpd check --fix --unsafe-fixes` for directly fixable forms, and `xpd check --plan` / `--apply-plan` (or MCP `fix_plan` / `fix_apply_plan`) for parameterized forms.
 
 The rule reports the first call when a later call in the same block passes the same model, data
 and `cv` with another `scoring`. With `LogisticRegression`, two scorings in one `cross_validate`

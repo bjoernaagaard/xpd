@@ -24,6 +24,6 @@ The rule leaves alone the cases in the list:
 
 ## How to fix it
 
-xpd has no automatic fix, so make the change by hand.
+Run `xpd check --fix` to apply the automatic fix, or `xpd check --plan` / MCP `fix_plan` when a site needs a refactor brief.
 
 Import the symbol under its real name. When two modules define the same name, import both modules (`import billing.config` and `import shipping.config`) and qualify each reference with its module name, or rename the colliding symbol in your own codebase.

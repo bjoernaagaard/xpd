@@ -12,7 +12,7 @@ The rule reports a `tickangle` written as a number other than 0, 180 and 360, on
 
 ## How to fix it
 
-xpd has no automatic fix, so make the change by hand.
+Run `xpd check --fix --unsafe-fixes` for directly fixable forms, and `xpd check --plan` / `--apply-plan` (or MCP `fix_plan` / `fix_apply_plan`) for parameterized forms.
 
 The book lists as friendly "words run from left to right, the usual direction for reading
 occidental languages", and as unfriendly "words run vertically, particularly along the Y-axis;

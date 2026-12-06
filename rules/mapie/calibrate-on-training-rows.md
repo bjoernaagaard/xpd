@@ -21,7 +21,7 @@ The `calibrate` check requires a MAPIE risk controller class name in the file.
 
 ## How to fix it
 
-xpd has no automatic fix. The rows held out from the fit are not in the file. Make the change by hand.
+The rows held out from the fit are not in the file. Run `xpd check --plan` and `xpd check --apply-plan` (or MCP `fix_plan` and `fix_apply_plan`) to apply a parameterized fix plan with your chosen values.
 
 | Form | Old form | Right form |
 | --- | --- | --- |

@@ -19,7 +19,7 @@ a loop alone that appends something else, such as a fitted model for each group.
 
 ## How to fix it
 
-xpd has no automatic fix, so make the change by hand.
+Run `xpd check --fix --unsafe-fixes` to apply the automatic fix, or `xpd check --plan` / MCP `fix_plan` when a site needs a refactor brief.
 
 The loop builds a frame for each group in Python, and every number is then pulled out and
 converted by hand. Named aggregation runs each reduction on all groups at once and returns one

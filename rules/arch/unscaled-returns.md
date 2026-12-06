@@ -12,7 +12,7 @@ The rule reports a series from `pct_change`, or from `log` with `diff` or `shift
 
 ## How to fix it
 
-xpd has no automatic fix. The message names two rewrites, and the call does not show which one is meant. Make the change by hand.
+The message names two rewrites, and the call does not show which one is meant. Run `xpd check --fix --unsafe-fixes` to apply the automatic fix, or `xpd check --plan` / MCP `fix_plan` when a site needs a refactor brief.
 
 The table gives a constant mean GARCH(1,1) fitted to the S&P 500 returns in four forms.
 

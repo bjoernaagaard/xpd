@@ -14,7 +14,7 @@ ValueError.
 
 ## How to fix it
 
-xpd has no automatic fix, so make the change by hand.
+Run `xpd check --plan` and `xpd check --apply-plan` (or MCP `fix_plan` and `fix_apply_plan`) to apply a parameterized fix plan with your chosen values.
 
 On scikit-learn 1.9.1 each form raises "The 'groups' parameter should not be None", and
 `StratifiedGroupKFold` raises that it found 1 group. The rule covers `GroupKFold`,

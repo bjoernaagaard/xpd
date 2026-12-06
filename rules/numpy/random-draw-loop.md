@@ -16,7 +16,7 @@ as `rng.uniform`, `rng.normal` or `rng.integers`.
 
 ## How to fix it
 
-xpd has no automatic fix, so make the change by hand.
+Run `xpd check --fix --unsafe-fixes` for directly fixable forms, and `xpd check --plan` / `--apply-plan` (or MCP `fix_plan` / `fix_apply_plan`) for parameterized forms.
 
 The loop variable `_` says that no pass depends on its position, so every pass can be drawn in
 one call with `size=`, and the arithmetic then runs on an array with one more axis. The numbers

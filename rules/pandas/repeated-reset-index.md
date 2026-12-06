@@ -17,7 +17,7 @@ each result resets its index at most once and the function does not reset indexe
 
 ## How to fix it
 
-xpd has no automatic fix, so make the change by hand.
+Run `xpd check --fix --unsafe-fixes` to apply the automatic fix, or `xpd check --plan` / MCP `fix_plan` when a site needs a refactor brief.
 
 Each call moves the same keys between the index and the columns and copies the frame. A reader
 has to track after every line whether a key is an index level or a column. With

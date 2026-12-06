@@ -15,7 +15,7 @@ The rule reports a module named `util`, `utils`, `helper`, `helpers`, `common`, 
 
 ## How to fix it
 
-xpd has no automatic fix, so make the change by hand.
+Run `xpd check --plan` and `xpd check --apply-plan` (or MCP `fix_plan` and `fix_apply_plan`) to apply a parameterized fix plan with your chosen values.
 
 The name says nothing about what the module holds, so unrelated code collects in it. Every
 other module then imports it. A search for `config.py` or `types.py` also lands on one such file

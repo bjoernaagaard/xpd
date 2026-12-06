@@ -18,6 +18,6 @@ For integer `.shift()`, `.rolling()`, `.diff()`, and `.pct_change()` calls on a 
 
 ## How to fix it
 
-xpd has no automatic fix, so make the change by hand.
+Run `xpd check --plan` and `xpd check --apply-plan` (or MCP `fix_plan` and `fix_apply_plan`) to apply a parameterized fix plan with your chosen values.
 
 A time window starts with `min_periods=1`, where the row window gives missing values until it has 7 rows.

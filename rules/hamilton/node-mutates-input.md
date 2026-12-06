@@ -19,7 +19,7 @@ The rule also reports an augmented assignment such as `raw["uk"] += 1`. A `pop` 
 
 ## How to fix it
 
-xpd has no automatic fix. The copy goes into another statement, at the start of the node or where the second name is bound. Make the change by hand.
+The copy goes into another statement, at the start of the node or where the second name is bound. Run `xpd check --fix --unsafe-fixes` to apply the automatic fix, or `xpd check --plan` / MCP `fix_plan` when a site needs a refactor brief.
 
 Hamilton calls each function once and hands its result, the same object, to every node that
 takes it. The result of `total_uk` therefore depends on whether `clipped` ran first. The Hamilton

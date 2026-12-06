@@ -20,7 +20,7 @@ A nested comprehension unpacked with `**` is handled by [unpacked-comprehension]
 
 ## How to fix it
 
-xpd has no automatic fix, so make the change by hand.
+Run `xpd check --fix --unsafe-fixes` for directly fixable forms, and `xpd check --plan` / `--apply-plan` (or MCP `fix_plan` / `fix_apply_plan`) for parameterized forms.
 
 The comprehension builds a whole row in one expression, and every part of the row has to be a
 helper that returns a dict. A reader follows the loop from top to bottom, and a step in it can

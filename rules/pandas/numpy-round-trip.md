@@ -18,7 +18,7 @@ column of a frame.
 
 ## How to fix it
 
-xpd has no automatic fix, so make the change by hand.
+Run `xpd check --fix --unsafe-fixes` to apply the automatic fix, or `xpd check --plan` / MCP `fix_plan` when a site needs a refactor brief.
 
 The function computes in NumPy what the frame came for, and the arrays stay lined up with the
 rows only as long as nothing sorts or filters the frame in between. Columns of one frame are

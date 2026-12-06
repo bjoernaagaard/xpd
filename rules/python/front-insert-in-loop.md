@@ -19,7 +19,7 @@ parameter, an attribute, and a list that starts with items.
 
 ## How to fix it
 
-xpd has no automatic fix, so make the change by hand.
+Run `xpd check --fix --unsafe-fixes` to apply the automatic fix, or `xpd check --plan` / MCP `fix_plan` when a site needs a refactor brief.
 
 An insert at index 0 moves every item already in the list one place to the right, so the loop
 does work that grows with the square of the length of the list. On Python 3.15.2 on one

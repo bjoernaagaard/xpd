@@ -22,7 +22,7 @@ Loops that require manual per-fold control are exempted: Optuna intermediate pru
 
 ## How to fix it
 
-xpd has no automatic fix, so replace the loop by hand:
+Run `xpd check --fix --unsafe-fixes` for directly fixable forms, and `xpd check --plan` / `--apply-plan` (or MCP `fix_plan` / `fix_apply_plan`) for parameterized forms:
 
 - Use `cross_validate(pipe, X, y, cv=splitter, scoring=..., return_train_score=True)` when evaluating one or more metrics across folds.
 - Use `cross_val_score(pipe, X, y, cv=splitter, scoring=...)` when a single score array suffices.

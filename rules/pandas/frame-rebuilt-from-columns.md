@@ -21,7 +21,7 @@ columns of the same frame.
 
 ## How to fix it
 
-xpd has no automatic fix, so make the change by hand.
+Run `xpd check --fix --unsafe-fixes` to apply the automatic fix, or `xpd check --plan` / MCP `fix_plan` when a site needs a refactor brief.
 
 The dict copies the frame one column at a time, and the old name, the new name and the
 conversion of each column are mixed in one long literal. The mapping states the names once and

@@ -43,6 +43,6 @@ The rule leaves alone repeated single statements, blocks that call different fun
 
 ## How to fix it
 
-xpd has no automatic fix, so make the change by hand.
+Run `xpd check --fix --unsafe-fixes` to apply the automatic fix, or `xpd check --plan` / MCP `fix_plan` when a site needs a refactor brief.
 
 Extract the repeated block into a loop over the varying part, build each name from that part, and merge each iteration's mapping into one dict with `derived |= ...`.

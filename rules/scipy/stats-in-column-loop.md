@@ -16,7 +16,7 @@ A loop over pairs from another iterable, such as `(train, test)` folds, is left 
 
 ## How to fix it
 
-xpd has no automatic fix, so make the change by hand.
+Run `xpd check --fix --unsafe-fixes` to apply the automatic fix, or `xpd check --plan` / MCP `fix_plan` when a site needs a refactor brief.
 
 - For coefficients only, `df.corrwith(y, method="pearson")`, `"spearman"` or `"kendall"`.
 - For p-values, pass the 2-D array once with the target broadcast, as in `pearsonr(X, y[:, None], axis=0)` or `kendalltau(X, y[:, None], axis=0)`. `spearmanr(X, y)` returns the full correlation matrix, and `statistic[-1, :-1]` holds the coefficient of each column with `y`.

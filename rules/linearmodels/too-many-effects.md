@@ -14,7 +14,7 @@ such an `other_effects`. The model takes two effects at most.
 
 ## How to fix it
 
-xpd has no automatic fix, so make the change by hand.
+Run `xpd check --fix --unsafe-fixes` to apply the automatic fix, or `xpd check --plan` / MCP `fix_plan` when a site needs a refactor brief.
 
 7.1 and 7.0 raised `ValueError: At most two effects supported.` for both forms. `AbsorbingLS` with
 the three columns as categories ran on 7.1.

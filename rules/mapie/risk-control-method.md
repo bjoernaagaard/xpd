@@ -22,4 +22,4 @@ The rule skips expected-error and expected-warning checks such as `pytest.raises
 
 ## How to fix it
 
-The severity is error for a method the risk does not take and for a missing `confidence_level`, and warning for an argument that `"crc"` ignores. xpd has no automatic fix. A missing `confidence_level` is a value that the file does not hold, and each other message names two rewrites. xpd has no automatic fix, so make the change by hand.
+The severity is error for a method the risk does not take and for a missing `confidence_level`, and warning for an argument that `"crc"` ignores. Run `xpd check --fix --unsafe-fixes` to apply the automatic fix, or `xpd check --plan` / MCP `fix_plan` when a site needs a refactor brief.

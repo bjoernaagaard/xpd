@@ -20,7 +20,7 @@ The rule leaves alone:
 
 ## How to fix it
 
-xpd has no automatic fix. The seed is not in the file. Make the change by hand.
+The seed is not in the file. Run `xpd check --fix --unsafe-fixes` to apply the automatic fix, or `xpd check --plan` / MCP `fix_plan` when a site needs a refactor brief.
 
 Any fixed number makes the run repeatable, and 0 is only the example.
 

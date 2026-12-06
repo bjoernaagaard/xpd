@@ -19,7 +19,7 @@ as its `confidence_level`.
 
 ## How to fix it
 
-xpd has no automatic fix. The rewrite replaces the loop around the call. Make the change by hand.
+The rewrite replaces the loop around the call. Run `xpd check --fix --unsafe-fixes` for directly fixable forms, and `xpd check --plan` / `--apply-plan` (or MCP `fix_plan` / `fix_apply_plan`) for parameterized forms.
 
 `confidence_level` takes a list, and the intervals then have one column per level. With three
 levels, one seeded object per level took longer than one object for the list, and the intervals

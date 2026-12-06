@@ -11,7 +11,7 @@ The rule reports a px call whose `x` or `y` is a written column name that is cod
 
 ## How to fix it
 
-xpd has no automatic fix, so make the change by hand.
+Run `xpd check --plan` and `xpd check --apply-plan` (or MCP `fix_plan` and `fix_apply_plan`) to apply a parameterized fix plan with your chosen values.
 
 The book lists as friendly "words are spelled out, mysterious and elaborate encoding avoided",
 and as unfriendly "abbreviations abound, requiring the viewer to sort through text to decode

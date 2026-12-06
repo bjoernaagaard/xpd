@@ -15,7 +15,7 @@ The rule reports, as info, a loop over `range(...)` that assigns a row sample fr
 
 ## How to fix it
 
-xpd has no automatic fix, so replace the loop by hand.
+Run `xpd check --plan` and `xpd check --apply-plan` (or MCP `fix_plan` and `fix_apply_plan`) to apply a parameterized fix plan with your chosen values.
 
 - `BaggingRegressor` or `BaggingClassifier(est, n_estimators=..., bootstrap=True, n_jobs=-1)` keeps the clones in `estimators_` and the rows each drew in `estimators_samples_`.
 - For a confidence interval of a statistic, `scipy.stats.bootstrap(data, statistic, vectorized=True)`.

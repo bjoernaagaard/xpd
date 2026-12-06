@@ -15,7 +15,7 @@ the end, as in `out[start:] = value`.
 
 ## How to fix it
 
-xpd has no automatic fix, so make the change by hand.
+Run `xpd check --fix --unsafe-fixes` to apply the automatic fix, or `xpd check --plan` / MCP `fix_plan` when a site needs a refactor brief.
 
 Each position ends with the value of the last start at or before it, and `np.searchsorted` finds
 that start for every position at once. On NumPy 2.5.5 the two forms were equal on 2,000 random

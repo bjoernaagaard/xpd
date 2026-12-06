@@ -23,7 +23,7 @@ assigns other rows to.
 
 ## How to fix it
 
-The severity is error for rows given to `fit` or `fit_conformalize`, and warning for rows given to `conformalize`. xpd has no automatic fix. The rows held out from the fit are not in the file. xpd has no automatic fix, so make the change by hand.
+The severity is error for rows given to `fit` or `fit_conformalize`, and warning for rows given to `conformalize`. Run `xpd check --plan` and `xpd check --apply-plan` (or MCP `fix_plan` and `fix_apply_plan`) to apply a parameterized fix plan with your chosen values.
 
 | Object | Rows given to | Coverage of the same rows | Coverage of the test rows |
 | --- | --- | --- | --- |

@@ -15,6 +15,6 @@ The rule requires a matching writer and reader in the same source file. For bina
 
 ## How to fix it
 
-xpd has no automatic fix, so make the change by hand.
+Run `xpd check --fix --unsafe-fixes` for directly fixable forms, and `xpd check --plan` / `--apply-plan` (or MCP `fix_plan` / `fix_apply_plan`) for parameterized forms.
 
 Change the writer and reader together. `np.save` adds `.npy` to a filename that lacks it. Raw `tofile` output stores neither a dtype nor byte order.

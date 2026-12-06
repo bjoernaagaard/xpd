@@ -11,4 +11,4 @@ The rule reports `import numpy as <name>` with a name other than `np` or `xp`, a
 
 ## How to fix it
 
-xpd has no automatic fix. Because every use of the old name changes with the import. Make the change by hand.
+Every use of the old name changes with the import. Run `xpd check --fix` for directly fixable forms, and `xpd check --plan` / `--apply-plan` (or MCP `fix_plan` / `fix_apply_plan`) for parameterized forms.

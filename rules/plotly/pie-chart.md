@@ -20,7 +20,7 @@ The rule reports `px.pie(...)` and `go.Pie(...)`. A second message, for several 
 
 ## How to fix it
 
-xpd has no automatic fix, so make the change by hand.
+Run `xpd check --fix --unsafe-fixes` to apply the automatic fix, or `xpd check --plan` / MCP `fix_plan` when a site needs a refactor brief.
 
 "A table is nearly always better than a dumb pie chart; the only worse design than a pie chart
 is several of them, for then the viewer is asked to compare quantities located in spatial

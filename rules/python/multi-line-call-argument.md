@@ -21,7 +21,7 @@ The rule reports a call that runs over several lines and is an argument of anoth
 
 ## How to fix it
 
-xpd has no automatic fix, so make the change by hand.
+Run `xpd check --fix --unsafe-fixes` for directly fixable forms, and `xpd check --plan` / `--apply-plan` (or MCP `fix_plan` / `fix_apply_plan`) for parameterized forms.
 
 Two argument lists are nested, so a reader has to match the brackets to see which argument
 belongs to which call, and every line sits two or three levels deep. A name on the line above

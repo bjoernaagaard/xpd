@@ -18,7 +18,7 @@ The rule leaves the following loops alone:
 
 ## How to fix it
 
-xpd has no automatic fix, so make the change by hand.
+Run `xpd check --fix --unsafe-fixes` to apply the automatic fix, or `xpd check --plan` / MCP `fix_plan` when a site needs a refactor brief.
 
 The new form relies on `warm_start=True`, which keeps the trees already grown and draws every seed
 from `random_state` in the same order. The grown models were bit equal to models fitted from

@@ -17,7 +17,7 @@ A loop that shuffles a column, sets a column to grid values, or drops a feature 
 
 ## How to fix it
 
-xpd has no automatic fix, so replace the loop by hand.
+Run `xpd check --fix --unsafe-fixes` for directly fixable forms, and `xpd check --plan` / `--apply-plan` (or MCP `fix_plan` / `fix_apply_plan`) for parameterized forms.
 
 - Permutation importance: `sklearn.inspection.permutation_importance(est, X, y, scoring=..., n_repeats=..., n_jobs=-1)`, or fippy `Explainer(predict, X_train, loss=fippy.losses.squared_error).pfi(X, y)`. For conditional importance, `.cfi(X, y)` needs the explainer built with `sampler=GaussianSampler(X_train)`.
 - Partial dependence: `sklearn.inspection.partial_dependence(est, X, [feature], custom_values=...)`, or `effector.PDP`, `effector.ALE` and `effector.RHALE`, which also show heterogeneity and handle correlated features.

@@ -14,7 +14,7 @@ the class reads like a fixed effects estimator, but without one of the three it 
 
 ## How to fix it
 
-xpd has no automatic fix, so make the change by hand.
+Run `xpd check --fix --unsafe-fixes` to apply the automatic fix, or `xpd check --plan` / MCP `fix_plan` when a site needs a refactor brief.
 
 On the wage panel, on 7.1 and 7.0, the three models gave the following coefficients:
 

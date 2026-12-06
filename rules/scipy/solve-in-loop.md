@@ -21,6 +21,6 @@ The matrix argument must be a name. An expression such as `A + s * I` can change
 
 ## How to fix it
 
-xpd has no automatic fix, so make the change by hand.
+Run `xpd check --fix --unsafe-fixes` to apply the automatic fix, or `xpd check --plan` / MCP `fix_plan` when a site needs a refactor brief.
 
 For a sparse matrix, convert to CSC once, call `splu` before the loop and reuse its `solve` method. For a dense matrix, call `lu_factor` before the loop and reuse the factorization with `lu_solve`.

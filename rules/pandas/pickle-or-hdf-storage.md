@@ -13,4 +13,4 @@ The rule reports `to_pickle`, `pd.read_pickle`, `to_hdf`, `pd.read_hdf` and `pd.
 
 ## How to fix it
 
-xpd has no automatic fix, so make the change by hand.
+Run `xpd check --fix --unsafe-fixes` for directly fixable forms, and `xpd check --plan` / `--apply-plan` (or MCP `fix_plan` / `fix_apply_plan`) for parameterized forms.

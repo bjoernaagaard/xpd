@@ -16,7 +16,7 @@ uses nothing the scikit-learn class of the same name lacks.
 
 ## How to fix it
 
-xpd has no automatic fix, so make the change by hand.
+Run `xpd check --fix --unsafe-fixes` to apply the automatic fix, or `xpd check --plan` / MCP `fix_plan` when a site needs a refactor brief.
 
 `fit_transform` on 4 text columns of 50 levels each took the following times, as the median of 7
 runs on one thread, category_encoders against scikit-learn:

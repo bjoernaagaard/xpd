@@ -22,7 +22,7 @@ returns, and a dict that starts with keys.
 
 ## How to fix it
 
-xpd has no automatic fix, so make the change by hand.
+Run `xpd check --fix --unsafe-fixes` to apply the automatic fix, or `xpd check --plan` / MCP `fix_plan` when a site needs a refactor brief.
 
 `setdefault(key, [])` builds a new empty list on every pass and throws it away when the key is
 there. The Python documentation says of

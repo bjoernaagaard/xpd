@@ -12,7 +12,7 @@ The rule reports `HashingEncoder(...)` without `n_components`. The encoder hashe
 
 ## How to fix it
 
-xpd has no automatic fix, so make the change by hand.
+Run `xpd check --fix --unsafe-fixes` to apply the automatic fix, or `xpd check --plan` / MCP `fix_plan` when a site needs a refactor brief.
 
 | `n_components` | Distinct encoded rows for a column of 100 distinct values |
 | --- | --- |

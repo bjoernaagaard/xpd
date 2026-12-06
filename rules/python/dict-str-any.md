@@ -23,7 +23,7 @@ The rule reports `dict[str, Any]` as the type of a parameter or a return value. 
 
 ## How to fix it
 
-xpd has no automatic fix, so make the change by hand.
+Run `xpd check --plan` and `xpd check --apply-plan` (or MCP `fix_plan` and `fix_apply_plan`) to apply a parameterized fix plan with your chosen values.
 
 The type says nothing about the keys or the values, so the type checker cannot find a
 misspelled key. Every function that takes the dict has to know its keys and the types of its

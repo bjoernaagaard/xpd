@@ -11,7 +11,7 @@ The rule reports `WOEEncoder(regularization=0)` and `CountTargetEncoder(smoothin
 
 ## How to fix it
 
-xpd has no automatic fix, so make the change by hand.
+Run `xpd check --fix --unsafe-fixes` to apply the automatic fix, or `xpd check --plan` / MCP `fix_plan` when a site needs a refactor brief.
 
 `WOEEncoder` adds `regularization`, 1.0 by default, to the counts of both classes before it takes
 the logarithm of their ratio. With 0, a category that holds one class alone divides by zero.

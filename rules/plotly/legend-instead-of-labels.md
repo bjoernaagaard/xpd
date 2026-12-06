@@ -20,7 +20,7 @@ The rule reports a figure of two to four named lines with a legend, in a file th
 
 ## How to fix it
 
-xpd has no automatic fix, so make the change by hand.
+Run `xpd check --fix --unsafe-fixes` to apply the automatic fix, or `xpd check --plan` / MCP `fix_plan` when a site needs a refactor brief.
 
 The book asks "to integrate the caption and legend into the design so that the eye is not
 required to dart back and forth between textual material and the graphic" (page 180), and lists

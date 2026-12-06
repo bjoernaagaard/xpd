@@ -21,7 +21,7 @@ The receiver can be any object that matches this call pattern.
 
 ## How to fix it
 
-xpd has no automatic fix. The rewrite replaces the loop around the call. Make the change by hand.
+The rewrite replaces the loop around the call. Run `xpd check --fix --unsafe-fixes` to apply the automatic fix, or `xpd check --plan` / MCP `fix_plan` when a site needs a refactor brief.
 
 `forecast(start=i)` returns one row for every origin, the row a forecast starts from, from `i`
 to the end of the data. The loop computes the same rows many times over and keeps one. Both forms ran on the 5,030 S&P 500

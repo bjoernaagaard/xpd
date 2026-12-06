@@ -14,7 +14,7 @@ first and return the whole frame, with the target in it.
 
 ## How to fix it
 
-xpd has no automatic fix, so make the change by hand.
+Run `xpd check --fix --unsafe-fixes` to apply the automatic fix, or `xpd check --plan` / MCP `fix_plan` when a site needs a refactor brief.
 
 Unpacking raised ValueError "too many values to unpack (expected 2)" for all six loaders.
 scikit-learn's own loaders return a pair of frames for the same two keywords. `fetch_creditcard`

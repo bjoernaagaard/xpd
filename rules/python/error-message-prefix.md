@@ -19,7 +19,7 @@ The rule leaves alone the cases in the list:
 
 ## How to fix it
 
-xpd has no automatic fix, so make the change by hand.
+Run `xpd check --plan` and `xpd check --apply-plan` (or MCP `fix_plan` and `fix_apply_plan`) to apply a parameterized fix plan with your chosen values.
 
 A search for a line from a log uses its start, such as `price: missing from the frame`. With the
 value first, that text is in no source file, and a search for the fixed part alone also finds

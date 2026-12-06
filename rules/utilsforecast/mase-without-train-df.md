@@ -13,4 +13,4 @@ UtilsForecast 0.2.17 raised `ValueError` asking for `train_df`. The corrected ca
 
 ## How to fix it
 
-Pass the observations used to train the forecast and bind the seasonal period when you construct the metric. xpd has no automatic fix because it cannot identify the correct history.
+Pass the observations used to train the forecast and bind the seasonal period when you construct the metric. Run `xpd check --plan` and `xpd check --apply-plan` (or MCP `fix_plan` and `fix_apply_plan`) to apply a parameterized fix plan with your chosen values.

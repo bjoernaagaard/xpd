@@ -12,7 +12,7 @@ The rule reports `forecast` with a `horizon` above 1 and the analytic method on 
 
 ## How to fix it
 
-xpd has no automatic fix. The message names two methods, and the call does not show which one is meant. Make the change by hand.
+The message names two methods, and the call does not show which one is meant. Run `xpd check --fix --unsafe-fixes` to apply the automatic fix, or `xpd check --plan` / MCP `fix_plan` when a site needs a refactor brief.
 
 arch has no analytic formula for a forecast beyond one step when the volatility model is not a
 model of the squared returns. `forecast(horizon=5)` was run for each `vol` on arch 9.0.0.

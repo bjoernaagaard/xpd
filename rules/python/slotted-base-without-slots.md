@@ -29,7 +29,7 @@ and a subclass whose base is defined in another file.
 
 ## How to fix it
 
-xpd has no automatic fix, so make the change by hand.
+Run `xpd check --fix --unsafe-fixes` to apply the automatic fix, or `xpd check --plan` / MCP `fix_plan` when a site needs a refactor brief.
 
 [`__slots__`](https://docs.python.org/3/reference/datamodel.html#slots) gives each instance fixed
 places for its fields and no `__dict__`. A subclass without `__slots__` gets a `__dict__` again,

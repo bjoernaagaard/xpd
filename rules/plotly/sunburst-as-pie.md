@@ -16,7 +16,7 @@ rule reports it because the counts are numbers.
 
 ## How to fix it
 
-xpd has no automatic fix, so make the change by hand.
+Run `xpd check --fix --unsafe-fixes` for directly fixable forms, and `xpd check --plan` / `--apply-plan` (or MCP `fix_plan` / `fix_apply_plan`) for parameterized forms.
 
 The book rejects pie charts for "their low data-density and failure to order numbers along a
 visual dimension" (page 178). A sunburst draws each value as a wedge, as a pie does. Its rings

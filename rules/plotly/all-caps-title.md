@@ -13,7 +13,7 @@ The rule skips escaped characters when checking whether the string contains lowe
 
 ## How to fix it
 
-xpd has no automatic fix, so make the change by hand.
+Run `xpd check --fix --unsafe-fixes` to apply the automatic fix, or `xpd check --plan` / MCP `fix_plan` when a site needs a refactor brief.
 
 The book lists as friendly "type is upper-and-lower case, with serifs", and as unfriendly "type
 is all capitals, sans serif" (page 183). plotly keeps a title as written, and

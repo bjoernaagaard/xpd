@@ -12,6 +12,6 @@ The rule reports `m[m["_merge"] == "left_only"]` after `merge(..., indicator=Tru
 
 ## How to fix it
 
-xpd has no automatic fix, so make the change by hand.
+Run `xpd check --fix --unsafe-fixes` to apply the automatic fix, or `xpd check --plan` / MCP `fix_plan` when a site needs a refactor brief.
 
 The anti join returns the rows, columns and row labels of the filtered merge without the `_merge` column, so the columns of the right frame hold missing values.

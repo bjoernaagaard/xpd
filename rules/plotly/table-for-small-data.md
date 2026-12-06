@@ -14,7 +14,7 @@ The rule reports `px.bar` and `go.Bar` whose values, `y`, or `x` with `orientati
 
 ## How to fix it
 
-xpd has no automatic fix, so make the change by hand.
+Run `xpd check --fix --unsafe-fixes` to apply the automatic fix, or `xpd check --plan` / MCP `fix_plan` when a site needs a refactor brief.
 
 "Tables usually outperform graphics in reporting on small data sets of 20 numbers or less"
 (page 56), and "tables are preferable to graphics for many small data sets" (page 178). A

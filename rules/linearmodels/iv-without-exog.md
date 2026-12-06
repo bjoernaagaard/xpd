@@ -12,7 +12,7 @@ regressor. The model then has no intercept.
 
 ## How to fix it
 
-xpd has no automatic fix, so make the change by hand.
+Run `xpd check --fix --unsafe-fixes` to apply the automatic fix, or `xpd check --plan` / MCP `fix_plan` when a site needs a refactor brief.
 
 Over 2,000 draws of 500 rows from `y = 2 + x + error` with one instrument, the two forms gave the
 following mean estimates:

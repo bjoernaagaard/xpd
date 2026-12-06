@@ -30,7 +30,7 @@ The rule leaves alone the cases in the list:
 
 ## How to fix it
 
-xpd has no automatic fix, so make the change by hand.
+Run `xpd check --plan` and `xpd check --apply-plan` (or MCP `fix_plan` and `fix_apply_plan`) to apply a parameterized fix plan with your chosen values.
 
 A module level call runs on the first import, in an order nobody chose, and again in every
 process that imports the module. A program that imports the module to use one function gets

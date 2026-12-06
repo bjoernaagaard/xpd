@@ -17,7 +17,7 @@ The rule reports hatching.
 
 ## How to fix it
 
-xpd has no automatic fix, so make the change by hand.
+Run `xpd check --fix --unsafe-fixes` for directly fixable forms, and `xpd check --plan` / `--apply-plan` (or MCP `fix_plan` / `fix_apply_plan`) for parameterized forms.
 
 "This moiré vibration, probably the most common form of graphical clutter, is inevitably bad
 art and bad data graphics" (page 108), and "cross-hatching should be replaced with tint screens

@@ -11,7 +11,7 @@ The rule reports `go.Indicator` whose `mode` is a string that names `gauge`, suc
 
 ## How to fix it
 
-xpd has no automatic fix, so make the change by hand.
+Run `xpd check --fix --unsafe-fixes` to apply the automatic fix, or `xpd check --plan` / MCP `fix_plan` when a site needs a refactor brief.
 
 "Maximize data density and the size of the data matrix, within reason" (page 168). The book
 calls a graphic that "purveys Graphical Style rather than quantitative information" a duck

@@ -23,7 +23,7 @@ The rule leaves a merge with `how="cross"` alone, because it pairs every row on 
 
 ## How to fix it
 
-xpd has no automatic fix, so make the change by hand.
+Run `xpd check --plan` and `xpd check --apply-plan` (or MCP `fix_plan` and `fix_apply_plan`) to apply a parameterized fix plan with your chosen values.
 
 Check the side that must be unique, as in the example. When no earlier line can prove the key, pass `validate=` with the relation you expect, such as `"many_to_one"`. `"many_to_many"` checks nothing and still scans both keys.
 

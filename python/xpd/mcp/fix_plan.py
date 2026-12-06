@@ -7,7 +7,7 @@ from mcp.types import InputRequiredResult
 
 from xpd.mcp.binary import FIX_APPLY_PLAN, FIX_PLAN, Xpd
 from xpd.mcp.models import ApplyPlanReport, PlanAnswer, PlanBundle, ToolName
-from xpd.mcp.root import READS, RUNS_CODE, Project, rooted
+from xpd.mcp.root import EDITS_FILES, READS, Project, rooted
 
 
 def register_fix_plan(mcp: FastMCP, xpd: Xpd, project: Project) -> None:
@@ -31,7 +31,7 @@ def register_fix_plan(mcp: FastMCP, xpd: Xpd, project: Project) -> None:
             flags.extend(["--rule", rule])
         return await xpd.run(FIX_PLAN, root.path, resolved, *flags)
 
-    @mcp.tool(name=ToolName.FIX_APPLY_PLAN, tags={"fix", "plan"}, annotations=RUNS_CODE)
+    @mcp.tool(name=ToolName.FIX_APPLY_PLAN, tags={"fix", "plan"}, annotations=EDITS_FILES)
     @rooted
     async def fix_apply_plan(
         ctx: Context,

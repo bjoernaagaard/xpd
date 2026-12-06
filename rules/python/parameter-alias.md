@@ -20,6 +20,6 @@ The rule leaves alone default-value fallbacks against a module constant or funct
 
 ## How to fix it
 
-xpd has no automatic fix, so make the change by hand.
+Run `xpd check --fix --unsafe-fixes` for directly fixable forms, and `xpd check --plan` / `--apply-plan` (or MCP `fix_plan` / `fix_apply_plan`) for parameterized forms.
 
 Delete the legacy parameter or `kwargs.pop` fallback, keep one canonical parameter name in the signature, and update every caller in the same commit.

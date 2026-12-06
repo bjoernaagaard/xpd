@@ -23,7 +23,7 @@ The rule leaves alone the cases in the list:
 
 ## How to fix it
 
-xpd has no automatic fix, so make the change by hand.
+Run `xpd check --plan` and `xpd check --apply-plan` (or MCP `fix_plan` and `fix_apply_plan`) to apply a parameterized fix plan with your chosen values.
 
 `transfer_owner(org_id, user_id)` passes the type checker when both IDs are `str`, and the bug
 shows only in the data. With a `NewType` for each kind of ID, the checker reports the swap and

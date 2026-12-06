@@ -14,7 +14,7 @@ one column, so the probabilities of the two classes stack into twice as many row
 
 ## How to fix it
 
-xpd has no automatic fix, so make the change by hand.
+Run `xpd check --plan` and `xpd check --apply-plan` (or MCP `fix_plan` and `fix_apply_plan`) to apply a parameterized fix plan with your chosen values.
 
 A binary model on 400 rows came back from `transform` with the shape (800, 1). Inside a
 `FeatureUnion`, and inside a pipeline before a model, `fit` raised ValueError on the row counts.

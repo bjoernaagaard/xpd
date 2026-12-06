@@ -22,7 +22,7 @@ of that result. It leaves alone a result that the function reads into a typed va
 
 ## How to fix it
 
-xpd has no automatic fix, so make the change by hand.
+Run `xpd check --plan` and `xpd check --apply-plan` (or MCP `fix_plan` and `fix_apply_plan`) to apply a parameterized fix plan with your chosen values.
 
 `json.loads` returns `Any`, so the type checker accepts every use of the result. When a
 function returns it, a wrong key raises far from the place where the data came in, or doesn't

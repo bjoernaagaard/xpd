@@ -12,7 +12,7 @@ The rule reports `rescale=True` on `arch_model` or a mean class in a file that r
 
 ## How to fix it
 
-xpd has no automatic fix. The division goes where the code reads each result, which the match does not reach. Make the change by hand.
+The division goes where the code reads each result, which the match does not reach. Run `xpd check --fix --unsafe-fixes` to apply the automatic fix, or `xpd check --plan` / MCP `fix_plan` when a site needs a refactor brief.
 
 With `rescale=True` arch may multiply the data before it estimates, and the result reports the
 factor as `scale`. On the S&P 500 returns as decimals, arch 9.0.0 and 8.0.0 chose a scale of

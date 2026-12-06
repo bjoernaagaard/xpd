@@ -15,7 +15,7 @@ The rule matches the two calls by receiver and input. It can do so without resol
 
 ## How to fix it
 
-xpd has no automatic fix. The rewrite needs a new name and changes two statements. Make the change by hand.
+The rewrite needs a new name and changes two statements. Run `xpd check --fix --unsafe-fixes` to apply the automatic fix, or `xpd check --plan` / MCP `fix_plan` when a site needs a refactor brief.
 
 `predict_interval` and `predict_set` return the point predictions as their first value. With a
 forest of 50 trees on one thread, both forms returned the same arrays, bit for bit, and the pair

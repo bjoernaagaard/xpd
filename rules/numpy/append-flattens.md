@@ -11,4 +11,4 @@ The rule reports `np.append(m, [[5, 5]])` and `np.insert(m, 0, [[5, 5]])` withou
 
 ## How to fix it
 
-xpd has no automatic fix, so make the change by hand.
+Run `xpd check --plan` and `xpd check --apply-plan` (or MCP `fix_plan` and `fix_apply_plan`) to apply a parameterized fix plan with your chosen values.

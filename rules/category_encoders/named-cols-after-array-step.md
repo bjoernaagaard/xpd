@@ -16,7 +16,7 @@ The rule skips error-handling paths such as `pytest.raises`, `assertRaises`, and
 
 ## How to fix it
 
-xpd has no automatic fix, so make the change by hand.
+Run `xpd check --fix --unsafe-fixes` to apply the automatic fix, or `xpd check --plan` / MCP `fix_plan` when a site needs a refactor brief.
 
 The old form raised `ValueError: X does not contain the columns listed in cols: ['city'] The
 encoder received a non-DataFrame input at fit, where named columns cannot be recovered

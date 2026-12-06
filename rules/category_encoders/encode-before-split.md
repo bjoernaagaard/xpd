@@ -19,7 +19,7 @@ passed to `cross_val_score` or another cross-validation function.
 
 ## How to fix it
 
-xpd has no automatic fix, so make the change by hand.
+Run `xpd check --fix --unsafe-fixes` to apply the automatic fix, or `xpd check --plan` / MCP `fix_plan` when a site needs a refactor brief.
 
 | Old form, on data with no signal | Test AUC | Right form |
 | --- | --- | --- |

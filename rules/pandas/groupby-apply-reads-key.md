@@ -11,6 +11,6 @@ The rule reports `df.groupby("k").apply(lambda g: g["k"])`, which raises KeyErro
 
 ## How to fix it
 
-xpd has no automatic fix, so make the change by hand.
+Run `xpd check --fix --unsafe-fixes` to apply the automatic fix, or `xpd check --plan` / MCP `fix_plan` when a site needs a refactor brief.
 
 `group.name` exists only inside the function passed to `apply`, and with more than one group key it holds a tuple.

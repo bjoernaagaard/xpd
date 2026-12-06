@@ -11,7 +11,7 @@ The rule reports `px.bar_polar(...)` and `go.Barpolar(...)`.
 
 ## How to fix it
 
-xpd has no automatic fix, so make the change by hand.
+Run `xpd check --fix --unsafe-fixes` to apply the automatic fix, or `xpd check --plan` / MCP `fix_plan` when a site needs a refactor brief.
 
 A polar bar is a wedge whose radius plotly scales with the value, so the area grows with the
 square of the value. From 1 to 2 the data grows by 100 percent and the area by 300 percent, a

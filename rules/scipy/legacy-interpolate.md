@@ -36,4 +36,4 @@ table shows. A form whose replacement was added in SciPy 1.7 or 1.15 is skipped 
 
 ## How to fix it
 
-xpd has no automatic fix. Because each replacement takes other arguments and returns a BSpline or another object. Make the change by hand.
+Each replacement takes other arguments and returns a BSpline or another object. Run `xpd check --fix --unsafe-fixes` to apply the automatic fix, or `xpd check --plan` / MCP `fix_plan` when a site needs a refactor brief.

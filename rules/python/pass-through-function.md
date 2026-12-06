@@ -25,6 +25,6 @@ The rule leaves alone the cases in the list:
 
 ## How to fix it
 
-xpd has no automatic fix, so make the change by hand.
+Run `xpd check --fix --unsafe-fixes` to apply the automatic fix, or `xpd check --plan` / MCP `fix_plan` when a site needs a refactor brief.
 
 Update every caller to call the target function or method directly, and delete the pass-through wrapper in the same commit. When the wrapper is passed as a callback, pass the target directly.

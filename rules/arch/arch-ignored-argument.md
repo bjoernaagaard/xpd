@@ -38,7 +38,7 @@ The forecast checks also work on receivers whose type the file does not establis
 
 ## How to fix it
 
-xpd has no automatic fix. Each message names two rewrites, and the call does not show which one is meant, and the `rng` form needs a seed that the file does not hold. Make the change by hand.
+Each message names two rewrites, and the call does not show which one is meant, and the `rng` form needs a seed that the file does not hold. Run `xpd check --fix --unsafe-fixes` to apply the automatic fix, or `xpd check --plan` / MCP `fix_plan` when a site needs a refactor brief.
 
 A reported argument does not change the fit. Each form was fitted with and without the argument
 on 1,500 daily S&P 500 returns, on arch 9.0.0 and on 8.0.0, and the table gives whether the

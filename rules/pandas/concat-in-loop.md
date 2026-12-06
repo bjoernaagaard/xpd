@@ -16,6 +16,6 @@ The rule leaves alone a `pd.concat` inside a loop that builds a frame from other
 
 ## How to fix it
 
-xpd has no automatic fix, so make the change by hand.
+Run `xpd check --fix --unsafe-fixes` to apply the automatic fix, or `xpd check --plan` / MCP `fix_plan` when a site needs a refactor brief.
 
 The replacement assumes that `paths` is not empty and that the empty starting frame set no columns or dtypes. One `concat` at the end copies each row once.

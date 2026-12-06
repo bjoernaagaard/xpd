@@ -17,7 +17,7 @@ The rule reports a NumPy reduction, such as `np.mean`, `np.nanmean`, `np.std`, `
 
 ## How to fix it
 
-xpd has no automatic fix, so make the change by hand.
+Run `xpd check --fix --unsafe-fixes` for directly fixable forms, and `xpd check --plan` / `--apply-plan` (or MCP `fix_plan` / `fix_apply_plan`) for parameterized forms.
 
 - Reduce once with `axis=0`, as in `np.nanmean(X, axis=0)` or `np.nanquantile(X, q, axis=0)`.
 - For group sums, build an indicator matrix `G` of shape `(n_columns, n_groups)` with `G[j, g] = 1` when column `j` is in group `g`, and take `np.abs(S @ G).mean(axis=0)`.

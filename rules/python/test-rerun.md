@@ -15,7 +15,7 @@ The rule reports `pytest.mark.flaky` and an import of `flaky` in a test file.
 
 ## How to fix it
 
-xpd has no automatic fix, so make the change by hand.
+Run `xpd check --fix --unsafe-fixes` for directly fixable forms, and `xpd check --plan` / `--apply-plan` (or MCP `fix_plan` / `fix_apply_plan`) for parameterized forms.
 
 A test that is run again until it passes hides the run where the code was wrong, and it teaches
 whoever reads the result to run the suite once more instead of fixing the code. Find why the

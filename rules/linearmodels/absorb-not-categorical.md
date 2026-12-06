@@ -13,7 +13,7 @@ as one effect for each category, and any other column as one continuous regresso
 
 ## How to fix it
 
-xpd has no automatic fix, so make the change by hand.
+Run `xpd check --fix --unsafe-fixes` for directly fixable forms, and `xpd check --plan` / `--apply-plan` (or MCP `fix_plan` / `fix_apply_plan`) for parameterized forms.
 
 With 200 firms, a firm effect in the regressor and a true coefficient of 1.0, no form raised an
 error or a warning:

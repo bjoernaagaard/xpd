@@ -19,6 +19,6 @@ The rule leaves alone fallbacks across two different objects, such as `overrides
 
 ## How to fix it
 
-xpd has no automatic fix, so make the change by hand.
+Run `xpd check --fix --unsafe-fixes` for directly fixable forms, and `xpd check --plan` / `--apply-plan` (or MCP `fix_plan` / `fix_apply_plan`) for parameterized forms.
 
 Translate any external wire or storage field name once at the outermost ingestion boundary into a typed record with one canonical field name, and read only that canonical name throughout the rest of the codebase.

@@ -14,7 +14,7 @@ The rule reports `pytest.mark.skip` and `unittest.skip` in a test file. It also 
 
 ## How to fix it
 
-xpd has no automatic fix, so make the change by hand.
+Run `xpd check --fix --unsafe-fixes` for directly fixable forms, and `xpd check --plan` / `--apply-plan` (or MCP `fix_plan` / `fix_apply_plan`) for parameterized forms.
 
 A skipped test stays in the suite and reports nothing, so the failure it was written to catch
 comes back unseen. Fix what makes the test fail. When the cause can't be found, delete the test

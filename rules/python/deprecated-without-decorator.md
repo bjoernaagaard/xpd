@@ -22,7 +22,7 @@ The rule leaves alone the cases in the list:
 
 ## How to fix it
 
-xpd has no automatic fix, so make the change by hand.
+Run `xpd check --fix --unsafe-fixes` to apply the automatic fix, or `xpd check --plan` / MCP `fix_plan` when a site needs a refactor brief.
 
 `warnings.deprecated` is in the standard library from Python 3.13, and `typing_extensions`
 has the same decorator for older versions. It raises the same `DeprecationWarning` when the

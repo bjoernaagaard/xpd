@@ -14,4 +14,4 @@ On MLForecast 1.1.0, the uncalibrated call warned and returned `Ridge` alone. Th
 
 ## How to fix it
 
-Fit with `PredictionIntervals` and a calibration horizon and number of windows that fit the data. xpd has no automatic fix because the choice depends on the forecast horizon and the available history.
+Fit with `PredictionIntervals` and a calibration horizon and number of windows that fit the data. Run `xpd check --fix --unsafe-fixes` to apply the automatic fix, or `xpd check --plan` / MCP `fix_plan` when a site needs a refactor brief.

@@ -14,6 +14,6 @@ The rule reports `np.where(a < 20, "low", np.where(a < 70, "mid", "high"))`.
 
 ## How to fix it
 
-xpd has no automatic fix, so make the change by hand.
+Run `xpd check --fix --unsafe-fixes` to apply the automatic fix, or `xpd check --plan` / MCP `fix_plan` when a site needs a refactor brief.
 
 `case_when` uses the first condition that matches, and it returns a Series instead of a NumPy array.

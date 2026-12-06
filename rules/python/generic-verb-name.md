@@ -24,7 +24,7 @@ The rule leaves alone the cases in the list:
 
 ## How to fix it
 
-xpd has no automatic fix, so make the change by hand.
+Run `xpd check --plan` and `xpd check --apply-plan` (or MCP `fix_plan` and `fix_apply_plan`) to apply a parameterized fix plan with your chosen values.
 
 Add the thing the verb acts on, and stop as soon as the name is the only one of its kind in the
 project. `xpd discover` reports a name that two modules define, and a rename that it gates checks

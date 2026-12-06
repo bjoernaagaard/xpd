@@ -16,7 +16,7 @@ The rule reports a shaded map drawn on a projection that does not keep areas.
 
 ## How to fix it
 
-xpd has no automatic fix, so make the change by hand.
+Run `xpd check --fix --unsafe-fixes` to apply the automatic fix, or `xpd check --plan` / MCP `fix_plan` when a site needs a refactor brief.
 
 Wilke calls an equal-area projection "a good choice for mapping applications that require
 accurate reproduction of areas" (page 165). Monmonier writes that "some projections, called

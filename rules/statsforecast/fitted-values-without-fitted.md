@@ -15,4 +15,4 @@ StatsForecast 2.1.1 raised an exception asking for `fitted=True`. On three serie
 
 ## How to fix it
 
-Request `fitted=True` and read the fitted values before using the same instance for another method that changes its training data. xpd has no automatic fix.
+Request `fitted=True` and read the fitted values before using the same instance for another method that changes its training data. Run `xpd check --fix --unsafe-fixes` to apply the automatic fix, or `xpd check --plan` / MCP `fix_plan` when a site needs a refactor brief.

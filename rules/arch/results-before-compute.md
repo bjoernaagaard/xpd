@@ -18,7 +18,7 @@ tests that pass a bad `pvalue` to `critical_values` to check the ValueError that
 
 ## How to fix it
 
-xpd has no automatic fix. `compute` must run once before the first read, in a statement that the match does not reach. Make the change by hand.
+`compute` must run once before the first read, in a statement that the match does not reach. Run `xpd check --fix --unsafe-fixes` to apply the automatic fix, or `xpd check --plan` / MCP `fix_plan` when a site needs a refactor brief.
 
 The tests run their bootstrap in `compute` and not when they are created. On a new object each
 read raised RuntimeError, on arch 9.0.0 and on 8.0.0.
