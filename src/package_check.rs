@@ -185,7 +185,7 @@ pub(crate) fn missing(
                 severity: SEVERITY,
                 message,
                 fix: None,
-                fix_plan: None,
+                fix_plan: Some("add-project-dependency"),
                 help: pack.page(&check.id),
                 related: Vec::new(),
             })
@@ -195,7 +195,7 @@ pub(crate) fn missing(
 
 /// The nearest `pyproject.toml` in or above `project`, where the search for the venv also
 /// starts. The venv may live elsewhere, such as in `$VIRTUAL_ENV`.
-fn nearest_pyproject(project: &Path) -> Option<PathBuf> {
+pub(crate) fn nearest_pyproject(project: &Path) -> Option<PathBuf> {
     project
         .ancestors()
         .map(|dir| dir.join("pyproject.toml"))

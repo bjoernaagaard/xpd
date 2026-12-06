@@ -7,6 +7,7 @@ mod loop_expand;
 pub(crate) mod move_module;
 mod multi_site;
 pub(crate) mod native_fixes;
+mod option_a_fixes;
 pub(crate) mod plan;
 pub(crate) mod plan_apply;
 pub(crate) mod plan_ops;
@@ -55,6 +56,7 @@ pub(crate) enum StructuralFix {
     Array(tier2_array::ArrayFix),
     Pandas(tier2_pandas::PandasFix),
     Ml(tier2_ml::MlFix),
+    OptionA(option_a_fixes::OptionAFix),
 }
 
 impl CoreStructuralFix {
@@ -154,6 +156,7 @@ pub(crate) fn build_fix(
         StructuralFix::Array(arr) => return tier2_array::apply(arr, matched, source, index),
         StructuralFix::Pandas(pd) => return tier2_pandas::apply(pd, matched, source, index),
         StructuralFix::Ml(ml) => return tier2_ml::apply(ml, matched, source, index),
+        StructuralFix::OptionA(opt) => return option_a_fixes::build_fix(opt, matched, source),
     };
     if !matches!(
         core,

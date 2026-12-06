@@ -69,6 +69,7 @@ fn verify_file(
     file: File<'_>,
     original: &str,
     cache: &ScanCache<'_>,
+    settings: &crate::settings::Settings,
     allowed: Applicability,
     loaded: &mut dyn FnMut(&str) -> bool,
 ) -> Result<Option<FileResult>> {
@@ -77,7 +78,7 @@ fn verify_file(
         file,
         original.to_owned(),
         allowed,
-        None,
+        Some(settings),
         &mut *loaded,
         |id| {
             *result.by_rule.entry(id.to_string()).or_default() += 1;
@@ -109,7 +110,14 @@ fn verify_file(
             "rewritten source failed syntax validation".to_owned(),
         );
     }
-    let Some((second, _)) = cache.fix(file, source.clone(), allowed, None, loaded, |_| {}) else {
+    let Some((second, _)) = cache.fix(
+        file,
+        source.clone(),
+        allowed,
+        Some(settings),
+        loaded,
+        |_| {},
+    ) else {
         return Ok(None);
     };
     let (Fixed::Converged {
@@ -362,9 +370,16 @@ fn verify_workflow_pack(
     let Some(pack_name) = workflow_pack_for_path(file.path) else {
         return Ok(());
     };
-    let wf_catalog = ctx.catalog.with_rules_filter(vec![pack_name.to_owned()]);
+    let mut wf_catalog = ctx.catalog.with_rules_filter(vec![pack_name.to_owned()]);
+    if !wf_catalog.packs.iter().any(|p| p.module == pack_name) {
+        let mut selected = std::collections::HashSet::new();
+        selected.insert(pack_name);
+        let needed = std::collections::HashSet::new();
+        wf_catalog.add_check_packs_for_corpus(&[], &needed, Some(&selected), None, None)?;
+    }
     let wf_cache = ScanCache::new(&wf_catalog);
-    if let Some(wf_res) = verify_file(file, original, &wf_cache, ctx.allowed, loaded)? {
+    if let Some(wf_res) = verify_file(file, original, &wf_cache, ctx.settings, ctx.allowed, loaded)?
+    {
         result.modified |= wf_res.modified;
         for (rule, count) in wf_res.by_rule {
             *result.by_rule.entry(rule).or_default() += count;
@@ -435,6 +450,64 @@ fn verify_workspace_targets(
     Ok(())
 }
 
+fn verify_package_check_plans(workspace: &Workspace, report: &mut Report) {
+    let baseline = "[project]\nname = \"sample\"\nversion = \"0.1.0\"\ndependencies = []\n";
+    for pack in &workspace.catalog.packs {
+        for check in workspace.catalog.active_package_checks(pack) {
+            let group = check.target_dep_group();
+            let mut params = BTreeMap::new();
+            params.insert("package".to_owned(), serde_json::json!(check.package));
+            params.insert("group".to_owned(), serde_json::json!(group));
+            let answer = crate::rewrite::plan::PlanAnswer {
+                plan_id: format!("pyproject.toml:0:0:{}/{}", pack.module, check.id),
+                file_sha256: None,
+                params,
+            };
+            let first =
+                match crate::rewrite::plan_apply::apply_add_project_dependency(baseline, &answer) {
+                    Ok(out) => out,
+                    Err(error) => {
+                        report.plan_failures += 1;
+                        report.failures.push(Failure {
+                            file: PathBuf::from("pyproject.toml"),
+                            kind: Kind::PlanApply,
+                            detail: format!(
+                                "package-check plan {}/{} failed: {error:#}",
+                                pack.module, check.id
+                            ),
+                        });
+                        continue;
+                    }
+                };
+            match crate::rewrite::plan_apply::apply_add_project_dependency(&first, &answer) {
+                Ok(second) if second == first => report.plans_verified += 1,
+                Ok(_) => {
+                    report.plan_failures += 1;
+                    report.failures.push(Failure {
+                        file: PathBuf::from("pyproject.toml"),
+                        kind: Kind::PlanApply,
+                        detail: format!(
+                            "package-check plan {}/{} was not idempotent",
+                            pack.module, check.id
+                        ),
+                    });
+                }
+                Err(error) => {
+                    report.plan_failures += 1;
+                    report.failures.push(Failure {
+                        file: PathBuf::from("pyproject.toml"),
+                        kind: Kind::PlanApply,
+                        detail: format!(
+                            "package-check plan {}/{} second pass failed: {error:#}",
+                            pack.module, check.id
+                        ),
+                    });
+                }
+            }
+        }
+    }
+}
+
 fn verify_harden_non_python(
     workspace: &Workspace,
     root: &std::path::Path,
@@ -462,6 +535,7 @@ fn verify_harden_non_python(
             let rel = file_path.strip_prefix(root).unwrap_or(&file_path);
             let source = std::fs::read_to_string(&file_path)?;
             let mut loaded = |_: &str| true;
+            let default_settings = crate::settings::Settings::default();
             if let Some(res) = verify_file(
                 File {
                     path: rel,
@@ -469,6 +543,7 @@ fn verify_harden_non_python(
                 },
                 &source,
                 &cache,
+                &default_settings,
                 allowed,
                 &mut loaded,
             )? {
@@ -511,7 +586,7 @@ impl Args {
             |file, source, cache, settings, loaded| {
                 let source =
                     source.with_context(|| format!("cannot verify {}", file.path.display()))?;
-                let mut res = verify_file(file, source, cache, allowed, loaded)?;
+                let mut res = verify_file(file, source, cache, settings, allowed, loaded)?;
                 if let Some(file_res) = res.as_mut() {
                     if verify_plans {
                         verify_file_plans(&root, file, source, cache, settings, file_res);
@@ -537,6 +612,9 @@ impl Args {
         let mut report = Report::default();
         for file in results.into_iter().flatten() {
             report.add(file);
+        }
+        if verify_plans {
+            verify_package_check_plans(&workspace, &mut report);
         }
         if self.unsafe_fixes && run_workflow_checks {
             verify_workspace_targets(&workspace, &root, &self.paths, &mut report)?;

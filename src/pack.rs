@@ -208,6 +208,8 @@ pub(crate) struct PackageCheckSource {
     id: String,
     package: String,
     #[serde(default)]
+    dep_group: Option<String>,
+    #[serde(default)]
     only_with: Vec<String>,
     only_where: Option<SerializableRule>,
     message: String,
@@ -229,6 +231,8 @@ pub(crate) struct PackageCheck {
     pub(crate) id: String,
     /// Distribution name, such as `pandas-stubs`.
     pub(crate) package: String,
+    /// Optional target dependency group in `pyproject.toml` (defaults to `"dependencies"`).
+    pub(crate) dep_group: Option<String>,
     pub(crate) when: PackageCheckCondition,
     /// May name `{count}` and `{first}` when the check has `onlyWhere`.
     pub(crate) message: String,
@@ -238,11 +242,17 @@ pub(crate) struct PackageCheck {
 const PACKAGE_CHECK_PLACEHOLDERS: [&str; 2] = ["{count}", "{first}"];
 
 impl PackageCheck {
+    /// Target section in `pyproject.toml` (`"dependencies"` or `"dev"`).
+    pub(crate) fn target_dep_group(&self) -> &str {
+        self.dep_group.as_deref().unwrap_or("dependencies")
+    }
+
     /// Reads `onlyWhere` against the pack's utility rules in `globals`.
     pub(crate) fn new(source: PackageCheckSource, globals: &GlobalRules) -> Result<Self> {
         let PackageCheckSource {
             id,
             package,
+            dep_group,
             only_with,
             only_where,
             message,
@@ -261,6 +271,7 @@ impl PackageCheck {
         Ok(Self {
             id,
             package,
+            dep_group,
             when: PackageCheckCondition {
                 only_with,
                 only_where,
@@ -784,7 +795,9 @@ pub(crate) fn reload_check_packs_for_corpus(
         .enumerate()
         .filter(|(_, pack)| selected.is_none_or(|modules| modules.contains(pack.module)))
         .filter_map(|(index, pack)| {
-            if pack.every_file || needed.contains(pack.module) {
+            let explicit_workflow = matches!(pack.module, "feature-engineering" | "time-series")
+                && selected.is_some_and(|modules| modules.contains(pack.module));
+            if pack.every_file || needed.contains(pack.module) || explicit_workflow {
                 if let (Some(prev), Some(before), Some(after)) = (
                     existing_by_module.get(pack.module),
                     before_tokens,

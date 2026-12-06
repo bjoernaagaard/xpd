@@ -57,6 +57,7 @@ pub(crate) fn apply_answers(
     let spec_lookup = build_spec_lookup(&workspace);
 
     let mut single_file_edits: BTreeMap<PathBuf, Vec<ByteEdit>> = BTreeMap::new();
+    let mut manifest_updates: BTreeMap<PathBuf, String> = BTreeMap::new();
     let mut originals: BTreeMap<PathBuf, String> = BTreeMap::new();
     let mut pending_moves: Vec<(PathBuf, PathBuf)> = Vec::new();
     let mut applied = 0usize;
@@ -65,28 +66,18 @@ pub(crate) fn apply_answers(
         let item = by_id
             .get(answer.plan_id.as_str())
             .with_context(|| format!("unknown or stale plan_id `{}`", answer.plan_id))?;
-        if let Some(expected_hash) = &answer.file_sha256 {
-            ensure!(
-                expected_hash == &item.file_sha256,
-                "{} changed since --plan was generated; re-run `xpd fix --plan`",
-                item.file.display()
-            );
+        let (disk, source) = load_verified_source(root, item, answer, &mut originals)?;
+        if item.kind == "add-project-dependency" {
+            let current = manifest_updates
+                .get(&disk)
+                .map_or(source.as_str(), String::as_str);
+            let updated = apply_add_project_dependency(current, answer).with_context(|| {
+                format!("failed executing plan `{}` ({})", item.plan_id, item.rule)
+            })?;
+            manifest_updates.insert(disk, updated);
+            applied += 1;
+            continue;
         }
-        let disk = fs::canonicalize(root.join(&item.file))
-            .with_context(|| format!("cannot find {}", item.file.display()))?;
-        let source = if let Some(src) = originals.get(&disk) {
-            src.clone()
-        } else {
-            let src = fs::read_to_string(&disk)
-                .with_context(|| format!("cannot read {}", disk.display()))?;
-            ensure!(
-                sha256_hex(src.as_bytes()) == item.file_sha256,
-                "{} changed since --plan was generated; re-run `xpd fix --plan`",
-                item.file.display()
-            );
-            originals.insert(disk.clone(), src.clone());
-            src
-        };
         let tree = syntax::parse(&source);
         let node = node_at_range(&tree, &item.range).with_context(|| {
             format!(
@@ -122,7 +113,8 @@ pub(crate) fn apply_answers(
         applied += 1;
     }
 
-    let mut files_changed = write_single_file_updates(root, &originals, single_file_edits)?;
+    let mut files_changed =
+        write_single_file_updates(root, &originals, single_file_edits, manifest_updates)?;
     let mut moved = Vec::new();
     for (from, to) in pending_moves {
         let mut plan = plan_move_module(root, &from, &to, SyntaxCheck::Validate)?;
@@ -149,10 +141,42 @@ pub(crate) fn apply_answers(
     })
 }
 
+fn load_verified_source(
+    root: &Path,
+    item: &PlanItem,
+    answer: &PlanAnswer,
+    originals: &mut BTreeMap<PathBuf, String>,
+) -> Result<(PathBuf, String)> {
+    if let Some(expected_hash) = &answer.file_sha256 {
+        ensure!(
+            expected_hash == &item.file_sha256,
+            "{} changed since --plan was generated; re-run `xpd fix --plan`",
+            item.file.display()
+        );
+    }
+    let disk = fs::canonicalize(root.join(&item.file))
+        .with_context(|| format!("cannot find {}", item.file.display()))?;
+    let source = if let Some(src) = originals.get(&disk) {
+        src.clone()
+    } else {
+        let src =
+            fs::read_to_string(&disk).with_context(|| format!("cannot read {}", disk.display()))?;
+        ensure!(
+            sha256_hex(src.as_bytes()) == item.file_sha256,
+            "{} changed since --plan was generated; re-run `xpd fix --plan`",
+            item.file.display()
+        );
+        originals.insert(disk.clone(), src.clone());
+        src
+    };
+    Ok((disk, source))
+}
+
 fn write_single_file_updates(
     root: &Path,
     originals: &BTreeMap<PathBuf, String>,
     single_file_edits: BTreeMap<PathBuf, Vec<ByteEdit>>,
+    manifest_updates: BTreeMap<PathBuf, String>,
 ) -> Result<usize> {
     let mut updated_sources: BTreeMap<PathBuf, String> = BTreeMap::new();
     for (disk, edits) in single_file_edits {
@@ -162,6 +186,17 @@ fn write_single_file_updates(
             .context("missing original source for edited file")?;
         let after = apply_byte_edits(before, edits);
         validate_python_syntax(&disk, &after)?;
+        if after != *before {
+            updated_sources.insert(disk, after);
+        }
+    }
+    for (disk, after) in manifest_updates {
+        let before = originals
+            .get(&disk)
+            .context("missing original source for edited manifest")?;
+        let _: toml_edit::DocumentMut = after
+            .parse()
+            .with_context(|| format!("invalid TOML generated for {}", disk.display()))?;
         if after != *before {
             updated_sources.insert(disk, after);
         }
@@ -300,7 +335,7 @@ fn execute_single_file_plan(
             ..
         } => apply_inject_binding_arg(source, node, target_kwarg, *target_mode, answer),
         FixPlanSpec::ChainReceiverMethod { mode, method, .. } => {
-            apply_chain_method(node, *mode, method.as_deref(), answer)
+            apply_chain_method(tree, source, node, *mode, method.as_deref(), answer)
         }
         FixPlanSpec::RenameSymbol => apply_rename_symbol(tree, node, answer),
         FixPlanSpec::ExtractTypedSchema { mode } => {
@@ -318,6 +353,9 @@ fn execute_single_file_plan(
         }
         FixPlanSpec::DeferImportSideEffect => apply_defer_plan(source, node, answer),
         FixPlanSpec::MigrateScopeRng => apply_migrate_rng_plan(source, node, answer),
+        FixPlanSpec::AddProjectDependency { .. } => {
+            bail!("add-project-dependency plans target pyproject.toml manifests, not Python ASTs")
+        }
         FixPlanSpec::RefactorBrief { .. } => {
             let replacement = required_str(answer, "replacement")?;
             let target = enclosing_refactor_target(node).unwrap_or_else(|| node.clone());
@@ -722,4 +760,63 @@ fn ensure_nonoverlapping(path: &Path, edits: &[ByteEdit]) -> Result<()> {
         );
     }
     Ok(())
+}
+
+fn normalized_dist_name(spec: &str) -> String {
+    let head = spec
+        .split(['=', '<', '>', '!', '~', ';', '[', ' ', '\t'])
+        .next()
+        .unwrap_or(spec)
+        .trim();
+    head.to_ascii_lowercase().replace(['_', '.'], "-")
+}
+
+/// Inserts a dependency into `[project].dependencies` or `[dependency-groups].dev` in `pyproject.toml`.
+pub(crate) fn apply_add_project_dependency(toml_src: &str, answer: &PlanAnswer) -> Result<String> {
+    let package = required_str(answer, "package")?.trim();
+    let group = required_str(answer, "group")?.trim();
+    ensure!(
+        !package.is_empty()
+            && !package.contains('\n')
+            && !package.contains('\r')
+            && package.bytes().all(|b| b.is_ascii_graphic() || b == b' '),
+        "invalid package specification `{package}`"
+    );
+    ensure!(
+        matches!(group, "dependencies" | "dev"),
+        "unsupported dependency group `{group}`"
+    );
+    let mut doc: toml_edit::DocumentMut = toml_src
+        .parse()
+        .context("cannot parse pyproject.toml as TOML")?;
+    let (table_name, array_key) = if group == "dev" {
+        ("dependency-groups", "dev")
+    } else {
+        ("project", "dependencies")
+    };
+    let table_item = doc
+        .entry(table_name)
+        .or_insert_with(|| toml_edit::Item::Table(toml_edit::Table::new()));
+    let table = table_item
+        .as_table_mut()
+        .with_context(|| format!("[{table_name}] is not a TOML table"))?;
+    let array_item = table.entry(array_key).or_insert_with(|| {
+        toml_edit::Item::Value(toml_edit::Value::Array(toml_edit::Array::new()))
+    });
+    let array = array_item
+        .as_array_mut()
+        .with_context(|| format!("[{table_name}].{array_key} is not a TOML array"))?;
+    let target = normalized_dist_name(package);
+    let already_present = array
+        .iter()
+        .filter_map(toml_edit::Value::as_str)
+        .any(|existing| normalized_dist_name(existing) == target);
+    if !already_present {
+        array.push(package);
+    }
+    let out = doc.to_string();
+    let _: toml_edit::DocumentMut = out
+        .parse()
+        .context("updated pyproject.toml failed TOML validation")?;
+    Ok(out)
 }

@@ -29,7 +29,7 @@ utils:
       - has: { field: arguments, has: { kind: keyword_argument, has: { field: name, regex: '^(name)$' } } }
       - not: { has: { field: arguments, has: { kind: keyword_argument, all: [{ has: { field: name, regex: '^(mode)$' } }, { has: { field: value, regex: '^["'']markers["'']$'  } }] } } }
       - not: { has: { field: arguments, has: { kind: dictionary_splat } } }
-metadata: { style: house }
+metadata: { style: house, fix: unsafe, structuralFix: plotly-direct-line-labels }
 ---
 id: legend-instead-of-labels
 language: python
@@ -104,7 +104,7 @@ utils:
       - { kind: as_pattern_target, has: { stopBy: end, pattern: $FIG } }
       - { kind: named_expression, has: { field: name, pattern: $FIG } }
   holds-binder: { any: [{ matches: binder }, { has: { stopBy: end, matches: binder } }] }
-metadata: { style: house, holds: { FIG: { matches: figure-expr } } }
+metadata: { style: house, fix: unsafe, structuralFix: plotly-direct-line-labels, holds: { FIG: { matches: figure-expr } } }
 ---
 id: legend-instead-of-labels
 language: python
@@ -136,4 +136,4 @@ rule:
     - not: { has: { field: arguments, has: { kind: dictionary_splat } } }
     - not: { inside: { stopBy: end, kind: module, regex: 'showlegend|annotation|textposition|[+]text|text[+]' } }
     - not: { inside: { stopBy: end, kind: module, has: { stopBy: end, kind: call, all: [{ has: { field: function, kind: attribute, has: { field: attribute, regex: '^update_traces$' } } }, has: { field: arguments, has: { kind: keyword_argument, all: [{ has: { field: name, regex: '^(mode)$' } }, { has: { field: value, regex: '^["'']markers["'']$'  } }] } }] } } }
-metadata: { style: house }
+metadata: { style: house, fix: unsafe, structuralFix: plotly-direct-line-labels }

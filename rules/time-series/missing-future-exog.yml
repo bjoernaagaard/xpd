@@ -13,3 +13,9 @@ rule:
         has:
           field: attribute
           regex: '^(predict|forecast)$'
+metadata:
+  fixPlan:
+    kind: injectCallArg
+    targetKwarg: X_df
+    defaultValue: future_exog
+    evidence: scopeVariables

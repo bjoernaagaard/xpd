@@ -1,4 +1,5 @@
 use std::collections::BTreeSet;
+use std::fmt::Write as _;
 use std::fs;
 use std::ops::Range;
 use std::path::{Component, Path, PathBuf};
@@ -8,6 +9,7 @@ use anyhow::{Context, Result, ensure};
 use regex::Regex;
 use toml_edit::TableLike;
 
+use crate::scan::Replacement;
 use crate::source::{File, python_files};
 use crate::syntax::{Node, parse};
 
@@ -20,6 +22,15 @@ static CITATION: LazyLock<Regex> = LazyLock::new(|| {
     )
     .expect("citation")
 });
+static AUTHOR_PREFIX: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?:\b[A-Z][\w'’-]+(?:,? (?:&|and) [A-Z][\w'’-]+)*,?\s+)$").expect("author prefix")
+});
+static YEAR_SUFFIX: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^(?:,?\s*\((?:19|20)\d{2}[a-z]?\)|,?\s*(?:19|20)\d{2}[a-z]?|\))")
+        .expect("year suffix")
+});
+static REF_NUMBER: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"\.\.\s*\[(\d+)\]").expect("reference number"));
 static TITLE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r#"["“]([A-Z][A-Za-z0-9-]*[A-Z][A-Za-z0-9-]*): "#).expect("title acronym")
 });
@@ -289,6 +300,102 @@ pub(crate) fn citation_ranges(node: &Node<'_>) -> Vec<Range<usize>> {
         .find_iter(&doc.value[..end])
         .map(|m| doc.bytes[m.start()].start..doc.bytes[m.end() - 1].end)
         .collect()
+}
+
+/// Moves inline citations in a triple-quoted docstring into a NumPy-style `References` section.
+pub(crate) fn docstring_citation_fix(node: &Node<'_>, source: &str) -> Option<Vec<Replacement>> {
+    if node.kind() != "string" || !is_docstring(node) {
+        return None;
+    }
+    let raw = &source[node.range()];
+    let quote_pos = raw.find(['"', '\''])?;
+    let prefix = &raw[..quote_pos];
+    if prefix
+        .bytes()
+        .any(|b| matches!(b.to_ascii_lowercase(), b'b' | b'f' | b't'))
+    {
+        return None;
+    }
+    let rest = &raw[quote_pos..];
+    let quote = if rest.starts_with("\"\"\"") && rest.ends_with("\"\"\"") && rest.len() >= 6 {
+        "\"\"\""
+    } else if rest.starts_with("'''") && rest.ends_with("'''") && rest.len() >= 6 {
+        "'''"
+    } else {
+        return None;
+    };
+    let raw_body = &rest[3..rest.len() - 3];
+    let heading_pos = HEADING.find(raw_body).map(|m| m.start());
+    let search_part = &raw_body[..heading_pos.unwrap_or(raw_body.len())];
+    let mut spans: Vec<(usize, usize)> = Vec::new();
+    for m in CITATION.find_iter(search_part) {
+        let mut s = m.start();
+        let mut e = m.end();
+        if m.as_str() == "et al."
+            && let Some(prev) = AUTHOR_PREFIX.find(&search_part[..s])
+        {
+            s = prev.start();
+        }
+        if let Some(next) = YEAR_SUFFIX.find(&search_part[e..]) {
+            e += next.end();
+        }
+        if let Some(last) = spans.last_mut()
+            && s <= last.1
+        {
+            last.1 = last.1.max(e);
+        } else {
+            spans.push((s, e));
+        }
+    }
+    if spans.is_empty() {
+        return None;
+    }
+    let next_start = heading_pos.map_or(0, |h| {
+        REF_NUMBER
+            .captures_iter(&raw_body[h..])
+            .filter_map(|c| c[1].parse::<usize>().ok())
+            .max()
+            .unwrap_or(0)
+    }) + 1;
+    let mut rewritten = String::with_capacity(search_part.len());
+    let mut entries = Vec::with_capacity(spans.len());
+    let mut cursor = 0usize;
+    for (offset, (s, e)) in spans.into_iter().enumerate() {
+        let idx = next_start + offset;
+        rewritten.push_str(&search_part[cursor..s]);
+        let _ = write!(rewritten, "[{idx}]_");
+        entries.push((idx, search_part[s..e].trim().to_owned()));
+        cursor = e;
+    }
+    rewritten.push_str(&search_part[cursor..]);
+    if CITATION.is_match(&rewritten) {
+        return None;
+    }
+    let line_start = source[..node.range().start]
+        .rfind('\n')
+        .map_or(0, |pos| pos + 1);
+    let prefix_ws = &source[line_start..node.range().start];
+    let indent = if prefix_ws.bytes().all(|b| b == b' ' || b == b'\t') {
+        prefix_ws
+    } else {
+        ""
+    };
+    let mut new_body = String::new();
+    if let Some(h) = heading_pos {
+        new_body.push_str(&rewritten);
+        new_body.push_str(raw_body[h..].trim_end());
+    } else {
+        new_body.push_str(rewritten.trim_end());
+        let _ = write!(new_body, "\n\n{indent}References\n{indent}----------");
+    }
+    for (idx, cite) in entries {
+        let _ = write!(new_body, "\n{indent}.. [{idx}] {cite}");
+    }
+    let _ = write!(new_body, "\n{indent}");
+    Some(vec![Replacement {
+        range: node.range(),
+        text: format!("{prefix}{quote}{new_body}{quote}"),
+    }])
 }
 
 #[derive(Default)]

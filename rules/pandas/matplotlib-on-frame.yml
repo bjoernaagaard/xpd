@@ -1,6 +1,10 @@
 id: matplotlib-on-frame
 language: python
 severity: info
+metadata:
+  fix: unsafe
+  structuralFix: matplotlib-to-plotly
+  fixImports: [px]
 message: This draws two columns of $DF with matplotlib. With pd.options.plotting.backend = "plotly", $DF.plot.$KIND(x=$A, y=$B) draws the same values as a plotly figure, which xpd checks with its plotly rules.
 rule:
   any:
@@ -34,6 +38,10 @@ transform:
 id: matplotlib-on-frame
 language: python
 severity: info
+metadata:
+  fix: unsafe
+  structuralFix: matplotlib-to-plotly
+  fixImports: [px]
 message: This draws a column of $DF with matplotlib. With pd.options.plotting.backend = "plotly", $DF.plot.hist(x=$A) draws the same values as a plotly figure, which xpd checks with its plotly rules. plotly takes nbins= where matplotlib takes bins=.
 rule:
   any:
@@ -62,6 +70,10 @@ utils:
 id: matplotlib-on-frame
 language: python
 severity: info
+metadata:
+  fix: unsafe
+  structuralFix: matplotlib-to-plotly
+  fixImports: [px]
 message: seaborn draws $DF with matplotlib. With pd.options.plotting.backend = "plotly", $DF.plot.$KIND(...) draws the same values as a plotly figure, which xpd checks with its plotly rules. Pass x= and y= as they are, and pass the hue column as color=.
 rule:
   pattern: $SNS.$F($$$ARGS)

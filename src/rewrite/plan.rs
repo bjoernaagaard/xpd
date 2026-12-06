@@ -125,6 +125,11 @@ pub(crate) enum FixPlanSpec {
     },
     DeferImportSideEffect,
     MigrateScopeRng,
+    AddProjectDependency {
+        package: String,
+        #[serde(default)]
+        group: Option<String>,
+    },
     RefactorBrief {
         contract: String,
         #[serde(default)]
@@ -159,6 +164,7 @@ impl FixPlanSpec {
             Self::RewriteCallTarget { .. } => "rewrite-call-target",
             Self::DeferImportSideEffect => "defer-import-side-effect",
             Self::MigrateScopeRng => "migrate-scope-rng",
+            Self::AddProjectDependency { .. } => "add-project-dependency",
             Self::RefactorBrief { .. } => "refactor-brief",
         }
     }
@@ -246,13 +252,20 @@ pub(crate) fn collect_plans(
         paths,
         |file, source, cache, settings, _| {
             let Some(source) = source else {
-                return Ok(Vec::new());
+                return Ok((Vec::new(), crate::package_check::Calls::default()));
             };
-            let plans = extract_file_plans(root, file, source, cache, settings);
-            Ok(plans)
+            Ok(extract_file_plans_with_calls(
+                root, file, source, cache, settings,
+            ))
         },
     )?;
-    let mut plans: Vec<PlanItem> = per_file.into_iter().flatten().collect();
+    let mut plans: Vec<PlanItem> = Vec::new();
+    let mut merged_calls = crate::package_check::Calls::default();
+    for (file_plans, calls) in per_file {
+        plans.extend(file_plans);
+        merged_calls.merge(calls);
+    }
+    plans.extend(collect_package_check_plans(&workspace, &merged_calls)?);
     plans.sort_by(|a, b| (&a.file, a.range.start, &a.rule).cmp(&(&b.file, b.range.start, &b.rule)));
     let total_plans = plans.len();
     Ok(PlanBundle {
@@ -260,6 +273,78 @@ pub(crate) fn collect_plans(
         total_plans,
         plans,
     })
+}
+
+fn collect_package_check_plans(
+    workspace: &Workspace,
+    calls: &crate::package_check::Calls,
+) -> Result<Vec<PlanItem>> {
+    let issues = workspace.package_issues(calls)?;
+    if issues.is_empty() {
+        return Ok(Vec::new());
+    }
+    let Some(pyproject_path) = crate::package_check::nearest_pyproject(&workspace.root) else {
+        return Ok(Vec::new());
+    };
+    let Ok(toml_src) = fs::read_to_string(&pyproject_path) else {
+        return Ok(Vec::new());
+    };
+    let rel_path = pyproject_path
+        .strip_prefix(&workspace.root)
+        .unwrap_or(&pyproject_path)
+        .to_path_buf();
+    let file_hash = sha256_hex(toml_src.as_bytes());
+    let mut out = Vec::new();
+    for issue in issues {
+        let Some(check) = workspace
+            .catalog
+            .packs
+            .iter()
+            .filter(|pack| pack.module == issue.id.package())
+            .flat_map(|pack| pack.package_checks.iter())
+            .find(|check| check.id == issue.id.name())
+        else {
+            continue;
+        };
+        let group = check.target_dep_group().to_owned();
+        let rule_name = issue.id.to_string();
+        let pid = plan_id_for(&rule_name, &rel_path, &(0..0));
+        let holes = vec![
+            HoleSpec {
+                name: "package".to_owned(),
+                kind: "string".to_owned(),
+                choices: Vec::new(),
+                default: Some(json!(check.package)),
+            },
+            HoleSpec {
+                name: "group".to_owned(),
+                kind: "enum".to_owned(),
+                choices: vec!["dependencies".to_owned(), "dev".to_owned()],
+                default: Some(json!(group)),
+            },
+        ];
+        let candidates = vec![json!({ "package": check.package, "group": group })];
+        let evidence = json!({
+            "manifest": rel_path.display().to_string(),
+            "package": check.package,
+            "group": group,
+        });
+        out.push(PlanItem {
+            plan_id: pid,
+            kind: "add-project-dependency",
+            rule: rule_name,
+            file: rel_path.clone(),
+            file_sha256: file_hash.clone(),
+            line: 1,
+            column: 1,
+            range: 0..0,
+            message: issue.message,
+            holes,
+            evidence,
+            candidates,
+        });
+    }
+    Ok(out)
 }
 
 /// Extracts all [`PlanItem`] entries for one scanned source file.
@@ -270,12 +355,23 @@ pub(crate) fn extract_file_plans(
     cache: &crate::scan::ScanCache<'_>,
     settings: &crate::settings::Settings,
 ) -> Vec<PlanItem> {
+    extract_file_plans_with_calls(workspace_root, file, source, cache, settings).0
+}
+
+fn extract_file_plans_with_calls(
+    workspace_root: &Path,
+    file: File<'_>,
+    source: &str,
+    cache: &crate::scan::ScanCache<'_>,
+    settings: &crate::settings::Settings,
+) -> (Vec<PlanItem>, crate::package_check::Calls) {
     let language = crate::source::language_of(file.path);
     if language != ast_grep_language::SupportLang::Python {
-        return Vec::new();
+        return (Vec::new(), crate::package_check::Calls::default());
     }
     let tree = syntax::parse(source);
     let linted = cache.report_parsed(file, source, &tree, settings, crate::scan::ReportMode::Full);
+    let calls = linted.calls;
     let file_hash = sha256_hex(source.as_bytes());
     let mut out = Vec::new();
     let mut seen_scopes: BTreeSet<(String, usize)> = BTreeSet::new();
@@ -318,7 +414,7 @@ pub(crate) fn extract_file_plans(
             candidates,
         });
     }
-    out
+    (out, calls)
 }
 
 /// Finds the innermost AST node in `tree` matching exact byte range `range`.
@@ -404,6 +500,27 @@ fn build_plan_details(
         }
         FixPlanSpec::DeferImportSideEffect => defer_side_effect_details(tree, source, node),
         FixPlanSpec::MigrateScopeRng => migrate_rng_details(node),
+        FixPlanSpec::AddProjectDependency { package, group } => {
+            let grp = group.as_deref().unwrap_or("dependencies");
+            (
+                vec![
+                    HoleSpec {
+                        name: "package".to_owned(),
+                        kind: "string".to_owned(),
+                        choices: Vec::new(),
+                        default: Some(json!(package)),
+                    },
+                    HoleSpec {
+                        name: "group".to_owned(),
+                        kind: "enum".to_owned(),
+                        choices: vec!["dependencies".to_owned(), "dev".to_owned()],
+                        default: Some(json!(grp)),
+                    },
+                ],
+                json!({ "package": package, "group": grp }),
+                vec![json!({ "package": package, "group": grp })],
+            )
+        }
         FixPlanSpec::RefactorBrief { contract, verify } => {
             refactor_brief_details(node, contract, verify.as_deref())
         }

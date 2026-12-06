@@ -50,6 +50,9 @@ rule:
             - {has: {field: value, pattern: $CV}}
 metadata:
   since: 1.14.4
+  fix: unsafe
+  structuralFix: skfolio-grid-to-online
+  fixImports: [OnlineGridSearch]
   holds:
     MODEL: {matches: skfolio-online-optimizer}
     CV:

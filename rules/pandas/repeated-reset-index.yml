@@ -37,3 +37,4 @@ utils:
       not:
         has:
           regex: '(?s)\.reset_index\(.*\.reset_index\('
+metadata: { fix: unsafe, structuralFix: pandas-repeated-reset-index }

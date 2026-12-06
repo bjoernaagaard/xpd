@@ -1,6 +1,10 @@
 id: dict-mapper-not-int
 language: python
 severity: error
+metadata:
+  fix: unsafe
+  structuralFix: sklego-dict-mapper-to-func
+  fixImports: [FunctionTransformer]
 message: 'DictMapper casts every mapped value and the default to int, so a float loses its fraction without a warning. {"a": 0.5, "b": 1.7} came back as 0 and 1. Map to whole numbers, or map the column with pandas Series.map before the pipeline.'
 rule:
   pattern: $F($$$A)
@@ -25,6 +29,10 @@ utils:
 id: dict-mapper-not-int
 language: python
 severity: error
+metadata:
+  fix: unsafe
+  structuralFix: sklego-dict-mapper-to-func
+  fixImports: [FunctionTransformer]
 message: DictMapper casts every mapped value and the default to int, so a text value that is no whole number raises ValueError "invalid literal for int()" in transform, and a NaN default raises "cannot convert float NaN to integer". Map to whole numbers, or map the column with pandas Series.map before the pipeline.
 rule:
   pattern: $F($$$A)

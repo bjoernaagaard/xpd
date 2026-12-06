@@ -78,3 +78,6 @@ metadata:
   unlessHolds:
     FULL: {matches: without-robust-covariance}
     RESTRICTED: {matches: without-robust-covariance}
+  fixPlan:
+    kind: rewriteCallTarget
+    mode: waldTestRestrictions

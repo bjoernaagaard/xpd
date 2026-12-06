@@ -13,3 +13,8 @@ rule:
         has:
           field: attribute
           regex: '^(shift|rolling|diff|transform|MLForecast)$'
+metadata:
+  fixPlan:
+    kind: chainReceiverMethod
+    mode: groupedTimeLag
+    evidence: groupCandidates

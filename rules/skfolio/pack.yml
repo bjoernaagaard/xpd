@@ -29,6 +29,7 @@ members:
   HierarchicalSeriation: skfolio.seriation
   InactivePolicy: skfolio.containers
   ObjectiveFunction: skfolio.optimization
+  OnlineGridSearch: skfolio.model_selection
   RiskMeasure: skfolio.measures
   TimeSeriesFactorModel: skfolio.prior
   VineCopula: skfolio.distribution

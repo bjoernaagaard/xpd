@@ -1,6 +1,9 @@
 id: citation-outside-references
 language: python
 severity: warning
+metadata:
+  fix: unsafe
+  structuralFix: citation-to-references
 message: Move the citation into the docstring's References section under a dashed underline.
 rule:
   any:

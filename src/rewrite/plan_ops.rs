@@ -49,6 +49,9 @@ pub(crate) enum ChainMethodMode {
     StackToMelt,
     PolarsUpsample,
     PolarsRollingBy,
+    GroupbyRolling,
+    GroupedTimeLag,
+    CalendarFreqLag,
 }
 
 /// Operation mode for [`super::plan::FixPlanSpec::RewriteCallTarget`].
@@ -59,6 +62,7 @@ pub(crate) enum RewriteTargetMode {
     Iv2sls,
     ReplaceMapeMetric,
     BootstrapBagging,
+    WaldTestRestrictions,
 }
 
 /// Extracts holes and candidates for multi-slot call argument replacement.
@@ -402,6 +406,16 @@ fn find_enclosing_super_init<'t>(node: &Node<'t>) -> Option<Node<'t>> {
 }
 
 /// Details for chaining a method onto a receiver expression.
+fn expr_hole(name: &str, default: &str) -> HoleSpec {
+    HoleSpec {
+        name: name.to_owned(),
+        kind: "python-expr".to_owned(),
+        choices: Vec::new(),
+        default: Some(json!(default)),
+    }
+}
+
+/// Extracts holes and candidates for receiver-method chaining plans.
 pub(crate) fn chain_method_details(
     node: &Node<'_>,
     mode: ChainMethodMode,
@@ -411,74 +425,48 @@ pub(crate) fn chain_method_details(
     let ranked = extract_expr_candidates(node, evidence);
     let (holes, cand) = match mode {
         ChainMethodMode::InsertBeforeHead => (
-            vec![HoleSpec {
-                name: "expr".to_owned(),
-                kind: "python-expr".to_owned(),
-                choices: Vec::new(),
-                default: Some(json!("\"id\"")),
-            }],
+            vec![expr_hole("expr", "\"id\"")],
             json!({ "expr": "\"id\"" }),
         ),
         ChainMethodMode::PrependBeforeCall => (
-            vec![HoleSpec {
-                name: "expr".to_owned(),
-                kind: "python-expr".to_owned(),
-                choices: Vec::new(),
-                default: Some(json!("\"1D\"")),
-            }],
+            vec![expr_hole("expr", "\"1D\"")],
             json!({ "expr": "\"1D\"" }),
         ),
         ChainMethodMode::StackToMelt => (
             vec![
-                HoleSpec {
-                    name: "var_name".to_owned(),
-                    kind: "python-expr".to_owned(),
-                    choices: Vec::new(),
-                    default: Some(json!("\"metric\"")),
-                },
-                HoleSpec {
-                    name: "value_name".to_owned(),
-                    kind: "python-expr".to_owned(),
-                    choices: Vec::new(),
-                    default: Some(json!("\"value\"")),
-                },
+                expr_hole("var_name", "\"metric\""),
+                expr_hole("value_name", "\"value\""),
             ],
             json!({ "var_name": "\"metric\"", "value_name": "\"value\"" }),
         ),
         ChainMethodMode::PolarsUpsample => (
             vec![
-                HoleSpec {
-                    name: "time_column".to_owned(),
-                    kind: "python-expr".to_owned(),
-                    choices: Vec::new(),
-                    default: Some(json!("\"date\"")),
-                },
-                HoleSpec {
-                    name: "every".to_owned(),
-                    kind: "python-expr".to_owned(),
-                    choices: Vec::new(),
-                    default: Some(json!("\"1d\"")),
-                },
+                expr_hole("time_column", "\"date\""),
+                expr_hole("every", "\"1d\""),
             ],
             json!({ "time_column": "\"date\"", "every": "\"1d\"" }),
         ),
         ChainMethodMode::PolarsRollingBy => (
             vec![
-                HoleSpec {
-                    name: "by".to_owned(),
-                    kind: "python-expr".to_owned(),
-                    choices: Vec::new(),
-                    default: Some(json!("\"date\"")),
-                },
-                HoleSpec {
-                    name: "window_size".to_owned(),
-                    kind: "python-expr".to_owned(),
-                    choices: Vec::new(),
-                    default: Some(json!("\"7d\"")),
-                },
+                expr_hole("by", "\"date\""),
+                expr_hole("window_size", "\"7d\""),
             ],
             json!({ "by": "\"date\"", "window_size": "\"7d\"" }),
         ),
+        ChainMethodMode::GroupbyRolling => (
+            vec![expr_hole("group_col", "\"zone\"")],
+            json!({ "group_col": "\"zone\"" }),
+        ),
+        ChainMethodMode::GroupedTimeLag => (
+            vec![
+                expr_hole("id_col", "\"unique_id\""),
+                expr_hole("time_col", "\"ds\""),
+            ],
+            json!({ "id_col": "\"unique_id\"", "time_col": "\"ds\"" }),
+        ),
+        ChainMethodMode::CalendarFreqLag => {
+            (vec![expr_hole("freq", "\"D\"")], json!({ "freq": "\"D\"" }))
+        }
     };
     let ev = json!({ "mode": mode, "method": method, "ranked_variables": ranked });
     (holes, ev, vec![cand])
@@ -486,6 +474,8 @@ pub(crate) fn chain_method_details(
 
 /// Executes [`super::plan::FixPlanSpec::ChainReceiverMethod`].
 pub(crate) fn apply_chain_method(
+    tree: &Root,
+    source: &str,
     node: &Node<'_>,
     mode: ChainMethodMode,
     method: Option<&str>,
@@ -498,6 +488,9 @@ pub(crate) fn apply_chain_method(
         ChainMethodMode::StackToMelt => apply_stack_to_melt(&call, answer),
         ChainMethodMode::PolarsUpsample => apply_polars_upsample(&call, answer),
         ChainMethodMode::PolarsRollingBy => apply_polars_rolling_by(&call, answer),
+        ChainMethodMode::GroupbyRolling => apply_groupby_rolling(&call, answer),
+        ChainMethodMode::GroupedTimeLag => apply_grouped_time_lag(tree, &call, answer),
+        ChainMethodMode::CalendarFreqLag => apply_calendar_freq_lag(source, &call, answer),
     }
 }
 
@@ -619,6 +612,145 @@ fn apply_polars_rolling_by(call: &Node<'_>, answer: &PlanAnswer) -> Result<Vec<R
             "{}.{new_method}(by={by}, window_size={window_size})",
             recv.text()
         ),
+    }])
+}
+
+fn apply_groupby_rolling(call: &Node<'_>, answer: &PlanAnswer) -> Result<Vec<Replacement>> {
+    let group_col = required_str(answer, "group_col")?.trim();
+    validate_python_expr(group_col)?;
+    let recv = call
+        .field("function")
+        .filter(|f| f.kind() == "attribute")
+        .and_then(|f| f.field("object"))
+        .context("missing receiver before .rolling")?;
+    let rolling_args = call
+        .field("arguments")
+        .context("missing .rolling arguments")?
+        .text();
+    let (target_range, agg_suffix) = call
+        .parent()
+        .filter(|p| p.kind() == "attribute")
+        .and_then(|attr_node| {
+            let outer = attr_node.parent().filter(|p| p.kind() == "call")?;
+            let method = attr_node.field("attribute")?.text();
+            let args = outer.field("arguments")?.text();
+            Some((outer.range(), format!(".{method}{args}")))
+        })
+        .unwrap_or_else(|| (call.range(), String::new()));
+    let rewritten = if recv.kind() == "subscript" {
+        let base = recv
+            .field("value")
+            .context("missing frame before subscript")?;
+        let col = recv
+            .field("subscript")
+            .context("missing column subscript")?;
+        format!(
+            "{}.groupby({group_col})[{}].transform(lambda values: values.rolling{rolling_args}{agg_suffix})",
+            base.text(),
+            col.text()
+        )
+    } else {
+        format!(
+            "{}.groupby({group_col}).transform(lambda values: values.rolling{rolling_args}{agg_suffix})",
+            recv.text()
+        )
+    };
+    Ok(vec![Replacement {
+        range: target_range,
+        text: rewritten,
+    }])
+}
+
+fn apply_grouped_time_lag(
+    tree: &Root,
+    call: &Node<'_>,
+    answer: &PlanAnswer,
+) -> Result<Vec<Replacement>> {
+    let id_col = required_str(answer, "id_col")?.trim();
+    let time_col = required_str(answer, "time_col")?.trim();
+    validate_python_expr(id_col)?;
+    validate_python_expr(time_col)?;
+    let func = call.field("function").context("missing call function")?;
+    if func.kind() == "attribute" {
+        let recv = func.field("object").context("missing lag receiver")?;
+        let rewritten = if recv.kind() == "subscript" {
+            let base = recv
+                .field("value")
+                .context("missing frame before subscript")?;
+            let col = recv
+                .field("subscript")
+                .context("missing column subscript")?;
+            format!(
+                "{}.sort_values([{id_col}, {time_col}]).groupby({id_col})[{}]",
+                base.text(),
+                col.text()
+            )
+        } else {
+            format!(
+                "{}.sort_values([{id_col}, {time_col}]).groupby({id_col})",
+                recv.text()
+            )
+        };
+        return Ok(vec![Replacement {
+            range: recv.range(),
+            text: rewritten,
+        }]);
+    }
+    let model = call
+        .parent()
+        .filter(|p| p.kind() == "assignment")
+        .and_then(|a| a.field("left"))
+        .map(|n| n.text().into_owned())
+        .context("MLForecast call is not assigned to a model variable")?;
+    let fit_call = tree
+        .root()
+        .dfs()
+        .find(|n| {
+            n.kind() == "call"
+                && n.field("function").is_some_and(|f| {
+                    f.kind() == "attribute"
+                        && f.field("object").is_some_and(|o| o.text() == model)
+                        && f.field("attribute").is_some_and(|a| a.text() == "fit")
+                })
+        })
+        .context("cannot locate matching model.fit(...) call")?;
+    let df_arg = syntax::keyword_arg(&fit_call, "df")
+        .or_else(|| {
+            fit_call.field("arguments").and_then(|a| {
+                a.named_children()
+                    .find(|c| c.kind() != "comment" && c.kind() != "keyword_argument")
+            })
+        })
+        .context("missing dataframe argument in model.fit(...)")?;
+    Ok(vec![Replacement {
+        range: df_arg.range(),
+        text: format!("{}.sort_values([{id_col}, {time_col}])", df_arg.text()),
+    }])
+}
+
+fn apply_calendar_freq_lag(
+    source: &str,
+    call: &Node<'_>,
+    answer: &PlanAnswer,
+) -> Result<Vec<Replacement>> {
+    let freq = required_str(answer, "freq")?.trim();
+    validate_python_expr(freq)?;
+    let func = call
+        .field("function")
+        .filter(|f| f.kind() == "attribute")
+        .context("missing method attribute")?;
+    let attr = func.field("attribute").context("missing method name")?;
+    if matches!(attr.text().as_ref(), "shift" | "pct_change")
+        && syntax::keyword_arg(call, "freq").is_none()
+        && let Some(rep) = insert_kwarg(call, source, "freq", freq)
+    {
+        return Ok(vec![rep]);
+    }
+    let recv = func.field("object").context("missing receiver")?;
+    let pos = recv.range().end;
+    Ok(vec![Replacement {
+        range: pos..pos,
+        text: format!(".asfreq({freq})"),
     }])
 }
 
@@ -1191,6 +1323,10 @@ pub(crate) fn rewrite_call_target_details(
             }],
             json!({ "bagging_class": "BaggingRegressor" }),
         ),
+        RewriteTargetMode::WaldTestRestrictions => (
+            vec![expr_hole("restrictions", "\"x1 = 0\"")],
+            json!({ "restrictions": "\"x1 = 0\"" }),
+        ),
     };
     (
         holes,
@@ -1212,7 +1348,23 @@ pub(crate) fn apply_rewrite_call_target(
         RewriteTargetMode::Iv2sls => apply_iv2sls(tree, source, node, answer),
         RewriteTargetMode::ReplaceMapeMetric => apply_replace_mape(node, answer),
         RewriteTargetMode::BootstrapBagging => apply_bootstrap_bagging(tree, source, node, answer),
+        RewriteTargetMode::WaldTestRestrictions => apply_wald_test_restrictions(node, answer),
     }
+}
+
+fn apply_wald_test_restrictions(node: &Node<'_>, answer: &PlanAnswer) -> Result<Vec<Replacement>> {
+    let restrictions = required_str(answer, "restrictions")?.trim();
+    validate_python_expr(restrictions)?;
+    let call = target_call(node).context("not inside a call")?;
+    let recv = call
+        .field("function")
+        .filter(|f| f.kind() == "attribute")
+        .and_then(|f| f.field("object"))
+        .context("missing model receiver before .compare_f_test")?;
+    Ok(vec![Replacement {
+        range: call.range(),
+        text: format!("{}.wald_test({restrictions}, scalar=True)", recv.text()),
+    }])
 }
 
 fn apply_shap_bar_plot(node: &Node<'_>, answer: &PlanAnswer) -> Result<Vec<Replacement>> {

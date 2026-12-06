@@ -797,7 +797,8 @@ impl ScanCache<'_> {
     ) -> Option<(Fixed, Linted)> {
         let language = language_of(file.path);
         let mut count = 0;
-        let settings = Settings::default();
+        let default_settings = Settings::default();
+        let active_settings = report.unwrap_or(&default_settings);
         for _ in 0..MAX_FIX_PASSES {
             if !self.catalog.packs.iter().any(|pack| {
                 pack.may_apply(&source, language)
@@ -813,15 +814,13 @@ impl ScanCache<'_> {
             }
             let mode = self.fix_mode(allowed, &source);
             let mut analysis =
-                analyze_parsed(file, &parsed, self, &settings, mode, ReportMode::Full);
+                analyze_parsed(file, &parsed, self, active_settings, mode, ReportMode::Full);
             let Some((next, applied)) =
                 validated_batch(&parsed, &mut analysis, allowed, &mut record)
             else {
                 let linted = match report {
                     None => Linted::default(),
-                    Some(requested) if mode == Edits::Report && requested == &settings => {
-                        analysis.in_source_order()
-                    }
+                    Some(_) if mode == Edits::Report => analysis.in_source_order(),
                     Some(requested) => analyze_parsed(
                         file,
                         &parsed,
@@ -1047,7 +1046,12 @@ fn resolve_rule_message(
     Some(rule.config.get_message(m))
 }
 
-fn citation_findings(node: &Node<'_>, source: &str, issue: &Issue) -> Vec<Found> {
+fn citation_findings(
+    node: &Node<'_>,
+    source: &str,
+    issue: &Issue,
+    mut doc_fix: Option<Fix>,
+) -> Vec<Found> {
     let start = node.start_pos();
     crate::reference_rules::citation_ranges(node)
         .into_iter()
@@ -1069,7 +1073,7 @@ fn citation_findings(node: &Node<'_>, source: &str, issue: &Issue) -> Vec<Found>
                     message: None,
                 }],
                 range,
-                fix: None,
+                fix: doc_fix.take(),
                 fix_plan: None,
             }
         })
@@ -1505,7 +1509,7 @@ fn push_matched_found(
     mode: ReportMode,
 ) {
     if rule.id.package() == "python" && rule.id.name() == "citation-outside-references" {
-        found.extend(citation_findings(m, src, &issue));
+        found.extend(citation_findings(m, src, &issue, fix));
         return;
     }
     let labels = match mode {

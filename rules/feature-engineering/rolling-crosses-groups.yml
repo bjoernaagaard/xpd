@@ -4,3 +4,8 @@ severity: error
 message: Keep the rolling window within the declared panel groups.
 rule:
   pattern: $INPUT.rolling($$$WINDOW)
+metadata:
+  fixPlan:
+    kind: chainReceiverMethod
+    mode: groupbyRolling
+    evidence: groupCandidates
