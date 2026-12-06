@@ -8,3 +8,6 @@ rule:
 metadata:
   fix: unsafe
   structuralFix: unpack-dict
+  fixPlan:
+    kind: refactorBrief
+    contract: Build the unpacked dictionary in an explicit loop before merging it.

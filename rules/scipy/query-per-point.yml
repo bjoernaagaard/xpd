@@ -121,3 +121,8 @@ utils:
       has:
         kind: import_from_statement
         all: [{ has: { field: module_name, regex: '^scipy\.spatial$' } }, { has: { kind: dotted_name, pattern: $K } }]
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "tree.query(points)"

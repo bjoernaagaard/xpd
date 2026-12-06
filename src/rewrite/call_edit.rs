@@ -80,11 +80,17 @@ pub(crate) struct CallEditSpec {
     #[serde(default)]
     pub(crate) delete_kwarg: Vec<String>,
     #[serde(default)]
+    pub(crate) delete_positional: Vec<usize>,
+    #[serde(default)]
     pub(crate) map_kwarg_value: BTreeMap<String, KwargValueMap>,
     #[serde(default)]
     pub(crate) invert_bool_kwarg: Option<KwargInvert>,
     #[serde(default)]
     pub(crate) positional_to_kwarg: Option<PositionalToKwarg>,
+    #[serde(default)]
+    pub(crate) positional_to_kwargs: Vec<PositionalToKwarg>,
+    #[serde(default)]
+    pub(crate) chain_method: Option<String>,
 }
 
 /// Finds the enclosing `call` node for a matched call, callee attribute, or argument node.
@@ -179,6 +185,12 @@ pub(crate) fn apply_call_edit(
             source,
             &pending_inserts,
         )?);
+    }
+    if let Some(chain) = &spec.chain_method {
+        edits.push(Replacement {
+            range: call.range().end..call.range().end,
+            text: chain.clone(),
+        });
     }
     if edits.is_empty() {
         return None;
@@ -288,20 +300,28 @@ fn apply_positional_and_deletes(
     source: &str,
     edits: &mut Vec<Replacement>,
 ) -> Option<()> {
-    if let Some(pos) = &spec.positional_to_kwarg {
+    let positional = positional_args(items);
+    let has_other_ops = !spec.delete_kwarg.is_empty()
+        || !spec.delete_positional.is_empty()
+        || !spec.rename_kwarg.is_empty()
+        || spec.rename_call.is_some();
+    for pos in spec
+        .positional_to_kwarg
+        .iter()
+        .chain(spec.positional_to_kwargs.iter())
+    {
         if existing_kwargs.iter().any(|k| k == &pos.name) {
+            if has_other_ops {
+                continue;
+            }
             return None;
         }
-        let positional: Vec<&Node<'_>> = items
-            .iter()
-            .take_while(|n| {
-                !matches!(
-                    n.kind().as_ref(),
-                    "keyword_argument" | "list_splat" | "dictionary_splat"
-                )
-            })
-            .collect();
-        let arg = positional.get(pos.index)?;
+        let Some(arg) = positional.get(pos.index) else {
+            if has_other_ops {
+                continue;
+            }
+            return None;
+        };
         edits.push(Replacement {
             range: arg.range().start..arg.range().start,
             text: format!("{}=", pos.name),
@@ -321,6 +341,11 @@ fn apply_positional_and_deletes(
                 .then_some(idx)
         })
         .collect();
+    for &pos_idx in &spec.delete_positional {
+        if pos_idx < positional.len() {
+            delete_indices.push(pos_idx);
+        }
+    }
     delete_indices.sort_unstable();
     delete_indices.dedup();
     let mut run_idx = 0;

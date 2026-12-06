@@ -5,6 +5,10 @@ message: A bare @log_step_extra takes the decorated function as a log function, 
 rule:
   kind: decorator
   regex: '^@\s*(\w+\.)*log_step_extra\s*(#[^\n]*)?$'
+metadata:
+  fixPlan:
+    kind: replaceNode
+    defaultValue: "@log_step_extra()"
 ---
 id: log-step-extra-bare
 language: python

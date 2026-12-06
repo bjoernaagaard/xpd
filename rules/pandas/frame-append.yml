@@ -60,3 +60,8 @@ rule:
               - has: { field: arguments, has: { nthChild: 1, not: { any: [{ kind: dictionary }, { kind: list }, { kind: list_splat }, { kind: dictionary_splat }, { kind: keyword_argument }] } } }
 constraints:
   OBJ: { not: { regex: '(^\w*(np|numpy)$|\.(index|columns)$)' } }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "pd.concat([df, other], ignore_index=True)"

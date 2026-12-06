@@ -10,6 +10,11 @@ constraints:
   X: { regex: '(?i)(^|[^a-z])test([^a-z]|$)', not: { any: [{ regex: '(?i)train|_and_|_all|full|combined|concat|append|stack|r_\[' }, { has: { stopBy: end, kind: string, regex: '(?i)test' } }] } }
   Y: { not: { kind: keyword_argument } }
   S: { not: { regex: '(?i)permutation' } }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "model.predict(X_test)"
 ---
 id: fit-on-test
 language: python
@@ -19,6 +24,11 @@ rule:
   pattern: $S.partial_fit($X, $$$REST)
 constraints:
   X: { regex: '(?i)(^|[^a-z])(test|holdout)([^a-z]|$)|(^|(^|[^a-z])(x|y|df|data)_)(val|valid|validation)([^a-z]|$)', not: { any: [{ regex: '(?i)train|concat|append|stack|r_\[' }, { has: { stopBy: end, kind: string, regex: '(?i)test' } }] } }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "model.predict(X_test)"
 ---
 id: fit-on-test
 language: python
@@ -53,6 +63,11 @@ utils:
           any: [{ kind: block }, { kind: module }]
           stopBy: end
           has: { kind: expression_statement, has: { kind: assignment, all: [{ has: { field: left, pattern: $S } }, { has: { field: right, kind: call, regex: '^[\w.]*(LabelBinarizer|MultiLabelBinarizer)\(' } }] } }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "transformer.transform(X_test)"
 ---
 id: fit-on-test
 language: python
@@ -75,6 +90,11 @@ rule:
 constraints:
   X: { regex: '(?i)(^|[^a-z])(test|holdout)([^a-z]|$)|(^|(^|[^a-z])(x|y|df|data)_)(val|valid|validation)([^a-z]|$)', not: { any: [{ regex: '(?i)train|concat|append|stack|r_\[' }, { has: { stopBy: end, kind: string, regex: '(?i)test' } }] } }
   S: { kind: call, regex: '(?i)encod|^(enc|te)$|select|kbest|rfe' }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "transformer.transform(X_test)"
 ---
 id: fit-on-test
 language: python
@@ -96,3 +116,8 @@ utils:
           any: [{ kind: block }, { kind: module }]
           stopBy: end
           has: { kind: expression_statement, has: { kind: assignment, all: [{ has: { field: left, pattern: $S } }, { has: { field: right, kind: call, regex: '^[\w.]*(LabelBinarizer|MultiLabelBinarizer)\(' } }] } }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "scaler.transform(X_test)"

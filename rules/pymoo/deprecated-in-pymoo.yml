@@ -26,7 +26,13 @@ rule:
     any:
       - inside: { kind: aliased_import, field: alias }
       - matches: deprecated-compat-code
-metadata: { since: "0.6.1.6" }
+metadata:
+  since: "0.6.1.6"
+  fix: unsafe
+  rewrite:
+    op: importMove
+    symbolMap:
+      StarmapParallelization: pymoo.parallelization
 ---
 id: deprecated-in-pymoo
 language: python
@@ -148,4 +154,8 @@ utils:
                   all:
                     - has: { field: left, pattern: $RES }
                     - not: { has: { field: right, kind: call, has: { field: function, regex: '^minimize$' } } }
-metadata: { since: "0.6.1.2" }
+metadata:
+  since: "0.6.1.2"
+  fixPlan:
+    kind: replaceNode
+    defaultValue: '"feas"'

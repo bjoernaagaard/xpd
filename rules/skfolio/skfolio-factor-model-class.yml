@@ -61,6 +61,10 @@ rule:
                       - regex: (^|\.)(?:MeanRisk|RiskBudgeting|MaximumDiversification|BenchmarkTracker|DistributionallyRobustCVaR|HierarchicalRiskParity|SchurComplementary|HierarchicalEqualRiskContribution|NestedClustersOptimization|StackingOptimization|EqualWeighted|InverseVolatility|Random)$
     - {not: {matches: skfolio-expected-exception}}
 metadata:
+  fixPlan:
+    kind: replaceNode
+    target: kwargValue
+    defaultValue: "TimeSeriesFactorModel()"
   since: 1.14.4
   holds:
     F:
@@ -123,6 +127,10 @@ rule:
                 has: {any: [{kind: keyword_argument}, {kind: list_splat}, {kind: dictionary_splat}, {kind: comment}]}
     - {not: {matches: skfolio-expected-exception}}
 metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "model.fit(X, factors=factors)"
   since: 1.14.4
   holds:
     MODEL:
@@ -207,6 +215,10 @@ rule:
                 has: {any: [{kind: keyword_argument}, {kind: list_splat}, {kind: dictionary_splat}, {kind: comment}]}
     - {not: {matches: skfolio-expected-exception}}
 metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "model.fit(X, factors=factors)"
   since: 1.14.4
   holds:
     MODEL:

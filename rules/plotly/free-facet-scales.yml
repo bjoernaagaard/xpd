@@ -106,4 +106,10 @@ utils:
       any:
         - has: { field: left, any: [{ pattern: $V }, { has: { stopBy: end, pattern: $V } }] }
         - has: { field: body, has: { stopBy: end, kind: assignment, has: { field: left, any: [{ pattern: $V }, { has: { stopBy: end, pattern: $V } }] } } }
-metadata: { style: house, holds: { FIG: { matches: figure-expr } } }
+metadata:
+  style: house
+  holds: { FIG: { matches: figure-expr } }
+  fixPlan:
+    kind: insertStatementBefore
+    template: "fig.update_yaxes(matches='y')"
+    defaultValue: "y"

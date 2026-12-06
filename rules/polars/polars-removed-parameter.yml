@@ -75,6 +75,10 @@ rule:
   - not:
       matches: polars-compatibility-guard
 metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [dtypes]
   since: '2.0'
   holds:
     F:
@@ -209,6 +213,13 @@ rule:
   - not:
       matches: polars-compatibility-guard
 metadata:
+  fixPlan:
+    kind: replaceCallArgs
+    deleteKwargs: [missing_utf8_is_empty_string]
+    slots:
+      - name: empty_string_is_null
+        kwarg: empty_string_is_null
+        default: "False"
   since: '2.0'
   holds:
     F:
@@ -343,6 +354,13 @@ rule:
   - not:
       matches: polars-compatibility-guard
 metadata:
+  fixPlan:
+    kind: replaceCallArgs
+    deleteKwargs: [allow_missing_columns]
+    slots:
+      - name: missing_columns
+        kwarg: missing_columns
+        default: '"insert"'
   since: '2.0'
   holds:
     F:
@@ -567,6 +585,10 @@ rule:
   - not:
       matches: polars-compatibility-guard
 metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [rechunk]
   since: '2.0'
   holds:
     F:
@@ -653,6 +675,10 @@ rule:
   - not:
       matches: polars-compatibility-guard
 metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [join_nulls]
   since: '2.0'
   holds:
     R:
@@ -739,6 +765,10 @@ rule:
   - not:
       matches: polars-compatibility-guard
 metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [columns]
   since: '2.0'
   holds:
     R:
@@ -825,6 +855,10 @@ rule:
   - not:
       matches: polars-compatibility-guard
 metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [descending]
   since: '2.0'
   holds:
     R:
@@ -911,6 +945,10 @@ rule:
   - not:
       matches: polars-compatibility-guard
 metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [by]
   since: '2.0'
   holds:
     R:
@@ -1051,6 +1089,13 @@ rule:
   - not:
       matches: polars-compatibility-guard
 metadata:
+  fixPlan:
+    kind: replaceCallArgs
+    deleteKwargs: [streaming]
+    slots:
+      - name: engine
+        kwarg: engine
+        default: '"streaming"'
   since: '2.0'
   holds:
     R:
@@ -1185,6 +1230,13 @@ rule:
   - not:
       matches: polars-compatibility-guard
 metadata:
+  fixPlan:
+    kind: replaceCallArgs
+    deleteKwargs: [streaming]
+    slots:
+      - name: engine
+        kwarg: engine
+        default: '"streaming"'
   since: '2.0'
   holds:
     F:
@@ -1325,6 +1377,13 @@ rule:
   - not:
       matches: polars-compatibility-guard
 metadata:
+  fixPlan:
+    kind: replaceCallArgs
+    deleteKwargs: [tree_format]
+    slots:
+      - name: format
+        kwarg: format
+        default: '"tree"'
   since: '2.0'
   holds:
     R:
@@ -1360,6 +1419,13 @@ rule:
   - not:
       matches: polars-compatibility-guard
 metadata:
+  fixPlan:
+    kind: replaceCallArgs
+    deleteKwargs: [retries]
+    slots:
+      - name: storage_options
+        kwarg: storage_options
+        default: '{"max_retries": 3}'
   since: '2.0'
   holds:
     R:
@@ -1395,6 +1461,13 @@ rule:
   - not:
       matches: polars-compatibility-guard
 metadata:
+  fixPlan:
+    kind: replaceCallArgs
+    deleteKwargs: [retries]
+    slots:
+      - name: storage_options
+        kwarg: storage_options
+        default: '{"max_retries": 3}'
   since: '2.0'
   holds:
     R:
@@ -1580,6 +1653,10 @@ rule:
   - not:
       matches: polars-compatibility-guard
 metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [ordering]
   since: '2.0'
   holds:
     F:
@@ -1662,6 +1739,10 @@ rule:
   - not:
       matches: polars-compatibility-guard
 metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [width]
   since: '2.0'
   holds:
     F:
@@ -1769,6 +1850,10 @@ rule:
   - not:
       matches: polars-compatibility-guard
 metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [ddof]
   since: '2.0'
   holds:
     F:
@@ -1909,6 +1994,13 @@ rule:
   - not:
       matches: polars-compatibility-guard
 metadata:
+  fixPlan:
+    kind: replaceCallArgs
+    deleteKwargs: [return_as_string]
+    slots:
+      - name: return_type
+        kwarg: return_type
+        default: '"string"'
   since: '2.0'
   holds:
     R:
@@ -2049,6 +2141,13 @@ rule:
   - not:
       matches: polars-compatibility-guard
 metadata:
+  fixPlan:
+    kind: replaceCallArgs
+    deleteKwargs: [future]
+    slots:
+      - name: compat_level
+        kwarg: compat_level
+        default: "pl.CompatLevel.newest()"
   since: '2.0'
   holds:
     R:
@@ -2234,6 +2333,13 @@ rule:
   - not:
       matches: polars-compatibility-guard
 metadata:
+  fixPlan:
+    kind: replaceCallArgs
+    deleteKwargs: [no_optimization, type_coercion, predicate_pushdown, projection_pushdown, simplify_expression, slice_pushdown, comm_subplan_elim, comm_subexpr_elim, cluster_with_columns, collapse_joins, _eager, _type_check, _check_order]
+    slots:
+      - name: optimizations
+        kwarg: optimizations
+        default: "pl.QueryOptFlags()"
   since: '2.0'
   holds:
     R:
@@ -2413,6 +2519,13 @@ rule:
   - not:
       matches: polars-compatibility-guard
 metadata:
+  fixPlan:
+    kind: replaceCallArgs
+    deleteKwargs: [no_optimization, type_coercion, predicate_pushdown, projection_pushdown, simplify_expression, slice_pushdown, comm_subplan_elim, comm_subexpr_elim, cluster_with_columns, collapse_joins, _eager, _type_check, _check_order]
+    slots:
+      - name: optimizations
+        kwarg: optimizations
+        default: "pl.QueryOptFlags()"
   since: '2.0'
   holds:
     F:
@@ -2453,6 +2566,11 @@ rule:
   - not:
       matches: polars-compatibility-guard
 metadata:
+  fixPlan:
+    kind: injectCallArg
+    targetKwarg: n
+    replaceExisting: true
+    defaultValue: "1"
   since: '2.0'
   holds:
     R:

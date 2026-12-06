@@ -30,6 +30,11 @@ rule:
         any:
           - inside: { kind: decorator }
           - inside: { kind: call, field: function, inside: { kind: decorator } }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: statement
+    defaultValue: "pass"
 ---
 id: test-skip
 language: python

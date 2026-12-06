@@ -72,6 +72,11 @@ utils:
       stopBy: end
       kind: call
       has: { field: arguments, has: { kind: keyword_argument, all: [{ has: { field: name, regex: '^(x|y|z|lon|lat|r|theta|a|b|c|real|imag|locations)$' } }, { has: { field: value, any: [{ pattern: $D }, { has: { stopBy: end, kind: identifier, pattern: $D } }] } }] } }
+metadata:
+  fixPlan:
+    kind: injectCallArg
+    targetKwarg: sizemode
+    defaultValue: '"area"'
 ---
 id: marker-size-diameter
 language: python
@@ -129,6 +134,11 @@ utils:
       stopBy: end
       kind: call
       has: { field: arguments, has: { kind: keyword_argument, all: [{ has: { field: name, regex: '^(x|y|z|lon|lat|r|theta|a|b|c|real|imag|locations)$' } }, { has: { field: value, any: [{ pattern: $D }, { has: { stopBy: end, kind: identifier, pattern: $D } }] } }] } }
+metadata:
+  fixPlan:
+    kind: injectCallArg
+    targetKwarg: sizemode
+    defaultValue: '"area"'
 ---
 id: marker-size-diameter
 language: python

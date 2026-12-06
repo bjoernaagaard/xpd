@@ -40,6 +40,13 @@ rule:
             - {not: {matches: lgb-removed-keyword-error}}
     - matches: {lgb-before-api: {RECEIVER: {pattern: $VERSION_RECEIVER}, VERSION: {regex: '^["'']3\.["'']$'}}}
 metadata:
+  fixPlan:
+    kind: replaceCallArgs
+    deleteKwargs: [early_stopping_rounds, verbose_eval, fobj, learning_rates]
+    slots:
+      - name: callbacks
+        kwarg: callbacks
+        default: "[lgb.early_stopping(50)]"
   since: '4.0'
   unlessHolds:
     VERSION_RECEIVER: {kind: identifier}
@@ -62,6 +69,13 @@ rule:
           not: {matches: lgb-removed-keyword-error}
     - matches: {lgb-before-api: {RECEIVER: {pattern: $VERSION_RECEIVER}, VERSION: {regex: '^["'']3\.["'']$'}}}
 metadata:
+  fixPlan:
+    kind: replaceCallArgs
+    deleteKwargs: [evals_result]
+    slots:
+      - name: callbacks
+        kwarg: callbacks
+        default: "[lgb.record_evaluation(evals_result)]"
   since: '4.0'
   unlessHolds:
     VERSION_RECEIVER: {kind: identifier}
@@ -89,6 +103,13 @@ rule:
             - {not: {matches: lgb-removed-keyword-error}}
     - matches: {lgb-before-api: {RECEIVER: {pattern: $VERSION_RECEIVER}, VERSION: {regex: '^["'']3\.["'']$'}}}
 metadata:
+  fixPlan:
+    kind: replaceCallArgs
+    deleteKwargs: [early_stopping_rounds, verbose]
+    slots:
+      - name: callbacks
+        kwarg: callbacks
+        default: "[lgb.early_stopping(50)]"
   since: '4.0'
   unlessHolds:
     VERSION_RECEIVER: {kind: identifier}
@@ -111,6 +132,10 @@ rule:
           not: {matches: lgb-removed-keyword-error}
     - matches: {lgb-before-api: {RECEIVER: {pattern: $VERSION_RECEIVER}, VERSION: {regex: '^["''](3\.|4\.[0-5]\.)["'']$'}}}
 metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [feature_name, categorical_feature]
   since: '4.6'
   unlessHolds:
     VERSION_RECEIVER: {kind: identifier}

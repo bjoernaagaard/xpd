@@ -8,7 +8,7 @@ constraints:
 utils:
   object-dtype: { regex: '^(object|["'']object["'']|["'']O["'']|np\.object_|np\.dtype\(["'']O["'']\))$' }
 fix: pd.api.types.is_string_dtype($X)
-metadata: { fix: unsafe }
+metadata: { fix: unsafe, fixImports: [pd] }
 ---
 id: object-dtype-check
 language: python
@@ -20,7 +20,7 @@ constraints:
 utils:
   object-dtype: { regex: '^(object|["'']object["'']|["'']O["'']|np\.object_|np\.dtype\(["'']O["'']\))$' }
 fix: not pd.api.types.is_string_dtype($X)
-metadata: { fix: unsafe }
+metadata: { fix: unsafe, fixImports: [pd] }
 ---
 id: object-dtype-check
 language: python
@@ -34,6 +34,10 @@ constraints:
   O: { matches: object-dtype }
 utils:
   object-dtype: { regex: '^(object|["'']object["'']|["'']O["'']|np\.object_|np\.dtype\(["'']O["'']\))$' }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    defaultValue: 'df.select_dtypes(include=["object", "string"])'
 ---
 id: object-dtype-check
 language: python
@@ -88,7 +92,7 @@ rule:
 constraints:
   F: { regex: '(^|\.)is_object_dtype$' }
 fix: pd.api.types.is_string_dtype($X)
-metadata: { fix: unsafe }
+metadata: { fix: unsafe, fixImports: [pd] }
 ---
 id: object-dtype-check
 language: python
@@ -101,6 +105,10 @@ rule:
     - pattern: $X.dtype.name in $T
 constraints:
   T: { regex: '\bobject\b|["'']O["'']' }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    defaultValue: "pd.api.types.is_string_dtype(s)"
 ---
 id: object-dtype-check
 language: python
@@ -110,7 +118,7 @@ rule: { pattern: $X.dtype.name == $O }
 constraints:
   O: { regex: '^["'']object["'']$' }
 fix: pd.api.types.is_string_dtype($X)
-metadata: { fix: unsafe }
+metadata: { fix: unsafe, fixImports: [pd] }
 ---
 id: object-dtype-check
 language: python
@@ -120,7 +128,7 @@ rule: { pattern: $X.dtype.name != $O }
 constraints:
   O: { regex: '^["'']object["'']$' }
 fix: not pd.api.types.is_string_dtype($X)
-metadata: { fix: unsafe }
+metadata: { fix: unsafe, fixImports: [pd] }
 ---
 id: object-dtype-check
 language: python
@@ -195,3 +203,8 @@ constraints:
         - all:
             - any: [{ kind: list }, { kind: tuple }]
             - regex: '(object|["'']object["'']|["'']O["'']|np\.object_)\s*[,\])]'
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: 'df.select_dtypes(include=["object", "string"])'

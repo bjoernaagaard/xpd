@@ -2094,7 +2094,13 @@ fn plotly_pie_to_bar(matched: &Node<'_>, source: &str) -> Option<Vec<Replacement
         _ => return None,
     };
     let (_, kwargs) = split_call_args(&call)?;
-    let disallowed = [
+    if kwargs
+        .iter()
+        .any(|(k, _)| matches!(k.as_str(), "x" | "y" | "orientation"))
+    {
+        return None;
+    }
+    let drop_keys = [
         "hole",
         "pull",
         "domain",
@@ -2104,30 +2110,46 @@ fn plotly_pie_to_bar(matched: &Node<'_>, source: &str) -> Option<Vec<Replacement
         "sort",
         "scalegroup",
         "insidetextorientation",
-        "x",
-        "y",
-        "orientation",
     ];
-    if kwargs.iter().any(|(k, _)| disallowed.contains(&k.as_str())) {
-        return None;
-    }
-    let label_node = find_kwarg_node(&call, label_kw)?.field("name")?;
     let val_node = find_kwarg_node(&call, "values")?.field("name")?;
-    Some(vec![
+    let mut edits = vec![
         Replacement {
             range: attr.range(),
             text: new_fn.to_owned(),
-        },
-        Replacement {
-            range: label_node.range(),
-            text: "y".to_owned(),
         },
         Replacement {
             range: val_node.range(),
             text: "x".to_owned(),
         },
         insert_kwarg(&call, source, "orientation", "\"h\"")?,
-    ])
+    ];
+    if let Some(label_node) = find_kwarg_node(&call, label_kw).and_then(|n| n.field("name")) {
+        edits.push(Replacement {
+            range: label_node.range(),
+            text: "y".to_owned(),
+        });
+    }
+    let drop_list: Vec<String> = drop_keys
+        .iter()
+        .filter(|k| kwargs.iter().any(|(name, _)| name == *k))
+        .map(|k| (*k).to_owned())
+        .collect();
+    if !drop_list.is_empty() {
+        let drop_spec = crate::rewrite::call_edit::CallEditSpec {
+            delete_kwarg: drop_list,
+            ..Default::default()
+        };
+        if let Some(drop_edits) =
+            crate::rewrite::call_edit::apply_call_edit(&drop_spec, &call, source)
+        {
+            edits.extend(drop_edits);
+        }
+    }
+    edits.sort_by_key(|r| (r.range.start, r.range.end));
+    if edits.windows(2).any(|w| w[0].range.end > w[1].range.start) {
+        return None;
+    }
+    Some(edits)
 }
 
 /// Rewrites `px.bar_polar` / `go.Barpolar` into `px.bar` / `go.Bar`, bailing on polar-only kwargs.

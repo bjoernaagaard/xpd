@@ -10,6 +10,11 @@ rule:
 constraints:
   F: { regex: '(^|\.)(cross_val_score|cross_validate|GridSearchCV|RandomizedSearchCV|validation_curve|learning_curve|permutation_test_score|RFECV)$' }
   SC: { regex: '^.(r2|roc_auc\w*)\W?$' }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "cross_val_predict(estimator, X, y, cv=LeaveOneOut())"
 ---
 id: leave-one-out-score
 language: python

@@ -17,6 +17,9 @@ rule:
 metadata:
   fix: unsafe
   structuralFix: numpy-mask-per-label
+  fixPlan:
+    kind: refactorBrief
+    contract: Replace the per-label boolean mask loop with np.bincount or np.add.at.
 ---
 id: mask-per-label
 language: python
@@ -35,3 +38,6 @@ rule:
 metadata:
   fix: unsafe
   structuralFix: numpy-mask-per-label
+  fixPlan:
+    kind: refactorBrief
+    contract: Replace the per-label boolean mask loop with np.bincount or np.add.at.

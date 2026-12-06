@@ -22,3 +22,8 @@ rule:
           - { kind: attribute, has: { field: attribute, regex: '^get_feature_types$' } }
     - not:
         pattern: effector.utils.get_feature_types($$$A)
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: callee
+    defaultValue: "effector.ingestion.infer_feature_types"

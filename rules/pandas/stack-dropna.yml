@@ -5,6 +5,11 @@ message: stack no longer takes dropna and raises ValueError on pandas 3. Write s
 rule:
   pattern: $X.stack($$$ARGS)
   has: { field: arguments, has: { kind: keyword_argument, has: { field: name, regex: ^dropna$ } } }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [dropna]
 ---
 id: stack-dropna
 language: python

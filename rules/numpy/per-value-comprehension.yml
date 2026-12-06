@@ -263,6 +263,11 @@ utils:
     all:
       - has: { field: arguments, has: { kind: list_comprehension, all: [{ has: { kind: for_in_clause, has: { field: right, any: [{ kind: identifier }, { kind: attribute }], not: { regex: '\.(shape|strides)$' } } } }] } }
       - matches: whole-array-body
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "np.asarray(items)"
 ---
 id: per-value-comprehension
 language: python
@@ -529,6 +534,11 @@ utils:
     all:
       - has: { field: arguments, has: { kind: list_comprehension, has: { kind: for_in_clause, has: { field: right, pattern: range($$$R), not: { has: { stopBy: end, kind: call, not: { regex: '^len\(' } } } } } } }
       - matches: whole-array-body
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "np.arange(n)"
 ---
 id: per-value-comprehension
 language: python

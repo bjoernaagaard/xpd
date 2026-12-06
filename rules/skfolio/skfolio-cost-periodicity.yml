@@ -28,6 +28,10 @@ rule:
                       - {kind: tuple}
                   - {not: {regex: '^(?:None|[+-]?0(?:\.0*)?)$'}}
 metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "MeanRisk(management_fees=0.0)"
   since: 1.14.4
   holds:
     F:

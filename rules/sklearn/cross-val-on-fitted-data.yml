@@ -21,6 +21,9 @@ constraints:
 metadata:
   fix: unsafe
   structuralFix: wrap-prefit-in-pipeline
+  fixPlan:
+    kind: refactorBrief
+    contract: Move preprocessing or resampling inside a Pipeline so each CV fold fits only on training rows.
 ---
 id: cross-val-on-fitted-data
 language: python
@@ -37,6 +40,9 @@ constraints:
 metadata:
   fix: unsafe
   structuralFix: wrap-prefit-in-pipeline
+  fixPlan:
+    kind: refactorBrief
+    contract: Move preprocessing or resampling inside a Pipeline so each CV fold fits only on training rows.
 ---
 id: cross-val-on-fitted-data
 language: python
@@ -69,6 +75,9 @@ utils:
 metadata:
   fix: unsafe
   structuralFix: wrap-prefit-in-pipeline
+  fixPlan:
+    kind: refactorBrief
+    contract: Move preprocessing or resampling inside a Pipeline so each CV fold fits only on training rows.
 ---
 id: cross-val-on-fitted-data
 language: python
@@ -96,6 +105,9 @@ constraints:
 metadata:
   fix: unsafe
   structuralFix: wrap-prefit-in-pipeline
+  fixPlan:
+    kind: refactorBrief
+    contract: Move preprocessing or resampling inside a Pipeline so each CV fold fits only on training rows.
 ---
 id: cross-val-on-fitted-data
 language: python
@@ -131,3 +143,6 @@ utils:
 metadata:
   fix: unsafe
   structuralFix: wrap-prefit-in-pipeline
+  fixPlan:
+    kind: refactorBrief
+    contract: Move preprocessing or resampling inside a Pipeline so each CV fold fits only on training rows.

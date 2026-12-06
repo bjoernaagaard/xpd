@@ -39,7 +39,13 @@ utils:
       any:
         - all: [{ has: { field: attribute, regex: '^default$' } }, { has: { field: object, kind: attribute, all: [{ has: { field: attribute, regex: '^templates$' } }, { has: { field: object, matches: pio } }] } }]
         - all: [{ has: { field: attribute, regex: '^template$' } }, { has: { field: object, kind: attribute, all: [{ has: { field: attribute, regex: '^defaults$' } }, { has: { field: object, matches: { px: { ALIAS: { pattern: $PX } } } } }] } }]
-metadata: { style: house, unlessImported: { matches: sets-template } }
+metadata:
+  style: house
+  unlessImported: { matches: sets-template }
+  fixPlan:
+    kind: insertStatementBefore
+    template: "pio.templates.default = 'plotly_white'"
+    defaultValue: "plotly_white"
 ---
 id: default-template
 language: python
@@ -87,7 +93,13 @@ utils:
       kind: attribute
       any:
         - all: [{ has: { field: attribute, regex: '^default$' } }, { has: { field: object, kind: attribute, all: [{ has: { field: attribute, regex: '^templates$' } }, { has: { field: object, matches: pio } }] } }]
-metadata: { style: house, unlessImported: { matches: sets-template } }
+metadata:
+  style: house
+  unlessImported: { matches: sets-template }
+  fixPlan:
+    kind: insertStatementBefore
+    template: "pio.templates.default = 'plotly_white'"
+    defaultValue: "plotly_white"
 ---
 id: default-template
 language: python
@@ -136,7 +148,13 @@ utils:
       any:
         - all: [{ has: { field: attribute, regex: '^default$' } }, { has: { field: object, kind: attribute, all: [{ has: { field: attribute, regex: '^templates$' } }, { has: { field: object, matches: pio } }] } }]
         - all: [{ has: { field: attribute, regex: '^template$' } }, { has: { field: object, kind: attribute, all: [{ has: { field: attribute, regex: '^defaults$' } }, { has: { field: object, matches: { px: { ALIAS: { pattern: $PX } } } } }] } }]
-metadata: { style: house, unlessImported: { matches: sets-template } }
+metadata:
+  style: house
+  unlessImported: { matches: sets-template }
+  fixPlan:
+    kind: insertStatementBefore
+    template: "pio.templates.default = 'plotly_white'"
+    defaultValue: "plotly_white"
 ---
 id: default-template
 language: python

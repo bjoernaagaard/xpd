@@ -41,6 +41,14 @@ rule:
 constraints:
   F: { regex: '(^|\.)(cross_val_score|cross_validate|cross_val_predict|learning_curve|validation_curve|permutation_test_score)$' }
   K: { regex: '(^|\.)(StratifiedKFold|ShuffleSplit|StratifiedShuffleSplit|RepeatedKFold|RepeatedStratifiedKFold|TimeSeriesSplit|LeaveOneOut|LeavePOut|PredefinedSplit)$' }
+metadata:
+  fixPlan:
+    kind: chooseKwargEnum
+    kwarg: cv
+    replaceExisting: true
+    choices:
+      - "GroupKFold(n_splits=5)"
+      - "StratifiedGroupKFold(n_splits=5)"
 ---
 id: groups-ignored
 language: python
@@ -103,6 +111,13 @@ rule:
     - pattern: $K($$$KA).split($$$S, groups=$G)
 constraints:
   K: { regex: '(^|\.)(KFold|StratifiedKFold|ShuffleSplit|StratifiedShuffleSplit|RepeatedKFold|RepeatedStratifiedKFold|TimeSeriesSplit|LeaveOneOut|LeavePOut)$' }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    choices:
+      - "GroupKFold(n_splits=5).split(X, y, groups)"
+      - "StratifiedGroupKFold(n_splits=5).split(X, y, groups)"
 ---
 id: groups-ignored
 language: python
@@ -118,6 +133,13 @@ rule:
 constraints:
   V: { kind: identifier }
   K: { regex: '(^|\.)(KFold|StratifiedKFold|ShuffleSplit|StratifiedShuffleSplit|RepeatedKFold|RepeatedStratifiedKFold|TimeSeriesSplit|LeaveOneOut|LeavePOut)$' }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    choices:
+      - "GroupKFold(n_splits=5).split(X, y, groups)"
+      - "StratifiedGroupKFold(n_splits=5).split(X, y, groups)"
 ---
 id: groups-ignored
 language: python
@@ -135,6 +157,14 @@ constraints:
   F: { regex: '(^|\.)(cross_val_score|cross_validate|cross_val_predict|learning_curve|validation_curve|permutation_test_score)$' }
   V: { kind: identifier }
   K: { regex: '(^|\.)(KFold|StratifiedKFold|ShuffleSplit|StratifiedShuffleSplit|RepeatedKFold|RepeatedStratifiedKFold|TimeSeriesSplit|LeaveOneOut|LeavePOut|PredefinedSplit)$' }
+metadata:
+  fixPlan:
+    kind: chooseKwargEnum
+    kwarg: cv
+    replaceExisting: true
+    choices:
+      - "GroupKFold(n_splits=5)"
+      - "StratifiedGroupKFold(n_splits=5)"
 ---
 id: groups-ignored
 language: python
@@ -201,3 +231,8 @@ utils:
       - kind: integer
       - kind: call
         has: { field: function, regex: '(^|\.)(KFold|StratifiedKFold|ShuffleSplit|StratifiedShuffleSplit|RepeatedKFold|RepeatedStratifiedKFold|TimeSeriesSplit|LeaveOneOut|LeavePOut)$' }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "search.fit(X, y, groups=groups)"

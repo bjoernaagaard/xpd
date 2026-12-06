@@ -11,7 +11,12 @@ rule:
   not: { matches: expected-to-raise }
 utils:
   lm-class: { any: [{ regex: '(^|\.)(PanelOLS|PooledOLS|RandomEffects|BetweenOLS|FirstDifferenceOLS|FamaMacBeth|IVLIML|IVGMMCUE|IVJIVE|AbsorbingLS|IV3SLS|IVSystemGMM|TradedFactorModel|LinearFactorModel|LinearFactorModelGMM)$' }, { all: [{ regex: '(^|\.)(OLS|IV2SLS|IVGMM|SUR)$' }, { matches: from-linearmodels }] }] }
-metadata: { since: "4.18" }
+metadata:
+  since: "4.18"
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "from linearmodels.shared.exceptions import MissingValueWarning"
 ---
 id: removed-in-linearmodels
 language: python

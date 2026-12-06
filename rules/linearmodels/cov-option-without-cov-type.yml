@@ -37,6 +37,13 @@ rule:
     - not: { matches: expected-to-raise }
 utils:
   lm-class: { any: [{ regex: '(^|\.)(PanelOLS|PooledOLS|RandomEffects|BetweenOLS|FirstDifferenceOLS|IVLIML|IVGMMCUE|IVJIVE|AbsorbingLS|IV3SLS|IVSystemGMM)$' }, { all: [{ regex: '(^|\.)(OLS|IV2SLS|IVGMM|SUR)$' }, { matches: from-linearmodels }] }] }
+metadata:
+  fixPlan:
+    kind: chooseKwargEnum
+    kwarg: cov_type
+    replaceExisting: true
+    choices:
+      - '"clustered"'
 ---
 id: cov-option-without-cov-type
 language: python
@@ -77,6 +84,13 @@ rule:
     - not: { matches: expected-to-raise }
 utils:
   lm-class: { any: [{ regex: '(^|\.)(PanelOLS|PooledOLS|RandomEffects|BetweenOLS|FirstDifferenceOLS|IVLIML|IVGMMCUE|IVJIVE|AbsorbingLS|IV3SLS|IVSystemGMM)$' }, { all: [{ regex: '(^|\.)(OLS|IV2SLS|IVGMM|SUR)$' }, { matches: from-linearmodels }] }] }
+metadata:
+  fixPlan:
+    kind: chooseKwargEnum
+    kwarg: cov_type
+    replaceExisting: true
+    choices:
+      - '"kernel"'
 ---
 id: cov-option-without-cov-type
 language: python
@@ -117,6 +131,13 @@ rule:
     - not: { has: { field: arguments, has: { nthChild: { position: 1, ofRule: { not: { any: [{ kind: comment }, { kind: line_continuation }] } } }, not: { kind: keyword_argument } } } }
 utils:
   lm-class: { any: [{ regex: '(^|\.)(FamaMacBeth)$' }] }
+metadata:
+  fixPlan:
+    kind: chooseKwargEnum
+    kwarg: cov_type
+    replaceExisting: true
+    choices:
+      - '"kernel"'
 ---
 id: cov-option-without-cov-type
 language: python
@@ -159,3 +180,10 @@ rule:
     - not: { matches: expected-to-raise }
 utils:
   lm-class: { any: [{ regex: '(^|\.)(TradedFactorModel|LinearFactorModel|LinearFactorModelGMM)$' }] }
+metadata:
+  fixPlan:
+    kind: chooseKwargEnum
+    kwarg: cov_type
+    replaceExisting: true
+    choices:
+      - '"kernel"'

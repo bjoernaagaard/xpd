@@ -53,3 +53,7 @@ utils:
           kind: module
           stopBy: end
           has: { stopBy: end, kind: import_from_statement, regex: '^from\s+pymoo\.mcdm\.pseudo_weights\s+import\b[^#]*\bPseudoWeights\b' }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    defaultValue: "0.5"

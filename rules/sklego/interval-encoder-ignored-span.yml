@@ -31,6 +31,10 @@ metadata:
   rewrite:
     op: callEdit
     deleteKwarg: [span]
+    deletePositional: [1]
+    positionalToKwarg:
+      index: 2
+      name: method
 ---
 id: interval-encoder-ignored-span
 language: python
@@ -66,3 +70,7 @@ metadata:
   rewrite:
     op: callEdit
     deleteKwarg: [span]
+    deletePositional: [1]
+    positionalToKwarg:
+      index: 2
+      name: method

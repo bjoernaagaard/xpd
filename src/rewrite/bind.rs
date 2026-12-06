@@ -88,10 +88,28 @@ pub(super) fn sort(
     index: &FileIndex<'_>,
 ) -> Option<Vec<crate::scan::Replacement>> {
     use super::CoreStructuralFix as StructuralFix;
-    use super::scope::{direct_value, enclosing_statement};
+    use super::scope::enclosing_statement;
     use crate::scan::Replacement;
     let (stmt, _, indent) = enclosing_statement(matched, source)?;
-    if direct_value(&stmt)?.range() != matched.range() {
+    if !matches!(
+        stmt.kind().as_ref(),
+        "return_statement" | "expression_statement"
+    ) || matched
+        .ancestors()
+        .take_while(|a| a.range() != stmt.range())
+        .any(|a| {
+            matches!(
+                a.kind().as_ref(),
+                "lambda"
+                    | "conditional_expression"
+                    | "boolean_operator"
+                    | "list_comprehension"
+                    | "dictionary_comprehension"
+                    | "set_comprehension"
+                    | "generator_expression"
+            )
+        })
+    {
         return None;
     }
     let env = matched.get_env();

@@ -211,27 +211,33 @@ fn plotly_small_bar_to_table(matched: &Node<'_>) -> Option<Vec<Replacement>> {
     let call = target_call(matched)?;
     let func = call.field("function")?;
     let fn_name = leaf_name(&func)?;
-    if !matches!(fn_name.as_str(), "bar" | "Bar") {
+    if !matches!(fn_name.as_str(), "bar" | "Bar" | "pie" | "Pie") {
         return None;
     }
     let (pos, kwargs) = split_call_args(&call)?;
     if !pos.is_empty() {
         return None;
     }
-    let is_horiz = find_kw(&kwargs, "orientation")
-        .and_then(|v| string_literal(v))
-        .is_some_and(|s| s == "h");
-    let (names_expr, vals_expr) = if is_horiz {
-        (find_kw(&kwargs, "y")?, find_kw(&kwargs, "x")?)
-    } else {
-        (find_kw(&kwargs, "x")?, find_kw(&kwargs, "y")?)
+    let (names_expr, vals_expr) = match fn_name.as_str() {
+        "pie" => (find_kw(&kwargs, "names")?, find_kw(&kwargs, "values")?),
+        "Pie" => (find_kw(&kwargs, "labels")?, find_kw(&kwargs, "values")?),
+        _ => {
+            let is_horiz = find_kw(&kwargs, "orientation")
+                .and_then(|v| string_literal(v))
+                .is_some_and(|s| s == "h");
+            if is_horiz {
+                (find_kw(&kwargs, "y")?, find_kw(&kwargs, "x")?)
+            } else {
+                (find_kw(&kwargs, "x")?, find_kw(&kwargs, "y")?)
+            }
+        }
     };
     let table = format!(
         "go.Table(cells=dict(values=[{}, {}]))",
         names_expr.text(),
         vals_expr.text()
     );
-    let text = if fn_name == "bar" {
+    let text = if matches!(fn_name.as_str(), "bar" | "pie") {
         format!("go.Figure({table})")
     } else {
         table
@@ -287,6 +293,30 @@ fn plotly_direct_line_labels(matched: &Node<'_>) -> Option<Vec<Replacement>> {
         return Some(vec![Replacement {
             range: end..end,
             text: ".update_layout(showlegend=False)".to_owned(),
+        }]);
+    }
+    if fn_name == "add_trace" {
+        let (pos, _) = split_call_args(&call)?;
+        let trace = pos.first().filter(|n| n.kind() == "call")?;
+        let (_, t_kw) = split_call_args(trace)?;
+        let end = call.range().end;
+        let chain = if let (Some(x), Some(y), Some(name)) = (
+            find_kw(&t_kw, "x"),
+            find_kw(&t_kw, "y"),
+            find_kw(&t_kw, "name"),
+        ) {
+            format!(
+                ".update_layout(showlegend=False).add_annotation(x={}[-1], y={}[-1], text={}, showarrow=False)",
+                x.text(),
+                y.text(),
+                name.text()
+            )
+        } else {
+            ".update_layout(showlegend=False)".to_owned()
+        };
+        return Some(vec![Replacement {
+            range: end..end,
+            text: chain,
         }]);
     }
     None

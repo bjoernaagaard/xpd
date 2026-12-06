@@ -102,6 +102,10 @@ rule:
           field: attribute
           regex: ^(filter|select)$
 metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "pl.scan_parquet(path)"
   holds:
     R:
       matches: polars-dataframe

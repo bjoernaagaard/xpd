@@ -90,6 +90,10 @@ rule:
           stopBy: end
           kind: assignment
           has: { field: type, regex: '\bfloat\b' }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    defaultValue: "a / b"
 ---
 id: same-type-conversion
 language: python

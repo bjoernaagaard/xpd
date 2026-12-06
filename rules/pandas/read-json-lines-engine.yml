@@ -25,3 +25,8 @@ rule:
     - pattern: "$PD.DataFrame([json.loads($L) for $L in $F], $$$K)"
 constraints:
   PD: { regex: '^(pd|pandas)$' }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: 'pd.read_json(path, lines=True, engine="pyarrow")'

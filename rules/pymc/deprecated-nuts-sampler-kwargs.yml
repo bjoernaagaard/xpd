@@ -19,6 +19,14 @@ rule:
                   - has: { field: object, regex: '^(pm|pymc)$' }
                   - has: { field: attribute, regex: '^sample$' }
 metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "pm.sample(nuts={})"
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [nuts_sampler_kwargs]
   since: "6.0"
 ---
 id: deprecated-nuts-sampler-kwargs

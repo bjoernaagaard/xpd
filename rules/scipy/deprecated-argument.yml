@@ -176,6 +176,11 @@ rule:
                         - has: {field: alias, pattern: $F_AS}
 constraints:
   F: {regex: ^lombscargle$}
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [precenter]
 ---
 id: deprecated-argument
 language: python
@@ -270,6 +275,11 @@ rule:
           has: {kind: list_splat}
 constraints:
   F: {regex: ^lombscargle$}
+metadata:
+  fixPlan:
+    kind: injectCallArg
+    targetKwarg: normalize
+    defaultValue: "False"
 ---
 id: deprecated-argument
 language: python
@@ -452,6 +462,13 @@ rule:
           has: {kind: list_splat}
 constraints:
   F: {regex: ^qr$}
+metadata:
+  fixPlan:
+    kind: replaceCallArgs
+    slots:
+      - name: mode
+        kwarg: mode
+        default: "'full'"
 ---
 id: deprecated-argument
 language: python
@@ -537,7 +554,15 @@ rule:
                         - has: {field: alias, pattern: $F_AS}
 constraints:
   F: {regex: ^anderson_ksamp$}
-metadata: {since: '1.17'}
+metadata:
+  since: '1.17'
+  fixPlan:
+    kind: replaceCallArgs
+    deleteKwargs: [midrank]
+    slots:
+      - name: variant
+        kwarg: variant
+        default: "'midrank'"
 ---
 id: deprecated-argument
 language: python
@@ -632,7 +657,14 @@ rule:
           has: {kind: list_splat}
 constraints:
   F: {regex: ^anderson_ksamp$}
-metadata: {since: '1.17'}
+metadata:
+  since: '1.17'
+  fixPlan:
+    kind: replaceCallArgs
+    slots:
+      - name: variant
+        kwarg: variant
+        default: "'midrank'"
 ---
 id: deprecated-argument
 language: python
@@ -720,3 +752,12 @@ rule:
                         - has: {field: alias, pattern: $F_AS}
 constraints:
   F: {regex: ^linprog$}
+metadata:
+  fixPlan:
+    kind: chooseKwargEnum
+    kwarg: method
+    replaceExisting: true
+    choices:
+      - "'highs'"
+      - "'highs-ds'"
+      - "'highs-ipm'"

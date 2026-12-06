@@ -93,6 +93,11 @@ rule:
                           - regex: '^(\+|-|\*|/|//|%|\*\*|\(|\)|\[|\])$'
 constraints:
   R: { regex: '^[A-Za-z_]\w*$' }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "df['a'] + df['b']"
 ---
 id: apply-axis-1
 language: python
@@ -109,3 +114,8 @@ constraints:
     any:
       - kind: lambda
       - pattern: $SEP.join
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "df['a'] + df['b']"

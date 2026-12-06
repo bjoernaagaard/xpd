@@ -19,3 +19,6 @@ rule:
 metadata:
   fix: unsafe
   structuralFix: bind-argument
+  fixPlan:
+    kind: refactorBrief
+    contract: Bind the comprehension to a named local variable before the call.

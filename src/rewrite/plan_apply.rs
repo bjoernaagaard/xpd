@@ -16,7 +16,8 @@ use super::files::{
 use super::move_module::{SyntaxCheck, apply_move_plan, plan_move_module};
 use super::plan::{
     AnswerBundle, FixPlanSpec, PlanAnswer, PlanItem, SchemaTargetMode, collect_plans,
-    enclosing_refactor_target, node_at_range, sha256_hex, top_level_statement,
+    enclosing_refactor_target, node_at_range, resolve_replace_target, sha256_hex,
+    top_level_statement,
 };
 use super::plan_ops::{
     apply_add_newtypes, apply_cast_binary, apply_chain_method, apply_enum_dtype,
@@ -55,6 +56,9 @@ pub(crate) fn apply_answers(
         .collect();
     let workspace = Workspace::open(root.to_owned(), config, filters)?;
     let spec_lookup = build_spec_lookup(&workspace);
+    let scan_cache = crate::scan::ScanCache::new(&workspace.catalog);
+    let mut per_file_specs: BTreeMap<PathBuf, BTreeMap<(String, usize, usize), FixPlanSpec>> =
+        BTreeMap::new();
 
     let mut single_file_edits: BTreeMap<PathBuf, Vec<ByteEdit>> = BTreeMap::new();
     let mut manifest_updates: BTreeMap<PathBuf, String> = BTreeMap::new();
@@ -87,12 +91,16 @@ pub(crate) fn apply_answers(
                 item.file.display()
             )
         })?;
-        let spec = find_plan_spec(&spec_lookup, &item.rule, item.kind).with_context(|| {
-            format!(
-                "rule `{}` has no fixPlan specification of kind `{}`",
-                item.rule, item.kind
-            )
-        })?;
+        let spec = resolve_file_plan_spec(
+            &mut per_file_specs,
+            &scan_cache,
+            &workspace.settings,
+            &spec_lookup,
+            &disk,
+            item,
+            &source,
+            &tree,
+        )?;
         if matches!(spec, FixPlanSpec::RenameModule) {
             let target_rel = required_str(answer, "new_path")?;
             let target_abs = root.join(target_rel);
@@ -100,7 +108,7 @@ pub(crate) fn apply_answers(
             applied += 1;
             continue;
         }
-        let replacements = execute_single_file_plan(spec, &tree, &source, &node, answer)
+        let replacements = execute_single_file_plan(&spec, &tree, &source, &node, answer)
             .with_context(|| format!("failed executing plan `{}` ({})", item.plan_id, item.rule))?;
         let entry = single_file_edits.entry(disk).or_default();
         for rep in replacements {
@@ -360,6 +368,9 @@ fn execute_single_file_plan(
         FixPlanSpec::AddProjectDependency { .. } => {
             bail!("add-project-dependency plans target pyproject.toml manifests, not Python ASTs")
         }
+        FixPlanSpec::ReplaceNode {
+            choices, target, ..
+        } => apply_replace_node_plan(tree, node, choices, *target, answer),
         FixPlanSpec::RefactorBrief { .. } => {
             let replacement = required_str(answer, "replacement")?;
             let target = enclosing_refactor_target(node).unwrap_or_else(|| node.clone());
@@ -372,6 +383,111 @@ fn execute_single_file_plan(
             bail!("rename-module executes at workspace level, not single-file level")
         }
     }
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "resolves exact per-file plan specs from cached workspace state"
+)]
+fn resolve_file_plan_spec(
+    per_file_specs: &mut BTreeMap<PathBuf, BTreeMap<(String, usize, usize), FixPlanSpec>>,
+    scan_cache: &crate::scan::ScanCache<'_>,
+    settings: &crate::settings::Settings,
+    spec_lookup: &BTreeMap<(String, &'static str), FixPlanSpec>,
+    disk: &Path,
+    item: &PlanItem,
+    source: &str,
+    tree: &Root,
+) -> Result<FixPlanSpec> {
+    let file_specs = per_file_specs.entry(disk.to_path_buf()).or_insert_with(|| {
+        let file_ctx = File::on_disk(&item.file);
+        let linted = scan_cache.report_parsed(
+            file_ctx,
+            source,
+            tree,
+            settings,
+            crate::scan::ReportMode::Full,
+        );
+        linted
+            .found
+            .into_iter()
+            .filter_map(|f| {
+                let key = (f.id().to_string(), f.range.start, f.range.end);
+                Some((key, f.fix_plan?))
+            })
+            .collect()
+    });
+    file_specs
+        .get(&(item.rule.clone(), item.range.start, item.range.end))
+        .or_else(|| find_plan_spec(spec_lookup, &item.rule, item.kind))
+        .cloned()
+        .with_context(|| {
+            format!(
+                "rule `{}` has no fixPlan specification of kind `{}`",
+                item.rule, item.kind
+            )
+        })
+}
+
+fn apply_replace_node_plan(
+    tree: &Root,
+    node: &Node<'_>,
+    choices: &[String],
+    target: super::plan::ReplaceTarget,
+    answer: &PlanAnswer,
+) -> Result<Vec<Replacement>> {
+    let replacement = required_str(answer, "replacement")?.trim();
+    if !choices.is_empty() {
+        ensure!(
+            choices.iter().any(|c| c == replacement),
+            "replacement `{replacement}` is not among allowed choices {choices:?}"
+        );
+    }
+    let target_node = resolve_replace_target(node, target)
+        .context("matched node has no enclosing target for replace-node")?;
+    let text = if matches!(
+        target_node.kind().as_ref(),
+        "import_statement" | "import_from_statement"
+    ) && import_already_present(tree, replacement)
+    {
+        "pass".to_owned()
+    } else {
+        replacement.to_owned()
+    };
+    Ok(vec![Replacement {
+        range: target_node.range(),
+        text,
+    }])
+}
+
+fn import_already_present(tree: &Root, replacement: &str) -> bool {
+    let trimmed = replacement.trim();
+    if let Some(rest) = trimmed.strip_prefix("from ")
+        && let Some((module, names)) = rest.split_once(" import ")
+    {
+        let module = module.trim();
+        let wanted: Vec<&str> = names
+            .split(',')
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .collect();
+        return !wanted.is_empty()
+            && wanted.iter().any(|sym| {
+                tree.root().dfs().any(|n| {
+                    n.kind() == "import_from_statement"
+                        && n.field("module_name").is_some_and(|m| m.text() == module)
+                        && n.field_children("name").any(|item| item.text() == *sym)
+                })
+            });
+    }
+    if let Some(mod_name) = trimmed.strip_prefix("import ") {
+        let mod_name = mod_name.trim();
+        return tree.root().dfs().any(|n| {
+            n.kind() == "import_statement"
+                && n.field_children("name").any(|item| item.text() == mod_name)
+        });
+    }
+    false
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]

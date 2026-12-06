@@ -78,3 +78,8 @@ utils:
     all:
       - has: { field: function, regex: '^(pd|pandas)\.read_csv$' }
       - has: { field: arguments, has: { kind: keyword_argument, has: { field: name, regex: ^chunksize$ } } }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "pd.read_csv(path)"

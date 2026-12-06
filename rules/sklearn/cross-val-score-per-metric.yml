@@ -23,6 +23,9 @@ constraints:
 metadata:
   fix: unsafe
   structuralFix: sklearn-merge-cross-val-score
+  fixPlan:
+    kind: refactorBrief
+    contract: Merge repeated cross_val_score calls into one cross_validate call with a scoring list or dict.
 ---
 id: cross-val-score-per-metric
 language: python
@@ -49,6 +52,9 @@ constraints:
 metadata:
   fix: unsafe
   structuralFix: sklearn-merge-cross-val-score
+  fixPlan:
+    kind: refactorBrief
+    contract: Merge repeated cross_val_score calls into one cross_validate call with a scoring list or dict.
 ---
 id: cross-val-score-per-metric
 language: python
@@ -75,6 +81,9 @@ constraints:
 metadata:
   fix: unsafe
   structuralFix: sklearn-merge-cross-val-score
+  fixPlan:
+    kind: refactorBrief
+    contract: Merge repeated cross_val_score calls into one cross_validate call with a scoring list or dict.
 ---
 id: cross-val-score-per-metric
 language: python
@@ -101,3 +110,6 @@ constraints:
 metadata:
   fix: unsafe
   structuralFix: sklearn-merge-cross-val-score
+  fixPlan:
+    kind: refactorBrief
+    contract: Merge repeated cross_val_score calls into one cross_validate call with a scoring list or dict.

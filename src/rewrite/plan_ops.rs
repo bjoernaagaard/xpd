@@ -299,18 +299,22 @@ pub(crate) fn apply_insert_stmt_before(
 ) -> Result<Vec<Replacement>> {
     let expr = required_str(answer, "expr")?.trim();
     validate_python_expr(expr)?;
-    let call = target_call(node).context("matched node is not inside a call")?;
-    let receiver = call
-        .field("function")
-        .filter(|f| f.kind() == "attribute")
-        .and_then(|f| f.field("object"))
-        .map(|o| o.text().into_owned())
-        .context("call has no receiver object")?;
+    let rendered = if template.contains("{receiver}") {
+        let call = target_call(node).context("matched node is not inside a call")?;
+        let receiver = call
+            .field("function")
+            .filter(|f| f.kind() == "attribute")
+            .and_then(|f| f.field("object"))
+            .map(|o| o.text().into_owned())
+            .context("call has no receiver object")?;
+        template
+            .replace("{receiver}", &receiver)
+            .replace("{expr}", expr)
+    } else {
+        template.replace("{expr}", expr)
+    };
     let stmt = enclosing_statement_node(node).context("cannot locate enclosing statement")?;
     let indent = line_indent(source, stmt.range().start);
-    let rendered = template
-        .replace("{receiver}", &receiver)
-        .replace("{expr}", expr);
     Ok(vec![Replacement {
         range: stmt.range().start..stmt.range().start,
         text: format!("{rendered}\n{indent}"),
@@ -1570,7 +1574,12 @@ fn enclosing_statement_node<'t>(node: &Node<'t>) -> Option<Node<'t>> {
         .find(|n| {
             matches!(
                 n.kind().as_ref(),
-                "expression_statement" | "return_statement" | "for_statement" | "with_statement"
+                "expression_statement"
+                    | "return_statement"
+                    | "for_statement"
+                    | "with_statement"
+                    | "import_statement"
+                    | "import_from_statement"
             ) && n
                 .parent()
                 .is_some_and(|p| matches!(p.kind().as_ref(), "block" | "module"))

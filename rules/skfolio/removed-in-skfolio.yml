@@ -11,7 +11,16 @@ rule:
         field: arguments
         has: {all: [{kind: keyword_argument}, {has: {field: name, regex: '^(?:alpha)$'}}]}
     - {not: {matches: skfolio-expected-exception}}
-metadata: {since: '1.0', holds: {F: {regex: '(^|\.)(?:EWMu|EWCovariance)$'}}}
+metadata:
+  since: '1.0'
+  holds: {F: {regex: '(^|\.)(?:EWMu|EWCovariance)$'}}
+  fixPlan:
+    kind: replaceCallArgs
+    deleteKwargs: [alpha]
+    slots:
+      - name: half_life
+        kwarg: half_life
+        default: "40"
 ---
 id: removed-in-skfolio
 language: python
@@ -70,7 +79,18 @@ rule:
                 - {regex: '(?s)^'}
         - {has: {field: arguments, has: {any: [{kind: dictionary_splat}, {kind: list_splat}]}}}
     - {not: {matches: skfolio-expected-exception}}
-metadata: {since: '1.0', holds: {F: {regex: '(^|\.)(?:WalkForward)$'}}}
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "WalkForward(10, 20, expand_train=False)"
+  since: '1.0'
+  holds: {F: {regex: '(^|\.)(?:WalkForward)$'}}
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    renameKwarg:
+      expend_train: expand_train
 ---
 id: removed-in-skfolio
 language: python
@@ -143,7 +163,16 @@ rule:
             - {kind: line_continuation}
             - {all: [{kind: keyword_argument}, {has: {field: name, regex: '^(?:radius|geometry)$'}}]}
     - {not: {matches: skfolio-expected-exception}}
-metadata: {since: '1.0', holds: {F: {regex: '(^|\.)(?:UncertaintySet)$'}}}
+metadata:
+  since: '1.0'
+  holds: {F: {regex: '(^|\.)(?:UncertaintySet)$'}}
+  fixPlan:
+    kind: replaceCallArgs
+    deleteKwargs: [k, sigma]
+    slots:
+      - name: radius
+        kwarg: radius
+        default: "0.05"
 ---
 id: removed-in-skfolio
 language: python

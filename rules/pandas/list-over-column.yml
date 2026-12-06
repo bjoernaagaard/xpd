@@ -36,6 +36,10 @@ rule:
 constraints:
   C: { kind: string }
   DF: { regex: '(?i)(^|_)(df|frame)(_|\d|$)' }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    defaultValue: "df[col].tolist()"
 ---
 id: list-over-column
 language: python
@@ -55,3 +59,8 @@ rule:
 constraints:
   C: { kind: string }
   DF: { regex: '(?i)(^|_)(df|frame)(_|\d|$)' }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: statement
+    defaultValue: "out = df[col].tolist()"

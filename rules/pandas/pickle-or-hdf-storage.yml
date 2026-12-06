@@ -11,6 +11,9 @@ constraints:
 metadata:
   fix: unsafe
   structuralFix: pandas-pickle-hdf-roundtrip
+  fixPlan:
+    kind: refactorBrief
+    contract: Replace pickle or HDF5 DataFrame I/O with to_parquet() and read_parquet().
 ---
 id: pickle-or-hdf-storage
 language: python
@@ -26,3 +29,6 @@ constraints:
 metadata:
   fix: unsafe
   structuralFix: pandas-pickle-hdf-roundtrip
+  fixPlan:
+    kind: refactorBrief
+    contract: Replace pickle or HDF5 DataFrame I/O with to_parquet() and read_parquet().

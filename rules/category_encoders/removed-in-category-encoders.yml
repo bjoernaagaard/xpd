@@ -25,7 +25,6 @@ transform:
   REST:
     replace: { source: $KEPT, replace: ", $", by: "" }
 fix: $C($REST)
-
 ---
 id: removed-in-category-encoders
 language: python
@@ -39,7 +38,15 @@ rule:
     - not: { any: [{ inside: { kind: with_statement, stopBy: end, regex: '^with [^\n]*(assertRaises|pytest\.raises)' } }, { inside: { kind: try_statement, stopBy: end, has: { kind: except_clause } } }] }
     - has: { field: arguments, has: { kind: keyword_argument, has: { field: name, regex: '^impute_missing$' } } }
     - not: { all: [{ has: { field: arguments, has: { kind: keyword_argument, regex: '^impute_missing\s*=\s*True$' } } }, { not: { has: { field: arguments, has: { kind: keyword_argument, has: { field: name, regex: '^handle_missing$' } } } } }] }
-metadata: { since: "2.0" }
+metadata:
+  since: "2.0"
+  fixPlan:
+    kind: replaceCallArgs
+    deleteKwargs: [impute_missing]
+    slots:
+      - name: handle_missing
+        kwarg: handle_missing
+        default: '"value"'
 ---
 id: removed-in-category-encoders
 language: python
@@ -74,7 +81,6 @@ transform:
   REST:
     replace: { source: $KEPT, replace: ", $", by: "" }
 fix: $C($REST)
-
 ---
 id: removed-in-category-encoders
 language: python
@@ -88,7 +94,12 @@ rule:
     - not: { any: [{ inside: { kind: with_statement, stopBy: end, regex: '^with [^\n]*(assertRaises|pytest\.raises)' } }, { inside: { kind: try_statement, stopBy: end, has: { kind: except_clause } } }] }
     - has: { field: arguments, has: { kind: keyword_argument, has: { field: name, regex: '^randomized$' } } }
     - not: { has: { field: arguments, any: [{ has: { kind: keyword_argument, has: { field: name, regex: '^sigma$' } } }, { has: { kind: keyword_argument, regex: '^randomized\s*=\s*False$' } }] } }
-metadata: { since: "2.0" }
+metadata:
+  since: "2.0"
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [randomized]
 ---
 id: removed-in-category-encoders
 language: python
@@ -143,7 +154,12 @@ rule:
               - { kind: assignment, has: { field: left, kind: subscript, all: [{ has: { field: value, pattern: $DF } }, { has: { field: subscript, regex: '^["'']intercept["'']$' } }] } }
               - { kind: call, all: [{ has: { field: function, kind: attribute, all: [{ has: { field: object, pattern: $DF } }, { has: { field: attribute, regex: '^insert$' } }] } }, { has: { field: arguments, has: { kind: string, regex: '^["'']intercept["'']$' } } }] }
               - { kind: call, all: [{ has: { field: function, regex: '\.assign$' } }, { has: { field: arguments, has: { kind: keyword_argument, has: { field: name, regex: '^intercept$' } } } }] }
-metadata: { since: "2.7" }
+metadata:
+  since: "2.7"
+  fixPlan:
+    kind: replaceNode
+    target: statement
+    defaultValue: "pass"
 ---
 id: removed-in-category-encoders
 language: python
@@ -156,7 +172,6 @@ constraints:
   M: { regex: '^(index|count)$' }
 fix: list($E.feature_names_out_).$M($$$A)
 metadata: { fix: safe, since: "2.7" }
-
 ---
 id: removed-in-category-encoders
 language: python
@@ -167,7 +182,12 @@ rule:
   not: { any: [{ inside: { kind: with_statement, stopBy: end, regex: '^with [^\n]*(assertRaises|pytest\.raises)' } }, { inside: { kind: try_statement, stopBy: end, has: { kind: except_clause } } }] }
 constraints:
   M: { regex: '^(remove|append|extend|insert|pop)$' }
-metadata: { since: "2.7" }
+metadata:
+  since: "2.7"
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "list(encoder.feature_names_out_)"
 ---
 id: removed-in-category-encoders
 language: python
@@ -180,7 +200,6 @@ constraints:
   M: { regex: '^(index|count)$' }
 fix: list($E.get_feature_names_out()).$M($$$A)
 metadata: { fix: safe, since: "2.6.1" }
-
 ---
 id: removed-in-category-encoders
 language: python
@@ -191,4 +210,9 @@ rule:
   not: { any: [{ inside: { kind: with_statement, stopBy: end, regex: '^with [^\n]*(assertRaises|pytest\.raises)' } }, { inside: { kind: try_statement, stopBy: end, has: { kind: except_clause } } }] }
 constraints:
   M: { regex: '^(remove|append|extend|insert|pop)$' }
-metadata: { since: "2.6.1" }
+metadata:
+  since: "2.6.1"
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "list(encoder.get_feature_names_out())"

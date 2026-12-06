@@ -64,6 +64,11 @@ utils:
       any: [{ kind: attribute, has: { field: attribute, regex: '^(\w*Classifier|LogisticRegression(CV)?|SVC|NuSVC|LinearSVC|\w+NB)$' } }, { regex: '^(\w*Classifier|LogisticRegression(CV)?|SVC|NuSVC|LinearSVC|\w+NB)$' }]
 constraints:
   M: { regex: '^(\w*Regressor|LinearRegression|\w*Ridge(CV)?|Lasso(CV)?|ElasticNet(CV)?|SVR|NuSVR|LinearSVR)$' }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "ZeroInflatedRegressor(classifier=classifier, regressor=regressor)"
 ---
 id: zero-inflated-roles
 language: python
@@ -100,3 +105,8 @@ utils:
       any: [{ kind: attribute, has: { field: attribute, pattern: $M } }, { pattern: $M }]
 constraints:
   M: { regex: '^(\w*Classifier|LogisticRegression(CV)?|SVC|NuSVC|LinearSVC|\w+NB)$' }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "ZeroInflatedRegressor(classifier=classifier, regressor=regressor)"

@@ -124,7 +124,6 @@ transform:
 fix: $OBJ.$NEW
 metadata:
   fix: safe
-
 ---
 id: removed-in-scipy
 language: python
@@ -161,7 +160,6 @@ transform:
 fix: $NEW as $N
 metadata:
   fix: safe
-
 ---
 id: removed-in-scipy
 language: python
@@ -201,7 +199,6 @@ transform:
 fix: $NEW
 metadata:
   fix: safe
-
 ---
 id: removed-in-scipy
 language: python
@@ -319,7 +316,6 @@ transform:
 fix: $OBJ.$NEW
 metadata:
   fix: unsafe
-
 ---
 id: removed-in-scipy
 language: python
@@ -346,7 +342,6 @@ transform:
 fix: $NEW as $N
 metadata:
   fix: unsafe
-
 ---
 id: removed-in-scipy
 language: python
@@ -376,7 +371,6 @@ transform:
 fix: $NEW
 metadata:
   fix: unsafe
-
 ---
 id: removed-in-scipy
 language: python
@@ -494,7 +488,6 @@ transform:
 fix: $OBJ.$NEW
 metadata:
   fix: unsafe
-
 ---
 id: removed-in-scipy
 language: python
@@ -521,7 +514,6 @@ transform:
 fix: $NEW as $N
 metadata:
   fix: unsafe
-
 ---
 id: removed-in-scipy
 language: python
@@ -551,7 +543,6 @@ transform:
 fix: $NEW
 metadata:
   fix: unsafe
-
 ---
 id: removed-in-scipy
 language: python
@@ -674,7 +665,6 @@ transform:
 fix: $OBJ.$NEW
 metadata:
   fix: unsafe
-
 ---
 id: removed-in-scipy
 language: python
@@ -706,7 +696,6 @@ transform:
 fix: $NEW as $N
 metadata:
   fix: unsafe
-
 ---
 id: removed-in-scipy
 language: python
@@ -741,7 +730,6 @@ transform:
 fix: $NEW
 metadata:
   fix: unsafe
-
 ---
 id: removed-in-scipy
 language: python
@@ -853,7 +841,6 @@ rule:
 fix: $OBJ.windows.$N
 metadata:
   fix: safe
-
 ---
 id: removed-in-scipy
 language: python
@@ -965,7 +952,6 @@ rule:
 fix: $OBJ.windows.$N
 metadata:
   fix: unsafe
-
 ---
 id: removed-in-scipy
 language: python
@@ -999,7 +985,11 @@ rule:
             regex: ^scipy\.signal$
     - not:
         matches: compat-code
-
+metadata:
+  fix: unsafe
+  rewrite:
+    op: importMove
+    defaultModule: scipy.signal.windows
 ---
 id: removed-in-scipy
 language: python
@@ -1111,7 +1101,6 @@ rule:
 fix: $OBJ.mstats.$N
 metadata:
   fix: unsafe
-
 ---
 id: removed-in-scipy
 language: python
@@ -1145,7 +1134,11 @@ rule:
             regex: ^scipy\.stats$
     - not:
         matches: compat-code
-
+metadata:
+  fix: unsafe
+  rewrite:
+    op: importMove
+    defaultModule: scipy.stats.mstats
 ---
 id: removed-in-scipy
 language: python
@@ -1270,7 +1263,10 @@ transform:
       source: $H2
       replace: ^\w+$
       by: SciPy 1.18.1 has no public function of that name.
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    defaultValue: "scipy.integrate.simpson"
 ---
 id: removed-in-scipy
 language: python
@@ -1319,7 +1315,11 @@ transform:
       source: $H2
       replace: ^\w+$
       by: SciPy 1.18.1 has no public function of that name.
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "from scipy.integrate import simpson"
 ---
 id: removed-in-scipy
 language: python
@@ -1440,7 +1440,10 @@ transform:
       source: $H1
       replace: ^\w+$
       by: SciPy 1.18.1 has no public function of that name.
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    defaultValue: "scipy.interpolate.RegularGridInterpolator"
 ---
 id: removed-in-scipy
 language: python
@@ -1486,7 +1489,11 @@ transform:
       source: $H1
       replace: ^\w+$
       by: SciPy 1.18.1 has no public function of that name.
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "from scipy.interpolate import RegularGridInterpolator"
 ---
 id: removed-in-scipy
 language: python
@@ -1616,7 +1623,10 @@ transform:
       source: $H3
       replace: ^\w+$
       by: SciPy 1.18.1 has no public function of that name.
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    defaultValue: "scipy.signal"
 ---
 id: removed-in-scipy
 language: python
@@ -1807,7 +1817,11 @@ transform:
       source: $H3
       replace: ^\w+$
       by: SciPy 1.18.1 has no public function of that name.
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "import scipy.signal"
 ---
 id: removed-in-scipy
 language: python
@@ -2078,7 +2092,10 @@ transform:
       source: $H12
       replace: ^\w+$
       by: SciPy 1.18.1 has no public function of that name.
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    defaultValue: "scipy.special"
 ---
 id: removed-in-scipy
 language: python
@@ -2366,7 +2383,11 @@ transform:
       source: $H12
       replace: ^\w+$
       by: SciPy 1.18.1 has no public function of that name.
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "import scipy.special"
 ---
 id: removed-in-scipy
 language: python
@@ -2736,7 +2757,10 @@ transform:
       source: $H10
       replace: ^\w+$
       by: SciPy 1.18.1 has no public function of that name.
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    defaultValue: "scipy.stats"
 ---
 id: removed-in-scipy
 language: python
@@ -3177,7 +3201,11 @@ transform:
       source: $H10
       replace: ^\w+$
       by: SciPy 1.18.1 has no public function of that name.
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "import scipy.stats"
 ---
 id: removed-in-scipy
 language: python
@@ -3322,7 +3350,10 @@ transform:
       source: $H6
       replace: ^\w+$
       by: SciPy 1.18.1 has no public function of that name.
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    defaultValue: "scipy.linalg"
 ---
 id: removed-in-scipy
 language: python
@@ -3695,7 +3726,11 @@ transform:
       source: $H6
       replace: ^\w+$
       by: SciPy 1.18.1 has no public function of that name.
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "import scipy.linalg"
 ---
 id: removed-in-scipy
 language: python
@@ -3991,7 +4026,11 @@ transform:
       source: $H1
       replace: ^\w+$
       by: SciPy 1.18.1 has no public function of that name.
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "import scipy.sparse"
 ---
 id: removed-in-scipy
 language: python
@@ -4163,7 +4202,10 @@ transform:
       source: $H1
       replace: ^\w+$
       by: SciPy 1.18.1 has no public function of that name.
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    defaultValue: "scipy.spatial.distance"
 ---
 id: removed-in-scipy
 language: python
@@ -4207,7 +4249,11 @@ transform:
       source: $H1
       replace: ^\w+$
       by: SciPy 1.18.1 has no public function of that name.
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "import scipy.spatial.distance"
 ---
 id: removed-in-scipy
 language: python
@@ -4327,7 +4373,10 @@ transform:
       source: $H1
       replace: ^\w+$
       by: SciPy 1.18.1 has no public function of that name.
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    defaultValue: "scipy.optimize"
 ---
 id: removed-in-scipy
 language: python
@@ -4371,7 +4420,11 @@ transform:
       source: $H1
       replace: ^\w+$
       by: SciPy 1.18.1 has no public function of that name.
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "import scipy.optimize"
 ---
 id: removed-in-scipy
 language: python
@@ -4486,7 +4539,10 @@ transform:
       source: $N
       replace: ^\w+$
       by: SciPy 1.18.1 has no public function of that name.
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    defaultValue: "scipy.ndimage"
 ---
 id: removed-in-scipy
 language: python
@@ -4525,7 +4581,11 @@ transform:
       source: $N
       replace: ^\w+$
       by: SciPy 1.18.1 has no public function of that name.
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "import scipy.ndimage"
 ---
 id: removed-in-scipy
 language: python
@@ -4548,7 +4608,13 @@ rule:
     - inside:
         kind: import_from_statement
         field: module_name
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: import
+    choices:
+      - "import scipy.special"
+      - "import scipy.datasets"
 ---
 id: removed-in-scipy
 language: python
@@ -4582,7 +4648,13 @@ rule:
             regex: ^scipy$
     - not:
         matches: compat-code
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: import
+    choices:
+      - "import scipy.special"
+      - "import scipy.datasets"
 ---
 id: removed-in-scipy
 language: python
@@ -4755,7 +4827,12 @@ transform:
       source: $H10
       replace: ^\w+$
       by: SciPy 1.18.1 has no public function of that name.
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    choices:
+      - "scipy.special"
+      - "scipy.datasets"
 ---
 id: removed-in-scipy
 language: python
@@ -5000,7 +5077,6 @@ rule:
 fix: np.$N
 metadata:
   fix: safe
-
 ---
 id: removed-in-scipy
 language: python
@@ -5060,7 +5136,6 @@ rule:
 fix: np.$N
 metadata:
   fix: unsafe
-
 ---
 id: removed-in-scipy
 language: python
@@ -5094,7 +5169,11 @@ rule:
             regex: ^scipy$
     - not:
         matches: compat-code
-
+metadata:
+  fix: unsafe
+  rewrite:
+    op: importMove
+    defaultModule: numpy
 ---
 id: removed-in-scipy
 language: python
@@ -5207,7 +5286,10 @@ transform:
       source: $H10
       replace: ^\w+$
       by: SciPy 1.18.1 has no public function of that name.
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    defaultValue: "scipy"
 ---
 id: removed-in-scipy
 language: python
@@ -5421,3 +5503,8 @@ transform:
       source: $H10
       replace: ^\w+$
       by: SciPy 1.18.1 has no public function of that name.
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "import scipy"

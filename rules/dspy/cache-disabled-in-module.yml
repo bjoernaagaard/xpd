@@ -18,6 +18,11 @@ rule:
             - has: { kind: identifier, regex: '^Module$' }
             - has: { kind: attribute, has: { field: attribute, regex: '^Module$' } }
         stopBy: end
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: statement
+    defaultValue: "pass"
 ---
 id: cache-disabled-in-module
 language: python

@@ -23,6 +23,10 @@ rule:
   - not:
       pattern: $R.collect().lazy()
 metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "lf"
   holds:
     R:
       matches: polars-lazyframe

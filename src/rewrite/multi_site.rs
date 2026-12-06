@@ -175,9 +175,27 @@ pub(super) fn deprecated(call: &Node<'_>, source: &str) -> Option<Vec<Replacemen
     let args = call
         .field("arguments")?
         .named_children()
+        .filter(|n| n.kind() != "comment")
         .collect::<Vec<_>>();
-    let [message, category] = args.as_slice() else {
-        return None;
+    let mut pos_args = Vec::new();
+    let mut kw_category = None;
+    for arg in &args {
+        if arg.kind() == "keyword_argument" {
+            let kw_name = arg.field("name")?.text();
+            if kw_name == "category" {
+                kw_category = arg.field("value");
+            } else if kw_name != "stacklevel" {
+                return None;
+            }
+        } else {
+            pos_args.push(arg.clone());
+        }
+    }
+    let message = pos_args.first()?;
+    let category = match (pos_args.get(1), kw_category) {
+        (Some(cat), None) if pos_args.len() == 2 => cat.clone(),
+        (None, Some(cat)) if pos_args.len() == 1 => cat,
+        _ => return None,
     };
     if call.field("function")?.text() != "warnings.warn"
         || category.text() != "DeprecationWarning"
@@ -203,14 +221,15 @@ pub(super) fn deprecated(call: &Node<'_>, source: &str) -> Option<Vec<Replacemen
     let start = statement.range().start - indent_of(source, &statement)?.len();
     let end = statement.range().end;
     let newline = source[end..].find('\n')?;
-    if !source[end..end + newline].trim().is_empty() {
+    let trailing = source[end..end + newline].trim();
+    if !trailing.is_empty() && !trailing.starts_with('#') {
         return None;
     }
     Some(vec![
         insert_before(
             &function,
             source,
-            &format!("@deprecated({})", message.text()),
+            &format!("@warnings.deprecated({})", message.text()),
         )?,
         Replacement {
             range: start..end + newline + 1,

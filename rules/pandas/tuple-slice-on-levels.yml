@@ -73,3 +73,7 @@ utils:
     any:
       - not: { any: [{ pattern: slice($A) }, { pattern: 'slice($A, $B)' }, { pattern: 'slice($A, $B, $C)' }] }
       - has: { field: arguments, has: { any: [{ kind: keyword_argument }, { kind: list_splat }, { kind: dictionary_splat }] } }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    defaultValue: "pd.IndexSlice[:, :]"

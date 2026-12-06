@@ -26,3 +26,12 @@ rule:
     - not: { has: { field: arguments, has: { kind: keyword_argument, has: { field: name, regex: '^handle_unknown$' } } } }
     - not: { has: { field: arguments, has: { kind: dictionary_splat } } }
     - has: { field: arguments, has: { any: [{ kind: list_splat }, { kind: comment }, { kind: line_continuation }] } }
+metadata:
+  fixPlan:
+    kind: chooseKwargEnum
+    kwarg: handle_unknown
+    replaceExisting: true
+    choices:
+      - '"error"'
+      - '"value"'
+      - '"return_nan"'

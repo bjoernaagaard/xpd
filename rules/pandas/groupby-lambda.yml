@@ -111,7 +111,6 @@ utils:
           inside: { kind: keyword_argument, inside: { kind: argument_list, inside: { matches: reducer-call } } }
 fix: '"$R"'
 metadata: { fix: unsafe }
-
 ---
 id: groupby-lambda
 language: python
@@ -186,6 +185,11 @@ constraints:
   CALL: { regex: '\.resample\((?s:.*)\)(\[[^\]]*\])?\.(agg|apply)$' }
   NP: { regex: '^(np|numpy)$' }
   M: { regex: '^(median|std|var)$' }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: 'df.resample("D").agg("max")'
 ---
 id: groupby-lambda
 language: python
@@ -211,3 +215,8 @@ rule:
     - pattern: "$G.agg(lambda $X: ($CMP).mean())"
 constraints:
   CMP: { kind: comparison_operator, has: { nthChild: 1, pattern: $X } }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "(df['b'] > 0).groupby(df['k']).sum()"

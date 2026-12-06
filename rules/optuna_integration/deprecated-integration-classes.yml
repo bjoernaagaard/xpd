@@ -31,3 +31,8 @@ rule:
       - { kind: identifier, pattern: $C }
 constraints:
   C: { regex: '^(MLflowCallback|WeightsAndBiasesCallback|TensorBoardCallback|CometCallback|TrackioCallback|TensorFlowPruningHook)$' }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "callback"

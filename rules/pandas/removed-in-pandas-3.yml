@@ -116,6 +116,13 @@ utils:
       - kind: comment
       - kind: keyword_argument
         has: { field: name, regex: ^(method|limit|axis|inplace)$ }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    choices:
+      - "s.ffill()"
+      - "s.bfill()"
 ---
 id: removed-in-pandas-3
 language: python
@@ -234,6 +241,12 @@ rule:
         inside:
           kind: argument_list
           inside: { kind: call, has: { field: function, regex: '\.(resample|asfreq|shift|pct_change)$' } }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    choices:
+      - '"YE"'
+      - '"Y"'
 ---
 id: removed-in-pandas-3
 language: python
@@ -352,6 +365,14 @@ rule:
       - all:
           - regex: '^delim_whitespace\s*=\s*False$'
           - follows: { regex: '^,$' }
+metadata:
+  fixPlan:
+    kind: replaceCallArgs
+    deleteKwargs: [delim_whitespace]
+    slots:
+      - name: sep
+        kwarg: sep
+        default: 'r"\s+"'
 ---
 id: removed-in-pandas-3
 language: python
@@ -386,6 +407,11 @@ rule:
   has: { field: name, regex: '^(verbose|infer_datetime_format|mangle_dupe_cols)$' }
   not: { follows: { regex: '^,$' } }
   inside: { kind: argument_list, inside: { kind: call, has: { field: function, regex: '^(pd|pandas)\.read_(csv|table)$' } } }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [verbose, infer_datetime_format, mangle_dupe_cols]
 ---
 id: removed-in-pandas-3
 language: python
@@ -395,6 +421,14 @@ rule:
   kind: keyword_argument
   has: { field: name, regex: '^(error_bad_lines|warn_bad_lines|keep_date_col|prefix)$' }
   inside: { kind: argument_list, inside: { kind: call, has: { field: function, regex: '^(pd|pandas)\.read_(csv|table)$' } } }
+metadata:
+  fixPlan:
+    kind: replaceCallArgs
+    deleteKwargs: [error_bad_lines, warn_bad_lines, keep_date_col, prefix]
+    slots:
+      - name: on_bad_lines
+        kwarg: on_bad_lines
+        default: '"skip"'
 ---
 id: removed-in-pandas-3
 language: python
@@ -465,6 +499,11 @@ rule:
       - all:
           - regex: '^squeeze\s*=\s*False$'
           - follows: { regex: '^,$' }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [squeeze]
 ---
 id: removed-in-pandas-3
 language: python
@@ -502,6 +541,11 @@ rule:
   has: { field: name, regex: '^encoding$' }
   not: { follows: { regex: '^,$' } }
   inside: { kind: argument_list, inside: { kind: call, has: { field: function, regex: '\.to_excel$' } } }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [encoding]
 ---
 id: removed-in-pandas-3
 language: python
@@ -582,6 +626,11 @@ message: as_matrix was removed and raises AttributeError on pandas 3. Select the
 rule:
   pattern: $X.as_matrix($$$A)
   not: { pattern: $X.as_matrix() }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "df.to_numpy()"
 ---
 id: removed-in-pandas-3
 language: python
@@ -644,6 +693,10 @@ rule:
             - not: { has: { field: arguments, has: { nthChild: 2 } } }
 constraints:
   PD: { regex: '^(pd|pandas)$' }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    defaultValue: "pd.Index"
 ---
 id: removed-in-pandas-3
 language: python
@@ -681,6 +734,11 @@ rule:
       regex: '^from\s+pandas\.util(\.testing)?\s+import\b[^#]*\btesting\b|^from\s+pandas\.util\.testing\s+import'
     - kind: import_statement
       regex: '^import\s+pandas\.util\.testing\b'
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "import pandas as pd"
 ---
 id: removed-in-pandas-3
 language: python
@@ -694,6 +752,11 @@ rule:
 constraints:
   PD: { regex: '^(pd|pandas)$' }
   OPT: { regex: 'use_inf_as_na' }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: statement
+    defaultValue: "pass"
 ---
 id: removed-in-pandas-3
 language: python
@@ -704,6 +767,14 @@ rule:
   has: { field: arguments, has: { kind: keyword_argument, regex: '^errors\s*=\s*["'']ignore["'']$' } }
 constraints:
   PD: { regex: '^(pd|pandas)$' }
+metadata:
+  fixPlan:
+    kind: chooseKwargEnum
+    kwarg: errors
+    replaceExisting: true
+    choices:
+      - '"coerce"'
+      - '"raise"'
 ---
 id: removed-in-pandas-3
 language: python
@@ -743,6 +814,10 @@ rule:
     - pattern: $X.last($OFFSET)
 constraints:
   OFFSET: { kind: string }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    defaultValue: "df.shift(freq='D')"
 ---
 id: removed-in-pandas-3
 language: python
@@ -752,6 +827,11 @@ rule:
   kind: keyword_argument
   has: { field: name, regex: '^(loffset|base|kind)$' }
   inside: { kind: argument_list, inside: { kind: call, has: { field: function, regex: '\.resample$' } } }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [loffset, base, kind]
 ---
 id: removed-in-pandas-3
 language: python
@@ -821,6 +901,15 @@ utils:
       - kind: keyword_argument
         has: { field: name, regex: '^freq$' }
         inside: { kind: argument_list, inside: { kind: call, has: { field: function, regex: '^(pd|pandas)\.Timestamp$' } } }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [closed, inclusive, date_parser, errors, fill_method, include_start, include_end]
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "df"
 ---
 id: removed-in-pandas-3
 language: python
@@ -965,6 +1054,10 @@ utils:
       kind: try_statement
       has: { field: body, regex: 'tz_localize|tz_convert|\b(pd|pandas)\.|\.dt\.|\.(floor|ceil|round|shift|resample|normalize)\(' }
       not: { has: { field: body, regex: '\.localize\(' } }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    defaultValue: "ValueError"
 ---
 id: removed-in-pandas-3
 language: python
@@ -996,3 +1089,8 @@ rule:
   kind: keyword_argument
   regex: '^axis\s*=\s*(1|["'']columns["''])$'
   inside: { kind: argument_list, inside: { kind: call, has: { field: function, regex: '\.groupby$' } } }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "df.T.groupby(level=0)"

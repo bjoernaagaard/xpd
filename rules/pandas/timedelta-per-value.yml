@@ -66,3 +66,8 @@ rule:
     - pattern: pd.to_timedelta($S.astype('str') + $TEXT)
 constraints:
   TEXT: { kind: string, not: { regex: '^["''] ?(D|days?|h|hours?|min|minutes?|s|seconds?)["'']$' } }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: 'pd.to_timedelta(s, unit="s")'

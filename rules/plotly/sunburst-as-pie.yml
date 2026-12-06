@@ -45,3 +45,8 @@ rule:
             - has: { field: function, kind: attribute, all: [{ has: { field: attribute, regex: '^(Sunburst)$' } }, { has: { field: object, matches: { go: { ALIAS: { pattern: $GO } } } } }] }
             - has: { field: arguments, has: { kind: keyword_argument, has: { field: name, regex: '^(values)$' } } }
     - has: { field: arguments, has: { kind: keyword_argument, has: { field: name, regex: '^(rotation|insidetextorientation)$' } } }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "px.treemap(df, path=path, values=values)"

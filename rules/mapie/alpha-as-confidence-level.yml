@@ -69,6 +69,11 @@ rule:
   all:
     - has: { field: name, regex: '^confidence_level$' }
     - has: { field: value, pattern: $V, kind: identifier, regex: '^(alphas?|ALPHAS?|alpha_\w+|ALPHA_\w+|deltas?|DELTAS?)$' }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: kwargValue
+    defaultValue: "0.9"
 ---
 id: alpha-as-confidence-level
 language: python
@@ -140,3 +145,8 @@ rule:
     - not: { has: { field: value, kind: integer, regex: '^[1-9][0-9]$' } }
 
   not: { matches: expected-to-raise }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: kwargValue
+    defaultValue: "0.9"

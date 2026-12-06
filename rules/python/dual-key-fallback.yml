@@ -101,6 +101,10 @@ rule:
 constraints:
   KEY1: { kind: string }
   KEY2: { kind: string }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    defaultValue: "obj.get(key)"
 ---
 id: dual-key-fallback
 language: python

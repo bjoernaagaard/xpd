@@ -18,3 +18,8 @@ rule:
     field: function
     kind: identifier
     regex: '^ReActV2$'
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: callee
+    defaultValue: "dspy.ReAct"

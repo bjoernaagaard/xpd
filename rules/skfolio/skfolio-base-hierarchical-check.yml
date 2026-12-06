@@ -24,6 +24,10 @@ rule:
             - {regex: '(^|\.)(?:BaseHierarchicalOptimization)$'}
     - {not: {matches: skfolio-expected-exception}}
 metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "isinstance(opt, BaseOptimization)"
   since: 1.14.4
   holds:
     BASE: {regex: '(^|\.)(?:BaseHierarchicalOptimization)$'}
@@ -53,4 +57,4 @@ rule:
               kind: class_definition
               field: superclasses
 fix: BaseOptimization
-metadata: {since: 1.14.4, holds: {BASE: {regex: '(^|\.)(?:BaseHierarchicalOptimization)$'}}, fix: unsafe}
+metadata: {since: 1.14.4, holds: {BASE: {regex: '(^|\.)(?:BaseHierarchicalOptimization)$'}}, fix: unsafe, fixImports: [BaseOptimization]}

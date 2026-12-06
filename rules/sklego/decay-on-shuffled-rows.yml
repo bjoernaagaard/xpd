@@ -68,3 +68,9 @@ rule:
               - not: { has: { kind: keyword_argument, regex: '^shuffle\s*=\s*False$' } }
     - not: { has: { field: arguments, has: { kind: dictionary_splat } } }
     - inside: { stopBy: end, kind: module, has: { stopBy: end, kind: call, has: { field: function, regex: '(^|\.)DecayEstimator$' } } }
+metadata:
+  fixPlan:
+    kind: injectCallArg
+    targetKwarg: shuffle
+    replaceExisting: true
+    defaultValue: "False"

@@ -85,6 +85,9 @@ utils:
   splat-parameter:
     any: [{ kind: list_splat_pattern }, { kind: dictionary_splat_pattern }]
     has: { kind: identifier, pattern: $ARG }
+metadata:
+  fix: unsafe
+  workspaceFix: true
 ---
 id: pass-through-function
 language: python

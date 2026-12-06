@@ -45,5 +45,13 @@ utils:
           - {kind: keyword_argument}
           - {not: {matches: lgb-later-positional}}
 metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "lgb.train(params, train_set, valid_sets=[valid_set])"
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [num_boost_round]
   holds:
     F: {regex: '(^|\.)(train|cv)$'}

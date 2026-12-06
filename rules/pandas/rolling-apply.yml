@@ -36,6 +36,11 @@ rule:
       - pattern: "$R.$K($$$W).apply(lambda $X: $X.$F())"
 constraints:
   K: { regex: ^(rolling|expanding)$ }
+metadata:
+  fixPlan:
+    kind: injectCallArg
+    targetKwarg: raw
+    defaultValue: "True"
 ---
 id: rolling-apply
 language: python
@@ -64,3 +69,8 @@ rule:
 constraints:
   NP: { regex: '^(np|numpy)$' }
   M: { regex: '^(std|var)$' }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "s.rolling(w).max()"

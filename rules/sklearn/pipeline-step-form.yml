@@ -29,6 +29,10 @@ utils:
       - all:
           - has: { field: function, kind: identifier }
           - inside: { kind: module, stopBy: end, has: { stopBy: end, kind: import_from_statement, all: [{ has: { field: module_name, regex: '^sklearn\.(pipeline|compose)$' } }, { has: { kind: dotted_name, pattern: $F } }] } }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    defaultValue: '"step"'
 ---
 id: pipeline-step-form
 language: python
@@ -77,6 +81,11 @@ utils:
       - all:
           - has: { field: function, kind: identifier }
           - inside: { kind: module, stopBy: end, has: { stopBy: end, kind: import_from_statement, all: [{ has: { field: module_name, regex: '^sklearn\.(pipeline|compose)$' } }, { has: { kind: dotted_name, pattern: $F } }] } }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: callee
+    defaultValue: "make_pipeline"
 ---
 id: pipeline-step-form
 language: python
@@ -95,3 +104,8 @@ rule:
             inside: { kind: list, inside: { stopBy: end, kind: call, has: { field: function, regex: '^(Pipeline|pipeline\.Pipeline|sklearn\.pipeline\.Pipeline)$' } } }
     - inside: { kind: module, stopBy: end, has: { stopBy: end, any: [{ kind: import_from_statement, has: { field: module_name, regex: ^sklearn\.pipeline$ } }, { kind: import_from_statement, has: { field: module_name, regex: ^sklearn$ }, regex: '\bpipeline\b' }, { kind: import_statement, regex: '\bsklearn\.pipeline\b' }] } }
     - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, any: [{ kind: import_from_statement, regex: '\bimblearn\b.*\bpipeline\b|\bimblearn\.pipeline\b' }, { kind: import_statement, regex: '\bimblearn\.pipeline\b' }] } } }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "imblearn.pipeline.make_pipeline(sampler, estimator)"

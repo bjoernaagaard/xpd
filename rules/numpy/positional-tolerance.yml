@@ -77,3 +77,8 @@ constraints:
         - kind: list_splat
         - kind: dictionary_splat
         - regex: '(?i)rtol'
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "np.isclose(a, b, rtol=1e-5)"

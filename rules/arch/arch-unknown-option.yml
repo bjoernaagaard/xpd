@@ -104,6 +104,16 @@ rule:
             kind: call
             has: { field: function, pattern: $C, regex: '(^|\.)(ADF|engle_granger|phillips_ouliaris|DynamicOLS|FullyModifiedOLS|CanonicalCointegratingReg)$' }
   not: { matches: expected-to-raise }
+metadata:
+  fixPlan:
+    kind: chooseKwargEnum
+    kwarg: trend
+    replaceExisting: true
+    choices:
+      - '"n"'
+      - '"c"'
+      - '"ct"'
+      - '"ctt"'
 ---
 id: arch-unknown-option
 language: python
@@ -126,6 +136,14 @@ rule:
             kind: call
             has: { field: function, pattern: $C, regex: '(^|\.)(DFGLS|KPSS)$' }
   not: { matches: expected-to-raise }
+metadata:
+  fixPlan:
+    kind: chooseKwargEnum
+    kwarg: trend
+    replaceExisting: true
+    choices:
+      - '"c"'
+      - '"ct"'
 ---
 id: arch-unknown-option
 language: python
@@ -149,6 +167,15 @@ rule:
             kind: call
             has: { field: function, pattern: $C, regex: '(^|\.)(PhillipsPerron)$' }
   not: { matches: expected-to-raise }
+metadata:
+  fixPlan:
+    kind: chooseKwargEnum
+    kwarg: trend
+    replaceExisting: true
+    choices:
+      - '"n"'
+      - '"c"'
+      - '"ct"'
 ---
 id: arch-unknown-option
 language: python
@@ -172,6 +199,14 @@ rule:
             kind: call
             has: { field: function, pattern: $C, regex: '(^|\.)(VarianceRatio)$' }
   not: { matches: expected-to-raise }
+metadata:
+  fixPlan:
+    kind: chooseKwargEnum
+    kwarg: trend
+    replaceExisting: true
+    choices:
+      - '"n"'
+      - '"c"'
 ---
 id: arch-unknown-option
 language: python
@@ -218,6 +253,15 @@ rule:
             kind: call
             has: { field: function, pattern: $C, regex: '(^|\.)(ZivotAndrews)$' }
   not: { matches: expected-to-raise }
+metadata:
+  fixPlan:
+    kind: chooseKwargEnum
+    kwarg: trend
+    replaceExisting: true
+    choices:
+      - '"c"'
+      - '"t"'
+      - '"ct"'
 ---
 id: arch-unknown-option
 language: python
@@ -240,6 +284,18 @@ rule:
             kind: call
             has: { field: function, pattern: $C, regex: '(^|\.)(ADF|DFGLS|ZivotAndrews|engle_granger)$' }
   not: { matches: expected-to-raise }
+metadata:
+  fixPlan:
+    kind: chooseKwargEnum
+    kwarg: method
+    replaceExisting: true
+    choices:
+      - '"aic"'
+      - '"bic"'
+      - '"t-stat"'
+      - '"maic"'
+      - '"t"'
+      - '"tstat"'
 ---
 id: arch-unknown-option
 language: python
@@ -262,6 +318,15 @@ rule:
             kind: call
             has: { field: function, pattern: $C, regex: '(^|\.)(DynamicOLS)$' }
   not: { matches: expected-to-raise }
+metadata:
+  fixPlan:
+    kind: chooseKwargEnum
+    kwarg: method
+    replaceExisting: true
+    choices:
+      - '"aic"'
+      - '"bic"'
+      - '"hqic"'
 ---
 id: arch-unknown-option
 language: python
@@ -284,6 +349,14 @@ rule:
             kind: call
             has: { field: function, pattern: $C, regex: '(^|\.)(PhillipsPerron)$' }
   not: { matches: expected-to-raise }
+metadata:
+  fixPlan:
+    kind: chooseKwargEnum
+    kwarg: test_type
+    replaceExisting: true
+    choices:
+      - '"tau"'
+      - '"rho"'
 ---
 id: arch-unknown-option
 language: python
@@ -306,6 +379,16 @@ rule:
             kind: call
             has: { field: function, pattern: $C, regex: '(^|\.)(phillips_ouliaris)$' }
   not: { matches: expected-to-raise }
+metadata:
+  fixPlan:
+    kind: chooseKwargEnum
+    kwarg: test_type
+    replaceExisting: true
+    choices:
+      - '"za"'
+      - '"zt"'
+      - '"pu"'
+      - '"pz"'
 ---
 id: arch-unknown-option
 language: python
@@ -328,6 +411,20 @@ rule:
             kind: call
             has: { field: function, pattern: $C, regex: '(^|\.)(auto_bandwidth)$' }
   not: { matches: expected-to-raise }
+metadata:
+  fixPlan:
+    kind: chooseKwargEnum
+    kwarg: kernel
+    replaceExisting: true
+    choices:
+      - '"ba"'
+      - '"bartlett"'
+      - '"nw"'
+      - '"pa"'
+      - '"parzen"'
+      - '"gallant"'
+      - '"qs"'
+      - '"andrews"'
 ---
 id: arch-unknown-option
 language: python
@@ -360,6 +457,14 @@ rule:
                     stopBy: end
                     has: { kind: import_from_statement, stopBy: end, all: [{ has: { field: module_name, regex: '^arch\.bootstrap(\.multiple_comparison)?$' } }, { has: { stopBy: end, kind: identifier, pattern: $C } }] }
   not: { matches: expected-to-raise }
+metadata:
+  fixPlan:
+    kind: chooseKwargEnum
+    kwarg: method
+    replaceExisting: true
+    choices:
+      - '"r"'
+      - '"max"'
 ---
 id: arch-unknown-option
 language: python
@@ -392,6 +497,18 @@ rule:
                     stopBy: end
                     has: { kind: import_from_statement, stopBy: end, all: [{ has: { field: module_name, regex: '^arch\.bootstrap(\.multiple_comparison)?$' } }, { has: { stopBy: end, kind: identifier, pattern: $C } }] }
   not: { matches: expected-to-raise }
+metadata:
+  fixPlan:
+    kind: chooseKwargEnum
+    kwarg: bootstrap
+    replaceExisting: true
+    choices:
+      - '"circular"'
+      - '"cbb"'
+      - '"stationary"'
+      - '"sb"'
+      - '"moving_block"'
+      - '"mbb"'
 ---
 id: arch-unknown-option
 language: python
@@ -425,6 +542,14 @@ utils:
           - inside: { kind: module, stopBy: end, has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $M } }, { has: { field: right, matches: model-call } }] } }
           - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $M } }, { not: { has: { field: right, matches: model-call } } }] } } }
           - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, any: [{ any: [{ kind: parameters }, { kind: lambda_parameters }, { kind: as_pattern_target }, { kind: pattern_list }, { kind: tuple_pattern }], has: { stopBy: end, kind: identifier, pattern: $M } }, { any: [{ kind: for_statement }, { kind: for_in_clause }], has: { field: left, pattern: $M } }, { kind: named_expression, has: { field: name, pattern: $M } }] } } }
+metadata:
+  fixPlan:
+    kind: chooseKwargEnum
+    kwarg: cov_type
+    replaceExisting: true
+    choices:
+      - '"robust"'
+      - '"classic"'
 ---
 id: arch-unknown-option
 language: python
@@ -458,6 +583,14 @@ utils:
           - inside: { kind: module, stopBy: end, has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $M } }, { has: { field: right, matches: model-call } }] } }
           - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $M } }, { not: { has: { field: right, matches: model-call } } }] } } }
           - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, any: [{ any: [{ kind: parameters }, { kind: lambda_parameters }, { kind: as_pattern_target }, { kind: pattern_list }, { kind: tuple_pattern }], has: { stopBy: end, kind: identifier, pattern: $M } }, { any: [{ kind: for_statement }, { kind: for_in_clause }], has: { field: left, pattern: $M } }, { kind: named_expression, has: { field: name, pattern: $M } }] } } }
+metadata:
+  fixPlan:
+    kind: chooseKwargEnum
+    kwarg: disp
+    replaceExisting: true
+    choices:
+      - '"off"'
+      - '"final"'
 ---
 id: arch-unknown-option
 language: python
@@ -501,6 +634,15 @@ utils:
           - inside: { kind: module, stopBy: end, has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $R } }, { has: { field: right, matches: fit-call } }] } }
           - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $R } }, { not: { has: { field: right, matches: fit-call } } }] } } }
           - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, any: [{ any: [{ kind: parameters }, { kind: lambda_parameters }, { kind: as_pattern_target }, { kind: pattern_list }, { kind: tuple_pattern }], has: { stopBy: end, kind: identifier, pattern: $R } }, { any: [{ kind: for_statement }, { kind: for_in_clause }], has: { field: left, pattern: $R } }, { kind: named_expression, has: { field: name, pattern: $R } }] } } }
+metadata:
+  fixPlan:
+    kind: chooseKwargEnum
+    kwarg: method
+    replaceExisting: true
+    choices:
+      - '"analytic"'
+      - '"simulation"'
+      - '"bootstrap"'
 ---
 id: arch-unknown-option
 language: python
@@ -544,6 +686,15 @@ utils:
           - inside: { kind: module, stopBy: end, has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $R } }, { has: { field: right, matches: fit-call } }] } }
           - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $R } }, { not: { has: { field: right, matches: fit-call } } }] } } }
           - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, any: [{ any: [{ kind: parameters }, { kind: lambda_parameters }, { kind: as_pattern_target }, { kind: pattern_list }, { kind: tuple_pattern }], has: { stopBy: end, kind: identifier, pattern: $R } }, { any: [{ kind: for_statement }, { kind: for_in_clause }], has: { field: left, pattern: $R } }, { kind: named_expression, has: { field: name, pattern: $R } }] } } }
+metadata:
+  fixPlan:
+    kind: chooseKwargEnum
+    kwarg: align
+    replaceExisting: true
+    choices:
+      - '"origin"'
+      - '"target"'
+      - '"horizon"'
 ---
 id: arch-unknown-option
 language: python
@@ -587,6 +738,14 @@ utils:
           - inside: { kind: module, stopBy: end, has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $R } }, { has: { field: right, matches: fit-call } }] } }
           - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $R } }, { not: { has: { field: right, matches: fit-call } } }] } } }
           - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, any: [{ any: [{ kind: parameters }, { kind: lambda_parameters }, { kind: as_pattern_target }, { kind: pattern_list }, { kind: tuple_pattern }], has: { stopBy: end, kind: identifier, pattern: $R } }, { any: [{ kind: for_statement }, { kind: for_in_clause }], has: { field: left, pattern: $R } }, { kind: named_expression, has: { field: name, pattern: $R } }] } } }
+metadata:
+  fixPlan:
+    kind: chooseKwargEnum
+    kwarg: plot_type
+    replaceExisting: true
+    choices:
+      - '"volatility"'
+      - '"mean"'
 ---
 id: arch-unknown-option
 language: python
@@ -630,6 +789,15 @@ utils:
           - inside: { kind: module, stopBy: end, has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $R } }, { has: { field: right, matches: fit-call } }] } }
           - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $R } }, { not: { has: { field: right, matches: fit-call } } }] } } }
           - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, any: [{ any: [{ kind: parameters }, { kind: lambda_parameters }, { kind: as_pattern_target }, { kind: pattern_list }, { kind: tuple_pattern }], has: { stopBy: end, kind: identifier, pattern: $R } }, { any: [{ kind: for_statement }, { kind: for_in_clause }], has: { field: left, pattern: $R } }, { kind: named_expression, has: { field: name, pattern: $R } }] } } }
+metadata:
+  fixPlan:
+    kind: chooseKwargEnum
+    kwarg: method
+    replaceExisting: true
+    choices:
+      - '"analytic"'
+      - '"simulation"'
+      - '"bootstrap"'
 ---
 id: arch-unknown-option
 language: python
@@ -663,6 +831,22 @@ utils:
           - inside: { kind: module, stopBy: end, has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $B } }, { has: { field: right, matches: bootstrap-call } }] } }
           - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $B } }, { not: { has: { field: right, matches: bootstrap-call } } }] } } }
           - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, any: [{ any: [{ kind: parameters }, { kind: lambda_parameters }, { kind: as_pattern_target }, { kind: pattern_list }, { kind: tuple_pattern }], has: { stopBy: end, kind: identifier, pattern: $B } }, { any: [{ kind: for_statement }, { kind: for_in_clause }], has: { field: left, pattern: $B } }, { kind: named_expression, has: { field: name, pattern: $B } }] } } }
+metadata:
+  fixPlan:
+    kind: chooseKwargEnum
+    kwarg: method
+    replaceExisting: true
+    choices:
+      - '"basic"'
+      - '"percentile"'
+      - '"studentized"'
+      - '"norm"'
+      - '"var"'
+      - '"cov"'
+      - '"bc"'
+      - '"debiased"'
+      - '"bias-corrected"'
+      - '"bca"'
 ---
 id: arch-unknown-option
 language: python
@@ -696,3 +880,12 @@ utils:
           - inside: { kind: module, stopBy: end, has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $B } }, { has: { field: right, matches: bootstrap-call } }] } }
           - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $B } }, { not: { has: { field: right, matches: bootstrap-call } } }] } } }
           - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, any: [{ any: [{ kind: parameters }, { kind: lambda_parameters }, { kind: as_pattern_target }, { kind: pattern_list }, { kind: tuple_pattern }], has: { stopBy: end, kind: identifier, pattern: $B } }, { any: [{ kind: for_statement }, { kind: for_in_clause }], has: { field: left, pattern: $B } }, { kind: named_expression, has: { field: name, pattern: $B } }] } } }
+metadata:
+  fixPlan:
+    kind: chooseKwargEnum
+    kwarg: tail
+    replaceExisting: true
+    choices:
+      - '"two"'
+      - '"lower"'
+      - '"upper"'

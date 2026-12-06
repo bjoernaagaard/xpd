@@ -60,7 +60,12 @@ utils:
               any:
                 - { kind: call, has: { field: function, kind: attribute, all: [{ has: { field: attribute, regex: '^seed$' } }, { has: { field: object, pattern: $B } }] } }
                 - { kind: assignment, has: { field: left, kind: attribute, all: [{ has: { field: attribute, regex: '^(state|generator)$' } }, { has: { field: object, pattern: $B } }] } }
-metadata: { since: "5.0" }
+metadata:
+  since: "5.0"
+  fixPlan:
+    kind: injectCallArg
+    targetKwarg: seed
+    defaultValue: "0"
 ---
 id: arch-unseeded-draws
 language: python
@@ -84,7 +89,12 @@ utils:
         all:
           - has: { field: function, regex: '(^|\.)(Normal|StudentsT|SkewStudent|GeneralizedError)$' }
           - has: { field: arguments, has: { kind: keyword_argument, has: { field: name, regex: '^seed$' } } }
-metadata: { since: "5.0" }
+metadata:
+  since: "5.0"
+  fixPlan:
+    kind: injectCallArg
+    targetKwarg: rng
+    defaultValue: "np.random.default_rng(0)"
 ---
 id: arch-unseeded-draws
 language: python
@@ -96,7 +106,12 @@ rule:
     - has: { field: function, kind: attribute, has: { field: attribute, regex: '^forecast$' } }
     - has: { field: arguments, has: { kind: keyword_argument, all: [{ has: { field: name, regex: '^method$' } }, { has: { field: value, kind: string, regex: '(?i)^[rbu]{0,2}(''|")bootstrap(''|")$' } }] } }
     - not: { has: { field: arguments, has: { any: [{ kind: keyword_argument, has: { field: name, regex: '^(rng|random_state)$' } }, { kind: dictionary_splat }] } } }
-metadata: { since: "5.0" }
+metadata:
+  since: "5.0"
+  fixPlan:
+    kind: injectCallArg
+    targetKwarg: random_state
+    defaultValue: "np.random.RandomState(0)"
 ---
 id: arch-unseeded-draws
 language: python
@@ -128,4 +143,9 @@ utils:
           - inside: { kind: module, stopBy: end, has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $M } }, { has: { field: right, matches: model-call } }] } }
           - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $M } }, { not: { has: { field: right, matches: model-call } } }] } } }
           - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, any: [{ any: [{ kind: parameters }, { kind: lambda_parameters }, { kind: as_pattern_target }, { kind: pattern_list }, { kind: tuple_pattern }], has: { stopBy: end, kind: identifier, pattern: $M } }, { any: [{ kind: for_statement }, { kind: for_in_clause }], has: { field: left, pattern: $M } }, { kind: named_expression, has: { field: name, pattern: $M } }] } } }
-metadata: { since: "5.0" }
+metadata:
+  since: "5.0"
+  fixPlan:
+    kind: injectCallArg
+    targetKwarg: seed
+    defaultValue: "0"

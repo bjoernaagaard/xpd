@@ -18,6 +18,9 @@ metadata:
   structuralFix: cvxpy-solve-as-status
   holds:
     PROBLEM: {matches: cvxpy-problem}
+  fixPlan:
+    kind: refactorBrief
+    contract: Move problem.solve() into a statement before the branch and test problem.status in (cp.OPTIMAL, cp.OPTIMAL_INACCURATE).
 utils:
   cvxpy-test-condition:
     any:

@@ -47,6 +47,11 @@ rule:
               inside:
                 stopBy: { kind: argument_list }
                 any: [{ kind: keyword_argument, has: { field: name, regex: '^(pattern|marker_pattern)$' } }, { kind: pair, has: { field: key, regex: '^["'']pattern["'']$' } }]
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "go.Bar(x=x, y=y)"
 ---
 id: pattern-fill
 language: python
@@ -87,3 +92,8 @@ rule:
                       - has: { field: arguments, has: { kind: keyword_argument, all: [{ has: { field: name, regex: '^(shape)$' } }, { has: { field: value, pattern: $P, any: [{ kind: string, not: { regex: '^["'']{2}$' } }, { kind: list, has: { kind: string, not: { regex: '^["'']{2}$' } } }] } }] } }
                   - kind: dictionary
                     has: { kind: pair, all: [{ has: { field: key, regex: '^["'']shape["'']$' } }, { has: { field: value, pattern: $P, any: [{ kind: string, not: { regex: '^["'']{2}$' } }, { kind: list, has: { kind: string, not: { regex: '^["'']{2}$' } } }] } }] }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "go.Scatter(x=x, y=y)"

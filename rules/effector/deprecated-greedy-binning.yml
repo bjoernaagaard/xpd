@@ -22,3 +22,8 @@ rule:
     any:
       - { kind: identifier, regex: '^Greedy$' }
       - { kind: attribute, has: { field: attribute, regex: '^Greedy$' } }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: callee
+    defaultValue: "effector.axis_partitioning.Agglomerative"

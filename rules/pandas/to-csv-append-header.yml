@@ -25,3 +25,8 @@ rule:
       - has: { kind: keyword_argument, regex: '^mode\s*=\s*["'']a\+?["'']$' }
       - not: { has: { kind: keyword_argument, has: { field: name, regex: '^header$' } } }
       - has: { any: [{ kind: dictionary_splat }, { kind: list_splat }, { kind: comment }, { kind: line_continuation }] }
+metadata:
+  fixPlan:
+    kind: injectCallArg
+    targetKwarg: header
+    defaultValue: "False"

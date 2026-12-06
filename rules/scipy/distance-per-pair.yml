@@ -126,3 +126,10 @@ utils:
       has:
         kind: import_from_statement
         all: [{ has: { field: module_name, regex: '^scipy\.spatial\.distance$' } }, { has: { kind: dotted_name, pattern: $F } }]
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    choices:
+      - "cdist(xa, xb)"
+      - "pdist(x)"

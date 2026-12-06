@@ -45,3 +45,7 @@ rule:
 constraints:
   PD: { regex: '^(pd|pandas)$' }
   N: { not: { kind: integer } }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    defaultValue: "pd.read_csv(path, nrows=n)"

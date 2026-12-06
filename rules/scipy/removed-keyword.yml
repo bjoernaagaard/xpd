@@ -243,6 +243,14 @@ rule:
                 has: {kind: dictionary_splat}
 constraints:
   F: {regex: ^(bicg|bicgstab|cg|cgs|gmres|lgmres|gcrotmk|minres|qmr|tfqmr)$}
+metadata:
+  fixPlan:
+    kind: replaceCallArgs
+    deleteKwargs: [tol]
+    slots:
+      - name: rtol
+        kwarg: rtol
+        default: "1e-5"
 ---
 id: removed-keyword
 language: python
@@ -353,6 +361,11 @@ rule:
                         - has: {field: alias, pattern: $F_AS}
 constraints:
   F: {regex: ^(bicg|bicgstab|cg|cgs|gmres|lgmres|gcrotmk|minres|qmr|tfqmr)$}
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: kwargValue
+    defaultValue: "0.0"
 ---
 id: removed-keyword
 language: python
@@ -471,6 +484,11 @@ rule:
           has: {kind: list_splat}
 constraints:
   F: {regex: ^(bicg|bicgstab|cg|cgs|gmres|lgmres|gcrotmk|minres|qmr|tfqmr)$}
+metadata:
+  fixPlan:
+    kind: injectCallArg
+    targetKwarg: rtol
+    defaultValue: "1e-5"
 ---
 id: removed-keyword
 language: python
@@ -715,6 +733,11 @@ rule:
                 has: {kind: dictionary_splat}
 constraints:
   F: {regex: ^gmres$}
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [restrt]
 ---
 id: removed-keyword
 language: python
@@ -951,6 +974,14 @@ rule:
                     has: {kind: list_splat}
 constraints:
   F: {regex: ^solve$}
+metadata:
+  fixPlan:
+    kind: replaceCallArgs
+    deleteKwargs: [sym_pos]
+    slots:
+      - name: assume_a
+        kwarg: assume_a
+        default: "'pos'"
 ---
 id: removed-keyword
 language: python
@@ -1040,6 +1071,14 @@ rule:
                         - has: {field: alias, pattern: $F_AS}
 constraints:
   F: {regex: ^solve$}
+metadata:
+  fixPlan:
+    kind: replaceCallArgs
+    deleteKwargs: [sym_pos]
+    slots:
+      - name: assume_a
+        kwarg: assume_a
+        default: "'pos'"
 ---
 id: removed-keyword
 language: python
@@ -1236,6 +1275,11 @@ rule:
                 has: {kind: dictionary_splat}
 constraints:
   F: {regex: ^(eigh|eigvalsh)$}
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [eigvals]
 ---
 id: removed-keyword
 language: python
@@ -1321,6 +1365,14 @@ rule:
                         - has: {field: alias, pattern: $F_AS}
 constraints:
   F: {regex: ^(eigh|eigvalsh)$}
+metadata:
+  fixPlan:
+    kind: replaceCallArgs
+    deleteKwargs: [turbo]
+    slots:
+      - name: driver
+        kwarg: driver
+        default: "'gvd'"
 ---
 id: removed-keyword
 language: python
@@ -1406,6 +1458,14 @@ rule:
                         - has: {field: alias, pattern: $F_AS}
 constraints:
   F: {regex: ^(pinv|pinvh)$}
+metadata:
+  fixPlan:
+    kind: replaceCallArgs
+    deleteKwargs: [cond, rcond]
+    slots:
+      - name: rtol
+        kwarg: rtol
+        default: "1e-12"
 ---
 id: removed-keyword
 language: python
@@ -1588,6 +1648,14 @@ rule:
                         - has: {field: alias, pattern: $F_AS}
 constraints:
   F: {regex: ^cumulative_trapezoid$}
+metadata:
+  fixPlan:
+    kind: chooseKwargEnum
+    kwarg: initial
+    replaceExisting: true
+    choices:
+      - '0'
+      - 'None'
 ---
 id: removed-keyword
 language: python
@@ -2026,6 +2094,14 @@ rule:
 constraints:
   F: {regex: ^(KDTree|cKDTree)$}
   M: {regex: ^(query|query_ball_point|query_ball_tree|query_pairs|count_neighbors|sparse_distance_matrix)$}
+metadata:
+  fixPlan:
+    kind: replaceCallArgs
+    deleteKwargs: [n_jobs]
+    slots:
+      - name: workers
+        kwarg: workers
+        default: "-1"
 ---
 id: removed-keyword
 language: python
@@ -2493,3 +2569,10 @@ rule:
           - has: {field: value, kind: string, regex: '^[''\"]wminkowski[''\"]$'}
 constraints:
   F: {regex: ^(cdist|pdist)$}
+metadata:
+  fixPlan:
+    kind: chooseKwargEnum
+    kwarg: metric
+    replaceExisting: true
+    choices:
+      - "'minkowski'"

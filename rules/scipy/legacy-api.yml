@@ -351,3 +351,8 @@ rule:
                     - has: {field: alias, pattern: $F_AS}
 constraints:
   F: {regex: ^ranksums$}
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "scipy.stats.mannwhitneyu(x, y, use_continuity=False, method='asymptotic')"

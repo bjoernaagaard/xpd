@@ -882,23 +882,26 @@ fn arch_insert_compute(
     let insert_at = stmt.range().start;
     if obj.kind() == "identifier" {
         let name = obj.text().into_owned();
-        let already_read_earlier = stmt.prev_all().any(|earlier| {
-            earlier.dfs().any(|node| {
-                node.kind() == "attribute"
-                    && node
-                        .field("object")
-                        .is_some_and(|o| is_identifier_named(&o, &name))
-                    && node
-                        .field("attribute")
-                        .is_some_and(|a| is_arch_result_attr(&a.text()))
+        let first_read_stmt = stmt
+            .prev_all()
+            .filter(|earlier| {
+                earlier.dfs().any(|node| {
+                    node.kind() == "attribute"
+                        && node
+                            .field("object")
+                            .is_some_and(|o| is_identifier_named(&o, &name))
+                        && node
+                            .field("attribute")
+                            .is_some_and(|a| is_arch_result_attr(&a.text()))
+                })
             })
-        });
-        if already_read_earlier {
-            return None;
-        }
+            .last();
+        let target_stmt = first_read_stmt.as_ref().unwrap_or(&stmt);
+        let target_indent = indent_of(source, target_stmt)?;
+        let target_pos = target_stmt.range().start;
         return finalize(vec![Replacement {
-            range: insert_at..insert_at,
-            text: format!("{name}.compute()\n{indent}"),
+            range: target_pos..target_pos,
+            text: format!("{name}.compute()\n{target_indent}"),
         }]);
     }
     if obj.kind() == "call" {

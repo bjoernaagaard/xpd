@@ -129,7 +129,11 @@ rule:
     - has: { field: object, not: { regex: '^(self|cls)$' } }
     - has: { field: attribute, pattern: $A, regex: '^(allowed_strategies|allowed_methods|allowed_effects)$' }
   not: { any: [{ inside: { kind: assignment, field: left } }, { inside: { kind: augmented_assignment, field: left } }, { inside: { kind: delete_statement } }] }
-metadata: { since: "0.7" }
+metadata:
+  since: "0.7"
+  fixPlan:
+    kind: replaceNode
+    defaultValue: "()"
 ---
 id: deprecated-in-sklego
 language: python

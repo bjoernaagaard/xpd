@@ -14,3 +14,6 @@ rule:
 metadata:
   fix: unsafe
   structuralFix: nested-loop
+  fixPlan:
+    kind: refactorBrief
+    contract: Expand the nested two-for comprehension into explicit nested for loops.

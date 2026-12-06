@@ -55,3 +55,8 @@ rule:
 constraints:
   O: { kind: subscript, has: { field: subscript, kind: string } }
   A: { regex: '^(mean|median|sum|min|max|std|var|count|nunique)$' }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "s - s.mean()"

@@ -23,6 +23,15 @@ rule:
                     - { kind: keyword_argument, all: [{ has: { field: name, regex: '^params$' } }, { has: { field: value, matches: gpu-hist-params } }] }
     - not: { any: [{ matches: expected-failure }, { matches: xgboost-version-guard }, { matches: simple-migration }] }
 metadata:
+  fixPlan:
+    kind: replaceCallArgs
+    slots:
+      - name: tree_method
+        kwarg: tree_method
+        default: '"hist"'
+      - name: device
+        kwarg: device
+        default: '"cuda"'
   since: '3.1.0'
   holds:
     FN: { any: [{ kind: identifier }, { kind: attribute }] }

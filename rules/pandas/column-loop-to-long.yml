@@ -29,6 +29,9 @@ rule:
 metadata:
   fix: unsafe
   structuralFix: pandas-column-loop-to-long
+  fixPlan:
+    kind: refactorBrief
+    contract: Replace the per-column melt loop with a single DataFrame.melt() call.
 ---
 id: column-loop-to-long
 language: python
@@ -49,3 +52,6 @@ rule:
 metadata:
   fix: unsafe
   structuralFix: pandas-column-loop-to-long
+  fixPlan:
+    kind: refactorBrief
+    contract: Replace the per-column melt loop with a single DataFrame.melt() call.

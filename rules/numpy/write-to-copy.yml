@@ -28,6 +28,10 @@ utils:
         has:
           field: function
           regex: '^(np|numpy)\.(isnan|isfinite|isinf|isin|isclose|logical_and|logical_or|logical_not|logical_xor|where|nonzero|flatnonzero|argwhere|argsort|unique|arange|array|asarray)$|\.(nonzero|argsort)$'
+metadata:
+  fixPlan:
+    kind: replaceNode
+    defaultValue: "x[mask]"
 ---
 id: write-to-copy
 language: python
@@ -52,3 +56,7 @@ rule:
   any:
     - inside: { kind: assignment, field: left }
     - inside: { kind: augmented_assignment, field: left }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    defaultValue: "x"

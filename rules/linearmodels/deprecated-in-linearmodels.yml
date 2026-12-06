@@ -27,7 +27,12 @@ rule:
   not: { inside: { kind: module } }
 utils:
   lm-class: { any: [{ regex: '(^|\.)(PanelOLS|PooledOLS|RandomEffects|BetweenOLS|FirstDifferenceOLS|FamaMacBeth|IVLIML|IVGMMCUE|IVJIVE|AbsorbingLS|IV3SLS|IVSystemGMM|TradedFactorModel|LinearFactorModel|LinearFactorModelGMM)$' }, { all: [{ regex: '(^|\.)(OLS|IV2SLS|IVGMM|SUR)$' }, { matches: from-linearmodels }] }] }
-metadata: { since: "5.0" }
+metadata:
+  since: "5.0"
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "pass"
 ---
 id: deprecated-in-linearmodels
 language: python
@@ -93,7 +98,15 @@ rule:
     - { has: { field: arguments, has: { any: [{ kind: keyword_argument, has: { field: name, regex: '^(method|absorb_options)$' } }, { kind: dictionary_splat }, { kind: list_splat }] } } }
 utils:
   lm-class: { any: [{ regex: '(^|\.)(AbsorbingLS)$' }] }
-metadata: { since: "4.18" }
+metadata:
+  since: "4.18"
+  fixPlan:
+    kind: replaceCallArgs
+    deleteKwargs: [lsmr_options]
+    slots:
+      - name: absorb_options
+        kwarg: absorb_options
+        default: "{}"
 ---
 id: deprecated-in-linearmodels
 language: python
@@ -110,4 +123,9 @@ rule:
       inside: { kind: module, stopBy: end, has: { stopBy: end, kind: aliased_import, all: [{ has: { field: name, regex: '^linearmodels$' } }, { has: { field: alias, pattern: $LMMOD } }] } }
 utils:
   lm-class: { any: [{ regex: '(^|\.)(PanelOLS|PooledOLS|RandomEffects|BetweenOLS|FirstDifferenceOLS|FamaMacBeth|IVLIML|IVGMMCUE|IVJIVE|AbsorbingLS|IV3SLS|IVSystemGMM|TradedFactorModel|LinearFactorModel|LinearFactorModelGMM)$' }, { all: [{ regex: '(^|\.)(OLS|IV2SLS|IVGMM|SUR)$' }, { matches: from-linearmodels }] }] }
-metadata: { since: "7.1" }
+metadata:
+  since: "7.1"
+  fixPlan:
+    kind: replaceNode
+    target: statement
+    defaultValue: "linearmodels.WARN_ON_MISSING = False"

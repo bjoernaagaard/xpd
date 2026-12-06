@@ -46,3 +46,8 @@ rule:
           all:
             - has: { field: left, pattern: $V }
             - has: { field: right, kind: call, has: { field: function, regex: '(^|\.)(CountVectorizer|TfidfVectorizer)$' } }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: statement
+    defaultValue: "X_vec = vectorizer.fit_transform(docs)"

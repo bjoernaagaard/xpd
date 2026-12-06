@@ -23,3 +23,6 @@ rule:
 metadata:
   fix: unsafe
   structuralFix: mapie-refit-per-confidence-level
+  fixPlan:
+    kind: refactorBrief
+    contract: Pass a list of confidence_level values to a single conformal estimator instead of refitting in a loop.

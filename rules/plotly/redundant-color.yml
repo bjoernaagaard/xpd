@@ -98,4 +98,9 @@ rule:
     - not: { has: { field: arguments, has: { kind: dictionary_splat } } }
 constraints:
   C: { not: { any: [{ kind: string }, { kind: integer }, { kind: float }, { kind: none }, { kind: 'true' }, { kind: 'false' }] } }
-metadata: { style: house }
+metadata:
+  style: house
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "go.Bar(x=x, y=y)"

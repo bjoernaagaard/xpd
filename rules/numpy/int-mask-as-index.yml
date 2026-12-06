@@ -51,3 +51,9 @@ utils:
               has: { field: operator, regex: ^~$ }
       - kind: call
         has: { field: function, regex: '^(np|numpy)\.(isnan|isfinite|isinf|isin|isclose|logical_and|logical_or|logical_not|logical_xor)$' }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    choices:
+      - "~mask"
+      - "1 - mask.astype(int)"

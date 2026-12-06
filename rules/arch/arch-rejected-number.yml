@@ -65,7 +65,12 @@ rule:
             - has: { field: name, pattern: $K, regex: '^max_lags$' }
             - inside: { kind: argument_list, inside: { kind: call, has: { field: function, regex: '(^|\.)(ADF|DFGLS|ZivotAndrews)$' } } }
   not: { matches: expected-to-raise }
-metadata: { since: "9.0" }
+metadata:
+  since: "9.0"
+  fixPlan:
+    kind: replaceNode
+    target: kwargValue
+    defaultValue: "1"
 ---
 id: arch-rejected-number
 language: python
@@ -106,6 +111,11 @@ rule:
             - has: { field: function, kind: attribute, has: { field: attribute, regex: '^(conf_int|var|cov|apply|bootstrap)$' } }
             - has: { field: function, regex: '(^|\.)(SPA|StepM|MCS|RealityCheck)$' }
   not: { matches: expected-to-raise }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: kwargValue
+    defaultValue: "1"
 ---
 id: arch-rejected-number
 language: python
@@ -182,6 +192,11 @@ utils:
           - inside: { kind: module, stopBy: end, has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $R } }, { has: { field: right, matches: fit-call } }] } }
           - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $R } }, { not: { has: { field: right, matches: fit-call } } }] } } }
           - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, any: [{ any: [{ kind: parameters }, { kind: lambda_parameters }, { kind: as_pattern_target }, { kind: pattern_list }, { kind: tuple_pattern }], has: { stopBy: end, kind: identifier, pattern: $R } }, { any: [{ kind: for_statement }, { kind: for_in_clause }], has: { field: left, pattern: $R } }, { kind: named_expression, has: { field: name, pattern: $R } }] } } }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: kwargValue
+    defaultValue: "1"
 ---
 id: arch-rejected-number
 language: python
@@ -209,6 +224,15 @@ rule:
     - not: { has: { field: value, kind: integer, regex: '^[1-9][0-9]$' } }
     - inside: { kind: argument_list, inside: { kind: call, has: { field: function, kind: attribute, has: { field: attribute, regex: '^conf_int$' } } } }
   not: { matches: expected-to-raise }
+metadata:
+  fixPlan:
+    kind: chooseKwargEnum
+    kwarg: size
+    replaceExisting: true
+    choices:
+      - '0.95'
+      - '0.9'
+      - '0.99'
 ---
 id: arch-rejected-number
 language: python
@@ -250,4 +274,10 @@ rule:
         - has: { kind: keyword_argument, all: [{ has: { field: name, regex: '^o$' } }, { has: { field: value, kind: integer, regex: '^0$' } }] }
         - not: { has: { nthChild: { position: 7, ofRule: { not: { any: [{ kind: comment }, { kind: line_continuation }] } } }, not: { kind: keyword_argument } } }
   not: { matches: expected-to-raise }
-metadata: { since: "9.0" }
+metadata:
+  since: "9.0"
+  fixPlan:
+    kind: injectCallArg
+    targetKwarg: o
+    replaceExisting: true
+    defaultValue: "1"

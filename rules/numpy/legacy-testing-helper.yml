@@ -78,3 +78,8 @@ rule:
                 - has: { kind: wildcard_import }
 constraints:
   F: { regex: '^((np\.testing|numpy\.testing|npt|nt|testing)\.)?(assert_raises|assert_raises_regex)$' }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "pytest.raises(ValueError)"

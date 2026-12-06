@@ -15,6 +15,10 @@ rule:
     - not: { matches: xgboost-version-guard }
     - { not: { matches: fixable-batch-limit } }
 metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [max_quantile_batches]
   since: '3.3.0'
   holds:
     MATRIX: { regex: '(^|\.)(ExtMem)?QuantileDMatrix$' }

@@ -32,3 +32,8 @@ rule:
       has: { stopBy: end, kind: dotted_name, regex: ^flaky(\.|$) }
     - kind: import_from_statement
       has: { field: module_name, regex: ^flaky(\.|$) }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: statement
+    defaultValue: "pass"

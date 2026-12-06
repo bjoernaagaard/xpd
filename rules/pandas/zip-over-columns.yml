@@ -19,3 +19,6 @@ utils:
 metadata:
   fix: unsafe
   structuralFix: pandas-zip-over-columns
+  fixPlan:
+    kind: refactorBrief
+    contract: Replace zip() over column lists with vectorized DataFrame column operations.

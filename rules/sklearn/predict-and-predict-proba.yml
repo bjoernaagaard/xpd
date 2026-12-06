@@ -80,3 +80,8 @@ rule:
               - has: { field: left, pattern: $M }
               - has: { field: right, regex: '^(\w+\.)*[A-Z]\w*\(' }
               - not: { has: { field: right, regex: '^(\w+\.)*(RandomForestClassifier|ExtraTreesClassifier|BaggingClassifier)\(' } }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "model.classes_[np.argmax(proba, axis=1)]"

@@ -8,26 +8,10 @@ rule:
     - pattern: $C($$$ARGS)
     - { has: { field: arguments, has: { kind: keyword_argument, all: [{ has: { field: name, regex: '^(use_lsdv)$' } }, { has: { field: value, regex: '^True$' } }] } } }
     - matches: { lm-fit: { CLASS: { matches: lm-class } } }
-rewriters:
-  - id: drop
-    rule: { kind: keyword_argument, has: { field: name, regex: ^use_lsdv$ } }
-    fix: ""
-  - id: keep
-    rule:
-      pattern: $ARG
-      not:
-        any:
-          - kind: comment
-          - kind: line_continuation
-          - kind: keyword_argument
-            has: { field: name, regex: ^use_lsdv$ }
-    fix: "$ARG, "
-transform:
-  KEPT:
-    rewrite: { source: $$$ARGS, rewriters: [drop, keep], joinBy: "" }
-  REST:
-    replace: { source: $KEPT, replace: ", $", by: "" }
-fix: $C($REST)
-metadata: { fix: unsafe }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [use_lsdv]
 utils:
   lm-class: { any: [{ regex: '(^|\.)(PanelOLS)$' }] }

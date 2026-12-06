@@ -97,3 +97,8 @@ rule:
   any:
     - pattern: "$S.apply(lambda $X: $X.toordinal())"
     - pattern: "$S.map(lambda $X: $X.toordinal())"
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "(s - pd.Timestamp('1970-01-01')).dt.days"

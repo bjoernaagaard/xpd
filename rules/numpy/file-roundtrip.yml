@@ -18,6 +18,9 @@ constraints:
 metadata:
   fix: unsafe
   structuralFix: numpy-file-roundtrip
+  fixPlan:
+    kind: refactorBrief
+    contract: Replace text roundtrip (savetxt/loadtxt/genfromtxt) with binary np.save/np.load or direct array conversion.
 ---
 id: file-roundtrip
 language: python
@@ -38,3 +41,6 @@ constraints:
 metadata:
   fix: unsafe
   structuralFix: numpy-file-roundtrip
+  fixPlan:
+    kind: refactorBrief
+    contract: Replace text roundtrip (savetxt/loadtxt/genfromtxt) with binary np.save/np.load or direct array conversion.

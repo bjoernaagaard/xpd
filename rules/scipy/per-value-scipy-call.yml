@@ -92,6 +92,11 @@ utils:
       has:
         kind: import_from_statement
         all: [{ has: { field: module_name, regex: '^scipy\.special$' } }, { has: { kind: dotted_name, pattern: $F } }]
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "fn(np.asarray(xs))"
 ---
 id: per-value-scipy-call
 language: python
@@ -199,6 +204,11 @@ utils:
         all: [{ has: { field: module_name, regex: '^scipy\.stats$' } }, { has: { kind: dotted_name, pattern: $D } }]
   from-stats:
     has: { field: object, kind: identifier, pattern: $D, matches: from-stats-name }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "dist.pdf(np.asarray(xs))"
 ---
 id: per-value-scipy-call
 language: python
@@ -252,6 +262,11 @@ utils:
       has:
         kind: import_from_statement
         all: [{ has: { field: module_name, regex: '^scipy\.stats$' } }, { has: { kind: dotted_name, pattern: $D } }]
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "dist.pdf(np.asarray(xs))"
 ---
 id: per-value-scipy-call
 language: python
@@ -303,3 +318,8 @@ utils:
       has:
         kind: import_from_statement
         all: [{ has: { field: module_name, regex: '^scipy\.stats$' } }, { has: { kind: dotted_name, pattern: $F } }]
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "scoreatpercentile(a, np.asarray(xs))"

@@ -66,7 +66,12 @@ rule:
                   field: name
                   regex: (^|\.)BaseHierarchicalOptimization$
     - {not: {matches: skfolio-expected-exception}}
-metadata: {since: 1.14.4}
+metadata:
+  since: 1.14.4
+  fix: unsafe
+  rewrite:
+    op: importMove
+    defaultModule: skfolio.optimization.hierarchical
 ---
 id: deprecated-in-skfolio
 language: python
@@ -208,6 +213,10 @@ rule:
             - {has: {field: value, any: [{kind: integer}, {kind: float}, {kind: unary_operator}]}}
     - {not: {matches: skfolio-expected-exception}}
 metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [annualized_factor]
   since: 1.14.4
   holds: {F: {regex: '(^|\.)(?:Portfolio|MultiPeriodPortfolio|ImpliedCovariance)$'}}
 ---
@@ -252,7 +261,13 @@ rule:
     - {kind: call}
     - has: {field: function, all: [{kind: identifier}, {pattern: $F}, {regex: '^(?:non_denominated_sort)$'}]}
     - {not: {matches: skfolio-expected-exception}}
-metadata: {since: 1.14.4, holds: {F: {regex: '(^|\.)(?:non_denominated_sort)$'}}}
+metadata:
+  since: 1.14.4
+  holds: {F: {regex: '(^|\.)(?:non_denominated_sort)$'}}
+  fixPlan:
+    kind: replaceNode
+    target: callee
+    defaultValue: "non_dominated_sort"
 ---
 id: deprecated-in-skfolio
 language: python

@@ -86,7 +86,14 @@ rule:
               - {regex: '(?s)^'}
     - not: {has: {field: arguments, has: {any: [{kind: list_splat}, {kind: dictionary_splat}]}}}
     - has: {field: arguments, has: {any: [{kind: comment}, {kind: line_continuation}]}}
-metadata: {since: 1.14.4, holds: {F: {regex: '(^|\.)(?:Portfolio)$'}}}
+metadata:
+  since: 1.14.4
+  holds: {F: {regex: '(^|\.)(?:Portfolio)$'}}
+  fixPlan:
+    kind: injectCallArg
+    targetKwarg: compounded
+    replaceExisting: true
+    defaultValue: "True"
 ---
 id: skfolio-weight-drift-uncompounded
 language: python
@@ -283,6 +290,11 @@ rule:
     - not: {has: {field: arguments, has: {any: [{kind: list_splat}, {kind: dictionary_splat}]}}}
     - has: {field: arguments, has: {any: [{kind: comment}, {kind: line_continuation}]}}
 metadata:
+  fixPlan:
+    kind: injectCallArg
+    targetKwarg: compounded
+    replaceExisting: true
+    defaultValue: "True"
   since: 1.14.4
   holds:
     F: {regex: '(^|\.)(?:MultiPeriodPortfolio)$'}

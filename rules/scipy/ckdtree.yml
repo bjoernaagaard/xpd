@@ -15,7 +15,7 @@ constraints:
 transform:
   NEW: { replace: { source: $CALL, replace: '^([\w.]*?)cKDTree', by: '${1}KDTree' } }
 fix: $NEW
-metadata: { fix: unsafe, since: "1.6" }
+metadata: { fix: unsafe, since: "1.6", fixImports: [KDTree] }
 utils:
   spatial-module:
     any:

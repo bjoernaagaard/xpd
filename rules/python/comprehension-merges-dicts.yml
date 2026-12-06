@@ -15,3 +15,6 @@ rule:
 metadata:
   fix: unsafe
   structuralFix: merge-dicts
+  fixPlan:
+    kind: refactorBrief
+    contract: Replace the nested dict-merging comprehension with an explicit loop updating a result dict.

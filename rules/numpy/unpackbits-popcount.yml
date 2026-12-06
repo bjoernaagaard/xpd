@@ -47,4 +47,9 @@ rule:
       - pattern: $NP.count_nonzero($NP.unpackbits($X))
 constraints:
   NP: { regex: '^(np|numpy)$' }
-metadata: { since: "2.0" }
+metadata:
+  since: "2.0"
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "np.bitwise_count(x).sum()"

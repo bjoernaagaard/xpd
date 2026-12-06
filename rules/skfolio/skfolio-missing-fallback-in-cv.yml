@@ -112,6 +112,10 @@ rule:
                 - {has: {field: name, regex: '^(?:estimator)$'}}
                 - {has: {field: value, all: [{not: {kind: call}}, {pattern: $MODEL}]}}
 metadata:
+  fixPlan:
+    kind: injectCallArg
+    targetKwarg: error_score
+    defaultValue: "np.nan"
   since: 1.14.4
   holds:
     MODEL:
@@ -232,6 +236,10 @@ rule:
                 - {has: {field: name, regex: '^(?:estimator)$'}}
                 - {has: {field: value, all: [{not: {kind: call}}, {pattern: $MODEL}]}}
 metadata:
+  fixPlan:
+    kind: injectCallArg
+    targetKwarg: fallback
+    defaultValue: '"previous_weights"'
   since: 1.14.4
   holds:
     MODEL:

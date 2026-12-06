@@ -106,4 +106,9 @@ utils:
         all:
           - has: { field: function, regex: '(^|\.)set_option$' }
           - has: { field: arguments, regex: '^\(\s*["'']plotting\.backend["'']' }
-metadata: { unlessImported: { matches: sets-backend } }
+metadata:
+  unlessImported: { matches: sets-backend }
+  fixPlan:
+    kind: insertStatementBefore
+    template: "pd.options.plotting.backend = 'plotly'"
+    defaultValue: "plotly"

@@ -545,7 +545,14 @@ rule:
           has: {field: name, regex: ^method$}
 constraints:
   F: {regex: ^anderson$}
-metadata: {since: '1.17'}
+metadata:
+  since: '1.17'
+  fixPlan:
+    kind: chooseKwargEnum
+    kwarg: method
+    choices:
+      - "'interpolate'"
+      - "'monte_carlo'"
 ---
 id: default-that-warns
 language: python
@@ -647,7 +654,15 @@ rule:
             has: {kind: list_splat}
 constraints:
   F: {regex: ^anderson_ksamp$}
-metadata: {since: '1.17'}
+metadata:
+  since: '1.17'
+  fixPlan:
+    kind: chooseKwargEnum
+    kwarg: variant
+    choices:
+      - "'midrank'"
+      - "'right'"
+      - "'continuous'"
 ---
 id: default-that-warns
 language: python
@@ -1748,3 +1763,11 @@ rule:
                 has: {kind: list_splat}
 constraints:
   F: {regex: ^zoom$}
+metadata:
+  fixPlan:
+    kind: chooseKwargEnum
+    kwarg: mode
+    replaceExisting: true
+    choices:
+      - "'grid-constant'"
+      - "'grid-wrap'"

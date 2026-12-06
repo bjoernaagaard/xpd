@@ -10,6 +10,9 @@ rule:
 metadata:
   fix: safe
   structuralFix: normalize-numpy-alias
+  fixPlan:
+    kind: refactorBrief
+    contract: Replace wildcard or non-standard NumPy import with `import numpy as np` and qualify references with `np.`.
 ---
 id: numpy-import-alias
 language: python
@@ -23,3 +26,6 @@ rule:
 metadata:
   fix: safe
   structuralFix: normalize-numpy-alias
+  fixPlan:
+    kind: refactorBrief
+    contract: Replace wildcard or non-standard NumPy import with `import numpy as np` and qualify references with `np.`.

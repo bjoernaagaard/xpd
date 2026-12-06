@@ -35,3 +35,8 @@ message: A seed from the clock repeats whenever two runs start in the same tick,
 rule: { pattern: $NP.random.seed($SEED), matches: clock-argument }
 constraints:
   NP: { regex: '^(np|numpy)$' }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "np.random.default_rng(0)"

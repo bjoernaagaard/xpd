@@ -7,7 +7,12 @@ rule:
   has: { field: function, any: [{ kind: attribute, has: { field: attribute, pattern: $C } }, { pattern: $C }] }
 constraints:
   C: { regex: '^(QuantileRegression|LADRegression)$' }
-metadata: { since: "0.9.8" }
+metadata:
+  since: "0.9.8"
+  fixPlan:
+    kind: replaceNode
+    target: callee
+    defaultValue: "QuantileRegressor"
 ---
 id: superseded-estimator
 language: python
@@ -16,7 +21,12 @@ message: RepeatingBasisFunction warns on scikit-lego 0.9.8 and later and asks fo
 rule:
   pattern: $F($$$A)
   has: { field: function, regex: '(^|\.)RepeatingBasisFunction$' }
-metadata: { since: "0.9.8" }
+metadata:
+  since: "0.9.8"
+  fixPlan:
+    kind: replaceNode
+    target: callee
+    defaultValue: "SplineTransformer"
 ---
 id: superseded-estimator
 language: python
@@ -27,7 +37,12 @@ rule:
   has: { field: function, any: [{ kind: attribute, has: { field: attribute, pattern: $C } }, { pattern: $C }] }
 constraints:
   C: { regex: '^(DemographicParityClassifier|EqualOpportunityClassifier)$' }
-metadata: { since: "0.9.8" }
+metadata:
+  since: "0.9.8"
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "ThresholdOptimizer(estimator=LogisticRegression())"
 ---
 id: superseded-estimator
 language: python

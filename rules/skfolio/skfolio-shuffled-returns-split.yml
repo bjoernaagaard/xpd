@@ -131,7 +131,14 @@ rule:
     - has:
         field: arguments
         has: {any: [{kind: comment}, {kind: line_continuation}]}
-metadata: {since: 1.14.4, holds: {DATA: {matches: skfolio-return-conversion}}}
+metadata:
+  since: 1.14.4
+  holds: {DATA: {matches: skfolio-return-conversion}}
+  fixPlan:
+    kind: injectCallArg
+    targetKwarg: shuffle
+    replaceExisting: true
+    defaultValue: "False"
 ---
 id: skfolio-shuffled-returns-split
 language: python
@@ -208,7 +215,13 @@ rule:
             - {nthChild: 1}
             - {not: {any: [{kind: keyword_argument}, {kind: list_splat}, {kind: dictionary_splat}]}}
             - {pattern: $DATA}
-metadata: {since: 1.14.4, holds: {DATA: {matches: skfolio-return-conversion}}}
+metadata:
+  since: 1.14.4
+  holds: {DATA: {matches: skfolio-return-conversion}}
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "WalkForward(train_size=252, test_size=60).split(X)"
 ---
 id: skfolio-shuffled-returns-split
 language: python
@@ -295,5 +308,10 @@ rule:
                                             - {has: {field: alias, pattern: $SK_ALIAS}}
                                             - {has: {field: name, regex: '(^|\.)(?:ShuffleSplit)$'}}
 metadata:
+  fixPlan:
+    kind: injectCallArg
+    targetKwarg: cv
+    replaceExisting: true
+    defaultValue: "WalkForward(train_size=252, test_size=60)"
   since: 1.14.4
   holds: {F: {regex: '(^|\.)(?:cross_val_predict)$'}, DATA: {matches: skfolio-return-conversion}}

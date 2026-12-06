@@ -117,3 +117,12 @@ utils:
     has:
       field: function
       regex: '(^|\.)(GridSearchCV|RandomizedSearchCV|HalvingGridSearchCV|HalvingRandomSearchCV|cross_val_score|cross_validate|learning_curve|validation_curve|permutation_importance|RFECV|SequentialFeatureSelector|check_scoring|LogisticRegressionCV|TunedThresholdClassifierCV|BayesSearchCV)$'
+metadata:
+  fixPlan:
+    kind: replaceNode
+    choices:
+      - '"accuracy"'
+      - '"f1"'
+      - '"roc_auc"'
+      - '"neg_mean_squared_error"'
+      - '"r2"'

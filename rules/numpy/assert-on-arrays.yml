@@ -237,6 +237,11 @@ utils:
       - pattern: "assert $NP.allclose($A, $B), $M"
       - has: { nthChild: 2, any: [{ kind: string }, { kind: concatenated_string }] }
       - matches: first-two-plain
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: statement
+    defaultValue: "np.testing.assert_allclose(a, b)"
 ---
 id: assert-on-arrays
 language: python
@@ -357,3 +362,8 @@ utils:
     all:
       - pattern: "assert ($A == $B).all(), $M"
       - has: { nthChild: 2, matches: string }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: statement
+    defaultValue: "np.testing.assert_array_equal(a, b)"

@@ -21,4 +21,8 @@ rule:
   kind: import_from_statement
   regex: '^from\s+pymc(\.\w+)*\s+import\b[^#]*\b(MutableData|ConstantData)\b'
 metadata:
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "from pymc import Data"
   since: "6.0"

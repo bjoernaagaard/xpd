@@ -45,6 +45,10 @@ utils:
             kind: argument_list
             inside: { kind: call, has: { field: function, regex: '\.(shift|pct_change)$', not: { regex: '(?i)period' } } }
   names-a-time-zone: { inside: { kind: module, stopBy: end, regex: 'tz_localize|tz_convert|\btz\s*=|\butc\s*=\s*True' } }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    defaultValue: '"24h"'
 ---
 id: day-frequency-with-time-zone
 language: python
@@ -91,6 +95,10 @@ constraints:
   DAY: { kind: call, has: { field: function, regex: '^(pd|pandas)\.(tseries\.)?offsets\.Day$' }, not: { regex: '^(pd|pandas)\.(tseries\.)?offsets\.Day\(\s*[^=*,()\s]+\s*\)$' } }
 utils:
   names-a-time-zone: { inside: { kind: module, stopBy: end, regex: 'tz_localize|tz_convert|\btz\s*=|\butc\s*=\s*True' } }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    defaultValue: "x + pd.Timedelta(hours=24)"
 ---
 id: day-frequency-with-time-zone
 language: python
@@ -111,3 +119,8 @@ rule:
     matches: names-a-time-zone
 utils:
   names-a-time-zone: { inside: { kind: module, stopBy: end, regex: 'tz_localize|tz_convert|\btz\s*=|\butc\s*=\s*True' } }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: 'df.resample("24h")'

@@ -53,3 +53,8 @@ rule:
       all:
         - has: { field: module_name, regex: '^scipy$' }
         - has: { any: [{ kind: dotted_name }, { kind: aliased_import }], regex: '^fftpack\b' }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "import scipy.fft"

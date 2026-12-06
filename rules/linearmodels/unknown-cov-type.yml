@@ -10,6 +10,17 @@ rule:
     - not: { matches: expected-to-raise }
 utils:
   lm-class: { any: [{ regex: '(^|\.)(PanelOLS|PooledOLS|RandomEffects|FirstDifferenceOLS)$' }] }
+metadata:
+  fixPlan:
+    kind: chooseKwargEnum
+    kwarg: cov_type
+    replaceExisting: true
+    choices:
+      - '"unadjusted"'
+      - '"robust"'
+      - '"clustered"'
+      - '"kernel"'
+      - '"driscoll-kraay"'
 ---
 id: unknown-cov-type
 language: python
@@ -23,6 +34,15 @@ rule:
     - not: { matches: expected-to-raise }
 utils:
   lm-class: { any: [{ regex: '(^|\.)(BetweenOLS)$' }] }
+metadata:
+  fixPlan:
+    kind: chooseKwargEnum
+    kwarg: cov_type
+    replaceExisting: true
+    choices:
+      - '"unadjusted"'
+      - '"robust"'
+      - '"clustered"'
 ---
 id: unknown-cov-type
 language: python
@@ -36,6 +56,15 @@ rule:
     - not: { matches: expected-to-raise }
 utils:
   lm-class: { any: [{ regex: '(^|\.)(FamaMacBeth)$' }] }
+metadata:
+  fixPlan:
+    kind: chooseKwargEnum
+    kwarg: cov_type
+    replaceExisting: true
+    choices:
+      - '"unadjusted"'
+      - '"robust"'
+      - '"kernel"'
 ---
 id: unknown-cov-type
 language: python
@@ -72,6 +101,16 @@ rule:
     - not: { matches: expected-to-raise }
 utils:
   lm-class: { any: [{ regex: '(^|\.)(IVLIML|AbsorbingLS)$' }, { all: [{ regex: '(^|\.)(OLS|IV2SLS)$' }, { matches: from-linearmodels }] }] }
+metadata:
+  fixPlan:
+    kind: chooseKwargEnum
+    kwarg: cov_type
+    replaceExisting: true
+    choices:
+      - '"unadjusted"'
+      - '"robust"'
+      - '"kernel"'
+      - '"clustered"'
 ---
 id: unknown-cov-type
 language: python
@@ -85,6 +124,16 @@ rule:
     - not: { matches: expected-to-raise }
 utils:
   lm-class: { any: [{ regex: '(^|\.)(IVGMMCUE|IVJIVE)$' }, { all: [{ regex: '(^|\.)(IVGMM)$' }, { matches: from-linearmodels }] }] }
+metadata:
+  fixPlan:
+    kind: chooseKwargEnum
+    kwarg: cov_type
+    replaceExisting: true
+    choices:
+      - '"unadjusted"'
+      - '"robust"'
+      - '"kernel"'
+      - '"clustered"'
 ---
 id: unknown-cov-type
 language: python
@@ -98,6 +147,16 @@ rule:
     - not: { matches: expected-to-raise }
 utils:
   lm-class: { any: [{ regex: '(^|\.)(IV3SLS)$' }, { all: [{ regex: '(^|\.)(SUR)$' }, { matches: from-linearmodels }] }] }
+metadata:
+  fixPlan:
+    kind: chooseKwargEnum
+    kwarg: cov_type
+    replaceExisting: true
+    choices:
+      - '"unadjusted"'
+      - '"robust"'
+      - '"kernel"'
+      - '"clustered"'
 ---
 id: unknown-cov-type
 language: python
@@ -111,6 +170,15 @@ rule:
     - not: { matches: expected-to-raise }
 utils:
   lm-class: { any: [{ regex: '(^|\.)(IVSystemGMM)$' }] }
+metadata:
+  fixPlan:
+    kind: chooseKwargEnum
+    kwarg: cov_type
+    replaceExisting: true
+    choices:
+      - '"unadjusted"'
+      - '"robust"'
+      - '"kernel"'
 ---
 id: unknown-cov-type
 language: python
@@ -124,3 +192,11 @@ rule:
     - not: { matches: expected-to-raise }
 utils:
   lm-class: { any: [{ regex: '(^|\.)(TradedFactorModel|LinearFactorModel|LinearFactorModelGMM)$' }] }
+metadata:
+  fixPlan:
+    kind: chooseKwargEnum
+    kwarg: cov_type
+    replaceExisting: true
+    choices:
+      - '"robust"'
+      - '"kernel"'

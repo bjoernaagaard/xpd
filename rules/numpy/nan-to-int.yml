@@ -41,3 +41,8 @@ utils:
     has: { field: function, regex: '^(np|numpy)\.(where|full|full_like|array|asarray|select)$' }
     all:
       - has: { field: arguments, has: { stopBy: end, regex: '^(np|numpy)\.nan$' } }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "np.nan_to_num(x, nan=0).astype(int)"

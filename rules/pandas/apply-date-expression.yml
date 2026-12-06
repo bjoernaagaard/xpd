@@ -128,6 +128,11 @@ utils:
     all:
       - has: { field: object, pattern: $X }
       - has: { field: attribute, regex: '^(year|month|day|hour|minute|second|microsecond|quarter|dayofweek|day_of_week|dayofyear|day_of_year|weekday|days_in_month)$' }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "s.dt.weekday >= 5"
 ---
 id: apply-date-expression
 language: python
@@ -215,3 +220,8 @@ utils:
     all:
       - has: { field: object, pattern: $X }
       - has: { field: attribute, regex: '^(year|month|day|hour|minute|second|microsecond|quarter|dayofweek|day_of_week|dayofyear|day_of_year|weekday|days_in_month)$' }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "s.dt.hour * 60 + s.dt.minute"

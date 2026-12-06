@@ -44,3 +44,11 @@ rule:
     - not: { has: { field: arguments, has: { any: [{ kind: dictionary_splat }, { kind: list_splat }] } } }
 utils:
   lm-class: { any: [{ regex: '(^|\.)(PanelOLS|PooledOLS|RandomEffects|FirstDifferenceOLS)$' }] }
+metadata:
+  fixPlan:
+    kind: chooseKwargEnum
+    kwarg: cov_type
+    choices:
+      - '"clustered"'
+      - '"robust"'
+      - '"kernel"'

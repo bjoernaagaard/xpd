@@ -89,7 +89,13 @@ rule:
     - has: { field: function, regex: '(^|\.)(PrecisionRecallDisplay|DetCurveDisplay)\.from_predictions$', pattern: $F }
     - has: { field: arguments, has: { kind: keyword_argument, has: { field: name, regex: ^y_pred$ } } }
     - has: { field: arguments, has: { any: [{ kind: dictionary_splat }, { kind: list_splat }, { kind: keyword_argument, has: { field: name, regex: ^y_score$ } }, { nthChild: { position: 2, ofRule: { not: { any: [{ kind: comment }, { kind: line_continuation }] } } }, not: { any: [{ kind: keyword_argument }, { kind: comment }, { kind: line_continuation }] } }] } }
-metadata: { since: "1.8" }
+metadata:
+  since: "1.8"
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    renameKwarg:
+      y_pred: y_score
 ---
 id: deprecated-metric-api
 language: python
@@ -155,7 +161,12 @@ rule:
         field: name
         pattern: $KW
         not: { regex: '^(estimator|X|y|y_true|y_score|y_pred|sample_weight|drop_intermediate|response_method|pos_label|name|ax|curve_kwargs|plot_chance_level|chance_level_kw|despine)$' }
-metadata: { since: "1.9" }
+metadata:
+  since: "1.9"
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "display.from_estimator(model, X, y, curve_kwargs={})"
 ---
 id: deprecated-metric-api
 language: python
@@ -166,3 +177,8 @@ rule:
   all:
     - has: { field: module_name, regex: '^sklearn\.metrics\.cluster$' }
     - has: { stopBy: end, kind: identifier, regex: ^entropy$, not: { inside: { kind: aliased_import, field: alias } } }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "from scipy.stats import entropy"

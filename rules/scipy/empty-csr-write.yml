@@ -128,3 +128,8 @@ utils:
         all:
           - has: { field: module_name, regex: '^scipy\.sparse$' }
           - has: { kind: dotted_name, pattern: $N }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "scipy.sparse.lil_array(shape)"

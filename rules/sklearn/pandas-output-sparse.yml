@@ -30,6 +30,11 @@ utils:
         all:
           - has: { field: function, regex: '(^|\.)(Pipeline|make_pipeline|ColumnTransformer|make_column_transformer|FeatureUnion|make_union)$' }
           - has: { field: arguments, stopBy: end, matches: sparse-encoder }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: 'OneHotEncoder(sparse_output=False).set_output(transform="pandas")'
 ---
 id: pandas-output-sparse
 language: python

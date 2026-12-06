@@ -130,6 +130,11 @@ utils:
             - not: { has: { nthChild: 3 } }
             - has: { nthChild: 3, kind: integer }
             - has: { nthChild: 3, kind: keyword_argument, regex: '^decimal\s*=\s*\d+$' }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "np.testing.assert_allclose(actual, desired, rtol=0, atol=1.5e-7)"
 ---
 id: almost-equal-assert
 language: python
@@ -180,3 +185,8 @@ rule:
             - not: { has: { nthChild: 3 } }
 constraints:
   F: { regex: '^((np\.testing|numpy\.testing|npt|nt|testing)\.)?assert_approx_equal$' }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "np.testing.assert_allclose(actual, desired, rtol=1e-7)"

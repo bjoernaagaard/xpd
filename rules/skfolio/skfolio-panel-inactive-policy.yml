@@ -126,7 +126,17 @@ rule:
                       - {has: {field: name, regex: '^(?:inactive_policy)$'}}
                       - {has: {field: value, regex: '^[''"](missing|ignore)[''"]$'}}
     - {not: {matches: skfolio-expected-exception}}
-metadata: {since: 1.14.4, holds: {F: {regex: '(^|\.)(?:Field2D|Field3D|FieldCategorical)$'}}}
+metadata:
+  since: 1.14.4
+  holds: {F: {regex: '(^|\.)(?:Field2D|Field3D|FieldCategorical)$'}}
+  fixPlan:
+    kind: chooseKwargEnum
+    kwarg: inactive_policy
+    replaceExisting: true
+    choices:
+      - 'InactivePolicy.MISSING'
+      - 'InactivePolicy.IGNORE'
+      - 'InactivePolicy.ZERO'
 ---
 id: skfolio-panel-inactive-policy
 language: python
@@ -172,7 +182,13 @@ rule:
                       any:
                         - {kind: list}
                         - {all: [{kind: call}, {has: {field: function, regex: '(^|\.)(?:array)$'}}]}
-metadata: {since: 1.14.4, holds: {F: {regex: '(^|\.)(?:AssetPanel)$'}}}
+metadata:
+  since: 1.14.4
+  holds: {F: {regex: '(^|\.)(?:AssetPanel)$'}}
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "AssetPanel(fields=fields, active_mask=active_mask)"
 ---
 id: skfolio-panel-inactive-policy
 language: python
@@ -197,6 +213,10 @@ rule:
             - {has: {field: value, pattern: $PANEL_DATA}}
     - {not: {matches: skfolio-expected-exception}}
 metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "model.fit(X, characteristics=panel)"
   since: 1.14.4
   holds:
     MODEL:

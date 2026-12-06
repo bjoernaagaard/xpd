@@ -28,7 +28,7 @@ transform:
   REST:
     replace: { source: $KEPT, replace: ", $", by: "" }
 fix: CalibratedClassifierCV($C($REST), ensemble=False)
-metadata: { fix: unsafe, since: "1.9" }
+metadata: { fix: unsafe, since: "1.9", fixImports: [CalibratedClassifierCV] }
 ---
 id: deprecated-in-sklearn
 language: python
@@ -43,7 +43,12 @@ rule:
       - matches: deprecated-compat-code
 constraints:
   C: { regex: '(^|\.)(SVC|NuSVC)$' }
-metadata: { since: "1.9" }
+metadata:
+  since: "1.9"
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "CalibratedClassifierCV(SVC(), ensemble=False)"
 ---
 id: deprecated-in-sklearn
 language: python
@@ -84,7 +89,11 @@ message: $X.$A is deprecated since 1.9 and will be removed in 1.11, with SVC(pro
 rule:
   pattern: $X.$A
   regex: '\.prob[AB]_$'
-metadata: { since: "1.9" }
+metadata:
+  since: "1.9"
+  fixPlan:
+    kind: replaceNode
+    defaultValue: "model.calibrated_classifiers_"
 ---
 id: deprecated-in-sklearn
 language: python
@@ -211,7 +220,15 @@ rule:
       - all:
           - regex: '^penalty\s*=\s*None$'
           - inside: { kind: argument_list, not: { has: { any: [{ kind: dictionary_splat }, { kind: keyword_argument, has: { field: name, regex: ^(C|l1_ratio)$ } }] } } }
-metadata: { since: "1.8" }
+metadata:
+  since: "1.8"
+  fixPlan:
+    kind: replaceCallArgs
+    deleteKwargs: [penalty]
+    slots:
+      - name: l1_ratio
+        kwarg: l1_ratio
+        default: "0.0"
 ---
 id: deprecated-in-sklearn
 language: python
@@ -293,7 +310,15 @@ rule:
   not:
     regex: '^penalty\s*=\s*["'']l[12]["'']$'
     inside: { kind: argument_list, not: { has: { any: [{ kind: dictionary_splat }, { kind: keyword_argument, has: { field: name, regex: ^l1_ratios$ } }] } } }
-metadata: { since: "1.8" }
+metadata:
+  since: "1.8"
+  fixPlan:
+    kind: replaceCallArgs
+    deleteKwargs: [penalty]
+    slots:
+      - name: l1_ratios
+        kwarg: l1_ratios
+        default: "(0.0,)"
 ---
 id: deprecated-in-sklearn
 language: python
@@ -341,7 +366,12 @@ rule:
       - has: { field: arguments, has: { kind: dictionary_splat } }
 constraints:
   C: { regex: '(^|\.)LogisticRegressionCV$' }
-metadata: { since: "1.9" }
+metadata:
+  since: "1.9"
+  fixPlan:
+    kind: injectCallArg
+    targetKwarg: l1_ratios
+    defaultValue: "(0.0,)"
 ---
 id: deprecated-in-sklearn
 language: python
@@ -441,7 +471,12 @@ rule:
           not: { any: [{ kind: keyword_argument }, { kind: dictionary_splat }, { kind: comment }, { kind: line_continuation }] }
 constraints:
   C: { regex: '(^|\.)PassiveAggressiveClassifier$' }
-metadata: { since: "1.8" }
+metadata:
+  since: "1.8"
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: 'SGDClassifier(loss="hinge", penalty=None, learning_rate="pa1", eta0=1.0)'
 ---
 id: deprecated-in-sklearn
 language: python
@@ -494,7 +529,12 @@ rule:
           not: { any: [{ kind: keyword_argument }, { kind: dictionary_splat }, { kind: comment }, { kind: line_continuation }] }
 constraints:
   C: { regex: '(^|\.)PassiveAggressiveRegressor$' }
-metadata: { since: "1.8" }
+metadata:
+  since: "1.8"
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: 'SGDRegressor(loss="epsilon_insensitive", penalty=None, learning_rate="pa1", eta0=1.0)'
 ---
 id: deprecated-in-sklearn
 language: python
@@ -511,7 +551,15 @@ rule:
             kind: module
             stopBy: end
             has: { kind: import_from_statement, stopBy: end, all: [{ has: { field: module_name, regex: '^sklearn(\.|$)' } }, { has: { kind: dotted_name, pattern: $C } }] }
-metadata: { since: "1.9" }
+metadata:
+  since: "1.9"
+  fixPlan:
+    kind: replaceCallArgs
+    deleteKwargs: [shuffle, random_state]
+    slots:
+      - name: cv
+        kwarg: cv
+        default: "KFold(n_splits=5, shuffle=True, random_state=0)"
 ---
 id: deprecated-in-sklearn
 language: python
@@ -590,6 +638,11 @@ rule:
             kind: module
             stopBy: end
             has: { kind: import_from_statement, stopBy: end, all: [{ has: { field: module_name, regex: '^sklearn(\.|$)' } }, { has: { kind: dotted_name, pattern: $C } }] }
+metadata:
+  fixPlan:
+    kind: injectCallArg
+    targetKwarg: copy
+    defaultValue: "False"
 ---
 id: deprecated-in-sklearn
 language: python
@@ -659,7 +712,12 @@ rule:
       field: arguments
       not: { regex: '^[^\n]*\bn_alphas\s*=' }
       has: { field: function, regex: '(^|\.)(lasso_path|enet_path)$' }
-metadata: { since: "1.9" }
+metadata:
+  since: "1.9"
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [n_alphas]
 ---
 id: deprecated-in-sklearn
 language: python
@@ -673,7 +731,12 @@ rule:
     has: { kind: keyword_argument, has: { field: name, regex: ^alphas$ } }
     not: { all: [{ has: { kind: keyword_argument, regex: '^alphas\s*=\s*None$' } }, { not: { has: { kind: dictionary_splat } } }] }
     inside: { kind: call, field: arguments, has: { field: function, regex: '(^|\.)(lasso_path|enet_path)$' } }
-metadata: { since: "1.9" }
+metadata:
+  since: "1.9"
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [n_alphas]
 ---
 id: deprecated-in-sklearn
 language: python
@@ -699,7 +762,12 @@ rule:
   inside:
     kind: argument_list
     inside: { kind: call, field: arguments, has: { field: function, regex: '(^|\.)(SGDClassifier|SGDRegressor|SGDOneClassSVM)$' } }
-metadata: { since: "1.8" }
+metadata:
+  since: "1.8"
+  fixPlan:
+    kind: replaceNode
+    target: kwargValue
+    defaultValue: "0.25"
 ---
 id: deprecated-in-sklearn
 language: python
@@ -711,4 +779,9 @@ rule:
       regex: '^from\s+sklearn\.utils\.extmath\s+import\b[^#]*\bstable_cumsum\b'
     - pattern: $X.stable_cumsum($$$A)
       regex: '^sklearn\.utils\.extmath\.'
-metadata: { since: "1.8" }
+metadata:
+  since: "1.8"
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "import numpy as np"

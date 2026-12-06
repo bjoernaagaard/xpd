@@ -145,6 +145,10 @@ rule:
 constraints:
   MODEL: { kind: identifier }
 metadata:
+  fixPlan:
+    kind: injectCallArg
+    targetKwarg: iteration_range
+    defaultValue: "(0, model.best_iteration + 1)"
   holds:
     MODEL:
       kind: call

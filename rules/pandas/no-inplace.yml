@@ -50,4 +50,9 @@ rule:
 utils:
   assignable:
     any: [{ kind: identifier }, { kind: attribute }, { kind: subscript }]
-metadata: { style: house }
+metadata:
+  style: house
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [inplace]

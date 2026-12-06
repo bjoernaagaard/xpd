@@ -43,6 +43,11 @@ utils:
   pipeline:
     kind: call
     has: { field: function, regex: '(^|\.)(make_pipeline|Pipeline|make_debug_pipeline|DebugPipeline)$' }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "DecayEstimator(estimator)"
 ---
 id: decay-without-sample-weight
 language: python
@@ -63,3 +68,8 @@ utils:
     has: { field: function, any: [{ kind: attribute, has: { field: attribute, pattern: $M } }, { pattern: $M }] }
 constraints:
   M: { regex: '^(ARDRegression|CCA|GaussianProcessClassifier|GaussianProcessRegressor|GroupedClassifier|GroupedPredictor|GroupedRegressor|HierarchicalClassifier|HierarchicalPredictor|HierarchicalRegressor|KNeighborsClassifier|KNeighborsRegressor|LabelPropagation|LabelSpreading|Lars|LassoLars|LassoLarsIC|LinearDiscriminantAnalysis|NearestCentroid|OrthogonalMatchingPursuit|PassiveAggressiveClassifier|PassiveAggressiveRegressor|PLSCanonical|PLSRegression|QuadraticDiscriminantAnalysis|RadiusNeighborsClassifier|RadiusNeighborsRegressor|TheilSenRegressor)$' }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "DecayEstimator(Ridge())"

@@ -39,7 +39,17 @@ rule:
             - {has: {field: name, regex: '^(?:risk_measure)$'}}
             - {has: {field: value, all: [{kind: string}, {not: {regex: '(?i)^[''"](variance|semi_variance|standard_deviation|semi_deviation|mean_absolute_deviation|first_lower_partial_moment|cvar|evar|worst_realization|cdar|maximum_drawdown|average_drawdown|edar|ulcer_index|gini_mean_difference|value_at_risk|drawdown_at_risk|entropic_risk_measure|fourth_central_moment|fourth_lower_partial_moment|annualized_variance|annualized_semi_variance|annualized_standard_deviation|annualized_semi_deviation)[''"]$'}}, {not: {has: {kind: interpolation}}}]}}
     - {not: {matches: skfolio-expected-exception}}
-metadata: {since: 1.14.4, holds: {F: {regex: '(^|\.)(?:MeanRisk|RiskBudgeting)$'}}}
+metadata:
+  since: 1.14.4
+  holds: {F: {regex: '(^|\.)(?:MeanRisk|RiskBudgeting)$'}}
+  fixPlan:
+    kind: chooseKwargEnum
+    kwarg: risk_measure
+    replaceExisting: true
+    choices:
+      - 'RiskMeasure.VARIANCE'
+      - 'RiskMeasure.CVAR'
+      - 'RiskMeasure.SEMI_DEVIATION'
 ---
 id: skfolio-string-enum-option
 language: python
@@ -84,4 +94,14 @@ rule:
             - {has: {field: name, regex: '^(?:objective_function)$'}}
             - {has: {field: value, all: [{kind: string}, {not: {regex: '(?i)^[''"](minimize_risk|maximize_return|maximize_utility|maximize_ratio)[''"]$'}}, {not: {has: {kind: interpolation}}}]}}
     - {not: {matches: skfolio-expected-exception}}
-metadata: {since: 1.14.4, holds: {F: {regex: '(^|\.)(?:MeanRisk)$'}}}
+metadata:
+  since: 1.14.4
+  holds: {F: {regex: '(^|\.)(?:MeanRisk)$'}}
+  fixPlan:
+    kind: chooseKwargEnum
+    kwarg: objective_function
+    replaceExisting: true
+    choices:
+      - 'ObjectiveFunction.MINIMIZE_RISK'
+      - 'ObjectiveFunction.MAXIMIZE_RETURN'
+      - 'ObjectiveFunction.MAXIMIZE_RATIO'

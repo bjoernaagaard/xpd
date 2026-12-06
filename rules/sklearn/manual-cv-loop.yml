@@ -46,6 +46,9 @@ metadata:
   fix: unsafe
   structuralFix: sklearn-manual-cv-loop
   fixImports: [cross_val_score, cross_val_predict]
+  fixPlan:
+    kind: refactorBrief
+    contract: Replace the manual fold loop with cross_val_score or cross_validate.
 ---
 id: manual-cv-loop
 language: python
@@ -84,6 +87,9 @@ metadata:
   fix: unsafe
   structuralFix: sklearn-manual-cv-loop
   fixImports: [cross_val_score, cross_val_predict]
+  fixPlan:
+    kind: refactorBrief
+    contract: Replace the manual fold loop with cross_val_score or cross_validate.
 ---
 id: manual-cv-loop
 language: python
@@ -123,6 +129,9 @@ metadata:
   fix: unsafe
   structuralFix: sklearn-manual-cv-loop
   fixImports: [cross_val_score, cross_val_predict]
+  fixPlan:
+    kind: refactorBrief
+    contract: Replace the manual fold loop with cross_val_score or cross_validate.
 ---
 id: manual-cv-loop
 language: python
@@ -164,6 +173,9 @@ metadata:
   fix: unsafe
   structuralFix: sklearn-manual-cv-loop
   fixImports: [cross_val_score, cross_val_predict]
+  fixPlan:
+    kind: refactorBrief
+    contract: Replace the manual fold loop with cross_val_score or cross_validate.
 ---
 id: manual-cv-loop
 language: python
@@ -211,6 +223,9 @@ metadata:
   fix: unsafe
   structuralFix: sklearn-manual-cv-loop
   fixImports: [cross_val_score, cross_val_predict]
+  fixPlan:
+    kind: refactorBrief
+    contract: Replace the manual fold loop with cross_val_score or cross_validate.
 ---
 id: manual-cv-loop
 language: python
@@ -245,3 +260,6 @@ metadata:
   fix: unsafe
   structuralFix: sklearn-manual-cv-loop
   fixImports: [cross_val_score, cross_val_predict]
+  fixPlan:
+    kind: refactorBrief
+    contract: Replace the manual fold loop with cross_val_score or cross_validate.

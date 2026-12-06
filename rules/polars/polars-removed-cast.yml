@@ -344,6 +344,13 @@ rule:
               MEMBER:
                 regex: ^(Date|Time|Datetime)$
 metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    choices:
+      - "s.str.to_date()"
+      - "s.str.to_time()"
+      - "s.str.to_datetime()"
   since: '2.0'
   holds:
     R:
@@ -504,6 +511,10 @@ rule:
                 MEMBER:
                   regex: ^(Categorical)$
 metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "s.cast(pl.String).cast(pl.Categorical)"
   since: '2.0'
   holds:
     R:
@@ -607,6 +618,10 @@ rule:
                       MEMBER:
                         regex: ^(List)$
 metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "pl.Series([[v]])"
   since: '2.0'
   holds:
     R:
@@ -715,6 +730,12 @@ rule:
               - kind: comment
               - kind: line_continuation
 metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    choices:
+      - "s.to_physical()"
+      - "s.cast(pl.String).cast(pl.Int64)"
   since: '2.0'
   holds:
     R:

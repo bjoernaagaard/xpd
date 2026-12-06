@@ -30,6 +30,11 @@ rule:
     - not: { has: { field: arguments, has: { any: [{ kind: dictionary_splat }, { kind: list_splat }] } } }
 utils:
   lm-class: { any: [{ regex: '(^|\.)(IVLIML|AbsorbingLS|IV3SLS)$' }, { all: [{ regex: '(^|\.)(OLS|IV2SLS|SUR)$' }, { matches: from-linearmodels }] }] }
+metadata:
+  fixPlan:
+    kind: injectCallArg
+    targetKwarg: clusters
+    defaultValue: "clusters"
 ---
 id: clustered-without-clusters
 language: python
@@ -45,3 +50,8 @@ rule:
     - not: { matches: expected-to-raise }
 utils:
   lm-class: { any: [{ regex: '(^|\.)(IVGMMCUE|IVJIVE)$' }, { all: [{ regex: '(^|\.)(IVGMM)$' }, { matches: from-linearmodels }] }] }
+metadata:
+  fixPlan:
+    kind: injectCallArg
+    targetKwarg: clusters
+    defaultValue: "clusters"

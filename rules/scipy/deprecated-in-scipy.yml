@@ -416,7 +416,6 @@ rule:
 fix: $PAR.$N
 metadata:
   fix: safe
-
 ---
 id: deprecated-in-scipy
 language: python
@@ -539,7 +538,10 @@ rule:
         field: left
   - not:
       matches: compat-code
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    defaultValue: scipy.constants
 ---
 id: deprecated-in-scipy
 language: python
@@ -560,7 +562,11 @@ rule:
           kind: import_statement
   - not:
       matches: compat-code
-
+metadata:
+  fix: unsafe
+  rewrite:
+    op: importMove
+    toParentModule: true
 ---
 id: deprecated-in-scipy
 language: python
@@ -588,7 +594,11 @@ rule:
           has:
             field: module_name
             regex: ^scipy\.constants$
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "import scipy.constants"
 ---
 id: deprecated-in-scipy
 language: python
@@ -609,7 +619,6 @@ rule:
 fix: scipy.constants
 metadata:
   fix: safe
-
 ---
 id: deprecated-in-scipy
 language: python
@@ -628,7 +637,11 @@ rule:
       field: module_name
       not:
         regex: ^from\s+scipy\.constants\.(?:codata\s+import\s+(?:(?:physical_constants|ConstantWarning|precision|value|find|unit|c)(?:\s+as\s+\w+)?(?:\s*,\s*(?:physical_constants|ConstantWarning|precision|value|find|unit|c)(?:\s+as\s+\w+)?)*\s*,?|\(\s*(?:physical_constants|ConstantWarning|precision|value|find|unit|c)(?:\s+as\s+\w+)?(?:\s*,\s*(?:physical_constants|ConstantWarning|precision|value|find|unit|c)(?:\s+as\s+\w+)?)*\s*,?\s*\))|constants\s+import\s+(?:(?:gravitational_constant|convert_temperature|astronomical_unit|degree_Fahrenheit|elementary_charge|Stefan_Boltzmann|fluid_ounce_imp|fine_structure|fluid_ounce_US|kilogram_force|speed_of_light|speed_of_sound|electron_mass|electron_volt|nautical_mile|gas_constant|golden_ratio|neutron_mass|zero_Celsius|Julian_year|atomic_mass|fluid_ounce|pound_force|proton_mass|survey_foot|survey_mile|atmosphere|calorie_IT|calorie_th|gallon_imp|horsepower|light_year|metric_ton|troy_ounce|troy_pound|Boltzmann|arcminute|arcsecond|epsilon_0|gallon_US|lambda2nu|nu2lambda|short_ton|Avogadro|angstrom|long_ton|Rydberg|calorie|hectare|ton_TNT|Btu_IT|Btu_th|Planck|arcmin|arcsec|barrel|degree|gallon|golden|micron|minute|parsec|slinch|alpha|carat|centi|femto|fermi|grain|hecto|liter|litre|micro|milli|ounce|point|pound|sigma|stone|yocto|yotta|zepto|zetta|Wien|acre|atto|blob|deci|deka|dyne|exbi|foot|gibi|giga|gram|hbar|hour|inch|kibi|kilo|knot|mach|mebi|mega|mile|mmHg|mu_0|nano|pebi|peta|pico|slug|tebi|tera|torr|week|yard|year|yobi|zebi|Btu|N_A|atm|bar|bbl|day|dyn|erg|exa|kgf|kmh|lbf|m_e|m_n|m_p|m_u|mil|mph|psi|au|eV|hp|lb|oz|pi|pt|G|R|c|e|g|h|k|u)(?:\s+as\s+\w+)?(?:\s*,\s*(?:gravitational_constant|convert_temperature|astronomical_unit|degree_Fahrenheit|elementary_charge|Stefan_Boltzmann|fluid_ounce_imp|fine_structure|fluid_ounce_US|kilogram_force|speed_of_light|speed_of_sound|electron_mass|electron_volt|nautical_mile|gas_constant|golden_ratio|neutron_mass|zero_Celsius|Julian_year|atomic_mass|fluid_ounce|pound_force|proton_mass|survey_foot|survey_mile|atmosphere|calorie_IT|calorie_th|gallon_imp|horsepower|light_year|metric_ton|troy_ounce|troy_pound|Boltzmann|arcminute|arcsecond|epsilon_0|gallon_US|lambda2nu|nu2lambda|short_ton|Avogadro|angstrom|long_ton|Rydberg|calorie|hectare|ton_TNT|Btu_IT|Btu_th|Planck|arcmin|arcsec|barrel|degree|gallon|golden|micron|minute|parsec|slinch|alpha|carat|centi|femto|fermi|grain|hecto|liter|litre|micro|milli|ounce|point|pound|sigma|stone|yocto|yotta|zepto|zetta|Wien|acre|atto|blob|deci|deka|dyne|exbi|foot|gibi|giga|gram|hbar|hour|inch|kibi|kilo|knot|mach|mebi|mega|mile|mmHg|mu_0|nano|pebi|peta|pico|slug|tebi|tera|torr|week|yard|year|yobi|zebi|Btu|N_A|atm|bar|bbl|day|dyn|erg|exa|kgf|kmh|lbf|m_e|m_n|m_p|m_u|mil|mph|psi|au|eV|hp|lb|oz|pi|pt|G|R|c|e|g|h|k|u)(?:\s+as\s+\w+)?)*\s*,?|\(\s*(?:gravitational_constant|convert_temperature|astronomical_unit|degree_Fahrenheit|elementary_charge|Stefan_Boltzmann|fluid_ounce_imp|fine_structure|fluid_ounce_US|kilogram_force|speed_of_light|speed_of_sound|electron_mass|electron_volt|nautical_mile|gas_constant|golden_ratio|neutron_mass|zero_Celsius|Julian_year|atomic_mass|fluid_ounce|pound_force|proton_mass|survey_foot|survey_mile|atmosphere|calorie_IT|calorie_th|gallon_imp|horsepower|light_year|metric_ton|troy_ounce|troy_pound|Boltzmann|arcminute|arcsecond|epsilon_0|gallon_US|lambda2nu|nu2lambda|short_ton|Avogadro|angstrom|long_ton|Rydberg|calorie|hectare|ton_TNT|Btu_IT|Btu_th|Planck|arcmin|arcsec|barrel|degree|gallon|golden|micron|minute|parsec|slinch|alpha|carat|centi|femto|fermi|grain|hecto|liter|litre|micro|milli|ounce|point|pound|sigma|stone|yocto|yotta|zepto|zetta|Wien|acre|atto|blob|deci|deka|dyne|exbi|foot|gibi|giga|gram|hbar|hour|inch|kibi|kilo|knot|mach|mebi|mega|mile|mmHg|mu_0|nano|pebi|peta|pico|slug|tebi|tera|torr|week|yard|year|yobi|zebi|Btu|N_A|atm|bar|bbl|day|dyn|erg|exa|kgf|kmh|lbf|m_e|m_n|m_p|m_u|mil|mph|psi|au|eV|hp|lb|oz|pi|pt|G|R|c|e|g|h|k|u)(?:\s+as\s+\w+)?(?:\s*,\s*(?:gravitational_constant|convert_temperature|astronomical_unit|degree_Fahrenheit|elementary_charge|Stefan_Boltzmann|fluid_ounce_imp|fine_structure|fluid_ounce_US|kilogram_force|speed_of_light|speed_of_sound|electron_mass|electron_volt|nautical_mile|gas_constant|golden_ratio|neutron_mass|zero_Celsius|Julian_year|atomic_mass|fluid_ounce|pound_force|proton_mass|survey_foot|survey_mile|atmosphere|calorie_IT|calorie_th|gallon_imp|horsepower|light_year|metric_ton|troy_ounce|troy_pound|Boltzmann|arcminute|arcsecond|epsilon_0|gallon_US|lambda2nu|nu2lambda|short_ton|Avogadro|angstrom|long_ton|Rydberg|calorie|hectare|ton_TNT|Btu_IT|Btu_th|Planck|arcmin|arcsec|barrel|degree|gallon|golden|micron|minute|parsec|slinch|alpha|carat|centi|femto|fermi|grain|hecto|liter|litre|micro|milli|ounce|point|pound|sigma|stone|yocto|yotta|zepto|zetta|Wien|acre|atto|blob|deci|deka|dyne|exbi|foot|gibi|giga|gram|hbar|hour|inch|kibi|kilo|knot|mach|mebi|mega|mile|mmHg|mu_0|nano|pebi|peta|pico|slug|tebi|tera|torr|week|yard|year|yobi|zebi|Btu|N_A|atm|bar|bbl|day|dyn|erg|exa|kgf|kmh|lbf|m_e|m_n|m_p|m_u|mil|mph|psi|au|eV|hp|lb|oz|pi|pt|G|R|c|e|g|h|k|u)(?:\s+as\s+\w+)?)*\s*,?\s*\)))$
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "import scipy.constants"
 ---
 id: deprecated-in-scipy
 language: python
@@ -1048,7 +1061,6 @@ rule:
 fix: $PAR.$N
 metadata:
   fix: safe
-
 ---
 id: deprecated-in-scipy
 language: python
@@ -1171,7 +1183,10 @@ rule:
         field: left
   - not:
       matches: compat-code
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    defaultValue: scipy.fftpack
 ---
 id: deprecated-in-scipy
 language: python
@@ -1192,7 +1207,11 @@ rule:
           kind: import_statement
   - not:
       matches: compat-code
-
+metadata:
+  fix: unsafe
+  rewrite:
+    op: importMove
+    toParentModule: true
 ---
 id: deprecated-in-scipy
 language: python
@@ -1220,7 +1239,11 @@ rule:
           has:
             field: module_name
             regex: ^scipy\.fftpack$
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "import scipy.fftpack"
 ---
 id: deprecated-in-scipy
 language: python
@@ -1241,7 +1264,6 @@ rule:
 fix: scipy.fftpack
 metadata:
   fix: safe
-
 ---
 id: deprecated-in-scipy
 language: python
@@ -1260,7 +1282,11 @@ rule:
       field: module_name
       not:
         regex: ^from\s+scipy\.fftpack\.(?:basic\s+import\s+(?:(?:ifft2|ifftn|irfft|fft2|fftn|ifft|rfft|fft)(?:\s+as\s+\w+)?(?:\s*,\s*(?:ifft2|ifftn|irfft|fft2|fftn|ifft|rfft|fft)(?:\s+as\s+\w+)?)*\s*,?|\(\s*(?:ifft2|ifftn|irfft|fft2|fftn|ifft|rfft|fft)(?:\s+as\s+\w+)?(?:\s*,\s*(?:ifft2|ifftn|irfft|fft2|fftn|ifft|rfft|fft)(?:\s+as\s+\w+)?)*\s*,?\s*\))|helper\s+import\s+(?:(?:next_fast_len|ifftshift|fftshift|rfftfreq|fftfreq)(?:\s+as\s+\w+)?(?:\s*,\s*(?:next_fast_len|ifftshift|fftshift|rfftfreq|fftfreq)(?:\s+as\s+\w+)?)*\s*,?|\(\s*(?:next_fast_len|ifftshift|fftshift|rfftfreq|fftfreq)(?:\s+as\s+\w+)?(?:\s*,\s*(?:next_fast_len|ifftshift|fftshift|rfftfreq|fftfreq)(?:\s+as\s+\w+)?)*\s*,?\s*\))|pseudo_diffs\s+import\s+(?:(?:convolve|ihilbert|itilbert|cc_diff|cs_diff|hilbert|sc_diff|ss_diff|tilbert|shift|diff)(?:\s+as\s+\w+)?(?:\s*,\s*(?:convolve|ihilbert|itilbert|cc_diff|cs_diff|hilbert|sc_diff|ss_diff|tilbert|shift|diff)(?:\s+as\s+\w+)?)*\s*,?|\(\s*(?:convolve|ihilbert|itilbert|cc_diff|cs_diff|hilbert|sc_diff|ss_diff|tilbert|shift|diff)(?:\s+as\s+\w+)?(?:\s*,\s*(?:convolve|ihilbert|itilbert|cc_diff|cs_diff|hilbert|sc_diff|ss_diff|tilbert|shift|diff)(?:\s+as\s+\w+)?)*\s*,?\s*\))|realtransforms\s+import\s+(?:(?:idctn|idstn|dctn|dstn|idct|idst|dct|dst)(?:\s+as\s+\w+)?(?:\s*,\s*(?:idctn|idstn|dctn|dstn|idct|idst|dct|dst)(?:\s+as\s+\w+)?)*\s*,?|\(\s*(?:idctn|idstn|dctn|dstn|idct|idst|dct|dst)(?:\s+as\s+\w+)?(?:\s*,\s*(?:idctn|idstn|dctn|dstn|idct|idst|dct|dst)(?:\s+as\s+\w+)?)*\s*,?\s*\)))$
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "import scipy.fftpack"
 ---
 id: deprecated-in-scipy
 language: python
@@ -1680,7 +1706,6 @@ rule:
 fix: $PAR.$N
 metadata:
   fix: safe
-
 ---
 id: deprecated-in-scipy
 language: python
@@ -1803,7 +1828,10 @@ rule:
         field: left
   - not:
       matches: compat-code
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    defaultValue: scipy.integrate
 ---
 id: deprecated-in-scipy
 language: python
@@ -1824,7 +1852,11 @@ rule:
           kind: import_statement
   - not:
       matches: compat-code
-
+metadata:
+  fix: unsafe
+  rewrite:
+    op: importMove
+    toParentModule: true
 ---
 id: deprecated-in-scipy
 language: python
@@ -1852,7 +1884,11 @@ rule:
           has:
             field: module_name
             regex: ^scipy\.integrate$
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "import scipy.integrate"
 ---
 id: deprecated-in-scipy
 language: python
@@ -1873,7 +1909,6 @@ rule:
 fix: scipy.integrate
 metadata:
   fix: safe
-
 ---
 id: deprecated-in-scipy
 language: python
@@ -1892,7 +1927,11 @@ rule:
       field: module_name
       not:
         regex: ^from\s+scipy\.integrate\.(?:odepack\s+import\s+(?:(?:ODEintWarning|odeint)(?:\s+as\s+\w+)?(?:\s*,\s*(?:ODEintWarning|odeint)(?:\s+as\s+\w+)?)*\s*,?|\(\s*(?:ODEintWarning|odeint)(?:\s+as\s+\w+)?(?:\s*,\s*(?:ODEintWarning|odeint)(?:\s+as\s+\w+)?)*\s*,?\s*\))|quadpack\s+import\s+(?:(?:IntegrationWarning|dblquad|tplquad|nquad|quad)(?:\s+as\s+\w+)?(?:\s*,\s*(?:IntegrationWarning|dblquad|tplquad|nquad|quad)(?:\s+as\s+\w+)?)*\s*,?|\(\s*(?:IntegrationWarning|dblquad|tplquad|nquad|quad)(?:\s+as\s+\w+)?(?:\s*,\s*(?:IntegrationWarning|dblquad|tplquad|nquad|quad)(?:\s+as\s+\w+)?)*\s*,?\s*\)))$
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "import scipy.integrate"
 ---
 id: deprecated-in-scipy
 language: python
@@ -2312,7 +2351,6 @@ rule:
 fix: $PAR.$N
 metadata:
   fix: safe
-
 ---
 id: deprecated-in-scipy
 language: python
@@ -2435,7 +2473,10 @@ rule:
         field: left
   - not:
       matches: compat-code
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    defaultValue: scipy.interpolate
 ---
 id: deprecated-in-scipy
 language: python
@@ -2456,7 +2497,11 @@ rule:
           kind: import_statement
   - not:
       matches: compat-code
-
+metadata:
+  fix: unsafe
+  rewrite:
+    op: importMove
+    toParentModule: true
 ---
 id: deprecated-in-scipy
 language: python
@@ -2484,7 +2529,11 @@ rule:
           has:
             field: module_name
             regex: ^scipy\.interpolate$
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "import scipy.interpolate"
 ---
 id: deprecated-in-scipy
 language: python
@@ -2505,7 +2554,6 @@ rule:
 fix: scipy.interpolate
 metadata:
   fix: safe
-
 ---
 id: deprecated-in-scipy
 language: python
@@ -2524,7 +2572,11 @@ rule:
       field: module_name
       not:
         regex: ^from\s+scipy\.interpolate\.(?:fitpack\s+import\s+(?:(?:splantider|bisplrep|BSpline|bisplev|splprep|insert|spalde|splder|splint|splrep|sproot|splev)(?:\s+as\s+\w+)?(?:\s*,\s*(?:splantider|bisplrep|BSpline|bisplev|splprep|insert|spalde|splder|splint|splrep|sproot|splev)(?:\s+as\s+\w+)?)*\s*,?|\(\s*(?:splantider|bisplrep|BSpline|bisplev|splprep|insert|spalde|splder|splint|splrep|sproot|splev)(?:\s+as\s+\w+)?(?:\s*,\s*(?:splantider|bisplrep|BSpline|bisplev|splprep|insert|spalde|splder|splint|splrep|sproot|splev)(?:\s+as\s+\w+)?)*\s*,?\s*\))|fitpack2\s+import\s+(?:(?:InterpolatedUnivariateSpline|SmoothSphereBivariateSpline|RectSphereBivariateSpline|LSQSphereBivariateSpline|SmoothBivariateSpline|LSQUnivariateSpline|RectBivariateSpline|LSQBivariateSpline|UnivariateSpline|BivariateSpline)(?:\s+as\s+\w+)?(?:\s*,\s*(?:InterpolatedUnivariateSpline|SmoothSphereBivariateSpline|RectSphereBivariateSpline|LSQSphereBivariateSpline|SmoothBivariateSpline|LSQUnivariateSpline|RectBivariateSpline|LSQBivariateSpline|UnivariateSpline|BivariateSpline)(?:\s+as\s+\w+)?)*\s*,?|\(\s*(?:InterpolatedUnivariateSpline|SmoothSphereBivariateSpline|RectSphereBivariateSpline|LSQSphereBivariateSpline|SmoothBivariateSpline|LSQUnivariateSpline|RectBivariateSpline|LSQBivariateSpline|UnivariateSpline|BivariateSpline)(?:\s+as\s+\w+)?(?:\s*,\s*(?:InterpolatedUnivariateSpline|SmoothSphereBivariateSpline|RectSphereBivariateSpline|LSQSphereBivariateSpline|SmoothBivariateSpline|LSQUnivariateSpline|RectBivariateSpline|LSQBivariateSpline|UnivariateSpline|BivariateSpline)(?:\s+as\s+\w+)?)*\s*,?\s*\))|interpnd\s+import\s+(?:(?:CloughTocher2DInterpolator|LinearNDInterpolator)(?:\s+as\s+\w+)?(?:\s*,\s*(?:CloughTocher2DInterpolator|LinearNDInterpolator)(?:\s+as\s+\w+)?)*\s*,?|\(\s*(?:CloughTocher2DInterpolator|LinearNDInterpolator)(?:\s+as\s+\w+)?(?:\s*,\s*(?:CloughTocher2DInterpolator|LinearNDInterpolator)(?:\s+as\s+\w+)?)*\s*,?\s*\))|interpolate\s+import\s+(?:(?:RegularGridInterpolator|RectBivariateSpline|make_interp_spline|interp1d|interp2d|lagrange|BSpline|NdPPoly|interpn|BPoly|PPoly)(?:\s+as\s+\w+)?(?:\s*,\s*(?:RegularGridInterpolator|RectBivariateSpline|make_interp_spline|interp1d|interp2d|lagrange|BSpline|NdPPoly|interpn|BPoly|PPoly)(?:\s+as\s+\w+)?)*\s*,?|\(\s*(?:RegularGridInterpolator|RectBivariateSpline|make_interp_spline|interp1d|interp2d|lagrange|BSpline|NdPPoly|interpn|BPoly|PPoly)(?:\s+as\s+\w+)?(?:\s*,\s*(?:RegularGridInterpolator|RectBivariateSpline|make_interp_spline|interp1d|interp2d|lagrange|BSpline|NdPPoly|interpn|BPoly|PPoly)(?:\s+as\s+\w+)?)*\s*,?\s*\))|ndgriddata\s+import\s+(?:(?:CloughTocher2DInterpolator|NearestNDInterpolator|LinearNDInterpolator|griddata)(?:\s+as\s+\w+)?(?:\s*,\s*(?:CloughTocher2DInterpolator|NearestNDInterpolator|LinearNDInterpolator|griddata)(?:\s+as\s+\w+)?)*\s*,?|\(\s*(?:CloughTocher2DInterpolator|NearestNDInterpolator|LinearNDInterpolator|griddata)(?:\s+as\s+\w+)?(?:\s*,\s*(?:CloughTocher2DInterpolator|NearestNDInterpolator|LinearNDInterpolator|griddata)(?:\s+as\s+\w+)?)*\s*,?\s*\))|polyint\s+import\s+(?:(?:approximate_taylor_polynomial|BarycentricInterpolator|barycentric_interpolate|KroghInterpolator|krogh_interpolate)(?:\s+as\s+\w+)?(?:\s*,\s*(?:approximate_taylor_polynomial|BarycentricInterpolator|barycentric_interpolate|KroghInterpolator|krogh_interpolate)(?:\s+as\s+\w+)?)*\s*,?|\(\s*(?:approximate_taylor_polynomial|BarycentricInterpolator|barycentric_interpolate|KroghInterpolator|krogh_interpolate)(?:\s+as\s+\w+)?(?:\s*,\s*(?:approximate_taylor_polynomial|BarycentricInterpolator|barycentric_interpolate|KroghInterpolator|krogh_interpolate)(?:\s+as\s+\w+)?)*\s*,?\s*\))|rbf\s+import\s+(?:(?:Rbf)(?:\s+as\s+\w+)?(?:\s*,\s*(?:Rbf)(?:\s+as\s+\w+)?)*\s*,?|\(\s*(?:Rbf)(?:\s+as\s+\w+)?(?:\s*,\s*(?:Rbf)(?:\s+as\s+\w+)?)*\s*,?\s*\)))$
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "import scipy.interpolate"
 ---
 id: deprecated-in-scipy
 language: python
@@ -2944,7 +2996,6 @@ rule:
 fix: $PAR.$N
 metadata:
   fix: safe
-
 ---
 id: deprecated-in-scipy
 language: python
@@ -3067,7 +3118,10 @@ rule:
         field: left
   - not:
       matches: compat-code
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    defaultValue: scipy.io
 ---
 id: deprecated-in-scipy
 language: python
@@ -3088,7 +3142,11 @@ rule:
           kind: import_statement
   - not:
       matches: compat-code
-
+metadata:
+  fix: unsafe
+  rewrite:
+    op: importMove
+    toParentModule: true
 ---
 id: deprecated-in-scipy
 language: python
@@ -3116,7 +3174,11 @@ rule:
           has:
             field: module_name
             regex: ^scipy\.io$
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "import scipy.io"
 ---
 id: deprecated-in-scipy
 language: python
@@ -3137,7 +3199,6 @@ rule:
 fix: scipy.io
 metadata:
   fix: safe
-
 ---
 id: deprecated-in-scipy
 language: python
@@ -3156,7 +3217,11 @@ rule:
       field: module_name
       not:
         regex: ^from\s+scipy\.io\.(?:harwell_boeing\s+import\s+(?:(?:hb_write|hb_read)(?:\s+as\s+\w+)?(?:\s*,\s*(?:hb_write|hb_read)(?:\s+as\s+\w+)?)*\s*,?|\(\s*(?:hb_write|hb_read)(?:\s+as\s+\w+)?(?:\s*,\s*(?:hb_write|hb_read)(?:\s+as\s+\w+)?)*\s*,?\s*\))|idl\s+import\s+(?:(?:readsav)(?:\s+as\s+\w+)?(?:\s*,\s*(?:readsav)(?:\s+as\s+\w+)?)*\s*,?|\(\s*(?:readsav)(?:\s+as\s+\w+)?(?:\s*,\s*(?:readsav)(?:\s+as\s+\w+)?)*\s*,?\s*\))|netcdf\s+import\s+(?:(?:netcdf_variable|netcdf_file)(?:\s+as\s+\w+)?(?:\s*,\s*(?:netcdf_variable|netcdf_file)(?:\s+as\s+\w+)?)*\s*,?|\(\s*(?:netcdf_variable|netcdf_file)(?:\s+as\s+\w+)?(?:\s*,\s*(?:netcdf_variable|netcdf_file)(?:\s+as\s+\w+)?)*\s*,?\s*\)))$
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "import scipy.io"
 ---
 id: deprecated-in-scipy
 language: python
@@ -3686,7 +3751,6 @@ rule:
 fix: $PAR.$N
 metadata:
   fix: safe
-
 ---
 id: deprecated-in-scipy
 language: python
@@ -3861,7 +3925,10 @@ rule:
         field: left
   - not:
       matches: compat-code
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    defaultValue: scipy.io.arff
 ---
 id: deprecated-in-scipy
 language: python
@@ -3882,7 +3949,11 @@ rule:
           kind: import_statement
   - not:
       matches: compat-code
-
+metadata:
+  fix: unsafe
+  rewrite:
+    op: importMove
+    toParentModule: true
 ---
 id: deprecated-in-scipy
 language: python
@@ -3910,7 +3981,11 @@ rule:
           has:
             field: module_name
             regex: ^scipy\.io\.arff$
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "import scipy.io.arff"
 ---
 id: deprecated-in-scipy
 language: python
@@ -3931,7 +4006,6 @@ rule:
 fix: scipy.io.arff
 metadata:
   fix: safe
-
 ---
 id: deprecated-in-scipy
 language: python
@@ -3950,7 +4024,11 @@ rule:
       field: module_name
       not:
         regex: ^from\s+scipy\.io\.arff\.(?:arffread\s+import\s+(?:(?:ParseArffError|ArffError|MetaData|loadarff)(?:\s+as\s+\w+)?(?:\s*,\s*(?:ParseArffError|ArffError|MetaData|loadarff)(?:\s+as\s+\w+)?)*\s*,?|\(\s*(?:ParseArffError|ArffError|MetaData|loadarff)(?:\s+as\s+\w+)?(?:\s*,\s*(?:ParseArffError|ArffError|MetaData|loadarff)(?:\s+as\s+\w+)?)*\s*,?\s*\)))$
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "import scipy.io.arff"
 ---
 id: deprecated-in-scipy
 language: python
@@ -4480,7 +4558,6 @@ rule:
 fix: $PAR.$N
 metadata:
   fix: safe
-
 ---
 id: deprecated-in-scipy
 language: python
@@ -4655,7 +4732,10 @@ rule:
         field: left
   - not:
       matches: compat-code
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    defaultValue: scipy.io.matlab
 ---
 id: deprecated-in-scipy
 language: python
@@ -4676,7 +4756,11 @@ rule:
           kind: import_statement
   - not:
       matches: compat-code
-
+metadata:
+  fix: unsafe
+  rewrite:
+    op: importMove
+    toParentModule: true
 ---
 id: deprecated-in-scipy
 language: python
@@ -4704,7 +4788,11 @@ rule:
           has:
             field: module_name
             regex: ^scipy\.io\.matlab$
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "import scipy.io.matlab"
 ---
 id: deprecated-in-scipy
 language: python
@@ -4725,7 +4813,6 @@ rule:
 fix: scipy.io.matlab
 metadata:
   fix: safe
-
 ---
 id: deprecated-in-scipy
 language: python
@@ -4744,7 +4831,11 @@ rule:
       field: module_name
       not:
         regex: ^from\s+scipy\.io\.matlab\.(?:mio\s+import\s+(?:(?:loadmat|savemat|whosmat)(?:\s+as\s+\w+)?(?:\s*,\s*(?:loadmat|savemat|whosmat)(?:\s+as\s+\w+)?)*\s*,?|\(\s*(?:loadmat|savemat|whosmat)(?:\s+as\s+\w+)?(?:\s*,\s*(?:loadmat|savemat|whosmat)(?:\s+as\s+\w+)?)*\s*,?\s*\))|mio5\s+import\s+(?:(?:varmats_from_mat|MatReadWarning|MatlabFunction|MatWriteError|MatReadError|MatlabObject|mat_struct)(?:\s+as\s+\w+)?(?:\s*,\s*(?:varmats_from_mat|MatReadWarning|MatlabFunction|MatWriteError|MatReadError|MatlabObject|mat_struct)(?:\s+as\s+\w+)?)*\s*,?|\(\s*(?:varmats_from_mat|MatReadWarning|MatlabFunction|MatWriteError|MatReadError|MatlabObject|mat_struct)(?:\s+as\s+\w+)?(?:\s*,\s*(?:varmats_from_mat|MatReadWarning|MatlabFunction|MatWriteError|MatReadError|MatlabObject|mat_struct)(?:\s+as\s+\w+)?)*\s*,?\s*\))|mio5_params\s+import\s+(?:(?:MatlabFunction|MatlabObject|MatlabOpaque|mat_struct)(?:\s+as\s+\w+)?(?:\s*,\s*(?:MatlabFunction|MatlabObject|MatlabOpaque|mat_struct)(?:\s+as\s+\w+)?)*\s*,?|\(\s*(?:MatlabFunction|MatlabObject|MatlabOpaque|mat_struct)(?:\s+as\s+\w+)?(?:\s*,\s*(?:MatlabFunction|MatlabObject|MatlabOpaque|mat_struct)(?:\s+as\s+\w+)?)*\s*,?\s*\))|miobase\s+import\s+(?:(?:MatReadWarning|MatWriteError|MatReadError)(?:\s+as\s+\w+)?(?:\s*,\s*(?:MatReadWarning|MatWriteError|MatReadError)(?:\s+as\s+\w+)?)*\s*,?|\(\s*(?:MatReadWarning|MatWriteError|MatReadError)(?:\s+as\s+\w+)?(?:\s*,\s*(?:MatReadWarning|MatWriteError|MatReadError)(?:\s+as\s+\w+)?)*\s*,?\s*\)))$
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "import scipy.io.matlab"
 ---
 id: deprecated-in-scipy
 language: python
@@ -5164,7 +5255,6 @@ rule:
 fix: $PAR.$N
 metadata:
   fix: safe
-
 ---
 id: deprecated-in-scipy
 language: python
@@ -5287,7 +5377,10 @@ rule:
         field: left
   - not:
       matches: compat-code
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    defaultValue: scipy.linalg
 ---
 id: deprecated-in-scipy
 language: python
@@ -5308,7 +5401,11 @@ rule:
           kind: import_statement
   - not:
       matches: compat-code
-
+metadata:
+  fix: unsafe
+  rewrite:
+    op: importMove
+    toParentModule: true
 ---
 id: deprecated-in-scipy
 language: python
@@ -5336,7 +5433,11 @@ rule:
           has:
             field: module_name
             regex: ^scipy\.linalg$
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "import scipy.linalg"
 ---
 id: deprecated-in-scipy
 language: python
@@ -5357,7 +5458,6 @@ rule:
 fix: scipy.linalg
 metadata:
   fix: safe
-
 ---
 id: deprecated-in-scipy
 language: python
@@ -5376,7 +5476,11 @@ rule:
       field: module_name
       not:
         regex: ^from\s+scipy\.linalg\.(?:basic\s+import\s+(?:(?:get_lapack_funcs|solve_triangular|matmul_toeplitz|solve_circulant|matrix_balance|solve_toeplitz|LinAlgWarning|solveh_banded|solve_banded|LinAlgError|lstsq|pinvh|solve|pinv|det|inv)(?:\s+as\s+\w+)?(?:\s*,\s*(?:get_lapack_funcs|solve_triangular|matmul_toeplitz|solve_circulant|matrix_balance|solve_toeplitz|LinAlgWarning|solveh_banded|solve_banded|LinAlgError|lstsq|pinvh|solve|pinv|det|inv)(?:\s+as\s+\w+)?)*\s*,?|\(\s*(?:get_lapack_funcs|solve_triangular|matmul_toeplitz|solve_circulant|matrix_balance|solve_toeplitz|LinAlgWarning|solveh_banded|solve_banded|LinAlgError|lstsq|pinvh|solve|pinv|det|inv)(?:\s+as\s+\w+)?(?:\s*,\s*(?:get_lapack_funcs|solve_triangular|matmul_toeplitz|solve_circulant|matrix_balance|solve_toeplitz|LinAlgWarning|solveh_banded|solve_banded|LinAlgError|lstsq|pinvh|solve|pinv|det|inv)(?:\s+as\s+\w+)?)*\s*,?\s*\))|decomp\s+import\s+(?:(?:eigvalsh_tridiagonal|eigh_tridiagonal|get_lapack_funcs|eigvals_banded|LinAlgError|eig_banded|hessenberg|eigvalsh|cdf2rdf|eigvals|eigh|norm|eig)(?:\s+as\s+\w+)?(?:\s*,\s*(?:eigvalsh_tridiagonal|eigh_tridiagonal|get_lapack_funcs|eigvals_banded|LinAlgError|eig_banded|hessenberg|eigvalsh|cdf2rdf|eigvals|eigh|norm|eig)(?:\s+as\s+\w+)?)*\s*,?|\(\s*(?:eigvalsh_tridiagonal|eigh_tridiagonal|get_lapack_funcs|eigvals_banded|LinAlgError|eig_banded|hessenberg|eigvalsh|cdf2rdf|eigvals|eigh|norm|eig)(?:\s+as\s+\w+)?(?:\s*,\s*(?:eigvalsh_tridiagonal|eigh_tridiagonal|get_lapack_funcs|eigvals_banded|LinAlgError|eig_banded|hessenberg|eigvalsh|cdf2rdf|eigvals|eigh|norm|eig)(?:\s+as\s+\w+)?)*\s*,?\s*\))|decomp_cholesky\s+import\s+(?:(?:cho_solve_banded|get_lapack_funcs|cholesky_banded|LinAlgError|cho_factor|cho_solve|cholesky)(?:\s+as\s+\w+)?(?:\s*,\s*(?:cho_solve_banded|get_lapack_funcs|cholesky_banded|LinAlgError|cho_factor|cho_solve|cholesky)(?:\s+as\s+\w+)?)*\s*,?|\(\s*(?:cho_solve_banded|get_lapack_funcs|cholesky_banded|LinAlgError|cho_factor|cho_solve|cholesky)(?:\s+as\s+\w+)?(?:\s*,\s*(?:cho_solve_banded|get_lapack_funcs|cholesky_banded|LinAlgError|cho_factor|cho_solve|cholesky)(?:\s+as\s+\w+)?)*\s*,?\s*\))|decomp_lu\s+import\s+(?:(?:get_lapack_funcs|LinAlgWarning|lu_factor|lu_solve|lu)(?:\s+as\s+\w+)?(?:\s*,\s*(?:get_lapack_funcs|LinAlgWarning|lu_factor|lu_solve|lu)(?:\s+as\s+\w+)?)*\s*,?|\(\s*(?:get_lapack_funcs|LinAlgWarning|lu_factor|lu_solve|lu)(?:\s+as\s+\w+)?(?:\s*,\s*(?:get_lapack_funcs|LinAlgWarning|lu_factor|lu_solve|lu)(?:\s+as\s+\w+)?)*\s*,?\s*\))|decomp_qr\s+import\s+(?:(?:get_lapack_funcs|qr_multiply|qr|rq)(?:\s+as\s+\w+)?(?:\s*,\s*(?:get_lapack_funcs|qr_multiply|qr|rq)(?:\s+as\s+\w+)?)*\s*,?|\(\s*(?:get_lapack_funcs|qr_multiply|qr|rq)(?:\s+as\s+\w+)?(?:\s*,\s*(?:get_lapack_funcs|qr_multiply|qr|rq)(?:\s+as\s+\w+)?)*\s*,?\s*\))|decomp_schur\s+import\s+(?:(?:get_lapack_funcs|LinAlgError|eigvals|rsf2csf|schur)(?:\s+as\s+\w+)?(?:\s*,\s*(?:get_lapack_funcs|LinAlgError|eigvals|rsf2csf|schur)(?:\s+as\s+\w+)?)*\s*,?|\(\s*(?:get_lapack_funcs|LinAlgError|eigvals|rsf2csf|schur)(?:\s+as\s+\w+)?(?:\s*,\s*(?:get_lapack_funcs|LinAlgError|eigvals|rsf2csf|schur)(?:\s+as\s+\w+)?)*\s*,?\s*\))|decomp_svd\s+import\s+(?:(?:get_lapack_funcs|subspace_angles|LinAlgError|null_space|diagsvd|svdvals|orth|svd)(?:\s+as\s+\w+)?(?:\s*,\s*(?:get_lapack_funcs|subspace_angles|LinAlgError|null_space|diagsvd|svdvals|orth|svd)(?:\s+as\s+\w+)?)*\s*,?|\(\s*(?:get_lapack_funcs|subspace_angles|LinAlgError|null_space|diagsvd|svdvals|orth|svd)(?:\s+as\s+\w+)?(?:\s*,\s*(?:get_lapack_funcs|subspace_angles|LinAlgError|null_space|diagsvd|svdvals|orth|svd)(?:\s+as\s+\w+)?)*\s*,?\s*\))|matfuncs\s+import\s+(?:(?:fractional_matrix_power|expm_frechet|khatri_rao|expm_cond|rsf2csf|coshm|schur|signm|sinhm|solve|sqrtm|tanhm|cosm|expm|funm|logm|norm|sinm|tanm|inv|svd)(?:\s+as\s+\w+)?(?:\s*,\s*(?:fractional_matrix_power|expm_frechet|khatri_rao|expm_cond|rsf2csf|coshm|schur|signm|sinhm|solve|sqrtm|tanhm|cosm|expm|funm|logm|norm|sinm|tanm|inv|svd)(?:\s+as\s+\w+)?)*\s*,?|\(\s*(?:fractional_matrix_power|expm_frechet|khatri_rao|expm_cond|rsf2csf|coshm|schur|signm|sinhm|solve|sqrtm|tanhm|cosm|expm|funm|logm|norm|sinm|tanm|inv|svd)(?:\s+as\s+\w+)?(?:\s*,\s*(?:fractional_matrix_power|expm_frechet|khatri_rao|expm_cond|rsf2csf|coshm|schur|signm|sinhm|solve|sqrtm|tanhm|cosm|expm|funm|logm|norm|sinm|tanm|inv|svd)(?:\s+as\s+\w+)?)*\s*,?\s*\))|misc\s+import\s+(?:(?:get_lapack_funcs|get_blas_funcs|LinAlgWarning|LinAlgError|norm)(?:\s+as\s+\w+)?(?:\s*,\s*(?:get_lapack_funcs|get_blas_funcs|LinAlgWarning|LinAlgError|norm)(?:\s+as\s+\w+)?)*\s*,?|\(\s*(?:get_lapack_funcs|get_blas_funcs|LinAlgWarning|LinAlgError|norm)(?:\s+as\s+\w+)?(?:\s*,\s*(?:get_lapack_funcs|get_blas_funcs|LinAlgWarning|LinAlgError|norm)(?:\s+as\s+\w+)?)*\s*,?\s*\))|special_matrices\s+import\s+(?:(?:convolution_matrix|fiedler_companion|block_diag|invhilbert|circulant|companion|invpascal|hadamard|toeplitz|fiedler|helmert|hilbert|hankel|leslie|pascal|dft)(?:\s+as\s+\w+)?(?:\s*,\s*(?:convolution_matrix|fiedler_companion|block_diag|invhilbert|circulant|companion|invpascal|hadamard|toeplitz|fiedler|helmert|hilbert|hankel|leslie|pascal|dft)(?:\s+as\s+\w+)?)*\s*,?|\(\s*(?:convolution_matrix|fiedler_companion|block_diag|invhilbert|circulant|companion|invpascal|hadamard|toeplitz|fiedler|helmert|hilbert|hankel|leslie|pascal|dft)(?:\s+as\s+\w+)?(?:\s*,\s*(?:convolution_matrix|fiedler_companion|block_diag|invhilbert|circulant|companion|invpascal|hadamard|toeplitz|fiedler|helmert|hilbert|hankel|leslie|pascal|dft)(?:\s+as\s+\w+)?)*\s*,?\s*\)))$
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "import scipy.linalg"
 ---
 id: deprecated-in-scipy
 language: python
@@ -5796,7 +5900,6 @@ rule:
 fix: $PAR.$N
 metadata:
   fix: safe
-
 ---
 id: deprecated-in-scipy
 language: python
@@ -5919,7 +6022,10 @@ rule:
         field: left
   - not:
       matches: compat-code
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    defaultValue: scipy.ndimage
 ---
 id: deprecated-in-scipy
 language: python
@@ -5940,7 +6046,11 @@ rule:
           kind: import_statement
   - not:
       matches: compat-code
-
+metadata:
+  fix: unsafe
+  rewrite:
+    op: importMove
+    toParentModule: true
 ---
 id: deprecated-in-scipy
 language: python
@@ -5968,7 +6078,11 @@ rule:
           has:
             field: module_name
             regex: ^scipy\.ndimage$
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "import scipy.ndimage"
 ---
 id: deprecated-in-scipy
 language: python
@@ -5989,7 +6103,6 @@ rule:
 fix: scipy.ndimage
 metadata:
   fix: safe
-
 ---
 id: deprecated-in-scipy
 language: python
@@ -6008,7 +6121,11 @@ rule:
       field: module_name
       not:
         regex: ^from\s+scipy\.ndimage\.(?:filters\s+import\s+(?:(?:gaussian_gradient_magnitude|generic_gradient_magnitude|gaussian_filter1d|percentile_filter|gaussian_laplace|generic_filter1d|maximum_filter1d|minimum_filter1d|uniform_filter1d|gaussian_filter|generic_laplace|generic_filter|maximum_filter|minimum_filter|uniform_filter|median_filter|correlate1d|rank_filter|convolve1d|correlate|convolve|laplace|prewitt|sobel)(?:\s+as\s+\w+)?(?:\s*,\s*(?:gaussian_gradient_magnitude|generic_gradient_magnitude|gaussian_filter1d|percentile_filter|gaussian_laplace|generic_filter1d|maximum_filter1d|minimum_filter1d|uniform_filter1d|gaussian_filter|generic_laplace|generic_filter|maximum_filter|minimum_filter|uniform_filter|median_filter|correlate1d|rank_filter|convolve1d|correlate|convolve|laplace|prewitt|sobel)(?:\s+as\s+\w+)?)*\s*,?|\(\s*(?:gaussian_gradient_magnitude|generic_gradient_magnitude|gaussian_filter1d|percentile_filter|gaussian_laplace|generic_filter1d|maximum_filter1d|minimum_filter1d|uniform_filter1d|gaussian_filter|generic_laplace|generic_filter|maximum_filter|minimum_filter|uniform_filter|median_filter|correlate1d|rank_filter|convolve1d|correlate|convolve|laplace|prewitt|sobel)(?:\s+as\s+\w+)?(?:\s*,\s*(?:gaussian_gradient_magnitude|generic_gradient_magnitude|gaussian_filter1d|percentile_filter|gaussian_laplace|generic_filter1d|maximum_filter1d|minimum_filter1d|uniform_filter1d|gaussian_filter|generic_laplace|generic_filter|maximum_filter|minimum_filter|uniform_filter|median_filter|correlate1d|rank_filter|convolve1d|correlate|convolve|laplace|prewitt|sobel)(?:\s+as\s+\w+)?)*\s*,?\s*\))|fourier\s+import\s+(?:(?:fourier_ellipsoid|fourier_gaussian|fourier_uniform|fourier_shift)(?:\s+as\s+\w+)?(?:\s*,\s*(?:fourier_ellipsoid|fourier_gaussian|fourier_uniform|fourier_shift)(?:\s+as\s+\w+)?)*\s*,?|\(\s*(?:fourier_ellipsoid|fourier_gaussian|fourier_uniform|fourier_shift)(?:\s+as\s+\w+)?(?:\s*,\s*(?:fourier_ellipsoid|fourier_gaussian|fourier_uniform|fourier_shift)(?:\s+as\s+\w+)?)*\s*,?\s*\))|interpolation\s+import\s+(?:(?:geometric_transform|affine_transform|map_coordinates|spline_filter1d|spline_filter|rotate|shift|zoom)(?:\s+as\s+\w+)?(?:\s*,\s*(?:geometric_transform|affine_transform|map_coordinates|spline_filter1d|spline_filter|rotate|shift|zoom)(?:\s+as\s+\w+)?)*\s*,?|\(\s*(?:geometric_transform|affine_transform|map_coordinates|spline_filter1d|spline_filter|rotate|shift|zoom)(?:\s+as\s+\w+)?(?:\s*,\s*(?:geometric_transform|affine_transform|map_coordinates|spline_filter1d|spline_filter|rotate|shift|zoom)(?:\s+as\s+\w+)?)*\s*,?\s*\))|measurements\s+import\s+(?:(?:labeled_comprehension|standard_deviation|maximum_position|minimum_position|center_of_mass|watershed_ift|find_objects|sum_labels|histogram|variance|extrema|maximum|minimum|median|label|mean|sum)(?:\s+as\s+\w+)?(?:\s*,\s*(?:labeled_comprehension|standard_deviation|maximum_position|minimum_position|center_of_mass|watershed_ift|find_objects|sum_labels|histogram|variance|extrema|maximum|minimum|median|label|mean|sum)(?:\s+as\s+\w+)?)*\s*,?|\(\s*(?:labeled_comprehension|standard_deviation|maximum_position|minimum_position|center_of_mass|watershed_ift|find_objects|sum_labels|histogram|variance|extrema|maximum|minimum|median|label|mean|sum)(?:\s+as\s+\w+)?(?:\s*,\s*(?:labeled_comprehension|standard_deviation|maximum_position|minimum_position|center_of_mass|watershed_ift|find_objects|sum_labels|histogram|variance|extrema|maximum|minimum|median|label|mean|sum)(?:\s+as\s+\w+)?)*\s*,?\s*\))|morphology\s+import\s+(?:(?:generate_binary_structure|distance_transform_cdt|distance_transform_edt|morphological_gradient|distance_transform_bf|morphological_laplace|binary_hit_or_miss|binary_propagation|binary_fill_holes|iterate_structure|binary_dilation|binary_closing|binary_erosion|binary_opening|grey_dilation|black_tophat|grey_closing|grey_erosion|grey_opening|white_tophat)(?:\s+as\s+\w+)?(?:\s*,\s*(?:generate_binary_structure|distance_transform_cdt|distance_transform_edt|morphological_gradient|distance_transform_bf|morphological_laplace|binary_hit_or_miss|binary_propagation|binary_fill_holes|iterate_structure|binary_dilation|binary_closing|binary_erosion|binary_opening|grey_dilation|black_tophat|grey_closing|grey_erosion|grey_opening|white_tophat)(?:\s+as\s+\w+)?)*\s*,?|\(\s*(?:generate_binary_structure|distance_transform_cdt|distance_transform_edt|morphological_gradient|distance_transform_bf|morphological_laplace|binary_hit_or_miss|binary_propagation|binary_fill_holes|iterate_structure|binary_dilation|binary_closing|binary_erosion|binary_opening|grey_dilation|black_tophat|grey_closing|grey_erosion|grey_opening|white_tophat)(?:\s+as\s+\w+)?(?:\s*,\s*(?:generate_binary_structure|distance_transform_cdt|distance_transform_edt|morphological_gradient|distance_transform_bf|morphological_laplace|binary_hit_or_miss|binary_propagation|binary_fill_holes|iterate_structure|binary_dilation|binary_closing|binary_erosion|binary_opening|grey_dilation|black_tophat|grey_closing|grey_erosion|grey_opening|white_tophat)(?:\s+as\s+\w+)?)*\s*,?\s*\)))$
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "import scipy.ndimage"
 ---
 id: deprecated-in-scipy
 language: python
@@ -6428,7 +6545,6 @@ rule:
 fix: $PAR.$N
 metadata:
   fix: safe
-
 ---
 id: deprecated-in-scipy
 language: python
@@ -6551,7 +6667,10 @@ rule:
         field: left
   - not:
       matches: compat-code
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    defaultValue: scipy.optimize
 ---
 id: deprecated-in-scipy
 language: python
@@ -6572,7 +6691,11 @@ rule:
           kind: import_statement
   - not:
       matches: compat-code
-
+metadata:
+  fix: unsafe
+  rewrite:
+    op: importMove
+    toParentModule: true
 ---
 id: deprecated-in-scipy
 language: python
@@ -6600,7 +6723,11 @@ rule:
           has:
             field: module_name
             regex: ^scipy\.optimize$
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "import scipy.optimize"
 ---
 id: deprecated-in-scipy
 language: python
@@ -6621,7 +6748,6 @@ rule:
 fix: scipy.optimize
 metadata:
   fix: safe
-
 ---
 id: deprecated-in-scipy
 language: python
@@ -6640,7 +6766,11 @@ rule:
       field: module_name
       not:
         regex: ^from\s+scipy\.optimize\.(?:cobyla\s+import\s+(?:(?:OptimizeResult|fmin_cobyla)(?:\s+as\s+\w+)?(?:\s*,\s*(?:OptimizeResult|fmin_cobyla)(?:\s+as\s+\w+)?)*\s*,?|\(\s*(?:OptimizeResult|fmin_cobyla)(?:\s+as\s+\w+)?(?:\s*,\s*(?:OptimizeResult|fmin_cobyla)(?:\s+as\s+\w+)?)*\s*,?\s*\))|lbfgsb\s+import\s+(?:(?:LbfgsInvHessProduct|OptimizeResult|fmin_l_bfgs_b)(?:\s+as\s+\w+)?(?:\s*,\s*(?:LbfgsInvHessProduct|OptimizeResult|fmin_l_bfgs_b)(?:\s+as\s+\w+)?)*\s*,?|\(\s*(?:LbfgsInvHessProduct|OptimizeResult|fmin_l_bfgs_b)(?:\s+as\s+\w+)?(?:\s*,\s*(?:LbfgsInvHessProduct|OptimizeResult|fmin_l_bfgs_b)(?:\s+as\s+\w+)?)*\s*,?\s*\))|minpack\s+import\s+(?:(?:OptimizeWarning|OptimizeResult|least_squares|fixed_point|curve_fit|leastsq|fsolve)(?:\s+as\s+\w+)?(?:\s*,\s*(?:OptimizeWarning|OptimizeResult|least_squares|fixed_point|curve_fit|leastsq|fsolve)(?:\s+as\s+\w+)?)*\s*,?|\(\s*(?:OptimizeWarning|OptimizeResult|least_squares|fixed_point|curve_fit|leastsq|fsolve)(?:\s+as\s+\w+)?(?:\s*,\s*(?:OptimizeWarning|OptimizeResult|least_squares|fixed_point|curve_fit|leastsq|fsolve)(?:\s+as\s+\w+)?)*\s*,?\s*\))|nonlin\s+import\s+(?:(?:InverseJacobian|KrylovJacobian|excitingmixing|newton_krylov|BroydenFirst|linearmixing|diagbroyden|anderson|broyden1|broyden2)(?:\s+as\s+\w+)?(?:\s*,\s*(?:InverseJacobian|KrylovJacobian|excitingmixing|newton_krylov|BroydenFirst|linearmixing|diagbroyden|anderson|broyden1|broyden2)(?:\s+as\s+\w+)?)*\s*,?|\(\s*(?:InverseJacobian|KrylovJacobian|excitingmixing|newton_krylov|BroydenFirst|linearmixing|diagbroyden|anderson|broyden1|broyden2)(?:\s+as\s+\w+)?(?:\s*,\s*(?:InverseJacobian|KrylovJacobian|excitingmixing|newton_krylov|BroydenFirst|linearmixing|diagbroyden|anderson|broyden1|broyden2)(?:\s+as\s+\w+)?)*\s*,?\s*\))|optimize\s+import\s+(?:(?:OptimizeWarning|rosen_hess_prod|OptimizeResult|approx_fprime|show_options|fmin_powell|line_search|check_grad|rosen_hess|fmin_bfgs|fminbound|rosen_der|fmin_ncg|bracket|fmin_cg|golden|brent|brute|rosen|fmin)(?:\s+as\s+\w+)?(?:\s*,\s*(?:OptimizeWarning|rosen_hess_prod|OptimizeResult|approx_fprime|show_options|fmin_powell|line_search|check_grad|rosen_hess|fmin_bfgs|fminbound|rosen_der|fmin_ncg|bracket|fmin_cg|golden|brent|brute|rosen|fmin)(?:\s+as\s+\w+)?)*\s*,?|\(\s*(?:OptimizeWarning|rosen_hess_prod|OptimizeResult|approx_fprime|show_options|fmin_powell|line_search|check_grad|rosen_hess|fmin_bfgs|fminbound|rosen_der|fmin_ncg|bracket|fmin_cg|golden|brent|brute|rosen|fmin)(?:\s+as\s+\w+)?(?:\s*,\s*(?:OptimizeWarning|rosen_hess_prod|OptimizeResult|approx_fprime|show_options|fmin_powell|line_search|check_grad|rosen_hess|fmin_bfgs|fminbound|rosen_der|fmin_ncg|bracket|fmin_cg|golden|brent|brute|rosen|fmin)(?:\s+as\s+\w+)?)*\s*,?\s*\))|slsqp\s+import\s+(?:(?:OptimizeResult|fmin_slsqp)(?:\s+as\s+\w+)?(?:\s*,\s*(?:OptimizeResult|fmin_slsqp)(?:\s+as\s+\w+)?)*\s*,?|\(\s*(?:OptimizeResult|fmin_slsqp)(?:\s+as\s+\w+)?(?:\s*,\s*(?:OptimizeResult|fmin_slsqp)(?:\s+as\s+\w+)?)*\s*,?\s*\))|tnc\s+import\s+(?:(?:OptimizeResult|fmin_tnc)(?:\s+as\s+\w+)?(?:\s*,\s*(?:OptimizeResult|fmin_tnc)(?:\s+as\s+\w+)?)*\s*,?|\(\s*(?:OptimizeResult|fmin_tnc)(?:\s+as\s+\w+)?(?:\s*,\s*(?:OptimizeResult|fmin_tnc)(?:\s+as\s+\w+)?)*\s*,?\s*\))|zeros\s+import\s+(?:(?:RootResults|toms748|bisect|brenth|brentq|newton|ridder)(?:\s+as\s+\w+)?(?:\s*,\s*(?:RootResults|toms748|bisect|brenth|brentq|newton|ridder)(?:\s+as\s+\w+)?)*\s*,?|\(\s*(?:RootResults|toms748|bisect|brenth|brentq|newton|ridder)(?:\s+as\s+\w+)?(?:\s*,\s*(?:RootResults|toms748|bisect|brenth|brentq|newton|ridder)(?:\s+as\s+\w+)?)*\s*,?\s*\)))$
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "import scipy.optimize"
 ---
 id: deprecated-in-scipy
 language: python
@@ -7060,7 +7190,6 @@ rule:
 fix: $PAR.$N
 metadata:
   fix: safe
-
 ---
 id: deprecated-in-scipy
 language: python
@@ -7183,7 +7312,10 @@ rule:
         field: left
   - not:
       matches: compat-code
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    defaultValue: scipy.signal
 ---
 id: deprecated-in-scipy
 language: python
@@ -7204,7 +7336,11 @@ rule:
           kind: import_statement
   - not:
       matches: compat-code
-
+metadata:
+  fix: unsafe
+  rewrite:
+    op: importMove
+    toParentModule: true
 ---
 id: deprecated-in-scipy
 language: python
@@ -7232,7 +7368,11 @@ rule:
           has:
             field: module_name
             regex: ^scipy\.signal$
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "import scipy.signal"
 ---
 id: deprecated-in-scipy
 language: python
@@ -7253,7 +7393,6 @@ rule:
 fix: scipy.signal
 metadata:
   fix: safe
-
 ---
 id: deprecated-in-scipy
 language: python
@@ -7272,7 +7411,11 @@ rule:
       field: module_name
       not:
         regex: ^from\s+scipy\.signal\.(?:bsplines\s+import\s+(?:(?:cspline1d_eval|qspline1d_eval|spline_filter|gauss_spline|cspline1d|cspline2d|qspline1d|sepfir2d)(?:\s+as\s+\w+)?(?:\s*,\s*(?:cspline1d_eval|qspline1d_eval|spline_filter|gauss_spline|cspline1d|cspline2d|qspline1d|sepfir2d)(?:\s+as\s+\w+)?)*\s*,?|\(\s*(?:cspline1d_eval|qspline1d_eval|spline_filter|gauss_spline|cspline1d|cspline2d|qspline1d|sepfir2d)(?:\s+as\s+\w+)?(?:\s*,\s*(?:cspline1d_eval|qspline1d_eval|spline_filter|gauss_spline|cspline1d|cspline2d|qspline1d|sepfir2d)(?:\s+as\s+\w+)?)*\s*,?\s*\))|filter_design\s+import\s+(?:(?:BadCoefficients|band_stop_obj|bilinear_zpk|group_delay|findfreqs|freqs_zpk|freqz_sos|freqz_zpk|gammatone|iirdesign|iirfilter|lp2bp_zpk|lp2bs_zpk|lp2hp_zpk|lp2lp_zpk|normalize|besselap|bilinear|cheb1ord|cheb2ord|ellipord|iirnotch|sosfreqz|buttord|cheb1ap|cheb2ap|ellipap|iircomb|iirpeak|sos2zpk|zpk2sos|bessel|buttap|butter|cheby1|cheby2|sos2tf|tf2sos|tf2zpk|zpk2tf|ellip|freqs|freqz|lp2bp|lp2bs|lp2hp|lp2lp)(?:\s+as\s+\w+)?(?:\s*,\s*(?:BadCoefficients|band_stop_obj|bilinear_zpk|group_delay|findfreqs|freqs_zpk|freqz_sos|freqz_zpk|gammatone|iirdesign|iirfilter|lp2bp_zpk|lp2bs_zpk|lp2hp_zpk|lp2lp_zpk|normalize|besselap|bilinear|cheb1ord|cheb2ord|ellipord|iirnotch|sosfreqz|buttord|cheb1ap|cheb2ap|ellipap|iircomb|iirpeak|sos2zpk|zpk2sos|bessel|buttap|butter|cheby1|cheby2|sos2tf|tf2sos|tf2zpk|zpk2tf|ellip|freqs|freqz|lp2bp|lp2bs|lp2hp|lp2lp)(?:\s+as\s+\w+)?)*\s*,?|\(\s*(?:BadCoefficients|band_stop_obj|bilinear_zpk|group_delay|findfreqs|freqs_zpk|freqz_sos|freqz_zpk|gammatone|iirdesign|iirfilter|lp2bp_zpk|lp2bs_zpk|lp2hp_zpk|lp2lp_zpk|normalize|besselap|bilinear|cheb1ord|cheb2ord|ellipord|iirnotch|sosfreqz|buttord|cheb1ap|cheb2ap|ellipap|iircomb|iirpeak|sos2zpk|zpk2sos|bessel|buttap|butter|cheby1|cheby2|sos2tf|tf2sos|tf2zpk|zpk2tf|ellip|freqs|freqz|lp2bp|lp2bs|lp2hp|lp2lp)(?:\s+as\s+\w+)?(?:\s*,\s*(?:BadCoefficients|band_stop_obj|bilinear_zpk|group_delay|findfreqs|freqs_zpk|freqz_sos|freqz_zpk|gammatone|iirdesign|iirfilter|lp2bp_zpk|lp2bs_zpk|lp2hp_zpk|lp2lp_zpk|normalize|besselap|bilinear|cheb1ord|cheb2ord|ellipord|iirnotch|sosfreqz|buttord|cheb1ap|cheb2ap|ellipap|iircomb|iirpeak|sos2zpk|zpk2sos|bessel|buttap|butter|cheby1|cheby2|sos2tf|tf2sos|tf2zpk|zpk2tf|ellip|freqs|freqz|lp2bp|lp2bs|lp2hp|lp2lp)(?:\s+as\s+\w+)?)*\s*,?\s*\))|fir_filter_design\s+import\s+(?:(?:minimum_phase|kaiser_atten|kaiser_beta|firwin_2d|kaiserord|firwin2|firwin|firls|remez)(?:\s+as\s+\w+)?(?:\s*,\s*(?:minimum_phase|kaiser_atten|kaiser_beta|firwin_2d|kaiserord|firwin2|firwin|firls|remez)(?:\s+as\s+\w+)?)*\s*,?|\(\s*(?:minimum_phase|kaiser_atten|kaiser_beta|firwin_2d|kaiserord|firwin2|firwin|firls|remez)(?:\s+as\s+\w+)?(?:\s*,\s*(?:minimum_phase|kaiser_atten|kaiser_beta|firwin_2d|kaiserord|firwin2|firwin|firls|remez)(?:\s+as\s+\w+)?)*\s*,?\s*\))|lti_conversion\s+import\s+(?:(?:abcd_normalize|cont2discrete|normalize|ss2zpk|tf2zpk|zpk2ss|zpk2tf|ss2tf|tf2ss)(?:\s+as\s+\w+)?(?:\s*,\s*(?:abcd_normalize|cont2discrete|normalize|ss2zpk|tf2zpk|zpk2ss|zpk2tf|ss2tf|tf2ss)(?:\s+as\s+\w+)?)*\s*,?|\(\s*(?:abcd_normalize|cont2discrete|normalize|ss2zpk|tf2zpk|zpk2ss|zpk2tf|ss2tf|tf2ss)(?:\s+as\s+\w+)?(?:\s*,\s*(?:abcd_normalize|cont2discrete|normalize|ss2zpk|tf2zpk|zpk2ss|zpk2tf|ss2tf|tf2ss)(?:\s+as\s+\w+)?)*\s*,?\s*\))|ltisys\s+import\s+(?:(?:TransferFunction|ZerosPolesGain|abcd_normalize|cont2discrete|place_poles|StateSpace|dfreqresp|freqs_zpk|freqz_zpk|normalize|dimpulse|freqresp|impulse|ss2zpk|tf2zpk|zpk2ss|zpk2tf|dbode|dlsim|dstep|freqs|freqz|ss2tf|tf2ss|bode|dlti|lsim|step|lti)(?:\s+as\s+\w+)?(?:\s*,\s*(?:TransferFunction|ZerosPolesGain|abcd_normalize|cont2discrete|place_poles|StateSpace|dfreqresp|freqs_zpk|freqz_zpk|normalize|dimpulse|freqresp|impulse|ss2zpk|tf2zpk|zpk2ss|zpk2tf|dbode|dlsim|dstep|freqs|freqz|ss2tf|tf2ss|bode|dlti|lsim|step|lti)(?:\s+as\s+\w+)?)*\s*,?|\(\s*(?:TransferFunction|ZerosPolesGain|abcd_normalize|cont2discrete|place_poles|StateSpace|dfreqresp|freqs_zpk|freqz_zpk|normalize|dimpulse|freqresp|impulse|ss2zpk|tf2zpk|zpk2ss|zpk2tf|dbode|dlsim|dstep|freqs|freqz|ss2tf|tf2ss|bode|dlti|lsim|step|lti)(?:\s+as\s+\w+)?(?:\s*,\s*(?:TransferFunction|ZerosPolesGain|abcd_normalize|cont2discrete|place_poles|StateSpace|dfreqresp|freqs_zpk|freqz_zpk|normalize|dimpulse|freqresp|impulse|ss2zpk|tf2zpk|zpk2ss|zpk2tf|dbode|dlsim|dstep|freqs|freqz|ss2tf|tf2ss|bode|dlti|lsim|step|lti)(?:\s+as\s+\w+)?)*\s*,?\s*\))|signaltools\s+import\s+(?:(?:choose_conv_method|correlation_lags|vectorstrength|resample_poly|order_filter|unique_roots|correlate2d|fftconvolve|sosfiltfilt|convolve2d|deconvolve|get_window|lfilter_zi|oaconvolve|sosfilt_zi|correlate|medfilt2d|convolve|decimate|filtfilt|hilbert2|resample|residuez|detrend|hilbert|invresz|lfilter|lfiltic|medfilt|residue|sosfilt|upfirdn|cheby1|firwin|invres|wiener|dlti)(?:\s+as\s+\w+)?(?:\s*,\s*(?:choose_conv_method|correlation_lags|vectorstrength|resample_poly|order_filter|unique_roots|correlate2d|fftconvolve|sosfiltfilt|convolve2d|deconvolve|get_window|lfilter_zi|oaconvolve|sosfilt_zi|correlate|medfilt2d|convolve|decimate|filtfilt|hilbert2|resample|residuez|detrend|hilbert|invresz|lfilter|lfiltic|medfilt|residue|sosfilt|upfirdn|cheby1|firwin|invres|wiener|dlti)(?:\s+as\s+\w+)?)*\s*,?|\(\s*(?:choose_conv_method|correlation_lags|vectorstrength|resample_poly|order_filter|unique_roots|correlate2d|fftconvolve|sosfiltfilt|convolve2d|deconvolve|get_window|lfilter_zi|oaconvolve|sosfilt_zi|correlate|medfilt2d|convolve|decimate|filtfilt|hilbert2|resample|residuez|detrend|hilbert|invresz|lfilter|lfiltic|medfilt|residue|sosfilt|upfirdn|cheby1|firwin|invres|wiener|dlti)(?:\s+as\s+\w+)?(?:\s*,\s*(?:choose_conv_method|correlation_lags|vectorstrength|resample_poly|order_filter|unique_roots|correlate2d|fftconvolve|sosfiltfilt|convolve2d|deconvolve|get_window|lfilter_zi|oaconvolve|sosfilt_zi|correlate|medfilt2d|convolve|decimate|filtfilt|hilbert2|resample|residuez|detrend|hilbert|invresz|lfilter|lfiltic|medfilt|residue|sosfilt|upfirdn|cheby1|firwin|invres|wiener|dlti)(?:\s+as\s+\w+)?)*\s*,?\s*\))|spectral\s+import\s+(?:(?:lombscargle|periodogram|spectrogram|check_COLA|check_NOLA|get_window|coherence|istft|welch|stft|csd)(?:\s+as\s+\w+)?(?:\s*,\s*(?:lombscargle|periodogram|spectrogram|check_COLA|check_NOLA|get_window|coherence|istft|welch|stft|csd)(?:\s+as\s+\w+)?)*\s*,?|\(\s*(?:lombscargle|periodogram|spectrogram|check_COLA|check_NOLA|get_window|coherence|istft|welch|stft|csd)(?:\s+as\s+\w+)?(?:\s*,\s*(?:lombscargle|periodogram|spectrogram|check_COLA|check_NOLA|get_window|coherence|istft|welch|stft|csd)(?:\s+as\s+\w+)?)*\s*,?\s*\))|spline\s+import\s+(?:(?:sepfir2d)(?:\s+as\s+\w+)?(?:\s*,\s*(?:sepfir2d)(?:\s+as\s+\w+)?)*\s*,?|\(\s*(?:sepfir2d)(?:\s+as\s+\w+)?(?:\s*,\s*(?:sepfir2d)(?:\s+as\s+\w+)?)*\s*,?\s*\))|waveforms\s+import\s+(?:(?:unit_impulse|gausspulse|sweep_poly|sawtooth|square|chirp)(?:\s+as\s+\w+)?(?:\s*,\s*(?:unit_impulse|gausspulse|sweep_poly|sawtooth|square|chirp)(?:\s+as\s+\w+)?)*\s*,?|\(\s*(?:unit_impulse|gausspulse|sweep_poly|sawtooth|square|chirp)(?:\s+as\s+\w+)?(?:\s*,\s*(?:unit_impulse|gausspulse|sweep_poly|sawtooth|square|chirp)(?:\s+as\s+\w+)?)*\s*,?\s*\)))$
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "import scipy.signal"
 ---
 id: deprecated-in-scipy
 language: python
@@ -7802,7 +7945,6 @@ rule:
 fix: $PAR.$N
 metadata:
   fix: safe
-
 ---
 id: deprecated-in-scipy
 language: python
@@ -7977,7 +8119,10 @@ rule:
         field: left
   - not:
       matches: compat-code
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    defaultValue: scipy.signal.windows
 ---
 id: deprecated-in-scipy
 language: python
@@ -7998,7 +8143,11 @@ rule:
           kind: import_statement
   - not:
       matches: compat-code
-
+metadata:
+  fix: unsafe
+  rewrite:
+    op: importMove
+    toParentModule: true
 ---
 id: deprecated-in-scipy
 language: python
@@ -8026,7 +8175,11 @@ rule:
           has:
             field: module_name
             regex: ^scipy\.signal\.windows$
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "import scipy.signal.windows"
 ---
 id: deprecated-in-scipy
 language: python
@@ -8047,7 +8200,6 @@ rule:
 fix: scipy.signal.windows
 metadata:
   fix: safe
-
 ---
 id: deprecated-in-scipy
 language: python
@@ -8066,7 +8218,11 @@ rule:
       field: module_name
       not:
         regex: ^from\s+scipy\.signal\.windows\.(?:windows\s+import\s+(?:(?:general_gaussian|general_hamming|blackmanharris|general_cosine|exponential|get_window|barthann|bartlett|blackman|gaussian|chebwin|flattop|hamming|nuttall|bohman|boxcar|cosine|kaiser|parzen|taylor|triang|tukey|dpss|hann)(?:\s+as\s+\w+)?(?:\s*,\s*(?:general_gaussian|general_hamming|blackmanharris|general_cosine|exponential|get_window|barthann|bartlett|blackman|gaussian|chebwin|flattop|hamming|nuttall|bohman|boxcar|cosine|kaiser|parzen|taylor|triang|tukey|dpss|hann)(?:\s+as\s+\w+)?)*\s*,?|\(\s*(?:general_gaussian|general_hamming|blackmanharris|general_cosine|exponential|get_window|barthann|bartlett|blackman|gaussian|chebwin|flattop|hamming|nuttall|bohman|boxcar|cosine|kaiser|parzen|taylor|triang|tukey|dpss|hann)(?:\s+as\s+\w+)?(?:\s*,\s*(?:general_gaussian|general_hamming|blackmanharris|general_cosine|exponential|get_window|barthann|bartlett|blackman|gaussian|chebwin|flattop|hamming|nuttall|bohman|boxcar|cosine|kaiser|parzen|taylor|triang|tukey|dpss|hann)(?:\s+as\s+\w+)?)*\s*,?\s*\)))$
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "import scipy.signal.windows"
 ---
 id: deprecated-in-scipy
 language: python
@@ -8486,7 +8642,6 @@ rule:
 fix: $PAR.$N
 metadata:
   fix: safe
-
 ---
 id: deprecated-in-scipy
 language: python
@@ -8609,7 +8764,10 @@ rule:
         field: left
   - not:
       matches: compat-code
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    defaultValue: scipy.sparse
 ---
 id: deprecated-in-scipy
 language: python
@@ -8630,7 +8788,11 @@ rule:
           kind: import_statement
   - not:
       matches: compat-code
-
+metadata:
+  fix: unsafe
+  rewrite:
+    op: importMove
+    toParentModule: true
 ---
 id: deprecated-in-scipy
 language: python
@@ -8658,7 +8820,11 @@ rule:
           has:
             field: module_name
             regex: ^scipy\.sparse$
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "import scipy.sparse"
 ---
 id: deprecated-in-scipy
 language: python
@@ -8679,7 +8845,6 @@ rule:
 fix: scipy.sparse
 metadata:
   fix: safe
-
 ---
 id: deprecated-in-scipy
 language: python
@@ -8698,7 +8863,11 @@ rule:
       field: module_name
       not:
         regex: ^from\s+scipy\.sparse\.(?:base\s+import\s+(?:(?:SparseEfficiencyWarning|SparseWarning|isspmatrix|issparse|spmatrix)(?:\s+as\s+\w+)?(?:\s*,\s*(?:SparseEfficiencyWarning|SparseWarning|isspmatrix|issparse|spmatrix)(?:\s+as\s+\w+)?)*\s*,?|\(\s*(?:SparseEfficiencyWarning|SparseWarning|isspmatrix|issparse|spmatrix)(?:\s+as\s+\w+)?(?:\s*,\s*(?:SparseEfficiencyWarning|SparseWarning|isspmatrix|issparse|spmatrix)(?:\s+as\s+\w+)?)*\s*,?\s*\))|bsr\s+import\s+(?:(?:isspmatrix_bsr|bsr_matrix|spmatrix)(?:\s+as\s+\w+)?(?:\s*,\s*(?:isspmatrix_bsr|bsr_matrix|spmatrix)(?:\s+as\s+\w+)?)*\s*,?|\(\s*(?:isspmatrix_bsr|bsr_matrix|spmatrix)(?:\s+as\s+\w+)?(?:\s*,\s*(?:isspmatrix_bsr|bsr_matrix|spmatrix)(?:\s+as\s+\w+)?)*\s*,?\s*\))|compressed\s+import\s+(?:(?:SparseEfficiencyWarning)(?:\s+as\s+\w+)?(?:\s*,\s*(?:SparseEfficiencyWarning)(?:\s+as\s+\w+)?)*\s*,?|\(\s*(?:SparseEfficiencyWarning)(?:\s+as\s+\w+)?(?:\s*,\s*(?:SparseEfficiencyWarning)(?:\s+as\s+\w+)?)*\s*,?\s*\))|construct\s+import\s+(?:(?:get_index_dtype|block_diag|bsr_matrix|coo_matrix|csc_matrix|csr_matrix|dia_matrix|identity|issparse|kronsum|spdiags|hstack|random|vstack|diags|bmat|kron|rand|eye)(?:\s+as\s+\w+)?(?:\s*,\s*(?:get_index_dtype|block_diag|bsr_matrix|coo_matrix|csc_matrix|csr_matrix|dia_matrix|identity|issparse|kronsum|spdiags|hstack|random|vstack|diags|bmat|kron|rand|eye)(?:\s+as\s+\w+)?)*\s*,?|\(\s*(?:get_index_dtype|block_diag|bsr_matrix|coo_matrix|csc_matrix|csr_matrix|dia_matrix|identity|issparse|kronsum|spdiags|hstack|random|vstack|diags|bmat|kron|rand|eye)(?:\s+as\s+\w+)?(?:\s*,\s*(?:get_index_dtype|block_diag|bsr_matrix|coo_matrix|csc_matrix|csr_matrix|dia_matrix|identity|issparse|kronsum|spdiags|hstack|random|vstack|diags|bmat|kron|rand|eye)(?:\s+as\s+\w+)?)*\s*,?\s*\))|coo\s+import\s+(?:(?:SparseEfficiencyWarning|isspmatrix_coo|coo_matrix|spmatrix)(?:\s+as\s+\w+)?(?:\s*,\s*(?:SparseEfficiencyWarning|isspmatrix_coo|coo_matrix|spmatrix)(?:\s+as\s+\w+)?)*\s*,?|\(\s*(?:SparseEfficiencyWarning|isspmatrix_coo|coo_matrix|spmatrix)(?:\s+as\s+\w+)?(?:\s*,\s*(?:SparseEfficiencyWarning|isspmatrix_coo|coo_matrix|spmatrix)(?:\s+as\s+\w+)?)*\s*,?\s*\))|csc\s+import\s+(?:(?:isspmatrix_csc|csc_matrix|spmatrix)(?:\s+as\s+\w+)?(?:\s*,\s*(?:isspmatrix_csc|csc_matrix|spmatrix)(?:\s+as\s+\w+)?)*\s*,?|\(\s*(?:isspmatrix_csc|csc_matrix|spmatrix)(?:\s+as\s+\w+)?(?:\s*,\s*(?:isspmatrix_csc|csc_matrix|spmatrix)(?:\s+as\s+\w+)?)*\s*,?\s*\))|csr\s+import\s+(?:(?:isspmatrix_csr|csr_matrix|spmatrix)(?:\s+as\s+\w+)?(?:\s*,\s*(?:isspmatrix_csr|csr_matrix|spmatrix)(?:\s+as\s+\w+)?)*\s*,?|\(\s*(?:isspmatrix_csr|csr_matrix|spmatrix)(?:\s+as\s+\w+)?(?:\s*,\s*(?:isspmatrix_csr|csr_matrix|spmatrix)(?:\s+as\s+\w+)?)*\s*,?\s*\))|dia\s+import\s+(?:(?:isspmatrix_dia|dia_matrix|spmatrix)(?:\s+as\s+\w+)?(?:\s*,\s*(?:isspmatrix_dia|dia_matrix|spmatrix)(?:\s+as\s+\w+)?)*\s*,?|\(\s*(?:isspmatrix_dia|dia_matrix|spmatrix)(?:\s+as\s+\w+)?(?:\s*,\s*(?:isspmatrix_dia|dia_matrix|spmatrix)(?:\s+as\s+\w+)?)*\s*,?\s*\))|dok\s+import\s+(?:(?:isspmatrix_dok|dok_matrix|spmatrix)(?:\s+as\s+\w+)?(?:\s*,\s*(?:isspmatrix_dok|dok_matrix|spmatrix)(?:\s+as\s+\w+)?)*\s*,?|\(\s*(?:isspmatrix_dok|dok_matrix|spmatrix)(?:\s+as\s+\w+)?(?:\s*,\s*(?:isspmatrix_dok|dok_matrix|spmatrix)(?:\s+as\s+\w+)?)*\s*,?\s*\))|extract\s+import\s+(?:(?:coo_matrix|find|tril|triu)(?:\s+as\s+\w+)?(?:\s*,\s*(?:coo_matrix|find|tril|triu)(?:\s+as\s+\w+)?)*\s*,?|\(\s*(?:coo_matrix|find|tril|triu)(?:\s+as\s+\w+)?(?:\s*,\s*(?:coo_matrix|find|tril|triu)(?:\s+as\s+\w+)?)*\s*,?\s*\))|lil\s+import\s+(?:(?:isspmatrix_lil|lil_matrix|lil_array)(?:\s+as\s+\w+)?(?:\s*,\s*(?:isspmatrix_lil|lil_matrix|lil_array)(?:\s+as\s+\w+)?)*\s*,?|\(\s*(?:isspmatrix_lil|lil_matrix|lil_array)(?:\s+as\s+\w+)?(?:\s*,\s*(?:isspmatrix_lil|lil_matrix|lil_array)(?:\s+as\s+\w+)?)*\s*,?\s*\)))$
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "import scipy.sparse"
 ---
 id: deprecated-in-scipy
 language: python
@@ -9228,7 +9397,6 @@ rule:
 fix: $PAR.$N
 metadata:
   fix: safe
-
 ---
 id: deprecated-in-scipy
 language: python
@@ -9403,7 +9571,10 @@ rule:
         field: left
   - not:
       matches: compat-code
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    defaultValue: scipy.sparse.linalg
 ---
 id: deprecated-in-scipy
 language: python
@@ -9424,7 +9595,11 @@ rule:
           kind: import_statement
   - not:
       matches: compat-code
-
+metadata:
+  fix: unsafe
+  rewrite:
+    op: importMove
+    toParentModule: true
 ---
 id: deprecated-in-scipy
 language: python
@@ -9452,7 +9627,11 @@ rule:
           has:
             field: module_name
             regex: ^scipy\.sparse\.linalg$
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "import scipy.sparse.linalg"
 ---
 id: deprecated-in-scipy
 language: python
@@ -9473,7 +9652,6 @@ rule:
 fix: scipy.sparse.linalg
 metadata:
   fix: safe
-
 ---
 id: deprecated-in-scipy
 language: python
@@ -9492,7 +9670,11 @@ rule:
       field: module_name
       not:
         regex: ^from\s+scipy\.sparse\.linalg\.(?:dsolve\s+import\s+(?:(?:spsolve_triangular|MatrixRankWarning|factorized|use_solver|SuperLU|spsolve|spilu|splu)(?:\s+as\s+\w+)?(?:\s*,\s*(?:spsolve_triangular|MatrixRankWarning|factorized|use_solver|SuperLU|spsolve|spilu|splu)(?:\s+as\s+\w+)?)*\s*,?|\(\s*(?:spsolve_triangular|MatrixRankWarning|factorized|use_solver|SuperLU|spsolve|spilu|splu)(?:\s+as\s+\w+)?(?:\s*,\s*(?:spsolve_triangular|MatrixRankWarning|factorized|use_solver|SuperLU|spsolve|spilu|splu)(?:\s+as\s+\w+)?)*\s*,?\s*\))|eigen\s+import\s+(?:(?:ArpackNoConvergence|ArpackError|lobpcg|eigsh|eigs|svds)(?:\s+as\s+\w+)?(?:\s*,\s*(?:ArpackNoConvergence|ArpackError|lobpcg|eigsh|eigs|svds)(?:\s+as\s+\w+)?)*\s*,?|\(\s*(?:ArpackNoConvergence|ArpackError|lobpcg|eigsh|eigs|svds)(?:\s+as\s+\w+)?(?:\s*,\s*(?:ArpackNoConvergence|ArpackError|lobpcg|eigsh|eigs|svds)(?:\s+as\s+\w+)?)*\s*,?\s*\))|interface\s+import\s+(?:(?:aslinearoperator|LinearOperator)(?:\s+as\s+\w+)?(?:\s*,\s*(?:aslinearoperator|LinearOperator)(?:\s+as\s+\w+)?)*\s*,?|\(\s*(?:aslinearoperator|LinearOperator)(?:\s+as\s+\w+)?(?:\s*,\s*(?:aslinearoperator|LinearOperator)(?:\s+as\s+\w+)?)*\s*,?\s*\))|isolve\s+import\s+(?:(?:bicgstab|gcrotmk|lgmres|minres|gmres|tfqmr|bicg|lsmr|lsqr|cgs|qmr|cg)(?:\s+as\s+\w+)?(?:\s*,\s*(?:bicgstab|gcrotmk|lgmres|minres|gmres|tfqmr|bicg|lsmr|lsqr|cgs|qmr|cg)(?:\s+as\s+\w+)?)*\s*,?|\(\s*(?:bicgstab|gcrotmk|lgmres|minres|gmres|tfqmr|bicg|lsmr|lsqr|cgs|qmr|cg)(?:\s+as\s+\w+)?(?:\s*,\s*(?:bicgstab|gcrotmk|lgmres|minres|gmres|tfqmr|bicg|lsmr|lsqr|cgs|qmr|cg)(?:\s+as\s+\w+)?)*\s*,?\s*\))|matfuncs\s+import\s+(?:(?:LinearOperator|spsolve|expm|inv)(?:\s+as\s+\w+)?(?:\s*,\s*(?:LinearOperator|spsolve|expm|inv)(?:\s+as\s+\w+)?)*\s*,?|\(\s*(?:LinearOperator|spsolve|expm|inv)(?:\s+as\s+\w+)?(?:\s*,\s*(?:LinearOperator|spsolve|expm|inv)(?:\s+as\s+\w+)?)*\s*,?\s*\)))$
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "import scipy.sparse.linalg"
 ---
 id: deprecated-in-scipy
 language: python
@@ -9912,7 +10094,6 @@ rule:
 fix: $PAR.$N
 metadata:
   fix: safe
-
 ---
 id: deprecated-in-scipy
 language: python
@@ -10035,7 +10216,10 @@ rule:
         field: left
   - not:
       matches: compat-code
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    defaultValue: scipy.spatial
 ---
 id: deprecated-in-scipy
 language: python
@@ -10056,7 +10240,11 @@ rule:
           kind: import_statement
   - not:
       matches: compat-code
-
+metadata:
+  fix: unsafe
+  rewrite:
+    op: importMove
+    toParentModule: true
 ---
 id: deprecated-in-scipy
 language: python
@@ -10084,7 +10272,11 @@ rule:
           has:
             field: module_name
             regex: ^scipy\.spatial$
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "import scipy.spatial"
 ---
 id: deprecated-in-scipy
 language: python
@@ -10105,7 +10297,6 @@ rule:
 fix: scipy.spatial
 metadata:
   fix: safe
-
 ---
 id: deprecated-in-scipy
 language: python
@@ -10124,7 +10315,11 @@ rule:
       field: module_name
       not:
         regex: ^from\s+scipy\.spatial\.(?:ckdtree\s+import\s+(?:(?:cKDTree)(?:\s+as\s+\w+)?(?:\s*,\s*(?:cKDTree)(?:\s+as\s+\w+)?)*\s*,?|\(\s*(?:cKDTree)(?:\s+as\s+\w+)?(?:\s*,\s*(?:cKDTree)(?:\s+as\s+\w+)?)*\s*,?\s*\))|kdtree\s+import\s+(?:(?:minkowski_distance_p|minkowski_distance|distance_matrix|Rectangle|cKDTree|KDTree)(?:\s+as\s+\w+)?(?:\s*,\s*(?:minkowski_distance_p|minkowski_distance|distance_matrix|Rectangle|cKDTree|KDTree)(?:\s+as\s+\w+)?)*\s*,?|\(\s*(?:minkowski_distance_p|minkowski_distance|distance_matrix|Rectangle|cKDTree|KDTree)(?:\s+as\s+\w+)?(?:\s*,\s*(?:minkowski_distance_p|minkowski_distance|distance_matrix|Rectangle|cKDTree|KDTree)(?:\s+as\s+\w+)?)*\s*,?\s*\))|qhull\s+import\s+(?:(?:HalfspaceIntersection|ConvexHull|QhullError|Delaunay|Voronoi|tsearch)(?:\s+as\s+\w+)?(?:\s*,\s*(?:HalfspaceIntersection|ConvexHull|QhullError|Delaunay|Voronoi|tsearch)(?:\s+as\s+\w+)?)*\s*,?|\(\s*(?:HalfspaceIntersection|ConvexHull|QhullError|Delaunay|Voronoi|tsearch)(?:\s+as\s+\w+)?(?:\s*,\s*(?:HalfspaceIntersection|ConvexHull|QhullError|Delaunay|Voronoi|tsearch)(?:\s+as\s+\w+)?)*\s*,?\s*\)))$
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "import scipy.spatial"
 ---
 id: deprecated-in-scipy
 language: python
@@ -10654,7 +10849,6 @@ rule:
 fix: $PAR.$N
 metadata:
   fix: safe
-
 ---
 id: deprecated-in-scipy
 language: python
@@ -10829,7 +11023,10 @@ rule:
         field: left
   - not:
       matches: compat-code
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    defaultValue: scipy.spatial.transform
 ---
 id: deprecated-in-scipy
 language: python
@@ -10850,7 +11047,11 @@ rule:
           kind: import_statement
   - not:
       matches: compat-code
-
+metadata:
+  fix: unsafe
+  rewrite:
+    op: importMove
+    toParentModule: true
 ---
 id: deprecated-in-scipy
 language: python
@@ -10878,7 +11079,11 @@ rule:
           has:
             field: module_name
             regex: ^scipy\.spatial\.transform$
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "import scipy.spatial.transform"
 ---
 id: deprecated-in-scipy
 language: python
@@ -10899,7 +11104,6 @@ rule:
 fix: scipy.spatial.transform
 metadata:
   fix: safe
-
 ---
 id: deprecated-in-scipy
 language: python
@@ -10918,7 +11122,11 @@ rule:
       field: module_name
       not:
         regex: ^from\s+scipy\.spatial\.transform\.(?:rotation\s+import\s+(?:(?:Rotation|Slerp)(?:\s+as\s+\w+)?(?:\s*,\s*(?:Rotation|Slerp)(?:\s+as\s+\w+)?)*\s*,?|\(\s*(?:Rotation|Slerp)(?:\s+as\s+\w+)?(?:\s*,\s*(?:Rotation|Slerp)(?:\s+as\s+\w+)?)*\s*,?\s*\)))$
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "import scipy.spatial.transform"
 ---
 id: deprecated-in-scipy
 language: python
@@ -11338,7 +11546,6 @@ rule:
 fix: $PAR.$N
 metadata:
   fix: safe
-
 ---
 id: deprecated-in-scipy
 language: python
@@ -11461,7 +11668,10 @@ rule:
         field: left
   - not:
       matches: compat-code
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    defaultValue: scipy.special
 ---
 id: deprecated-in-scipy
 language: python
@@ -11482,7 +11692,11 @@ rule:
           kind: import_statement
   - not:
       matches: compat-code
-
+metadata:
+  fix: unsafe
+  rewrite:
+    op: importMove
+    toParentModule: true
 ---
 id: deprecated-in-scipy
 language: python
@@ -11510,7 +11724,11 @@ rule:
           has:
             field: module_name
             regex: ^scipy\.special$
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "import scipy.special"
 ---
 id: deprecated-in-scipy
 language: python
@@ -11531,7 +11749,6 @@ rule:
 fix: scipy.special
 metadata:
   fix: safe
-
 ---
 id: deprecated-in-scipy
 language: python
@@ -11550,7 +11767,11 @@ rule:
       field: module_name
       not:
         regex: ^from\s+scipy\.special\.(?:basic\s+import\s+(?:(?:mathieu_even_coef|mathieu_odd_coef|assoc_laguerre|fresnelc_zeros|fresnels_zeros|fresnel_zeros|kelvin_zeros|jnjnp_zeros|beip_zeros|berp_zeros|factorial2|factorialk|jnyn_zeros|keip_zeros|kerp_zeros|obl_cv_seq|pro_cv_seq|riccati_jn|riccati_yn|bei_zeros|ber_zeros|bernoulli|erf_zeros|factorial|jnp_zeros|kei_zeros|ker_zeros|mathieu_a|mathieu_b|polygamma|y1p_zeros|ynp_zeros|ai_zeros|bi_zeros|jn_zeros|pbdn_seq|pbdv_seq|pbvv_seq|y0_zeros|y1_zeros|yn_zeros|digamma|hankel1|hankel2|diric|euler|gamma|lmbda|comb|h1vp|h2vp|lqmn|perm|sinc|zeta|ivp|jvp|kvp|lqn|psi|yvp|iv|jv|kv|yv)(?:\s+as\s+\w+)?(?:\s*,\s*(?:mathieu_even_coef|mathieu_odd_coef|assoc_laguerre|fresnelc_zeros|fresnels_zeros|fresnel_zeros|kelvin_zeros|jnjnp_zeros|beip_zeros|berp_zeros|factorial2|factorialk|jnyn_zeros|keip_zeros|kerp_zeros|obl_cv_seq|pro_cv_seq|riccati_jn|riccati_yn|bei_zeros|ber_zeros|bernoulli|erf_zeros|factorial|jnp_zeros|kei_zeros|ker_zeros|mathieu_a|mathieu_b|polygamma|y1p_zeros|ynp_zeros|ai_zeros|bi_zeros|jn_zeros|pbdn_seq|pbdv_seq|pbvv_seq|y0_zeros|y1_zeros|yn_zeros|digamma|hankel1|hankel2|diric|euler|gamma|lmbda|comb|h1vp|h2vp|lqmn|perm|sinc|zeta|ivp|jvp|kvp|lqn|psi|yvp|iv|jv|kv|yv)(?:\s+as\s+\w+)?)*\s*,?|\(\s*(?:mathieu_even_coef|mathieu_odd_coef|assoc_laguerre|fresnelc_zeros|fresnels_zeros|fresnel_zeros|kelvin_zeros|jnjnp_zeros|beip_zeros|berp_zeros|factorial2|factorialk|jnyn_zeros|keip_zeros|kerp_zeros|obl_cv_seq|pro_cv_seq|riccati_jn|riccati_yn|bei_zeros|ber_zeros|bernoulli|erf_zeros|factorial|jnp_zeros|kei_zeros|ker_zeros|mathieu_a|mathieu_b|polygamma|y1p_zeros|ynp_zeros|ai_zeros|bi_zeros|jn_zeros|pbdn_seq|pbdv_seq|pbvv_seq|y0_zeros|y1_zeros|yn_zeros|digamma|hankel1|hankel2|diric|euler|gamma|lmbda|comb|h1vp|h2vp|lqmn|perm|sinc|zeta|ivp|jvp|kvp|lqn|psi|yvp|iv|jv|kv|yv)(?:\s+as\s+\w+)?(?:\s*,\s*(?:mathieu_even_coef|mathieu_odd_coef|assoc_laguerre|fresnelc_zeros|fresnels_zeros|fresnel_zeros|kelvin_zeros|jnjnp_zeros|beip_zeros|berp_zeros|factorial2|factorialk|jnyn_zeros|keip_zeros|kerp_zeros|obl_cv_seq|pro_cv_seq|riccati_jn|riccati_yn|bei_zeros|ber_zeros|bernoulli|erf_zeros|factorial|jnp_zeros|kei_zeros|ker_zeros|mathieu_a|mathieu_b|polygamma|y1p_zeros|ynp_zeros|ai_zeros|bi_zeros|jn_zeros|pbdn_seq|pbdv_seq|pbvv_seq|y0_zeros|y1_zeros|yn_zeros|digamma|hankel1|hankel2|diric|euler|gamma|lmbda|comb|h1vp|h2vp|lqmn|perm|sinc|zeta|ivp|jvp|kvp|lqn|psi|yvp|iv|jv|kv|yv)(?:\s+as\s+\w+)?)*\s*,?\s*\))|sf_error\s+import\s+(?:(?:SpecialFunctionWarning|SpecialFunctionError)(?:\s+as\s+\w+)?(?:\s*,\s*(?:SpecialFunctionWarning|SpecialFunctionError)(?:\s+as\s+\w+)?)*\s*,?|\(\s*(?:SpecialFunctionWarning|SpecialFunctionError)(?:\s+as\s+\w+)?(?:\s*,\s*(?:SpecialFunctionWarning|SpecialFunctionError)(?:\s+as\s+\w+)?)*\s*,?\s*\))|specfun\s+import\s+(?:(?:lqmn)(?:\s+as\s+\w+)?(?:\s*,\s*(?:lqmn)(?:\s+as\s+\w+)?)*\s*,?|\(\s*(?:lqmn)(?:\s+as\s+\w+)?(?:\s*,\s*(?:lqmn)(?:\s+as\s+\w+)?)*\s*,?\s*\))|spfun_stats\s+import\s+(?:(?:multigammaln)(?:\s+as\s+\w+)?(?:\s*,\s*(?:multigammaln)(?:\s+as\s+\w+)?)*\s*,?|\(\s*(?:multigammaln)(?:\s+as\s+\w+)?(?:\s*,\s*(?:multigammaln)(?:\s+as\s+\w+)?)*\s*,?\s*\)))$
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "import scipy.special"
 ---
 id: deprecated-in-scipy
 language: python
@@ -11970,7 +12191,6 @@ rule:
 fix: $PAR.$N
 metadata:
   fix: safe
-
 ---
 id: deprecated-in-scipy
 language: python
@@ -12093,7 +12313,10 @@ rule:
         field: left
   - not:
       matches: compat-code
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    defaultValue: scipy.stats
 ---
 id: deprecated-in-scipy
 language: python
@@ -12114,7 +12337,11 @@ rule:
           kind: import_statement
   - not:
       matches: compat-code
-
+metadata:
+  fix: unsafe
+  rewrite:
+    op: importMove
+    toParentModule: true
 ---
 id: deprecated-in-scipy
 language: python
@@ -12142,7 +12369,11 @@ rule:
           has:
             field: module_name
             regex: ^scipy\.stats$
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "import scipy.stats"
 ---
 id: deprecated-in-scipy
 language: python
@@ -12163,7 +12394,6 @@ rule:
 fix: scipy.stats
 metadata:
   fix: safe
-
 ---
 id: deprecated-in-scipy
 language: python
@@ -12182,7 +12412,11 @@ rule:
       field: module_name
       not:
         regex: ^from\s+scipy\.stats\.(?:kde\s+import\s+(?:(?:gaussian_kde)(?:\s+as\s+\w+)?(?:\s*,\s*(?:gaussian_kde)(?:\s+as\s+\w+)?)*\s*,?|\(\s*(?:gaussian_kde)(?:\s+as\s+\w+)?(?:\s*,\s*(?:gaussian_kde)(?:\s+as\s+\w+)?)*\s*,?\s*\))|morestats\s+import\s+(?:(?:yeojohnson_normplot|yeojohnson_normmax|chi2_contingency|boxcox_normplot|anderson_ksamp|boxcox_normmax|yeojohnson_llf|distributions|median_test|boxcox_llf|yeojohnson|bayes_mvs|ppcc_plot|anderson|bartlett|circmean|kstatvar|ppcc_max|probplot|wilcoxon|circstd|circvar|fligner|mvsdist|shapiro|ansari|boxcox|levene|kstat|mood)(?:\s+as\s+\w+)?(?:\s*,\s*(?:yeojohnson_normplot|yeojohnson_normmax|chi2_contingency|boxcox_normplot|anderson_ksamp|boxcox_normmax|yeojohnson_llf|distributions|median_test|boxcox_llf|yeojohnson|bayes_mvs|ppcc_plot|anderson|bartlett|circmean|kstatvar|ppcc_max|probplot|wilcoxon|circstd|circvar|fligner|mvsdist|shapiro|ansari|boxcox|levene|kstat|mood)(?:\s+as\s+\w+)?)*\s*,?|\(\s*(?:yeojohnson_normplot|yeojohnson_normmax|chi2_contingency|boxcox_normplot|anderson_ksamp|boxcox_normmax|yeojohnson_llf|distributions|median_test|boxcox_llf|yeojohnson|bayes_mvs|ppcc_plot|anderson|bartlett|circmean|kstatvar|ppcc_max|probplot|wilcoxon|circstd|circvar|fligner|mvsdist|shapiro|ansari|boxcox|levene|kstat|mood)(?:\s+as\s+\w+)?(?:\s*,\s*(?:yeojohnson_normplot|yeojohnson_normmax|chi2_contingency|boxcox_normplot|anderson_ksamp|boxcox_normmax|yeojohnson_llf|distributions|median_test|boxcox_llf|yeojohnson|bayes_mvs|ppcc_plot|anderson|bartlett|circmean|kstatvar|ppcc_max|probplot|wilcoxon|circstd|circvar|fligner|mvsdist|shapiro|ansari|boxcox|levene|kstat|mood)(?:\s+as\s+\w+)?)*\s*,?\s*\))|stats\s+import\s+(?:(?:median_abs_deviation|multiscale_graphcorr|ttest_ind_from_stats|wasserstein_distance|friedmanchisquare|percentileofscore|scoreatpercentile|power_divergence|alexandergovern|combine_pvalues|energy_distance|obrientransform|pointbiserialr|brunnermunzel|distributions|fisher_exact|kurtosistest|siegelslopes|jarque_bera|theilslopes|ttest_1samp|weightedtau|kendalltau|linregress|normaltest|tiecorrect|chisquare|sigmaclip|spearmanr|trim_mean|ttest_ind|ttest_rel|describe|f_oneway|ks_1samp|ks_2samp|kurtosis|pearsonr|rankdata|ranksums|skewtest|trimboth|cumfreq|gzscore|kruskal|relfreq|kstest|moment|zscore|gmean|hmean|pmean|tmean|trim1|gstd|mode|skew|tmax|tmin|tsem|tstd|tvar|zmap|iqr|sem)(?:\s+as\s+\w+)?(?:\s*,\s*(?:median_abs_deviation|multiscale_graphcorr|ttest_ind_from_stats|wasserstein_distance|friedmanchisquare|percentileofscore|scoreatpercentile|power_divergence|alexandergovern|combine_pvalues|energy_distance|obrientransform|pointbiserialr|brunnermunzel|distributions|fisher_exact|kurtosistest|siegelslopes|jarque_bera|theilslopes|ttest_1samp|weightedtau|kendalltau|linregress|normaltest|tiecorrect|chisquare|sigmaclip|spearmanr|trim_mean|ttest_ind|ttest_rel|describe|f_oneway|ks_1samp|ks_2samp|kurtosis|pearsonr|rankdata|ranksums|skewtest|trimboth|cumfreq|gzscore|kruskal|relfreq|kstest|moment|zscore|gmean|hmean|pmean|tmean|trim1|gstd|mode|skew|tmax|tmin|tsem|tstd|tvar|zmap|iqr|sem)(?:\s+as\s+\w+)?)*\s*,?|\(\s*(?:median_abs_deviation|multiscale_graphcorr|ttest_ind_from_stats|wasserstein_distance|friedmanchisquare|percentileofscore|scoreatpercentile|power_divergence|alexandergovern|combine_pvalues|energy_distance|obrientransform|pointbiserialr|brunnermunzel|distributions|fisher_exact|kurtosistest|siegelslopes|jarque_bera|theilslopes|ttest_1samp|weightedtau|kendalltau|linregress|normaltest|tiecorrect|chisquare|sigmaclip|spearmanr|trim_mean|ttest_ind|ttest_rel|describe|f_oneway|ks_1samp|ks_2samp|kurtosis|pearsonr|rankdata|ranksums|skewtest|trimboth|cumfreq|gzscore|kruskal|relfreq|kstest|moment|zscore|gmean|hmean|pmean|tmean|trim1|gstd|mode|skew|tmax|tmin|tsem|tstd|tvar|zmap|iqr|sem)(?:\s+as\s+\w+)?(?:\s*,\s*(?:median_abs_deviation|multiscale_graphcorr|ttest_ind_from_stats|wasserstein_distance|friedmanchisquare|percentileofscore|scoreatpercentile|power_divergence|alexandergovern|combine_pvalues|energy_distance|obrientransform|pointbiserialr|brunnermunzel|distributions|fisher_exact|kurtosistest|siegelslopes|jarque_bera|theilslopes|ttest_1samp|weightedtau|kendalltau|linregress|normaltest|tiecorrect|chisquare|sigmaclip|spearmanr|trim_mean|ttest_ind|ttest_rel|describe|f_oneway|ks_1samp|ks_2samp|kurtosis|pearsonr|rankdata|ranksums|skewtest|trimboth|cumfreq|gzscore|kruskal|relfreq|kstest|moment|zscore|gmean|hmean|pmean|tmean|trim1|gstd|mode|skew|tmax|tmin|tsem|tstd|tvar|zmap|iqr|sem)(?:\s+as\s+\w+)?)*\s*,?\s*\)))$
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "import scipy.stats"
 ---
 id: deprecated-in-scipy
 language: python
@@ -12602,7 +12836,6 @@ rule:
 fix: $PAR.mstats.$N
 metadata:
   fix: safe
-
 ---
 id: deprecated-in-scipy
 language: python
@@ -12725,7 +12958,10 @@ rule:
         field: left
   - not:
       matches: compat-code
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    defaultValue: scipy.stats.mstats
 ---
 id: deprecated-in-scipy
 language: python
@@ -12746,7 +12982,11 @@ rule:
           kind: import_statement
   - not:
       matches: compat-code
-
+metadata:
+  fix: unsafe
+  rewrite:
+    op: importMove
+    toParentModule: true
 ---
 id: deprecated-in-scipy
 language: python
@@ -12774,7 +13014,11 @@ rule:
           has:
             field: module_name
             regex: ^scipy\.stats$
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "import scipy.stats.mstats"
 ---
 id: deprecated-in-scipy
 language: python
@@ -12795,7 +13039,6 @@ rule:
 fix: scipy.stats.mstats
 metadata:
   fix: safe
-
 ---
 id: deprecated-in-scipy
 language: python
@@ -12814,7 +13057,11 @@ rule:
       field: module_name
       not:
         regex: ^from\s+scipy\.stats\.(?:mstats_basic\s+import\s+(?:(?:kendalltau_seasonal|sen_seasonal_slopes|plotting_positions|count_tied_groups|friedmanchisquare|scoreatpercentile|obrientransform|pointbiserialr|brunnermunzel|kruskalwallis|ttest_onesamp|find_repeats|kurtosistest|mannwhitneyu|siegelslopes|trimmed_mean|trimmed_stde|argstoarray|theilslopes|trimmed_std|trimmed_var|ttest_1samp|kendalltau|ks_twosamp|linregress|mquantiles|normaltest|spearmanr|ttest_ind|ttest_rel|variation|winsorize|describe|f_oneway|ks_1samp|ks_2samp|kurtosis|pearsonr|rankdata|skewtest|trimboth|trimtail|kruskal|kstest|moment|meppf|msign|tmean|trima|trimr|mode|skew|tmax|tmin|trim|tsem|tvar|sem)(?:\s+as\s+\w+)?(?:\s*,\s*(?:kendalltau_seasonal|sen_seasonal_slopes|plotting_positions|count_tied_groups|friedmanchisquare|scoreatpercentile|obrientransform|pointbiserialr|brunnermunzel|kruskalwallis|ttest_onesamp|find_repeats|kurtosistest|mannwhitneyu|siegelslopes|trimmed_mean|trimmed_stde|argstoarray|theilslopes|trimmed_std|trimmed_var|ttest_1samp|kendalltau|ks_twosamp|linregress|mquantiles|normaltest|spearmanr|ttest_ind|ttest_rel|variation|winsorize|describe|f_oneway|ks_1samp|ks_2samp|kurtosis|pearsonr|rankdata|skewtest|trimboth|trimtail|kruskal|kstest|moment|meppf|msign|tmean|trima|trimr|mode|skew|tmax|tmin|trim|tsem|tvar|sem)(?:\s+as\s+\w+)?)*\s*,?|\(\s*(?:kendalltau_seasonal|sen_seasonal_slopes|plotting_positions|count_tied_groups|friedmanchisquare|scoreatpercentile|obrientransform|pointbiserialr|brunnermunzel|kruskalwallis|ttest_onesamp|find_repeats|kurtosistest|mannwhitneyu|siegelslopes|trimmed_mean|trimmed_stde|argstoarray|theilslopes|trimmed_std|trimmed_var|ttest_1samp|kendalltau|ks_twosamp|linregress|mquantiles|normaltest|spearmanr|ttest_ind|ttest_rel|variation|winsorize|describe|f_oneway|ks_1samp|ks_2samp|kurtosis|pearsonr|rankdata|skewtest|trimboth|trimtail|kruskal|kstest|moment|meppf|msign|tmean|trima|trimr|mode|skew|tmax|tmin|trim|tsem|tvar|sem)(?:\s+as\s+\w+)?(?:\s*,\s*(?:kendalltau_seasonal|sen_seasonal_slopes|plotting_positions|count_tied_groups|friedmanchisquare|scoreatpercentile|obrientransform|pointbiserialr|brunnermunzel|kruskalwallis|ttest_onesamp|find_repeats|kurtosistest|mannwhitneyu|siegelslopes|trimmed_mean|trimmed_stde|argstoarray|theilslopes|trimmed_std|trimmed_var|ttest_1samp|kendalltau|ks_twosamp|linregress|mquantiles|normaltest|spearmanr|ttest_ind|ttest_rel|variation|winsorize|describe|f_oneway|ks_1samp|ks_2samp|kurtosis|pearsonr|rankdata|skewtest|trimboth|trimtail|kruskal|kstest|moment|meppf|msign|tmean|trima|trimr|mode|skew|tmax|tmin|trim|tsem|tvar|sem)(?:\s+as\s+\w+)?)*\s*,?\s*\))|mstats_extras\s+import\s+(?:(?:compare_medians_ms|mquantiles_cimj|trimmed_mean_ci|hdquantiles_sd|idealfourths|hdquantiles|median_cihs|hdmedian|mjci|rsh)(?:\s+as\s+\w+)?(?:\s*,\s*(?:compare_medians_ms|mquantiles_cimj|trimmed_mean_ci|hdquantiles_sd|idealfourths|hdquantiles|median_cihs|hdmedian|mjci|rsh)(?:\s+as\s+\w+)?)*\s*,?|\(\s*(?:compare_medians_ms|mquantiles_cimj|trimmed_mean_ci|hdquantiles_sd|idealfourths|hdquantiles|median_cihs|hdmedian|mjci|rsh)(?:\s+as\s+\w+)?(?:\s*,\s*(?:compare_medians_ms|mquantiles_cimj|trimmed_mean_ci|hdquantiles_sd|idealfourths|hdquantiles|median_cihs|hdmedian|mjci|rsh)(?:\s+as\s+\w+)?)*\s*,?\s*\)))$
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "import scipy.stats.mstats"
 ---
 id: deprecated-in-scipy
 language: python
@@ -12837,7 +13084,13 @@ rule:
     - inside:
         kind: import_from_statement
         field: module_name
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: import
+    choices:
+      - "import odrpack"
+      - "from scipy.optimize import curve_fit"
 ---
 id: deprecated-in-scipy
 language: python
@@ -12871,7 +13124,13 @@ rule:
             regex: ^scipy$
     - not:
         matches: compat-code
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: import
+    choices:
+      - "import odrpack"
+      - "from scipy.optimize import curve_fit"
 ---
 id: deprecated-in-scipy
 language: python
@@ -12929,7 +13188,12 @@ rule:
               any: *id002
   - not:
       matches: compat-code
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    choices:
+      - "odrpack"
+      - "scipy.optimize"
 ---
 id: deprecated-in-scipy
 language: python
@@ -13356,7 +13620,6 @@ rule:
 fix: $TRI.find_simplex($XI)
 metadata:
   fix: safe
-
 ---
 id: deprecated-in-scipy
 language: python
@@ -13492,7 +13755,11 @@ rule:
               - kind: keyword_argument
               - kind: list_splat
               - kind: dictionary_splat
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "tri.find_simplex(xi)"
 ---
 id: deprecated-in-scipy
 language: python
@@ -13526,7 +13793,11 @@ rule:
             regex: ^scipy\.spatial$
     - not:
         matches: compat-code
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "from scipy.spatial import Delaunay"
 ---
 id: deprecated-in-scipy
 language: python
@@ -13637,7 +13908,12 @@ rule:
               any: *id005
   - not:
       matches: compat-code
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    choices:
+      - "scipy.spatial.distance.cdist"
+      - "scipy.spatial.distance.minkowski"
 ---
 id: deprecated-in-scipy
 language: python
@@ -13672,7 +13948,13 @@ rule:
             regex: ^scipy\.spatial$
     - not:
         matches: compat-code
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: import
+    choices:
+      - "from scipy.spatial.distance import cdist"
+      - "from scipy.spatial.distance import minkowski"
 ---
 id: deprecated-in-scipy
 language: python
@@ -13782,7 +14064,12 @@ rule:
               any: *id005
   - not:
       matches: compat-code
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    choices:
+      - "scipy.spatial.distance.cdist"
+      - "scipy.spatial.distance.minkowski"
 ---
 id: deprecated-in-scipy
 language: python
@@ -13816,7 +14103,13 @@ rule:
             regex: ^scipy\.spatial$
     - not:
         matches: compat-code
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: import
+    choices:
+      - "from scipy.spatial.distance import cdist"
+      - "from scipy.spatial.distance import minkowski"
 ---
 id: deprecated-in-scipy
 language: python
@@ -13926,7 +14219,12 @@ rule:
               any: *id005
   - not:
       matches: compat-code
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    choices:
+      - "scipy.spatial.distance.cdist"
+      - "scipy.spatial.distance.minkowski"
 ---
 id: deprecated-in-scipy
 language: python
@@ -13960,7 +14258,13 @@ rule:
             regex: ^scipy\.spatial$
     - not:
         matches: compat-code
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: import
+    choices:
+      - "from scipy.spatial.distance import cdist"
+      - "from scipy.spatial.distance import minkowski"
 ---
 id: deprecated-in-scipy
 language: python
@@ -14070,7 +14374,12 @@ rule:
               any: *id005
   - not:
       matches: compat-code
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    choices:
+      - "scipy.interpolate.BarycentricInterpolator"
+      - "scipy.interpolate.KroghInterpolator"
 ---
 id: deprecated-in-scipy
 language: python
@@ -14104,7 +14413,13 @@ rule:
             regex: ^scipy\.interpolate$
     - not:
         matches: compat-code
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: import
+    choices:
+      - "from scipy.interpolate import BarycentricInterpolator"
+      - "from scipy.interpolate import KroghInterpolator"
 ---
 id: deprecated-in-scipy
 language: python
@@ -14214,7 +14529,10 @@ rule:
               any: *id005
   - not:
       matches: compat-code
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    defaultValue: "mpmath.pade"
 ---
 id: deprecated-in-scipy
 language: python
@@ -14248,7 +14566,11 @@ rule:
             regex: ^scipy\.interpolate$
     - not:
         matches: compat-code
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "from mpmath import pade"
 ---
 id: deprecated-in-scipy
 language: python
@@ -14358,7 +14680,10 @@ rule:
               any: *id005
   - not:
       matches: compat-code
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    defaultValue: "scipy.fft.fft"
 ---
 id: deprecated-in-scipy
 language: python
@@ -14392,7 +14717,11 @@ rule:
             regex: ^scipy\.interpolate$
     - not:
         matches: compat-code
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "from scipy.fft import fft"
 ---
 id: deprecated-in-scipy
 language: python

@@ -30,7 +30,7 @@ rule:
               - has: { field: right, regex: '^(\w+\.)*[A-Z]\w*\(' }
               - not: { has: { field: right, regex: '^(\w+\.)*((RandomForest|ExtraTrees|GradientBoosting|HistGradientBoosting|AdaBoost|Bagging|KNeighbors|MLP)Classifier|SVC|NuSVC|GaussianNB)\(' } }
 fix: accuracy_score($Y, $P)
-metadata: { fix: unsafe }
+metadata: { fix: unsafe, fixImports: [accuracy_score] }
 ---
 id: score-after-predict
 language: python
@@ -64,7 +64,7 @@ rule:
               - has: { field: right, regex: '^(\w+\.)*[A-Z]\w*\(' }
               - not: { has: { field: right, regex: '^(\w+\.)*((RandomForest|ExtraTrees|GradientBoosting|HistGradientBoosting|AdaBoost|Bagging|KNeighbors|MLP)Regressor|SVR|NuSVR)\(' } }
 fix: r2_score($Y, $P)
-metadata: { fix: unsafe }
+metadata: { fix: unsafe, fixImports: [r2_score] }
 ---
 id: score-after-predict
 language: python
@@ -105,6 +105,11 @@ rule:
               - has: { field: left, pattern: $M }
               - has: { field: right, regex: '^(\w+\.)*[A-Z]\w*\(' }
               - not: { has: { field: right, regex: '^(\w+\.)*((RandomForest|ExtraTrees|GradientBoosting|HistGradientBoosting|AdaBoost|Bagging|KNeighbors|MLP)(Classifier|Regressor)|SVC|SVR|NuSVC|NuSVR|GaussianNB)\(' } }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "accuracy_score(y, pred)"
 ---
 id: score-after-predict
 language: python

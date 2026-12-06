@@ -66,6 +66,10 @@ rule:
                 regex: ^(null_on_oob)$
           - kind: dictionary_splat
 metadata:
+  fixPlan:
+    kind: injectCallArg
+    targetKwarg: null_on_oob
+    defaultValue: "True"
   holds:
     R:
       matches: polars-element

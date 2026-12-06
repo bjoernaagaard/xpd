@@ -58,6 +58,11 @@ rule:
           has: { field: parameters, has: { pattern: $R } }
 constraints:
   P: { regex: '^(predict|predict_proba|predict_log_proba|decision_function)$' }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "model.predict(X)"
 ---
 id: predict-per-row
 language: python
@@ -95,3 +100,8 @@ rule:
           has: { field: parameters, has: { pattern: $R } }
 constraints:
   P: { regex: '^(predict|predict_proba|predict_log_proba|decision_function)$' }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "model.predict(X)"

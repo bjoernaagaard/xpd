@@ -30,3 +30,7 @@ rule:
           - pattern: '$DF[$C].to_numpy()[$I]'
       - has: { field: subscript, any: [{ kind: integer }, { kind: unary_operator, has: { field: argument, kind: integer } }, { kind: identifier }] }
       - has: { field: value, has: { stopBy: end, kind: subscript, all: [{ has: { field: value, any: [{ kind: identifier }, { kind: attribute }] } }, { has: { field: subscript, kind: string } }] } }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    defaultValue: "df.loc[idx, col]"

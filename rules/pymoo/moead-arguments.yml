@@ -68,4 +68,12 @@ utils:
           kind: module
           stopBy: end
           has: { stopBy: end, kind: import_from_statement, regex: '^from\s+pymoo\.algorithms(\.\w+)*\s+import\b[^#]*\bMOEAD\b' }
-metadata: { since: "0.5" }
+metadata:
+  since: "0.5"
+  fixPlan:
+    kind: replaceNode
+    target: kwargValue
+    choices:
+      - "PBI()"
+      - "Tchebicheff()"
+      - "ASF()"

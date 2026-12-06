@@ -252,6 +252,10 @@ utils:
     all:
       - has: { field: subscript, kind: string }
       - has: { field: value, has: { field: value, pattern: $L.loc } }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    defaultValue: "df.loc[rows, col]"
 ---
 id: chained-assignment
 language: python
@@ -324,6 +328,11 @@ rule:
   inside: { kind: expression_statement }
 constraints:
   COL: { kind: list }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "df.update(other)"
 ---
 id: chained-assignment
 language: python
@@ -335,3 +344,8 @@ rule:
 constraints:
   COL: { kind: string }
   DF: { regex: '(?i)(^|_)(df|frame)(_|\d|$)' }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "df.update(other)"

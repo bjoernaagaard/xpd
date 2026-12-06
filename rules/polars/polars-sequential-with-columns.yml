@@ -57,6 +57,10 @@ rule:
               - kind: comment
               - kind: line_continuation
 metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "df.with_columns()"
   holds:
     R:
       matches: polars-frame

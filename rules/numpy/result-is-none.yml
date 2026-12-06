@@ -33,6 +33,13 @@ utils:
   sort-with-value:
     kind: call
     has: { field: arguments, has: { nthChild: 1, not: { any: [{ kind: keyword_argument }, { kind: integer }, { kind: unary_operator }] } } }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: statement
+    choices:
+      - "out = np.sort(x)"
+      - "out = sorted(x)"
 ---
 id: result-is-none
 language: python
@@ -58,6 +65,11 @@ rule:
 constraints:
   F: { regex: '^(np|numpy)\.(fill_diagonal|copyto|put|place|putmask|put_along_axis|random\.shuffle|\w+\.at)$' }
   N: { any: [{ kind: identifier }, { kind: attribute }, { kind: subscript }] }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: statement
+    defaultValue: "pass"
 ---
 id: result-is-none
 language: python

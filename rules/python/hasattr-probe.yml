@@ -22,4 +22,8 @@ rule:
       pattern: $OBJ.$A1 if hasattr($OBJ, $STR) else $OBJ.$A2
 constraints:
   STR: { kind: string }
-metadata: { style: house }
+metadata:
+  style: house
+  fixPlan:
+    kind: replaceNode
+    defaultValue: "isinstance(obj, Protocol)"

@@ -128,6 +128,11 @@ utils:
       - { has: { field: name, kind: identifier, pattern: $P2 } }
       - kind: typed_parameter
         has: { kind: identifier, pattern: $P2 }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: statement
+    defaultValue: "pass"
 ---
 id: parameter-alias
 language: python
@@ -243,6 +248,11 @@ utils:
         has:
           kind: dictionary_splat_pattern
           has: { kind: identifier, pattern: $KW }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: statement
+    defaultValue: "pass"
 ---
 id: parameter-alias
 language: python

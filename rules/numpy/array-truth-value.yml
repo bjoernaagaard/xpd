@@ -297,3 +297,7 @@ utils:
     any:
       - { kind: comparison_operator, has: { pattern: $X } }
       - has: { stopBy: end, kind: comparison_operator, has: { pattern: $X } }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    defaultValue: "x[mask]"

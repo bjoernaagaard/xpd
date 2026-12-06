@@ -44,6 +44,19 @@ pub(crate) enum SchemaTargetMode {
     WrapJsonReturn,
 }
 
+/// AST node target replaced by [`FixPlanSpec::ReplaceNode`].
+#[derive(Debug, Clone, Copy, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum ReplaceTarget {
+    #[default]
+    Node,
+    Statement,
+    Call,
+    Callee,
+    KwargValue,
+    Import,
+}
+
 /// Rule-level declaration of a typed-hole fix plan in `metadata.fixPlan`.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
@@ -130,6 +143,14 @@ pub(crate) enum FixPlanSpec {
         #[serde(default)]
         group: Option<String>,
     },
+    ReplaceNode {
+        #[serde(default)]
+        choices: Vec<String>,
+        #[serde(default, rename = "defaultValue")]
+        default_value: Option<String>,
+        #[serde(default)]
+        target: ReplaceTarget,
+    },
     RefactorBrief {
         contract: String,
         #[serde(default)]
@@ -165,6 +186,7 @@ impl FixPlanSpec {
             Self::DeferImportSideEffect => "defer-import-side-effect",
             Self::MigrateScopeRng => "migrate-scope-rng",
             Self::AddProjectDependency { .. } => "add-project-dependency",
+            Self::ReplaceNode { .. } => "replace-node",
             Self::RefactorBrief { .. } => "refactor-brief",
         }
     }
@@ -376,7 +398,7 @@ fn extract_file_plans_with_calls(
     let mut out = Vec::new();
     let mut seen_scopes: BTreeSet<(String, usize)> = BTreeSet::new();
     for found in linted.found {
-        if found.fix.is_some() {
+        if found.fix.is_some() || found.raw_issue().fix.is_some() {
             continue;
         }
         let Some(spec) = found.fix_plan.as_ref() else {
@@ -521,6 +543,11 @@ fn build_plan_details(
                 vec![json!({ "package": package, "group": grp })],
             )
         }
+        FixPlanSpec::ReplaceNode {
+            choices,
+            default_value,
+            target,
+        } => replace_node_details(node, choices, default_value.as_deref(), *target),
         FixPlanSpec::RefactorBrief { contract, verify } => {
             refactor_brief_details(node, contract, verify.as_deref())
         }
@@ -1026,6 +1053,85 @@ pub(crate) fn top_level_statement<'t>(node: &Node<'t>) -> Option<Node<'t>> {
     node.ancestors()
         .chain(std::iter::once(node.clone()))
         .find(|n| n.parent().is_some_and(|p| p.kind() == "module"))
+}
+
+pub(crate) fn resolve_replace_target<'t>(
+    node: &Node<'t>,
+    target: ReplaceTarget,
+) -> Option<Node<'t>> {
+    match target {
+        ReplaceTarget::Node => Some(node.clone()),
+        ReplaceTarget::Call => target_call(node),
+        ReplaceTarget::Callee => target_call(node)?.field("function"),
+        ReplaceTarget::KwargValue => std::iter::once(node.clone())
+            .chain(node.ancestors())
+            .find(|n| n.kind() == "keyword_argument")?
+            .field("value"),
+        ReplaceTarget::Import => std::iter::once(node.clone())
+            .chain(node.ancestors())
+            .find(|n| {
+                matches!(
+                    n.kind().as_ref(),
+                    "import_statement" | "import_from_statement"
+                )
+            }),
+        ReplaceTarget::Statement => {
+            std::iter::once(node.clone())
+                .chain(node.ancestors())
+                .find(|n| {
+                    matches!(
+                        n.kind().as_ref(),
+                        "expression_statement"
+                            | "return_statement"
+                            | "import_statement"
+                            | "import_from_statement"
+                            | "for_statement"
+                            | "while_statement"
+                            | "with_statement"
+                            | "if_statement"
+                    )
+                })
+        }
+    }
+}
+
+fn replace_node_details(
+    node: &Node<'_>,
+    choices: &[String],
+    default_value: Option<&str>,
+    target: ReplaceTarget,
+) -> (Vec<HoleSpec>, Value, Vec<Value>) {
+    let resolved = resolve_replace_target(node, target).unwrap_or_else(|| node.clone());
+    let kind = if !choices.is_empty() {
+        "enum"
+    } else if matches!(target, ReplaceTarget::Statement | ReplaceTarget::Import) {
+        "python-stmt"
+    } else {
+        "python-expr"
+    };
+    let default = default_value
+        .or_else(|| choices.first().map(String::as_str))
+        .map(|v| json!(v));
+    let mut candidates: Vec<Value> = choices
+        .iter()
+        .map(|c| json!({ "replacement": c }))
+        .collect();
+    if let Some(def) = default_value
+        && !choices.iter().any(|c| c == def)
+    {
+        candidates.insert(0, json!({ "replacement": def }));
+    }
+    let holes = vec![HoleSpec {
+        name: "replacement".to_owned(),
+        kind: kind.to_owned(),
+        choices: choices.to_vec(),
+        default,
+    }];
+    let ev = json!({
+        "current_source": resolved.text().into_owned(),
+        "node_kind": resolved.kind().as_ref(),
+    });
+    (holes, ev, candidates)
 }
 
 pub(crate) fn enclosing_refactor_target<'t>(node: &Node<'t>) -> Option<Node<'t>> {

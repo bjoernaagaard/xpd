@@ -153,5 +153,9 @@ utils:
       field: function
       regex: '(^|\.)(StandardScaler|RobustScaler|MinMaxScaler|MaxAbsScaler|QuantileTransformer|PowerTransformer|Normalizer|ColumnTransformer|make_column_transformer|GroupedTransformer|TfidfVectorizer|CountVectorizer|HashingVectorizer)$'
 metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "make_pipeline(StandardScaler(), estimator)"
   holds:
     PIPE: { regex: '(^|\.)(Pipeline|make_pipeline)$' }

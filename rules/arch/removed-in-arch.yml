@@ -99,7 +99,10 @@ utils:
           - inside: { kind: module, stopBy: end, has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $R } }, { has: { field: right, matches: fit-call } }] } }
           - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $R } }, { not: { has: { field: right, matches: fit-call } } }] } } }
           - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, any: [{ any: [{ kind: parameters }, { kind: lambda_parameters }, { kind: as_pattern_target }, { kind: pattern_list }, { kind: tuple_pattern }], has: { stopBy: end, kind: identifier, pattern: $R } }, { any: [{ kind: for_statement }, { kind: for_in_clause }], has: { field: left, pattern: $R } }, { kind: named_expression, has: { field: name, pattern: $R } }] } } }
-metadata: { since: "9.0" }
+fix: plot_type
+metadata:
+  since: "9.0"
+  fix: unsafe
 ---
 id: removed-in-arch
 language: python
@@ -234,7 +237,12 @@ utils:
             all:
               - has: { field: module_name, regex: '^arch\.univariate(\.distribution)?$' }
               - has: { stopBy: end, kind: identifier, pattern: $N }
-metadata: { since: "8.0" }
+metadata:
+  since: "8.0"
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "Normal(seed=0)"
 ---
 id: removed-in-arch
 language: python
@@ -382,7 +390,14 @@ utils:
       - inside: { kind: module, stopBy: end, has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $B } }, { has: { field: right, matches: resampler-call } }] } }
       - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $B } }, { not: { has: { field: right, matches: resampler-call } } }] } } }
       - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, any: [{ any: [{ kind: parameters }, { kind: lambda_parameters }, { kind: as_pattern_target }, { kind: pattern_list }, { kind: tuple_pattern }], has: { stopBy: end, kind: identifier, pattern: $B } }, { any: [{ kind: for_statement }, { kind: for_in_clause }], has: { field: left, pattern: $B } }, { kind: named_expression, has: { field: name, pattern: $B } }] } } }
-metadata: { since: "8.0" }
+metadata:
+  since: "8.0"
+  fixPlan:
+    kind: replaceNode
+    target: call
+    choices:
+      - "bootstrap.state"
+      - "bootstrap.state = state"
 ---
 id: removed-in-arch
 language: python
@@ -501,7 +516,13 @@ rule:
 utils:
   cov-name: { any: [{ kind: dotted_name, regex: '^cov_nw$' }, { kind: aliased_import, has: { field: name, regex: '^cov_nw$' } }] }
   other-name: { any: [{ kind: dotted_name, not: { regex: '^(cov_nw|arch\.utility)$' } }, { kind: aliased_import, not: { has: { field: name, regex: '^cov_nw$' } } }] }
-metadata: { since: "8.0" }
+metadata:
+  since: "8.0"
+  fix: unsafe
+  rewrite:
+    op: importMove
+    symbolMap:
+      cov_nw: arch.utility.cov
 ---
 id: removed-in-arch
 language: python
@@ -537,7 +558,12 @@ utils:
       - inside: { kind: module, stopBy: end, has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $B } }, { has: { field: right, matches: comparison-call } }] } }
       - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $B } }, { not: { has: { field: right, matches: comparison-call } } }] } } }
       - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, any: [{ any: [{ kind: parameters }, { kind: lambda_parameters }, { kind: as_pattern_target }, { kind: pattern_list }, { kind: tuple_pattern }], has: { stopBy: end, kind: identifier, pattern: $B } }, { any: [{ kind: for_statement }, { kind: for_in_clause }], has: { field: left, pattern: $B } }, { kind: named_expression, has: { field: name, pattern: $B } }] } } }
-metadata: { since: "9.0" }
+metadata:
+  since: "9.0"
+  fixPlan:
+    kind: replaceNode
+    target: statement
+    defaultValue: "pass"
 ---
 id: removed-in-arch
 language: python
@@ -564,4 +590,11 @@ rule:
                   stopBy: end
                   has: { kind: import_from_statement, stopBy: end, all: [{ has: { field: module_name, regex: '^arch\.bootstrap(\.multiple_comparison)?$' } }, { has: { stopBy: end, kind: identifier, pattern: $C } }] }
   not: { matches: compat-code }
-metadata: { since: "9.0" }
+metadata:
+  since: "9.0"
+  fixPlan:
+    kind: chooseKwargEnum
+    kwarg: studentize
+    replaceExisting: true
+    choices:
+      - 'True'

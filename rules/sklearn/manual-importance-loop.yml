@@ -29,6 +29,9 @@ metadata:
   fix: unsafe
   structuralFix: sklearn-manual-importance-loop
   fixImports: [permutation_importance, partial_dependence]
+  fixPlan:
+    kind: refactorBrief
+    contract: Replace the manual feature-ablation loop with sklearn.inspection.permutation_importance.
 ---
 id: manual-importance-loop
 language: python
@@ -58,6 +61,9 @@ metadata:
   fix: unsafe
   structuralFix: sklearn-manual-importance-loop
   fixImports: [permutation_importance, partial_dependence]
+  fixPlan:
+    kind: refactorBrief
+    contract: Replace the manual feature-ablation loop with sklearn.inspection.permutation_importance.
 ---
 id: manual-importance-loop
 language: python
@@ -82,3 +88,6 @@ metadata:
   fix: unsafe
   structuralFix: sklearn-manual-importance-loop
   fixImports: [permutation_importance, partial_dependence]
+  fixPlan:
+    kind: refactorBrief
+    contract: Replace the manual feature-ablation loop with sklearn.inspection.permutation_importance.

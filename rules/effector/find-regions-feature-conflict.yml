@@ -43,3 +43,7 @@ metadata:
     op: callEdit
     deleteKwarg: [feature]
     replacePositional: { 0: "None" }
+  fixPlan:
+    kind: injectCallArg
+    targetKwarg: feature
+    defaultValue: "0"

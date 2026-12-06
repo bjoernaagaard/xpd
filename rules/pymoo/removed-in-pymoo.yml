@@ -67,7 +67,12 @@ rule:
   regex: '^get_sampling$'
   inside: { stopBy: end, kind: import_from_statement, has: { field: module_name, regex: '^pymoo\.factory$' } }
   not: { any: [{ inside: { kind: aliased_import, field: alias } }, { matches: compat-code }] }
-metadata: { since: "0.6" }
+metadata:
+  since: "0.6"
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "from pymoo.operators.sampling.rnd import FloatRandomSampling"
 ---
 id: removed-in-pymoo
 language: python
@@ -78,7 +83,12 @@ rule:
   regex: '^get_crossover$'
   inside: { stopBy: end, kind: import_from_statement, has: { field: module_name, regex: '^pymoo\.factory$' } }
   not: { any: [{ inside: { kind: aliased_import, field: alias } }, { matches: compat-code }] }
-metadata: { since: "0.6" }
+metadata:
+  since: "0.6"
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "from pymoo.operators.crossover.sbx import SBX"
 ---
 id: removed-in-pymoo
 language: python
@@ -89,7 +99,12 @@ rule:
   regex: '^get_mutation$'
   inside: { stopBy: end, kind: import_from_statement, has: { field: module_name, regex: '^pymoo\.factory$' } }
   not: { any: [{ inside: { kind: aliased_import, field: alias } }, { matches: compat-code }] }
-metadata: { since: "0.6" }
+metadata:
+  since: "0.6"
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "from pymoo.operators.mutation.pm import PM"
 ---
 id: removed-in-pymoo
 language: python
@@ -100,7 +115,12 @@ rule:
   regex: '^get_selection$'
   inside: { stopBy: end, kind: import_from_statement, has: { field: module_name, regex: '^pymoo\.factory$' } }
   not: { any: [{ inside: { kind: aliased_import, field: alias } }, { matches: compat-code }] }
-metadata: { since: "0.6" }
+metadata:
+  since: "0.6"
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "from pymoo.operators.selection.rnd import RandomSelection"
 ---
 id: removed-in-pymoo
 language: python
@@ -111,7 +131,12 @@ rule:
   regex: '^get_algorithm$'
   inside: { stopBy: end, kind: import_from_statement, has: { field: module_name, regex: '^pymoo\.factory$' } }
   not: { any: [{ inside: { kind: aliased_import, field: alias } }, { matches: compat-code }] }
-metadata: { since: "0.6" }
+metadata:
+  since: "0.6"
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "from pymoo.algorithms.moo.nsga2 import NSGA2"
 ---
 id: removed-in-pymoo
 language: python
@@ -122,7 +147,12 @@ rule:
   regex: '^get_performance_indicator$'
   inside: { stopBy: end, kind: import_from_statement, has: { field: module_name, regex: '^pymoo\.factory$' } }
   not: { any: [{ inside: { kind: aliased_import, field: alias } }, { matches: compat-code }] }
-metadata: { since: "0.6" }
+metadata:
+  since: "0.6"
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "from pymoo.indicators.hv import HV"
 ---
 id: removed-in-pymoo
 language: python
@@ -133,7 +163,12 @@ rule:
   regex: '^get_decision_making$'
   inside: { stopBy: end, kind: import_from_statement, has: { field: module_name, regex: '^pymoo\.factory$' } }
   not: { any: [{ inside: { kind: aliased_import, field: alias } }, { matches: compat-code }] }
-metadata: { since: "0.6" }
+metadata:
+  since: "0.6"
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "from pymoo.mcdm.pseudo_weights import PseudoWeights"
 ---
 id: removed-in-pymoo
 language: python
@@ -144,7 +179,12 @@ rule:
   regex: '^get_decomposition$'
   inside: { stopBy: end, kind: import_from_statement, has: { field: module_name, regex: '^pymoo\.factory$' } }
   not: { any: [{ inside: { kind: aliased_import, field: alias } }, { matches: compat-code }] }
-metadata: { since: "0.6" }
+metadata:
+  since: "0.6"
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "from pymoo.decomposition.asf import ASF"
 ---
 id: removed-in-pymoo
 language: python
@@ -155,7 +195,12 @@ rule:
   regex: '^get_visualization$'
   inside: { stopBy: end, kind: import_from_statement, has: { field: module_name, regex: '^pymoo\.factory$' } }
   not: { any: [{ inside: { kind: aliased_import, field: alias } }, { matches: compat-code }] }
-metadata: { since: "0.6" }
+metadata:
+  since: "0.6"
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "from pymoo.visualization.scatter import Scatter"
 ---
 id: removed-in-pymoo
 language: python
@@ -178,7 +223,12 @@ rule:
         - inside: { kind: import_statement }
         - inside: { kind: aliased_import, inside: { kind: import_statement } }
   not: { matches: compat-code }
-metadata: { since: "0.6.1" }
+metadata:
+  since: "0.6.1"
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "from pymoo.core.problem import Problem"
 ---
 id: removed-in-pymoo
 language: python
@@ -1634,7 +1684,12 @@ rule:
             - regex: '^from\s+pymoo\.performance_indicator\.igd_plus\s+import\s+\(?[\s,]*((IGDPlus)(\s+as\s+\w+)?[\s,]*)+\)?\s*$'
             - regex: '^from\s+pymoo\.performance_indicator\.kktpm\s+import\s+\(?[\s,]*((KKTPM|solve)(\s+as\s+\w+)?[\s,]*)+\)?\s*$'
             - regex: '^from\s+pymoo\.performance_indicator\.rmetric\s+import\s+\(?[\s,]*((RMetric)(\s+as\s+\w+)?[\s,]*)+\)?\s*$'
-metadata: { since: "0.5" }
+metadata:
+  since: "0.5"
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "from pymoo.core.problem import Problem"
 ---
 id: removed-in-pymoo
 language: python
@@ -1665,7 +1720,12 @@ rule:
             - regex: '^from\s+pymoo\.util\.termination\.max_gen\s+import\s+\(?[\s,]*((MaximumGenerationTermination)(\s+as\s+\w+)?[\s,]*)+\)?\s*$'
             - regex: '^from\s+pymoo\.util\.termination\.max_time\s+import\s+\(?[\s,]*((TimeBasedTermination)(\s+as\s+\w+)?[\s,]*)+\)?\s*$'
             - regex: '^from\s+pymoo\.util\.termination\.no_termination\s+import\s+\(?[\s,]*((NoTermination)(\s+as\s+\w+)?[\s,]*)+\)?\s*$'
-metadata: { since: "0.6" }
+metadata:
+  since: "0.6"
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "from pymoo.core.problem import Problem"
 ---
 id: removed-in-pymoo
 language: python
@@ -1691,7 +1751,12 @@ rule:
             - regex: '^from\s+pymoo\.util\.plotting\s+import\s+\(?[\s,]*((animate|plot|plot_2d|plot_3d|plot_problem_surface)(\s+as\s+\w+)?[\s,]*)+\)?\s*$'
             - regex: '^from\s+pymoo\.util\.pruning_cd\s+import\s+\(?[\s,]*((calc_pcd)(\s+as\s+\w+)?[\s,]*)+\)?\s*$'
             - regex: '^from\s+pymoo\.util\.stochastic_ranking\s+import\s+\(?[\s,]*((stochastic_ranking)(\s+as\s+\w+)?[\s,]*)+\)?\s*$'
-metadata: { since: "0.6.1.6" }
+metadata:
+  since: "0.6.1.6"
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "from pymoo.core.problem import Problem"
 ---
 id: removed-in-pymoo
 language: python
@@ -1716,7 +1781,12 @@ rule:
             - regex: '^from\s+pymoo\.util\.nds\.efficient_non_dominated_sort\s+import\s+\(?[\s,]*((binary_search|efficient_non_dominated_sort|sequential_search)(\s+as\s+\w+)?[\s,]*)+\)?\s*$'
             - regex: '^from\s+pymoo\.util\.nds\.find_non_dominated\s+import\s+\(?[\s,]*((find_non_dominated)(\s+as\s+\w+)?[\s,]*)+\)?\s*$'
             - regex: '^from\s+pymoo\.util\.nds\.tree_based_non_dominated_sort\s+import\s+\(?[\s,]*((Tree|check_tree|tree_based_non_dominated_sort|update_tree)(\s+as\s+\w+)?[\s,]*)+\)?\s*$'
-metadata: { since: "0.6.2" }
+metadata:
+  since: "0.6.2"
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "from pymoo.core.problem import Problem"
 ---
 id: removed-in-pymoo
 language: python
@@ -1751,7 +1821,13 @@ rule:
       - inside: { kind: aliased_import, field: alias }
       - inside: { stopBy: end, kind: import_from_statement, regex: '^from[ \t]+pymoo\.algorithms\.moo\.nsga2[ \t]+import[ \t]+((calc_crowding_distance)([ \t]+as[ \t]+\w+)?[ \t]*,[ \t]*)*(calc_crowding_distance)([ \t]+as[ \t]+\w+)?$' }
       - matches: compat-code
-metadata: { since: "0.6.1" }
+metadata:
+  since: "0.6.1"
+  fix: unsafe
+  rewrite:
+    op: importMove
+    symbolMap:
+      calc_crowding_distance: pymoo.operators.survival.rank_and_crowding.metrics
 ---
 id: removed-in-pymoo
 language: python
@@ -1770,7 +1846,12 @@ rule:
       - inside: { kind: import_from_statement, field: module_name }
       - inside: { kind: aliased_import, field: alias }
       - matches: compat-code
-metadata: { since: "0.6" }
+metadata:
+  since: "0.6"
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "from pymoo.core.problem import Problem"
 ---
 id: removed-in-pymoo
 language: python
@@ -1789,7 +1870,14 @@ rule:
       - inside: { kind: import_from_statement, field: module_name }
       - inside: { kind: aliased_import, field: alias }
       - matches: compat-code
-metadata: { since: "0.6", until: "0.6.2" }
+metadata:
+  since: "0.6"
+  until: "0.6.2"
+  fix: unsafe
+  rewrite:
+    op: importMove
+    symbolMap:
+      DES: pymoo.operators.selection.des
 ---
 id: removed-in-pymoo
 language: python
@@ -1824,7 +1912,13 @@ rule:
       - inside: { kind: aliased_import, field: alias }
       - inside: { stopBy: end, kind: import_from_statement, regex: '^from[ \t]+pymoo\.algorithms\.soo\.nonconvex\.de[ \t]+import[ \t]+((DES)([ \t]+as[ \t]+\w+)?[ \t]*,[ \t]*)*(DES)([ \t]+as[ \t]+\w+)?$' }
       - matches: compat-code
-metadata: { since: "0.6.2" }
+metadata:
+  since: "0.6.2"
+  fix: unsafe
+  rewrite:
+    op: importMove
+    symbolMap:
+      DES: pymoo.operators.selection.des
 ---
 id: removed-in-pymoo
 language: python
@@ -1843,7 +1937,12 @@ rule:
       - inside: { kind: import_from_statement, field: module_name }
       - inside: { kind: aliased_import, field: alias }
       - matches: compat-code
-metadata: { since: "0.6" }
+metadata:
+  since: "0.6"
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "from pymoo.core.problem import Problem"
 ---
 id: removed-in-pymoo
 language: python
@@ -1862,7 +1961,12 @@ rule:
       - inside: { kind: import_from_statement, field: module_name }
       - inside: { kind: aliased_import, field: alias }
       - matches: compat-code
-metadata: { since: "0.6" }
+metadata:
+  since: "0.6"
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "from pymoo.core.problem import Problem"
 ---
 id: removed-in-pymoo
 language: python
@@ -1897,7 +2001,13 @@ rule:
       - inside: { kind: aliased_import, field: alias }
       - inside: { stopBy: end, kind: import_from_statement, regex: '^from[ \t]+pymoo\.algorithms\.soo\.nonconvex\.pso[ \t]+import[ \t]+((PSOAnimation)([ \t]+as[ \t]+\w+)?[ \t]*,[ \t]*)*(PSOAnimation)([ \t]+as[ \t]+\w+)?$' }
       - matches: compat-code
-metadata: { since: "0.6.1.6" }
+metadata:
+  since: "0.6.1.6"
+  fix: unsafe
+  rewrite:
+    op: importMove
+    symbolMap:
+      PSOAnimation: pymoo.visualization.app.pso
 ---
 id: removed-in-pymoo
 language: python
@@ -1916,7 +2026,12 @@ rule:
       - inside: { kind: import_from_statement, field: module_name }
       - inside: { kind: aliased_import, field: alias }
       - matches: compat-code
-metadata: { since: "0.6" }
+metadata:
+  since: "0.6"
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "from pymoo.core.problem import Problem"
 ---
 id: removed-in-pymoo
 language: python
@@ -1935,7 +2050,12 @@ rule:
       - inside: { kind: import_from_statement, field: module_name }
       - inside: { kind: aliased_import, field: alias }
       - matches: compat-code
-metadata: { since: "0.6" }
+metadata:
+  since: "0.6"
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "from pymoo.core.problem import Problem"
 ---
 id: removed-in-pymoo
 language: python
@@ -1954,7 +2074,12 @@ rule:
       - inside: { kind: import_from_statement, field: module_name }
       - inside: { kind: aliased_import, field: alias }
       - matches: compat-code
-metadata: { since: "0.6" }
+metadata:
+  since: "0.6"
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "from pymoo.core.problem import Problem"
 ---
 id: removed-in-pymoo
 language: python
@@ -1973,7 +2098,13 @@ rule:
       - inside: { kind: import_from_statement, field: module_name }
       - inside: { kind: aliased_import, field: alias }
       - matches: compat-code
-metadata: { since: "0.6", until: "0.6.1.6" }
+metadata:
+  since: "0.6"
+  until: "0.6.1.6"
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "from pymoo.parallelization.dask import DaskParallelization"
 ---
 id: removed-in-pymoo
 language: python
@@ -1992,7 +2123,12 @@ rule:
       - inside: { kind: import_from_statement, field: module_name }
       - inside: { kind: aliased_import, field: alias }
       - matches: compat-code
-metadata: { since: "0.6.1.6" }
+metadata:
+  since: "0.6.1.6"
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "from pymoo.parallelization.dask import DaskParallelization"
 ---
 id: removed-in-pymoo
 language: python
@@ -2011,7 +2147,13 @@ rule:
       - inside: { kind: import_from_statement, field: module_name }
       - inside: { kind: aliased_import, field: alias }
       - matches: compat-code
-metadata: { since: "0.6", until: "0.6.1.6" }
+metadata:
+  since: "0.6"
+  until: "0.6.1.6"
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "from pymoo.parallelization.starmap import StarmapParallelization"
 ---
 id: removed-in-pymoo
 language: python
@@ -2030,7 +2172,12 @@ rule:
       - inside: { kind: import_from_statement, field: module_name }
       - inside: { kind: aliased_import, field: alias }
       - matches: compat-code
-metadata: { since: "0.6.1.6" }
+metadata:
+  since: "0.6.1.6"
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "from pymoo.parallelization.starmap import StarmapParallelization"
 ---
 id: removed-in-pymoo
 language: python
@@ -2065,7 +2212,13 @@ rule:
       - inside: { kind: aliased_import, field: alias }
       - inside: { stopBy: end, kind: import_from_statement, regex: '^from[ \t]+pymoo\.core\.problem[ \t]+import[ \t]+((DaskParallelization)([ \t]+as[ \t]+\w+)?[ \t]*,[ \t]*)*(DaskParallelization)([ \t]+as[ \t]+\w+)?$' }
       - matches: compat-code
-metadata: { since: "0.6.1.6" }
+metadata:
+  since: "0.6.1.6"
+  fix: unsafe
+  rewrite:
+    op: importMove
+    symbolMap:
+      DaskParallelization: pymoo.parallelization.dask
 ---
 id: removed-in-pymoo
 language: python
@@ -2100,7 +2253,17 @@ rule:
       - inside: { kind: aliased_import, field: alias }
       - inside: { stopBy: end, kind: import_from_statement, regex: '^from[ \t]+pymoo\.core\.problem[ \t]+import[ \t]+((JoblibParallelization)([ \t]+as[ \t]+\w+)?[ \t]*,[ \t]*)*(JoblibParallelization)([ \t]+as[ \t]+\w+)?$' }
       - matches: compat-code
-metadata: { since: "0.6.1.6" }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "from pymoo.parallelization.joblib import JoblibParallelization"
+  since: "0.6.1.6"
+  fix: unsafe
+  rewrite:
+    op: importMove
+    symbolMap:
+      JoblibParallelization: pymoo.parallelization.joblib
 ---
 id: removed-in-pymoo
 language: python
@@ -2135,7 +2298,13 @@ rule:
       - inside: { kind: aliased_import, field: alias }
       - inside: { stopBy: end, kind: import_from_statement, regex: '^from[ \t]+pymoo\.core\.problem[ \t]+import[ \t]+((RayParallelization)([ \t]+as[ \t]+\w+)?[ \t]*,[ \t]*)*(RayParallelization)([ \t]+as[ \t]+\w+)?$' }
       - matches: compat-code
-metadata: { since: "0.6.1.6" }
+metadata:
+  since: "0.6.1.6"
+  fix: unsafe
+  rewrite:
+    op: importMove
+    symbolMap:
+      RayParallelization: pymoo.parallelization.ray
 ---
 id: removed-in-pymoo
 language: python
@@ -2154,7 +2323,12 @@ rule:
       - inside: { kind: import_from_statement, field: module_name }
       - inside: { kind: aliased_import, field: alias }
       - matches: compat-code
-metadata: { since: "0.6" }
+metadata:
+  since: "0.6"
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "from pymoo.core.problem import Problem"
 ---
 id: removed-in-pymoo
 language: python
@@ -2173,7 +2347,12 @@ rule:
       - inside: { kind: import_from_statement, field: module_name }
       - inside: { kind: aliased_import, field: alias }
       - matches: compat-code
-metadata: { since: "0.6.1.6" }
+metadata:
+  since: "0.6.1.6"
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "from pymoo.core.problem import Problem"
 ---
 id: removed-in-pymoo
 language: python
@@ -2192,7 +2371,12 @@ rule:
       - inside: { kind: import_from_statement, field: module_name }
       - inside: { kind: aliased_import, field: alias }
       - matches: compat-code
-metadata: { since: "0.6" }
+metadata:
+  since: "0.6"
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "from pymoo.core.problem import Problem"
 ---
 id: removed-in-pymoo
 language: python
@@ -2211,7 +2395,12 @@ rule:
       - inside: { kind: import_from_statement, field: module_name }
       - inside: { kind: aliased_import, field: alias }
       - matches: compat-code
-metadata: { since: "0.6.2" }
+metadata:
+  since: "0.6.2"
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "from pymoo.core.problem import Problem"
 ---
 id: removed-in-pymoo
 language: python
@@ -2230,7 +2419,12 @@ rule:
       - inside: { kind: import_from_statement, field: module_name }
       - inside: { kind: aliased_import, field: alias }
       - matches: compat-code
-metadata: { since: "0.6.2" }
+metadata:
+  since: "0.6.2"
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "from pymoo.core.problem import Problem"
 ---
 id: removed-in-pymoo
 language: python
@@ -2249,7 +2443,12 @@ rule:
       - inside: { kind: import_from_statement, field: module_name }
       - inside: { kind: aliased_import, field: alias }
       - matches: compat-code
-metadata: { since: "0.6" }
+metadata:
+  since: "0.6"
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "from pymoo.core.problem import Problem"
 ---
 id: removed-in-pymoo
 language: python
@@ -2268,7 +2467,12 @@ rule:
       - inside: { kind: import_from_statement, field: module_name }
       - inside: { kind: aliased_import, field: alias }
       - matches: compat-code
-metadata: { since: "0.6" }
+metadata:
+  since: "0.6"
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "from pymoo.operators.mutation.bitflip import BitflipMutation"
 ---
 id: removed-in-pymoo
 language: python
@@ -2287,7 +2491,12 @@ rule:
       - inside: { kind: import_from_statement, field: module_name }
       - inside: { kind: aliased_import, field: alias }
       - matches: compat-code
-metadata: { since: "0.6.1" }
+metadata:
+  since: "0.6.1"
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "from pymoo.core.problem import Problem"
 ---
 id: removed-in-pymoo
 language: python
@@ -2322,7 +2531,13 @@ rule:
       - inside: { kind: aliased_import, field: alias }
       - inside: { stopBy: end, kind: import_from_statement, regex: '^from[ \t]+pymoo\.optimize[ \t]+import[ \t]+((default_termination)([ \t]+as[ \t]+\w+)?[ \t]*,[ \t]*)*(default_termination)([ \t]+as[ \t]+\w+)?$' }
       - matches: compat-code
-metadata: { since: "0.6" }
+metadata:
+  since: "0.6"
+  fix: unsafe
+  rewrite:
+    op: importMove
+    symbolMap:
+      default_termination: pymoo.core.algorithm
 ---
 id: removed-in-pymoo
 language: python
@@ -2341,7 +2556,12 @@ rule:
       - inside: { kind: import_from_statement, field: module_name }
       - inside: { kind: aliased_import, field: alias }
       - matches: compat-code
-metadata: { since: "0.6" }
+metadata:
+  since: "0.6"
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "from pymoo.core.problem import Problem"
 ---
 id: removed-in-pymoo
 language: python
@@ -2376,7 +2596,14 @@ rule:
       - inside: { kind: aliased_import, field: alias }
       - inside: { stopBy: end, kind: import_from_statement, regex: '^from[ \t]+pymoo\.util\.display[ \t]+import[ \t]+((Output|pareto_front_if_possible)([ \t]+as[ \t]+\w+)?[ \t]*,[ \t]*)*(Output|pareto_front_if_possible)([ \t]+as[ \t]+\w+)?$' }
       - matches: compat-code
-metadata: { since: "0.6" }
+metadata:
+  since: "0.6"
+  fix: unsafe
+  rewrite:
+    op: importMove
+    symbolMap:
+      Output: pymoo.util.display.output
+      pareto_front_if_possible: pymoo.util.display.output
 ---
 id: removed-in-pymoo
 language: python
@@ -2395,7 +2622,12 @@ rule:
       - inside: { kind: import_from_statement, field: module_name }
       - inside: { kind: aliased_import, field: alias }
       - matches: compat-code
-metadata: { since: "0.6" }
+metadata:
+  since: "0.6"
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "from pymoo.util.display.multi import MultiObjectiveOutput"
 ---
 id: removed-in-pymoo
 language: python
@@ -2414,7 +2646,12 @@ rule:
       - inside: { kind: import_from_statement, field: module_name }
       - inside: { kind: aliased_import, field: alias }
       - matches: compat-code
-metadata: { since: "0.6" }
+metadata:
+  since: "0.6"
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "from pymoo.util.display.output import Output"
 ---
 id: removed-in-pymoo
 language: python
@@ -2433,7 +2670,12 @@ rule:
       - inside: { kind: import_from_statement, field: module_name }
       - inside: { kind: aliased_import, field: alias }
       - matches: compat-code
-metadata: { since: "0.6" }
+metadata:
+  since: "0.6"
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "from pymoo.util.display.single import SingleObjectiveOutput"
 ---
 id: removed-in-pymoo
 language: python
@@ -2452,7 +2694,12 @@ rule:
       - inside: { kind: import_from_statement, field: module_name }
       - inside: { kind: aliased_import, field: alias }
       - matches: compat-code
-metadata: { since: "0.5" }
+metadata:
+  since: "0.5"
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "from pymoo.core.problem import Problem"
 ---
 id: removed-in-pymoo
 language: python
@@ -2487,7 +2734,13 @@ rule:
       - inside: { kind: aliased_import, field: alias }
       - inside: { stopBy: end, kind: import_from_statement, regex: '^from[ \t]+pymoo\.util\.misc[ \t]+import[ \t]+((euclidean_distance)([ \t]+as[ \t]+\w+)?[ \t]*,[ \t]*)*(euclidean_distance)([ \t]+as[ \t]+\w+)?$' }
       - matches: compat-code
-metadata: { since: "0.5" }
+metadata:
+  since: "0.5"
+  fix: unsafe
+  rewrite:
+    op: importMove
+    symbolMap:
+      euclidean_distance: pymoo.indicators.distance_indicator
 ---
 id: removed-in-pymoo
 language: python
@@ -2506,7 +2759,12 @@ rule:
       - inside: { kind: import_from_statement, field: module_name }
       - inside: { kind: aliased_import, field: alias }
       - matches: compat-code
-metadata: { since: "0.6.1.5" }
+metadata:
+  since: "0.6.1.5"
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "from pymoo.core.problem import Problem"
 ---
 id: removed-in-pymoo
 language: python
@@ -2541,7 +2799,13 @@ rule:
       - inside: { kind: aliased_import, field: alias }
       - inside: { stopBy: end, kind: import_from_statement, regex: '^from[ \t]+pymoo\.util\.misc[ \t]+import[ \t]+((calc_perpendicular_distance)([ \t]+as[ \t]+\w+)?[ \t]*,[ \t]*)*(calc_perpendicular_distance)([ \t]+as[ \t]+\w+)?$' }
       - matches: compat-code
-metadata: { since: "0.6.1.6" }
+metadata:
+  since: "0.6.1.6"
+  fix: unsafe
+  rewrite:
+    op: importMove
+    symbolMap:
+      calc_perpendicular_distance: pymoo.functions.standard.calc_perpendicular_distance
 ---
 id: removed-in-pymoo
 language: python
@@ -2560,7 +2824,19 @@ rule:
           - inside: { kind: argument_list, inside: { matches: pymoo-minimize } }
           - inside: { kind: keyword_argument, has: { field: name, regex: '^termination$' }, inside: { kind: argument_list, inside: { matches: pymoo-minimize } } }
   not: { matches: compat-code }
-metadata: { since: "0.6" }
+metadata:
+  since: "0.6"
+  fixPlan:
+    kind: replaceNode
+    choices:
+      - '"n_gen"'
+      - '"n_iter"'
+      - '"n_eval"'
+      - '"n_evals"'
+      - '"time"'
+      - '"fmin"'
+      - '"soo"'
+      - '"moo"'
 ---
 id: removed-in-pymoo
 language: python

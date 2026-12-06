@@ -86,3 +86,8 @@ rule:
     - not: { matches: expected-to-raise }
 utils:
   lm-class: { any: [{ regex: '(^|\.)(PanelOLS)$' }] }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [entity_effects, time_effects, other_effects]

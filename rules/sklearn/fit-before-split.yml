@@ -18,6 +18,9 @@ constraints:
 metadata:
   fix: unsafe
   structuralFix: encode-before-split
+  fixPlan:
+    kind: refactorBrief
+    contract: Split into train and test first and fit the transformer or resampler only on the training split.
 ---
 id: fit-before-split
 language: python
@@ -36,6 +39,9 @@ constraints:
 metadata:
   fix: unsafe
   structuralFix: encode-before-split
+  fixPlan:
+    kind: refactorBrief
+    contract: Split into train and test first and fit the transformer or resampler only on the training split.
 ---
 id: fit-before-split
 language: python
@@ -63,6 +69,9 @@ utils:
 metadata:
   fix: unsafe
   structuralFix: encode-before-split
+  fixPlan:
+    kind: refactorBrief
+    contract: Split into train and test first and fit the transformer or resampler only on the training split.
 ---
 id: fit-before-split
 language: python
@@ -80,6 +89,9 @@ rule:
 metadata:
   fix: unsafe
   structuralFix: encode-before-split
+  fixPlan:
+    kind: refactorBrief
+    contract: Split into train and test first and fit the transformer or resampler only on the training split.
 ---
 id: fit-before-split
 language: python
@@ -99,6 +111,9 @@ constraints:
 metadata:
   fix: unsafe
   structuralFix: encode-before-split
+  fixPlan:
+    kind: refactorBrief
+    contract: Split into train and test first and fit the transformer or resampler only on the training split.
 ---
 id: fit-before-split
 language: python
@@ -122,3 +137,6 @@ constraints:
 metadata:
   fix: unsafe
   structuralFix: encode-before-split
+  fixPlan:
+    kind: refactorBrief
+    contract: Split into train and test first and fit the transformer or resampler only on the training split.

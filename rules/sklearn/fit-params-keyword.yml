@@ -36,7 +36,13 @@ rule:
     - has: { field: arguments, has: { any: [{ kind: dictionary_splat }, { kind: keyword_argument, has: { field: name, regex: ^params$ } }] } }
 constraints:
   F: { regex: '(^|\.)(cross_val_score|cross_validate|cross_val_predict)$' }
-metadata: { since: "1.4" }
+metadata:
+  since: "1.4"
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    renameKwarg:
+      fit_params: params
 ---
 id: fit-params-keyword
 language: python
@@ -76,7 +82,13 @@ rule:
     - has: { field: arguments, has: { any: [{ kind: dictionary_splat }, { kind: keyword_argument, has: { field: name, regex: ^params$ } }] } }
 constraints:
   F: { regex: '(^|\.)(learning_curve|validation_curve|permutation_test_score)$' }
-metadata: { since: "1.6" }
+metadata:
+  since: "1.6"
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    renameKwarg:
+      fit_params: params
 ---
 id: fit-params-keyword
 language: python
@@ -87,3 +99,8 @@ rule:
   has: { field: arguments, has: { kind: keyword_argument, has: { field: name, regex: ^fit_params$ } } }
 constraints:
   C: { regex: '(^|\.)(GridSearchCV|RandomizedSearchCV|HalvingGridSearchCV|HalvingRandomSearchCV)$' }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [fit_params]

@@ -77,6 +77,11 @@ rule:
                     - has: {field: alias, pattern: $F_AS}
 constraints:
   F: {regex: ^(stft|istft|spectrogram|check_COLA)$}
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "scipy.signal.ShortTimeFFT(win, hop=hop, fs=fs)"
 ---
 id: legacy-signal
 language: python

@@ -113,3 +113,8 @@ utils:
         all:
           - has: { field: name, regex: '^masker$' }
           - has: { field: value, not: { regex: 'maskers\.' } }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [feature_perturbation]

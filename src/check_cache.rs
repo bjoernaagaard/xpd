@@ -83,6 +83,7 @@ fn decode_fix_plan_kind(name: Option<&str>) -> Option<&'static str> {
         "defer-import-side-effect" => Some("defer-import-side-effect"),
         "migrate-scope-rng" => Some("migrate-scope-rng"),
         "add-project-dependency" => Some("add-project-dependency"),
+        "replace-node" => Some("replace-node"),
         "refactor-brief" => Some("refactor-brief"),
         _ => None,
     }

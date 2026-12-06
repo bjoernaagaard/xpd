@@ -43,7 +43,12 @@ utils:
         - has: { kind: wildcard_import }
         - has: { field: name, kind: dotted_name, regex: '^(_|normalize_axis_)' }
         - has: { field: name, kind: aliased_import, has: { field: name, regex: '^(_|normalize_axis_)' } }
-metadata: { since: "2.0" }
+metadata:
+  since: "2.0"
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "import numpy as np"
 ---
 id: deprecated-in-numpy-2
 language: python
@@ -60,7 +65,12 @@ rule:
             field: name
             inside: { kind: import_from_statement, has: { field: module_name, regex: '^numpy$' } }
     - not: { matches: compat-code }
-metadata: { since: "2.0" }
+metadata:
+  since: "2.0"
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "import numpy as np"
 ---
 id: deprecated-in-numpy-2
 language: python
@@ -137,7 +147,11 @@ rule:
 constraints:
   NP: { regex: '^(np|numpy)$' }
   N: { regex: '^(multiarray|numeric|umath|fromnumeric|numerictypes|shape_base|function_base|einsumfunc|arrayprint|getlimits|overrides)$' }
-metadata: { since: "2.0" }
+metadata:
+  since: "2.0"
+  fixPlan:
+    kind: replaceNode
+    defaultValue: "np"
 ---
 id: deprecated-in-numpy-2
 language: python
@@ -179,6 +193,10 @@ rule:
     - not: { matches: compat-code }
 constraints:
   NP: { regex: '^(np|numpy)$' }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    defaultValue: "np.dtype(code).name"
 ---
 id: deprecated-in-numpy-2
 language: python
@@ -193,7 +211,13 @@ constraints:
   N: { regex: '^(chararray|array|asarray)$' }
 transform:
   NEW: { replace: { source: $N, replace: '^chararray$', by: array } }
-metadata: { since: "2.0" }
+metadata:
+  since: "2.0"
+  fixPlan:
+    kind: replaceNode
+    choices:
+      - "np.asarray"
+      - "np.array"
 ---
 id: deprecated-in-numpy-2
 language: python
@@ -213,7 +237,14 @@ rule:
     - not: { matches: compat-code }
 transform:
   NEW: { replace: { source: $N, replace: '^chararray$', by: array } }
-metadata: { since: "2.0" }
+metadata:
+  since: "2.0"
+  fixPlan:
+    kind: replaceNode
+    target: import
+    choices:
+      - "from numpy import asarray"
+      - "from numpy import array"
 ---
 id: deprecated-in-numpy-2
 language: python
@@ -239,6 +270,10 @@ rule:
 transform:
   T1: { replace: { source: $N, replace: '^assert_warns$', by: pytest.warns or warnings.catch_warnings(record=True) } }
   NEW: { replace: { source: $T1, replace: '^suppress_warnings$', by: warnings.catch_warnings with warnings.filterwarnings } }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    defaultValue: "assert_raises"
 ---
 id: deprecated-in-numpy-2
 language: python
@@ -360,6 +395,11 @@ rule:
               - pattern: '$R.random_integers($HI)'
               - not: { has: { field: arguments, has: { any: [{ kind: list_splat }, { kind: keyword_argument }, { kind: dictionary_splat }] } } }
     - not: { matches: compat-code }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "rng.integers(low, high + 1)"
 ---
 id: deprecated-in-numpy-2
 language: python
@@ -375,6 +415,11 @@ rule:
     - not: { matches: compat-code }
 constraints:
   NP: { regex: '^(np|numpy)$' }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: 'np.timedelta64(0, "s")'
 ---
 id: deprecated-in-numpy-2
 language: python
@@ -392,6 +437,14 @@ rule:
                 kind: argument_list
                 inside: { kind: call, has: { field: function, regex: '^((np|numpy)\.dtype|.*\.astype)$' } }
     - not: { matches: compat-code }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    choices:
+      - '"m8[s]"'
+      - '"m8[ms]"'
+      - '"m8[us]"'
+      - '"m8[ns]"'
 ---
 id: deprecated-in-numpy-2
 language: python
@@ -421,6 +474,10 @@ rule:
       nthChild: 1
       inside: { kind: argument_list, inside: { kind: call, has: { field: function, regex: '^(np|numpy)\.datetime64$' } } }
     - not: { matches: compat-code }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    defaultValue: '"2020-01-01T00:00:00"'
 ---
 id: deprecated-in-numpy-2
 language: python
@@ -464,6 +521,11 @@ constraints:
   F: { regex: '^(np|numpy)\.fft\.(fftn|ifftn|rfftn|irfftn)$' }
 utils:
   calls: { any: [{ kind: call }, { has: { stopBy: end, kind: call } }] }
+metadata:
+  fixPlan:
+    kind: injectCallArg
+    targetKwarg: axes
+    defaultValue: "(-2, -1)"
 ---
 id: deprecated-in-numpy-2
 language: python
@@ -537,3 +599,8 @@ utils:
           - has: { field: right, regex: '^(np|numpy)\.' }
 constraints:
   X: { kind: identifier }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: statement
+    defaultValue: "view = np.lib.stride_tricks.as_strided(x, strides=strides)"

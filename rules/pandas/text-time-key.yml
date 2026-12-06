@@ -47,3 +47,9 @@ rule:
     inside: { kind: call, has: { field: function, regex: '\.groupby$' } }
 constraints:
   F: { not: { regex: '^["''](%Y|%Y-%m|%Y-%m-%d|%Y-%m-%d %H|%Y-%m-%d %H:00|%Y-%m-%d %H:%M)["'']$' } }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    choices:
+      - 's.dt.to_period("M")'
+      - 's.dt.floor("h")'

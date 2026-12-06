@@ -270,5 +270,10 @@ utils:
                 - {has: {field: name, matches: bound-name}}
       - {kind: delete_statement, matches: bound-name}
 metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    renameKwarg:
+      exposure: offset
   holds:
     F: {regex: '(^|\.)(GLM(?:\.from_formula)?|glm)$'}

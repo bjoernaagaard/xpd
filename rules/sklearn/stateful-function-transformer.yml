@@ -79,3 +79,8 @@ utils:
       field: body
       regex: '\.(mean|std|var|min|max|median|quantile)\(|\b(np|numpy)\.(mean|std|var|min|max|median|percentile|quantile|nanmean|nanstd|nanmin|nanmax|amin|amax|ptp)\('
       not: { regex: 'axis\s*=\s*(1|-1)' }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "StandardScaler()"

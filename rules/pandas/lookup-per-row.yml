@@ -28,6 +28,11 @@ constraints:
         - all: [{ has: { nthChild: 1, kind: subscript } }, { has: { nthChild: { position: 1, reverse: true }, pattern: $X } }]
         - all: [{ has: { nthChild: 1, pattern: $X } }, { has: { nthChild: { position: 1, reverse: true }, kind: subscript } }]
       inside: { kind: subscript, field: subscript, stopBy: end }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "s.map(lookup)"
 ---
 id: lookup-per-row
 language: python

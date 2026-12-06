@@ -41,6 +41,10 @@ rule:
         - { inside: { kind: pair, inside: { kind: dictionary, nthChild: { position: 1, ofRule: { not: { any: [{ kind: comment }, { kind: line_continuation }] } } }, inside: { kind: argument_list, inside: { kind: call, matches: { lm-from-formula: { CLASS: { matches: lm-class } } } } } } } }
 utils:
   lm-class: { any: [{ regex: '(^|\.)(FirstDifferenceOLS)$' }] }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    defaultValue: '"y ~ x"'
 ---
 id: first-difference-constant
 language: python

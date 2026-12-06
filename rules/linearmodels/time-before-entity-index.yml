@@ -79,3 +79,7 @@ constraints:
   B: { kind: string, not: { regex: '(?i)^[a-zA-Z]*["''](year|years|yr|fyear|date|dates|datadate|time|month|quarter|qtr|period|periods|week|day|hour|minute|datetime|timestamp|yearmonth|year_month|yyyymm|ym|wave|season|t)["'']$' } }
 utils:
   lm-class: { any: [{ regex: '(^|\.)(PanelOLS|PooledOLS|RandomEffects|BetweenOLS|FirstDifferenceOLS|FamaMacBeth)$' }] }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    defaultValue: '["entity", "time"]'

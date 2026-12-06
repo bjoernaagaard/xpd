@@ -146,3 +146,8 @@ rule:
     - has: { field: arguments, has: { kind: keyword_argument, not: { has: { field: name, regex: ^(left_index|right_index|how|validate|sort)$ } } } }
 constraints:
   A: { not: { regex: '^(pd|pandas)$' } }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "left.join(right)"

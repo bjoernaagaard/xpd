@@ -114,3 +114,11 @@ rule:
               all:
                 - has: { field: name, regex: '^itakura_max_slope$' }
                 - not: { has: { field: value, kind: none } }
+metadata:
+  fixPlan:
+    kind: chooseKwargEnum
+    kwarg: global_constraint
+    replaceExisting: true
+    choices:
+      - '"sakoe_chiba"'
+      - '"itakura"'

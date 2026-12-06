@@ -618,15 +618,27 @@ impl Found {
     }
 
     pub(crate) fn issue(&self) -> Issue {
+        let fix = self.fix.as_ref().map(|fix| fix.level).or(self.issue.fix);
         Issue {
-            fix: self.fix.as_ref().map(|fix| fix.level).or(self.issue.fix),
+            fix,
+            fix_plan: if fix.is_some() {
+                None
+            } else {
+                self.issue.fix_plan
+            },
             ..self.issue.clone()
         }
     }
 
     pub(crate) fn into_issue(self) -> Issue {
+        let fix = self.fix.map(|fix| fix.level).or(self.issue.fix);
         Issue {
-            fix: self.fix.map(|fix| fix.level).or(self.issue.fix),
+            fix,
+            fix_plan: if fix.is_some() {
+                None
+            } else {
+                self.issue.fix_plan
+            },
             ..self.issue
         }
     }
@@ -2150,7 +2162,11 @@ impl FixContext<'_, '_> {
             if self.parsed.src[range.clone()] == text {
                 return None;
             }
-            vec![Replacement { range, text }]
+            if let Some(dedup) = dedup_import_item_fix(matched, &text, self.parsed.src) {
+                dedup
+            } else {
+                vec![Replacement { range, text }]
+            }
         };
         replacements.sort_by_key(|r| (r.range.start, r.range.end));
         let before = replacements.first()?.range.start;
@@ -2165,13 +2181,16 @@ impl FixContext<'_, '_> {
                 .iter()
                 .any(|r| name.written_in(r.text.as_bytes()))
         };
-        if unbound.iter().any(|name| {
-            !rule
-                .fix_imports
-                .iter()
-                .any(|requested| name.name == requested)
-                && written(name)
-        }) {
+        let in_import_module = is_import_module_node(matched);
+        if !in_import_module
+            && unbound.iter().any(|name| {
+                !rule
+                    .fix_imports
+                    .iter()
+                    .any(|requested| name.name == requested)
+                    && written(name)
+            })
+        {
             return None;
         }
         let mut imports = BTreeMap::new();
@@ -2211,6 +2230,113 @@ impl FixContext<'_, '_> {
     }
 }
 
+fn dedup_import_item_fix(
+    matched: &Node<'_>,
+    replacement: &str,
+    src: &str,
+) -> Option<Vec<Replacement>> {
+    if !replacement
+        .bytes()
+        .all(|b| b.is_ascii_alphanumeric() || b == b'_')
+    {
+        return None;
+    }
+    let dotted = if matched.kind() == "dotted_name" {
+        matched.clone()
+    } else if matched.kind() == "identifier" {
+        matched.parent().filter(|p| p.kind() == "dotted_name")?
+    } else {
+        return None;
+    };
+    let stmt = dotted
+        .parent()
+        .filter(|p| p.kind() == "import_from_statement")?;
+    if stmt
+        .field("module_name")
+        .is_some_and(|m| m.range() == dotted.range())
+    {
+        return None;
+    }
+    let module_name = stmt.field("module_name")?.text().into_owned();
+    let mut already_imported = stmt
+        .field_children("name")
+        .any(|n| n.range() != dotted.range() && n.text() == replacement);
+    if !already_imported && let Some(parent) = stmt.parent() {
+        already_imported = parent.named_children().any(|sibling| {
+            sibling.kind() == "import_from_statement"
+                && sibling.range() != stmt.range()
+                && sibling
+                    .field("module_name")
+                    .is_some_and(|m| m.text() == module_name)
+                && sibling
+                    .field_children("name")
+                    .any(|n| n.text() == replacement)
+        });
+    }
+    if !already_imported {
+        return None;
+    }
+    let kept: Vec<String> = stmt
+        .field_children("name")
+        .filter(|n| n.range() != dotted.range())
+        .map(|n| n.text().into_owned())
+        .collect();
+    let range = stmt.range();
+    let line_start = src[..range.start].rfind('\n').map_or(0, |pos| pos + 1);
+    if kept.is_empty() {
+        let mut end = range.end;
+        if let Some(rest) = src.get(end..) {
+            if let Some(nl) = rest.find('\n') {
+                let tail = &rest[..nl];
+                if tail.trim().is_empty() || tail.trim_start().starts_with('#') {
+                    end += nl + 1;
+                }
+            } else if rest.trim().is_empty() || rest.trim_start().starts_with('#') {
+                end = src.len();
+            }
+        }
+        return Some(vec![Replacement {
+            range: line_start..end,
+            text: String::new(),
+        }]);
+    }
+    Some(vec![Replacement {
+        range,
+        text: format!("from {module_name} import {}", kept.join(", ")),
+    }])
+}
+
+fn is_import_module_node(node: &Node<'_>) -> bool {
+    if matches!(
+        node.kind().as_ref(),
+        "import_statement" | "import_from_statement"
+    ) {
+        return true;
+    }
+    let Some(parent) = node.parent() else {
+        return false;
+    };
+    if parent.kind() == "import_from_statement"
+        && parent
+            .field("module_name")
+            .is_some_and(|m| m.range() == node.range())
+    {
+        return true;
+    }
+    if parent.kind() == "import_statement"
+        || (parent.kind() == "aliased_import"
+            && parent.parent().is_some_and(|gp| {
+                matches!(
+                    gp.kind().as_ref(),
+                    "import_statement" | "import_from_statement"
+                )
+            }))
+    {
+        return true;
+    }
+    false
+}
+
 fn is_non_variable_occurrence(node: &Node<'_>) -> bool {
     if let Some(parent) = node.parent() {
         let kind = parent.kind();
@@ -2245,6 +2371,7 @@ fn requires_import(index: &FileIndex<'_>, name: &Unbound<'_>, before: usize) -> 
         Binding::Member => format!("{}.{}", name.module, name.name),
     };
     let mut imported = false;
+    let mut seen_same_import = false;
     let mut seen = false;
     for node in index.occurrences(name.name) {
         if is_non_variable_occurrence(node) {
@@ -2260,17 +2387,20 @@ fn requires_import(index: &FileIndex<'_>, name: &Unbound<'_>, before: usize) -> 
                 "import_statement" | "import_from_statement"
             )
         });
-        if !import.is_some_and(|stmt| {
-            stmt.range().end <= before && stmt.parent().is_some_and(|p| p.kind() == "module")
-        }) || crate::names::import_binding(node).as_deref() != Some(&expected)
-        {
+        if import.is_none() || crate::names::import_binding(node).as_deref() != Some(&expected) {
             return None;
         }
-        imported = true;
+        if import.is_some_and(|stmt| {
+            stmt.range().end <= before && stmt.parent().is_some_and(|p| p.kind() == "module")
+        }) {
+            imported = true;
+        } else {
+            seen_same_import = true;
+        }
     }
     if imported {
         Some(false)
-    } else if !seen && !index.wildcard {
+    } else if (!seen || seen_same_import) && !index.wildcard {
         Some(true)
     } else {
         None

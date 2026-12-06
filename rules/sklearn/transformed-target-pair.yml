@@ -33,6 +33,11 @@ rule:
       - has: { field: arguments, has: { kind: keyword_argument, regex: '^func\s*=\s*np\.log1p$' } }
 constraints:
   C: { regex: '(^|\.)TransformedTargetRegressor$' }
+metadata:
+  fixPlan:
+    kind: injectCallArg
+    targetKwarg: inverse_func
+    defaultValue: "np.expm1"
 ---
 id: transformed-target-pair
 language: python
@@ -44,6 +49,11 @@ rule:
   not: { has: { field: arguments, has: { any: [{ kind: dictionary_splat }, { kind: keyword_argument, has: { field: name, regex: ^func$ } }] } } }
 constraints:
   C: { regex: '(^|\.)TransformedTargetRegressor$' }
+metadata:
+  fixPlan:
+    kind: injectCallArg
+    targetKwarg: func
+    defaultValue: "np.log1p"
 ---
 id: transformed-target-pair
 language: python
@@ -56,3 +66,8 @@ rule:
     - has: { field: arguments, has: { kind: keyword_argument, has: { field: name, regex: ^(func|inverse_func)$ }, not: { has: { field: value, regex: ^None$ } } } }
 constraints:
   C: { regex: '(^|\.)TransformedTargetRegressor$' }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [func, inverse_func]

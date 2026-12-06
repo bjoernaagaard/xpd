@@ -14,6 +14,11 @@ rule:
         all:
           - has: { field: function, regex: '(^|\.)(Pipeline|make_pipeline)$' }
           - not: { regex: 'Imputer|HistGradientBoosting|XGB|LGBM|CatBoost(Classifier|Regressor)|fillna' }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: 'OneHotEncoder(handle_unknown="value", handle_missing="value")'
 ---
 id: nan-into-pipeline
 language: python

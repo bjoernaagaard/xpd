@@ -9,6 +9,11 @@ rule:
         - has: { field: module_name, regex: '^sklearn\.metrics(\.scorer)?$' }
         - has: { stopBy: end, kind: identifier, regex: ^SCORERS$ }
     - { kind: attribute, regex: '^(sklearn\.)?metrics\.SCORERS$' }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: statement
+    defaultValue: "sklearn.metrics.get_scorer_names()"
 ---
 id: removed-metric-api
 language: python
@@ -40,7 +45,12 @@ rule:
   all:
     - has: { field: module_name, regex: '^sklearn\.metrics$' }
     - has: { stopBy: end, kind: identifier, regex: '^plot_(confusion_matrix|roc_curve|precision_recall_curve|det_curve)$', pattern: $NAME, not: { inside: { kind: aliased_import, field: alias } } }
-metadata: { since: "1.0" }
+metadata:
+  since: "1.0"
+  fixPlan:
+    kind: replaceNode
+    target: statement
+    defaultValue: "from sklearn.metrics import ConfusionMatrixDisplay, RocCurveDisplay"
 ---
 id: removed-metric-api
 language: python
@@ -53,6 +63,11 @@ rule:
         - has: { field: module_name, regex: '^sklearn\.metrics$' }
         - has: { stopBy: end, kind: identifier, regex: ^jaccard_similarity_score$ }
     - { kind: attribute, regex: '^(sklearn\.)?metrics\.jaccard_similarity_score$' }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: statement
+    defaultValue: "from sklearn.metrics import jaccard_score"
 ---
 id: removed-metric-api
 language: python
@@ -100,7 +115,7 @@ transform:
   REST:
     replace: { source: $KEPT, replace: ", $", by: "" }
 fix: $ROOT($REST)
-metadata: { fix: safe, since: "1.4" }
+metadata: { fix: unsafe, since: "1.4", fixImports: [root_mean_squared_error, root_mean_squared_log_error] }
 ---
 id: removed-metric-api
 language: python
@@ -179,7 +194,14 @@ utils:
             any:
               - has: { stopBy: end, kind: identifier, pattern: $F }
               - has: { kind: wildcard_import }
-metadata: { since: "1.4" }
+metadata:
+  since: "1.4"
+  fixPlan:
+    kind: replaceNode
+    target: call
+    choices:
+      - "root_mean_squared_error(y_true, y_pred)"
+      - "mean_squared_error(y_true, y_pred)"
 ---
 id: removed-metric-api
 language: python
@@ -209,7 +231,12 @@ utils:
             any:
               - has: { stopBy: end, kind: identifier, pattern: $F }
               - has: { kind: wildcard_import }
-metadata: { since: "1.4" }
+metadata:
+  since: "1.4"
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "make_scorer(root_mean_squared_error, greater_is_better=False)"
 ---
 id: removed-metric-api
 language: python
@@ -382,7 +409,15 @@ utils:
             any:
               - has: { stopBy: end, kind: identifier, pattern: $F }
               - has: { kind: wildcard_import }
-metadata: { since: "1.4" }
+metadata:
+  since: "1.4"
+  fixPlan:
+    kind: replaceCallArgs
+    deleteKwargs: [needs_proba]
+    slots:
+      - name: response_method
+        kwarg: response_method
+        default: '"predict_proba"'
 ---
 id: removed-metric-api
 language: python
@@ -464,7 +499,15 @@ utils:
             any:
               - has: { stopBy: end, kind: identifier, pattern: $F }
               - has: { kind: wildcard_import }
-metadata: { since: "1.4" }
+metadata:
+  since: "1.4"
+  fixPlan:
+    kind: replaceCallArgs
+    deleteKwargs: [needs_threshold]
+    slots:
+      - name: response_method
+        kwarg: response_method
+        default: '("decision_function", "predict_proba")'
 ---
 id: removed-metric-api
 language: python
@@ -504,7 +547,13 @@ rule:
     - has: { field: function, regex: '(^|\.)RocCurveDisplay$' }
     - has: { field: arguments, has: { kind: keyword_argument, has: { field: name, regex: ^estimator_name$ } } }
     - has: { field: arguments, has: { any: [{ kind: dictionary_splat }, { kind: keyword_argument, has: { field: name, regex: ^name$ } }] } }
-metadata: { since: "1.7" }
+metadata:
+  since: "1.7"
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    renameKwarg:
+      estimator_name: name
 ---
 id: removed-metric-api
 language: python
@@ -544,7 +593,13 @@ rule:
     - has: { field: function, regex: '(^|\.)RocCurveDisplay\.from_predictions$' }
     - has: { field: arguments, has: { kind: keyword_argument, has: { field: name, regex: ^y_pred$ } } }
     - has: { field: arguments, has: { any: [{ kind: dictionary_splat }, { kind: keyword_argument, has: { field: name, regex: ^y_score$ } }] } }
-metadata: { since: "1.7" }
+metadata:
+  since: "1.7"
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    renameKwarg:
+      y_pred: y_score
 ---
 id: removed-metric-api
 language: python
@@ -657,4 +712,9 @@ rule:
         field: name
         pattern: $KW
         not: { regex: '^(estimator|X|y|y_true|y_score|y_pred|sample_weight|drop_intermediate|response_method|pos_label|name|ax|curve_kwargs|plot_chance_level|chance_level_kw|chance_level_kwargs|despine|cv_results)$' }
-metadata: { since: "1.7" }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: 'RocCurveDisplay.from_estimator(model, X_test, y_test, name="model")'
+  since: "1.7"

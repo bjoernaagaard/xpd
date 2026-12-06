@@ -11,6 +11,11 @@ rule:
     - not: { inside: { stopBy: end, kind: call, has: { field: function, regex: '(SearchCV|clone)$' } } }
 constraints:
   C: { regex: '^(PCAOutlierDetection|UMAPOutlierDetection)$' }
+metadata:
+  fixPlan:
+    kind: injectCallArg
+    targetKwarg: threshold
+    defaultValue: "0.95"
 ---
 id: outlier-threshold
 language: python
@@ -120,3 +125,9 @@ utils:
     any:
       - { kind: integer, regex: '^([2-9]|[1-9]\d+)$' }
       - { kind: float, regex: '^([2-9]|[1-9]\d+)\.\d*$|^1\.\d*[1-9]\d*$' }
+metadata:
+  fixPlan:
+    kind: injectCallArg
+    targetKwarg: threshold
+    replaceExisting: true
+    defaultValue: "0.95"

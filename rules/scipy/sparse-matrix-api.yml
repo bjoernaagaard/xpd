@@ -62,7 +62,19 @@ constraints:
   N: { regex: '^(csr|csc|coo|lil|dok|bsr|dia)_matrix$' }
 transform:
   ARR: { replace: { source: $N, replace: '_matrix$', by: _array } }
-metadata: { since: "1.8" }
+metadata:
+  since: "1.8"
+  fixPlan:
+    kind: replaceNode
+    target: callee
+    choices:
+      - "csr_array"
+      - "csc_array"
+      - "coo_array"
+      - "lil_array"
+      - "dok_array"
+      - "bsr_array"
+      - "dia_array"
 utils:
   chose-matrix:
     any:
@@ -104,7 +116,16 @@ transform:
   T3: { replace: { source: $T2, replace: '^spdiags$', by: dia_array } }
   T4: { replace: { source: $T3, replace: '^(rand|random)$', by: random_array } }
   NEW: { replace: { source: $T4, replace: '^bmat$', by: block_array } }
-metadata: { since: "1.12" }
+metadata:
+  since: "1.12"
+  fixPlan:
+    kind: replaceNode
+    target: callee
+    choices:
+      - "eye_array"
+      - "diags_array"
+      - "block_array"
+      - "random_array"
 utils:
   chose-matrix:
     any:

@@ -45,6 +45,12 @@ utils:
         stopBy: end
         any: [{ kind: import_from_statement }, { kind: import_statement }]
         regex: '^(from\s+sklearn\.cross_validation\s+import|from\s+sklearn\s+import\b[^#]*\bcross_validation\b|import\s+sklearn\.cross_validation\b)'
+metadata:
+  fixPlan:
+    kind: injectCallArg
+    targetKwarg: shuffle
+    replaceExisting: true
+    defaultValue: "True"
 ---
 id: random-state-without-shuffle
 language: python
@@ -93,4 +99,10 @@ utils:
         stopBy: end
         any: [{ kind: import_from_statement }, { kind: import_statement }]
         regex: '^(from\s+sklearn\.cross_validation\s+import|from\s+sklearn\s+import\b[^#]*\bcross_validation\b|import\s+sklearn\.cross_validation\b)'
-metadata: { since: "1.6" }
+metadata:
+  since: "1.6"
+  fixPlan:
+    kind: injectCallArg
+    targetKwarg: shuffle
+    replaceExisting: true
+    defaultValue: "True"

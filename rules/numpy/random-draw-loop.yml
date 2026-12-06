@@ -21,3 +21,6 @@ rule:
 metadata:
   fix: unsafe
   structuralFix: numpy-random-draw-loop
+  fixPlan:
+    kind: refactorBrief
+    contract: Pass the full output `size=` tuple to one vectorized Generator draw outside the loop.

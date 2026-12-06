@@ -11,3 +11,6 @@ rule:
 metadata:
   fix: unsafe
   structuralFix: multi-line-argument
+  fixPlan:
+    kind: refactorBrief
+    contract: Bind the multi-line call argument to a local variable before the outer call.

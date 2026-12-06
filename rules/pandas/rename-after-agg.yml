@@ -63,3 +63,8 @@ rule:
 constraints:
   AGG: { regex: ^(agg|aggregate)$ }
   D: { kind: dictionary }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: 'df.groupby(key).agg(out=("col", "mean"))'

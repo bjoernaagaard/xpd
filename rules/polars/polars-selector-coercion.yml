@@ -105,6 +105,10 @@ rule:
                   field: attribute
                   regex: ^(all|numeric|integer|float|string|by_name|by_dtype|starts_with|ends_with|matches)$
 metadata:
+  fixPlan:
+    kind: replaceNode
+    target: callee
+    defaultValue: "cs.by_name"
   since: '2.0'
   holds:
     S:

@@ -10,6 +10,15 @@ rule:
     inside:
       kind: call
       has: { field: function, regex: '(^|\.)GroupedClassifier$' }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [alpha, min_n_obs, shrinkage]
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "GroupedClassifier(estimator, groups)"
 ---
 id: grouped-shrinkage-arguments
 language: python
@@ -21,6 +30,11 @@ rule:
     - has: { field: function, regex: '(^|\.)(GroupedPredictor|GroupedRegressor|HierarchicalPredictor|HierarchicalRegressor|HierarchicalClassifier)$' }
     - has: { field: arguments, has: { kind: keyword_argument, all: [{ has: { field: name, regex: '^shrinkage$' } }, { has: { field: value, pattern: $S, regex: '^["''](constant|min_n_obs)["'']$' } }] } }
     - not: { has: { field: arguments, has: { any: [{ kind: keyword_argument, has: { field: name, regex: '^(shrinkage_kwargs|alpha|min_n_obs)$' } }, { kind: dictionary_splat }] } } }
+metadata:
+  fixPlan:
+    kind: injectCallArg
+    targetKwarg: shrinkage_kwargs
+    defaultValue: '{"alpha": 1.0}'
 ---
 id: grouped-shrinkage-arguments
 language: python

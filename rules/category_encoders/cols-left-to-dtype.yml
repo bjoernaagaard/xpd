@@ -42,7 +42,12 @@ rule:
     - has: { field: arguments, has: { any: [{ kind: comment }, { kind: line_continuation }] } }
     - not: { has: { field: arguments, has: { nthChild: 2, not: { kind: keyword_argument } } } }
     - inside: { kind: tuple, inside: { stopBy: end, kind: call, has: { field: function, regex: '(^|\.)(ColumnTransformer|make_column_transformer)$' } } }
-metadata: { since: "2.10" }
+metadata:
+  since: "2.10"
+  fixPlan:
+    kind: injectCallArg
+    targetKwarg: cols
+    defaultValue: "cols"
 ---
 id: cols-left-to-dtype
 language: python
@@ -77,4 +82,9 @@ utils:
                   - has: { field: module_name, regex: '^category_encoders(\.|$)' }
                   - any: [{ has: { kind: dotted_name, pattern: $CLS } }, { has: { kind: wildcard_import } }]
           - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, kind: import_from_statement, all: [{ not: { has: { field: module_name, regex: '^category_encoders(\.|$)' } } }, { has: { kind: dotted_name, pattern: $CLS } }] } } }
-metadata: { since: "2.10" }
+metadata:
+  since: "2.10"
+  fixPlan:
+    kind: injectCallArg
+    targetKwarg: cols
+    defaultValue: "cols"

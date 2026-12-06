@@ -242,4 +242,10 @@ rule:
                 all:
                   - {kind: call}
                   - {has: {field: function, regex: \brandom\.seed$}}
-metadata: {since: 1.14.4, holds: {F: {regex: '(^|\.)(?:Random)$'}}}
+metadata:
+  since: 1.14.4
+  holds: {F: {regex: '(^|\.)(?:Random)$'}}
+  fixPlan:
+    kind: insertStatementBefore
+    template: "np.random.seed({expr})"
+    defaultValue: "0"

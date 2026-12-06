@@ -23,3 +23,6 @@ rule:
 metadata:
   fix: unsafe
   structuralFix: numpy-recurrence-loop
+  fixPlan:
+    kind: refactorBrief
+    contract: Replace the element-by-element recurrence loop with a vectorized cumulative or lfilter expression.

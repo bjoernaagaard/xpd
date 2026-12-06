@@ -37,6 +37,9 @@ rule:
               all:
                 - has: { field: left, kind: identifier, pattern: $RIGHT }
                 - not: { has: { field: right, kind: identifier } }
+metadata:
+  fix: unsafe
+  workspaceFix: true
 ---
 id: symbol-alias
 language: python
@@ -50,6 +53,9 @@ rule:
     all:
       - has: { kind: identifier, pattern: $RIGHT }
       - not: { has: { not: { kind: identifier } } }
+metadata:
+  fix: unsafe
+  workspaceFix: true
 ---
 id: symbol-alias
 language: python
@@ -97,6 +103,9 @@ rule:
                     any:
                       - kind: ellipsis
                       - kind: string
+metadata:
+  fix: unsafe
+  workspaceFix: true
 ---
 id: symbol-alias
 language: python

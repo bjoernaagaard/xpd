@@ -10,6 +10,10 @@ rule:
         field: arguments
         has: {kind: keyword_argument, has: {field: name, regex: '^old_names$'}}
 metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [old_names]
   since: '0.15'
   holds:
     F: {regex: '(^|\.)(AutoReg|ar_select_order)$'}
@@ -26,6 +30,10 @@ rule:
         field: arguments
         has: {kind: keyword_argument, has: {field: name, regex: '^verbose$'}}
 metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [verbose]
   since: '0.15'
   holds:
     F: {regex: '(^|\.)grangercausalitytests$'}

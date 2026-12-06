@@ -34,3 +34,8 @@ message: This builds the array of squared differences to average it, which ran 3
 rule: { pattern: $NP.mean(($A - $B) ** 2) }
 constraints:
   NP: { regex: '^(np|numpy)$' }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "np.dot(d, d) / d.size"

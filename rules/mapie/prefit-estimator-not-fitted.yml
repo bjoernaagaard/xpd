@@ -30,6 +30,12 @@ utils:
               has: { field: attribute, regex: '^([A-Z]\w*|make_pipeline)$' }
       - not: { has: { field: function, regex: '(^|\.)FrozenEstimator$' } }
       - not: { has: { field: arguments, has: { kind: call, not: { kind: keyword_argument }, has: { field: function, kind: attribute, has: { field: attribute, regex: '^fit$' } } } } }
+metadata:
+  fixPlan:
+    kind: injectCallArg
+    targetKwarg: prefit
+    replaceExisting: true
+    defaultValue: "False"
 ---
 id: prefit-estimator-not-fitted
 language: python
@@ -149,6 +155,12 @@ utils:
               has: { field: attribute, regex: '^([A-Z]\w*|make_pipeline)$' }
       - not: { has: { field: function, regex: '(^|\.)FrozenEstimator$' } }
       - not: { has: { field: arguments, has: { kind: call, not: { kind: keyword_argument }, has: { field: function, kind: attribute, has: { field: attribute, regex: '^fit$' } } } } }
+metadata:
+  fixPlan:
+    kind: injectCallArg
+    targetKwarg: prefit
+    replaceExisting: true
+    defaultValue: "False"
 ---
 id: prefit-estimator-not-fitted
 language: python
@@ -182,3 +194,9 @@ utils:
           all:
             - has: { field: attribute, regex: '^fit$' }
             - has: { field: object, kind: call, has: { field: function, regex: '(^|\.)([A-Z]\w*|make_pipeline)$' } }
+metadata:
+  fixPlan:
+    kind: injectCallArg
+    targetKwarg: prefit
+    replaceExisting: true
+    defaultValue: "False"

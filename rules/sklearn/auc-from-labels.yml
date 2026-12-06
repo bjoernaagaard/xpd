@@ -18,6 +18,11 @@ utils:
         - has: { stopBy: end, pattern: '$M = $BOOSTER($$$TRAIN)', has: { field: right, has: { field: function, regex: '^(xgb|xgboost|lgb|lightgbm)\.(train|Booster)$' } } }
   predict-of-predictions:
     has: { field: arguments, has: { nthChild: 1, regex: '(?i)pred|prob|score' } }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "roc_auc_score(y_true, model.predict_proba(X)[:, 1])"
 ---
 id: auc-from-labels
 language: python
@@ -52,7 +57,11 @@ utils:
       any:
         - has: { any: [{ kind: import_statement }, { kind: import_from_statement }], regex: 'keras|tensorflow|torch' }
         - has: { stopBy: end, pattern: '$M = $BOOSTER($$$TRAIN)', has: { field: right, has: { field: function, regex: '^(xgb|xgboost|lgb|lightgbm)\.(train|Booster)$' } } }
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: statement
+    defaultValue: "scores = model.predict_proba(X)[:, 1]"
 ---
 id: auc-from-labels
 language: python
@@ -148,7 +157,11 @@ utils:
       any:
         - has: { any: [{ kind: import_statement }, { kind: import_from_statement }], regex: 'keras|tensorflow|torch' }
         - has: { stopBy: end, pattern: '$M = $BOOSTER($$$TRAIN)', has: { field: right, has: { field: function, regex: '^(xgb|xgboost|lgb|lightgbm)\.(train|Booster)$' } } }
-
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: statement
+    defaultValue: "probs = model.predict_proba(X)"
 ---
 id: auc-from-labels
 language: python
@@ -227,6 +240,11 @@ rule:
   not: { has: { field: arguments, has: { kind: keyword_argument, has: { field: name, regex: ^multi_class$ } } } }
 constraints:
   F: { regex: '(^|\.)roc_auc_score$' }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "roc_auc_score(y_true, model.predict_proba(X)[:, 1])"
 ---
 id: auc-from-labels
 language: python
@@ -296,6 +314,10 @@ rule:
     - has: { field: arguments, has: { kind: keyword_argument, has: { field: name, regex: ^pos_label$ } } }
 constraints:
   F: { regex: '(^|\.)(roc_auc_score|average_precision_score|roc_curve|precision_recall_curve|det_curve)$' }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    defaultValue: "model.predict_proba(X)[:, 1]"
 ---
 id: auc-from-labels
 language: python
@@ -311,4 +333,9 @@ constraints:
   F: { regex: '^(metrics\.)?(roc_auc_score|average_precision_score)$' }
 transform:
   NAME: { replace: { source: $F, replace: '^(metrics\.)?(roc_auc|average_precision)(_score)?$', by: '$2' } }
-metadata: { since: "1.4" }
+metadata:
+  since: "1.4"
+  fixPlan:
+    kind: injectCallArg
+    targetKwarg: response_method
+    defaultValue: '("decision_function", "predict_proba")'

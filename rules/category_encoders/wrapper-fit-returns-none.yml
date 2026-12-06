@@ -27,6 +27,11 @@ rule:
           has: { field: arguments, has: { kind: identifier } }
 constraints:
   W: { regex: '(^|\.)(PolynomialWrapper|NestedCVWrapper)$' }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: statement
+    defaultValue: "wrapper.fit(X, y)"
 ---
 id: wrapper-fit-returns-none
 language: python
@@ -37,6 +42,11 @@ rule:
   not: { any: [{ inside: { kind: with_statement, stopBy: end, regex: '^with [^\n]*(assertRaises|pytest\.raises)' } }, { inside: { kind: try_statement, stopBy: end, has: { kind: except_clause } } }] }
 constraints:
   W: { regex: '(^|\.)(PolynomialWrapper|NestedCVWrapper)$' }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: statement
+    defaultValue: "wrapper.fit(X, y)"
 ---
 id: wrapper-fit-returns-none
 language: python
@@ -53,3 +63,8 @@ rule:
     has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $E } }, { has: { field: right, kind: call, has: { field: function, regex: '(^|\.)(PolynomialWrapper|NestedCVWrapper)$' } } }] }
 constraints:
   E: { kind: identifier }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: statement
+    defaultValue: "wrapper.fit(X, y)"

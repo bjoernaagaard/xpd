@@ -16,3 +16,9 @@ rule:
 metadata:
   fix: unsafe
   structuralFix: time-series-random-split
+  fixPlan:
+    kind: replaceNode
+    target: call
+    choices:
+      - "TimeSeriesSplit(n_splits=5)"
+      - "train_test_split(X, y, shuffle=False)"

@@ -1969,7 +1969,9 @@ fn scipy_legacy_interpolate(
         "splev" | "splint" | "sproot" | "splder" | "splantider" => {
             rewrite_nested_spl_consumer(call, &func_name, prefix.as_deref(), source, index)
         }
-        "splrep" => rewrite_paired_splrep(call, prefix.as_deref(), source, index),
+        "splrep" => rewrite_paired_splrep(call, prefix.as_deref(), source, index)
+            .or_else(|| rewrite_inline_splrep(call, prefix.as_deref(), source, index)),
+        "Rbf" => rewrite_rbf(call, prefix.as_deref(), source, index),
         _ => None,
     }
 }
@@ -2221,6 +2223,52 @@ fn rewrite_nested_spl_consumer(
     dedup_replacements(edits)
 }
 
+fn rewrite_inline_splrep(
+    call: &Node<'_>,
+    _prefix: Option<&str>,
+    source: &str,
+    index: &FileIndex<'_>,
+) -> Option<Vec<Replacement>> {
+    let args_list = call.parent().filter(|p| p.kind() == "argument_list")?;
+    let outer = args_list.parent().filter(|p| p.kind() == "call")?;
+    let (c_prefix, c_name) = split_callee(&outer.field("function")?)?;
+    if !matches!(
+        c_name.as_str(),
+        "splev" | "splint" | "sproot" | "splder" | "splantider"
+    ) {
+        return None;
+    }
+    rewrite_nested_spl_consumer(&outer, &c_name, c_prefix.as_deref(), source, index)
+}
+
+fn rewrite_rbf(
+    call: &Node<'_>,
+    prefix: Option<&str>,
+    source: &str,
+    index: &FileIndex<'_>,
+) -> Option<Vec<Replacement>> {
+    let (pos, kw) = call_args(call)?;
+    if pos.len() != 2 || !kw.is_empty() {
+        return None;
+    }
+    let mut edits = Vec::new();
+    let root = call.root().root();
+    let rbf = qualify_scipy_symbol(
+        &root,
+        source,
+        prefix,
+        "scipy.interpolate",
+        "RBFInterpolator",
+        index,
+        &mut edits,
+    )?;
+    edits.push(Replacement {
+        range: call.range(),
+        text: format!("{rbf}({}[:, None], {})", pos[0].text(), pos[1].text()),
+    });
+    Some(edits)
+}
+
 fn rewrite_paired_splrep(
     call: &Node<'_>,
     _prefix: Option<&str>,
@@ -2360,11 +2408,13 @@ fn scipy_legacy_optimize(
         "fmin_powell" => ("minimize", Some("Powell")),
         "fmin_cg" => ("minimize", Some("CG")),
         "fmin_bfgs" => ("minimize", Some("BFGS")),
+        "fmin_l_bfgs_b" => ("minimize", Some("L-BFGS-B")),
         "fmin_ncg" => ("minimize", Some("Newton-CG")),
         "fmin_slsqp" => ("minimize", Some("SLSQP")),
         "fminbound" => ("minimize_scalar", Some("bounded")),
         "brent" => ("minimize_scalar", Some("brent")),
         "golden" => ("minimize_scalar", Some("golden")),
+        "leastsq" => ("least_squares", None),
         "fsolve" => ("root", None),
         "broyden1" => ("root", Some("broyden1")),
         "broyden2" => ("root", Some("broyden2")),
@@ -2423,6 +2473,21 @@ fn build_optimize_args(
                 match k.as_str() {
                     "args" | "tol" | "callback" => parts.push(format!("{k}={}", v.text())),
                     "fprime" => parts.push(format!("jac={}", v.text())),
+                    "approx_grad" | "iprint" if func_name == "fmin_l_bfgs_b" => {}
+                    _ => return None,
+                }
+            }
+        }
+        "least_squares" => {
+            if pos.len() != 2 {
+                return None;
+            }
+            parts.push(pos[0].text().into_owned());
+            parts.push(pos[1].text().into_owned());
+            for (k, v) in kw {
+                match k.as_str() {
+                    "args" => parts.push(format!("args={}", v.text())),
+                    "Dfun" => parts.push(format!("jac={}", v.text())),
                     _ => return None,
                 }
             }

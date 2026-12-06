@@ -12,3 +12,6 @@ rule:
 metadata:
   fix: unsafe
   structuralFix: single-loop
+  fixPlan:
+    kind: refactorBrief
+    contract: Expand the multi-line comprehension into an explicit for loop.

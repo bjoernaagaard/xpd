@@ -19,3 +19,9 @@ rule:
   not: { inside: { kind: comparison_operator } }
 constraints:
   P: { regex: ^time$ }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    choices:
+      - "s.dt.normalize()"
+      - 's.dt.floor("D")'

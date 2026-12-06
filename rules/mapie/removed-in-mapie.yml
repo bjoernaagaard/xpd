@@ -9,7 +9,15 @@ rule:
     - kind: attribute
       regex: '^mapie\.regression\.MapieRegressor$'
   not: { matches: compat-code }
-metadata: { since: "1.0" }
+metadata:
+  since: "1.0"
+  fixPlan:
+    kind: replaceNode
+    target: import
+    choices:
+      - "from mapie.regression import SplitConformalRegressor"
+      - "from mapie.regression import CrossConformalRegressor"
+      - "from mapie.regression import JackknifeAfterBootstrapRegressor"
 ---
 id: removed-in-mapie
 language: python
@@ -22,7 +30,14 @@ rule:
     - kind: attribute
       regex: '^mapie\.classification\.MapieClassifier$'
   not: { matches: compat-code }
-metadata: { since: "1.0" }
+metadata:
+  since: "1.0"
+  fixPlan:
+    kind: replaceNode
+    target: import
+    choices:
+      - "from mapie.classification import SplitConformalClassifier"
+      - "from mapie.classification import CrossConformalClassifier"
 ---
 id: removed-in-mapie
 language: python
@@ -32,7 +47,12 @@ rule:
   kind: import_from_statement
   regex: '^from\s+mapie(\.\w+)*\s+import\b[^#]*\bMapieQuantileRegressor\b'
   not: { matches: compat-code }
-metadata: { since: "1.0" }
+metadata:
+  since: "1.0"
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "from mapie.regression import ConformalizedQuantileRegressor"
 ---
 id: removed-in-mapie
 language: python
@@ -42,7 +62,12 @@ rule:
   kind: import_from_statement
   regex: '^from\s+mapie(\.\w+)*\s+import\b[^#]*\bMapieTimeSeriesRegressor\b'
   not: { matches: compat-code }
-metadata: { since: "1.0" }
+metadata:
+  since: "1.0"
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "from mapie.regression import TimeSeriesRegressor"
 ---
 id: removed-in-mapie
 language: python
@@ -52,7 +77,12 @@ rule:
   kind: import_from_statement
   regex: '^from\s+mapie(\.\w+)*\s+import\b[^#]*\bMapieCalibrator\b'
   not: { matches: compat-code }
-metadata: { since: "1.0" }
+metadata:
+  since: "1.0"
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "from mapie.calibration import TopLabelCalibrator"
 ---
 id: removed-in-mapie
 language: python
@@ -62,7 +92,12 @@ rule:
   kind: import_from_statement
   regex: '^from\s+mapie(\.\w+)*\s+import\b[^#]*\bMapieMultiLabelClassifier\b'
   not: { matches: compat-code }
-metadata: { since: "1.0" }
+metadata:
+  since: "1.0"
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "from mapie.risk_control import MultiLabelClassificationController"
 ---
 id: removed-in-mapie
 language: python
@@ -72,7 +107,12 @@ rule:
   kind: import_from_statement
   regex: '^from\s+mapie(\.\w+)*\s+import\b[^#]*\bPrecisionRecallController\b'
   not: { matches: compat-code }
-metadata: { since: "1.3" }
+metadata:
+  since: "1.3"
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "from mapie.risk_control import MultiLabelClassificationController"
 ---
 id: removed-in-mapie
 language: python
@@ -85,7 +125,12 @@ rule:
     - kind: import_statement
       regex: '\bmapie\.mondrian\b'
   not: { matches: compat-code }
-metadata: { since: "1.0" }
+metadata:
+  since: "1.0"
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "from mapie.regression import SplitConformalRegressor"
 ---
 id: removed-in-mapie
 language: python
@@ -98,7 +143,12 @@ rule:
     any:
       - regex: '^from\s+mapie\.conformity_scores(\.\w+)*\s+import\s+\(?[\s,]*((Absolute|Gamma|Std|Naive|LAC|APS|RAPS|TopK)ConformityScore(\s+as\s+\w+)?[\s,]*)+\)?\s*$'
       - matches: compat-code
-metadata: { since: "1.0" }
+metadata:
+  since: "1.0"
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "from mapie.conformity_scores import BaseRegressionScore"
 ---
 id: removed-in-mapie
 language: python
@@ -113,7 +163,12 @@ rule:
     - inside: { kind: import_statement }
     - inside: { kind: aliased_import, inside: { kind: import_statement } }
   not: { matches: compat-code }
-metadata: { since: "1.0" }
+metadata:
+  since: "1.0"
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "from mapie.regression import SplitConformalRegressor"
 ---
 id: removed-in-mapie
 language: python
@@ -192,7 +247,14 @@ rule:
     - kind: import_from_statement
       regex: '^from\s+mapie\.metrics\.\w+\s+import\b[^#]*\b(regression|classification)_coverage_score_v2\b'
   not: { matches: compat-code }
-metadata: { since: "1.0" }
+metadata:
+  since: "1.0"
+  fixPlan:
+    kind: replaceNode
+    target: import
+    choices:
+      - "from mapie.metrics.regression import regression_coverage_score"
+      - "from mapie.metrics.classification import classification_coverage_score"
 ---
 id: removed-in-mapie
 language: python
@@ -252,7 +314,15 @@ rule:
         kind: argument_list
         inside: { kind: call, has: { field: function, pattern: $F, regex: '(^|\.)(regression_mwi_score|coverage_width_based)$' } }
   not: { matches: expected-to-raise }
-metadata: { since: "1.0" }
+metadata:
+  since: "1.0"
+  fixPlan:
+    kind: replaceCallArgs
+    deleteKwargs: [alpha]
+    slots:
+      - name: confidence_level
+        kwarg: confidence_level
+        default: "0.9"
 ---
 id: removed-in-mapie
 language: python
@@ -309,7 +379,15 @@ rule:
         kind: argument_list
         inside: { kind: call, has: { field: function, pattern: $C, regex: '(^|\.)((Split|Cross)Conformal(Regressor|Classifier)|JackknifeAfterBootstrapRegressor|(Cross)?ConformalizedQuantileRegressor)$' } }
   not: { matches: expected-to-raise }
-metadata: { since: "1.0" }
+metadata:
+  since: "1.0"
+  fixPlan:
+    kind: replaceCallArgs
+    deleteKwargs: [alpha]
+    slots:
+      - name: confidence_level
+        kwarg: confidence_level
+        default: "0.9"
 ---
 id: removed-in-mapie
 language: python
@@ -322,7 +400,12 @@ rule:
     kind: argument_list
     inside: { kind: call, has: { field: function, kind: attribute, has: { field: attribute, regex: '^(predict_interval|predict_set)$' } } }
   not: { matches: expected-to-raise }
-metadata: { since: "1.0" }
+metadata:
+  since: "1.0"
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [alpha]
 ---
 id: removed-in-mapie
 language: python
@@ -415,7 +498,15 @@ rule:
                     - has: { field: left, pattern: $M }
                     - has: { field: right, regex: '^(\w+\.)*TimeSeriesRegressor\(' }
   not: { matches: expected-to-raise }
-metadata: { since: "1.0" }
+metadata:
+  since: "1.0"
+  fixPlan:
+    kind: replaceCallArgs
+    deleteKwargs: [alpha]
+    slots:
+      - name: confidence_level
+        kwarg: confidence_level
+        default: "0.9"
 ---
 id: removed-in-mapie
 language: python
@@ -441,7 +532,12 @@ rule:
                     - has: { field: left, pattern: $M }
                     - has: { field: right, regex: '^(\w+\.)*((Split|Cross)Conformal(Regressor|Classifier)|JackknifeAfterBootstrapRegressor|(Cross)?ConformalizedQuantileRegressor)\(' }
   not: { matches: expected-to-raise }
-metadata: { since: "1.0" }
+metadata:
+  since: "1.0"
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [alpha]
 ---
 id: removed-in-mapie
 language: python
@@ -487,7 +583,15 @@ rule:
   not: { matches: expected-to-raise }
 constraints:
   C: { regex: '(^|\.)(SplitConformal(Regressor|Classifier)|ConformalizedQuantileRegressor)$' }
-metadata: { since: "1.0" }
+metadata:
+  since: "1.0"
+  fixPlan:
+    kind: replaceCallArgs
+    deleteKwargs: [cv]
+    slots:
+      - name: prefit
+        kwarg: prefit
+        default: "True"
 ---
 id: removed-in-mapie
 language: python
@@ -499,7 +603,12 @@ rule:
   not: { matches: expected-to-raise }
 constraints:
   C: { regex: '(^|\.)(CrossConformal(Regressor|Classifier)|CrossConformalizedQuantileRegressor)$' }
-metadata: { since: "1.0" }
+metadata:
+  since: "1.0"
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "SplitConformalRegressor(estimator, prefit=True)"
 ---
 id: removed-in-mapie
 language: python
@@ -570,7 +679,15 @@ rule:
       - has: { field: function, regex: '(^|\.)TopLabelCalibrator$' }
 constraints:
   C: { regex: '(^|\.)((Split|Cross)ConformalClassifier|SplitConformalRegressor|TopLabelCalibrator)$' }
-metadata: { since: "1.0" }
+metadata:
+  since: "1.0"
+  fixPlan:
+    kind: replaceCallArgs
+    deleteKwargs: [method]
+    slots:
+      - name: conformity_score
+        kwarg: conformity_score
+        default: '"lac"'
 ---
 id: removed-in-mapie
 language: python
@@ -582,7 +699,15 @@ rule:
   not: { matches: expected-to-raise }
 constraints:
   C: { regex: '(^|\.)(CrossConformalRegressor|JackknifeAfterBootstrapRegressor|CrossConformalizedQuantileRegressor)$' }
-metadata: { since: "1.0" }
+metadata:
+  since: "1.0"
+  fixPlan:
+    kind: chooseKwargEnum
+    kwarg: method
+    replaceExisting: true
+    choices:
+      - '"plus"'
+      - '"minmax"'
 ---
 id: removed-in-mapie
 language: python

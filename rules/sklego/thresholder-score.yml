@@ -22,6 +22,11 @@ rule:
     - pattern: $T($$$A).score($$$C)
 constraints:
   T: { regex: '(^|\.)Thresholder$' }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "accuracy_score(y, model.predict(X))"
 ---
 id: thresholder-score
 language: python
@@ -40,3 +45,8 @@ rule:
         - has: { field: right, kind: call, regex: '^(\w+\.)*Thresholder\(' }
 constraints:
   V: { kind: identifier }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "accuracy_score(y, model.predict(X))"

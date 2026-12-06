@@ -7,3 +7,7 @@ rule:
 metadata:
   fix: unsafe
   structuralFix: feature-eng-rolling-shift
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "s.shift(1).rolling(window)"

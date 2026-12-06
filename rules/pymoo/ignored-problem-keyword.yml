@@ -22,7 +22,12 @@ utils:
           kind: module
           stopBy: end
           has: { stopBy: end, kind: import_from_statement, regex: '^from\s+pymoo\.core\.problem\s+import\b[^#]*\b(Problem|ElementwiseProblem)\b' }
-metadata: { since: "0.6" }
+metadata:
+  since: "0.6"
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [elementwise_evaluation]
 ---
 id: ignored-problem-keyword
 language: python
@@ -48,7 +53,16 @@ utils:
           kind: module
           stopBy: end
           has: { stopBy: end, kind: import_from_statement, regex: '^from\s+pymoo\.core\.problem\s+import\b[^#]*\b(Problem|ElementwiseProblem)\b' }
-metadata: { since: "0.6", until: "0.6.1.6" }
+metadata:
+  since: "0.6"
+  until: "0.6.1.6"
+  fixPlan:
+    kind: replaceCallArgs
+    deleteKwargs: [parallelization]
+    slots:
+      - name: elementwise_runner
+        kwarg: elementwise_runner
+        default: "StarmapParallelization(pool.starmap)"
 ---
 id: ignored-problem-keyword
 language: python
@@ -74,7 +88,15 @@ utils:
           kind: module
           stopBy: end
           has: { stopBy: end, kind: import_from_statement, regex: '^from\s+pymoo\.core\.problem\s+import\b[^#]*\b(Problem|ElementwiseProblem)\b' }
-metadata: { since: "0.6.1.6" }
+metadata:
+  since: "0.6.1.6"
+  fixPlan:
+    kind: replaceCallArgs
+    deleteKwargs: [parallelization]
+    slots:
+      - name: elementwise_runner
+        kwarg: elementwise_runner
+        default: "StarmapParallelization(pool.starmap)"
 ---
 id: ignored-problem-keyword
 language: python
@@ -129,4 +151,9 @@ utils:
           kind: module
           stopBy: end
           has: { stopBy: end, kind: import_from_statement, regex: '^from\s+pymoo\.core\.problem\s+import\b[^#]*\b(Problem|ElementwiseProblem)\b' }
-metadata: { since: "0.6" }
+metadata:
+  since: "0.6"
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [type_var]

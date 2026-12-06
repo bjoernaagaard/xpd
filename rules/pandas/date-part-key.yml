@@ -40,3 +40,8 @@ rule:
       - pattern: $DF.groupby([$DF[$C].dt.year, $DF[$C].dt.month], $$$A)
       - pattern: $DF.groupby([$DF.index.year, $DF.index.month])
       - pattern: $DF.groupby([$DF.index.year, $DF.index.month], $$$A)
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: 'df.groupby(pd.Grouper(freq="MS"))'

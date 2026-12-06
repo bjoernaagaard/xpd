@@ -17,4 +17,6 @@ rule:
 metadata:
   fix: unsafe
   structuralFix: deprecated
-  fixImports: [deprecated]
+  fixPlan:
+    kind: refactorBrief
+    contract: Decorate the function with @warnings.deprecated(...) (or typing_extensions.deprecated) and remove the manual warnings.warn DeprecationWarning call.

@@ -94,3 +94,9 @@ rule:
                               all:
                                 - has: { field: left, pattern: $M }
                                 - has: { field: right, regex: '^(\w+\.)*TimeSeriesRegressor\(' }
+metadata:
+  fixPlan:
+    kind: injectCallArg
+    targetKwarg: shuffle
+    replaceExisting: true
+    defaultValue: "False"

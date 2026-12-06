@@ -10,7 +10,12 @@ rule:
     kind: import_from_statement
     regex: '^from\s+sklego\.preprocessing(\.patsytransformer)?\s+import\b'
   not: { matches: compat-code }
-metadata: { since: "0.8" }
+metadata:
+  since: "0.8"
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "from sklego.preprocessing import FormulaicTransformer"
 ---
 id: removed-in-sklego
 language: python
@@ -67,7 +72,13 @@ rule:
       - regex: '^from\s+sklego\.meta\s+import\b'
       - not: { regex: '^from\s+sklego\.meta\s+import\s+OutlierRemover\s*$' }
   not: { matches: compat-code }
-metadata: { since: "0.8" }
+metadata:
+  since: "0.8"
+  fix: unsafe
+  rewrite:
+    op: importMove
+    symbolMap:
+      OutlierRemover: sklego.preprocessing
 ---
 id: removed-in-sklego
 language: python
@@ -91,7 +102,14 @@ rule:
   regex: '^sklego\.(meta\.grouped_estimator|preprocessing\.patsytransformer)$'
   any: [{ inside: { kind: import_from_statement, field: module_name } }, { inside: { kind: import_statement } }, { inside: { kind: aliased_import, inside: { kind: import_statement } } }]
   not: { matches: compat-code }
-metadata: { since: "0.8" }
+metadata:
+  since: "0.8"
+  fixPlan:
+    kind: replaceNode
+    target: import
+    choices:
+      - "from sklego.meta import GroupedPredictor"
+      - "from sklego.preprocessing import FormulaicTransformer"
 ---
 id: removed-in-sklego
 language: python
@@ -146,4 +164,12 @@ rule:
       kind: call
       has: { field: function, regex: '(^|\.)DecayEstimator$' }
   not: { matches: compat-code }
-metadata: { since: "0.7" }
+metadata:
+  since: "0.7"
+  fixPlan:
+    kind: replaceCallArgs
+    deleteKwargs: [decay]
+    slots:
+      - name: decay_kwargs
+        kwarg: decay_kwargs
+        default: '{"decay": 0.99}'

@@ -13,6 +13,12 @@ rule:
       field: attribute
       regex: ^(cut|qcut)$
 metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    choices:
+      - "s.bin_intervals()"
+      - "s.bin_quantiles()"
   since: '2.0'
   holds:
     R:
@@ -145,6 +151,10 @@ rule:
         - kind: comment
         - kind: line_continuation
 metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [strict]
   since: '2.0'
   holds:
     F:
@@ -192,6 +202,12 @@ rule:
             MEMBER:
               regex: ^(read_avro)$
 metadata:
+  fixPlan:
+    kind: replaceNode
+    target: callee
+    choices:
+      - "pl.read_parquet"
+      - "pl.read_ipc"
   since: '2.0'
   holds:
     F:
@@ -216,6 +232,12 @@ rule:
           field: attribute
           regex: ^(write_avro)$
 metadata:
+  fixPlan:
+    kind: replaceNode
+    target: callee
+    choices:
+      - "df.write_parquet"
+      - "df.write_ipc"
   since: '2.0'
   holds:
     R:

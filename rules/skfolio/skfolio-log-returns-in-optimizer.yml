@@ -86,6 +86,10 @@ rule:
                 - {has: {field: name, regex: '^(?:X)$'}}
                 - {has: {field: value, all: [{not: {kind: call}}, {pattern: $DATA}]}}
 metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "model.fit(linear_returns)"
   since: 1.14.4
   holds:
     MODEL: {matches: skfolio-optimizer}

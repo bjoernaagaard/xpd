@@ -69,3 +69,8 @@ utils:
             - all: [{ has: { nthChild: 1, kind: integer, regex: '^[1-9]' } }, { has: { nthChild: 2 } }]
             - all: [{ has: { nthChild: { position: 1, reverse: true }, kind: integer, regex: '^([2-9]|[1-9]\d+)$' } }, { not: { has: { nthChild: 3 } } }]
             - all: [{ has: { nthChild: 2, kind: integer, regex: '^([2-9]|[1-9]\d+)$' } }, { has: { nthChild: 3, kind: integer } }]
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "add_lags(df, cols, -1)"

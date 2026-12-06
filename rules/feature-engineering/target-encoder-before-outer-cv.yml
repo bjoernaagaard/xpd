@@ -9,3 +9,7 @@ rule:
 metadata:
   fix: unsafe
   structuralFix: wrap-prefit-in-pipeline
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "make_pipeline(encoder, estimator)"

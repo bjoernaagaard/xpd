@@ -48,6 +48,9 @@ enum Kind {
     Parse,
     Idempotence,
     PlanApply,
+    UnfixedRule,
+    DeadZone,
+    DualMode,
 }
 
 #[derive(Serialize)]
@@ -179,18 +182,50 @@ fn verify_rename_module_plan(
     }
 }
 
+fn check_file_exclusivity(
+    file: File<'_>,
+    linted: &crate::scan::Linted,
+    allowed: Applicability,
+    result: &mut FileResult,
+) {
+    if allowed != Applicability::Unsafe {
+        return;
+    }
+    for found in &linted.found {
+        let issue = found.issue();
+        if issue.fix.is_none() && issue.fix_plan.is_none() {
+            result.failures.push(Failure {
+                file: file.path.to_owned(),
+                kind: Kind::DeadZone,
+                detail: format!(
+                    "{} at line {} has neither a fix nor a fixPlan",
+                    found.id(),
+                    issue.position.map_or(0, |p| p.line)
+                ),
+            });
+        } else if issue.fix.is_some() && issue.fix_plan.is_some() {
+            result.failures.push(Failure {
+                file: file.path.to_owned(),
+                kind: Kind::DualMode,
+                detail: format!(
+                    "{} at line {} emitted both a fix and a fixPlan",
+                    found.id(),
+                    issue.position.map_or(0, |p| p.line)
+                ),
+            });
+        }
+    }
+}
+
 fn verify_file_plans(
     root: &std::path::Path,
     file: File<'_>,
     original: &str,
     cache: &ScanCache<'_>,
     settings: &crate::settings::Settings,
+    allowed: Applicability,
     result: &mut FileResult,
 ) {
-    let plans = crate::rewrite::plan::extract_file_plans(root, file, original, cache, settings);
-    if plans.is_empty() {
-        return;
-    }
     let tree = crate::syntax::parse(original);
     let linted = cache.report_parsed(
         file,
@@ -199,6 +234,11 @@ fn verify_file_plans(
         settings,
         crate::scan::ReportMode::Full,
     );
+    check_file_exclusivity(file, &linted, allowed, result);
+    let plans = crate::rewrite::plan::extract_file_plans(root, file, original, cache, settings);
+    if plans.is_empty() {
+        return;
+    }
     let specs: BTreeMap<(String, usize, usize), crate::rewrite::plan::FixPlanSpec> = linted
         .found
         .into_iter()
@@ -280,6 +320,9 @@ struct Report {
     parse_failures: usize,
     idempotence_failures: usize,
     plan_failures: usize,
+    unfixed_rule_failures: usize,
+    dead_zone_failures: usize,
+    dual_mode_failures: usize,
     by_rule: BTreeMap<String, usize>,
     failures: Vec<Failure>,
     elapsed_ms: u128,
@@ -300,6 +343,9 @@ impl Report {
                 Kind::Parse => self.parse_failures += 1,
                 Kind::Idempotence => self.idempotence_failures += 1,
                 Kind::PlanApply => self.plan_failures += 1,
+                Kind::UnfixedRule => self.unfixed_rule_failures += 1,
+                Kind::DeadZone => self.dead_zone_failures += 1,
+                Kind::DualMode => self.dual_mode_failures += 1,
             }
             self.failures.push(failure);
         }
@@ -319,11 +365,14 @@ impl Report {
             println!("{id}: {count}");
         }
         println!(
-            "Failures: {} pass limit, {} parse, {} idempotence, {} plan",
+            "Failures: {} pass limit, {} parse, {} idempotence, {} plan, {} unfixed rule, {} dead zone, {} dual mode",
             self.pass_limit_failures,
             self.parse_failures,
             self.idempotence_failures,
-            self.plan_failures
+            self.plan_failures,
+            self.unfixed_rule_failures,
+            self.dead_zone_failures,
+            self.dual_mode_failures
         );
         for failure in &self.failures {
             println!("{}: {}", failure.file.display(), failure.detail);
@@ -387,7 +436,15 @@ fn verify_workflow_pack(
         result.failures.extend(wf_res.failures);
     }
     if ctx.plans == PlanCheckMode::Verify {
-        verify_file_plans(ctx.root, file, original, &wf_cache, ctx.settings, result);
+        verify_file_plans(
+            ctx.root,
+            file,
+            original,
+            &wf_cache,
+            ctx.settings,
+            ctx.allowed,
+            result,
+        );
     }
     Ok(())
 }
@@ -508,6 +565,33 @@ fn verify_package_check_plans(workspace: &Workspace, report: &mut Report) {
     }
 }
 
+fn verify_catalog_fix_coverage(workspace: &Workspace, report: &mut Report) {
+    for pack in &workspace.catalog.packs {
+        if pack.module == "optimize" {
+            continue;
+        }
+        for (idx, rule) in pack.rules.iter().enumerate() {
+            let has_mode = !rule.config.fixer.is_empty()
+                || rule.structural_fix.is_some()
+                || rule.rewrite.is_some()
+                || rule.workspace_fix
+                || rule.rust_analyzer
+                || rule.fix_plan.is_some();
+            if !has_mode {
+                report.unfixed_rule_failures += 1;
+                report.failures.push(Failure {
+                    file: PathBuf::from(format!("rules/{}", pack.module)),
+                    kind: Kind::UnfixedRule,
+                    detail: format!(
+                        "rule {} (doc {idx}) has neither a fix nor a fixPlan",
+                        rule.id
+                    ),
+                });
+            }
+        }
+    }
+}
+
 fn verify_harden_non_python(
     workspace: &Workspace,
     root: &std::path::Path,
@@ -600,7 +684,7 @@ impl Args {
                 let mut res = verify_file(file, source, cache, settings, allowed, loaded)?;
                 if let Some(file_res) = res.as_mut() {
                     if verify_plans {
-                        verify_file_plans(&root, file, source, cache, settings, file_res);
+                        verify_file_plans(&root, file, source, cache, settings, allowed, file_res);
                     }
                     if run_workflow_checks {
                         let wf_ctx = WorkflowVerifyCtx {
@@ -626,6 +710,9 @@ impl Args {
         }
         if verify_plans {
             verify_package_check_plans(&workspace, &mut report);
+            if self.unsafe_fixes && run_workflow_checks {
+                verify_catalog_fix_coverage(&workspace, &mut report);
+            }
         }
         if self.unsafe_fixes && run_workflow_checks {
             verify_workspace_targets(&workspace, &root, &self.paths, &mut report)?;

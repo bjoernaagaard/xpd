@@ -66,3 +66,7 @@ utils:
       - kind: integer
       - { kind: float, regex: '^[\d.]+([eE]\d+)?$' }
       - { kind: attribute, not: { has: { stopBy: end, any: [{ kind: call }, { kind: subscript }] } } }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    defaultValue: "(a > 0) & (b > 0)"

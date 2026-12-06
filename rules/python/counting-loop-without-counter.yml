@@ -77,3 +77,8 @@ rule:
 constraints:
   D: { kind: identifier }
   KEY: { kind: identifier }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: statement
+    defaultValue: "counts = Counter(items)"

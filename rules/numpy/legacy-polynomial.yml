@@ -131,6 +131,11 @@ rule: { pattern: $NP.$F($$$ARGS) }
 constraints:
   NP: { regex: '^(np|numpy)$' }
   F: { regex: '^(polyadd|polysub|polymul|polydiv)$' }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "np.polynomial.Polynomial(coef[::-1])"
 ---
 id: legacy-polynomial
 language: python
@@ -155,3 +160,8 @@ transform:
   H4: { replace: { source: $H3, replace: '^roots$', by: 'Write numpy.polynomial.polynomial.polyroots(coef[::-1]), because the new functions take coefficients from degree zero up.' } }
   H5: { replace: { source: $H4, replace: '^poly$', by: 'Write numpy.polynomial.polynomial.polyfromroots(roots), which gives coefficients from degree zero up.' } }
   HINT: { replace: { source: $H5, replace: '^(polyder|polyint)$', by: 'Write numpy.polynomial.polynomial.$1(coef[::-1]), because the new functions take coefficients from degree zero up.' } }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "np.polynomial.Polynomial.fit(x, y, deg)"

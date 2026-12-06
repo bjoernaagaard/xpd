@@ -61,4 +61,13 @@ rule:
                 field: arguments
                 has: {all: [{kind: keyword_argument}, {has: {field: name, regex: '^(?:covariance_estimator)$'}}]}
     - {not: {matches: skfolio-expected-exception}}
-metadata: {since: 1.14.4, holds: {F: {regex: '(^|\.)(?:MeanRisk|RiskBudgeting)$'}}}
+metadata:
+  since: 1.14.4
+  holds: {F: {regex: '(^|\.)(?:MeanRisk|RiskBudgeting)$'}}
+  fixPlan:
+    kind: replaceCallArgs
+    deleteKwargs: [mu_estimator, covariance_estimator]
+    slots:
+      - name: prior_estimator
+        kwarg: prior_estimator
+        default: "EmpiricalPrior()"

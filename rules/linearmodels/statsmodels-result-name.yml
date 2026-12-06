@@ -105,6 +105,10 @@ rule:
     - not: { matches: expected-to-raise }
 utils:
   lm-class: { any: [{ regex: '(^|\.)(PanelOLS|PooledOLS|RandomEffects|BetweenOLS|FirstDifferenceOLS|FamaMacBeth|IVLIML|IVGMMCUE|IVJIVE|AbsorbingLS|IV3SLS|IVSystemGMM|TradedFactorModel|LinearFactorModel|LinearFactorModelGMM)$' }, { all: [{ regex: '(^|\.)(OLS|IV2SLS|IVGMM|SUR)$' }, { matches: from-linearmodels }] }] }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    defaultValue: "res.cov"
 ---
 id: statsmodels-result-name
 language: python
@@ -128,3 +132,7 @@ utils:
   lm-fit-fixed: { kind: call, has: { field: function, kind: attribute, all: [{ has: { field: attribute, regex: '^fit$' } }, { has: { field: object, matches: lm-model-fixed } }] } }
   lm-result-fixed: { any: [{ matches: lm-fit-fixed }, { kind: identifier, pattern: $LMRF, inside: { stopBy: { kind: function_definition }, any: [{ kind: function_definition }, { kind: module }], all: [{ has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $LMRF } }, { has: { field: right, matches: lm-fit-fixed } }] } }, { not: { has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $LMRF } }, { not: { has: { field: right, matches: lm-fit-fixed } } }] } } }, { not: { has: { stopBy: end, any: [{ kind: assignment, has: { field: left, not: { kind: identifier }, has: { stopBy: end, kind: identifier, pattern: $LMRF } } }, { kind: augmented_assignment, has: { field: left, pattern: $LMRF } }, { kind: for_statement, has: { field: left, any: [{ pattern: $LMRF }, { has: { stopBy: end, kind: identifier, pattern: $LMRF } }] } }, { kind: for_in_clause, has: { field: left, any: [{ pattern: $LMRF }, { has: { stopBy: end, kind: identifier, pattern: $LMRF } }] } }, { kind: as_pattern_target, any: [{ pattern: $LMRF }, { has: { stopBy: end, kind: identifier, pattern: $LMRF } }] }, { kind: named_expression, has: { field: name, pattern: $LMRF } }, { kind: lambda, has: { field: parameters, has: { stopBy: end, kind: identifier, pattern: $LMRF } } }] } } }] } }] }
   lm-class: { any: [{ regex: '(^|\.)(PanelOLS|PooledOLS|RandomEffects|BetweenOLS|FirstDifferenceOLS|FamaMacBeth|IVLIML|IVGMMCUE|IVJIVE|AbsorbingLS|IV3SLS|IVSystemGMM|TradedFactorModel|LinearFactorModel|LinearFactorModelGMM)$' }, { all: [{ regex: '(^|\.)(OLS|IV2SLS|IVGMM|SUR)$' }, { matches: from-linearmodels }] }] }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    defaultValue: "res.cov"

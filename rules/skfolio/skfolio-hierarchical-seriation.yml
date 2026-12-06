@@ -56,7 +56,17 @@ rule:
             - {has: {field: name, regex: '^(?:seriation_estimator)$'}}
             - {has: {field: value, not: {regex: ^None$}}}
     - {not: {matches: skfolio-expected-exception}}
-metadata: {since: 1.14.4, holds: {F: {regex: '(^|\.)(?:HierarchicalRiskParity|SchurComplementary)$'}}}
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [hierarchical_clustering_estimator]
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "SchurComplementary(seriation_estimator=HierarchicalSeriation())"
+  since: 1.14.4
+  holds: {F: {regex: '(^|\.)(?:HierarchicalRiskParity|SchurComplementary)$'}}
 ---
 id: skfolio-hierarchical-seriation
 language: python

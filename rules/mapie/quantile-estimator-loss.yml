@@ -67,6 +67,11 @@ utils:
           inside:
             kind: argument_list
             inside: { kind: call, has: { field: function, regex: '(^|\.)(Cross)?ConformalizedQuantileRegressor$' } }
+metadata:
+  fixPlan:
+    kind: injectCallArg
+    targetKwarg: loss
+    defaultValue: '"quantile"'
 ---
 id: quantile-estimator-loss
 language: python
@@ -93,3 +98,11 @@ utils:
           inside:
             kind: argument_list
             inside: { kind: call, has: { field: function, regex: '(^|\.)(Cross)?ConformalizedQuantileRegressor$' } }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    choices:
+      - "QuantileRegressor()"
+      - 'GradientBoostingRegressor(loss="quantile")'
+      - 'HistGradientBoostingRegressor(loss="quantile")'

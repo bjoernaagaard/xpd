@@ -33,6 +33,9 @@ metadata:
     INLINE_TRAIN_CTOR: { regex: '(^|\.)(DMatrix|(ExtMem)?QuantileDMatrix)$' }
     NAMED_TRAIN_CTOR: { regex: '(^|\.)(DMatrix|(ExtMem)?QuantileDMatrix)$' }
     REF_CTOR: { regex: '(^|\.)(DMatrix|(ExtMem)?QuantileDMatrix)$' }
+  fixPlan:
+    kind: refactorBrief
+    contract: Bind the training matrix passed to xgb.train as a variable and pass ref=<dtrain> when constructing the evaluation QuantileDMatrix.
 utils:
   quantile-matrix:
     kind: call

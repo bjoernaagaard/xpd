@@ -500,6 +500,10 @@ transform:
   H73: { replace: { source: $H72, replace: '^Uint64$', by: Use np.uint64. } }
   H74: { replace: { source: $H73, replace: '^Datetime64$', by: Use np.datetime64. } }
   HINT: { replace: { source: $H74, replace: '^[A-Z_]+$', by: It was an internal constant with no replacement. } }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    defaultValue: "asarray"
 ---
 id: removed-in-numpy-2
 language: python
@@ -550,7 +554,12 @@ utils:
       - not: { has: { kind: wildcard_import } }
       - not: { has: { kind: dotted_name, not: { regex: '^(numpy|AxisError|ComplexWarning|VisibleDeprecationWarning|TooHardError|ModuleDeprecationWarning|DTypePromotionError)$' } } }
       - not: { has: { kind: aliased_import, not: { has: { field: name, regex: '^(AxisError|ComplexWarning|VisibleDeprecationWarning|TooHardError|ModuleDeprecationWarning|DTypePromotionError)$' } } } }
-metadata: { since: "1.25" }
+metadata:
+  since: "1.25"
+  fix: unsafe
+  rewrite:
+    op: importMove
+    defaultModule: numpy.exceptions
 ---
 id: removed-in-numpy-2
 language: python
@@ -608,7 +617,14 @@ transform:
   H1: { replace: { source: $N, replace: '^RankWarning$', by: Import it from numpy.exceptions. } }
   H2: { replace: { source: $H1, replace: '^trapz$', by: Import trapezoid instead. } }
   HINT: { replace: { source: $H2, replace: '^byte_bounds$', by: Import it from numpy.lib.array_utils. } }
-metadata: { since: "2.0" }
+metadata:
+  since: "2.0"
+  fixPlan:
+    kind: replaceNode
+    target: import
+    choices:
+      - "from numpy import trapezoid"
+      - "from numpy.exceptions import RankWarning"
 ---
 id: removed-in-numpy-2
 language: python
@@ -678,6 +694,11 @@ utils:
           not: { any: [{ inside: { kind: import_from_statement, field: module_name } }, { matches: moved-name }] }
         - { kind: aliased_import, not: { has: { field: name, matches: moved-name } } }
         - kind: wildcard_import
+metadata:
+  fix: unsafe
+  rewrite:
+    op: importMove
+    defaultModule: numpy
 ---
 id: removed-in-numpy-2
 language: python
@@ -713,6 +734,11 @@ transform:
   H10: { replace: { source: $H9, replace: '^numpy\.testing\.(decorators|nosetester)$', by: Use pytest. } }
   H11: { replace: { source: $H10, replace: '^numpy\.(linalg|fft|testing)\.\w+$', by: 'Import from numpy.$1.' } }
   HINT: { replace: { source: $H11, replace: '^numpy\.lib\.\w+$', by: Import its public names from numpy. } }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "import numpy as np"
 ---
 id: removed-in-numpy-2
 language: python
@@ -772,6 +798,10 @@ transform:
   H10: { replace: { source: $H9, replace: '^(np|numpy)\.distutils$', by: Build the extension with meson-python or setuptools. } }
   H11: { replace: { source: $H10, replace: '^(np|numpy)\.dual$', by: Use the functions of numpy or scipy. } }
   HINT: { replace: { source: $H11, replace: '^(np|numpy)\.(oldnumeric|numarray)$', by: Port the code to numpy. } }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    defaultValue: "np"
 ---
 id: removed-in-numpy-2
 language: python
@@ -789,6 +819,11 @@ rule:
             field: name
             inside: { kind: import_from_statement, has: { field: module_name, regex: '^numpy\.testing$' } }
     - not: { matches: compat-code }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: import
+    defaultValue: "import pytest"
 ---
 id: removed-in-numpy-2
 language: python
@@ -925,6 +960,11 @@ rule:
                       - pattern: $X.itemset($I, $J, $K, $V)
                   - not: { has: { field: arguments, has: { any: [{ kind: list_splat }, { kind: keyword_argument }] } } }
     - not: { matches: compat-code }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: statement
+    defaultValue: "x[index] = value"
 ---
 id: removed-in-numpy-2
 language: python
@@ -1013,6 +1053,11 @@ utils:
       all:
         - has: { nthChild: 1, not: { any: [{ kind: keyword_argument }, { kind: list_splat }, { kind: dictionary_splat }] } }
         - not: { has: { all: [{ pattern: $POS }, { not: { nthChild: 1 } }, { not: { any: [{ kind: keyword_argument }, { kind: dictionary_splat }, { kind: comment }] } }] } }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "np.reshape(a, shape)"
 ---
 id: removed-in-numpy-2
 language: python

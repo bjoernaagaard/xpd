@@ -115,6 +115,9 @@ rule:
       has:
         regex: '^=$'
 metadata:
+  fixPlan:
+    kind: replaceNode
+    defaultValue: "lf.collect_schema()"
   holds:
     R:
       matches: polars-lazyframe
@@ -172,6 +175,9 @@ rule:
       has:
         regex: '^=$'
 metadata:
+  fixPlan:
+    kind: replaceNode
+    defaultValue: "lf.collect_schema().len()"
   holds:
     R:
       matches: polars-lazyframe

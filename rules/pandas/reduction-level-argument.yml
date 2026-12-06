@@ -18,3 +18,8 @@ rule:
   not: { pattern: $X.$R(level=$L) }
 constraints:
   R: { regex: ^(sum|mean|min|max|median|std|var|prod|count|any|all|sem|skew|kurt)$ }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "df.groupby(level=0).sum()"

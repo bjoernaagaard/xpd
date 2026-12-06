@@ -77,6 +77,10 @@ rule:
                   - kind: string
                   - kind: list
 metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "df.top_k(n, by=col)"
   holds:
     R:
       matches: polars-frame

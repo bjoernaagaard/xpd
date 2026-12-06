@@ -41,6 +41,14 @@ rule:
               - has: { kind: dictionary_splat }
         - follows: { stopBy: end, kind: keyword_argument, regex: '^(n_gen|n_eval|n_evals|n_iter|n_max_gen|max_gen|generations)\s*=' }
         - precedes: { stopBy: end, kind: keyword_argument, regex: '^(n_gen|n_eval|n_evals|n_iter|n_max_gen|max_gen|generations)\s*=' }
+metadata:
+  fixPlan:
+    kind: replaceCallArgs
+    deleteKwargs: [n_gen, n_eval, n_evals, n_iter, n_max_gen, max_gen, generations]
+    slots:
+      - name: termination
+        kwarg: termination
+        default: '("n_gen", 100)'
 ---
 id: minimize-ignored-keyword
 language: python

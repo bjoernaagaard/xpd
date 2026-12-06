@@ -47,6 +47,11 @@ rule:
               - has: { field: name, regex: ^(sep|delimiter)$ }
               - has: { field: value, regex: '^r?["''](..+)["'']$' }
               - not: { has: { field: value, regex: '^r?["'']\\s\+["'']$' } }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [engine]
 ---
 id: read-csv-slow-option
 language: python
@@ -60,6 +65,14 @@ rule:
   inside:
     kind: argument_list
     inside: { kind: call, has: { field: function, regex: '(^|\.)(read_csv|read_table)$' } }
+metadata:
+  fixPlan:
+    kind: replaceCallArgs
+    deleteKwargs: [low_memory]
+    slots:
+      - name: dtype
+        kwarg: dtype
+        default: "{}"
 ---
 id: read-csv-slow-option
 language: python
@@ -70,4 +83,12 @@ rule:
   has: { field: arguments, has: { kind: keyword_argument, regex: '^(sep|delimiter)\s*=\s*None$' } }
 constraints:
   PD: { regex: '^(pd|pandas)$' }
-
+metadata:
+  fixPlan:
+    kind: chooseKwargEnum
+    kwarg: sep
+    replaceExisting: true
+    choices:
+      - '","'
+      - '"\t"'
+      - '";"'

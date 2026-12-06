@@ -20,6 +20,11 @@ rule:
 constraints:
   M: { regex: '(^|\.)make_scorer$' }
   S: { regex: '(^|\.)(p_percent_score|equal_opportunity_score|correlation_score|subset_score)$' }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "scorer"
 ---
 id: scorer-called-as-metric
 language: python
@@ -32,3 +37,8 @@ constraints:
   S: { regex: '^(p_percent_score|equal_opportunity_score)$' }
   Y: { kind: identifier, regex: '^(y|Y|y_?(true|test|val|valid|train)|labels?|targets?)$' }
   P: { kind: identifier }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "scorer(sensitive_column)(model, X, y)"

@@ -49,3 +49,7 @@ metadata:
   rewrite:
     op: callEdit
     deleteKwarg: [distribution, n_samples]
+  fixPlan:
+    kind: injectCallArg
+    targetKwarg: learner
+    defaultValue: learner

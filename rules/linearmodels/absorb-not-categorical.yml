@@ -51,3 +51,8 @@ rule:
     - not: { inside: { kind: module, stopBy: end, regex: 'category|Categorical|\bcut\(' } }
 utils:
   lm-class: { any: [{ regex: '(^|\.)(AbsorbingLS)$' }] }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "AbsorbingLS(y, X, absorb=cats.astype('category'))"

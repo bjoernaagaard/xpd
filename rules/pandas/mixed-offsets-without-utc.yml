@@ -29,3 +29,8 @@ rule:
       - has: { any: [{ kind: dictionary_splat }, { kind: list_splat }, { kind: comment }, { kind: line_continuation }] }
 constraints:
   F: { regex: '^(pd|pandas)\.to_datetime$' }
+metadata:
+  fixPlan:
+    kind: injectCallArg
+    targetKwarg: utc
+    defaultValue: "True"

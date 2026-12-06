@@ -50,3 +50,8 @@ rule:
 constraints:
   PD: { regex: '^(pd|pandas)$' }
   C: { kind: string }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: statement
+    defaultValue: "df = pd.read_parquet(path, filters=[(col, '>', val)])"

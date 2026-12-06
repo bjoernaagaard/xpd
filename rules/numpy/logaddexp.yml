@@ -42,6 +42,11 @@ rule: { pattern: $NP.log($NP.sum($NP.exp($X))) }
 constraints:
   NP: { regex: '^(np|numpy)$' }
   X: { not: { regex: '\bmax\b' }, any: [{ kind: call }, { has: { stopBy: end, kind: call } }] }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    defaultValue: "scipy.special.logsumexp(x)"
 ---
 id: logaddexp
 language: python
@@ -70,3 +75,7 @@ rule:
 constraints:
   NP: { regex: '^(np|numpy)$' }
   X: { not: { regex: '\bmax\b' } }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    defaultValue: "scipy.special.softmax(x)"
