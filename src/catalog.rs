@@ -1,6 +1,6 @@
 //! The rule catalog of one project: the packs that ship with xpd, the project's own rules, and
-//! xpd's rule about suppression comments. `xpd check`, `xpd rules`, the hook and the language
-//! server all read their rules from it.
+//! xpd's rule about suppression comments. `xpd check` and the language server both read their
+//! rules from it.
 
 mod local;
 
@@ -246,7 +246,9 @@ impl Catalog {
         for selector in &filters.rules {
             let modules = pack::selector_modules(selector, installed)?;
             if modules.is_empty() && !catalog.knows_selector(selector) {
-                bail!("no rule or package is named {selector}. `xpd find --kind rule` lists them");
+                bail!(
+                    "no rule or package is named {selector}. Run `xpd find \"<query>\" --kind rule` to search rules"
+                );
             }
             selected.extend(modules);
         }
@@ -478,7 +480,9 @@ impl Catalog {
             .retain(|pack| pack.unused_suppression().is_none());
         for selector in &filters.rules {
             if !self.knows_selector(selector) {
-                bail!("no rule or package is named {selector}. `xpd find --kind rule` lists them");
+                bail!(
+                    "no rule or package is named {selector}. Run `xpd find \"<query>\" --kind rule` to search rules"
+                );
             }
         }
         self.filters = filters.clone();
