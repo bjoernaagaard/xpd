@@ -1,9 +1,11 @@
 //! Workspace probes, shell checks, benchmarks, and git queries for recorded ledger runs.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::Arc;
 use std::time::Instant;
 
 use anyhow::{Context, Result, ensure};
@@ -18,7 +20,7 @@ use super::model_evidence::ModelEvidence;
 use super::run_journal::{
     BenchTiming, JournalBench, JournalCheck, RunJournal, Timing, WorkloadSource,
 };
-use super::workflow_registry::{CheckDeterminismPolicy, WorkflowId};
+use super::workflow_registry::WorkflowId;
 use super::{git_repository, walk_code_files};
 
 /// How much of the output of a failed check the journal keeps.
@@ -285,64 +287,81 @@ fn measure_bench_in(folder: &Path, command: &str, runs: usize) -> Result<Timing>
     })
 }
 
-/// Tracked files changed between `current` and `head` in `top`, memoized through Salsa.
+const COMMIT_DIFF_CAP: usize = 2048;
+
+struct CommitDiffCache {
+    order: VecDeque<String>,
+    entries: BTreeMap<String, Arc<[String]>>,
+}
+
+impl CommitDiffCache {
+    fn new() -> Self {
+        Self {
+            order: VecDeque::new(),
+            entries: BTreeMap::new(),
+        }
+    }
+
+    fn get_or_insert(
+        &mut self,
+        key: &str,
+        load: impl FnOnce() -> Result<Vec<String>>,
+    ) -> Result<Arc<[String]>> {
+        if let Some(cached) = self.entries.get(key) {
+            return Ok(Arc::clone(cached));
+        }
+        let changed: Arc<[String]> = Arc::from(load()?);
+        if self.entries.len() >= COMMIT_DIFF_CAP
+            && let Some(oldest) = self.order.pop_front()
+        {
+            self.entries.remove(&oldest);
+        }
+        self.order.push_back(key.to_owned());
+        self.entries.insert(key.to_owned(), Arc::clone(&changed));
+        Ok(changed)
+    }
+}
+
+thread_local! {
+    static COMMIT_DIFF_CACHE: RefCell<CommitDiffCache> = RefCell::new(CommitDiffCache::new());
+}
+
+/// Tracked files changed between `current` and `head` in `top`, memoized in a bounded thread-local cache.
 pub(super) fn diff_changed_files(
     top: &Path,
     current: &str,
     head: &str,
 ) -> Result<BTreeSet<String>> {
     let key = format!("{}:{current}..{head}", top.display());
-    let changed = super::salsa_db::cached_commit_diff(&key, || {
-        let diff = git::output(top, &["diff", "--name-only", current, head])?;
-        Ok(diff
-            .lines()
-            .map(str::trim)
-            .filter(|line| !line.is_empty())
-            .map(|line| line.replace('\\', "/"))
-            .collect())
+    let changed = COMMIT_DIFF_CACHE.with(|cell| {
+        cell.borrow_mut().get_or_insert(&key, || {
+            let diff = git::output(top, &["diff", "--name-only", current, head])?;
+            Ok(diff
+                .lines()
+                .map(str::trim)
+                .filter(|line| !line.is_empty())
+                .map(|line| line.replace('\\', "/"))
+                .collect())
+        })
     })?;
     Ok(changed.iter().cloned().collect())
 }
 
 pub(super) fn broken_checks_in<'a>(
     folder: &Path,
-    workflow: WorkflowId,
+    _workflow: WorkflowId,
     checks: impl IntoIterator<Item = (&'a str, bool)>,
 ) -> Vec<String> {
-    let repeat_first =
-        workflow.spec().check_determinism == CheckDeterminismPolicy::RepeatFirstStdoutHash;
     let mut broken = Vec::new();
-    let mut first = None;
-    for (index, (command, passed)) in checks.into_iter().enumerate() {
-        if passed || (repeat_first && index == 0) {
+    for (command, passed) in checks {
+        if passed {
             match check_output(folder, command) {
-                Ok(output) => {
-                    if passed && !output.status.success() {
-                        broken.push(format!("{command}\n{}", check_text(&output)));
-                    }
-                    if repeat_first && index == 0 {
-                        first = Some((command, output));
-                    }
+                Ok(output) if !output.status.success() => {
+                    broken.push(format!("{command}\n{}", check_text(&output)));
                 }
+                Ok(_) => {}
                 Err(error) => broken.push(format!("{command}\ncannot start: {error}")),
             }
-        }
-    }
-    if broken.is_empty()
-        && let Some((command, output)) = first
-    {
-        use sha2::{Digest as _, Sha256};
-
-        match check_output(folder, command) {
-            Ok(repeat)
-                if repeat.status == output.status
-                    && Sha256::digest(&repeat.stdout) == Sha256::digest(&output.stdout) => {}
-            Ok(_) => broken.push(format!(
-                "determinism repeat disagreed for {command}: exit status or stdout changed"
-            )),
-            Err(error) => broken.push(format!(
-                "determinism repeat could not run {command}: {error}"
-            )),
         }
     }
     broken
@@ -502,7 +521,7 @@ pub(super) enum ModuleReviewScope {
     reason = "Start stage captures CLI flags and probes before creating the initial RunJournal."
 )]
 pub(super) fn build_initial_journal(
-    workflow: WorkflowId,
+    _workflow: WorkflowId,
     workspace: &RunWorkspace,
     here: &Path,
     paths: &[PathBuf],
@@ -539,13 +558,7 @@ pub(super) fn build_initial_journal(
         StartMode::WorkingTree => snapshot_working_tree(&workspace.top, &head, &paths)?,
     };
     let lines = count_lines(&paths);
-    let workload = match (bench, adapter.as_ref()) {
-        (Some((command, runs)), _) => Some((WorkloadSource::BenchCommand, command, runs)),
-        (None, Some(adapter_spec)) if workflow.spec().benchmark.requires_workload() => {
-            Some((WorkloadSource::Adapter, adapter_spec.clone(), 1))
-        }
-        _ => None,
-    };
+    let workload = bench.map(|(command, runs)| (WorkloadSource::BenchCommand, command, runs));
     let bench = workload
         .map(|(source, command, runs)| -> Result<JournalBench> {
             let timing = measure_workload_in(&workspace.top, source, &command, runs)?;

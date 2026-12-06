@@ -425,35 +425,21 @@ fn collect_package_unreferenced<'a>(
             continue;
         }
         let file = &files[*file_idx];
-        if direct_test_ref[slot] {
-            symbol_reach::push_symbol_finding(
-                findings,
-                UntangleKind::TestOnlyHelper,
-                file.key(),
-                &file.shown,
-                &def.name,
-                def.line,
-                format!(
-                    "Production definition `{}` is only referenced by test files.",
-                    def.name
-                ),
-            );
-        } else if !test_live[slot] {
-            let scope_note = if def.is_exported && scope != PackageExportScope::Main {
-                "in the surveyed Go packages"
-            } else {
-                "in this Go package"
-            };
-            symbol_reach::push_symbol_finding(
-                findings,
-                UntangleKind::Unreferenced,
-                file.key(),
-                &file.shown,
-                &def.name,
-                def.line,
-                format!("No live code path {scope_note} reaches `{}`.", def.name),
-            );
+        if direct_test_ref[slot] || test_live[slot] {
+            continue;
         }
+        let scope_note = if def.is_exported && scope != PackageExportScope::Main {
+            "in the surveyed Go packages"
+        } else {
+            "in this Go package"
+        };
+        symbol_reach::push_symbol_finding(
+            findings,
+            UntangleKind::Unreferenced,
+            &file.shown,
+            def.line,
+            format!("No live code path {scope_note} reaches `{}`.", def.name),
+        );
     }
 }
 

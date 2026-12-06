@@ -20,26 +20,25 @@ use super::workflow_registry::{BenchmarkPolicy, FeatureEvidencePolicy, WorkflowI
 
 /// Maximum allowed slowdown factor on `--bench` before a gate rejects a fix as a regression.
 const MAX_SLOWDOWN: f64 = 1.15;
-/// Minimum speedup factor required for a fix whose goal is `faster` or `both`, or any `--bench`
-/// fix in a workflow with `BenchmarkPolicy::RequireSpeedup`.
+/// Minimum speedup factor required for a fix whose goal is `faster` or `both`.
 const MIN_SPEEDUP: f64 = 0.98;
 
 /// Structured timing judgment preserving ranges, spread, measured samples, and exact verdict.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct TimingVerdict {
-    pub kept: bool,
-    pub verdict: String,
-    pub workload: String,
-    pub unit: String,
-    pub before_range_ms: [f64; 2],
-    pub after_range_ms: [f64; 2],
-    pub before_spread_ms: f64,
-    pub after_spread_ms: f64,
+pub(crate) struct TimingVerdict {
+    pub(crate) kept: bool,
+    pub(crate) verdict: String,
+    pub(crate) workload: String,
+    pub(crate) unit: String,
+    pub(crate) before_range_ms: [f64; 2],
+    pub(crate) after_range_ms: [f64; 2],
+    pub(crate) before_spread_ms: f64,
+    pub(crate) after_spread_ms: f64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub before_samples_ms: Option<Vec<f64>>,
+    pub(crate) before_samples_ms: Option<Vec<f64>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub after_samples_ms: Option<Vec<f64>>,
-    pub reason: String,
+    pub(crate) after_samples_ms: Option<Vec<f64>>,
+    pub(crate) reason: String,
 }
 
 fn round_spread(min_ms: f64, max_ms: f64) -> f64 {
@@ -216,37 +215,6 @@ fn judge_workloads_verdict(
     )
 }
 
-/// Evaluates a JSON payload `{before, after, require_speedup?}` through [`judge_timing_verdict`].
-///
-/// # Errors
-///
-/// Returns an error when `input` is not valid JSON matching the `{before, after}` timing shape.
-pub fn judge_timing_json(input: &str) -> Result<TimingVerdict> {
-    #[derive(Deserialize)]
-    struct PairInput {
-        before: BenchTiming,
-        after: BenchTiming,
-        #[serde(default = "default_true")]
-        require_speedup: bool,
-    }
-    fn default_true() -> bool {
-        true
-    }
-    let parsed: PairInput =
-        serde_json::from_str(input).context("invalid JSON for judge-timing differential input")?;
-    let (speedup, policy) = if parsed.require_speedup {
-        (Speedup::Required, BenchmarkPolicy::RequireSpeedup)
-    } else {
-        (Speedup::Optional, BenchmarkPolicy::NonOverlappingSlowdown)
-    };
-    Ok(judge_timing_verdict(
-        &parsed.before,
-        &parsed.after,
-        speedup,
-        policy,
-    ))
-}
-
 /// Judges the timing of a fix. With a workload for each name, every workload is judged on its
 /// own: none may regress, and when a speedup is needed at least one workload must prove it.
 /// Without workloads, such as for `--bench` or a journal written before workloads were
@@ -282,25 +250,18 @@ struct Slowdown {
 }
 
 impl Slowdown {
-    /// For a total: under a strict policy any slowdown of the median, and otherwise one of more
-    /// than 5 ms whose timings do not overlap.
-    fn of_total(policy: BenchmarkPolicy) -> Self {
-        let strict = policy == BenchmarkPolicy::RequireSpeedup;
+    /// For a total: a slowdown of more than 5 ms whose timings do not overlap.
+    fn of_total(_policy: BenchmarkPolicy) -> Self {
         Self {
-            floor_ms: if strict { 0.0 } else { 5.0 },
-            apart: !strict,
+            floor_ms: 5.0,
+            apart: true,
         }
     }
 
-    /// For one workload of several, whose own noise is larger than a total's: timings that do
-    /// not overlap always, and more than 5 ms unless the policy is strict.
-    fn of_workload(policy: BenchmarkPolicy) -> Self {
+    /// For one workload of several: timings that do not overlap and differ by more than 5 ms.
+    fn of_workload(_policy: BenchmarkPolicy) -> Self {
         Self {
-            floor_ms: if policy == BenchmarkPolicy::RequireSpeedup {
-                0.0
-            } else {
-                5.0
-            },
+            floor_ms: 5.0,
             apart: true,
         }
     }
@@ -562,7 +523,7 @@ fn judge_fix_scoped(evidence: &GateEvidence<'_>, scope: JudgeScope) -> Result<Co
             Some((before, after)) => judge_timing(
                 before,
                 after,
-                if wants_faster || spec.benchmark.requires_speedup() {
+                if wants_faster {
                     Speedup::Required
                 } else {
                     Speedup::Optional

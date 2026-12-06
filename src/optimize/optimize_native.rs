@@ -12,11 +12,9 @@ use super::{Kind, SourceFinding};
 pub(super) fn findings(root: &Root, language: SupportLang) -> Vec<SourceFinding> {
     let module = root.root();
     let slices = native_code::go_import_alias(&module, "slices");
-    let function: fn(&Node<'_>) -> bool = match language {
-        SupportLang::Go => go_function,
-        SupportLang::Rust => rust_function,
-        _ => return Vec::new(),
-    };
+    if !matches!(language, SupportLang::Go | SupportLang::Rust) {
+        return Vec::new();
+    }
     module
         .dfs()
         .filter_map(|node| {
@@ -28,12 +26,6 @@ pub(super) fn findings(root: &Root, language: SupportLang) -> Vec<SourceFinding>
             Some(SourceFinding {
                 kind,
                 line: node.start_pos().line() + 1,
-                function: node
-                    .ancestors()
-                    .find(function)
-                    .and_then(|scope| scope.field("name"))
-                    .map(|name| name.text().into_owned()),
-                expression: node.text().split_whitespace().collect::<Vec<_>>().join(" "),
                 evidence: Cow::Borrowed(evidence),
             })
         })

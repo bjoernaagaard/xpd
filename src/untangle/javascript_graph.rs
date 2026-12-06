@@ -67,10 +67,6 @@ impl Module {
             imports,
         }
     }
-
-    pub(super) fn key(&self) -> &str {
-        self.tracked.as_deref().unwrap_or(&self.shown)
-    }
 }
 
 struct ResolvedJsGraph {
@@ -88,7 +84,6 @@ pub(super) fn module_graph(
     modules: &[Module],
     tree: Tree<'_>,
     listing: &Listing,
-    changes: &HashMap<&str, Vec<usize>>,
 ) -> (Vec<ModuleImportEdge>, Vec<Finding>) {
     if modules.is_empty() {
         return (Vec::new(), Vec::new());
@@ -102,7 +97,6 @@ pub(super) fn module_graph(
     let graph = resolve_js_graph(modules, &index, tree, listing, &mut tsconfig_cache);
 
     let mut findings = cycle_findings(modules, &graph.edges);
-    findings.extend(volatile_findings(modules, &graph.edges, changes));
     findings.extend(orphaned_findings(
         modules,
         &graph.importers,
@@ -124,29 +118,6 @@ pub(super) fn module_graph(
     ));
 
     (graph.edges, findings)
-}
-
-fn volatile_findings(
-    modules: &[Module],
-    edges: &[ModuleImportEdge],
-    changes: &HashMap<&str, Vec<usize>>,
-) -> Vec<Finding> {
-    let volatile_input = edges.iter().filter_map(|edge| {
-        let caller = &modules[edge.from];
-        let target = &modules[edge.to];
-        if caller.facts.zone != JsZone::Production || is_index_module(&caller.path) {
-            return None;
-        }
-        module_graph::volatile_edge(
-            &caller.shown,
-            caller.key(),
-            caller.tracked.as_deref(),
-            &target.shown,
-            target.key(),
-            target.tracked.as_deref(),
-        )
-    });
-    module_graph::volatile_edges(volatile_input, changes)
 }
 
 fn resolve_js_graph(
@@ -251,19 +222,12 @@ fn cycle_findings(modules: &[Module], edges: &[ModuleImportEdge]) -> Vec<Finding
     dependency_cycles(modules.len(), &eager)
         .into_iter()
         .map(|cycle| {
-            let mut keys: Vec<_> = cycle.iter().map(|&index| modules[index].key()).collect();
-            keys.sort_unstable();
             let mut places: Vec<_> = cycle
                 .iter()
                 .map(|&index| FindingPlace::file(&modules[index].shown))
                 .collect();
             places.sort();
-            module_graph::import_cycle_finding(
-                "javascript-cycle",
-                Some(&keys),
-                "JavaScript or TypeScript",
-                places,
-            )
+            module_graph::import_cycle_finding("JavaScript or TypeScript", places)
         })
         .collect()
 }
@@ -295,7 +259,6 @@ fn orphaned_findings(
             continue;
         }
         findings.push(module_graph::orphaned_module_finding(
-            module.key(),
             &module.shown,
             module.lines,
             "JavaScript or TypeScript",
@@ -340,7 +303,6 @@ fn single_use_findings(
             continue;
         }
         findings.push(module_graph::single_use_module_finding(
-            module.key(),
             &module.shown,
             &sole.shown,
             module.lines,

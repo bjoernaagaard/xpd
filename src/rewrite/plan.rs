@@ -31,7 +31,6 @@ use crate::workspace::Workspace;
 pub(crate) enum EvidenceKind {
     GroupCandidates,
     ColumnCandidates,
-    SeedCandidates,
     ScopeVariables,
 }
 
@@ -138,11 +137,6 @@ pub(crate) enum FixPlanSpec {
     },
     DeferImportSideEffect,
     MigrateScopeRng,
-    AddProjectDependency {
-        package: String,
-        #[serde(default)]
-        group: Option<String>,
-    },
     ReplaceNode {
         #[serde(default)]
         choices: Vec<String>,
@@ -185,7 +179,6 @@ impl FixPlanSpec {
             Self::RewriteCallTarget { .. } => "rewrite-call-target",
             Self::DeferImportSideEffect => "defer-import-side-effect",
             Self::MigrateScopeRng => "migrate-scope-rng",
-            Self::AddProjectDependency { .. } => "add-project-dependency",
             Self::ReplaceNode { .. } => "replace-node",
             Self::RefactorBrief { .. } => "refactor-brief",
         }
@@ -522,27 +515,6 @@ fn build_plan_details(
         }
         FixPlanSpec::DeferImportSideEffect => defer_side_effect_details(tree, source, node),
         FixPlanSpec::MigrateScopeRng => migrate_rng_details(node),
-        FixPlanSpec::AddProjectDependency { package, group } => {
-            let grp = group.as_deref().unwrap_or("dependencies");
-            (
-                vec![
-                    HoleSpec {
-                        name: "package".to_owned(),
-                        kind: "string".to_owned(),
-                        choices: Vec::new(),
-                        default: Some(json!(package)),
-                    },
-                    HoleSpec {
-                        name: "group".to_owned(),
-                        kind: "enum".to_owned(),
-                        choices: vec!["dependencies".to_owned(), "dev".to_owned()],
-                        default: Some(json!(grp)),
-                    },
-                ],
-                json!({ "package": package, "group": grp }),
-                vec![json!({ "package": package, "group": grp })],
-            )
-        }
         FixPlanSpec::ReplaceNode {
             choices,
             default_value,
@@ -862,15 +834,6 @@ fn score_candidate(name: &str, kind: EvidenceKind) -> usize {
                 80
             } else {
                 10
-            }
-        }
-        EvidenceKind::SeedCandidates => {
-            if low == "seed" || low == "random_state" || low == "rng" {
-                100
-            } else if low.contains("seed") || low.contains("rng") {
-                70
-            } else {
-                0
             }
         }
         EvidenceKind::ScopeVariables => 10,

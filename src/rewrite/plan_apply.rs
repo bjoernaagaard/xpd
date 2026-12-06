@@ -11,7 +11,7 @@ use serde_json::Value;
 
 use super::call_edit::{insert_kwarg, insert_positional_arg, replace_kwarg_value, target_call};
 use super::files::{ByteEdit, FileEdit, apply_byte_edits, validate_python_syntax};
-use super::move_module::{SyntaxCheck, apply_move_plan, plan_move_module};
+use super::move_module::{apply_move_plan, plan_move_module};
 use super::plan::{
     AnswerBundle, FixPlanSpec, PlanAnswer, PlanItem, SchemaTargetMode, collect_plans,
     enclosing_refactor_target, node_at_range, resolve_replace_target, sha256_hex,
@@ -123,7 +123,7 @@ pub(crate) fn apply_answers(
         write_single_file_updates(root, &originals, single_file_edits, manifest_updates)?;
     let mut moved = Vec::new();
     for (from, to) in pending_moves {
-        let mut plan = plan_move_module(root, &from, &to, SyntaxCheck::Validate)?;
+        let mut plan = plan_move_module(root, &from, &to)?;
         let touched = plan.updates.len() + 1;
         apply_move_plan(&mut plan)?;
         files_changed += touched;
@@ -366,9 +366,6 @@ fn execute_single_file_plan(
         }
         FixPlanSpec::DeferImportSideEffect => apply_defer_plan(source, node, answer),
         FixPlanSpec::MigrateScopeRng => apply_migrate_rng_plan(source, node, answer),
-        FixPlanSpec::AddProjectDependency { .. } => {
-            bail!("add-project-dependency plans target pyproject.toml manifests, not Python ASTs")
-        }
         FixPlanSpec::ReplaceNode {
             choices, target, ..
         } => apply_replace_node_plan(tree, node, choices, *target, answer),

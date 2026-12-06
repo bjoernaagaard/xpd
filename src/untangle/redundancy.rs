@@ -242,7 +242,7 @@ pub(super) fn default_arguments_from_facts(
     let mut findings = Vec::new();
     let mut defaults = None;
     let fact_refs: Vec<&DefaultArgFacts> = files.iter().map(|(_, _, facts)| *facts).collect();
-    for &(shown, tracked, facts) in files {
+    for &(shown, _tracked, facts) in files {
         for keyword in &facts.keywords {
             let defaults = match &mut defaults {
                 Some(defaults) => defaults,
@@ -251,15 +251,10 @@ pub(super) fn default_arguments_from_facts(
             let Some(evidence) = defaults.passed(keyword, &facts.packages)? else {
                 continue;
             };
-            let callee = match &keyword.callee {
-                Callee::Symbol(name) | Callee::Method(name) => name,
-            };
             findings.push(Finding {
                 kind: UntangleKind::DefaultArgument,
-                key: format!("{}\n{callee}\n{}", tracked.unwrap_or(shown), keyword.name),
                 places: vec![FindingPlace::line(shown, keyword.line)],
                 evidence,
-                weight: 1,
             });
         }
     }

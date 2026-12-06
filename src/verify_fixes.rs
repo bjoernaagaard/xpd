@@ -167,12 +167,7 @@ fn verify_rename_module_plan(
         .disk
         .map_or_else(|| root.join(file.path), std::path::Path::to_path_buf);
     let to = root.join(new_path);
-    match crate::rewrite::move_module::plan_move_module(
-        root,
-        &from,
-        &to,
-        crate::rewrite::move_module::SyntaxCheck::Validate,
-    ) {
+    match crate::rewrite::move_module::plan_move_module(root, &from, &to) {
         Ok(_) => result.plans_verified += 1,
         Err(error) => result.failures.push(Failure {
             file: file.path.to_owned(),

@@ -16,23 +16,6 @@ pub(crate) struct KwargInsert {
     pub(crate) value: String,
 }
 
-/// Maps literal values of one keyword argument to replacement expressions.
-#[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(crate) struct KwargValueMap {
-    #[serde(default)]
-    pub(crate) target: Option<String>,
-    pub(crate) values: BTreeMap<String, String>,
-}
-
-/// Renames a boolean keyword argument and logically inverts its value.
-#[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(crate) struct KwargInvert {
-    pub(crate) from: String,
-    pub(crate) to: String,
-}
-
 /// Converts a positional argument at `index` into keyword `name`.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -72,25 +55,13 @@ pub(crate) struct CallEditSpec {
     #[serde(default)]
     pub(crate) abs_kwarg: Vec<String>,
     #[serde(default)]
-    pub(crate) abs_positional: Vec<usize>,
-    #[serde(default)]
-    pub(crate) unwrap_kwarg_call: BTreeMap<String, Vec<String>>,
-    #[serde(default)]
     pub(crate) rename_kwarg: BTreeMap<String, String>,
     #[serde(default)]
     pub(crate) delete_kwarg: Vec<String>,
     #[serde(default)]
     pub(crate) delete_positional: Vec<usize>,
     #[serde(default)]
-    pub(crate) map_kwarg_value: BTreeMap<String, KwargValueMap>,
-    #[serde(default)]
-    pub(crate) invert_bool_kwarg: Option<KwargInvert>,
-    #[serde(default)]
     pub(crate) positional_to_kwarg: Option<PositionalToKwarg>,
-    #[serde(default)]
-    pub(crate) positional_to_kwargs: Vec<PositionalToKwarg>,
-    #[serde(default)]
-    pub(crate) chain_method: Option<String>,
 }
 
 /// Finds the enclosing `call` node for a matched call, callee attribute, or argument node.
@@ -186,12 +157,6 @@ pub(crate) fn apply_call_edit(
             &pending_inserts,
         )?);
     }
-    if let Some(chain) = &spec.chain_method {
-        edits.push(Replacement {
-            range: call.range().end..call.range().end,
-            text: chain.clone(),
-        });
-    }
     if edits.is_empty() {
         return None;
     }
@@ -251,44 +216,6 @@ fn apply_callee_and_kwarg_updates(
             }
         }
     }
-    for (kw_name, mapping) in &spec.map_kwarg_value {
-        let dest = mapping.target.as_deref().unwrap_or(kw_name.as_str());
-        if dest != kw_name && existing_kwargs.iter().any(|k| k == dest) {
-            return None;
-        }
-        for kw in items.iter().filter(|n| n.kind() == "keyword_argument") {
-            let (Some(name_node), Some(val_node)) = (kw.field("name"), kw.field("value")) else {
-                continue;
-            };
-            if name_node.text() != *kw_name {
-                continue;
-            }
-            let key = val_node.text();
-            let replacement = mapping.values.get(key.as_ref())?;
-            edits.push(Replacement {
-                range: kw.range(),
-                text: format!("{dest}={replacement}"),
-            });
-        }
-    }
-    if let Some(invert) = &spec.invert_bool_kwarg {
-        if invert.to != invert.from && existing_kwargs.iter().any(|k| k == &invert.to) {
-            return None;
-        }
-        for kw in items.iter().filter(|n| n.kind() == "keyword_argument") {
-            let (Some(name_node), Some(val_node)) = (kw.field("name"), kw.field("value")) else {
-                continue;
-            };
-            if name_node.text() != invert.from {
-                continue;
-            }
-            let inverted = invert_python_bool(&val_node);
-            edits.push(Replacement {
-                range: kw.range(),
-                text: format!("{}={inverted}", invert.to),
-            });
-        }
-    }
     Some(())
 }
 
@@ -305,27 +232,19 @@ fn apply_positional_and_deletes(
         || !spec.delete_positional.is_empty()
         || !spec.rename_kwarg.is_empty()
         || spec.rename_call.is_some();
-    for pos in spec
-        .positional_to_kwarg
-        .iter()
-        .chain(spec.positional_to_kwargs.iter())
-    {
+    if let Some(pos) = &spec.positional_to_kwarg {
         if existing_kwargs.iter().any(|k| k == &pos.name) {
-            if has_other_ops {
-                continue;
+            if !has_other_ops {
+                return None;
             }
+        } else if let Some(arg) = positional.get(pos.index) {
+            edits.push(Replacement {
+                range: arg.range().start..arg.range().start,
+                text: format!("{}=", pos.name),
+            });
+        } else if !has_other_ops {
             return None;
         }
-        let Some(arg) = positional.get(pos.index) else {
-            if has_other_ops {
-                continue;
-            }
-            return None;
-        };
-        edits.push(Replacement {
-            range: arg.range().start..arg.range().start,
-            text: format!("{}=", pos.name),
-        });
     }
     let mut delete_indices: Vec<usize> = items
         .iter()
@@ -475,7 +394,7 @@ fn apply_upserts_and_transforms(
 fn apply_abs_and_unwraps(
     spec: &CallEditSpec,
     items: &[Node<'_>],
-    positional: &[&Node<'_>],
+    _positional: &[&Node<'_>],
     edits: &mut Vec<Replacement>,
 ) {
     for kw_name in &spec.abs_kwarg {
@@ -487,47 +406,6 @@ fn apply_abs_and_unwraps(
                 edits.push(Replacement {
                     range: val.range(),
                     text: positive,
-                });
-            }
-        }
-    }
-    for &idx in &spec.abs_positional {
-        if let Some(arg) = positional.get(idx)
-            && let Some(positive) = strip_unary_minus(arg)
-        {
-            edits.push(Replacement {
-                range: arg.range(),
-                text: positive,
-            });
-        }
-    }
-    for (kw_name, wrappers) in &spec.unwrap_kwarg_call {
-        for kw in items.iter().filter(|n| n.kind() == "keyword_argument") {
-            if kw.field("name").is_none_or(|k| k.text() != *kw_name) {
-                continue;
-            }
-            let Some(val) = kw.field("value").filter(|v| v.kind() == "call") else {
-                continue;
-            };
-            let Some(func) = val.field("function") else {
-                continue;
-            };
-            let callee = func.text();
-            let leaf = callee.rsplit('.').next().unwrap_or(callee.as_ref());
-            if !wrappers.iter().any(|w| w == callee.as_ref() || w == leaf) {
-                continue;
-            }
-            let Some(inner_args) = val.field("arguments") else {
-                continue;
-            };
-            let inner: Vec<Node<'_>> = inner_args
-                .named_children()
-                .filter(|c| c.kind() != "comment")
-                .collect();
-            if inner.len() == 1 {
-                edits.push(Replacement {
-                    range: val.range(),
-                    text: inner[0].text().into_owned(),
                 });
             }
         }
@@ -744,18 +622,6 @@ fn delete_argument_span(
         range: delete_range,
         text: String::new(),
     })
-}
-
-fn invert_python_bool(val: &Node<'_>) -> String {
-    match val.kind().as_ref() {
-        "true" => "False".to_owned(),
-        "false" => "True".to_owned(),
-        "not_operator" => val.field("argument").map_or_else(
-            || format!("not ({})", val.text()),
-            |arg| arg.text().into_owned(),
-        ),
-        _ => format!("not ({})", val.text()),
-    }
 }
 
 fn first_comma_outside_comments(text: &str) -> Option<usize> {

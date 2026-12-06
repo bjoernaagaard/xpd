@@ -811,34 +811,19 @@ fn collect_unreferenced_findings(
         if prod_live[def_idx] {
             continue;
         }
-        let (kind, evidence) = if direct_test_ref[def_idx] {
-            (
-                UntangleKind::TestOnlyHelper,
-                format!(
-                    "Production export `{}` is only referenced by test files.",
-                    def.name
-                ),
-            )
-        } else if !test_live[def_idx] {
-            let scope_note = match def.exported {
-                ExportKind::Private => "in this module",
-                ExportKind::Named | ExportKind::Default => "in the surveyed JS/TS files",
-            };
-            (
-                UntangleKind::Unreferenced,
-                format!("No live code path {scope_note} reaches `{}`.", def.name),
-            )
-        } else {
+        if direct_test_ref[def_idx] || test_live[def_idx] {
             continue;
+        }
+        let scope_note = match def.exported {
+            ExportKind::Private => "in this module",
+            ExportKind::Named | ExportKind::Default => "in the surveyed JS/TS files",
         };
         symbol_reach::push_symbol_finding(
             findings,
-            kind,
-            module.key(),
+            UntangleKind::Unreferenced,
             &module.shown,
-            &def.name,
             def.line,
-            evidence,
+            format!("No live code path {scope_note} reaches `{}`.", def.name),
         );
     }
 }

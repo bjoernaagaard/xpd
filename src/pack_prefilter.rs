@@ -9,7 +9,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::Value;
 
 /// The Rust literal of the token groups of each document, as `RuleSource::doc_tokens` holds them.
-pub fn doc_tokens_literal(documents: &[Value], pack_utils: &BTreeMap<String, Value>) -> String {
+pub(crate) fn doc_tokens_literal(
+    documents: &[Value],
+    pack_utils: &BTreeMap<String, Value>,
+) -> String {
     documents
         .iter()
         .map(|doc| {
@@ -29,7 +32,10 @@ pub fn doc_tokens_literal(documents: &[Value], pack_utils: &BTreeMap<String, Val
 
 /// The token groups of one rule document, resolving `matches` through its own and the pack's
 /// utility rules, sorted most selective first and capped at four.
-pub fn extract_doc_groups(doc: &Value, pack_utils: &BTreeMap<String, Value>) -> Vec<Vec<String>> {
+pub(crate) fn extract_doc_groups(
+    doc: &Value,
+    pack_utils: &BTreeMap<String, Value>,
+) -> Vec<Vec<String>> {
     let Some(rule) = doc.get("rule") else {
         return Vec::new();
     };
@@ -61,42 +67,8 @@ fn normalize_groups(groups: &mut Vec<Vec<String>>) {
     groups.truncate(4);
 }
 
-/// Whether a token occurs in nearly every Python file, so a group of only it filters nothing.
-pub fn is_generic_token(token: &str) -> bool {
-    matches!(
-        token,
-        "in" | "is"
-            | "or"
-            | "as"
-            | "if"
-            | "for"
-            | "not"
-            | "and"
-            | "def"
-            | "from"
-            | "import"
-            | "return"
-            | "with"
-            | "True"
-            | "False"
-            | "None"
-            | "self"
-            | "df"
-            | "np"
-            | "pd"
-            | "plt"
-            | "fig"
-            | "ax"
-            | "fit"
-            | "get"
-            | "set"
-            | "len"
-            | "str"
-            | "int"
-            | "list"
-            | "dict"
-            | "range"
-    )
+fn is_generic_token(token: &str) -> bool {
+    crate::pack_names::is_generic_token(token)
 }
 
 fn extract_rule_groups<'a>(

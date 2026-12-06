@@ -25,14 +25,6 @@ pub(super) struct SurveyedModule {
     pub(super) facts: ModuleFacts,
 }
 
-impl SurveyedModule {
-    /// The path that names the module in the id of a finding: the one git tracks, so that the
-    /// id is the same at another commit.
-    pub(super) fn key(&self) -> &str {
-        self.tracked.as_deref().unwrap_or(&self.shown)
-    }
-}
-
 /// Syntax and structural facts extracted from one Python file in isolation.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub(super) struct ModuleFacts {
@@ -171,18 +163,15 @@ pub(super) fn extract_module_facts(
 /// Computes all cross-module untangle findings across the surveyed Python modules.
 pub(super) fn cross_module_findings(
     modules: &[SurveyedModule],
-    changes: &HashMap<&str, Vec<usize>>,
     entry_points: &EntryPoints,
 ) -> Vec<Finding> {
     let mut findings = Vec::new();
     let graph = ModuleImportGraph::new(modules);
     let project = ProjectSymbolIndex::new(modules);
-    findings.extend(graph.volatile(changes));
     findings.extend(graph.cycles());
     findings.extend(graph.orphaned(entry_points, &project));
     findings.extend(graph.single_use(entry_points));
     findings.extend(project.unreferenced(entry_points));
-    findings.extend(project.parameters());
     findings
 }
 

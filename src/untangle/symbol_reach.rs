@@ -1,16 +1,13 @@
 //! Project-wide Python symbol reachability, dynamic reference checks, and parameter analysis.
 
-use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 
 use crate::ledger::FindingPlace;
 use crate::syntax::Node;
 
-use super::python_facts::{FunctionParameter, ParsedCall, SurveyedModule, is_init_py};
+use super::python_facts::{ParsedCall, SurveyedModule, is_init_py};
 use super::zones::{EntryPoints, Zone};
 use super::{Finding, UntangleKind};
-
-/// The fewest calls of a function before one caller's argument is called a special case.
-const CALLS_FOR_ONE_CALLER: usize = 3;
 
 /// Cross-module symbol index counted over all surveyed Python modules.
 pub(super) struct ProjectSymbolIndex<'m> {
@@ -184,23 +181,11 @@ impl<'m> ProjectSymbolIndex<'m> {
                     continue;
                 }
                 let name = definition.name.as_str();
-                if direct_test_ref[idx] {
-                    push_symbol_finding(
-                        &mut findings,
-                        UntangleKind::TestOnlyHelper,
-                        module.key(),
-                        &module.shown,
-                        name,
-                        definition.line,
-                        format!("Production definition {name} is only referenced by test files."),
-                    );
-                } else if !test_live[idx] {
+                if !direct_test_ref[idx] && !test_live[idx] {
                     push_symbol_finding(
                         &mut findings,
                         UntangleKind::Unreferenced,
-                        module.key(),
                         &module.shown,
-                        name,
                         definition.line,
                         format!(
                             "No live code path in the surveyed Python files reaches {name}, and no documentation, notebook or Python file outside them names it."
@@ -211,100 +196,20 @@ impl<'m> ProjectSymbolIndex<'m> {
         }
         findings
     }
-
-    /// The parameters that every call gives the same value, and the ones that one call alone
-    /// passes. Only a function whose every use is a call that can be matched is judged.
-    pub(super) fn parameters(&self) -> Vec<Finding> {
-        let mut findings = Vec::new();
-        for module in self.modules {
-            for definition in &module.facts.definitions {
-                let Some(parameters) = &definition.parameters else {
-                    continue;
-                };
-                let name = definition.name.as_str();
-                let calls = self.calls.get(name).map_or(&[][..], Vec::as_slice);
-                let mentions = self.mentions.get(name).copied().unwrap_or(0);
-                let imported = self.import_mentions.get(name).copied().unwrap_or(0);
-                let only_called = self.defined.get(name) == Some(&1)
-                    && mentions == 1 + imported + calls.len()
-                    && !self.quoted.contains(name);
-                if !only_called || calls.len() < 2 {
-                    continue;
-                }
-                let Some(passed) = passed_arguments(parameters, calls) else {
-                    continue;
-                };
-                let at = FindingPlace::line(&module.shown, definition.line);
-                for (parameter, values) in parameters.iter().zip(&passed) {
-                    let count = calls.len();
-                    let parameter_name = &parameter.name;
-                    let key = format!("{}\n{name}\n{parameter_name}", module.key());
-                    if values.is_empty() && parameter.default {
-                        findings.push(Finding {
-                            kind: UntangleKind::ConstantParameter,
-                            key: key.clone(),
-                            places: vec![at.clone()],
-                            evidence: format!(
-                                "None of the {count} calls of {name} passes {parameter_name}, so it always has its default."
-                            ),
-                            weight: count,
-                        });
-                    } else if values.len() == count
-                        && let Some(value) = &values[0].1
-                        && values
-                            .iter()
-                            .all(|(_, other)| other.as_ref() == Some(value))
-                    {
-                        findings.push(Finding {
-                            kind: UntangleKind::ConstantParameter,
-                            key: key.clone(),
-                            places: vec![at.clone()],
-                            evidence: format!(
-                                "Each of the {count} calls of {name} passes {parameter_name}={value}."
-                            ),
-                            weight: count,
-                        });
-                    } else if values.len() == 1
-                        && parameter.default
-                        && count >= CALLS_FOR_ONE_CALLER
-                    {
-                        let (module, call) = calls[values[0].0];
-                        findings.push(Finding {
-                            kind: UntangleKind::OneCallerParameter,
-                            key: key.clone(),
-                            places: vec![at.clone(), FindingPlace::line(&module.shown, call.line)],
-                            evidence: format!(
-                                "One of the {count} calls of {name} passes {parameter_name}, and the others leave it at its default."
-                            ),
-                            weight: count,
-                        });
-                    }
-                }
-            }
-        }
-        findings
-    }
 }
 
-/// One call that passes a parameter: the index of the call, and the literal it passes.
-type PassedArg = (usize, Option<String>);
-
-/// Appends a single-symbol line finding (`TestOnlyHelper` or `Unreferenced`).
+/// Appends a single-symbol line finding (`Unreferenced`).
 pub(super) fn push_symbol_finding(
     findings: &mut Vec<Finding>,
     kind: UntangleKind,
-    module_key: &str,
     shown: &str,
-    name: &str,
     line: usize,
     evidence: String,
 ) {
     findings.push(Finding {
         kind,
-        key: format!("{module_key}\n{name}"),
         places: vec![FindingPlace::line(shown, line)],
         evidence,
-        weight: 1,
     });
 }
 
@@ -421,30 +326,4 @@ pub(super) fn repo_external_mentions(
             })
         })
         .reduce(|| (HashMap::new(), HashMap::new()), merge_mentions)
-}
-
-/// For each parameter, the calls that pass it. `None` when a call cannot be matched to the parameters.
-fn passed_arguments(
-    parameters: &[FunctionParameter],
-    calls: &[(&SurveyedModule, &ParsedCall)],
-) -> Option<Vec<Vec<PassedArg>>> {
-    let mut passed = vec![Vec::new(); parameters.len()];
-    let positional = parameters.iter().filter(|p| p.positional).count();
-    let names: BTreeSet<&str> = parameters.iter().map(|p| p.name.as_str()).collect();
-    for (nth, (_, call)) in calls.iter().enumerate() {
-        let fits = !call.splat
-            && call.positional.len() <= positional
-            && (call.keywords.iter()).all(|(name, _)| names.contains(name.as_str()));
-        if !fits {
-            return None;
-        }
-        for (slot, value) in call.positional.iter().enumerate() {
-            passed[slot].push((nth, value.clone()));
-        }
-        for (name, value) in &call.keywords {
-            let slot = parameters.iter().position(|p| p.name == *name)?;
-            passed[slot].push((nth, value.clone()));
-        }
-    }
-    Some(passed)
 }

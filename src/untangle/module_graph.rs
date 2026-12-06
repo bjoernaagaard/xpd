@@ -11,71 +11,12 @@ use super::symbol_reach::ProjectSymbolIndex;
 use super::zones::{EntryPoints, Zone};
 use super::{Finding, UntangleKind};
 
-/// The fewest commits of an imported module before its importer is compared with it. Below
-/// this, the history is too short to call the module volatile.
-const VOLATILE_COMMITS: usize = 8;
 /// Minimum lines before a module with zero importers is flagged as orphaned.
 const ORPHANED_MIN_LOC: usize = 10;
 /// Minimum lines for a single-use helper module to be flagged as an inlining candidate.
 const SINGLE_USE_MIN_LOC: usize = 20;
 /// Maximum lines for a single-use helper module to be flagged as an inlining candidate.
 const SINGLE_USE_MAX_LOC: usize = 300;
-
-/// One resolved import edge between two surveyed modules for volatility comparison.
-pub(super) struct VolatileEdge<'a> {
-    pub(super) importer_shown: &'a str,
-    pub(super) importer_key: &'a str,
-    pub(super) importer_tracked: &'a str,
-    pub(super) imported_shown: &'a str,
-    pub(super) imported_key: &'a str,
-    pub(super) imported_tracked: &'a str,
-    pub(super) line: Option<usize>,
-}
-
-/// Emits `VolatileImport` findings for edges whose target changed at least twice as often as
-/// the importer since the importer's first commit.
-pub(super) fn volatile_edges<'a>(
-    edges: impl IntoIterator<Item = VolatileEdge<'a>>,
-    changes: &HashMap<&str, Vec<usize>>,
-) -> Vec<Finding> {
-    let mut findings = Vec::new();
-    for edge in edges {
-        let (Some(stable), Some(volatile)) = (
-            changes.get(edge.importer_tracked),
-            changes.get(edge.imported_tracked),
-        ) else {
-            continue;
-        };
-        let Some(&first) = stable.last() else {
-            continue;
-        };
-        let stable_count = stable.len();
-        let volatile_count = volatile.iter().filter(|&&commit| commit <= first).count();
-        if volatile_count >= VOLATILE_COMMITS && volatile_count >= stable_count * 2 {
-            let place = match edge.line {
-                Some(line) => FindingPlace::line(edge.importer_shown, line),
-                None => FindingPlace::file(edge.importer_shown),
-            };
-            findings.push(Finding {
-                kind: UntangleKind::VolatileImport,
-                key: format!("{}\n{}", edge.importer_key, edge.imported_key),
-                places: vec![place],
-                evidence: format!(
-                    "{} changed in {stable_count} {} and imports {}, which changed in {volatile_count} commits in the same time.",
-                    edge.importer_shown,
-                    if stable_count == 1 {
-                        "commit"
-                    } else {
-                        "commits"
-                    },
-                    edge.imported_shown
-                ),
-                weight: volatile_count / stable_count,
-            });
-        }
-    }
-    findings
-}
 
 /// One resolved import edge between two surveyed modules.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -144,40 +85,6 @@ impl<'m> ModuleImportGraph<'m> {
             .count()
     }
 
-    /// Each import of a module that changed at least twice as often as its importer, counted
-    /// from the first commit of the importer. A test is left out, because it follows the code it
-    /// tests, and so is an `__init__.py`, which gives its own modules their public names.
-    pub(super) fn volatile(&self, changes: &HashMap<&str, Vec<usize>>) -> Vec<Finding> {
-        let mut edges = Vec::new();
-        for (importer, imports) in self.imports.iter().enumerate() {
-            let module = &self.modules[importer];
-            if module.facts.zone == Zone::Test
-                || module.facts.zone.is_generated_or_vendor()
-                || is_init_py(&module.file)
-            {
-                continue;
-            }
-            let Some(caller_tracked) = module.tracked.as_deref() else {
-                continue;
-            };
-            for (&target, &line) in imports {
-                let Some(target_tracked) = self.modules[target].tracked.as_deref() else {
-                    continue;
-                };
-                edges.push(VolatileEdge {
-                    importer_shown: &module.shown,
-                    importer_key: module.key(),
-                    importer_tracked: caller_tracked,
-                    imported_shown: &self.modules[target].shown,
-                    imported_key: self.modules[target].key(),
-                    imported_tracked: target_tracked,
-                    line: Some(line),
-                });
-            }
-        }
-        volatile_edges(edges, changes)
-    }
-
     /// Each group of modules that import one another eagerly at module level, found as the
     /// strongly connected parts of the eager import graph.
     pub(super) fn cycles(&self) -> Vec<Finding> {
@@ -215,15 +122,11 @@ impl<'m> ModuleImportGraph<'m> {
                     .collect();
                 Finding {
                     kind: UntangleKind::ImportCycle,
-                    key: (part.iter().map(|&module| self.modules[module].key()))
-                        .collect::<Vec<_>>()
-                        .join("\n"),
                     places,
                     evidence: format!(
                         "These {} modules import one another in a circle at load time, so none of them can change alone.",
                         part.len()
                     ),
-                    weight: part.len(),
                 }
             })
             .collect()
@@ -255,12 +158,7 @@ impl<'m> ModuleImportGraph<'m> {
             {
                 continue;
             }
-            findings.push(orphaned_module_finding(
-                module.key(),
-                &module.shown,
-                facts.loc,
-                "Python",
-            ));
+            findings.push(orphaned_module_finding(&module.shown, facts.loc, "Python"));
         }
         findings
     }
@@ -299,7 +197,6 @@ impl<'m> ModuleImportGraph<'m> {
                 continue;
             }
             findings.push(single_use_module_finding(
-                module.key(),
                 &module.shown,
                 &sole.shown,
                 facts.loc,
@@ -355,77 +252,35 @@ impl Tarjan<'_> {
     }
 }
 
-/// Builds an optional `VolatileEdge` when both caller and target have tracked git paths.
-pub(super) fn volatile_edge<'a>(
-    caller_shown: &'a str,
-    caller_key: &'a str,
-    caller_tracked: Option<&'a str>,
-    target_shown: &'a str,
-    target_key: &'a str,
-    target_tracked: Option<&'a str>,
-) -> Option<VolatileEdge<'a>> {
-    Some(VolatileEdge {
-        importer_shown: caller_shown,
-        importer_key: caller_key,
-        importer_tracked: caller_tracked?,
-        imported_shown: target_shown,
-        imported_key: target_key,
-        imported_tracked: target_tracked?,
-        line: None,
-    })
-}
-
-/// Builds an `ImportCycle` finding from sorted places, optional custom keys, and language label.
-pub(super) fn import_cycle_finding(
-    prefix: &str,
-    keys: Option<&[&str]>,
-    language_label: &str,
-    places: Vec<FindingPlace>,
-) -> Finding {
+/// Builds an `ImportCycle` finding from sorted places and language label.
+pub(super) fn import_cycle_finding(language_label: &str, places: Vec<FindingPlace>) -> Finding {
     let names: Vec<&str> = places.iter().map(|place| place.path.as_str()).collect();
-    let key_parts = keys.unwrap_or(&names);
     Finding {
         kind: UntangleKind::ImportCycle,
-        key: format!("{prefix}\n{}", key_parts.join("\n")),
         evidence: format!(
             "{language_label} modules form a dependency cycle: {}.",
             names.join(", ")
         ),
-        weight: places.len() * 100,
         places,
     }
 }
 
 /// Builds an `OrphanedModule` finding for an unimported production file.
-pub(super) fn orphaned_module_finding(
-    key: &str,
-    shown: &str,
-    lines: usize,
-    language_label: &str,
-) -> Finding {
+pub(super) fn orphaned_module_finding(shown: &str, lines: usize, language_label: &str) -> Finding {
     Finding {
         kind: UntangleKind::OrphanedModule,
-        key: key.to_owned(),
         places: vec![FindingPlace::file(shown)],
         evidence: format!("No surveyed {language_label} file imports {shown} ({lines} lines)."),
-        weight: lines,
     }
 }
 
 /// Builds a `SingleUseModule` finding for a small module imported by only one caller.
-pub(super) fn single_use_module_finding(
-    key: &str,
-    shown: &str,
-    sole_shown: &str,
-    lines: usize,
-) -> Finding {
+pub(super) fn single_use_module_finding(shown: &str, sole_shown: &str, lines: usize) -> Finding {
     Finding {
         kind: UntangleKind::SingleUseModule,
-        key: key.to_owned(),
         places: vec![FindingPlace::file(shown), FindingPlace::file(sole_shown)],
         evidence: format!(
             "Only {sole_shown} imports {shown} ({lines} lines), so it may belong in its sole caller."
         ),
-        weight: lines,
     }
 }

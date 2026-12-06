@@ -11,9 +11,7 @@ use crate::syntax::Root;
 
 use super::go_symbols::{self, GoFileFacts, GoPackageMeta};
 use super::{
-    Finding, UntangleKind,
-    dependency_cycles::dependency_cycles,
-    module_graph::{self, ModuleImportEdge},
+    Finding, UntangleKind, dependency_cycles::dependency_cycles, module_graph::ModuleImportEdge,
 };
 
 /// Minimum production lines before an unimported internal Go package is flagged as orphaned.
@@ -56,10 +54,6 @@ impl GoFile {
                 .collect(),
         })
     }
-
-    pub(super) fn key(&self) -> &str {
-        self.tracked.as_deref().unwrap_or(&self.shown)
-    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -90,7 +84,6 @@ pub(super) fn package_graph(
     files: &[GoFile],
     tree: Tree<'_>,
     listing: &Listing,
-    changes: &HashMap<&str, Vec<usize>>,
 ) -> (Vec<ModuleImportEdge>, Vec<Finding>) {
     let (packages, by_directory) = build_packages(files, tree, listing);
     let mut packages_per_module: HashMap<&Path, usize> = HashMap::new();
@@ -160,31 +153,7 @@ pub(super) fn package_graph(
         .into_iter()
         .map(|(from, to, eager)| ModuleImportEdge { from, to, eager })
         .collect();
-    findings.extend(go_volatile_findings(files, &edges, changes));
     (edges, findings)
-}
-
-fn go_volatile_findings(
-    files: &[GoFile],
-    edges: &[ModuleImportEdge],
-    changes: &HashMap<&str, Vec<usize>>,
-) -> Vec<Finding> {
-    let volatile_input = edges.iter().filter_map(|edge| {
-        let caller = &files[edge.from];
-        let target = &files[edge.to];
-        if !caller.production || caller.facts.generated_or_vendor {
-            return None;
-        }
-        module_graph::volatile_edge(
-            &caller.shown,
-            caller.key(),
-            caller.tracked.as_deref(),
-            &target.shown,
-            target.key(),
-            target.tracked.as_deref(),
-        )
-    });
-    module_graph::volatile_edges(volatile_input, changes)
 }
 
 fn build_packages<'f>(
@@ -333,13 +302,11 @@ fn go_orphaned_package_findings(
         let entry = &files[entry_id];
         findings.push(Finding {
             kind: UntangleKind::OrphanedModule,
-            key: entry.key().to_owned(),
             places: vec![FindingPlace::file(&entry.shown)],
             evidence: format!(
                 "No surveyed Go file imports internal package `{}` ({} lines).",
                 pkg.import_path, pkg.prod_loc
             ),
-            weight: pkg.prod_loc,
         });
     }
     findings
@@ -390,7 +357,6 @@ fn go_single_use_package_findings(
         let sole_entry = &files[sole_entry_id];
         findings.push(Finding {
             kind: UntangleKind::SingleUseModule,
-            key: entry.key().to_owned(),
             places: vec![
                 FindingPlace::file(&entry.shown),
                 FindingPlace::file(&sole_entry.shown),
@@ -399,7 +365,6 @@ fn go_single_use_package_findings(
                 "Only package `{}` imports internal package `{}` ({} lines), so it may belong in its sole caller.",
                 sole.import_path, pkg.import_path, pkg.prod_loc
             ),
-            weight: pkg.prod_loc,
         });
     }
     findings
@@ -421,7 +386,6 @@ fn go_cycle_findings(
                 .collect();
             names.sort_unstable();
             let members: BTreeSet<_> = cycle.into_iter().collect();
-            let mut keys = BTreeSet::new();
             let mut places = BTreeSet::new();
             for &(from, to, eager) in file_edges {
                 if eager
@@ -429,19 +393,13 @@ fn go_cycle_findings(
                     && by_directory[&files[to].directory].is_some_and(|id| members.contains(&id))
                 {
                     for file in [&files[from], &files[to]] {
-                        keys.insert(file.key());
                         places.insert(FindingPlace::file(&file.shown));
                     }
                 }
             }
             Finding {
                 kind: UntangleKind::ImportCycle,
-                key: format!(
-                    "go-cycle\n{}",
-                    keys.into_iter().collect::<Vec<_>>().join("\n")
-                ),
                 evidence: format!("Go packages form an import cycle: {}.", names.join(", ")),
-                weight: members.len() * 100,
                 places: places.into_iter().collect(),
             }
         })

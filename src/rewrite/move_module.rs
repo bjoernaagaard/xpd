@@ -29,19 +29,8 @@ pub(crate) struct MovePlan {
     pub(crate) updates: BTreeMap<PathBuf, PlannedFileUpdate>,
 }
 
-/// Whether planning validates rewritten Python files with `libcst` immediately.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum SyntaxCheck {
-    Validate,
-}
-
 /// Computes all workspace import edits required to move `from` to `to` without touching disk.
-pub(crate) fn plan_move_module(
-    project_root: &Path,
-    from: &Path,
-    to: &Path,
-    check: SyntaxCheck,
-) -> Result<MovePlan> {
+pub(crate) fn plan_move_module(project_root: &Path, from: &Path, to: &Path) -> Result<MovePlan> {
     let root = fs::canonicalize(project_root).or_else(|_| std::path::absolute(project_root))?;
     let from_abs = fs::canonicalize(from)
         .with_context(|| format!("source module {} does not exist", from.display()))?;
@@ -78,9 +67,7 @@ pub(crate) fn plan_move_module(
         let (rewritten, rewrites) =
             rewrite_imports_for_move(file, &from_abs, &old_mod, &new_mod, &original);
         if rewrites > 0 && rewritten != original {
-            if check == SyntaxCheck::Validate {
-                validate_python_syntax(file, &rewritten)?;
-            }
+            validate_python_syntax(file, &rewritten)?;
             updates.insert(
                 file.clone(),
                 PlannedFileUpdate {

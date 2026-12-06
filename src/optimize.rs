@@ -35,12 +35,10 @@ pub(crate) struct OptimizeFinding {
 }
 
 /// A source finding from a non-Python syntax analyzer.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone)]
 struct SourceFinding {
     kind: Kind,
     line: usize,
-    function: Option<String>,
-    expression: String,
     evidence: Cow<'static, str>,
 }
 

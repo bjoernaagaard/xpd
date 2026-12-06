@@ -17,7 +17,7 @@ import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-MAX_PACKAGES = 336
+MAX_PACKAGES = 327
 MAX_DUPLICATES = 15
 BANNED = ("sqlx", "duroxide-pg", "openssl", "native-tls")
 FIXED_ADVISORIES = ("RUSTSEC-2026-0459", "RUSTSEC-2026-0543")

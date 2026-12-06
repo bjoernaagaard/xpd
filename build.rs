@@ -21,15 +21,16 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result, bail, ensure};
 use ast_grep_config::UNUSED_SUPPRESSION_ID;
 use pack_names::{
-    OWN_PACK, RuleSymbol, TransformerMethods, is_module_name, public_module, transformer_methods,
+    OWN_PACK, RuleSymbol, TransformerMethods, is_generic_token, is_module_name, public_module,
+    transformer_methods,
 };
-use pack_prefilter::{doc_tokens_literal, extract_doc_groups, is_generic_token};
+use pack_prefilter::{doc_tokens_literal, extract_doc_groups};
 use serde_json::Value;
 
 #[path = "src/pack_names.rs"]
 mod pack_names;
 #[path = "src/pack_prefilter.rs"]
-pub mod pack_prefilter;
+mod pack_prefilter;
 #[path = "src/search.rs"]
 mod search;
 #[expect(
@@ -71,8 +72,6 @@ const RULE_ADMISSION_RATCHET: &str = ".github/rule-admission-ratchet.json";
 const PLUGIN: &str = ".claude-plugin/plugin.json";
 /// The plugin's file that starts xpd with `uvx xpd@VERSION`.
 const PLUGIN_MCP: &str = "mcp.json";
-/// Repository toolchain pins that act as the single source of truth for `xpd doctor`.
-const MISE_TOML: &str = "mise.toml";
 /// The vector of each index record, by the record's name. `xpd find --write-vectors` writes it.
 const VECTORS: &str = "indexes/vectors.bin";
 use search::{
@@ -87,207 +86,6 @@ fn text_hash(name: &str, summary: &str) -> u64 {
             (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3)
         })
 }
-/// Parses one `major.minor.patch` release string from `mise.toml`.
-fn parse_semver_triplet(tool: &str, raw: &str) -> Result<(u64, u64, u64)> {
-    let mut parts = raw.split('.');
-    let major = parts
-        .next()
-        .context("missing major version")?
-        .parse::<u64>()
-        .with_context(|| format!("{MISE_TOML} `{tool}` has invalid major version `{raw}`"))?;
-    let minor = parts
-        .next()
-        .context("missing minor version")?
-        .parse::<u64>()
-        .with_context(|| format!("{MISE_TOML} `{tool}` has invalid minor version `{raw}`"))?;
-    let patch = parts
-        .next()
-        .context("missing patch version")?
-        .parse::<u64>()
-        .with_context(|| format!("{MISE_TOML} `{tool}` has invalid patch version `{raw}`"))?;
-    ensure!(
-        parts.next().is_none(),
-        "{MISE_TOML} `{tool}` must be a plain major.minor.patch pin, got `{raw}`"
-    );
-    Ok((major, minor, patch))
-}
-
-/// Strips a `# ...` TOML comment outside single- or double-quoted strings.
-fn strip_toml_comment(line: &str) -> &str {
-    let mut in_double = false;
-    let mut in_single = false;
-    let mut escaped = false;
-    for (idx, ch) in line.char_indices() {
-        if in_double {
-            if escaped {
-                escaped = false;
-            } else if ch == '\\' {
-                escaped = true;
-            } else if ch == '"' {
-                in_double = false;
-            }
-            continue;
-        }
-        if in_single {
-            if ch == '\'' {
-                in_single = false;
-            }
-            continue;
-        }
-        match ch {
-            '"' => in_double = true,
-            '\'' => in_single = true,
-            '#' => return &line[..idx],
-            _ => {}
-        }
-    }
-    line
-}
-
-/// Parses one TOML basic (`"..."`) or literal (`'...'`) string value.
-fn parse_toml_string(raw: &str) -> Option<String> {
-    let trimmed = raw.trim();
-    if let Some(rest) = trimmed.strip_prefix('"') {
-        return rest.strip_suffix('"').map(str::to_owned);
-    }
-    if let Some(rest) = trimmed.strip_prefix('\'') {
-        return rest.strip_suffix('\'').map(str::to_owned);
-    }
-    None
-}
-
-/// Splits a TOML inline table body `{ ... }` into top-level comma-separated entries.
-fn split_inline_table(body: &str) -> Vec<&str> {
-    let mut parts = Vec::new();
-    let mut start = 0;
-    let mut in_double = false;
-    let mut in_single = false;
-    let mut escaped = false;
-    for (idx, ch) in body.char_indices() {
-        if in_double {
-            if escaped {
-                escaped = false;
-            } else if ch == '\\' {
-                escaped = true;
-            } else if ch == '"' {
-                in_double = false;
-            }
-            continue;
-        }
-        if in_single {
-            if ch == '\'' {
-                in_single = false;
-            }
-            continue;
-        }
-        match ch {
-            '"' => in_double = true,
-            '\'' => in_single = true,
-            ',' => {
-                parts.push(&body[start..idx]);
-                start = idx + 1;
-            }
-            _ => {}
-        }
-    }
-    parts.push(&body[start..]);
-    parts
-}
-
-/// Extracts exact `major.minor.patch` string values for tools under `[tools]` in `mise.toml`.
-fn parse_mise_tools(content: &str) -> BTreeMap<String, String> {
-    let mut tools = BTreeMap::new();
-    let mut in_tools = false;
-    for raw_line in content.lines() {
-        let line = strip_toml_comment(raw_line).trim();
-        if line.is_empty() {
-            continue;
-        }
-        if line.starts_with('[') && line.ends_with(']') {
-            in_tools = line == "[tools]";
-            continue;
-        }
-        if !in_tools {
-            continue;
-        }
-        let Some((raw_key, raw_value)) = line.split_once('=') else {
-            continue;
-        };
-        let key = raw_key.trim().trim_matches('"').trim_matches('\'');
-        let value = raw_value.trim();
-        let parsed = parse_toml_string(value).or_else(|| {
-            let body = value.strip_prefix('{')?.strip_suffix('}')?;
-            split_inline_table(body).into_iter().find_map(|entry| {
-                let (field, val) = entry.split_once('=')?;
-                (field.trim().trim_matches('"').trim_matches('\'') == "version")
-                    .then(|| parse_toml_string(val))
-                    .flatten()
-            })
-        });
-        if let Some(version) = parsed {
-            tools.insert(key.to_owned(), version);
-        }
-    }
-    tools
-}
-
-/// Generates `OUT_DIR/tool_pins.rs` from `[tools]` in `mise.toml`.
-fn tool_pins_source() -> Result<String> {
-    let content =
-        fs::read_to_string(MISE_TOML).with_context(|| format!("cannot read {MISE_TOML}"))?;
-    let tools = parse_mise_tools(&content);
-    let ruff = tools
-        .get("ruff")
-        .with_context(|| format!("{MISE_TOML} [tools] is missing `ruff`"))?;
-    let ty = tools
-        .get("ty")
-        .with_context(|| format!("{MISE_TOML} [tools] is missing `ty`"))?;
-    let uv = tools
-        .get("uv")
-        .with_context(|| format!("{MISE_TOML} [tools] is missing `uv`"))?;
-
-    let (ruff_maj, ruff_min, ruff_pat) = parse_semver_triplet("ruff", ruff)?;
-    let _ = parse_semver_triplet("ty", ty)?;
-    let (uv_maj, uv_min, uv_pat) = parse_semver_triplet("uv", uv)?;
-
-    let ruff_spec = format!(
-        ">={ruff_maj}.{ruff_min}.{ruff_pat},<{ruff_maj}.{}",
-        ruff_min + 1
-    );
-    let ty_spec = format!(">={ty}");
-    let uv_build_spec = format!(
-        "uv_build>={uv_maj}.{uv_min}.{uv_pat},<{uv_maj}.{}",
-        uv_min + 1
-    );
-
-    let mut out = String::new();
-    let _ = writeln!(out, "/// Pinned Ruff release generated from `mise.toml`.");
-    let _ = writeln!(out, "pub const RUFF_RELEASE: &str = {ruff:?};");
-    let _ = writeln!(out, "/// Pinned `ty` release generated from `mise.toml`.");
-    let _ = writeln!(out, "pub const TY_RELEASE: &str = {ty:?};");
-    let _ = writeln!(out, "/// Minimum `uv` release generated from `mise.toml`.");
-    let _ = writeln!(out, "pub const UV_RELEASE: &str = {uv:?};");
-    let _ = writeln!(
-        out,
-        "/// Bounded Ruff version specification generated from `mise.toml`."
-    );
-    let _ = writeln!(out, "pub const RUFF_VERSION_SPEC: &str = {ruff_spec:?};");
-    let _ = writeln!(
-        out,
-        "/// Bounded `ty` version specification generated from `mise.toml`."
-    );
-    let _ = writeln!(out, "pub const TY_VERSION_SPEC: &str = {ty_spec:?};");
-    let _ = writeln!(
-        out,
-        "/// Bounded `uv_build` PEP 517 requirement generated from `mise.toml`."
-    );
-    let _ = writeln!(
-        out,
-        "pub const UV_BUILD_VERSION_SPEC: &str = {uv_build_spec:?};"
-    );
-    Ok(out)
-}
-
 /// Fails the build when the plugin names another version than the crate, so a release
 /// cannot ship skills under an old version or start an old xpd.
 fn plugin_version() -> Result<()> {
@@ -358,9 +156,7 @@ fn main() -> Result<()> {
     println!("cargo:rerun-if-changed=skills");
     println!("cargo:rerun-if-changed={PLUGIN}");
     println!("cargo:rerun-if-changed={PLUGIN_MCP}");
-    println!("cargo:rerun-if-changed={MISE_TOML}");
     plugin_version()?;
-    write(&out.join("tool_pins.rs"), &tool_pins_source()?)?;
     verify_workflows()?;
     println!("cargo:rerun-if-changed=indexes");
     let mut admission = Admission::load()?;

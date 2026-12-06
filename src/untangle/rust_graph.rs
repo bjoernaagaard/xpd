@@ -11,7 +11,7 @@ use crate::ledger::{FindingPlace, Tree};
 use crate::syntax::{self, Node};
 
 use super::dependency_cycles::dependency_cycles;
-use super::module_graph::{self, VolatileEdge};
+use super::module_graph;
 use super::{Finding, UntangleKind};
 
 /// One surveyed Rust module node.
@@ -35,19 +35,10 @@ pub(super) struct DeclaredMod {
     pub(super) explicit_path: Option<String>,
 }
 
-/// Directed edge between two surveyed Rust modules.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub(super) struct RustEdge {
-    pub(super) from: usize,
-    pub(super) to: usize,
-    pub(super) cycle: bool,
-}
-
-/// Extracted Rust module graph for `xpd untangle` surveys and `--map`.
+/// Extracted Rust module graph for `xpd untangle` surveys.
 #[derive(Debug)]
 pub(super) struct RustGraph {
     pub(super) modules: Vec<RustModule>,
-    pub(super) edges: Vec<RustEdge>,
     pub(super) cycle_sccs: Vec<Vec<usize>>,
     pub(super) orphan_nodes: BTreeSet<usize>,
 }
@@ -60,7 +51,6 @@ pub(super) fn build_rust_graph_from_modules(
     if modules.is_empty() {
         return RustGraph {
             modules: Vec::new(),
-            edges: Vec::new(),
             cycle_sccs: Vec::new(),
             orphan_nodes: BTreeSet::new(),
         };
@@ -85,18 +75,6 @@ pub(super) fn build_rust_graph_from_modules(
         collect_external_parent_declarations(&modules, &target_modules, &by_file, listing);
 
     let cycle_sccs = dependency_cycles(modules.len(), &raw_edges);
-    let cycle_nodes: BTreeSet<usize> = cycle_sccs
-        .iter()
-        .flat_map(|scc| scc.iter().copied())
-        .collect();
-    let edges: Vec<RustEdge> = raw_edges
-        .into_iter()
-        .map(|(from, to)| RustEdge {
-            from,
-            to,
-            cycle: cycle_nodes.contains(&from) && cycle_nodes.contains(&to),
-        })
-        .collect();
     let orphan_nodes: BTreeSet<usize> = modules
         .iter()
         .enumerate()
@@ -108,7 +86,6 @@ pub(super) fn build_rust_graph_from_modules(
 
     RustGraph {
         modules,
-        edges,
         cycle_sccs,
         orphan_nodes,
     }
@@ -147,13 +124,8 @@ pub(super) fn read_rust_module(
     })
 }
 
-/// Converts Rust cycles, orphaned modules, vague modules, and volatile imports in `graph` into
-/// `xpd untangle` ledger findings.
-pub(super) fn rust_findings(
-    graph: &RustGraph,
-    tracked: &HashMap<String, String>,
-    changes: &HashMap<&str, Vec<usize>>,
-) -> Vec<Finding> {
+/// Converts Rust cycles and orphaned modules in `graph` into untangle findings.
+pub(super) fn rust_findings(graph: &RustGraph) -> Vec<Finding> {
     let mut findings = Vec::new();
     for scc in &graph.cycle_sccs {
         let mut places: Vec<FindingPlace> = scc
@@ -161,46 +133,19 @@ pub(super) fn rust_findings(
             .map(|&idx| FindingPlace::file(&graph.modules[idx].shown))
             .collect();
         places.sort();
-        findings.push(module_graph::import_cycle_finding(
-            "rust-cycle",
-            None,
-            "Rust",
-            places,
-        ));
+        findings.push(module_graph::import_cycle_finding("Rust", places));
     }
     for &idx in &graph.orphan_nodes {
         let module = &graph.modules[idx];
         findings.push(Finding {
             kind: UntangleKind::OrphanedModule,
-            key: format!("rust-orphan\n{}", module.shown),
             places: vec![FindingPlace::file(&module.shown)],
             evidence: format!(
                 "No surveyed Rust module or parent `mod` file declares or imports `{}` ({} lines).",
                 module.module_path, module.loc
             ),
-            weight: module.loc.max(1),
         });
     }
-    let volatile_input = graph.edges.iter().filter_map(|edge| {
-        let caller = &graph.modules[edge.from];
-        let target = &graph.modules[edge.to];
-        let is_mod_rs = caller.file.file_name().is_some_and(|name| name == "mod.rs");
-        if caller.is_root || is_mod_rs {
-            return None;
-        }
-        let caller_tracked = tracked.get(&caller.shown)?;
-        let target_tracked = tracked.get(&target.shown)?;
-        Some(VolatileEdge {
-            importer_shown: &caller.shown,
-            importer_key: caller_tracked.as_str(),
-            importer_tracked: caller_tracked.as_str(),
-            imported_shown: &target.shown,
-            imported_key: target_tracked.as_str(),
-            imported_tracked: target_tracked.as_str(),
-            line: None,
-        })
-    });
-    findings.extend(module_graph::volatile_edges(volatile_input, changes));
     findings
 }
 

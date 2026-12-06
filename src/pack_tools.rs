@@ -46,7 +46,7 @@ pub fn refresh_index(options: IndexOptions) -> Result<()> {
     let version = version.map_or_else(|| index::source_version(&source, &package), Ok)?;
     let output = output.unwrap_or_else(|| PathBuf::from(format!("indexes/{package}.json")));
     let categories = catalog::current_categories()?;
-    let mut index = index::generate(&source, &package, &version, index::GriffeFallback::None)?;
+    let mut index = index::generate(&source, &package, &version)?;
     index.classify(&categories);
     preprocessing_coverage::check_generated(
         preprocessing_inventory.as_deref(),

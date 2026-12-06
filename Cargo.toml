@@ -41,7 +41,6 @@ shlex = "1.3"
 sha2 = "0.10.9"
 siphasher = "1.0.4"
 gix = { version = "0.91.0", default-features = false, features = ["revision", "blob-diff", "sha1", "sha256"] }
-salsa = "0.28.6"
 duroxide = { version = "=0.2.1", default-features = false }
 rusqlite = { version = "0.43.0", default-features = false, features = ["bundled"] }
 percent-encoding = "2.3.2"

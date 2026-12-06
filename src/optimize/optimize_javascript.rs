@@ -27,11 +27,6 @@ pub(super) fn findings(root: &Root) -> Vec<SourceFinding> {
             Some(SourceFinding {
                 kind,
                 line: node.start_pos().line() + 1,
-                function: node
-                    .ancestors()
-                    .find(is_function)
-                    .and_then(|scope| function_name(&scope)),
-                expression: node.text().split_whitespace().collect::<Vec<_>>().join(" "),
                 evidence: Cow::Borrowed(evidence),
             })
         })
@@ -105,17 +100,4 @@ fn method_named<'t>(node: &Node<'t>, names: &[&str]) -> Option<Node<'t>> {
     let property = method.field("property")?;
     (method.kind() == "member_expression" && names.contains(&property.text().as_ref()))
         .then_some(method)
-}
-
-fn function_name(node: &Node<'_>) -> Option<String> {
-    node.field("name")
-        .or_else(|| {
-            let parent = node.parent()?;
-            match parent.kind().as_ref() {
-                "variable_declarator" => parent.field("name"),
-                "pair" => parent.field("key"),
-                _ => None,
-            }
-        })
-        .map(|name| name.text().into_owned())
 }

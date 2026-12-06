@@ -253,25 +253,11 @@ impl Sources {
     }
 }
 
-/// Whether [`generate`] may invoke `uv run --with griffe==2.4.1` when the project Python lacks Griffe.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum GriffeFallback {
-    /// Fail with the exact install command if the project Python lacks `griffe==2.4.1`.
-    None,
-    /// Retry transparently with `uv run --no-project --with griffe==2.4.1 python`.
-    UvRun,
-}
-
 /// Gets the public API from Griffe without importing the library, and the parameters of each
 /// symbol from its source.
-pub(crate) fn generate(
-    source: &Path,
-    package: &str,
-    version: &str,
-    fallback: GriffeFallback,
-) -> Result<Index> {
+pub(crate) fn generate(source: &Path, package: &str, version: &str) -> Result<Index> {
     let native_inventory = include_str!("../indexes/coverage/native-callables.json");
-    let mut output = std::process::Command::new(venv::project_python())
+    let output = std::process::Command::new(venv::project_python())
         .arg("-I")
         .arg("-c")
         .arg(include_str!("../py/index.py"))
@@ -281,28 +267,6 @@ pub(crate) fn generate(
         .arg(native_inventory)
         .output()
         .context("could not start Python for Griffe")?;
-    if fallback == GriffeFallback::UvRun
-        && !output.status.success()
-        && String::from_utf8_lossy(&output.stderr).contains("Index building needs griffe==")
-        && let Ok(uv_output) = std::process::Command::new("uv")
-            .args([
-                "run",
-                "--no-project",
-                "--with",
-                "griffe==2.4.1",
-                "python",
-                "-I",
-                "-c",
-                include_str!("../py/index.py"),
-            ])
-            .arg(source)
-            .arg(package)
-            .arg(version)
-            .arg(native_inventory)
-            .output()
-    {
-        output = uv_output;
-    }
     ensure!(
         output.status.success(),
         "{}",

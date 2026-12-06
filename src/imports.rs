@@ -188,19 +188,6 @@ fn import_scope(import: &Node<'_>) -> ImportScope {
     }
 }
 
-/// Every import of a module of the same project in the file at `path`, wherever the statement
-/// stands, also in a function or under `if TYPE_CHECKING:`. `from package import module` gives
-/// the module, and no entry for the package. `from . import name` names no module, so it starts
-/// from the package itself.
-#[expect(
-    dead_code,
-    reason = "kept for disk-backed callers alongside imported_with"
-)]
-pub(crate) fn imported(path: &Path, root: &Root) -> Vec<Import> {
-    let path = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
-    imported_with(&path, root, Path::is_file)
-}
-
 /// Resolves an absolute dotted module path starting from `top`, falling back to enclosing
 /// directories (and `src/` or `python/` roots below them) so PEP 420 namespace packages and
 /// tests importing sibling source roots resolve without an unbroken chain of `__init__.py`.

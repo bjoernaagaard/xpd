@@ -1392,7 +1392,7 @@ pub fn embedded_rule_doc_facts() -> Result<Vec<EmbeddedRuleDocFact>> {
                     || rule.required_tokens.iter().all(|group| {
                         group
                             .iter()
-                            .all(|token| crate::pack_prefilter::is_generic_token(token))
+                            .all(|token| crate::pack_names::is_generic_token(token))
                     });
                 facts.push(EmbeddedRuleDocFact {
                     doc_id: format!("{}#{index}", file.path),
@@ -1407,47 +1407,6 @@ pub fn embedded_rule_doc_facts() -> Result<Vec<EmbeddedRuleDocFact>> {
         }
     }
     Ok(facts)
-}
-
-/// Scans `source` at virtual `path` against the compiled `python` pack and returns sorted unique
-/// `python/<slug>` rule IDs that emit a diagnostic on `target_line` (1-indexed).
-///
-/// # Errors
-///
-/// Returns an error if the embedded `python` pack fails to load.
-pub fn python_pack_matches_on_line(
-    path: &str,
-    source: &str,
-    target_line: usize,
-) -> Result<Vec<String>> {
-    let filters = crate::catalog::Filters {
-        rules: vec!["python".to_owned()],
-        severity: None,
-    };
-    let catalog = crate::catalog::Catalog::load_filtered(
-        None,
-        None,
-        crate::style::Style::Default,
-        crate::catalog::LocalRuleLanguages::All,
-        &filters,
-    )?;
-    let cache = crate::scan::ScanCache::new(&catalog);
-    let file = File {
-        path: Path::new(path),
-        disk: None,
-    };
-    let linted = cache.report(file, source, &crate::settings::Settings::default());
-    let mut matched = BTreeSet::new();
-    for found in linted.found {
-        if found
-            .raw_issue()
-            .position
-            .is_some_and(|pos| pos.line == target_line)
-        {
-            matched.insert(format!("{}/{}", found.id().package(), found.id().name()));
-        }
-    }
-    Ok(matched.into_iter().collect())
 }
 
 fn imported_python_modules(root: &Root) -> Vec<String> {

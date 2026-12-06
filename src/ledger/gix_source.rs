@@ -213,8 +213,6 @@ mod commit {
     use ast_grep_language::SupportLang;
     use gix::ObjectId;
     use gix::objs::tree::EntryKind;
-    use gix::revision::walk::Sorting;
-    use gix::traverse::commit::simple::CommitTimeOrder;
     use ignore::Match;
     use ignore::gitignore::{Gitignore, GitignoreBuilder};
 
@@ -345,17 +343,6 @@ mod commit {
     type Entries = BTreeMap<String, (ObjectId, EntryKind)>;
 
     impl ContentSource for GixSource {
-        fn resolve_commit(&self, rev: &str) -> Result<String> {
-            self.with(|repo| {
-                let commit = (repo.rev_parse_single(rev))
-                    .with_context(|| format!("{rev} names no commit"))?
-                    .object()?
-                    .peel_to_commit()
-                    .with_context(|| format!("{rev} names no commit"))?;
-                Ok(commit.id.to_hex().to_string())
-            })
-        }
-
         fn list_code_files(
             &self,
             paths: &[PathBuf],
@@ -412,44 +399,6 @@ mod commit {
                 let text = std::str::from_utf8(&blob.data)
                     .with_context(|| format!("{rel_path} is not UTF-8"))?;
                 Ok(Arc::from(text))
-            })
-        }
-
-        fn commit_history(&self, commit: &str, max_commits: usize) -> Result<Vec<Vec<String>>> {
-            self.with(|repo| {
-                let tip = repo
-                    .rev_parse_single(commit)?
-                    .object()?
-                    .peel_to_commit()?
-                    .id;
-                let walk = (repo.rev_walk([tip]))
-                    .sorting(Sorting::ByCommitTime(CommitTimeOrder::NewestFirst))
-                    .all()?;
-                let mut history = Vec::new();
-                for info in walk {
-                    if history.len() == max_commits {
-                        break;
-                    }
-                    let info = info?;
-                    let mut parents = info.parent_ids();
-                    let parent = parents.next();
-                    if parents.next().is_some() {
-                        continue;
-                    }
-                    let tree = info.object()?.tree()?;
-                    let before = match parent {
-                        Some(parent) => Some(parent.object()?.peel_to_commit()?.tree()?),
-                        None => None,
-                    };
-                    let changes = repo.diff_tree_to_tree(before.as_ref(), &tree, None)?;
-                    history.push(
-                        (changes.iter())
-                            .filter(|change| !change.entry_mode().is_tree())
-                            .map(|change| change.location().to_string())
-                            .collect(),
-                    );
-                }
-                Ok(history)
             })
         }
     }

@@ -45,7 +45,6 @@ pub(crate) mod run_stage;
 pub(crate) use durable_store::{RecordedDebt, recorded_ledger_debt};
 pub(crate) use question_catalog::QuestionCatalog;
 pub(crate) use run_journal::Goal;
-pub(crate) mod salsa_db;
 pub(crate) mod survey_engine;
 pub(crate) mod survey_snapshot;
 pub(crate) mod twins;
@@ -419,10 +418,6 @@ fn legacy_id(kind: &str, key: &str, nth: usize) -> String {
 /// disk. Paths are relative to the top of the repository, and object ids are full hex ids in
 /// the object format of the repository.
 pub(crate) trait ContentSource: std::fmt::Debug + Send + Sync {
-    /// The full id of the commit that `rev`, such as `HEAD`, `main` or a hash, names.
-    #[expect(dead_code, reason = "the surveys that call it come in the next slice")]
-    fn resolve_commit(&self, rev: &str) -> Result<String>;
-
     /// The code files under `paths` at `commit`, or in the working tree when it is `None`,
     /// each as its path, the id of its blob and its language.
     fn list_code_files(
@@ -433,11 +428,6 @@ pub(crate) trait ContentSource: std::fmt::Debug + Send + Sync {
 
     /// The text of the blob `blob_oid`, which is the file at `rel_path`.
     fn read_blob(&self, rel_path: &str, blob_oid: &str) -> Result<Arc<str>>;
-
-    /// The paths that each of the last `max_commits` commits without a merge changed, from
-    /// `commit` back, newest first.
-    #[expect(dead_code, reason = "the surveys that call it come in the next slice")]
-    fn commit_history(&self, commit: &str, max_commits: usize) -> Result<Vec<Vec<String>>>;
 }
 
 /// How many findings of one kind there are.

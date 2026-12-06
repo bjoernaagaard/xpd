@@ -10,18 +10,6 @@ use crate::names::FileIndex;
 use crate::scan::Replacement;
 use crate::syntax::Node;
 
-/// Renames an attribute or drops a private submodule segment (for example `np.core.X -> np.X`).
-#[derive(Debug, Clone, Default, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(crate) struct AttrRenameSpec {
-    #[serde(default)]
-    pub(crate) new_attr: Option<String>,
-    #[serde(default)]
-    pub(crate) drop_segment: Option<String>,
-    #[serde(default)]
-    pub(crate) call_edit: Option<CallEditSpec>,
-}
-
 /// Hoists a matched expression out of an enclosing statement into a fresh local binding.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -44,7 +32,6 @@ pub(crate) struct ArgWrapSpec {
 pub(crate) enum RewriteSpec {
     CallEdit(CallEditSpec),
     ImportMove(ImportMoveSpec),
-    AttrRename(AttrRenameSpec),
     HoistBinding(HoistBindingSpec),
     ScopeRngMigrate(RngMigrateSpec),
     ArgWrap(ArgWrapSpec),
@@ -60,7 +47,6 @@ pub(crate) fn build_rewrite(
     match spec {
         RewriteSpec::CallEdit(call_spec) => apply_call_edit(call_spec, matched, source),
         RewriteSpec::ImportMove(import_spec) => apply_import_move(import_spec, matched, source),
-        RewriteSpec::AttrRename(attr_spec) => apply_attr_rename(attr_spec, matched, source),
         RewriteSpec::HoistBinding(hoist_spec) => {
             apply_hoist_binding(hoist_spec, matched, source, index)
         }
@@ -69,58 +55,6 @@ pub(crate) fn build_rewrite(
         }
         RewriteSpec::ArgWrap(wrap_spec) => apply_arg_wrap(wrap_spec, matched),
     }
-}
-
-fn apply_attr_rename(
-    spec: &AttrRenameSpec,
-    matched: &Node<'_>,
-    source: &str,
-) -> Option<Vec<Replacement>> {
-    let mut edits = Vec::new();
-    let attr = if matched.kind() == "attribute" {
-        matched.clone()
-    } else if matched.kind() == "call" {
-        matched
-            .field("function")
-            .filter(|f| f.kind() == "attribute")?
-    } else {
-        return None;
-    };
-    if let Some(new_attr) = &spec.new_attr {
-        let leaf = attr.field("attribute")?;
-        if leaf.text() != *new_attr {
-            edits.push(Replacement {
-                range: leaf.range(),
-                text: new_attr.clone(),
-            });
-        }
-    }
-    if let Some(segment) = &spec.drop_segment {
-        let obj = attr.field("object")?;
-        if obj.kind() == "attribute" && obj.field("attribute").is_some_and(|a| a.text() == *segment)
-        {
-            let root = obj.field("object")?;
-            let leaf = attr.field("attribute")?;
-            edits.push(Replacement {
-                range: attr.range(),
-                text: format!("{}.{}", root.text(), leaf.text()),
-            });
-        }
-    }
-    if let Some(call_spec) = &spec.call_edit
-        && let Some(call) = target_call(&attr)
-        && let Some(call_edits) = apply_call_edit(call_spec, &call, source)
-    {
-        edits.extend(call_edits);
-    }
-    if edits.is_empty() {
-        return None;
-    }
-    edits.sort_by_key(|r| (r.range.start, r.range.end));
-    if edits.windows(2).any(|w| w[0].range.end > w[1].range.start) {
-        return None;
-    }
-    Some(edits)
 }
 
 fn apply_hoist_binding(

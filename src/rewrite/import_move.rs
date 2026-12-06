@@ -21,10 +21,6 @@ pub(crate) struct ImportMoveSpec {
     pub(crate) rename_symbol: BTreeMap<String, String>,
     #[serde(default)]
     pub(crate) to_parent_module: bool,
-    #[serde(default)]
-    pub(crate) module_map: BTreeMap<String, String>,
-    #[serde(default)]
-    pub(crate) drop_alias_on_rename: bool,
 }
 
 /// Splits or redirects an `import_from_statement` or `import_statement` matching `spec`.
@@ -54,7 +50,7 @@ pub(crate) fn apply_import_move(
             .rsplit_once('.')
             .map(|(head, _)| head.to_owned())
     } else {
-        spec.module_map.get(current_module.as_ref()).cloned()
+        None
     };
     let existing_in_block = sibling_from_imports(&stmt);
     let mut kept = Vec::new();
@@ -103,7 +99,7 @@ pub(crate) fn apply_import_move(
         changed = true;
         let formatted = if let Some(alias) = alias {
             format!("{renamed} as {alias}")
-        } else if renamed != orig && !spec.drop_alias_on_rename {
+        } else if renamed != orig {
             format!("{renamed} as {orig}")
         } else {
             renamed.to_owned()
@@ -232,16 +228,11 @@ fn apply_plain_import_move(
             "dotted_name" => (item.text().into_owned(), None),
             _ => return None,
         };
-        let mapped = spec
-            .module_map
-            .get(&current)
-            .cloned()
-            .or_else(|| spec.default_module.clone())
-            .or_else(|| {
-                spec.to_parent_module
-                    .then(|| current.rsplit_once('.').map(|(head, _)| head.to_owned()))
-                    .flatten()
-            });
+        let mapped = spec.default_module.clone().or_else(|| {
+            spec.to_parent_module
+                .then(|| current.rsplit_once('.').map(|(head, _)| head.to_owned()))
+                .flatten()
+        });
         let target_mod = mapped.unwrap_or_else(|| current.clone());
         if target_mod != current {
             changed = true;

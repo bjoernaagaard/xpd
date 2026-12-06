@@ -46,3 +46,41 @@ pub(crate) fn transformer_methods<'a>(
         TransformerMethods::Absent
     }
 }
+
+/// Whether a token occurs in nearly every Python file, so a group of only it filters nothing.
+pub(crate) fn is_generic_token(token: &str) -> bool {
+    matches!(
+        token,
+        "in" | "is"
+            | "or"
+            | "as"
+            | "if"
+            | "for"
+            | "not"
+            | "and"
+            | "def"
+            | "from"
+            | "import"
+            | "return"
+            | "with"
+            | "True"
+            | "False"
+            | "None"
+            | "self"
+            | "df"
+            | "np"
+            | "pd"
+            | "plt"
+            | "fig"
+            | "ax"
+            | "fit"
+            | "get"
+            | "set"
+            | "len"
+            | "str"
+            | "int"
+            | "list"
+            | "dict"
+            | "range"
+    )
+}

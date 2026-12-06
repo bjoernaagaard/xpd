@@ -171,28 +171,6 @@ pub(crate) enum ChartEvidencePolicy {
 pub(crate) enum BenchmarkPolicy {
     /// Rejects only when slowdown exceeds threshold, gap > 5 ms, and intervals do not overlap.
     NonOverlappingSlowdown,
-    /// Requires `--bench` or `--adapter` on `start`, rejects slowdowns, and requires every
-    /// `--bench` gate to prove a non-overlapping median speedup.
-    RequireSpeedup,
-}
-
-impl BenchmarkPolicy {
-    /// Whether `start` requires `--bench` or `--adapter`.
-    pub(crate) const fn requires_workload(self) -> bool {
-        matches!(self, Self::RequireSpeedup)
-    }
-
-    /// Whether every `--bench` gate must prove a non-overlapping speedup.
-    pub(crate) const fn requires_speedup(self) -> bool {
-        matches!(self, Self::RequireSpeedup)
-    }
-}
-
-/// Whether the first check command is repeated to verify deterministic stdout and exit status.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum CheckDeterminismPolicy {
-    SinglePass,
-    RepeatFirstStdoutHash,
 }
 
 /// Full declarative policy descriptor for one registered ledger workflow.
@@ -208,7 +186,6 @@ pub(crate) struct WorkflowSpec {
     pub(crate) model_evidence: ModelEvidencePolicy,
     pub(crate) chart_evidence: ChartEvidencePolicy,
     pub(crate) benchmark: BenchmarkPolicy,
-    pub(crate) check_determinism: CheckDeterminismPolicy,
 }
 
 impl WorkflowSpec {
@@ -225,7 +202,6 @@ impl WorkflowSpec {
             model_evidence: ModelEvidencePolicy::None,
             chart_evidence: ChartEvidencePolicy::None,
             benchmark: BenchmarkPolicy::NonOverlappingSlowdown,
-            check_determinism: CheckDeterminismPolicy::SinglePass,
         }
     }
 

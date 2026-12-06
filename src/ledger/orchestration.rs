@@ -881,7 +881,7 @@ fn record_gate_timing_verdict(
         .goal
         .is_some_and(|goal| matches!(goal, Goal::Faster | Goal::Both));
     let policy = workflow.spec().benchmark;
-    let speedup = if wants_faster || policy.requires_speedup() {
+    let speedup = if wants_faster {
         Speedup::Required
     } else {
         Speedup::Optional
