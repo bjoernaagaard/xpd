@@ -86,6 +86,25 @@ def inplace_on_frame(df):
 
 
 @case
+def inplace_on_a_made_frame():
+    made = pd.concat([frame(40, seed=9), frame(40, seed=11)], ignore_index=True)
+    made.rename(columns={"a": "count"}, inplace=True)  # xpd: no-inplace
+    made.dropna(subset=["b"], inplace=True)  # xpd: no-inplace
+    print(len(made), made.shape[0])
+    made.sort_values(["k", "b"], na_position="first", inplace=True)  # xpd: no-inplace
+    made.reset_index(drop=True, inplace=True)  # xpd: no-inplace
+    return made
+
+
+@case
+def inplace_on_a_shared_frame():
+    made = pd.concat([frame(40, seed=10)])
+    groups = made.groupby("k")
+    made.fillna({"b": 0.0}, inplace=True)  # xpd: no-inplace
+    return groups["b"].sum()
+
+
+@case
 def inplace_result_assigned(df):
     df = df.dropna(inplace=True)  # xpd: inplace-result-assigned
     return type(df).__name__

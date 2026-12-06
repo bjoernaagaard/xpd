@@ -30,7 +30,45 @@ transform:
   REST:
     replace: { source: $KEPT, replace: ", $", by: "" }
 fix: $OBJ = $OBJ.$M($REST)
-metadata: { style: house, fix: unsafe }
+metadata: { style: house, fix: unsafe, until: "3.0" }
+---
+id: no-inplace
+language: python
+severity: info
+message: inplace=True gives no speedup and blocks chaining. Reassign instead.
+rule:
+  pattern: $OBJ.$M($$$ARGS)
+  inside: { kind: expression_statement }
+  has: { field: arguments, has: { matches: inplace-true } }
+constraints:
+  OBJ: { all: [{ matches: assignable }, { not: { matches: selection } }] }
+utils:
+  assignable:
+    any: [{ kind: identifier }, { kind: attribute }, { kind: subscript }]
+rewriters:
+  - id: drop-inplace
+    rule: { kind: keyword_argument, has: { field: name, regex: ^inplace$ } }
+    fix: ""
+  - id: keep-argument
+    rule:
+      pattern: $ARG
+      not:
+        any:
+          - kind: comment
+          - kind: keyword_argument
+            has: { field: name, regex: ^inplace$ }
+    fix: "$ARG, "
+transform:
+  KEPT:
+    rewrite: { source: $$$ARGS, rewriters: [drop-inplace, keep-argument], joinBy: "" }
+  REST:
+    replace: { source: $KEPT, replace: ", $", by: "" }
+fix: $OBJ = $OBJ.$M($REST)
+metadata:
+  style: house
+  fix: unsafe
+  since: "3.0"
+  unlessFrame: { OBJ: owned }
 ---
 id: no-inplace
 language: python
@@ -56,3 +94,43 @@ metadata:
   rewrite:
     op: callEdit
     deleteKwarg: [inplace]
+---
+id: no-inplace
+language: python
+severity: info
+message: inplace=True gives no speedup and blocks chaining. Reassign instead.
+rule:
+  pattern: $OBJ.$M($$$ARGS)
+  inside: { kind: expression_statement }
+  has: { field: arguments, has: { matches: inplace-true } }
+  not: { has: { field: arguments, has: { kind: dictionary_splat } } }
+constraints:
+  OBJ: { kind: identifier }
+  M: { regex: ^(rename|drop|dropna|fillna|ffill|bfill|sort_values|sort_index|reset_index|set_index|drop_duplicates|replace|interpolate|clip|where|mask|rename_axis|query)$ }
+utils:
+  assignable:
+    any: [{ kind: identifier }, { kind: attribute }, { kind: subscript }]
+rewriters:
+  - id: drop-inplace
+    rule: { kind: keyword_argument, has: { field: name, regex: ^inplace$ } }
+    fix: ""
+  - id: keep-argument
+    rule:
+      pattern: $ARG
+      not:
+        any:
+          - kind: comment
+          - kind: keyword_argument
+            has: { field: name, regex: ^inplace$ }
+    fix: "$ARG, "
+transform:
+  KEPT:
+    rewrite: { source: $$$ARGS, rewriters: [drop-inplace, keep-argument], joinBy: "" }
+  REST:
+    replace: { source: $KEPT, replace: ", $", by: "" }
+fix: $OBJ = $OBJ.$M($REST)
+metadata:
+  style: house
+  fix: safe
+  since: "3.0"
+  frame: { OBJ: owned }
