@@ -51,3 +51,44 @@ constraints:
   C: { kind: comparison_operator, not: { regex: '\b(in|is|not)\b' } }
 fix: $NP.flatnonzero($C)
 metadata: { fix: unsafe }
+---
+id: where-shortcut
+language: python
+severity: warning
+message: np.where picks 1.0 or 0.0 from a proven boolean condition. Write $NP.asarray($C, dtype=$NP.float64), which is bit-exact and avoids allocating a mask branch.
+rule: { pattern: "$NP.where($C, 1.0, 0.0)" }
+constraints:
+  NP: { regex: '^(np|numpy)$' }
+fix: $NP.asarray($C, dtype=$NP.float64)
+metadata:
+  fix: safe
+  array:
+    C: { dtype: bool }
+---
+id: where-shortcut
+language: python
+severity: warning
+message: np.where picks 0.0 or 1.0 from a proven boolean array. Write $NP.asarray(~$C, dtype=$NP.float64), which is bit-exact and avoids allocating a mask branch.
+rule: { pattern: "$NP.where($C, 0.0, 1.0)" }
+constraints:
+  NP: { regex: '^(np|numpy)$' }
+  C: { any: [{ kind: identifier }, { kind: attribute }] }
+fix: $NP.asarray(~$C, dtype=$NP.float64)
+metadata:
+  fix: safe
+  array:
+    C: { dtype: bool, array: true }
+---
+id: where-shortcut
+language: python
+severity: warning
+message: np.where picks 0.0 or 1.0 from a proven boolean array expression. Write $NP.asarray(~($C), dtype=$NP.float64), which is bit-exact and avoids allocating a mask branch.
+rule: { pattern: "$NP.where($C, 0.0, 1.0)" }
+constraints:
+  NP: { regex: '^(np|numpy)$' }
+  C: { not: { any: [{ kind: identifier }, { kind: attribute }] } }
+fix: $NP.asarray(~($C), dtype=$NP.float64)
+metadata:
+  fix: safe
+  array:
+    C: { dtype: bool, array: true }

@@ -451,7 +451,12 @@ impl<'t> Arrays<'t> {
         if let Some(cached) = self.known_vars.borrow().get(&key) {
             return *cached;
         }
-        let fact = self.compute_identifier_fact(statement, name, depth);
+        let mut fact = self.compute_identifier_fact(statement, name, depth);
+        if fact.ndim.is_none()
+            && let Some(guarded_ndim) = self.dominating_ndim_guard(statement, name)
+        {
+            fact.ndim = Some(guarded_ndim);
+        }
         self.known_vars.borrow_mut().insert(key, fact);
         fact
     }
@@ -617,7 +622,20 @@ impl<'t> Arrays<'t> {
             && let Some(obj) = callee.field("object")
             && let Some(method) = callee.field("attribute")
         {
-            return self.fact_of_method_call(&obj, &method.text(), call, statement, depth);
+            let m = self.fact_of_method_call(&obj, &method.text(), call, statement, depth);
+            if m.is_array || m.dtype.is_some() {
+                return m;
+            }
+            if obj.text() == "self"
+                && let Some(returns) = self.func_returns.get(method.text().as_ref())
+            {
+                return self.fact_from_returns(returns, depth);
+            }
+        }
+        if callee.kind() == "identifier"
+            && let Some(returns) = self.func_returns.get(callee.text().as_ref())
+        {
+            return self.fact_from_returns(returns, depth);
         }
         ArrayFact::default()
     }
@@ -735,7 +753,7 @@ impl<'t> Arrays<'t> {
                 ndim: Some(2),
                 finite: false,
             },
-            "array" | "asarray" => {
+            "array" | "asarray" | "atleast_1d" => {
                 let arg0 = first_positional_arg(call);
                 let lit_ndim = arg0.as_ref().and_then(ndim_from_list_literal);
                 let base_fact = arg0
@@ -786,6 +804,17 @@ impl<'t> Arrays<'t> {
                     dtype: base.dtype,
                     ndim: Some(1),
                     finite: base.finite,
+                }
+            }
+            "standard_normal" | "normal" | "uniform" | "random" => {
+                let ndim = first_positional_arg(call)
+                    .as_ref()
+                    .and_then(ndim_from_shape_arg);
+                ArrayFact {
+                    is_array: ndim.is_some(),
+                    dtype: Some(Dtype::RealFloat),
+                    ndim,
+                    finite: false,
                 }
             }
             _ => ArrayFact::default(),
@@ -960,6 +989,78 @@ impl<'t> Arrays<'t> {
         }
     }
 
+    fn fact_from_returns(&self, returns: &[Node<'t>], depth: usize) -> ArrayFact {
+        let mut combined: Option<ArrayFact> = None;
+        for ret in returns {
+            let Some(ret_stmt) = names::statement_around(ret.clone()) else {
+                return ArrayFact::default();
+            };
+            let f = self.fact_of(ret, &ret_stmt, depth + 1);
+            combined = Some(match combined {
+                None => f,
+                Some(prev) => intersect_facts(prev, f),
+            });
+        }
+        combined.unwrap_or_default()
+    }
+
+    fn dominating_ndim_guard(&self, statement: &Node<'t>, name: &str) -> Option<u8> {
+        let mut cursor = statement.clone();
+        loop {
+            for prev in cursor.prev_all() {
+                if prev.kind() == "if_statement"
+                    && if_body_always_exits(&prev)
+                    && let Some(cond) = prev.field("condition")
+                    && let Some(ndim) = self.condition_guards_ndim(&cond, name)
+                {
+                    return Some(ndim);
+                }
+            }
+            let parent_block = cursor.parent()?;
+            let owner = parent_block.parent()?;
+            if owner.kind() == "function_definition" || owner.kind() == "module" {
+                return None;
+            }
+            cursor = names::statement_around(owner)?;
+        }
+    }
+
+    fn condition_guards_ndim(&self, cond: &Node<'t>, name: &str) -> Option<u8> {
+        match cond.kind().as_ref() {
+            "parenthesized_expression" => cond
+                .named_children()
+                .next()
+                .and_then(|inner| self.condition_guards_ndim(&inner, name)),
+            "boolean_operator" if cond.field("operator").is_some_and(|op| op.text() == "or") => {
+                cond.field("left")
+                    .and_then(|l| self.condition_guards_ndim(&l, name))
+                    .or_else(|| {
+                        cond.field("right")
+                            .and_then(|r| self.condition_guards_ndim(&r, name))
+                    })
+            }
+            "comparison_operator" => {
+                let mut named = cond.named_children();
+                let (lhs, rhs) = (named.next()?, named.next()?);
+                if named.next().is_some() {
+                    return None;
+                }
+                let op = cond.children().find(|ch| !ch.is_named())?.text();
+                if op != "!=" {
+                    return None;
+                }
+                if is_ndim_of(&lhs, name) {
+                    return self.eval_const_int(&rhs).and_then(|v| u8::try_from(v).ok());
+                }
+                if is_ndim_of(&rhs, name) {
+                    return self.eval_const_int(&lhs).and_then(|v| u8::try_from(v).ok());
+                }
+                None
+            }
+            _ => None,
+        }
+    }
+
     fn eval_const_int(&self, node: &Node<'t>) -> Option<i64> {
         if let Some(v) = parse_int_literal(node) {
             return Some(v);
@@ -969,6 +1070,14 @@ impl<'t> Arrays<'t> {
         }
         None
     }
+}
+
+fn is_ndim_of(node: &Node<'_>, name: &str) -> bool {
+    node.kind() == "attribute"
+        && node
+            .field("object")
+            .is_some_and(|o| o.kind() == "identifier" && o.text() == name)
+        && node.field("attribute").is_some_and(|a| a.text() == "ndim")
 }
 
 fn is_len_of(node: &Node<'_>, name: &str) -> bool {

@@ -114,3 +114,31 @@ rule: { pattern: "$NP.argsort($NP.argsort($X))" }
 constraints:
   NP: { regex: '^(np|numpy)$' }
 metadata: { fix: unsafe, structuralFix: ranks }
+---
+id: sort-then-select
+language: python
+severity: warning
+message: This sorts every value of a guarded 1D array to read position -$K. Write $NP.partition($X, -$K)[-$K], which is bit-exact and runs in linear time.
+rule: { pattern: "$NP.sort($X)[-$K]" }
+constraints:
+  NP: { regex: '^(np|numpy)$' }
+  K: { kind: integer, regex: '^[2-9][0-9]*$' }
+fix: $NP.partition($X, -$K)[-$K]
+metadata:
+  fix: safe
+  array:
+    X: { array: true, ndim: 1, guardedIndex: "-$K" }
+---
+id: sort-then-select
+language: python
+severity: warning
+message: This sorts every value of a guarded 1D array to read position $K. Write $NP.partition($X, $K)[$K], which is bit-exact and runs in linear time.
+rule: { pattern: "$NP.sort($X)[$K]" }
+constraints:
+  NP: { regex: '^(np|numpy)$' }
+  K: { kind: integer, regex: '^[1-9][0-9]*$' }
+fix: $NP.partition($X, $K)[$K]
+metadata:
+  fix: safe
+  array:
+    X: { array: true, ndim: 1, guardedIndex: "$K" }

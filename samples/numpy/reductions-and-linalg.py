@@ -51,6 +51,17 @@ def sort_then_select():
 
 
 @case
+def sort_then_select_guarded():
+    guarded = np.asarray(x, dtype=np.float64)
+    if guarded.ndim != 1 or guarded.size < 3:
+        return ()
+    return (
+        np.sort(guarded)[-2],  # xpd: sort-then-select
+        np.sort(guarded)[1],  # xpd: sort-then-select
+    )
+
+
+@case
 def count_nonzero():
     mask = x > 0
     return (
@@ -74,6 +85,8 @@ def count_nonzero():
 
 @case
 def where_shortcut():
+    arr = np.asarray(x, dtype=np.float64)
+    flag = arr > 0.0
     return (
         np.where(x > 0, True, False),  # xpd: where-shortcut
         np.where(x > 0, 1, 0),  # xpd: where-shortcut
@@ -81,6 +94,9 @@ def where_shortcut():
         np.where(x >= 0, x, 0.0),  # xpd: where-shortcut
         np.where(x < 0, 0, x),  # xpd: where-shortcut
         np.arange(len(x))[x > 1],  # xpd: where-shortcut
+        np.where(x >= 0.0, 1.0, 0.0),  # xpd: where-shortcut
+        np.where(flag, 0.0, 1.0),  # xpd: where-shortcut
+        np.where(arr > 0.0, 0.0, 1.0),  # xpd: where-shortcut
         np.where(x > 0, False, True),
         np.where(x > 0, 2, 0),
         np.where(x > 0, y, 0),
