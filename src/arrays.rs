@@ -388,6 +388,7 @@ impl<'t> Arrays<'t> {
             "binary_operator" => self.fact_of_binary(expr, statement, depth),
             "identifier" => self.fact_of_identifier(statement, &expr.text(), depth),
             "attribute" => self.fact_of_attribute(expr, statement, depth),
+            "subscript" => self.fact_of_subscript(expr, statement, depth),
             "call" => self.fact_of_call(expr, statement, depth),
             _ => ArrayFact::default(),
         }
@@ -436,12 +437,21 @@ impl<'t> Arrays<'t> {
                     finite: lf.finite && rf.finite && matches!(op.text().as_ref(), "+" | "-" | "*"),
                 }
             }
-            "@" if lf.ndim == Some(2) && rf.ndim == Some(2) => ArrayFact {
-                is_array: lf.is_array || rf.is_array,
-                dtype: combine_arith_dtype(lf.dtype, rf.dtype, "*"),
-                ndim: Some(2),
-                finite: lf.finite && rf.finite,
-            },
+            "@" => {
+                let dtype = combine_arith_dtype(lf.dtype, rf.dtype, "*");
+                let ndim = match (lf.ndim, rf.ndim) {
+                    (Some(2), Some(2)) => Some(2),
+                    (Some(2), Some(1)) | (Some(1), Some(2)) => Some(1),
+                    (Some(1), Some(1)) => Some(0),
+                    _ => None,
+                };
+                ArrayFact {
+                    is_array: lf.is_array || rf.is_array,
+                    dtype,
+                    ndim,
+                    finite: lf.finite && rf.finite,
+                }
+            }
             _ => ArrayFact::default(),
         }
     }
@@ -513,6 +523,27 @@ impl<'t> Arrays<'t> {
                 }
                 _ => None,
             };
+            if func_name.as_deref() == Some("validate_data") {
+                let explicit_dtype =
+                    syntax::keyword_arg(rhs, "dtype").and_then(|d| dtype_from_token(&d.text()));
+                if let Some(dt) = explicit_dtype {
+                    return match slot {
+                        0 => ArrayFact {
+                            is_array: true,
+                            dtype: Some(dt),
+                            ndim: Some(2),
+                            finite: false,
+                        },
+                        1 => ArrayFact {
+                            is_array: true,
+                            dtype: Some(dt),
+                            ndim: Some(1),
+                            finite: false,
+                        },
+                        _ => ArrayFact::default(),
+                    };
+                }
+            }
             if let Some(fname) = func_name
                 && let Some(returns) = self.func_returns.get(&fname)
             {
@@ -530,6 +561,30 @@ impl<'t> Arrays<'t> {
         binder: &Node<'t>,
         depth: usize,
     ) -> ArrayFact {
+        if np_name == "linalg.lstsq" {
+            let a_fact = first_positional_arg(call)
+                .map(|a| self.fact_of(&a, binder, depth + 1))
+                .unwrap_or_default();
+            let b_fact = nth_positional_arg(call, 1)
+                .map(|b| self.fact_of(&b, binder, depth + 1))
+                .unwrap_or_default();
+            let dtype = combine_arith_dtype(a_fact.dtype, b_fact.dtype, "*");
+            return match slot {
+                0 => ArrayFact {
+                    is_array: true,
+                    dtype,
+                    ndim: b_fact.ndim,
+                    finite: false,
+                },
+                2 => ArrayFact {
+                    is_array: false,
+                    dtype: Some(Dtype::Int),
+                    ndim: Some(0),
+                    finite: true,
+                },
+                _ => ArrayFact::default(),
+            };
+        }
         if np_name == "linalg.eigh" {
             let arg0 = first_positional_arg(call);
             let arg_fact = arg0
@@ -597,6 +652,14 @@ impl<'t> Arrays<'t> {
                 return base;
             }
         }
+        if attr_name == "size" || attr_name == "ndim" {
+            return ArrayFact {
+                is_array: false,
+                dtype: Some(Dtype::Int),
+                ndim: Some(0),
+                finite: true,
+            };
+        }
         if obj.kind() == "identifier"
             && let Some(origin) = self.binders.origin_before(statement, &obj.text())
             && let Some(ann) = origin.annotation
@@ -607,6 +670,34 @@ impl<'t> Arrays<'t> {
             {
                 return *fact;
             }
+        }
+        ArrayFact::default()
+    }
+
+    fn fact_of_subscript(&self, expr: &Node<'t>, statement: &Node<'t>, depth: usize) -> ArrayFact {
+        let Some(value) = expr.field("value") else {
+            return ArrayFact::default();
+        };
+        if value.kind() == "attribute"
+            && value
+                .field("attribute")
+                .is_some_and(|a| a.text() == "shape")
+        {
+            return ArrayFact {
+                is_array: false,
+                dtype: Some(Dtype::Int),
+                ndim: Some(0),
+                finite: true,
+            };
+        }
+        let base = self.fact_of(&value, statement, depth + 1);
+        if base.is_array {
+            return ArrayFact {
+                is_array: true,
+                dtype: base.dtype,
+                ndim: None,
+                finite: base.finite,
+            };
         }
         ArrayFact::default()
     }
@@ -632,10 +723,65 @@ impl<'t> Arrays<'t> {
                 return self.fact_from_returns(returns, depth);
             }
         }
-        if callee.kind() == "identifier"
-            && let Some(returns) = self.func_returns.get(callee.text().as_ref())
-        {
-            return self.fact_from_returns(returns, depth);
+        if callee.kind() == "identifier" {
+            let fname = callee.text();
+            match fname.as_ref() {
+                "int" | "len" => {
+                    return ArrayFact {
+                        is_array: false,
+                        dtype: Some(Dtype::Int),
+                        ndim: Some(0),
+                        finite: true,
+                    };
+                }
+                "float" => {
+                    return ArrayFact {
+                        is_array: false,
+                        dtype: Some(Dtype::RealFloat),
+                        ndim: Some(0),
+                        finite: false,
+                    };
+                }
+                "min" | "max" => {
+                    if let Some(args) = call.field("arguments") {
+                        let mut acc: Option<Dtype> = None;
+                        let mut all_scalar_real = false;
+                        for arg in args.named_children() {
+                            let f = self.fact_of(&arg, statement, depth + 1);
+                            if f.ndim != Some(0) {
+                                all_scalar_real = false;
+                                break;
+                            }
+                            let Some(dt) = f.dtype else {
+                                all_scalar_real = false;
+                                break;
+                            };
+                            if !dt.satisfies(Dtype::Real) {
+                                all_scalar_real = false;
+                                break;
+                            }
+                            acc = Some(match acc {
+                                None => dt,
+                                Some(prev) => combine_arith_dtype(Some(prev), Some(dt), "+")
+                                    .unwrap_or(Dtype::Real),
+                            });
+                            all_scalar_real = true;
+                        }
+                        if all_scalar_real {
+                            return ArrayFact {
+                                is_array: false,
+                                dtype: acc,
+                                ndim: Some(0),
+                                finite: false,
+                            };
+                        }
+                    }
+                }
+                _ => {}
+            }
+            if let Some(returns) = self.func_returns.get(fname.as_ref()) {
+                return self.fact_from_returns(returns, depth);
+            }
         }
         ArrayFact::default()
     }

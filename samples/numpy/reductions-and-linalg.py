@@ -183,8 +183,12 @@ def power_half():
 
 @case
 def sum_of_products():
+    a1 = np.ones(6, dtype=np.float64)
+    b1 = np.ones(6, dtype=np.float64)
     return (
         np.sum(x * y),  # xpd: sum-of-products
+        np.sum(a1 * b1),  # xpd: sum-of-products
+        np.sum(a1**2),  # xpd: sum-of-products
         np.sum(grid * grid),  # xpd: sum-of-products
         np.sum(x**2),  # xpd: sum-of-products
         np.sum(np.square(y)),  # xpd: sum-of-products
@@ -203,8 +207,10 @@ def sum_of_products():
 
 @case
 def norm():
+    a1 = np.ones(6, dtype=np.float64)
     return (
         np.sqrt(np.sum(x**2)),  # xpd: norm-by-hand
+        np.sqrt(np.sum(a1**2)),  # xpd: norm-by-hand
         np.sqrt(np.sum(x * x)),  # xpd: norm-by-hand
         np.sqrt(np.sum(np.square(grid))),  # xpd: norm-by-hand
         np.sqrt((x**2).sum()),  # xpd: norm-by-hand
@@ -276,12 +282,17 @@ def eigh():
 
 @case
 def matmul_diagonal():
+    dvec = np.ones(6, dtype=np.float64)
+    dmat = np.eye(6, dtype=np.float64)
     return (
         np.diag(sq @ other),  # xpd: matmul-diagonal
         np.diag(np.dot(sq, other)),  # xpd: dot-on-matrices, matmul-diagonal
         np.diag(sq @ other.T),  # xpd: matmul-diagonal
         np.trace(sq @ other),  # xpd: matmul-diagonal
         np.trace(np.dot(sq, other)),  # xpd: dot-on-matrices, matmul-diagonal
+        dmat @ np.diag(dvec),  # xpd: matmul-diagonal
+        np.diag(dvec) @ dmat,  # xpd: matmul-diagonal
+        np.diag(dvec**2) @ dmat,  # xpd: matmul-diagonal
         np.diag(sq),
         np.diag(vec),
         np.trace(sq),
@@ -291,9 +302,12 @@ def matmul_diagonal():
 
 @case
 def einsum_optimize():
+    design = np.ones((12, 3), dtype=np.float64)
+    cov = np.eye(3, dtype=np.float64)
     return (
         np.einsum("ij,jk,kl->il", sq, other, spd),  # xpd: einsum-optimize
         np.einsum("ij,jk,kl,lm->im", sq, other, spd, sq),  # xpd: einsum-optimize
+        np.einsum("ij,jk,ik->i", design, cov, design),  # xpd: einsum-optimize
         np.einsum("ij,jk,kl->il", sq, other, spd, optimize=True),
         np.einsum("ij,jk->ik", sq, other),
         np.einsum("ij,jk,ki->", sq, other, spd),

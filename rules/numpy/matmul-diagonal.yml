@@ -39,3 +39,53 @@ constraints:
   NP: { regex: '^(np|numpy)$' }
 fix: $NP.einsum("ij,ji->", $A, $B)
 metadata: { fix: unsafe }
+---
+id: matmul-diagonal
+language: python
+severity: warning
+message: Multiplying a 2D array by a diagonal matrix from a 1D vector allocates an n-by-n matrix and runs O(n^3) matmul. Write $A * $V.
+rule:
+  pattern: $A @ $NP.diag($V)
+constraints:
+  NP: { regex: '^(np|numpy)$' }
+fix: $A * $V
+metadata:
+  fix: safe
+  safeNumeric: true
+  array:
+    A: { array: true, dtype: real-float, ndim: 2, pure: true }
+    V: { array: true, dtype: real-float, ndim: 1, pure: true }
+---
+id: matmul-diagonal
+language: python
+severity: warning
+message: Multiplying a diagonal matrix from a 1D vector by a 2D array allocates an n-by-n matrix and runs O(n^3) matmul. Write $V[:, None] * $A.
+rule:
+  pattern: $NP.diag($V) @ $A
+constraints:
+  NP: { regex: '^(np|numpy)$' }
+  V: { any: [{ kind: identifier }, { kind: attribute }] }
+fix: $V[:, None] * $A
+metadata:
+  fix: safe
+  safeNumeric: true
+  array:
+    A: { array: true, dtype: real-float, ndim: 2, pure: true }
+    V: { array: true, dtype: real-float, ndim: 1, pure: true }
+---
+id: matmul-diagonal
+language: python
+severity: warning
+message: Multiplying a diagonal matrix from a 1D vector by a 2D array allocates an n-by-n matrix and runs O(n^3) matmul. Write ($V)[:, None] * $A.
+rule:
+  pattern: $NP.diag($V) @ $A
+constraints:
+  NP: { regex: '^(np|numpy)$' }
+  V: { not: { any: [{ kind: identifier }, { kind: attribute }] } }
+fix: ($V)[:, None] * $A
+metadata:
+  fix: safe
+  safeNumeric: true
+  array:
+    A: { array: true, dtype: real-float, ndim: 2, pure: true }
+    V: { array: true, dtype: real-float, ndim: 1, pure: true }

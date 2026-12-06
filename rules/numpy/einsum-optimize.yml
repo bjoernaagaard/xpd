@@ -10,3 +10,22 @@ constraints:
   S: { kind: string, regex: '^[rb]?[''"][a-z]{2}(,[a-z]{2}){2,}->[a-z]{2}[''"]$' }
 fix: $NP.einsum($S, $$$OPS, optimize=True)
 metadata: { fix: unsafe }
+---
+id: einsum-optimize
+language: python
+severity: warning
+message: Row-wise quadratic form einsum("ij,jk,ik->i", $A, $B, $A) runs a naive nested loop instead of BLAS matmul. Write $NP.sum(($A @ $B) * $A, axis=1).
+rule:
+  pattern: $NP.einsum($S, $A, $B, $A)
+constraints:
+  NP: { regex: '^(np|numpy)$' }
+  S: { kind: string, regex: '^[rb]?[''"]ij,jk,ik->i[''"]$' }
+  A: { kind: identifier }
+  B: { kind: identifier }
+fix: $NP.sum(($A @ $B) * $A, axis=1)
+metadata:
+  fix: safe
+  safeNumeric: true
+  array:
+    A: { array: true, dtype: real-float }
+    B: { array: true, dtype: real-float }

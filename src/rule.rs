@@ -119,6 +119,9 @@ metadata! {
     /// The captured variable must satisfy `NumPy` array facts proven from the file.
     #[serde(default)]
     array: BTreeMap<String, arrays::ArrayReq> => "array",
+    /// Drops a match when every variable in `unlessArray` satisfies its static array proof.
+    #[serde(default)]
+    unless_array: BTreeMap<String, arrays::ArrayReq> => "unlessArray",
     /// Rule relies on IEEE-754 float reassociation or finiteness under `[tool.xpd] safe-numeric`.
     #[serde(default)]
     safe_numeric: bool => "safeNumeric",
@@ -214,6 +217,8 @@ pub(crate) struct Rule {
     /// From `metadata.array`: each variable of the rule that must satisfy static `NumPy` array
     /// proofs from `arrays::Arrays`.
     arrays: Vec<(String, arrays::ArrayReq)>,
+    /// Complement of `arrays`, so a fallback rule stays silent when the safe variant matches.
+    unless_arrays: Vec<(String, arrays::ArrayReq)>,
     /// From `metadata.frameScript`: the fewest frame statements at the top of a module that
     /// make it a script, which `frames::script_start` counts.
     frame_script: Option<usize>,
@@ -281,11 +286,12 @@ fn frame_roles(
 fn array_reqs(
     reqs: BTreeMap<String, arrays::ArrayReq>,
     config: &RuleConfig<SupportLang>,
+    key: &str,
 ) -> Result<Vec<(String, arrays::ArrayReq)>> {
     for variable in reqs.keys() {
         ensure!(
             config.matcher.defined_vars().contains(variable.as_str()),
-            "metadata.array names ${variable}, which the rule does not match"
+            "metadata.{key} names ${variable}, which the rule does not match"
         );
     }
     Ok(reqs.into_iter().collect())
@@ -337,6 +343,7 @@ fn validate_rule_metadata(
                 && metadata.unless_imported.is_none()
                 && metadata.frame.is_empty()
                 && metadata.array.is_empty()
+                && metadata.unless_array.is_empty()
                 && metadata.frame_script.is_none()
                 && !metadata.unless_keys_proven),
         "metadata.holds, unlessHolds, unlessImported, frame, array, frameScript and unlessKeysProven read Python code, and the rule's language is {}",
@@ -363,7 +370,8 @@ impl Rule {
         let metadata = Metadata::read(&config, origin)?;
         let (fix, python_checks) = validate_rule_metadata(&metadata, &config, origin)?;
         let frames = frame_roles(metadata.frame, &config)?;
-        let arrays = array_reqs(metadata.array, &config)?;
+        let arrays = array_reqs(metadata.array, &config, "array")?;
+        let unless_arrays = array_reqs(metadata.unless_array, &config, "unlessArray")?;
         let files = config.files.as_ref().map(glob_set).transpose()?;
         let ignores = config.ignores.as_ref().map(glob_set).transpose()?;
         let env = config.matcher.get_env(config.language);
@@ -414,6 +422,7 @@ impl Rule {
             style: metadata.style,
             frames,
             arrays,
+            unless_arrays,
             frame_script: metadata.frame_script,
             unless_keys_proven: metadata.unless_keys_proven,
             required_tokens: &[],
@@ -515,16 +524,18 @@ impl Rule {
             })
         };
         let arrays_cell = std::cell::OnceCell::new();
-        let arrays_ok = |found: &NodeMatch<'r, StrDoc<SupportLang>>| {
-            if self.arrays.is_empty() {
-                return true;
-            }
+        let arrays_match = |found: &NodeMatch<'r, StrDoc<SupportLang>>,
+                            reqs: &[(String, arrays::ArrayReq)]| {
             let array_facts = arrays_cell.get_or_init(|| arrays::Arrays::new(root));
             let env = found.get_env();
-            self.arrays.iter().all(|(variable, req)| {
+            reqs.iter().all(|(variable, req)| {
                 env.get_match(variable)
                     .is_none_or(|usage| array_facts.holds(usage, req, env))
             })
+        };
+        let arrays_ok = |found: &NodeMatch<'r, StrDoc<SupportLang>>| {
+            (self.arrays.is_empty() || arrays_match(found, &self.arrays))
+                && (self.unless_arrays.is_empty() || !arrays_match(found, &self.unless_arrays))
         };
         let found: Vec<_> = matches
             .into_iter()
