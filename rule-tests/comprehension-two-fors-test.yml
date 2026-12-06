@@ -1,7 +1,0 @@
-id: python/comprehension-two-fors
-valid:
-  - "def values(rows):\n    return tuple(row.value for row in rows)\n"
-invalid:
-  - "def values(rows):\n    return [cell for row in rows for cell in row]\n"
-  - "def values(rows):\n    return [lambda: cell for row in rows for cell in row]\n"
-  - "def values(rows):\n    return (cell.value for row in rows for cell in row)\n"

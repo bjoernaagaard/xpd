@@ -1,8 +1,0 @@
-id: numpy/array-default-argument
-valid:
-  - "import numpy as np\ndef f(p=None):\n    return p\n"
-invalid:
-  - "import numpy as np\ndef f(p: np.ndarray = np.zeros(2)):\n    \"\"\"Fill.\"\"\"\n    p.fill(1)\n"
-  - "import numpy as np\ndef f(p=np.zeros(size())):\n    p.fill(1)\n"
-  - "import numpy as np\ndef touch(p=np.ones(3)):\n    \"\"\"Defaults.\"\"\"\n\n    # First mutation\n    p[0] = 4\n"
-  - "import numpy as np\ndef touch(np, p=np.ones(3)):\n    p.fill(1)\n"

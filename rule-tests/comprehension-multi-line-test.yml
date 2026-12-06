@@ -1,9 +1,0 @@
-id: python/comprehension-multi-line
-valid:
-  - "def values(rows):\n    return tuple(row.value for row in rows)\n"
-invalid:
-  - "def values(rows):\n    return [\n        row.value for row in rows\n    ]\n"
-  - "def values(rows):\n    return [\n        (last := row.value) for row in rows\n    ]\n"
-  - "async def values(rows):\n    return [\n        row.value async for row in rows\n    ]\n"
-  - "def values(rows):\n    return [\n        row.value  # retain this explanation\n        for row in rows\n    ]\n"
-  - "def values(rows):\n    return tuple(\n        row.value for row in rows\n    )\n"

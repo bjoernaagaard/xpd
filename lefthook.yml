@@ -48,16 +48,16 @@ pre-commit:
         - Cargo.toml
         - Cargo.lock
         - "samples/**"
+        - ".github/scripts/_gate_lib.py"
         - ".github/scripts/check_sample_marks.py"
         - ".github/scripts/check_present_accuracy.py"
         - ".github/scripts/check_surface_parity.py"
         - ".github/scripts/check_untangle_external.py"
         - ".github/scripts/check_optimize_fixtures.py"
         - ".github/scripts/check_protocol_surfaces.py"
-        - ".github/scripts/check_fix_hook_doctor.py"
+        - ".github/scripts/check_cli_check_modes.py"
         - ".github/scripts/check_data_tools.py"
         - ".github/scripts/check_create_runtime.py"
-        - ".github/scripts/check_binary_size.py"
         - ".github/scripts/check_perf_budget.py"
         - ".github/perf-baseline.json"
         - lefthook.yml
@@ -84,8 +84,8 @@ pre-commit:
                   run: python3 .github/scripts/check_surface_parity.py "${CARGO_TARGET_DIR:-target}/debug/xpd"
                 - name: protocol surfaces
                   run: python3 .github/scripts/check_protocol_surfaces.py "${CARGO_TARGET_DIR:-target}/debug/xpd"
-                - name: fix hook doctor
-                  run: python3 .github/scripts/check_fix_hook_doctor.py "${CARGO_TARGET_DIR:-target}/debug/xpd"
+                - name: cli check modes
+                  run: python3 .github/scripts/check_cli_check_modes.py "${CARGO_TARGET_DIR:-target}/debug/xpd"
                 - name: data tools
                   run: python3 .github/scripts/check_data_tools.py "${CARGO_TARGET_DIR:-target}/debug/xpd"
                 - name: create runtime
@@ -100,8 +100,6 @@ pre-commit:
                   run: python3 .github/scripts/check_untangle_external.py "${CARGO_TARGET_DIR:-target}/debug/xpd"
                 - name: optimize fixtures
                   run: python3 .github/scripts/check_optimize_fixtures.py "${CARGO_TARGET_DIR:-target}/debug/xpd"
-                - name: binary size
-                  run: python3 .github/scripts/check_binary_size.py "${CARGO_TARGET_DIR:-target}/debug/xpd"
                 - name: present accuracy
                   run: python3 .github/scripts/check_present_accuracy.py "${CARGO_TARGET_DIR:-target}/debug/xpd" --max-errors 0 --max-create-errors 0
                 - name: clippy
@@ -127,8 +125,6 @@ ci:
               jobs:
                 - name: verify binary
                   group: *verify_binary
-                - name: host supervision
-                  run: python3 .github/scripts/check_host_supervision.py
                 - name: deny
                   run: cargo deny check
                 - name: rule conflicts

@@ -247,11 +247,7 @@ def sources() -> Iterator[Path]:
     )
     for name in sorted(set(raw.decode().split("\0")) - {""}):
         path = Path(name)
-        if (
-            (ROOT / path).is_file()
-            and path.parent != Path("rule-tests/__snapshots__")
-            and (path.name == ".gitignore" or path.suffix in LANGUAGES)
-        ):
+        if (ROOT / path).is_file() and (path.name == ".gitignore" or path.suffix in LANGUAGES):
             yield path
 
 

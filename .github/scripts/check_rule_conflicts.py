@@ -35,6 +35,8 @@ from itertools import chain
 from pathlib import Path
 from typing import NamedTuple
 
+from _gate_lib import diff_sides, drop_git_environment
+
 SAMPLES = Path("samples")
 STANCES = Path(".github/ruff-xpd-stances.json")
 XPD = ["xpd"]
@@ -57,7 +59,6 @@ FRAGMENT = {
     "B018",
 }
 BROKEN = {"F811", "F821", "invalid-syntax"}
-DIFF_BLOCK = re.compile(r"```diff[^\n]*\n(.*?)```", re.DOTALL)
 CODE_BLOCK = re.compile(r"```(?:python|py|pycon)?\n(.*?)```", re.DOTALL)
 
 
@@ -202,20 +203,6 @@ def format_pairs(
         if count > before[name, rule]:
             pairs.append(Pair(FORMAT, rule, "format", name))
     return pairs
-
-
-def diff_sides(doc: str) -> tuple[str, str]:
-    """Return the code before and after of every diff block of a rule page."""
-    before, after = [], []
-    for block in DIFF_BLOCK.findall(doc):
-        for line in block.splitlines():
-            if not line.startswith("+"):
-                before.append(line[1:])
-            if not line.startswith("-"):
-                after.append(line[1:])
-        before.append("")
-        after.append("")
-    return "\n".join(before), "\n".join(after)
 
 
 def codes(folder: Path) -> Counter[tuple[str, str]]:
@@ -372,17 +359,6 @@ def failures(pairs: list[Pair], known: set[str], spec: dict) -> tuple[list[str],
                 f"{ruff_id} has `unfixable` stance for {rule} but is missing from doctor unfixable"
             )
     return lines, len(set(recorded) - set(measured))
-
-
-def drop_git_environment() -> None:
-    """Drop every GIT_ variable, which a hook inside `git commit` or `git push` exports.
-
-    With them set, the `git init`, `git commit` and `xpd` runs in the temporary repositories
-    of this check would act on the repository being committed: `git init` writes
-    core.bare = true into its shared config, and fixture commits land on its branch.
-    """
-    for key in [key for key in os.environ if key.startswith("GIT_")]:
-        del os.environ[key]
 
 
 def main() -> None:

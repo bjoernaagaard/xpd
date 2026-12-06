@@ -30,7 +30,6 @@ ROOT = Path(__file__).resolve().parents[2]
 ISSUE_TITLE = "[deps-audit] Upstream dependency and tool pin drift"
 USER_AGENT = "xpd-deps-audit/1.0 (+https://git.cafe/dynd/xpd)"
 STABLE_SEMVER_RE = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
-PYTEST_RELEASE_RE = re.compile(r'pub const PYTEST_RELEASE: &str = "([^"]+)";')
 CRATE_LEN_ONE = 1
 CRATE_LEN_TWO = 2
 CRATE_LEN_THREE = 3

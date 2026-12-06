@@ -32,6 +32,7 @@ jobs:
           mise bin-paths >> "$GITHUB_PATH"
           mise env --dotenv >> "$GITHUB_ENV"
       - run: lefthook run ci --all-files --force --no-auto-install
+      - run: python3 .github/scripts/check_host_supervision.py
       - run: git diff --exit-code HEAD
       - name: Enforce CI performance budget
         run: |

@@ -21,6 +21,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from _gate_lib import drop_git_environment
+
 UNIT = "dev.mise.pitchfork.service"
 RUNNERS = ("github-runner-xpd", "github-runner-xpd-2")
 
@@ -41,17 +43,6 @@ def supervisor_cgroups() -> list[str]:
         if "supervisor run" in args:
             cgroups.append(Path(f"/proc/{pid}/cgroup").read_text(encoding="utf-8").strip())
     return cgroups
-
-
-def drop_git_environment() -> None:
-    """Drop every GIT_ variable, which a hook inside `git commit` or `git push` exports.
-
-    With them set, the `git` and `xpd` runs of this check, even in temporary projects, would act
-    on the repository being committed: from a worktree `git init` writes core.bare = true into
-    its shared config.
-    """
-    for key in [key for key in os.environ if key.startswith("GIT_")]:
-        del os.environ[key]
 
 
 def main() -> int:

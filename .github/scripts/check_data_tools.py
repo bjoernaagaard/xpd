@@ -8,6 +8,8 @@ import subprocess
 import sys
 import tempfile
 
+from _gate_lib import drop_git_environment
+
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 
 
@@ -142,17 +144,6 @@ def check_equiv(binary: str, root: pathlib.Path, errors: list[str]) -> None:
     with concurrent.futures.ThreadPoolExecutor(max_workers=7) as pool:
         for local_errors in pool.map(run_one_equiv, cases):
             errors.extend(local_errors)
-
-
-def drop_git_environment() -> None:
-    """Drop every GIT_ variable, which a hook inside `git commit` or `git push` exports.
-
-    With them set, the `git` and `xpd` runs of this check, even in temporary projects, would act
-    on the repository being committed: from a worktree `git init` writes core.bare = true into
-    its shared config.
-    """
-    for key in [key for key in os.environ if key.startswith("GIT_")]:
-        del os.environ[key]
 
 
 def main() -> int:

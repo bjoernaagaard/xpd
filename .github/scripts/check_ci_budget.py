@@ -166,7 +166,6 @@ def check_cache_isolation() -> list[str]:
 
 def _check_lefthook_hooks(hooks: dict[str, str]) -> list[str]:
     ci_only_cmds = (
-        "check_host_supervision.py",
         "cargo deny check",
         "check_rule_conflicts.py",
         "check_ty_conflicts.py",
@@ -181,10 +180,12 @@ def _check_lefthook_hooks(hooks: dict[str, str]) -> list[str]:
         errors.append("lefthook.yml: pre-commit must run check_ci_budget.py --static")
     errors.extend(
         f"lefthook.yml: pre-commit must stay local-only (move `{cmd}` to `ci:`)"
-        for cmd in ci_only_cmds
+        for cmd in (*ci_only_cmds, "check_host_supervision.py")
         if cmd in pre_commit
     )
     ci_hook = hooks.get("ci", "")
+    if "check_host_supervision.py" in ci_hook:
+        errors.append("lefthook.yml: host-specific check_host_supervision.py belongs in ci.yml")
     errors.extend(
         f"lefthook.yml: `ci` hook missing `{cmd}`"
         for cmd in (*ci_only_cmds, "check_perf_budget.py")

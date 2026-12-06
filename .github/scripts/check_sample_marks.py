@@ -11,6 +11,8 @@ from collections import Counter
 from pathlib import Path
 from typing import NamedTuple
 
+from _gate_lib import drop_git_environment
+
 SAMPLES = Path("samples")
 MARK = "# xpd:"
 README_EXAMPLE = SAMPLES / "bad.py"
@@ -53,17 +55,6 @@ def reported_findings(command: list[str]) -> Counter[Finding]:
         if path != README_EXAMPLE:
             reported[Finding(path, issue["line"], issue["rule"])] += 1
     return reported
-
-
-def drop_git_environment() -> None:
-    """Drop every GIT_ variable, which a hook inside `git commit` or `git push` exports.
-
-    With them set, the `git` and `xpd` runs of this check, even in temporary projects, would act
-    on the repository being committed: from a worktree `git init` writes core.bare = true into
-    its shared config.
-    """
-    for key in [key for key in os.environ if key.startswith("GIT_")]:
-        del os.environ[key]
 
 
 def main() -> int:

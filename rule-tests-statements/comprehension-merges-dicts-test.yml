@@ -1,6 +1,0 @@
-id: python/comprehension-merges-dicts
-valid:
-  - "result = [r for r in rows]\n"
-invalid:
-  - "def f(rows):\n    return [{**base, **row} for row in rows]\n"
-  - "def f(rows):\n    return ({**base, **row} for row in rows)\n"

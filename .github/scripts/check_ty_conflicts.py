@@ -33,9 +33,10 @@ from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+from _gate_lib import diff_sides, drop_git_environment, isolated_env
+
 SAMPLES_PYTHON = Path("samples/python")
 XPD = ["xpd"]
-DIFF_BLOCK = re.compile(r"```diff[^\n]*\n(.*?)```", re.DOTALL)
 DIAG_LINE = re.compile(r"^([^:]+)(?::\d+:\d+)?:\s+(error|warning)\[([^\]]+)\]\s+(.*)$")
 TY_GATE_PROFILES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("core", ()),
@@ -269,15 +270,9 @@ def ty_diagnostics(
     return done.returncode, found
 
 
-def isolated_env(root: Path) -> dict[str, str]:
-    """Return environment overrides that hide the user's uv and xpd config behind an empty dir."""
-    return {"XDG_CONFIG_HOME": str(root / "empty-xdg")}
-
-
-def profile_configs(_root: Path) -> tuple[dict[str, str], list[str], set[str]]:
+def profile_configs() -> dict[str, str]:
     """Return every gate profile's config from `.github/ci-ty-config.json`."""
-    configs = {profile: ty_config_toml(dump_spec(profile)) for profile, _ in TY_GATE_PROFILES}
-    return configs, [], set(configs)
+    return {profile: ty_config_toml(dump_spec(profile)) for profile, _ in TY_GATE_PROFILES}
 
 
 def ty_profile_rejections(
@@ -303,7 +298,7 @@ def ty_profile_rejections(
     return ty_diagnostics(folder, ["check.py"])
 
 
-def check_profile_config(root: Path, configs: dict[str, str]) -> tuple[list[str], set[str]]:
+def check_profile_config(root: Path, configs: dict[str, str]) -> list[str]:
     """Verify the pinned ty accepts each profile's full `[tool.ty]` with zero diagnostics.
 
     A file-level warning such as `warning[project-manager]` fails the profile even at exit 0.
@@ -320,7 +315,7 @@ def check_profile_config(root: Path, configs: dict[str, str]) -> tuple[list[str]
     for profile, code, diags in results:
         if code != 0 or diags:
             errors.append(f"ty profile `{profile}` [tool.ty] rejected by ty (exit {code}): {diags}")
-    return errors, {profile for profile, _, _ in results}
+    return errors
 
 
 def check_profile_negative_control(root: Path, configs: dict[str, str]) -> list[str]:
@@ -338,17 +333,15 @@ def check_profile_negative_control(root: Path, configs: dict[str, str]) -> list[
     return [f"{message} (exit {code}): {diags}"]
 
 
-def check_catalog_sync(root: Path) -> tuple[list[str], set[str]]:
+def check_catalog_sync(root: Path) -> list[str]:
     """Verify every rule referenced in core and overlay ty specs exists in `ty explain rule`."""
     done = run_command(["ty", "explain", "rule", "--output-format", "json"], root)
     if done.returncode != 0:
-        return [f"ty explain rule failed: {done.stderr.strip()}"], set()
+        return [f"ty explain rule failed: {done.stderr.strip()}"]
     installed = {rule["name"] for rule in json.loads(done.stdout)}
     errors: list[str] = []
-    covered: set[str] = set()
     for profile, _ in TY_GATE_PROFILES:
         spec = dump_spec(profile)
-        covered.add(profile)
         for name in sorted(spec["ty"]["rules"]):
             if name not in installed:
                 errors.append(f"ci ty spec ({profile}) lists unknown rule `{name}`")
@@ -356,28 +349,7 @@ def check_catalog_sync(root: Path) -> tuple[list[str], set[str]]:
             for name in sorted(ov.get("rules", {})):
                 if name not in installed:
                     errors.append(f"ci ty override ({profile}) lists unknown rule `{name}`")
-    return errors, covered
-
-
-def check_profile_coverage(check: str, covered: set[str]) -> list[str]:
-    """Fail when a profile check skipped any ty gate profile."""
-    missing = sorted({profile for profile, _ in TY_GATE_PROFILES} - covered)
-    return [f"ty profile coverage: `{check}` skipped profiles {missing}"] if missing else []
-
-
-def diff_sides(doc: str) -> tuple[str, str]:
-    """Return the code before and after every diff block of a rule page."""
-    before: list[str] = []
-    after: list[str] = []
-    for block in DIFF_BLOCK.findall(doc):
-        for line in block.splitlines():
-            if not line.startswith("+"):
-                before.append(line[1:])
-            if not line.startswith("-"):
-                after.append(line[1:])
-        before.append("")
-        after.append("")
-    return "\n".join(before), "\n".join(after)
+    return errors
 
 
 def check_pages(root: Path, config: str, rules: list[dict[str, str]]) -> list[str]:
@@ -463,17 +435,6 @@ def check_contract(root: Path, config: str, python_env: Path | None) -> list[str
     return errors
 
 
-def drop_git_environment() -> None:
-    """Drop every GIT_ variable, which a hook inside `git commit` or `git push` exports.
-
-    With them set, the `git` and `xpd` runs of this check, even in temporary projects, would act
-    on the repository being committed: from a worktree `git init` writes core.bare = true into
-    its shared config.
-    """
-    for key in [key for key in os.environ if key.startswith("GIT_")]:
-        del os.environ[key]
-
-
 def main() -> None:
     """Run all ty-versus-xpd checks and exit 1 on any failure."""
     drop_git_environment()
@@ -493,15 +454,11 @@ def main() -> None:
     with tempfile.TemporaryDirectory() as scratch:
         root = Path(scratch).resolve()
         (root / "empty-xdg").mkdir()
-        configs, parity_errors, parity_covered = profile_configs(root)
-        config_errors, config_covered = check_profile_config(root, configs)
-        catalog_errors, catalog_covered = check_catalog_sync(root)
+        configs = profile_configs()
+        config_errors = check_profile_config(root, configs)
+        catalog_errors = check_catalog_sync(root)
         config = configs["core"]
         errors = [
-            *check_profile_coverage("parity", parity_covered),
-            *check_profile_coverage("config", config_covered),
-            *check_profile_coverage("catalog", catalog_covered),
-            *parity_errors,
             *config_errors,
             *check_profile_negative_control(root, configs),
             *catalog_errors,

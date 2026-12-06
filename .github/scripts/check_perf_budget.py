@@ -27,6 +27,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+from _gate_lib import drop_git_environment
+
 ROOT = Path(__file__).resolve().parents[2]
 BASELINE = ROOT / ".github/perf-baseline.json"
 SLOWDOWN = 1.5
@@ -99,17 +101,6 @@ def timed(commands: dict[str, tuple[Path, str, str]], export: Path) -> dict[str,
         wall = result["summary"]["time_wall_clock"]
         times[result["name"]] = {key: round(wall[key], 4) for key in ["median", "min", "max"]}
     return times
-
-
-def drop_git_environment() -> None:
-    """Drop every GIT_ variable, which a hook inside `git commit` or `git push` exports.
-
-    With them set, the `git init`, `git commit` and `xpd` runs in the temporary repositories
-    of this check would act on the repository being committed: `git init` writes
-    core.bare = true into its shared config, and fixture commits land on its branch.
-    """
-    for key in [key for key in os.environ if key.startswith("GIT_")]:
-        del os.environ[key]
 
 
 def main() -> int:

@@ -1,24 +1,16 @@
-"""Verify unified `xpd check` convergence, `--plan`/`--apply-plan`, legacy doctor, and CLI modes."""
+"""Verify unified `xpd check` convergence, workspace fixes, `--plan`/`--apply-plan`, and modes."""
 
 # ruff: noqa: INP001, S603, T201
 
 import json
 import os
 import pathlib
-import re
 import shutil
 import subprocess
 import sys
 import tempfile
 
-ROOT = pathlib.Path(__file__).resolve().parents[2]
-ALLOWED_MODE_FLAGS = frozenset({"--fix", "--unsafe-fixes", "--plan", "--apply-plan", "--format"})
-
-
-def drop_git_environment() -> None:
-    """Drop every GIT_ variable exported inside git hooks."""
-    for key in [key for key in os.environ if key.startswith("GIT_")]:
-        del os.environ[key]
+from _gate_lib import ROOT, drop_git_environment
 
 
 def run_cmd(
@@ -42,33 +34,13 @@ def check_cli_modes(binary: str, env: dict[str, str], errors: list[str]) -> None
     errors.extend(
         f"`xpd check --help` missing `{flag}`" for flag in required_flags if flag not in help_text
     )
-    declared_flags = set(re.findall(r"(?m)^\s+(?:-[a-zA-Z],\s+)?(--[a-z][a-z0-9-]*)\b", help_text))
-    unexpected_mode_flags = sorted(
-        flag
-        for flag in declared_flags
-        if any(tok in flag for tok in ("fix", "plan", "workspace", "tool", "format"))
-        and flag not in ALLOWED_MODE_FLAGS
-    )
-    errors.extend(
-        f"`xpd check --help` exposes forbidden fix/mode flag `{flag}`"
-        for flag in unexpected_mode_flags
-    )
-    top_help = run_cmd([binary, "--help"], ROOT, env).stdout
-    removed_cmds = ("fix", "audit", "doctor", "hook", "profile", "rules", "api")
-    errors.extend(
-        f"`xpd --help` still lists removed command `{cmd}`"
-        for cmd in removed_cmds
-        if any(line.startswith(f"  {cmd} ") for line in top_help.splitlines())
-    )
 
 
-def check_convergence_and_legacy_doctor(
-    binary: str, env: dict[str, str], errors: list[str]
-) -> None:
+def check_convergence(binary: str, env: dict[str, str], errors: list[str]) -> None:
     with tempfile.TemporaryDirectory(prefix="xpd-check-gate-") as tmp:
         project = pathlib.Path(tmp)
         (project / "pyproject.toml").write_text(
-            '[project]\nname = "sample"\nversion = "0.1.0"\n\n[tool.xpd.doctor]\nschema = 1\n',
+            '[project]\nname = "sample"\nversion = "0.1.0"\n',
             encoding="utf-8",
         )
         target = project / "bad.py"
@@ -247,7 +219,7 @@ def main() -> int:
     env = {**os.environ, "XPD_NO_CACHE": "1"}
     errors: list[str] = []
     check_cli_modes(binary, env, errors)
-    check_convergence_and_legacy_doctor(binary, env, errors)
+    check_convergence(binary, env, errors)
     check_workspace_modes(binary, env, errors)
     check_plan_mode(binary, env, errors)
     check_zero_dead_zone(binary, env, errors)

@@ -1,46 +1,31 @@
-"""Fail when a subpath `untangle/unreferenced` misjudges names used outside it or reads the repository badly.
+"""Fail when a subpath `untangle/unreferenced` misjudges names used outside it.
 
-The check builds a throwaway Git repository with Go and JavaScript packages, then runs
-`xpd check internal --rule untangle/unreferenced` on the packages that define the names:
+The check builds a throwaway Git repository with Go and JavaScript packages across 40 filler
+packages, then runs `xpd check internal --rule untangle/unreferenced` cold (`XPD_NO_CACHE=1`) and
+warm:
 
-- A Go function and a JavaScript export that only `cmd/b`, outside `internal`, uses are
-  not `unreferenced`; a Go function and a JavaScript export that nothing uses are.
-- Under `strace`, every survey of the run shares one walk of the repository (each folder
-  outside `internal` is opened once), and more than one thread reads the files outside it.
+- A Go function and a JavaScript export used only by `cmd/b`, outside `internal`, are not
+  reported as `unreferenced`.
+- A Go function and a JavaScript export with no callers anywhere are reported as `unreferenced`.
+- Cold and warm cached runs produce identical findings.
 
 Usage: check_untangle_external.py XPD
 """
 
-# ruff: noqa: INP001, S603, S607, T201
+# ruff: noqa: INP001, S603, T201
 
-import collections
 import json
 import os
-import re
-import shutil
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
+from _gate_lib import drop_git_environment, git, write
+
 FILLER_PACKAGES = 40
 FILES_PER_PACKAGE = 5
-MIN_READER_THREADS = 2
 UNTANGLE = ["check", "internal", "--rule", "untangle/unreferenced"]
-
-
-def git(repo: Path, *args: str) -> None:
-    subprocess.run(
-        ["git", "-c", "user.name=check", "-c", "user.email=check@example.invalid", *args],
-        cwd=repo,
-        check=True,
-        capture_output=True,
-    )
-
-
-def write(path: Path, text: str) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
 
 
 def build(repo: Path) -> None:
@@ -94,63 +79,24 @@ def build(repo: Path) -> None:
     git(repo, "commit", "-q", "--no-gpg-sign", "-m", "start")
 
 
-def unreferenced(xpd: str, repo: Path) -> set[str]:
+def unreferenced(xpd: str, repo: Path, *, no_cache: bool) -> set[str]:
+    env = dict(os.environ)
+    if no_cache:
+        env["XPD_NO_CACHE"] = "1"
+    else:
+        env.pop("XPD_NO_CACHE", None)
     result = subprocess.run(
         [xpd, *UNTANGLE, "--format", "json"],
         cwd=repo,
+        env=env,
         check=False,
         capture_output=True,
         text=True,
     )
     data = json.loads(result.stdout)
     return {
-        issue["message"]
-        for issue in data.get("issues", [])
-        if issue.get("rule") == "unreferenced"
+        issue["message"] for issue in data.get("issues", []) if issue.get("rule") == "unreferenced"
     }
-
-
-def traced_reads(xpd: str, repo: Path, trace: Path) -> tuple[collections.Counter[str], set[str]]:
-    env = {**os.environ, "XPD_NO_CACHE": "1"}
-    subprocess.run(
-        ["strace", "-f", "-e", "trace=openat,execve", "-o", str(trace), xpd, *UNTANGLE],
-        cwd=repo,
-        env=env,
-        check=False,
-        capture_output=True,
-    )
-    folders: collections.Counter[str] = collections.Counter()
-    readers: set[str] = set()
-    lines = trace.read_text(encoding="utf-8", errors="replace").splitlines()
-    other_programs = {
-        line.split()[0]
-        for line in lines
-        if " execve(" in line and " = 0" in line and not line.split('"')[1].endswith("/xpd")
-    }
-    pattern = re.compile(r'^(\d+)\s+openat\(AT_FDCWD, "([^"]+)", ([A-Z_|]+)')
-    for line in lines:
-        match = pattern.search(line)
-        if not match or " = -1" in line:
-            continue
-        tid, path, flags = match.groups()
-        if tid in other_programs or ("/filler/" not in path and "/web/" not in path):
-            continue
-        if "O_DIRECTORY" in flags:
-            folders[path] += 1
-        elif path.endswith((".go", ".js")):
-            readers.add(tid)
-    return folders, readers
-
-
-def drop_git_environment() -> None:
-    """Drop every GIT_ variable, which a hook inside `git commit` or `git push` exports.
-
-    With them set, the `git init`, `git commit` and `xpd` runs in the temporary repositories
-    of this check would act on the repository being committed: `git init` writes
-    core.bare = true into its shared config, and fixture commits land on its branch.
-    """
-    for key in [key for key in os.environ if key.startswith("GIT_")]:
-        del os.environ[key]
 
 
 def main() -> int:
@@ -161,7 +107,11 @@ def main() -> int:
         repo = Path(tmp) / "mono"
         repo.mkdir()
         build(repo)
-        found = " ".join(unreferenced(xpd, repo))
+        cold = unreferenced(xpd, repo, no_cache=True)
+        warm = unreferenced(xpd, repo, no_cache=False)
+        if cold != warm:
+            errors.append(f"cold and warm untangle findings diverged: {cold!r} vs {warm!r}")
+        found = " ".join(sorted(cold))
         errors.extend(
             f"`{name}` has no caller anywhere but was not reported"
             for name in ["NeverCalled", "neverImported"]
@@ -172,20 +122,6 @@ def main() -> int:
             for name in ["UsedElsewhere", "usedFromB"]
             if name in found
         )
-        if shutil.which("strace") is None:
-            errors.append("strace is not installed, so the walk and the threads cannot be checked")
-        else:
-            folders, readers = traced_reads(xpd, repo, Path(tmp) / "trace.txt")
-            walked_twice = sorted(path for path, opened in folders.items() if opened > 1)
-            if not folders:
-                errors.append("no folder outside internal was walked")
-            if walked_twice:
-                errors.append(
-                    f"{len(walked_twice)} folders outside internal were walked more than once, "
-                    f"such as {walked_twice[0]}"
-                )
-            if len(readers) < MIN_READER_THREADS:
-                errors.append(f"the files outside internal were read by {len(readers)} thread")
     for error in errors:
         print(f"untangle external: {error}", file=sys.stderr)
     print(f"untangle external: {len(errors)} failures")

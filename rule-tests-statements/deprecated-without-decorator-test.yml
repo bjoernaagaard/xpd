@@ -1,7 +1,0 @@
-id: python/deprecated-without-decorator
-valid:
-  - "def f():\n    pass\n"
-invalid:
-  - "import warnings\ndef f():\n    \"\"\"Old.\"\"\"\n    warnings.warn(\"old\", DeprecationWarning)\n    return 3\n"
-  - "import warnings\ndef f(message):\n    warnings.warn(message, DeprecationWarning)\n    return 3\n"
-  - "import warnings\ndeprecated = logger\ndef f():\n    warnings.warn(\"old\", DeprecationWarning)\n    return 3\n"

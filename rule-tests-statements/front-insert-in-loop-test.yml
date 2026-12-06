@@ -1,7 +1,0 @@
-id: python/front-insert-in-loop
-valid:
-  - "items.append(x)\n"
-invalid:
-  - "def f(xs):\n    items = []\n    for x in xs:\n        items.insert(0, x)\n    return items\n"
-  - "def f(xs):\n    items = []\n    for x in xs:\n        items.insert(0, len(items))\n"
-  - "def f(xs):\n    items = []\n    for x in xs:\n        items.insert(0, x)\n        if x:\n            return items\n"

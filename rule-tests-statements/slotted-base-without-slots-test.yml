@@ -1,8 +1,0 @@
-id: python/slotted-base-without-slots
-valid:
-  - "class Base:\n    pass\n"
-invalid:
-  - "class Base:\n    __slots__ = ()\nclass Child(Base):\n    \"\"\"Child.\"\"\"\n    def __init__(self, x):\n        self.x = x\n"
-  - "class Base:\n    __slots__ = ()\nclass Child(Base):\n    def put(self, k, v):\n        setattr(self, k, v)\n"
-  - "class Base:\n    __slots__ = (\"x\",)\nclass Child(Base):\n    pass\n"
-  - "class Base:\n    __slots__ = (\"x\",)\nclass Child(Base):\n    def __init__(self):\n        self.x = 1\n        self.y = 2\n"

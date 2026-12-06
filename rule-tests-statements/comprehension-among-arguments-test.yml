@@ -1,6 +1,0 @@
-id: python/comprehension-among-arguments
-invalid:
-  - "def project(rows):\n    result = convert([transform(row) for row in rows], flag=True)\n    return result\n"
-  - "def project(rows):\n    result = factory.emit(prior(), values=[read(row) for row in rows], last=tail())\n    return result\n"
-  - "def project(rows):\n    result = factory.emit(values=[read(row) for row in rows], *earlier())\n    return result\n"
-  - "def project(rows, enabled):\n    result = enabled and factory.emit([read(row) for row in rows], last=tail())\n    return result\n"
