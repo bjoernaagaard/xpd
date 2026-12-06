@@ -5,4 +5,5 @@ message: This test reads the wall clock, draws unseeded randomness, or uses a re
 rule:
   kind: module
 metadata:
+  fix: unsafe
   rustAnalyzer: true

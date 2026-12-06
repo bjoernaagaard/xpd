@@ -19,6 +19,8 @@ rule:
     - kind: delete_statement
       has: {matches: constraint-item}
 metadata:
+  fix: unsafe
+  structuralFix: cvxpy-mutate-constraints
   holds:
     PROBLEM: {matches: cvxpy-problem}
 utils:

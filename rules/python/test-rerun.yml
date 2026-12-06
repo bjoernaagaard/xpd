@@ -4,9 +4,30 @@ severity: warning
 message: This runs the test again until it passes. Find why it fails some of the time, or delete the test and write down why.
 files: ["**/tests/**", "**/test_*.py", "**/*_test.py", "**/conftest.py"]
 rule:
+  kind: decorator
   any:
-    - pattern: pytest.mark.flaky
-    - pattern: mark.flaky
+    - has: { any: [{ pattern: pytest.mark.flaky }, { pattern: mark.flaky }] }
+    - has:
+        kind: call
+        has:
+          field: function
+          any: [{ pattern: pytest.mark.flaky }, { pattern: mark.flaky }]
+fix: ""
+metadata: { fix: unsafe }
+---
+id: test-rerun
+language: python
+severity: warning
+message: This runs the test again until it passes. Find why it fails some of the time, or delete the test and write down why.
+files: ["**/tests/**", "**/test_*.py", "**/*_test.py", "**/conftest.py"]
+rule:
+  any:
+    - all:
+        - any: [{ pattern: pytest.mark.flaky }, { pattern: mark.flaky }]
+        - not:
+            any:
+              - inside: { kind: decorator }
+              - inside: { kind: call, field: function, inside: { kind: decorator } }
     - kind: import_statement
       has: { stopBy: end, kind: dotted_name, regex: ^flaky(\.|$) }
     - kind: import_from_statement

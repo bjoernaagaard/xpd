@@ -32,3 +32,5 @@ metadata:
   holds:
     F:
       matches: polars-member-any
+  fixPlan:
+    kind: replaceKwargEnumDtype

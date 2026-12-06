@@ -59,3 +59,8 @@ rule:
             has:
               stopBy: end
               pattern: $E.set_y_train($$$A)
+metadata:
+  fixPlan:
+    kind: insertStatementBefore
+    template: "{receiver}.set_y_train({expr})"
+    defaultValue: y_train

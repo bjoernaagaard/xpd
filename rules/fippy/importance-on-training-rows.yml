@@ -25,3 +25,11 @@ constraints:
     kind: identifier
     regex: '(?i)(^|[^a-z])(train|trn|tr|fit)([^a-z]|$)|(?i)training'
     not: { regex: '(?i)val|hold|test|eval|out' }
+metadata:
+  fixPlan:
+    kind: replaceCallArgs
+    slots:
+      - name: X
+        kwarg: X
+        positionalIndex: 0
+        default: X_val

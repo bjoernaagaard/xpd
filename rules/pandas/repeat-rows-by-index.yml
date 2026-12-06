@@ -7,3 +7,6 @@ rule:
     - pattern: $FRAME.loc[$FRAME.index.repeat($N)]
     - pattern: $FRAME.iloc[np.repeat($$$ARGS)]
     - pattern: $FRAME.loc[np.repeat($$$ARGS)]
+metadata:
+  fix: unsafe
+  structuralFix: pandas-repeat-rows-cross-merge

@@ -72,6 +72,9 @@ utils:
     all:
       - { kind: identifier, pattern: $NAME_ }
       - inside: { stopBy: end, kind: module, has: { kind: import_from_statement, all: [{ has: { field: module_name, regex: '^scipy\.stats$' } }, { has: { kind: dotted_name, pattern: $NAME_ } }] } }
+metadata:
+  fix: unsafe
+  structuralFix: scipy-stats-in-column-loop
 ---
 id: stats-in-column-loop
 language: python
@@ -147,3 +150,6 @@ utils:
     all:
       - { kind: identifier, pattern: $NAME_ }
       - inside: { stopBy: end, kind: module, has: { kind: import_from_statement, all: [{ has: { field: module_name, regex: '^scipy\.stats$' } }, { has: { kind: dotted_name, pattern: $NAME_ } }] } }
+metadata:
+  fix: unsafe
+  structuralFix: scipy-stats-in-column-loop

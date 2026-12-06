@@ -10,3 +10,6 @@ rule:
         stopBy: end
         kind: assignment
         has: { field: left, kind: subscript, has: { field: subscript, kind: string } }
+metadata:
+  fix: unsafe
+  structuralFix: pandas-numpy-round-trip

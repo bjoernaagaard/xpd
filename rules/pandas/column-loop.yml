@@ -29,6 +29,9 @@ utils:
         all:
           - has: { kind: subscript, pattern: '$FRAME[$NAME]' }
           - has: { kind: subscript, pattern: '$FRAME[$OTHER]', has: { field: subscript, kind: string } }
+metadata:
+  fix: unsafe
+  structuralFix: pandas-column-loop
 ---
 id: column-loop
 language: python
@@ -54,6 +57,9 @@ rule:
                 kind: string
                 has: { kind: interpolation, has: { kind: identifier, pattern: $NAME } }
             - inside: { kind: attribute, field: object, inside: { kind: call, field: function } }
+metadata:
+  fix: unsafe
+  structuralFix: pandas-column-loop
 ---
 id: column-loop
 language: python
@@ -97,3 +103,6 @@ utils:
         all:
           - has: { kind: subscript, pattern: '$FRAME[$NAME]' }
           - has: { kind: subscript, pattern: '$FRAME[$OTHER]', has: { field: subscript, kind: string } }
+metadata:
+  fix: unsafe
+  structuralFix: pandas-column-loop

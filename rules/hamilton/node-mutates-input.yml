@@ -48,6 +48,9 @@ utils:
                 kind: decorated_definition
                 inside: { kind: module }
                 not: { has: { kind: decorator, regex: '^@(\w+\.)*(load_from|hamilton_exclude|mutate|dataloader)\b' } }
+metadata:
+  fix: unsafe
+  structuralFix: hamilton-copy-mutated-param
 ---
 id: node-mutates-input
 language: python
@@ -92,6 +95,9 @@ utils:
                 kind: decorated_definition
                 inside: { kind: module }
                 not: { has: { kind: decorator, regex: '^@(\w+\.)*(load_from|hamilton_exclude|mutate|dataloader)\b' } }
+metadata:
+  fix: unsafe
+  structuralFix: hamilton-copy-mutated-param
 ---
 id: node-mutates-input
 language: python
@@ -136,3 +142,6 @@ rule:
 constraints:
   L: { kind: identifier }
   IDX: { regex: ^(loc|iloc|at|iat)$ }
+metadata:
+  fix: unsafe
+  structuralFix: hamilton-copy-mutated-param

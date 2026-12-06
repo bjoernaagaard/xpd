@@ -23,3 +23,6 @@ rule:
               all:
                 - has: { field: name, regex: '^n_components$' }
                 - has: { field: value, kind: integer, regex: '^\d*[13579]$' }
+metadata:
+  fix: unsafe
+  structuralFix: skrub-even-minhash-components

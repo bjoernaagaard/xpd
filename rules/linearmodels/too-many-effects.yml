@@ -29,6 +29,11 @@ utils:
             - not: { has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $OEV } }, { not: { has: { field: right, matches: effect-expr } } }] } }
             - not: { has: { stopBy: end, any: [{ any: [{ kind: parameters }, { kind: lambda_parameters }, { kind: as_pattern_target }, { kind: pattern_list }, { kind: tuple_pattern }], has: { stopBy: end, kind: identifier, pattern: $OEV } }, { any: [{ kind: for_statement }, { kind: for_in_clause }], has: { field: left, pattern: $OEV } }, { kind: named_expression, has: { field: name, pattern: $OEV } }, { kind: augmented_assignment, has: { field: left, pattern: $OEV } }] } }
   lm-class: { any: [{ regex: '(^|\.)(PanelOLS)$' }] }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [other_effects]
 ---
 id: too-many-effects
 language: python
@@ -66,3 +71,8 @@ utils:
             - not: { has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $OEV } }, { not: { has: { field: right, matches: effect-expr } } }] } }
             - not: { has: { stopBy: end, any: [{ any: [{ kind: parameters }, { kind: lambda_parameters }, { kind: as_pattern_target }, { kind: pattern_list }, { kind: tuple_pattern }], has: { stopBy: end, kind: identifier, pattern: $OEV } }, { any: [{ kind: for_statement }, { kind: for_in_clause }], has: { field: left, pattern: $OEV } }, { kind: named_expression, has: { field: name, pattern: $OEV } }, { kind: augmented_assignment, has: { field: left, pattern: $OEV } }] } }
   lm-class: { any: [{ regex: '(^|\.)(PanelOLS)$' }] }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [other_effects]

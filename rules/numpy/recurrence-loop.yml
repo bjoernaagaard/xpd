@@ -20,3 +20,6 @@ rule:
                   any:
                     - pattern: $OUT[$T - 1]
                     - has: { stopBy: end, pattern: '$OUT[$T - 1]' }
+metadata:
+  fix: unsafe
+  structuralFix: numpy-recurrence-loop

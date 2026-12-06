@@ -16,4 +16,73 @@ rule:
           kind: keyword_argument
           has:
             field: name
-            regex: '^(prefix|format|parser)$'
+            regex: '^prefix$'
+metadata:
+  fix: safe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [prefix]
+---
+id: deprecated-field-args
+language: python
+severity: warning
+message: prefix, format, and parser on InputField/OutputField are deprecated and ignored in DSPy. Remove them or use desc and type annotations instead.
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        any:
+          - { kind: identifier, regex: '^(InputField|OutputField)$' }
+          - { kind: attribute, has: { field: attribute, regex: '^(InputField|OutputField)$' } }
+    - has:
+        field: arguments
+        all:
+          - has:
+              kind: keyword_argument
+              has:
+                field: name
+                regex: '^format$'
+          - not:
+              has:
+                kind: keyword_argument
+                has:
+                  field: name
+                  regex: '^prefix$'
+metadata:
+  fix: safe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [format]
+---
+id: deprecated-field-args
+language: python
+severity: warning
+message: prefix, format, and parser on InputField/OutputField are deprecated and ignored in DSPy. Remove them or use desc and type annotations instead.
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        any:
+          - { kind: identifier, regex: '^(InputField|OutputField)$' }
+          - { kind: attribute, has: { field: attribute, regex: '^(InputField|OutputField)$' } }
+    - has:
+        field: arguments
+        all:
+          - has:
+              kind: keyword_argument
+              has:
+                field: name
+                regex: '^parser$'
+          - not:
+              has:
+                kind: keyword_argument
+                has:
+                  field: name
+                  regex: '^(prefix|format)$'
+metadata:
+  fix: safe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [parser]

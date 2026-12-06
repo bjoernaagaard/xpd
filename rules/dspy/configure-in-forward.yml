@@ -14,3 +14,6 @@ rule:
         kind: function_definition
         has: { field: name, regex: '^forward$' }
         stopBy: end
+metadata:
+  fix: unsafe
+  structuralFix: dspy-configure-to-context

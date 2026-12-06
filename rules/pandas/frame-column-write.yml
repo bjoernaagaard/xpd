@@ -16,7 +16,7 @@ constraints:
   F: { kind: identifier }
   K: { kind: string, not: { has: { kind: interpolation } } }
   K0: { kind: string, not: { has: { kind: interpolation } } }
-metadata: { style: house, frame: { F: parameter } }
+metadata: { style: house, frame: { F: parameter }, fix: unsafe, structuralFix: pandas-frame-column-write }
 ---
 id: frame-column-write
 language: python
@@ -44,4 +44,4 @@ constraints:
   K2: { kind: string, not: { has: { kind: interpolation } } }
   K3: { kind: string, not: { has: { kind: interpolation } } }
   K0: { kind: string, not: { has: { kind: interpolation } } }
-metadata: { style: house, frame: { F: any } }
+metadata: { style: house, frame: { F: any }, fix: unsafe, structuralFix: pandas-frame-column-write }

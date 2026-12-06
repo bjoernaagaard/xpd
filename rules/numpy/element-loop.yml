@@ -64,6 +64,9 @@ utils:
       - regex: '^(np|numpy)\.(sqrt|cbrt|square|exp|exp2|expm1|log|log2|log10|log1p|sin|cos|tan|arcsin|arccos|arctan|arctan2|hypot|sinh|cosh|tanh|arcsinh|arccosh|arctanh|floor|ceil|trunc|rint|round|sign|abs|absolute|fabs|power|maximum|minimum|fmax|fmin|where|clip|isnan|isfinite|isinf|degrees|radians|deg2rad|rad2deg|logaddexp|mod|fmod|remainder)$'
       - regex: '^math\.(sqrt|cbrt|exp|exp2|expm1|log|log2|log10|log1p|sin|cos|tan|asin|acos|atan|atan2|hypot|sinh|cosh|tanh|asinh|acosh|atanh|floor|ceil|trunc|fabs|pow|degrees|radians|fmod|copysign)$'
       - regex: '^(abs|min|max)$'
+metadata:
+  fix: unsafe
+  structuralFix: numpy-element-loop
 ---
 id: element-loop
 language: python
@@ -134,6 +137,9 @@ utils:
       - regex: '^(np|numpy)\.(sqrt|cbrt|square|exp|exp2|expm1|log|log2|log10|log1p|sin|cos|tan|arcsin|arccos|arctan|arctan2|hypot|sinh|cosh|tanh|arcsinh|arccosh|arctanh|floor|ceil|trunc|rint|round|sign|abs|absolute|fabs|power|maximum|minimum|fmax|fmin|where|clip|isnan|isfinite|isinf|degrees|radians|deg2rad|rad2deg|logaddexp|mod|fmod|remainder)$'
       - regex: '^math\.(sqrt|cbrt|exp|exp2|expm1|log|log2|log10|log1p|sin|cos|tan|asin|acos|atan|atan2|hypot|sinh|cosh|tanh|asinh|acosh|atanh|floor|ceil|trunc|fabs|pow|degrees|radians|fmod|copysign)$'
       - regex: '^(abs|min|max)$'
+metadata:
+  fix: unsafe
+  structuralFix: numpy-element-loop
 ---
 id: element-loop
 language: python
@@ -200,3 +206,6 @@ utils:
       - regex: '^(np|numpy)\.(sqrt|cbrt|square|exp|exp2|expm1|log|log2|log10|log1p|sin|cos|tan|arcsin|arccos|arctan|arctan2|hypot|sinh|cosh|tanh|arcsinh|arccosh|arctanh|floor|ceil|trunc|rint|round|sign|abs|absolute|fabs|power|maximum|minimum|fmax|fmin|where|clip|isnan|isfinite|isinf|degrees|radians|deg2rad|rad2deg|logaddexp|mod|fmod|remainder)$'
       - regex: '^math\.(sqrt|cbrt|exp|exp2|expm1|log|log2|log10|log1p|sin|cos|tan|asin|acos|atan|atan2|hypot|sinh|cosh|tanh|asinh|acosh|atanh|floor|ceil|trunc|fabs|pow|degrees|radians|fmod|copysign)$'
       - regex: '^(abs|min|max)$'
+metadata:
+  fix: unsafe
+  structuralFix: numpy-element-loop

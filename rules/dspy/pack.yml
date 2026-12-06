@@ -2,6 +2,7 @@ defaultCategory: models
 workflows: [dspy]
 categoryPrefixes: {}
 
-aliases: {}
+aliases:
+  dspy: dspy
 members: {}
 packages: []

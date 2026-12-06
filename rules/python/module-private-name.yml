@@ -33,4 +33,4 @@ utils:
     any:
       - inside: { kind: module }
       - inside: { kind: decorated_definition, inside: { kind: module } }
-metadata: { style: house }
+metadata: { style: house, fix: unsafe, workspaceFix: true }

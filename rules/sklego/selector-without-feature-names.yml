@@ -13,6 +13,10 @@ utils:
     all:
       - has: { field: function, regex: '(^|\.)(make_pipeline|Pipeline|make_debug_pipeline|DebugPipeline)$' }
       - has: { field: arguments, has: { stopBy: end, kind: call, has: { field: function, any: [{ kind: attribute, has: { field: attribute, pattern: $C } }, { pattern: $C }], regex: '(^|\.)(ColumnSelector|ColumnDropper|TypeSelector|PandasTypeSelector)$' } } }
+metadata:
+  fix: unsafe
+  structuralFix: sklego-selector-to-column-transformer
+  fixImports: [ColumnTransformer, make_column_selector]
 ---
 id: selector-without-feature-names
 language: python
@@ -39,3 +43,7 @@ utils:
     all:
       - has: { field: function, regex: '(^|\.)(make_pipeline|Pipeline|make_debug_pipeline|DebugPipeline)$' }
       - has: { field: arguments, has: { stopBy: end, kind: call, has: { field: function, any: [{ kind: attribute, has: { field: attribute, pattern: $C } }, { pattern: $C }], regex: '(^|\.)(ColumnSelector|ColumnDropper|TypeSelector|PandasTypeSelector)$' } } }
+metadata:
+  fix: unsafe
+  structuralFix: sklego-selector-to-column-transformer
+  fixImports: [ColumnTransformer, make_column_selector]

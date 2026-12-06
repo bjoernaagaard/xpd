@@ -55,3 +55,6 @@ utils:
                   - has: { field: right, not: { any: [{ matches: reads-out }, { has: { stopBy: end, matches: reads-out } }] } }
   reads-out:
     all: [{ pattern: $OUT }, { not: { inside: { kind: attribute, field: attribute } } }]
+metadata:
+  fix: unsafe
+  structuralFix: numpy-growth-in-loop

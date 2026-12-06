@@ -49,3 +49,8 @@ utils:
             has:
               field: function
               regex: '(^|\.)(ContinuousOptimalBinning|ContinuousOptimalPWBinning|ContinuousOptimalBinning2D)$'
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    setKwarg: { metric: '"mean"' }

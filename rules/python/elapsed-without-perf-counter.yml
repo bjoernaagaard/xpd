@@ -19,3 +19,6 @@ rule:
                 has: { stopBy: end, kind: assignment, pattern: $START = time.time() }
 constraints:
   START: { kind: identifier }
+metadata:
+  fix: unsafe
+  structuralFix: python-perf-counter

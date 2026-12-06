@@ -27,3 +27,6 @@ utils:
       - kind: typed_parameter
       - kind: typed_default_parameter
     regex: ^(\w+_)?id\s*:\s*(str|int)\s*(=|$)
+metadata:
+  fixPlan:
+    kind: addNewTypes

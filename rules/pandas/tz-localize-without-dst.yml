@@ -20,3 +20,10 @@ utils:
   named-zone:
     kind: string
     not: { regex: '^["'']((?i)utc|gmt|z|etc/[^"'']*|[+-]\d\d:?\d\d)["'']$' }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    addKwargs:
+      - { name: ambiguous, value: '"infer"' }
+      - { name: nonexistent, value: '"shift_forward"' }

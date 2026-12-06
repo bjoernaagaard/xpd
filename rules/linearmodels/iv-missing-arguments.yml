@@ -13,6 +13,26 @@ rule:
     - not: { matches: expected-to-raise }
 utils:
   lm-class: { any: [{ regex: '(^|\.)(IVLIML|IVGMMCUE|IVJIVE)$' }, { all: [{ regex: '(^|\.)(IV2SLS|IVGMM)$' }, { matches: from-linearmodels }] }] }
+metadata:
+  fixPlan:
+    kind: replaceCallArgs
+    slots:
+      - name: dependent
+        kwarg: dependent
+        positionalIndex: 0
+        default: dependent
+      - name: exog
+        kwarg: exog
+        positionalIndex: 1
+        default: exog
+      - name: endog
+        kwarg: endog
+        positionalIndex: 2
+        default: "None"
+      - name: instruments
+        kwarg: instruments
+        positionalIndex: 3
+        default: "None"
 ---
 id: iv-missing-arguments
 language: python
@@ -26,3 +46,8 @@ rule:
     - not: { matches: expected-to-raise }
 utils:
   lm-class: { any: [{ regex: '(^|\.)(IVLIML|IVGMMCUE|IVJIVE)$' }, { all: [{ regex: '(^|\.)(IV2SLS|IVGMM)$' }, { matches: from-linearmodels }] }] }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    renameKwarg: { instrument: instruments }

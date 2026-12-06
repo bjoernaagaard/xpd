@@ -54,3 +54,8 @@ metadata:
   holds:
     R:
       matches: polars-lazyframe
+  fixPlan:
+    kind: chainReceiverMethod
+    mode: insertBeforeHead
+    method: sort
+    evidence: columnCandidates

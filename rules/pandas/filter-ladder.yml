@@ -42,4 +42,4 @@ utils:
           field: function
           kind: attribute
           has: { field: attribute, regex: ^(between|contains|duplicated|endswith|eq|fullmatch|ge|gt|isin|isna|isnull|le|lt|match|ne|notna|notnull|startswith)$ }
-metadata: { style: house, frame: { DF: any } }
+metadata: { style: house, frame: { DF: any }, fix: unsafe, structuralFix: pandas-filter-ladder }

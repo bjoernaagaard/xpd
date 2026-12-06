@@ -26,6 +26,8 @@ rule:
             MEMBER:
               regex: ^(concat)$
 metadata:
+  fix: unsafe
+  structuralFix: polars-concat-in-loop
   holds:
     F:
       matches: polars-member-any

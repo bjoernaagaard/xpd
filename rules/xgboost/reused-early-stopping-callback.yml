@@ -44,6 +44,8 @@ rule:
                     - { kind: named_expression, has: { field: name, pattern: $CALLBACK } }
                     - { kind: for_statement, has: { field: left, matches: callback-target } }
 metadata:
+  fix: unsafe
+  structuralFix: xgboost-fresh-early-stopping
   holds:
     TRAIN: { regex: '(^|\.)train$' }
     EARLY_STOPPING: { regex: '(^|\.)EarlyStopping$' }

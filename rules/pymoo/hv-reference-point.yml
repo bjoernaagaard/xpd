@@ -23,7 +23,13 @@ utils:
           kind: module
           stopBy: end
           has: { stopBy: end, kind: import_from_statement, regex: '^from\s+pymoo\.indicators\.hv\s+import\b[^#]*\b(HV|Hypervolume)\b' }
-metadata: { since: "0.6" }
+metadata:
+  since: "0.6"
+  fix: unsafe
+  rewrite:
+    op: argWrap
+    kwarg: ref_point
+    template: "{expr} * 1.1"
 ---
 id: hv-reference-point
 language: python

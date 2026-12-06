@@ -15,3 +15,6 @@ rule:
           has:
             field: function
             regex: ^(getattr|setattr|hasattr|delattr|(importlib\.)?import_module|__import__)$
+metadata:
+  fixPlan:
+    kind: extractLookupTable

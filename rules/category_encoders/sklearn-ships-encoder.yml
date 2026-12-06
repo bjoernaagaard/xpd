@@ -30,6 +30,10 @@ utils:
                   - has: { field: module_name, regex: '^category_encoders(\.|$)' }
                   - any: [{ has: { kind: dotted_name, pattern: $CLS } }, { has: { kind: wildcard_import } }]
           - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, kind: import_from_statement, all: [{ not: { has: { field: module_name, regex: '^category_encoders(\.|$)' } } }, { has: { kind: dotted_name, pattern: $CLS } }] } } }
+metadata:
+  fix: unsafe
+  structuralFix: sklearn-ships-encoder
+  fixImports: [make_column_transformer, sklearn]
 ---
 id: sklearn-ships-encoder
 language: python
@@ -63,6 +67,10 @@ utils:
                   - has: { field: module_name, regex: '^category_encoders(\.|$)' }
                   - any: [{ has: { kind: dotted_name, pattern: $CLS } }, { has: { kind: wildcard_import } }]
           - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, kind: import_from_statement, all: [{ not: { has: { field: module_name, regex: '^category_encoders(\.|$)' } } }, { has: { kind: dotted_name, pattern: $CLS } }] } } }
+metadata:
+  fix: unsafe
+  structuralFix: sklearn-ships-encoder
+  fixImports: [make_column_transformer, sklearn]
 ---
 id: sklearn-ships-encoder
 language: python
@@ -96,3 +104,7 @@ utils:
                   - has: { field: module_name, regex: '^category_encoders(\.|$)' }
                   - any: [{ has: { kind: dotted_name, pattern: $CLS } }, { has: { kind: wildcard_import } }]
           - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, kind: import_from_statement, all: [{ not: { has: { field: module_name, regex: '^category_encoders(\.|$)' } } }, { has: { kind: dotted_name, pattern: $CLS } }] } } }
+metadata:
+  fix: unsafe
+  structuralFix: sklearn-ships-encoder
+  fixImports: [make_column_transformer, sklearn]

@@ -1,6 +1,12 @@
 id: xgboost-early-stop-on-test
 metadata:
   publicId: early-stop-on-test
+  fixPlan:
+    kind: injectCallArg
+    targetKwarg: eval_set
+    altKwarg: eval_X
+    replaceExisting: true
+    defaultValue: "[(X_val, y_val)]"
 language: python
 severity: warning
 message: Early stopping uses the same holdout later scored as the final test. Stop on a separate development validation pair and score the test pair once.

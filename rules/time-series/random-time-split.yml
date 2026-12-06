@@ -13,3 +13,6 @@ rule:
         has:
           field: attribute
           regex: '^(train_test_split|ShuffleSplit|KFold|sample)$'
+metadata:
+  fix: unsafe
+  structuralFix: time-series-random-split

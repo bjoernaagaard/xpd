@@ -29,3 +29,7 @@ rule:
 metadata:
   holds:
     CV: { regex: '(^|\.)cv$' }
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    setKwarg: { shuffle: "False" }

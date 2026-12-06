@@ -50,6 +50,8 @@ utils:
                     - has: { field: name, regex: '^prediction_intervals$' }
                     - not: { has: { field: value, kind: none } }
 metadata:
+  fix: unsafe
+  structuralFix: mlforecast-intervals-calibration
   holds:
     MODEL:
       kind: call

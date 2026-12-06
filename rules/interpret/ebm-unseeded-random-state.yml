@@ -15,3 +15,8 @@ rule:
           all:
             - has: { field: name, regex: '^random_state$' }
             - has: { field: value, kind: none }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [random_state]

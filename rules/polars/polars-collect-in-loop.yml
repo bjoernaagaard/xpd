@@ -16,6 +16,8 @@ rule:
       - kind: set_comprehension
       - kind: dictionary_comprehension
 metadata:
+  fix: unsafe
+  structuralFix: polars-collect-in-loop
   holds:
     R:
       matches: polars-lazyframe

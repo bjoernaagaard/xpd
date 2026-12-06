@@ -20,3 +20,6 @@ rule:
             has: { field: left, any: [{ pattern: $V }, { has: { stopBy: end, pattern: $V } }] }
           - any: [{ kind: list_comprehension }, { kind: dictionary_comprehension }, { kind: generator_expression }]
             has: { kind: for_in_clause, has: { field: left, any: [{ pattern: $V }, { has: { stopBy: end, pattern: $V } }] } }
+metadata:
+  fix: unsafe
+  structuralFix: mapie-refit-per-confidence-level

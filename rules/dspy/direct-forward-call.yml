@@ -14,3 +14,8 @@ rule:
             field: object
             kind: call
             has: { field: function, kind: identifier, regex: '^super$' }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    dropMethod: true

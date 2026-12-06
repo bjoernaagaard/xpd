@@ -31,3 +31,7 @@ utils:
 metadata:
   holds:
     MS: { regex: '(^|\.)make_scorer$' }
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    setKwarg: { greater_is_better: "False" }

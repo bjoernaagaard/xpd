@@ -7,3 +7,8 @@ rule:
   all:
     - has: { field: function, regex: '\.cast$' }
     - has: { field: arguments, has: { regex: '^strict\s*=\s*False$' } }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [strict]

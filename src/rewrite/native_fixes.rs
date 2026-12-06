@@ -1,0 +1,488 @@
+//! Single-file native fixes for `optimize/*`, `harden/*`, and `untangle/default-argument`.
+
+use std::collections::BTreeSet;
+
+use ast_grep_language::SupportLang;
+
+use crate::fix_safety::Applicability;
+use crate::scan::{Fix, Replacement};
+use crate::syntax::{Node, Root};
+
+/// Builds a native single-file fix for an `optimize/*` finding when a safe/clean AST shape matches.
+pub(crate) fn optimize_fix(
+    rule: &str,
+    language: SupportLang,
+    root: &Root,
+    src: &str,
+    lines: &[usize],
+) -> Option<Fix> {
+    if language != SupportLang::Python {
+        return None;
+    }
+    let primary_line = *lines.first()?;
+    let replacements = match rule {
+        "materialized-for-one" => fix_materialized_for_one(root, src, primary_line)?,
+        "linear-scan-in-loop" => fix_linear_scan_in_loop(root, src, primary_line)?,
+        "loop-invariant-call" => fix_loop_invariant_call(root, src, primary_line)?,
+        "repeated-call" => fix_repeated_expr(root, src, lines, RepeatKind::Call)?,
+        "repeated-mask" => fix_repeated_expr(root, src, lines, RepeatKind::Mask)?,
+        _ => return None,
+    };
+    build_fix(Applicability::Unsafe, replacements)
+}
+
+/// Builds a native single-file fix for a `harden/*` finding when a deterministic rewrite exists.
+pub(crate) fn harden_fix(
+    rule: &str,
+    language: SupportLang,
+    root: &Root,
+    src: &str,
+    line: usize,
+) -> Option<Fix> {
+    let replacements = match rule {
+        "disabled-test" => fix_disabled_test(language, src, line)?,
+        "flaky-test-heuristic" if language == SupportLang::Python => {
+            fix_flaky_python(root, src, line)?
+        }
+        _ => return None,
+    };
+    build_fix(Applicability::Unsafe, replacements)
+}
+
+fn build_fix(level: Applicability, mut replacements: Vec<Replacement>) -> Option<Fix> {
+    if replacements.is_empty() {
+        return None;
+    }
+    replacements.sort_by_key(|r| (r.range.start, r.range.end));
+    if replacements
+        .windows(2)
+        .any(|w| w[0].range.end > w[1].range.start)
+    {
+        return None;
+    }
+    Some(Fix::simple(level, replacements))
+}
+
+fn line_range(src: &str, line: usize) -> Option<std::ops::Range<usize>> {
+    let target = line.checked_sub(1)?;
+    let mut start = 0usize;
+    for (idx, part) in src.split_inclusive('\n').enumerate() {
+        if idx == target {
+            return Some(start..start + part.len());
+        }
+        start += part.len();
+    }
+    None
+}
+
+fn fix_materialized_for_one(root: &Root, src: &str, line: usize) -> Option<Vec<Replacement>> {
+    let span = line_range(src, line)?;
+    for node in root.root().dfs() {
+        if node.range().start < span.start || node.range().start >= span.end {
+            continue;
+        }
+        if node.kind() == "subscript"
+            && let Some(rep) = rewrite_subscript_for_one(&node)
+        {
+            return Some(vec![rep]);
+        }
+        if node.kind() == "call"
+            && let Some(rep) = rewrite_sort_values_head(&node)
+        {
+            return Some(vec![rep]);
+        }
+    }
+    None
+}
+
+fn rewrite_subscript_for_one(sub: &Node<'_>) -> Option<Replacement> {
+    let val = sub.field("value").filter(|v| v.kind() == "call")?;
+    let idx = sub.field("subscript")?;
+    let idx_text = idx.text();
+    let is_first = idx_text == "0";
+    let is_last = idx_text == "-1";
+    if !is_first && !is_last {
+        return None;
+    }
+    let func = val.field("function")?;
+    let args = val.field("arguments")?;
+    let arg_items: Vec<Node<'_>> = args
+        .named_children()
+        .filter(|c| c.kind() != "comment")
+        .collect();
+    if func.kind() == "identifier" && func.text() == "sorted" && arg_items.len() == 1 {
+        let op = if is_first { "min" } else { "max" };
+        return Some(Replacement {
+            range: sub.range(),
+            text: format!("{op}({})", arg_items[0].text()),
+        });
+    }
+    if func.kind() == "attribute" {
+        let obj = func.field("object")?;
+        let attr = func.field("attribute")?;
+        let attr_name = attr.text();
+        if attr_name == "sort" && arg_items.len() == 1 {
+            let op = if is_first { "min" } else { "max" };
+            return Some(Replacement {
+                range: sub.range(),
+                text: format!("{}.{op}({})", obj.text(), arg_items[0].text()),
+            });
+        }
+        if attr_name == "argsort" {
+            let op = if is_first { "argmin" } else { "argmax" };
+            if arg_items.is_empty() {
+                return Some(Replacement {
+                    range: sub.range(),
+                    text: format!("{}.{op}()", obj.text()),
+                });
+            }
+            if arg_items.len() == 1 {
+                return Some(Replacement {
+                    range: sub.range(),
+                    text: format!("{}.{op}({})", obj.text(), arg_items[0].text()),
+                });
+            }
+        }
+        if attr_name == "cumsum" && is_last {
+            if arg_items.is_empty() {
+                return Some(Replacement {
+                    range: sub.range(),
+                    text: format!("{}.sum()", obj.text()),
+                });
+            }
+            if arg_items.len() == 1 {
+                return Some(Replacement {
+                    range: sub.range(),
+                    text: format!("{}.sum({})", obj.text(), arg_items[0].text()),
+                });
+            }
+        }
+    }
+    None
+}
+
+fn rewrite_sort_values_head(call: &Node<'_>) -> Option<Replacement> {
+    let func = call.field("function").filter(|f| f.kind() == "attribute")?;
+    let head_attr = func.field("attribute")?;
+    let is_head = head_attr.text() == "head";
+    let is_tail = head_attr.text() == "tail";
+    if !is_head && !is_tail {
+        return None;
+    }
+    let inner = func.field("object").filter(|o| o.kind() == "call")?;
+    let inner_fn = inner
+        .field("function")
+        .filter(|f| f.kind() == "attribute")?;
+    if inner_fn.field("attribute")?.text() != "sort_values" {
+        return None;
+    }
+    let df = inner_fn.field("object")?;
+    let inner_args = inner.field("arguments")?;
+    let mut by_expr: Option<String> = None;
+    let mut ascending = true;
+    for arg in inner_args
+        .named_children()
+        .filter(|c| c.kind() != "comment")
+    {
+        if arg.kind() == "keyword_argument" {
+            let name = arg.field("name")?.text();
+            let val = arg.field("value")?;
+            if name == "by" {
+                by_expr = Some(val.text().into_owned());
+            } else if name == "ascending" {
+                ascending = val.text() != "False";
+            } else {
+                return None;
+            }
+        } else if by_expr.is_none() {
+            by_expr = Some(arg.text().into_owned());
+        } else {
+            return None;
+        }
+    }
+    let by = by_expr?;
+    let n = call
+        .field("arguments")?
+        .named_children()
+        .find(|c| c.kind() != "comment")
+        .map_or_else(|| "5".to_owned(), |c| c.text().into_owned());
+    let method = if (is_head && ascending) || (is_tail && !ascending) {
+        "nsmallest"
+    } else {
+        "nlargest"
+    };
+    Some(Replacement {
+        range: call.range(),
+        text: format!("{}.{method}({n}, {by})", df.text()),
+    })
+}
+
+fn fix_linear_scan_in_loop(root: &Root, src: &str, line: usize) -> Option<Vec<Replacement>> {
+    let span = line_range(src, line)?;
+    for node in root.root().dfs() {
+        if node.kind() != "comparison_operator"
+            || node.range().start < span.start
+            || node.range().start >= span.end
+        {
+            continue;
+        }
+        let text = node.text();
+        if !text.contains(" in ") {
+            continue;
+        }
+        let children: Vec<Node<'_>> = node.named_children().collect();
+        if children.len() != 2 {
+            continue;
+        }
+        let rhs = &children[1];
+        if rhs.kind() == "list" {
+            let inner = &src[rhs.range().start + 1..rhs.range().end - 1];
+            if !inner.trim().is_empty() {
+                return Some(vec![Replacement {
+                    range: rhs.range(),
+                    text: format!("{{{inner}}}"),
+                }]);
+            }
+        }
+        if rhs.kind() == "identifier"
+            && let Some(loop_node) = node.ancestors().find(|a| a.kind() == "for_statement")
+        {
+            let indent = line_indent(src, loop_node.range().start);
+            let var = rhs.text();
+            let set_name = format!("{var}_set");
+            if src.contains(&set_name) {
+                continue;
+            }
+            return Some(vec![
+                Replacement {
+                    range: loop_node.range().start..loop_node.range().start,
+                    text: format!("{set_name} = set({var})\n{indent}"),
+                },
+                Replacement {
+                    range: rhs.range(),
+                    text: set_name,
+                },
+            ]);
+        }
+    }
+    None
+}
+
+fn fix_loop_invariant_call(root: &Root, src: &str, line: usize) -> Option<Vec<Replacement>> {
+    let span = line_range(src, line)?;
+    let call = root.root().dfs().find(|n| {
+        n.kind() == "call" && n.range().start >= span.start && n.range().start < span.end
+    })?;
+    let loop_node = call.ancestors().find(|a| a.kind() == "for_statement")?;
+    if call
+        .ancestors()
+        .take_while(|a| a.range() != loop_node.range())
+        .any(|a| {
+            matches!(
+                a.kind().as_ref(),
+                "if_statement" | "conditional_expression" | "try_statement"
+            )
+        })
+    {
+        return None;
+    }
+    let indent = line_indent(src, loop_node.range().start);
+    let var = fresh_local(src, "invariant_val");
+    Some(vec![
+        Replacement {
+            range: loop_node.range().start..loop_node.range().start,
+            text: format!("{var} = {}\n{indent}", call.text()),
+        },
+        Replacement {
+            range: call.range(),
+            text: var,
+        },
+    ])
+}
+
+#[derive(Clone, Copy)]
+enum RepeatKind {
+    Call,
+    Mask,
+}
+
+fn fix_repeated_expr(
+    root: &Root,
+    src: &str,
+    lines: &[usize],
+    kind: RepeatKind,
+) -> Option<Vec<Replacement>> {
+    if lines.len() < 2 {
+        return None;
+    }
+    let first_span = line_range(src, lines[0])?;
+    let candidate_nodes: Vec<Node<'_>> = root
+        .root()
+        .dfs()
+        .filter(|n| {
+            let matches_kind = match kind {
+                RepeatKind::Call => n.kind() == "call",
+                RepeatKind::Mask => matches!(
+                    n.kind().as_ref(),
+                    "comparison_operator" | "boolean_operator"
+                ),
+            };
+            matches_kind && n.range().start >= first_span.start && n.range().start < first_span.end
+        })
+        .collect();
+    for cand in candidate_nodes {
+        let expr_text = cand.text();
+        if expr_text.len() < 5 {
+            continue;
+        }
+        let scope = cand.ancestors().find(|a| a.kind() == "block")?;
+        let mut hits: Vec<Node<'_>> = Vec::new();
+        for n in scope.dfs() {
+            if n.kind() == cand.kind()
+                && n.text() == expr_text
+                && n.ancestors()
+                    .find(|a| a.kind() == "block")
+                    .is_some_and(|b| b.range() == scope.range())
+            {
+                hits.push(n);
+            }
+        }
+        if hits.len() < 2 {
+            continue;
+        }
+        let first_stmt = hits[0]
+            .ancestors()
+            .find(|a| a.parent().is_some_and(|p| p.range() == scope.range()))?;
+        let indent = line_indent(src, first_stmt.range().start);
+        let base = match kind {
+            RepeatKind::Call => "cached_val",
+            RepeatKind::Mask => "mask_val",
+        };
+        let var = fresh_local(src, base);
+        let mut edits = vec![Replacement {
+            range: first_stmt.range().start..first_stmt.range().start,
+            text: format!("{var} = {expr_text}\n{indent}"),
+        }];
+        let mut seen = BTreeSet::new();
+        for hit in hits {
+            if seen.insert(hit.range().start) {
+                edits.push(Replacement {
+                    range: hit.range(),
+                    text: var.clone(),
+                });
+            }
+        }
+        return Some(edits);
+    }
+    None
+}
+
+fn fix_disabled_test(language: SupportLang, src: &str, line: usize) -> Option<Vec<Replacement>> {
+    let span = line_range(src, line)?;
+    let line_text = &src[span.clone()];
+    if matches!(
+        language,
+        SupportLang::JavaScript | SupportLang::TypeScript | SupportLang::Tsx
+    ) {
+        for (bad, good) in [
+            ("test.skip(", "test("),
+            ("it.skip(", "it("),
+            ("describe.skip(", "describe("),
+            ("test.only(", "test("),
+            ("it.only(", "it("),
+            ("describe.only(", "describe("),
+            ("xit(", "it("),
+            ("fit(", "it("),
+            ("xdescribe(", "describe("),
+            ("fdescribe(", "describe("),
+        ] {
+            if let Some(pos) = line_text.find(bad) {
+                let start = span.start + pos;
+                return Some(vec![Replacement {
+                    range: start..start + bad.len(),
+                    text: good.to_owned(),
+                }]);
+            }
+        }
+    }
+    if language == SupportLang::Rust && line_text.trim_start().starts_with("#[ignore") {
+        return Some(vec![Replacement {
+            range: span,
+            text: String::new(),
+        }]);
+    }
+    if language == SupportLang::Go
+        && (line_text.contains(".Skip(")
+            || line_text.contains(".SkipNow()")
+            || line_text.contains(".Skipf("))
+    {
+        return Some(vec![Replacement {
+            range: span,
+            text: String::new(),
+        }]);
+    }
+    None
+}
+
+fn fix_flaky_python(root: &Root, src: &str, line: usize) -> Option<Vec<Replacement>> {
+    let span = line_range(src, line)?;
+    for node in root.root().dfs() {
+        if node.range().start < span.start || node.range().start >= span.end {
+            continue;
+        }
+        if node.kind() == "decorator" {
+            let txt = node.text();
+            if txt.contains("flaky")
+                || txt.contains("rerun")
+                || txt.contains("retry")
+                || txt.contains("backoff")
+            {
+                return Some(vec![Replacement {
+                    range: span,
+                    text: String::new(),
+                }]);
+            }
+        }
+        if node.kind() == "call"
+            && let Some(func) = node.field("function")
+            && let Some(args) = node.field("arguments")
+            && args.named_children().next().is_none()
+        {
+            let ftext = func.text();
+            if ftext.ends_with("Random")
+                || ftext.ends_with("default_rng")
+                || ftext.ends_with("RandomState")
+            {
+                let close = args.range().end.checked_sub(1)?;
+                return Some(vec![Replacement {
+                    range: close..close,
+                    text: "0".to_owned(),
+                }]);
+            }
+        }
+    }
+    None
+}
+
+fn line_indent(src: &str, offset: usize) -> &str {
+    let start = src[..offset].rfind('\n').map_or(0, |p| p + 1);
+    let prefix = &src[start..offset];
+    let n = prefix
+        .bytes()
+        .take_while(|b| *b == b' ' || *b == b'\t')
+        .count();
+    &prefix[..n]
+}
+
+fn fresh_local(src: &str, base: &str) -> String {
+    if !src.contains(base) {
+        return base.to_owned();
+    }
+    for idx in 1..100 {
+        let candidate = format!("{base}_{idx}");
+        if !src.contains(&candidate) {
+            return candidate;
+        }
+    }
+    format!("{base}_xpd")
+}

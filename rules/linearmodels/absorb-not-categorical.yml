@@ -6,7 +6,48 @@ rule:
   kind: call
   all:
     - has: { field: function, matches: lm-class }
-    - has: { field: arguments, has: { kind: keyword_argument, all: [{ has: { field: name, regex: '^absorb$' } }, { has: { field: value, pattern: $X, not: { regex: '^None$' } } }] } }
+    - has:
+        field: arguments
+        has:
+          kind: keyword_argument
+          all:
+            - has: { field: name, regex: '^absorb$' }
+            - has:
+                field: value
+                pattern: $X
+                all:
+                  - not: { regex: '^None$' }
+                  - any: [{ kind: identifier }, { kind: subscript }, { kind: attribute }, { kind: call }]
+    - not: { inside: { kind: module, stopBy: end, regex: 'category|Categorical|\bcut\(' } }
+utils:
+  lm-class: { any: [{ regex: '(^|\.)(AbsorbingLS)$' }] }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: argWrap
+    kwarg: absorb
+    template: '{expr}.astype("category")'
+---
+id: absorb-not-categorical
+language: python
+severity: info
+message: In linearmodels, AbsorbingLS absorbs a column as fixed effects only when its dtype is categorical. A numeric column is absorbed as one continuous regressor. With an integer firm id the coefficient was 3.397, the same as with no absorb, against 1.022 with the id as a category, where the true value is 1.0. This file never makes a categorical, so check the dtypes, or pass $X.astype("category").
+rule:
+  kind: call
+  all:
+    - has: { field: function, matches: lm-class }
+    - has:
+        field: arguments
+        has:
+          kind: keyword_argument
+          all:
+            - has: { field: name, regex: '^absorb$' }
+            - has:
+                field: value
+                pattern: $X
+                all:
+                  - not: { regex: '^None$' }
+                  - not: { any: [{ kind: identifier }, { kind: subscript }, { kind: attribute }, { kind: call }] }
     - not: { inside: { kind: module, stopBy: end, regex: 'category|Categorical|\bcut\(' } }
 utils:
   lm-class: { any: [{ regex: '(^|\.)(AbsorbingLS)$' }] }

@@ -9,3 +9,7 @@ rule:
     any:
       - { kind: identifier, regex: '^bar_plot$' }
       - { kind: attribute, has: { field: attribute, regex: '^bar_plot$' } }
+metadata:
+  fixPlan:
+    kind: rewriteCallTarget
+    mode: shapBarPlot

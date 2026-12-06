@@ -11,3 +11,10 @@ rule:
         any:
           - has: { kind: keyword_argument, regex: '^predict_func\s*=\s*["''](predict_proba|predict_log_proba)["'']$' }
           - has: { nthChild: 2, kind: string, regex: '^["''](predict_proba|predict_log_proba)["'']$' }
+metadata:
+  fixPlan:
+    kind: chooseKwargEnum
+    kwarg: predict_func
+    positionalIndex: 1
+    choices: ['"decision_function"', '"predict"']
+    replaceExisting: true

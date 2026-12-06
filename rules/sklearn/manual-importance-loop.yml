@@ -25,6 +25,10 @@ rule:
           - has: { field: arguments, has: { nthChild: 1, pattern: $X } }
 constraints:
   X: { kind: identifier }
+metadata:
+  fix: unsafe
+  structuralFix: sklearn-manual-importance-loop
+  fixImports: [permutation_importance, partial_dependence]
 ---
 id: manual-importance-loop
 language: python
@@ -50,6 +54,10 @@ rule:
                   - has: { field: arguments, has: { nthChild: 1, pattern: $X } }
 constraints:
   X: { kind: identifier }
+metadata:
+  fix: unsafe
+  structuralFix: sklearn-manual-importance-loop
+  fixImports: [permutation_importance, partial_dependence]
 ---
 id: manual-importance-loop
 language: python
@@ -70,3 +78,7 @@ rule:
               - has: { stopBy: end, pattern: '$D.drop([$G], axis=1)' }
           - has: { stopBy: end, kind: call, has: { field: function, kind: attribute, has: { field: attribute, regex: '^fit$' } } }
           - not: { has: { stopBy: end, any: [{ pattern: '$A[$G]' }, { pattern: '$A[$M, $G]' }] } }
+metadata:
+  fix: unsafe
+  structuralFix: sklearn-manual-importance-loop
+  fixImports: [permutation_importance, partial_dependence]

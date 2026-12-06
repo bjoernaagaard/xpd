@@ -5,3 +5,6 @@ categoryPrefixes:
 
 aliases:
   ce: category_encoders
+  sklearn: sklearn
+members:
+  make_column_transformer: sklearn.compose

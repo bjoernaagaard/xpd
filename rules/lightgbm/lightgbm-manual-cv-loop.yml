@@ -37,5 +37,7 @@ constraints:
   TR: { kind: identifier }
   TE: { kind: identifier }
 metadata:
+  fix: unsafe
+  structuralFix: lightgbm-manual-cv-loop
   holds:
     TRAIN: { regex: '(^|\.)train$' }

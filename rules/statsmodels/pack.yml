@@ -21,4 +21,7 @@ categoryPrefixes:
   statsmodels.tsa.vector_ar.irf: statistics
 
 aliases: {}
+members:
+  WLS: statsmodels.api
+  wls: statsmodels.formula.api
 packages: []

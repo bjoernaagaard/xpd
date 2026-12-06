@@ -29,7 +29,15 @@ utils:
       - has: { field: function, regex: '^super\(\)\.__init__$' }
       - has: { field: arguments, has: { kind: keyword_argument } }
       - not: { has: { field: arguments, has: { all: [{ not: { kind: keyword_argument } }, { not: { regex: '^[(),]$' } }] } } }
-metadata: { since: "0.6" }
+metadata:
+  since: "0.6"
+  fix: unsafe
+  structuralFix: pymoo-declare-constraints
+  fixPlan:
+    kind: injectBindingArg
+    targetKwarg: n_ieq_constr
+    targetMode: enclosingInit
+    defaultValue: "1"
 ---
 id: constraint-not-declared
 language: python
@@ -62,4 +70,12 @@ utils:
       - has: { field: function, regex: '^super\(\)\.__init__$' }
       - has: { field: arguments, has: { kind: keyword_argument } }
       - not: { has: { field: arguments, has: { all: [{ not: { kind: keyword_argument } }, { not: { regex: '^[(),]$' } }] } } }
-metadata: { since: "0.6" }
+metadata:
+  since: "0.6"
+  fix: unsafe
+  structuralFix: pymoo-declare-constraints
+  fixPlan:
+    kind: injectBindingArg
+    targetKwarg: n_eq_constr
+    targetMode: enclosingInit
+    defaultValue: "1"

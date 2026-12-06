@@ -24,3 +24,8 @@ rule:
                 all:
                   - has: { field: name, regex: '^track_stats$' }
                   - has: { field: value, kind: 'true' }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    setKwarg: { track_stats: "True" }

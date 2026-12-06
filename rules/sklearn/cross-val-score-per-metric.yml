@@ -20,6 +20,9 @@ rule:
               - not: { has: { field: arguments, has: { kind: keyword_argument, all: [{ has: { field: name, regex: '^scoring$' } }, { has: { field: value, pattern: $S } }] } } }
 constraints:
   CV: { regex: '(^|\.)cross_val_score$' }
+metadata:
+  fix: unsafe
+  structuralFix: sklearn-merge-cross-val-score
 ---
 id: cross-val-score-per-metric
 language: python
@@ -43,6 +46,9 @@ rule:
               - not: { has: { field: arguments, has: { kind: keyword_argument, all: [{ has: { field: name, regex: '^scoring$' } }, { has: { field: value, pattern: $S } }] } } }
 constraints:
   CV: { regex: '(^|\.)cross_val_score$' }
+metadata:
+  fix: unsafe
+  structuralFix: sklearn-merge-cross-val-score
 ---
 id: cross-val-score-per-metric
 language: python
@@ -66,6 +72,9 @@ rule:
               - has: { field: arguments, has: { kind: keyword_argument, has: { field: name, regex: '^scoring$' } } }
 constraints:
   CV: { regex: '(^|\.)cross_val_score$' }
+metadata:
+  fix: unsafe
+  structuralFix: sklearn-merge-cross-val-score
 ---
 id: cross-val-score-per-metric
 language: python
@@ -89,3 +98,6 @@ rule:
               - has: { field: arguments, has: { kind: keyword_argument, has: { field: name, regex: '^scoring$' } } }
 constraints:
   CV: { regex: '(^|\.)cross_val_score$' }
+metadata:
+  fix: unsafe
+  structuralFix: sklearn-merge-cross-val-score

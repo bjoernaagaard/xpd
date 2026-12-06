@@ -22,3 +22,8 @@ rule:
               all:
                 - has: { field: name, regex: '^rule$' }
                 - not: { has: { field: value, kind: none } }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [rule]

@@ -45,6 +45,9 @@ utils:
         has: { field: name, regex: '^enable_metadata_routing$' }
         not: { has: { field: value, regex: '^False$' } }
 metadata:
+  fix: unsafe
+  structuralFix: sklearn-target-pipeline-weight
+  fixImports: [sklearn]
   holds:
     TTR:
       kind: call

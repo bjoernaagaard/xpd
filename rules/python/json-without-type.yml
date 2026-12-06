@@ -16,3 +16,7 @@ rule:
             - kind: return_statement
             - kind: subscript
               inside: { kind: return_statement }
+metadata:
+  fixPlan:
+    kind: extractTypedSchema
+    mode: wrapJsonReturn

@@ -42,6 +42,8 @@ rule:
                 - {has: {field: name, regex: '^(?:X)$'}}
                 - {has: {field: value, pattern: $DATA}}
 metadata:
+  fix: unsafe
+  structuralFix: encode-before-split
   since: 1.14.4
   holds:
     DATA:
@@ -88,6 +90,8 @@ rule:
                 - {has: {field: name, regex: '^(?:X)$'}}
                 - {has: {field: value, pattern: $DATA}}
 metadata:
+  fix: unsafe
+  structuralFix: wrap-prefit-in-pipeline
   since: 1.14.4
   holds:
     DATA:

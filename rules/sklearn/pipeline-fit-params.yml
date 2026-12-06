@@ -25,3 +25,6 @@ utils:
   pipeline-call:
     kind: call
     has: { field: function, regex: '(^|\.)(Pipeline|make_pipeline)$' }
+metadata:
+  fix: unsafe
+  structuralFix: sklearn-pipeline-fit-params

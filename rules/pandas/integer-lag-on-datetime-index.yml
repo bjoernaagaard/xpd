@@ -50,6 +50,11 @@ utils:
               all:
                 - matches: datetime-index-evidence
                 - not: { matches: regularized }
+metadata:
+  fixPlan:
+    kind: injectCallArg
+    targetKwarg: freq
+    defaultValue: '"1D"'
 ---
 id: integer-lag-on-datetime-index
 language: python
@@ -103,6 +108,13 @@ utils:
               all:
                 - matches: datetime-index-evidence
                 - not: { matches: regularized }
+metadata:
+  fixPlan:
+    kind: injectCallArg
+    targetKwarg: window
+    positionalIndex: 0
+    replaceExisting: true
+    defaultValue: '"7D"'
 ---
 id: integer-lag-on-datetime-index
 language: python
@@ -150,6 +162,11 @@ utils:
               all:
                 - matches: datetime-index-evidence
                 - not: { matches: regularized }
+metadata:
+  fixPlan:
+    kind: chainReceiverMethod
+    mode: prependBeforeCall
+    method: asfreq
 ---
 id: integer-lag-on-datetime-index
 language: python
@@ -193,3 +210,14 @@ utils:
               all:
                 - matches: datetime-index-evidence
                 - not: { matches: regularized }
+metadata:
+  fixPlan:
+    kind: replaceCallArgs
+    slots:
+      - name: halflife
+        kwarg: halflife
+        default: '"7D"'
+      - name: times
+        kwarg: times
+        default: df.index
+    deleteKwargs: [span, com, alpha]

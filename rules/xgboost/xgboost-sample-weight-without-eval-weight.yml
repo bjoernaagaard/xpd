@@ -8,6 +8,11 @@ metadata:
           has: { field: function, regex: '(^|\.)XGB(Classifier|Regressor|Ranker|RFClassifier|RFRegressor|Model)$' }
         - kind: type
           regex: '(^|\.)XGB(Classifier|Regressor|Ranker|RFClassifier|RFRegressor|Model)$'
+  fixPlan:
+    kind: injectCallArg
+    targetKwarg: sample_weight_eval_set
+    replaceExisting: true
+    defaultValue: "[w_val]"
 language: python
 severity: warning
 message: fit() passes sample_weight for training without sample_weight_eval_set, so validation loss and early stopping are evaluated unweighted. Pass sample_weight_eval_set with one weight array per eval_set entry.

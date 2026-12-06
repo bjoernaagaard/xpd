@@ -7,3 +7,6 @@ rule:
   all:
     - has: { field: module_name, pattern: $MOD, not: { regex: ^numpy$ } }
     - has: { kind: wildcard_import }
+metadata:
+  fix: unsafe
+  workspaceFix: true

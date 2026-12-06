@@ -26,6 +26,9 @@ rule:
           - has: { field: key, pattern: $C }
           - inside: { stopBy: end, kind: call, has: { field: function, kind: attribute, has: { field: attribute, regex: ^rename$ } } }
     - has: { stopBy: end, kind: subscript, has: { field: subscript, any: [{ pattern: $C }, { kind: list, has: { pattern: $C } }] } }
+metadata:
+  fix: unsafe
+  structuralFix: pandas-column-loop-to-long
 ---
 id: column-loop-to-long
 language: python
@@ -43,3 +46,6 @@ rule:
           - has: { field: key, pattern: $C }
           - inside: { stopBy: end, kind: call, has: { field: function, kind: attribute, has: { field: attribute, regex: ^rename$ } } }
     - has: { stopBy: end, kind: subscript, has: { field: subscript, any: [{ pattern: $C }, { kind: list, has: { pattern: $C } }] } }
+metadata:
+  fix: unsafe
+  structuralFix: pandas-column-loop-to-long

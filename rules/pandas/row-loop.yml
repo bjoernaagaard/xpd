@@ -9,6 +9,8 @@ rule:
     any: [{ kind: for_statement }, { kind: for_in_clause }]
     field: right
 metadata:
+  fix: unsafe
+  structuralFix: pandas-row-loop
   fixPlan:
     kind: refactorBrief
     contract: Replace row-by-row iterrows() loop with vectorized column operations on the DataFrame.
@@ -52,6 +54,8 @@ utils:
           field: arguments
           has: { stopBy: end, kind: identifier, pattern: $ROW }
 metadata:
+  fix: unsafe
+  structuralFix: pandas-row-loop
   fixPlan:
     kind: refactorBrief
     contract: Replace row-by-row DataFrame iteration with vectorized column operations.
@@ -76,6 +80,8 @@ rule:
           - pattern: $DF.iat[$$$]
           - pattern: $DF[$C][$I]
 metadata:
+  fix: unsafe
+  structuralFix: pandas-row-loop
   fixPlan:
     kind: refactorBrief
     contract: Replace index-by-index range(len(df)) loop with vectorized column operations.

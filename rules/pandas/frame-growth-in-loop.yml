@@ -7,3 +7,6 @@ rule:
   inside:
     stopBy: end
     any: [{ kind: for_statement }, { kind: while_statement }]
+metadata:
+  fix: unsafe
+  structuralFix: pandas-frame-growth-in-loop

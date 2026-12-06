@@ -57,6 +57,10 @@ rule:
                 regex: ^(orient)$
           - kind: dictionary_splat
 metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    addKwarg: { name: orient, value: '"row"' }
   holds:
     F:
       matches: polars-member-any

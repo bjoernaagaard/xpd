@@ -18,3 +18,8 @@ rule:
             - has:
                 field: value
                 not: { regex: '^1$' }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [n_jobs]

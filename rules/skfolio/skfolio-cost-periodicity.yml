@@ -73,3 +73,7 @@ metadata:
   holds:
     F:
       regex: (^|\.)(?:Portfolio|MeanRisk|RiskBudgeting|MaximumDiversification|BenchmarkTracker|DistributionallyRobustCVaR)$
+  fixPlan:
+    kind: injectCallArg
+    targetKwarg: previous_weights
+    defaultValue: previous_weights

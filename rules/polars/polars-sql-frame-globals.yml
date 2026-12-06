@@ -20,6 +20,8 @@ rule:
         kind: string
         regex: (?i)\bfrom\s+[a-z_]\w*
 metadata:
+  fix: unsafe
+  structuralFix: polars-sql-frame-globals
   holds:
     F:
       matches: polars-member-any

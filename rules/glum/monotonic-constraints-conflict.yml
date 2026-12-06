@@ -4,6 +4,7 @@ severity: error
 message: monotonic_constraints cannot be combined with explicit A_ineq/b_ineq in glum and raises ValueError during fit. Use either monotonic_constraints or A_ineq/b_ineq.
 rule:
   kind: call
+  pattern: $C($$$ARGS)
   all:
     - has:
         field: function
@@ -23,6 +24,28 @@ rule:
               all:
                 - has: { field: name, regex: '^(A_ineq|b_ineq)$' }
                 - not: { has: { field: value, kind: none } }
+rewriters:
+  - id: drop
+    rule: { kind: keyword_argument, has: { field: name, regex: '^(A_ineq|b_ineq)$' } }
+    fix: ""
+  - id: keep
+    rule:
+      pattern: $ARG
+      not:
+        any:
+          - kind: comment
+          - kind: line_continuation
+          - kind: keyword_argument
+            has: { field: name, regex: '^(A_ineq|b_ineq)$' }
+    fix: "$ARG, "
+transform:
+  KEPT:
+    rewrite: { source: $$$ARGS, rewriters: [drop, keep], joinBy: "" }
+  REST:
+    replace: { source: $KEPT, replace: ", $", by: "" }
+fix: $C($REST)
+metadata:
+  fix: unsafe
 ---
 id: monotonic-constraints-conflict
 language: python
@@ -53,3 +76,8 @@ rule:
                     any:
                       - { kind: integer, regex: '^[1-9]\d*$' }
                       - { kind: float, regex: '^(0*\.0*[1-9]\d*|[1-9]\d*\.\d*)$' }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    setKwarg: { l1_ratio: "0" }

@@ -74,4 +74,11 @@ rule:
                       - {not: {any: [{kind: keyword_argument}, {kind: list_splat}, {kind: dictionary_splat}]}}
                       - {regex: '(?s)^'}
     - not: {has: {field: arguments, has: {any: [{kind: list_splat}, {kind: dictionary_splat}]}}}
-metadata: {since: 1.14.4, holds: {F: {regex: '(^|\.)(?:CombinatorialPurgedCV)$'}}}
+metadata:
+  since: 1.14.4
+  holds: {F: {regex: '(^|\.)(?:CombinatorialPurgedCV)$'}}
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    setArg:
+      - {name: purged_size, value: "1", positionalIndex: 2}

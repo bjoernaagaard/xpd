@@ -45,5 +45,12 @@ utils:
                         - has: { field: name, regex: '^inverse_func$' }
                         - not: { has: { field: value, kind: none } }
 metadata:
+  fix: unsafe
+  structuralFix: mlforecast-known-inverse
+  fixPlan:
+    kind: injectCallArg
+    targetKwarg: inverse_func
+    replaceExisting: true
+    defaultValue: "lambda x: x"
   holds:
     GST: { regex: '(^|\.)GlobalSklearnTransformer$' }

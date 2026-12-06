@@ -28,3 +28,8 @@ rule:
                       - { kind: integer }
                       - { kind: unary_operator, regex: '^-' }
                       - { kind: float, regex: '^(0*\.0+|0*\.20*[1-9]\d*|0*\.[3-9]\d*|[1-9]\d*\.\d*)$' }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    setKwarg: { fold: '"auto"' }

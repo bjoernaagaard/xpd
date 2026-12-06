@@ -23,3 +23,9 @@ rule:
                 all:
                   - has: { field: name, regex: '^(max_capping_dict|min_capping_dict)$' }
                   - not: { has: { field: value, any: [{ kind: none }, { kind: dictionary, regex: '^\{\s*\}$' }] } }
+metadata:
+  fixPlan:
+    kind: injectCallArg
+    targetKwarg: max_capping_dict
+    replaceExisting: true
+    defaultValue: '{"x": 1.0}'

@@ -26,3 +26,9 @@ rule:
                     all:
                       - has: { field: name, regex: '^formula$' }
                       - not: { has: { field: value, kind: none } }
+metadata:
+  fixPlan:
+    kind: injectCallArg
+    targetKwarg: formula
+    replaceExisting: true
+    defaultValue: '"y ~ x"'

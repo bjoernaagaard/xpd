@@ -4,6 +4,124 @@ severity: warning
 message: Native XGBoost prediction uses all retained rounds after early stopping. To predict at the best round, pass iteration_range=(0, $MODEL.best_iteration + 1).
 rule:
   all:
+    - { pattern: '$MODEL.predict($$$ARGS)' }
+    - has:
+        field: arguments
+        all:
+          - has: { not: { regex: '^[(),]$' } }
+          - not: { regex: ',\s*\)$' }
+          - not:
+              has:
+                any:
+                  - { matches: ninth-positional }
+                  - { kind: dictionary_splat }
+                  - { kind: list_splat }
+                  - { kind: comment }
+                  - { kind: line_continuation }
+                  - { kind: keyword_argument, has: { field: name, regex: '^iteration_range$' } }
+constraints:
+  MODEL: { kind: identifier }
+fix: $MODEL.predict($$$ARGS, iteration_range=(0, $MODEL.best_iteration + 1))
+metadata:
+  fix: unsafe
+  holds:
+    MODEL:
+      kind: call
+      has: { field: function, regex: '(^|\.)train$' }
+      all:
+        - has:
+            field: arguments
+            has:
+              kind: keyword_argument
+              all:
+                - { has: { field: name, regex: '^early_stopping_rounds$' } }
+                - { has: { field: value, kind: integer, regex: '^(?:[1-9][0-9_]*|0[xX][0-9a-fA-F_]*[1-9a-fA-F][0-9a-fA-F_]*|0[oO][0-7_]*[1-7][0-7_]*|0[bB][01_]*1[01_]*)$' } }
+        - has:
+            field: arguments
+            not:
+              has:
+                any:
+                  - { kind: dictionary_splat }
+                  - { kind: list_splat }
+                  - kind: keyword_argument
+                    all:
+                      - { has: { field: name, regex: '^callbacks$' } }
+                      - { has: { field: value, not: { matches: empty-callbacks } } }
+utils:
+  ninth-positional:
+    nthChild:
+      position: 9
+      ofRule: { matches: positional }
+  positional:
+    not: { any: [{ kind: keyword_argument }, { kind: comment }] }
+  empty-callbacks:
+    regex: '^(?:\(\s*)*(?:None|\[(?:\s|#[^\n]*\n)*\]|\((?:\s|#[^\n]*\n)*\))(?:\s*\))*$'
+---
+id: native-predict-after-early-stopping
+language: python
+severity: warning
+message: Native XGBoost prediction uses all retained rounds after early stopping. To predict at the best round, pass iteration_range=(0, $MODEL.best_iteration + 1).
+rule:
+  all:
+    - { pattern: '$MODEL.inplace_predict($$$ARGS)' }
+    - has:
+        field: arguments
+        all:
+          - has: { not: { regex: '^[(),]$' } }
+          - not: { regex: ',\s*\)$' }
+          - not:
+              has:
+                any:
+                  - { matches: second-positional }
+                  - { kind: dictionary_splat }
+                  - { kind: list_splat }
+                  - { kind: comment }
+                  - { kind: line_continuation }
+                  - { kind: keyword_argument, has: { field: name, regex: '^iteration_range$' } }
+constraints:
+  MODEL: { kind: identifier }
+fix: $MODEL.inplace_predict($$$ARGS, iteration_range=(0, $MODEL.best_iteration + 1))
+metadata:
+  fix: unsafe
+  holds:
+    MODEL:
+      kind: call
+      has: { field: function, regex: '(^|\.)train$' }
+      all:
+        - has:
+            field: arguments
+            has:
+              kind: keyword_argument
+              all:
+                - { has: { field: name, regex: '^early_stopping_rounds$' } }
+                - { has: { field: value, kind: integer, regex: '^(?:[1-9][0-9_]*|0[xX][0-9a-fA-F_]*[1-9a-fA-F][0-9a-fA-F_]*|0[oO][0-7_]*[1-7][0-7_]*|0[bB][01_]*1[01_]*)$' } }
+        - has:
+            field: arguments
+            not:
+              has:
+                any:
+                  - { kind: dictionary_splat }
+                  - { kind: list_splat }
+                  - kind: keyword_argument
+                    all:
+                      - { has: { field: name, regex: '^callbacks$' } }
+                      - { has: { field: value, not: { matches: empty-callbacks } } }
+utils:
+  second-positional:
+    nthChild:
+      position: 2
+      ofRule: { matches: positional }
+  positional:
+    not: { any: [{ kind: keyword_argument }, { kind: comment }] }
+  empty-callbacks:
+    regex: '^(?:\(\s*)*(?:None|\[(?:\s|#[^\n]*\n)*\]|\((?:\s|#[^\n]*\n)*\))(?:\s*\))*$'
+---
+id: native-predict-after-early-stopping
+language: python
+severity: warning
+message: Native XGBoost prediction uses all retained rounds after early stopping. To predict at the best round, pass iteration_range=(0, $MODEL.best_iteration + 1).
+rule:
+  all:
     - any:
         - all:
             - { pattern: '$MODEL.predict($$$ARGS)' }
@@ -13,12 +131,17 @@ rule:
             - not: { has: { field: arguments, has: { matches: second-positional } } }
     - has:
         field: arguments
-        not:
-          has:
-            any:
-              - { kind: dictionary_splat }
-              - { kind: list_splat }
-              - { kind: keyword_argument, has: { field: name, regex: '^iteration_range$' } }
+        all:
+          - any:
+              - not: { has: { not: { regex: '^[(),]$' } } }
+              - regex: ',\s*\)$'
+              - has: { any: [{ kind: comment }, { kind: line_continuation }] }
+          - not:
+              has:
+                any:
+                  - { kind: dictionary_splat }
+                  - { kind: list_splat }
+                  - { kind: keyword_argument, has: { field: name, regex: '^iteration_range$' } }
 constraints:
   MODEL: { kind: identifier }
 metadata:

@@ -147,3 +147,6 @@ rule:
                           - kind: comment
                           - kind: expression_statement
                             has: { kind: string }
+metadata:
+  fix: unsafe
+  workspaceFix: true

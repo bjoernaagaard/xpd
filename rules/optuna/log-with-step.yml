@@ -22,6 +22,11 @@ rule:
               all:
                 - has: { field: name, regex: '^step$' }
                 - not: { has: { field: value, kind: none } }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [step]
 ---
 id: log-with-step
 language: python
@@ -47,3 +52,8 @@ rule:
               all:
                 - has: { field: name, regex: '^step$' }
                 - not: { has: { field: value, any: [{ kind: none }, { kind: integer, regex: '^1$' }] } }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [step]

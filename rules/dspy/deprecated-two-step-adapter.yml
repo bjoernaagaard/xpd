@@ -9,3 +9,9 @@ rule:
     any:
       - { kind: identifier, regex: '^TwoStepAdapter$' }
       - { kind: attribute, has: { field: attribute, regex: '^TwoStepAdapter$' } }
+metadata:
+  fix: unsafe
+  fixImports: [dspy]
+  rewrite:
+    op: callEdit
+    renameCall: dspy.JSONAdapter

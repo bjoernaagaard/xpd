@@ -54,3 +54,8 @@ rule:
                 all:
                   - has: { field: object, kind: identifier, pattern: $M }
                   - has: { field: attribute, regex: '^adapt_conformal_inference$' }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    setKwarg: { allow_infinite_bounds: "True" }

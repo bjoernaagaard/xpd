@@ -5,4 +5,5 @@ message: This expression sorts or collects an entire sequence only to read a sin
 rule:
   kind: module
 metadata:
+  fix: unsafe
   rustAnalyzer: true

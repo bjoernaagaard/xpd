@@ -52,3 +52,8 @@ utils:
       any:
         - { kind: identifier, regex: '^ALE$' }
         - { kind: attribute, has: { field: attribute, regex: '^ALE$' } }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    setKwarg: { binning_method: '"fixed"' }

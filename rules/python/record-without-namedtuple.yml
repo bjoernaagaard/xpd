@@ -23,3 +23,7 @@ rule:
             - pattern: attrs.field($$$ARGS)
             - pattern: attr.ib($$$ARGS)
             - { kind: identifier, regex: ^(__post_init__|__attrs_post_init__|InitVar)$ }
+metadata:
+  fix: unsafe
+  structuralFix: dataclass-to-named-tuple
+  fixImports: [NamedTuple]

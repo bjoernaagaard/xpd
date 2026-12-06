@@ -27,6 +27,10 @@ rule:
 metadata:
   holds:
     ENC: { regex: '(^|\.)IntervalEncoder$' }
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [span]
 ---
 id: interval-encoder-ignored-span
 language: python
@@ -58,3 +62,7 @@ utils:
 metadata:
   holds:
     ENC: { regex: '(^|\.)IntervalEncoder$' }
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [span]

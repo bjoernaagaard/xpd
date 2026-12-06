@@ -364,6 +364,101 @@ struct RepeatedGroup {
     occurrences: usize,
     group_size: usize,
     parts: Vec<String>,
+    used_starts: Vec<usize>,
+}
+
+/// Builds an unsafe loop-collapse fix for repeated string-only varying statement blocks.
+pub(crate) fn repeated_block_fix(
+    func: &Node<'_>,
+    source: &str,
+) -> Option<Vec<crate::scan::Replacement>> {
+    let body = func.field("body")?;
+    let mut blocks = Vec::new();
+    collect_owned_blocks(&body, &mut blocks);
+    for block in blocks {
+        let Some(group) = find_repeated_group_in_block(&block) else {
+            continue;
+        };
+        if let Some(rep) = collapse_repeated_group(&block, &group, source) {
+            return Some(vec![rep]);
+        }
+    }
+    None
+}
+
+fn collapse_repeated_group(
+    block: &Node<'_>,
+    group: &RepeatedGroup,
+    source: &str,
+) -> Option<crate::scan::Replacement> {
+    let stmts: Vec<Node<'_>> = block
+        .named_children()
+        .enumerate()
+        .filter(|(idx, child)| {
+            !(child.kind().contains("comment") || *idx == 0 && is_docstring_statement(child))
+        })
+        .map(|(_, child)| child)
+        .collect();
+    if group.used_starts.len() < MIN_REPEATED_GROUPS {
+        return None;
+    }
+    for pair in group.used_starts.windows(2) {
+        if pair[0] + group.group_size != pair[1] {
+            return None;
+        }
+    }
+    let first_start = *group.used_starts.first()?;
+    let last_end_idx = group.used_starts.last()? + group.group_size;
+    let first_stmt = stmts.get(first_start)?;
+    let last_stmt = stmts.get(last_end_idx.checked_sub(1)?)?;
+    let first_part = group.parts.first()?;
+    let template_start = first_stmt.range().start;
+    let template_end = stmts.get(first_start + group.group_size - 1)?.range().end;
+    let template_raw = &source[template_start..template_end];
+    let quoted_double = format!("\"{first_part}\"");
+    let quoted_single = format!("'{first_part}'");
+    if !template_raw.contains(&quoted_double) && !template_raw.contains(&quoted_single) {
+        return None;
+    }
+    let line_start = source[..template_start].rfind('\n').map_or(0, |p| p + 1);
+    let indent = &source[line_start..template_start];
+    if indent.bytes().any(|b| b != b' ' && b != b'\t') {
+        return None;
+    }
+    let body_replaced = template_raw
+        .replace(&quoted_double, "_part")
+        .replace(&quoted_single, "_part");
+    if body_replaced.contains(first_part) {
+        return None;
+    }
+    let mut loop_body = String::new();
+    for (idx, line) in body_replaced.lines().enumerate() {
+        let trimmed = if idx == 0 {
+            line
+        } else {
+            line.strip_prefix(indent).unwrap_or(line)
+        };
+        if !trimmed.is_empty() {
+            loop_body.push_str(indent);
+            loop_body.push_str("    ");
+            loop_body.push_str(trimmed);
+        }
+        loop_body.push('\n');
+    }
+    let parts_tuple = group
+        .parts
+        .iter()
+        .map(|p| format!("{p:?}"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let loop_code = format!(
+        "for _part in ({parts_tuple}):\n{}",
+        loop_body.trim_end_matches('\n')
+    );
+    Some(crate::scan::Replacement {
+        range: template_start..last_stmt.range().end,
+        text: loop_code,
+    })
 }
 
 /// Returns the diagnostic message if `func` repeats three or more structurally identical
@@ -600,6 +695,7 @@ fn find_repeated_group_in_block(block: &Node<'_>) -> Option<RepeatedGroup> {
                     occurrences: used_starts.len(),
                     group_size,
                     parts,
+                    used_starts,
                 };
                 let score = group.occurrences * group.group_size;
                 let better = best

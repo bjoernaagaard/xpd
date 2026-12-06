@@ -4,10 +4,32 @@ severity: warning
 message: This test never runs. Fix what makes it fail, or delete the test and write down why.
 files: ["**/tests/**", "**/test_*.py", "**/*_test.py", "**/conftest.py"]
 rule:
+  kind: decorator
   any:
-    - pattern: pytest.mark.skip
-    - pattern: mark.skip
-    - pattern: unittest.skip
+    - has: { any: [{ pattern: pytest.mark.skip }, { pattern: mark.skip }, { pattern: unittest.skip }] }
+    - has:
+        kind: call
+        has:
+          field: function
+          any: [{ pattern: pytest.mark.skip }, { pattern: mark.skip }, { pattern: unittest.skip }]
+fix: ""
+metadata: { fix: unsafe }
+---
+id: test-skip
+language: python
+severity: warning
+message: This test never runs. Fix what makes it fail, or delete the test and write down why.
+files: ["**/tests/**", "**/test_*.py", "**/*_test.py", "**/conftest.py"]
+rule:
+  all:
+    - any:
+        - pattern: pytest.mark.skip
+        - pattern: mark.skip
+        - pattern: unittest.skip
+    - not:
+        any:
+          - inside: { kind: decorator }
+          - inside: { kind: call, field: function, inside: { kind: decorator } }
 ---
 id: test-skip
 language: python
@@ -25,3 +47,8 @@ rule:
           all:
             - has: { field: name, regex: ^strict$ }
             - has: { field: value, regex: ^False$ }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    setKwarg: { strict: "True" }

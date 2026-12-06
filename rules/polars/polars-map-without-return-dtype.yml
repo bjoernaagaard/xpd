@@ -44,3 +44,7 @@ metadata:
   holds:
     R:
       matches: polars-expr
+  fixPlan:
+    kind: injectCallArg
+    targetKwarg: return_dtype
+    defaultValue: pl.Float64

@@ -33,3 +33,6 @@ utils:
       - { kind: integer, regex: '^0+$' }
       - { kind: float, regex: '^0+(\.0+)?([eE][+-]?\d+)?$' }
       - { kind: unary_operator, regex: '^-' }
+metadata:
+  fix: unsafe
+  structuralFix: skrub-choose-log-low

@@ -31,6 +31,8 @@ members:
   ObjectiveFunction: skfolio.optimization
   RiskMeasure: skfolio.measures
   TimeSeriesFactorModel: skfolio.prior
+  VineCopula: skfolio.distribution
+  config_context: sklearn
   cross_val_predict: skfolio.model_selection
   prices_to_returns: skfolio.preprocessing
 packages: []

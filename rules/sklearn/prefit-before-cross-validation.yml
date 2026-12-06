@@ -33,3 +33,6 @@ constraints:
   GRID: { regex: '(^|\.)GridSearchCV$' }
   S: { not: { regex: '(?i)pipeline|^pipe$' } }
   V: { not: { regex: '^(y|target|label)(_|$)' } }
+metadata:
+  fix: unsafe
+  structuralFix: wrap-prefit-in-pipeline

@@ -14,3 +14,8 @@ rule:
           - has: { field: arguments, has: { nthChild: 4, not: { kind: keyword_argument } } }
           - inside: { kind: argument_list, inside: { kind: call, has: { field: function, regex: '^isinstance$' } } }
           - inside: { kind: attribute, has: { field: attribute, regex: '^hashing_trick$' } }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    setKwarg: { n_components: "1024" }

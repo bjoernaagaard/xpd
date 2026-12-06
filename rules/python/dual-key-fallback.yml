@@ -13,15 +13,7 @@ rule:
           - pattern: $OBJ.get($KEY1, None)
     - has:
         field: right
-        any:
-          - pattern: $OBJ.get($KEY2)
-          - pattern: $OBJ.get($KEY2, $$$REST)
-          - kind: boolean_operator
-            has:
-              field: left
-              any:
-                - pattern: $OBJ.get($KEY2)
-                - pattern: $OBJ.get($KEY2, None)
+        pattern: $OBJ.get($KEY2)
     - not:
         all:
           - has:
@@ -31,15 +23,81 @@ rule:
                 - pattern: $OBJ.get($SAME, None)
           - has:
               field: right
+              pattern: $OBJ.get($SAME)
+constraints:
+  KEY1: { kind: string }
+  KEY2: { kind: string }
+fix: $OBJ.get($KEY1)
+metadata: { fix: unsafe }
+---
+id: dual-key-fallback
+language: python
+severity: warning
+message: Chaining $OBJ.get($KEY1) or $OBJ.get($KEY2) keeps a legacy key alias alive and silently skips falsy values such as 0 or "". Normalize keys once at the boundary and read one canonical key.
+rule:
+  kind: boolean_operator
+  all:
+    - regex: \bor\b
+    - has:
+        field: left
+        any:
+          - pattern: $OBJ.get($KEY1)
+          - pattern: $OBJ.get($KEY1, None)
+    - has:
+        field: right
+        pattern: $OBJ.get($KEY2, $DEFAULT)
+    - not:
+        all:
+          - has:
+              field: left
               any:
                 - pattern: $OBJ.get($SAME)
-                - pattern: $OBJ.get($SAME, $$$REST)
-                - kind: boolean_operator
-                  has:
-                    field: left
-                    any:
-                      - pattern: $OBJ.get($SAME)
-                      - pattern: $OBJ.get($SAME, None)
+                - pattern: $OBJ.get($SAME, None)
+          - has:
+              field: right
+              pattern: $OBJ.get($SAME, $DEFAULT)
+constraints:
+  KEY1: { kind: string }
+  KEY2: { kind: string }
+fix: $OBJ.get($KEY1, $DEFAULT)
+metadata: { fix: unsafe }
+---
+id: dual-key-fallback
+language: python
+severity: warning
+message: Chaining $OBJ.get($KEY1) or $OBJ.get($KEY2) keeps a legacy key alias alive and silently skips falsy values such as 0 or "". Normalize keys once at the boundary and read one canonical key.
+rule:
+  kind: boolean_operator
+  all:
+    - regex: \bor\b
+    - has:
+        field: left
+        any:
+          - pattern: $OBJ.get($KEY1)
+          - pattern: $OBJ.get($KEY1, None)
+    - has:
+        field: right
+        kind: boolean_operator
+        has:
+          field: left
+          any:
+            - pattern: $OBJ.get($KEY2)
+            - pattern: $OBJ.get($KEY2, None)
+    - not:
+        all:
+          - has:
+              field: left
+              any:
+                - pattern: $OBJ.get($SAME)
+                - pattern: $OBJ.get($SAME, None)
+          - has:
+              field: right
+              kind: boolean_operator
+              has:
+                field: left
+                any:
+                  - pattern: $OBJ.get($SAME)
+                  - pattern: $OBJ.get($SAME, None)
 constraints:
   KEY1: { kind: string }
   KEY2: { kind: string }
@@ -49,16 +107,28 @@ language: python
 severity: warning
 message: Nesting getattr($OBJ, $ATTR1, getattr($OBJ, $ATTR2, ...)) keeps a legacy attribute alias alive. Read one canonical attribute name.
 rule:
-  any:
-    - pattern: getattr($OBJ, $ATTR1, getattr($OBJ, $ATTR2))
-    - pattern: getattr($OBJ, $ATTR1, getattr($OBJ, $ATTR2, $DEFAULT))
+  pattern: getattr($OBJ, $ATTR1, getattr($OBJ, $ATTR2))
   not:
-    any:
-      - pattern: getattr($OBJ, $SAME, getattr($OBJ, $SAME))
-      - pattern: getattr($OBJ, $SAME, getattr($OBJ, $SAME, $DEFAULT))
+    pattern: getattr($OBJ, $SAME, getattr($OBJ, $SAME))
 constraints:
   ATTR1: { kind: string }
   ATTR2: { kind: string }
+fix: getattr($OBJ, $ATTR1)
+metadata: { fix: unsafe }
+---
+id: dual-key-fallback
+language: python
+severity: warning
+message: Nesting getattr($OBJ, $ATTR1, getattr($OBJ, $ATTR2, ...)) keeps a legacy attribute alias alive. Read one canonical attribute name.
+rule:
+  pattern: getattr($OBJ, $ATTR1, getattr($OBJ, $ATTR2, $DEFAULT))
+  not:
+    pattern: getattr($OBJ, $SAME, getattr($OBJ, $SAME, $DEFAULT))
+constraints:
+  ATTR1: { kind: string }
+  ATTR2: { kind: string }
+fix: getattr($OBJ, $ATTR1, $DEFAULT)
+metadata: { fix: unsafe }
 ---
 id: dual-key-fallback
 language: python
@@ -73,9 +143,7 @@ rule:
         pattern: getattr($OBJ, $ATTR1, None)
     - has:
         field: right
-        any:
-          - pattern: getattr($OBJ, $ATTR2)
-          - pattern: getattr($OBJ, $ATTR2, $DEFAULT)
+        pattern: getattr($OBJ, $ATTR2)
     - not:
         all:
           - has:
@@ -83,9 +151,37 @@ rule:
               pattern: getattr($OBJ, $SAME, None)
           - has:
               field: right
-              any:
-                - pattern: getattr($OBJ, $SAME)
-                - pattern: getattr($OBJ, $SAME, $DEFAULT)
+              pattern: getattr($OBJ, $SAME)
 constraints:
   ATTR1: { kind: string }
   ATTR2: { kind: string }
+fix: getattr($OBJ, $ATTR1, None)
+metadata: { fix: unsafe }
+---
+id: dual-key-fallback
+language: python
+severity: warning
+message: Chaining getattr($OBJ, $ATTR1, None) or getattr($OBJ, $ATTR2, ...) keeps a legacy attribute alias alive and silently skips falsy values. Read one canonical attribute name.
+rule:
+  kind: boolean_operator
+  all:
+    - regex: \bor\b
+    - has:
+        field: left
+        pattern: getattr($OBJ, $ATTR1, None)
+    - has:
+        field: right
+        pattern: getattr($OBJ, $ATTR2, $DEFAULT)
+    - not:
+        all:
+          - has:
+              field: left
+              pattern: getattr($OBJ, $SAME, None)
+          - has:
+              field: right
+              pattern: getattr($OBJ, $SAME, $DEFAULT)
+constraints:
+  ATTR1: { kind: string }
+  ATTR2: { kind: string }
+fix: getattr($OBJ, $ATTR1, $DEFAULT)
+metadata: { fix: unsafe }

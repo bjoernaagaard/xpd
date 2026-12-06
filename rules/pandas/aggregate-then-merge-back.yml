@@ -9,3 +9,6 @@ rule:
   has:
     field: arguments
     has: { stopBy: end, pattern: $DF.groupby($$$K) }
+metadata:
+  fix: unsafe
+  structuralFix: pandas-aggregate-merge-back

@@ -23,3 +23,8 @@ rule:
               all:
                 - has: { field: name, regex: '^vocabulary$' }
                 - not: { has: { field: value, kind: none } }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    setKwarg: { vectorizer: '"tfidf"' }

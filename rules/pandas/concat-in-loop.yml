@@ -30,3 +30,6 @@ rule:
         any: [{ kind: for_statement }, { kind: while_statement }]
 constraints:
   OUT: { any: [{ kind: identifier }, { kind: attribute }] }
+metadata:
+  fix: unsafe
+  structuralFix: pandas-concat-in-loop

@@ -18,4 +18,4 @@ rule:
             - has: { field: right, any: [{ matches: load-call }, { has: { stopBy: end, matches: load-call } }] }
 utils:
   load-call: { kind: call, has: { field: function, regex: '^((np|numpy|pickle|dill)\.load|load)$' } }
-metadata: { since: "0.6" }
+metadata: { since: "0.6", fix: unsafe, structuralFix: delete-or-pass-statement }

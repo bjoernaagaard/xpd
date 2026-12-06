@@ -8,6 +8,13 @@ rule:
     - pattern: $M.conformalize($X)
 constraints:
   X: { regex: '(?i)(^|[^a-z])(train|trn|tr|fit)([^a-z]|$)|(?i)training', not: { regex: '(?i)conf|calib|(^|_)cal(_|$)|val|hold|test|res|=|\[' } }
+metadata:
+  fixPlan:
+    kind: replaceCallArgs
+    slots:
+      - name: X_cal
+        positionalIndex: 0
+        default: X_cal
 ---
 id: calibrate-on-training-rows
 language: python
@@ -42,6 +49,13 @@ utils:
 constraints:
   X: { kind: identifier, not: { regex: '(?i)(^|[^a-z])(train|trn|tr|fit)([^a-z]|$)|(?i)training' } }
   M: { not: { regex: '^(self|cls)$' } }
+metadata:
+  fixPlan:
+    kind: replaceCallArgs
+    slots:
+      - name: X_cal
+        positionalIndex: 0
+        default: X_cal
 ---
 id: calibrate-on-training-rows
 language: python
@@ -55,6 +69,13 @@ rule:
     has: { stopBy: end, kind: identifier, regex: '^(BinaryClassificationController|MultiLabelClassificationController|MultiClassificationLTTController|SemanticSegmentationController)$' }
 constraints:
   X: { regex: '(?i)(^|[^a-z])(train|trn|tr|fit)([^a-z]|$)|(?i)training', not: { regex: '(?i)conf|calib|(^|_)cal(_|$)|val|hold|test|res|=|\[' } }
+metadata:
+  fixPlan:
+    kind: replaceCallArgs
+    slots:
+      - name: X_cal
+        positionalIndex: 0
+        default: X_cal
 ---
 id: calibrate-on-training-rows
 language: python
@@ -98,3 +119,10 @@ utils:
     all:
       - has: { field: function, regex: '(^|\.)(TopLabelCalibrator|VennAbersCalibrator)$' }
       - has: { field: arguments, has: { kind: keyword_argument, regex: '^cv\s*=\s*["'']prefit["'']$' } }
+metadata:
+  fixPlan:
+    kind: replaceCallArgs
+    slots:
+      - name: X_cal
+        positionalIndex: 0
+        default: X_cal

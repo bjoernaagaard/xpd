@@ -20,3 +20,8 @@ rule:
                 field: value
                 kind: string
                 not: { regex: '^[''"](light|medium|heavy)[''"]$' }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    setKwarg: { auto: '"medium"' }

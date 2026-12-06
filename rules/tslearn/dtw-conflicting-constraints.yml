@@ -34,3 +34,8 @@ rule:
                         any:
                           - { kind: none }
                           - { kind: integer, regex: '^0$' }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [itakura_max_slope]

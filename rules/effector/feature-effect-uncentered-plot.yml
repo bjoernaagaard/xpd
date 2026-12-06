@@ -42,3 +42,8 @@ utils:
       any:
         - { kind: identifier, regex: '^FeatureEffect$' }
         - { kind: attribute, has: { field: attribute, regex: '^FeatureEffect$' } }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    setKwarg: { centering: '"zero_integral"' }

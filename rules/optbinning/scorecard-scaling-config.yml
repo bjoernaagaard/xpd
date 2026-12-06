@@ -17,6 +17,11 @@ rule:
                 pattern: $METHOD
                 kind: string
                 not: { regex: '^["''](pdo_odds|min_max)["'']$' }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    setKwarg: { scaling_method: '"pdo_odds"' }
 ---
 id: scorecard-scaling-config
 language: python
@@ -42,6 +47,11 @@ rule:
                     all:
                       - has: { field: name, regex: '^scaling_method_params$' }
                       - has: { field: value, not: { kind: none } }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    setKwarg: { scaling_method_params: '{"pdo": 20, "odds": 50, "scorecard_points": 600}' }
 ---
 id: scorecard-scaling-config
 language: python
@@ -67,3 +77,10 @@ rule:
                     all:
                       - has: { field: name, regex: '^scaling_method$' }
                       - has: { field: value, not: { kind: none } }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    setKwarg: { scaling_method: '"pdo_odds"' }
+    addKwargs:
+      - { name: scaling_method_params, value: '{"pdo": 20, "odds": 50, "scorecard_points": 600}' }

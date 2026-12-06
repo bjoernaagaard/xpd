@@ -24,6 +24,9 @@ categoryPrefixes:
   optuna_integration.wandb: workflow
   optuna_integration.xgboost: models
 
-aliases: {}
-members: {}
+aliases:
+  optuna: optuna
+members:
+  FloatDistribution: optuna.distributions
+  IntDistribution: optuna.distributions
 packages: []

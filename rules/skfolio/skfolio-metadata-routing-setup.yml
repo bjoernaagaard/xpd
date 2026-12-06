@@ -36,6 +36,9 @@ rule:
                           - {has: {field: name, regex: '^(?:enable_metadata_routing)$'}}
                           - {has: {field: value, regex: ^True$}}
 metadata:
+  fix: unsafe
+  structuralFix: skfolio-metadata-routing
+  fixImports: [config_context]
   since: 1.14.4
   holds:
     MODEL:
@@ -77,6 +80,9 @@ rule:
                         - {has: {field: name, regex: '^(?:enable_metadata_routing)$'}}
                         - {has: {field: value, regex: ^True$}}
 metadata:
+  fix: unsafe
+  structuralFix: skfolio-metadata-routing
+  fixImports: [config_context]
   since: 1.14.4
   holds:
     MODEL:

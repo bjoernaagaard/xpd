@@ -7,3 +7,6 @@ rule:
   has:
     field: arguments
     has: { pattern: np.where($$$) }
+metadata:
+  fix: unsafe
+  structuralFix: pandas-nested-np-where

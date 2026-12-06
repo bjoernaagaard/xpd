@@ -14,6 +14,8 @@ rule:
               - {any: [{kind: parenthesized_expression}, {kind: not_operator}]}
               - {matches: cvxpy-test-condition}
 metadata:
+  fix: unsafe
+  structuralFix: cvxpy-solve-as-status
   holds:
     PROBLEM: {matches: cvxpy-problem}
 utils:

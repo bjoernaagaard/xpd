@@ -19,3 +19,7 @@ constraints:
   Y: { regex: '^(y|target|label)(_(train|test|val))?$' }
   SCALER: { regex: '(?i)scal|PowerTransformer|QuantileTransformer' }
   LOG: { regex: '(^|\.)(log|log1p)$' }
+metadata:
+  fix: unsafe
+  structuralFix: sklearn-scaled-target-wrap
+  fixImports: [TransformedTargetRegressor]

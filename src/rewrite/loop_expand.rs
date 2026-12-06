@@ -1,4 +1,4 @@
-use super::StructuralFix;
+use super::CoreStructuralFix as StructuralFix;
 use super::scope::{fresh_name, replace_ranges};
 use crate::names::FileIndex;
 use crate::syntax::Node;

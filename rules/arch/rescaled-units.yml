@@ -9,3 +9,6 @@ rule:
     - inside: { kind: argument_list, inside: { kind: call, has: { field: function, regex: '(^|\.)(arch_model|ConstantMean|ZeroMean|ARX|HARX|LS|MAMean|ARCHInMean)$' } } }
     - inside: { kind: module, stopBy: end, has: { stopBy: end, kind: attribute, has: { field: attribute, regex: '^(conditional_volatility|forecast)$' } } }
     - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, kind: attribute, has: { field: attribute, regex: '^scale$' } } } }
+metadata:
+  fix: unsafe
+  structuralFix: arch-rescaled-units

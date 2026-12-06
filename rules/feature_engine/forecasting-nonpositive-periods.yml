@@ -27,3 +27,8 @@ utils:
     any:
       - { kind: integer, regex: '^0+$' }
       - { kind: unary_operator, regex: '^-' }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    setKwarg: { periods: "1" }

@@ -24,3 +24,8 @@ rule:
                     all:
                       - has: { field: name, regex: '^user_splits$' }
                       - has: { field: value, not: { kind: none } }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [user_splits_fixed]

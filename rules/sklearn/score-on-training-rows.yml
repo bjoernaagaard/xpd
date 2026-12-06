@@ -37,3 +37,13 @@ utils:
       - all:
           - has: { field: function, regex: '\.(predict|predict_proba|decision_function|score|evaluate)$' }
           - has: { field: arguments, has: { nthChild: 1, regex: '(?i)test|val|hold|_te\b|xte\b' } }
+metadata:
+  fixPlan:
+    kind: replaceCallArgs
+    slots:
+      - name: X_or_y
+        positionalIndex: 0
+        default: X_val
+      - name: pred_X
+        nestedPredict: true
+        default: X_val

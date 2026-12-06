@@ -9,3 +9,10 @@ rule:
     has:
       kind: keyword_argument
       has: {field: name, regex: "^(eval_set|eval_X)$"}
+metadata:
+  fixPlan:
+    kind: injectCallArg
+    targetKwarg: eval_set
+    altKwarg: eval_X
+    replaceExisting: true
+    defaultValue: "[(X_val, y_val)]"

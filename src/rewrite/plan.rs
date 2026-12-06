@@ -12,6 +12,13 @@ use sha2::{Digest, Sha256};
 
 use super::call_edit::target_call;
 use super::move_module::importers_of;
+use super::plan_ops::{
+    ArgSlotSpec, BindingTargetMode, ChainMethodMode, RewriteTargetMode, add_newtypes_details,
+    cast_binary_details, chain_method_details, enum_dtype_details, extract_lookup_details,
+    inject_binding_arg_details, insert_stmt_before_details, prepend_prefix_details,
+    rename_symbol_details, replace_call_args_details, rewrite_call_target_details,
+    route_sample_weight_details, scale_comparison_details,
+};
 use super::rng_migrate::summarize_scope;
 use crate::catalog::Filters;
 use crate::source::File;
@@ -28,6 +35,15 @@ pub(crate) enum EvidenceKind {
     ScopeVariables,
 }
 
+/// Target mode for [`FixPlanSpec::ExtractTypedSchema`].
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum SchemaTargetMode {
+    #[default]
+    Annotation,
+    WrapJsonReturn,
+}
+
 /// Rule-level declaration of a typed-hole fix plan in `metadata.fixPlan`.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
@@ -35,19 +51,78 @@ pub(crate) enum FixPlanSpec {
     InjectCallArg {
         #[serde(default, rename = "targetKwarg")]
         target_kwarg: Option<String>,
+        #[serde(default, rename = "altKwarg")]
+        alt_kwarg: Option<String>,
         #[serde(default, rename = "positionalIndex")]
         positional_index: Option<usize>,
+        #[serde(default, rename = "replaceExisting")]
+        replace_existing: bool,
+        #[serde(default, rename = "defaultValue")]
+        default_value: Option<String>,
         #[serde(default = "default_evidence")]
         evidence: EvidenceKind,
     },
     ChooseKwargEnum {
         kwarg: String,
+        #[serde(default, rename = "positionalIndex")]
+        positional_index: Option<usize>,
         choices: Vec<String>,
         #[serde(default, rename = "replaceExisting")]
         replace_existing: bool,
+        #[serde(default)]
+        upsert: bool,
+    },
+    ReplaceCallArgs {
+        slots: Vec<ArgSlotSpec>,
+        #[serde(default, rename = "extraKwargs")]
+        extra_kwargs: BTreeMap<String, String>,
+        #[serde(default, rename = "deleteKwargs")]
+        delete_kwargs: Vec<String>,
+        #[serde(default = "default_evidence")]
+        evidence: EvidenceKind,
+    },
+    InsertStatementBefore {
+        template: String,
+        #[serde(default, rename = "defaultValue")]
+        default_value: Option<String>,
+        #[serde(default = "default_evidence")]
+        evidence: EvidenceKind,
+    },
+    InjectBindingArg {
+        #[serde(rename = "targetKwarg")]
+        target_kwarg: String,
+        #[serde(rename = "targetMode")]
+        target_mode: BindingTargetMode,
+        #[serde(default, rename = "defaultValue")]
+        default_value: Option<String>,
+        #[serde(default = "default_evidence")]
+        evidence: EvidenceKind,
+    },
+    ChainReceiverMethod {
+        mode: ChainMethodMode,
+        #[serde(default)]
+        method: Option<String>,
+        #[serde(default = "default_evidence")]
+        evidence: EvidenceKind,
     },
     RenameModule,
-    ExtractTypedSchema,
+    RenameSymbol,
+    ExtractTypedSchema {
+        #[serde(default)]
+        mode: SchemaTargetMode,
+    },
+    AddNewTypes,
+    ReplaceKwargEnumDtype,
+    CastBinaryOperand,
+    PrependStringPrefix,
+    ExtractLookupTable,
+    ScaleComparisonSide,
+    RouteSampleWeight,
+    RewriteCallTarget {
+        mode: RewriteTargetMode,
+        #[serde(default = "default_evidence")]
+        evidence: EvidenceKind,
+    },
     DeferImportSideEffect,
     MigrateScopeRng,
     RefactorBrief {
@@ -67,8 +142,21 @@ impl FixPlanSpec {
         match self {
             Self::InjectCallArg { .. } => "inject-call-arg",
             Self::ChooseKwargEnum { .. } => "choose-kwarg-enum",
+            Self::ReplaceCallArgs { .. } => "replace-call-args",
+            Self::InsertStatementBefore { .. } => "insert-statement-before",
+            Self::InjectBindingArg { .. } => "inject-binding-arg",
+            Self::ChainReceiverMethod { .. } => "chain-receiver-method",
             Self::RenameModule => "rename-module",
-            Self::ExtractTypedSchema => "extract-typed-schema",
+            Self::RenameSymbol => "rename-symbol",
+            Self::ExtractTypedSchema { .. } => "extract-typed-schema",
+            Self::AddNewTypes => "add-new-types",
+            Self::ReplaceKwargEnumDtype => "replace-kwarg-enum-dtype",
+            Self::CastBinaryOperand => "cast-binary-operand",
+            Self::PrependStringPrefix => "prepend-string-prefix",
+            Self::ExtractLookupTable => "extract-lookup-table",
+            Self::ScaleComparisonSide => "scale-comparison-side",
+            Self::RouteSampleWeight => "route-sample-weight",
+            Self::RewriteCallTarget { .. } => "rewrite-call-target",
             Self::DeferImportSideEffect => "defer-import-side-effect",
             Self::MigrateScopeRng => "migrate-scope-rng",
             Self::RefactorBrief { .. } => "refactor-brief",
@@ -250,12 +338,21 @@ fn build_plan_details(
         FixPlanSpec::InjectCallArg {
             target_kwarg,
             positional_index,
+            default_value,
             evidence,
-        } => inject_call_arg_details(node, target_kwarg.as_deref(), *positional_index, *evidence),
+            ..
+        } => inject_call_arg_details(
+            node,
+            target_kwarg.as_deref(),
+            *positional_index,
+            default_value.as_deref(),
+            *evidence,
+        ),
         FixPlanSpec::ChooseKwargEnum {
             kwarg,
             choices,
             replace_existing,
+            ..
         } => {
             let mode = if *replace_existing {
                 KwargEditMode::Replace
@@ -264,8 +361,47 @@ fn build_plan_details(
             };
             choose_kwarg_enum_details(node, kwarg, choices, mode)
         }
+        FixPlanSpec::ReplaceCallArgs {
+            slots,
+            extra_kwargs,
+            evidence,
+            ..
+        } => replace_call_args_details(node, slots, extra_kwargs, *evidence),
+        FixPlanSpec::InsertStatementBefore {
+            template,
+            default_value,
+            evidence,
+        } => insert_stmt_before_details(node, template, default_value.as_deref(), *evidence),
+        FixPlanSpec::InjectBindingArg {
+            target_kwarg,
+            target_mode,
+            default_value,
+            evidence,
+        } => inject_binding_arg_details(
+            node,
+            target_kwarg,
+            *target_mode,
+            default_value.as_deref(),
+            *evidence,
+        ),
+        FixPlanSpec::ChainReceiverMethod {
+            mode,
+            method,
+            evidence,
+        } => chain_method_details(node, *mode, method.as_deref(), *evidence),
         FixPlanSpec::RenameModule => rename_module_details(workspace_root, file, tree),
-        FixPlanSpec::ExtractTypedSchema => extract_typed_schema_details(node),
+        FixPlanSpec::RenameSymbol => rename_symbol_details(node),
+        FixPlanSpec::ExtractTypedSchema { .. } => extract_typed_schema_details(node),
+        FixPlanSpec::AddNewTypes => add_newtypes_details(node),
+        FixPlanSpec::ReplaceKwargEnumDtype => enum_dtype_details(node),
+        FixPlanSpec::CastBinaryOperand => cast_binary_details(node),
+        FixPlanSpec::PrependStringPrefix => prepend_prefix_details(node),
+        FixPlanSpec::ExtractLookupTable => extract_lookup_details(node),
+        FixPlanSpec::ScaleComparisonSide => scale_comparison_details(node),
+        FixPlanSpec::RouteSampleWeight => route_sample_weight_details(node),
+        FixPlanSpec::RewriteCallTarget { mode, evidence } => {
+            rewrite_call_target_details(node, *mode, *evidence)
+        }
         FixPlanSpec::DeferImportSideEffect => defer_side_effect_details(tree, source, node),
         FixPlanSpec::MigrateScopeRng => migrate_rng_details(node),
         FixPlanSpec::RefactorBrief { contract, verify } => {
@@ -278,17 +414,28 @@ fn inject_call_arg_details(
     node: &Node<'_>,
     target_kwarg: Option<&str>,
     positional_index: Option<usize>,
+    default_value: Option<&str>,
     evidence: EvidenceKind,
 ) -> (Vec<HoleSpec>, Value, Vec<Value>) {
-    let ranked = extract_expr_candidates(node, evidence);
-    let default = ranked.first().map(|c| json!(c));
+    let mut ranked = extract_expr_candidates(node, evidence);
+    if let Some(def) = default_value
+        && !ranked.iter().any(|c| c == def)
+    {
+        ranked.push(def.to_owned());
+    }
+    let default = default_value
+        .map(|d| json!(d))
+        .or_else(|| ranked.first().map(|c| json!(c)));
     let holes = vec![HoleSpec {
         name: "expr".to_owned(),
         kind: "python-expr".to_owned(),
         choices: Vec::new(),
         default,
     }];
-    let candidates = ranked.iter().map(|c| json!({ "expr": c })).collect();
+    let mut candidates: Vec<Value> = ranked.iter().map(|c| json!({ "expr": c })).collect();
+    if let Some(def) = default_value {
+        candidates.insert(0, json!({ "expr": def }));
+    }
     let ev = json!({
         "target_kwarg": target_kwarg,
         "positional_index": positional_index,
@@ -508,7 +655,7 @@ fn refactor_brief_details(
     (holes, ev, Vec::new())
 }
 
-fn extract_expr_candidates(node: &Node<'_>, kind: EvidenceKind) -> Vec<String> {
+pub(crate) fn extract_expr_candidates(node: &Node<'_>, kind: EvidenceKind) -> Vec<String> {
     let scope = super::scope::enclosing_scope(node).unwrap_or_else(|| node.root().root());
     let mut names = BTreeSet::new();
     for n in scope.dfs() {

@@ -8,6 +8,7 @@ use anyhow::{Context, Result, ensure};
 use super::files::{
     ByteEdit, FileEdit, apply_byte_edits, collect_python_files, write_python_files,
 };
+use super::untangle_fixes::{UntangleMutation, plan_untangle_mutations};
 use crate::imports;
 use crate::names::{is_bound, is_parameter_name};
 use crate::source::File;
@@ -89,6 +90,7 @@ pub(crate) fn apply(workspace: &Workspace, paths: &[PathBuf]) -> Result<usize> {
                                     n.kind().as_ref(),
                                     "aliased_import"
                                         | "assignment"
+                                        | "type_alias_statement"
                                         | "function_definition"
                                         | "class_definition"
                                         | "import_from_statement"
@@ -110,7 +112,57 @@ pub(crate) fn apply(workspace: &Workspace, paths: &[PathBuf]) -> Result<usize> {
             break;
         }
     }
-    let changes: Vec<_> = sources
+    let deleted = apply_untangle_workspace(workspace, &root, paths, &mut sources, &mut fixed);
+    write_workspace_changes(&root, &original, &sources, &deleted)?;
+    Ok(fixed)
+}
+
+fn apply_untangle_workspace(
+    workspace: &Workspace,
+    root: &Path,
+    paths: &[PathBuf],
+    sources: &mut Sources,
+    fixed: &mut usize,
+) -> BTreeSet<PathBuf> {
+    let mut deleted: BTreeSet<PathBuf> = BTreeSet::new();
+    let ws_files: Vec<PathBuf> = sources
+        .keys()
+        .map(|p| p.strip_prefix(root).unwrap_or(p).to_path_buf())
+        .collect();
+    let ws_sources: Vec<Option<String>> = sources
+        .values()
+        .map(|t| Some(t.source().to_owned()))
+        .collect();
+    if let Ok(pass) =
+        crate::workspace_rules::run(root, paths, &workspace.catalog, &ws_files, &ws_sources)
+    {
+        for mutation in plan_untangle_mutations(root, sources, &pass.issues) {
+            match mutation {
+                UntangleMutation::Edit { path, edits } => {
+                    if let Some(before) = sources.get_mut(&path) {
+                        *before = syntax::parse(&apply_byte_edits(before.source(), edits));
+                        *fixed += 1;
+                    }
+                }
+                UntangleMutation::DeleteFile { path } => {
+                    if sources.remove(&path).is_some() {
+                        deleted.insert(path);
+                        *fixed += 1;
+                    }
+                }
+            }
+        }
+    }
+    deleted
+}
+
+fn write_workspace_changes(
+    root: &Path,
+    original: &BTreeMap<PathBuf, String>,
+    sources: &Sources,
+    deleted: &BTreeSet<PathBuf>,
+) -> Result<()> {
+    let mut changes: Vec<_> = sources
         .iter()
         .filter_map(|(path, after)| {
             let after = after.source();
@@ -122,10 +174,19 @@ pub(crate) fn apply(workspace: &Workspace, paths: &[PathBuf]) -> Result<usize> {
             })
         })
         .collect();
-    if !changes.is_empty() {
-        write_python_files(&root, &changes)?;
+    for path in deleted {
+        if let Some(before) = original.get(path) {
+            changes.push(FileEdit {
+                path,
+                before: Some(before),
+                after: None,
+            });
+        }
     }
-    Ok(fixed)
+    if !changes.is_empty() {
+        write_python_files(root, &changes)?;
+    }
+    Ok(())
 }
 
 fn edit(node: &Node<'_>, replacement: &str) -> ByteEdit {
@@ -230,7 +291,7 @@ fn plan(sources: &Sources, path: &Path, tree: &Root, rule: &str, n: &Node<'_>) -
             }
             Some(BTreeMap::from([(path.to_owned(), edits)]))
         }
-        ("symbol-alias", "assignment")
+        ("symbol-alias", "assignment" | "type_alias_statement" | "class_definition")
         | ("module-private-name", "assignment" | "function_definition" | "class_definition")
         | ("pass-through-function", "function_definition") => {
             rename_definition(sources, path, tree, rule, n)
@@ -257,11 +318,7 @@ fn rename_definition(
     let name = n.field("left").or_else(|| n.field("name"))?;
     let old = name.text().into_owned();
     let new = match rule {
-        "symbol-alias" => n
-            .field("right")
-            .filter(|r| r.kind() == "identifier")?
-            .text()
-            .into_owned(),
+        "symbol-alias" => symbol_alias_target(n)?,
         "pass-through-function" => forwarding(n)?,
         _ => old.strip_prefix('_')?.to_owned(),
     };
@@ -322,6 +379,40 @@ fn rename_definition(
         }
     }
     Some(changes)
+}
+
+fn symbol_alias_target(n: &Node<'_>) -> Option<String> {
+    match n.kind().as_ref() {
+        "assignment" => n
+            .field("right")
+            .filter(|r| r.kind() == "identifier")
+            .map(|r| r.text().into_owned()),
+        "type_alias_statement" => n
+            .named_children()
+            .nth(1)
+            .filter(|r| r.kind() == "identifier")
+            .map(|r| r.text().into_owned()),
+        "class_definition" => {
+            let bases: Vec<Node<'_>> = n
+                .field("superclasses")?
+                .named_children()
+                .filter(|c| c.kind() != "comment")
+                .collect();
+            if bases.len() != 1 || bases[0].kind() != "identifier" {
+                return None;
+            }
+            let body = n.field("body")?;
+            let stmts: Vec<Node<'_>> = body
+                .named_children()
+                .filter(|c| c.kind() != "comment")
+                .collect();
+            let empty_body = stmts.len() == 1
+                && (stmts[0].kind() == "pass_statement"
+                    || stmts[0].kind() == "expression_statement" && stmts[0].text() == "...");
+            empty_body.then(|| bases[0].text().into_owned())
+        }
+        _ => None,
+    }
 }
 
 fn statement<'a>(n: &Node<'a>) -> Option<Node<'a>> {

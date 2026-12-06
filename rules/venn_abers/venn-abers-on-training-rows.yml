@@ -45,6 +45,18 @@ utils:
   venn-abers-ctor:
     kind: call
     has: { field: function, regex: '(^|\.)VennAbers$' }
+metadata:
+  fixPlan:
+    kind: replaceCallArgs
+    slots:
+      - name: p_cal
+        kwarg: p_cal
+        positionalIndex: 0
+        default: p_cal
+      - name: y_cal
+        kwarg: y_cal
+        positionalIndex: 1
+        default: y_cal
 ---
 id: venn-abers-on-training-rows
 language: python
@@ -81,3 +93,15 @@ constraints:
     kind: identifier
     regex: '(?i)(^|[^a-z])(train|trn|tr|fit)([^a-z]|$)|(?i)training'
     not: { regex: '(?i)cal|calib|val|hold|test|oof' }
+metadata:
+  fixPlan:
+    kind: replaceCallArgs
+    slots:
+      - name: p_cal
+        kwarg: p_cal
+        positionalIndex: 0
+        default: p_cal
+      - name: y_cal
+        kwarg: y_cal
+        positionalIndex: 1
+        default: y_cal

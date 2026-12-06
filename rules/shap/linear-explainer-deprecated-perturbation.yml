@@ -17,3 +17,99 @@ rule:
           all:
             - has: { field: name, regex: '^feature_perturbation$' }
             - not: { has: { field: value, kind: none } }
+    - matches: has-pos2
+utils:
+  has-pos2:
+    has:
+      field: arguments
+      all:
+        - not: { has: { kind: list_splat } }
+        - not: { has: { kind: keyword_argument, has: { field: name, regex: '^masker$' } } }
+        - has:
+            nthChild: { position: 2, ofRule: { not: { any: [{ kind: comment }, { kind: line_continuation }] } } }
+            not: { any: [{ kind: keyword_argument }, { kind: dictionary_splat }, { regex: 'maskers\.' }] }
+metadata:
+  fix: unsafe
+  fixImports: [shap]
+  rewrite:
+    op: callEdit
+    replacePositional:
+      1: "shap.maskers.Independent({arg1})"
+    deleteKwarg: [feature_perturbation]
+---
+id: linear-explainer-deprecated-perturbation
+language: python
+severity: warning
+message: feature_perturbation= on shap.LinearExplainer is deprecated and emits a FutureWarning. Pass shap.maskers.Independent(data) or shap.maskers.Impute(data) as the masker instead.
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        any:
+          - { kind: identifier, regex: '^LinearExplainer$' }
+          - { kind: attribute, has: { field: attribute, regex: '^LinearExplainer$' } }
+    - has:
+        field: arguments
+        has:
+          kind: keyword_argument
+          all:
+            - has: { field: name, regex: '^feature_perturbation$' }
+            - not: { has: { field: value, kind: none } }
+    - matches: has-masker-kw
+utils:
+  has-masker-kw:
+    has:
+      field: arguments
+      has:
+        kind: keyword_argument
+        all:
+          - has: { field: name, regex: '^masker$' }
+          - has: { field: value, not: { regex: 'maskers\.' } }
+metadata:
+  fix: unsafe
+  fixImports: [shap]
+  rewrite:
+    op: callEdit
+    setKwarg:
+      masker: "shap.maskers.Independent({expr})"
+    deleteKwarg: [feature_perturbation]
+---
+id: linear-explainer-deprecated-perturbation
+language: python
+severity: warning
+message: feature_perturbation= on shap.LinearExplainer is deprecated and emits a FutureWarning. Pass shap.maskers.Independent(data) or shap.maskers.Impute(data) as the masker instead.
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        any:
+          - { kind: identifier, regex: '^LinearExplainer$' }
+          - { kind: attribute, has: { field: attribute, regex: '^LinearExplainer$' } }
+    - has:
+        field: arguments
+        has:
+          kind: keyword_argument
+          all:
+            - has: { field: name, regex: '^feature_perturbation$' }
+            - not: { has: { field: value, kind: none } }
+    - not: { any: [{ matches: has-pos2 }, { matches: has-masker-kw }] }
+utils:
+  has-pos2:
+    has:
+      field: arguments
+      all:
+        - not: { has: { kind: list_splat } }
+        - not: { has: { kind: keyword_argument, has: { field: name, regex: '^masker$' } } }
+        - has:
+            nthChild: { position: 2, ofRule: { not: { any: [{ kind: comment }, { kind: line_continuation }] } } }
+            not: { any: [{ kind: keyword_argument }, { kind: dictionary_splat }, { regex: 'maskers\.' }] }
+  has-masker-kw:
+    has:
+      field: arguments
+      has:
+        kind: keyword_argument
+        all:
+          - has: { field: name, regex: '^masker$' }
+          - has: { field: value, not: { regex: 'maskers\.' } }

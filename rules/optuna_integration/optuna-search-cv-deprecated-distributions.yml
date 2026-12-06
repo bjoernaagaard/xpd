@@ -4,6 +4,7 @@ severity: error
 message: OptunaSearchCV rejects deprecated Optuna distributions ($D) with ValueError during fit. Replace them with FloatDistribution or IntDistribution.
 rule:
   kind: call
+  pattern: $CALL
   all:
     - has:
         field: function
@@ -20,3 +21,94 @@ rule:
             - { kind: attribute, has: { field: attribute, regex: '^OptunaSearchCV$' } }
 constraints:
   D: { regex: '^(UniformDistribution|LogUniformDistribution|DiscreteUniformDistribution|IntUniformDistribution|IntLogUniformDistribution)$' }
+rewriters:
+  - id: uniform
+    rule:
+      kind: call
+      pattern: $C
+      has:
+        field: function
+        any:
+          - { kind: attribute, has: { field: attribute, regex: '^UniformDistribution$' } }
+          - { kind: identifier, regex: '^UniformDistribution$' }
+    transform:
+      RENAMED: { replace: { source: $C, replace: '(^|\.)UniformDistribution(\s*\()', by: '${1}FloatDistribution${2}' } }
+    fix: $RENAMED
+  - id: log-uniform
+    rule:
+      kind: call
+      pattern: $C
+      all:
+        - has:
+            field: function
+            any:
+              - { kind: attribute, has: { field: attribute, regex: '^LogUniformDistribution$' } }
+              - { kind: identifier, regex: '^LogUniformDistribution$' }
+        - not: { has: { field: arguments, has: { any: [{ kind: dictionary_splat }, { kind: comment }] } } }
+    transform:
+      RENAMED: { replace: { source: $C, replace: '(^|\.)LogUniformDistribution(\s*\()', by: '${1}FloatDistribution${2}' } }
+      WITH_LOG: { replace: { source: $RENAMED, replace: ',?\s*\)$', by: ', log=True)' } }
+    fix: $WITH_LOG
+  - id: discrete-uniform-qual-pos
+    rule:
+      pattern: $MOD.DiscreteUniformDistribution($LOW, $HIGH, $Q)
+    constraints:
+      Q: { not: { any: [{ kind: keyword_argument }, { kind: list_splat }, { kind: dictionary_splat }] } }
+    fix: $MOD.FloatDistribution($LOW, $HIGH, step=$Q)
+  - id: discrete-uniform-bare-pos
+    rule:
+      pattern: DiscreteUniformDistribution($LOW, $HIGH, $Q)
+    constraints:
+      Q: { not: { any: [{ kind: keyword_argument }, { kind: list_splat }, { kind: dictionary_splat }] } }
+    fix: FloatDistribution($LOW, $HIGH, step=$Q)
+  - id: discrete-uniform-kw
+    rule:
+      kind: call
+      pattern: $C
+      all:
+        - has:
+            field: function
+            any:
+              - { kind: attribute, has: { field: attribute, regex: '^DiscreteUniformDistribution$' } }
+              - { kind: identifier, regex: '^DiscreteUniformDistribution$' }
+        - has: { field: arguments, has: { kind: keyword_argument, has: { field: name, regex: '^q$' } } }
+    transform:
+      RENAMED: { replace: { source: $C, replace: '(^|\.)DiscreteUniformDistribution(\s*\()', by: '${1}FloatDistribution${2}' } }
+      WITH_STEP: { replace: { source: $RENAMED, replace: '([,(]\s*)q(\s*=)', by: '${1}step${2}' } }
+    fix: $WITH_STEP
+  - id: int-uniform
+    rule:
+      kind: call
+      pattern: $C
+      has:
+        field: function
+        any:
+          - { kind: attribute, has: { field: attribute, regex: '^IntUniformDistribution$' } }
+          - { kind: identifier, regex: '^IntUniformDistribution$' }
+    transform:
+      RENAMED: { replace: { source: $C, replace: '(^|\.)IntUniformDistribution(\s*\()', by: '${1}IntDistribution${2}' } }
+    fix: $RENAMED
+  - id: int-log-uniform
+    rule:
+      kind: call
+      pattern: $C
+      all:
+        - has:
+            field: function
+            any:
+              - { kind: attribute, has: { field: attribute, regex: '^IntLogUniformDistribution$' } }
+              - { kind: identifier, regex: '^IntLogUniformDistribution$' }
+        - not: { has: { field: arguments, has: { any: [{ kind: dictionary_splat }, { kind: comment }] } } }
+    transform:
+      RENAMED: { replace: { source: $C, replace: '(^|\.)IntLogUniformDistribution(\s*\()', by: '${1}IntDistribution${2}' } }
+      WITH_LOG: { replace: { source: $RENAMED, replace: ',?\s*\)$', by: ', log=True)' } }
+    fix: $WITH_LOG
+transform:
+  FIXED:
+    rewrite:
+      source: $CALL
+      rewriters: [uniform, log-uniform, discrete-uniform-qual-pos, discrete-uniform-bare-pos, discrete-uniform-kw, int-uniform, int-log-uniform]
+fix: $FIXED
+metadata:
+  fix: unsafe
+  fixImports: [optuna, FloatDistribution, IntDistribution]

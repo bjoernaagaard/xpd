@@ -26,3 +26,8 @@ rule:
                     all:
                       - has: { field: name, regex: '^selection_method$' }
                       - not: { has: { field: value, kind: string, regex: '^[''"]missing_values[''"]$' } }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    setKwarg: { missing_values: '"ignore"' }

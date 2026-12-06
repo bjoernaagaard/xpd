@@ -9,6 +9,11 @@ rule:
     - has: { field: arguments, has: { kind: keyword_argument, regex: '^risk\s*=\s*["'']precision["'']$' } }
     - has: { field: arguments, has: { kind: keyword_argument, pattern: $METHOD, regex: '^method\s*=\s*["''](crc|rcps)["'']$' } }
   not: { matches: expected-to-raise }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    setKwarg: { method: '"ltt"' }
 ---
 id: risk-control-method
 language: python
@@ -21,6 +26,11 @@ rule:
     - has: { field: arguments, has: { kind: keyword_argument, regex: '^method\s*=\s*["'']ltt["'']$' } }
     - not: { has: { field: arguments, has: { any: [{ kind: keyword_argument, all: [{ has: { field: name, regex: '^risk$' } }, { not: { regex: '^risk\s*=\s*["'']recall["'']$' } }] }, { kind: dictionary_splat }] } } }
   not: { matches: expected-to-raise }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    setKwarg: { method: '"rcps"' }
 ---
 id: risk-control-method
 language: python
@@ -37,6 +47,11 @@ rule:
             - not: { has: { field: arguments, has: { kind: keyword_argument, regex: '^method\s*=\s*["''](crc|rcps)["'']$' } } }
     - not: { has: { field: arguments, has: { any: [{ kind: keyword_argument, has: { field: name, regex: '^confidence_level$' } }, { kind: dictionary_splat }] } } }
   not: { matches: expected-to-raise }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    setKwarg: { confidence_level: "0.9" }
 ---
 id: risk-control-method
 language: python
@@ -45,7 +60,7 @@ message: method="crc" controls the risk in expectation and ignores $K, and calib
 rule:
   kind: keyword_argument
   all:
-    - has: { field: name, pattern: $K, regex: '^(confidence_level|rcps_bound)$' }
+    - has: { field: name, pattern: $K, regex: '^confidence_level$' }
     - not: { has: { field: value, regex: '^None$' } }
     - inside:
         kind: argument_list
@@ -53,3 +68,29 @@ rule:
           - has: { kind: keyword_argument, regex: '^method\s*=\s*["'']crc["'']$' }
           - inside: { kind: call, has: { field: function, regex: '(^|\.)(MultiLabelClassificationController|SemanticSegmentationController)$' } }
   not: { matches: expected-to-raise }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [confidence_level]
+---
+id: risk-control-method
+language: python
+severity: warning
+message: method="crc" controls the risk in expectation and ignores $K, and calibrate warns that it is ignored. Drop $K, or pass method="rcps" for a risk that holds with that probability.
+rule:
+  kind: keyword_argument
+  all:
+    - has: { field: name, pattern: $K, regex: '^rcps_bound$' }
+    - not: { has: { field: value, regex: '^None$' } }
+    - inside:
+        kind: argument_list
+        all:
+          - has: { kind: keyword_argument, regex: '^method\s*=\s*["'']crc["'']$' }
+          - inside: { kind: call, has: { field: function, regex: '(^|\.)(MultiLabelClassificationController|SemanticSegmentationController)$' } }
+  not: { matches: expected-to-raise }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [rcps_bound]

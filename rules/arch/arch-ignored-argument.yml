@@ -16,6 +16,11 @@ rule:
           - any:
               - not: { has: { kind: keyword_argument, has: { field: name, regex: '^mean$' } } }
               - has: { kind: keyword_argument, all: [{ has: { field: name, regex: '^mean$' } }, { has: { field: value, kind: string, regex: '(?i)^[rbu]{0,2}(''|")(constant|zero|ls)(''|")$' } }] }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [lags]
 ---
 id: arch-ignored-argument
 language: python
@@ -38,6 +43,12 @@ rule:
       - any:
           - not: { has: { kind: keyword_argument, has: { field: name, regex: '^mean$' } } }
           - has: { kind: keyword_argument, all: [{ has: { field: name, regex: '^mean$' } }, { has: { field: value, kind: string, regex: '(?i)^[rbu]{0,2}(''|")(constant|zero|ar|har)(''|")$' } }] }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [x]
+    replacePositional: { 1: "None" }
 ---
 id: arch-ignored-argument
 language: python
@@ -45,18 +56,59 @@ severity: warning
 message: arch_model ignores $K when vol is "arch" or "harch", which read p only, so this is not the model that $K describes. A fit with another $K gave the same parameters on arch 9.0.0. Pass vol="garch" to use $K, or drop it.
 rule:
   kind: keyword_argument
-  any:
-    - all:
-        - has: { field: name, pattern: $K, regex: '^[oq]$' }
-        - has: { field: value, kind: integer, regex: '^[1-9]\d*$' }
-    - all:
-        - has: { field: name, pattern: $K, regex: '^power$' }
-        - has: { field: value, any: [{ kind: integer }, { kind: float }], not: { regex: '^2(\.0*)?$' } }
-  inside:
-    kind: argument_list
-    all:
-      - inside: { kind: call, has: { field: function, regex: '(^|\.)arch_model$' } }
-      - has: { kind: keyword_argument, all: [{ has: { field: name, regex: '^vol$' } }, { has: { field: value, kind: string, regex: '(?i)^[rbu]{0,2}(''|")(arch|harch)(''|")$' } }] }
+  all:
+    - has: { field: name, pattern: $K, regex: '^o$' }
+    - has: { field: value, kind: integer, regex: '^[1-9]\d*$' }
+    - inside:
+        kind: argument_list
+        all:
+          - inside: { kind: call, has: { field: function, regex: '(^|\.)arch_model$' } }
+          - has: { kind: keyword_argument, all: [{ has: { field: name, regex: '^vol$' } }, { has: { field: value, kind: string, regex: '(?i)^[rbu]{0,2}(''|")(arch|harch)(''|")$' } }] }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [o]
+---
+id: arch-ignored-argument
+language: python
+severity: warning
+message: arch_model ignores $K when vol is "arch" or "harch", which read p only, so this is not the model that $K describes. A fit with another $K gave the same parameters on arch 9.0.0. Pass vol="garch" to use $K, or drop it.
+rule:
+  kind: keyword_argument
+  all:
+    - has: { field: name, pattern: $K, regex: '^q$' }
+    - has: { field: value, kind: integer, regex: '^[1-9]\d*$' }
+    - inside:
+        kind: argument_list
+        all:
+          - inside: { kind: call, has: { field: function, regex: '(^|\.)arch_model$' } }
+          - has: { kind: keyword_argument, all: [{ has: { field: name, regex: '^vol$' } }, { has: { field: value, kind: string, regex: '(?i)^[rbu]{0,2}(''|")(arch|harch)(''|")$' } }] }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [q]
+---
+id: arch-ignored-argument
+language: python
+severity: warning
+message: arch_model ignores $K when vol is "arch" or "harch", which read p only, so this is not the model that $K describes. A fit with another $K gave the same parameters on arch 9.0.0. Pass vol="garch" to use $K, or drop it.
+rule:
+  kind: keyword_argument
+  all:
+    - has: { field: name, pattern: $K, regex: '^power$' }
+    - has: { field: value, any: [{ kind: integer }, { kind: float }], not: { regex: '^2(\.0*)?$' } }
+    - inside:
+        kind: argument_list
+        all:
+          - inside: { kind: call, has: { field: function, regex: '(^|\.)arch_model$' } }
+          - has: { kind: keyword_argument, all: [{ has: { field: name, regex: '^vol$' } }, { has: { field: value, kind: string, regex: '(?i)^[rbu]{0,2}(''|")(arch|harch)(''|")$' } }] }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [power]
 ---
 id: arch-ignored-argument
 language: python
@@ -72,6 +124,11 @@ rule:
         all:
           - inside: { kind: call, has: { field: function, regex: '(^|\.)arch_model$' } }
           - has: { kind: keyword_argument, all: [{ has: { field: name, regex: '^vol$' } }, { has: { field: value, kind: string, regex: '(?i)^[rbu]{0,2}(''|")(egarch|aparch|fiaparch|ngarch)(''|")$' } }] }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [power]
 ---
 id: arch-ignored-argument
 language: python
@@ -87,6 +144,11 @@ rule:
         all:
           - inside: { kind: call, has: { field: function, regex: '(^|\.)arch_model$' } }
           - has: { kind: keyword_argument, all: [{ has: { field: name, regex: '^vol$' } }, { has: { field: value, kind: string, regex: '(?i)^[rbu]{0,2}(''|")figarch(''|")$' } }] }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [o]
 ---
 id: arch-ignored-argument
 language: python
@@ -95,7 +157,7 @@ message: $C searches for a lag length only when lags is not given, so $K is igno
 rule:
   kind: keyword_argument
   all:
-    - has: { field: name, pattern: $K, regex: '^(method|max_lags)$' }
+    - has: { field: name, pattern: $K, regex: '^method$' }
     - not: { has: { field: value, regex: '^None$' } }
     - inside:
         kind: argument_list
@@ -104,6 +166,33 @@ rule:
           - any:
               - has: { kind: keyword_argument, all: [{ has: { field: name, regex: '^lags$' } }, { has: { field: value, kind: integer } }] }
               - has: { nthChild: { position: 2, ofRule: { not: { any: [{ kind: comment }, { kind: line_continuation }] } } }, kind: integer }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [method]
+---
+id: arch-ignored-argument
+language: python
+severity: warning
+message: $C searches for a lag length only when lags is not given, so $K is ignored here. With lags=4 the statistic was the same for method "aic", "bic" and "t-stat" and for max_lags 2 and 20 on arch 9.0.0. Drop $K, or drop lags to let the search choose.
+rule:
+  kind: keyword_argument
+  all:
+    - has: { field: name, pattern: $K, regex: '^max_lags$' }
+    - not: { has: { field: value, regex: '^None$' } }
+    - inside:
+        kind: argument_list
+        all:
+          - inside: { kind: call, has: { field: function, pattern: $C, regex: '(^|\.)(ADF|DFGLS|ZivotAndrews)$' } }
+          - any:
+              - has: { kind: keyword_argument, all: [{ has: { field: name, regex: '^lags$' } }, { has: { field: value, kind: integer } }] }
+              - has: { nthChild: { position: 2, ofRule: { not: { any: [{ kind: comment }, { kind: line_continuation }] } } }, kind: integer }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [max_lags]
 ---
 id: arch-ignored-argument
 language: python
@@ -121,6 +210,11 @@ rule:
           - has: { kind: keyword_argument, all: [{ has: { field: name, regex: '^method$' } }, { has: { field: value, kind: string, regex: '(?i)^[rbu]{0,2}(''|")simulation(''|")$' } }] }
           - not: { has: { any: [{ kind: keyword_argument, has: { field: name, regex: '^rng$' } }, { kind: dictionary_splat }] } }
           - not: { has: { nthChild: { position: 4, ofRule: { not: { any: [{ kind: comment }, { kind: line_continuation }] } } }, not: { kind: keyword_argument } } }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [random_state]
 ---
 id: arch-ignored-argument
 language: python
@@ -138,3 +232,8 @@ rule:
           - has: { kind: keyword_argument, all: [{ has: { field: name, regex: '^method$' } }, { has: { field: value, kind: string, regex: '(?i)^[rbu]{0,2}(''|")bootstrap(''|")$' } }] }
           - not: { has: { any: [{ kind: keyword_argument, has: { field: name, regex: '^random_state$' } }, { kind: dictionary_splat }] } }
           - not: { has: { nthChild: { position: 4, ofRule: { not: { any: [{ kind: comment }, { kind: line_continuation }] } } }, not: { kind: keyword_argument } } }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [rng]

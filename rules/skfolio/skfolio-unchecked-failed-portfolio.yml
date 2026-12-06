@@ -26,6 +26,8 @@ rule:
                   - {kind: if_statement}
                   - {has: {field: condition, regex: ^isinstance\(.*\bFailedPortfolio\b}}
 metadata:
+  fix: unsafe
+  structuralFix: skfolio-guard-failed-portfolio
   since: 1.14.4
   holds:
     MODEL:

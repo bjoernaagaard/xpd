@@ -48,6 +48,12 @@ utils:
                 all:
                   - has: { field: function, regex: '(^|\.)((regression|classification)_(coverage_score|ssc|ssc_score)|regression_mwi_score|hsic)$' }
                   - has: { field: arguments, has: { stopBy: end, pattern: $P } }
+metadata:
+  fixPlan:
+    kind: injectCallArg
+    positionalIndex: 0
+    replaceExisting: true
+    defaultValue: X_test
 ---
 id: coverage-on-seen-rows
 language: python
@@ -99,3 +105,9 @@ utils:
                 all:
                   - has: { field: function, regex: '(^|\.)((regression|classification)_(coverage_score|ssc|ssc_score)|regression_mwi_score|hsic)$' }
                   - has: { field: arguments, has: { stopBy: end, pattern: $P } }
+metadata:
+  fixPlan:
+    kind: injectCallArg
+    positionalIndex: 0
+    replaceExisting: true
+    defaultValue: X_test

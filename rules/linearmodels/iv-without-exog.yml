@@ -12,3 +12,10 @@ constraints:
   Y: { not: { kind: keyword_argument } }
 utils:
   lm-class: { any: [{ regex: '(^|\.)(IVLIML|IVGMMCUE|IVJIVE)$' }, { all: [{ regex: '(^|\.)(IV2SLS|IVGMM)$' }, { matches: from-linearmodels }] }] }
+metadata:
+  fix: unsafe
+  fixImports: [np]
+  rewrite:
+    op: callEdit
+    replacePositional:
+      1: "np.ones((len({arg0}), 1))"

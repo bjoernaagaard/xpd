@@ -32,3 +32,10 @@ utils:
       - all:
           - { pattern: "{$K: $V}" }
           - not: { has: { kind: dictionary_splat } }
+metadata:
+  fixPlan:
+    kind: injectCallArg
+    targetKwarg: reports
+    positionalIndex: 0
+    replaceExisting: true
+    defaultValue: "[report_a, report_b]"

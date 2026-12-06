@@ -38,3 +38,7 @@ constraints:
   D: { kind: identifier }
   FACTORY: { regex: ^(list|set|dict)$ }
   EMPTY: { regex: "^(\\[\\]|\\{\\})$" }
+metadata:
+  fix: unsafe
+  structuralFix: setdefault-to-defaultdict
+  fixImports: [defaultdict]

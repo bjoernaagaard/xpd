@@ -24,8 +24,10 @@ rule:
                 cvxpy-matmul-dimension:
                   AXIS: {nthChild: 1}
                   INNER: {pattern: $INNER}
+fix: $LEFT @ $RIGHT
 metadata:
   since: "1.1"
+  fix: unsafe
   holds:
     LEFT:
       matches: {cvxpy-leaf: {SYMBOL: {regex: '^(Variable|Parameter)$'}, BINDING: {pattern: $LEAF_IMPORT}}}

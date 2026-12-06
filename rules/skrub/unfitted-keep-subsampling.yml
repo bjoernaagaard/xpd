@@ -25,3 +25,8 @@ rule:
                     all:
                       - has: { field: name, regex: '^fitted$' }
                       - not: { has: { field: value, kind: "false" } }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    setKwarg: { keep_subsampling: "False" }

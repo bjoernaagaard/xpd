@@ -4,3 +4,6 @@ severity: warning
 message: Check the CVXPY problem status before using values from this solve.
 rule:
   all: [{kind: call}, {pattern: '$PROBLEM.solve($$$ARGS)'}]
+metadata:
+  fix: unsafe
+  structuralFix: cvxpy-check-solver-status

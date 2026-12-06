@@ -339,3 +339,5 @@ metadata:
       matches: polars-series
     S:
       matches: polars-series
+  fixPlan:
+    kind: castBinaryOperand

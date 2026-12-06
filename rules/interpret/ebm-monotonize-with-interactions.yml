@@ -59,3 +59,6 @@ utils:
                           - { kind: string, regex: '^["'']0(\.0+)?[xX]["'']$' }
                 - kind: keyword_argument
                   has: { field: name, regex: '^exclude$' }
+metadata:
+  fix: unsafe
+  structuralFix: ebm-zero-interactions

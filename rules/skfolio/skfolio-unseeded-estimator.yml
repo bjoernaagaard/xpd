@@ -37,7 +37,13 @@ rule:
                 all:
                   - {kind: argument_list}
                   - inside: {all: [{kind: call}, {has: {field: function, regex: '(^|\.)(?:check_estimator)$'}}]}
-metadata: {since: 1.14.4, holds: {F: {regex: '(^|\.)(?:VineCopula)$'}}}
+metadata:
+  since: 1.14.4
+  holds: {F: {regex: '(^|\.)(?:VineCopula)$'}}
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    setKwarg: {random_state: "0"}
 ---
 id: skfolio-unseeded-estimator
 language: python
@@ -78,7 +84,13 @@ rule:
                 all:
                   - {kind: argument_list}
                   - inside: {all: [{kind: call}, {has: {field: function, regex: '(^|\.)(?:check_estimator)$'}}]}
-metadata: {since: 1.14.4, holds: {F: {regex: '(^|\.)(?:MultipleRandomizedCV)$'}}}
+metadata:
+  since: 1.14.4
+  holds: {F: {regex: '(^|\.)(?:MultipleRandomizedCV)$'}}
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    setKwarg: {random_state: "0"}
 ---
 id: skfolio-unseeded-estimator
 language: python
@@ -110,7 +122,13 @@ rule:
                 all:
                   - {kind: argument_list}
                   - inside: {all: [{kind: call}, {has: {field: function, regex: '(^|\.)(?:check_estimator)$'}}]}
-metadata: {since: 1.14.4, holds: {F: {regex: '(^|\.)(?:OnlineRandomizedSearch)$'}}}
+metadata:
+  since: 1.14.4
+  holds: {F: {regex: '(^|\.)(?:OnlineRandomizedSearch)$'}}
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    setKwarg: {random_state: "0"}
 ---
 id: skfolio-unseeded-estimator
 language: python
@@ -158,6 +176,10 @@ rule:
 metadata:
   since: 1.14.4
   holds: {F: {regex: '(^|\.)(?:BootstrapMuUncertaintySet|BootstrapCovarianceUncertaintySet)$'}}
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    setKwarg: {seed: "0"}
 ---
 id: skfolio-unseeded-estimator
 language: python
@@ -192,7 +214,14 @@ rule:
                       - {not: {any: [{kind: keyword_argument}, {kind: list_splat}, {kind: dictionary_splat}]}}
                       - {regex: '(?s)^'}
     - not: {has: {field: arguments, has: {any: [{kind: list_splat}, {kind: dictionary_splat}]}}}
-metadata: {since: 1.14.4, holds: {F: {regex: '(^|\.)(?:SyntheticData)$'}}}
+metadata:
+  since: 1.14.4
+  holds: {F: {regex: '(^|\.)(?:SyntheticData)$'}}
+  fix: unsafe
+  fixImports: [VineCopula]
+  rewrite:
+    op: callEdit
+    setKwarg: {distribution_estimator: "VineCopula(random_state=0)"}
 ---
 id: skfolio-unseeded-estimator
 language: python

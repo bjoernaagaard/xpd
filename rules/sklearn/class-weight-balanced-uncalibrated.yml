@@ -13,6 +13,9 @@ rule:
             - pattern: $EST.predict_proba($$$X)
             - pattern: $EST.predict_proba($$$X)[$$$IDX]
 metadata:
+  fix: unsafe
+  structuralFix: sklearn-calibrate-balanced
+  fixImports: [CalibratedClassifierCV]
   holds:
     EST:
       any:
@@ -116,6 +119,9 @@ utils:
               - pattern: $V
               - pattern: $V[$$$SLICE]
 metadata:
+  fix: unsafe
+  structuralFix: sklearn-calibrate-balanced
+  fixImports: [CalibratedClassifierCV]
   holds:
     EST:
       any:
@@ -215,6 +221,9 @@ rule:
                 - has: { field: name, regex: '^scoring$' }
                 - has: { field: value, regex: '^["'']neg_(log_loss|brier_score)["'']$' }
 metadata:
+  fix: unsafe
+  structuralFix: sklearn-calibrate-balanced
+  fixImports: [CalibratedClassifierCV]
   holds:
     EST:
       kind: call

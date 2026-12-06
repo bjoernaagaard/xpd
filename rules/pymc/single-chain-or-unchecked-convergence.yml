@@ -20,6 +20,11 @@ rule:
                   - has: { field: attribute, regex: '^(sample|sample_smc)$' }
               - kind: identifier
                 regex: '^sample_smc$'
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    setKwarg: { chains: "4" }
 ---
 id: single-chain-or-unchecked-convergence
 language: python
@@ -43,3 +48,8 @@ rule:
                   - has: { field: attribute, regex: '^(sample|sample_smc)$' }
               - kind: identifier
                 regex: '^sample_smc$'
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    setKwarg: { compute_convergence_checks: "True" }

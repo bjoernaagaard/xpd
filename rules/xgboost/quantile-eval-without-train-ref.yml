@@ -25,6 +25,8 @@ rule:
                           - matches: wrong-reference
     - not: { matches: expected-failure }
 metadata:
+  fix: unsafe
+  structuralFix: xgboost-quantile-ref
   holds:
     TRAIN: { regex: '(^|\.)train$' }
     MATRIX: { regex: '(^|\.)(ExtMem)?QuantileDMatrix$' }

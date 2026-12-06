@@ -41,3 +41,5 @@ metadata:
               stopBy: end
               kind: call
               has: { field: function, regex: '(^|\.)(Pipeline|make_pipeline)$' }
+  fixPlan:
+    kind: routeSampleWeight

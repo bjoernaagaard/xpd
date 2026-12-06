@@ -42,6 +42,10 @@ rule:
 constraints:
   TR: { kind: identifier }
   TE: { kind: identifier }
+metadata:
+  fix: unsafe
+  structuralFix: sklearn-manual-cv-loop
+  fixImports: [cross_val_score, cross_val_predict]
 ---
 id: manual-cv-loop
 language: python
@@ -76,6 +80,10 @@ rule:
                 has: { field: function, kind: attribute, has: { field: attribute, regex: '^(report|should_prune|partial_fit|conformalize|fit_conformalize)$' } }
 constraints:
   CUTOFF: { kind: identifier }
+metadata:
+  fix: unsafe
+  structuralFix: sklearn-manual-cv-loop
+  fixImports: [cross_val_score, cross_val_predict]
 ---
 id: manual-cv-loop
 language: python
@@ -111,6 +119,10 @@ rule:
                 has: { field: function, kind: attribute, has: { field: attribute, regex: '^(report|should_prune|partial_fit|conformalize|fit_conformalize)$' } }
 constraints:
   IDX: { kind: identifier }
+metadata:
+  fix: unsafe
+  structuralFix: sklearn-manual-cv-loop
+  fixImports: [cross_val_score, cross_val_predict]
 ---
 id: manual-cv-loop
 language: python
@@ -148,6 +160,10 @@ rule:
                 has: { field: function, kind: attribute, has: { field: attribute, regex: '^(report|should_prune|partial_fit|conformalize|fit_conformalize)$' } }
 constraints:
   PARAM: { kind: identifier }
+metadata:
+  fix: unsafe
+  structuralFix: sklearn-manual-cv-loop
+  fixImports: [cross_val_score, cross_val_predict]
 ---
 id: manual-cv-loop
 language: python
@@ -191,6 +207,10 @@ rule:
 constraints:
   TR: { kind: identifier }
   TE: { kind: identifier }
+metadata:
+  fix: unsafe
+  structuralFix: sklearn-manual-cv-loop
+  fixImports: [cross_val_score, cross_val_predict]
 ---
 id: manual-cv-loop
 language: python
@@ -221,3 +241,7 @@ rule:
                 has: { field: function, kind: attribute, has: { field: attribute, regex: '^(report|should_prune|partial_fit|conformalize|fit_conformalize)$' } }
 constraints:
   V: { kind: identifier }
+metadata:
+  fix: unsafe
+  structuralFix: sklearn-manual-cv-loop
+  fixImports: [cross_val_score, cross_val_predict]

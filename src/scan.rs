@@ -668,6 +668,17 @@ pub(crate) struct Fix {
 }
 
 impl Fix {
+    /// Builds a direct replacement fix with no added imports.
+    pub(crate) fn simple(level: Applicability, replacements: Vec<Replacement>) -> Self {
+        Self {
+            level,
+            replacements,
+            import_offset: 0,
+            imports: BTreeMap::new(),
+            validated_layer: None,
+        }
+    }
+
     /// Every nonoverlapping edit that applies this fix to `src`, in source order.
     pub(crate) fn edits(&self, src: &str) -> Vec<Replacement> {
         let mut out = Vec::with_capacity(2);
@@ -1256,7 +1267,14 @@ struct RustAnalyzerSink<'a> {
 }
 
 impl RustAnalyzerSink<'_> {
-    fn push(&mut self, pack: &Pack, rule: &Rule, lines: &[usize], message: String) {
+    fn push_with_fix(
+        &mut self,
+        pack: &Pack,
+        rule: &Rule,
+        lines: &[usize],
+        message: String,
+        fix: Option<Fix>,
+    ) {
         let primary_line = lines.first().copied().unwrap_or(1);
         if let Some(sup) = self.suppressions.as_ref()
             && let Some(dir_line) = sup.matching_directive_line(primary_line, &rule.id)
@@ -1274,6 +1292,7 @@ impl RustAnalyzerSink<'_> {
             })
             .collect();
         let range = line_byte_range(self.src, primary_line);
+        let fix_level = fix.as_ref().map(|f| f.level);
         self.found.push(Found {
             issue: Issue {
                 id: rule.id.clone(),
@@ -1285,7 +1304,7 @@ impl RustAnalyzerSink<'_> {
                 }),
                 severity: rule.severity_under(self.catalog.style),
                 message,
-                fix: None,
+                fix: fix_level,
                 fix_plan: None,
                 help: pack
                     .page(rule.id.name())
@@ -1294,7 +1313,7 @@ impl RustAnalyzerSink<'_> {
             },
             labels: Vec::new(),
             range,
-            fix: None,
+            fix,
             fix_plan: None,
         });
     }
@@ -1326,52 +1345,7 @@ fn append_rust_analyzer_findings(
         found,
     };
 
-    if let Some((pack, rules)) = active_pack_rules(catalog, "optimize") {
-        for (rule_name, lines, message) in
-            crate::optimize::check_file(file.path, language, parsed.root)
-        {
-            let primary_line = lines.first().copied().unwrap_or(1);
-            if rule_name == "materialized-for-one"
-                && line_has_any_rule(
-                    &existing_by_line,
-                    primary_line,
-                    &[
-                        ("pandas", "sort-then-head"),
-                        ("numpy", "sort-then-select"),
-                        ("numpy", "reduce-last"),
-                    ],
-                )
-            {
-                continue;
-            }
-            if let Some(&rule) = rules.get(rule_name) {
-                sink.push(pack, rule, &lines, message);
-            }
-        }
-    }
-    if let Some((pack, rules)) = active_pack_rules(catalog, "harden") {
-        for (rule_name, line, message) in
-            crate::harden::check_file(file.path, language, parsed.root)
-        {
-            if rule_name == "flaky-test-heuristic"
-                && line_has_any_rule(
-                    &existing_by_line,
-                    line,
-                    &[
-                        ("python", "test-rerun"),
-                        ("python", "test-sleep"),
-                        ("python", "test-suppressed-health-check"),
-                        ("python", "mock-import"),
-                    ],
-                )
-            {
-                continue;
-            }
-            if let Some(&rule) = rules.get(rule_name) {
-                sink.push(pack, rule, &[line], message);
-            }
-        }
-    }
+    push_optimize_and_harden(&mut sink, file, parsed, catalog, &existing_by_line);
     if language != SupportLang::Python
         && let Some((pack, rules)) = active_pack_rules(catalog, "python")
     {
@@ -1379,7 +1353,14 @@ fn append_rust_analyzer_findings(
             crate::discover::check_non_python_file(file.path, language, parsed.root)
         {
             if let Some(&rule) = rules.get(rule_name) {
-                sink.push(pack, rule, &[line], message);
+                let fix = crate::rewrite::native_fixes::harden_fix(
+                    rule_name,
+                    language,
+                    parsed.root,
+                    src,
+                    line,
+                );
+                sink.push_with_fix(pack, rule, &[line], message, fix);
             }
         }
     }
@@ -1393,6 +1374,77 @@ fn append_rust_analyzer_findings(
                     .position
                     .is_some_and(|pos| consumed.contains(&pos.line)))
         });
+    }
+}
+
+fn push_optimize_and_harden(
+    sink: &mut RustAnalyzerSink<'_>,
+    file: File<'_>,
+    parsed: &Parsed<'_>,
+    catalog: &Catalog,
+    existing_by_line: &HashMap<usize, Vec<(String, String)>>,
+) {
+    let language = parsed.language;
+    let src = parsed.src;
+    if let Some((pack, rules)) = active_pack_rules(catalog, "optimize") {
+        for (rule_name, lines, message) in
+            crate::optimize::check_file(file.path, language, parsed.root)
+        {
+            let primary_line = lines.first().copied().unwrap_or(1);
+            if rule_name == "materialized-for-one"
+                && line_has_any_rule(
+                    existing_by_line,
+                    primary_line,
+                    &[
+                        ("pandas", "sort-then-head"),
+                        ("numpy", "sort-then-select"),
+                        ("numpy", "reduce-last"),
+                    ],
+                )
+            {
+                continue;
+            }
+            if let Some(&rule) = rules.get(rule_name) {
+                let fix = crate::rewrite::native_fixes::optimize_fix(
+                    rule_name,
+                    language,
+                    parsed.root,
+                    src,
+                    &lines,
+                );
+                sink.push_with_fix(pack, rule, &lines, message, fix);
+            }
+        }
+    }
+    if let Some((pack, rules)) = active_pack_rules(catalog, "harden") {
+        for (rule_name, line, message) in
+            crate::harden::check_file(file.path, language, parsed.root)
+        {
+            if rule_name == "flaky-test-heuristic"
+                && line_has_any_rule(
+                    existing_by_line,
+                    line,
+                    &[
+                        ("python", "test-rerun"),
+                        ("python", "test-sleep"),
+                        ("python", "test-suppressed-health-check"),
+                        ("python", "mock-import"),
+                    ],
+                )
+            {
+                continue;
+            }
+            if let Some(&rule) = rules.get(rule_name) {
+                let fix = crate::rewrite::native_fixes::harden_fix(
+                    rule_name,
+                    language,
+                    parsed.root,
+                    src,
+                    line,
+                );
+                sink.push_with_fix(pack, rule, &[line], message, fix);
+            }
+        }
     }
 }
 

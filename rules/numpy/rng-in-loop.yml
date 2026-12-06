@@ -14,3 +14,6 @@ rule:
       - kind: generator_expression
 constraints:
   NP: { regex: '^(np|numpy)$' }
+metadata:
+  fix: unsafe
+  structuralFix: numpy-rng-in-loop

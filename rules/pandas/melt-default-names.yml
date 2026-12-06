@@ -8,3 +8,9 @@ rule:
     - has: { field: function, kind: attribute, has: { field: attribute, regex: ^melt$ } }
     - not: { has: { field: arguments, has: { kind: keyword_argument, has: { field: name, regex: ^var_name$ } } } }
     - not: { has: { field: arguments, has: { kind: dictionary_splat } } }
+metadata:
+  fixPlan:
+    kind: injectCallArg
+    targetKwarg: var_name
+    evidence: columnCandidates
+    defaultValue: '"metric"'

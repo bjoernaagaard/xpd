@@ -24,3 +24,10 @@ constraints:
     kind: identifier
     regex: '(?i)(^|_)(test|holdout)($|_)|(?i)^x_?test'
     not: { regex: '(?i)train|trn|fit|val|dev|bg|background' }
+metadata:
+  fixPlan:
+    kind: injectCallArg
+    targetKwarg: data
+    positionalIndex: 1
+    replaceExisting: true
+    defaultValue: X_train

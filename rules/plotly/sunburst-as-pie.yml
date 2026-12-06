@@ -4,10 +4,44 @@ severity: warning
 message: A sunburst draws each value as a wedge, and a wedge in an outer ring gets more area for each degree than one in an inner ring. A shop of 45 was drawn with 2.25 times the area of the region of 60 around it. Tufte rejects pie charts for their failure to order numbers along a visual dimension. Show the leaves as a sorted px.bar with color for the parent, or the values as a go.Table when they are few.
 rule:
   kind: call
-  any:
-    - all:
-        - has: { field: function, kind: attribute, all: [{ has: { field: attribute, regex: '^(sunburst)$' } }, { has: { field: object, matches: { px: { ALIAS: { pattern: $PX } } } } }] }
-        - has: { field: arguments, has: { kind: keyword_argument, has: { field: name, regex: '^(values|path)$' } } }
-    - all:
-        - has: { field: function, kind: attribute, all: [{ has: { field: attribute, regex: '^(Sunburst)$' } }, { has: { field: object, matches: { go: { ALIAS: { pattern: $GO } } } } }] }
-        - has: { field: arguments, has: { kind: keyword_argument, has: { field: name, regex: '^(values)$' } } }
+  all:
+    - has: { field: function, kind: attribute, all: [{ has: { field: attribute, regex: '^(sunburst)$' } }, { has: { field: object, matches: { px: { ALIAS: { pattern: $PX } } } } }] }
+    - has: { field: arguments, has: { kind: keyword_argument, has: { field: name, regex: '^(values|path)$' } } }
+    - not: { has: { field: arguments, has: { kind: keyword_argument, has: { field: name, regex: '^(rotation|insidetextorientation)$' } } } }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    renameCall: treemap
+---
+id: sunburst-as-pie
+language: python
+severity: warning
+message: A sunburst draws each value as a wedge, and a wedge in an outer ring gets more area for each degree than one in an inner ring. A shop of 45 was drawn with 2.25 times the area of the region of 60 around it. Tufte rejects pie charts for their failure to order numbers along a visual dimension. Show the leaves as a sorted px.bar with color for the parent, or the values as a go.Table when they are few.
+rule:
+  kind: call
+  all:
+    - has: { field: function, kind: attribute, all: [{ has: { field: attribute, regex: '^(Sunburst)$' } }, { has: { field: object, matches: { go: { ALIAS: { pattern: $GO } } } } }] }
+    - has: { field: arguments, has: { kind: keyword_argument, has: { field: name, regex: '^(values)$' } } }
+    - not: { has: { field: arguments, has: { kind: keyword_argument, has: { field: name, regex: '^(rotation|insidetextorientation)$' } } } }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    renameCall: Treemap
+---
+id: sunburst-as-pie
+language: python
+severity: warning
+message: A sunburst draws each value as a wedge, and a wedge in an outer ring gets more area for each degree than one in an inner ring. A shop of 45 was drawn with 2.25 times the area of the region of 60 around it. Tufte rejects pie charts for their failure to order numbers along a visual dimension. Show the leaves as a sorted px.bar with color for the parent, or the values as a go.Table when they are few.
+rule:
+  kind: call
+  all:
+    - any:
+        - all:
+            - has: { field: function, kind: attribute, all: [{ has: { field: attribute, regex: '^(sunburst)$' } }, { has: { field: object, matches: { px: { ALIAS: { pattern: $PX } } } } }] }
+            - has: { field: arguments, has: { kind: keyword_argument, has: { field: name, regex: '^(values|path)$' } } }
+        - all:
+            - has: { field: function, kind: attribute, all: [{ has: { field: attribute, regex: '^(Sunburst)$' } }, { has: { field: object, matches: { go: { ALIAS: { pattern: $GO } } } } }] }
+            - has: { field: arguments, has: { kind: keyword_argument, has: { field: name, regex: '^(values)$' } } }
+    - has: { field: arguments, has: { kind: keyword_argument, has: { field: name, regex: '^(rotation|insidetextorientation)$' } } }

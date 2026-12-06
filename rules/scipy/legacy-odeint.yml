@@ -79,3 +79,6 @@ rule:
                     - has: {field: alias, pattern: $F_AS}
 constraints:
   F: {regex: ^odeint$}
+metadata:
+  fix: unsafe
+  structuralFix: scipy-legacy-odeint

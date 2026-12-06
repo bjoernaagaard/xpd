@@ -15,7 +15,9 @@ rule:
 constraints:
   MODEL: { kind: identifier }
   BATCH: { kind: identifier }
+fix: $MODEL.inplace_predict($BATCH)
 metadata:
+  fix: unsafe
   holds:
     MODEL: { kind: call, has: { field: function, regex: '(^|\.)(train|Booster)$' } }
     MATRIX: { regex: '(^|\.)DMatrix$' }

@@ -80,7 +80,18 @@ rule:
                     - {has: {field: name, regex: '^(?:max_weights)$'}}
                     - {has: {field: value, regex: '^(?:0?\.[0-4][0-9]*)$'}}
     - {not: {matches: skfolio-expected-exception}}
-metadata: {since: 1.14.4, holds: {F: {regex: '(^|\.)(?:MeanRisk|RiskBudgeting)$'}}}
+metadata:
+  since: 1.14.4
+  holds: {F: {regex: '(^|\.)(?:MeanRisk|RiskBudgeting)$'}}
+  fixPlan:
+    kind: replaceCallArgs
+    slots:
+      - name: min_weights
+        kwarg: min_weights
+        default: "0.0"
+      - name: max_weights
+        kwarg: max_weights
+        default: "1.0"
 ---
 id: skfolio-invalid-convex-bounds
 language: python
@@ -99,7 +110,13 @@ rule:
             - {has: {field: name, regex: '^(?:l1_coef|l2_coef)$'}}
             - {has: {field: value, regex: '^-\s*(?:[1-9][0-9]*(?:\.[0-9]*)?|0?\.[0-9]*[1-9][0-9]*)$'}}
     - {not: {matches: skfolio-expected-exception}}
-metadata: {since: 1.14.4, holds: {F: {regex: '(^|\.)(?:MeanRisk)$'}}}
+metadata:
+  since: 1.14.4
+  holds: {F: {regex: '(^|\.)(?:MeanRisk)$'}}
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    absKwarg: [l1_coef, l2_coef]
 ---
 id: skfolio-invalid-convex-bounds
 language: python
@@ -129,7 +146,13 @@ rule:
             - {has: {field: name, regex: '^(?:risk_measure)$'}}
             - {has: {field: value, regex: '(^|\.)(?:CVAR)$'}}
     - {not: {matches: skfolio-expected-exception}}
-metadata: {since: 1.14.4, holds: {F: {regex: '(^|\.)(?:MeanRisk|RiskBudgeting)$'}}}
+metadata:
+  since: 1.14.4
+  holds: {F: {regex: '(^|\.)(?:MeanRisk|RiskBudgeting)$'}}
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    setKwarg: {cvar_beta: "0.95"}
 ---
 id: skfolio-invalid-convex-bounds
 language: python
@@ -159,7 +182,13 @@ rule:
             - {has: {field: name, regex: '^(?:risk_measure)$'}}
             - {has: {field: value, regex: '(^|\.)(?:EVAR)$'}}
     - {not: {matches: skfolio-expected-exception}}
-metadata: {since: 1.14.4, holds: {F: {regex: '(^|\.)(?:MeanRisk|RiskBudgeting)$'}}}
+metadata:
+  since: 1.14.4
+  holds: {F: {regex: '(^|\.)(?:MeanRisk|RiskBudgeting)$'}}
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    setKwarg: {evar_beta: "0.95"}
 ---
 id: skfolio-invalid-convex-bounds
 language: python
@@ -189,4 +218,10 @@ rule:
             - {has: {field: name, regex: '^(?:risk_measure)$'}}
             - {has: {field: value, regex: '(^|\.)(?:CDAR)$'}}
     - {not: {matches: skfolio-expected-exception}}
-metadata: {since: 1.14.4, holds: {F: {regex: '(^|\.)(?:MeanRisk|RiskBudgeting)$'}}}
+metadata:
+  since: 1.14.4
+  holds: {F: {regex: '(^|\.)(?:MeanRisk|RiskBudgeting)$'}}
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    setKwarg: {cdar_beta: "0.95"}

@@ -17,3 +17,6 @@ rule:
           has: { field: arguments, stopBy: end, pattern: $KEY }
 constraints:
   KEY: { kind: string }
+metadata:
+  fix: unsafe
+  structuralFix: pandas-groupby-apply-key

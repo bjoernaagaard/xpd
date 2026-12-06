@@ -21,3 +21,7 @@ rule:
 utils:
   iv-class: { any: [{ regex: '(^|\.)(IVLIML)$' }, { all: [{ regex: '(^|\.)(IV2SLS|IVGMM)$' }, { matches: from-linearmodels }] }] }
   lm-class: { any: [{ regex: '(^|\.)(PooledOLS|PanelOLS|RandomEffects|FirstDifferenceOLS|BetweenOLS)$' }, { all: [{ regex: '(^|\.)(OLS)$' }, { matches: from-linearmodels }] }] }
+metadata:
+  fixPlan:
+    kind: rewriteCallTarget
+    mode: iv2sls

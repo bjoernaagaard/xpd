@@ -6,10 +6,17 @@ pub(crate) mod import_move;
 mod loop_expand;
 pub(crate) mod move_module;
 mod multi_site;
+pub(crate) mod native_fixes;
 pub(crate) mod plan;
 pub(crate) mod plan_apply;
+pub(crate) mod plan_ops;
 pub(crate) mod rng_migrate;
 mod scope;
+mod tier1_fixes;
+mod tier2_array;
+mod tier2_ml;
+mod tier2_pandas;
+mod untangle_fixes;
 pub(crate) mod workspace;
 use crate::names::FileIndex;
 use crate::scan::Replacement;
@@ -23,7 +30,7 @@ use serde::Deserialize;
 
 #[derive(Clone, Copy, Deserialize)]
 #[serde(rename_all = "kebab-case")]
-pub(crate) enum StructuralFix {
+pub(crate) enum CoreStructuralFix {
     BindArgument,
     SingleLoop,
     NestedLoop,
@@ -37,9 +44,20 @@ pub(crate) enum StructuralFix {
     Smallest,
     Largest,
     Ranks,
+    RepeatedBlock,
 }
 
-impl StructuralFix {
+#[derive(Clone, Copy, Deserialize)]
+#[serde(untagged)]
+pub(crate) enum StructuralFix {
+    Core(CoreStructuralFix),
+    Tier1(tier1_fixes::Tier1Fix),
+    Array(tier2_array::ArrayFix),
+    Pandas(tier2_pandas::PandasFix),
+    Ml(tier2_ml::MlFix),
+}
+
+impl CoreStructuralFix {
     fn statement(
         self,
         expr: &Node<'_>,
@@ -130,9 +148,18 @@ pub(crate) fn build_fix(
     source: &str,
     index: &FileIndex<'_>,
 ) -> Option<Vec<Replacement>> {
+    let core = match spec {
+        StructuralFix::Core(core) => core,
+        StructuralFix::Tier1(t1) => return tier1_fixes::apply(t1, matched, source, index),
+        StructuralFix::Array(arr) => return tier2_array::apply(arr, matched, source, index),
+        StructuralFix::Pandas(pd) => return tier2_pandas::apply(pd, matched, source, index),
+        StructuralFix::Ml(ml) => return tier2_ml::apply(ml, matched, source, index),
+    };
     if !matches!(
-        spec,
-        StructuralFix::BindArgument | StructuralFix::SingleLoop | StructuralFix::NestedLoop
+        core,
+        CoreStructuralFix::BindArgument
+            | CoreStructuralFix::SingleLoop
+            | CoreStructuralFix::NestedLoop
     ) && matched
         .ancestors()
         .chain(std::iter::once((**matched).clone()))
@@ -141,15 +168,16 @@ pub(crate) fn build_fix(
     {
         return None;
     }
-    match spec {
-        StructuralFix::FrontInsert => multi_site::front_insert(matched, source),
-        StructuralFix::Slots => multi_site::slots(matched, source),
-        StructuralFix::Deprecated => multi_site::deprecated(matched, source),
-        StructuralFix::ArrayDefault => multi_site::array_default(matched, source),
-        StructuralFix::UnpackDict => loop_expand::unpack(matched, source, index),
-        StructuralFix::Smallest | StructuralFix::Largest | StructuralFix::Ranks => {
-            bind::sort(spec, matched, source, index)
+    match core {
+        CoreStructuralFix::FrontInsert => multi_site::front_insert(matched, source),
+        CoreStructuralFix::Slots => multi_site::slots(matched, source),
+        CoreStructuralFix::Deprecated => multi_site::deprecated(matched, source),
+        CoreStructuralFix::ArrayDefault => multi_site::array_default(matched, source),
+        CoreStructuralFix::UnpackDict => loop_expand::unpack(matched, source, index),
+        CoreStructuralFix::Smallest | CoreStructuralFix::Largest | CoreStructuralFix::Ranks => {
+            bind::sort(core, matched, source, index)
         }
-        _ => Some(vec![spec.statement(matched, source, index)?]),
+        CoreStructuralFix::RepeatedBlock => crate::bloat::repeated_block_fix(matched, source),
+        _ => Some(vec![core.statement(matched, source, index)?]),
     }
 }

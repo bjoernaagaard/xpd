@@ -18,6 +18,11 @@ utils:
       kind: module
       stopBy: end
       has: { stopBy: end, pattern: '$NP.random.seed($$$S)' }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    setKwarg: { random_state: "0" }
 ---
 id: unseeded-resampling
 language: python
@@ -41,6 +46,11 @@ utils:
       kind: module
       stopBy: end
       has: { stopBy: end, pattern: '$NP.random.seed($$$S)' }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    setKwarg: { random_state: "0" }
 ---
 id: unseeded-resampling
 language: python
@@ -61,3 +71,8 @@ utils:
       kind: module
       stopBy: end
       has: { stopBy: end, pattern: '$NP.random.seed($$$S)' }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    setKwarg: { random_state: "0" }

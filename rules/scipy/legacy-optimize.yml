@@ -124,3 +124,6 @@ transform:
     replace: {source: $T18, replace: ^linearmixing$, by: 'root(fun, x0, method=''linearmixing'')'}
   NEW:
     replace: {source: $T19, replace: ^diagbroyden$, by: 'root(fun, x0, method=''diagbroyden'')'}
+metadata:
+  fix: unsafe
+  structuralFix: scipy-legacy-optimize

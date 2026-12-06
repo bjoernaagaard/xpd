@@ -32,6 +32,12 @@ utils:
       - { kind: integer, regex: '^0+$' }
       - { kind: float, regex: '^0+(\.0+)?([eE][+-]?\d+)?$' }
       - { kind: unary_operator, regex: '^-' }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    setArg:
+      - { name: low, value: "1e-4", positionalIndex: 1 }
 ---
 id: log-distribution-nonpositive-low
 language: python
@@ -67,3 +73,9 @@ utils:
       - { kind: integer, regex: '^0+$' }
       - { kind: float, regex: '^0+(\.0+)?([eE][+-]?\d+)?$' }
       - { kind: unary_operator, regex: '^-' }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    setArg:
+      - { name: low, value: "1", positionalIndex: 1 }

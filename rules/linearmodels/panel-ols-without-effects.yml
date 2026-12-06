@@ -10,6 +10,11 @@ rule:
     - not: { has: { field: arguments, has: { any: [{ kind: dictionary_splat }, { kind: list_splat }] } } }
 utils:
   lm-class: { any: [{ regex: '(^|\.)(PanelOLS)$' }] }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    setKwarg: { entity_effects: "True" }
 ---
 id: panel-ols-without-effects
 language: python
@@ -29,3 +34,11 @@ rule:
         - { inside: { kind: pair, inside: { kind: dictionary, nthChild: { position: 1, ofRule: { not: { any: [{ kind: comment }, { kind: line_continuation }] } } }, inside: { kind: argument_list, inside: { kind: call, matches: { lm-from-formula: { CLASS: { matches: lm-class } } } } } } } }
 utils:
   lm-class: { any: [{ regex: '(^|\.)(PanelOLS)$' }] }
+transform:
+  FIXED:
+    replace:
+      source: $F
+      replace: '(["'']+)$'
+      by: ' + EntityEffects$1'
+fix: $FIXED
+metadata: { fix: unsafe }

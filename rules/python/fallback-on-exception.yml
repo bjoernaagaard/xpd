@@ -36,3 +36,6 @@ rule:
                       has:
                         field: function
                         regex: '^(log|logger|logging)\.'
+metadata:
+  fix: unsafe
+  structuralFix: python-unwrap-fallback-try

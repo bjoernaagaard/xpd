@@ -32,3 +32,8 @@ rule:
                       - kind: keyword_argument
                         has: { field: name, regex: '^data$' }
                       - nthChild: { position: 2, ofRule: { not: { any: [{ kind: comment }, { kind: keyword_argument }] } } }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    setKwarg: { feature_perturbation: '"tree_path_dependent"' }

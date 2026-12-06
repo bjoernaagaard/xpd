@@ -24,3 +24,6 @@ utils:
       any:
         - pattern: $RAW[$_KEY]
         - has: { stopBy: end, pattern: '$RAW[$_KEY]' }
+metadata:
+  fix: unsafe
+  structuralFix: pandas-frame-rebuilt-from-columns

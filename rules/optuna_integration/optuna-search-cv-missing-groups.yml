@@ -9,3 +9,10 @@ rule:
     field: function
     kind: attribute
     has: { field: attribute, regex: '^fit$' }
+metadata:
+  fixPlan:
+    kind: injectCallArg
+    targetKwarg: groups
+    replaceExisting: true
+    evidence: groupCandidates
+    defaultValue: groups

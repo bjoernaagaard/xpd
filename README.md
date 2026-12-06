@@ -50,7 +50,7 @@ bad.py:6:5: error [pandas/chained-assignment] Chained assignment writes to a cop
 bad.py:7:1: info [pandas/no-inplace] inplace=True gives no speedup and blocks chaining. Reassign instead.
 bad.py:8:5: warning [pandas/merge-without-validate] This merge can silently duplicate rows. Prove the key unique first, or pass validate=.
 bad.py:11:5: warning [pandas/concat-in-loop] out grows by one concat per pass, and each concat copies every earlier row. Collect the frames in a list and concat once after the loop.
-xpd: 5 issues, 2 more with --fix --unsafe-fixes
+xpd: 5 issues, 3 more with --fix --unsafe-fixes
 ```
 
 | Severity | Meaning | Exit code |
@@ -64,7 +64,7 @@ Apply safe rewrites with `--fix`. Add `--unsafe-fixes` when you accept fixes tha
 ```console
 $ xpd check bad.py --fix --unsafe-fixes --format text
 ...
-xpd: fixed 2, 3 issues
+xpd: fixed 3, 2 issues
 ```
 
 ```diff

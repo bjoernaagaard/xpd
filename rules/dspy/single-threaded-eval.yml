@@ -20,3 +20,8 @@ rule:
           - not:
               has:
                 kind: dictionary_splat
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    addKwarg: { name: num_threads, value: "8" }

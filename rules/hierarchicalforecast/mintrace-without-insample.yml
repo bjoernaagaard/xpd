@@ -80,3 +80,8 @@ metadata:
   holds:
     RECONCILIATION: { regex: '(^|\.)HierarchicalReconciliation$' }
     MINTRACE: { regex: '(^|\.)MinTrace$' }
+  fixPlan:
+    kind: injectCallArg
+    targetKwarg: Y_df
+    replaceExisting: true
+    defaultValue: Y_df

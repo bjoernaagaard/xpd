@@ -23,3 +23,8 @@ rule:
               all:
                 - has: { field: name, regex: '^max_samples_leaf$' }
                 - not: { has: { field: value, kind: integer, regex: '^1$' } }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    setKwarg: { max_samples_leaf: "1" }

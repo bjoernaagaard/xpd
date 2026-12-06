@@ -23,3 +23,8 @@ rule:
 metadata:
   holds:
     FN: { regex: '(^|\.)future_exog_to_historic$' }
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    setArg:
+      - { name: h, value: "1", positionalIndex: 3 }

@@ -28,3 +28,9 @@ rule:
                   - kind: keyword_argument
                     has: { field: name, regex: '^valid_sets$' }
                   - nthChild: { position: 4, ofRule: { not: { any: [{ kind: comment }, { kind: keyword_argument }] } } }
+metadata:
+  fixPlan:
+    kind: injectCallArg
+    targetKwarg: valid_sets
+    replaceExisting: true
+    defaultValue: "[dval]"

@@ -41,8 +41,12 @@ utils:
     kind: keyword_argument
     has: {field: name, regex: '^(bagging_fraction|sub_row|subsample|bagging)$'}
 metadata:
+  fix: unsafe
   holds:
     MODEL: {regex: '(^|\.)LGBM(Classifier|Model|Ranker|Regressor)$'}
+  rewrite:
+    op: callEdit
+    setKwarg: { subsample_freq: "1" }
 ---
 id: bagging-without-frequency
 language: python
@@ -50,6 +54,7 @@ severity: warning
 message: LightGBM leaves row bagging off at frequency zero. Set a positive bagging_freq to use the row fraction, or remove the fraction to train on all rows.
 rule:
   kind: call
+  pattern: $CALL
   all:
     - {has: {field: function, pattern: $F}}
     - has:
@@ -98,5 +103,46 @@ utils:
                   - {has: {field: key, regex: '^["'']data_sample_strategy["'']$'}}
                   - {has: {field: value, not: {regex: '^["'']bagging["'']$'}}}
 metadata:
+  fix: unsafe
   holds:
     F: {regex: '(^|\.)(train|cv)$'}
+rewriters:
+  - id: fix-zero-freq
+    rule:
+      kind: pair
+      all:
+        - has: { field: key, pattern: $K, regex: '^["''](bagging_freq|subsample_freq)["'']$' }
+        - has: { field: value, regex: '^0$' }
+        - inside:
+            kind: dictionary
+            has:
+              kind: pair
+              has: { field: key, regex: '^["''](bagging_fraction|sub_row|subsample|bagging)["'']$' }
+    fix: '$K: 1'
+  - id: add-bagging-freq
+    rule:
+      kind: dictionary
+      pattern: $D
+      all:
+        - has:
+            kind: pair
+            has: { field: key, regex: '^["''](bagging_fraction|sub_row|subsample|bagging)["'']$' }
+        - not:
+            has:
+              any:
+                - kind: comment
+                - kind: pair
+                  has: { field: key, regex: '^["''](bagging_freq|subsample_freq)["'']$' }
+    transform:
+      WITH_FREQ:
+        replace:
+          source: $D
+          replace: ',?\s*\}$'
+          by: ', "bagging_freq": 1}'
+    fix: $WITH_FREQ
+transform:
+  FIXED:
+    rewrite:
+      source: $CALL
+      rewriters: [fix-zero-freq, add-bagging-freq]
+fix: $FIXED

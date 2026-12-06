@@ -8,3 +8,10 @@ rule:
     - has: { field: function, kind: attribute, has: { field: attribute, regex: ^rolling$ } }
     - has: { field: arguments, has: { nthChild: { position: 1, ofRule: { not: { any: [{ kind: comment }, { kind: line_continuation }] } } }, any: [{ kind: integer }, { kind: keyword_argument, all: [{ has: { field: name, regex: ^window$ } }, { has: { field: value, kind: integer } }] }] } }
     - has: { field: arguments, has: { kind: keyword_argument, all: [{ has: { field: name, regex: ^on$ } }, { has: { field: value, pattern: $C } }] } }
+metadata:
+  fixPlan:
+    kind: injectCallArg
+    targetKwarg: window
+    positionalIndex: 0
+    replaceExisting: true
+    defaultValue: '"7D"'

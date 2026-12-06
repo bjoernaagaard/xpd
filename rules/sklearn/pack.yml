@@ -32,6 +32,7 @@ alsoImports: [xgboost, lightgbm, catboost]
 
 aliases:
   np: numpy
+  sklearn: sklearn
 
 members:
   CalibratedClassifierCV: sklearn.calibration
@@ -46,3 +47,8 @@ members:
   root_mean_squared_log_error: sklearn.metrics
   StandardScaler: sklearn.preprocessing
   MinMaxScaler: sklearn.preprocessing
+  TransformedTargetRegressor: sklearn.compose
+  cross_val_score: sklearn.model_selection
+  cross_val_predict: sklearn.model_selection
+  permutation_importance: sklearn.inspection
+  partial_dependence: sklearn.inspection

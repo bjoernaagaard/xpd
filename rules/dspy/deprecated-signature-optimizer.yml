@@ -9,3 +9,9 @@ rule:
     any:
       - { kind: identifier, regex: '^SignatureOptimizer$' }
       - { kind: attribute, has: { field: attribute, regex: '^SignatureOptimizer$' } }
+metadata:
+  fix: unsafe
+  fixImports: [dspy]
+  rewrite:
+    op: callEdit
+    renameCall: dspy.COPRO

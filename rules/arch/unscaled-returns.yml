@@ -62,3 +62,9 @@ utils:
         all:
           - has: { field: function, kind: attribute, all: [{ has: { field: attribute, regex: '^(dropna|fillna|copy|squeeze|to_numpy)$' } }, { has: { field: object, matches: returns-name } }] }
           - not: { regex: '\*' }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    setArg:
+      - { name: y, value: "({expr}) * 100", positionalIndex: 0 }

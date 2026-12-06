@@ -34,6 +34,11 @@ rule:
                       - kind: dictionary_splat
                       - kind: keyword_argument
                         has: { field: name, regex: '^n_samples$' }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    setKwarg: { n_samples: "100" }
 ---
 id: marginalize-missing-n-samples
 language: python
@@ -64,3 +69,8 @@ rule:
               all:
                 - has: { field: name, regex: '^n_samples$' }
                 - not: { has: { field: value, kind: none } }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [n_samples]

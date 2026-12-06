@@ -99,7 +99,7 @@ utils:
       - { kind: as_pattern_target, has: { stopBy: end, pattern: $FIG } }
       - { kind: named_expression, has: { field: name, pattern: $FIG } }
   holds-binder: { any: [{ matches: binder }, { has: { stopBy: end, matches: binder } }] }
-metadata: { holds: { FIG: { any: [{ matches: figure-expr }, { matches: figure-type }] } } }
+metadata: { holds: { FIG: { any: [{ matches: figure-expr }, { matches: figure-type }] } }, fix: unsafe, structuralFix: plotly-pie-to-bar }
 ---
 id: pie-chart
 language: python
@@ -110,6 +110,9 @@ rule:
   all:
     - has: { field: function, kind: attribute, all: [{ has: { field: attribute, regex: '^(pie)$' } }, { has: { field: object, matches: { px: { ALIAS: { pattern: $PX } } } } }] }
     - has: { field: arguments, has: { kind: keyword_argument, pattern: $F, all: [{ has: { field: name, regex: '^(facet_col|facet_row)$' } }, { not: { has: { field: value, kind: none } } }] } }
+metadata:
+  fix: unsafe
+  structuralFix: plotly-pie-to-bar
 ---
 id: pie-chart
 language: python
@@ -205,7 +208,7 @@ utils:
       - { kind: as_pattern_target, has: { stopBy: end, pattern: $FIG } }
       - { kind: named_expression, has: { field: name, pattern: $FIG } }
   holds-binder: { any: [{ matches: binder }, { has: { stopBy: end, matches: binder } }] }
-metadata: { holds: { FIG: { any: [{ matches: figure-expr }, { matches: figure-type }] } } }
+metadata: { holds: { FIG: { any: [{ matches: figure-expr }, { matches: figure-type }] } }, fix: unsafe, structuralFix: plotly-pie-to-bar }
 ---
 id: pie-chart
 language: python
@@ -301,4 +304,4 @@ utils:
       - { kind: as_pattern_target, has: { stopBy: end, pattern: $FIG } }
       - { kind: named_expression, has: { field: name, pattern: $FIG } }
   holds-binder: { any: [{ matches: binder }, { has: { stopBy: end, matches: binder } }] }
-metadata: { unlessHolds: { FIG: { any: [{ matches: figure-expr }, { matches: figure-type }] } } }
+metadata: { unlessHolds: { FIG: { any: [{ matches: figure-expr }, { matches: figure-type }] } }, fix: unsafe, structuralFix: plotly-pie-to-bar }

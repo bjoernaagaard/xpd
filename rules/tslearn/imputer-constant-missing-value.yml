@@ -31,3 +31,8 @@ rule:
                   - kind: keyword_argument
                     has: { field: name, regex: '^value$' }
                   - nthChild: { position: 2, ofRule: { not: { any: [{ kind: comment }, { kind: keyword_argument }] } } }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    setKwarg: { value: "0.0" }

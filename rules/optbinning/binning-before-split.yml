@@ -44,6 +44,9 @@ utils:
                 all:
                   - has: { field: left, pattern: $OBJ }
                   - has: { field: right, matches: optbinning-ctor }
+metadata:
+  fix: unsafe
+  structuralFix: encode-before-split
 ---
 id: binning-before-split
 language: python
@@ -87,3 +90,13 @@ utils:
                 all:
                   - has: { field: left, pattern: $OBJ }
                   - has: { field: right, matches: optbinning-ctor }
+metadata:
+  fixPlan:
+    kind: replaceCallArgs
+    slots:
+      - name: x_train
+        positionalIndex: 0
+        default: x_train
+      - name: y_train
+        positionalIndex: 1
+        default: y_train

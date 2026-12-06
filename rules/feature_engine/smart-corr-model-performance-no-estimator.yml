@@ -26,3 +26,9 @@ rule:
                     all:
                       - has: { field: name, regex: '^estimator$' }
                       - not: { has: { field: value, kind: none } }
+metadata:
+  fixPlan:
+    kind: injectCallArg
+    targetKwarg: estimator
+    replaceExisting: true
+    defaultValue: estimator

@@ -7,6 +7,26 @@ rule:
   all:
     - has: { field: function, kind: attribute, all: [{ has: { field: attribute, regex: '^(area|bar|box|choropleth|density_contour|density_heatmap|ecdf|funnel|histogram|imshow|line|line_geo|scatter|scatter_geo|strip|timeline|violin)$' } }, { has: { field: object, matches: { px: { ALIAS: { pattern: $PX } } } } }] }
     - has: { field: arguments, has: { kind: keyword_argument, pattern: $F, all: [{ has: { field: name, regex: '^animation_frame$' } }, { has: { field: value, kind: string } }] } }
+    - not: { has: { field: arguments, has: { kind: keyword_argument, has: { field: name, regex: '^facet_col$' } } } }
+metadata:
+  style: house
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    renameKwarg: { animation_frame: facet_col }
+    addKwargs:
+      - { name: facet_col_wrap, value: "4" }
+---
+id: animation-frame
+language: python
+severity: info
+message: $F shows one frame at a time, so the reader compares the frames from memory. On the gapminder data it drew 142 of 1,704 rows at once, where facet_col with facet_col_wrap=4 drew all of them in 12 panels. Tufte's small multiples put the frames side by side. Use facet_col when the frames are few enough to fit.
+rule:
+  kind: call
+  all:
+    - has: { field: function, kind: attribute, all: [{ has: { field: attribute, regex: '^(area|bar|box|choropleth|density_contour|density_heatmap|ecdf|funnel|histogram|imshow|line|line_geo|scatter|scatter_geo|strip|timeline|violin)$' } }, { has: { field: object, matches: { px: { ALIAS: { pattern: $PX } } } } }] }
+    - has: { field: arguments, has: { kind: keyword_argument, pattern: $F, all: [{ has: { field: name, regex: '^animation_frame$' } }, { has: { field: value, kind: string } }] } }
+    - has: { field: arguments, has: { kind: keyword_argument, has: { field: name, regex: '^facet_col$' } } }
 metadata: { style: house }
 ---
 id: animation-frame

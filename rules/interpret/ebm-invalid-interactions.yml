@@ -22,3 +22,8 @@ rule:
                   - { kind: float, regex: '^[1-9]\d*\.\d*$' }
                   - kind: string
                     not: { regex: '^["'']\s*\d+(\.\d+)?[xX]\s*["'']$' }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    setKwarg: { interactions: "0" }

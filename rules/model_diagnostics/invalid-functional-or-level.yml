@@ -24,6 +24,11 @@ rule:
                 field: value
                 kind: string
                 not: { regex: '^["''](mean|median|expectile|quantile)["'']$' }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    setKwarg: { functional: '"mean"' }
 ---
 id: invalid-functional-or-level
 language: python
@@ -55,3 +60,8 @@ rule:
                   - kind: integer
                   - kind: float
                     regex: '^(0+(\.0+)?|[1-9][0-9]*(\.[0-9]*)?)$'
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    setKwarg: { level: "0.5" }

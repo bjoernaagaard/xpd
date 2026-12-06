@@ -15,6 +15,9 @@ constraints:
   V: { kind: identifier, not: { regex: '^(y|Y|target|targets|label|labels)(_|$)' } }
   S: { not: { regex: '(?i)label|^le$|scal|standard|minmax|norm|imput|pca|svd|poly|vectori|tfidf|preprocess|pipe|column|^TargetEncoder\(' } }
   Y: { not: { any: [{ kind: none }, { kind: keyword_argument }] } }
+metadata:
+  fix: unsafe
+  structuralFix: encode-before-split
 ---
 id: fit-before-split
 language: python
@@ -30,6 +33,9 @@ rule:
 constraints:
   V: { kind: identifier }
   S: { not: { regex: '(?i)label|^le$|scal|standard|minmax|norm|imput|pca|svd|poly|vectori|tfidf|preprocess|pipe|column' } }
+metadata:
+  fix: unsafe
+  structuralFix: encode-before-split
 ---
 id: fit-before-split
 language: python
@@ -54,6 +60,9 @@ utils:
           inside:
             any: [{ kind: block }, { kind: module }]
             has: { kind: expression_statement, has: { kind: assignment, all: [{ has: { field: left, pattern: $S } }, { has: { field: right, kind: call, regex: '^[\w.]*(RandomUnderSampler|NearMiss|TomekLinks)\(' } }] } }
+metadata:
+  fix: unsafe
+  structuralFix: encode-before-split
 ---
 id: fit-before-split
 language: python
@@ -68,6 +77,9 @@ rule:
         stopBy: end
         kind: expression_statement
         precedes: { stopBy: end, has: { stopBy: end, pattern: train_test_split($$$B) } }
+metadata:
+  fix: unsafe
+  structuralFix: encode-before-split
 ---
 id: fit-before-split
 language: python
@@ -84,6 +96,9 @@ rule:
 constraints:
   T: { kind: string }
   M: { regex: '^.mean.$' }
+metadata:
+  fix: unsafe
+  structuralFix: encode-before-split
 ---
 id: fit-before-split
 language: python
@@ -104,3 +119,6 @@ rule:
               has: { stopBy: end, kind: subscript, all: [{ has: { field: value, pattern: $DF } }, { has: { field: subscript, kind: identifier } }] }
 constraints:
   T: { kind: string }
+metadata:
+  fix: unsafe
+  structuralFix: encode-before-split

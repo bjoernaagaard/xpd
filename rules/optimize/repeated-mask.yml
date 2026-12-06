@@ -5,4 +5,5 @@ message: This function computes the same boolean mask or masked slice more than 
 rule:
   kind: module
 metadata:
+  fix: unsafe
   rustAnalyzer: true

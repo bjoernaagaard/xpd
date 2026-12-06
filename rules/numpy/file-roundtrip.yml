@@ -15,6 +15,9 @@ rule:
 constraints:
   NP: { regex: '^(np|numpy)$' }
   LOAD: { regex: '^(loadtxt|genfromtxt)$' }
+metadata:
+  fix: unsafe
+  structuralFix: numpy-file-roundtrip
 ---
 id: file-roundtrip
 language: python
@@ -32,3 +35,6 @@ rule:
 constraints:
   NP: { regex: '^(np|numpy)$' }
   FILE: { any: [{ kind: string }, { kind: identifier }] }
+metadata:
+  fix: unsafe
+  structuralFix: numpy-file-roundtrip

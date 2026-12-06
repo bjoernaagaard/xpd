@@ -2,6 +2,7 @@ defaultCategory: evaluation
 workflows: [modeling, feature-engineering]
 categoryPrefixes: {}
 
-aliases: {}
+aliases:
+  fippy: fippy
 members: {}
 packages: []

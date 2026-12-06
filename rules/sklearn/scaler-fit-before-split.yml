@@ -34,3 +34,6 @@ rule:
 constraints:
   SPLIT: { regex: '(^|\.)train_test_split$' }
   S: { regex: '(?i)scal|imput|QuantileTransformer|PowerTransformer' }
+metadata:
+  fix: unsafe
+  structuralFix: encode-before-split

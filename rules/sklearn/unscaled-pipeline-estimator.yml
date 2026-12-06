@@ -3,25 +3,155 @@ language: python
 severity: warning
 message: This pipeline passes unscaled features into a scale-sensitive estimator (SVR, SVC, KNeighbors, MLP, SGD, or KernelRidge). Add a scaler step (such as StandardScaler or RobustScaler) before the estimator in the pipeline.
 rule:
+  pattern: $EST
+  all:
+    - matches: scale-sensitive
+    - not: { follows: { matches: scale-sensitive } }
+    - inside:
+        kind: argument_list
+        all:
+          - not: { has: { stopBy: end, matches: scaler-step } }
+          - inside:
+              kind: call
+              has: { field: function, pattern: $PIPE }
+utils:
+  scale-sensitive:
+    kind: call
+    has:
+      field: function
+      regex: '(^|\.)(SVR|SVC|NuSVR|NuSVC|LinearSVR|LinearSVC|KNeighborsRegressor|KNeighborsClassifier|RadiusNeighborsRegressor|RadiusNeighborsClassifier|MLPRegressor|MLPClassifier|SGDRegressor|SGDClassifier|KernelRidge)$'
+  scaler-step:
+    kind: call
+    has:
+      field: function
+      regex: '(^|\.)(StandardScaler|RobustScaler|MinMaxScaler|MaxAbsScaler|QuantileTransformer|PowerTransformer|Normalizer|ColumnTransformer|make_column_transformer|GroupedTransformer|TfidfVectorizer|CountVectorizer|HashingVectorizer)$'
+fix: StandardScaler(), $EST
+metadata:
+  fix: unsafe
+  fixImports: [StandardScaler]
+  holds:
+    PIPE: { regex: '(^|\.)make_pipeline$' }
+---
+id: unscaled-pipeline-estimator
+language: python
+severity: warning
+message: This pipeline passes unscaled features into a scale-sensitive estimator (SVR, SVC, KNeighbors, MLP, SGD, or KernelRidge). Add a scaler step (such as StandardScaler or RobustScaler) before the estimator in the pipeline.
+rule:
+  pattern: $STEP
+  all:
+    - matches: scale-sensitive-tuple
+    - not: { follows: { matches: scale-sensitive-tuple } }
+    - inside:
+        kind: list
+        all:
+          - not:
+              has:
+                kind: tuple
+                has:
+                  nthChild: { position: 1, ofRule: { not: { kind: comment } } }
+                  kind: string
+                  regex: '^[''"]scaler[''"]$'
+          - any:
+              - all:
+                  - nthChild: { position: 1, ofRule: { not: { kind: comment } } }
+                  - inside:
+                      kind: argument_list
+                      all:
+                        - not: { has: { stopBy: end, matches: scaler-step } }
+                        - inside:
+                            kind: call
+                            has: { field: function, pattern: $PIPE }
+              - inside:
+                  kind: keyword_argument
+                  field: value
+                  all:
+                    - has: { field: name, regex: '^steps$' }
+                    - inside:
+                        kind: argument_list
+                        all:
+                          - not: { has: { stopBy: end, matches: scaler-step } }
+                          - inside:
+                              kind: call
+                              has: { field: function, pattern: $PIPE }
+utils:
+  scale-sensitive:
+    kind: call
+    has:
+      field: function
+      regex: '(^|\.)(SVR|SVC|NuSVR|NuSVC|LinearSVR|LinearSVC|KNeighborsRegressor|KNeighborsClassifier|RadiusNeighborsRegressor|RadiusNeighborsClassifier|MLPRegressor|MLPClassifier|SGDRegressor|SGDClassifier|KernelRidge)$'
+  scale-sensitive-tuple:
+    kind: tuple
+    all:
+      - has: { nthChild: { position: 1, ofRule: { not: { kind: comment } } }, kind: string }
+      - has: { nthChild: { position: 2, ofRule: { not: { kind: comment } } }, matches: scale-sensitive }
+  scaler-step:
+    kind: call
+    has:
+      field: function
+      regex: '(^|\.)(StandardScaler|RobustScaler|MinMaxScaler|MaxAbsScaler|QuantileTransformer|PowerTransformer|Normalizer|ColumnTransformer|make_column_transformer|GroupedTransformer|TfidfVectorizer|CountVectorizer|HashingVectorizer)$'
+fix: ("scaler", StandardScaler()), $STEP
+metadata:
+  fix: unsafe
+  fixImports: [StandardScaler]
+  holds:
+    PIPE: { regex: '(^|\.)Pipeline$' }
+---
+id: unscaled-pipeline-estimator
+language: python
+severity: warning
+message: This pipeline passes unscaled features into a scale-sensitive estimator (SVR, SVC, KNeighbors, MLP, SGD, or KernelRidge). Add a scaler step (such as StandardScaler or RobustScaler) before the estimator in the pipeline.
+rule:
   kind: call
   all:
     - has: { field: function, pattern: $PIPE }
     - has:
         field: arguments
         all:
+          - has: { stopBy: end, matches: scale-sensitive }
+          - not: { has: { stopBy: end, matches: scaler-step } }
+    - not:
+        all:
+          - has: { field: function, regex: '(^|\.)make_pipeline$' }
+          - has: { field: arguments, has: { matches: scale-sensitive } }
+    - not:
+        all:
+          - has: { field: function, regex: '(^|\.)Pipeline$' }
           - has:
-              stopBy: end
-              kind: call
-              has:
-                field: function
-                regex: '(^|\.)(SVR|SVC|NuSVR|NuSVC|LinearSVR|LinearSVC|KNeighborsRegressor|KNeighborsClassifier|RadiusNeighborsRegressor|RadiusNeighborsClassifier|MLPRegressor|MLPClassifier|SGDRegressor|SGDClassifier|KernelRidge)$'
-          - not:
-              has:
-                stopBy: end
-                kind: call
-                has:
-                  field: function
-                  regex: '(^|\.)(StandardScaler|RobustScaler|MinMaxScaler|MaxAbsScaler|QuantileTransformer|PowerTransformer|Normalizer|ColumnTransformer|make_column_transformer|GroupedTransformer|TfidfVectorizer|CountVectorizer|HashingVectorizer)$'
+              field: arguments
+              any:
+                - has: { nthChild: { position: 1, ofRule: { not: { kind: comment } } }, matches: pipeline-steps-list }
+                - has:
+                    kind: keyword_argument
+                    all:
+                      - has: { field: name, regex: '^steps$' }
+                      - has: { field: value, matches: pipeline-steps-list }
+utils:
+  scale-sensitive:
+    kind: call
+    has:
+      field: function
+      regex: '(^|\.)(SVR|SVC|NuSVR|NuSVC|LinearSVR|LinearSVC|KNeighborsRegressor|KNeighborsClassifier|RadiusNeighborsRegressor|RadiusNeighborsClassifier|MLPRegressor|MLPClassifier|SGDRegressor|SGDClassifier|KernelRidge)$'
+  scale-sensitive-tuple:
+    kind: tuple
+    all:
+      - has: { nthChild: { position: 1, ofRule: { not: { kind: comment } } }, kind: string }
+      - has: { nthChild: { position: 2, ofRule: { not: { kind: comment } } }, matches: scale-sensitive }
+  pipeline-steps-list:
+    kind: list
+    all:
+      - has: { matches: scale-sensitive-tuple }
+      - not:
+          has:
+            kind: tuple
+            has:
+              nthChild: { position: 1, ofRule: { not: { kind: comment } } }
+              kind: string
+              regex: '^[''"]scaler[''"]$'
+  scaler-step:
+    kind: call
+    has:
+      field: function
+      regex: '(^|\.)(StandardScaler|RobustScaler|MinMaxScaler|MaxAbsScaler|QuantileTransformer|PowerTransformer|Normalizer|ColumnTransformer|make_column_transformer|GroupedTransformer|TfidfVectorizer|CountVectorizer|HashingVectorizer)$'
 metadata:
   holds:
     PIPE: { regex: '(^|\.)(Pipeline|make_pipeline)$' }

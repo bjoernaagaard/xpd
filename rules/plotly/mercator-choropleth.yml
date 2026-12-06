@@ -7,6 +7,11 @@ rule:
   all:
     - has: { field: function, kind: attribute, all: [{ has: { field: attribute, regex: '^(choropleth)$' } }, { has: { field: object, matches: { px: { ALIAS: { pattern: $PX } } } } }] }
     - has: { field: arguments, has: { kind: keyword_argument, all: [{ has: { field: name, regex: '^(projection)$' } }, { has: { field: value, kind: string, pattern: $P, regex: '^["'']+(mercator|equirectangular)["'']+$' } }] } }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    setKwarg: { projection: '"natural earth"' }
 ---
 id: mercator-choropleth
 language: python
@@ -18,3 +23,8 @@ rule:
     - has: { field: function, kind: attribute, all: [{ has: { field: attribute, regex: '^(choropleth)$' } }, { has: { field: object, matches: { px: { ALIAS: { pattern: $PX } } } } }] }
     - not: { has: { field: arguments, has: { kind: keyword_argument, has: { field: name, regex: '^(projection)$' } } } }
     - inside: { stopBy: end, kind: module, not: { regex: 'projection' } }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    setKwarg: { projection: '"natural earth"' }

@@ -22,3 +22,12 @@ rule:
                   - not: { regex: '(with_mean|with_centering|standardize)\s*=\s*False' }
 constraints:
   C: { regex: '^(PCAOutlierDetection|UMAPOutlierDetection)$' }
+metadata:
+  fixPlan:
+    kind: replaceCallArgs
+    slots:
+      - name: threshold
+        kwarg: threshold
+        default: "2.0"
+    extraKwargs:
+      variant: '"absolute"'

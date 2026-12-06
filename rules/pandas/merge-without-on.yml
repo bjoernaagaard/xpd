@@ -24,3 +24,9 @@ rule:
               - all:
                   - has: { field: name, regex: ^how$ }
                   - has: { field: value, regex: '^["'']cross["'']$' }
+metadata:
+  fixPlan:
+    kind: injectCallArg
+    targetKwarg: "on"
+    evidence: columnCandidates
+    defaultValue: '"id"'

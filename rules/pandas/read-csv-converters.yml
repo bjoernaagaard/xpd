@@ -8,3 +8,6 @@ rule:
 constraints:
   PD: { regex: '^(pd|pandas)$' }
   R: { regex: '^read_(csv|table)$' }
+metadata:
+  fix: unsafe
+  structuralFix: pandas-read-csv-converters

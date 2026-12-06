@@ -4,6 +4,7 @@ severity: warning
 message: LightGBM cannot stop early in DART mode. For early stopping, use GBDT with validation data and a metric. To keep DART, choose its round count separately.
 rule:
   kind: call
+  pattern: $CALL
   all:
     - {has: {field: function, pattern: $F}}
     - has:
@@ -54,7 +55,22 @@ utils:
             all:
               - {has: {field: key, regex: '^["''](early_stopping_rounds?|early_stopping|n_iter_no_change)["'']$'}}
               - {has: {field: value, not: {regex: '^[1-9][0-9]*$'}}}
+rewriters:
+  - id: switch-to-gbdt
+    rule:
+      kind: pair
+      all:
+        - has: { field: key, pattern: $K, regex: '^["''](boosting|boosting_type|boost)["'']$' }
+        - has: { field: value, regex: '^["'']dart["'']$' }
+    fix: '$K: "gbdt"'
+transform:
+  FIXED:
+    rewrite:
+      source: $CALL
+      rewriters: [switch-to-gbdt]
+fix: $FIXED
 metadata:
+  fix: unsafe
   holds:
     F: {regex: '(^|\.)(train|cv)$'}
     STOP: {regex: '(^|\.)early_stopping$'}
@@ -64,11 +80,34 @@ language: python
 severity: warning
 message: LightGBM cannot stop early in DART mode. For early stopping, use GBDT with validation data and a metric. To keep DART, choose its round count separately.
 rule:
-  pattern: $MODEL.fit($$$ARGS)
-  has:
-    field: arguments
-    has: {matches: {lgb-stopping-callback: {FUNCTION: {pattern: $STOP}}}}
+  kind: call
+  all:
+    - pattern: $CALL
+    - pattern: $MODEL.fit($$$ARGS)
+    - has:
+        field: arguments
+        has: {matches: {lgb-stopping-callback: {FUNCTION: {pattern: $STOP}}}}
+rewriters:
+  - id: switch-to-gbdt
+    rule:
+      kind: keyword_argument
+      all:
+        - has: { field: name, pattern: $K, regex: '^(boosting|boost|boosting_type)$' }
+        - has: { field: value, regex: '^["'']dart["'']$' }
+        - inside:
+            kind: argument_list
+            inside:
+              kind: call
+              has: { field: function, regex: '(^|\.)LGBM(Classifier|Model|Ranker|Regressor)$' }
+    fix: '$K="gbdt"'
+transform:
+  FIXED:
+    rewrite:
+      source: $CALL
+      rewriters: [switch-to-gbdt]
+fix: $FIXED
 metadata:
+  fix: unsafe
   holds:
     STOP: {regex: '(^|\.)early_stopping$'}
     MODEL:

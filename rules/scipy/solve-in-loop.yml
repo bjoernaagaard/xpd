@@ -71,6 +71,9 @@ utils:
       has:
         kind: import_from_statement
         all: [{ has: { field: module_name, regex: '^scipy\.sparse\.linalg$' } }, { has: { kind: dotted_name, pattern: $F } }]
+metadata:
+  fix: unsafe
+  structuralFix: scipy-solve-in-loop
 ---
 id: solve-in-loop
 language: python
@@ -130,3 +133,6 @@ utils:
       has:
         kind: import_from_statement
         all: [{ has: { field: module_name, regex: '^scipy\.linalg$' } }, { has: { kind: dotted_name, pattern: $F } }]
+metadata:
+  fix: unsafe
+  structuralFix: scipy-solve-in-loop

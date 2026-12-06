@@ -4,3 +4,6 @@ severity: error
 message: Shift the declared prior-only input before a trailing rolling reduction.
 rule:
   pattern: $INPUT.rolling($$$WINDOW)
+metadata:
+  fix: unsafe
+  structuralFix: feature-eng-rolling-shift

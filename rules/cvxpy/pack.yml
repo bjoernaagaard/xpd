@@ -5,6 +5,7 @@ categoryPrefixes:
   cvxpy.constraints: models
   cvxpy.expressions: models
 
-aliases: {}
+aliases:
+  cp: cvxpy
 members: {}
 packages: []

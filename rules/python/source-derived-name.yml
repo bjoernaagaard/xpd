@@ -7,3 +7,6 @@ rule:
     - kind: identifier
     - kind: string
     - kind: concatenated_string
+metadata:
+  fixPlan:
+    kind: renameSymbol

@@ -4,3 +4,4 @@ severity: warning
 message: This function repeats three or more structurally identical groups of at least two statements that differ in one name part. Replace them with one for loop over the varying part that builds each name from it and updates one dict with derived |= ....
 rule:
   kind: function_definition
+metadata: { fix: unsafe, structuralFix: repeated-block }

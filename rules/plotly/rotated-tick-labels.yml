@@ -17,7 +17,147 @@ rule:
                 - has: { field: function, kind: attribute, all: [{ has: { field: attribute, regex: '^[XY]Axis$' } }, { has: { field: object, kind: attribute, has: { field: object, matches: { go: { ALIAS: { pattern: $GO } } } } } }] }
     - kind: keyword_argument
       all:
-        - has: { field: name, regex: '^[xy]axis[0-9]*_(tickangle)$' }
+        - has: { field: name, regex: '^(tickangle)$' }
+        - has: { field: value, pattern: $A, matches: tilted }
+        - inside:
+            kind: argument_list
+            inside:
+              kind: call
+              has: { field: function, regex: '^dict$' }
+              inside:
+                stopBy: { kind: argument_list }
+                any: [{ kind: keyword_argument, has: { field: name, regex: '^[xy]axis[0-9]*$' } }, { kind: pair, has: { field: key, regex: '^["''][xy]axis[0-9]*["'']$' } }]
+                inside: { stopBy: end, matches: layout-call }
+utils:
+  figure-type:
+    kind: type
+    has: { kind: attribute, all: [{ has: { field: attribute, regex: '^Figure(Widget)?$' } }, { has: { field: object, matches: { go: { ALIAS: { pattern: $GO } } } } }] }
+  figure-expr:
+    any:
+      - matches: { new-figure: { PX: { matches: { px: { ALIAS: { pattern: $PX } } } }, GO: { matches: { go: { ALIAS: { pattern: $GO } } } } } }
+      - kind: call
+        all:
+          - has: { field: function, kind: attribute, has: { field: attribute, regex: '^(update_|add_|for_each_)' } }
+          - has: { stopBy: { not: { any: [{ kind: call }, { kind: attribute }] } }, matches: { new-figure: { PX: { matches: { px: { ALIAS: { pattern: $PX } } } }, GO: { matches: { go: { ALIAS: { pattern: $GO } } } } } } }
+  figure:
+    any:
+      - matches: figure-expr
+      - { kind: identifier, pattern: $FIG }
+  layout-call:
+    kind: call
+    any:
+      - has: { field: function, kind: attribute, all: [{ has: { field: attribute, regex: '^update_layout$' } }, { has: { field: object, matches: figure } }] }
+      - has: { field: function, kind: attribute, all: [{ has: { field: attribute, regex: '^(Layout|Figure|FigureWidget)$' } }, { has: { field: object, matches: { go: { ALIAS: { pattern: $GO } } } } }] }
+  tilted:
+    any:
+      - any: [{ kind: integer }, { kind: float }]
+      - { kind: unary_operator, has: { field: argument, any: [{ kind: integer }, { kind: float }] } }
+    not: { regex: '^[-+]?(0+|180|360)(\.0*)?$' }
+metadata:
+  style: house
+  fix: unsafe
+  holds: { FIG: { any: [{ matches: figure-expr }, { matches: figure-type }] } }
+  rewrite:
+    op: callEdit
+    deleteKwarg: [tickangle]
+---
+id: rotated-tick-labels
+language: python
+severity: info
+message: tickangle=$A turns the tick labels away from the horizontal. Tufte lists words that run from left to right as friendly and words that run vertically as unfriendly. For long category names, put the categories on y, as px.bar(orientation="h") does, and the labels stay level.
+rule:
+  kind: keyword_argument
+  all:
+    - has: { field: name, regex: '^xaxis_tickangle$' }
+    - has: { field: value, pattern: $A, matches: tilted }
+    - inside:
+        kind: argument_list
+        inside:
+          kind: call
+          any:
+            - has: { field: function, kind: attribute, all: [{ has: { field: attribute, regex: '^update_layout$' } }, { has: { field: object, matches: figure } }] }
+            - has: { field: function, kind: attribute, all: [{ has: { field: attribute, regex: '^Layout$' } }, { has: { field: object, matches: { go: { ALIAS: { pattern: $GO } } } } }] }
+utils:
+  figure-type:
+    kind: type
+    has: { kind: attribute, all: [{ has: { field: attribute, regex: '^Figure(Widget)?$' } }, { has: { field: object, matches: { go: { ALIAS: { pattern: $GO } } } } }] }
+  figure-expr:
+    any:
+      - matches: { new-figure: { PX: { matches: { px: { ALIAS: { pattern: $PX } } } }, GO: { matches: { go: { ALIAS: { pattern: $GO } } } } } }
+      - kind: call
+        all:
+          - has: { field: function, kind: attribute, has: { field: attribute, regex: '^(update_|add_|for_each_)' } }
+          - has: { stopBy: { not: { any: [{ kind: call }, { kind: attribute }] } }, matches: { new-figure: { PX: { matches: { px: { ALIAS: { pattern: $PX } } } }, GO: { matches: { go: { ALIAS: { pattern: $GO } } } } } } }
+  figure:
+    any:
+      - matches: figure-expr
+      - { kind: identifier, pattern: $FIG }
+  tilted:
+    any:
+      - any: [{ kind: integer }, { kind: float }]
+      - { kind: unary_operator, has: { field: argument, any: [{ kind: integer }, { kind: float }] } }
+    not: { regex: '^[-+]?(0+|180|360)(\.0*)?$' }
+metadata:
+  style: house
+  fix: unsafe
+  holds: { FIG: { any: [{ matches: figure-expr }, { matches: figure-type }] } }
+  rewrite:
+    op: callEdit
+    deleteKwarg: [xaxis_tickangle]
+---
+id: rotated-tick-labels
+language: python
+severity: info
+message: tickangle=$A turns the tick labels away from the horizontal. Tufte lists words that run from left to right as friendly and words that run vertically as unfriendly. For long category names, put the categories on y, as px.bar(orientation="h") does, and the labels stay level.
+rule:
+  kind: keyword_argument
+  all:
+    - has: { field: name, regex: '^yaxis_tickangle$' }
+    - has: { field: value, pattern: $A, matches: tilted }
+    - inside:
+        kind: argument_list
+        inside:
+          kind: call
+          any:
+            - has: { field: function, kind: attribute, all: [{ has: { field: attribute, regex: '^update_layout$' } }, { has: { field: object, matches: figure } }] }
+            - has: { field: function, kind: attribute, all: [{ has: { field: attribute, regex: '^Layout$' } }, { has: { field: object, matches: { go: { ALIAS: { pattern: $GO } } } } }] }
+utils:
+  figure-type:
+    kind: type
+    has: { kind: attribute, all: [{ has: { field: attribute, regex: '^Figure(Widget)?$' } }, { has: { field: object, matches: { go: { ALIAS: { pattern: $GO } } } } }] }
+  figure-expr:
+    any:
+      - matches: { new-figure: { PX: { matches: { px: { ALIAS: { pattern: $PX } } } }, GO: { matches: { go: { ALIAS: { pattern: $GO } } } } } }
+      - kind: call
+        all:
+          - has: { field: function, kind: attribute, has: { field: attribute, regex: '^(update_|add_|for_each_)' } }
+          - has: { stopBy: { not: { any: [{ kind: call }, { kind: attribute }] } }, matches: { new-figure: { PX: { matches: { px: { ALIAS: { pattern: $PX } } } }, GO: { matches: { go: { ALIAS: { pattern: $GO } } } } } } }
+  figure:
+    any:
+      - matches: figure-expr
+      - { kind: identifier, pattern: $FIG }
+  tilted:
+    any:
+      - any: [{ kind: integer }, { kind: float }]
+      - { kind: unary_operator, has: { field: argument, any: [{ kind: integer }, { kind: float }] } }
+    not: { regex: '^[-+]?(0+|180|360)(\.0*)?$' }
+metadata:
+  style: house
+  fix: unsafe
+  holds: { FIG: { any: [{ matches: figure-expr }, { matches: figure-type }] } }
+  rewrite:
+    op: callEdit
+    deleteKwarg: [yaxis_tickangle]
+---
+id: rotated-tick-labels
+language: python
+severity: info
+message: tickangle=$A turns the tick labels away from the horizontal. Tufte lists words that run from left to right as friendly and words that run vertically as unfriendly. For long category names, put the categories on y, as px.bar(orientation="h") does, and the labels stay level.
+rule:
+  any:
+    - kind: keyword_argument
+      all:
+        - has: { field: name, regex: '^[xy]axis[0-9]+_(tickangle)$' }
         - has: { field: value, pattern: $A, matches: tilted }
         - inside:
             kind: argument_list
@@ -26,11 +166,12 @@ rule:
               any:
                 - has: { field: function, kind: attribute, all: [{ has: { field: attribute, regex: '^update_layout$' } }, { has: { field: object, matches: figure } }] }
                 - has: { field: function, kind: attribute, all: [{ has: { field: attribute, regex: '^Layout$' } }, { has: { field: object, matches: { go: { ALIAS: { pattern: $GO } } } } }] }
-    - any: [{ kind: keyword_argument, has: { field: name, regex: '^(tickangle)$' } }, { kind: pair, has: { field: key, regex: '^["''](tickangle)["'']$' } }]
+    - kind: pair
       all:
+        - has: { field: key, regex: '^["''](tickangle)["'']$' }
         - has: { field: value, pattern: $A, matches: tilted }
         - inside:
-            any: [{ kind: argument_list, inside: { kind: call, has: { field: function, regex: '^dict$' } } }, { kind: dictionary }]
+            kind: dictionary
             inside:
               stopBy: { kind: argument_list }
               any: [{ kind: keyword_argument, has: { field: name, regex: '^[xy]axis[0-9]*$' } }, { kind: pair, has: { field: key, regex: '^["''][xy]axis[0-9]*["'']$' } }]

@@ -17,3 +17,8 @@ rule:
           all:
             - has: { field: name, regex: '^(feature_name|categorical_feature)$' }
             - not: { has: { field: value, kind: none } }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [feature_name, categorical_feature]

@@ -123,6 +123,9 @@ metadata! {
     /// Rule matching and diagnostic emission are owned by a Rust analyzer instead of ast-grep.
     #[serde(default)]
     rust_analyzer: bool => "rustAnalyzer",
+    /// Rule fix is executed by the workspace codemod driver (`xpd fix --unsafe-fixes --workspace`).
+    #[serde(default)]
+    workspace_fix: bool => "workspaceFix",
 }
 
 pub(crate) fn pack_setting(
@@ -276,8 +279,8 @@ impl Rule {
                 || (config.language == SupportLang::Python
                     && config.fixer.is_empty()
                     && metadata.rewrite.is_none()
-                    && metadata.fix == Some(Applicability::Unsafe)),
-            "metadata.structuralFix requires an unsafe Python fix without a template"
+                    && metadata.fix.is_some()),
+            "metadata.structuralFix requires a Python fix without a template"
         );
         ensure!(
             metadata.rewrite.is_none()
@@ -290,12 +293,13 @@ impl Rule {
             metadata.fix_plan.is_none() || config.language == SupportLang::Python,
             "metadata.fixPlan works only in Python rules"
         );
-        let fix = origin.fix_policy().resolve(
-            config.fixer.len()
-                + usize::from(metadata.structural_fix.is_some())
-                + usize::from(metadata.rewrite.is_some()),
-            metadata.fix,
-        )?;
+        let fix_count = config.fixer.len()
+            + usize::from(metadata.structural_fix.is_some())
+            + usize::from(metadata.rewrite.is_some())
+            + usize::from(
+                metadata.fix.is_some() && (metadata.rust_analyzer || metadata.workspace_fix),
+            );
+        let fix = origin.fix_policy().resolve(fix_count, metadata.fix)?;
         let python_checks = origin != Origin::Structural && config.language == SupportLang::Python;
         ensure!(
             metadata.fix_imports.is_empty()

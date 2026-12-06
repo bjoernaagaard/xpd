@@ -8,6 +8,9 @@ rule:
     - pattern: $PD.read_pickle($$$A)
 constraints:
   PD: { regex: '^(pd|pandas)$' }
+metadata:
+  fix: unsafe
+  structuralFix: pandas-pickle-hdf-roundtrip
 ---
 id: pickle-or-hdf-storage
 language: python
@@ -20,3 +23,6 @@ rule:
     - pattern: $PD.HDFStore($$$A)
 constraints:
   PD: { regex: '^(pd|pandas)$' }
+metadata:
+  fix: unsafe
+  structuralFix: pandas-pickle-hdf-roundtrip

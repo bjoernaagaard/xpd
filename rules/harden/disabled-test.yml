@@ -5,4 +5,5 @@ message: This test or suite is skipped or marked exclusive, which silently stops
 rule:
   kind: module
 metadata:
+  fix: unsafe
   rustAnalyzer: true

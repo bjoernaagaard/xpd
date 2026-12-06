@@ -23,3 +23,8 @@ rule:
               all:
                 - has: { field: name, regex: '^minmax_hash$' }
                 - has: { field: value, kind: "true" }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    setKwarg: { hashing: '"fast"' }

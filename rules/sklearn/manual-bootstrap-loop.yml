@@ -21,6 +21,10 @@ rule:
               all:
                 - has: { field: function, kind: attribute, has: { field: attribute, regex: '^fit$' } }
                 - has: { field: arguments, has: { stopBy: end, kind: subscript, has: { field: subscript, stopBy: end, pattern: $IDX } } }
+metadata:
+  fixPlan:
+    kind: rewriteCallTarget
+    mode: bootstrapBagging
 ---
 id: manual-bootstrap-loop
 language: python
@@ -49,3 +53,7 @@ rule:
               all:
                 - has: { field: function, kind: attribute, has: { field: attribute, regex: '^fit$' } }
                 - has: { field: arguments, has: { stopBy: end, pattern: $IDX } }
+metadata:
+  fixPlan:
+    kind: rewriteCallTarget
+    mode: bootstrapBagging

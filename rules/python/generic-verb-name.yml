@@ -19,3 +19,6 @@ rule:
             has: { stopBy: end, kind: dotted_name, regex: ^hamilton(\.|$) }
           - kind: import_from_statement
             has: { field: module_name, regex: ^hamilton(\.|$) }
+metadata:
+  fixPlan:
+    kind: renameSymbol

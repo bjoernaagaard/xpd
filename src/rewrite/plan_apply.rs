@@ -15,8 +15,14 @@ use super::files::{
 };
 use super::move_module::{SyntaxCheck, apply_move_plan, plan_move_module};
 use super::plan::{
-    AnswerBundle, FixPlanSpec, PlanAnswer, PlanItem, collect_plans, enclosing_refactor_target,
-    node_at_range, sha256_hex, top_level_statement,
+    AnswerBundle, FixPlanSpec, PlanAnswer, PlanItem, SchemaTargetMode, collect_plans,
+    enclosing_refactor_target, node_at_range, sha256_hex, top_level_statement,
+};
+use super::plan_ops::{
+    apply_add_newtypes, apply_cast_binary, apply_chain_method, apply_enum_dtype,
+    apply_extract_lookup, apply_inject_binding_arg, apply_insert_stmt_before, apply_prepend_prefix,
+    apply_rename_symbol, apply_replace_call_args, apply_rewrite_call_target,
+    apply_route_sample_weight, apply_scale_comparison,
 };
 use super::rng_migrate::{RngScopeMode, migrate_scope_rng_with_params};
 use crate::catalog::Filters;
@@ -237,85 +243,81 @@ fn execute_single_file_plan(
     match spec {
         FixPlanSpec::InjectCallArg {
             target_kwarg,
+            alt_kwarg,
             positional_index,
+            replace_existing,
             ..
         } => {
-            let expr = required_str(answer, "expr")?.trim();
-            validate_python_expr(expr)?;
-            let call = target_call(node).context("matched node is not inside a call")?;
-            let edit = if let Some(kw) = target_kwarg {
-                insert_kwarg(&call, source, kw, expr)
-                    .with_context(|| format!("cannot insert keyword `{kw}={expr}`"))?
+            let mode = if *replace_existing {
+                ArgUpdateMode::Upsert
             } else {
-                let idx = positional_index.unwrap_or(0);
-                insert_positional_arg(&call, source, idx, expr)
-                    .with_context(|| format!("cannot insert positional argument `{expr}`"))?
+                ArgUpdateMode::InsertOnly
             };
-            Ok(vec![edit])
+            apply_inject_arg_plan(
+                source,
+                node,
+                target_kwarg.as_deref(),
+                alt_kwarg.as_deref(),
+                *positional_index,
+                mode,
+                answer,
+            )
         }
         FixPlanSpec::ChooseKwargEnum {
             kwarg,
+            positional_index,
             choices,
             replace_existing,
+            upsert,
         } => {
-            let value = required_str(answer, "value")?.trim();
-            ensure!(
-                choices.iter().any(|c| c == value),
-                "value `{value}` is not among allowed choices {choices:?}"
-            );
-            validate_python_expr(value)?;
-            let call = target_call(node).context("matched node is not inside a call")?;
-            let edit = if *replace_existing {
-                replace_kwarg_value(&call, kwarg, value)
-                    .with_context(|| format!("cannot replace `{kwarg}` with `{value}`"))?
+            let mode = if *replace_existing || *upsert {
+                ArgUpdateMode::Upsert
             } else {
-                insert_kwarg(&call, source, kwarg, value)
-                    .with_context(|| format!("cannot insert `{kwarg}={value}`"))?
+                ArgUpdateMode::InsertOnly
             };
-            Ok(vec![edit])
+            apply_choose_enum_plan(
+                source,
+                node,
+                kwarg,
+                *positional_index,
+                choices,
+                mode,
+                answer,
+            )
         }
-        FixPlanSpec::ExtractTypedSchema => {
-            let type_name = required_str(answer, "type_name")?.trim();
-            validate_identifier(type_name)?;
-            let kind = required_str(answer, "kind")?.trim();
-            ensure!(
-                matches!(kind, "TypedDict" | "NamedTuple"),
-                "kind must be TypedDict or NamedTuple, got `{kind}`"
-            );
-            let fields = parse_fields(answer)?;
-            ensure!(!fields.is_empty(), "fields must contain at least one entry");
-            build_typed_schema_edits(tree, source, node, type_name, kind, &fields)
+        FixPlanSpec::ReplaceCallArgs {
+            slots,
+            extra_kwargs,
+            delete_kwargs,
+            ..
+        } => apply_replace_call_args(source, node, slots, extra_kwargs, delete_kwargs, answer),
+        FixPlanSpec::InsertStatementBefore { template, .. } => {
+            apply_insert_stmt_before(source, node, template, answer)
         }
-        FixPlanSpec::DeferImportSideEffect => {
-            let strategy = required_str(answer, "strategy")?.trim();
-            let func_name = answer
-                .params
-                .get("func_name")
-                .and_then(Value::as_str)
-                .unwrap_or("main")
-                .trim();
-            validate_identifier(func_name)?;
-            build_defer_side_effect_edits(source, node, strategy, func_name)
+        FixPlanSpec::InjectBindingArg {
+            target_kwarg,
+            target_mode,
+            ..
+        } => apply_inject_binding_arg(source, node, target_kwarg, *target_mode, answer),
+        FixPlanSpec::ChainReceiverMethod { mode, method, .. } => {
+            apply_chain_method(node, *mode, method.as_deref(), answer)
         }
-        FixPlanSpec::MigrateScopeRng => {
-            let scope_str = required_str(answer, "scope")?.trim();
-            let mode = match scope_str {
-                "local" => RngScopeMode::Local,
-                "param" => RngScopeMode::Param,
-                other => bail!("scope must be `local` or `param`, got `{other}`"),
-            };
-            let seed = required_str(answer, "seed")?.trim();
-            validate_python_expr(seed)?;
-            let var_name = answer
-                .params
-                .get("var_name")
-                .and_then(Value::as_str)
-                .unwrap_or("rng")
-                .trim();
-            validate_identifier(var_name)?;
-            migrate_scope_rng_with_params(node, source, mode, seed, var_name)
-                .context("scope contains unsupported legacy random construct")
+        FixPlanSpec::RenameSymbol => apply_rename_symbol(tree, node, answer),
+        FixPlanSpec::ExtractTypedSchema { mode } => {
+            apply_extract_schema_plan(tree, source, node, *mode, answer)
         }
+        FixPlanSpec::AddNewTypes => apply_add_newtypes(tree, source, node, answer),
+        FixPlanSpec::ReplaceKwargEnumDtype => apply_enum_dtype(node, answer),
+        FixPlanSpec::CastBinaryOperand => apply_cast_binary(node, answer),
+        FixPlanSpec::PrependStringPrefix => apply_prepend_prefix(node, answer),
+        FixPlanSpec::ExtractLookupTable => apply_extract_lookup(node, answer),
+        FixPlanSpec::ScaleComparisonSide => apply_scale_comparison(node, answer),
+        FixPlanSpec::RouteSampleWeight => apply_route_sample_weight(tree, source, node, answer),
+        FixPlanSpec::RewriteCallTarget { mode, .. } => {
+            apply_rewrite_call_target(tree, source, node, *mode, answer)
+        }
+        FixPlanSpec::DeferImportSideEffect => apply_defer_plan(source, node, answer),
+        FixPlanSpec::MigrateScopeRng => apply_migrate_rng_plan(source, node, answer),
         FixPlanSpec::RefactorBrief { .. } => {
             let replacement = required_str(answer, "replacement")?;
             let target = enclosing_refactor_target(node).unwrap_or_else(|| node.clone());
@@ -330,6 +332,174 @@ fn execute_single_file_plan(
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ArgUpdateMode {
+    InsertOnly,
+    Upsert,
+}
+
+fn apply_inject_arg_plan(
+    source: &str,
+    node: &Node<'_>,
+    target_kwarg: Option<&str>,
+    alt_kwarg: Option<&str>,
+    positional_index: Option<usize>,
+    mode: ArgUpdateMode,
+    answer: &PlanAnswer,
+) -> Result<Vec<Replacement>> {
+    let expr = required_str(answer, "expr")?.trim();
+    validate_python_expr(expr)?;
+    let call = target_call(node).context("matched node is not inside a call")?;
+    let edit = if mode == ArgUpdateMode::Upsert {
+        replace_or_insert_arg(
+            &call,
+            source,
+            target_kwarg,
+            alt_kwarg,
+            positional_index,
+            expr,
+        )
+        .with_context(|| format!("cannot upsert argument `{expr}`"))?
+    } else if let Some(kw) = target_kwarg {
+        insert_kwarg(&call, source, kw, expr)
+            .with_context(|| format!("cannot insert keyword `{kw}={expr}`"))?
+    } else {
+        insert_positional_arg(&call, source, positional_index.unwrap_or(0), expr)
+            .with_context(|| format!("cannot insert positional argument `{expr}`"))?
+    };
+    Ok(vec![edit])
+}
+
+fn apply_choose_enum_plan(
+    source: &str,
+    node: &Node<'_>,
+    kwarg: &str,
+    positional_index: Option<usize>,
+    choices: &[String],
+    mode: ArgUpdateMode,
+    answer: &PlanAnswer,
+) -> Result<Vec<Replacement>> {
+    let value = required_str(answer, "value")?.trim();
+    ensure!(
+        choices.iter().any(|c| c == value),
+        "value `{value}` is not among allowed choices {choices:?}"
+    );
+    validate_python_expr(value)?;
+    let call = target_call(node).context("matched node is not inside a call")?;
+    let edit = if mode == ArgUpdateMode::Upsert {
+        replace_or_insert_arg(&call, source, Some(kwarg), None, positional_index, value)
+            .with_context(|| format!("cannot set `{kwarg}={value}`"))?
+    } else {
+        insert_kwarg(&call, source, kwarg, value)
+            .with_context(|| format!("cannot insert `{kwarg}={value}`"))?
+    };
+    Ok(vec![edit])
+}
+
+fn apply_extract_schema_plan(
+    tree: &Root,
+    source: &str,
+    node: &Node<'_>,
+    mode: SchemaTargetMode,
+    answer: &PlanAnswer,
+) -> Result<Vec<Replacement>> {
+    let type_name = required_str(answer, "type_name")?.trim();
+    validate_identifier(type_name)?;
+    let kind = required_str(answer, "kind")?.trim();
+    ensure!(
+        matches!(kind, "TypedDict" | "NamedTuple"),
+        "kind must be TypedDict or NamedTuple, got `{kind}`"
+    );
+    let fields = parse_fields(answer)?;
+    ensure!(!fields.is_empty(), "fields must contain at least one entry");
+    build_typed_schema_edits(tree, source, node, type_name, kind, &fields, mode)
+}
+
+fn apply_defer_plan(
+    source: &str,
+    node: &Node<'_>,
+    answer: &PlanAnswer,
+) -> Result<Vec<Replacement>> {
+    let strategy = required_str(answer, "strategy")?.trim();
+    let func_name = answer
+        .params
+        .get("func_name")
+        .and_then(Value::as_str)
+        .unwrap_or("main")
+        .trim();
+    validate_identifier(func_name)?;
+    build_defer_side_effect_edits(source, node, strategy, func_name)
+}
+
+fn apply_migrate_rng_plan(
+    source: &str,
+    node: &Node<'_>,
+    answer: &PlanAnswer,
+) -> Result<Vec<Replacement>> {
+    let scope_str = required_str(answer, "scope")?.trim();
+    let mode = match scope_str {
+        "local" => RngScopeMode::Local,
+        "param" => RngScopeMode::Param,
+        other => bail!("scope must be `local` or `param`, got `{other}`"),
+    };
+    let seed = required_str(answer, "seed")?.trim();
+    validate_python_expr(seed)?;
+    let var_name = answer
+        .params
+        .get("var_name")
+        .and_then(Value::as_str)
+        .unwrap_or("rng")
+        .trim();
+    validate_identifier(var_name)?;
+    migrate_scope_rng_with_params(node, source, mode, seed, var_name)
+        .context("scope contains unsupported legacy random construct")
+}
+
+fn replace_or_insert_arg(
+    call: &Node<'_>,
+    source: &str,
+    target_kwarg: Option<&str>,
+    alt_kwarg: Option<&str>,
+    positional_index: Option<usize>,
+    expr: &str,
+) -> Option<Replacement> {
+    if let Some(kw) = target_kwarg
+        && let Some(rep) = replace_kwarg_value(call, kw, expr)
+    {
+        return Some(rep);
+    }
+    if let Some(alt) = alt_kwarg
+        && let Some(rep) = replace_kwarg_value(call, alt, expr)
+    {
+        return Some(rep);
+    }
+    if let Some(idx) = positional_index
+        && let Some(args) = call.field("arguments")
+    {
+        let positional: Vec<Node<'_>> = args
+            .named_children()
+            .filter(|n| n.kind() != "comment")
+            .take_while(|n| {
+                !matches!(
+                    n.kind().as_ref(),
+                    "keyword_argument" | "list_splat" | "dictionary_splat"
+                )
+            })
+            .collect();
+        if let Some(arg) = positional.get(idx) {
+            return Some(Replacement {
+                range: arg.range(),
+                text: expr.to_owned(),
+            });
+        }
+    }
+    if let Some(kw) = target_kwarg {
+        insert_kwarg(call, source, kw, expr)
+    } else {
+        insert_positional_arg(call, source, positional_index.unwrap_or(0), expr)
+    }
+}
+
 fn build_typed_schema_edits(
     tree: &Root,
     source: &str,
@@ -337,6 +507,7 @@ fn build_typed_schema_edits(
     type_name: &str,
     kind: &str,
     fields: &[(String, String)],
+    mode: SchemaTargetMode,
 ) -> Result<Vec<Replacement>> {
     let enclosing_top = top_level_statement(node)
         .context("dict[str, Any] annotation is not inside a module statement")?;
@@ -365,9 +536,14 @@ fn build_typed_schema_edits(
         range: insert_at..insert_at,
         text: class_def,
     });
+    let replacement_expr = if mode == SchemaTargetMode::WrapJsonReturn {
+        format!("{type_name}(**{})", node.text())
+    } else {
+        type_name.to_owned()
+    };
     edits.push(Replacement {
         range: node.range(),
-        text: type_name.to_owned(),
+        text: replacement_expr,
     });
     if kind == "NamedTuple"
         && let Some(param_node) = node.ancestors().find(|a| {
@@ -444,7 +620,7 @@ fn indent_block(text: &str, prefix: &str) -> String {
         .join("\n")
 }
 
-fn find_import_offset(tree: &Root, source: &str) -> usize {
+pub(crate) fn find_import_offset(tree: &Root, source: &str) -> usize {
     let mut after_imports = None;
     let mut after_preamble = 0usize;
     let mut saw_code = false;
@@ -483,7 +659,7 @@ fn line_end_offset(source: &str, byte: usize) -> usize {
         .map_or(source.len(), |delta| byte + delta + 1)
 }
 
-fn required_str<'a>(answer: &'a PlanAnswer, key: &str) -> Result<&'a str> {
+pub(crate) fn required_str<'a>(answer: &'a PlanAnswer, key: &str) -> Result<&'a str> {
     answer
         .params
         .get(key)
@@ -515,7 +691,7 @@ fn parse_fields(answer: &PlanAnswer) -> Result<Vec<(String, String)>> {
     Ok(out)
 }
 
-fn validate_identifier(name: &str) -> Result<()> {
+pub(crate) fn validate_identifier(name: &str) -> Result<()> {
     ensure!(
         !name.is_empty()
             && !name.contains(char::is_whitespace)
@@ -525,7 +701,7 @@ fn validate_identifier(name: &str) -> Result<()> {
     Ok(())
 }
 
-fn validate_python_expr(expr: &str) -> Result<()> {
+pub(crate) fn validate_python_expr(expr: &str) -> Result<()> {
     ensure!(
         !expr.is_empty() && libcst_native::parse_module(&format!("_x = ({expr})\n"), None).is_ok(),
         "invalid Python expression `{expr}`"

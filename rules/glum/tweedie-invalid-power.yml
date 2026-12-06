@@ -22,3 +22,9 @@ rule:
               all:
                 - has: { field: name, regex: '^power$' }
                 - has: { field: value, kind: float, regex: '^0*\.0*[1-9]\d*$' }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    setArg:
+      - { name: power, value: "1.5", positionalIndex: 0 }

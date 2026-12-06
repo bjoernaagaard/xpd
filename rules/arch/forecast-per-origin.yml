@@ -21,3 +21,6 @@ rule:
             all:
               - has: { kind: for_in_clause, all: [{ has: { field: left, pattern: $I } }, { has: { field: right, kind: call, has: { field: function, regex: '^range$' } } }] }
               - not: { has: { stopBy: end, kind: call, has: { field: function, kind: attribute, has: { field: attribute, regex: '^(fit|fix)$' } } } }
+metadata:
+  fix: unsafe
+  structuralFix: arch-forecast-per-origin

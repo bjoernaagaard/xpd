@@ -40,3 +40,8 @@ rule:
                       - kind: keyword_argument
                         has: { field: name, regex: '^data$' }
                       - nthChild: { position: 2, ofRule: { not: { any: [{ kind: comment }, { kind: keyword_argument }] } } }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    setKwarg: { model_output: '"raw"' }

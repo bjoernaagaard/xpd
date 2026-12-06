@@ -94,6 +94,11 @@ rule:
 constraints:
   F: {regex: ^minimize$}
   METH: {regex: '(?i)^[''\"](nelder\-mead|powell|cobyla|cobyqa)[''\"]$'}
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [jac]
 ---
 id: minimize-unused-argument
 language: python
@@ -193,6 +198,11 @@ constraints:
   METH:
     regex: ^['\"]
     not: {regex: '(?i)^[''\"](newton\-cg|dogleg|trust\-ncg|trust\-constr|trust\-krylov|trust\-exact)[''\"]$'}
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [hess]
 ---
 id: minimize-unused-argument
 language: python
@@ -292,6 +302,11 @@ constraints:
   METH:
     regex: ^['\"]
     not: {regex: '(?i)^[''\"](newton\-cg|trust\-ncg|trust\-constr|trust\-krylov)[''\"]$'}
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [hessp]
 ---
 id: minimize-unused-argument
 language: python
@@ -391,6 +406,11 @@ constraints:
   METH:
     regex: ^['\"]
     not: {regex: '(?i)^[''\"](cobyla|cobyqa|slsqp|trust\-constr)[''\"]$'}
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [constraints]
 ---
 id: minimize-unused-argument
 language: python
@@ -490,3 +510,8 @@ constraints:
   METH:
     regex: ^['\"]
     not: {regex: '(?i)^[''\"](nelder\-mead|powell|l\-bfgs\-b|cobyla|cobyqa|slsqp|tnc|trust\-constr)[''\"]$'}
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [bounds]

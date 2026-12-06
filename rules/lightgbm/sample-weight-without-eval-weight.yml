@@ -28,3 +28,8 @@ rule:
 metadata:
   holds:
     MODEL: {matches: lgb-estimator}
+  fixPlan:
+    kind: injectCallArg
+    targetKwarg: eval_sample_weight
+    replaceExisting: true
+    defaultValue: "[w_val]"

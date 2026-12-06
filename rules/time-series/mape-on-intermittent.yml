@@ -13,3 +13,7 @@ rule:
         has:
           field: attribute
           regex: '^(evaluate|mape)$'
+metadata:
+  fixPlan:
+    kind: rewriteCallTarget
+    mode: replaceMapeMetric

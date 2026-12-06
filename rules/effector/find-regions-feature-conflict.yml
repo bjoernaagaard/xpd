@@ -37,3 +37,9 @@ rule:
                       - has: { field: name, regex: '^features?$' }
                       - not: { has: { field: value, kind: none } }
                   - nthChild: { position: 1, ofRule: { not: { any: [{ kind: comment }, { kind: keyword_argument }] } } }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [feature]
+    replacePositional: { 0: "None" }

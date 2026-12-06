@@ -11,3 +11,12 @@ rule:
         any:
           - has: { kind: keyword_argument, all: [{ has: { field: name, regex: '^column$' } }, { has: { field: value, kind: string } }] }
           - has: { nthChild: 2, kind: string }
+metadata:
+  fix: unsafe
+  structuralFix: sklego-regression-outlier-pos
+  fixPlan:
+    kind: injectCallArg
+    targetKwarg: column
+    positionalIndex: 1
+    replaceExisting: true
+    defaultValue: "0"

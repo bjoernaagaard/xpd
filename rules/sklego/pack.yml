@@ -15,7 +15,9 @@ categoryPrefixes:
 aliases: {}
 
 members:
+  ColumnTransformer: sklearn.compose
   FunctionTransformer: sklearn.preprocessing
   log_step: sklego.pandas_utils
+  make_column_selector: sklearn.compose
 
 packages: []

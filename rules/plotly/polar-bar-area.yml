@@ -7,3 +7,6 @@ rule:
   any:
     - has: { field: function, kind: attribute, all: [{ has: { field: attribute, regex: '^(bar_polar)$' } }, { has: { field: object, matches: { px: { ALIAS: { pattern: $PX } } } } }] }
     - has: { field: function, kind: attribute, all: [{ has: { field: attribute, regex: '^(Barpolar)$' } }, { has: { field: object, matches: { go: { ALIAS: { pattern: $GO } } } } }] }
+metadata:
+  fix: unsafe
+  structuralFix: plotly-polar-bar-to-bar

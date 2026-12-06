@@ -5,4 +5,6 @@ message: These modules import each other in a cycle. Break the cycle by moving s
 rule:
   kind: module
 metadata:
+  fix: unsafe
+  workspaceFix: true
   rustAnalyzer: true

@@ -28,6 +28,9 @@ utils:
           - has: { field: module_name, regex: '^category_encoders(\.|$)' }
           - any: [{ has: { kind: dotted_name, regex: '^TargetEncoder$' } }, { has: { kind: wildcard_import } }]
       not: { has: { stopBy: end, kind: import_from_statement, all: [{ not: { has: { field: module_name, regex: '^category_encoders(\.|$)' } } }, { has: { kind: dotted_name, regex: '^TargetEncoder$' } }] } }
+metadata:
+  fix: unsafe
+  structuralFix: encode-before-split
 ---
 id: encode-before-split
 language: python
@@ -62,6 +65,9 @@ utils:
           - has: { field: module_name, regex: '^category_encoders(\.|$)' }
           - any: [{ has: { kind: dotted_name, regex: '^TargetEncoder$' } }, { has: { kind: wildcard_import } }]
       not: { has: { stopBy: end, kind: import_from_statement, all: [{ not: { has: { field: module_name, regex: '^category_encoders(\.|$)' } } }, { has: { kind: dotted_name, regex: '^TargetEncoder$' } }] } }
+metadata:
+  fix: unsafe
+  structuralFix: wrap-prefit-in-pipeline
 ---
 id: encode-before-split
 language: python
@@ -87,3 +93,6 @@ utils:
           - has: { field: module_name, regex: '^category_encoders(\.|$)' }
           - any: [{ has: { kind: dotted_name, regex: '^TargetEncoder$' } }, { has: { kind: wildcard_import } }]
       not: { has: { stopBy: end, kind: import_from_statement, all: [{ not: { has: { field: module_name, regex: '^category_encoders(\.|$)' } } }, { has: { kind: dotted_name, regex: '^TargetEncoder$' } }] } }
+metadata:
+  fix: unsafe
+  structuralFix: wrap-prefit-in-pipeline

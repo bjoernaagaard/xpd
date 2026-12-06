@@ -31,6 +31,9 @@ rule:
             has: { kind: for_in_clause, has: { field: left, any: [{ pattern: $J }, { has: { stopBy: end, kind: identifier, pattern: $J } }] } }
 constraints:
   F: { regex: '^(mean|nanmean|median|nanmedian|std|nanstd|var|nanvar|sum|nansum|min|max|nanmin|nanmax|amin|amax|ptp|quantile|nanquantile|percentile|nanpercentile|average|count_nonzero|any|all|argmax|argmin|nanargmax|nanargmin|prod|nanprod)$' }
+metadata:
+  fix: unsafe
+  structuralFix: numpy-axis-reduce-loop
 ---
 id: axis-reduce-loop
 language: python
@@ -52,6 +55,9 @@ rule:
 constraints:
   J: { kind: identifier }
   NP: { regex: '^(np|numpy)$' }
+metadata:
+  fix: unsafe
+  structuralFix: numpy-axis-reduce-loop
 ---
 id: axis-reduce-loop
 language: python
@@ -71,6 +77,9 @@ rule:
 constraints:
   J: { kind: identifier }
   NP: { regex: '^(np|numpy)$' }
+metadata:
+  fix: unsafe
+  structuralFix: numpy-axis-reduce-loop
 ---
 id: axis-reduce-loop
 language: python
@@ -90,3 +99,6 @@ rule:
           - has: { field: right, pattern: range($$$) }
 constraints:
   I: { kind: identifier }
+metadata:
+  fix: unsafe
+  structuralFix: numpy-axis-reduce-loop

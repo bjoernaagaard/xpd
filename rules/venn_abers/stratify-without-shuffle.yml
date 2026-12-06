@@ -21,6 +21,13 @@ rule:
               all:
                 - has: { field: name, regex: '^shuffle$' }
                 - has: { field: value, kind: "false" }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    setKwarg: { shuffle: "True" }
+    addKwargs:
+      - { name: random_state, value: "0" }
 ---
 id: stratify-without-shuffle
 language: python
@@ -46,3 +53,10 @@ rule:
                   - kind: dictionary_splat
                   - kind: keyword_argument
                     has: { field: name, regex: '^shuffle$' }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    setKwarg: { shuffle: "True" }
+    addKwargs:
+      - { name: random_state, value: "0" }

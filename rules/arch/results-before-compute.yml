@@ -33,3 +33,6 @@ utils:
             kind: module
             stopBy: end
             has: { kind: import_from_statement, stopBy: end, all: [{ has: { field: module_name, regex: '^arch\.bootstrap(\.multiple_comparison)?$' } }, { has: { stopBy: end, kind: identifier, pattern: $C } }] }
+metadata:
+  fix: unsafe
+  structuralFix: arch-insert-compute

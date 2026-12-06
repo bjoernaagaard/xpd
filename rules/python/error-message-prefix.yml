@@ -11,4 +11,7 @@ rule:
     inside:
       kind: call
       inside: { kind: raise_statement }
-metadata: { style: house }
+metadata:
+  style: house
+  fixPlan:
+    kind: prependStringPrefix

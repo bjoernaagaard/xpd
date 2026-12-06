@@ -9,6 +9,11 @@ rule:
     - has: { field: function, regex: '(^|\.)WOEEncoder$' }
     - not: { any: [{ inside: { kind: with_statement, stopBy: end, regex: '^with [^\n]*(assertRaises|pytest\.raises)' } }, { inside: { kind: try_statement, stopBy: end, has: { kind: except_clause } } }] }
     - has: { field: arguments, has: { kind: keyword_argument, regex: '^regularization\s*=\s*0(\.0*)?$' } }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    setKwarg: { regularization: "1.0" }
 ---
 id: zero-regularization
 language: python
@@ -21,4 +26,9 @@ rule:
     - has: { field: function, regex: '(^|\.)CountTargetEncoder$' }
     - not: { any: [{ inside: { kind: with_statement, stopBy: end, regex: '^with [^\n]*(assertRaises|pytest\.raises)' } }, { inside: { kind: try_statement, stopBy: end, has: { kind: except_clause } } }] }
     - has: { field: arguments, has: { kind: keyword_argument, regex: '^smoothing\s*=\s*0(\.0*)?$' } }
-metadata: { since: "2.11" }
+metadata:
+  since: "2.11"
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    setKwarg: { smoothing: "1.0" }

@@ -18,3 +18,6 @@ rule:
             all:
               - has: { field: object, pattern: $RNG, regex: '(^|\.)(rng|generator|random_state|rs)$' }
               - has: { field: attribute, pattern: $DRAW, regex: ^(uniform|normal|standard_normal|integers|random|choice|exponential|poisson|lognormal|gamma|beta|binomial|permutation)$ }
+metadata:
+  fix: unsafe
+  structuralFix: numpy-random-draw-loop

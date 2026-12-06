@@ -19,3 +19,6 @@ utils:
     any:
       - pattern: $PD.read_csv($P)
       - pattern: $PD.read_csv($P, $$$B)
+metadata:
+  fix: unsafe
+  structuralFix: pandas-csv-round-trip

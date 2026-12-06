@@ -45,6 +45,8 @@ rule:
                   field: attribute
                   regex: ^(iter_rows)$
 metadata:
+  fix: unsafe
+  structuralFix: polars-row-iteration
   holds:
     R:
       matches: polars-dataframe

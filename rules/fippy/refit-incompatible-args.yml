@@ -44,3 +44,8 @@ rule:
                       - kind: dictionary_splat
                       - kind: keyword_argument
                         has: { field: name, regex: '^learner$' }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [distribution, n_samples]

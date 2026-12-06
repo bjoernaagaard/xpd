@@ -34,3 +34,8 @@ rule:
                     all:
                       - has: { field: name, regex: '^(cal_size|train_proper_size)$' }
                       - has: { field: value, not: { kind: none } }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    setKwarg: { cal_size: "0.2" }

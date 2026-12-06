@@ -19,3 +19,6 @@ rule:
               - follows: { stopBy: end, kind: tuple, has: { kind: call, has: { field: function, regex: '(^|\.)(SimpleImputer|KNNImputer|IterativeImputer|StandardScaler|MinMaxScaler|MaxAbsScaler|RobustScaler|Normalizer|PowerTransformer|QuantileTransformer|KBinsDiscretizer|PolynomialFeatures|ColumnTransformer|make_column_transformer)$' } } }
     - not: { inside: { kind: module, stopBy: end, regex: 'set_output|transform_output' } }
     - not: { any: [{ inside: { kind: with_statement, stopBy: end, regex: '^with [^\n]*(assertRaises|pytest\.raises)' } }, { inside: { kind: try_statement, stopBy: end, has: { kind: except_clause } } }] }
+metadata:
+  fix: unsafe
+  structuralFix: chain-preceding-pandas-output

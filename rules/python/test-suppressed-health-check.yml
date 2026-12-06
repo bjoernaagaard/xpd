@@ -14,3 +14,8 @@ rule:
             regex: (^|\.)HealthCheck\.(function_scoped_fixture|differing_executors)$
           - pattern: list(HealthCheck)
           - pattern: HealthCheck.all()
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [suppress_health_check]

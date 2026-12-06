@@ -12,40 +12,64 @@ rule:
           - { kind: attribute, has: { field: attribute, regex: '^TimeSeriesKMeans$' } }
     - has:
         field: arguments
+        all:
+          - has:
+              kind: keyword_argument
+              all:
+                - has: { field: name, regex: '^metric$' }
+                - has: { field: value, kind: string, regex: '^[''"]dtw[''"]$' }
+          - has:
+              kind: keyword_argument
+              all:
+                - has: { field: name, regex: '^metric_params$' }
+                - has:
+                    field: value
+                    kind: dictionary
+                    has:
+                      kind: pair
+                      has: { field: key, kind: string, regex: '^[''"]gamma[''"]$' }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    setKwarg: { metric: '"softdtw"' }
+---
+id: kmeans-metric-params-mismatch
+language: python
+severity: warning
+message: 'TimeSeriesKMeans only forwards metric_params={"gamma": ...} when metric="softdtw" (passing gamma with metric="dtw" raises TypeError, and metric_params is ignored when metric="euclidean").'
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
         any:
-          - all:
+          - { kind: identifier, regex: '^TimeSeriesKMeans$' }
+          - { kind: attribute, has: { field: attribute, regex: '^TimeSeriesKMeans$' } }
+    - has:
+        field: arguments
+        all:
+          - has:
+              kind: keyword_argument
+              all:
+                - has: { field: name, regex: '^metric_params$' }
+                - not: { has: { field: value, kind: none } }
+          - any:
               - has:
                   kind: keyword_argument
                   all:
                     - has: { field: name, regex: '^metric$' }
-                    - has: { field: value, kind: string, regex: '^[''"]dtw[''"]$' }
-              - has:
-                  kind: keyword_argument
-                  all:
-                    - has: { field: name, regex: '^metric_params$' }
-                    - has:
-                        field: value
-                        kind: dictionary
-                        has:
-                          kind: pair
-                          has: { field: key, kind: string, regex: '^[''"]gamma[''"]$' }
-          - all:
-              - has:
-                  kind: keyword_argument
-                  all:
-                    - has: { field: name, regex: '^metric_params$' }
-                    - not: { has: { field: value, kind: none } }
-              - any:
-                  - has:
-                      kind: keyword_argument
-                      all:
-                        - has: { field: name, regex: '^metric$' }
-                        - has: { field: value, kind: string, regex: '^[''"]euclidean[''"]$' }
-                  - not:
-                      has:
-                        any:
-                          - kind: keyword_argument
-                            has: { field: name, regex: '^metric$' }
-                          - kind: list_splat
-                          - kind: dictionary_splat
-                          - nthChild: { position: 5, ofRule: { not: { any: [{ kind: comment }, { kind: keyword_argument }] } } }
+                    - has: { field: value, kind: string, regex: '^[''"]euclidean[''"]$' }
+              - not:
+                  has:
+                    any:
+                      - kind: keyword_argument
+                        has: { field: name, regex: '^metric$' }
+                      - kind: list_splat
+                      - kind: dictionary_splat
+                      - nthChild: { position: 5, ofRule: { not: { any: [{ kind: comment }, { kind: keyword_argument }] } } }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [metric_params]

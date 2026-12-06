@@ -16,3 +16,8 @@ rule:
           all:
             - has: { field: name, regex: '^data_source$' }
             - has: { field: value, kind: string, regex: '^[''"]both[''"]$' }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    setKwarg: { data_source: '"test"' }

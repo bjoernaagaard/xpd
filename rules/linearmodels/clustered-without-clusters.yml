@@ -11,6 +11,11 @@ rule:
     - not: { has: { field: arguments, has: { any: [{ kind: dictionary_splat }, { kind: list_splat }] } } }
 utils:
   lm-class: { any: [{ regex: '(^|\.)(PanelOLS|PooledOLS|RandomEffects|FirstDifferenceOLS)$' }] }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    setKwarg: { cluster_entity: "True" }
 ---
 id: clustered-without-clusters
 language: python

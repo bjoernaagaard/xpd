@@ -14,6 +14,9 @@ rule:
         any:
           - pattern: $ARRAY == $LABEL
           - has: { stopBy: end, pattern: $ARRAY == $LABEL }
+metadata:
+  fix: unsafe
+  structuralFix: numpy-mask-per-label
 ---
 id: mask-per-label
 language: python
@@ -29,3 +32,6 @@ rule:
           stopBy: end
           kind: subscript
           pattern: $ARRAY[$LABELS == $LABEL]
+metadata:
+  fix: unsafe
+  structuralFix: numpy-mask-per-label

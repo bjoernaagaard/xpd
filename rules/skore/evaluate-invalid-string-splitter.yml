@@ -20,3 +20,8 @@ rule:
                 field: value
                 kind: string
                 not: { regex: '^[''"]prefit[''"]$' }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    setKwarg: { splitter: '"prefit"' }

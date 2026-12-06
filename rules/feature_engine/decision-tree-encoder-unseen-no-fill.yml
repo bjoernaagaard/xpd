@@ -26,3 +26,8 @@ rule:
                     all:
                       - has: { field: name, regex: '^fill_value$' }
                       - not: { has: { field: value, kind: none } }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    setKwarg: { fill_value: "0" }

@@ -16,3 +16,6 @@ utils:
       - pattern: $_A.values
       - pattern: $_B.to_numpy()
       - pattern: $_C.tolist()
+metadata:
+  fix: unsafe
+  structuralFix: pandas-zip-over-columns

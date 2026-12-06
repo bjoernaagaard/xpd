@@ -34,6 +34,11 @@ rule:
                     all:
                       - has: { field: name, regex: '^random_state$' }
                       - has: { field: value, not: { kind: none } }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    setKwarg: { random_state: "0" }
 ---
 id: unseeded-calibration-split
 language: python
@@ -61,3 +66,8 @@ rule:
                     all:
                       - has: { field: name, regex: '^random_state$' }
                       - has: { field: value, not: { kind: none } }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    setKwarg: { random_state: "0" }

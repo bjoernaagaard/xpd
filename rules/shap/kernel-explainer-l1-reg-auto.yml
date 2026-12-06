@@ -16,3 +16,8 @@ rule:
           all:
             - has: { field: name, regex: '^l1_reg$' }
             - has: { field: value, kind: string, regex: '^[''"]auto[''"]$' }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    setKwarg: { l1_reg: '"num_features(10)"' }

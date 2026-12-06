@@ -9,6 +9,12 @@ constraints:
   C: { regex: '(^|\.)(CatBoostEncoder|CountTargetEncoder|GLMMEncoder|JamesSteinEncoder|LeaveOneOutEncoder|MEstimateEncoder|QuantileEncoder|SummaryEncoder|WOEEncoder)$' }
   M: { regex: '^(fit|fit_transform)$' }
   X: { not: { any: [{ kind: keyword_argument }, { kind: dictionary_splat }, { kind: list_splat }] } }
+metadata:
+  fixPlan:
+    kind: injectCallArg
+    positionalIndex: 1
+    defaultValue: y_train
+    evidence: scopeVariables
 ---
 id: supervised-encoder-without-target
 language: python
@@ -47,6 +53,12 @@ utils:
                   - has: { field: module_name, regex: '^category_encoders(\.|$)' }
                   - any: [{ has: { kind: dotted_name, pattern: $CLS } }, { has: { kind: wildcard_import } }]
           - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, kind: import_from_statement, all: [{ not: { has: { field: module_name, regex: '^category_encoders(\.|$)' } } }, { has: { kind: dotted_name, pattern: $CLS } }] } } }
+metadata:
+  fixPlan:
+    kind: injectCallArg
+    positionalIndex: 1
+    defaultValue: y_train
+    evidence: scopeVariables
 ---
 id: supervised-encoder-without-target
 language: python
@@ -65,3 +77,9 @@ constraints:
   E: { kind: identifier }
   M: { regex: '^(fit|fit_transform)$' }
   X: { not: { any: [{ kind: keyword_argument }, { kind: dictionary_splat }, { kind: list_splat }] } }
+metadata:
+  fixPlan:
+    kind: injectCallArg
+    positionalIndex: 1
+    defaultValue: y_train
+    evidence: scopeVariables

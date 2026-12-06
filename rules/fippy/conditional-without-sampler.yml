@@ -94,6 +94,12 @@ utils:
                   - not: { has: { field: value, kind: none } }
             - has:
                 nthChild: { position: 4, ofRule: { not: { any: [{ kind: comment }, { kind: keyword_argument }] } } }
+metadata:
+  fixPlan:
+    kind: injectBindingArg
+    targetKwarg: sampler
+    targetMode: receiverCtor
+    defaultValue: sampler
 ---
 id: conditional-without-sampler
 language: python
@@ -119,3 +125,8 @@ rule:
               all:
                 - has: { field: name, regex: '^distribution$' }
                 - has: { field: value, kind: string, regex: '^[''"]marginal[''"]$' }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [G]

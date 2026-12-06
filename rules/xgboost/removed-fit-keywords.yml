@@ -10,6 +10,8 @@ rule:
         has: { kind: keyword_argument, has: { field: name, regex: '^(eval_metric|early_stopping_rounds|callbacks)$' } }
     - not: { any: [{ matches: expected-failure }, { matches: xgboost-version-guard }] }
 metadata:
+  fix: unsafe
+  structuralFix: xgboost-move-fit-keywords
   since: '2.1.0'
   holds:
     MODEL:

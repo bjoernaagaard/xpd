@@ -28,3 +28,6 @@ rule:
                               all:
                                 - has: { field: name, regex: '^positive$' }
                                 - has: { field: value, regex: '^True$' }
+metadata:
+  fix: unsafe
+  structuralFix: sklego-spline-positive

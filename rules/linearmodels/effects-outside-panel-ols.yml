@@ -14,3 +14,9 @@ rule:
         - { inside: { kind: pair, inside: { kind: dictionary, nthChild: { position: 1, ofRule: { not: { any: [{ kind: comment }, { kind: line_continuation }] } } }, inside: { kind: argument_list, inside: { kind: call, matches: { lm-from-formula: { CLASS: { matches: lm-class } } } } } } } }
 utils:
   lm-class: { any: [{ regex: '(^|\.)(PooledOLS|RandomEffects|BetweenOLS|FirstDifferenceOLS|FamaMacBeth)$' }] }
+metadata:
+  fix: unsafe
+  fixImports: [PanelOLS]
+  rewrite:
+    op: callEdit
+    renameCall: PanelOLS.from_formula

@@ -10,3 +10,8 @@ rule:
     - has: { field: arguments, has: { kind: keyword_argument, regex: '^as_frame\s*=\s*True$' } }
 constraints:
   F: { regex: '^load_(penguins|arrests|chicken|abalone|heroes|hearts)$' }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [return_X_y]

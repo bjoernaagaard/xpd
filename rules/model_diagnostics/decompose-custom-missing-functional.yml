@@ -34,3 +34,11 @@ rule:
                   - has: { field: name, regex: '^functional$' }
                   - has: { field: value, not: { regex: '^\(*\s*None\s*\)*$' } }
           - not: { has: { kind: dictionary_splat } }
+metadata:
+  fix: unsafe
+  structuralFix: model-diag-known-functional
+  fixPlan:
+    kind: chooseKwargEnum
+    kwarg: functional
+    choices: ['"mean"', '"median"', '"quantile"', '"expectile"']
+    upsert: true

@@ -23,6 +23,11 @@ rule:
               all:
                 - has: { field: name, regex: '^oob_score$' }
                 - not: { has: { field: value, kind: "false" } }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    setKwarg: { bootstrap: "True" }
 ---
 id: oob-without-bootstrap
 language: python
@@ -52,3 +57,8 @@ rule:
                     all:
                       - has: { field: name, regex: '^bootstrap$' }
                       - not: { has: { field: value, kind: "false" } }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    setKwarg: { bootstrap: "True" }

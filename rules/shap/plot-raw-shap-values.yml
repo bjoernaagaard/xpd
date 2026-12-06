@@ -4,6 +4,7 @@ severity: error
 message: shap.plots.waterfall() and shap.plots.beeswarm() require a shap.Explanation object and raise TypeError when passed a raw array from explainer.shap_values(). Call explainer(X) to obtain an Explanation object (and slice explanation[i] for waterfall).
 rule:
   kind: call
+  pattern: $CALL
   all:
     - has:
         field: function
@@ -37,3 +38,15 @@ utils:
             field: function
             kind: attribute
             has: { field: attribute, regex: '^shap_values$' }
+rewriters:
+  - id: drop-shap-values
+    rule:
+      pattern: $E.shap_values($$$A)
+    fix: $E($$$A)
+transform:
+  FIXED:
+    rewrite:
+      source: $CALL
+      rewriters: [drop-shap-values]
+fix: $FIXED
+metadata: { fix: unsafe }

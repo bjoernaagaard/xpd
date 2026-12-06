@@ -10,5 +10,8 @@ rule:
         field: arguments
         has: {kind: keyword_argument, has: {field: name, regex: '^weights$'}}
 metadata:
+  fix: unsafe
+  structuralFix: statsmodels-ols-to-wls
+  fixImports: [WLS, wls]
   holds:
     F: {regex: '(^|\.)(OLS(?:\.from_formula)?|ols)$'}

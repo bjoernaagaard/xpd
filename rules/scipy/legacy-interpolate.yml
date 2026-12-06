@@ -79,6 +79,9 @@ rule:
                     - has: {field: alias, pattern: $F_AS}
 constraints:
   F: {regex: ^interp1d$}
+metadata:
+  fix: unsafe
+  structuralFix: scipy-legacy-interpolate
 ---
 id: legacy-interpolate
 language: python
@@ -158,7 +161,7 @@ rule:
                     - has: {field: alias, pattern: $F_AS}
 constraints:
   F: {regex: ^Rbf$}
-metadata: {since: '1.7'}
+metadata: { since: '1.7', fix: unsafe, structuralFix: scipy-legacy-interpolate }
 ---
 id: legacy-interpolate
 language: python
@@ -238,7 +241,7 @@ rule:
                     - has: {field: alias, pattern: $F_AS}
 constraints:
   F: {regex: ^UnivariateSpline$}
-metadata: {since: '1.15'}
+metadata: { since: '1.15', fix: unsafe, structuralFix: scipy-legacy-interpolate }
 ---
 id: legacy-interpolate
 language: python
@@ -319,6 +322,9 @@ rule:
                     - has: {field: alias, pattern: $F_AS}
 constraints:
   F: {regex: ^InterpolatedUnivariateSpline$}
+metadata:
+  fix: unsafe
+  structuralFix: scipy-legacy-interpolate
 ---
 id: legacy-interpolate
 language: python
@@ -398,6 +404,9 @@ rule:
                     - has: {field: alias, pattern: $F_AS}
 constraints:
   F: {regex: ^LSQUnivariateSpline$}
+metadata:
+  fix: unsafe
+  structuralFix: scipy-legacy-interpolate
 ---
 id: legacy-interpolate
 language: python
@@ -477,7 +486,7 @@ rule:
                     - has: {field: alias, pattern: $F_AS}
 constraints:
   F: {regex: ^splrep$}
-metadata: {since: '1.15'}
+metadata: { since: '1.15', fix: unsafe, structuralFix: scipy-legacy-interpolate }
 ---
 id: legacy-interpolate
 language: python
@@ -557,7 +566,7 @@ rule:
                     - has: {field: alias, pattern: $F_AS}
 constraints:
   F: {regex: ^splprep$}
-metadata: {since: '1.15'}
+metadata: { since: '1.15', fix: unsafe, structuralFix: scipy-legacy-interpolate }
 ---
 id: legacy-interpolate
 language: python
@@ -638,6 +647,9 @@ rule:
                     - has: {field: alias, pattern: $F_AS}
 constraints:
   F: {regex: ^splev$}
+metadata:
+  fix: unsafe
+  structuralFix: scipy-legacy-interpolate
 ---
 id: legacy-interpolate
 language: python
@@ -717,6 +729,9 @@ rule:
                     - has: {field: alias, pattern: $F_AS}
 constraints:
   F: {regex: ^splint$}
+metadata:
+  fix: unsafe
+  structuralFix: scipy-legacy-interpolate
 ---
 id: legacy-interpolate
 language: python
@@ -796,6 +811,9 @@ rule:
                     - has: {field: alias, pattern: $F_AS}
 constraints:
   F: {regex: ^sproot$}
+metadata:
+  fix: unsafe
+  structuralFix: scipy-legacy-interpolate
 ---
 id: legacy-interpolate
 language: python
@@ -875,6 +893,9 @@ rule:
                     - has: {field: alias, pattern: $F_AS}
 constraints:
   F: {regex: ^spalde$}
+metadata:
+  fix: unsafe
+  structuralFix: scipy-legacy-interpolate
 ---
 id: legacy-interpolate
 language: python
@@ -954,6 +975,9 @@ rule:
                     - has: {field: alias, pattern: $F_AS}
 constraints:
   F: {regex: ^splder$}
+metadata:
+  fix: unsafe
+  structuralFix: scipy-legacy-interpolate
 ---
 id: legacy-interpolate
 language: python
@@ -1033,3 +1057,6 @@ rule:
                     - has: {field: alias, pattern: $F_AS}
 constraints:
   F: {regex: ^splantider$}
+metadata:
+  fix: unsafe
+  structuralFix: scipy-legacy-interpolate

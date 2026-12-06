@@ -36,6 +36,10 @@ utils:
               all:
                 - matches: polars-time-evidence
                 - not: { matches: polars-regularized }
+metadata:
+  fixPlan:
+    kind: chainReceiverMethod
+    mode: polarsUpsample
 ---
 id: polars-row-lag-on-time-series
 language: python
@@ -81,3 +85,7 @@ utils:
               all:
                 - matches: polars-time-evidence
                 - not: { matches: polars-regularized }
+metadata:
+  fixPlan:
+    kind: chainReceiverMethod
+    mode: polarsRollingBy

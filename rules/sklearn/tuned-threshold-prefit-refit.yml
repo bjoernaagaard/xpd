@@ -25,3 +25,7 @@ rule:
 metadata:
   holds:
     TT: { regex: '(^|\.)TunedThresholdClassifierCV$' }
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    setKwarg: { refit: "False" }

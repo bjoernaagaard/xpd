@@ -22,5 +22,10 @@ rule:
               kind: string
               not: { regex: '^["''](iqr|mad)["'']$' }
 metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    setArg:
+      - { name: scale, value: '"iqr"', positionalIndex: 0 }
   holds:
     SCALER: { regex: '(^|\.)LocalRobustScaler$' }

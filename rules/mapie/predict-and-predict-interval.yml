@@ -18,6 +18,9 @@ utils:
       - has: { field: arguments, has: { nthChild: 1, pattern: $X } }
 constraints:
   X: { not: { kind: keyword_argument } }
+metadata:
+  fix: unsafe
+  structuralFix: mapie-collapse-predict-interval
 ---
 id: predict-and-predict-interval
 language: python
@@ -39,3 +42,6 @@ utils:
       - has: { field: arguments, has: { nthChild: 1, pattern: $X } }
 constraints:
   X: { not: { kind: keyword_argument } }
+metadata:
+  fix: unsafe
+  structuralFix: mapie-collapse-predict-interval

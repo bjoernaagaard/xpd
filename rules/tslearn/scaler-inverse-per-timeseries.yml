@@ -59,3 +59,6 @@ utils:
                   all:
                     - has: { field: name, regex: '^per_timeseries$' }
                     - not: { has: { field: value, kind: 'true' } }
+metadata:
+  fix: unsafe
+  structuralFix: tslearn-per-timeseries

@@ -16,6 +16,9 @@ rule:
           - not: { has: { field: body, has: { stopBy: end, kind: call, has: { field: function, regex: '(^|\.)(time|time_ns|perf_counter|perf_counter_ns|process_time|monotonic|default_timer|timeit|now)$' } } } }
 constraints:
   C: { regex: '(^|\.)(RandomForest(Classifier|Regressor)|ExtraTrees(Classifier|Regressor)|GradientBoosting(Classifier|Regressor)|Bagging(Classifier|Regressor)|IsolationForest)$' }
+metadata:
+  fix: unsafe
+  structuralFix: sklearn-refit-warm-start
 ---
 id: refit-per-n-estimators
 language: python
@@ -34,3 +37,6 @@ rule:
           - not: { has: { field: body, has: { stopBy: end, kind: call, has: { field: function, regex: '(^|\.)(time|time_ns|perf_counter|perf_counter_ns|process_time|monotonic|default_timer|timeit|now)$' } } } }
 constraints:
   C: { regex: '(^|\.)(RandomForest(Classifier|Regressor)|ExtraTrees(Classifier|Regressor)|GradientBoosting(Classifier|Regressor)|Bagging(Classifier|Regressor)|IsolationForest)$' }
+metadata:
+  fix: unsafe
+  structuralFix: sklearn-refit-warm-start

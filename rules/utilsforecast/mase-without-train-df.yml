@@ -73,3 +73,8 @@ metadata:
   holds:
     EVALUATE: { regex: '(^|\.)evaluate$' }
     MASE: { regex: '(^|\.)mase$' }
+  fixPlan:
+    kind: injectCallArg
+    targetKwarg: train_df
+    replaceExisting: true
+    defaultValue: train_df

@@ -21,3 +21,6 @@ rule:
                 stopBy: end
                 kind: call
                 has: { field: function, kind: attribute, has: { field: attribute, regex: ^(mean|median|sum|min|max|std|var|count|nunique|size|quantile)$ } }
+metadata:
+  fix: unsafe
+  structuralFix: pandas-groupby-loop-collects

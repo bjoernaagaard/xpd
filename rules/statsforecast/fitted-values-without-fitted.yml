@@ -51,5 +51,7 @@ utils:
                     - has: { field: name, regex: '^fitted$' }
                     - not: { has: { field: value, kind: 'false' } }
 metadata:
+  fix: unsafe
+  structuralFix: statsforecast-add-fitted
   holds:
     CONSTRUCTOR: { regex: '(^|\.)StatsForecast$' }

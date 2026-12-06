@@ -23,6 +23,11 @@ rule:
               all:
                 - has: { field: name, regex: '^(main_key|aux_key)$' }
                 - not: { has: { field: value, kind: none } }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [key]
 ---
 id: joiner-conflicting-keys
 language: python
@@ -49,6 +54,11 @@ rule:
               all:
                 - has: { field: name, regex: '^(main_keys|aux_keys)$' }
                 - not: { has: { field: value, kind: none } }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [keys]
 ---
 id: joiner-conflicting-keys
 language: python
@@ -75,3 +85,8 @@ rule:
               all:
                 - has: { field: name, regex: '^(left_on|right_on)$' }
                 - not: { has: { field: value, kind: none } }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [on]

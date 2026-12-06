@@ -9,3 +9,8 @@ rule:
 constraints:
   F: { regex: '^(np|numpy)\.(append|insert)$' }
   V: { kind: list, has: { nthChild: 1, kind: list } }
+metadata:
+  fixPlan:
+    kind: chooseKwargEnum
+    kwarg: axis
+    choices: ["0", "1"]

@@ -15,3 +15,8 @@ rule:
         has:
           kind: keyword_argument
           has: { field: name, regex: '^approximate$' }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [approximate]

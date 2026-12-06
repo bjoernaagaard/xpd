@@ -9,3 +9,6 @@ rule:
 constraints:
   C: { regex: '^["'']_merge["'']$' }
   V: { regex: '^["''](left_only|right_only|both)["'']$' }
+metadata:
+  fix: unsafe
+  structuralFix: pandas-merge-left-anti

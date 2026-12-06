@@ -7,6 +7,9 @@ rule:
   inside: { kind: import_statement }
   has: { field: name, regex: ^numpy$ }
   not: { has: { field: alias, regex: ^(np|xp)$ } }
+metadata:
+  fix: safe
+  structuralFix: normalize-numpy-alias
 ---
 id: numpy-import-alias
 language: python
@@ -17,3 +20,6 @@ rule:
   all:
     - has: { field: module_name, regex: ^numpy$ }
     - has: { kind: wildcard_import }
+metadata:
+  fix: safe
+  structuralFix: normalize-numpy-alias

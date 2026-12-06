@@ -17,3 +17,8 @@ rule:
           all:
             - has: { field: name, regex: '^solver$' }
             - has: { field: value, kind: string, regex: '^[''"]newton-cg[''"]$' }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    setKwarg: { solver: '"auto"' }

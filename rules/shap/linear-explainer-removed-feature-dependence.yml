@@ -15,3 +15,7 @@ rule:
         has:
           kind: keyword_argument
           has: { field: name, regex: '^feature_dependence$' }
+metadata:
+  fix: unsafe
+  structuralFix: shap-linear-masker
+  fixImports: [shap]

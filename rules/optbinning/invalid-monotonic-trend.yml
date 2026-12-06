@@ -4,6 +4,7 @@ severity: error
 message: Invalid optbinning monotonic_trend=$TREND raises ValueError at fit time. Use one of "auto", "auto_heuristic", "auto_asc_desc", "ascending", "descending", "concave", "convex", "peak", "valley", "peak_heuristic", "valley_heuristic", or None.
 rule:
   kind: call
+  pattern: $CALL
   all:
     - has:
         field: function
@@ -24,3 +25,40 @@ rule:
                   - kind: unary_operator
                   - kind: "true"
                   - kind: "false"
+rewriters:
+  - id: trend-inc
+    rule:
+      kind: keyword_argument
+      all:
+        - has: { field: name, regex: '^monotonic_trend$' }
+        - has: { field: value, kind: string, regex: '^["'']increasing["'']$' }
+    fix: 'monotonic_trend="ascending"'
+  - id: trend-dec
+    rule:
+      kind: keyword_argument
+      all:
+        - has: { field: name, regex: '^monotonic_trend$' }
+        - has: { field: value, kind: string, regex: '^["'']decreasing["'']$' }
+    fix: 'monotonic_trend="descending"'
+  - id: trend-other
+    rule:
+      kind: keyword_argument
+      all:
+        - has: { field: name, regex: '^monotonic_trend$' }
+        - has:
+            field: value
+            any:
+              - kind: string
+                not: { regex: '^["''](auto|auto_heuristic|auto_asc_desc|ascending|descending|concave|convex|peak|valley|peak_heuristic|valley_heuristic|increasing|decreasing)["'']$' }
+              - kind: integer
+              - kind: unary_operator
+              - kind: "true"
+              - kind: "false"
+    fix: 'monotonic_trend="auto"'
+transform:
+  FIXED:
+    rewrite:
+      source: $CALL
+      rewriters: [trend-inc, trend-dec, trend-other]
+fix: $FIXED
+metadata: { fix: unsafe }

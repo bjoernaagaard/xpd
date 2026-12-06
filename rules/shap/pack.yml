@@ -4,6 +4,7 @@ categoryPrefixes:
   shap.plots: visualization
   shap.datasets: data
 
-aliases: {}
+aliases:
+  shap: shap
 members: {}
 packages: []

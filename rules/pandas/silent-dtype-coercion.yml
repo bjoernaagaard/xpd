@@ -11,6 +11,19 @@ rule:
     - all:
         - has: { field: function, regex: '\.astype$' }
         - has: { field: arguments, has: { regex: '^errors\s*=\s*["'']ignore["'']$' } }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    setKwarg: { errors: '"raise"' }
+---
+id: silent-dtype-coercion
+language: python
+severity: warning
+message: Check invalid or fractional values before casting so they are not silently changed or replaced.
+rule:
+  kind: call
+  any:
     - pattern: $TO($$$INPUT).astype($INT)
     - all:
         - pattern: $SERIES.astype($INT)

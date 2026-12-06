@@ -53,3 +53,7 @@ metadata:
   holds:
     R:
       matches: polars-frame
+  fixPlan:
+    kind: chooseKwargEnum
+    kwarg: validate
+    choices: ['"m:1"', '"1:1"', '"1:m"', '"m:m"']

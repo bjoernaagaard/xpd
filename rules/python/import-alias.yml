@@ -66,7 +66,7 @@ utils:
           - inside: { kind: import_from_statement, has: { field: module_name, regex: ^array_api_compat$ } }
           - has: { field: name, regex: ^numpy$ }
           - has: { field: alias, regex: ^xp$ }
-metadata: { style: house }
+metadata: { style: house, fix: safe, structuralFix: unalias-import }
 ---
 id: import-alias
 language: python
@@ -113,7 +113,7 @@ utils:
       - all: [{ has: { field: name, regex: ^torch\.nn$ } }, { has: { field: alias, regex: ^nn$ } }]
       - all: [{ has: { field: name, regex: ^torch\.nn\.functional$ } }, { has: { field: alias, regex: ^F$ } }]
       - all: [{ has: { field: name, regex: ^jax\.numpy$ } }, { has: { field: alias, regex: ^jnp$ } }]
-metadata: { style: house }
+metadata: { style: house, fix: safe, structuralFix: unalias-import }
 ---
 id: import-alias
 language: python
@@ -124,4 +124,4 @@ rule:
   any:
     - pattern: from $MOD import $$$BEFORE, $SAME as $SAME
     - pattern: import $$$BEFORE, $SAME as $SAME
-metadata: { style: house }
+metadata: { style: house, fix: safe, structuralFix: unalias-import }

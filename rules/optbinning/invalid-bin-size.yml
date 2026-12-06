@@ -4,6 +4,7 @@ severity: error
 message: optbinning $PARAM=$VAL is out of range and raises ValueError at fit time. Express min_bin_size and min_prebin_size as fractions in (0, 0.5] (for example 0.05 for 5%).
 rule:
   kind: call
+  pattern: $CALL
   all:
     - has:
         field: function
@@ -21,6 +22,26 @@ rule:
                   - { kind: integer, regex: '^(0+|[1-9]\d*)$' }
                   - { kind: float, regex: '^(0+\.0+|0*\.50*[1-9]\d*|0*\.[6-9]\d*|[1-9]\d*\.\d*)$' }
                   - { kind: unary_operator, regex: '^-' }
+rewriters:
+  - id: fix-min-size
+    rule:
+      kind: keyword_argument
+      all:
+        - has: { field: name, pattern: $K, regex: '^(min_bin_size|min_prebin_size)$' }
+        - has:
+            field: value
+            any:
+              - { kind: integer, regex: '^(0+|[1-9]\d*)$' }
+              - { kind: float, regex: '^(0+\.0+|0*\.50*[1-9]\d*|0*\.[6-9]\d*|[1-9]\d*\.\d*)$' }
+              - { kind: unary_operator, regex: '^-' }
+    fix: "$K=0.05"
+transform:
+  FIXED:
+    rewrite:
+      source: $CALL
+      rewriters: [fix-min-size]
+fix: $FIXED
+metadata: { fix: unsafe }
 ---
 id: invalid-bin-size
 language: python
@@ -45,3 +66,8 @@ rule:
                   - { kind: integer, regex: '^(0+|[2-9]\d*|1\d+)$' }
                   - { kind: float, regex: '^(0+\.0+|1\.0*[1-9]\d*|[2-9]\d*\.\d*|1\d+\.\d*)$' }
                   - { kind: unary_operator, regex: '^-' }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    setKwarg: { max_bin_size: "1.0" }

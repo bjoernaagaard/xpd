@@ -30,6 +30,18 @@ constraints:
     kind: identifier
     regex: '(?i)(^|[^a-z])(train|trn|tr|fit)([^a-z]|$)|(?i)training'
     not: { regex: '(?i)val|hold|test|eval|out|cal|oof' }
+metadata:
+  fixPlan:
+    kind: replaceCallArgs
+    slots:
+      - name: y_obs
+        kwarg: y_obs
+        positionalIndex: 0
+        default: y_val
+      - name: y_pred
+        kwarg: y_pred
+        positionalIndex: 1
+        default: y_pred_val
 ---
 id: diagnostics-on-training-rows
 language: python
@@ -63,3 +75,15 @@ constraints:
     kind: identifier
     regex: '(?i)(^|[^a-z])(train|trn|tr|fit)([^a-z]|$)|(?i)training'
     not: { regex: '(?i)val|hold|test|eval|out|cal|oof' }
+metadata:
+  fixPlan:
+    kind: replaceCallArgs
+    slots:
+      - name: X
+        kwarg: X
+        positionalIndex: 1
+        default: X_val
+      - name: "y"
+        kwarg: "y"
+        positionalIndex: 2
+        default: y_val

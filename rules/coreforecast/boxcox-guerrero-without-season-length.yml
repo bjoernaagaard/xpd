@@ -34,3 +34,9 @@ rule:
 metadata:
   holds:
     SCALER: { regex: '(^|\.)LocalBoxCoxScaler$' }
+  fixPlan:
+    kind: injectCallArg
+    targetKwarg: season_length
+    positionalIndex: 1
+    replaceExisting: true
+    defaultValue: "12"

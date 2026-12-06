@@ -14,6 +14,10 @@ categoryPrefixes:
   linearmodels.system.covariance: statistics
   linearmodels.system.gmm: statistics
 
-aliases: {}
+aliases:
+  np: numpy
+
+members:
+  PanelOLS: linearmodels
 
 packages: []
