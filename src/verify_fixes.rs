@@ -139,6 +139,38 @@ fn verify_file(
     Ok(Some(result))
 }
 
+fn verify_rename_module_plan(
+    root: &std::path::Path,
+    file: File<'_>,
+    item: &crate::rewrite::plan::PlanItem,
+    candidate: &serde_json::Map<String, serde_json::Value>,
+    result: &mut FileResult,
+) {
+    let Some(new_path) = candidate
+        .get("new_path")
+        .and_then(serde_json::Value::as_str)
+    else {
+        return;
+    };
+    let from = file
+        .disk
+        .map_or_else(|| root.join(file.path), std::path::Path::to_path_buf);
+    let to = root.join(new_path);
+    match crate::rewrite::move_module::plan_move_module(
+        root,
+        &from,
+        &to,
+        crate::rewrite::move_module::SyntaxCheck::Validate,
+    ) {
+        Ok(_) => result.plans_verified += 1,
+        Err(error) => result.failures.push(Failure {
+            file: file.path.to_owned(),
+            kind: Kind::PlanApply,
+            detail: format!("plan {} ({}) failed: {error:#}", item.plan_id, item.rule),
+        }),
+    }
+}
+
 fn verify_file_plans(
     root: &std::path::Path,
     file: File<'_>,
@@ -174,8 +206,7 @@ fn verify_file_plans(
         };
         if matches!(
             spec,
-            crate::rewrite::plan::FixPlanSpec::RenameModule
-                | crate::rewrite::plan::FixPlanSpec::RefactorBrief { .. }
+            crate::rewrite::plan::FixPlanSpec::RefactorBrief { .. }
         ) {
             continue;
         }
@@ -186,6 +217,10 @@ fn verify_file_plans(
         else {
             continue;
         };
+        if matches!(spec, crate::rewrite::plan::FixPlanSpec::RenameModule) {
+            verify_rename_module_plan(root, file, &item, candidate, result);
+            continue;
+        }
         let params: BTreeMap<String, serde_json::Value> = candidate
             .iter()
             .map(|(k, v)| (k.clone(), v.clone()))

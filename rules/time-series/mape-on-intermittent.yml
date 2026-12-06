@@ -4,15 +4,32 @@ severity: warning
 message: Use MASE, MAE, or RMSSE when intermittent demand can have zero actuals.
 rule:
   kind: call
-  has:
-    field: function
-    any:
-      - kind: identifier
-        regex: '^(evaluate|mape)$'
-      - kind: attribute
-        has:
-          field: attribute
-          regex: '^(evaluate|mape)$'
+  any:
+    - has:
+        field: function
+        any:
+          - kind: identifier
+            regex: '^mape$'
+          - kind: attribute
+            has:
+              field: attribute
+              regex: '^mape$'
+    - all:
+        - has:
+            field: function
+            any:
+              - kind: identifier
+                regex: '^evaluate$'
+              - kind: attribute
+                has:
+                  field: attribute
+                  regex: '^evaluate$'
+        - has:
+            field: arguments
+            has:
+              stopBy: end
+              kind: identifier
+              regex: '^mape$'
 metadata:
   fixPlan:
     kind: rewriteCallTarget
