@@ -810,15 +810,13 @@ impl<'t> Frames<'t> {
             return Some(
                 match (self.value_kind(&frame, statement)?, indexes.as_slice()) {
                     (Kind::Frame, [_]) => {
-                        if self.is_frame_value(selection, statement) {
+                        if self.keeps_frame(selection, statement) {
                             Kind::Frame
                         } else {
                             Kind::Pandas
                         }
                     }
-                    (Kind::Frame, [_, _]) if self.is_frame_value(selection, statement) => {
-                        Kind::Frame
-                    }
+                    (Kind::Frame, [_, _]) if self.keeps_frame(selection, statement) => Kind::Frame,
                     (Kind::Series, [rows]) if self.selects_rows(rows, statement) => Kind::Series,
                     _ => Kind::Unknown,
                 },
@@ -836,7 +834,7 @@ impl<'t> Frames<'t> {
         Some(
             match (self.value_kind(&target, statement)?, indexes.as_slice()) {
                 (Kind::Frame, [_]) => {
-                    if self.is_frame_value(selection, statement) {
+                    if self.keeps_frame(selection, statement) {
                         Kind::Frame
                     } else {
                         Kind::Pandas
@@ -846,14 +844,6 @@ impl<'t> Frames<'t> {
                 (Kind::Grouped, [_]) => Kind::Grouped,
                 _ => Kind::Unknown,
             },
-        )
-    }
-
-    /// Whether the existing frame proof shows that the selection `value` is a `DataFrame`.
-    fn is_frame_value(&self, value: &Node<'t>, statement: &Node<'t>) -> bool {
-        matches!(
-            self.selection_value(value, statement),
-            Value::Frame | Value::FrameIf(_)
         )
     }
 
@@ -1305,24 +1295,34 @@ impl<'t> Frames<'t> {
         let Some(target) = selection.field("value") else {
             return Value::Unknown;
         };
+        let by_position = target.kind() == "attribute" && attribute_is(&target, &["loc", "iloc"]);
+        let frame = if by_position {
+            target.field("object")
+        } else {
+            Some(target)
+        };
+        frame
+            .filter(|_| self.keeps_frame(selection, statement))
+            .map_or(Value::Unknown, |frame| self.value_of(&frame, statement))
+    }
+
+    /// Whether the selection `selection` of a frame keeps whole rows, and a list or slice of
+    /// columns when it is a `.loc` or `.iloc` selection, so that it is a frame too.
+    fn keeps_frame(&self, selection: &Node<'t>, statement: &Node<'t>) -> bool {
+        let Some(target) = selection.field("value") else {
+            return false;
+        };
         let indexes: Vec<_> = selection.field_children("subscript").collect();
         let whole_rows =
             |index: &Node<'t>| index.kind() == "list" || self.selects_rows(index, statement);
         let by_position = target.kind() == "attribute" && attribute_is(&target, &["loc", "iloc"]);
-        let frame = if by_position {
-            let kept = match indexes.as_slice() {
-                [rows] => whole_rows(rows),
-                [rows, columns] => whole_rows(rows) && matches!(&*columns.kind(), "list" | "slice"),
-                _ => false,
-            };
-            target.field("object").filter(|_| kept)
-        } else {
-            match indexes.as_slice() {
-                [index] if whole_rows(index) => Some(target),
-                _ => None,
+        match indexes.as_slice() {
+            [rows] => whole_rows(rows),
+            [rows, columns] if by_position => {
+                whole_rows(rows) && matches!(&*columns.kind(), "list" | "slice")
             }
-        };
-        frame.map_or(Value::Unknown, |frame| self.value_of(&frame, statement))
+            _ => false,
+        }
     }
 
     /// Whether `index`, which `statement` holds, selects rows by a condition or a slice, and

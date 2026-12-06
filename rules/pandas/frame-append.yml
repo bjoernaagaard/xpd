@@ -18,7 +18,9 @@ constraints:
   OBJ: { not: { regex: '(^\w*(np|numpy)$|\.(index|columns)$)' } }
   OTHER: { not: { any: [{ kind: dictionary }, { kind: list }, { kind: list_splat }, { kind: dictionary_splat }, { kind: keyword_argument }] } }
 fix: pd.concat([$OBJ, $OTHER])
-metadata: { fix: unsafe }
+metadata:
+  fix: unsafe
+  unlessFrame: { OBJ: frame, OTHER: frame }
 ---
 id: frame-append
 language: python
@@ -31,7 +33,9 @@ constraints:
   OBJ: { not: { regex: '(^\w*(np|numpy)$|\.(index|columns)$)' } }
   OTHER: { not: { any: [{ kind: dictionary }, { kind: list }, { kind: list_splat }, { kind: dictionary_splat }, { kind: keyword_argument }] } }
 fix: pd.concat([$OBJ, $OTHER], ignore_index=$IGN)
-metadata: { fix: unsafe }
+metadata:
+  fix: unsafe
+  unlessFrame: { OBJ: frame, OTHER: frame }
 ---
 id: frame-append
 language: python
@@ -65,3 +69,44 @@ metadata:
     kind: replaceNode
     target: call
     defaultValue: "pd.concat([df, other], ignore_index=True)"
+---
+id: frame-append
+language: python
+severity: error
+message: DataFrame.append and Series.append were removed and raise AttributeError on pandas 3. Collect the parts in a list and call pd.concat once.
+rule:
+  inside: { stopBy: end, kind: module, has: { kind: import_statement, regex: '^import pandas as pd$' } }
+  pattern: $OBJ.append($OTHER)
+  all:
+    - any:
+        - inside: { kind: assignment, field: right }
+        - inside: { kind: return_statement }
+        - inside: { kind: expression_list }
+        - inside: { kind: tuple }
+        - inside: { kind: argument_list }
+        - inside: { kind: attribute, field: object }
+        - inside: { kind: subscript, field: value }
+    - not: { inside: { stopBy: { kind: function_definition }, any: [{ kind: for_statement }, { kind: while_statement }] } }
+constraints:
+  OBJ: { not: { regex: '(^\w*(np|numpy)$|\.(index|columns)$)' } }
+  OTHER: { not: { any: [{ kind: dictionary }, { kind: list }, { kind: list_splat }, { kind: dictionary_splat }, { kind: keyword_argument }] } }
+fix: pd.concat([$OBJ, $OTHER])
+metadata:
+  fix: safe
+  frame: { OBJ: frame, OTHER: frame }
+---
+id: frame-append
+language: python
+severity: error
+message: DataFrame.append and Series.append were removed and raise AttributeError on pandas 3. Collect the parts in a list and call pd.concat once.
+rule:
+  inside: { stopBy: end, kind: module, has: { kind: import_statement, regex: '^import pandas as pd$' } }
+  pattern: $OBJ.append($OTHER, ignore_index=$IGN)
+  not: { inside: { stopBy: { kind: function_definition }, any: [{ kind: for_statement }, { kind: while_statement }] } }
+constraints:
+  OBJ: { not: { regex: '(^\w*(np|numpy)$|\.(index|columns)$)' } }
+  OTHER: { not: { any: [{ kind: dictionary }, { kind: list }, { kind: list_splat }, { kind: dictionary_splat }, { kind: keyword_argument }] } }
+fix: pd.concat([$OBJ, $OTHER], ignore_index=$IGN)
+metadata:
+  fix: safe
+  frame: { OBJ: frame, OTHER: frame }

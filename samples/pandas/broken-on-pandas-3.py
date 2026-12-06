@@ -373,6 +373,15 @@ def frame_append(df):
 
 
 @case
+def frame_append_of_made_frames():
+    head = frame(30, seed=7)
+    tail = frame(20, seed=8)[["a", "b"]]
+    joined = head.append(tail)  # xpd: frame-append
+    renumbered = head.append(tail, ignore_index=True)  # xpd: frame-append
+    return joined, renumbered
+
+
+@case
 def append_that_stays(df):
     parts = []
     for part in (df.head(3), df.tail(3)):
