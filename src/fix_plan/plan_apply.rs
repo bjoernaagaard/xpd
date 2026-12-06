@@ -61,6 +61,7 @@ pub(crate) fn apply_answers(
 
     let mut single_file_edits: BTreeMap<PathBuf, Vec<ByteEdit>> = BTreeMap::new();
     let mut manifest_updates: BTreeMap<PathBuf, String> = BTreeMap::new();
+    let mut pending_deletes: BTreeSet<PathBuf> = BTreeSet::new();
     let mut originals: BTreeMap<PathBuf, String> = BTreeMap::new();
     let mut pending_moves: Vec<(PathBuf, PathBuf)> = Vec::new();
     let mut applied = 0usize;
@@ -78,6 +79,21 @@ pub(crate) fn apply_answers(
                 format!("failed executing plan `{}` ({})", item.plan_id, item.rule)
             })?;
             manifest_updates.insert(disk, updated);
+            applied += 1;
+            continue;
+        }
+        if matches!(
+            item.kind,
+            "delete-orphaned-module" | "delete-unreferenced-def"
+        ) {
+            apply_deletion_answer(
+                item,
+                answer,
+                disk,
+                &source,
+                &mut pending_deletes,
+                &mut single_file_edits,
+            )?;
             applied += 1;
             continue;
         }
@@ -120,8 +136,28 @@ pub(crate) fn apply_answers(
         applied += 1;
     }
 
-    let mut files_changed =
-        write_single_file_updates(root, &originals, single_file_edits, manifest_updates)?;
+    let mut files_changed = write_single_file_updates(
+        root,
+        &originals,
+        single_file_edits,
+        manifest_updates,
+        &pending_deletes,
+    )?;
+    let (moved_files, moved) = apply_pending_moves(root, pending_moves)?;
+    files_changed += moved_files;
+
+    Ok(ApplyPlanReport {
+        applied,
+        files_changed,
+        moved,
+    })
+}
+
+fn apply_pending_moves(
+    root: &Path,
+    pending_moves: Vec<(PathBuf, PathBuf)>,
+) -> Result<(usize, Vec<(String, String)>)> {
+    let mut files_changed = 0usize;
     let mut moved = Vec::new();
     for (from, to) in pending_moves {
         let mut plan = plan_move_module(root, &from, &to)?;
@@ -140,12 +176,38 @@ pub(crate) fn apply_answers(
             .replace('\\', "/");
         moved.push((rel_from, rel_to));
     }
+    Ok((files_changed, moved))
+}
 
-    Ok(ApplyPlanReport {
-        applied,
-        files_changed,
-        moved,
-    })
+fn apply_deletion_answer(
+    item: &PlanItem,
+    answer: &PlanAnswer,
+    disk: PathBuf,
+    source: &str,
+    pending_deletes: &mut BTreeSet<PathBuf>,
+    single_file_edits: &mut BTreeMap<PathBuf, Vec<ByteEdit>>,
+) -> Result<()> {
+    ensure!(
+        answer.params.get("confirm_delete").and_then(Value::as_bool) == Some(true),
+        "plan `{}` requires explicit `confirm_delete: true` for {}",
+        item.plan_id,
+        item.file.display()
+    );
+    if item.kind == "delete-orphaned-module" {
+        pending_deletes.insert(disk);
+        return Ok(());
+    }
+    let tree = syntax::parse(source);
+    let edits =
+        super::untangle_fixes::fix_unreferenced_def(&tree, item.line).with_context(|| {
+            format!(
+                "could not locate top-level definition at {}:{}",
+                item.file.display(),
+                item.line
+            )
+        })?;
+    single_file_edits.entry(disk).or_default().extend(edits);
+    Ok(())
 }
 
 fn load_verified_source(
@@ -184,9 +246,13 @@ fn write_single_file_updates(
     originals: &BTreeMap<PathBuf, String>,
     single_file_edits: BTreeMap<PathBuf, Vec<ByteEdit>>,
     manifest_updates: BTreeMap<PathBuf, String>,
+    pending_deletes: &BTreeSet<PathBuf>,
 ) -> Result<usize> {
     let mut updated_sources: BTreeMap<PathBuf, String> = BTreeMap::new();
     for (disk, edits) in single_file_edits {
+        if pending_deletes.contains(&disk) {
+            continue;
+        }
         ensure_nonoverlapping(&disk, &edits)?;
         let before = originals
             .get(&disk)
@@ -211,11 +277,11 @@ fn write_single_file_updates(
             updated_sources.insert(disk, after);
         }
     }
-    if updated_sources.is_empty() {
+    if updated_sources.is_empty() && pending_deletes.is_empty() {
         return Ok(0);
     }
     let canonical_root = fs::canonicalize(root).or_else(|_| std::path::absolute(root))?;
-    let file_edits: Vec<FileEdit<'_>> = updated_sources
+    let mut file_edits: Vec<FileEdit<'_>> = updated_sources
         .iter()
         .filter_map(|(path, after)| {
             let before = originals.get(path)?;
@@ -226,6 +292,15 @@ fn write_single_file_updates(
             })
         })
         .collect();
+    for path in pending_deletes {
+        if let Some(before) = originals.get(path) {
+            file_edits.push(FileEdit {
+                path,
+                before: Some(before.as_str()),
+                after: None,
+            });
+        }
+    }
     let count = file_edits.len();
     crate::fix_plan::files::write_journaled_files(&canonical_root, &file_edits)?;
     Ok(count)
@@ -282,6 +357,10 @@ fn find_plan_spec<'a>(
     lookup.get(&(rule.to_owned(), kind))
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "Single flat dispatch table over every single-file FixPlanSpec variant."
+)]
 fn execute_single_file_plan(
     spec: &FixPlanSpec,
     tree: &Root,
@@ -377,6 +456,25 @@ fn execute_single_file_plan(
                 range: target.range(),
                 text: replacement.to_owned(),
             }])
+        }
+        FixPlanSpec::DeleteOrphanedModule => {
+            bail!("delete-orphaned-module executes at workspace level, not single-file level")
+        }
+        FixPlanSpec::DeleteUnreferencedDef => {
+            ensure!(
+                answer.params.get("confirm_delete").and_then(Value::as_bool) == Some(true),
+                "delete-unreferenced-def requires explicit confirm_delete: true"
+            );
+            let line = node.start_pos().line() + 1;
+            let edits = super::untangle_fixes::fix_unreferenced_def(tree, line)
+                .context("could not locate top-level definition to delete")?;
+            Ok(edits
+                .into_iter()
+                .map(|e| Replacement {
+                    range: e.start..e.end,
+                    text: e.replacement,
+                })
+                .collect())
         }
         FixPlanSpec::RenameModule => {
             bail!("rename-module executes at workspace level, not single-file level")

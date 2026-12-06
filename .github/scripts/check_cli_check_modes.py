@@ -103,18 +103,76 @@ def check_workspace_modes(binary: str, env: dict[str, str], errors: list[str]) -
                 f"rc={unsafe_res.returncode} {unsafe_res.stderr!r}"
             )
             return
-        if orphan.exists():
-            errors.append("`xpd check --fix --unsafe-fixes` missed `untangle/orphaned-module`")
+        if not orphan.exists():
+            errors.append(
+                "`xpd check --fix --unsafe-fixes` silently deleted `untangle/orphaned-module`"
+            )
         has_tc = "TYPE_CHECKING" in cycle_a.read_text(
             encoding="utf-8"
         ) or "TYPE_CHECKING" in cycle_b.read_text(encoding="utf-8")
         if not has_tc:
             errors.append("`xpd check --fix --unsafe-fixes` did not break `untangle/import-cycle`")
+        if "def unused_helper" not in main_py.read_text(encoding="utf-8"):
+            errors.append(
+                "`xpd check --fix --unsafe-fixes` silently deleted `untangle/unreferenced`"
+            )
+        remaining = json.loads(unsafe_res.stdout).get("issues", [])
+        remaining_rules = {item.get("rule") for item in remaining}
+        if not remaining_rules.issubset({"orphaned-module", "unreferenced"}):
+            errors.append(f"workspace `--fix --unsafe-fixes` left unexpected issues: {remaining}")
+        plan_res = run_cmd(
+            [binary, "check", str(ws_dir), "--plan", "--rule", "untangle", "--format", "json"],
+            project,
+            env,
+        )
+        if plan_res.returncode != 0:
+            errors.append(
+                f"untangle `--plan` failed: rc={plan_res.returncode} {plan_res.stderr!r}"
+            )
+            return
+        ws_plans = json.loads(plan_res.stdout).get("plans", [])
+        plan_rules = {pl.get("rule") for pl in ws_plans}
+        if not {"untangle/orphaned-module", "untangle/unreferenced"}.issubset(plan_rules):
+            errors.append(f"untangle `--plan` missing opt-in deletion plans: {plan_rules}")
+            return
+        payload = json.dumps(
+            {
+                "answers": [
+                    {
+                        "plan_id": pl["plan_id"],
+                        "file_sha256": pl["file_sha256"],
+                        "params": {"confirm_delete": True},
+                    }
+                    for pl in ws_plans
+                    if pl["rule"] in ("untangle/orphaned-module", "untangle/unreferenced")
+                ]
+            }
+        )
+        apply_res = run_cmd(
+            [
+                binary,
+                "check",
+                str(ws_dir),
+                "--apply-plan",
+                "-",
+                "--rule",
+                "untangle",
+                "--format",
+                "json",
+            ],
+            project,
+            env,
+            stdin=payload,
+        )
+        if apply_res.returncode != 0:
+            errors.append(
+                f"untangle `--apply-plan` failed: rc={apply_res.returncode} {apply_res.stderr!r}"
+            )
+            return
+        if orphan.exists():
+            errors.append("`untangle/orphaned-module` opt-in `--apply-plan` did not delete file")
         if "def unused_helper" in main_py.read_text(encoding="utf-8"):
-            errors.append("`xpd check --fix --unsafe-fixes` missed `untangle/unreferenced`")
-        remaining = json.loads(unsafe_res.stdout).get("issues")
-        if remaining:
-            errors.append(f"workspace `--fix --unsafe-fixes` left issues: {remaining}")
+            errors.append("`untangle/unreferenced` opt-in `--apply-plan` did not delete function")
 
 
 def check_plan_mode(binary: str, env: dict[str, str], errors: list[str]) -> None:

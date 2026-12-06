@@ -145,16 +145,14 @@ impl<'m> ModuleImportGraph<'m> {
         let mut findings = Vec::new();
         for (nth, module) in self.modules.iter().enumerate() {
             let facts = &module.facts;
+            let stem = module.file.file_stem().and_then(|part| part.to_str());
             if facts.zone != Zone::Production
                 || !self.importers[nth].is_empty()
                 || is_init_py(&module.file)
                 || facts.loc < ORPHANED_MIN_LOC
                 || facts.has_dunder_all
                 || facts.has_main_guard
-                || facts
-                    .module_name
-                    .as_deref()
-                    .is_some_and(|name| entry_points.contains(name))
+                || entry_points.is_module_referenced_outside(facts.module_name.as_deref(), stem)
                 || project.is_dynamically_referenced(nth, module)
             {
                 continue;
@@ -172,6 +170,7 @@ impl<'m> ModuleImportGraph<'m> {
         let mut findings = Vec::new();
         for (nth, module) in self.modules.iter().enumerate() {
             let facts = &module.facts;
+            let stem = module.file.file_stem().and_then(|part| part.to_str());
             if facts.zone != Zone::Production
                 || is_init_py(&module.file)
                 || facts.is_facade
@@ -179,10 +178,7 @@ impl<'m> ModuleImportGraph<'m> {
                 || facts.has_main_guard
                 || facts.loc < SINGLE_USE_MIN_LOC
                 || facts.loc > SINGLE_USE_MAX_LOC
-                || facts
-                    .module_name
-                    .as_deref()
-                    .is_some_and(|name| entry_points.contains(name))
+                || entry_points.is_module_referenced_outside(facts.module_name.as_deref(), stem)
             {
                 continue;
             }

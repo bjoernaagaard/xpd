@@ -43,6 +43,8 @@ pub(crate) enum FixPlanKind {
     MigrateScopeRng,
     AddProjectDependency,
     ReplaceNode,
+    DeleteOrphanedModule,
+    DeleteUnreferencedDef,
     RefactorBrief,
 }
 
@@ -71,6 +73,8 @@ impl FixPlanKind {
             Self::MigrateScopeRng => "migrate-scope-rng",
             Self::AddProjectDependency => "add-project-dependency",
             Self::ReplaceNode => "replace-node",
+            Self::DeleteOrphanedModule => "delete-orphaned-module",
+            Self::DeleteUnreferencedDef => "delete-unreferenced-def",
             Self::RefactorBrief => "refactor-brief",
         }
     }
@@ -244,6 +248,8 @@ pub(crate) enum FixPlanSpec {
         #[serde(default)]
         target: ReplaceTarget,
     },
+    DeleteOrphanedModule,
+    DeleteUnreferencedDef,
     RefactorBrief {
         contract: String,
         #[serde(default)]
@@ -279,6 +285,8 @@ impl FixPlanSpec {
             Self::DeferImportSideEffect => FixPlanKind::DeferImportSideEffect,
             Self::MigrateScopeRng => FixPlanKind::MigrateScopeRng,
             Self::ReplaceNode { .. } => FixPlanKind::ReplaceNode,
+            Self::DeleteOrphanedModule => FixPlanKind::DeleteOrphanedModule,
+            Self::DeleteUnreferencedDef => FixPlanKind::DeleteUnreferencedDef,
             Self::RefactorBrief { .. } => FixPlanKind::RefactorBrief,
         }
     }

@@ -56,11 +56,6 @@ pub(crate) fn plan_untangle_mutations(
                     push_non_overlapping(&mut batched_edits, &abs, &rule_id, edits);
                 }
             }
-            "unreferenced" if allowed >= Applicability::Unsafe => {
-                if let Some(edits) = fix_unreferenced_def(tree, line) {
-                    push_non_overlapping(&mut batched_edits, &abs, &rule_id, edits);
-                }
-            }
             "import-cycle" if allowed >= Applicability::Unsafe => {
                 let ctx = UntanglePlanCtx {
                     root,
@@ -73,15 +68,6 @@ pub(crate) fn plan_untangle_mutations(
                 {
                     out.push(planned);
                 }
-            }
-            "orphaned-module"
-                if allowed >= Applicability::Unsafe && !batched_edits.contains_key(&abs) =>
-            {
-                exclusive_files.insert(abs.clone());
-                out.push(PlannedUntangle {
-                    rule: rule_id,
-                    mutations: vec![UntangleMutation::DeleteFile { path: abs }],
-                });
             }
             "single-use-module"
                 if allowed >= Applicability::Unsafe && !batched_edits.contains_key(&abs) =>
@@ -269,7 +255,7 @@ fn fix_default_argument(tree: &Root, line: usize, kw_name: &str) -> Option<Vec<B
     None
 }
 
-fn fix_unreferenced_def(tree: &Root, line: usize) -> Option<Vec<ByteEdit>> {
+pub(super) fn fix_unreferenced_def(tree: &Root, line: usize) -> Option<Vec<ByteEdit>> {
     let src = tree.source();
     let span = line_range(src, line)?;
     for child in tree.root().children() {

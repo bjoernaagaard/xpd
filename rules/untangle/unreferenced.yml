@@ -5,6 +5,6 @@ message: No file in the surveyed workspace references this definition outside it
 rule:
   kind: module
 metadata:
-  fix: unsafe
-  workspaceFix: true
   rustAnalyzer: true
+  fixPlan:
+    kind: deleteUnreferencedDef

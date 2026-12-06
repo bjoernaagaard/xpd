@@ -143,8 +143,22 @@ pub(super) fn extract_module_facts(
                 let trimmed = content.trim_start_matches('.');
                 if is_identifier_like(trimmed) {
                     facts.quoted.insert(trimmed.to_owned());
+                } else if let Some((module, attr)) = trimmed.split_once(':')
+                    && (is_dotted_module_string(module) || is_identifier_like(module))
+                    && (is_dotted_module_string(attr) || is_identifier_like(attr))
+                {
+                    facts.quoted_modules.insert(module.to_owned());
+                    if let Some(stem) = module.rsplit('.').next() {
+                        facts.quoted.insert(stem.to_owned());
+                    }
+                    if let Some(root_attr) = attr.split('.').next() {
+                        facts.quoted.insert(root_attr.to_owned());
+                    }
                 } else if is_dotted_module_string(trimmed) {
                     facts.quoted_modules.insert(trimmed.to_owned());
+                    if let Some(leaf) = trimmed.rsplit('.').next() {
+                        facts.quoted.insert(leaf.to_owned());
+                    }
                 }
                 facts.quoted.extend(names_used_as_code(&content));
             }

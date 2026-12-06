@@ -1264,6 +1264,8 @@ fn push_plan_quick_fixes(
     if matches!(
         spec,
         crate::fix_spec::FixPlanSpec::RenameModule
+            | crate::fix_spec::FixPlanSpec::DeleteOrphanedModule
+            | crate::fix_spec::FixPlanSpec::DeleteUnreferencedDef
             | crate::fix_spec::FixPlanSpec::RefactorBrief { .. }
     ) {
         return;

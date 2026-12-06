@@ -147,11 +147,40 @@ pub(crate) struct EntryPoints {
     named_outside: HashSet<String>,
 }
 
-/// Whether a file outside the survey can name surveyed code: documentation, a notebook, or
-/// Python that the paths of the survey leave out, such as the tests of a package.
+/// Whether a file outside the survey can name surveyed code: documentation, notebooks,
+/// configuration, orchestration manifests, build files, or Python outside the surveyed paths.
 pub(crate) fn names_code_from_outside(path: &Path) -> bool {
-    (path.extension().and_then(|extension| extension.to_str()))
-        .is_some_and(|extension| matches!(extension, "py" | "pyi" | "md" | "rst" | "txt" | "ipynb"))
+    if path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .is_some_and(|name| {
+            matches!(
+                name,
+                "Makefile" | "Dockerfile" | "justfile" | "Procfile" | "Jenkinsfile"
+            )
+        })
+    {
+        return true;
+    }
+    (path.extension().and_then(|extension| extension.to_str())).is_some_and(|extension| {
+        matches!(
+            extension,
+            "py" | "pyi"
+                | "md"
+                | "rst"
+                | "txt"
+                | "ipynb"
+                | "yaml"
+                | "yml"
+                | "toml"
+                | "json"
+                | "ini"
+                | "cfg"
+                | "sh"
+                | "mk"
+                | "hcl"
+        )
+    })
 }
 
 impl EntryPoints {
@@ -192,7 +221,8 @@ impl EntryPoints {
         entry_points
     }
 
-    /// Records each identifier of `text`, the text of a repository file outside the survey.
+    /// Records each identifier, dotted module path, and `module:attr` spec of `text` from a
+    /// repository file outside the survey.
     pub(crate) fn name_outside(&mut self, text: &str) {
         let identifier = |c: char| c.is_ascii_alphanumeric() || c == '_';
         self.named_outside.extend(
@@ -200,6 +230,20 @@ impl EntryPoints {
                 .filter(|word| !word.is_empty() && !word.starts_with(|c: char| c.is_ascii_digit()))
                 .map(str::to_owned),
         );
+        let spec_char = |c: char| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | ':');
+        for token in text.split(|c: char| !spec_char(c)) {
+            let trimmed = token.trim_matches(['.', ':']);
+            if trimmed.is_empty() {
+                continue;
+            }
+            if let Some((module, attr)) = trimmed.split_once(':') {
+                if is_dotted_ident(module) && is_dotted_ident(attr) {
+                    self.collect_spec(trimmed);
+                }
+            } else if trimmed.contains('.') && is_dotted_ident(trimmed) {
+                self.modules.insert(trimmed.to_owned());
+            }
+        }
     }
 
     /// Whether a repository file outside the survey writes `name`.
@@ -223,13 +267,11 @@ impl EntryPoints {
                 }
             }
         }
-        if let Some(poetry) = doc
-            .get("tool")
-            .and_then(Item::as_table_like)
-            .and_then(|tool| tool.get("poetry"))
-            .and_then(Item::as_table_like)
-        {
-            collect_script_table(poetry.get("scripts"), entry_points);
+        if let Some(tool) = doc.get("tool").and_then(Item::as_table_like) {
+            if let Some(poetry) = tool.get("poetry").and_then(Item::as_table_like) {
+                collect_script_table(poetry.get("scripts"), entry_points);
+            }
+            collect_tool_module_specs(tool, entry_points);
         }
     }
 
@@ -272,9 +314,18 @@ impl EntryPoints {
         }
     }
 
-    /// Whether `dotted` matches a declared entry-point module.
-    pub(crate) fn contains(&self, dotted: &str) -> bool {
-        self.modules.contains(dotted)
+    /// Whether `dotted` or its module `stem` is referenced by package metadata or external files.
+    pub(crate) fn is_module_referenced_outside(
+        &self,
+        dotted: Option<&str>,
+        stem: Option<&str>,
+    ) -> bool {
+        if let Some(name) = dotted
+            && (self.modules.contains(name) || self.named_outside.contains(name))
+        {
+            return true;
+        }
+        stem.is_some_and(|s| self.modules.contains(s) || self.named_outside.contains(s))
     }
 
     /// Whether `name` in module `dotted` is declared as an entry-point callable.
@@ -282,6 +333,46 @@ impl EntryPoints {
         self.callables
             .get(dotted)
             .is_some_and(|names| names.contains(name))
+    }
+}
+
+fn is_dotted_ident(text: &str) -> bool {
+    !text.is_empty()
+        && text.split('.').all(|part| {
+            !part.is_empty()
+                && !part.starts_with(|c: char| c.is_ascii_digit())
+                && part.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+        })
+}
+
+fn collect_tool_module_specs(table: &dyn toml_edit::TableLike, entry_points: &mut EntryPoints) {
+    for (key, item) in table.iter() {
+        if let Some(sub) = item.as_table_like() {
+            collect_tool_module_specs(sub, entry_points);
+        } else if let Some(val) = item.as_str() {
+            let trimmed = val.trim();
+            let is_module_key = key.contains("module") || key == "target" || key == "entry_point";
+            if trimmed.contains(':') {
+                let (m, a) = trimmed.split_once(':').unwrap_or(("", ""));
+                if is_dotted_ident(m.trim()) && is_dotted_ident(a.trim()) {
+                    entry_points.collect_spec(trimmed);
+                }
+            } else if is_module_key && is_dotted_ident(trimmed) {
+                entry_points.collect_spec(trimmed);
+            }
+        } else if let Some(arr) = item.as_array() {
+            for elem in arr {
+                if let Some(val) = elem.as_str() {
+                    let trimmed = val.trim();
+                    if let Some((m, a)) = trimmed.split_once(':')
+                        && is_dotted_ident(m.trim())
+                        && is_dotted_ident(a.trim())
+                    {
+                        entry_points.collect_spec(trimmed);
+                    }
+                }
+            }
+        }
     }
 }
 

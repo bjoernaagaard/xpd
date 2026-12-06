@@ -111,27 +111,32 @@ pub(crate) fn collect_plans_with_workspace(
     filters: &Filters,
     paths: &[PathBuf],
 ) -> Result<(Workspace, PlanBundle)> {
-    let (workspace, _, per_file) = Workspace::map_check_sources(
+    let (workspace, files, per_file) = Workspace::map_check_sources(
         root.to_owned(),
         config,
         filters,
         paths,
         |file, source, cache, settings, _| {
             let Some(source) = source else {
-                return Ok((Vec::new(), crate::package_check::Calls::default()));
+                return Ok((Vec::new(), crate::package_check::Calls::default(), None));
             };
-            Ok(extract_file_plans_with_calls(
-                root, file, source, cache, settings,
-            ))
+            let (file_plans, calls) =
+                extract_file_plans_with_calls(root, file, source, cache, settings);
+            Ok((file_plans, calls, Some(source.to_owned())))
         },
     )?;
     let mut plans: Vec<PlanItem> = Vec::new();
     let mut merged_calls = crate::package_check::Calls::default();
-    for (file_plans, calls) in per_file {
+    let mut sources: Vec<Option<String>> = Vec::with_capacity(per_file.len());
+    for (file_plans, calls, source) in per_file {
         plans.extend(file_plans);
         merged_calls.merge(calls);
+        sources.push(source);
     }
     plans.extend(collect_package_check_plans(&workspace, &merged_calls)?);
+    plans.extend(collect_workspace_deletion_plans(
+        &workspace, paths, &files, &sources,
+    )?);
     plans.sort_by(|a, b| (&a.file, a.range.start, &a.rule).cmp(&(&b.file, b.range.start, &b.rule)));
     let total_plans = plans.len();
     let bundle = PlanBundle {
@@ -140,6 +145,91 @@ pub(crate) fn collect_plans_with_workspace(
         plans,
     };
     Ok((workspace, bundle))
+}
+
+fn collect_workspace_deletion_plans(
+    workspace: &Workspace,
+    paths: &[PathBuf],
+    files: &[PathBuf],
+    sources: &[Option<String>],
+) -> Result<Vec<PlanItem>> {
+    let pass =
+        crate::workspace_rules::run(&workspace.root, paths, &workspace.catalog, files, sources)?;
+    let source_by_file: BTreeMap<&Path, &str> = files
+        .iter()
+        .zip(sources.iter())
+        .filter_map(|(path, src)| Some((path.as_path(), src.as_deref()?)))
+        .collect();
+    let mut out = Vec::new();
+    for issue in pass.issues {
+        if issue.fix.is_some() {
+            continue;
+        }
+        let Some(kind) = issue.fix_plan else {
+            continue;
+        };
+        let Some(&src) = source_by_file.get(issue.file.as_path()) else {
+            continue;
+        };
+        let tree = syntax::parse(src);
+        let file_hash = sha256_hex(src.as_bytes());
+        let line = issue.position.map_or(1, |p| p.line);
+        let column = issue.position.map_or(1, |p| p.column);
+        let range = match kind {
+            crate::fix_spec::FixPlanKind::DeleteOrphanedModule => 0..src.len(),
+            crate::fix_spec::FixPlanKind::DeleteUnreferencedDef => {
+                let target_line = line.saturating_sub(1);
+                let mut offset = 0usize;
+                let mut found = 0..0;
+                for (idx, part) in src.split_inclusive('\n').enumerate() {
+                    if idx == target_line {
+                        let trimmed = part.trim_end_matches(['\r', '\n']);
+                        found = offset..offset + trimmed.len();
+                        break;
+                    }
+                    offset += part.len();
+                }
+                found
+            }
+            _ => continue,
+        };
+        let rule_name = issue.id.to_string();
+        let pid = plan_id_for(&rule_name, &issue.file, &range);
+        let holes = vec![HoleSpec {
+            name: "confirm_delete".to_owned(),
+            kind: "boolean".to_owned(),
+            choices: Vec::new(),
+            default: None,
+        }];
+        let evidence = match kind {
+            crate::fix_spec::FixPlanKind::DeleteOrphanedModule => json!({
+                "file": issue.file.display().to_string(),
+                "loc": src.lines().count(),
+                "top_level_definitions": top_level_definitions(&tree),
+            }),
+            crate::fix_spec::FixPlanKind::DeleteUnreferencedDef => json!({
+                "file": issue.file.display().to_string(),
+                "line": line,
+                "snippet": &src[range.clone()],
+            }),
+            _ => Value::Null,
+        };
+        out.push(PlanItem {
+            plan_id: pid,
+            kind: kind.as_str(),
+            rule: rule_name,
+            file: issue.file,
+            file_sha256: file_hash,
+            line,
+            column,
+            range,
+            message: issue.message,
+            holes,
+            evidence,
+            candidates: vec![json!({ "confirm_delete": true })],
+        });
+    }
+    Ok(out)
 }
 
 fn collect_package_check_plans(
@@ -373,6 +463,26 @@ fn build_plan_details(
             default_value,
             target,
         } => replace_node_details(node, choices, default_value.as_deref(), *target),
+        FixPlanSpec::DeleteOrphanedModule => (
+            vec![HoleSpec {
+                name: "confirm_delete".to_owned(),
+                kind: "boolean".to_owned(),
+                choices: Vec::new(),
+                default: None,
+            }],
+            json!({ "file": file.path.display().to_string(), "top_level_definitions": top_level_definitions(tree) }),
+            vec![json!({ "confirm_delete": true })],
+        ),
+        FixPlanSpec::DeleteUnreferencedDef => (
+            vec![HoleSpec {
+                name: "confirm_delete".to_owned(),
+                kind: "boolean".to_owned(),
+                choices: Vec::new(),
+                default: None,
+            }],
+            json!({ "snippet": node.text().into_owned() }),
+            vec![json!({ "confirm_delete": true })],
+        ),
         FixPlanSpec::RefactorBrief { contract, verify } => {
             refactor_brief_details(node, contract, verify.as_deref())
         }

@@ -31,7 +31,7 @@ use crate::suppression::FileSuppressions;
 use crate::untangle::{self, WorkspaceFileFacts};
 use crate::zones::{is_generated_content, is_minified_js};
 
-const CACHE_SUBDIR: &str = "workspace-facts-v3";
+const CACHE_SUBDIR: &str = "workspace-facts-v4";
 const MAX_FACT_ENTRIES: usize = 8192;
 
 /// Output of the Stage B workspace pass: emitted issues and suppression directive lines consumed.
@@ -51,6 +51,8 @@ struct CachedWorkspaceIssue {
     message: String,
     #[serde(default)]
     fix: Option<Applicability>,
+    #[serde(default)]
+    fix_plan: Option<crate::fix_spec::FixPlanKind>,
     help: Option<String>,
     related: Vec<RelatedLocation>,
     #[serde(default)]
@@ -67,6 +69,7 @@ impl From<&Issue> for CachedWorkspaceIssue {
             severity: issue.severity,
             message: issue.message.clone(),
             fix: issue.fix,
+            fix_plan: issue.fix_plan,
             help: issue.help.clone(),
             related: issue.related.clone(),
             symbol: issue.symbol.clone(),
@@ -84,7 +87,7 @@ impl From<CachedWorkspaceIssue> for Issue {
             severity: cached.severity,
             message: cached.message,
             fix: cached.fix,
-            fix_plan: None,
+            fix_plan: cached.fix_plan,
             help: cached.help,
             related: cached.related,
             symbol: cached.symbol,
@@ -241,7 +244,14 @@ pub(crate) fn run(
     }
 
     let first_target = root.join(&paths[0]);
-    let top = repo_tree::git_repository(&first_target);
+    let top = repo_tree::git_repository(&first_target).or_else(|| {
+        let base = if first_target.is_dir() {
+            first_target.clone()
+        } else {
+            root.to_path_buf()
+        };
+        fs::canonicalize(&base).ok().or(Some(base))
+    });
     let tree = Tree {
         top: top.as_deref(),
         shown_from: None,
@@ -531,6 +541,14 @@ fn build_workspace_issues(
                 }
             })
             .collect();
+        let fix = rule.workspace_fix.then_some(rule.fix).flatten();
+        let fix_plan = if fix.is_some() {
+            None
+        } else {
+            rule.fix_plan
+                .as_ref()
+                .map(crate::fix_spec::FixPlanSpec::kind)
+        };
         issues.push(Issue {
             id: rule.id.clone(),
             category: pack.rule_category(),
@@ -538,8 +556,8 @@ fn build_workspace_issues(
             position: primary_line.map(|line| Position { line, column: 1 }),
             severity: rule.severity_under(catalog.style),
             message: diagnostic.message,
-            fix: rule.workspace_fix.then_some(rule.fix).flatten(),
-            fix_plan: None,
+            fix,
+            fix_plan,
             help: pack
                 .page(rule.id.name())
                 .or_else(|| rule.config.url.clone()),
