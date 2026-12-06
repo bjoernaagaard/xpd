@@ -33,7 +33,8 @@ fn check_step(report: &AuditReport, paths: &str) -> Option<NextStep> {
     Some(NextStep::new(
         format!("xpd check {paths} --fail-on warning --format json"),
         format!(
-            "Fix every error and warning it lists. Run `xpd check {paths} --fix` first for the automatic fixes. \
+            "Fix every error and warning it lists. Run `xpd check {paths} --fix` (or add `--unsafe-fixes`, \
+             or run `xpd check {paths} --plan` and `--apply-plan`) for automatic fixes. \
              Keep a warning only when the code is right as written, with `# ast-grep-ignore: <pack>/<rule>` \
              on the line above. Then run `xpd check {paths} --strict-clean --format json` again."
         ),

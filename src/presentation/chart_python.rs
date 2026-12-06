@@ -1041,7 +1041,7 @@ fn inspect_plotly_template_and_labels(
             &format!("plotly-local-default-template\n{symbol}"),
             line,
             format!(
-                "`{written}` in `{symbol}` sets no template while another function styles locally, leaving this figure on Plotly's `#E5ECF6` default. Set `pio.templates.default = \"warm_editorial\"` (`xpd api xpd/recipe/plotly-chart`) or help the user pick a fitting non-tinted theme (Warm Editorial, Slate Dark, Soft Grid, or Transparent)."
+                "`{written}` in `{symbol}` sets no template while another function styles locally, leaving this figure on Plotly's `#E5ECF6` default. Set `pio.templates.default = \"warm_editorial\"` (`xpd find xpd/recipe/plotly-chart`) or help the user pick a fitting non-tinted theme (Warm Editorial, Slate Dark, Soft Grid, or Transparent)."
             ),
             2,
         );

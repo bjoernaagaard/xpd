@@ -615,7 +615,7 @@ fn inspect_plotly_spec(
             Kind::DefaultTemplate,
             "ts-plotly-default-template",
             line,
-            "Plotly chart sets no `layout.template` or `plot_bgcolor`, leaving Plotly's `#E5ECF6` default background and grid. Default to Warm Editorial (`xpd api xpd/recipe/plotly-chart`), or help the user pick or tailor a non-tinted theme (Warm Editorial, Slate Dark, Soft Grid, or Transparent).",
+            "Plotly chart sets no `layout.template` or `plot_bgcolor`, leaving Plotly's `#E5ECF6` default background and grid. Default to Warm Editorial (`xpd find xpd/recipe/plotly-chart`), or help the user pick or tailor a non-tinted theme (Warm Editorial, Slate Dark, Soft Grid, or Transparent).",
             2,
         );
         if (2..=6).contains(&traces.trace_count) && !traces.has(TRACE_DIRECT_TEXT) {
@@ -882,7 +882,7 @@ fn inspect_plotly_layout(
                 Kind::DefaultTemplate,
                 "ts-plotly-default-template",
                 line,
-                "Plotly layout leaves Plotly's default tinted background and grid. Default to Warm Editorial (`xpd api xpd/recipe/plotly-chart`), or help the user pick or tailor a non-tinted theme (Warm Editorial, Slate Dark, Soft Grid, or Transparent).",
+                "Plotly layout leaves Plotly's default tinted background and grid. Default to Warm Editorial (`xpd find xpd/recipe/plotly-chart`), or help the user pick or tailor a non-tinted theme (Warm Editorial, Slate Dark, Soft Grid, or Transparent).",
                 2,
             );
         }

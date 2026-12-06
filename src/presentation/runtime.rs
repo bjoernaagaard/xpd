@@ -937,7 +937,7 @@ fn check_plotly_template_and_coloraxis(
                 findings,
                 Kind::DefaultTemplate,
                 "default-template",
-                "Figure uses Plotly's default tinted background or unstyled template. Default to Warm Editorial (`xpd api xpd/recipe/plotly-chart`), or assist the user in picking or tailoring a non-tinted theme (Warm Editorial, Slate Dark, Soft Grid, or Transparent).",
+                "Figure uses Plotly's default tinted background or unstyled template. Default to Warm Editorial (`xpd find xpd/recipe/plotly-chart`), or assist the user in picking or tailoring a non-tinted theme (Warm Editorial, Slate Dark, Soft Grid, or Transparent).",
                 2,
             );
         }

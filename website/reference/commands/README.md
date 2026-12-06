@@ -7,7 +7,7 @@ Start with [`xpd check`](./check/), which lints Python files and writes fixes.
 
 ## The project's Python
 
-`profile`, `equiv`, `charts --adapter`, `tables --adapter`, `views --adapter`, `data-prep --adapter`, `time-series --adapter`, `feature-engineering --adapter`, `modeling --adapter`, `math-opt --adapter` and `dspy --adapter` run Python code, and `find` uses Python once to download
+`equiv`, `charts --adapter`, `tables --adapter`, `views --adapter`, `data-prep --adapter`, `time-series --adapter`, `feature-engineering --adapter`, `modeling --adapter`, `math-opt --adapter` and `dspy --adapter` run Python code, and `find` uses Python once to download
 its search model. xpd uses the first of these Pythons that it finds.
 
 1. The one in `$VIRTUAL_ENV`
@@ -17,5 +17,4 @@ its search model. xpd uses the first of these Pythons that it finds.
 ## Exit status
 
 Most commands exit 0 when they succeed and 2 when xpd cannot run, for example because a file
-cannot be read. A command that checks something, such as `check`, `rules run`, `rules test` and
-`equiv`, exits 1 when the check finds a problem. Each command page has the details.
+cannot be read. A command that checks something, such as `check` and `equiv`, exits 1 when the check finds a problem. Each command page has the details.

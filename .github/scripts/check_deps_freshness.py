@@ -1,10 +1,9 @@
-"""Check mise, npm, Cargo, and PyPI doctor tool pin freshness without silent skips.
+"""Check mise, npm, and Cargo dependency pin freshness without silent skips.
 
 Queries:
 - `mise outdated --bump --local --json` for all pinned tools in `mise.toml`
 - `npm outdated --prefix website --json` for website dependencies
 - crates.io sparse index for direct crates in `Cargo.toml` vs `Cargo.lock`
-- PyPI JSON API for `xpd doctor` tools (`ruff`, `ty`, `uv`, `pytest`)
 
 Pass `--fail-on-outdated` to exit 1 when any pin lags upstream.
 Pass `--upsert-issue` in scheduled CI to create or update one deduplicated tracking issue.

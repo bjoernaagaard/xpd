@@ -6,9 +6,9 @@ Read the full documentation at <https://xpd-docs.aagaardbs.workers.dev/>.
 
 ```mermaid
 flowchart LR
-    Code["Python, TSX, and Rust files"] --> Lint["Lint and audit (xpd check, audit, lsp)"]
-    Code --> Search["Search bundled APIs (xpd find, api)"]
-    Code --> Ledgers["Recorded workflows (quest, enhance, optimize, data, ML, charts)"]
+    Code["Python, TSX, and Rust files"] --> Lint["Lint, fix, and audit (xpd check, lsp)"]
+    Code --> Search["Search bundled APIs (xpd find)"]
+    Code --> Ledgers["Recorded workflows (quest, data, ML, optimization, charts, tables, views, dspy)"]
     Code --> Proof["Equivalence proof (xpd equiv)"]
     Code --> Agent["Agent tools (xpd mcp, plugin)"]
 ```
@@ -92,16 +92,15 @@ Run `xpd <command> -h` or read the [command reference](https://xpd-docs.aagaardb
 | Area | Commands | What they do |
 | --- | --- | --- |
 | Guided meta-workflow | `quest` | Clarify an open-ended goal and sequence workflows step by step |
-| Lint, audit, and editors | `check`, `audit`, `rules`, `lsp` | Lint files (including built-in `optimize`, `harden`, and `untangle` packs), aggregate read-only audits with `--since` regression gating, and serve editor diagnostics plus workspace structural hints |
-| Data, ML, and visual workflows | `data-prep`, `time-series`, `feature-engineering`, `modeling`, `math-opt`, `charts` | Guide and verify ingestion and scaling, time series diagnostics, feature engineering lift, model selection and calibration, numerical solvers, and charts or tables across ten visualization and table books |
-| Library lookup | `find`, `api` | Search bundled library symbols, rules, and playbooks with semantic and keyword ranking |
-| Data profiling and proof | `profile`, `equiv` | Profile data files and prove refactors preserve `result` |
-| Authoring | `rules new`, `rules test`, `rules run`, `rules outline` | Author custom ast-grep rules and map modules |
-| Integrations | `hook`, `mcp`, `doctor`, `skill`, `completions` | Run the 3-tool MCP server, strict-core and overlay Duroxide `doctor`, bundled agent skills, and shell completions |
+| Lint, fix, audit, and editors | `check`, `lsp` | Lint files (including built-in `optimize`, `harden`, and `untangle` packs), apply `--fix`, `--fix --unsafe-fixes`, or `--plan` / `--apply-plan`, run read-only audits with `--audit` / `--strict-clean` / `--since`, and serve editor diagnostics |
+| Data, ML, and visual workflows | `present`, `charts`, `tables`, `views`, `data-prep`, `time-series`, `feature-engineering`, `modeling`, `math-opt`, `dspy` | Guide and verify ingestion and scaling, time series diagnostics, feature engineering lift, model selection and calibration, numerical solvers, DSPy modules, and charts, tables, and views |
+| Library and rule lookup | `find` | Search bundled library symbols, rules, and playbooks, or inspect exact signatures and rule docs |
+| Equivalence proof | `equiv` | Prove refactors preserve `result` across isolated Python runs |
+| Integrations | `mcp`, `skill`, `completions` | Run the 3-tool MCP server, print bundled agent skills, and generate shell completions |
 
 ## Connect agents and editors
 
-Install the xpd plugin in Claude Code or Codex to check Python edits automatically and enable the 3-tool MCP server and all 3 bundled skills (`xpd`, `xpd-look`, `xpd-quest`) in one step.
+Install the xpd plugin in Claude Code or Codex to enable the 3-tool MCP server and all 3 bundled skills (`xpd`, `xpd-look`, `xpd-quest`) in one step.
 
 ```sh
 claude plugin marketplace add https://git.cafe/dynd/xpd.git
@@ -125,6 +124,5 @@ You may use `xpd` under MIT or Apache-2.0. Bundled recipes and dependencies keep
 | --- | --- | --- |
 | `xpd` source and playbooks | MIT or Apache-2.0 | `LICENSE-MIT`, `LICENSE-APACHE` |
 | Library recipes | Library license (MIT, BSD-3-Clause, Apache-2.0, or NCSA) | `licenses/` (`xpd find <recipe>` prints license and source) |
-| `option-ext` | MPL-2.0 | `licenses/option-ext-LICENSE.txt`, `licenses/option-ext-0.2.0-source.tar.gz` |
 | `libcst` | MIT and PSF-2.0 | `licenses/libcst-LICENSE` |
 | EmbeddingGemma (`xpd find` download) | Gemma Terms of Use (<https://ai.google.dev/gemma/terms>) | Downloaded on first `xpd find`, not shipped |

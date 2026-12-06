@@ -36,4 +36,4 @@ done
 printf 'Control: %s\nTreatment: %s\n' "$work/control" "$work/treatment"
 ```
 
-From either clone, run `xpd audit . --format json` and `uv run pytest`. To browse the shop, run `uv run python -m paper_shop browse writing blue`.
+From either clone, run `xpd check . --audit --format json` and `uv run pytest`. To browse the shop, run `uv run python -m paper_shop browse writing blue`.

@@ -290,7 +290,7 @@ impl RunJournal {
                          \"changes_interface\": false}}]}}, with the fixes in the order to make \
                          them, and run `xpd {cli} plan <file>`. When every finding is fixed or \
                          wrong for this code, run `xpd {cli} finish`, then \
-                         `xpd audit <paths> --strict-clean` for the next command."
+                         `xpd check <paths> --strict-clean` for the next command."
                     ),
                 };
             }

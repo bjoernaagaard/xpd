@@ -31,7 +31,7 @@ use crate::source::File;
 use crate::syntax::{self, Node, Root};
 use crate::workspace::Workspace;
 
-/// Result summary emitted by `xpd fix --apply-plan`.
+/// Result summary emitted by `xpd check --apply-plan`.
 #[derive(Debug, Serialize)]
 pub(crate) struct ApplyPlanReport {
     pub(crate) applied: usize,
@@ -150,7 +150,7 @@ fn load_verified_source(
     if let Some(expected_hash) = &answer.file_sha256 {
         ensure!(
             expected_hash == &item.file_sha256,
-            "{} changed since --plan was generated; re-run `xpd fix --plan`",
+            "{} changed since --plan was generated; re-run `xpd check --plan`",
             item.file.display()
         );
     }
@@ -163,7 +163,7 @@ fn load_verified_source(
             fs::read_to_string(&disk).with_context(|| format!("cannot read {}", disk.display()))?;
         ensure!(
             sha256_hex(src.as_bytes()) == item.file_sha256,
-            "{} changed since --plan was generated; re-run `xpd fix --plan`",
+            "{} changed since --plan was generated; re-run `xpd check --plan`",
             item.file.display()
         );
         originals.insert(disk.clone(), src.clone());
@@ -221,7 +221,7 @@ fn write_single_file_updates(
     Ok(count)
 }
 
-/// Applies one single-file plan in memory (used by `xpd rules verify-fixes --verify-plans`).
+/// Applies one single-file plan in memory (used by `xtask verify-fixes --verify-plans`).
 pub(crate) fn apply_plan_in_memory(
     spec: &FixPlanSpec,
     file: File<'_>,
@@ -254,6 +254,10 @@ fn build_spec_lookup(workspace: &Workspace) -> BTreeMap<(String, &'static str), 
             if let Some(spec) = &rule.fix_plan {
                 map.entry((rule.id.to_string(), spec.kind_name()))
                     .or_insert_with(|| spec.clone());
+            } else if pack.module == "optimize" {
+                let spec = crate::scan::optimize_refactor_brief(rule.id.name());
+                map.entry((rule.id.to_string(), spec.kind_name()))
+                    .or_insert(spec);
             }
         }
     }

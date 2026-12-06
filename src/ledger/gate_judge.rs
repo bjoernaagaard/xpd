@@ -1139,7 +1139,7 @@ pub(super) fn report_finish(journal: &RunJournal, surveyed: &MeasuredFinish) {
         .count();
     if outside > 0 {
         eprintln!(
-            "xpd: {outside} of the findings now came from commits outside the run. `xpd audit --strict-clean` still reports them"
+            "xpd: {outside} of the findings now came from commits outside the run. `xpd check --strict-clean` still reports them"
         );
     }
     eprintln!(

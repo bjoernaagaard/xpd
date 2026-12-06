@@ -1,4 +1,4 @@
-# The kinds that may stop a recorded run or `xpd audit --strict-clean` in the workflows that
+# The kinds that may stop a recorded run or `xpd check --strict-clean` in the workflows that
 # block on proven kinds only. One line per kind: `<workflow> <kind>`.
 # A kind enters this file when an oracle that can prove a finding wrong labelled at least 30 of
 # its findings across at least 2 repositories, at least 90% were right, and the lower end of

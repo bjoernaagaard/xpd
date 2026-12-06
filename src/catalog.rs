@@ -246,7 +246,7 @@ impl Catalog {
         for selector in &filters.rules {
             let modules = pack::selector_modules(selector, installed)?;
             if modules.is_empty() && !catalog.knows_selector(selector) {
-                bail!("no rule or package is named {selector}. `xpd rules` lists them");
+                bail!("no rule or package is named {selector}. `xpd find --kind rule` lists them");
             }
             selected.extend(modules);
         }
@@ -478,7 +478,7 @@ impl Catalog {
             .retain(|pack| pack.unused_suppression().is_none());
         for selector in &filters.rules {
             if !self.knows_selector(selector) {
-                bail!("no rule or package is named {selector}. `xpd rules` lists them");
+                bail!("no rule or package is named {selector}. `xpd find --kind rule` lists them");
             }
         }
         self.filters = filters.clone();

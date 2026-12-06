@@ -215,6 +215,27 @@ def check_zero_dead_zone(binary: str, env: dict[str, str], errors: list[str]) ->
     ]
     if dead:
         errors.append(f"dead-zone findings in optimize/untangle ({len(dead)}): {dead[:5]}")
+    opt_planned = [
+        item
+        for item in data.get("issues", [])
+        if item["package"] == "optimize" and item.get("fix") is None and item.get("fix_plan")
+    ]
+    if opt_planned:
+        plan_res = run_cmd(
+            [binary, "check", "samples", "--plan", "--rule", "optimize", "--format", "json"],
+            ROOT,
+            env,
+        )
+        if plan_res.returncode != 0:
+            errors.append(
+                f"`xpd check samples --plan --rule optimize` failed: rc={plan_res.returncode}"
+            )
+            return
+        emitted = json.loads(plan_res.stdout).get("total_plans", 0)
+        if emitted < len(opt_planned):
+            errors.append(
+                f"`--plan --rule optimize` emitted {emitted} plans, expected >= {len(opt_planned)}"
+            )
 
 
 def main() -> int:

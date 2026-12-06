@@ -123,7 +123,7 @@ metadata! {
     /// Rule matching and diagnostic emission are owned by a Rust analyzer instead of ast-grep.
     #[serde(default)]
     rust_analyzer: bool => "rustAnalyzer",
-    /// Rule fix is executed by the workspace codemod driver (`xpd fix --unsafe-fixes --workspace`).
+    /// Rule fix is executed by the workspace codemod driver (`xpd check --fix` / `--unsafe-fixes`).
     #[serde(default)]
     workspace_fix: bool => "workspaceFix",
 }

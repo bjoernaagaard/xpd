@@ -1317,16 +1317,22 @@ struct RustAnalyzerSink<'a> {
     found: &'a mut Vec<Found>,
 }
 
+struct AnalyzerLocation<'a> {
+    lines: &'a [usize],
+    primary_span: Option<std::ops::Range<usize>>,
+}
+
 impl RustAnalyzerSink<'_> {
     fn push_with_fix(
         &mut self,
         pack: &Pack,
         rule: &Rule,
-        lines: &[usize],
+        location: AnalyzerLocation<'_>,
         message: String,
         fix: Option<Fix>,
         fix_plan: Option<crate::rewrite::plan::FixPlanSpec>,
     ) {
+        let lines = location.lines;
         let primary_line = lines.first().copied().unwrap_or(1);
         if let Some(sup) = self.suppressions.as_ref()
             && let Some(dir_line) = sup.matching_directive_line(primary_line, &rule.id)
@@ -1346,7 +1352,9 @@ impl RustAnalyzerSink<'_> {
                 message: "Also computed here".to_owned(),
             })
             .collect();
-        let range = line_byte_range(self.src, primary_line);
+        let range = location
+            .primary_span
+            .unwrap_or_else(|| line_byte_range(self.src, primary_line));
         let fix_plan_name = fix_plan
             .as_ref()
             .map(crate::rewrite::plan::FixPlanSpec::kind_name);
@@ -1375,7 +1383,7 @@ impl RustAnalyzerSink<'_> {
     }
 }
 
-fn optimize_refactor_brief(rule: &str) -> crate::rewrite::plan::FixPlanSpec {
+pub(crate) fn optimize_refactor_brief(rule: &str) -> crate::rewrite::plan::FixPlanSpec {
     let contract = match rule {
         "repeated-call" => {
             "Hoist the repeated pure call into one local variable at the lowest safe enclosing scope and reuse it without changing control-flow or exception semantics."
@@ -1453,7 +1461,17 @@ fn append_rust_analyzer_findings(
             crate::discover::check_non_python_file(file.path, language, parsed.root)
         {
             if let Some(&rule) = rules.get(rule_name) {
-                sink.push_with_fix(pack, rule, &[line], message, None, None);
+                sink.push_with_fix(
+                    pack,
+                    rule,
+                    AnalyzerLocation {
+                        lines: &[line],
+                        primary_span: None,
+                    },
+                    message,
+                    None,
+                    None,
+                );
             }
         }
     }
@@ -1516,7 +1534,17 @@ fn push_optimize_and_harden(
                 )
                 .filter(|f| edits.includes(f.level));
                 let fix_plan = fix.is_none().then(|| optimize_refactor_brief(finding.rule));
-                sink.push_with_fix(pack, rule, &finding.lines, finding.message, fix, fix_plan);
+                sink.push_with_fix(
+                    pack,
+                    rule,
+                    AnalyzerLocation {
+                        lines: &finding.lines,
+                        primary_span: finding.spans.first().cloned(),
+                    },
+                    finding.message,
+                    fix,
+                    fix_plan,
+                );
             }
         }
     }
@@ -1547,7 +1575,17 @@ fn push_optimize_and_harden(
                     line,
                 )
                 .filter(|f| edits.includes(f.level));
-                sink.push_with_fix(pack, rule, &[line], message, fix, None);
+                sink.push_with_fix(
+                    pack,
+                    rule,
+                    AnalyzerLocation {
+                        lines: &[line],
+                        primary_span: None,
+                    },
+                    message,
+                    fix,
+                    None,
+                );
             }
         }
     }

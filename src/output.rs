@@ -39,7 +39,7 @@ pub(crate) fn truncate_chars(text: &str, max: usize, ellipsis: &str) -> String {
     format!("{cut}{ellipsis}")
 }
 
-/// How `graph`, `rules`, `find`, `api`, `rules new` and `rules test` print what they found.
+/// How `check`, `find`, and ledger commands print what they found.
 #[derive(Debug, Clone, Copy, ValueEnum)]
 pub(crate) enum Format {
     Text,

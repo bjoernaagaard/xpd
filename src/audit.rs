@@ -633,12 +633,12 @@ fn format_text(report: &AuditReport) -> String {
         Some(commit) => {
             let _ = writeln!(
                 out,
-                "xpd audit ({}) since {commit}",
+                "xpd check --audit ({}) since {commit}",
                 report.paths.join(", ")
             );
         }
         None => {
-            let _ = writeln!(out, "xpd audit ({})", report.paths.join(", "));
+            let _ = writeln!(out, "xpd check --audit ({})", report.paths.join(", "));
         }
     }
     let check_delta = format_delta(report.check.was, report.check.fresh, report.check.resolved);

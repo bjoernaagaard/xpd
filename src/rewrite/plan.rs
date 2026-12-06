@@ -181,7 +181,7 @@ pub(crate) struct HoleSpec {
     pub(crate) default: Option<Value>,
 }
 
-/// One typed-hole fix plan emitted by `xpd fix --plan`.
+/// One typed-hole fix plan emitted by `xpd check --plan`.
 #[derive(Debug, Clone, Serialize)]
 pub(crate) struct PlanItem {
     pub(crate) plan_id: String,
@@ -215,7 +215,7 @@ pub(crate) struct PlanAnswer {
     pub(crate) params: BTreeMap<String, Value>,
 }
 
-/// Batched answers submitted to `xpd fix --apply-plan`.
+/// Batched answers submitted to `xpd check --apply-plan`.
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub(crate) struct AnswerBundle {
     pub(crate) answers: Vec<PlanAnswer>,
