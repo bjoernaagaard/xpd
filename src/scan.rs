@@ -1963,6 +1963,7 @@ impl FixContext<'_, '_> {
                     .iter()
                     .any(|requested| name.name == requested)
                     && written(name)
+                    && !name.written_in(matched.text().as_bytes())
             })
         {
             return None;

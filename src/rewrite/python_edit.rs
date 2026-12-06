@@ -465,7 +465,20 @@ pub(super) fn stmt_line_range(stmt: &Node<'_>, source: &str) -> Range<usize> {
 
 /// Returns the end byte offset of `node`'s line when trailing text is blank or a comment.
 pub(super) fn line_end_after(node: &Node<'_>, source: &str) -> Option<usize> {
-    let after = node.range().end;
+    let mut after = node.range().end;
+    if source
+        .get(..after)
+        .is_some_and(|prefix| prefix.ends_with('\n'))
+    {
+        after = after.saturating_sub(1);
+        if source
+            .get(..after)
+            .is_some_and(|prefix| prefix.ends_with('\r'))
+        {
+            after = after.saturating_sub(1);
+        }
+        return Some(after);
+    }
     let tail = source.get(after..)?.split('\n').next()?;
     if !tail.trim().is_empty() && !tail.trim_start().starts_with('#') {
         return None;

@@ -817,6 +817,16 @@ fn column_loop_to_long_for(loop_node: &Node<'_>, source: &str) -> Option<Vec<Rep
     ])
 }
 
+fn loop_escapes_before_post_concat(loop_node: &Node<'_>) -> bool {
+    loop_node.dfs().any(|n| {
+        matches!(
+            n.kind().as_ref(),
+            "return_statement" | "yield" | "raise_statement" | "function_definition" | "await"
+        ) || (n.kind() == "else_clause"
+            && n.parent().is_some_and(|p| p.range() == loop_node.range()))
+    })
+}
+
 pub(super) fn pandas_concat_in_loop(
     matched: &NodeMatch<'_, StrDoc<SupportLang>>,
     source: &str,
@@ -862,7 +872,9 @@ pub(super) fn pandas_concat_in_loop(
     let loop_node = stmt
         .ancestors()
         .find(|a| matches!(a.kind().as_ref(), "for_statement" | "while_statement"))?;
-    if loop_has_control_escape(&loop_node) || count_identifier_uses(&loop_node, &out_text) != 2 {
+    if loop_escapes_before_post_concat(&loop_node)
+        || count_identifier_uses(&loop_node, &out_text) != 2
+    {
         return None;
     }
     let indent = indent_of(source, &loop_node)?;
@@ -906,30 +918,39 @@ pub(super) fn pandas_csv_round_trip(
         return None;
     }
     let path_text = path_node.text().into_owned();
-    let scope = enclosing_scope(write_call).unwrap_or_else(|| write_call.root().root());
+    let mut scope = enclosing_scope(write_call).unwrap_or_else(|| write_call.root().root());
     scope_allows_rewrite(&scope)?;
     let mut edits = vec![Replacement {
         range: write_attr.range(),
         text: "to_parquet".to_owned(),
     }];
-    let mut found_read = false;
-    for node in scope.dfs() {
-        if node.kind() == "call"
-            && let Some(func) = node.field("function").filter(|f| f.kind() == "attribute")
-            && let Some(attr) = func.field("attribute").filter(|a| a.text() == "read_csv")
-            && let Some((r_pos, r_kw)) = call_args(&node)
-            && r_pos.len() == 1
-            && r_pos[0].text() == path_text
-        {
-            if !r_kw.is_empty() {
-                return None;
+    let collect_reads = |search_root: &Node<'_>, edits: &mut Vec<Replacement>| -> Option<bool> {
+        let mut found = false;
+        for node in search_root.dfs() {
+            if node.kind() == "call"
+                && let Some(func) = node.field("function").filter(|f| f.kind() == "attribute")
+                && let Some(attr) = func.field("attribute").filter(|a| a.text() == "read_csv")
+                && let Some((r_pos, r_kw)) = call_args(&node)
+                && r_pos.len() == 1
+                && r_pos[0].text() == path_text
+            {
+                if !r_kw.is_empty() {
+                    return None;
+                }
+                found = true;
+                edits.push(Replacement {
+                    range: attr.range(),
+                    text: "read_parquet".to_owned(),
+                });
             }
-            found_read = true;
-            edits.push(Replacement {
-                range: attr.range(),
-                text: "read_parquet".to_owned(),
-            });
         }
+        Some(found)
+    };
+    let mut found_read = collect_reads(&scope, &mut edits)?;
+    if !found_read && path_node.kind() == "string" {
+        scope = write_call.root().root();
+        scope_allows_rewrite(&scope)?;
+        found_read = collect_reads(&scope, &mut edits)?;
     }
     if !found_read {
         return None;

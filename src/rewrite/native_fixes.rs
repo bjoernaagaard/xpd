@@ -563,18 +563,29 @@ fn fix_flaky_python(root: &Root, src: &str, line: usize) -> Option<Vec<Replaceme
         if node.kind() == "call"
             && let Some(func) = node.field("function")
             && let Some(args) = node.field("arguments")
-            && args.named_children().next().is_none()
         {
-            let ftext = func.text();
-            if ftext.ends_with("Random")
-                || ftext.ends_with("default_rng")
-                || ftext.ends_with("RandomState")
-            {
-                let close = args.range().end.checked_sub(1)?;
-                return Some(vec![Replacement {
-                    range: close..close,
-                    text: "0".to_owned(),
-                }]);
+            if args.named_children().next().is_none() {
+                let ftext = func.text();
+                if ftext.ends_with("Random")
+                    || ftext.ends_with("default_rng")
+                    || ftext.ends_with("RandomState")
+                {
+                    let close = args.range().end.checked_sub(1)?;
+                    return Some(vec![Replacement {
+                        range: close..close,
+                        text: "0".to_owned(),
+                    }]);
+                }
+            }
+            let var = fresh_local(src, "rng");
+            if let Some(edits) = crate::rewrite::rng_migrate::migrate_scope_rng_with_params(
+                &node,
+                src,
+                crate::rewrite::rng_migrate::RngScopeMode::Local,
+                "0",
+                &var,
+            ) {
+                return Some(edits);
             }
         }
     }
