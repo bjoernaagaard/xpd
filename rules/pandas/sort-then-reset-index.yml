@@ -39,13 +39,13 @@ rule:
           field: arguments
           has: { kind: keyword_argument, has: { field: name, regex: ^(ignore_index|inplace|axis)$ } }
 constraints:
-  M: { regex: ^(sort_values|sort_index|drop_duplicates|dropna|explode|sample)$ }
+  M: { regex: ^(sort_values|sort_index|dropna)$ }
   X: { not: { regex: '\.groupby\(' } }
 fix: $X.$M($$$A, ignore_index=True)
 metadata:
   fix: unsafe
   since: "2.0"
-  unlessFrame: { X: pandas }
+  unlessFrame: { X: frame }
 ---
 id: sort-then-reset-index
 language: python
@@ -65,13 +65,36 @@ rule:
           field: arguments
           has: { kind: keyword_argument, has: { field: name, regex: ^(ignore_index|inplace|axis)$ } }
 constraints:
-  M: { regex: ^(sort_values|sort_index|drop_duplicates|dropna|explode|sample)$ }
+  M: { regex: ^(drop_duplicates|explode|sample)$ }
+  X: { not: { regex: '\.groupby\(' } }
+fix: $X.$M($$$A, ignore_index=True)
+metadata: { fix: unsafe, since: "2.0" }
+---
+id: sort-then-reset-index
+language: python
+severity: info
+message: Pass ignore_index=True to $M instead of calling reset_index(drop=True) afterwards.
+rule:
+  pattern: $X.$M($$$A).reset_index(drop=True)
+  has:
+    field: function
+    has: { field: object, has: { field: arguments, has: { regex: '^[^(),]' } } }
+  not:
+    has:
+      field: function
+      has:
+        field: object
+        has:
+          field: arguments
+          has: { kind: keyword_argument, has: { field: name, regex: ^(ignore_index|inplace|axis)$ } }
+constraints:
+  M: { regex: ^(sort_values|sort_index|dropna)$ }
   X: { not: { regex: '\.groupby\(' } }
 fix: $X.$M($$$A, ignore_index=True)
 metadata:
   fix: safe
   since: "2.0"
-  frame: { X: pandas }
+  frame: { X: frame }
 ---
 id: sort-then-reset-index
 language: python
@@ -90,13 +113,13 @@ severity: info
 message: Pass ignore_index=True to $M instead of calling reset_index(drop=True) afterwards.
 rule: { pattern: $X.$M().reset_index(drop=True) }
 constraints:
-  M: { regex: ^(sort_values|sort_index|drop_duplicates|dropna|explode|sample)$ }
+  M: { regex: ^(sort_values|sort_index|dropna)$ }
   X: { not: { regex: '\.groupby\(' } }
 fix: $X.$M(ignore_index=True)
 metadata:
   fix: unsafe
   since: "2.0"
-  unlessFrame: { X: pandas }
+  unlessFrame: { X: frame }
 ---
 id: sort-then-reset-index
 language: python
@@ -104,10 +127,21 @@ severity: info
 message: Pass ignore_index=True to $M instead of calling reset_index(drop=True) afterwards.
 rule: { pattern: $X.$M().reset_index(drop=True) }
 constraints:
-  M: { regex: ^(sort_values|sort_index|drop_duplicates|dropna|explode|sample)$ }
+  M: { regex: ^(drop_duplicates|explode|sample)$ }
+  X: { not: { regex: '\.groupby\(' } }
+fix: $X.$M(ignore_index=True)
+metadata: { fix: unsafe, since: "2.0" }
+---
+id: sort-then-reset-index
+language: python
+severity: info
+message: Pass ignore_index=True to $M instead of calling reset_index(drop=True) afterwards.
+rule: { pattern: $X.$M().reset_index(drop=True) }
+constraints:
+  M: { regex: ^(sort_values|sort_index|dropna)$ }
   X: { not: { regex: '\.groupby\(' } }
 fix: $X.$M(ignore_index=True)
 metadata:
   fix: safe
   since: "2.0"
-  frame: { X: pandas }
+  frame: { X: frame }

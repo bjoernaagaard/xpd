@@ -17,6 +17,8 @@ The rule reports `applymap`, `fillna(method=)`, frequencies such as `"M"`, `"H"`
 
 The safe fix writes `map`, `"ME"`, `"h"`, `"min"`, a Timedelta unit such as `"min"` for `"T"`, `sep=r"\s+"`, `lineterminator=`, `sep=` for a separator passed by position, `is_monotonic_increasing`, `np.` for `pd.np.` and `pd.json_normalize`. The unsafe fix writes `ffill()` and `bfill()`, which label and order the rows of a group-by differently, `"M"` in `resample`, `dt.isocalendar().week`, `writer.close()`, `pd.Series(x).value_counts()`, the alias in a comparison with `infer_freq` or `freqstr`, and these forms, which raise on pandas 3: dropping `delim_whitespace=False`, `verbose`, `infer_datetime_format`, `mangle_dupe_cols`, `squeeze=False`, `encoding` of `to_excel` and `freq` of `pd.Timestamp`, `.squeeze("columns")` for `squeeze=True`, `(s - s.mean()).abs().mean()` for `mad()`, `to_numpy()` for `as_matrix()`, `.loc` for `.ix`, `pd.Index(data, dtype="int64")` for `pd.Int64Index(data)`, `from pandas import json_normalize`, `items()`, `ffill()` for `pad()`, `is_monotonic_increasing` for `is_lexsorted()`, `inclusive=` for `closed="left"` or `"right"`, `ValueError` added to a handler of the pytz errors, `dt.days` and `dt.normalize()` for a cast to a day unit. The other forms have no fix, and the comment above each of them in the rule file says why.
 
+When the file proves that the receiver is a DataFrame or a Series, and not a group-by, the fixes `ffill()` and `bfill()` for `fillna(method=)`, `items()` for `iteritems()` and `ffill()` for `pad()` are safe, because before pandas 3 the old and the new call ran the same code.
+
 The rule also reports the code in the table, and each form raises on pandas 3.1.
 
 | Kind | Reported code |

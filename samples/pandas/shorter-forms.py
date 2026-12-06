@@ -78,6 +78,9 @@ def sort_then_reset_index_on_a_made_frame(df):
         made.sort_values("b").reset_index(drop=True),  # xpd: sort-then-reset-index
         made["k"].drop_duplicates().reset_index(drop=True),  # xpd: sort-then-reset-index
         made[made["a"] > 50].dropna().reset_index(drop=True),  # xpd: sort-then-reset-index
+        made.set_index("a").iloc[:0].sort_values("b").reset_index(drop=True),  # xpd: sort-then-reset-index
+        made.set_index("a").iloc[:0].dropna().reset_index(drop=True),  # xpd: sort-then-reset-index
+        made.set_index("a").iloc[:0].drop_duplicates().reset_index(drop=True),  # xpd: sort-then-reset-index
     )
 
 

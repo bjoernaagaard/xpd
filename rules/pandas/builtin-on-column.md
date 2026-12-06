@@ -16,3 +16,5 @@ The rule reports `sum(df["a"])`, `len(set(df["k"]))`, `sum(df["a"] > 50)`, `set(
 The unsafe fix writes `df["a"].sum()`, `df["k"].nunique()`, `df["k"].nunique(dropna=False)` for `len(df["k"].unique())`, `(df["a"] > 50).sum()`, `set(df["k"].unique())`, `df["a"].tolist()`, `df["a"].to_numpy()`, and `df["k"].value_counts()` for `Counter`, which returns a Series sorted by count where `Counter` returned a dict, and leaves out the missing values.
 
 The fix is unsafe, because the column methods skip missing values and the builtins did not.
+
+`xpd check --fix` writes `s.nunique(dropna=False)` for `len(s.unique())` when the file proves that `s` is a Series or an Index, such as `pd.Series(...)`, `df.index` or `df.columns` of a proven frame. `nunique(dropna=False)` counts the same distinct values as `len(unique())`, missing values included. A column read as `df.k` stays unsafe, because a frame with two columns named `k` returns a DataFrame there.
