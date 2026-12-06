@@ -277,9 +277,9 @@ constraints:
   F: {regex: ^lombscargle$}
 metadata:
   fixPlan:
-    kind: injectCallArg
-    targetKwarg: normalize
-    defaultValue: "False"
+    kind: replaceNode
+    target: call
+    example: "signal.lombscargle(t, y, freqs, precenter=False, normalize=True)"
 ---
 id: deprecated-argument
 language: python
@@ -464,11 +464,9 @@ constraints:
   F: {regex: ^qr$}
 metadata:
   fixPlan:
-    kind: replaceCallArgs
-    slots:
-      - name: mode
-        kwarg: mode
-        default: "'full'"
+    kind: replaceNode
+    target: call
+    example: "linalg.qr(a, overwrite_a=False, mode='full')"
 ---
 id: deprecated-argument
 language: python
@@ -660,11 +658,9 @@ constraints:
 metadata:
   since: '1.17'
   fixPlan:
-    kind: replaceCallArgs
-    slots:
-      - name: variant
-        kwarg: variant
-        default: "'midrank'"
+    kind: replaceNode
+    target: call
+    example: "stats.anderson_ksamp(samples, variant='midrank')"
 ---
 id: deprecated-argument
 language: python

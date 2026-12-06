@@ -4,6 +4,28 @@ severity: error
 message: Keep the rolling window within the declared panel groups.
 rule:
   pattern: $INPUT.rolling($$$WINDOW)
+  not:
+    any:
+      - inside:
+          stopBy: end
+          kind: call
+          has:
+            field: function
+            kind: attribute
+            has:
+              field: attribute
+              regex: '^(transform|apply)$'
+      - has:
+          field: function
+          kind: attribute
+          has:
+            field: object
+            has:
+              stopBy: end
+              kind: attribute
+              has:
+                field: attribute
+                regex: '^groupby$'
 metadata:
   fixPlan:
     kind: chainReceiverMethod

@@ -84,8 +84,8 @@ utils:
 metadata:
   fixPlan:
     kind: replaceNode
-    target: callee
-    defaultValue: "make_pipeline"
+    target: call
+    example: "make_pipeline(StandardScaler(), LogisticRegression())"
 ---
 id: pipeline-step-form
 language: python

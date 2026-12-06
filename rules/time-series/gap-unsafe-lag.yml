@@ -10,6 +10,14 @@ rule:
     has:
       field: attribute
       regex: '^(shift|rolling|diff|pct_change|ewm|rolling_(mean|sum|std|var|min|max|median|quantile|skew))$'
+  not:
+    has:
+      field: arguments
+      has:
+        kind: keyword_argument
+        has:
+          field: name
+          regex: '^(freq|times)$'
 metadata:
   fixPlan:
     kind: chainReceiverMethod

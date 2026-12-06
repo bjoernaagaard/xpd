@@ -157,10 +157,8 @@ utils:
       - not: { has: { field: arguments, has: { kind: call, not: { kind: keyword_argument }, has: { field: function, kind: attribute, has: { field: attribute, regex: '^fit$' } } } } }
 metadata:
   fixPlan:
-    kind: injectCallArg
-    targetKwarg: prefit
-    replaceExisting: true
-    defaultValue: "False"
+    kind: refactorBrief
+    contract: "Pass prefit=False when constructing the MAPIE conformal wrapper, or drop .fit() and call .conformalize() with an already-fitted estimator."
 ---
 id: prefit-estimator-not-fitted
 language: python

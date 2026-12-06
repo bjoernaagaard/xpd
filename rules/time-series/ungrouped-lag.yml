@@ -13,6 +13,44 @@ rule:
         has:
           field: attribute
           regex: '^(shift|rolling|diff|transform|MLForecast)$'
+  not:
+    any:
+      - has:
+          field: function
+          kind: attribute
+          has:
+            field: object
+            has:
+              stopBy: end
+              kind: attribute
+              has:
+                field: attribute
+                regex: '^groupby$'
+      - all:
+          - has:
+              field: function
+              regex: '(^|\.)MLForecast$'
+          - inside:
+              stopBy: end
+              kind: module
+              has:
+                stopBy: end
+                kind: call
+                all:
+                  - has:
+                      field: function
+                      kind: attribute
+                      has:
+                        field: attribute
+                        regex: '^fit$'
+                  - has:
+                      field: arguments
+                      has:
+                        stopBy: end
+                        kind: attribute
+                        has:
+                          field: attribute
+                          regex: '^sort_values$'
 metadata:
   fixPlan:
     kind: chainReceiverMethod

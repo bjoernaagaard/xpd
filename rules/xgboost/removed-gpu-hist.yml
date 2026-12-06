@@ -24,14 +24,9 @@ rule:
     - not: { any: [{ matches: expected-failure }, { matches: xgboost-version-guard }, { matches: simple-migration }] }
 metadata:
   fixPlan:
-    kind: replaceCallArgs
-    slots:
-      - name: tree_method
-        kwarg: tree_method
-        default: '"hist"'
-      - name: device
-        kwarg: device
-        default: '"cuda"'
+    kind: replaceNode
+    target: call
+    example: 'xgb.train({**params, "tree_method": "hist", "device": "cuda"}, dtrain)'
   since: '3.1.0'
   holds:
     FN: { any: [{ kind: identifier }, { kind: attribute }] }

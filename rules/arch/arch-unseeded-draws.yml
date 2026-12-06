@@ -146,6 +146,5 @@ utils:
 metadata:
   since: "5.0"
   fixPlan:
-    kind: injectCallArg
-    targetKwarg: seed
-    defaultValue: "0"
+    kind: refactorBrief
+    contract: "Give the arch model a seeded distribution such as Normal(seed=0) when constructing it before calling simulate()."

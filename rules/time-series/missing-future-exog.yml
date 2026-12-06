@@ -13,6 +13,14 @@ rule:
         has:
           field: attribute
           regex: '^(predict|forecast)$'
+  not:
+    has:
+      field: arguments
+      has:
+        kind: keyword_argument
+        has:
+          field: name
+          regex: '^(X_df|futr_df|exog)$'
 metadata:
   fixPlan:
     kind: injectCallArg

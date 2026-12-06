@@ -486,9 +486,9 @@ constraints:
   F: {regex: ^(bicg|bicgstab|cg|cgs|gmres|lgmres|gcrotmk|minres|qmr|tfqmr)$}
 metadata:
   fixPlan:
-    kind: injectCallArg
-    targetKwarg: rtol
-    defaultValue: "1e-5"
+    kind: replaceNode
+    target: call
+    example: "scipy.sparse.linalg.bicgstab(a, b, rtol=1e-5)"
 ---
 id: removed-keyword
 language: python
@@ -2571,8 +2571,6 @@ constraints:
   F: {regex: ^(cdist|pdist)$}
 metadata:
   fixPlan:
-    kind: chooseKwargEnum
-    kwarg: metric
-    replaceExisting: true
-    choices:
-      - "'minkowski'"
+    kind: replaceNode
+    target: call
+    example: "cdist(XA, XB, metric='minkowski', p=2, w=weights)"

@@ -1472,7 +1472,12 @@ pub(crate) fn rename_symbol_details(node: &Node<'_>) -> (Vec<HoleSpec>, Value, V
     } else {
         node.text().into_owned()
     };
-    let suggested = format!("{old}_record");
+    let suggested = match old.split_once('_') {
+        Some((_, rest)) if !rest.is_empty() && !rest.starts_with(|c: char| c.is_ascii_digit()) => {
+            format!("{rest}_value")
+        }
+        _ => "renamed_symbol".to_owned(),
+    };
     let holes = vec![HoleSpec {
         name: "new_name".to_owned(),
         kind: "identifier".to_owned(),

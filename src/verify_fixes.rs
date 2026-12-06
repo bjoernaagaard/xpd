@@ -48,6 +48,7 @@ enum Kind {
     Parse,
     Idempotence,
     PlanApply,
+    PlanNotCleared,
     UnfixedRule,
     DeadZone,
     DualMode,
@@ -65,6 +66,7 @@ struct FileResult {
     modified: bool,
     by_rule: BTreeMap<String, usize>,
     plans_verified: usize,
+    brief_plans: usize,
     failures: Vec<Failure>,
 }
 
@@ -212,6 +214,111 @@ fn check_file_exclusivity(
     }
 }
 
+struct PlanVerifyCtx<'a, 'c> {
+    file: File<'a>,
+    original: &'a str,
+    cache: &'a ScanCache<'c>,
+    settings: &'a crate::settings::Settings,
+}
+
+fn verify_single_plan(
+    ctx: &PlanVerifyCtx<'_, '_>,
+    spec: &crate::fix_spec::FixPlanSpec,
+    item: &crate::fix_plan::plan::PlanItem,
+    candidate: &serde_json::Map<String, serde_json::Value>,
+    before_count: usize,
+    result: &mut FileResult,
+) {
+    let params: BTreeMap<String, serde_json::Value> = candidate
+        .iter()
+        .map(|(k, v)| (k.clone(), v.clone()))
+        .collect();
+    let answer = crate::fix_plan::plan::PlanAnswer {
+        plan_id: item.plan_id.clone(),
+        file_sha256: Some(item.file_sha256.clone()),
+        params,
+    };
+    match crate::fix_plan::plan_apply::apply_plan_in_memory(
+        spec,
+        ctx.file,
+        ctx.original,
+        &item.range,
+        &answer,
+    ) {
+        Ok(after) => {
+            if !accepts_rewrite(ctx.file.path, ctx.original, &after) {
+                result.failures.push(Failure {
+                    file: ctx.file.path.to_owned(),
+                    kind: Kind::PlanApply,
+                    detail: format!(
+                        "plan {} ({}) produced invalid syntax",
+                        item.plan_id, item.rule
+                    ),
+                });
+                return;
+            }
+            let is_rust_analyzer = ctx.cache.catalog().packs.iter().any(|pack| {
+                pack.rules
+                    .iter()
+                    .any(|rule| rule.rust_analyzer && rule.id.to_string() == item.rule)
+            });
+            let after_mode = if is_rust_analyzer {
+                crate::scan::ReportMode::Full
+            } else {
+                crate::scan::ReportMode::FindingsOnly
+            };
+            let after_catalog = ctx
+                .cache
+                .catalog()
+                .with_rules_filter(vec![item.rule.clone()]);
+            let after_cache = ScanCache::new(&after_catalog);
+            let after_tree = crate::syntax::parse(&after);
+            let after_linted =
+                after_cache.report_parsed(ctx.file, &after, &after_tree, ctx.settings, after_mode);
+            let after_count = after_linted
+                .found
+                .iter()
+                .filter(|f| f.id().to_string() == item.rule)
+                .count();
+            let target_line_cleared = matches!(
+                spec,
+                crate::fix_spec::FixPlanSpec::InsertStatementBefore { .. }
+            ) && {
+                let added_lines = after
+                    .lines()
+                    .count()
+                    .saturating_sub(ctx.original.lines().count());
+                let shifted_line = item.line + added_lines;
+                !after_linted.found.iter().any(|f| {
+                    f.id().to_string() == item.rule
+                        && f.raw_issue()
+                            .position
+                            .is_some_and(|p| p.line == shifted_line)
+                })
+            };
+            if after_count < before_count || target_line_cleared {
+                result.plans_verified += 1;
+            } else {
+                result.failures.push(Failure {
+                    file: ctx.file.path.to_owned(),
+                    kind: Kind::PlanNotCleared,
+                    detail: format!(
+                        "plan {} ({}) applied cleanly but left {after_count} diagnostic(s) (was {before_count})",
+                        item.plan_id, item.rule
+                    ),
+                });
+            }
+        }
+        Err(error) => {
+            result.failures.push(Failure {
+                file: ctx.file.path.to_owned(),
+                kind: Kind::PlanApply,
+                detail: format!("plan {} ({}) failed: {error:#}", item.plan_id, item.rule),
+            });
+        }
+    }
+}
+
 fn verify_file_plans(
     root: &std::path::Path,
     file: File<'_>,
@@ -234,20 +341,27 @@ fn verify_file_plans(
     if plans.is_empty() {
         return;
     }
-    let specs: BTreeMap<(String, usize, usize), crate::fix_spec::FixPlanSpec> = linted
-        .found
-        .into_iter()
-        .filter_map(|f| {
-            let key = (f.id().to_string(), f.range.start, f.range.end);
-            let spec = f.fix_plan?;
-            Some((key, spec))
-        })
-        .collect();
+    let mut before_counts: BTreeMap<String, usize> = BTreeMap::new();
+    let mut specs: BTreeMap<(String, usize, usize), crate::fix_spec::FixPlanSpec> = BTreeMap::new();
+    for f in linted.found {
+        let rule_name = f.id().to_string();
+        *before_counts.entry(rule_name.clone()).or_default() += 1;
+        if let Some(spec) = f.fix_plan {
+            specs.insert((rule_name, f.range.start, f.range.end), spec);
+        }
+    }
+    let plan_ctx = PlanVerifyCtx {
+        file,
+        original,
+        cache,
+        settings,
+    };
     for item in plans {
         let Some(spec) = specs.get(&(item.rule.clone(), item.range.start, item.range.end)) else {
             continue;
         };
         if matches!(spec, crate::fix_spec::FixPlanSpec::RefactorBrief { .. }) {
+            result.brief_plans += 1;
             continue;
         }
         let Some(candidate) = item
@@ -255,50 +369,31 @@ fn verify_file_plans(
             .first()
             .and_then(serde_json::Value::as_object)
         else {
+            if matches!(
+                spec,
+                crate::fix_spec::FixPlanSpec::ReplaceNode {
+                    choices,
+                    default_value,
+                    ..
+                } if !choices.is_empty() || default_value.is_some()
+            ) {
+                result.failures.push(Failure {
+                    file: file.path.to_owned(),
+                    kind: Kind::PlanApply,
+                    detail: format!(
+                        "plan {} ({}) declared choices/defaultValue but emitted no candidate",
+                        item.plan_id, item.rule
+                    ),
+                });
+            }
             continue;
         };
         if matches!(spec, crate::fix_spec::FixPlanSpec::RenameModule) {
             verify_rename_module_plan(root, file, &item, candidate, result);
             continue;
         }
-        let params: BTreeMap<String, serde_json::Value> = candidate
-            .iter()
-            .map(|(k, v)| (k.clone(), v.clone()))
-            .collect();
-        let answer = crate::fix_plan::plan::PlanAnswer {
-            plan_id: item.plan_id.clone(),
-            file_sha256: Some(item.file_sha256.clone()),
-            params,
-        };
-        match crate::fix_plan::plan_apply::apply_plan_in_memory(
-            spec,
-            file,
-            original,
-            &item.range,
-            &answer,
-        ) {
-            Ok(after) => {
-                if accepts_rewrite(file.path, original, &after) {
-                    result.plans_verified += 1;
-                } else {
-                    result.failures.push(Failure {
-                        file: file.path.to_owned(),
-                        kind: Kind::PlanApply,
-                        detail: format!(
-                            "plan {} ({}) produced invalid syntax",
-                            item.plan_id, item.rule
-                        ),
-                    });
-                }
-            }
-            Err(error) => {
-                result.failures.push(Failure {
-                    file: file.path.to_owned(),
-                    kind: Kind::PlanApply,
-                    detail: format!("plan {} ({}) failed: {error:#}", item.plan_id, item.rule),
-                });
-            }
-        }
+        let before_count = before_counts.get(&item.rule).copied().unwrap_or(0);
+        verify_single_plan(&plan_ctx, spec, &item, candidate, before_count, result);
     }
 }
 
@@ -308,10 +403,12 @@ struct Report {
     files_modified: usize,
     total_fixes: usize,
     plans_verified: usize,
+    brief_plans: usize,
     pass_limit_failures: usize,
     parse_failures: usize,
     idempotence_failures: usize,
     plan_failures: usize,
+    plan_not_cleared_failures: usize,
     unfixed_rule_failures: usize,
     dead_zone_failures: usize,
     dual_mode_failures: usize,
@@ -325,6 +422,7 @@ impl Report {
         self.files_scanned += 1;
         self.files_modified += usize::from(file.modified);
         self.plans_verified += file.plans_verified;
+        self.brief_plans += file.brief_plans;
         for (id, count) in file.by_rule {
             *self.by_rule.entry(id).or_default() += count;
             self.total_fixes += count;
@@ -335,6 +433,7 @@ impl Report {
                 Kind::Parse => self.parse_failures += 1,
                 Kind::Idempotence => self.idempotence_failures += 1,
                 Kind::PlanApply => self.plan_failures += 1,
+                Kind::PlanNotCleared => self.plan_not_cleared_failures += 1,
                 Kind::UnfixedRule => self.unfixed_rule_failures += 1,
                 Kind::DeadZone => self.dead_zone_failures += 1,
                 Kind::DualMode => self.dual_mode_failures += 1,
@@ -345,23 +444,25 @@ impl Report {
 
     fn print_text(&self) {
         println!(
-            "{} files scanned, {} modified in memory, {} fixes from {} rules, {} plans verified in {} ms",
+            "{} files scanned, {} modified in memory, {} fixes from {} rules, {} plans verified ({} brief) in {} ms",
             self.files_scanned,
             self.files_modified,
             self.total_fixes,
             self.by_rule.len(),
             self.plans_verified,
+            self.brief_plans,
             self.elapsed_ms
         );
         for (id, count) in &self.by_rule {
             println!("{id}: {count}");
         }
         println!(
-            "Failures: {} pass limit, {} parse, {} idempotence, {} plan, {} unfixed rule, {} dead zone, {} dual mode",
+            "Failures: {} pass limit, {} parse, {} idempotence, {} plan, {} plan not cleared, {} unfixed rule, {} dead zone, {} dual mode",
             self.pass_limit_failures,
             self.parse_failures,
             self.idempotence_failures,
             self.plan_failures,
+            self.plan_not_cleared_failures,
             self.unfixed_rule_failures,
             self.dead_zone_failures,
             self.dual_mode_failures
@@ -560,9 +661,6 @@ fn verify_package_check_plans(workspace: &Workspace, report: &mut Report) {
 
 fn verify_catalog_fix_coverage(workspace: &Workspace, report: &mut Report) {
     for pack in &workspace.catalog.packs {
-        if pack.module == "optimize" {
-            continue;
-        }
         for (idx, rule) in pack.rules.iter().enumerate() {
             let has_mode = !rule.config.fixer.is_empty()
                 || rule.structural_fix.is_some()
@@ -580,6 +678,42 @@ fn verify_catalog_fix_coverage(workspace: &Workspace, report: &mut Report) {
                         rule.id
                     ),
                 });
+            }
+            if let Some(crate::fix_spec::FixPlanSpec::ReplaceNode {
+                choices,
+                default_value: Some(dv),
+                target,
+                ..
+            }) = &rule.fix_plan
+            {
+                if dv == "pass" {
+                    report.plan_failures += 1;
+                    report.failures.push(Failure {
+                        file: PathBuf::from(format!("rules/{}", pack.module)),
+                        kind: Kind::PlanApply,
+                        detail: format!(
+                            "rule {} (doc {idx}) replaceNode forbids defaultValue \"pass\"",
+                            rule.id
+                        ),
+                    });
+                } else if choices.is_empty()
+                    && matches!(
+                        target,
+                        crate::fix_spec::ReplaceTarget::Call
+                            | crate::fix_spec::ReplaceTarget::Statement
+                            | crate::fix_spec::ReplaceTarget::Node
+                    )
+                {
+                    report.plan_failures += 1;
+                    report.failures.push(Failure {
+                        file: PathBuf::from(format!("rules/{}", pack.module)),
+                        kind: Kind::PlanApply,
+                        detail: format!(
+                            "rule {} (doc {idx}) choice-less replaceNode target {target:?} must use example, not defaultValue",
+                            rule.id
+                        ),
+                    });
+                }
             }
         }
     }
