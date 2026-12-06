@@ -72,11 +72,15 @@ def monorepo(repo: Path) -> None:
 def adapter_project(repo: Path) -> None:
     git(repo, "init", "-q")
     write(repo / ".gitignore", "__pycache__/\n")
-    write(repo / "work.py", "def total(n):\n    return sum(range(n))\n")
-    write(
-        repo / "perf_adapter.py",
-        "import work\n\n\ndef workloads():\n    return {'total': lambda: work.total(1000)}\n",
-    )
+    write(repo / "pkg/__init__.py", "")
+    for i in range(60):
+        write(
+            repo / f"pkg/m{i}.py",
+            f"def total_{i}(n):\n    return sum(range(n + {i}))\n",
+        )
+    imports = "\n".join(f"from pkg.m{i} import total_{i}" for i in range(60))
+    calls = " + ".join(f"total_{i}(10)" for i in range(60))
+    write(repo / "pkg/app.py", f"{imports}\n\n\ndef run():\n    return {calls}\n")
     git(repo, "add", "-A")
     git(repo, "commit", "-q", "--no-gpg-sign", "-m", "start")
 
