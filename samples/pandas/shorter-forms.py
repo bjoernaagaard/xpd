@@ -72,6 +72,16 @@ def sort_then_reset_index(df):
 
 
 @case
+def sort_then_reset_index_on_a_made_frame(df):
+    made = frame(300, seed=3)
+    return (
+        made.sort_values("b").reset_index(drop=True),  # xpd: sort-then-reset-index
+        made["k"].drop_duplicates().reset_index(drop=True),  # xpd: sort-then-reset-index
+        made[made["a"] > 50].dropna().reset_index(drop=True),  # xpd: sort-then-reset-index
+    )
+
+
+@case
 def reset_index_that_stays(df):
     return (
         df.sort_values("b").reset_index(),

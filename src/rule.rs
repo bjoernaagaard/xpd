@@ -116,6 +116,9 @@ metadata! {
     /// The captured variable must hold a pandas frame at the start of the statement.
     #[serde(default)]
     frame: BTreeMap<String, frames::Role> => "frame",
+    /// Drops a match when every variable in `unlessFrame` satisfies its frame proof.
+    #[serde(default)]
+    unless_frame: BTreeMap<String, frames::Role> => "unlessFrame",
     /// The captured variable must satisfy `NumPy` array facts proven from the file.
     #[serde(default)]
     array: BTreeMap<String, arrays::ArrayReq> => "array",
@@ -165,7 +168,7 @@ impl Metadata {
             fields.retain(|key, _| matches!(key.as_str(), "fix" | "publicId"));
         }
         serde_json::from_value(value).context(
-            "metadata may hold fix: safe or unsafe, publicId: <name>, since: \"<version>\", until: \"<version>\", holds: { <VARIABLE>: <rule> }, unlessHolds: { <VARIABLE>: <rule> }, unlessImported: <rule>, style: house, frame: { <VARIABLE>: any or parameter }, array: { <VARIABLE>: { ... } }, safeNumeric: true and frameScript: <count>",
+            "metadata may hold fix: safe or unsafe, publicId: <name>, since: \"<version>\", until: \"<version>\", holds: { <VARIABLE>: <rule> }, unlessHolds: { <VARIABLE>: <rule> }, unlessImported: <rule>, style: house, frame: { <VARIABLE>: any, parameter, frame, pandas, vector or owned }, unlessFrame: { <VARIABLE>: <role> }, array: { <VARIABLE>: { ... } }, safeNumeric: true and frameScript: <count>",
         )
     }
 }
@@ -214,6 +217,8 @@ pub(crate) struct Rule {
     /// From `metadata.frame`: each variable of the rule that must name a pandas frame, which
     /// `frames::holds` proves from the file.
     frames: Vec<(String, frames::Role)>,
+    /// Complement of `frames`, so a fallback rule stays silent when the safe variant matches.
+    unless_frames: Vec<(String, frames::Role)>,
     /// From `metadata.array`: each variable of the rule that must satisfy static `NumPy` array
     /// proofs from `arrays::Arrays`.
     arrays: Vec<(String, arrays::ArrayReq)>,
@@ -271,11 +276,12 @@ fn glob_set(globs: &impl serde::Serialize) -> Result<GlobSet> {
 fn frame_roles(
     roles: BTreeMap<String, frames::Role>,
     config: &RuleConfig<SupportLang>,
+    key: &str,
 ) -> Result<Vec<(String, frames::Role)>> {
     for variable in roles.keys() {
         ensure!(
             config.matcher.defined_vars().contains(variable.as_str()),
-            "metadata.frame names ${variable}, which the rule does not match"
+            "metadata.{key} names ${variable}, which the rule does not match"
         );
     }
     Ok(roles.into_iter().collect())
@@ -342,11 +348,12 @@ fn validate_rule_metadata(
                 && metadata.unless_holds.is_empty()
                 && metadata.unless_imported.is_none()
                 && metadata.frame.is_empty()
+                && metadata.unless_frame.is_empty()
                 && metadata.array.is_empty()
                 && metadata.unless_array.is_empty()
                 && metadata.frame_script.is_none()
                 && !metadata.unless_keys_proven),
-        "metadata.holds, unlessHolds, unlessImported, frame, array, frameScript and unlessKeysProven read Python code, and the rule's language is {}",
+        "metadata.holds, unlessHolds, unlessImported, frame, unlessFrame, array, frameScript and unlessKeysProven read Python code, and the rule's language is {}",
         config.language
     );
     Ok((fix, python_checks))
@@ -369,7 +376,8 @@ impl Rule {
     ) -> Result<Self> {
         let metadata = Metadata::read(&config, origin)?;
         let (fix, python_checks) = validate_rule_metadata(&metadata, &config, origin)?;
-        let frames = frame_roles(metadata.frame, &config)?;
+        let frames = frame_roles(metadata.frame, &config, "frame")?;
+        let unless_frames = frame_roles(metadata.unless_frame, &config, "unlessFrame")?;
         let arrays = array_reqs(metadata.array, &config, "array")?;
         let unless_arrays = array_reqs(metadata.unless_array, &config, "unlessArray")?;
         let files = config.files.as_ref().map(glob_set).transpose()?;
@@ -421,6 +429,7 @@ impl Rule {
             unless_imported,
             style: metadata.style,
             frames,
+            unless_frames,
             arrays,
             unless_arrays,
             frame_script: metadata.frame_script,
@@ -508,10 +517,15 @@ impl Rule {
                 })
         };
         let frames = frames::Frames::new();
-        let is_frame = |found: &NodeMatch<'r, StrDoc<SupportLang>>| {
-            self.frames.iter().all(|(variable, role)| {
+        let frames_match = |found: &NodeMatch<'r, StrDoc<SupportLang>>,
+                            roles: &[(String, frames::Role)]| {
+            roles.iter().all(|(variable, role)| {
                 (found.get_env().get_match(variable)).is_none_or(|usage| frames.holds(usage, *role))
             })
+        };
+        let is_frame = |found: &NodeMatch<'r, StrDoc<SupportLang>>| {
+            frames_match(found, &self.frames)
+                && (self.unless_frames.is_empty() || !frames_match(found, &self.unless_frames))
         };
         let keys = crate::key_guarantees::KeyGuarantees::new();
         let keys_unproven = |found: &NodeMatch<'r, StrDoc<SupportLang>>| {
