@@ -10,7 +10,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 
 use serde::{Deserialize, Serialize};
 
-use crate::ledger::twins;
+use crate::python_ast as twins;
 use crate::syntax::Node;
 
 /// The fewest tokens of a function or class for commit-time `python/look-alike-definition`

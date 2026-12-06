@@ -4,11 +4,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use super::call_edit::CallEditSpec;
-use super::call_edit::apply_call_edit;
 use super::files::ByteEdit;
 use crate::fix_safety::Applicability;
 use crate::report::Issue;
+use crate::rewrite::call_edit::CallEditSpec;
+use crate::rewrite::call_edit::apply_call_edit;
 use crate::syntax::{Node, Root};
 
 /// One file-level workspace mutation produced by an `untangle/*` codemod.

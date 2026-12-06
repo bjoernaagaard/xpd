@@ -5,8 +5,8 @@ use ast_grep_language::SupportLang;
 use serde::Deserialize;
 
 use super::call_edit::{insert_kwarg, target_call};
-use crate::scan::Replacement;
 use crate::syntax::{Node, string_literal};
+use crate::text_edit::Replacement;
 
 #[derive(Clone, Copy, Deserialize)]
 #[serde(rename_all = "kebab-case")]

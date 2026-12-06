@@ -12,10 +12,10 @@ use serde::de::DeserializeOwned;
 
 use crate::catalog::Catalog;
 use crate::ledger::fact_cache::{TrackFileCache, VenvFingerprint};
-use crate::ledger::python_ast;
 use crate::ledger::survey_snapshot::{SurveyFile, SurveySnapshot};
 use crate::ledger::{self, Tree, WorkflowId};
 use crate::pack::{self, WorkflowRuleSelection};
+use crate::python_ast;
 use crate::scan::ScanCache;
 use crate::syntax;
 use crate::workspace::Workspace;

@@ -4,37 +4,11 @@ use anyhow::{Context as _, Result, ensure};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::ledger::adapter_runner::invoke_adapter;
+use crate::ledger::adapter_runner::{
+    RecordedAdapterSpec as AdapterSpec, decode_recorded_adapter as decode, invoke_adapter,
+};
 
 const RUNNER: &str = include_str!("../../py/data_facts.py");
-const RECORDED_TARGET: &str = "xpd-data-prep:";
-
-#[derive(Serialize, Deserialize)]
-struct AdapterSpec {
-    command: Option<String>,
-    target: Option<String>,
-}
-
-pub(crate) fn record_target(
-    command: Option<String>,
-    target: Option<String>,
-) -> Result<Option<String>> {
-    if target.is_none() {
-        return Ok(command);
-    }
-    let spec = serde_json::to_string(&AdapterSpec { command, target })?;
-    Ok(Some(format!("{RECORDED_TARGET}{spec}")))
-}
-
-fn decode(spec: &str) -> Result<AdapterSpec> {
-    if let Some(recorded) = spec.strip_prefix(RECORDED_TARGET) {
-        return serde_json::from_str(recorded).context("invalid recorded data-prep adapter");
-    }
-    Ok(AdapterSpec {
-        command: Some(spec.to_owned()),
-        target: None,
-    })
-}
 
 #[derive(Debug, Default, Deserialize, Serialize)]
 pub(super) struct Facts {

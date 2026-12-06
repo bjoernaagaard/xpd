@@ -1,4 +1,4 @@
-mod static_review;
+use crate::math_opt_static as static_review;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
@@ -95,19 +95,6 @@ impl ledger::LedgerKind for Kind {
             Group::PortfolioValidation => "Portfolio validation",
             Group::PackRules => "Pack rules",
         }
-    }
-}
-
-pub(crate) fn opt_rule_detector(
-    package: &str,
-    rule: &str,
-) -> Option<for<'a, 't> fn(&'a Node<'t>) -> Option<Node<'t>>> {
-    match (package, rule) {
-        ("cvxpy", "non-dcp-problem") => Some(static_review::non_dcp),
-        ("cvxpy", "unchecked-solver-status") => Some(static_review::unchecked_status),
-        ("cvxpy", "constraint-unit-mismatch") => Some(static_review::unit_mismatch),
-        ("skfolio", "skfolio-fit-on-holdout") => Some(static_review::fit_on_holdout),
-        _ => None,
     }
 }
 

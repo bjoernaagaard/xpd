@@ -2,12 +2,12 @@
 
 use std::collections::{HashMap, HashSet, VecDeque};
 
-use crate::ledger::FindingPlace;
+use crate::repo_tree::FindingPlace;
 use crate::syntax::Node;
 
 use super::python_facts::{ParsedCall, SurveyedModule, is_init_py};
-use super::zones::{EntryPoints, Zone};
 use super::{Finding, UntangleKind};
+use crate::zones::{EntryPoints, Zone};
 
 /// Cross-module symbol index counted over all surveyed Python modules.
 pub(super) struct ProjectSymbolIndex<'m> {
@@ -293,7 +293,7 @@ fn merge_mentions(mut into: ProdAndTestMentions, from: ProdAndTestMentions) -> P
 /// split into `(prod_mentions, test_mentions)` so subpath scans respect repo-wide callers. The
 /// files are read in parallel, from one walk of the repository per process.
 pub(super) fn repo_external_mentions(
-    tree: crate::ledger::Tree<'_>,
+    tree: crate::repo_tree::Tree<'_>,
     surveyed: &HashSet<&std::path::Path>,
     is_lang: impl Fn(&std::path::Path) -> bool + Sync,
     is_test: impl Fn(&std::path::Path) -> bool + Sync,
@@ -302,7 +302,7 @@ pub(super) fn repo_external_mentions(
     let Some(root) = tree.top else {
         return (HashMap::new(), HashMap::new());
     };
-    let external: Vec<std::path::PathBuf> = (crate::ledger::gix_source::walked_repo_files(root)
+    let external: Vec<std::path::PathBuf> = (crate::repo_tree::gix_source::walked_repo_files(root)
         .into_iter())
     .filter(|path| {
         is_lang(path)

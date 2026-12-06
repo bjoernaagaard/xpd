@@ -11,7 +11,7 @@ use crate::syntax::{Node, Root};
 use super::Finding;
 use super::module_graph::ModuleImportGraph;
 use super::symbol_reach::ProjectSymbolIndex;
-use super::zones::{EntryPoints, Zone, classify_file_zone};
+use crate::zones::{EntryPoints, Zone, classify_file_zone};
 
 /// One surveyed Python file of the project with its extracted syntax facts.
 #[derive(Debug)]

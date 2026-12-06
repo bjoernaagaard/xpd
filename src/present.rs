@@ -672,11 +672,8 @@ fn run_workflow(command: PresentCommand, default_format: Format) -> Result<ExitC
     .simple()
     .to_string();
 
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .context("cannot build the Tokio runtime for present")?;
-    let state = runtime.block_on(execute(command, root, &run_id))?;
+    let state =
+        crate::ledger::durable::run_local_tokio("present", execute(command, root, &run_id))??;
     print_run(&state, format)?;
     if observing {
         return Ok(ExitCode::SUCCESS);

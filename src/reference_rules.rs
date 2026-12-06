@@ -9,9 +9,9 @@ use anyhow::{Context, Result, ensure};
 use regex::Regex;
 use toml_edit::TableLike;
 
-use crate::scan::Replacement;
 use crate::source::{File, python_files};
 use crate::syntax::{Node, parse};
+use crate::text_edit::Replacement;
 
 static HEADING: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?m)^[ \t]*References[ \t]*\r?\n[ \t]*-{3,}").expect("References heading")
@@ -126,7 +126,7 @@ impl ReferenceRules {
             for doc in parse(&source)
                 .root()
                 .dfs()
-                .filter(is_docstring)
+                .filter(crate::python_ast::is_docstring)
                 .filter_map(|n| PythonString::read(&n))
             {
                 let text = doc.value;
@@ -249,36 +249,6 @@ fn is_declaration(node: &Node<'_>) -> bool {
     false
 }
 
-fn is_docstring(node: &Node<'_>) -> bool {
-    if !matches!(node.kind().as_ref(), "string" | "concatenated_string") {
-        return false;
-    }
-    let Some(stmt) = node
-        .ancestors()
-        .find(|p| p.kind() != "parenthesized_expression")
-    else {
-        return false;
-    };
-    if stmt.kind() != "expression_statement" || stmt.children().any(|c| c.kind() == ",") {
-        return false;
-    }
-    let Some(body) = stmt.parent() else {
-        return false;
-    };
-    (body.kind() == "module"
-        || body.kind() == "block"
-            && body.parent().is_some_and(|p| {
-                matches!(
-                    p.kind().as_ref(),
-                    "function_definition" | "class_definition"
-                )
-            }))
-        && body
-            .named_children()
-            .find(|p| p.kind() != "comment")
-            .is_some_and(|first| first.range() == stmt.range())
-}
-
 pub(crate) fn citation_ranges(node: &Node<'_>) -> Vec<Range<usize>> {
     if node.kind() == "comment" {
         let start = node.range().start;
@@ -287,7 +257,7 @@ pub(crate) fn citation_ranges(node: &Node<'_>) -> Vec<Range<usize>> {
             .map(|m| start + m.start()..start + m.end())
             .collect();
     }
-    if !is_docstring(node) {
+    if !crate::python_ast::is_docstring_string(node) {
         return Vec::new();
     }
     let Some(doc) = PythonString::read(node) else {
@@ -304,7 +274,7 @@ pub(crate) fn citation_ranges(node: &Node<'_>) -> Vec<Range<usize>> {
 
 /// Moves inline citations in a triple-quoted docstring into a NumPy-style `References` section.
 pub(crate) fn docstring_citation_fix(node: &Node<'_>, source: &str) -> Option<Vec<Replacement>> {
-    if node.kind() != "string" || !is_docstring(node) {
+    if node.kind() != "string" || !crate::python_ast::is_docstring_string(node) {
         return None;
     }
     let raw = &source[node.range()];

@@ -28,6 +28,18 @@ use crate::syntax::Root;
 use crate::venv::Distributions;
 use crate::version::Version;
 
+/// Every package check reports at this severity.
+pub(crate) const PACKAGE_CHECK_SEVERITY: crate::severity::Severity =
+    crate::severity::Severity::Warning;
+
+/// The folder of the published rule pages, one page for each pack and each rule in it.
+const RULES_URL: &str = concat!(env!("CARGO_PKG_HOMEPAGE"), "rules/");
+
+/// The address of the published page about the rule or package check `id` of the pack `module`.
+pub(crate) fn rule_url(module: &str, id: &str) -> String {
+    format!("{RULES_URL}{module}/{id}/")
+}
+
 /// One pack as build.rs found it under `rules/<module>/`.
 #[derive(Debug)]
 struct PackSource {
@@ -81,7 +93,7 @@ pub(crate) struct RuleCandidate<'a> {
 
 /// Embedded rule predicate scoped to one workflow for narrowed, lazy pack compilation.
 pub(crate) struct WorkflowRuleSelection<'a> {
-    pub(crate) workflow: crate::ledger::WorkflowId,
+    pub(crate) workflow: crate::workflow_id::WorkflowId,
     pub(crate) matches_source: &'a (dyn Fn(RuleCandidate<'_>) -> bool + Sync),
     pub(crate) matches_compiled: &'a (dyn Fn(&Rule) -> bool + Sync),
 }
@@ -115,7 +127,9 @@ pub(crate) const EMBEDDED_RULES_DIGEST: &str =
     include!(concat!(env!("OUT_DIR"), "/rules_digest.rs"));
 
 /// Embedded library packs declaring membership in `workflow` via `pack.yml`.
-pub(crate) fn packs_for_workflow(workflow: crate::ledger::WorkflowId) -> &'static [&'static str] {
+pub(crate) fn packs_for_workflow(
+    workflow: crate::workflow_id::WorkflowId,
+) -> &'static [&'static str] {
     include!(concat!(env!("OUT_DIR"), "/pack_workflows.rs"))
 }
 
@@ -654,7 +668,7 @@ pub(crate) fn selector_modules(
     let mut modules = Vec::new();
     for pack in SOURCES {
         for &(id, bounds) in pack.selectors {
-            if !crate::catalog::names(selector, pack.module, id) {
+            if !names(selector, pack.module, id) {
                 continue;
             }
             let version = installed.and_then(|d| d.version(pack.module));
@@ -846,7 +860,7 @@ impl Pack {
         policy.validate(module)?;
         let mut seen_workflows = BTreeSet::new();
         for slug in &manifest.workflows {
-            let workflow: crate::ledger::WorkflowId = slug
+            let workflow: crate::workflow_id::WorkflowId = slug
                 .parse()
                 .with_context(|| format!("{module}: unknown workflow `{slug}` in `workflows`"))?;
             ensure!(
@@ -1090,7 +1104,7 @@ impl Pack {
     /// The published page of the rule or package check `id`, for a pack that ships with xpd and
     /// so has its Markdown in the binary. A project's own pack has no page.
     pub(crate) fn page(&self, id: &str) -> Option<String> {
-        (!self.docs.is_empty()).then(|| crate::docs::rule_url(&self.module, id))
+        (!self.docs.is_empty()).then(|| rule_url(&self.module, id))
     }
 }
 
@@ -1130,7 +1144,7 @@ type CachedPackSlot = OnceLock<Result<Arc<Pack>, String>>;
 
 static EMBEDDED_SLOTS: [CachedPackSlot; SOURCES.len()] = [const { OnceLock::new() }; SOURCES.len()];
 
-type WorkflowPackKey = (crate::ledger::WorkflowId, usize);
+type WorkflowPackKey = (crate::workflow_id::WorkflowId, usize);
 type WorkflowPackCache = HashMap<WorkflowPackKey, Option<Arc<Pack>>>;
 
 static WORKFLOW_PACKS: LazyLock<RwLock<WorkflowPackCache>> =
@@ -1409,77 +1423,11 @@ pub fn embedded_rule_doc_facts() -> Result<Vec<EmbeddedRuleDocFact>> {
     Ok(facts)
 }
 
-fn imported_python_modules(root: &Root) -> Vec<String> {
-    let mut modules = Vec::new();
-    for node in root.root().dfs() {
-        match &*node.kind() {
-            "import_statement" => {
-                for child in node.field_children("name") {
-                    match &*child.kind() {
-                        "dotted_name" => modules.push(child.text().into_owned()),
-                        "aliased_import" => {
-                            if let Some(name) = child.field("name") {
-                                modules.push(name.text().into_owned());
-                            }
-                        }
-                        _ => {}
-                    }
-                }
-            }
-            "import_from_statement" => {
-                if let Some(module) = node.field("module_name")
-                    && module.kind() == "dotted_name"
-                {
-                    modules.push(module.text().into_owned());
-                }
-            }
-            _ => {}
-        }
+/// Whether a rule selector (`pandas`, `chained-assignment`, or `pandas/chained-assignment`)
+/// matches a rule `id` in `package`.
+pub(crate) fn names(selector: &str, package: &str, id: &str) -> bool {
+    match selector.split_once('/') {
+        Some((in_package, rule)) => in_package == package && rule == id,
+        None => selector == package || selector == id,
     }
-    modules
-}
-
-/// Scans `sample_path` against `pack_module` and returns `(pack_eligible, matching_diagnostics)`
-/// for `rule_id` (`<pack>/<slug>`).
-///
-/// # Errors
-///
-/// Returns an error if `sample_path` cannot be read or `pack_module` fails to compile.
-pub fn scan_sample_for_rule(
-    pack_module: &str,
-    rule_id: &str,
-    sample_path: &Path,
-) -> Result<(bool, usize)> {
-    let src = fs::read_to_string(sample_path)
-        .with_context(|| format!("cannot read negative sample {}", sample_path.display()))?;
-    let pack = embedded_pack(pack_module)?;
-    let root = crate::syntax::parse_as(&src, SupportLang::Python);
-    let imported = imported_python_modules(&root);
-    let eligible = pack.applies(&root, &src, SupportLang::Python, &imported);
-    if !eligible {
-        return Ok((false, 0));
-    }
-    let filters = crate::catalog::Filters {
-        rules: vec![rule_id.to_owned()],
-        severity: None,
-    };
-    let catalog = crate::catalog::Catalog::load_filtered(
-        None,
-        None,
-        crate::style::Style::Default,
-        crate::catalog::LocalRuleLanguages::All,
-        &filters,
-    )?;
-    let cache = crate::scan::ScanCache::new(&catalog);
-    let linted = cache.report(
-        File::on_disk(sample_path),
-        &src,
-        &crate::settings::Settings::default(),
-    );
-    let count = linted
-        .found
-        .iter()
-        .filter(|found| format!("{}/{}", found.id().package(), found.id().name()) == rule_id)
-        .count();
-    Ok((true, count))
 }

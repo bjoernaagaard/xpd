@@ -61,34 +61,6 @@ fn atomic_write(path: &Path, bytes: &[u8]) {
     }
 }
 
-fn decode_fix_plan_kind(name: Option<&str>) -> Option<&'static str> {
-    match name? {
-        "inject-call-arg" => Some("inject-call-arg"),
-        "choose-kwarg-enum" => Some("choose-kwarg-enum"),
-        "replace-call-args" => Some("replace-call-args"),
-        "insert-statement-before" => Some("insert-statement-before"),
-        "inject-binding-arg" => Some("inject-binding-arg"),
-        "chain-receiver-method" => Some("chain-receiver-method"),
-        "rename-module" => Some("rename-module"),
-        "rename-symbol" => Some("rename-symbol"),
-        "extract-typed-schema" => Some("extract-typed-schema"),
-        "add-new-types" => Some("add-new-types"),
-        "replace-kwarg-enum-dtype" => Some("replace-kwarg-enum-dtype"),
-        "cast-binary-operand" => Some("cast-binary-operand"),
-        "prepend-string-prefix" => Some("prepend-string-prefix"),
-        "extract-lookup-table" => Some("extract-lookup-table"),
-        "scale-comparison-side" => Some("scale-comparison-side"),
-        "route-sample-weight" => Some("route-sample-weight"),
-        "rewrite-call-target" => Some("rewrite-call-target"),
-        "defer-import-side-effect" => Some("defer-import-side-effect"),
-        "migrate-scope-rng" => Some("migrate-scope-rng"),
-        "add-project-dependency" => Some("add-project-dependency"),
-        "replace-node" => Some("replace-node"),
-        "refactor-brief" => Some("refactor-brief"),
-        _ => None,
-    }
-}
-
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct CachedIssue {
     id: RuleId,
@@ -98,7 +70,7 @@ struct CachedIssue {
     severity: Severity,
     message: String,
     fix: Option<Applicability>,
-    fix_plan: Option<String>,
+    fix_plan: Option<crate::fix_spec::FixPlanKind>,
     help: Option<String>,
     #[serde(default)]
     related: Vec<RelatedLocation>,
@@ -114,7 +86,7 @@ impl From<&Issue> for CachedIssue {
             severity: issue.severity,
             message: issue.message.clone(),
             fix: issue.fix,
-            fix_plan: issue.fix_plan.map(str::to_owned),
+            fix_plan: issue.fix_plan,
             help: issue.help.clone(),
             related: issue.related.clone(),
         }
@@ -131,7 +103,7 @@ impl From<CachedIssue> for Issue {
             severity: cached.severity,
             message: cached.message,
             fix: cached.fix,
-            fix_plan: decode_fix_plan_kind(cached.fix_plan.as_deref()),
+            fix_plan: cached.fix_plan,
             help: cached.help,
             related: cached.related,
         }

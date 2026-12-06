@@ -5,8 +5,8 @@ use std::ops::Range;
 
 use serde::Deserialize;
 
-use crate::scan::Replacement;
 use crate::syntax::Node;
+use crate::text_edit::Replacement;
 
 /// Keyword argument to insert into a call.
 #[derive(Debug, Clone, Deserialize)]

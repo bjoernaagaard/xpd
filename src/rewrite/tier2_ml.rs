@@ -14,8 +14,8 @@ use super::scope::{
     scope_allows_rewrite,
 };
 use crate::names::{FileIndex, is_bound, statement_around};
-use crate::scan::Replacement;
 use crate::syntax::{Node, keyword_arg, string_literal};
+use crate::text_edit::Replacement;
 
 /// Structural ML, leakage, optimization, and chart rewrite variants.
 #[derive(Debug, Clone, Copy, Deserialize)]

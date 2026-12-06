@@ -64,7 +64,7 @@ pub(super) fn indent_of<'s>(source: &'s str, node: &Node<'_>) -> Option<&'s str>
     indent.bytes().all(|byte| byte == b' ').then_some(indent)
 }
 
-pub(super) fn enclosing_scope<'t>(node: &Node<'t>) -> Option<Node<'t>> {
+pub(crate) fn enclosing_scope<'t>(node: &Node<'t>) -> Option<Node<'t>> {
     node.ancestors().find(|ancestor| {
         matches!(
             ancestor.kind().as_ref(),

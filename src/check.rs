@@ -25,15 +25,7 @@ impl Workspace {
         let has_dir = paths.iter().any(|p| self.root.join(p).is_dir());
         let has_python_ws_issue = allowed >= Applicability::Unsafe
             && scanned.issues.iter().any(|issue| {
-                issue.id.package() == "python"
-                    && matches!(
-                        issue.id.name(),
-                        "import-alias"
-                            | "module-private-name"
-                            | "pass-through-function"
-                            | "symbol-alias"
-                            | "wildcard-import"
-                    )
+                crate::fix_spec::is_python_workspace_fix_rule(issue.id.package(), issue.id.name())
             });
         let has_untangle_ws_issue = has_dir
             && scanned.issues.iter().any(|issue| {
@@ -42,7 +34,7 @@ impl Workspace {
         if !has_python_ws_issue && !has_untangle_ws_issue {
             return self.check_report(scanned, single_file_count);
         }
-        let count = crate::rewrite::workspace::apply(self, paths, allowed)?;
+        let count = crate::fix_plan::workspace::apply(self, paths, allowed)?;
         if count == 0 {
             return self.check_report(scanned, single_file_count);
         }

@@ -21,7 +21,7 @@ pub(crate) fn run_plan(
         rules,
         severity: None,
     };
-    let bundle = crate::rewrite::plan::collect_plans(root, config, &filters, paths)?;
+    let bundle = crate::fix_plan::plan::collect_plans(root, config, &filters, paths)?;
     match format {
         Format::Json => println!("{}", serde_json::to_string_pretty(&bundle)?),
         Format::Text => {
@@ -60,13 +60,14 @@ pub(crate) fn run_apply_plan(
         fs::read_to_string(plan_path)
             .with_context(|| format!("cannot read plan answers {}", plan_path.display()))?
     };
-    let bundle: crate::rewrite::plan::AnswerBundle =
+    let bundle: crate::fix_plan::plan::AnswerBundle =
         serde_json::from_str(&raw).context("invalid plan answers JSON")?;
     let filters = Filters {
         rules,
         severity: None,
     };
-    let report = crate::rewrite::plan_apply::apply_answers(root, config, &filters, paths, &bundle)?;
+    let report =
+        crate::fix_plan::plan_apply::apply_answers(root, config, &filters, paths, &bundle)?;
     match format {
         Format::Json => println!("{}", serde_json::to_string_pretty(&report)?),
         Format::Text => {

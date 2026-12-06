@@ -9,11 +9,8 @@ use std::fs;
 use std::hash::{Hash, Hasher as _};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::sync::Arc;
 
 use anyhow::{Context, Result};
-use ast_grep_core::Language;
-use ast_grep_language::SupportLang;
 use clap::ValueEnum;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use siphasher::sip::SipHasher13;
@@ -31,13 +28,15 @@ mod durable_store;
 pub(crate) mod fact_cache;
 mod feature_evidence;
 pub(crate) mod gate_judge;
-pub(crate) mod gix_source;
+pub(crate) use crate::repo_tree::{
+    FindingPlace, Tree, git_repository, gix_source, walk_code_files,
+};
 mod model_evidence;
 mod orchestration;
 mod packages;
 pub(crate) mod packets;
+pub(crate) use crate::python_ast;
 pub(crate) use packages::{MISSING_PACKAGE_POLICY, WorkflowPackages};
-pub(crate) mod python_ast;
 mod question_catalog;
 mod run_journal;
 mod run_probes;
@@ -47,9 +46,8 @@ pub(crate) use question_catalog::QuestionCatalog;
 pub(crate) use run_journal::Goal;
 pub(crate) mod survey_engine;
 pub(crate) mod survey_snapshot;
-pub(crate) mod twins;
-pub(crate) mod workflow_registry;
-pub(crate) use workflow_registry::WorkflowId;
+pub(crate) use crate::workflow_id as workflow_registry;
+pub(crate) use crate::workflow_id::WorkflowId;
 
 use crate::output::Format;
 use workflow_registry::{
@@ -113,44 +111,6 @@ pub(crate) trait LedgerKind:
             .expect("no kind is skipped")
             .get_name()
             .to_owned()
-    }
-}
-
-/// One place of a finding. Lines count from 1.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
-pub(crate) struct FindingPlace {
-    pub(crate) path: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) line: Option<usize>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) end_line: Option<usize>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) column: Option<usize>,
-}
-
-impl FindingPlace {
-    pub(crate) fn file(path: &str) -> Self {
-        Self {
-            path: path.to_owned(),
-            line: None,
-            end_line: None,
-            column: None,
-        }
-    }
-
-    pub(crate) fn line(path: &str, line: usize) -> Self {
-        Self {
-            line: Some(line),
-            ..Self::file(path)
-        }
-    }
-
-    pub(crate) fn text(&self) -> String {
-        match (self.line, self.end_line) {
-            (Some(line), Some(end)) => format!("{}:{line}-{end}", self.path),
-            (Some(line), None) => format!("{}:{line}", self.path),
-            _ => self.path.clone(),
-        }
     }
 }
 
@@ -411,23 +371,6 @@ fn legacy_id(kind: &str, key: &str, nth: usize) -> String {
     let mut hasher = std::hash::DefaultHasher::new();
     (kind, key, nth).hash(&mut hasher);
     format!("{:08x}", hasher.finish() & 0xffff_ffff)
-}
-
-/// A read-only view of the files of a repository at a commit, or of its working tree.
-/// `GixSource` implements it over the git object database, and `FsSource` over the files on
-/// disk. Paths are relative to the top of the repository, and object ids are full hex ids in
-/// the object format of the repository.
-pub(crate) trait ContentSource: std::fmt::Debug + Send + Sync {
-    /// The code files under `paths` at `commit`, or in the working tree when it is `None`,
-    /// each as its path, the id of its blob and its language.
-    fn list_code_files(
-        &self,
-        paths: &[PathBuf],
-        commit: Option<&str>,
-    ) -> Result<Vec<(String, String, SupportLang)>>;
-
-    /// The text of the blob `blob_oid`, which is the file at `rel_path`.
-    fn read_blob(&self, rel_path: &str, blob_oid: &str) -> Result<Arc<str>>;
 }
 
 /// How many findings of one kind there are.
@@ -1152,45 +1095,6 @@ impl<K: LedgerKind, R> Ledger<K, R> {
     }
 }
 
-/// The top folder of the git repository that holds `path`. `None` outside a repository.
-pub(crate) fn git_repository(path: &Path) -> Option<PathBuf> {
-    let folder = if path.is_dir() {
-        path
-    } else {
-        path.parent()
-            .filter(|folder| !folder.as_os_str().is_empty())
-            .unwrap_or_else(|| Path::new("."))
-    };
-    let top = git::output(folder, &["rev-parse", "--show-toplevel"]).ok()?;
-    fs::canonicalize(top.trim_end_matches(['\r', '\n'])).ok()
-}
-
-/// The folders that the files of a survey are in.
-#[derive(Clone, Copy)]
-pub(crate) struct Tree<'p> {
-    /// The folder that the paths of the history start from. `None` outside a repository.
-    pub(crate) top: Option<&'p Path>,
-    /// The folder that the printed paths start from, for the copy of a commit, whose files are
-    /// in a temporary folder. `None` prints each path as it was given.
-    pub(crate) shown_from: Option<&'p Path>,
-}
-
-impl Tree<'_> {
-    /// The path of the file at `path` below the top of the repository, as git writes it.
-    pub(crate) fn tracked(&self, absolute: &Path) -> Option<String> {
-        self.top
-            .and_then(|top| absolute.strip_prefix(top).ok())
-            .map(|below| below.to_string_lossy().replace('\\', "/"))
-    }
-
-    /// The path as the ledger prints it, without the `./` of a walk that starts in this folder.
-    pub(crate) fn shown(&self, path: &Path) -> String {
-        let below = (self.shown_from).and_then(|from| path.strip_prefix(from).ok());
-        let path = below.unwrap_or(path);
-        path.strip_prefix(".").unwrap_or(path).display().to_string()
-    }
-}
-
 /// A folder that is removed when the value is dropped.
 struct Scratch(PathBuf);
 
@@ -1281,55 +1185,6 @@ pub(crate) fn at_commit<T>(
     survey(&then, files, resolved).map(Some)
 }
 
-/// A language whose files hold code. A data, markup, or Python type-stub (`.pyi`) file repeats
-/// its structure by nature and carries no runtime code, so its copies and changes say nothing
-/// about the design.
-pub(super) fn code(path: &Path) -> Option<SupportLang> {
-    if path
-        .extension()
-        .is_some_and(|ext| ext.eq_ignore_ascii_case("pyi"))
-    {
-        return None;
-    }
-    SupportLang::from_path(path).filter(|language| {
-        !matches!(
-            language,
-            SupportLang::Json
-                | SupportLang::Yaml
-                | SupportLang::Html
-                | SupportLang::Css
-                | SupportLang::Markdown
-        )
-    })
-}
-
-/// The files of code under `paths`, in path order. A folder that cannot be read is named on
-/// stderr, and the rest of the project is still read.
-pub(crate) fn walk_code_files(paths: &[PathBuf]) -> Vec<(PathBuf, SupportLang)> {
-    let (first, rest) = paths.split_first().expect("clap gives a default path");
-    let mut walk = ignore::WalkBuilder::new(first);
-    for path in rest {
-        walk.add(path);
-    }
-    let mut files = Vec::new();
-    for entry in walk.build() {
-        let entry = match entry {
-            Ok(entry) => entry,
-            Err(error) => {
-                eprintln!("xpd: {error}");
-                continue;
-            }
-        };
-        if entry.file_type().is_some_and(|kind| kind.is_file())
-            && let Some(language) = code(entry.path())
-        {
-            files.push((entry.into_path(), language));
-        }
-    }
-    files.sort_by(|a, b| a.0.cmp(&b.0));
-    files.dedup_by(|a, b| a.0 == b.0);
-    files
-}
 /// Opens a workflow-narrowed rule workspace using the ledger language policy and active modules.
 pub(crate) fn workflow_rules_workspace(
     paths: &[PathBuf],

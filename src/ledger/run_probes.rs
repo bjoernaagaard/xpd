@@ -551,7 +551,7 @@ pub(super) fn build_initial_journal(
         .collect::<Result<Vec<_>>>()?;
     let (adapter, target) = adapter;
     let adapter = normalize_adapter(workspace, here, adapter)?;
-    let adapter = crate::data_prep::record_target(adapter, target)?;
+    let adapter = super::adapter_runner::record_target(adapter, target)?;
     let head = workspace.head()?;
     let base = match mode {
         StartMode::CleanHead => head,

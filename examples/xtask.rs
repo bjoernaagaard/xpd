@@ -10,7 +10,7 @@ mod pack_names;
     dead_code,
     reason = "xtask reads the workflow registry to prevent duplicate slugs"
 )]
-#[path = "../src/ledger/workflow_registry.rs"]
+#[path = "../src/workflow_id.rs"]
 mod workflow_registry;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -194,7 +194,7 @@ fn main() -> Result<()> {
 fn repo_root() -> Result<PathBuf> {
     let cwd = std::env::current_dir().context("cannot determine current directory")?;
     ensure!(
-        cwd.join("Cargo.toml").is_file() && cwd.join("src/ledger/workflow_registry.rs").is_file(),
+        cwd.join("Cargo.toml").is_file() && cwd.join("src/workflow_id.rs").is_file(),
         "run `cargo xtask` from the xpd repository root"
     );
     Ok(cwd)

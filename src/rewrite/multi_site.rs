@@ -1,7 +1,7 @@
 use super::scope::{body_insertion_point, enclosing_scope, indent_of, scope_allows_rewrite};
 use crate::names::is_identifier_named;
-use crate::scan::Replacement;
 use crate::syntax::Node;
+use crate::text_edit::Replacement;
 use std::collections::BTreeSet;
 
 fn insert_before(node: &Node<'_>, source: &str, text: &str) -> Option<Replacement> {

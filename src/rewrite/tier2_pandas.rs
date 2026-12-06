@@ -9,8 +9,8 @@ use serde::Deserialize;
 
 use super::scope::{enclosing_scope, fresh_name, indent_of, replace_ranges, scope_allows_rewrite};
 use crate::names::{FileIndex, import_binding, is_bound, is_identifier_named, statement_around};
-use crate::scan::Replacement;
 use crate::syntax::{Node, parse, string_literal};
+use crate::text_edit::Replacement;
 
 /// Tier-2 structural rewriters for `Pandas` rules.
 #[derive(Debug, Clone, Copy, Deserialize)]

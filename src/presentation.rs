@@ -7,11 +7,11 @@
 //! gate objectively on removal, while remaining per-figure judgment questions form a durable
 //! checklist that must be fixed or answered with a reason before `finish`.
 
+use crate::presentation_inventory as inventory;
 mod chart_python;
 pub(crate) mod color;
 pub(crate) mod create;
 mod html_table;
-mod inventory;
 pub(crate) mod runtime;
 mod tsx;
 
@@ -39,117 +39,11 @@ use crate::output::Format;
 use crate::syntax;
 use crate::workspace::Workspace;
 
-pub(crate) use inventory::{Inventory, PresentationWorkflow, Tier, catalog, load};
+pub(crate) use crate::presentation_inventory::{
+    Group, Inventory, Kind, PresentationWorkflow, Tier, catalog, load,
+};
 
 pub(crate) type Finding = LedgerFinding<Kind>;
-
-/// The groups of presentation findings. Their headings and members are in `rules/xpd/present.yml`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, ValueEnum)]
-#[serde(rename_all = "kebab-case")]
-pub(crate) enum Group {
-    GraphicalIntegrity,
-    DistributionsAndUncertainty,
-    DataInkAndChartjunk,
-    EncodingAndForm,
-    WordsAndLayout,
-    TabularPresentation,
-}
-
-/// All mechanical finding kinds across charts, presentation tables, and views. Each kind's
-/// questions, tier, group, citation, and plotly rules are in `rules/xpd/present.yml`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, ValueEnum)]
-#[serde(rename_all = "kebab-case")]
-pub(crate) enum Kind {
-    NonZeroBaseline,
-    DualAxis,
-    ExtraDimensions,
-    DistortedSize,
-    UndeflatedMoney,
-    MissingContext,
-    LogScaleBars,
-    NonEqualAreaChoropleth,
-    UnlabeledErrorBars,
-    DynamitePlot,
-    StackedOrOverlappingHistogram,
-    KdeBoundaryLeak,
-    SparseViolin,
-    OverplottedScatter,
-    DefaultTemplate,
-    BoxedFrame,
-    HeavyGrid,
-    RedundantColor,
-    PatternFill,
-    DecorativeGauge,
-    HeavyBoxPlot,
-    ThickLine,
-    PieChart,
-    SmallDataChart,
-    AnimationInsteadOfMultiples,
-    FreeFacetScales,
-    RainbowColorscale,
-    CvdCollision,
-    TooManyColors,
-    OversaturatedFill,
-    SmoothedData,
-    ExcessTicks,
-    AlphabeticalOrder,
-    ZeroMissingAmbiguity,
-    LegendInsteadOfLabels,
-    LegendOrderMismatch,
-    LabelCollision,
-    DataOnAxisLine,
-    ColumnNameLabel,
-    RotatedTicks,
-    AllCapsText,
-    TinyAxisLabels,
-    InconsistentCompoundColors,
-    VerticalAspectRatio,
-    PoorBanking,
-    TableVerticalRules,
-    TableZebraStriping,
-    TableAlphabeticalOrder,
-    TableUngroupedRows,
-    TableUnformattedNumbers,
-    TableNumberAlignment,
-    TableRawHeader,
-    TableMissingZeroAmbiguity,
-    TableMissingTitle,
-    TableMissingSource,
-    TableFlattenedHeadingHierarchy,
-    TableTotalNotSetApart,
-    TableCrampedCells,
-    LegendInsidePlot,
-    MissingLabels,
-    MissingTitle,
-    MissingSource,
-}
-
-impl Kind {
-    /// The finding kind that the plotly rule `rule` reports, from the `findings` catalog.
-    pub(crate) fn of_plotly_rule(rule: &str) -> Option<Self> {
-        catalog().kind_of_rule(rule)
-    }
-
-    /// Whether this finding kind is strictly a tabular-presentation rule.
-    const fn is_table_specific(self) -> bool {
-        matches!(
-            self,
-            Self::TableVerticalRules
-                | Self::TableZebraStriping
-                | Self::TableAlphabeticalOrder
-                | Self::TableUngroupedRows
-                | Self::TableUnformattedNumbers
-                | Self::TableNumberAlignment
-                | Self::TableRawHeader
-                | Self::TableMissingZeroAmbiguity
-                | Self::TableMissingTitle
-                | Self::TableMissingSource
-                | Self::TableFlattenedHeadingHierarchy
-                | Self::TableTotalNotSetApart
-                | Self::TableCrampedCells
-        )
-    }
-}
 
 /// Mechanical finding kinds scoped to `xpd charts`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, ValueEnum)]

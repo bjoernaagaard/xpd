@@ -37,7 +37,7 @@ mod search;
     dead_code,
     reason = "build.rs reads WorkflowId metadata without calling every runtime policy helper"
 )]
-#[path = "src/ledger/workflow_registry.rs"]
+#[path = "src/workflow_id.rs"]
 mod workflow_registry;
 #[expect(
     dead_code,
@@ -210,7 +210,7 @@ fn pack_workflows_source(
     for (packs, ids) in grouped {
         let patterns: Vec<String> = ids
             .iter()
-            .map(|id| format!("crate::ledger::WorkflowId::{id:?}"))
+            .map(|id| format!("crate::workflow_id::WorkflowId::{id:?}"))
             .collect();
         let items: Vec<String> = packs.iter().map(|pack| format!("{pack:?}")).collect();
         let _ = writeln!(
@@ -1281,7 +1281,7 @@ fn encode(
 /// `spec()` and `FromStr`, and ships its companion catalog, skill, and (in git checkouts) command
 /// documentation page.
 fn verify_workflows() -> Result<()> {
-    let registry_path = "src/ledger/workflow_registry.rs";
+    let registry_path = "src/workflow_id.rs";
     println!("cargo:rerun-if-changed={registry_path}");
     let command_docs = Path::new("website/reference/commands");
     if command_docs.exists() {
@@ -1408,15 +1408,15 @@ fn verify_bundled_skills() -> Result<String> {
 fn parse_workflow_variants(source: &str) -> Result<Vec<String>> {
     let start = source
         .find("enum WorkflowId")
-        .context("src/ledger/workflow_registry.rs does not declare `enum WorkflowId`")?;
+        .context("src/workflow_id.rs does not declare `enum WorkflowId`")?;
     let after_header = &source[start..];
     let open = after_header
         .find('{')
-        .context("src/ledger/workflow_registry.rs: `enum WorkflowId` has no `{`")?;
+        .context("src/workflow_id.rs: `enum WorkflowId` has no `{`")?;
     let body = &after_header[open + 1..];
     let close = body
         .find('}')
-        .context("src/ledger/workflow_registry.rs: `enum WorkflowId` has no `}`")?;
+        .context("src/workflow_id.rs: `enum WorkflowId` has no `}`")?;
     let mut variants = Vec::new();
     for line in body[..close].lines() {
         let trimmed = line.trim();
@@ -1439,7 +1439,7 @@ fn parse_workflow_variants(source: &str) -> Result<Vec<String>> {
     }
     ensure!(
         !variants.is_empty(),
-        "src/ledger/workflow_registry.rs: `enum WorkflowId` declares no variants"
+        "src/workflow_id.rs: `enum WorkflowId` declares no variants"
     );
     Ok(variants)
 }

@@ -7,7 +7,7 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-use crate::ledger::python_ast::{called_method_name, imports_of, root_name};
+use crate::python_ast::{called_method_name, imports_of, root_name};
 use crate::source;
 use crate::syntax::{Node, Root};
 

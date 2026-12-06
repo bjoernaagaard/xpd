@@ -4,66 +4,23 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
 use anyhow::{Context, Result, bail, ensure};
-use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use super::call_edit::{insert_kwarg, insert_positional_arg, replace_kwarg_value, target_call};
 use super::plan::{
     EvidenceKind, HoleSpec, PlanAnswer, extract_expr_candidates, top_level_statement,
 };
 use super::plan_apply::{
     find_import_offset, required_str, validate_identifier, validate_python_expr,
 };
-use crate::scan::Replacement;
+use crate::rewrite::call_edit::{
+    insert_kwarg, insert_positional_arg, replace_kwarg_value, target_call,
+};
 use crate::syntax::{self, Node, Root};
+use crate::text_edit::Replacement;
 
-/// Target slot for [`super::plan::FixPlanSpec::ReplaceCallArgs`].
-#[derive(Debug, Clone, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(crate) struct ArgSlotSpec {
-    pub(crate) name: String,
-    #[serde(default)]
-    pub(crate) kwarg: Option<String>,
-    #[serde(default)]
-    pub(crate) positional_index: Option<usize>,
-    #[serde(default)]
-    pub(crate) default: Option<String>,
-    #[serde(default)]
-    pub(crate) nested_predict: bool,
-}
-
-/// Target location for [`super::plan::FixPlanSpec::InjectBindingArg`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) enum BindingTargetMode {
-    ReceiverCtor,
-    EnclosingInit,
-}
-
-/// Operation mode for [`super::plan::FixPlanSpec::ChainReceiverMethod`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) enum ChainMethodMode {
-    InsertBeforeHead,
-    PrependBeforeCall,
-    StackToMelt,
-    PolarsUpsample,
-    PolarsRollingBy,
-    GroupbyRolling,
-    GroupedTimeLag,
-    CalendarFreqLag,
-}
-
-/// Operation mode for [`super::plan::FixPlanSpec::RewriteCallTarget`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) enum RewriteTargetMode {
-    ShapBarPlot,
-    Iv2sls,
-    ReplaceMapeMetric,
-    BootstrapBagging,
-    WaldTestRestrictions,
-}
+pub(crate) use crate::fix_spec::{
+    ArgSlotSpec, BindingTargetMode, ChainMethodMode, RewriteTargetMode,
+};
 
 /// Extracts holes and candidates for multi-slot call argument replacement.
 pub(crate) fn replace_call_args_details(
@@ -393,7 +350,7 @@ pub(crate) fn apply_inject_binding_arg(
 }
 
 fn find_binding_ctor_call<'t>(node: &Node<'t>, name: &str) -> Option<Node<'t>> {
-    let scope = super::scope::enclosing_scope(node).unwrap_or_else(|| node.root().root());
+    let scope = crate::rewrite::scope::enclosing_scope(node).unwrap_or_else(|| node.root().root());
     let limit = node.range().start;
     scope
         .dfs()

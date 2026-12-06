@@ -5,13 +5,11 @@ mod go_graph;
 mod go_symbols;
 mod javascript_graph;
 mod javascript_symbols;
-pub(crate) mod lookalikes;
 mod module_graph;
 mod python_facts;
 mod redundancy;
 mod rust_graph;
 mod symbol_reach;
-pub(crate) mod zones;
 
 use std::collections::HashSet;
 use std::path::PathBuf;
@@ -21,8 +19,8 @@ use ast_grep_language::SupportLang;
 use serde::{Deserialize, Serialize};
 
 use crate::javascript;
-use crate::ledger::gix_source::Listing;
-use crate::ledger::{FindingPlace, Tree};
+use crate::repo_tree::gix_source::Listing;
+use crate::repo_tree::{FindingPlace, Tree};
 use crate::syntax;
 
 /// Internal finding shape produced by workspace graph analyzers before rule mapping.
@@ -210,7 +208,7 @@ fn collect_workspace_findings(
     }
 
     if !python_modules.is_empty() {
-        let mut entry_points = zones::EntryPoints::registered_for(
+        let mut entry_points = crate::zones::EntryPoints::registered_for(
             python_modules
                 .iter()
                 .map(|module| module.tracked.as_deref().unwrap_or(&module.shown)),
@@ -220,7 +218,7 @@ fn collect_workspace_findings(
             .iter()
             .map(|module| module.tracked.as_deref().unwrap_or(&module.shown))
             .collect();
-        for (path, text) in listing.repo_texts(zones::names_code_from_outside) {
+        for (path, text) in listing.repo_texts(crate::zones::names_code_from_outside) {
             if !surveyed.contains(path.as_str()) {
                 entry_points.name_outside(&text);
             }

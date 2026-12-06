@@ -3,7 +3,7 @@
 use std::path::Path;
 use std::process::{Command, Stdio};
 
-use anyhow::{Result, bail};
+use anyhow::{Context as _, Result, bail};
 use serde_json::Value;
 
 use crate::venv;
@@ -76,4 +76,36 @@ pub(crate) fn invoke_adapter(adapter: &str, work_dir: &Path, runner: &str) -> Re
         );
     }
     Ok(parsed)
+}
+
+const RECORDED_TARGET: &str = "xpd-data-prep:";
+
+/// Encoded data-prep adapter command and optional target column stored in a run journal.
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+pub(crate) struct RecordedAdapterSpec {
+    pub(crate) command: Option<String>,
+    pub(crate) target: Option<String>,
+}
+
+/// Encodes an optional adapter command and `--target` column into the journal adapter string.
+pub(crate) fn record_target(
+    command: Option<String>,
+    target: Option<String>,
+) -> Result<Option<String>> {
+    if target.is_none() {
+        return Ok(command);
+    }
+    let spec = serde_json::to_string(&RecordedAdapterSpec { command, target })?;
+    Ok(Some(format!("{RECORDED_TARGET}{spec}")))
+}
+
+/// Decodes a journal adapter string into its command and optional target column.
+pub(crate) fn decode_recorded_adapter(spec: &str) -> Result<RecordedAdapterSpec> {
+    if let Some(recorded) = spec.strip_prefix(RECORDED_TARGET) {
+        return serde_json::from_str(recorded).context("invalid recorded data-prep adapter");
+    }
+    Ok(RecordedAdapterSpec {
+        command: Some(spec.to_owned()),
+        target: None,
+    })
 }

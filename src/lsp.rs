@@ -1227,7 +1227,7 @@ fn collect_doc_plans(
     linted: &Linted,
     file: source::File<'_>,
     text: &str,
-) -> Option<Vec<crate::rewrite::plan::PlanItem>> {
+) -> Option<Vec<crate::fix_plan::plan::PlanItem>> {
     linted
         .analysis
         .found
@@ -1235,7 +1235,7 @@ fn collect_doc_plans(
         .any(|f| f.fix.is_none() && f.fix_plan.is_some())
         .then(|| {
             let cache = linted.workspace.scan_cache();
-            crate::rewrite::plan::extract_file_plans(
+            crate::fix_plan::plan::extract_file_plans(
                 &linted.workspace.root,
                 file,
                 text,
@@ -1258,13 +1258,13 @@ fn push_plan_quick_fixes(
     file: source::File<'_>,
     found: &Found,
     marked: &Range<usize>,
-    spec: &crate::rewrite::plan::FixPlanSpec,
-    plans: Option<&[crate::rewrite::plan::PlanItem]>,
+    spec: &crate::fix_spec::FixPlanSpec,
+    plans: Option<&[crate::fix_plan::plan::PlanItem]>,
 ) {
     if matches!(
         spec,
-        crate::rewrite::plan::FixPlanSpec::RenameModule
-            | crate::rewrite::plan::FixPlanSpec::RefactorBrief { .. }
+        crate::fix_spec::FixPlanSpec::RenameModule
+            | crate::fix_spec::FixPlanSpec::RefactorBrief { .. }
     ) {
         return;
     }
@@ -1281,12 +1281,12 @@ fn push_plan_quick_fixes(
             continue;
         };
         let params = obj.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
-        let answer = crate::rewrite::plan::PlanAnswer {
+        let answer = crate::fix_plan::plan::PlanAnswer {
             plan_id: item.plan_id.clone(),
             file_sha256: Some(item.file_sha256.clone()),
             params,
         };
-        let Ok(after) = crate::rewrite::plan_apply::apply_plan_in_memory(
+        let Ok(after) = crate::fix_plan::plan_apply::apply_plan_in_memory(
             spec,
             file,
             &document.text,

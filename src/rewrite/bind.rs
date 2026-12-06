@@ -86,10 +86,10 @@ pub(super) fn sort(
     >,
     source: &str,
     index: &FileIndex<'_>,
-) -> Option<Vec<crate::scan::Replacement>> {
+) -> Option<Vec<crate::text_edit::Replacement>> {
     use super::CoreStructuralFix as StructuralFix;
     use super::scope::enclosing_statement;
-    use crate::scan::Replacement;
+    use crate::text_edit::Replacement;
     let (stmt, _, indent) = enclosing_statement(matched, source)?;
     if !matches!(
         stmt.kind().as_ref(),

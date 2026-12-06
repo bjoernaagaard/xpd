@@ -233,7 +233,7 @@ pub(super) fn unpack(
     expr: &Node<'_>,
     source: &str,
     index: &FileIndex<'_>,
-) -> Option<Vec<crate::scan::Replacement>> {
+) -> Option<Vec<crate::text_edit::Replacement>> {
     use super::scope::{direct_value, enclosing_statement};
     let dict = expr.parent()?;
     let (stmt, scope, indent) = enclosing_statement(&dict, source)?;
@@ -264,7 +264,7 @@ pub(super) fn unpack(
         stmt.range(),
         &[(dict.range(), result)],
     ));
-    Some(vec![crate::scan::Replacement {
+    Some(vec![crate::text_edit::Replacement {
         range: stmt.range(),
         text: lines.join(&format!("\n{indent}")),
     }])

@@ -4,12 +4,12 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
-use crate::ledger::python_ast::{
+use crate::ledger::{FindingPlace, LedgerFinding, finding_id};
+use crate::names::{Binding, origin};
+use crate::python_ast::{
     assignments, call_receiver, called_method_name, enclosing_scope, identifier, imports_of,
     local_nodes, positional_call_args, resolved_call, resolved_name, scope_qualified_name,
 };
-use crate::ledger::{FindingPlace, LedgerFinding, finding_id};
-use crate::names::{Binding, origin};
 use crate::syntax::{Node, keyword_arg};
 
 use super::Kind;

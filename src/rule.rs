@@ -96,7 +96,7 @@ metadata! {
     fix: Option<Applicability>,
     structural_fix: Option<crate::rewrite::StructuralFix> => "structuralFix",
     rewrite: Option<crate::rewrite::algebra::RewriteSpec> => "rewrite",
-    fix_plan: Option<crate::rewrite::plan::FixPlanSpec> => "fixPlan",
+    fix_plan: Option<crate::fix_spec::FixPlanSpec> => "fixPlan",
     #[serde(default)]
     fix_imports: Vec<String> => "fixImports",
     /// Several documents can report under the same name while keeping distinct IDs in ast-grep.
@@ -174,7 +174,7 @@ pub(crate) struct Rule {
     pub(crate) fix: Option<Applicability>,
     pub(crate) structural_fix: Option<crate::rewrite::StructuralFix>,
     pub(crate) rewrite: Option<crate::rewrite::algebra::RewriteSpec>,
-    pub(crate) fix_plan: Option<crate::rewrite::plan::FixPlanSpec>,
+    pub(crate) fix_plan: Option<crate::fix_spec::FixPlanSpec>,
     pub(crate) fix_imports: Vec<String>,
     /// The first library version the rule applies to.
     pub(crate) since: Option<Version>,

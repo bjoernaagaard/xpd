@@ -16,28 +16,29 @@ use std::collections::BTreeMap;
 use std::env;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context, Result, anyhow, bail, ensure};
+use anyhow::{Result, anyhow, bail, ensure};
 use ast_grep_language::SupportLang;
 use toml_edit::TableLike;
 
-use crate::bloat::{
-    FileSizeSummary, MAX_FUNCTION_STATEMENTS, MAX_MODULE_STATEMENTS, ModuleRatchetEdit,
-};
 use crate::reference_rules::ReferenceRules;
-use crate::source::File;
 use crate::style::Style;
 use crate::toml;
 
 /// The file of a project that can hold xpd's settings.
-const PROJECT_FILE: &str = "pyproject.toml";
+/// Fixed maximum executable statements permitted in a single Python function.
+pub(crate) const MAX_FUNCTION_STATEMENTS: usize = 50;
+/// Fixed maximum executable statements permitted in a single Python module.
+pub(crate) const MAX_MODULE_STATEMENTS: usize = 300;
+
+pub(crate) const PROJECT_FILE: &str = "pyproject.toml";
 /// The table of [`PROJECT_FILE`] that holds them.
-const PROJECT_TABLE: [&str; 2] = ["tool", "xpd"];
+pub(crate) const PROJECT_TABLE: [&str; 2] = ["tool", "xpd"];
 /// The key of the house style.
 const STYLE: &str = "style";
 /// Legacy doctor table key, silently tolerated in existing `pyproject.toml` files.
 const DOCTOR: &str = "doctor";
 /// The key of the recorded size ratchet, which only the project file holds.
-const RATCHET: &str = "ratchet";
+pub(crate) const RATCHET: &str = "ratchet";
 /// The key of extra non-Python languages enabled for `xpd check`.
 const LANGUAGES: &str = "languages";
 
@@ -282,7 +283,7 @@ fn load_languages(table: &dyn TableLike, file: &Path) -> Result<Vec<SupportLang>
 }
 
 /// Loads `[tool.xpd.ratchet]` from `table` in `file` and checks git `HEAD` monotonicity.
-fn load_ratchet(table: &dyn TableLike, file: &Path) -> Result<SizeRatchet> {
+pub(crate) fn load_ratchet(table: &dyn TableLike, file: &Path) -> Result<SizeRatchet> {
     let Some(item) = table.get(RATCHET) else {
         return Ok(SizeRatchet::default());
     };
@@ -301,7 +302,7 @@ fn load_ratchet(table: &dyn TableLike, file: &Path) -> Result<SizeRatchet> {
 }
 
 /// Parses `[tool.xpd.ratchet]` into a map of normalized relative paths to ceilings.
-fn parse_ratchet_table(
+pub(crate) fn parse_ratchet_table(
     item: &toml_edit::Item,
     file: &Path,
 ) -> Result<BTreeMap<String, FileRatchet>> {
@@ -377,7 +378,7 @@ fn parse_positive_usize(item: Option<&toml_edit::Item>, label: &str) -> Result<u
 }
 
 /// Normalizes a relative path key to forward slashes without a leading `./`.
-fn normalize_rel_path(raw: &str) -> String {
+pub(crate) fn normalize_rel_path(raw: &str) -> String {
     let normalized = raw.replace('\\', "/");
     normalized
         .strip_prefix("./")
@@ -443,230 +444,4 @@ fn read_head_ratchet(file: &Path) -> Option<BTreeMap<String, FileRatchet>> {
     let doc: toml::Toml = head_text.parse().ok()?;
     let item = toml::get(&doc, &["tool", "xpd", "ratchet"])?;
     parse_ratchet_table(item, file).ok()
-}
-
-impl SizeRatchet {
-    pub(crate) fn module_edit(
-        &self,
-        file: File<'_>,
-        summary: &FileSizeSummary,
-    ) -> Option<ModuleRatchetEdit> {
-        if self
-            .head_violation_for(file.path, file.disk)
-            .is_some_and(|v| v.added_entry || v.raised_module.is_some())
-        {
-            return None;
-        }
-        crate::bloat::module_ratchet_edit(summary, self.entry_for(file.path, file.disk)?)
-    }
-
-    pub(crate) fn fix_module(
-        &mut self,
-        file: crate::source::File<'_>,
-        summary: &crate::bloat::FileSizeSummary,
-    ) -> Result<bool> {
-        use std::io::Read;
-        let Some(key) = self.key_for(file.path, file.disk) else {
-            return Ok(false);
-        };
-        let Some(recorded) = self.files.get(&key) else {
-            return Ok(false);
-        };
-        let Some(edit) = self.module_edit(file, summary) else {
-            return Ok(false);
-        };
-        let path = self
-            .root
-            .as_ref()
-            .expect("ratchet file has a project root")
-            .join(PROJECT_FILE);
-        let mut handle = std::fs::OpenOptions::new()
-            .read(true)
-            .write(true)
-            .open(&path)?;
-        handle.lock()?;
-        let mut before = String::new();
-        handle.read_to_string(&mut before)?;
-        let parsed = toml_edit::Document::parse(before.as_str())?;
-        let ratchet = parsed
-            .get("tool")
-            .and_then(|item| item.get("xpd"))
-            .and_then(|item| item.get(RATCHET))
-            .context("ratchet table disappeared")?;
-        ensure!(
-            parse_ratchet_table(ratchet, &path)? == self.files,
-            "ratchet changed during check"
-        );
-        let entry = ratchet
-            .as_table_like()
-            .and_then(|table| table.iter().find(|(raw, _)| normalize_rel_path(raw) == key))
-            .context("ratchet entry disappeared")?
-            .1;
-        let mut changes = RatchetTomlEdits::new(&before);
-        if let ModuleRatchetEdit::Lower(new) = &edit {
-            changes.lower(&entry["statements"], new.statements)?;
-            for (name, cap) in &recorded.functions {
-                let item = &entry["functions"][name];
-                match new.functions.get(name) {
-                    None => changes.remove(item)?,
-                    Some(count) if count < cap => changes.lower(item, *count)?,
-                    _ => {}
-                }
-            }
-        } else {
-            changes.remove(entry)?;
-        }
-        let after = changes.apply()?;
-        let parsed: toml::Toml = after.parse()?;
-        let candidate =
-            match toml::get(&parsed, &PROJECT_TABLE).and_then(toml_edit::Item::as_table_like) {
-                Some(table) => load_ratchet(table, &path)?,
-                None => Self::default(),
-            };
-        let mut expected = self.files.clone();
-        match edit {
-            ModuleRatchetEdit::Remove => {
-                expected.remove(&key);
-            }
-            ModuleRatchetEdit::Lower(new) => {
-                expected.insert(key, new);
-            }
-        }
-        ensure!(
-            candidate.files == expected,
-            "ratchet edit changed an unexpected ceiling"
-        );
-        if crate::bloat::module_size_message(summary, file, &candidate).is_some() {
-            return Ok(false);
-        }
-        ensure!(
-            std::fs::read_to_string(&path)? == before,
-            "project file changed during check"
-        );
-        crate::journal::replace(&path, &after)?;
-        *self = candidate;
-        Ok(true)
-    }
-}
-
-struct RatchetTomlEdits<'a> {
-    source: &'a str,
-    tokens: Vec<toml_parser::lexer::Token>,
-    changes: Vec<(std::ops::Range<usize>, String)>,
-}
-
-impl<'a> RatchetTomlEdits<'a> {
-    fn new(source: &'a str) -> Self {
-        Self {
-            source,
-            tokens: toml_parser::Source::new(source).lex().collect(),
-            changes: Vec::new(),
-        }
-    }
-
-    fn lower(&mut self, item: &toml_edit::Item, count: usize) -> Result<()> {
-        self.changes.push((
-            item.span().context("missing ceiling position")?,
-            count.to_string(),
-        ));
-        Ok(())
-    }
-
-    fn remove(&mut self, item: &toml_edit::Item) -> Result<()> {
-        if let Some(table) = item.as_table() {
-            if !table.is_implicit() {
-                self.erase(table.span().context("missing ratchet header position")?);
-            }
-            for (_, child) in table {
-                self.remove(child)?;
-            }
-            return Ok(());
-        }
-        if let Some(inline) = item.as_inline_table().filter(|table| table.is_dotted()) {
-            for (_, child) in inline.get_values() {
-                self.erase_assignment(
-                    child
-                        .span()
-                        .context("missing dotted ratchet value position")?,
-                )?;
-            }
-            return Ok(());
-        }
-        self.erase_assignment(item.span().context("missing ratchet value position")?)
-    }
-
-    fn erase_assignment(&mut self, span: std::ops::Range<usize>) -> Result<()> {
-        use toml_parser::lexer::TokenKind as K;
-        let start = self
-            .tokens
-            .partition_point(|token| token.span().end() <= span.start);
-        let prior: Vec<_> = self.tokens[..start]
-            .iter()
-            .rev()
-            .filter(|t| t.kind() != K::Whitespace)
-            .collect();
-        ensure!(
-            prior.first().is_some_and(|t| t.kind() == K::Equals),
-            "missing ratchet assignment"
-        );
-        let mut key = 1;
-        while prior.get(key + 1).is_some_and(|t| t.kind() == K::Dot) {
-            key += 2;
-        }
-        let mut range = prior
-            .get(key)
-            .context("missing ratchet key position")?
-            .span()
-            .start()..span.end;
-        let following = self.tokens.partition_point(|t| t.span().start() < span.end);
-        let next = self.tokens[following..]
-            .iter()
-            .find(|t| !matches!(t.kind(), K::Whitespace | K::Newline | K::Comment));
-        if let Some(comma) = next.filter(|t| t.kind() == K::Comma) {
-            range.end = comma.span().end();
-        } else if let Some(comma) = prior.get(key + 1).filter(|t| t.kind() == K::Comma) {
-            range.start = comma.span().start();
-        }
-        self.erase(range);
-        Ok(())
-    }
-
-    fn erase(&mut self, range: std::ops::Range<usize>) {
-        let start = self.source[..range.start].rfind('\n').map_or(0, |i| i + 1);
-        let end = self.source[range.end..]
-            .find('\n')
-            .map_or(self.source.len(), |i| range.end + i + 1);
-        let full_line = self.source[start..range.start].trim().is_empty()
-            && self.source[range.end..end].trim().is_empty();
-        let range = if full_line { start..end } else { range };
-        let mut retained = String::new();
-        for line in self.source[range.clone()].split_inclusive('\n') {
-            if line.trim().is_empty() {
-                retained.push_str(line);
-            } else if let Some(comment) = toml_parser::Source::new(line)
-                .lex()
-                .find(|t| t.kind() == toml_parser::lexer::TokenKind::Comment)
-            {
-                retained.push_str(&line[line[..comment.span().start()].trim_end().len()..]);
-            }
-        }
-        self.changes.push((range, retained));
-    }
-
-    fn apply(mut self) -> Result<String> {
-        self.changes.sort_by_key(|(range, _)| range.start);
-        let mut result = String::new();
-        let mut end = 0;
-        for (range, replacement) in self.changes {
-            if range.start >= end {
-                result.push_str(&self.source[end..range.start]);
-            } else {
-                ensure!(replacement.is_empty(), "overlapping ratchet edits");
-            }
-            result.push_str(&replacement);
-            end = end.max(range.end);
-        }
-        result.push_str(&self.source[end..]);
-        Ok(result)
-    }
 }

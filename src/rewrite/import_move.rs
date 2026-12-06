@@ -4,8 +4,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Deserialize;
 
-use crate::scan::Replacement;
 use crate::syntax::Node;
+use crate::text_edit::Replacement;
 
 /// Moves selected symbols out of a `from ... import ...` statement into destination modules.
 #[derive(Debug, Clone, Default, Deserialize)]

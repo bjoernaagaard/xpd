@@ -4,12 +4,12 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 
 use crate::imports::ImportScope;
-use crate::ledger::FindingPlace;
+use crate::repo_tree::FindingPlace;
 
 use super::python_facts::{SurveyedModule, is_init_py};
 use super::symbol_reach::ProjectSymbolIndex;
-use super::zones::{EntryPoints, Zone};
 use super::{Finding, UntangleKind};
+use crate::zones::{EntryPoints, Zone};
 
 /// Minimum lines before a module with zero importers is flagged as orphaned.
 const ORPHANED_MIN_LOC: usize = 10;

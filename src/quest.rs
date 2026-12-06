@@ -211,11 +211,8 @@ impl QuestCommand {
         .simple()
         .to_string();
 
-        let runtime = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .context("cannot build the Tokio runtime for quest")?;
-        let state = runtime.block_on(execute(self, root, &run_id))?;
+        let state =
+            crate::ledger::durable::run_local_tokio("quest", execute(self, root, &run_id))??;
         print_quest(&state, format)?;
         if observing {
             return Ok(ExitCode::SUCCESS);

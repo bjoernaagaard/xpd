@@ -153,7 +153,7 @@ fn verify_file(
 fn verify_rename_module_plan(
     root: &std::path::Path,
     file: File<'_>,
-    item: &crate::rewrite::plan::PlanItem,
+    item: &crate::fix_plan::plan::PlanItem,
     candidate: &serde_json::Map<String, serde_json::Value>,
     result: &mut FileResult,
 ) {
@@ -167,7 +167,7 @@ fn verify_rename_module_plan(
         .disk
         .map_or_else(|| root.join(file.path), std::path::Path::to_path_buf);
     let to = root.join(new_path);
-    match crate::rewrite::move_module::plan_move_module(root, &from, &to) {
+    match crate::fix_plan::move_module::plan_move_module(root, &from, &to) {
         Ok(_) => result.plans_verified += 1,
         Err(error) => result.failures.push(Failure {
             file: file.path.to_owned(),
@@ -230,11 +230,11 @@ fn verify_file_plans(
         crate::scan::ReportMode::Full,
     );
     check_file_exclusivity(file, &linted, allowed, result);
-    let plans = crate::rewrite::plan::extract_file_plans(root, file, original, cache, settings);
+    let plans = crate::fix_plan::plan::extract_file_plans(root, file, original, cache, settings);
     if plans.is_empty() {
         return;
     }
-    let specs: BTreeMap<(String, usize, usize), crate::rewrite::plan::FixPlanSpec> = linted
+    let specs: BTreeMap<(String, usize, usize), crate::fix_spec::FixPlanSpec> = linted
         .found
         .into_iter()
         .filter_map(|f| {
@@ -247,10 +247,7 @@ fn verify_file_plans(
         let Some(spec) = specs.get(&(item.rule.clone(), item.range.start, item.range.end)) else {
             continue;
         };
-        if matches!(
-            spec,
-            crate::rewrite::plan::FixPlanSpec::RefactorBrief { .. }
-        ) {
+        if matches!(spec, crate::fix_spec::FixPlanSpec::RefactorBrief { .. }) {
             continue;
         }
         let Some(candidate) = item
@@ -260,7 +257,7 @@ fn verify_file_plans(
         else {
             continue;
         };
-        if matches!(spec, crate::rewrite::plan::FixPlanSpec::RenameModule) {
+        if matches!(spec, crate::fix_spec::FixPlanSpec::RenameModule) {
             verify_rename_module_plan(root, file, &item, candidate, result);
             continue;
         }
@@ -268,12 +265,12 @@ fn verify_file_plans(
             .iter()
             .map(|(k, v)| (k.clone(), v.clone()))
             .collect();
-        let answer = crate::rewrite::plan::PlanAnswer {
+        let answer = crate::fix_plan::plan::PlanAnswer {
             plan_id: item.plan_id.clone(),
             file_sha256: Some(item.file_sha256.clone()),
             params,
         };
-        match crate::rewrite::plan_apply::apply_plan_in_memory(
+        match crate::fix_plan::plan_apply::apply_plan_in_memory(
             spec,
             file,
             original,
@@ -446,7 +443,7 @@ fn verify_workflow_pack(
 
 fn merge_workspace_verify(
     report: &mut Report,
-    ws_report: crate::rewrite::workspace::WorkspaceVerifyReport,
+    ws_report: crate::fix_plan::workspace::WorkspaceVerifyReport,
 ) {
     for (rule, count) in ws_report.by_rule {
         *report.by_rule.entry(rule).or_default() += count;
@@ -496,7 +493,7 @@ fn verify_workspace_targets(
             continue;
         }
         let ws_report =
-            crate::rewrite::workspace::verify_in_memory(workspace, &canon_dir, &selected)?;
+            crate::fix_plan::workspace::verify_in_memory(workspace, &canon_dir, &selected)?;
         merge_workspace_verify(report, ws_report);
     }
     Ok(())
@@ -510,28 +507,29 @@ fn verify_package_check_plans(workspace: &Workspace, report: &mut Report) {
             let mut params = BTreeMap::new();
             params.insert("package".to_owned(), serde_json::json!(check.package));
             params.insert("group".to_owned(), serde_json::json!(group));
-            let answer = crate::rewrite::plan::PlanAnswer {
+            let answer = crate::fix_plan::plan::PlanAnswer {
                 plan_id: format!("pyproject.toml:0:0:{}/{}", pack.module, check.id),
                 file_sha256: None,
                 params,
             };
-            let first =
-                match crate::rewrite::plan_apply::apply_add_project_dependency(baseline, &answer) {
-                    Ok(out) => out,
-                    Err(error) => {
-                        report.plan_failures += 1;
-                        report.failures.push(Failure {
-                            file: PathBuf::from("pyproject.toml"),
-                            kind: Kind::PlanApply,
-                            detail: format!(
-                                "package-check plan {}/{} failed: {error:#}",
-                                pack.module, check.id
-                            ),
-                        });
-                        continue;
-                    }
-                };
-            match crate::rewrite::plan_apply::apply_add_project_dependency(&first, &answer) {
+            let first = match crate::fix_plan::plan_apply::apply_add_project_dependency(
+                baseline, &answer,
+            ) {
+                Ok(out) => out,
+                Err(error) => {
+                    report.plan_failures += 1;
+                    report.failures.push(Failure {
+                        file: PathBuf::from("pyproject.toml"),
+                        kind: Kind::PlanApply,
+                        detail: format!(
+                            "package-check plan {}/{} failed: {error:#}",
+                            pack.module, check.id
+                        ),
+                    });
+                    continue;
+                }
+            };
+            match crate::fix_plan::plan_apply::apply_add_project_dependency(&first, &answer) {
                 Ok(second) if second == first => report.plans_verified += 1,
                 Ok(_) => {
                     report.plan_failures += 1;
@@ -634,7 +632,7 @@ fn verify_harden_non_python(
 }
 
 fn walk_python_relative(root: &std::path::Path) -> Result<Vec<PathBuf>> {
-    let mut out: Vec<PathBuf> = crate::rewrite::files::collect_python_files(root)?
+    let mut out: Vec<PathBuf> = crate::fix_plan::files::collect_python_files(root)?
         .into_iter()
         .filter_map(|p| p.strip_prefix(root).ok().map(PathBuf::from))
         .collect();

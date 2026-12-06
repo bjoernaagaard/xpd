@@ -6,8 +6,8 @@ use std::ops::Range;
 use ast_grep_language::SupportLang;
 
 use crate::fix_safety::Applicability;
-use crate::scan::{Fix, Replacement};
 use crate::syntax::{Node, Root};
+use crate::text_edit::{Fix, Replacement};
 
 /// Builds a native single-file fix for an `optimize/*` finding when a safe/clean AST shape matches.
 pub(crate) fn optimize_fix(

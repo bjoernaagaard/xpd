@@ -7,8 +7,8 @@ use super::import_move::{ImportMoveSpec, apply_import_move};
 use super::rng_migrate::{RngMigrateSpec, scope_rng_migrate};
 use super::scope::{enclosing_scope, fresh_name, indent_of, scope_allows_rewrite};
 use crate::names::FileIndex;
-use crate::scan::Replacement;
 use crate::syntax::Node;
+use crate::text_edit::Replacement;
 
 /// Hoists a matched expression out of an enclosing statement into a fresh local binding.
 #[derive(Debug, Clone, Deserialize)]

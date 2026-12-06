@@ -6,8 +6,8 @@ use std::path::{Path, PathBuf};
 use ast_grep_language::SupportLang;
 use serde::{Deserialize, Serialize};
 
-use crate::ledger::gix_source::Listing;
-use crate::ledger::{FindingPlace, Tree};
+use crate::repo_tree::gix_source::Listing;
+use crate::repo_tree::{FindingPlace, Tree};
 use crate::syntax::{self, Node};
 
 use super::dependency_cycles::dependency_cycles;

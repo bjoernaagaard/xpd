@@ -142,7 +142,7 @@ impl Calls {
 }
 
 /// Every package check reports at this severity.
-pub(crate) const SEVERITY: Severity = Severity::Warning;
+pub(crate) const SEVERITY: Severity = crate::pack::PACKAGE_CHECK_SEVERITY;
 
 /// One warning for each package that a pack asks for and the venv lacks. A pack is checked only
 /// when the venv has its library. `installed` is what `venv` holds, `project` is the folder the
@@ -185,7 +185,7 @@ pub(crate) fn missing(
                 severity: SEVERITY,
                 message,
                 fix: None,
-                fix_plan: Some("add-project-dependency"),
+                fix_plan: Some(crate::fix_spec::FixPlanKind::AddProjectDependency),
                 help: pack.page(&check.id),
                 related: Vec::new(),
             })

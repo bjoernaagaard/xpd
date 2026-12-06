@@ -16,7 +16,7 @@ use rayon::prelude::*;
 use anyhow::Result;
 use ast_grep_language::SupportLang;
 
-use crate::ledger::{self, Tree};
+use crate::repo_tree::Tree;
 
 /// The code files that one survey reads, and where their text comes from.
 #[derive(Debug)]
@@ -58,7 +58,7 @@ impl Listing {
             return Self::at_commit(paths, copy, top, commit);
         }
         Ok(Self {
-            files: ledger::walk_code_files(paths),
+            files: crate::repo_tree::walk_code_files(paths),
             origin: Origin::Disk {
                 top: top.map(Path::to_path_buf),
             },
@@ -68,7 +68,7 @@ impl Listing {
     /// The files of `commit` under `paths`, which are in `copy`, the folder that stands for the
     /// top of the repository at `top`.
     fn at_commit(paths: &[PathBuf], copy: &Path, top: &Path, commit: &str) -> Result<Self> {
-        use crate::ledger::ContentSource as _;
+        use crate::repo_tree::ContentSource as _;
 
         let source = GixSource::open(top);
         let roots: Vec<PathBuf> = (paths.iter())
@@ -107,7 +107,7 @@ impl Listing {
         match &self.origin {
             Origin::Disk { .. } => fs::read_to_string(path).ok().map(Arc::from),
             Origin::Commit { source, blobs, .. } => {
-                use crate::ledger::ContentSource as _;
+                use crate::repo_tree::ContentSource as _;
 
                 let (below, blob) = blobs.get(path)?;
                 source.read_blob(below, blob).ok()
@@ -216,7 +216,7 @@ mod commit {
     use ignore::Match;
     use ignore::gitignore::{Gitignore, GitignoreBuilder};
 
-    use crate::ledger::ContentSource;
+    use crate::repo_tree::ContentSource;
 
     /// The name of the files whose patterns leave files out of the walk.
     const IGNORE: &str = ".ignore";
@@ -418,9 +418,9 @@ mod commit {
         matches!(kind, EntryKind::Blob | EntryKind::BlobExecutable)
     }
 
-    /// Delegates to [`crate::ledger::code`] so commit-snapshot and working-tree surveys share one rule.
+    /// Delegates to [`crate::repo_tree::code`] so commit-snapshot and working-tree surveys share one rule.
     fn code(path: &Path) -> Option<SupportLang> {
-        crate::ledger::code(path)
+        crate::repo_tree::code(path)
     }
 
     /// The patterns of each `.ignore` file of the commit, by the folder that holds it, which is

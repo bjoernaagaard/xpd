@@ -10,8 +10,6 @@ use serde::{Deserialize, Serialize};
 use crate::ledger::{self, LedgerKind as _, QuestionCatalog, Select, WorkflowId};
 use crate::output::Format;
 
-pub(crate) use column_adapter::record_target;
-
 const CATALOG: &str = include_str!("../rules/xpd/data-prep.yml");
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
@@ -175,7 +173,7 @@ impl DataPrepArgs {
                 self.select.format_override().unwrap_or(default),
             );
         }
-        let adapter = record_target(self.adapter, self.target)?;
+        let adapter = crate::ledger::adapter_runner::record_target(self.adapter, self.target)?;
         self.select
             .print_with(default, adapter.as_deref(), survey::survey, |ledger| {
                 let mut text = format!(

@@ -19,19 +19,17 @@ use crate::catalog::Catalog;
 use crate::category::RuleCategory;
 use crate::embed::cache_folder;
 use crate::fix_safety::Applicability;
-use crate::ledger::gix_source::Listing;
-use crate::ledger::{self, Tree};
 use crate::pack::{EMBEDDED_RULES_DIGEST, Pack};
+use crate::repo_tree::gix_source::Listing;
+use crate::repo_tree::{self, Tree};
 use crate::report::{Issue, Position, RelatedLocation};
 use crate::rule::Rule;
 use crate::rule_id::RuleId;
 use crate::severity::Severity;
 use crate::source;
 use crate::suppression::FileSuppressions;
-use crate::untangle::{
-    self, WorkspaceFileFacts,
-    zones::{is_generated_content, is_minified_js},
-};
+use crate::untangle::{self, WorkspaceFileFacts};
+use crate::zones::{is_generated_content, is_minified_js};
 
 const CACHE_SUBDIR: &str = "workspace-facts-v3";
 const MAX_FACT_ENTRIES: usize = 8192;
@@ -239,7 +237,7 @@ pub(crate) fn run(
     }
 
     let first_target = root.join(&paths[0]);
-    let top = ledger::git_repository(&first_target);
+    let top = repo_tree::git_repository(&first_target);
     let tree = Tree {
         top: top.as_deref(),
         shown_from: None,

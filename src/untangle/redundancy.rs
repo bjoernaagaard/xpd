@@ -4,10 +4,8 @@ use anyhow::Result;
 use serde::{Deserialize, Serialize};
 
 use crate::index::{self, Library, Method};
-use crate::ledger::{
-    FindingPlace,
-    python_ast::{called_method_name, imports_of, root_name},
-};
+use crate::python_ast::{called_method_name, imports_of, root_name};
+use crate::repo_tree::FindingPlace;
 use crate::syntax::{Node, Root};
 
 use super::{Finding, UntangleKind};

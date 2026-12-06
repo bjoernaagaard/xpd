@@ -6,8 +6,8 @@ use super::scope::{
     body_insertion_point, enclosing_scope, fresh_name, indent_of, scope_allows_rewrite,
 };
 use crate::names::FileIndex;
-use crate::scan::Replacement;
 use crate::syntax::Node;
+use crate::text_edit::Replacement;
 
 const DIRECT_GENERATOR_METHODS: &[&str] = &[
     "beta",

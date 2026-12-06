@@ -433,3 +433,85 @@ pub(crate) fn positional_call_args<'t>(call: &Node<'t>) -> Vec<Node<'t>> {
 pub(crate) fn call_receiver<'t>(call: &Node<'t>) -> Option<Node<'t>> {
     call.field("function")?.field("object")
 }
+
+/// Whether `node` is a docstring: the first named statement of a module, class or function body
+/// holding only a string literal.
+pub(crate) fn is_docstring(node: &Node<'_>) -> bool {
+    if node.kind() != "expression_statement" {
+        return false;
+    }
+    let mut named = node.children().filter(Node::is_named);
+    if named.next().is_none_or(|child| child.kind() != "string") || named.next().is_some() {
+        return false;
+    }
+    let Some(parent) = node.parent() else {
+        return false;
+    };
+    if !matches!(parent.kind().as_ref(), "block" | "module") {
+        return false;
+    }
+    parent
+        .children()
+        .find(|child| child.is_named() && !child.kind().contains("comment"))
+        .is_some_and(|first| first.range() == node.range())
+}
+
+/// Whether `node` is the inner `string` literal of a module, class, or function docstring.
+pub(crate) fn is_docstring_string(node: &Node<'_>) -> bool {
+    node.kind() == "string" && node.parent().is_some_and(|parent| is_docstring(&parent))
+}
+
+/// Top-level Python module names imported anywhere in `root`.
+pub(crate) fn imported_python_modules(root: &crate::syntax::Root) -> Vec<String> {
+    let mut modules = Vec::new();
+    for node in root.root().dfs() {
+        match node.kind().as_ref() {
+            "import_statement" => {
+                for name in node.field_children("name") {
+                    let target = if name.kind() == "aliased_import" {
+                        name.field("name")
+                    } else {
+                        Some(name)
+                    };
+                    if let Some(target) = target
+                        && let Some(top) = target.text().split('.').next()
+                        && !top.is_empty()
+                    {
+                        modules.push(top.to_owned());
+                    }
+                }
+            }
+            "import_from_statement" => {
+                if let Some(module) = node.field("module_name")
+                    && let Some(top) = module.text().trim_start_matches('.').split('.').next()
+                    && !top.is_empty()
+                {
+                    modules.push(top.to_owned());
+                }
+            }
+            _ => {}
+        }
+    }
+    modules
+}
+
+/// Whether a parsed Python module imports `dspy` or any `dspy.*` submodule.
+pub(crate) fn file_imports_dspy(root: &Node<'_>) -> bool {
+    root.dfs().any(|node| {
+        matches!(
+            node.kind().as_ref(),
+            "import_statement" | "import_from_statement"
+        ) && imports_of(&node)
+            .into_iter()
+            .any(|(_, target)| target == "dspy" || target.starts_with("dspy."))
+    })
+}
+
+/// Whether raw Python source text imports `dspy` or any `dspy.*` submodule.
+pub(crate) fn imports_dspy(text: &str) -> bool {
+    if !text.contains("dspy") {
+        return false;
+    }
+    let parsed = crate::syntax::parse(text);
+    file_imports_dspy(&parsed.root())
+}

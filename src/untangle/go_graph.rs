@@ -5,8 +5,8 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::ledger::{FindingPlace, Tree, gix_source::Listing};
 use crate::native_code;
+use crate::repo_tree::{FindingPlace, Tree, gix_source::Listing};
 use crate::syntax::Root;
 
 use super::go_symbols::{self, GoFileFacts, GoPackageMeta};

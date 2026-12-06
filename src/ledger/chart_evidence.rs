@@ -8,11 +8,11 @@ use regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::presentation::{self, PresentationWorkflow};
+use crate::presentation_inventory::{self, PresentationWorkflow};
 
 use super::orchestration::AcceptedState;
 use super::run_journal::{Answered, ChecklistVerdict};
-use super::workflow_registry::WorkflowId;
+use crate::workflow_id::WorkflowId;
 
 /// Minimum character length for substantive presentation checklist reasons and finding exceptions.
 pub(crate) const MIN_REASON_LEN: usize = 25;
@@ -68,7 +68,7 @@ impl ChartEvidence {
         read: &Value,
         findings_json: &Value,
     ) -> Result<Self> {
-        let inv = presentation::load()?;
+        let inv = presentation_inventory::load()?;
         let workflow = PresentationWorkflow::from_workflow_id(workflow)
             .unwrap_or(PresentationWorkflow::Charts);
         let mut figures = BTreeMap::new();
@@ -145,7 +145,7 @@ impl ChartEvidence {
             stale_owners.extend(self.figures.keys().cloned());
             stale_owners.extend(current.figures.keys().cloned());
         }
-        let inv = presentation::catalog();
+        let inv = presentation_inventory::catalog();
         let mut stale = BTreeSet::new();
         for owner in stale_owners {
             for question in inv.questions_for(self.workflow) {
@@ -168,7 +168,7 @@ impl ChartEvidence {
             answer.item
         );
         if answer.verdict == ChecklistVerdict::NotApplicable {
-            let inv = presentation::load()?;
+            let inv = presentation_inventory::load()?;
             ensure!(
                 !inv.is_core_question(self.workflow, question),
                 "{} checklist violation: na does not apply to core principle {}",

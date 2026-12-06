@@ -253,3 +253,53 @@ pub fn check_coordinators() -> Result<()> {
     );
     Ok(())
 }
+
+/// Scans `sample_path` against `pack_module` and returns `(pack_eligible, matching_diagnostics)`
+/// for `rule_id` (`<pack>/<slug>`).
+///
+/// # Errors
+///
+/// Returns an error if `sample_path` cannot be read or `pack_module` fails to compile.
+pub fn scan_sample_for_rule(
+    pack_module: &str,
+    rule_id: &str,
+    sample_path: &Path,
+) -> Result<(bool, usize)> {
+    let src = std::fs::read_to_string(sample_path)
+        .with_context(|| format!("cannot read negative sample {}", sample_path.display()))?;
+    let pack = crate::pack::embedded_pack(pack_module)?;
+    let root = crate::syntax::parse_as(&src, ast_grep_language::SupportLang::Python);
+    let imported = crate::python_ast::imported_python_modules(&root);
+    let eligible = pack.applies(
+        &root,
+        &src,
+        ast_grep_language::SupportLang::Python,
+        &imported,
+    );
+    if !eligible {
+        return Ok((false, 0));
+    }
+    let filters = crate::catalog::Filters {
+        rules: vec![rule_id.to_owned()],
+        severity: None,
+    };
+    let catalog = crate::catalog::Catalog::load_filtered(
+        None,
+        None,
+        crate::style::Style::Default,
+        crate::catalog::LocalRuleLanguages::All,
+        &filters,
+    )?;
+    let cache = crate::scan::ScanCache::new(&catalog);
+    let linted = cache.report(
+        crate::source::File::on_disk(sample_path),
+        &src,
+        &crate::settings::Settings::default(),
+    );
+    let count = linted
+        .found
+        .iter()
+        .filter(|found| format!("{}/{}", found.id().package(), found.id().name()) == rule_id)
+        .count();
+    Ok((true, count))
+}

@@ -3,24 +3,22 @@
 //! questions, measured facts and finding kinds, shared by `xpd charts`, `xpd tables`, `xpd views`,
 //! and `xpd rules --format json`.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::sync::LazyLock;
 
-use anyhow::{Context as _, Result, anyhow, bail};
+use anyhow::{Context as _, Result, anyhow, bail, ensure};
 use clap::ValueEnum;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::ledger::WorkflowId;
-
-use super::{Group, Kind};
+use crate::workflow_id::WorkflowId;
 
 /// The shared questions, books, findings, and runtime facts embedded in xpd.
-const INVENTORY: &str = include_str!("../../rules/xpd/present.yml");
+const INVENTORY: &str = include_str!("../rules/xpd/present.yml");
 /// Per-workflow manifests embedded in xpd.
-const CHARTS_MANIFEST: &str = include_str!("../../rules/xpd/charts.yml");
-const TABLES_MANIFEST: &str = include_str!("../../rules/xpd/tables.yml");
-const VIEWS_MANIFEST: &str = include_str!("../../rules/xpd/views.yml");
+const CHARTS_MANIFEST: &str = include_str!("../rules/xpd/charts.yml");
+const TABLES_MANIFEST: &str = include_str!("../rules/xpd/tables.yml");
+const VIEWS_MANIFEST: &str = include_str!("../rules/xpd/views.yml");
 
 /// The kind tag of a question that applies to every non-table visual figure.
 pub(crate) const ANY_CHART: &str = "any";
@@ -822,8 +820,7 @@ fn validate_create_forms(
                 return Err(fail(&format!("names the role `{role}` twice")));
             }
         }
-        super::create::check_scaffold_template(entry)
-            .with_context(|| format!("create form in {at}"))?;
+        check_scaffold_template(entry).with_context(|| format!("create form in {at}"))?;
     }
     Ok(())
 }
@@ -883,4 +880,174 @@ pub(crate) fn catalog() -> &'static Inventory {
     CATALOG
         .as_ref()
         .expect("presentation workflows call load before reading finding kinds")
+}
+
+/// The groups of presentation findings. Their headings and members are in `rules/xpd/present.yml`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, ValueEnum)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum Group {
+    GraphicalIntegrity,
+    DistributionsAndUncertainty,
+    DataInkAndChartjunk,
+    EncodingAndForm,
+    WordsAndLayout,
+    TabularPresentation,
+}
+
+/// All mechanical finding kinds across charts, presentation tables, and views. Each kind's
+/// questions, tier, group, citation, and plotly rules are in `rules/xpd/present.yml`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, ValueEnum)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum Kind {
+    NonZeroBaseline,
+    DualAxis,
+    ExtraDimensions,
+    DistortedSize,
+    UndeflatedMoney,
+    MissingContext,
+    LogScaleBars,
+    NonEqualAreaChoropleth,
+    UnlabeledErrorBars,
+    DynamitePlot,
+    StackedOrOverlappingHistogram,
+    KdeBoundaryLeak,
+    SparseViolin,
+    OverplottedScatter,
+    DefaultTemplate,
+    BoxedFrame,
+    HeavyGrid,
+    RedundantColor,
+    PatternFill,
+    DecorativeGauge,
+    HeavyBoxPlot,
+    ThickLine,
+    PieChart,
+    SmallDataChart,
+    AnimationInsteadOfMultiples,
+    FreeFacetScales,
+    RainbowColorscale,
+    CvdCollision,
+    TooManyColors,
+    OversaturatedFill,
+    SmoothedData,
+    ExcessTicks,
+    AlphabeticalOrder,
+    ZeroMissingAmbiguity,
+    LegendInsteadOfLabels,
+    LegendOrderMismatch,
+    LabelCollision,
+    DataOnAxisLine,
+    ColumnNameLabel,
+    RotatedTicks,
+    AllCapsText,
+    TinyAxisLabels,
+    InconsistentCompoundColors,
+    VerticalAspectRatio,
+    PoorBanking,
+    TableVerticalRules,
+    TableZebraStriping,
+    TableAlphabeticalOrder,
+    TableUngroupedRows,
+    TableUnformattedNumbers,
+    TableNumberAlignment,
+    TableRawHeader,
+    TableMissingZeroAmbiguity,
+    TableMissingTitle,
+    TableMissingSource,
+    TableFlattenedHeadingHierarchy,
+    TableTotalNotSetApart,
+    TableCrampedCells,
+    LegendInsidePlot,
+    MissingLabels,
+    MissingTitle,
+    MissingSource,
+}
+
+impl Kind {
+    /// The finding kind that the plotly rule `rule` reports, from the `findings` catalog.
+    pub(crate) fn of_plotly_rule(rule: &str) -> Option<Self> {
+        catalog().kind_of_rule(rule)
+    }
+
+    /// Whether this finding kind is strictly a tabular-presentation rule.
+    pub(crate) const fn is_table_specific(self) -> bool {
+        matches!(
+            self,
+            Self::TableVerticalRules
+                | Self::TableZebraStriping
+                | Self::TableAlphabeticalOrder
+                | Self::TableUngroupedRows
+                | Self::TableUnformattedNumbers
+                | Self::TableNumberAlignment
+                | Self::TableRawHeader
+                | Self::TableMissingZeroAmbiguity
+                | Self::TableMissingTitle
+                | Self::TableMissingSource
+                | Self::TableFlattenedHeadingHierarchy
+                | Self::TableTotalNotSetApart
+                | Self::TableCrampedCells
+        )
+    }
+}
+
+static ROLE_TOKEN_RE: LazyLock<regex::Regex> = LazyLock::new(|| {
+    regex::Regex::new(r"__(COLS|COL|LABEL)_([A-Z]+)__").expect("valid scaffold role token regex")
+});
+
+/// The scaffold template of `form`, embedded from `rules/xpd/create/`.
+pub(crate) fn scaffold_template(form: &str) -> Option<&'static str> {
+    Some(match form {
+        "area" => include_str!("../rules/xpd/create/area.py.tmpl"),
+        "bar" => include_str!("../rules/xpd/create/bar.py.tmpl"),
+        "box" => include_str!("../rules/xpd/create/box.py.tmpl"),
+        "flow" => include_str!("../rules/xpd/create/flow.py.tmpl"),
+        "heatmap" => include_str!("../rules/xpd/create/heatmap.py.tmpl"),
+        "hierarchy" => include_str!("../rules/xpd/create/hierarchy.py.tmpl"),
+        "histogram" => include_str!("../rules/xpd/create/histogram.py.tmpl"),
+        "line" => include_str!("../rules/xpd/create/line.py.tmpl"),
+        "map" => include_str!("../rules/xpd/create/map.py.tmpl"),
+        "network" => include_str!("../rules/xpd/create/network.py.tmpl"),
+        "panels" => include_str!("../rules/xpd/create/panels.py.tmpl"),
+        "pie" => include_str!("../rules/xpd/create/pie.py.tmpl"),
+        "scatter" => include_str!("../rules/xpd/create/scatter.py.tmpl"),
+        "table" => include_str!("../rules/xpd/create/table.py.tmpl"),
+        "view" => include_str!("../rules/xpd/create/view.py.tmpl"),
+        _ => return None,
+    })
+}
+
+/// The role tokens of a template: `(prefix, role)` pairs such as `("COL", "value")`.
+pub(crate) fn template_role_tokens(template: &str) -> BTreeSet<(String, String)> {
+    (ROLE_TOKEN_RE.captures_iter(template))
+        .map(|found| (found[1].to_owned(), found[2].to_lowercase()))
+        .collect()
+}
+
+/// Checks that `form` has a template whose column tokens bind exactly the roles of the form.
+fn check_scaffold_template(form: &CreateForm) -> Result<()> {
+    let template = scaffold_template(&form.form)
+        .with_context(|| format!("has no template rules/xpd/create/{}.py.tmpl", form.form))?;
+    let tokens = template_role_tokens(template);
+    let bound = |prefix: &str| -> BTreeSet<String> {
+        (tokens.iter())
+            .filter(|(found, _)| found == prefix)
+            .map(|(_, role)| role.clone())
+            .collect()
+    };
+    let singles: BTreeSet<String> = (form.roles.iter())
+        .chain(&form.optional_roles)
+        .cloned()
+        .collect();
+    let lists: BTreeSet<String> = form.list_roles.iter().cloned().collect();
+    ensure!(
+        bound("COL") == singles,
+        "its template binds the single-column roles {:?}, and the manifest lists {singles:?}",
+        bound("COL")
+    );
+    ensure!(
+        bound("COLS") == lists,
+        "its template binds the list roles {:?}, and the manifest lists {lists:?}",
+        bound("COLS")
+    );
+    Ok(())
 }

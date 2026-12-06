@@ -50,7 +50,7 @@ def main() -> int:
         if head_sha not in version_out:
             errors.append(f"`xpd --version` (`{version_out}`) missing HEAD SHA `{head_sha}`")
 
-    registry = (ROOT / "src/ledger/workflow_registry.rs").read_text(encoding="utf-8")
+    registry = (ROOT / "src/workflow_id.rs").read_text(encoding="utf-8")
     enum_match = re.search(r"pub\(crate\)\s+enum\s+WorkflowId\s*\{([^}]+)\}", registry, re.S)
     ledger_count = (
         len([line for line in enum_match.group(1).splitlines() if line.strip().endswith(",")])

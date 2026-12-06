@@ -9,7 +9,6 @@ use anyhow::{Context, Result, bail, ensure};
 use serde::Serialize;
 use serde_json::Value;
 
-use super::call_edit::{insert_kwarg, insert_positional_arg, replace_kwarg_value, target_call};
 use super::files::{ByteEdit, FileEdit, apply_byte_edits, validate_python_syntax};
 use super::move_module::{apply_move_plan, plan_move_module};
 use super::plan::{
@@ -23,11 +22,14 @@ use super::plan_ops::{
     apply_rename_symbol, apply_replace_call_args, apply_rewrite_call_target,
     apply_route_sample_weight, apply_scale_comparison,
 };
-use super::rng_migrate::{RngScopeMode, migrate_scope_rng_with_params};
 use crate::catalog::Filters;
-use crate::scan::Replacement;
+use crate::rewrite::call_edit::{
+    insert_kwarg, insert_positional_arg, replace_kwarg_value, target_call,
+};
+use crate::rewrite::rng_migrate::{RngScopeMode, migrate_scope_rng_with_params};
 use crate::source::File;
 use crate::syntax::{self, Node, Root};
+use crate::text_edit::Replacement;
 use crate::workspace::Workspace;
 
 /// Result summary emitted by `xpd check --apply-plan`.
@@ -226,7 +228,7 @@ fn write_single_file_updates(
         })
         .collect();
     let count = file_edits.len();
-    crate::rewrite::files::write_journaled_files(&canonical_root, &file_edits)?;
+    crate::fix_plan::files::write_journaled_files(&canonical_root, &file_edits)?;
     Ok(count)
 }
 
@@ -264,7 +266,7 @@ fn build_spec_lookup(workspace: &Workspace) -> BTreeMap<(String, &'static str), 
                 map.entry((rule.id.to_string(), spec.kind_name()))
                     .or_insert_with(|| spec.clone());
             } else if pack.module == "optimize" {
-                let spec = crate::scan::optimize_refactor_brief(rule.id.name());
+                let spec = crate::fix_spec::optimize_refactor_brief(rule.id.name());
                 map.entry((rule.id.to_string(), spec.kind_name()))
                     .or_insert(spec);
             }
@@ -849,7 +851,7 @@ fn parse_fields(answer: &PlanAnswer) -> Result<Vec<(String, String)>> {
 
 pub(crate) fn validate_identifier(name: &str) -> Result<()> {
     ensure!(
-        crate::rewrite::files::is_valid_python_identifier(name),
+        crate::fix_plan::files::is_valid_python_identifier(name),
         "invalid Python identifier `{name}`"
     );
     Ok(())

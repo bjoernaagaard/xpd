@@ -35,8 +35,10 @@ use crate::ledger::durable;
 use crate::ledger::{MIN_REASON_LEN, MIN_WRONG_EXCEPTION_LEN, is_substantive_reason};
 use crate::output::Format;
 
-use super::inventory::{self, CreateForm, Inventory, PresentationWorkflow, Tier};
 use super::{CreatedSurvey, is_all_caps, looks_like_identifier, runtime, survey_created_file};
+use crate::presentation_inventory::{
+    self as inventory, CreateForm, Inventory, PresentationWorkflow, Tier, template_role_tokens,
+};
 
 const ORCHESTRATION: &str = "xpd.create.workflow";
 const ACT_SCAFFOLD: &str = "xpd.create.scaffold";
@@ -60,9 +62,6 @@ const SCREENSHOT_MARGIN: u32 = 40;
 
 static NAME_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^[a-z][a-z0-9_]*$").expect("valid figure name regex"));
-static ROLE_TOKEN_RE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"__(COLS|COL|LABEL)_([A-Z]+)__").expect("valid scaffold role token regex")
-});
 static ANY_TOKEN_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"__[A-Z][A-Z_]*__").expect("valid scaffold token regex"));
 
@@ -360,64 +359,6 @@ struct RenderInput {
 /// scaffold shares, filled in where a template holds `"__HOUSE_STYLE__"`.
 const HOUSE_STYLE: &str = include_str!("../../rules/xpd/create/house.py.tmpl");
 
-/// The scaffold template of `form`, embedded from `rules/xpd/create/`.
-fn scaffold_template(form: &str) -> Option<&'static str> {
-    Some(match form {
-        "area" => include_str!("../../rules/xpd/create/area.py.tmpl"),
-        "bar" => include_str!("../../rules/xpd/create/bar.py.tmpl"),
-        "box" => include_str!("../../rules/xpd/create/box.py.tmpl"),
-        "flow" => include_str!("../../rules/xpd/create/flow.py.tmpl"),
-        "heatmap" => include_str!("../../rules/xpd/create/heatmap.py.tmpl"),
-        "hierarchy" => include_str!("../../rules/xpd/create/hierarchy.py.tmpl"),
-        "histogram" => include_str!("../../rules/xpd/create/histogram.py.tmpl"),
-        "line" => include_str!("../../rules/xpd/create/line.py.tmpl"),
-        "map" => include_str!("../../rules/xpd/create/map.py.tmpl"),
-        "network" => include_str!("../../rules/xpd/create/network.py.tmpl"),
-        "panels" => include_str!("../../rules/xpd/create/panels.py.tmpl"),
-        "pie" => include_str!("../../rules/xpd/create/pie.py.tmpl"),
-        "scatter" => include_str!("../../rules/xpd/create/scatter.py.tmpl"),
-        "table" => include_str!("../../rules/xpd/create/table.py.tmpl"),
-        "view" => include_str!("../../rules/xpd/create/view.py.tmpl"),
-        _ => return None,
-    })
-}
-
-/// The role tokens of a template: `(prefix, role)` pairs such as `("COL", "value")`.
-fn template_role_tokens(template: &str) -> BTreeSet<(String, String)> {
-    (ROLE_TOKEN_RE.captures_iter(template))
-        .map(|found| (found[1].to_owned(), found[2].to_lowercase()))
-        .collect()
-}
-
-/// Checks that `form` has a template whose column tokens bind exactly the roles of the form.
-pub(super) fn check_scaffold_template(form: &CreateForm) -> Result<()> {
-    let template = scaffold_template(&form.form)
-        .with_context(|| format!("has no template rules/xpd/create/{}.py.tmpl", form.form))?;
-    let tokens = template_role_tokens(template);
-    let bound = |prefix: &str| -> BTreeSet<String> {
-        (tokens.iter())
-            .filter(|(found, _)| found == prefix)
-            .map(|(_, role)| role.clone())
-            .collect()
-    };
-    let singles: BTreeSet<String> = (form.roles.iter())
-        .chain(&form.optional_roles)
-        .cloned()
-        .collect();
-    let lists: BTreeSet<String> = form.list_roles.iter().cloned().collect();
-    ensure!(
-        bound("COL") == singles,
-        "its template binds the single-column roles {:?}, and the manifest lists {singles:?}",
-        bound("COL")
-    );
-    ensure!(
-        bound("COLS") == lists,
-        "its template binds the list roles {:?}, and the manifest lists {lists:?}",
-        bound("COLS")
-    );
-    Ok(())
-}
-
 /// A Python literal for `value`. A JSON string, number, list of strings, or string map is also
 /// a Python literal with the same meaning.
 fn python_literal<T: Serialize>(value: &T) -> Result<String> {
@@ -426,7 +367,7 @@ fn python_literal<T: Serialize>(value: &T) -> Result<String> {
 
 /// Fills the template of `form` with the values of `spec`.
 fn render_scaffold(form: &CreateForm, spec: &FigureSpec) -> Result<String> {
-    let template = scaffold_template(&form.form)
+    let template = crate::presentation_inventory::scaffold_template(&form.form)
         .with_context(|| format!("the form `{}` has no scaffold template", form.form))?;
     let mut text = template.to_owned();
     let mut fill = |token: &str, literal: String| {
@@ -589,7 +530,7 @@ fn check_spec_bindings(form: &CreateForm, spec: &FigureSpec) -> Result<()> {
             form.form
         );
     }
-    let template = scaffold_template(&form.form)
+    let template = crate::presentation_inventory::scaffold_template(&form.form)
         .with_context(|| format!("the form `{}` has no scaffold template", form.form))?;
     let labels_all = template.contains("\"__LABELS__\"");
     let labeled_roles: BTreeSet<String> = (template_role_tokens(template).into_iter())
@@ -1345,11 +1286,8 @@ pub(crate) fn run_create(
     }
     let root = env::current_dir()?.canonicalize()?;
     let observing = matches!(command, CreateCommand::Status { .. });
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .context("cannot build the Tokio runtime for create")?;
-    let state = runtime.block_on(execute(workflow, command, root))?;
+    let state =
+        crate::ledger::durable::run_local_tokio("create", execute(workflow, command, root))??;
     print_run(&state, format)?;
     Ok(match state.stage {
         CreateStage::Error if !observing => ExitCode::from(2),

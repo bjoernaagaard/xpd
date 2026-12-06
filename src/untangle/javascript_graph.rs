@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::javascript::{self, JsBindings};
-use crate::ledger::{FindingPlace, Tree, gix_source::Listing};
+use crate::repo_tree::{FindingPlace, Tree, gix_source::Listing};
 use crate::syntax::{Node, Root};
 
 use super::javascript_symbols::{

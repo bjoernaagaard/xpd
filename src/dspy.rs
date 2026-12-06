@@ -147,15 +147,6 @@ struct DspyRead {
     adapter_error: Option<String>,
 }
 
-/// Returns whether a Python source string imports `dspy`.
-pub(crate) fn imports_dspy(text: &str) -> bool {
-    if !text.contains("dspy") {
-        return false;
-    }
-    let parsed = syntax::parse(text);
-    static_review::file_imports_dspy(&parsed.root())
-}
-
 /// Runs a static `xpd dspy` survey without runtime adapters for `xpd audit`.
 pub(crate) fn audit_survey(
     paths: &[PathBuf],

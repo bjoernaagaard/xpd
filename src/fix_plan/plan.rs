@@ -10,180 +10,21 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
-use super::call_edit::target_call;
 use super::move_module::importers_of;
 use super::plan_ops::{
-    ArgSlotSpec, BindingTargetMode, ChainMethodMode, RewriteTargetMode, add_newtypes_details,
-    cast_binary_details, chain_method_details, enum_dtype_details, extract_lookup_details,
-    inject_binding_arg_details, insert_stmt_before_details, prepend_prefix_details,
-    rename_symbol_details, replace_call_args_details, rewrite_call_target_details,
-    route_sample_weight_details, scale_comparison_details,
+    add_newtypes_details, cast_binary_details, chain_method_details, enum_dtype_details,
+    extract_lookup_details, inject_binding_arg_details, insert_stmt_before_details,
+    prepend_prefix_details, rename_symbol_details, replace_call_args_details,
+    rewrite_call_target_details, route_sample_weight_details, scale_comparison_details,
 };
-use super::rng_migrate::summarize_scope;
 use crate::catalog::Filters;
+use crate::rewrite::call_edit::target_call;
+use crate::rewrite::rng_migrate::summarize_scope;
 use crate::source::File;
 use crate::syntax::{self, Node, Root};
 use crate::workspace::Workspace;
 
-/// Which static evidence extractor populates candidates for [`FixPlanSpec::InjectCallArg`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) enum EvidenceKind {
-    GroupCandidates,
-    ColumnCandidates,
-    ScopeVariables,
-}
-
-/// Target mode for [`FixPlanSpec::ExtractTypedSchema`].
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) enum SchemaTargetMode {
-    #[default]
-    Annotation,
-    WrapJsonReturn,
-}
-
-/// AST node target replaced by [`FixPlanSpec::ReplaceNode`].
-#[derive(Debug, Clone, Copy, Default, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub(crate) enum ReplaceTarget {
-    #[default]
-    Node,
-    Statement,
-    Call,
-    Callee,
-    KwargValue,
-    Import,
-}
-
-/// Rule-level declaration of a typed-hole fix plan in `metadata.fixPlan`.
-#[derive(Debug, Clone, Deserialize)]
-#[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
-pub(crate) enum FixPlanSpec {
-    InjectCallArg {
-        #[serde(default, rename = "targetKwarg")]
-        target_kwarg: Option<String>,
-        #[serde(default, rename = "altKwarg")]
-        alt_kwarg: Option<String>,
-        #[serde(default, rename = "positionalIndex")]
-        positional_index: Option<usize>,
-        #[serde(default, rename = "replaceExisting")]
-        replace_existing: bool,
-        #[serde(default, rename = "defaultValue")]
-        default_value: Option<String>,
-        #[serde(default = "default_evidence")]
-        evidence: EvidenceKind,
-    },
-    ChooseKwargEnum {
-        kwarg: String,
-        #[serde(default, rename = "positionalIndex")]
-        positional_index: Option<usize>,
-        choices: Vec<String>,
-        #[serde(default, rename = "replaceExisting")]
-        replace_existing: bool,
-        #[serde(default)]
-        upsert: bool,
-    },
-    ReplaceCallArgs {
-        slots: Vec<ArgSlotSpec>,
-        #[serde(default, rename = "extraKwargs")]
-        extra_kwargs: BTreeMap<String, String>,
-        #[serde(default, rename = "deleteKwargs")]
-        delete_kwargs: Vec<String>,
-        #[serde(default = "default_evidence")]
-        evidence: EvidenceKind,
-    },
-    InsertStatementBefore {
-        template: String,
-        #[serde(default, rename = "defaultValue")]
-        default_value: Option<String>,
-        #[serde(default = "default_evidence")]
-        evidence: EvidenceKind,
-    },
-    InjectBindingArg {
-        #[serde(rename = "targetKwarg")]
-        target_kwarg: String,
-        #[serde(rename = "targetMode")]
-        target_mode: BindingTargetMode,
-        #[serde(default, rename = "defaultValue")]
-        default_value: Option<String>,
-        #[serde(default = "default_evidence")]
-        evidence: EvidenceKind,
-    },
-    ChainReceiverMethod {
-        mode: ChainMethodMode,
-        #[serde(default)]
-        method: Option<String>,
-        #[serde(default = "default_evidence")]
-        evidence: EvidenceKind,
-    },
-    RenameModule,
-    RenameSymbol,
-    ExtractTypedSchema {
-        #[serde(default)]
-        mode: SchemaTargetMode,
-    },
-    AddNewTypes,
-    ReplaceKwargEnumDtype,
-    CastBinaryOperand,
-    PrependStringPrefix,
-    ExtractLookupTable,
-    ScaleComparisonSide,
-    RouteSampleWeight,
-    RewriteCallTarget {
-        mode: RewriteTargetMode,
-        #[serde(default = "default_evidence")]
-        evidence: EvidenceKind,
-    },
-    DeferImportSideEffect,
-    MigrateScopeRng,
-    ReplaceNode {
-        #[serde(default)]
-        choices: Vec<String>,
-        #[serde(default, rename = "defaultValue")]
-        default_value: Option<String>,
-        #[serde(default)]
-        target: ReplaceTarget,
-    },
-    RefactorBrief {
-        contract: String,
-        #[serde(default)]
-        verify: Option<String>,
-    },
-}
-
-fn default_evidence() -> EvidenceKind {
-    EvidenceKind::ScopeVariables
-}
-
-impl FixPlanSpec {
-    /// Short kebab-case kind identifier reported in JSON diagnostics and plan bundles.
-    pub(crate) fn kind_name(&self) -> &'static str {
-        match self {
-            Self::InjectCallArg { .. } => "inject-call-arg",
-            Self::ChooseKwargEnum { .. } => "choose-kwarg-enum",
-            Self::ReplaceCallArgs { .. } => "replace-call-args",
-            Self::InsertStatementBefore { .. } => "insert-statement-before",
-            Self::InjectBindingArg { .. } => "inject-binding-arg",
-            Self::ChainReceiverMethod { .. } => "chain-receiver-method",
-            Self::RenameModule => "rename-module",
-            Self::RenameSymbol => "rename-symbol",
-            Self::ExtractTypedSchema { .. } => "extract-typed-schema",
-            Self::AddNewTypes => "add-new-types",
-            Self::ReplaceKwargEnumDtype => "replace-kwarg-enum-dtype",
-            Self::CastBinaryOperand => "cast-binary-operand",
-            Self::PrependStringPrefix => "prepend-string-prefix",
-            Self::ExtractLookupTable => "extract-lookup-table",
-            Self::ScaleComparisonSide => "scale-comparison-side",
-            Self::RouteSampleWeight => "route-sample-weight",
-            Self::RewriteCallTarget { .. } => "rewrite-call-target",
-            Self::DeferImportSideEffect => "defer-import-side-effect",
-            Self::MigrateScopeRng => "migrate-scope-rng",
-            Self::ReplaceNode { .. } => "replace-node",
-            Self::RefactorBrief { .. } => "refactor-brief",
-        }
-    }
-}
+pub(crate) use crate::fix_spec::{EvidenceKind, FixPlanSpec, ReplaceTarget, SchemaTargetMode};
 
 /// Typed input slot required before a [`PlanItem`] can execute deterministically.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -401,7 +242,8 @@ fn extract_file_plans_with_calls(
             continue;
         };
         if matches!(spec, FixPlanSpec::MigrateScopeRng) {
-            let scope_start = super::scope::enclosing_scope(&node).map_or(0, |s| s.range().start);
+            let scope_start =
+                crate::rewrite::scope::enclosing_scope(&node).map_or(0, |s| s.range().start);
             if !seen_scopes.insert((found.id().to_string(), scope_start)) {
                 continue;
             }
@@ -772,7 +614,7 @@ fn refactor_brief_details(
 }
 
 pub(crate) fn extract_expr_candidates(node: &Node<'_>, kind: EvidenceKind) -> Vec<String> {
-    let scope = super::scope::enclosing_scope(node).unwrap_or_else(|| node.root().root());
+    let scope = crate::rewrite::scope::enclosing_scope(node).unwrap_or_else(|| node.root().root());
     let mut names = BTreeSet::new();
     for n in scope.dfs() {
         if n.kind() == "identifier"

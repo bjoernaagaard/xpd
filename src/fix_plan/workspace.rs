@@ -205,13 +205,12 @@ fn run_workspace_passes(
     record: &mut impl FnMut(&str),
 ) -> Result<BTreeSet<PathBuf>> {
     if allowed >= Applicability::Unsafe {
-        let py_catalog = workspace.catalog.with_rules_filter(vec![
-            "python/import-alias".to_owned(),
-            "python/module-private-name".to_owned(),
-            "python/pass-through-function".to_owned(),
-            "python/symbol-alias".to_owned(),
-            "python/wildcard-import".to_owned(),
-        ]);
+        let py_catalog = workspace.catalog.with_rules_filter(
+            crate::fix_spec::PYTHON_WORKSPACE_FIX_RULES
+                .into_iter()
+                .map(|name| format!("python/{name}"))
+                .collect(),
+        );
         let cache = crate::scan::ScanCache::new(&py_catalog);
         for _ in 0..10 {
             let mut progressed = false;

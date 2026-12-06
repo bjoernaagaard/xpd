@@ -652,7 +652,7 @@ pub(super) fn symbol_findings(
     entrypoints: &HashSet<usize>,
     star_reexported: &HashSet<usize>,
     opaque_imported: &HashSet<usize>,
-    tree: crate::ledger::Tree<'_>,
+    tree: crate::repo_tree::Tree<'_>,
 ) -> Vec<Finding> {
     let surveyed: HashSet<&std::path::Path> =
         modules.iter().map(|module| module.path.as_path()).collect();

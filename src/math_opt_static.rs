@@ -1,11 +1,11 @@
-use crate::ledger::python_ast::{
+use crate::names::{Binding, is_bound, is_parameter_name, origin};
+use crate::python_ast::{
     assignments, call_receiver, called_method_name, enclosing_scope, identifier, is_python_scope,
     local_nodes, positional_call_args, resolved_call, resolved_name, scope_qualified_name,
 };
-use crate::names::{Binding, is_bound, is_parameter_name, origin};
 use crate::syntax::{Node, keyword_arg, string_literal};
 
-pub(super) fn problem_kind(call: &Node<'_>) -> Option<&'static str> {
+pub(crate) fn problem_kind(call: &Node<'_>) -> Option<&'static str> {
     let Some(name) = resolved_call(call) else {
         return local_pymoo_problem(call).then_some("pymoo");
     };
@@ -103,7 +103,7 @@ fn local_pymoo_problem(call: &Node<'_>) -> bool {
         })
 }
 
-pub(super) fn definition_name(call: &Node<'_>) -> String {
+pub(crate) fn definition_name(call: &Node<'_>) -> String {
     let definition = call
         .parent()
         .and_then(|parent| {
@@ -141,7 +141,7 @@ pub(super) fn definition_name(call: &Node<'_>) -> String {
     scope_qualified_name(call, &name)
 }
 
-pub(super) fn front_applies(call: &Node<'_>) -> bool {
+pub(crate) fn front_applies(call: &Node<'_>) -> bool {
     keyword_arg(call, "n_obj").is_none_or(|count| count.text() != "1")
         && !positional_call_args(call)
             .first()
@@ -228,11 +228,11 @@ fn unit_label(leaf: &Node<'_>) -> Option<String> {
     .then(|| unit.to_owned())
 }
 
-pub(super) fn unit_mismatch<'t>(node: &Node<'t>) -> Option<Node<'t>> {
+pub(crate) fn unit_mismatch<'t>(node: &Node<'t>) -> Option<Node<'t>> {
     let (left, _, right) = comparison(node)?;
     let list = node.parent()?;
     (unit_label(&left)? != unit_label(&right)?
-        && crate::ledger::python_ast::local_nodes(&enclosing_scope(node)?).any(|problem| {
+        && crate::python_ast::local_nodes(&enclosing_scope(node)?).any(|problem| {
             call_is(&problem, "Problem")
                 && constraints(&problem).is_some_and(|owned| owned.node_id() == list.node_id())
         }))
@@ -326,7 +326,7 @@ fn invalid_constraint(node: &Node<'_>) -> bool {
     }
 }
 
-pub(super) fn non_dcp<'t>(node: &Node<'t>) -> Option<Node<'t>> {
+pub(crate) fn non_dcp<'t>(node: &Node<'t>) -> Option<Node<'t>> {
     let valid_anchor = if node.kind() == "comparison_operator" {
         invalid_constraint(node)
     } else {
@@ -343,7 +343,7 @@ pub(super) fn non_dcp<'t>(node: &Node<'t>) -> Option<Node<'t>> {
         return None;
     }
     let scope = enclosing_scope(node)?;
-    crate::ledger::python_ast::local_nodes(&scope)
+    crate::python_ast::local_nodes(&scope)
         .filter(default_dcp_solve)
         .filter_map(|solve| cvxpy_problem(&call_receiver(&solve)?))
         .any(|problem| {
@@ -379,7 +379,7 @@ fn attribute_of(node: &Node<'_>, attr: &str) -> Option<String> {
         .flatten()
 }
 
-pub(super) fn unchecked_status<'t>(solve: &Node<'t>) -> Option<Node<'t>> {
+pub(crate) fn unchecked_status<'t>(solve: &Node<'t>) -> Option<Node<'t>> {
     let statement = solve.parent()?;
     if statement.kind() != "expression_statement" || called_method_name(solve)?.as_str() != "solve"
     {
@@ -431,7 +431,7 @@ fn receiver_name(call: &Node<'_>) -> Option<String> {
     identifier(&call_receiver(call)?)
 }
 
-pub(super) fn fit_on_holdout<'t>(fit: &Node<'t>) -> Option<Node<'t>> {
+pub(crate) fn fit_on_holdout<'t>(fit: &Node<'t>) -> Option<Node<'t>> {
     if called_method_name(fit)?.as_str() != "fit" {
         return None;
     }
@@ -502,4 +502,18 @@ pub(super) fn fit_on_holdout<'t>(fit: &Node<'t>) -> Option<Node<'t>> {
         }
     }
     None
+}
+
+/// Returns the static AST detector for one `cvxpy` or `skfolio` rule, if any.
+pub(crate) fn opt_rule_detector(
+    package: &str,
+    rule: &str,
+) -> Option<for<'a, 't> fn(&'a Node<'t>) -> Option<Node<'t>>> {
+    match (package, rule) {
+        ("cvxpy", "non-dcp-problem") => Some(non_dcp),
+        ("cvxpy", "unchecked-solver-status") => Some(unchecked_status),
+        ("cvxpy", "constraint-unit-mismatch") => Some(unit_mismatch),
+        ("skfolio", "skfolio-fit-on-holdout") => Some(fit_on_holdout),
+        _ => None,
+    }
 }

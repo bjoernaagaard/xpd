@@ -193,7 +193,7 @@ pub(super) struct GoPackageMeta {
 pub(super) fn symbol_findings(
     files: &[super::go_graph::GoFile],
     package_meta: &HashMap<&PathBuf, GoPackageMeta>,
-    tree: crate::ledger::Tree<'_>,
+    tree: crate::repo_tree::Tree<'_>,
 ) -> Vec<Finding> {
     let surveyed: HashSet<&std::path::Path> = files
         .iter()

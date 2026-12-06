@@ -12,8 +12,8 @@ use crate::names::{
     FileIndex, import_binding, imported_at, is_bound, is_identifier_named, is_parameter_name,
     statement_around,
 };
-use crate::scan::Replacement;
 use crate::syntax::{Node, keyword_arg, string_literal};
+use crate::text_edit::Replacement;
 
 /// Tier 1 structural fix operation selected by rule metadata.
 #[derive(Debug, Clone, Copy, Deserialize)]

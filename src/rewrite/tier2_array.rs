@@ -11,8 +11,8 @@ use super::scope::{enclosing_scope, fresh_name, indent_of, replace_ranges, scope
 use crate::names::{
     FileIndex, import_binding, is_bound, is_identifier_named, is_parameter_name, statement_around,
 };
-use crate::scan::Replacement;
 use crate::syntax::{Node, string_literal};
+use crate::text_edit::Replacement;
 
 /// Tier-2 structural rewriters for `NumPy`, `Polars`, and `SciPy` rules.
 #[derive(Debug, Clone, Copy, Deserialize)]

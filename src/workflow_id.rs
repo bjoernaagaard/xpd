@@ -123,7 +123,7 @@ pub(crate) enum BlockingPolicy {
 
 /// The kinds that block in a [`BlockingPolicy::ProvenKinds`] workflow, one `<workflow> <kind>`
 /// on each line.
-const PROVEN_KINDS: &str = include_str!("blocking_kinds.txt");
+const PROVEN_KINDS: &str = include_str!("ledger/blocking_kinds.txt");
 
 /// How a workflow resolves the commit or tree measured during scans and recorded stages.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

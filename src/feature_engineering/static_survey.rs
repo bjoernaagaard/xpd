@@ -11,7 +11,6 @@ use serde_json::Value;
 use crate::graph::{self, FileGraphPart, Graph};
 use crate::ledger::fact_cache::CachedFinding;
 use crate::ledger::gix_source::Listing;
-use crate::ledger::python_ast::{called_method_name, imports_of, is_cv_search_estimator};
 use crate::ledger::survey_engine::{self, WorkflowSurvey};
 use crate::ledger::survey_snapshot::{SurveyFile, SurveySnapshot};
 use crate::ledger::{
@@ -19,6 +18,7 @@ use crate::ledger::{
     WorkflowId,
 };
 use crate::pack::{RuleCandidate, WorkflowRuleSelection};
+use crate::python_ast::{called_method_name, imports_of, is_cv_search_estimator};
 use crate::scan::{ReportMode, ScanCache};
 use crate::source;
 use crate::syntax::{self, Node};
