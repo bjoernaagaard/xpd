@@ -1,7 +1,7 @@
 //! Compile-time registry of xpd ledger workflows and their behavioral policies.
 //!
 //! This module imports only `core`/`std` so `build.rs` and `examples/xtask.rs` can include it
-//! directly via `#[path = "src/ledger/workflow_registry.rs"]` without adding workspace crates or
+//! directly via `#[path = "src/workflow_id.rs"]` without adding workspace crates or
 //! build dependencies.
 
 use std::fmt;

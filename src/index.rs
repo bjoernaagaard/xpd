@@ -96,7 +96,7 @@ pub(crate) struct Entry {
     pub(crate) members: Vec<Member>,
     pub(crate) rules: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) recipe: Option<crate::recipe::Recipe>,
+    pub(crate) recipe: Option<Recipe>,
     #[serde(
         default,
         skip_deserializing,
@@ -122,9 +122,48 @@ pub(crate) struct Index {
     pub(crate) version: String,
     pub(crate) entries: Vec<Entry>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) recipes: Option<crate::recipe::Stats>,
+    pub(crate) recipes: Option<RecipeStats>,
     #[serde(flatten)]
     pub(crate) categories: IndexCategories,
+}
+
+/// Worked example or house-style playbook embedded in an index [`Entry`].
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub(crate) struct Recipe {
+    pub(crate) title: String,
+    pub(crate) symbols: Vec<String>,
+    pub(crate) source: String,
+    pub(crate) code: Option<String>,
+    pub(crate) license: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub(crate) attribution: String,
+    pub(crate) modified: bool,
+    /// What a user asks for when this playbook is the answer. Empty for an example taken from
+    /// a library.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) asks: Vec<String>,
+    /// The commands to run for a playbook, in order. Empty for an example taken from a library.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) commands: Vec<String>,
+}
+
+impl Recipe {
+    /// Whether this is one of xpd's own recipes, which state the house style for a kind of
+    /// task. `build.rs` reads them from `rules/xpd/playbooks`.
+    pub(crate) fn is_playbook(&self) -> bool {
+        !self.commands.is_empty()
+    }
+}
+
+/// Filtering counts recorded while extracting recipes for an [`Index`].
+#[derive(Debug, Default, Serialize, Deserialize)]
+pub(crate) struct RecipeStats {
+    pub(crate) candidates: usize,
+    pub(crate) clean: usize,
+    pub(crate) fixed: usize,
+    pub(crate) dropped: usize,
+    pub(crate) capped: usize,
+    pub(crate) retained: usize,
 }
 
 /// A function or method whose parameters an entry takes. `receiver` says that Python binds its
@@ -641,7 +680,7 @@ impl Entry {
     /// Whether this is one of xpd's own recipes, which state the house style for a kind of
     /// task.
     pub(crate) fn is_playbook(&self) -> bool {
-        (self.recipe.as_ref()).is_some_and(crate::recipe::Recipe::is_playbook)
+        (self.recipe.as_ref()).is_some_and(Recipe::is_playbook)
     }
 
     /// The method or property `name` of this class, as an entry of its own.

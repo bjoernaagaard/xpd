@@ -3,8 +3,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, ensure};
-use serde::{Deserialize, Serialize};
 
+pub(crate) use crate::index::{Recipe, RecipeStats as Stats};
 use crate::source;
 use crate::syntax;
 use crate::{
@@ -13,33 +13,6 @@ use crate::{
     style::Style,
     workspace::Workspace,
 };
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub(crate) struct Recipe {
-    pub(crate) title: String,
-    pub(crate) symbols: Vec<String>,
-    pub(crate) source: String,
-    pub(crate) code: Option<String>,
-    pub(crate) license: String,
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub(crate) attribution: String,
-    pub(crate) modified: bool,
-    /// What a user asks for when this playbook is the answer. Empty for an example taken from
-    /// a library.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub(crate) asks: Vec<String>,
-    /// The commands to run for a playbook, in order. Empty for an example taken from a library.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub(crate) commands: Vec<String>,
-}
-
-impl Recipe {
-    /// Whether this is one of xpd's own recipes, which state the house style for a kind of
-    /// task. build.rs reads them from `rules/xpd/playbooks`.
-    pub(crate) fn is_playbook(&self) -> bool {
-        !self.commands.is_empty()
-    }
-}
 
 /// The issues of the code of a playbook under the strict style, one line each. A playbook
 /// states the house style, so its code has none.
@@ -53,16 +26,6 @@ pub(crate) fn playbook_issues(recipe: &Recipe) -> Result<Vec<String>> {
     Ok((workspace.analyze(file, code).found.iter())
         .map(|found| found.issue().line(Applicability::Safe))
         .collect())
-}
-
-#[derive(Debug, Default, Serialize, Deserialize)]
-pub(crate) struct Stats {
-    pub(crate) candidates: usize,
-    pub(crate) clean: usize,
-    pub(crate) fixed: usize,
-    pub(crate) dropped: usize,
-    pub(crate) capped: usize,
-    pub(crate) retained: usize,
 }
 
 pub(crate) struct Source<'a> {
