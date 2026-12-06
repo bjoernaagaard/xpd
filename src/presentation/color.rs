@@ -108,6 +108,9 @@ fn named_css_color(name: &str) -> Option<Rgb> {
 }
 
 fn parse_hex(hex: &str) -> Option<Rgb> {
+    if !hex.is_ascii() {
+        return None;
+    }
     if hex.len() == 6 || hex.len() == 8 {
         let red = u8::from_str_radix(&hex[0..2], 16).ok()?;
         let green = u8::from_str_radix(&hex[2..4], 16).ok()?;

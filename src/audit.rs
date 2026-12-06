@@ -149,7 +149,8 @@ impl AuditOptions {
     /// Runs the unified read-only audit and prints text or JSON output.
     pub(crate) fn run(self, format: Format) -> Result<ExitCode> {
         let selected = resolve_workflows(&self.workflows)?;
-        let top = ledger::git_repository(&self.paths[0]);
+        let first_path = self.paths.first().map_or(Path::new("."), PathBuf::as_path);
+        let top = ledger::git_repository(first_path);
         let current_tree = Tree {
             top: top.as_deref(),
             shown_from: None,
@@ -160,7 +161,7 @@ impl AuditOptions {
                 let repo = top.as_deref().with_context(|| {
                     format!(
                         "{} is in no git repository, which --since needs",
-                        self.paths[0].display()
+                        first_path.display()
                     )
                 })?;
                 let snapshot = ledger::at_commit(&self.paths, repo, commit, |then, tree, hash| {

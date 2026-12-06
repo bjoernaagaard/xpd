@@ -965,7 +965,11 @@ impl Linted {
                 Some((found, fix))
             })
             .collect();
-        edits.sort_by_key(|(_, fix)| fix.replacements[0].range.start);
+        edits.sort_by_key(|(_, fix)| {
+            fix.replacements
+                .first()
+                .map_or(usize::MAX, |r| r.range.start)
+        });
         edits
     }
 }
@@ -1251,9 +1255,7 @@ fn analyze_parsed(
             push_matched_found(&mut found, rule, &m, src, issue, fix, mode);
         }
     }
-    if mode == ReportMode::Full
-        && (matches!(edits, Edits::Report) || matches!(edits, Edits::Apply(Applicability::Unsafe)))
-    {
+    if mode == ReportMode::Full {
         append_rust_analyzer_findings(file, parsed, catalog, edits, &mut found);
         if matches!(edits, Edits::Report) {
             parsed.validate(found.iter_mut().map(|finding| &mut finding.fix));
@@ -2124,6 +2126,10 @@ fn splice(src: &str, fixes: &[&Replacement]) -> String {
     let mut out = String::with_capacity(src.len());
     let mut copied = 0;
     for fix in fixes {
+        if fix.range.start < copied || fix.range.end > src.len() || fix.range.start > fix.range.end
+        {
+            continue;
+        }
         out.push_str(&src[copied..fix.range.start]);
         out.push_str(&fix.text);
         copied = fix.range.end;

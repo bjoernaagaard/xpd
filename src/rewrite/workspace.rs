@@ -299,32 +299,46 @@ fn apply_untangle_workspace(
         }
         let mut progressed = false;
         for item in planned {
-            let mut applied = false;
+            let mut staged_edits: Vec<(PathBuf, syntax::Root)> = Vec::new();
+            let mut staged_deletes: Vec<PathBuf> = Vec::new();
+            let mut all_valid = true;
             for mutation in item.mutations {
                 match mutation {
                     UntangleMutation::Edit { path, edits } => {
-                        if let Some(before) = sources.get_mut(&path) {
-                            let next = apply_byte_edits(before.source(), edits);
-                            if next != before.source()
-                                && crate::scan::accepts_rewrite(&path, before.source(), &next)
-                            {
-                                *before = syntax::parse(&next);
-                                applied = true;
-                            }
+                        let Some(before) = sources.get(&path) else {
+                            all_valid = false;
+                            break;
+                        };
+                        let next = apply_byte_edits(before.source(), edits);
+                        if next == before.source()
+                            || !crate::scan::accepts_rewrite(&path, before.source(), &next)
+                        {
+                            all_valid = false;
+                            break;
                         }
+                        staged_edits.push((path, syntax::parse(&next)));
                     }
                     UntangleMutation::DeleteFile { path } => {
-                        if sources.remove(&path).is_some() {
-                            deleted.insert(path);
-                            applied = true;
+                        if !sources.contains_key(&path) {
+                            all_valid = false;
+                            break;
                         }
+                        staged_deletes.push(path);
                     }
                 }
             }
-            if applied {
-                record(&item.rule);
-                progressed = true;
+            if !all_valid || (staged_edits.is_empty() && staged_deletes.is_empty()) {
+                continue;
             }
+            for (path, parsed) in staged_edits {
+                sources.insert(path, parsed);
+            }
+            for path in staged_deletes {
+                sources.remove(&path);
+                deleted.insert(path);
+            }
+            record(&item.rule);
+            progressed = true;
         }
         if !progressed {
             break;

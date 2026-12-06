@@ -597,7 +597,7 @@ fn scan_mentions_and_dynamic_uses(
     let mut mentions: HashMap<String, usize> = HashMap::new();
     let mut quoted = HashSet::new();
     let mut uses_dynamic_glob = false;
-    let mut opaque_namespaces = HashSet::new();
+    let mut opaque_namespaces = std::collections::BTreeSet::new();
 
     for node in program.dfs() {
         match node.kind().as_ref() {

@@ -760,14 +760,10 @@ fn git_dir_at(top: &Path, flag: &str) -> Result<PathBuf> {
 
 /// Keeps the log lines of the embedded runtime off stdout, where the run is printed.
 ///
-/// A booting duroxide runtime installs a log subscriber that writes to stdout, filtered by
-/// `RUST_LOG` or else at `warn`, so a retried SQLite lock would put a line into the JSON
-/// of the run. Nothing else in xpd reads `RUST_LOG`, and a rejected command reaches the
-/// user through its receipt, not a log line. `set_var` is unsound only while another
-/// thread reads or writes the environment, and this runs at the start of a ledger stage,
-/// which `main` reaches on one thread, before any Tokio runtime, SQLite connection or survey
-/// thread pool exists.
+/// Installs a global no-op tracing subscriber at `LevelFilter::OFF` so neither duroxide nor
+/// `init_workflow_tracing` emits log lines into JSON command output. Safe from any thread.
 pub(super) fn quiet_runtime_logs() {
-    // SAFETY: no other thread exists yet, as the doc comment above explains.
-    unsafe { std::env::set_var("RUST_LOG", "off") };
+    let _ = tracing_subscriber::fmt()
+        .with_max_level(tracing::level_filters::LevelFilter::OFF)
+        .try_init();
 }

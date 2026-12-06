@@ -194,11 +194,22 @@ fn survey_for_stage<K: LedgerKind, R>(
     };
     match commit.or(measured_head.as_deref()) {
         None => {
+            let resolved: Vec<PathBuf> = journal
+                .paths
+                .iter()
+                .map(|path| {
+                    if path.is_absolute() {
+                        path.clone()
+                    } else {
+                        workspace.top.join(path)
+                    }
+                })
+                .collect();
             let files = Tree {
                 top,
-                shown_from: None,
+                shown_from: top,
             };
-            survey_at(&journal.paths, files, "HEAD")
+            survey_at(&resolved, files, "HEAD")
         }
         Some(commit) => {
             let outcome = if adapter.is_none() {

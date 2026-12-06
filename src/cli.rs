@@ -203,19 +203,80 @@ struct CheckArgs {
     strict_clean: bool,
     /// Run only this package or rule, as `pandas`, `chained-assignment` or
     /// `pandas/chained-assignment`. Repeat it to name several.
-    #[arg(long = "rule", value_name = "NAME")]
+    #[arg(
+        long = "rule",
+        value_name = "NAME",
+        conflicts_with_all = [
+            "audit",
+            "since",
+            "workflows",
+            "fail_on_regression",
+            "fail_on_debt_increase",
+            "strict_clean",
+        ]
+    )]
     rules: Vec<String>,
     /// Run only the rules of this severity and above: error, warning, info or hint.
-    #[arg(long, value_parser = Severity::parse)]
+    #[arg(
+        long,
+        value_parser = Severity::parse,
+        conflicts_with_all = [
+            "plan",
+            "apply_plan",
+            "audit",
+            "since",
+            "workflows",
+            "fail_on_regression",
+            "fail_on_debt_increase",
+            "strict_clean",
+        ]
+    )]
     severity: Option<Severity>,
     /// Exit 1 when an issue of this severity or above is left: error, warning, info or hint.
-    #[arg(long, value_parser = Severity::parse, default_value = "error")]
+    #[arg(
+        long,
+        value_parser = Severity::parse,
+        default_value = "error",
+        conflicts_with_all = [
+            "plan",
+            "apply_plan",
+            "audit",
+            "since",
+            "workflows",
+            "fail_on_regression",
+            "fail_on_debt_increase",
+            "strict_clean",
+        ]
+    )]
     fail_on: Severity,
     /// Count remaining issues by category on stderr. An issue can count in several categories.
-    #[arg(long)]
+    #[arg(
+        long,
+        conflicts_with_all = [
+            "plan",
+            "apply_plan",
+            "audit",
+            "since",
+            "workflows",
+            "fail_on_regression",
+            "fail_on_debt_increase",
+            "strict_clean",
+        ]
+    )]
     category_summary: bool,
     /// The project file to read instead of the nearest sgconfig.yml.
-    #[arg(short, long)]
+    #[arg(
+        short,
+        long,
+        conflicts_with_all = [
+            "audit",
+            "since",
+            "workflows",
+            "fail_on_regression",
+            "fail_on_debt_increase",
+            "strict_clean",
+        ]
+    )]
     config: Option<PathBuf>,
     /// Maximum worker threads to use (overrides `RAYON_NUM_THREADS` and the default cap of 8).
     #[arg(short = 'j', long, visible_alias = "threads", value_name = "NUM")]

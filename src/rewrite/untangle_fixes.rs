@@ -410,6 +410,58 @@ fn all_uses_in_annotations(tree: &Root, import_stmt: &Node<'_>, names: &BTreeSet
     saw_use
 }
 
+fn module_dotted_path(root: &Path, path: &Path) -> Option<String> {
+    let rel = path.strip_prefix(root).ok()?.with_extension("");
+    let mut parts: Vec<&str> = rel
+        .components()
+        .filter_map(|c| c.as_os_str().to_str())
+        .collect();
+    if parts.last() == Some(&"__init__") {
+        parts.pop();
+    }
+    (!parts.is_empty()).then(|| parts.join("."))
+}
+
+fn import_targets_module(
+    root: &Path,
+    caller_path: &Path,
+    module_text: &str,
+    helper_dotted: &str,
+) -> bool {
+    if module_text == helper_dotted {
+        return true;
+    }
+    let dots = module_text.bytes().take_while(|b| *b == b'.').count();
+    if dots == 0 {
+        return false;
+    }
+    let rest = &module_text[dots..];
+    let mut dir = caller_path.parent();
+    for _ in 1..dots {
+        dir = dir.and_then(Path::parent);
+    }
+    let Some(base_dir) = dir else {
+        return false;
+    };
+    let candidate = if rest.is_empty() {
+        base_dir.to_path_buf()
+    } else {
+        let mut p = base_dir.to_path_buf();
+        for seg in rest.split('.') {
+            p.push(seg);
+        }
+        p
+    };
+    let Ok(rel) = candidate.strip_prefix(root) else {
+        return false;
+    };
+    let parts: Vec<&str> = rel
+        .components()
+        .filter_map(|c| c.as_os_str().to_str())
+        .collect();
+    !parts.is_empty() && parts.join(".") == helper_dotted
+}
+
 fn fix_single_use_module(
     root: &Path,
     sources: &BTreeMap<PathBuf, Root>,
@@ -417,9 +469,8 @@ fn fix_single_use_module(
     helper_tree: &Root,
     touched: &BTreeSet<PathBuf>,
 ) -> Option<Vec<UntangleMutation>> {
-    let rel = helper_path.strip_prefix(root).ok()?;
-    let stem = rel.file_stem()?.to_str()?;
-    let mut importers: Vec<(&PathBuf, &Root, Node<'_>)> = Vec::new();
+    let helper_dotted = module_dotted_path(root, helper_path)?;
+    let mut importers: Vec<(&Path, &Root, Node<'_>)> = Vec::new();
     for (path, tree) in sources {
         if path == helper_path || touched.contains(path) {
             continue;
@@ -427,11 +478,10 @@ fn fix_single_use_module(
         for child in tree.root().children() {
             if child.kind() == "import_from_statement"
                 && child.field("module_name").is_some_and(|m| {
-                    let txt = m.text();
-                    txt == stem || txt.ends_with(&format!(".{stem}"))
+                    import_targets_module(root, path, m.text().as_ref(), &helper_dotted)
                 })
             {
-                importers.push((path, tree, child));
+                importers.push((path.as_path(), tree, child));
             }
         }
     }
@@ -463,7 +513,7 @@ fn fix_single_use_module(
     let caller_end = caller_tree.source().len();
     Some(vec![
         UntangleMutation::Edit {
-            path: caller_path.clone(),
+            path: caller_path.to_path_buf(),
             edits: vec![
                 ByteEdit {
                     start: import_stmt.range().start,

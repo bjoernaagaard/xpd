@@ -135,6 +135,14 @@ pub(crate) fn write_figure_pages(
         .stdin(Stdio::null())
         .output()
         .with_context(|| format!("cannot start Python to render `{adapter}`"))?;
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        bail!(
+            "rendering `{adapter}` failed (exit {}): {}",
+            output.status,
+            stderr.trim()
+        );
+    }
     let payload: Value = serde_json::from_slice(&output.stdout).with_context(|| {
         format!(
             "rendering `{adapter}` printed no JSON: {}",

@@ -10,7 +10,7 @@ use lsp_server::{Connection, Message};
 
 /// The longest body the server reads. A message holds at most one document, and a document
 /// of this size takes longer to lint than anyone waits.
-const MAX_CONTENT_LENGTH: u64 = 1 << 30;
+const MAX_CONTENT_LENGTH: u64 = 64 << 20;
 
 /// The two threads that move messages between the client and the server's `Connection`.
 #[derive(Debug)]

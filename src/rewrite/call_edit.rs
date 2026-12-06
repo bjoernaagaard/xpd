@@ -541,6 +541,14 @@ fn insert_kwargs_batch(
     entries: &[(String, String)],
 ) -> Option<Replacement> {
     let multiline = source[args.range()].contains('\n');
+    let Some(last) = items.last() else {
+        let joined = entries
+            .iter()
+            .map(|(k, v)| format!("{k}={v}"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        return insert_at_end_of_args(args, items, source, &joined);
+    };
     if !multiline || entries.len() == 1 {
         let joined = entries
             .iter()
@@ -549,7 +557,6 @@ fn insert_kwargs_batch(
             .join(", ");
         return insert_at_end_of_args(args, items, source, &joined);
     }
-    let last = items.last()?;
     let item_indent = line_indent(source, last.range().start);
     let joined = entries
         .iter()
@@ -652,25 +659,23 @@ fn insert_at_end_of_args(
         });
     };
     let tail = &source[last.range().end..close];
-    let has_trailing_comma = strip_comments(tail).contains(',');
+    let trailing_comma = first_comma_outside_comments(tail);
     let multiline = source[args_range].contains('\n');
     if multiline {
         let item_indent = line_indent(source, last.range().start);
-        let insert_pos = if has_trailing_comma {
-            let comma = tail.find(',')?;
+        let insert_pos = if let Some(comma) = trailing_comma {
             last.range().end + comma + 1
         } else {
             last.range().end
         };
-        let prefix = if has_trailing_comma { "" } else { "," };
-        let trailing = if has_trailing_comma { "," } else { "" };
+        let prefix = if trailing_comma.is_some() { "" } else { "," };
+        let trailing = if trailing_comma.is_some() { "," } else { "" };
         return Some(Replacement {
             range: insert_pos..insert_pos,
             text: format!("{prefix}\n{item_indent}{entry}{trailing}"),
         });
     }
-    if has_trailing_comma {
-        let comma = tail.find(',')?;
+    if let Some(comma) = trailing_comma {
         let insert_pos = last.range().end + comma + 1;
         Some(Replacement {
             range: insert_pos..insert_pos,
@@ -753,14 +758,16 @@ fn invert_python_bool(val: &Node<'_>) -> String {
     }
 }
 
-fn strip_comments(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    for line in text.split('\n') {
-        let part = line.split('#').next().unwrap_or("");
-        out.push_str(part);
-        out.push('\n');
+fn first_comma_outside_comments(text: &str) -> Option<usize> {
+    let mut offset = 0;
+    for line in text.split_inclusive('\n') {
+        let code = line.split('#').next().unwrap_or("");
+        if let Some(pos) = code.find(',') {
+            return Some(offset + pos);
+        }
+        offset += line.len();
     }
-    out
+    None
 }
 
 fn line_indent(source: &str, offset: usize) -> &str {

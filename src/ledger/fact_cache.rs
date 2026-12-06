@@ -4,7 +4,7 @@
 //! write uses an atomic temp-file rename and every read error degrades cleanly to a cache miss,
 //! so a corrupt or unwritable cache never fails a survey.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet};
 use std::env;
 use std::fmt::Write as _;
 use std::fs;
@@ -184,14 +184,14 @@ pub(crate) fn workflow_cache_context(
 #[derive(Serialize, Deserialize)]
 struct StoredTrackCache<V> {
     rules_fingerprint: String,
-    entries: HashMap<String, V>,
+    entries: BTreeMap<String, V>,
 }
 
 /// Loaded per-project, per-track content-addressed cache of file facts.
 pub(crate) struct TrackFileCache<V> {
     path: Option<PathBuf>,
     rules_fingerprint: String,
-    entries: HashMap<String, V>,
+    entries: BTreeMap<String, V>,
 }
 
 impl<V: Serialize + DeserializeOwned> TrackFileCache<V> {
@@ -209,14 +209,14 @@ impl<V: Serialize + DeserializeOwned> TrackFileCache<V> {
             return Self {
                 path: None,
                 rules_fingerprint: String::new(),
-                entries: HashMap::new(),
+                entries: BTreeMap::new(),
             };
         };
         let entries = fs::read(&path)
             .ok()
             .and_then(|bytes| serde_json::from_slice::<StoredTrackCache<V>>(&bytes).ok())
             .filter(|stored| stored.rules_fingerprint == rules_fingerprint)
-            .map_or_else(HashMap::new, |stored| stored.entries);
+            .map_or_else(BTreeMap::new, |stored| stored.entries);
         Self {
             path: Some(path),
             rules_fingerprint,

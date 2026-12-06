@@ -879,13 +879,14 @@ impl<'c> Server<'c> {
     /// Reads the venv of the project in `root` again, and brings what the client shows for the
     /// project up to date.
     fn refresh_project(&mut self, root: &Path, reload: Reload) -> Result<()> {
+        let refreshed = self.workspace.refresh(root)?;
         let now = std::time::Instant::now();
         let cooled_down = self
             .structural_hints_at
             .get(root)
             .is_none_or(|last| now.duration_since(*last) >= Self::STRUCTURAL_HINTS_COOLDOWN);
         let should_scan_hints = !self.structural_hints.contains_key(root)
-            || (matches!(reload, Reload::WithImports) && cooled_down);
+            || ((refreshed || matches!(reload, Reload::WithImports)) && cooled_down);
         if should_scan_hints {
             let hints = self
                 .workspace
@@ -897,7 +898,7 @@ impl<'c> Server<'c> {
             self.structural_hints.insert(root.to_path_buf(), hints);
             self.structural_hints_at.insert(root.to_path_buf(), now);
         }
-        if self.workspace.refresh(root)? || matches!(reload, Reload::WithImports) {
+        if refreshed || matches!(reload, Reload::WithImports) {
             self.lint_again(root);
         }
         self.pending_packages.insert(root.to_path_buf());

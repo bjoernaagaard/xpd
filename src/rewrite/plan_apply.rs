@@ -10,9 +10,7 @@ use serde::Serialize;
 use serde_json::Value;
 
 use super::call_edit::{insert_kwarg, insert_positional_arg, replace_kwarg_value, target_call};
-use super::files::{
-    ByteEdit, FileEdit, apply_byte_edits, validate_python_syntax, write_python_files,
-};
+use super::files::{ByteEdit, FileEdit, apply_byte_edits, validate_python_syntax};
 use super::move_module::{SyntaxCheck, apply_move_plan, plan_move_module};
 use super::plan::{
     AnswerBundle, FixPlanSpec, PlanAnswer, PlanItem, SchemaTargetMode, collect_plans,
@@ -198,6 +196,9 @@ fn write_single_file_updates(
             updated_sources.insert(disk, after);
         }
     }
+    for (disk, after) in &updated_sources {
+        validate_python_syntax(disk, after)?;
+    }
     for (disk, after) in manifest_updates {
         let before = originals
             .get(&disk)
@@ -225,7 +226,7 @@ fn write_single_file_updates(
         })
         .collect();
     let count = file_edits.len();
-    write_python_files(&canonical_root, &file_edits)?;
+    crate::rewrite::files::write_journaled_files(&canonical_root, &file_edits)?;
     Ok(count)
 }
 
@@ -851,9 +852,7 @@ fn parse_fields(answer: &PlanAnswer) -> Result<Vec<(String, String)>> {
 
 pub(crate) fn validate_identifier(name: &str) -> Result<()> {
     ensure!(
-        !name.is_empty()
-            && !name.contains(char::is_whitespace)
-            && libcst_native::parse_module(&format!("{name} = None\n"), None).is_ok(),
+        crate::rewrite::files::is_valid_python_identifier(name),
         "invalid Python identifier `{name}`"
     );
     Ok(())

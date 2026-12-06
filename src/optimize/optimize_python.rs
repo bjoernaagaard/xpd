@@ -1139,7 +1139,8 @@ impl<'t> Function<'t> {
 
     /// The calls that the function computes more than once with nothing changed in between.
     fn repeated(&self) -> (Vec<Local>, HashSet<String>) {
-        let mut by_text: HashMap<String, Vec<&Node<'t>>> = HashMap::new();
+        let mut by_text: std::collections::BTreeMap<String, Vec<&Node<'t>>> =
+            std::collections::BTreeMap::new();
         for call in self.calls() {
             by_text.entry(one_line(call)).or_default().push(call);
         }
@@ -1199,7 +1200,8 @@ impl<'t> Function<'t> {
                 _ => {}
             }
         }
-        let mut by_text: HashMap<String, Vec<&Node<'t>>> = HashMap::new();
+        let mut by_text: std::collections::BTreeMap<String, Vec<&Node<'t>>> =
+            std::collections::BTreeMap::new();
         for node in &candidates {
             by_text.entry(one_line(node)).or_default().push(node);
         }

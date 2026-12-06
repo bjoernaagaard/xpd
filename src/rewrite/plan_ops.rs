@@ -195,7 +195,7 @@ pub(crate) fn apply_replace_call_args(
                 });
             }
         } else if let Some(close) = args.range().end.checked_sub(1) {
-            let prefix = if items.is_empty() { "" } else { ", " };
+            let prefix = trailing_arg_prefix(source, &items, close);
             edits.push(Replacement {
                 range: close..close,
                 text: format!("{prefix}{joined}"),
@@ -204,6 +204,17 @@ pub(crate) fn apply_replace_call_args(
     }
     ensure!(!edits.is_empty(), "replace-call-args produced no edits");
     Ok(edits)
+}
+
+fn trailing_arg_prefix(source: &str, items: &[Node<'_>], close: usize) -> &'static str {
+    let Some(last) = items.last() else {
+        return "";
+    };
+    let has_trailing_comma = source[last.range().end..close]
+        .lines()
+        .map(|line| line.split('#').next().unwrap_or(""))
+        .any(|code| code.contains(','));
+    if has_trailing_comma { " " } else { ", " }
 }
 
 fn find_nested_predict_arg<'t>(call: &Node<'t>) -> Option<Node<'t>> {

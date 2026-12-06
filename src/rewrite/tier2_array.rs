@@ -499,12 +499,20 @@ fn axis_reduce_column(
     if count_identifier_uses(call, idx_var) != sub_edits.len() {
         return None;
     }
+    sub_edits.sort_by_key(|(r, _)| (r.start, r.end));
+    if sub_edits.windows(2).any(|w| w[0].0.end > w[1].0.start) {
+        return None;
+    }
     let with_axis = insert_kwarg_into_call(call, source, "axis=0")?;
     let base_start = call.range().start;
     let mut adjusted = with_axis;
-    sub_edits.sort_by_key(|(r, _)| (r.start, r.end));
     for (range, repl) in sub_edits.into_iter().rev() {
-        adjusted.replace_range(range.start - base_start..range.end - base_start, &repl);
+        let local_start = range.start.checked_sub(base_start)?;
+        let local_end = range.end.checked_sub(base_start)?;
+        if local_end > adjusted.len() {
+            return None;
+        }
+        adjusted.replace_range(local_start..local_end, &repl);
     }
     let repl = rewrite_loop_container(loop_node, call, idx_var, &adjusted)?;
     Some(vec![repl])
@@ -2806,12 +2814,20 @@ fn stats_axis_in_loop(
     if sub_edits.is_empty() || count_identifier_uses(call, col_var) != sub_edits.len() {
         return None;
     }
+    sub_edits.sort_by_key(|(r, _)| (r.start, r.end));
+    if sub_edits.windows(2).any(|w| w[0].0.end > w[1].0.start) {
+        return None;
+    }
     let with_axis = insert_kwarg_into_call(call, source, "axis=0")?;
     let base_start = call.range().start;
     let mut adjusted = with_axis;
-    sub_edits.sort_by_key(|(r, _)| (r.start, r.end));
     for (range, repl) in sub_edits.into_iter().rev() {
-        adjusted.replace_range(range.start - base_start..range.end - base_start, &repl);
+        let local_start = range.start.checked_sub(base_start)?;
+        let local_end = range.end.checked_sub(base_start)?;
+        if local_end > adjusted.len() {
+            return None;
+        }
+        adjusted.replace_range(local_start..local_end, &repl);
     }
     let suffix = field_suffix.unwrap_or("");
     let vec_expr = format!("{adjusted}{suffix}");

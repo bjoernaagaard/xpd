@@ -287,7 +287,8 @@ impl PresentArgs {
 
 /// Surveys all three presentation tracks in parallel and ranks which ones have real signal.
 pub(crate) fn scan_tracks(root: &Path, paths: &[PathBuf]) -> Result<TriageReport> {
-    let top = ledger::git_repository(&paths[0]);
+    let first_path = paths.first().map_or(root, PathBuf::as_path);
+    let top = ledger::git_repository(first_path);
     let tree = Tree {
         top: top.as_deref(),
         shown_from: None,
@@ -447,8 +448,16 @@ fn build_progress(tracks: &[Track], signals: &[TrackSignal]) -> Vec<TrackProgres
         .collect()
 }
 
+fn join_quoted_paths(paths: &[String]) -> String {
+    paths
+        .iter()
+        .map(|p| shlex::try_quote(p).map_or_else(|_| p.clone(), std::borrow::Cow::into_owned))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 fn compute_next_command(state: &PresentRun) -> Option<String> {
-    let paths = state.paths.join(" ");
+    let paths = join_quoted_paths(&state.paths);
     match state.stage {
         PresentStage::Selecting => {
             if state.recommended.is_empty() {
@@ -821,7 +830,7 @@ fn print_triage(report: &TriageReport, format: Format) -> Result<()> {
                     signal.reason
                 );
             }
-            let joined_paths = report.paths.join(" ");
+            let joined_paths = join_quoted_paths(&report.paths);
             if report.recommended.is_empty() {
                 let _ = writeln!(
                     out,

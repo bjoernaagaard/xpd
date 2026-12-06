@@ -355,13 +355,11 @@ pub(super) struct RunWorkspace {
 }
 
 impl RunWorkspace {
-    /// The repository that holds the working folder. The process moves to its top, so that
-    /// the paths of the journal and the checks start there.
+    /// The repository that holds the working folder. Commands and path lookups resolve against
+    /// `top` explicitly without mutating process-global working directory state.
     pub(super) fn find(workflow: WorkflowId) -> Result<Self> {
         let top = git_repository(Path::new("."))
             .context("this folder is in no git repository, which a run needs")?;
-        std::env::set_current_dir(&top)
-            .with_context(|| format!("cannot enter {}", top.display()))?;
         let journal = resolve_git_path(&top, &format!("xpd-{}.json", workflow.as_str()))?;
         Ok(Self { top, journal })
     }
@@ -399,12 +397,8 @@ pub(super) fn resolve_git_path(top: &Path, name: &str) -> Result<PathBuf> {
     Ok(top.join(path.trim()))
 }
 
-/// Whether `command` exits 0 in the working folder, with the end of what it printed.
-pub(super) fn shell_check_passes(command: &str) -> (bool, String) {
-    shell_check_passes_in(Path::new("."), command)
-}
-
-fn shell_check_passes_in(folder: &Path, command: &str) -> (bool, String) {
+/// Whether `command` exits 0 in `folder`, with the end of what it printed.
+pub(super) fn shell_check_passes_in(folder: &Path, command: &str) -> (bool, String) {
     match check_output(folder, command) {
         Ok(output) => (output.status.success(), check_text(&output)),
         Err(error) => (false, format!("cannot start: {error}")),
@@ -572,7 +566,7 @@ pub(super) fn build_initial_journal(
         paths,
         checks: (checks.into_iter())
             .map(|command| JournalCheck {
-                passed: shell_check_passes(&command).0,
+                passed: shell_check_passes_in(&workspace.top, &command).0,
                 command,
             })
             .collect(),
