@@ -46,7 +46,9 @@ transform:
   REST:
     replace: { source: $KEPT, replace: ", $", by: "" }
 fix: $X.ffill($REST)
-metadata: { fix: unsafe }
+metadata:
+  fix: unsafe
+  unlessFrame: { X: pandas }
 ---
 id: removed-in-pandas-3
 language: python
@@ -88,7 +90,9 @@ transform:
   REST:
     replace: { source: $KEPT, replace: ", $", by: "" }
 fix: $X.bfill($REST)
-metadata: { fix: unsafe }
+metadata:
+  fix: unsafe
+  unlessFrame: { X: pandas }
 ---
 id: removed-in-pandas-3
 language: python
@@ -782,7 +786,9 @@ severity: error
 message: iteritems was removed and raises AttributeError on pandas 3. Write $X.items().
 rule: { pattern: $X.iteritems() }
 fix: $X.items()
-metadata: { fix: unsafe }
+metadata:
+  fix: unsafe
+  unlessFrame: { X: pandas }
 ---
 id: removed-in-pandas-3
 language: python
@@ -792,7 +798,9 @@ rule: { pattern: $X.pad() }
 constraints:
   X: { not: { regex: '(^(np|numpy)$|\.str$)' } }
 fix: $X.ffill()
-metadata: { fix: unsafe }
+metadata:
+  fix: unsafe
+  unlessFrame: { X: pandas }
 ---
 id: removed-in-pandas-3
 language: python
@@ -1094,3 +1102,113 @@ metadata:
     kind: replaceNode
     target: call
     defaultValue: "df.T.groupby(level=0)"
+---
+id: removed-in-pandas-3
+language: python
+severity: error
+message: fillna(method=) was removed in pandas 3. Call ffill() instead.
+rule:
+  pattern: $X.fillna($$$ARGS)
+  has:
+    field: arguments
+    has:
+      kind: keyword_argument
+      all:
+        - has: { field: name, regex: ^method$ }
+        - has: { field: value, regex: '^["''](ffill|pad)["'']$' }
+  not: { has: { field: arguments, has: { not: { matches: movable } } } }
+utils:
+  movable:
+    any:
+      - regex: ^[(),]$
+      - kind: comment
+      - kind: keyword_argument
+        has: { field: name, regex: ^(method|limit|axis|inplace)$ }
+rewriters:
+  - id: drop-method
+    rule: { kind: keyword_argument, has: { field: name, regex: ^method$ } }
+    fix: ""
+  - id: keep-argument
+    rule:
+      pattern: $ARG
+      not:
+        any:
+          - kind: comment
+          - kind: keyword_argument
+            has: { field: name, regex: ^method$ }
+    fix: "$ARG, "
+transform:
+  KEPT:
+    rewrite: { source: $$$ARGS, rewriters: [drop-method, keep-argument], joinBy: "" }
+  REST:
+    replace: { source: $KEPT, replace: ", $", by: "" }
+fix: $X.ffill($REST)
+metadata:
+  fix: safe
+  frame: { X: pandas }
+---
+id: removed-in-pandas-3
+language: python
+severity: error
+message: fillna(method=) was removed in pandas 3. Call bfill() instead.
+rule:
+  pattern: $X.fillna($$$ARGS)
+  has:
+    field: arguments
+    has:
+      kind: keyword_argument
+      all:
+        - has: { field: name, regex: ^method$ }
+        - has: { field: value, regex: '^["''](bfill|backfill)["'']$' }
+  not: { has: { field: arguments, has: { not: { matches: movable } } } }
+utils:
+  movable:
+    any:
+      - regex: ^[(),]$
+      - kind: comment
+      - kind: keyword_argument
+        has: { field: name, regex: ^(method|limit|axis|inplace)$ }
+rewriters:
+  - id: drop-method
+    rule: { kind: keyword_argument, has: { field: name, regex: ^method$ } }
+    fix: ""
+  - id: keep-argument
+    rule:
+      pattern: $ARG
+      not:
+        any:
+          - kind: comment
+          - kind: keyword_argument
+            has: { field: name, regex: ^method$ }
+    fix: "$ARG, "
+transform:
+  KEPT:
+    rewrite: { source: $$$ARGS, rewriters: [drop-method, keep-argument], joinBy: "" }
+  REST:
+    replace: { source: $KEPT, replace: ", $", by: "" }
+fix: $X.bfill($REST)
+metadata:
+  fix: safe
+  frame: { X: pandas }
+---
+id: removed-in-pandas-3
+language: python
+severity: error
+message: iteritems was removed and raises AttributeError on pandas 3. Write $X.items().
+rule: { pattern: $X.iteritems() }
+fix: $X.items()
+metadata:
+  fix: safe
+  frame: { X: pandas }
+---
+id: removed-in-pandas-3
+language: python
+severity: error
+message: pad was removed and raises AttributeError on pandas 3. Write $X.ffill().
+rule: { pattern: $X.pad() }
+constraints:
+  X: { not: { regex: '(^(np|numpy)$|\.str$)' } }
+fix: $X.ffill()
+metadata:
+  fix: safe
+  frame: { X: pandas }

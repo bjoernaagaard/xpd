@@ -234,6 +234,27 @@ def removed_fillna_method(df):
 
 
 @case
+def removed_fillna_method_on_a_made_frame():
+    made = frame(120, seed=5)
+    daily = made.set_index("d").sort_index()[["b"]]
+    return (
+        made["b"].fillna(method="ffill"),  # xpd: removed-in-pandas-3
+        made[["a", "b"]].fillna(method="bfill", limit=2),  # xpd: removed-in-pandas-3
+        daily.resample("1D").last().fillna(method="pad"),  # xpd: removed-in-pandas-3
+        made.fillna(method="backfill", axis=0),  # xpd: removed-in-pandas-3
+    )
+
+
+@case
+def removed_iteration_on_a_made_frame():
+    made = frame(120, seed=6)
+    return (
+        list(made[["a", "b"]].iteritems()),  # xpd: removed-in-pandas-3
+        made["b"].pad(),  # xpd: removed-in-pandas-3
+    )
+
+
+@case
 def removed_frequencies(df):
     return (
         df["d"].dt.floor("H"),  # xpd: removed-in-pandas-3

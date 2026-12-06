@@ -1335,5 +1335,22 @@
     "python/symbol-alias",
     "python/wildcard-import"
   ],
-  "admitted_error_rules": {}
+  "admitted_error_rules": {
+    "rules/pandas/removed-in-pandas-3.yml#55": {
+      "justification": "Safe twin of the fillna(method=ffill|pad) removal: fires only when src/frames.rs proves the receiver a DataFrame or Series, where the replacement is the same call; the unsafe original carries unlessFrame so each match reports once.",
+      "negative_sample": "samples/pandas/alignment.py"
+    },
+    "rules/pandas/removed-in-pandas-3.yml#56": {
+      "justification": "Safe twin of the fillna(method=bfill|backfill) removal: fires only when src/frames.rs proves the receiver a DataFrame or Series, where the replacement is the same call; the unsafe original carries unlessFrame so each match reports once.",
+      "negative_sample": "samples/pandas/alignment.py"
+    },
+    "rules/pandas/removed-in-pandas-3.yml#57": {
+      "justification": "Safe twin of the iteritems removal: fires only when src/frames.rs proves the receiver a DataFrame or Series, where the replacement is the same call; the unsafe original carries unlessFrame so each match reports once.",
+      "negative_sample": "samples/pandas/alignment.py"
+    },
+    "rules/pandas/removed-in-pandas-3.yml#58": {
+      "justification": "Safe twin of the pad removal: fires only when src/frames.rs proves the receiver a DataFrame or Series, where the replacement is the same call; the unsafe original carries unlessFrame so each match reports once.",
+      "negative_sample": "samples/pandas/alignment.py"
+    }
+  }
 }
