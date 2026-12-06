@@ -658,6 +658,7 @@ impl Found {
                 fix_plan: None,
                 help: None,
                 related: Vec::new(),
+                symbol: None,
             },
             range: 0..text.lines().next().map_or(0, str::len),
             fix: None,
@@ -1122,6 +1123,7 @@ fn build_matched_issue(
             })
             .flatten(),
         related: Vec::new(),
+        symbol: None,
     }
 }
 
@@ -1333,6 +1335,7 @@ impl RustAnalyzerSink<'_> {
                     .page(rule.id.name())
                     .or_else(|| rule.config.url.clone()),
                 related,
+                symbol: None,
             },
             range,
             fix,

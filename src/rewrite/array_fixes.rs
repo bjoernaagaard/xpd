@@ -1,166 +1,68 @@
-//! Structural Tier-2 rewriters for `NumPy`, `Polars`, and `SciPy` rules.
+//! Structural Python autofixes for `NumPy`, Polars, and `SciPy` rules.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::ops::Range;
 
 use ast_grep_core::{NodeMatch, tree_sitter::StrDoc};
 use ast_grep_language::SupportLang;
-use serde::Deserialize;
 
-use super::scope::{enclosing_scope, fresh_name, indent_of, replace_ranges, scope_allows_rewrite};
-use crate::names::{
-    FileIndex, import_binding, is_bound, is_identifier_named, is_parameter_name, statement_around,
+use super::python_edit::{
+    call_args, count_identifier_uses, dedup_replacements, delete_delimited_span, find_kw,
+    format_pos_and_kwargs, is_identifier_use, is_valid_py_ident, leaf_name, line_end_after,
+    loop_has_control_escape, module_alias, non_comment_children, rename_import_alias,
+    replace_literal_ext, single_body_stmt, split_call_args, split_callee, stmt_line_range,
+    validate_edits,
 };
+use super::scope::{enclosing_scope, fresh_name, indent_of, replace_ranges, scope_allows_rewrite};
+use crate::names::{FileIndex, is_bound, is_identifier_named, is_parameter_name, statement_around};
 use crate::syntax::{Node, string_literal};
 use crate::text_edit::Replacement;
 
-/// Tier-2 structural rewriters for `NumPy`, `Polars`, and `SciPy` rules.
-#[derive(Debug, Clone, Copy, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub(crate) enum ArrayFix {
-    NumpyAxisReduceLoop,
-    NumpyFileRoundtrip,
-    NumpyGrowthInLoop,
-    NumpyMaskPerLabel,
-    NumpyRandomDrawLoop,
-    NumpyRngInLoop,
-    NumpyElementLoop,
-    NumpyRecurrenceLoop,
-    PolarsCollectInLoop,
-    PolarsConcatInLoop,
-    PolarsGroupbyJoinOver,
-    PolarsSqlFrameGlobals,
-    PolarsRowIteration,
-    ScipyLegacyInterpolate,
-    ScipyLegacyOdeint,
-    ScipyLegacyOptimize,
-    ScipySolveInLoop,
-    ScipyStatsInColumnLoop,
-}
-
-/// Applies the requested `NumPy`, `Polars`, or `SciPy` structural rewriter.
-pub(crate) fn apply(
-    spec: ArrayFix,
-    matched: &NodeMatch<'_, StrDoc<SupportLang>>,
-    source: &str,
+/// Rewrites `import numpy as X` to `import numpy as np` and updates non-shadowed references.
+pub(super) fn normalize_numpy_alias(
+    matched: &Node<'_>,
     index: &FileIndex<'_>,
 ) -> Option<Vec<Replacement>> {
-    let edits = match spec {
-        ArrayFix::NumpyAxisReduceLoop => numpy_axis_reduce_loop(matched, source),
-        ArrayFix::NumpyFileRoundtrip => numpy_file_roundtrip(matched),
-        ArrayFix::NumpyGrowthInLoop => numpy_growth_in_loop(matched, source, index),
-        ArrayFix::NumpyMaskPerLabel => numpy_mask_per_label(matched, source),
-        ArrayFix::NumpyRandomDrawLoop => numpy_random_draw_loop(matched, source),
-        ArrayFix::NumpyRngInLoop => numpy_rng_in_loop(matched, source, index),
-        ArrayFix::NumpyElementLoop => numpy_element_loop(matched, source, index),
-        ArrayFix::NumpyRecurrenceLoop => numpy_recurrence_loop(matched, source, index),
-        ArrayFix::PolarsCollectInLoop => polars_collect_in_loop(matched, source, index),
-        ArrayFix::PolarsConcatInLoop => polars_concat_in_loop(matched, source, index),
-        ArrayFix::PolarsGroupbyJoinOver => polars_groupby_join_over(matched, source),
-        ArrayFix::PolarsSqlFrameGlobals => polars_sql_frame_globals(matched, source, index),
-        ArrayFix::PolarsRowIteration => polars_row_iteration(matched, source),
-        ArrayFix::ScipyLegacyInterpolate => scipy_legacy_interpolate(matched, source, index),
-        ArrayFix::ScipyLegacyOdeint => scipy_legacy_odeint(matched, source, index),
-        ArrayFix::ScipyLegacyOptimize => scipy_legacy_optimize(matched, source, index),
-        ArrayFix::ScipySolveInLoop => scipy_solve_in_loop(matched, source, index),
-        ArrayFix::ScipyStatsInColumnLoop => scipy_stats_in_column_loop(matched, source),
-    }?;
-    validate_edits(edits)
-}
-
-fn validate_edits(mut edits: Vec<Replacement>) -> Option<Vec<Replacement>> {
-    if edits.is_empty() {
+    if matched.kind() != "aliased_import" {
         return None;
     }
-    edits.sort_by_key(|r| (r.range.start, r.range.end));
-    if edits.windows(2).any(|w| w[0].range.end > w[1].range.start) {
+    let import_stmt = matched.parent()?;
+    if import_stmt.kind() != "import_statement" {
         return None;
     }
-    Some(edits)
-}
-
-type SplitArgs<'t> = (Vec<Node<'t>>, Vec<(String, Node<'t>)>);
-
-fn call_args<'t>(call: &Node<'t>) -> Option<SplitArgs<'t>> {
-    let list = call.field("arguments")?;
-    let mut pos = Vec::new();
-    let mut kw = Vec::new();
-    for arg in list.named_children() {
-        match arg.kind().as_ref() {
-            "list_splat" | "dictionary_splat" | "comment" => return None,
-            "keyword_argument" => {
-                let name = arg.field("name")?.text().into_owned();
-                let val = arg.field("value")?;
-                kw.push((name, val));
-            }
-            _ => pos.push(arg),
-        }
-    }
-    Some((pos, kw))
-}
-
-fn find_kw<'a, 't>(kw: &'a [(String, Node<'t>)], name: &str) -> Option<&'a Node<'t>> {
-    kw.iter().find(|(k, _)| k == name).map(|(_, v)| v)
-}
-
-fn split_callee(callee: &Node<'_>) -> Option<(Option<String>, String)> {
-    match callee.kind().as_ref() {
-        "attribute" => Some((
-            Some(callee.field("object")?.text().into_owned()),
-            callee.field("attribute")?.text().into_owned(),
-        )),
-        "identifier" => Some((None, callee.text().into_owned())),
-        _ => None,
-    }
-}
-
-fn single_body_stmt<'t>(body: &Node<'t>) -> Option<Node<'t>> {
-    let mut stmts = body.named_children().filter(|n| n.kind() != "comment");
-    let first = stmts.next()?;
-    if stmts.next().is_some() {
+    let name_node = matched.field("name")?;
+    let alias_node = matched.field("alias")?;
+    if name_node.text() != "numpy" || alias_node.text() == "np" {
         return None;
     }
-    Some(first)
+    rename_import_alias(
+        &import_stmt,
+        &alias_node,
+        "np",
+        alias_node.range(),
+        "np",
+        index,
+    )
 }
 
-fn stmt_line_range(stmt: &Node<'_>, source: &str) -> Range<usize> {
-    let start = source[..stmt.range().start]
-        .rfind('\n')
-        .map_or(0, |pos| pos + 1);
-    let mut end = stmt.range().end;
-    if let Some(rest) = source.get(end..) {
-        let line_tail = rest.split('\n').next().unwrap_or("");
-        if line_tail.trim().is_empty() || line_tail.trim_start().starts_with('#') {
-            end += line_tail.len();
-            if source.as_bytes().get(end) == Some(&b'\n') {
-                end += 1;
-            }
-        }
-    }
-    start..end
-}
-
-fn line_end_after(node: &Node<'_>, source: &str) -> Option<usize> {
-    let after = node.range().end;
-    let tail = source.get(after..)?.split('\n').next()?;
-    if !tail.trim().is_empty() && !tail.trim_start().starts_with('#') {
+/// Drops an unknown option entry from `scipy.optimize.minimize(..., options=...)`.
+pub(super) fn scipy_drop_unknown_option(
+    matched: &Node<'_>,
+    source: &str,
+) -> Option<Vec<Replacement>> {
+    let container = matched.parent()?;
+    let valid_shape = (matched.kind() == "pair" && container.kind() == "dictionary")
+        || (matched.kind() == "keyword_argument" && container.kind() == "argument_list");
+    if !valid_shape {
         return None;
     }
-    Some(after + tail.len())
-}
-
-fn module_alias(index: &FileIndex<'_>, target: &str, fallback: &str) -> String {
-    for imp in &index.import_nodes {
-        for node in imp.dfs() {
-            if node.kind() == "identifier"
-                && is_bound(&node)
-                && import_binding(&node).is_some_and(|m| m == target)
-            {
-                return node.text().into_owned();
-            }
-        }
-    }
-    fallback.to_owned()
+    let items = non_comment_children(&container);
+    let idx = items
+        .iter()
+        .position(|item| item.range() == matched.range())?;
+    validate_edits(vec![delete_delimited_span(
+        &container, &items, idx, idx, source,
+    )?])
 }
 
 fn has_import_from(root: &Node<'_>, module: &str, symbol: &str) -> bool {
@@ -248,21 +150,6 @@ fn ensure_from_import(
     })
 }
 
-fn loop_has_control_escape(loop_node: &Node<'_>) -> bool {
-    loop_node.dfs().any(|n| {
-        matches!(
-            n.kind().as_ref(),
-            "return_statement"
-                | "yield"
-                | "raise_statement"
-                | "try_statement"
-                | "function_definition"
-                | "else_clause"
-                | "await"
-        )
-    })
-}
-
 fn parse_range_call<'t>(node: &Node<'t>) -> Option<Vec<Node<'t>>> {
     if node.kind() != "call" {
         return None;
@@ -306,34 +193,6 @@ fn append_text_with_edits(
     let mut sorted = edits.to_vec();
     sorted.sort_by_key(|(r, _)| (r.start, r.end));
     replace_ranges(source, node.range(), &sorted)
-}
-
-fn is_identifier_use(node: &Node<'_>, name: &str) -> bool {
-    if !is_identifier_named(node, name) {
-        return false;
-    }
-    let Some(parent) = node.parent() else {
-        return true;
-    };
-    if parent.kind() == "attribute"
-        && parent
-            .field("attribute")
-            .is_some_and(|a| a.node_id() == node.node_id())
-    {
-        return false;
-    }
-    if parent.kind() == "keyword_argument"
-        && parent
-            .field("name")
-            .is_some_and(|k| k.node_id() == node.node_id())
-    {
-        return false;
-    }
-    true
-}
-
-fn count_identifier_uses(root: &Node<'_>, name: &str) -> usize {
-    root.dfs().filter(|n| is_identifier_use(n, name)).count()
 }
 
 fn extract_loop_var_and_iter<'t>(loop_node: &Node<'t>) -> Option<(String, Node<'t>)> {
@@ -427,7 +286,7 @@ fn rewrite_loop_container(
     None
 }
 
-fn numpy_axis_reduce_loop(
+pub(super) fn numpy_axis_reduce_loop(
     matched: &NodeMatch<'_, StrDoc<SupportLang>>,
     source: &str,
 ) -> Option<Vec<Replacement>> {
@@ -631,7 +490,9 @@ fn axis_reduce_norm(
     Some(vec![repl])
 }
 
-fn numpy_file_roundtrip(matched: &NodeMatch<'_, StrDoc<SupportLang>>) -> Option<Vec<Replacement>> {
+pub(super) fn numpy_file_roundtrip(
+    matched: &NodeMatch<'_, StrDoc<SupportLang>>,
+) -> Option<Vec<Replacement>> {
     let read_call: &Node<'_> = matched;
     if read_call.kind() != "call" {
         return None;
@@ -773,41 +634,7 @@ fn rename_ext_expr(
     file_node.text().into_owned()
 }
 
-fn replace_literal_ext(node: &Node<'_>, exts: &[&str], new_ext: &str) -> Option<String> {
-    let raw = string_literal(node)?;
-    for ext in exts {
-        if let Some(stem) = raw.strip_suffix(ext) {
-            let full = node.text();
-            let quote = full.chars().next()?;
-            return Some(format!("{quote}{stem}{new_ext}{quote}"));
-        }
-    }
-    None
-}
-
-fn dedup_replacements(edits: Vec<Replacement>) -> Option<Vec<Replacement>> {
-    let mut map: BTreeMap<(usize, usize), String> = BTreeMap::new();
-    for edit in edits {
-        let key = (edit.range.start, edit.range.end);
-        if let Some(existing) = map.get(&key) {
-            if *existing != edit.text {
-                return None;
-            }
-        } else {
-            map.insert(key, edit.text);
-        }
-    }
-    Some(
-        map.into_iter()
-            .map(|((start, end), text)| Replacement {
-                range: start..end,
-                text,
-            })
-            .collect(),
-    )
-}
-
-fn numpy_growth_in_loop(
+pub(super) fn numpy_growth_in_loop(
     matched: &NodeMatch<'_, StrDoc<SupportLang>>,
     source: &str,
     index: &FileIndex<'_>,
@@ -916,17 +743,7 @@ fn format_kwargs(kw: &[(String, Node<'_>)]) -> String {
     format!(", {}", joined.join(", "))
 }
 
-fn format_pos_and_kwargs(pos: &[Node<'_>], kw: &[(String, Node<'_>)]) -> String {
-    let mut parts: Vec<String> = pos.iter().map(|n| n.text().into_owned()).collect();
-    parts.extend(kw.iter().map(|(k, v)| format!("{k}={}", v.text())));
-    if parts.is_empty() {
-        String::new()
-    } else {
-        format!(", {}", parts.join(", "))
-    }
-}
-
-fn numpy_mask_per_label(
+pub(super) fn numpy_mask_per_label(
     matched: &NodeMatch<'_, StrDoc<SupportLang>>,
     source: &str,
 ) -> Option<Vec<Replacement>> {
@@ -977,7 +794,7 @@ fn numpy_mask_per_label(
     }])
 }
 
-fn numpy_random_draw_loop(
+pub(super) fn numpy_random_draw_loop(
     matched: &NodeMatch<'_, StrDoc<SupportLang>>,
     source: &str,
 ) -> Option<Vec<Replacement>> {
@@ -1035,7 +852,7 @@ fn numpy_random_draw_loop(
     }])
 }
 
-fn numpy_rng_in_loop(
+pub(super) fn numpy_rng_in_loop(
     matched: &NodeMatch<'_, StrDoc<SupportLang>>,
     source: &str,
     index: &FileIndex<'_>,
@@ -1109,7 +926,7 @@ fn numpy_rng_in_loop(
     ])
 }
 
-fn numpy_element_loop(
+pub(super) fn numpy_element_loop(
     matched: &NodeMatch<'_, StrDoc<SupportLang>>,
     source: &str,
     index: &FileIndex<'_>,
@@ -1441,7 +1258,7 @@ fn substitute_scalar_var(
     Some(append_text_with_edits(source, rhs, &edits))
 }
 
-fn numpy_recurrence_loop(
+pub(super) fn numpy_recurrence_loop(
     matched: &NodeMatch<'_, StrDoc<SupportLang>>,
     source: &str,
     index: &FileIndex<'_>,
@@ -1564,7 +1381,7 @@ fn normalize_ws(s: &str) -> String {
     s.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-fn polars_collect_in_loop(
+pub(super) fn polars_collect_in_loop(
     matched: &NodeMatch<'_, StrDoc<SupportLang>>,
     source: &str,
     index: &FileIndex<'_>,
@@ -1630,7 +1447,7 @@ fn polars_collect_in_loop(
     None
 }
 
-fn polars_concat_in_loop(
+pub(super) fn polars_concat_in_loop(
     matched: &NodeMatch<'_, StrDoc<SupportLang>>,
     source: &str,
     index: &FileIndex<'_>,
@@ -1680,7 +1497,7 @@ fn polars_concat_in_loop(
     ])
 }
 
-fn polars_groupby_join_over(
+pub(super) fn polars_groupby_join_over(
     matched: &NodeMatch<'_, StrDoc<SupportLang>>,
     _source: &str,
 ) -> Option<Vec<Replacement>> {
@@ -1782,7 +1599,7 @@ fn apply_over_to_polars_expr(expr: &Node<'_>, gb_keys: &str) -> String {
     }
 }
 
-fn polars_sql_frame_globals(
+pub(super) fn polars_sql_frame_globals(
     matched: &NodeMatch<'_, StrDoc<SupportLang>>,
     source: &str,
     index: &FileIndex<'_>,
@@ -1889,15 +1706,6 @@ fn tokenize_sql(sql: &str) -> Vec<String> {
     out
 }
 
-fn is_valid_py_ident(s: &str) -> bool {
-    let mut chars = s.chars();
-    let Some(first) = chars.next() else {
-        return false;
-    };
-    (first.is_ascii_alphabetic() || first == '_')
-        && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
-}
-
 fn is_sql_keyword(s: &str) -> bool {
     matches!(
         s.to_ascii_uppercase().as_str(),
@@ -1905,7 +1713,7 @@ fn is_sql_keyword(s: &str) -> bool {
     )
 }
 
-fn polars_row_iteration(
+pub(super) fn polars_row_iteration(
     matched: &NodeMatch<'_, StrDoc<SupportLang>>,
     _source: &str,
 ) -> Option<Vec<Replacement>> {
@@ -1956,7 +1764,7 @@ fn polars_row_iteration(
     }])
 }
 
-fn scipy_legacy_interpolate(
+pub(super) fn scipy_legacy_interpolate(
     matched: &NodeMatch<'_, StrDoc<SupportLang>>,
     source: &str,
     index: &FileIndex<'_>,
@@ -2339,7 +2147,7 @@ fn rewrite_paired_splrep(
     dedup_replacements(edits)
 }
 
-fn scipy_legacy_odeint(
+pub(super) fn scipy_legacy_odeint(
     matched: &NodeMatch<'_, StrDoc<SupportLang>>,
     source: &str,
     index: &FileIndex<'_>,
@@ -2401,7 +2209,7 @@ fn scipy_legacy_odeint(
     Some(edits)
 }
 
-fn scipy_legacy_optimize(
+pub(super) fn scipy_legacy_optimize(
     matched: &NodeMatch<'_, StrDoc<SupportLang>>,
     source: &str,
     index: &FileIndex<'_>,
@@ -2543,7 +2351,7 @@ fn build_optimize_args(
     Some(parts.join(", "))
 }
 
-fn scipy_solve_in_loop(
+pub(super) fn scipy_solve_in_loop(
     matched: &NodeMatch<'_, StrDoc<SupportLang>>,
     source: &str,
     index: &FileIndex<'_>,
@@ -2611,7 +2419,7 @@ fn scipy_solve_in_loop(
     Some(edits)
 }
 
-fn scipy_stats_in_column_loop(
+pub(super) fn scipy_stats_in_column_loop(
     matched: &NodeMatch<'_, StrDoc<SupportLang>>,
     source: &str,
 ) -> Option<Vec<Replacement>> {
@@ -2863,4 +2671,73 @@ fn stats_axis_in_loop(
     }
     let repl = rewrite_loop_container(loop_node, outer_expr, col_var, &vec_expr)?;
     Some(vec![repl])
+}
+
+pub(super) fn numpy_slice_fill_searchsorted(
+    matched: &Node<'_>,
+    source: &str,
+) -> Option<Vec<Replacement>> {
+    if matched.kind() != "for_statement" {
+        return None;
+    }
+    let indent = indent_of(source, matched)?;
+    let left = matched.field("left")?;
+    let right = matched.field("right").filter(|r| r.kind() == "call")?;
+    if leaf_name(&right.field("function")?).as_deref() != Some("zip") {
+        return None;
+    }
+    let left_vars: Vec<Node<'_>> = non_comment_children(&left);
+    let [start_var, val_var] = left_vars.as_slice() else {
+        return None;
+    };
+    let (zip_pos, _) = split_call_args(&right)?;
+    let [starts_arg, vals_arg] = zip_pos.as_slice() else {
+        return None;
+    };
+    let body = matched.field("body")?;
+    let body_stmts = non_comment_children(&body);
+    let [stmt] = body_stmts.as_slice() else {
+        return None;
+    };
+    let assign = stmt
+        .named_children()
+        .next()
+        .filter(|n| n.kind() == "assignment")?;
+    let lhs = assign.field("left").filter(|l| l.kind() == "subscript")?;
+    let out_name = lhs.field("value")?.text().into_owned();
+    let slice = lhs.field("subscript")?;
+    if slice.text() != format!("{}:", start_var.text()) {
+        return None;
+    }
+    let rhs = assign.field("right")?;
+    let vals_expr = if rhs.kind() == "identifier" && rhs.text() == val_var.text() {
+        format!("np.asarray({})", vals_arg.text())
+    } else if rhs.kind() == "subscript"
+        && rhs
+            .field("subscript")
+            .is_some_and(|s| s.text() == val_var.text())
+    {
+        let arr = rhs.field("value")?;
+        format!(
+            "np.asarray({})[np.asarray({})]",
+            arr.text(),
+            vals_arg.text()
+        )
+    } else {
+        return None;
+    };
+    let starts_txt = starts_arg.text();
+    let lines = [
+        format!("order = np.argsort({starts_txt}, kind=\"stable\")"),
+        format!("{indent}starts_ord = np.asarray({starts_txt})[order]"),
+        format!("{indent}vals_ord = {vals_expr}[order]"),
+        format!(
+            "{indent}idx = np.searchsorted(starts_ord, np.arange({out_name}.size), side=\"right\") - 1"
+        ),
+        format!("{indent}{out_name}[idx >= 0] = vals_ord[idx[idx >= 0]]"),
+    ];
+    Some(vec![Replacement {
+        range: matched.range(),
+        text: lines.join("\n"),
+    }])
 }

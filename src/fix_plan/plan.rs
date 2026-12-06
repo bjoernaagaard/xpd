@@ -101,6 +101,16 @@ pub(crate) fn collect_plans(
     filters: &Filters,
     paths: &[PathBuf],
 ) -> Result<PlanBundle> {
+    collect_plans_with_workspace(root, config, filters, paths).map(|(_, bundle)| bundle)
+}
+
+/// Scans `paths` under `root` and returns both the opened [`Workspace`] and extracted [`PlanBundle`].
+pub(crate) fn collect_plans_with_workspace(
+    root: &Path,
+    config: Option<&Path>,
+    filters: &Filters,
+    paths: &[PathBuf],
+) -> Result<(Workspace, PlanBundle)> {
     let (workspace, _, per_file) = Workspace::map_check_sources(
         root.to_owned(),
         config,
@@ -124,11 +134,12 @@ pub(crate) fn collect_plans(
     plans.extend(collect_package_check_plans(&workspace, &merged_calls)?);
     plans.sort_by(|a, b| (&a.file, a.range.start, &a.rule).cmp(&(&b.file, b.range.start, &b.rule)));
     let total_plans = plans.len();
-    Ok(PlanBundle {
-        root: workspace.root,
+    let bundle = PlanBundle {
+        root: workspace.root.clone(),
         total_plans,
         plans,
-    })
+    };
+    Ok((workspace, bundle))
 }
 
 fn collect_package_check_plans(

@@ -1,291 +1,181 @@
-//! Structural Tier-2 rewriters for `Pandas` rules.
+//! Structural Python autofixes for pandas `DataFrame` and Series rules.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 
 use ast_grep_core::{NodeMatch, tree_sitter::StrDoc};
 use ast_grep_language::SupportLang;
-use serde::Deserialize;
 
-use super::scope::{enclosing_scope, fresh_name, indent_of, replace_ranges, scope_allows_rewrite};
-use crate::names::{FileIndex, import_binding, is_bound, is_identifier_named, statement_around};
-use crate::syntax::{Node, parse, string_literal};
+use super::call_edit::{insert_kwarg, replace_kwarg_value, target_call};
+use super::python_edit::{
+    call_args, callee_leaf, count_identifier_uses, dedup_replacements, delete_delimited_span,
+    find_binding_in_scope, find_kw, format_pos_and_kwargs, is_identifier_use,
+    is_non_var_identifier, is_valid_py_ident, leaf_name, line_end_after, loop_has_control_escape,
+    module_alias, non_comment_children, replace_literal_ext, single_body_stmt, split_callee,
+    stmt_line_range, substitute_identifier, validate_edits,
+};
+use super::scope::{enclosing_scope, fresh_name, indent_of, scope_allows_rewrite};
+use crate::names::{FileIndex, is_identifier_named, statement_around};
+use crate::syntax::{Node, keyword_arg, parse, string_literal};
 use crate::text_edit::Replacement;
 
-/// Tier-2 structural rewriters for `Pandas` rules.
-#[derive(Debug, Clone, Copy, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-#[expect(
-    clippy::enum_variant_names,
-    reason = "serde kebab-case names carry the pandas- prefix in rule YAML"
-)]
-pub(crate) enum PandasFix {
-    PandasAggregateMergeBack,
-    PandasAssignEchoKeywords,
-    PandasColumnLoop,
-    PandasColumnLoopToLong,
-    PandasConcatInLoop,
-    PandasCsvRoundTrip,
-    PandasFilterBeforeFrame,
-    PandasFilterLadder,
-    PandasFrameColumnWrite,
-    PandasFrameGrowthInLoop,
-    PandasFrameRebuiltFromColumns,
-    PandasGroupbyLoopCollects,
-    PandasNestedNpWhere,
-    PandasReassignLadder,
-    PandasGroupbyApplyKey,
-    PandasIndexLoop,
-    PandasNamedAggLambda,
-    PandasNumpyRoundTrip,
-    PandasPickleHdfRoundtrip,
-    PandasQueryString,
-    PandasReadCsvConverters,
-    PandasRepeatRowsCrossMerge,
-    PandasRowLoop,
-    PandasZipOverColumns,
+/// Returns whether `leaf` names an array-producing `scikit-learn` preprocessing step.
+fn is_array_producing_step(leaf: &str) -> bool {
+    matches!(
+        leaf,
+        "SimpleImputer"
+            | "KNNImputer"
+            | "IterativeImputer"
+            | "StandardScaler"
+            | "MinMaxScaler"
+            | "MaxAbsScaler"
+            | "RobustScaler"
+            | "Normalizer"
+            | "PowerTransformer"
+            | "QuantileTransformer"
+            | "KBinsDiscretizer"
+            | "PolynomialFeatures"
+            | "ColumnTransformer"
+            | "make_column_transformer"
+    )
 }
 
-/// Applies the requested `Pandas` structural rewriter.
-pub(crate) fn apply(
-    spec: PandasFix,
-    matched: &NodeMatch<'_, StrDoc<SupportLang>>,
-    source: &str,
-    index: &FileIndex<'_>,
-) -> Option<Vec<Replacement>> {
-    let edits = match spec {
-        PandasFix::PandasAggregateMergeBack => pandas_aggregate_merge_back(matched),
-        PandasFix::PandasAssignEchoKeywords => pandas_assign_echo_keywords(matched, source),
-        PandasFix::PandasColumnLoop => pandas_column_loop(matched, source),
-        PandasFix::PandasColumnLoopToLong => pandas_column_loop_to_long(matched, source),
-        PandasFix::PandasConcatInLoop => pandas_concat_in_loop(matched, source, index),
-        PandasFix::PandasCsvRoundTrip => pandas_csv_round_trip(matched, source),
-        PandasFix::PandasFilterBeforeFrame => pandas_filter_before_frame(matched, source),
-        PandasFix::PandasFilterLadder => pandas_filter_ladder(matched, source),
-        PandasFix::PandasFrameColumnWrite => pandas_frame_column_write(matched, source),
-        PandasFix::PandasFrameGrowthInLoop => pandas_frame_growth_in_loop(matched, source, index),
-        PandasFix::PandasFrameRebuiltFromColumns => pandas_frame_rebuilt_from_columns(matched),
-        PandasFix::PandasGroupbyLoopCollects => pandas_groupby_loop_collects(matched, source),
-        PandasFix::PandasNestedNpWhere => pandas_nested_np_where(matched),
-        PandasFix::PandasReassignLadder => pandas_reassign_ladder(matched, source),
-        PandasFix::PandasGroupbyApplyKey => pandas_groupby_apply_key(matched),
-        PandasFix::PandasIndexLoop => pandas_index_loop(matched, source),
-        PandasFix::PandasNamedAggLambda => pandas_named_agg_lambda(matched, source, index),
-        PandasFix::PandasNumpyRoundTrip => pandas_numpy_round_trip(matched),
-        PandasFix::PandasPickleHdfRoundtrip => pandas_pickle_hdf_roundtrip(matched),
-        PandasFix::PandasQueryString => pandas_query_string(matched, index),
-        PandasFix::PandasReadCsvConverters => pandas_read_csv_converters(matched, source),
-        PandasFix::PandasRepeatRowsCrossMerge => pandas_repeat_rows_cross_merge(matched, index),
-        PandasFix::PandasRowLoop => pandas_row_loop(matched, source),
-        PandasFix::PandasZipOverColumns => pandas_zip_over_columns(matched, source),
-    }?;
+/// Chains `.set_output(transform="pandas")` onto preceding array steps in a pipeline.
+pub(super) fn chain_preceding_pandas_output(matched: &Node<'_>) -> Option<Vec<Replacement>> {
+    let call = target_call(matched)?;
+    let parent = call.parent()?;
+    let mut edits = Vec::new();
+    if parent.kind() == "argument_list" {
+        let pipe = parent.parent()?;
+        if pipe.kind() != "call" || callee_leaf(&pipe).as_deref() != Some("make_pipeline") {
+            return None;
+        }
+        for prev in call.prev_all() {
+            if prev.kind() == "call"
+                && callee_leaf(&prev).is_some_and(|leaf| is_array_producing_step(&leaf))
+            {
+                let end = prev.range().end;
+                edits.push(Replacement {
+                    range: end..end,
+                    text: ".set_output(transform=\"pandas\")".to_owned(),
+                });
+            }
+        }
+    } else if parent.kind() == "tuple" {
+        let list = parent.parent()?;
+        let args = list.parent()?;
+        let pipe = args.parent()?;
+        if list.kind() != "list"
+            || args.kind() != "argument_list"
+            || pipe.kind() != "call"
+            || callee_leaf(&pipe).as_deref() != Some("Pipeline")
+        {
+            return None;
+        }
+        for prev_tuple in parent.prev_all() {
+            if prev_tuple.kind() != "tuple" {
+                continue;
+            }
+            let tuple_items = non_comment_children(&prev_tuple);
+            if let Some(step) = tuple_items.get(1)
+                && step.kind() == "call"
+                && callee_leaf(step).is_some_and(|leaf| is_array_producing_step(&leaf))
+            {
+                let end = step.range().end;
+                edits.push(Replacement {
+                    range: end..end,
+                    text: ".set_output(transform=\"pandas\")".to_owned(),
+                });
+            }
+        }
+    }
     validate_edits(edits)
 }
 
-fn validate_edits(mut edits: Vec<Replacement>) -> Option<Vec<Replacement>> {
-    if edits.is_empty() {
+/// Parses `m["_merge"] == "left_only"|"right_only"` into `(m_name, expected_how, new_how)`.
+fn parse_merge_indicator_filter(
+    matched: &Node<'_>,
+) -> Option<(String, &'static str, &'static str)> {
+    if matched.kind() != "comparison_operator" {
         return None;
     }
-    edits.sort_by_key(|r| (r.range.start, r.range.end));
-    if edits.windows(2).any(|w| w[0].range.end > w[1].range.start) {
+    if !matched.children().any(|child| child.text() == "==") {
         return None;
     }
-    Some(edits)
-}
-
-fn dedup_replacements(edits: Vec<Replacement>) -> Option<Vec<Replacement>> {
-    let mut map: BTreeMap<(usize, usize), String> = BTreeMap::new();
-    for edit in edits {
-        let key = (edit.range.start, edit.range.end);
-        if let Some(existing) = map.get(&key) {
-            if *existing != edit.text {
-                return None;
-            }
-        } else {
-            map.insert(key, edit.text);
-        }
-    }
-    Some(
-        map.into_iter()
-            .map(|((start, end), text)| Replacement {
-                range: start..end,
-                text,
-            })
-            .collect(),
-    )
-}
-
-type SplitArgs<'t> = (Vec<Node<'t>>, Vec<(String, Node<'t>)>);
-
-fn call_args<'t>(call: &Node<'t>) -> Option<SplitArgs<'t>> {
-    let list = call.field("arguments")?;
-    let mut pos = Vec::new();
-    let mut kw = Vec::new();
-    for arg in list.named_children() {
-        match arg.kind().as_ref() {
-            "list_splat" | "dictionary_splat" | "comment" => return None,
-            "keyword_argument" => {
-                let name = arg.field("name")?.text().into_owned();
-                let val = arg.field("value")?;
-                kw.push((name, val));
-            }
-            _ => pos.push(arg),
-        }
-    }
-    Some((pos, kw))
-}
-
-fn find_kw<'a, 't>(kw: &'a [(String, Node<'t>)], name: &str) -> Option<&'a Node<'t>> {
-    kw.iter().find(|(k, _)| k == name).map(|(_, v)| v)
-}
-
-fn split_callee(callee: &Node<'_>) -> Option<(Option<String>, String)> {
-    match callee.kind().as_ref() {
-        "attribute" => Some((
-            Some(callee.field("object")?.text().into_owned()),
-            callee.field("attribute")?.text().into_owned(),
-        )),
-        "identifier" => Some((None, callee.text().into_owned())),
-        _ => None,
-    }
-}
-
-fn single_body_stmt<'t>(body: &Node<'t>) -> Option<Node<'t>> {
-    let mut stmts = body.named_children().filter(|n| n.kind() != "comment");
-    let first = stmts.next()?;
-    if stmts.next().is_some() {
+    let parts = non_comment_children(matched);
+    let [left_expr, right_expr] = parts.as_slice() else {
         return None;
-    }
-    Some(first)
-}
-
-fn stmt_line_range(stmt: &Node<'_>, source: &str) -> Range<usize> {
-    let start = source[..stmt.range().start]
-        .rfind('\n')
-        .map_or(0, |pos| pos + 1);
-    let mut end = stmt.range().end;
-    if let Some(rest) = source.get(end..) {
-        let line_tail = rest.split('\n').next().unwrap_or("");
-        if line_tail.trim().is_empty() || line_tail.trim_start().starts_with('#') {
-            end += line_tail.len();
-            if source.as_bytes().get(end) == Some(&b'\n') {
-                end += 1;
-            }
-        }
-    }
-    start..end
-}
-
-fn line_end_after(node: &Node<'_>, source: &str) -> Option<usize> {
-    let after = node.range().end;
-    let tail = source.get(after..)?.split('\n').next()?;
-    if !tail.trim().is_empty() && !tail.trim_start().starts_with('#') {
-        return None;
-    }
-    Some(after + tail.len())
-}
-
-fn module_alias(index: &FileIndex<'_>, target: &str, fallback: &str) -> String {
-    for imp in &index.import_nodes {
-        for node in imp.dfs() {
-            if node.kind() == "identifier"
-                && is_bound(&node)
-                && import_binding(&node).is_some_and(|m| m == target)
-            {
-                return node.text().into_owned();
-            }
-        }
-    }
-    fallback.to_owned()
-}
-
-fn is_identifier_use(node: &Node<'_>, name: &str) -> bool {
-    if !is_identifier_named(node, name) {
-        return false;
-    }
-    let Some(parent) = node.parent() else {
-        return true;
     };
-    if parent.kind() == "attribute"
-        && parent
-            .field("attribute")
-            .is_some_and(|a| a.node_id() == node.node_id())
-    {
-        return false;
-    }
-    if parent.kind() == "keyword_argument"
-        && parent
-            .field("name")
-            .is_some_and(|k| k.node_id() == node.node_id())
-    {
-        return false;
-    }
-    true
-}
-
-fn count_identifier_uses(root: &Node<'_>, name: &str) -> usize {
-    root.dfs().filter(|n| is_identifier_use(n, name)).count()
-}
-
-fn is_valid_py_ident(s: &str) -> bool {
-    let mut chars = s.chars();
-    let Some(first) = chars.next() else {
-        return false;
+    let side = string_literal(right_expr)?;
+    let (expected_how, new_how) = match side.as_str() {
+        "left_only" => ("left", "\"left_anti\""),
+        "right_only" => ("right", "\"right_anti\""),
+        _ => return None,
     };
-    if !(first.is_ascii_alphabetic() || first == '_') {
-        return false;
+    if left_expr.kind() != "subscript" {
+        return None;
     }
-    if !chars.all(|c| c.is_ascii_alphanumeric() || c == '_') {
-        return false;
+    let m_inner = left_expr.field("value")?;
+    if m_inner.kind() != "identifier"
+        || string_literal(&left_expr.field("subscript")?).as_deref() != Some("_merge")
+    {
+        return None;
     }
-    !matches!(
-        s,
-        "False"
-            | "None"
-            | "True"
-            | "and"
-            | "as"
-            | "assert"
-            | "async"
-            | "await"
-            | "break"
-            | "class"
-            | "continue"
-            | "def"
-            | "del"
-            | "elif"
-            | "else"
-            | "except"
-            | "finally"
-            | "for"
-            | "from"
-            | "global"
-            | "if"
-            | "import"
-            | "in"
-            | "is"
-            | "lambda"
-            | "nonlocal"
-            | "not"
-            | "or"
-            | "pass"
-            | "raise"
-            | "return"
-            | "try"
-            | "while"
-            | "with"
-            | "yield"
-    )
+    Some((m_inner.text().into_owned(), expected_how, new_how))
 }
 
-fn substitute_identifier(node: &Node<'_>, source: &str, from: &str, to: &str) -> String {
-    let mut edits: Vec<(Range<usize>, String)> = node
+/// Rewrites a `pandas` `how="left", indicator=True` merge plus `_merge == "left_only"` filter to `left_anti`.
+pub(super) fn pandas_merge_left_anti(matched: &Node<'_>, source: &str) -> Option<Vec<Replacement>> {
+    let (m_name, expected_how, new_how) = parse_merge_indicator_filter(matched)?;
+    let outer_sub = matched.parent()?;
+    if outer_sub.kind() != "subscript"
+        || !outer_sub
+            .field("value")
+            .is_some_and(|val| is_identifier_named(&val, &m_name))
+        || outer_sub
+            .field("subscript")
+            .is_none_or(|sub| sub.range() != matched.range())
+    {
+        return None;
+    }
+    if outer_sub.parent().is_some_and(|p| {
+        p.kind() == "attribute" && p.field("attribute").is_some_and(|a| a.text() == "drop")
+    }) {
+        return None;
+    }
+    let scope = enclosing_scope(&outer_sub).unwrap_or_else(|| outer_sub.root().root());
+    let use_count = scope
         .dfs()
-        .filter(|n| is_identifier_use(n, from))
-        .map(|n| (n.range(), to.to_owned()))
-        .collect();
-    edits.sort_by_key(|(r, _)| (r.start, r.end));
-    replace_ranges(source, node.range(), &edits)
+        .filter(|node| is_identifier_named(node, &m_name) && !is_non_var_identifier(node))
+        .count();
+    if use_count != 3 {
+        return None;
+    }
+    let stmt = statement_around(outer_sub.clone())?;
+    let (_, assign) = find_binding_in_scope(&stmt, &m_name)?;
+    let merge_call = assign.field("right")?;
+    if merge_call.kind() != "call" || callee_leaf(&merge_call).as_deref() != Some("merge") {
+        return None;
+    }
+    let how_val = keyword_arg(&merge_call, "how")?;
+    if string_literal(&how_val).as_deref() != Some(expected_how) {
+        return None;
+    }
+    let merge_args = merge_call.field("arguments")?;
+    let items = non_comment_children(&merge_args);
+    let ind_idx = items.iter().position(|item| {
+        item.kind() == "keyword_argument"
+            && item.field("name").is_some_and(|n| n.text() == "indicator")
+            && item.field("value").is_some_and(|v| v.kind() == "true")
+    })?;
+    validate_edits(vec![
+        replace_kwarg_value(&merge_call, "how", new_how)?,
+        delete_delimited_span(&merge_args, &items, ind_idx, ind_idx, source)?,
+        Replacement {
+            range: outer_sub.range(),
+            text: m_name,
+        },
+    ])
 }
 
 fn pick_lambda_param(expr: &Node<'_>) -> String {
@@ -295,43 +185,6 @@ fn pick_lambda_param(expr: &Node<'_>) -> String {
         }
     }
     "_frame".to_owned()
-}
-
-fn replace_literal_ext(node: &Node<'_>, exts: &[&str], new_ext: &str) -> Option<String> {
-    let raw = string_literal(node)?;
-    for ext in exts {
-        if let Some(stem) = raw.strip_suffix(ext) {
-            let full = node.text();
-            let quote = full.chars().next()?;
-            return Some(format!("{quote}{stem}{new_ext}{quote}"));
-        }
-    }
-    None
-}
-
-fn format_pos_and_kwargs(pos: &[Node<'_>], kw: &[(String, Node<'_>)]) -> String {
-    let mut parts: Vec<String> = pos.iter().map(|n| n.text().into_owned()).collect();
-    parts.extend(kw.iter().map(|(k, v)| format!("{k}={}", v.text())));
-    if parts.is_empty() {
-        String::new()
-    } else {
-        format!(", {}", parts.join(", "))
-    }
-}
-
-fn loop_has_control_escape(loop_node: &Node<'_>) -> bool {
-    loop_node.dfs().any(|n| {
-        matches!(
-            n.kind().as_ref(),
-            "return_statement"
-                | "yield"
-                | "raise_statement"
-                | "try_statement"
-                | "function_definition"
-                | "else_clause"
-                | "await"
-        )
-    })
 }
 
 fn is_pandas_reduction(name: &str) -> bool {
@@ -385,7 +238,7 @@ fn parse_groupby_agg_chain(node: &Node<'_>) -> Option<(String, String, String, S
     Some((df, key, col, agg))
 }
 
-fn pandas_aggregate_merge_back(
+pub(super) fn pandas_aggregate_merge_back(
     matched: &NodeMatch<'_, StrDoc<SupportLang>>,
 ) -> Option<Vec<Replacement>> {
     let call: &Node<'_> = matched;
@@ -456,7 +309,7 @@ fn pandas_aggregate_merge_back(
     None
 }
 
-fn pandas_assign_echo_keywords(
+pub(super) fn pandas_assign_echo_keywords(
     matched: &NodeMatch<'_, StrDoc<SupportLang>>,
     source: &str,
 ) -> Option<Vec<Replacement>> {
@@ -534,7 +387,7 @@ fn pandas_assign_echo_keywords(
     Some(edits)
 }
 
-fn pandas_column_loop(
+pub(super) fn pandas_column_loop(
     matched: &NodeMatch<'_, StrDoc<SupportLang>>,
     source: &str,
 ) -> Option<Vec<Replacement>> {
@@ -773,7 +626,7 @@ fn vectorize_column_expr(
     }
 }
 
-fn pandas_column_loop_to_long(
+pub(super) fn pandas_column_loop_to_long(
     matched: &NodeMatch<'_, StrDoc<SupportLang>>,
     source: &str,
 ) -> Option<Vec<Replacement>> {
@@ -964,7 +817,7 @@ fn column_loop_to_long_for(loop_node: &Node<'_>, source: &str) -> Option<Vec<Rep
     ])
 }
 
-fn pandas_concat_in_loop(
+pub(super) fn pandas_concat_in_loop(
     matched: &NodeMatch<'_, StrDoc<SupportLang>>,
     source: &str,
     index: &FileIndex<'_>,
@@ -1032,7 +885,7 @@ fn pandas_concat_in_loop(
     ])
 }
 
-fn pandas_csv_round_trip(
+pub(super) fn pandas_csv_round_trip(
     matched: &NodeMatch<'_, StrDoc<SupportLang>>,
     _source: &str,
 ) -> Option<Vec<Replacement>> {
@@ -1138,7 +991,7 @@ fn rename_scope_path_ext(
     }
 }
 
-fn pandas_filter_before_frame(
+pub(super) fn pandas_filter_before_frame(
     matched: &NodeMatch<'_, StrDoc<SupportLang>>,
     source: &str,
 ) -> Option<Vec<Replacement>> {
@@ -1280,7 +1133,7 @@ fn extract_filter_step<'t>(stmt: &Node<'t>, df_name: &str) -> Option<Node<'t>> {
     Some(subs[0].clone())
 }
 
-fn pandas_filter_ladder(
+pub(super) fn pandas_filter_ladder(
     matched: &NodeMatch<'_, StrDoc<SupportLang>>,
     source: &str,
 ) -> Option<Vec<Replacement>> {
@@ -1350,7 +1203,7 @@ fn extract_col_write_step<'t>(stmt: &Node<'t>, df_name: &str) -> Option<(String,
     Some((key, assign.field("right")?))
 }
 
-fn pandas_frame_column_write(
+pub(super) fn pandas_frame_column_write(
     matched: &NodeMatch<'_, StrDoc<SupportLang>>,
     source: &str,
 ) -> Option<Vec<Replacement>> {
@@ -1435,7 +1288,7 @@ fn pandas_frame_column_write(
     }])
 }
 
-fn pandas_frame_growth_in_loop(
+pub(super) fn pandas_frame_growth_in_loop(
     matched: &NodeMatch<'_, StrDoc<SupportLang>>,
     source: &str,
     index: &FileIndex<'_>,
@@ -1513,7 +1366,7 @@ fn pandas_frame_growth_in_loop(
     ])
 }
 
-fn pandas_frame_rebuilt_from_columns(
+pub(super) fn pandas_frame_rebuilt_from_columns(
     matched: &NodeMatch<'_, StrDoc<SupportLang>>,
 ) -> Option<Vec<Replacement>> {
     let call: &Node<'_> = matched;
@@ -1572,7 +1425,7 @@ fn pandas_frame_rebuilt_from_columns(
     }])
 }
 
-fn pandas_groupby_loop_collects(
+pub(super) fn pandas_groupby_loop_collects(
     matched: &NodeMatch<'_, StrDoc<SupportLang>>,
     source: &str,
 ) -> Option<Vec<Replacement>> {
@@ -1779,7 +1632,7 @@ fn is_np_where_call(node: &Node<'_>) -> bool {
             .is_some_and(|f| matches!(f.text().as_ref(), "np.where" | "numpy.where"))
 }
 
-fn pandas_nested_np_where(
+pub(super) fn pandas_nested_np_where(
     matched: &NodeMatch<'_, StrDoc<SupportLang>>,
 ) -> Option<Vec<Replacement>> {
     let call: &Node<'_> = matched;
@@ -1849,7 +1702,7 @@ fn extract_reassign_method_step(stmt: &Node<'_>, df_name: &str, source: &str) ->
     Some(format!(".{}", &source[attr.range().start..rhs.range().end]))
 }
 
-fn pandas_reassign_ladder(
+pub(super) fn pandas_reassign_ladder(
     matched: &NodeMatch<'_, StrDoc<SupportLang>>,
     source: &str,
 ) -> Option<Vec<Replacement>> {
@@ -1893,7 +1746,7 @@ fn pandas_reassign_ladder(
     }])
 }
 
-fn pandas_groupby_apply_key(
+pub(super) fn pandas_groupby_apply_key(
     matched: &NodeMatch<'_, StrDoc<SupportLang>>,
 ) -> Option<Vec<Replacement>> {
     let apply_call: &Node<'_> = matched;
@@ -2153,7 +2006,7 @@ fn rewrite_vectorized_loop_or_comp(
     }
 }
 
-fn pandas_index_loop(
+pub(super) fn pandas_index_loop(
     matched: &NodeMatch<'_, StrDoc<SupportLang>>,
     source: &str,
 ) -> Option<Vec<Replacement>> {
@@ -2232,7 +2085,7 @@ fn pandas_index_loop(
     rewrite_vectorized_loop_or_comp(container, source, &resolve, &[&label_var])
 }
 
-fn pandas_named_agg_lambda(
+pub(super) fn pandas_named_agg_lambda(
     matched: &NodeMatch<'_, StrDoc<SupportLang>>,
     source: &str,
     index: &FileIndex<'_>,
@@ -2336,7 +2189,7 @@ fn hoist_named_agg_lambda(
     ])
 }
 
-fn pandas_numpy_round_trip(
+pub(super) fn pandas_numpy_round_trip(
     matched: &NodeMatch<'_, StrDoc<SupportLang>>,
 ) -> Option<Vec<Replacement>> {
     let func: &Node<'_> = matched;
@@ -2446,7 +2299,7 @@ fn var_only_used_in_arith(body: &Node<'_>, var: &str, def_range: Range<usize>) -
     uses > 0
 }
 
-fn pandas_pickle_hdf_roundtrip(
+pub(super) fn pandas_pickle_hdf_roundtrip(
     matched: &NodeMatch<'_, StrDoc<SupportLang>>,
 ) -> Option<Vec<Replacement>> {
     let call: &Node<'_> = matched;
@@ -2597,7 +2450,7 @@ fn apply_storage_ext_renames(
     dedup_replacements(final_edits)
 }
 
-fn pandas_query_string(
+pub(super) fn pandas_query_string(
     matched: &NodeMatch<'_, StrDoc<SupportLang>>,
     index: &FileIndex<'_>,
 ) -> Option<Vec<Replacement>> {
@@ -2714,7 +2567,7 @@ fn translate_query_expr(node: &Node<'_>, query_src: &str, pd_alias: &str) -> Opt
     }
 }
 
-fn pandas_read_csv_converters(
+pub(super) fn pandas_read_csv_converters(
     matched: &NodeMatch<'_, StrDoc<SupportLang>>,
     source: &str,
 ) -> Option<Vec<Replacement>> {
@@ -2883,7 +2736,7 @@ fn delete_kwarg_edit(args: &Node<'_>, kw: &Node<'_>, source: &str) -> Option<Rep
     })
 }
 
-fn pandas_repeat_rows_cross_merge(
+pub(super) fn pandas_repeat_rows_cross_merge(
     matched: &NodeMatch<'_, StrDoc<SupportLang>>,
     index: &FileIndex<'_>,
 ) -> Option<Vec<Replacement>> {
@@ -3005,7 +2858,7 @@ enum RowIterKind {
     RangeLen { idx_var: String },
 }
 
-fn pandas_row_loop(
+pub(super) fn pandas_row_loop(
     matched: &NodeMatch<'_, StrDoc<SupportLang>>,
     source: &str,
 ) -> Option<Vec<Replacement>> {
@@ -3174,7 +3027,7 @@ fn resolve_row_access(node: &Node<'_>, df_text: &str, kind: &RowIterKind) -> Opt
     }
 }
 
-fn pandas_zip_over_columns(
+pub(super) fn pandas_zip_over_columns(
     matched: &NodeMatch<'_, StrDoc<SupportLang>>,
     source: &str,
 ) -> Option<Vec<Replacement>> {
@@ -3249,4 +3102,104 @@ fn strip_column_array_suffix(arg: &Node<'_>) -> String {
         return obj.text().into_owned();
     }
     arg.text().into_owned()
+}
+
+pub(super) fn pandas_repeated_reset_index(
+    matched: &Node<'_>,
+    source: &str,
+) -> Option<Vec<Replacement>> {
+    if matched.kind() != "function_definition" {
+        return None;
+    }
+    let body = matched.field("body")?;
+    let mut edits = Vec::new();
+    let mut gb_vars = Vec::new();
+    for node in body.dfs() {
+        if node.kind() != "assignment" {
+            continue;
+        }
+        let Some(lhs) = node.field("left").filter(|l| l.kind() == "identifier") else {
+            continue;
+        };
+        let Some(rhs) = node.field("right").filter(|r| r.kind() == "call") else {
+            continue;
+        };
+        if leaf_name(&rhs.field("function")?).as_deref() == Some("groupby")
+            && !rhs.text().contains("as_index")
+        {
+            gb_vars.push((lhs.text().into_owned(), rhs));
+        }
+    }
+    for (var_name, gb_call) in &gb_vars {
+        let mut resets = Vec::new();
+        for node in body.dfs() {
+            if node.kind() != "call" {
+                continue;
+            }
+            let Some(func) = node.field("function").filter(|f| f.kind() == "attribute") else {
+                continue;
+            };
+            if func
+                .field("attribute")
+                .is_none_or(|a| a.text() != "reset_index")
+            {
+                continue;
+            }
+            let Some(obj) = func.field("object") else {
+                continue;
+            };
+            if obj.text().starts_with(&format!("{var_name}."))
+                || obj.text().starts_with(&format!("{var_name}["))
+            {
+                resets.push((obj.range().end..node.range().end, String::new()));
+            }
+        }
+        if !resets.is_empty()
+            && let Some(add_as_idx) = insert_kwarg(gb_call, source, "as_index", "False")
+        {
+            edits.push(add_as_idx);
+            for (range, text) in resets {
+                edits.push(Replacement { range, text });
+            }
+        }
+    }
+    for node in body.dfs() {
+        if node.kind() != "call" {
+            continue;
+        }
+        let Some(func) = node.field("function").filter(|f| f.kind() == "attribute") else {
+            continue;
+        };
+        if func
+            .field("attribute")
+            .is_none_or(|a| a.text() != "reset_index")
+        {
+            continue;
+        }
+        let Some(obj) = func.field("object").filter(|o| o.kind() == "call") else {
+            continue;
+        };
+        let Some(inner_fn) = obj.field("function").and_then(|f| leaf_name(&f)) else {
+            continue;
+        };
+        if matches!(inner_fn.as_str(), "sort_values" | "concat")
+            && node.text().contains("drop=True")
+            && !obj.text().contains("ignore_index")
+            && let Some(add_ign) = insert_kwarg(&obj, source, "ignore_index", "True")
+        {
+            edits.push(add_ign);
+            edits.push(Replacement {
+                range: obj.range().end..node.range().end,
+                text: String::new(),
+            });
+        }
+    }
+    if edits.is_empty() {
+        return None;
+    }
+    edits.sort_by_key(|r| (r.range.start, r.range.end));
+    if edits.windows(2).any(|w| w[0].range.end > w[1].range.start) {
+        return None;
+    }
+    Some(edits)
 }

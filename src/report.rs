@@ -43,6 +43,8 @@ pub(crate) struct Issue {
     pub(crate) help: Option<String>,
     /// Secondary locations referenced by multi-place rules.
     pub(crate) related: Vec<RelatedLocation>,
+    /// Structured symbol or keyword name attached by workspace analyzers for codemod execution.
+    pub(crate) symbol: Option<String>,
 }
 
 impl Issue {

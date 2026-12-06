@@ -127,6 +127,7 @@ impl<'m> ModuleImportGraph<'m> {
                         "These {} modules import one another in a circle at load time, so none of them can change alone.",
                         part.len()
                     ),
+                    symbol: None,
                 }
             })
             .collect()
@@ -262,6 +263,7 @@ pub(super) fn import_cycle_finding(language_label: &str, places: Vec<FindingPlac
             names.join(", ")
         ),
         places,
+        symbol: None,
     }
 }
 
@@ -271,6 +273,7 @@ pub(super) fn orphaned_module_finding(shown: &str, lines: usize, language_label:
         kind: UntangleKind::OrphanedModule,
         places: vec![FindingPlace::file(shown)],
         evidence: format!("No surveyed {language_label} file imports {shown} ({lines} lines)."),
+        symbol: None,
     }
 }
 
@@ -282,5 +285,6 @@ pub(super) fn single_use_module_finding(shown: &str, sole_shown: &str, lines: us
         evidence: format!(
             "Only {sole_shown} imports {shown} ({lines} lines), so it may belong in its sole caller."
         ),
+        symbol: None,
     }
 }

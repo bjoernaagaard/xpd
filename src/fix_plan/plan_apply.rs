@@ -12,9 +12,9 @@ use serde_json::Value;
 use super::files::{ByteEdit, FileEdit, apply_byte_edits, validate_python_syntax};
 use super::move_module::{apply_move_plan, plan_move_module};
 use super::plan::{
-    AnswerBundle, FixPlanSpec, PlanAnswer, PlanItem, SchemaTargetMode, collect_plans,
-    enclosing_refactor_target, node_at_range, resolve_replace_target, sha256_hex,
-    top_level_statement,
+    AnswerBundle, FixPlanSpec, PlanAnswer, PlanItem, SchemaTargetMode,
+    collect_plans_with_workspace, enclosing_refactor_target, node_at_range, resolve_replace_target,
+    sha256_hex, top_level_statement,
 };
 use super::plan_ops::{
     apply_add_newtypes, apply_cast_binary, apply_chain_method, apply_enum_dtype,
@@ -48,13 +48,12 @@ pub(crate) fn apply_answers(
     paths: &[PathBuf],
     bundle: &AnswerBundle,
 ) -> Result<ApplyPlanReport> {
-    let planned = collect_plans(root, config, filters, paths)?;
+    let (workspace, planned) = collect_plans_with_workspace(root, config, filters, paths)?;
     let by_id: BTreeMap<&str, &PlanItem> = planned
         .plans
         .iter()
         .map(|p| (p.plan_id.as_str(), p))
         .collect();
-    let workspace = Workspace::open(root.to_owned(), config, filters)?;
     let spec_lookup = build_spec_lookup(&workspace);
     let scan_cache = crate::scan::ScanCache::new(&workspace.catalog);
     let mut per_file_specs: BTreeMap<PathBuf, BTreeMap<(String, usize, usize), FixPlanSpec>> =

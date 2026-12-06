@@ -144,6 +144,7 @@ pub(super) fn rust_findings(graph: &RustGraph) -> Vec<Finding> {
                 "No surveyed Rust module or parent `mod` file declares or imports `{}` ({} lines).",
                 module.module_path, module.loc
             ),
+            symbol: None,
         });
     }
     findings

@@ -53,6 +53,8 @@ struct CachedWorkspaceIssue {
     fix: Option<Applicability>,
     help: Option<String>,
     related: Vec<RelatedLocation>,
+    #[serde(default)]
+    symbol: Option<String>,
 }
 
 impl From<&Issue> for CachedWorkspaceIssue {
@@ -67,6 +69,7 @@ impl From<&Issue> for CachedWorkspaceIssue {
             fix: issue.fix,
             help: issue.help.clone(),
             related: issue.related.clone(),
+            symbol: issue.symbol.clone(),
         }
     }
 }
@@ -84,6 +87,7 @@ impl From<CachedWorkspaceIssue> for Issue {
             fix_plan: None,
             help: cached.help,
             related: cached.related,
+            symbol: cached.symbol,
         }
     }
 }
@@ -540,6 +544,7 @@ fn build_workspace_issues(
                 .page(rule.id.name())
                 .or_else(|| rule.config.url.clone()),
             related,
+            symbol: diagnostic.symbol,
         });
     }
     (issues, consumed_suppressions)

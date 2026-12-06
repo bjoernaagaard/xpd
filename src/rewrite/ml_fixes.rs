@@ -1,544 +1,802 @@
-//! Structural AST rewriters for Tier 2 ML, leakage, optimization, and chart rules.
+//! Structural Python autofixes for scikit-learn, `XGBoost`, `LightGBM`, CVXPY, `DSPy`, and ML rules.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
-use std::ops::Range;
-
-use ast_grep_core::{NodeMatch, tree_sitter::StrDoc};
-use ast_grep_language::SupportLang;
-use serde::Deserialize;
 
 use super::call_edit::{insert_kwarg, replace_kwarg_value, target_call};
+use super::python_edit::{
+    block_stmts, call_arg_nodes, callee_leaf, delete_delimited_span, delete_statement_or_pass,
+    find_binding_in_scope, find_kw, find_preceding_assign, full_stmt_removal_range,
+    has_direct_import, indent_block_text, is_empty_list_init, is_non_var_identifier, leaf_name,
+    line_end_after, module_import_alias, non_comment_children, parse_append_call, positional_args,
+    prev_stmt, reindent_snippet, split_assign_stmt, split_call_args, subscript_indices,
+    substitute_identifier, unpack_target_names, unwrap_chained_call, upsert_kwarg, validate_edits,
+    value_refs_in_scope,
+};
 use super::scope::{
     body_insertion_point, enclosing_scope, fresh_name, indent_of, replace_ranges,
     scope_allows_rewrite,
 };
-use crate::names::{FileIndex, is_bound, statement_around};
+use crate::names::{FileIndex, import_binding, is_bound, is_identifier_named, statement_around};
 use crate::syntax::{Node, keyword_arg, string_literal};
 use crate::text_edit::Replacement;
 
-/// Structural ML, leakage, optimization, and chart rewrite variants.
-#[derive(Debug, Clone, Copy, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub(crate) enum MlFix {
-    ArchForecastPerOrigin,
-    SklearnShipsEncoder,
-    EncodeBeforeSplit,
-    WrapPrefitInPipeline,
-    CvxpyMutateConstraints,
-    CvxpySolveAsStatus,
-    CvxpySqrtSquareToAbs,
-    CvxpyCheckSolverStatus,
-    HamiltonCopyMutatedParam,
-    LightgbmManualCvLoop,
-    MapieRefitPerConfidenceLevel,
-    MlforecastIntervalsCalibration,
-    PymooDeclareConstraints,
-    PlotlySplitDualYAxis,
-    PlotlyGaugeBullet,
-    PlotlyPieToBar,
-    PlotlyPolarBarToBar,
-    PythonUnwrapFallbackTry,
-    SkfolioFitOnHoldout,
-    SkfolioMetadataRouting,
-    SkfolioGuardFailedPortfolio,
-    SklearnCalibrateBalanced,
-    SklearnMergeCrossValScore,
-    SklearnManualCvLoop,
-    SklearnManualImportanceLoop,
-    SklearnPipelineFitParams,
-    SklearnRefitWarmStart,
-    SklearnTargetPipelineWeight,
-    SklearnScaledTargetWrap,
-    SklegoRegressionOutlierPos,
-    SklegoSelectorToColumnTransformer,
-    XgboostMoveFitKeywords,
-    FeatureEngRollingShift,
-    TimeSeriesRandomSplit,
-}
-
-/// Applies the requested [`MlFix`] rewriter to `matched`.
-pub(crate) fn apply(
-    spec: MlFix,
-    matched: &NodeMatch<'_, StrDoc<SupportLang>>,
-    source: &str,
-    index: &FileIndex<'_>,
-) -> Option<Vec<Replacement>> {
-    let node: &Node<'_> = matched;
-    let edits = match spec {
-        MlFix::ArchForecastPerOrigin => arch_forecast_per_origin(node, source)?,
-        MlFix::SklearnShipsEncoder => sklearn_ships_encoder(node)?,
-        MlFix::EncodeBeforeSplit => encode_before_split(node, source, index)?,
-        MlFix::WrapPrefitInPipeline => wrap_prefit_in_pipeline(node, source)?,
-        MlFix::CvxpyMutateConstraints => cvxpy_mutate_constraints(node, source, index)?,
-        MlFix::CvxpySolveAsStatus => cvxpy_solve_as_status(node, source, index)?,
-        MlFix::CvxpySqrtSquareToAbs => cvxpy_sqrt_square_to_abs(node, index)?,
-        MlFix::CvxpyCheckSolverStatus => cvxpy_check_solver_status(node, source, index)?,
-        MlFix::HamiltonCopyMutatedParam => hamilton_copy_mutated_param(node, source)?,
-        MlFix::LightgbmManualCvLoop => lightgbm_manual_cv_loop(node, source)?,
-        MlFix::MapieRefitPerConfidenceLevel => mapie_refit_per_confidence(node, source, index)?,
-        MlFix::MlforecastIntervalsCalibration => mlforecast_intervals_calibration(node, source)?,
-        MlFix::PymooDeclareConstraints => pymoo_declare_constraints(node, source)?,
-        MlFix::PlotlySplitDualYAxis => plotly_split_dual_y_axis(node)?,
-        MlFix::PlotlyGaugeBullet => plotly_gauge_bullet(node, source)?,
-        MlFix::PlotlyPieToBar => plotly_pie_to_bar(node, source)?,
-        MlFix::PlotlyPolarBarToBar => plotly_polar_bar_to_bar(node)?,
-        MlFix::PythonUnwrapFallbackTry => python_unwrap_fallback_try(node, source)?,
-        MlFix::SkfolioFitOnHoldout => skfolio_fit_on_holdout(node, source)?,
-        MlFix::SkfolioMetadataRouting => skfolio_metadata_routing(node, source, index)?,
-        MlFix::SkfolioGuardFailedPortfolio => skfolio_guard_failed_portfolio(node, source)?,
-        MlFix::SklearnCalibrateBalanced => sklearn_calibrate_balanced(node)?,
-        MlFix::SklearnMergeCrossValScore => sklearn_merge_cross_val_score(node, source, index)?,
-        MlFix::SklearnManualCvLoop => sklearn_manual_cv_loop(node, source)?,
-        MlFix::SklearnManualImportanceLoop => sklearn_manual_importance_loop(node, source)?,
-        MlFix::SklearnPipelineFitParams => sklearn_pipeline_fit_params(node)?,
-        MlFix::SklearnRefitWarmStart => sklearn_refit_warm_start(node, source)?,
-        MlFix::SklearnTargetPipelineWeight => sklearn_target_pipeline_weight(node, source)?,
-        MlFix::SklearnScaledTargetWrap => sklearn_scaled_target_wrap(node, source)?,
-        MlFix::SklegoRegressionOutlierPos => sklego_regression_outlier_pos(node)?,
-        MlFix::SklegoSelectorToColumnTransformer => sklego_selector_to_column_transformer(node)?,
-        MlFix::XgboostMoveFitKeywords => xgboost_move_fit_keywords(node)?,
-        MlFix::FeatureEngRollingShift => feature_eng_rolling_shift(node, source)?,
-        MlFix::TimeSeriesRandomSplit => time_series_random_split(node, source)?,
-    };
-    finalize_edits(edits)
-}
-
-/// Sorts replacements and rejects empty or overlapping edit sets.
-fn finalize_edits(mut edits: Vec<Replacement>) -> Option<Vec<Replacement>> {
-    if edits.is_empty() {
-        return None;
-    }
-    edits.sort_by_key(|edit| (edit.range.start, edit.range.end));
-    if edits.windows(2).any(|w| w[0].range.end > w[1].range.start) {
-        return None;
-    }
-    Some(edits)
-}
-
-/// Returns the end byte offset of `stmt`'s line when trailing text is blank or a comment.
-fn stmt_line_end(source: &str, stmt: &Node<'_>) -> Option<usize> {
-    let after = stmt.range().end;
-    let tail = source.get(after..)?.split('\n').next()?;
-    if !tail.trim().is_empty() && !tail.trim_start().starts_with('#') {
-        return None;
-    }
-    Some(after + tail.len())
-}
-
-/// Computes the byte range deleting the entire line(s) occupied by `stmt`.
-fn full_stmt_removal_range(source: &str, stmt: &Node<'_>) -> Option<Range<usize>> {
-    let line_start = source[..stmt.range().start]
-        .rfind('\n')
-        .map_or(0, |pos| pos + 1);
-    if !source[line_start..stmt.range().start]
-        .bytes()
-        .all(|b| matches!(b, b' ' | b'\t'))
-    {
-        return None;
-    }
-    let line_end = stmt_line_end(source, stmt)?;
-    let end = if source.as_bytes().get(line_end) == Some(&b'\n') {
-        line_end + 1
-    } else {
-        line_end
-    };
-    Some(line_start..end)
-}
-
-/// Returns all non-comment named children of `call`'s argument list.
-fn call_args<'t>(call: &Node<'t>) -> Option<Vec<Node<'t>>> {
+/// Wraps `LinearExplainer`'s masker argument with `shap.maskers.Independent(...)` and drops deprecated kwargs.
+pub(super) fn shap_linear_masker(matched: &Node<'_>, source: &str) -> Option<Vec<Replacement>> {
+    let call = target_call(matched)?;
     let args = call.field("arguments")?;
     if args.kind() != "argument_list" {
         return None;
     }
-    Some(
-        args.named_children()
-            .filter(|child| child.kind() != "comment")
-            .collect(),
-    )
-}
-
-type SplitArgs<'t> = (Vec<Node<'t>>, Vec<(String, Node<'t>)>);
-
-/// Splits call arguments into positional arguments and `(name, value)` pairs, rejecting splats.
-fn split_call_args<'t>(call: &Node<'t>) -> Option<SplitArgs<'t>> {
-    let items = call_args(call)?;
-    let mut positional = Vec::new();
-    let mut kwargs = Vec::new();
-    for item in items {
-        match item.kind().as_ref() {
-            "list_splat" | "dictionary_splat" => return None,
-            "keyword_argument" => {
-                let name = item.field("name")?.text().into_owned();
-                let value = item.field("value")?;
-                kwargs.push((name, value));
+    let items = non_comment_children(&args);
+    let mut delete_indices: Vec<usize> = items
+        .iter()
+        .enumerate()
+        .filter_map(|(idx, item)| {
+            if item.kind() != "keyword_argument" {
+                return None;
             }
-            _ => positional.push(item),
-        }
-    }
-    Some((positional, kwargs))
-}
-
-/// Finds the `keyword_argument` AST node named `name` inside `call`.
-fn find_kwarg_node<'t>(call: &Node<'t>, name: &str) -> Option<Node<'t>> {
-    call.field("arguments")?.named_children().find(|n| {
-        n.kind() == "keyword_argument" && n.field("name").is_some_and(|k| k.text() == name)
-    })
-}
-
-/// Extracts the terminal identifier name of an `identifier` or `attribute` expression.
-fn leaf_name(node: &Node<'_>) -> Option<String> {
-    match node.kind().as_ref() {
-        "identifier" => Some(node.text().into_owned()),
-        "attribute" => Some(node.field("attribute")?.text().into_owned()),
-        _ => None,
-    }
-}
-
-/// Resolves the local import alias for `module_name` (for example `cvxpy` -> `"cp"`).
-fn module_import_alias(index: &FileIndex<'_>, module_name: &str) -> Option<String> {
-    for node in &index.import_nodes {
-        match node.kind().as_ref() {
-            "aliased_import" => {
-                if node
-                    .parent()
-                    .is_some_and(|p| p.kind() == "import_statement")
-                    && node.field("name").is_some_and(|n| n.text() == module_name)
-                {
-                    return Some(node.field("alias")?.text().into_owned());
-                }
-            }
-            "import_statement" => {
-                for child in node.named_children() {
-                    if child.kind() == "dotted_name" && child.text() == module_name {
-                        return Some(module_name.to_owned());
-                    }
-                }
-            }
-            _ => {}
-        }
-    }
-    None
-}
-
-/// Checks whether `symbol` is directly imported in the file.
-fn has_direct_import(index: &FileIndex<'_>, symbol: &str) -> bool {
-    index.import_nodes.iter().any(|node| {
-        if node.kind() != "import_from_statement" {
-            return false;
-        }
-        node.named_children()
-            .skip(1)
-            .any(|child| match child.kind().as_ref() {
-                "dotted_name" => child.text() == symbol,
-                "aliased_import" => child.field("alias").is_some_and(|a| a.text() == symbol),
-                _ => false,
-            })
-    })
-}
-
-/// Extracts `(left, right)` from an `expression_statement` wrapping an `assignment`.
-fn split_assign_stmt<'t>(stmt: &Node<'t>) -> Option<(Node<'t>, Node<'t>)> {
-    if stmt.kind() != "expression_statement" {
-        return None;
-    }
-    let assign = stmt.named_children().next()?;
-    if assign.kind() != "assignment" {
-        return None;
-    }
-    Some((assign.field("left")?, assign.field("right")?))
-}
-
-/// Finds the nearest preceding sibling assignment `var = rhs` in the same block.
-fn find_preceding_assign<'t>(stmt: &Node<'t>, var: &str) -> Option<(Node<'t>, Node<'t>)> {
-    for prev in stmt.prev_all() {
-        if let Some((left, right)) = split_assign_stmt(&prev)
-            && left.kind() == "identifier"
-            && left.text() == var
-        {
-            return Some((prev, right));
-        }
-    }
-    None
-}
-
-/// Returns non-attribute, non-kwarg-name identifier nodes matching `name` within `scope`.
-fn value_refs_in_scope<'t>(scope: &Node<'t>, name: &str) -> Vec<Node<'t>> {
-    scope
-        .dfs()
-        .filter(|n| {
-            if n.kind() != "identifier" || n.text() != name {
-                return false;
-            }
-            if let Some(parent) = n.parent() {
-                if parent.kind() == "attribute"
-                    && parent
-                        .field("attribute")
-                        .is_some_and(|attr| attr.range() == n.range())
-                {
-                    return false;
-                }
-                if parent.kind() == "keyword_argument"
-                    && parent
-                        .field("name")
-                        .is_some_and(|key| key.range() == n.range())
-                {
-                    return false;
-                }
-            }
-            true
+            let name = item.field("name")?;
+            matches!(
+                name.text().as_ref(),
+                "feature_dependence" | "feature_perturbation"
+            )
+            .then_some(idx)
         })
-        .collect()
-}
-
-/// Collects simple identifier targets from an assignment LHS (`a`, `a, b`, `(a, b)`).
-fn unpack_target_names(node: &Node<'_>) -> Option<Vec<String>> {
-    match node.kind().as_ref() {
-        "identifier" => Some(vec![node.text().into_owned()]),
-        "pattern_list" | "tuple_pattern" | "list_pattern" => {
-            let mut names = Vec::new();
-            for child in node.named_children().filter(|c| c.kind() != "comment") {
-                if child.kind() != "identifier" {
-                    return None;
-                }
-                names.push(child.text().into_owned());
-            }
-            (!names.is_empty()).then_some(names)
-        }
-        _ => None,
-    }
-}
-
-/// Checks whether a statement initializes `var` to an empty list (`[]` or `list()`).
-fn is_empty_list_init(stmt: &Node<'_>, var: &str) -> bool {
-    let Some((left, right)) = split_assign_stmt(stmt) else {
-        return false;
-    };
-    if left.kind() != "identifier" || left.text() != var {
-        return false;
-    }
-    (right.kind() == "list" && right.named_children().next().is_none()) || right.text() == "list()"
-}
-
-/// Indents every non-empty line of `text` by four spaces relative to its current text.
-fn indent_block_text(text: &str) -> String {
-    text.split('\n')
-        .map(|line| {
-            if line.trim().is_empty() {
-                String::new()
-            } else {
-                format!("    {line}")
-            }
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
-}
-
-/// Replaces all non-attribute identifier occurrences of `old_name` in `expr` with `new_name`.
-fn subst_ident(source: &str, expr: &Node<'_>, old_name: &str, new_name: &str) -> String {
-    let edits: Vec<(Range<usize>, String)> = value_refs_in_scope(expr, old_name)
-        .into_iter()
-        .map(|n| (n.range(), new_name.to_owned()))
         .collect();
-    replace_ranges(source, expr.range(), &edits)
-}
-
-/// Returns the immediately preceding non-comment sibling statement.
-fn prev_stmt<'t>(node: &Node<'t>) -> Option<Node<'t>> {
-    node.prev_all().find(|n| n.kind() != "comment")
-}
-
-/// Returns non-comment statements inside a `block` node.
-fn block_stmts<'t>(block: &Node<'t>) -> Vec<Node<'t>> {
-    block
-        .named_children()
-        .filter(|n| n.kind() != "comment")
-        .collect()
-}
-
-/// Returns subscript indices of a `subscript` node (`a[i]` -> `[i]`, `a[:, j]` -> `[:, j]`).
-fn subscript_indices<'t>(sub: &Node<'t>) -> Vec<Node<'t>> {
-    sub.named_children()
-        .filter(|n| n.kind() != "comment")
-        .skip(1)
-        .collect()
-}
-
-/// Extracts `(start_expr, count_expr)` from a step-1 `range(...)` call.
-fn parse_step1_range(call: &Node<'_>) -> Option<(String, String)> {
-    if call.kind() != "call" || leaf_name(&call.field("function")?)? != "range" {
+    if delete_indices.is_empty() {
         return None;
     }
-    let (pos, kwargs) = split_call_args(call)?;
-    if !kwargs.is_empty() {
-        return None;
-    }
-    match pos.as_slice() {
-        [stop] => Some(("0".to_owned(), stop.text().into_owned())),
-        [start, stop] => Some((start.text().into_owned(), range_span_expr(start, stop))),
-        [start, stop, stride] if stride.kind() == "integer" && stride.text() == "1" => {
-            Some((start.text().into_owned(), range_span_expr(start, stop)))
+    delete_indices.sort_unstable();
+    delete_indices.dedup();
+    let mut edits = Vec::new();
+    let pos = positional_args(&items);
+    let has_list_splat = items.iter().any(|item| item.kind() == "list_splat");
+    if let Some(masker_val) = keyword_arg(&call, "masker") {
+        if !masker_val.text().contains("maskers.") {
+            edits.push(Replacement {
+                range: masker_val.range(),
+                text: format!("shap.maskers.Independent({})", masker_val.text()),
+            });
         }
-        _ => None,
-    }
-}
-
-/// Builds a parenthesized length expression `(stop) - (start)` when needed.
-fn range_span_expr(start: &Node<'_>, stop: &Node<'_>) -> String {
-    let s = stop.text();
-    let a = start.text();
-    let a_simple = matches!(start.kind().as_ref(), "identifier" | "integer");
-    let s_simple = matches!(stop.kind().as_ref(), "identifier" | "integer" | "call");
-    if s_simple && a_simple {
-        format!("{s} - {a}")
-    } else if s_simple {
-        format!("{s} - ({a})")
-    } else if a_simple {
-        format!("({s}) - {a}")
+    } else if !has_list_splat && let Some(pos_arg) = pos.get(1).copied() {
+        if !pos_arg.text().contains("maskers.") {
+            edits.push(Replacement {
+                range: pos_arg.range(),
+                text: format!("shap.maskers.Independent({})", pos_arg.text()),
+            });
+        }
     } else {
-        format!("({s}) - ({a})")
+        return None;
     }
+    let mut run = 0;
+    while run < delete_indices.len() {
+        let first = delete_indices[run];
+        let mut last = first;
+        while run + 1 < delete_indices.len() && delete_indices[run + 1] == last + 1 {
+            run += 1;
+            last = delete_indices[run];
+        }
+        edits.push(delete_delimited_span(&args, &items, first, last, source)?);
+        run += 1;
+    }
+    validate_edits(edits)
 }
 
-/// Rewrites `arch/forecast-per-origin` loops and comprehensions into a single forecast slice.
-fn arch_forecast_per_origin(matched: &Node<'_>, source: &str) -> Option<Vec<Replacement>> {
-    let start_val = keyword_arg(matched, "start")?;
-    if start_val.kind() != "identifier" {
+/// Replaces non-positive `low` bounds in `skrub.choose_float` (`1e-4`) and `choose_int` (`1`).
+pub(super) fn skrub_choose_log_low(matched: &Node<'_>) -> Option<Vec<Replacement>> {
+    let call = target_call(matched)?;
+    let replacement = match callee_leaf(&call)?.as_str() {
+        "choose_float" => "1e-4",
+        "choose_int" => "1",
+        _ => return None,
+    };
+    if keyword_arg(&call, "low").is_some() {
+        return validate_edits(vec![replace_kwarg_value(&call, "low", replacement)?]);
+    }
+    let args = call.field("arguments")?;
+    let items = non_comment_children(&args);
+    let first = positional_args(&items).first().copied()?;
+    if first.text() == replacement {
         return None;
     }
-    let loop_var = start_val.text().into_owned();
-    let container = matched
-        .ancestors()
-        .find(|n| matches!(n.kind().as_ref(), "for_statement" | "list_comprehension"))?;
-    if container.kind() == "list_comprehension" {
-        return arch_rewrite_comp(matched, &container, &start_val, &loop_var, source);
-    }
-    arch_rewrite_for(matched, &container, &start_val, &loop_var, source)
-}
-
-/// Rewrites a list comprehension calling `.forecast(..., start=i)` per origin.
-fn arch_rewrite_comp(
-    matched: &Node<'_>,
-    comp: &Node<'_>,
-    start_val: &Node<'_>,
-    loop_var: &str,
-    source: &str,
-) -> Option<Vec<Replacement>> {
-    let clauses: Vec<Node<'_>> = comp
-        .named_children()
-        .filter(|n| matches!(n.kind().as_ref(), "for_in_clause" | "if_clause"))
-        .collect();
-    if clauses.len() != 1 || clauses[0].kind() != "for_in_clause" {
-        return None;
-    }
-    let clause = &clauses[0];
-    if clause.field("left")?.text() != loop_var {
-        return None;
-    }
-    let (start_expr, count_expr) = parse_step1_range(&clause.field("right")?)?;
-    let elem = comp.field("body")?;
-    let single =
-        arch_build_slice_expr(matched, &elem, start_val, &start_expr, &count_expr, source)?;
-    Some(vec![Replacement {
-        range: comp.range(),
-        text: single,
+    validate_edits(vec![Replacement {
+        range: first.range(),
+        text: replacement.to_owned(),
     }])
 }
 
-/// Rewrites an append `for` loop calling `.forecast(..., start=i)` per origin.
-fn arch_rewrite_for(
-    matched: &Node<'_>,
-    for_stmt: &Node<'_>,
-    start_val: &Node<'_>,
-    loop_var: &str,
-    source: &str,
-) -> Option<Vec<Replacement>> {
-    if for_stmt.field("left")?.text() != loop_var {
-        return None;
-    }
-    let (start_expr, count_expr) = parse_step1_range(&for_stmt.field("right")?)?;
-    let stmts = block_stmts(&for_stmt.field("body")?);
-    if stmts.len() != 1 || stmts[0].kind() != "expression_statement" {
-        return None;
-    }
-    let append_call = stmts[0].named_children().next()?;
-    let (acc_name, elem) = parse_append_call(&append_call)?;
-    let single =
-        arch_build_slice_expr(matched, &elem, start_val, &start_expr, &count_expr, source)?;
-    let mut edits = Vec::new();
-    let replacement = if let Some(prev) = prev_stmt(for_stmt)
-        && is_empty_list_init(&prev, &acc_name)
-    {
-        edits.push(Replacement {
-            range: full_stmt_removal_range(source, &prev)?,
-            text: String::new(),
-        });
-        format!("{acc_name} = {single}")
-    } else {
-        format!("{acc_name}.extend({single})")
-    };
-    edits.push(Replacement {
-        range: for_stmt.range(),
-        text: replacement,
-    });
-    Some(edits)
+/// Returns whether `leaf` names a `tslearn` scaler affected by `per_timeseries`.
+fn is_tslearn_scaler(leaf: &str) -> bool {
+    matches!(
+        leaf,
+        "TimeSeriesScalerMinMax" | "TimeSeriesScalerMeanVariance"
+    )
 }
 
-/// Extracts `(accumulator_ident, appended_arg)` from `acc.append(expr)`.
-fn parse_append_call<'t>(call: &Node<'t>) -> Option<(String, Node<'t>)> {
-    if call.kind() != "call" {
-        return None;
+/// Sets `per_timeseries=False` on a chained or previously bound `tslearn` scaler constructor.
+pub(super) fn tslearn_per_timeseries(matched: &Node<'_>, source: &str) -> Option<Vec<Replacement>> {
+    let call = target_call(matched)?;
+    if callee_leaf(&call).is_some_and(|leaf| is_tslearn_scaler(&leaf)) {
+        return validate_edits(vec![upsert_kwarg(
+            &call,
+            source,
+            "per_timeseries",
+            "False",
+        )?]);
     }
     let func = call.field("function")?;
-    if func.kind() != "attribute" || func.field("attribute")?.text() != "append" {
+    if func.kind() != "attribute" || func.field("attribute")?.text() != "inverse_transform" {
+        return None;
+    }
+    let obj = func.field("object")?;
+    let ctor = if obj.kind() == "call" {
+        unwrap_chained_call(&obj, is_tslearn_scaler)?
+    } else if obj.kind() == "identifier" {
+        let stmt = statement_around(call.clone())?;
+        let (_, assign) = find_binding_in_scope(&stmt, &obj.text())?;
+        let rhs = assign.field("right")?;
+        unwrap_chained_call(&rhs, is_tslearn_scaler)?
+    } else {
+        return None;
+    };
+    let ctor_args = ctor.field("arguments")?;
+    if ctor_args
+        .named_children()
+        .any(|arg| matches!(arg.kind().as_ref(), "list_splat" | "dictionary_splat"))
+    {
+        return None;
+    }
+    validate_edits(vec![upsert_kwarg(
+        &ctor,
+        source,
+        "per_timeseries",
+        "False",
+    )?])
+}
+
+/// Maps a known invertible transform function node to its inverse expression string.
+fn known_inverse_expr(func: &Node<'_>, index: &FileIndex<'_>) -> Option<String> {
+    let (prefix, leaf) = match func.kind().as_ref() {
+        "attribute" => {
+            let obj = func.field("object")?.text().into_owned();
+            let attr = func.field("attribute")?.text().into_owned();
+            (Some(obj), attr)
+        }
+        "identifier" => (None, func.text().into_owned()),
+        _ => return None,
+    };
+    let inverse = match leaf.as_str() {
+        "log1p" => "expm1",
+        "log" => "exp",
+        "log2" => "exp2",
+        "arcsinh" => "sinh",
+        "sqrt" => "square",
+        _ => return None,
+    };
+    match prefix.as_deref() {
+        Some(pkg @ ("np" | "numpy")) => Some(format!("{pkg}.{inverse}")),
+        Some("math") if matches!(inverse, "expm1" | "exp" | "exp2") => {
+            Some(format!("math.{inverse}"))
+        }
+        None => {
+            let imported = index
+                .occurrences(inverse)
+                .iter()
+                .any(|occ| import_binding(occ).is_some());
+            imported.then(|| inverse.to_owned())
+        }
+        _ => None,
+    }
+}
+
+/// Adds `inverse_func=` to `FunctionTransformer` inside `GlobalSklearnTransformer` for known bijections.
+pub(super) fn mlforecast_known_inverse(
+    matched: &Node<'_>,
+    source: &str,
+    index: &FileIndex<'_>,
+) -> Option<Vec<Replacement>> {
+    let outer = target_call(matched)?;
+    let outer_args = outer.field("arguments")?;
+    let outer_items = non_comment_children(&outer_args);
+    let fn_call = keyword_arg(&outer, "transformer")
+        .or_else(|| positional_args(&outer_items).first().copied().cloned())?;
+    if fn_call.kind() != "call" || callee_leaf(&fn_call).as_deref() != Some("FunctionTransformer") {
+        return None;
+    }
+    let fn_args = fn_call.field("arguments")?;
+    let fn_items = non_comment_children(&fn_args);
+    if fn_items
+        .iter()
+        .any(|item| matches!(item.kind().as_ref(), "list_splat" | "dictionary_splat"))
+    {
+        return None;
+    }
+    let pos = positional_args(&fn_items);
+    let func_expr = keyword_arg(&fn_call, "func").or_else(|| pos.first().copied().cloned())?;
+    let inverse = known_inverse_expr(&func_expr, index)?;
+    if keyword_arg(&fn_call, "inverse_func").is_some() {
+        return validate_edits(vec![replace_kwarg_value(
+            &fn_call,
+            "inverse_func",
+            &inverse,
+        )?]);
+    }
+    if let Some(pos_inv) = pos.get(1).copied()
+        && pos_inv.kind() == "none"
+    {
+        return validate_edits(vec![Replacement {
+            range: pos_inv.range(),
+            text: inverse,
+        }]);
+    }
+    validate_edits(vec![insert_kwarg(
+        &fn_call,
+        source,
+        "inverse_func",
+        &inverse,
+    )?])
+}
+
+/// Resolves the `context` callee matching a `dspy.configure` or bare `configure` call.
+fn resolve_dspy_context_callee(func: &Node<'_>, index: &FileIndex<'_>) -> Option<String> {
+    match func.kind().as_ref() {
+        "attribute" => Some(format!("{}.context", func.field("object")?.text())),
+        "identifier" => {
+            let has_context = index
+                .occurrences("context")
+                .iter()
+                .any(|occ| import_binding(occ).is_some());
+            if has_context {
+                Some("context".to_owned())
+            } else if index
+                .occurrences("dspy")
+                .iter()
+                .any(|occ| import_binding(occ).is_some())
+            {
+                Some("dspy.context".to_owned())
+            } else {
+                None
+            }
+        }
+        _ => None,
+    }
+}
+
+/// Rewrites `dspy.configure(...)` inside `forward()` to `with dspy.context(...):` and indents siblings.
+pub(super) fn dspy_configure_to_context(
+    matched: &Node<'_>,
+    source: &str,
+    index: &FileIndex<'_>,
+) -> Option<Vec<Replacement>> {
+    let call = target_call(matched)?;
+    let stmt = call.parent()?;
+    if stmt.kind() != "expression_statement" || non_comment_children(&stmt).len() != 1 {
+        return None;
+    }
+    let block = stmt.parent()?;
+    if block.kind() != "block" || !stmt.next_all().any(|sibling| sibling.kind() != "comment") {
+        return None;
+    }
+    let ctx_callee = resolve_dspy_context_callee(&call.field("function")?, index)?;
+    let args = call.field("arguments")?;
+    let indent = indent_of(source, &stmt)?;
+    let step = block
+        .parent()
+        .and_then(|owner| indent_of(source, &owner))
+        .and_then(|parent_indent| indent.strip_prefix(parent_indent))
+        .filter(|diff| !diff.is_empty())
+        .unwrap_or("    ");
+    let stmt_end = stmt.range().end;
+    let newline_rel = source[stmt_end..].find('\n')?;
+    let tail = &source[stmt_end..stmt_end + newline_rel];
+    if !tail.trim().is_empty() && !tail.trim_start().starts_with('#') {
+        return None;
+    }
+    let after_newline = stmt_end + newline_rel + 1;
+    let block_end = block.range().end;
+    if block_end <= after_newline {
+        return None;
+    }
+    let mut rendered = format!("with {ctx_callee}{}:{tail}", args.text());
+    for line in source[after_newline..block_end].split('\n') {
+        rendered.push('\n');
+        if !line.trim().is_empty() {
+            rendered.push_str(step);
+            rendered.push_str(line);
+        }
+    }
+    validate_edits(vec![Replacement {
+        range: stmt.range().start..block_end,
+        text: rendered,
+    }])
+}
+
+/// Returns whether `leaf` names an `interpret` EBM estimator.
+fn is_ebm_ctor(leaf: &str) -> bool {
+    matches!(
+        leaf,
+        "ExplainableBoostingClassifier" | "ExplainableBoostingRegressor"
+    )
+}
+
+/// Sets `interactions=0` on the `ExplainableBoosting*` constructor bound to `obj.monotonize(...)`.
+pub(super) fn ebm_zero_interactions(matched: &Node<'_>, source: &str) -> Option<Vec<Replacement>> {
+    let call = target_call(matched)?;
+    let func = call.field("function")?;
+    if func.kind() != "attribute" || func.field("attribute")?.text() != "monotonize" {
         return None;
     }
     let obj = func.field("object")?;
     if obj.kind() != "identifier" {
         return None;
     }
-    let (pos, kwargs) = split_call_args(call)?;
-    if pos.len() != 1 || !kwargs.is_empty() {
-        return None;
-    }
-    Some((obj.text().into_owned(), pos[0].clone()))
+    let stmt = statement_around(call.clone())?;
+    let (_, assign) = find_binding_in_scope(&stmt, &obj.text())?;
+    let rhs = assign.field("right")?;
+    let ctor = unwrap_chained_call(&rhs, is_ebm_ctor)?;
+    validate_edits(vec![upsert_kwarg(&ctor, source, "interactions", "0")?])
 }
 
-/// Converts a per-origin `forecast(..., start=i)...` expression into a single sliced call.
-fn arch_build_slice_expr(
-    matched: &Node<'_>,
-    elem: &Node<'_>,
-    start_val: &Node<'_>,
-    start_expr: &str,
-    count_expr: &str,
-    source: &str,
-) -> Option<String> {
-    if elem.range().start != matched.range().start || elem.range().end < matched.range().end {
+/// Checks whether `other_stmt` is an assignment to `m.predict_interval(x, ...)` or `m.predict_set(x, ...)`.
+fn match_interval_assignment<'t>(
+    other_stmt: &Node<'t>,
+    model_name: &str,
+    x_text: &str,
+) -> Option<Node<'t>> {
+    if other_stmt.kind() != "expression_statement" {
         return None;
     }
-    let call_text = replace_ranges(
-        source,
-        matched.range(),
-        &[(start_val.range(), start_expr.to_owned())],
-    );
-    let suffix = source[matched.range().end..elem.range().end].trim();
-    if suffix.is_empty() {
-        return Some(call_text);
+    let assign = other_stmt.named_children().next()?;
+    if assign.kind() != "assignment" {
+        return None;
     }
-    if let Some(mid) = suffix.strip_suffix(".iloc[0].tolist()") {
-        return Some(format!(
-            "{call_text}{mid}.iloc[:{count_expr}].values.tolist()"
-        ));
+    let rhs = assign.field("right")?;
+    if rhs.kind() != "call" {
+        return None;
     }
-    if let Some(mid) = suffix.strip_suffix(".iloc[0]") {
-        return Some(format!("{call_text}{mid}.iloc[:{count_expr}]"));
+    let func = rhs.field("function")?;
+    if func.kind() != "attribute"
+        || !matches!(
+            func.field("attribute")?.text().as_ref(),
+            "predict_interval" | "predict_set"
+        )
+        || func.field("object")?.text() != model_name
+    {
+        return None;
     }
-    None
+    let args = rhs.field("arguments")?;
+    let items = non_comment_children(&args);
+    let first_arg = positional_args(&items).first().copied()?;
+    (first_arg.text() == x_text).then_some(assign)
+}
+
+/// Returns whether statements strictly between `first` and `second` stay free of `names`.
+fn interval_free_of(first: &Node<'_>, second: &Node<'_>, names: &[&str]) -> bool {
+    let (start, end) = if first.range().end <= second.range().start {
+        (first.range().end, second.range().start)
+    } else {
+        (second.range().end, first.range().start)
+    };
+    let Some(block) = first.parent() else {
+        return false;
+    };
+    for child in block.named_children() {
+        if child.kind() == "comment" || child.range().start < start || child.range().end > end {
+            continue;
+        }
+        if child
+            .dfs()
+            .any(|node| node.kind() == "identifier" && names.contains(&node.text().as_ref()))
+        {
+            return false;
+        }
+    }
+    true
+}
+
+/// Builds the LHS rewrite on the paired `predict_interval`/`predict_set` assignment to bind `y_pred`.
+fn rewrite_interval_lhs(
+    other_left: &Node<'_>,
+    other_stmt: &Node<'_>,
+    y_pred: String,
+    edits: &mut Vec<Replacement>,
+) -> Option<()> {
+    if matches!(other_left.kind().as_ref(), "pattern_list" | "tuple_pattern") {
+        let targets = non_comment_children(other_left);
+        let [first_target, _] = targets.as_slice() else {
+            return None;
+        };
+        if first_target.text() == "_" {
+            edits.push(Replacement {
+                range: first_target.range(),
+                text: y_pred,
+            });
+            return Some(());
+        }
+        return (first_target.text() == y_pred).then_some(());
+    }
+    if other_left.kind() != "identifier" || other_left.text() == "_" {
+        return None;
+    }
+    let other_name = other_left.text().into_owned();
+    let scope = enclosing_scope(other_stmt).unwrap_or_else(|| other_stmt.root().root());
+    let is_subscripted = scope.dfs().any(|node| {
+        node.kind() == "subscript"
+            && node
+                .field("value")
+                .is_some_and(|v| is_identifier_named(&v, &other_name))
+    });
+    if is_subscripted {
+        return None;
+    }
+    edits.push(Replacement {
+        range: other_left.range(),
+        text: format!("{y_pred}, {other_name}"),
+    });
+    Some(())
+}
+
+/// Collapses paired `m.predict(X)` and `m.predict_interval(X)`/`predict_set(X)` into one call.
+pub(super) fn mapie_collapse_predict_interval(
+    matched: &Node<'_>,
+    source: &str,
+) -> Option<Vec<Replacement>> {
+    let pred_call = target_call(matched)?;
+    let pred_func = pred_call.field("function")?;
+    if pred_func.kind() != "attribute" || pred_func.field("attribute")?.text() != "predict" {
+        return None;
+    }
+    let model_text = pred_func.field("object")?.text().into_owned();
+    let pred_args = non_comment_children(&pred_call.field("arguments")?);
+    let [x_arg] = pred_args.as_slice() else {
+        return None;
+    };
+    if matches!(
+        x_arg.kind().as_ref(),
+        "keyword_argument" | "list_splat" | "dictionary_splat"
+    ) {
+        return None;
+    }
+    let x_text = x_arg.text().into_owned();
+    let pred_stmt = statement_around(pred_call.clone())?;
+    if pred_stmt.kind() != "expression_statement" {
+        return None;
+    }
+    let pred_assign = pred_stmt.named_children().next()?;
+    if pred_assign.kind() != "assignment"
+        || pred_assign
+            .field("right")
+            .is_none_or(|rhs| rhs.range() != pred_call.range())
+    {
+        return None;
+    }
+    let y_pred_node = pred_assign.field("left")?;
+    if y_pred_node.kind() != "identifier" {
+        return None;
+    }
+    let y_pred = y_pred_node.text().into_owned();
+    let (other_stmt, other_assign) =
+        pred_stmt
+            .next_all()
+            .chain(pred_stmt.prev_all())
+            .find_map(|sib| {
+                Some((
+                    sib.clone(),
+                    match_interval_assignment(&sib, &model_text, &x_text)?,
+                ))
+            })?;
+    let adjacent = pred_stmt
+        .next_all()
+        .find(|n| n.kind() != "comment")
+        .is_some_and(|n| n.range() == other_stmt.range())
+        || pred_stmt
+            .prev_all()
+            .find(|n| n.kind() != "comment")
+            .is_some_and(|n| n.range() == other_stmt.range());
+    if !adjacent
+        && (x_arg.kind() != "identifier"
+            || !interval_free_of(&pred_stmt, &other_stmt, &[&y_pred, &model_text, &x_text]))
+    {
+        return None;
+    }
+    let mut edits = vec![delete_statement_or_pass(&pred_stmt, source)?];
+    rewrite_interval_lhs(
+        &other_assign.field("left")?,
+        &other_stmt,
+        y_pred,
+        &mut edits,
+    )?;
+    validate_edits(edits)
+}
+
+/// Adds `seed=0` to unseeded `pymoo.optimize.minimize(...)` calls (removing
+/// `np.random.seed(...)`) or rewrites global `np.random.<fn>` calls inside `_do(...)` to use
+/// `random_state`.
+pub(super) fn pymoo_seed_minimize(matched: &Node<'_>, source: &str) -> Option<Vec<Replacement>> {
+    let call = target_call(matched)?;
+    let func = call.field("function")?;
+    let func_text = func.text();
+    if func_text.ends_with(".random.seed") {
+        return pymoo_seed_minimize_doc1(&call, source);
+    }
+    pymoo_operator_random_state(&call, &func, source)
+}
+
+fn pymoo_seed_minimize_doc1(seed_call: &Node<'_>, source: &str) -> Option<Vec<Replacement>> {
+    let seed_stmt = seed_call.parent()?;
+    if seed_stmt.kind() != "expression_statement" || non_comment_children(&seed_stmt).len() != 1 {
+        return None;
+    }
+    let scope = enclosing_scope(&seed_stmt).unwrap_or_else(|| seed_stmt.root().root());
+    let mut edits = Vec::new();
+    for node in scope.dfs() {
+        if node.kind() != "call" || callee_leaf(&node).as_deref() != Some("minimize") {
+            continue;
+        }
+        let Some(args) = node.field("arguments") else {
+            continue;
+        };
+        let items = non_comment_children(&args);
+        let skip = items.iter().any(|item| {
+            matches!(item.kind().as_ref(), "list_splat" | "dictionary_splat")
+                || item.kind() == "keyword_argument"
+                    && item.field("name").is_some_and(|n| {
+                        matches!(n.text().as_ref(), "seed" | "random_state" | "random_seed")
+                    })
+        });
+        if skip {
+            continue;
+        }
+        edits.push(insert_kwarg(&node, source, "seed", "0")?);
+    }
+    if edits.is_empty() {
+        return None;
+    }
+    edits.push(delete_statement_or_pass(&seed_stmt, source)?);
+    validate_edits(edits)
+}
+
+fn pymoo_operator_random_state(
+    call: &Node<'_>,
+    func: &Node<'_>,
+    source: &str,
+) -> Option<Vec<Replacement>> {
+    if func.kind() != "attribute" {
+        return None;
+    }
+    let obj = func.field("object")?;
+    if !matches!(obj.text().as_ref(), "np.random" | "numpy.random") {
+        return None;
+    }
+    let do_fn = call.ancestors().find(|anc| {
+        anc.kind() == "function_definition" && anc.field("name").is_some_and(|n| n.text() == "_do")
+    })?;
+    let params = do_fn.field("parameters")?;
+    let mut edits = vec![Replacement {
+        range: obj.range(),
+        text: "random_state".to_owned(),
+    }];
+    let has_rs = params
+        .dfs()
+        .any(|n| n.kind() == "identifier" && n.text() == "random_state");
+    if !has_rs {
+        let param_items = non_comment_children(&params);
+        let insert_at = param_items
+            .iter()
+            .find(|p| p.kind() == "dictionary_splat_pattern")
+            .map(|p| (p.range().start, "random_state=None, "))
+            .or_else(|| {
+                let close = params.range().end.checked_sub(1)?;
+                let prefix = if param_items.is_empty() {
+                    "random_state=None"
+                } else if source[..close].trim_end().ends_with(',') {
+                    " random_state=None"
+                } else {
+                    ", random_state=None"
+                };
+                Some((close, prefix))
+            })?;
+        edits.push(Replacement {
+            range: insert_at.0..insert_at.0,
+            text: insert_at.1.to_owned(),
+        });
+    }
+    validate_edits(edits)
+}
+
+/// Returns whether `leaf` names a linear estimator paired with `MonotonicSplineTransformer`.
+fn is_sklego_linear_estimator(leaf: &str) -> bool {
+    matches!(
+        leaf,
+        "LinearRegression"
+            | "Ridge"
+            | "Lasso"
+            | "LassoCV"
+            | "ElasticNet"
+            | "ElasticNetCV"
+            | "LADRegression"
+            | "QuantileRegression"
+            | "ImbalancedLinearRegression"
+    )
+}
+
+/// Sets `positive=True` on the downstream linear estimator in a `MonotonicSplineTransformer` pipeline.
+pub(super) fn sklego_spline_positive(matched: &Node<'_>, source: &str) -> Option<Vec<Replacement>> {
+    let spline_call = target_call(matched)?;
+    let pipeline_call = spline_call.ancestors().find(|ancestor| {
+        ancestor.kind() == "call"
+            && callee_leaf(ancestor).is_some_and(|leaf| {
+                matches!(
+                    leaf.as_str(),
+                    "Pipeline" | "make_pipeline" | "DebugPipeline" | "make_debug_pipeline"
+                )
+            })
+    })?;
+    let args = pipeline_call.field("arguments")?;
+    let mut edits = Vec::new();
+    for node in args.dfs() {
+        if node.kind() != "call" || node.range().start <= spline_call.range().end {
+            continue;
+        }
+        if !callee_leaf(&node).is_some_and(|leaf| is_sklego_linear_estimator(&leaf)) {
+            continue;
+        }
+        if keyword_arg(&node, "positive").is_some_and(|v| v.text() == "True") {
+            continue;
+        }
+        edits.push(upsert_kwarg(&node, source, "positive", "True")?);
+    }
+    validate_edits(edits)
+}
+
+/// Increments an odd integer literal `n_components` by 1 in `skrub.MinHashEncoder`.
+pub(super) fn skrub_even_minhash_components(matched: &Node<'_>) -> Option<Vec<Replacement>> {
+    let call = target_call(matched)?;
+    let val = keyword_arg(&call, "n_components")?;
+    if val.kind() != "integer" {
+        return None;
+    }
+    let clean: String = val.text().chars().filter(|&ch| ch != '_').collect();
+    let count: u64 = clean.parse().ok()?;
+    if count.is_multiple_of(2) {
+        return None;
+    }
+    let even = count.checked_add(1)?;
+    validate_edits(vec![replace_kwarg_value(
+        &call,
+        "n_components",
+        &even.to_string(),
+    )?])
+}
+
+/// Returns whether `leaf` names an `XGBoost` quantile matrix constructor.
+fn is_quantile_dmatrix(leaf: &str) -> bool {
+    matches!(leaf, "QuantileDMatrix" | "ExtMemQuantileDMatrix")
+}
+
+/// Inserts or updates `ref=<dtrain>` on an evaluation `QuantileDMatrix` call.
+pub(super) fn xgboost_quantile_ref(matched: &Node<'_>, source: &str) -> Option<Vec<Replacement>> {
+    if matched.kind() == "tuple" {
+        let train_call = matched.ancestors().find(|ancestor| {
+            ancestor.kind() == "call" && callee_leaf(ancestor).as_deref() == Some("train")
+        })?;
+        let train_args = train_call.field("arguments")?;
+        let train_items = non_comment_children(&train_args);
+        let dtrain = keyword_arg(&train_call, "dtrain")
+            .or_else(|| positional_args(&train_items).get(1).copied().cloned())?;
+        if dtrain.kind() != "identifier" {
+            return None;
+        }
+        let dtrain_name = dtrain.text().into_owned();
+        let eval_expr = non_comment_children(matched).into_iter().next()?;
+        let qdm_call = if eval_expr.kind() == "call"
+            && callee_leaf(&eval_expr).is_some_and(|leaf| is_quantile_dmatrix(&leaf))
+        {
+            eval_expr
+        } else if eval_expr.kind() == "identifier" {
+            let train_stmt = statement_around(train_call.clone())?;
+            let (eval_stmt, eval_assign) = find_binding_in_scope(&train_stmt, &eval_expr.text())?;
+            if let Some((dtrain_stmt, _)) = find_binding_in_scope(&train_stmt, &dtrain_name)
+                && dtrain_stmt.range().start > eval_stmt.range().start
+            {
+                return None;
+            }
+            let rhs = eval_assign.field("right")?;
+            if rhs.kind() != "call"
+                || !callee_leaf(&rhs).is_some_and(|leaf| is_quantile_dmatrix(&leaf))
+            {
+                return None;
+            }
+            rhs
+        } else {
+            return None;
+        };
+        return validate_edits(vec![upsert_kwarg(&qdm_call, source, "ref", &dtrain_name)?]);
+    }
+    let eval_call = target_call(matched)?;
+    if !callee_leaf(&eval_call).is_some_and(|leaf| is_quantile_dmatrix(&leaf)) {
+        return None;
+    }
+    let stmt = statement_around(eval_call.clone())?;
+    let train_name = stmt.prev_all().find_map(|earlier| {
+        if earlier.kind() != "expression_statement" {
+            return None;
+        }
+        let assign = earlier.named_children().next()?;
+        if assign.kind() != "assignment" {
+            return None;
+        }
+        let (left, rhs) = (assign.field("left")?, assign.field("right")?);
+        (left.kind() == "identifier"
+            && rhs.kind() == "call"
+            && callee_leaf(&rhs)
+                .is_some_and(|leaf| is_quantile_dmatrix(&leaf) || leaf == "DMatrix"))
+        .then(|| left.text().into_owned())
+    })?;
+    validate_edits(vec![upsert_kwarg(&eval_call, source, "ref", &train_name)?])
+}
+
+/// Moves an `EarlyStopping(...)` binding from before a `for` loop to the top of its body.
+pub(super) fn xgboost_fresh_early_stopping(
+    matched: &Node<'_>,
+    source: &str,
+) -> Option<Vec<Replacement>> {
+    if matched.kind() != "identifier" {
+        return None;
+    }
+    let cb_name = matched.text().into_owned();
+    let for_stmt = matched
+        .ancestors()
+        .take_while(|ancestor| {
+            !matches!(
+                ancestor.kind().as_ref(),
+                "function_definition" | "class_definition" | "lambda"
+            )
+        })
+        .find(|ancestor| ancestor.kind() == "for_statement")?;
+    let (cb_stmt, cb_assign) = find_binding_in_scope(&for_stmt, &cb_name)?;
+    if cb_stmt.parent()?.range() != for_stmt.parent()?.range() {
+        return None;
+    }
+    let rhs = cb_assign.field("right")?;
+    if rhs.kind() != "call" || callee_leaf(&rhs).as_deref() != Some("EarlyStopping") {
+        return None;
+    }
+    let scope = enclosing_scope(&for_stmt).unwrap_or_else(|| for_stmt.root().root());
+    let cb_range = cb_stmt.range();
+    let for_range = for_stmt.range();
+    let used_outside_loop = scope.dfs().any(|node| {
+        if !is_identifier_named(&node, &cb_name) || is_non_var_identifier(&node) {
+            return false;
+        }
+        let range = node.range();
+        let in_cb = range.start >= cb_range.start && range.end <= cb_range.end;
+        let in_for = range.start >= for_range.start && range.end <= for_range.end;
+        !in_cb && !in_for
+    });
+    if used_outside_loop {
+        return None;
+    }
+    let body = for_stmt.field("body")?;
+    let first_body_stmt = body
+        .named_children()
+        .find(|child| child.kind() != "comment")?;
+    let cb_indent = indent_of(source, &cb_stmt)?;
+    let body_indent = indent_of(source, &first_body_stmt)?;
+    let moved_stmt = reindent_snippet(&cb_stmt.text(), cb_indent, body_indent);
+    let insert_at = first_body_stmt.range().start;
+    validate_edits(vec![
+        delete_statement_or_pass(&cb_stmt, source)?,
+        Replacement {
+            range: insert_at..insert_at,
+            text: format!("{moved_stmt}\n{body_indent}"),
+        },
+    ])
 }
 
 /// Rewrites `category_encoders` encoders shipped in scikit-learn to `make_column_transformer`.
-fn sklearn_ships_encoder(matched: &Node<'_>) -> Option<Vec<Replacement>> {
+pub(super) fn sklearn_ships_encoder(matched: &Node<'_>) -> Option<Vec<Replacement>> {
     let call = target_call(matched)?;
     let cls = leaf_name(&call.field("function")?)?;
     let sklearn_ctor = match cls.as_str() {
@@ -602,7 +860,7 @@ enum PreSplitKind {
 }
 
 /// Shared leakage rewriter moving `fit`, `fit_transform`, or `fit_resample` after `train_test_split`.
-fn encode_before_split(
+pub(super) fn encode_before_split(
     matched: &Node<'_>,
     source: &str,
     index: &FileIndex<'_>,
@@ -875,7 +1133,7 @@ fn build_post_split_edits<'n>(
         for (range, text) in split_arg_edits {
             edits.push(Replacement { range, text });
         }
-        let insert_at = stmt_line_end(source, split_stmt)?;
+        let insert_at = line_end_after(split_stmt, source)?;
         let mut joined = String::new();
         for line in post_lines {
             let _ = write!(joined, "\n{indent}{line}");
@@ -1008,10 +1266,10 @@ fn build_post_split_lines(
         PreSplitKind::Transform => {
             if let Some(ref cols) = op.target_cols {
                 let df_name = op.target_var.as_deref()?;
-                let train_expr = subst_ident(source, &op.x_expr, df_name, x_train);
-                let test_expr = subst_ident(source, &op.x_expr, df_name, x_test);
+                let train_expr = substitute_identifier(&op.x_expr, source, df_name, x_train);
+                let test_expr = substitute_identifier(&op.x_expr, source, df_name, x_test);
                 if let Some(ref y_expr) = op.y_expr {
-                    let y_train_expr = subst_ident(source, y_expr, df_name, x_train);
+                    let y_train_expr = substitute_identifier(y_expr, source, df_name, x_train);
                     lines.push(format!(
                         "{x_train}[{cols}] = {enc_ref}.fit_transform({train_expr}, {y_train_expr})"
                     ));
@@ -1077,7 +1335,10 @@ fn cv_call_est_and_x<'t>(call: &Node<'t>) -> Option<(Node<'t>, Node<'t>)> {
 }
 
 /// Shared CV leakage rewriter wrapping pre-CV `fit_transform` and estimator in `make_pipeline`.
-fn wrap_prefit_in_pipeline(matched: &Node<'_>, source: &str) -> Option<Vec<Replacement>> {
+pub(super) fn wrap_prefit_in_pipeline(
+    matched: &Node<'_>,
+    source: &str,
+) -> Option<Vec<Replacement>> {
     if let Some((est, x_arg)) = cv_call_est_and_x(matched) {
         if let Some((enc, raw_x, _)) = parse_fit_transform_call(&x_arg) {
             return Some(vec![
@@ -1173,7 +1434,7 @@ fn find_following_cv_call<'t>(assign_stmt: &Node<'t>, var: &str) -> Option<(Node
 }
 
 /// Rewrites CVXPY `problem.constraints` in-place mutations to construct a new `Problem`.
-fn cvxpy_mutate_constraints(
+pub(super) fn cvxpy_mutate_constraints(
     matched: &Node<'_>,
     source: &str,
     index: &FileIndex<'_>,
@@ -1266,7 +1527,7 @@ fn cvxpy_optimal_statuses(index: &FileIndex<'_>) -> String {
 }
 
 /// Splits `if prob.solve():`, `assert prob.solve()`, or ternary truth tests into solve + status check.
-fn cvxpy_solve_as_status(
+pub(super) fn cvxpy_solve_as_status(
     matched: &Node<'_>,
     source: &str,
     index: &FileIndex<'_>,
@@ -1298,7 +1559,10 @@ fn cvxpy_solve_as_status(
 }
 
 /// Rewrites `cp.sqrt(cp.square(x))` inside `Minimize(...)` to `cp.abs(x)`.
-fn cvxpy_sqrt_square_to_abs(matched: &Node<'_>, index: &FileIndex<'_>) -> Option<Vec<Replacement>> {
+pub(super) fn cvxpy_sqrt_square_to_abs(
+    matched: &Node<'_>,
+    index: &FileIndex<'_>,
+) -> Option<Vec<Replacement>> {
     let minimize = if matched.kind() == "call"
         && matched
             .field("function")
@@ -1347,7 +1611,7 @@ fn cvxpy_sqrt_square_to_abs(matched: &Node<'_>, index: &FileIndex<'_>) -> Option
 }
 
 /// Inserts a solver status guard immediately after a standalone `prob.solve(...)` statement.
-fn cvxpy_check_solver_status(
+pub(super) fn cvxpy_check_solver_status(
     matched: &Node<'_>,
     source: &str,
     index: &FileIndex<'_>,
@@ -1368,7 +1632,7 @@ fn cvxpy_check_solver_status(
         return None;
     }
     let indent = indent_of(source, &stmt)?;
-    let insert_at = stmt_line_end(source, &stmt)?;
+    let insert_at = line_end_after(&stmt, source)?;
     let prob = prob_node.text();
     let statuses = cvxpy_optimal_statuses(index);
     Some(vec![Replacement {
@@ -1429,7 +1693,10 @@ fn hamilton_mutated_ident(node: &Node<'_>) -> Option<String> {
 }
 
 /// Protects mutated Hamilton node inputs by inserting `.copy()` at body start or on alias binding.
-fn hamilton_copy_mutated_param(matched: &Node<'_>, source: &str) -> Option<Vec<Replacement>> {
+pub(super) fn hamilton_copy_mutated_param(
+    matched: &Node<'_>,
+    source: &str,
+) -> Option<Vec<Replacement>> {
     let func = matched
         .ancestors()
         .find(|n| n.kind() == "function_definition")?;
@@ -1514,7 +1781,10 @@ struct LgbTrainSet {
 }
 
 /// Rewrites a `LightGBM` booster-collection CV loop into `lgb.cv(..., return_cvbooster=True)`.
-fn lightgbm_manual_cv_loop(matched: &Node<'_>, source: &str) -> Option<Vec<Replacement>> {
+pub(super) fn lightgbm_manual_cv_loop(
+    matched: &Node<'_>,
+    source: &str,
+) -> Option<Vec<Replacement>> {
     let (tr, te, split_call) = parse_fold_loop_header(matched)?;
     let stmts = block_stmts(&matched.field("body")?);
     let mut dtr_info: Option<LgbTrainSet> = None;
@@ -1652,7 +1922,7 @@ struct MapieLoop<'a, 'n> {
 }
 
 /// Hoists a `for c in levels:` MAPIE fit + `predict_interval` loop into one multi-level call.
-fn mapie_refit_per_confidence(
+pub(super) fn mapie_refit_per_confidence(
     matched: &Node<'_>,
     source: &str,
     index: &FileIndex<'_>,
@@ -1764,7 +2034,10 @@ fn build_mapie_hoisted(
 }
 
 /// Copies `h` from `.predict(h=..., level=...)` into preceding `.fit(..., prediction_intervals=...)`.
-fn mlforecast_intervals_calibration(matched: &Node<'_>, source: &str) -> Option<Vec<Replacement>> {
+pub(super) fn mlforecast_intervals_calibration(
+    matched: &Node<'_>,
+    source: &str,
+) -> Option<Vec<Replacement>> {
     let model_name = matched.field("function")?.field("object")?.text();
     let (pos, _) = split_call_args(matched)?;
     let h_arg = keyword_arg(matched, "h").or_else(|| pos.first().cloned())?;
@@ -1833,7 +2106,10 @@ fn count_pymoo_constraints(rhs: &Node<'_>, stmt: &Node<'_>, depth: usize) -> Opt
 }
 
 /// Inserts `n_ieq_constr=N` or `n_eq_constr=N` into `super().__init__(...)` for pymoo problems.
-fn pymoo_declare_constraints(matched: &Node<'_>, source: &str) -> Option<Vec<Replacement>> {
+pub(super) fn pymoo_declare_constraints(
+    matched: &Node<'_>,
+    source: &str,
+) -> Option<Vec<Replacement>> {
     let indices = subscript_indices(matched);
     if indices.len() != 1 {
         return None;
@@ -1869,386 +2145,8 @@ fn pymoo_declare_constraints(matched: &Node<'_>, source: &str) -> Option<Vec<Rep
     )?])
 }
 
-/// Rewrites 1x1 `make_subplots(specs=[[{"secondary_y": True}]])` into two stacked panels.
-fn plotly_split_dual_y_axis(matched: &Node<'_>) -> Option<Vec<Replacement>> {
-    let make_call = matched.ancestors().find(|n| {
-        n.kind() == "call"
-            && n.field("function")
-                .and_then(|f| leaf_name(&f))
-                .is_some_and(|name| name == "make_subplots")
-    })?;
-    if !is_1x1_secondary_y_specs(&make_call) {
-        return None;
-    }
-    let stmt = statement_around(make_call.clone())?;
-    let (lhs, rhs) = split_assign_stmt(&stmt)?;
-    if lhs.kind() != "identifier" || rhs.range() != make_call.range() {
-        return None;
-    }
-    let fig_var = lhs.text().into_owned();
-    let (_, kwargs) = split_call_args(&make_call)?;
-    let mut extra = String::new();
-    for (k, v) in kwargs {
-        if !matches!(k.as_str(), "specs" | "rows" | "cols" | "shared_xaxes") {
-            let _ = write!(extra, ", {k}={}", v.text());
-        }
-    }
-    let mut edits = vec![Replacement {
-        range: make_call.range(),
-        text: format!(
-            "{}(rows=2, cols=1, shared_xaxes=True{extra})",
-            make_call.field("function")?.text()
-        ),
-    }];
-    collect_secondary_y_call_edits(&stmt, &fig_var, &mut edits)?;
-    Some(edits)
-}
-
-/// Validates that `make_subplots` has 1x1 `specs=[[{"secondary_y": True}]]` and no grid > 1x1.
-fn is_1x1_secondary_y_specs(call: &Node<'_>) -> bool {
-    let one_or_absent = |name: &str| {
-        keyword_arg(call, name).is_none_or(|v| v.kind() == "integer" && v.text() == "1")
-    };
-    if !one_or_absent("rows") || !one_or_absent("cols") {
-        return false;
-    }
-    let Some(specs) = keyword_arg(call, "specs") else {
-        return false;
-    };
-    if specs.kind() != "list" {
-        return false;
-    }
-    let rows: Vec<Node<'_>> = specs
-        .named_children()
-        .filter(|n| n.kind() != "comment")
-        .collect();
-    if rows.len() != 1 || rows[0].kind() != "list" {
-        return false;
-    }
-    let cols: Vec<Node<'_>> = rows[0]
-        .named_children()
-        .filter(|n| n.kind() != "comment")
-        .collect();
-    if cols.len() != 1 {
-        return false;
-    }
-    match cols[0].kind().as_ref() {
-        "dictionary" => {
-            let pairs: Vec<Node<'_>> = cols[0]
-                .named_children()
-                .filter(|n| n.kind() == "pair")
-                .collect();
-            pairs.len() == 1
-                && pairs[0]
-                    .field("key")
-                    .and_then(|k| string_literal(&k))
-                    .is_some_and(|s| s == "secondary_y")
-                && pairs[0].field("value").is_some_and(|v| v.kind() == "true")
-        }
-        "call" => {
-            cols[0]
-                .field("function")
-                .is_some_and(|f| f.text() == "dict")
-                && call_args(&cols[0]).is_some_and(|args| {
-                    args.len() == 1
-                        && args[0].kind() == "keyword_argument"
-                        && args[0]
-                            .field("name")
-                            .is_some_and(|n| n.text() == "secondary_y")
-                        && args[0].field("value").is_some_and(|v| v.kind() == "true")
-                })
-        }
-        _ => false,
-    }
-}
-
-/// Rewrites `secondary_y=False|True` to `row=1, col=1` / `row=2, col=1` on `fig_var` calls.
-fn collect_secondary_y_call_edits(
-    make_stmt: &Node<'_>,
-    fig_var: &str,
-    edits: &mut Vec<Replacement>,
-) -> Option<()> {
-    for next in make_stmt.next_all() {
-        if let Some((left, _)) = split_assign_stmt(&next)
-            && left.kind() == "identifier"
-            && left.text() == fig_var
-        {
-            break;
-        }
-        for call in next.dfs().filter(|n| n.kind() == "call") {
-            let Some(func) = call.field("function") else {
-                continue;
-            };
-            if func.kind() != "attribute"
-                || func.field("object").is_none_or(|o| o.text() != fig_var)
-                || func
-                    .field("attribute")
-                    .is_none_or(|a| !matches!(a.text().as_ref(), "add_trace" | "update_yaxes"))
-            {
-                continue;
-            }
-            let Some(kw) = find_kwarg_node(&call, "secondary_y") else {
-                continue;
-            };
-            if keyword_arg(&call, "row").is_some() || keyword_arg(&call, "col").is_some() {
-                return None;
-            }
-            let row = match kw.field("value")?.kind().as_ref() {
-                "false" => 1,
-                "true" => 2,
-                _ => return None,
-            };
-            edits.push(Replacement {
-                range: kw.range(),
-                text: format!("row={row}, col=1"),
-            });
-        }
-    }
-    Some(())
-}
-
-/// Injects `shape="bullet"` into `go.Indicator`'s `gauge` config.
-fn plotly_gauge_bullet(matched: &Node<'_>, source: &str) -> Option<Vec<Replacement>> {
-    let call = target_call(matched)?;
-    let Some(gauge) = keyword_arg(&call, "gauge") else {
-        return Some(vec![insert_kwarg(
-            &call,
-            source,
-            "gauge",
-            "{\"shape\": \"bullet\"}",
-        )?]);
-    };
-    if gauge.kind() == "call" && gauge.field("function").is_some_and(|f| f.text() == "dict") {
-        let edit = if keyword_arg(&gauge, "shape").is_some() {
-            replace_kwarg_value(&gauge, "shape", "\"bullet\"")?
-        } else {
-            insert_kwarg(&gauge, source, "shape", "\"bullet\"")?
-        };
-        return Some(vec![edit]);
-    }
-    if gauge.kind() == "dictionary" {
-        return Some(vec![upsert_dict_pair(
-            &gauge,
-            source,
-            "shape",
-            "\"bullet\"",
-        )?]);
-    }
-    None
-}
-
-/// Inserts or updates a literal string key in a Python dictionary literal `{...}`.
-fn upsert_dict_pair(dict: &Node<'_>, source: &str, key: &str, value: &str) -> Option<Replacement> {
-    let items: Vec<Node<'_>> = dict
-        .named_children()
-        .filter(|n| n.kind() != "comment")
-        .collect();
-    if items.iter().any(|n| n.kind() == "dictionary_splat") {
-        return None;
-    }
-    for item in &items {
-        if item.kind() == "pair"
-            && item
-                .field("key")
-                .and_then(|k| string_literal(&k))
-                .is_some_and(|k| k == key)
-        {
-            let val = item.field("value")?;
-            return Some(Replacement {
-                range: val.range(),
-                text: value.to_owned(),
-            });
-        }
-    }
-    let close = dict.range().end.checked_sub(1)?;
-    let pair = format!("\"{key}\": {value}");
-    let Some(last) = items.last() else {
-        return Some(Replacement {
-            range: close..close,
-            text: pair,
-        });
-    };
-    let tail = source.get(last.range().end..close)?;
-    let text = if tail.contains(',') {
-        format!(" {pair}")
-    } else {
-        format!(", {pair}")
-    };
-    Some(Replacement {
-        range: close..close,
-        text,
-    })
-}
-
-/// Rewrites `px.pie` / `go.Pie` into horizontal `px.bar` / `go.Bar`, bailing on pie-only kwargs.
-fn plotly_pie_to_bar(matched: &Node<'_>, source: &str) -> Option<Vec<Replacement>> {
-    let call = target_call(matched)?;
-    let func = call.field("function")?;
-    if func.kind() != "attribute" {
-        return None;
-    }
-    let attr = func.field("attribute")?;
-    let (new_fn, label_kw) = match attr.text().as_ref() {
-        "pie" => ("bar", "names"),
-        "Pie" => ("Bar", "labels"),
-        _ => return None,
-    };
-    let (_, kwargs) = split_call_args(&call)?;
-    if kwargs
-        .iter()
-        .any(|(k, _)| matches!(k.as_str(), "x" | "y" | "orientation"))
-    {
-        return None;
-    }
-    let drop_keys = [
-        "hole",
-        "pull",
-        "domain",
-        "textinfo",
-        "rotation",
-        "direction",
-        "sort",
-        "scalegroup",
-        "insidetextorientation",
-    ];
-    let val_node = find_kwarg_node(&call, "values")?.field("name")?;
-    let mut edits = vec![
-        Replacement {
-            range: attr.range(),
-            text: new_fn.to_owned(),
-        },
-        Replacement {
-            range: val_node.range(),
-            text: "x".to_owned(),
-        },
-        insert_kwarg(&call, source, "orientation", "\"h\"")?,
-    ];
-    if let Some(label_node) = find_kwarg_node(&call, label_kw).and_then(|n| n.field("name")) {
-        edits.push(Replacement {
-            range: label_node.range(),
-            text: "y".to_owned(),
-        });
-    }
-    let drop_list: Vec<String> = drop_keys
-        .iter()
-        .filter(|k| kwargs.iter().any(|(name, _)| name == *k))
-        .map(|k| (*k).to_owned())
-        .collect();
-    if !drop_list.is_empty() {
-        let drop_spec = crate::rewrite::call_edit::CallEditSpec {
-            delete_kwarg: drop_list,
-            ..Default::default()
-        };
-        if let Some(drop_edits) =
-            crate::rewrite::call_edit::apply_call_edit(&drop_spec, &call, source)
-        {
-            edits.extend(drop_edits);
-        }
-    }
-    edits.sort_by_key(|r| (r.range.start, r.range.end));
-    if edits.windows(2).any(|w| w[0].range.end > w[1].range.start) {
-        return None;
-    }
-    Some(edits)
-}
-
-/// Rewrites `px.bar_polar` / `go.Barpolar` into `px.bar` / `go.Bar`, bailing on polar-only kwargs.
-fn plotly_polar_bar_to_bar(matched: &Node<'_>) -> Option<Vec<Replacement>> {
-    let call = target_call(matched)?;
-    let func = call.field("function")?;
-    if func.kind() != "attribute" {
-        return None;
-    }
-    let attr = func.field("attribute")?;
-    let new_fn = match attr.text().as_ref() {
-        "bar_polar" => "bar",
-        "Barpolar" => "Bar",
-        _ => return None,
-    };
-    let (_, kwargs) = split_call_args(&call)?;
-    let disallowed = [
-        "direction",
-        "start_angle",
-        "range_r",
-        "range_theta",
-        "log_r",
-        "thetaunit",
-        "r0",
-        "dr",
-        "theta0",
-        "dtheta",
-        "subplot",
-        "x",
-        "y",
-    ];
-    if kwargs.iter().any(|(k, _)| disallowed.contains(&k.as_str())) {
-        return None;
-    }
-    let r_node = find_kwarg_node(&call, "r")?.field("name")?;
-    let theta_node = find_kwarg_node(&call, "theta")?.field("name")?;
-    Some(vec![
-        Replacement {
-            range: attr.range(),
-            text: new_fn.to_owned(),
-        },
-        Replacement {
-            range: r_node.range(),
-            text: "y".to_owned(),
-        },
-        Replacement {
-            range: theta_node.range(),
-            text: "x".to_owned(),
-        },
-    ])
-}
-
-/// Dedents a single-`except` `try` body with no `else` or `finally` clause.
-fn python_unwrap_fallback_try(matched: &Node<'_>, source: &str) -> Option<Vec<Replacement>> {
-    if matched.kind() != "try_statement" {
-        return None;
-    }
-    let mut except_count = 0usize;
-    for child in matched.named_children() {
-        match child.kind().as_ref() {
-            "except_clause" => except_count += 1,
-            "else_clause" | "finally_clause" | "except_group_clause" => return None,
-            _ => {}
-        }
-    }
-    if except_count != 1 {
-        return None;
-    }
-    let body = matched.field("body")?;
-    let first = block_stmts(&body).into_iter().next()?;
-    let try_indent = indent_of(source, matched)?;
-    let body_indent = indent_of(source, &first)?;
-    let extra = body_indent.strip_prefix(try_indent)?;
-    if extra.is_empty() {
-        return None;
-    }
-    let body_line_start = source[..first.range().start]
-        .rfind('\n')
-        .map_or(0, |pos| pos + 1);
-    let raw = source.get(body_line_start..body.range().end)?;
-    let mut out = Vec::new();
-    for line in raw.split('\n') {
-        if line.trim().is_empty() {
-            out.push(String::new());
-        } else {
-            let rest = line.strip_prefix(extra)?;
-            out.push(rest.to_owned());
-        }
-    }
-    let dedented = out.join("\n");
-    let aligned = dedented.strip_prefix(try_indent)?.to_owned();
-    Some(vec![Replacement {
-        range: matched.range(),
-        text: aligned,
-    }])
-}
-
 /// Hoists a subsequent `train, test = train_test_split(returns, ...)` above `.fit(returns)`.
-fn skfolio_fit_on_holdout(matched: &Node<'_>, source: &str) -> Option<Vec<Replacement>> {
+pub(super) fn skfolio_fit_on_holdout(matched: &Node<'_>, source: &str) -> Option<Vec<Replacement>> {
     let call = target_call(matched)?;
     let (fit_pos, _) = split_call_args(&call)?;
     let data_arg = fit_pos.first()?;
@@ -2352,7 +2250,7 @@ fn module_enables_metadata_routing(root: &Node<'_>) -> bool {
 }
 
 /// Wraps skfolio fit in `config_context(enable_metadata_routing=True)` or requests `implied_vol`.
-fn skfolio_metadata_routing(
+pub(super) fn skfolio_metadata_routing(
     matched: &Node<'_>,
     source: &str,
     index: &FileIndex<'_>,
@@ -2426,7 +2324,10 @@ fn find_implied_covariance_call<'t>(
 }
 
 /// Inserts a `FailedPortfolio` guard immediately before the statement accessing portfolio fields.
-fn skfolio_guard_failed_portfolio(matched: &Node<'_>, source: &str) -> Option<Vec<Replacement>> {
+pub(super) fn skfolio_guard_failed_portfolio(
+    matched: &Node<'_>,
+    source: &str,
+) -> Option<Vec<Replacement>> {
     if matched.kind() != "attribute" {
         return None;
     }
@@ -2446,7 +2347,7 @@ fn skfolio_guard_failed_portfolio(matched: &Node<'_>, source: &str) -> Option<Ve
 }
 
 /// Traces an uncalibrated `class_weight` estimator to its constructor and wraps in `CalibratedClassifierCV`.
-fn sklearn_calibrate_balanced(matched: &Node<'_>) -> Option<Vec<Replacement>> {
+pub(super) fn sklearn_calibrate_balanced(matched: &Node<'_>) -> Option<Vec<Replacement>> {
     let est = extract_uncalibrated_estimator(matched)?;
     let stmt = statement_around(matched.clone())?;
     let ctor = trace_estimator_ctor(&est, &stmt, 0)?;
@@ -2493,7 +2394,7 @@ fn extract_uncalibrated_estimator<'t>(matched: &Node<'t>) -> Option<Node<'t>> {
         });
     }
     if matches!(fn_name.as_str(), "log_loss" | "brier_score_loss") {
-        for arg in call_args(&node)? {
+        for arg in call_arg_nodes(&node)? {
             let val = if arg.kind() == "keyword_argument" {
                 arg.field("value")?
             } else {
@@ -2580,7 +2481,7 @@ fn parse_scored_cv_call(call: &Node<'_>) -> Option<(CvScoreKey, String, Vec<Stri
 }
 
 /// Merges sibling `cross_val_score` calls with explicit literal `scoring=` into `cross_validate`.
-fn sklearn_merge_cross_val_score(
+pub(super) fn sklearn_merge_cross_val_score(
     matched: &Node<'_>,
     source: &str,
     index: &FileIndex<'_>,
@@ -2734,7 +2635,7 @@ struct CvLoopCtx {
 }
 
 /// Rewrites Arm 1 & Arm 5 manual CV score-append and OOF-fill loops to `cross_val_score`/`cross_val_predict`.
-fn sklearn_manual_cv_loop(matched: &Node<'_>, source: &str) -> Option<Vec<Replacement>> {
+pub(super) fn sklearn_manual_cv_loop(matched: &Node<'_>, source: &str) -> Option<Vec<Replacement>> {
     let (tr, te, iter_expr) = parse_fold_loop_header(matched)?;
     let (cv_expr, groups) = manual_cv_spec(&iter_expr)?;
     let stmts = block_stmts(&matched.field("body")?);
@@ -2867,7 +2768,10 @@ struct ImpLoopCtx {
 }
 
 /// Rewrites Arm 1 permutation-importance and Arm 2 partial-dependence loops.
-fn sklearn_manual_importance_loop(matched: &Node<'_>, source: &str) -> Option<Vec<Replacement>> {
+pub(super) fn sklearn_manual_importance_loop(
+    matched: &Node<'_>,
+    source: &str,
+) -> Option<Vec<Replacement>> {
     if matched.kind() == "for_statement" {
         return None;
     }
@@ -3056,7 +2960,7 @@ fn parse_mean_predict_estimator(expr: &Node<'_>, x_copy: &str) -> Option<String>
 }
 
 /// Prefixes bare `Pipeline.fit` keyword arguments with `<last_step_name>__`.
-fn sklearn_pipeline_fit_params(matched: &Node<'_>) -> Option<Vec<Replacement>> {
+pub(super) fn sklearn_pipeline_fit_params(matched: &Node<'_>) -> Option<Vec<Replacement>> {
     let call = target_call(matched)?;
     let recv = call.field("function")?.field("object")?;
     let pipe_call = if recv.kind() == "call" {
@@ -3070,7 +2974,7 @@ fn sklearn_pipeline_fit_params(matched: &Node<'_>) -> Option<Vec<Replacement>> {
     };
     let step_name = pipeline_last_step_name(&pipe_call)?;
     let mut edits = Vec::new();
-    for arg in call_args(&call)? {
+    for arg in call_arg_nodes(&call)? {
         if arg.kind() == "keyword_argument"
             && let Some(key) = arg.field("name")
         {
@@ -3133,7 +3037,10 @@ fn pipeline_last_step_name(pipe_call: &Node<'_>) -> Option<String> {
 }
 
 /// Hoists `$V = $C(..., warm_start=True)` before a loop and uses `$V.set_params(n_estimators=$N)`.
-fn sklearn_refit_warm_start(matched: &Node<'_>, source: &str) -> Option<Vec<Replacement>> {
+pub(super) fn sklearn_refit_warm_start(
+    matched: &Node<'_>,
+    source: &str,
+) -> Option<Vec<Replacement>> {
     let assign = if matched.kind() == "expression_statement" {
         matched.named_children().next()?
     } else {
@@ -3241,7 +3148,10 @@ fn pipeline_step_exprs<'t>(pipe_call: &Node<'t>) -> Option<Vec<Node<'t>>> {
 }
 
 /// Enables metadata routing and adds `.set_fit_request(sample_weight=...)` for TTR over Pipeline.
-fn sklearn_target_pipeline_weight(matched: &Node<'_>, source: &str) -> Option<Vec<Replacement>> {
+pub(super) fn sklearn_target_pipeline_weight(
+    matched: &Node<'_>,
+    source: &str,
+) -> Option<Vec<Replacement>> {
     let call = target_call(matched)?;
     let stmt = statement_around(call.clone())?;
     let indent = indent_of(source, &stmt)?;
@@ -3306,7 +3216,10 @@ fn sklearn_target_pipeline_weight(matched: &Node<'_>, source: &str) -> Option<Ve
 }
 
 /// Wraps single-use scaled/log target + `reg.fit(X, v)` in `TransformedTargetRegressor`.
-fn sklearn_scaled_target_wrap(matched: &Node<'_>, source: &str) -> Option<Vec<Replacement>> {
+pub(super) fn sklearn_scaled_target_wrap(
+    matched: &Node<'_>,
+    source: &str,
+) -> Option<Vec<Replacement>> {
     let assign = if matched.kind() == "expression_statement" {
         matched.named_children().next()?
     } else {
@@ -3425,7 +3338,7 @@ fn find_following_fit_with_y<'t>(
 }
 
 /// Rewrites `RegressionOutlierDetector(..., column="y")` + `.fit(frame)` to positional column + `.to_numpy()`.
-fn sklego_regression_outlier_pos(matched: &Node<'_>) -> Option<Vec<Replacement>> {
+pub(super) fn sklego_regression_outlier_pos(matched: &Node<'_>) -> Option<Vec<Replacement>> {
     let call = target_call(matched)?;
     let (pos, _) = split_call_args(&call)?;
     let (col_range, col_text, is_kw) = if let Some(val) = keyword_arg(&call, "column")
@@ -3501,7 +3414,9 @@ fn find_outlier_fit_frame<'t>(ctor: &Node<'t>) -> Option<Node<'t>> {
 }
 
 /// Rewrites sklego column/type selectors inside a pipeline to `ColumnTransformer(..., verbose_feature_names_out=False)`.
-fn sklego_selector_to_column_transformer(matched: &Node<'_>) -> Option<Vec<Replacement>> {
+pub(super) fn sklego_selector_to_column_transformer(
+    matched: &Node<'_>,
+) -> Option<Vec<Replacement>> {
     let call = target_call(matched)?;
     let mut recv = call.field("function")?.field("object")?;
     if recv.kind() == "call"
@@ -3582,10 +3497,10 @@ fn rewrite_sklego_selector_call(call: &Node<'_>, selector_fn: &str) -> Option<St
 }
 
 /// Moves removed `XGBoost` `.fit()` kwargs (`eval_metric`, `early_stopping_rounds`, `callbacks`) to ctor or `.set_params()`.
-fn xgboost_move_fit_keywords(matched: &Node<'_>) -> Option<Vec<Replacement>> {
+pub(super) fn xgboost_move_fit_keywords(matched: &Node<'_>) -> Option<Vec<Replacement>> {
     let call = target_call(matched)?;
     let args_node = call.field("arguments")?;
-    let items = call_args(&call)?;
+    let items = call_arg_nodes(&call)?;
     let mut moved = Vec::new();
     let mut kept = Vec::new();
     for item in items {
@@ -3664,7 +3579,10 @@ fn xgboost_move_fit_keywords(matched: &Node<'_>) -> Option<Vec<Replacement>> {
 }
 
 /// Inserts `.shift(1)` before ungrouped integer `.rolling(N)` or `closed="left"` on time-offset windows.
-fn feature_eng_rolling_shift(matched: &Node<'_>, source: &str) -> Option<Vec<Replacement>> {
+pub(super) fn feature_eng_rolling_shift(
+    matched: &Node<'_>,
+    source: &str,
+) -> Option<Vec<Replacement>> {
     let call = target_call(matched)?;
     if keyword_arg(&call, "closed")
         .and_then(|v| string_literal(&v))
@@ -3724,7 +3642,10 @@ fn is_grouped_expr(expr: &Node<'_>) -> bool {
 }
 
 /// Sets `shuffle=False` on `train_test_split(...)` or rewrites `KFold(..., shuffle=True)` to `TimeSeriesSplit`.
-fn time_series_random_split(matched: &Node<'_>, source: &str) -> Option<Vec<Replacement>> {
+pub(super) fn time_series_random_split(
+    matched: &Node<'_>,
+    source: &str,
+) -> Option<Vec<Replacement>> {
     let call = target_call(matched)?;
     let func = call.field("function")?;
     let fn_leaf = leaf_name(&func)?;
@@ -3767,4 +3688,68 @@ fn time_series_random_split(matched: &Node<'_>, source: &str) -> Option<Vec<Repl
         }]);
     }
     None
+}
+
+fn find_walk_forward_sizes<'t>(call: &Node<'t>, cv_expr: &Node<'t>) -> Option<(String, String)> {
+    let wf_call = if cv_expr.kind() == "call" {
+        cv_expr.clone()
+    } else if cv_expr.kind() == "identifier" {
+        let name = cv_expr.text();
+        let scope = call
+            .ancestors()
+            .find(|a| matches!(a.kind().as_ref(), "function_definition" | "module"))?;
+        let assign = scope.dfs().find(|n| {
+            n.kind() == "assignment"
+                && n.range().end <= call.range().start
+                && n.field("left").is_some_and(|l| l.text() == name)
+        })?;
+        assign.field("right").filter(|r| r.kind() == "call")?
+    } else {
+        return None;
+    };
+    if leaf_name(&wf_call.field("function")?).as_deref() != Some("WalkForward") {
+        return None;
+    }
+    let (pos, kwargs) = split_call_args(&wf_call)?;
+    let test_size = find_kw(&kwargs, "test_size")
+        .or_else(|| pos.first())?
+        .text()
+        .into_owned();
+    let train_size = find_kw(&kwargs, "train_size")
+        .or_else(|| pos.get(1))?
+        .text()
+        .into_owned();
+    Some((train_size, test_size))
+}
+
+pub(super) fn skfolio_grid_to_online(matched: &Node<'_>) -> Option<Vec<Replacement>> {
+    let call = target_call(matched)?;
+    let (pos, kwargs) = split_call_args(&call)?;
+    let estimator = find_kw(&kwargs, "estimator").or_else(|| pos.first())?;
+    let param_grid = find_kw(&kwargs, "param_grid").or_else(|| pos.get(1))?;
+    let cv_expr = find_kw(&kwargs, "cv")?;
+    let (warmup_size, test_size) = find_walk_forward_sizes(&call, cv_expr)?;
+    Some(vec![Replacement {
+        range: call.range(),
+        text: format!(
+            "OnlineGridSearch({}, {}, warmup_size={warmup_size}, test_size={test_size})",
+            estimator.text(),
+            param_grid.text()
+        ),
+    }])
+}
+
+pub(super) fn sklego_dict_mapper_to_func(matched: &Node<'_>) -> Option<Vec<Replacement>> {
+    let call = target_call(matched)?;
+    let (pos, kwargs) = split_call_args(&call)?;
+    let mapper = find_kw(&kwargs, "mapper").or_else(|| pos.first())?;
+    let default = find_kw(&kwargs, "default").or_else(|| pos.get(1));
+    let body = match default {
+        Some(def) => format!("df.replace({}).fillna({})", mapper.text(), def.text()),
+        None => format!("df.replace({})", mapper.text()),
+    };
+    Some(vec![Replacement {
+        range: call.range(),
+        text: format!("FunctionTransformer(lambda df: {body})"),
+    }])
 }

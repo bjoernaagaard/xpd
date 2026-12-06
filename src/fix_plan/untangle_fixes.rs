@@ -50,7 +50,9 @@ pub(crate) fn plan_untangle_mutations(
         let rule_id = issue.id.to_string();
         match issue.id.name() {
             "default-argument" => {
-                if let Some(edits) = fix_default_argument(tree, line, &issue.message) {
+                if let Some(kw_name) = issue.symbol.as_deref()
+                    && let Some(edits) = fix_default_argument(tree, line, kw_name)
+                {
                     push_non_overlapping(&mut batched_edits, &abs, &rule_id, edits);
                 }
             }
@@ -238,10 +240,9 @@ fn line_range(src: &str, line: usize) -> Option<std::ops::Range<usize>> {
     None
 }
 
-fn fix_default_argument(tree: &Root, line: usize, message: &str) -> Option<Vec<ByteEdit>> {
+fn fix_default_argument(tree: &Root, line: usize, kw_name: &str) -> Option<Vec<ByteEdit>> {
     let src = tree.source();
     let span = line_range(src, line)?;
-    let kw_name = extract_backtick_kwarg(message)?;
     let spec = CallEditSpec {
         delete_kwarg: vec![kw_name.to_owned()],
         ..CallEditSpec::default()
@@ -263,18 +264,6 @@ fn fix_default_argument(tree: &Root, line: usize, message: &str) -> Option<Vec<B
                     })
                     .collect(),
             );
-        }
-    }
-    None
-}
-
-fn extract_backtick_kwarg(message: &str) -> Option<&str> {
-    for part in message.split('`').skip(1).step_by(2) {
-        if let Some((name, _)) = part.split_once('=')
-            && !name.is_empty()
-            && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
-        {
-            return Some(name);
         }
     }
     None

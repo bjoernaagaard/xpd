@@ -79,7 +79,7 @@ pub(super) fn bind_call_arguments(
 }
 
 pub(super) fn sort(
-    spec: super::CoreStructuralFix,
+    spec: super::StructuralFix,
     matched: &ast_grep_core::NodeMatch<
         '_,
         ast_grep_core::tree_sitter::StrDoc<ast_grep_language::SupportLang>,
@@ -87,7 +87,7 @@ pub(super) fn sort(
     source: &str,
     index: &FileIndex<'_>,
 ) -> Option<Vec<crate::text_edit::Replacement>> {
-    use super::CoreStructuralFix as StructuralFix;
+    use super::StructuralFix;
     use super::scope::enclosing_statement;
     use crate::text_edit::Replacement;
     let (stmt, _, indent) = enclosing_statement(matched, source)?;

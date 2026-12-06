@@ -210,6 +210,7 @@ pub(super) fn push_symbol_finding(
         kind,
         places: vec![FindingPlace::line(shown, line)],
         evidence,
+        symbol: None,
     });
 }
 

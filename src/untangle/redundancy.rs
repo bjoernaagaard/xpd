@@ -253,6 +253,7 @@ pub(super) fn default_arguments_from_facts(
                 kind: UntangleKind::DefaultArgument,
                 places: vec![FindingPlace::line(shown, keyword.line)],
                 evidence,
+                symbol: Some(keyword.name.clone()),
             });
         }
     }

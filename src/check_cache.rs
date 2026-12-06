@@ -74,6 +74,8 @@ struct CachedIssue {
     help: Option<String>,
     #[serde(default)]
     related: Vec<RelatedLocation>,
+    #[serde(default)]
+    symbol: Option<String>,
 }
 
 impl From<&Issue> for CachedIssue {
@@ -89,6 +91,7 @@ impl From<&Issue> for CachedIssue {
             fix_plan: issue.fix_plan,
             help: issue.help.clone(),
             related: issue.related.clone(),
+            symbol: issue.symbol.clone(),
         }
     }
 }
@@ -106,6 +109,7 @@ impl From<CachedIssue> for Issue {
             fix_plan: cached.fix_plan,
             help: cached.help,
             related: cached.related,
+            symbol: cached.symbol,
         }
     }
 }

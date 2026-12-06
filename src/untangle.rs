@@ -29,6 +29,7 @@ pub(super) struct Finding {
     pub(super) kind: UntangleKind,
     pub(super) places: Vec<FindingPlace>,
     pub(super) evidence: String,
+    pub(super) symbol: Option<String>,
 }
 
 /// Finding kinds emitted internally by workspace graph modules.
@@ -118,6 +119,7 @@ pub(crate) struct WorkspaceDiagnostic {
     pub(crate) rule: &'static str,
     pub(crate) places: Vec<(String, Option<usize>)>,
     pub(crate) message: String,
+    pub(crate) symbol: Option<String>,
 }
 
 /// Whether workspace evaluation should include library `default-argument` checks.
@@ -155,6 +157,7 @@ pub(crate) fn evaluate_workspace_graph(
                 rule,
                 places,
                 message: finding.evidence,
+                symbol: finding.symbol,
             }
         })
         .collect())

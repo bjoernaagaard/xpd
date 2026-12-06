@@ -307,6 +307,7 @@ fn go_orphaned_package_findings(
                 "No surveyed Go file imports internal package `{}` ({} lines).",
                 pkg.import_path, pkg.prod_loc
             ),
+            symbol: None,
         });
     }
     findings
@@ -365,6 +366,7 @@ fn go_single_use_package_findings(
                 "Only package `{}` imports internal package `{}` ({} lines), so it may belong in its sole caller.",
                 sole.import_path, pkg.import_path, pkg.prod_loc
             ),
+            symbol: None,
         });
     }
     findings
@@ -401,6 +403,7 @@ fn go_cycle_findings(
                 kind: UntangleKind::ImportCycle,
                 evidence: format!("Go packages form an import cycle: {}.", names.join(", ")),
                 places: places.into_iter().collect(),
+                symbol: None,
             }
         })
         .collect()

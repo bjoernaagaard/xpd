@@ -26,22 +26,6 @@ pub(crate) struct Workspace {
 }
 
 impl Workspace {
-    pub(crate) fn open(root: PathBuf, config: Option<&Path>, filters: &Filters) -> Result<Self> {
-        Self::open_with_local_languages(root, config, filters, LocalRuleLanguages::All)
-    }
-
-    /// Opens a rule workspace without compiling excluded local rule languages.
-    pub(crate) fn open_with_local_languages(
-        root: PathBuf,
-        config: Option<&Path>,
-        filters: &Filters,
-        languages: LocalRuleLanguages,
-    ) -> Result<Self> {
-        let settings = Settings::find(&root)?;
-        let venv = Venv::find_from(&root);
-        Self::load_with_local_languages(root, config, settings, venv, filters, languages)
-    }
-
     /// Reviews proposed fixes lazily, compiling only packs referenced by cache-miss files.
     pub(crate) fn scan_check_with_review(
         root: PathBuf,

@@ -1,30 +1,38 @@
+//! Single-file Python structural rewriters dispatched from YAML `metadata.structuralFix` keys.
+
 pub(crate) mod algebra;
+mod array_fixes;
 mod bind;
 pub(crate) mod call_edit;
 pub(crate) mod import_move;
 mod loop_expand;
+mod ml_fixes;
 mod multi_site;
 pub(crate) mod native_fixes;
-mod option_a_fixes;
+mod pandas_fixes;
+mod plotly_fixes;
+mod python_edit;
+mod python_fixes;
 pub(crate) mod rng_migrate;
 pub(crate) mod scope;
-mod tier1_fixes;
-mod tier2_array;
-mod tier2_ml;
-mod tier2_pandas;
-use crate::names::FileIndex;
-use crate::syntax::Node;
-use crate::text_edit::Replacement;
+mod stats_fixes;
+
 use ast_grep_core::{NodeMatch, tree_sitter::StrDoc};
 use ast_grep_language::SupportLang;
+use serde::Deserialize;
+
 use bind::bind_call_arguments;
 use loop_expand::{accumulator_target, inline_loop};
 use scope::{enclosing_statement, fresh_name, replace_ranges};
-use serde::Deserialize;
 
+use crate::names::FileIndex;
+use crate::syntax::Node;
+use crate::text_edit::Replacement;
+
+/// Flat kebab-case registry of every structural single-file rewriter selectable from rule YAML.
 #[derive(Clone, Copy, Deserialize)]
 #[serde(rename_all = "kebab-case")]
-pub(crate) enum CoreStructuralFix {
+pub(crate) enum StructuralFix {
     BindArgument,
     SingleLoop,
     NestedLoop,
@@ -39,20 +47,122 @@ pub(crate) enum CoreStructuralFix {
     Largest,
     Ranks,
     RepeatedBlock,
+    DeleteOrPassStatement,
+    ShapLinearMasker,
+    SkrubChooseLogLow,
+    StatsmodelsOlsToWls,
+    TslearnPerTimeseries,
+    ChainPrecedingPandasOutput,
+    MlforecastKnownInverse,
+    ModelDiagKnownFunctional,
+    PandasMergeLeftAnti,
+    ArchRescaledUnits,
+    ArchInsertCompute,
+    DspyConfigureToContext,
+    EbmZeroInteractions,
+    MapieCollapsePredictInterval,
+    NormalizeNumpyAlias,
+    PlotlySentenceCaseTitle,
+    PymooSeedMinimize,
+    PythonPerfCounter,
+    UnaliasImport,
+    DataclassToNamedTuple,
+    SetdefaultToDefaultdict,
+    QuantilePercentToFraction,
+    ScipyDropUnknownOption,
+    SklegoSplinePositive,
+    SkrubEvenMinhashComponents,
+    StatsforecastAddFitted,
+    XgboostQuantileRef,
+    XgboostFreshEarlyStopping,
+    NumpyAxisReduceLoop,
+    NumpyFileRoundtrip,
+    NumpyGrowthInLoop,
+    NumpyMaskPerLabel,
+    NumpyRandomDrawLoop,
+    NumpyRngInLoop,
+    NumpyElementLoop,
+    NumpyRecurrenceLoop,
+    PolarsCollectInLoop,
+    PolarsConcatInLoop,
+    PolarsGroupbyJoinOver,
+    PolarsSqlFrameGlobals,
+    PolarsRowIteration,
+    ScipyLegacyInterpolate,
+    ScipyLegacyOdeint,
+    ScipyLegacyOptimize,
+    ScipySolveInLoop,
+    ScipyStatsInColumnLoop,
+    PandasAggregateMergeBack,
+    PandasAssignEchoKeywords,
+    PandasColumnLoop,
+    PandasColumnLoopToLong,
+    PandasConcatInLoop,
+    PandasCsvRoundTrip,
+    PandasFilterBeforeFrame,
+    PandasFilterLadder,
+    PandasFrameColumnWrite,
+    PandasFrameGrowthInLoop,
+    PandasFrameRebuiltFromColumns,
+    PandasGroupbyLoopCollects,
+    PandasNestedNpWhere,
+    PandasReassignLadder,
+    PandasGroupbyApplyKey,
+    PandasIndexLoop,
+    PandasNamedAggLambda,
+    PandasNumpyRoundTrip,
+    PandasPickleHdfRoundtrip,
+    PandasQueryString,
+    PandasReadCsvConverters,
+    PandasRepeatRowsCrossMerge,
+    PandasRowLoop,
+    PandasZipOverColumns,
+    ArchForecastPerOrigin,
+    SklearnShipsEncoder,
+    EncodeBeforeSplit,
+    WrapPrefitInPipeline,
+    CvxpyMutateConstraints,
+    CvxpySolveAsStatus,
+    CvxpySqrtSquareToAbs,
+    CvxpyCheckSolverStatus,
+    HamiltonCopyMutatedParam,
+    LightgbmManualCvLoop,
+    MapieRefitPerConfidenceLevel,
+    MlforecastIntervalsCalibration,
+    PymooDeclareConstraints,
+    PlotlySplitDualYAxis,
+    PlotlyGaugeBullet,
+    PlotlyPieToBar,
+    PlotlyPolarBarToBar,
+    PythonUnwrapFallbackTry,
+    SkfolioFitOnHoldout,
+    SkfolioMetadataRouting,
+    SkfolioGuardFailedPortfolio,
+    SklearnCalibrateBalanced,
+    SklearnMergeCrossValScore,
+    SklearnManualCvLoop,
+    SklearnManualImportanceLoop,
+    SklearnPipelineFitParams,
+    SklearnRefitWarmStart,
+    SklearnTargetPipelineWeight,
+    SklearnScaledTargetWrap,
+    SklegoRegressionOutlierPos,
+    SklegoSelectorToColumnTransformer,
+    XgboostMoveFitKeywords,
+    FeatureEngRollingShift,
+    TimeSeriesRandomSplit,
+    MatplotlibToPlotly,
+    PlotlyMinimalBoxInk,
+    PlotlySmallBarToTable,
+    PlotlyDirectLineLabels,
+    SkfolioGridToOnline,
+    SklegoDictMapperToFunc,
+    NumpySliceFillSearchsorted,
+    PandasRepeatedResetIndex,
+    CitationToReferences,
 }
 
-#[derive(Clone, Copy, Deserialize)]
-#[serde(untagged)]
-pub(crate) enum StructuralFix {
-    Core(CoreStructuralFix),
-    Tier1(tier1_fixes::Tier1Fix),
-    Array(tier2_array::ArrayFix),
-    Pandas(tier2_pandas::PandasFix),
-    Ml(tier2_ml::MlFix),
-    OptionA(option_a_fixes::OptionAFix),
-}
-
-impl CoreStructuralFix {
+impl StructuralFix {
     fn statement(
         self,
         expr: &Node<'_>,
@@ -89,7 +199,6 @@ impl CoreStructuralFix {
                 lines.push(replace_ranges(source, statement.range(), &replacements));
                 lines.join(&format!("\n{indent}"))
             }
-
             Self::SingleLoop | Self::NestedLoop | Self::MergeDicts => {
                 if !matches!(
                     expr.kind().as_ref(),
@@ -137,43 +246,283 @@ impl CoreStructuralFix {
     }
 }
 
+fn is_core_async_guarded(spec: StructuralFix) -> bool {
+    matches!(
+        spec,
+        StructuralFix::MultiLineArgument
+            | StructuralFix::MergeDicts
+            | StructuralFix::UnpackDict
+            | StructuralFix::FrontInsert
+            | StructuralFix::Slots
+            | StructuralFix::Deprecated
+            | StructuralFix::ArrayDefault
+            | StructuralFix::Smallest
+            | StructuralFix::Largest
+            | StructuralFix::Ranks
+            | StructuralFix::RepeatedBlock
+    )
+}
+
+fn inside_async_function(matched: &Node<'_>) -> bool {
+    matched
+        .ancestors()
+        .chain(std::iter::once(matched.clone()))
+        .filter(|node| node.kind() == "function_definition")
+        .any(|node| node.children().any(|child| child.kind() == "async"))
+}
+
+/// Applies one [`StructuralFix`] to `matched`, returning validated sorted non-overlapping edits.
+#[expect(
+    clippy::too_many_lines,
+    reason = "Single flat dispatch table over every structural rewriter variant."
+)]
 pub(crate) fn build_fix(
     spec: StructuralFix,
     matched: &NodeMatch<'_, StrDoc<SupportLang>>,
     source: &str,
     index: &FileIndex<'_>,
 ) -> Option<Vec<Replacement>> {
-    let core = match spec {
-        StructuralFix::Core(core) => core,
-        StructuralFix::Tier1(t1) => return tier1_fixes::apply(t1, matched, source, index),
-        StructuralFix::Array(arr) => return tier2_array::apply(arr, matched, source, index),
-        StructuralFix::Pandas(pd) => return tier2_pandas::apply(pd, matched, source, index),
-        StructuralFix::Ml(ml) => return tier2_ml::apply(ml, matched, source, index),
-        StructuralFix::OptionA(opt) => return option_a_fixes::build_fix(opt, matched, source),
-    };
-    if !matches!(
-        core,
-        CoreStructuralFix::BindArgument
-            | CoreStructuralFix::SingleLoop
-            | CoreStructuralFix::NestedLoop
-    ) && matched
-        .ancestors()
-        .chain(std::iter::once((**matched).clone()))
-        .filter(|node| node.kind() == "function_definition")
-        .any(|node| node.children().any(|child| child.kind() == "async"))
-    {
+    let node: &Node<'_> = matched;
+    if is_core_async_guarded(spec) && inside_async_function(node) {
         return None;
     }
-    match core {
-        CoreStructuralFix::FrontInsert => multi_site::front_insert(matched, source),
-        CoreStructuralFix::Slots => multi_site::slots(matched, source),
-        CoreStructuralFix::Deprecated => multi_site::deprecated(matched, source),
-        CoreStructuralFix::ArrayDefault => multi_site::array_default(matched, source),
-        CoreStructuralFix::UnpackDict => loop_expand::unpack(matched, source, index),
-        CoreStructuralFix::Smallest | CoreStructuralFix::Largest | CoreStructuralFix::Ranks => {
-            bind::sort(core, matched, source, index)
+    let edits = match spec {
+        StructuralFix::FrontInsert => multi_site::front_insert(matched, source),
+        StructuralFix::Slots => multi_site::slots(matched, source),
+        StructuralFix::Deprecated => multi_site::deprecated(matched, source),
+        StructuralFix::ArrayDefault => multi_site::array_default(matched, source),
+        StructuralFix::UnpackDict => loop_expand::unpack(matched, source, index),
+        StructuralFix::Smallest | StructuralFix::Largest | StructuralFix::Ranks => {
+            bind::sort(spec, matched, source, index)
         }
-        CoreStructuralFix::RepeatedBlock => crate::bloat::repeated_block_fix(matched, source),
-        _ => Some(vec![core.statement(matched, source, index)?]),
-    }
+        StructuralFix::RepeatedBlock => crate::bloat::repeated_block_fix(matched, source),
+        StructuralFix::BindArgument
+        | StructuralFix::SingleLoop
+        | StructuralFix::NestedLoop
+        | StructuralFix::MultiLineArgument
+        | StructuralFix::MergeDicts => Some(vec![spec.statement(matched, source, index)?]),
+
+        StructuralFix::DeleteOrPassStatement => {
+            python_fixes::delete_or_pass_statement(node, source)
+        }
+        StructuralFix::PythonPerfCounter => python_fixes::python_perf_counter(node),
+        StructuralFix::UnaliasImport => python_fixes::unalias_import(node, index),
+        StructuralFix::DataclassToNamedTuple => {
+            python_fixes::dataclass_to_namedtuple(node, source, index)
+        }
+        StructuralFix::SetdefaultToDefaultdict => python_fixes::setdefault_to_defaultdict(node),
+        StructuralFix::PythonUnwrapFallbackTry => {
+            python_fixes::python_unwrap_fallback_try(node, source)
+        }
+
+        StructuralFix::ChainPrecedingPandasOutput => {
+            pandas_fixes::chain_preceding_pandas_output(node)
+        }
+        StructuralFix::PandasMergeLeftAnti => pandas_fixes::pandas_merge_left_anti(node, source),
+        StructuralFix::PandasRepeatedResetIndex => {
+            pandas_fixes::pandas_repeated_reset_index(node, source)
+        }
+        StructuralFix::PandasAggregateMergeBack => {
+            pandas_fixes::pandas_aggregate_merge_back(matched)
+        }
+        StructuralFix::PandasAssignEchoKeywords => {
+            pandas_fixes::pandas_assign_echo_keywords(matched, source)
+        }
+        StructuralFix::PandasColumnLoop => pandas_fixes::pandas_column_loop(matched, source),
+        StructuralFix::PandasColumnLoopToLong => {
+            pandas_fixes::pandas_column_loop_to_long(matched, source)
+        }
+        StructuralFix::PandasConcatInLoop => {
+            pandas_fixes::pandas_concat_in_loop(matched, source, index)
+        }
+        StructuralFix::PandasCsvRoundTrip => pandas_fixes::pandas_csv_round_trip(matched, source),
+        StructuralFix::PandasFilterBeforeFrame => {
+            pandas_fixes::pandas_filter_before_frame(matched, source)
+        }
+        StructuralFix::PandasFilterLadder => pandas_fixes::pandas_filter_ladder(matched, source),
+        StructuralFix::PandasFrameColumnWrite => {
+            pandas_fixes::pandas_frame_column_write(matched, source)
+        }
+        StructuralFix::PandasFrameGrowthInLoop => {
+            pandas_fixes::pandas_frame_growth_in_loop(matched, source, index)
+        }
+        StructuralFix::PandasFrameRebuiltFromColumns => {
+            pandas_fixes::pandas_frame_rebuilt_from_columns(matched)
+        }
+        StructuralFix::PandasGroupbyLoopCollects => {
+            pandas_fixes::pandas_groupby_loop_collects(matched, source)
+        }
+        StructuralFix::PandasNestedNpWhere => pandas_fixes::pandas_nested_np_where(matched),
+        StructuralFix::PandasReassignLadder => {
+            pandas_fixes::pandas_reassign_ladder(matched, source)
+        }
+        StructuralFix::PandasGroupbyApplyKey => pandas_fixes::pandas_groupby_apply_key(matched),
+        StructuralFix::PandasIndexLoop => pandas_fixes::pandas_index_loop(matched, source),
+        StructuralFix::PandasNamedAggLambda => {
+            pandas_fixes::pandas_named_agg_lambda(matched, source, index)
+        }
+        StructuralFix::PandasNumpyRoundTrip => pandas_fixes::pandas_numpy_round_trip(matched),
+        StructuralFix::PandasPickleHdfRoundtrip => {
+            pandas_fixes::pandas_pickle_hdf_roundtrip(matched)
+        }
+        StructuralFix::PandasQueryString => pandas_fixes::pandas_query_string(matched, index),
+        StructuralFix::PandasReadCsvConverters => {
+            pandas_fixes::pandas_read_csv_converters(matched, source)
+        }
+        StructuralFix::PandasRepeatRowsCrossMerge => {
+            pandas_fixes::pandas_repeat_rows_cross_merge(matched, index)
+        }
+        StructuralFix::PandasRowLoop => pandas_fixes::pandas_row_loop(matched, source),
+        StructuralFix::PandasZipOverColumns => {
+            pandas_fixes::pandas_zip_over_columns(matched, source)
+        }
+
+        StructuralFix::NormalizeNumpyAlias => array_fixes::normalize_numpy_alias(node, index),
+        StructuralFix::ScipyDropUnknownOption => {
+            array_fixes::scipy_drop_unknown_option(node, source)
+        }
+        StructuralFix::NumpySliceFillSearchsorted => {
+            array_fixes::numpy_slice_fill_searchsorted(node, source)
+        }
+        StructuralFix::NumpyAxisReduceLoop => array_fixes::numpy_axis_reduce_loop(matched, source),
+        StructuralFix::NumpyFileRoundtrip => array_fixes::numpy_file_roundtrip(matched),
+        StructuralFix::NumpyGrowthInLoop => {
+            array_fixes::numpy_growth_in_loop(matched, source, index)
+        }
+        StructuralFix::NumpyMaskPerLabel => array_fixes::numpy_mask_per_label(matched, source),
+        StructuralFix::NumpyRandomDrawLoop => array_fixes::numpy_random_draw_loop(matched, source),
+        StructuralFix::NumpyRngInLoop => array_fixes::numpy_rng_in_loop(matched, source, index),
+        StructuralFix::NumpyElementLoop => array_fixes::numpy_element_loop(matched, source, index),
+        StructuralFix::NumpyRecurrenceLoop => {
+            array_fixes::numpy_recurrence_loop(matched, source, index)
+        }
+        StructuralFix::PolarsCollectInLoop => {
+            array_fixes::polars_collect_in_loop(matched, source, index)
+        }
+        StructuralFix::PolarsConcatInLoop => {
+            array_fixes::polars_concat_in_loop(matched, source, index)
+        }
+        StructuralFix::PolarsGroupbyJoinOver => {
+            array_fixes::polars_groupby_join_over(matched, source)
+        }
+        StructuralFix::PolarsSqlFrameGlobals => {
+            array_fixes::polars_sql_frame_globals(matched, source, index)
+        }
+        StructuralFix::PolarsRowIteration => array_fixes::polars_row_iteration(matched, source),
+        StructuralFix::ScipyLegacyInterpolate => {
+            array_fixes::scipy_legacy_interpolate(matched, source, index)
+        }
+        StructuralFix::ScipyLegacyOdeint => {
+            array_fixes::scipy_legacy_odeint(matched, source, index)
+        }
+        StructuralFix::ScipyLegacyOptimize => {
+            array_fixes::scipy_legacy_optimize(matched, source, index)
+        }
+        StructuralFix::ScipySolveInLoop => array_fixes::scipy_solve_in_loop(matched, source, index),
+        StructuralFix::ScipyStatsInColumnLoop => {
+            array_fixes::scipy_stats_in_column_loop(matched, source)
+        }
+
+        StructuralFix::PlotlySentenceCaseTitle => plotly_fixes::plotly_sentence_case_title(node),
+        StructuralFix::PlotlySplitDualYAxis => plotly_fixes::plotly_split_dual_y_axis(node),
+        StructuralFix::PlotlyGaugeBullet => plotly_fixes::plotly_gauge_bullet(node, source),
+        StructuralFix::PlotlyPieToBar => plotly_fixes::plotly_pie_to_bar(node, source),
+        StructuralFix::PlotlyPolarBarToBar => plotly_fixes::plotly_polar_bar_to_bar(node),
+        StructuralFix::MatplotlibToPlotly => plotly_fixes::matplotlib_to_plotly(node),
+        StructuralFix::PlotlyMinimalBoxInk => plotly_fixes::plotly_minimal_box_ink(node, source),
+        StructuralFix::PlotlySmallBarToTable => plotly_fixes::plotly_small_bar_to_table(node),
+        StructuralFix::PlotlyDirectLineLabels => plotly_fixes::plotly_direct_line_labels(node),
+
+        StructuralFix::StatsmodelsOlsToWls => stats_fixes::statsmodels_ols_to_wls(node),
+        StructuralFix::ModelDiagKnownFunctional => {
+            stats_fixes::model_diag_known_functional(node, source)
+        }
+        StructuralFix::ArchRescaledUnits => stats_fixes::arch_rescaled_units(node),
+        StructuralFix::ArchInsertCompute => stats_fixes::arch_insert_compute(node, source, index),
+        StructuralFix::QuantilePercentToFraction => stats_fixes::quantile_percent_to_fraction(node),
+        StructuralFix::StatsforecastAddFitted => {
+            stats_fixes::statsforecast_add_fitted(node, source)
+        }
+        StructuralFix::ArchForecastPerOrigin => stats_fixes::arch_forecast_per_origin(node, source),
+
+        StructuralFix::ShapLinearMasker => ml_fixes::shap_linear_masker(node, source),
+        StructuralFix::SkrubChooseLogLow => ml_fixes::skrub_choose_log_low(node),
+        StructuralFix::TslearnPerTimeseries => ml_fixes::tslearn_per_timeseries(node, source),
+        StructuralFix::MlforecastKnownInverse => {
+            ml_fixes::mlforecast_known_inverse(node, source, index)
+        }
+        StructuralFix::DspyConfigureToContext => {
+            ml_fixes::dspy_configure_to_context(node, source, index)
+        }
+        StructuralFix::EbmZeroInteractions => ml_fixes::ebm_zero_interactions(node, source),
+        StructuralFix::MapieCollapsePredictInterval => {
+            ml_fixes::mapie_collapse_predict_interval(node, source)
+        }
+        StructuralFix::PymooSeedMinimize => ml_fixes::pymoo_seed_minimize(node, source),
+        StructuralFix::SklegoSplinePositive => ml_fixes::sklego_spline_positive(node, source),
+        StructuralFix::SkrubEvenMinhashComponents => ml_fixes::skrub_even_minhash_components(node),
+        StructuralFix::XgboostQuantileRef => ml_fixes::xgboost_quantile_ref(node, source),
+        StructuralFix::XgboostFreshEarlyStopping => {
+            ml_fixes::xgboost_fresh_early_stopping(node, source)
+        }
+        StructuralFix::SkfolioGridToOnline => ml_fixes::skfolio_grid_to_online(node),
+        StructuralFix::SklegoDictMapperToFunc => ml_fixes::sklego_dict_mapper_to_func(node),
+        StructuralFix::SklearnShipsEncoder => ml_fixes::sklearn_ships_encoder(node),
+        StructuralFix::EncodeBeforeSplit => ml_fixes::encode_before_split(node, source, index),
+        StructuralFix::WrapPrefitInPipeline => ml_fixes::wrap_prefit_in_pipeline(node, source),
+        StructuralFix::CvxpyMutateConstraints => {
+            ml_fixes::cvxpy_mutate_constraints(node, source, index)
+        }
+        StructuralFix::CvxpySolveAsStatus => ml_fixes::cvxpy_solve_as_status(node, source, index),
+        StructuralFix::CvxpySqrtSquareToAbs => ml_fixes::cvxpy_sqrt_square_to_abs(node, index),
+        StructuralFix::CvxpyCheckSolverStatus => {
+            ml_fixes::cvxpy_check_solver_status(node, source, index)
+        }
+        StructuralFix::HamiltonCopyMutatedParam => {
+            ml_fixes::hamilton_copy_mutated_param(node, source)
+        }
+        StructuralFix::LightgbmManualCvLoop => ml_fixes::lightgbm_manual_cv_loop(node, source),
+        StructuralFix::MapieRefitPerConfidenceLevel => {
+            ml_fixes::mapie_refit_per_confidence(node, source, index)
+        }
+        StructuralFix::MlforecastIntervalsCalibration => {
+            ml_fixes::mlforecast_intervals_calibration(node, source)
+        }
+        StructuralFix::PymooDeclareConstraints => ml_fixes::pymoo_declare_constraints(node, source),
+        StructuralFix::SkfolioFitOnHoldout => ml_fixes::skfolio_fit_on_holdout(node, source),
+        StructuralFix::SkfolioMetadataRouting => {
+            ml_fixes::skfolio_metadata_routing(node, source, index)
+        }
+        StructuralFix::SkfolioGuardFailedPortfolio => {
+            ml_fixes::skfolio_guard_failed_portfolio(node, source)
+        }
+        StructuralFix::SklearnCalibrateBalanced => ml_fixes::sklearn_calibrate_balanced(node),
+        StructuralFix::SklearnMergeCrossValScore => {
+            ml_fixes::sklearn_merge_cross_val_score(node, source, index)
+        }
+        StructuralFix::SklearnManualCvLoop => ml_fixes::sklearn_manual_cv_loop(node, source),
+        StructuralFix::SklearnManualImportanceLoop => {
+            ml_fixes::sklearn_manual_importance_loop(node, source)
+        }
+        StructuralFix::SklearnPipelineFitParams => ml_fixes::sklearn_pipeline_fit_params(node),
+        StructuralFix::SklearnRefitWarmStart => ml_fixes::sklearn_refit_warm_start(node, source),
+        StructuralFix::SklearnTargetPipelineWeight => {
+            ml_fixes::sklearn_target_pipeline_weight(node, source)
+        }
+        StructuralFix::SklearnScaledTargetWrap => {
+            ml_fixes::sklearn_scaled_target_wrap(node, source)
+        }
+        StructuralFix::SklegoRegressionOutlierPos => ml_fixes::sklego_regression_outlier_pos(node),
+        StructuralFix::SklegoSelectorToColumnTransformer => {
+            ml_fixes::sklego_selector_to_column_transformer(node)
+        }
+        StructuralFix::XgboostMoveFitKeywords => ml_fixes::xgboost_move_fit_keywords(node),
+        StructuralFix::FeatureEngRollingShift => ml_fixes::feature_eng_rolling_shift(node, source),
+        StructuralFix::TimeSeriesRandomSplit => ml_fixes::time_series_random_split(node, source),
+
+        StructuralFix::CitationToReferences => {
+            crate::reference_rules::docstring_citation_fix(node, source)
+        }
+    }?;
+    python_edit::validate_edits(edits)
 }

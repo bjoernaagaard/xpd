@@ -188,6 +188,7 @@ pub(crate) fn missing(
                 fix_plan: Some(crate::fix_spec::FixPlanKind::AddProjectDependency),
                 help: pack.page(&check.id),
                 related: Vec::new(),
+                symbol: None,
             })
         })
         .collect())
