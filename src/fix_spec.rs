@@ -322,3 +322,21 @@ pub(crate) fn optimize_refactor_brief(rule: &str) -> FixPlanSpec {
         verify: Some("xpd check <file> --rule optimize".to_owned()),
     }
 }
+
+/// Fallback `RefactorBrief` plan emitted when a Python rule's direct fix declines a complex shape.
+pub(crate) fn rule_refactor_brief(id: &crate::rule_id::RuleId, message: &str) -> FixPlanSpec {
+    let summary = message.trim();
+    let contract = if summary.is_empty() {
+        format!(
+            "Refactor the flagged `{id}` site so the finding clears while preserving observable behavior."
+        )
+    } else {
+        format!(
+            "Resolve `{id}` at the flagged site without changing observable behavior: {summary}"
+        )
+    };
+    FixPlanSpec::RefactorBrief {
+        contract,
+        verify: Some(format!("xpd check <file> --rule {id}")),
+    }
+}

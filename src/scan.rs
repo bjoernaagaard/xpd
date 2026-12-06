@@ -1065,16 +1065,24 @@ fn workspace_fix_level(rule: &Rule) -> Option<Applicability> {
     }
 }
 
-fn ensure_optimize_fallback_plans(found: &mut [Found]) {
+fn ensure_fallback_plans(language: SupportLang, found: &mut [Found]) {
     for finding in found {
-        if finding.id().package() == "optimize"
-            && finding.fix.is_none()
-            && finding.fix_plan.is_none()
+        if finding.id().package() == OWN_PACK
+            || finding.fix.is_some()
+            || finding.raw_issue().fix.is_some()
+            || finding.fix_plan.is_some()
         {
-            let spec = crate::fix_spec::optimize_refactor_brief(finding.id().name());
-            finding.issue.fix_plan = Some(spec.kind());
-            finding.fix_plan = Some(spec);
+            continue;
         }
+        let spec = if finding.id().package() == "optimize" {
+            crate::fix_spec::optimize_refactor_brief(finding.id().name())
+        } else if language == SupportLang::Python {
+            crate::fix_spec::rule_refactor_brief(finding.id(), &finding.raw_issue().message)
+        } else {
+            continue;
+        };
+        finding.issue.fix_plan = Some(spec.kind());
+        finding.fix_plan = Some(spec);
     }
 }
 
@@ -1210,7 +1218,7 @@ fn analyze_parsed(
         append_rust_analyzer_findings(file, parsed, catalog, edits, &mut found);
         if matches!(edits, Edits::Report) {
             parsed.validate(found.iter_mut().map(|finding| &mut finding.fix));
-            ensure_optimize_fallback_plans(&mut found);
+            ensure_fallback_plans(language, &mut found);
         }
     }
     Linted {
