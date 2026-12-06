@@ -413,6 +413,28 @@ impl Catalog {
             .filter(move |rule| rule_matches(pack, rule, version, self.style, &self.filters))
     }
 
+    /// Whether `pack` is a workflow-only pack (`feature-engineering` or `time-series`) explicitly
+    /// selected via `--rule`.
+    pub(crate) fn is_explicit_workflow_pack(&self, pack: &Pack) -> bool {
+        !self.filters.rules.is_empty()
+            && matches!(pack.module.as_str(), "feature-engineering" | "time-series")
+            && self.active_rules(pack).next().is_some()
+    }
+
+    /// Clones embedded packs with a narrower rule filter for targeted workflow verification.
+    pub(crate) fn with_rules_filter(&self, rules: Vec<String>) -> Self {
+        Self {
+            packs: self.packs.clone(),
+            project: None,
+            style: self.style,
+            versions: self.versions.clone(),
+            filters: Filters {
+                rules,
+                severity: self.filters.severity,
+            },
+        }
+    }
+
     /// Versioned-out rules of `pack` that still consume suppression comments.
     pub(crate) fn inactive_rules<'a>(&'a self, pack: &'a Pack) -> impl Iterator<Item = &'a Rule> {
         let version = self.versions.get(&pack.module);

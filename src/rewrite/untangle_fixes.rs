@@ -7,7 +7,6 @@ use std::path::{Path, PathBuf};
 use super::call_edit::CallEditSpec;
 use super::call_edit::apply_call_edit;
 use super::files::ByteEdit;
-use super::plan_apply::find_import_offset;
 use crate::report::Issue;
 use crate::syntax::{Node, Root};
 
@@ -17,62 +16,208 @@ pub(crate) enum UntangleMutation {
     DeleteFile { path: PathBuf },
 }
 
+/// One planned `untangle/*` fix with its rule ID and resulting file mutations.
+pub(crate) struct PlannedUntangle {
+    pub(crate) rule: String,
+    pub(crate) mutations: Vec<UntangleMutation>,
+}
+
 /// Plans deterministic Python workspace mutations for `untangle/*` issues reported by Stage B.
 pub(crate) fn plan_untangle_mutations(
     root: &Path,
     sources: &BTreeMap<PathBuf, Root>,
+    selected: &BTreeSet<PathBuf>,
     issues: &[Issue],
-) -> Vec<UntangleMutation> {
+) -> Vec<PlannedUntangle> {
     let mut out = Vec::new();
-    let mut touched_files: BTreeSet<PathBuf> = BTreeSet::new();
+    let mut exclusive_files: BTreeSet<PathBuf> = BTreeSet::new();
+    let mut batched_edits: BTreeMap<PathBuf, Vec<(String, ByteEdit)>> = BTreeMap::new();
     for issue in issues {
         if issue.id.package() != "untangle" {
             continue;
         }
         let abs = std::fs::canonicalize(root.join(&issue.file))
             .unwrap_or_else(|_| root.join(&issue.file));
-        if touched_files.contains(&abs) {
+        if (!selected.is_empty() && !selected.contains(&abs)) || exclusive_files.contains(&abs) {
             continue;
         }
         let Some(tree) = sources.get(&abs) else {
             continue;
         };
         let line = issue.position.map_or(1, |p| p.line);
+        let rule_id = issue.id.to_string();
         match issue.id.name() {
             "default-argument" => {
                 if let Some(edits) = fix_default_argument(tree, line, &issue.message) {
-                    touched_files.insert(abs.clone());
-                    out.push(UntangleMutation::Edit { path: abs, edits });
+                    push_non_overlapping(&mut batched_edits, &abs, &rule_id, edits);
                 }
             }
             "unreferenced" => {
                 if let Some(edits) = fix_unreferenced_def(tree, line) {
-                    touched_files.insert(abs.clone());
-                    out.push(UntangleMutation::Edit { path: abs, edits });
+                    push_non_overlapping(&mut batched_edits, &abs, &rule_id, edits);
                 }
             }
             "import-cycle" => {
-                if let Some(edits) = fix_type_checking_import_cycle(tree, line) {
-                    touched_files.insert(abs.clone());
-                    out.push(UntangleMutation::Edit { path: abs, edits });
+                let ctx = UntanglePlanCtx {
+                    root,
+                    sources,
+                    selected,
+                    batched_edits: &batched_edits,
+                };
+                if let Some(planned) =
+                    plan_import_cycle_mutation(&ctx, issue, &abs, &rule_id, &mut exclusive_files)
+                {
+                    out.push(planned);
                 }
             }
-            "orphaned-module" => {
-                touched_files.insert(abs.clone());
-                out.push(UntangleMutation::DeleteFile { path: abs });
+            "orphaned-module" if !batched_edits.contains_key(&abs) => {
+                exclusive_files.insert(abs.clone());
+                out.push(PlannedUntangle {
+                    rule: rule_id,
+                    mutations: vec![UntangleMutation::DeleteFile { path: abs }],
+                });
             }
-            "single-use-module" => {
-                if let Some(mut mutations) =
-                    fix_single_use_module(root, sources, &abs, tree, &touched_files)
-                {
-                    touched_files.insert(abs);
-                    out.append(&mut mutations);
+            "single-use-module" if !batched_edits.contains_key(&abs) => {
+                if let Some(planned) = plan_single_use_mutation(
+                    root,
+                    sources,
+                    &abs,
+                    tree,
+                    &rule_id,
+                    &mut exclusive_files,
+                    &batched_edits,
+                ) {
+                    out.push(planned);
                 }
             }
             _ => {}
         }
     }
+    flush_batched_edits(batched_edits, &mut out);
     out
+}
+
+struct UntanglePlanCtx<'a> {
+    root: &'a Path,
+    sources: &'a BTreeMap<PathBuf, Root>,
+    selected: &'a BTreeSet<PathBuf>,
+    batched_edits: &'a BTreeMap<PathBuf, Vec<(String, ByteEdit)>>,
+}
+
+fn plan_import_cycle_mutation(
+    ctx: &UntanglePlanCtx<'_>,
+    issue: &Issue,
+    abs: &Path,
+    rule_id: &str,
+    exclusive_files: &mut BTreeSet<PathBuf>,
+) -> Option<PlannedUntangle> {
+    let mut candidates = vec![(abs.to_path_buf(), issue.position.map(|p| p.line))];
+    for rel in &issue.related {
+        let rel_abs = std::fs::canonicalize(ctx.root.join(&rel.file))
+            .unwrap_or_else(|_| ctx.root.join(&rel.file));
+        candidates.push((rel_abs, rel.position.map(|p| p.line)));
+    }
+    for (cand_abs, cand_line) in candidates {
+        if (!ctx.selected.is_empty() && !ctx.selected.contains(&cand_abs))
+            || exclusive_files.contains(&cand_abs)
+            || ctx.batched_edits.contains_key(&cand_abs)
+        {
+            continue;
+        }
+        let Some(cand_tree) = ctx.sources.get(&cand_abs) else {
+            continue;
+        };
+        if let Some(edits) = fix_type_checking_import_cycle(cand_tree, cand_line) {
+            exclusive_files.insert(cand_abs.clone());
+            return Some(PlannedUntangle {
+                rule: rule_id.to_owned(),
+                mutations: vec![UntangleMutation::Edit {
+                    path: cand_abs,
+                    edits,
+                }],
+            });
+        }
+    }
+    None
+}
+
+fn plan_single_use_mutation(
+    root: &Path,
+    sources: &BTreeMap<PathBuf, Root>,
+    abs: &Path,
+    tree: &Root,
+    rule_id: &str,
+    exclusive_files: &mut BTreeSet<PathBuf>,
+    batched_edits: &BTreeMap<PathBuf, Vec<(String, ByteEdit)>>,
+) -> Option<PlannedUntangle> {
+    let mutations = fix_single_use_module(root, sources, abs, tree, exclusive_files)?;
+    let touches_batched = mutations.iter().any(|m| match m {
+        UntangleMutation::Edit { path, .. } | UntangleMutation::DeleteFile { path } => {
+            batched_edits.contains_key(path)
+        }
+    });
+    if touches_batched {
+        return None;
+    }
+    for m in &mutations {
+        match m {
+            UntangleMutation::Edit { path, .. } | UntangleMutation::DeleteFile { path } => {
+                exclusive_files.insert(path.clone());
+            }
+        }
+    }
+    Some(PlannedUntangle {
+        rule: rule_id.to_owned(),
+        mutations,
+    })
+}
+
+fn flush_batched_edits(
+    batched_edits: BTreeMap<PathBuf, Vec<(String, ByteEdit)>>,
+    out: &mut Vec<PlannedUntangle>,
+) {
+    for (path, items) in batched_edits {
+        let mut by_rule: BTreeMap<String, Vec<ByteEdit>> = BTreeMap::new();
+        for (rule, edit) in items {
+            by_rule.entry(rule).or_default().push(edit);
+        }
+        let mut all_edits = Vec::new();
+        let mut primary_rule = String::new();
+        for (rule, edits) in by_rule {
+            if primary_rule.is_empty() {
+                primary_rule = rule;
+            }
+            all_edits.extend(edits);
+        }
+        if !all_edits.is_empty() {
+            out.push(PlannedUntangle {
+                rule: primary_rule,
+                mutations: vec![UntangleMutation::Edit {
+                    path,
+                    edits: all_edits,
+                }],
+            });
+        }
+    }
+}
+
+fn push_non_overlapping(
+    batched: &mut BTreeMap<PathBuf, Vec<(String, ByteEdit)>>,
+    path: &Path,
+    rule_id: &str,
+    edits: Vec<ByteEdit>,
+) {
+    let entry = batched.entry(path.to_path_buf()).or_default();
+    let overlaps = edits.iter().any(|cand| {
+        entry
+            .iter()
+            .any(|(_, existing)| cand.start < existing.end && existing.start < cand.end)
+    });
+    if !overlaps {
+        for edit in edits {
+            entry.push((rule_id.to_owned(), edit));
+        }
+    }
 }
 
 fn line_range(src: &str, line: usize) -> Option<std::ops::Range<usize>> {
@@ -160,34 +305,38 @@ fn fix_unreferenced_def(tree: &Root, line: usize) -> Option<Vec<ByteEdit>> {
     None
 }
 
-fn fix_type_checking_import_cycle(tree: &Root, line: usize) -> Option<Vec<ByteEdit>> {
+fn fix_type_checking_import_cycle(tree: &Root, line: Option<usize>) -> Option<Vec<ByteEdit>> {
     let src = tree.source();
-    let span = line_range(src, line)?;
+    let span = line.and_then(|l| line_range(src, l));
     let import_stmt = tree.root().children().find(|n| {
-        matches!(
+        if !matches!(
             n.kind().as_ref(),
             "import_statement" | "import_from_statement"
-        ) && n.range().start >= span.start
-            && n.range().start < span.end
+        ) {
+            return false;
+        }
+        if let Some(ref s) = span
+            && !(n.range().start >= s.start && n.range().start < s.end)
+        {
+            return false;
+        }
+        let imported = imported_identifiers(n);
+        !imported.is_empty() && all_uses_in_annotations(tree, n, &imported)
     })?;
-    let imported = imported_identifiers(&import_stmt);
-    if imported.is_empty() || !all_uses_in_annotations(tree, &import_stmt, &imported) {
-        return None;
-    }
     let mut edits = Vec::new();
+    let future_pos = future_import_offset(tree, src);
+    let mut prefix_insert = String::new();
     if !src.contains("from __future__ import annotations") {
-        edits.push(ByteEdit {
-            start: 0,
-            end: 0,
-            replacement: "from __future__ import annotations\n".to_owned(),
-        });
+        prefix_insert.push_str("from __future__ import annotations\n");
     }
     if !src.contains("TYPE_CHECKING") {
-        let pos = find_import_offset(tree, src);
+        prefix_insert.push_str("from typing import TYPE_CHECKING\n");
+    }
+    if !prefix_insert.is_empty() {
         edits.push(ByteEdit {
-            start: pos,
-            end: pos,
-            replacement: "from typing import TYPE_CHECKING\n".to_owned(),
+            start: future_pos,
+            end: future_pos,
+            replacement: prefix_insert,
         });
     }
     let text = &src[import_stmt.range()];
@@ -197,6 +346,26 @@ fn fix_type_checking_import_cycle(tree: &Root, line: usize) -> Option<Vec<ByteEd
         replacement: format!("if TYPE_CHECKING:\n    {text}"),
     });
     Some(edits)
+}
+
+fn future_import_offset(tree: &Root, src: &str) -> usize {
+    for child in tree.root().children() {
+        if child.kind() == "comment" {
+            continue;
+        }
+        if child.kind() == "expression_statement"
+            && child
+                .named_children()
+                .next()
+                .is_some_and(|n| n.kind() == "string")
+        {
+            let end = child.range().end;
+            let nl = src[end..].find('\n').map_or(src.len(), |d| end + d + 1);
+            return nl;
+        }
+        break;
+    }
+    0
 }
 
 fn imported_identifiers(stmt: &Node<'_>) -> BTreeSet<String> {
@@ -218,6 +387,7 @@ fn imported_identifiers(stmt: &Node<'_>) -> BTreeSet<String> {
 
 fn all_uses_in_annotations(tree: &Root, import_stmt: &Node<'_>, names: &BTreeSet<String>) -> bool {
     let skip = import_stmt.range();
+    let mut saw_use = false;
     for ident in tree.root().dfs() {
         if ident.kind() != "identifier"
             || skip.contains(&ident.range().start)
@@ -229,8 +399,9 @@ fn all_uses_in_annotations(tree: &Root, import_stmt: &Node<'_>, names: &BTreeSet
         if !in_type {
             return false;
         }
+        saw_use = true;
     }
-    true
+    saw_use
 }
 
 fn fix_single_use_module(

@@ -100,3 +100,13 @@ async def load_solar_forecast(client, start: pd.Timestamp, end: pd.Timestamp) ->
     frame = pd.DataFrame.from_records(rows).set_index("timestamp").sort_index()
     await client.cache_put("solar_forecast", start, end, frame)
     return frame
+
+
+def record_region_totals(sink: dict[str, int], values: dict[str, int]) -> dict[str, int]:  # xpd: repeated-block
+    raw = values.get("north_in", 0)
+    sink["north_out"] = raw * 2
+    raw = values.get("south_in", 0)
+    sink["south_out"] = raw * 2
+    raw = values.get("east_in", 0)
+    sink["east_out"] = raw * 2
+    return sink

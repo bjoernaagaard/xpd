@@ -106,11 +106,12 @@ pub(super) fn node_line(node: &Node<'_>) -> usize {
 /// Extracts syntax, import, call, branch, and local finding facts for one Python module.
 pub(super) fn extract_module_facts(
     path: &Path,
+    zone_path: &Path,
     root: &Root,
     text: &str,
     exists: impl Fn(&Path) -> bool,
 ) -> ModuleFacts {
-    let zone = classify_file_zone(path);
+    let zone = classify_file_zone(zone_path);
     let module_root = root.root();
     let top_summary = inspect_top_level(&module_root);
     let mut facts = ModuleFacts {

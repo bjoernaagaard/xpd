@@ -298,6 +298,59 @@ pub(crate) fn run(
     })
 }
 
+/// Evaluates Stage B workspace rules purely in memory relative to `root` (without disk cache or
+/// walking up to a parent Git root). Used by workspace codemods and `verify-fixes`.
+pub(crate) fn run_in_memory(
+    root: &Path,
+    catalog: &Catalog,
+    files: &[PathBuf],
+    sources: &[Option<String>],
+) -> Result<WorkspacePass> {
+    if files.is_empty() {
+        return Ok(WorkspacePass::default());
+    }
+    let Some((pack, active_rules)) = active_untangle_rules(catalog) else {
+        return Ok(WorkspacePass::default());
+    };
+    let (entries, by_shown) = collect_workspace_entries(files, sources);
+    if entries.is_empty() {
+        return Ok(WorkspacePass::default());
+    }
+    let tree = Tree {
+        top: None,
+        shown_from: Some(root),
+    };
+    let resolved_paths = vec![root.to_path_buf()];
+    let listing = Listing::of(&resolved_paths, tree, None, "HEAD")?;
+    let mut stored_facts = StoredFactsCache::default();
+    let (all_facts, _) = resolve_workspace_facts(root, &entries, tree, &listing, &mut stored_facts);
+    let defaults_mode = if active_rules.contains_key("default-argument") {
+        untangle::DefaultArgsMode::Include
+    } else {
+        untangle::DefaultArgsMode::Skip
+    };
+    let diagnostics = untangle::evaluate_workspace_graph(all_facts, tree, &listing, defaults_mode)?;
+    let (mut issues, consumed_suppressions) = build_workspace_issues(
+        diagnostics,
+        pack,
+        catalog,
+        &active_rules,
+        files,
+        sources,
+        &by_shown,
+    );
+    issues.sort_by(|a, b| {
+        a.file
+            .cmp(&b.file)
+            .then_with(|| a.position.cmp(&b.position))
+            .then_with(|| a.id.to_string().cmp(&b.id.to_string()))
+    });
+    Ok(WorkspacePass {
+        issues,
+        consumed_suppressions,
+    })
+}
+
 fn collect_workspace_entries<'a>(
     files: &'a [PathBuf],
     sources: &'a [Option<String>],

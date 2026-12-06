@@ -1301,6 +1301,9 @@ fn pandas_filter_ladder(
     let mut conds = vec![extract_filter_step(first, &df_name)?];
     let mut last_end = first.range().end;
     for next in first.next_all() {
+        if next.kind() == "comment" {
+            continue;
+        }
         let Some(cond) = extract_filter_step(&next, &df_name) else {
             break;
         };
@@ -1867,6 +1870,9 @@ fn pandas_reassign_ladder(
     let mut steps = vec![extract_reassign_method_step(first, &df_name, source)?];
     let mut last_end = first.range().end;
     for next in first.next_all() {
+        if next.kind() == "comment" {
+            continue;
+        }
         let Some(step) = extract_reassign_method_step(&next, &df_name, source) else {
             break;
         };
@@ -2881,44 +2887,73 @@ fn pandas_repeat_rows_cross_merge(
     matched: &NodeMatch<'_, StrDoc<SupportLang>>,
     index: &FileIndex<'_>,
 ) -> Option<Vec<Replacement>> {
-    let (frame_name, n_expr, out_name, stmt1) = extract_repeat_reset_stmt(matched)?;
-    let stmt2 = stmt1
-        .next()
-        .filter(|n| n.kind() == "expression_statement")?;
-    let assign2 = stmt2
-        .named_children()
-        .next()
-        .filter(|n| n.kind() == "assignment")?;
-    let lhs2 = assign2.field("left").filter(|l| l.kind() == "subscript")?;
-    if lhs2.field("value")?.text() != out_name {
-        return None;
-    }
-    let col_lit = lhs2.field("subscript")?;
-    string_literal(&col_lit)?;
-    let tile_call = assign2.field("right").filter(|r| r.kind() == "call")?;
-    let (Some(np_alias), tile_attr) = split_callee(&tile_call.field("function")?)? else {
-        return None;
-    };
-    if !matches!(np_alias.as_str(), "np" | "numpy") || tile_attr != "tile" {
-        return None;
-    }
-    let (t_pos, t_kw) = call_args(&tile_call)?;
-    if !t_kw.is_empty() || t_pos.len() != 2 {
-        return None;
-    }
-    let arange_ok = t_pos[0].text() == format!("{np_alias}.arange({n_expr})")
-        || t_pos[0].text() == format!("range({n_expr})");
-    if !arange_ok || t_pos[1].text() != format!("len({frame_name})") {
-        return None;
-    }
     let pd_alias = module_alias(index, "pandas", "pd");
+    if let Some((frame_name, n_expr, out_name, stmt1)) = extract_repeat_reset_stmt(matched)
+        && let Some(stmt2) = stmt1.next().filter(|n| n.kind() == "expression_statement")
+        && let Some(assign2) = stmt2
+            .named_children()
+            .next()
+            .filter(|n| n.kind() == "assignment")
+        && let Some(lhs2) = assign2.field("left").filter(|l| l.kind() == "subscript")
+        && lhs2.field("value").is_some_and(|v| v.text() == out_name)
+        && let Some(col_lit) = lhs2.field("subscript")
+        && string_literal(&col_lit).is_some()
+        && let Some(tile_call) = assign2.field("right").filter(|r| r.kind() == "call")
+        && let Some((Some(np_alias), tile_attr)) =
+            tile_call.field("function").and_then(|f| split_callee(&f))
+        && matches!(np_alias.as_str(), "np" | "numpy")
+        && tile_attr == "tile"
+        && let Some((t_pos, t_kw)) = call_args(&tile_call)
+        && t_kw.is_empty()
+        && t_pos.len() == 2
+        && (t_pos[0].text() == format!("{np_alias}.arange({n_expr})")
+            || t_pos[0].text() == format!("range({n_expr})"))
+        && t_pos[1].text() == format!("len({frame_name})")
+    {
+        return Some(vec![Replacement {
+            range: stmt1.range().start..stmt2.range().end,
+            text: format!(
+                "{out_name} = {frame_name}.merge({pd_alias}.DataFrame({{{}: {np_alias}.arange({n_expr})}}), how=\"cross\")",
+                col_lit.text()
+            ),
+        }]);
+    }
+    let (frame_name, n_expr) = extract_standalone_repeat_loc(matched)?;
     Some(vec![Replacement {
-        range: stmt1.range().start..stmt2.range().end,
+        range: matched.range(),
         text: format!(
-            "{out_name} = {frame_name}.merge({pd_alias}.DataFrame({{{}: {np_alias}.arange({n_expr})}}), how=\"cross\")",
-            col_lit.text()
+            "{frame_name}.merge({pd_alias}.DataFrame({{\"position\": range({n_expr})}}), how=\"cross\")"
         ),
     }])
+}
+
+fn extract_standalone_repeat_loc(sub: &Node<'_>) -> Option<(String, String)> {
+    if sub.kind() != "subscript" {
+        return None;
+    }
+    let loc_attr = sub.field("value").filter(|v| v.kind() == "attribute")?;
+    if loc_attr.field("attribute")?.text() != "loc" {
+        return None;
+    }
+    let frame_name = loc_attr.field("object")?.text().into_owned();
+    let repeat_call = sub.field("subscript").filter(|s| s.kind() == "call")?;
+    let rep_fn = repeat_call
+        .field("function")
+        .filter(|f| f.kind() == "attribute")?;
+    if rep_fn.field("attribute")?.text() != "repeat" {
+        return None;
+    }
+    let idx_attr = rep_fn.field("object").filter(|o| o.kind() == "attribute")?;
+    if idx_attr.field("attribute")?.text() != "index"
+        || idx_attr.field("object")?.text() != frame_name
+    {
+        return None;
+    }
+    let (rep_pos, rep_kw) = call_args(&repeat_call)?;
+    if !rep_kw.is_empty() || rep_pos.len() != 1 {
+        return None;
+    }
+    Some((frame_name, rep_pos[0].text().into_owned()))
 }
 
 fn extract_repeat_reset_stmt<'t>(sub: &Node<'t>) -> Option<(String, String, String, Node<'t>)> {

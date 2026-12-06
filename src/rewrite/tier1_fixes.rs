@@ -1228,9 +1228,6 @@ fn rename_import_alias(
     alias_replacement: &str,
     index: &FileIndex<'_>,
 ) -> Option<Vec<Replacement>> {
-    if index.wildcard {
-        return None;
-    }
     let parent = import_stmt.parent()?;
     let scope = if parent.kind() == "module" {
         parent
@@ -1242,6 +1239,9 @@ fn rename_import_alias(
     } else {
         return None;
     };
+    if scope.dfs().any(|node| node.kind() == "wildcard_import") {
+        return None;
+    }
     scope_allows_rewrite(&scope)?;
     let old_name = alias_node.text().into_owned();
     let scope_range = scope.range();
@@ -1406,13 +1406,20 @@ fn plotly_sentence_case_title(matched: &Node<'_>) -> Option<Vec<Replacement>> {
     }])
 }
 
-/// Fix 17: Adds `seed=0` to unseeded `pymoo.optimize.minimize(...)` calls and removes `np.random.seed(...)`.
+/// Fix 17: Adds `seed=0` to unseeded `pymoo.optimize.minimize(...)` calls (removing
+/// `np.random.seed(...)`) or rewrites global `np.random.<fn>` calls inside `_do(...)` to use
+/// `random_state`.
 fn pymoo_seed_minimize(matched: &Node<'_>, source: &str) -> Option<Vec<Replacement>> {
-    let seed_call = target_call(matched)?;
-    let func = seed_call.field("function")?;
-    if !func.text().ends_with(".random.seed") {
-        return None;
+    let call = target_call(matched)?;
+    let func = call.field("function")?;
+    let func_text = func.text();
+    if func_text.ends_with(".random.seed") {
+        return pymoo_seed_minimize_doc1(&call, source);
     }
+    pymoo_operator_random_state(&call, &func, source)
+}
+
+fn pymoo_seed_minimize_doc1(seed_call: &Node<'_>, source: &str) -> Option<Vec<Replacement>> {
     let seed_stmt = seed_call.parent()?;
     if seed_stmt.kind() != "expression_statement" || non_comment_children(&seed_stmt).len() != 1 {
         return None;
@@ -1443,6 +1450,54 @@ fn pymoo_seed_minimize(matched: &Node<'_>, source: &str) -> Option<Vec<Replaceme
         return None;
     }
     edits.push(delete_statement_or_pass(&seed_stmt, source)?);
+    finalize(edits)
+}
+
+fn pymoo_operator_random_state(
+    call: &Node<'_>,
+    func: &Node<'_>,
+    source: &str,
+) -> Option<Vec<Replacement>> {
+    if func.kind() != "attribute" {
+        return None;
+    }
+    let obj = func.field("object")?;
+    if !matches!(obj.text().as_ref(), "np.random" | "numpy.random") {
+        return None;
+    }
+    let do_fn = call.ancestors().find(|anc| {
+        anc.kind() == "function_definition" && anc.field("name").is_some_and(|n| n.text() == "_do")
+    })?;
+    let params = do_fn.field("parameters")?;
+    let mut edits = vec![Replacement {
+        range: obj.range(),
+        text: "random_state".to_owned(),
+    }];
+    let has_rs = params
+        .dfs()
+        .any(|n| n.kind() == "identifier" && n.text() == "random_state");
+    if !has_rs {
+        let param_items = non_comment_children(&params);
+        let insert_at = param_items
+            .iter()
+            .find(|p| p.kind() == "dictionary_splat_pattern")
+            .map(|p| (p.range().start, "random_state=None, "))
+            .or_else(|| {
+                let close = params.range().end.checked_sub(1)?;
+                let prefix = if param_items.is_empty() {
+                    "random_state=None"
+                } else if source[..close].trim_end().ends_with(',') {
+                    " random_state=None"
+                } else {
+                    ", random_state=None"
+                };
+                Some((close, prefix))
+            })?;
+        edits.push(Replacement {
+            range: insert_at.0..insert_at.0,
+            text: insert_at.1.to_owned(),
+        });
+    }
     finalize(edits)
 }
 

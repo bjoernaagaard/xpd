@@ -76,9 +76,13 @@ pub(crate) fn extract_workspace_file(
 ) -> WorkspaceFileFacts {
     let root = syntax::parse_as(text, language);
     let python = (language == SupportLang::Python).then(|| {
-        python_facts::extract_module_facts(&absolute, &root, text, |candidate| {
-            listing.exists(candidate)
-        })
+        python_facts::extract_module_facts(
+            &absolute,
+            std::path::Path::new(&shown),
+            &root,
+            text,
+            |candidate| listing.exists(candidate),
+        )
     });
     let defaults =
         (language == SupportLang::Python).then(|| redundancy::extract_default_arg_facts(&root));

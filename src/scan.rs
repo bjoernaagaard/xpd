@@ -326,6 +326,10 @@ pub(crate) struct ScanCache<'c> {
 }
 
 impl<'c> ScanCache<'c> {
+    pub(crate) fn catalog(&self) -> &'c Catalog {
+        self.catalog
+    }
+
     pub(crate) fn new(catalog: &'c Catalog) -> Self {
         Self::with_package_checks(catalog, PackageCheckScope::All)
     }
@@ -795,12 +799,11 @@ impl ScanCache<'_> {
         let mut count = 0;
         let settings = Settings::default();
         for _ in 0..MAX_FIX_PASSES {
-            if !self
-                .catalog
-                .packs
-                .iter()
-                .any(|pack| pack.may_apply(&source, language))
-            {
+            if !self.catalog.packs.iter().any(|pack| {
+                pack.may_apply(&source, language)
+                    || (language == SupportLang::Python
+                        && self.catalog.is_explicit_workflow_pack(pack))
+            }) {
                 return Some((Fixed::Converged { source, count }, Linted::default()));
             }
             let root = parse_as(&source, language);
@@ -864,12 +867,10 @@ impl ScanCache<'_> {
         python_hint: PythonHint,
     ) -> Linted {
         let language = language_of(file.path);
-        if !self
-            .catalog
-            .packs
-            .iter()
-            .any(|pack| pack.may_apply(src, language))
-        {
+        if !self.catalog.packs.iter().any(|pack| {
+            pack.may_apply(src, language)
+                || (language == SupportLang::Python && self.catalog.is_explicit_workflow_pack(pack))
+        }) {
             return Linted::default();
         }
         let root = parse_as(src, language);
@@ -898,12 +899,10 @@ impl ScanCache<'_> {
         mode: ReportMode,
     ) -> Linted {
         let language = language_of(file.path);
-        if !self
-            .catalog
-            .packs
-            .iter()
-            .any(|pack| pack.may_apply(src, language))
-        {
+        if !self.catalog.packs.iter().any(|pack| {
+            pack.may_apply(src, language)
+                || (language == SupportLang::Python && self.catalog.is_explicit_workflow_pack(pack))
+        }) {
             return Linted::default();
         }
         analyze_parsed(
@@ -1193,9 +1192,13 @@ fn analyze_parsed(
             push_matched_found(&mut found, rule, &m, src, issue, fix, mode);
         }
     }
-    if matches!(edits, Edits::Report) && mode == ReportMode::Full {
-        append_rust_analyzer_findings(file, parsed, catalog, &mut found);
-        parsed.validate(found.iter_mut().map(|finding| &mut finding.fix));
+    if mode == ReportMode::Full
+        && (matches!(edits, Edits::Report) || matches!(edits, Edits::Apply(Applicability::Unsafe)))
+    {
+        append_rust_analyzer_findings(file, parsed, catalog, edits, &mut found);
+        if matches!(edits, Edits::Report) {
+            parsed.validate(found.iter_mut().map(|finding| &mut finding.fix));
+        }
     }
     Linted {
         found,
@@ -1323,6 +1326,7 @@ fn append_rust_analyzer_findings(
     file: File<'_>,
     parsed: &Parsed<'_>,
     catalog: &Catalog,
+    edits: Edits,
     found: &mut Vec<Found>,
 ) {
     let src = parsed.src;
@@ -1336,6 +1340,15 @@ fn append_rust_analyzer_findings(
     let suppressions = src
         .contains("ast-grep-ignore")
         .then(|| FileSuppressions::parse(src, language));
+    let optimize_pass = if matches!(edits, Edits::Apply(_))
+        && found
+            .iter()
+            .any(|item| item.fix.as_ref().is_some_and(|f| edits.includes(f.level)))
+    {
+        OptimizePass::Defer
+    } else {
+        OptimizePass::Run
+    };
     let mut sink = RustAnalyzerSink {
         file,
         src,
@@ -1345,22 +1358,24 @@ fn append_rust_analyzer_findings(
         found,
     };
 
-    push_optimize_and_harden(&mut sink, file, parsed, catalog, &existing_by_line);
-    if language != SupportLang::Python
+    push_optimize_and_harden(
+        &mut sink,
+        file,
+        parsed,
+        catalog,
+        edits,
+        optimize_pass,
+        &existing_by_line,
+    );
+    if matches!(edits, Edits::Report)
+        && language != SupportLang::Python
         && let Some((pack, rules)) = active_pack_rules(catalog, "python")
     {
         for (rule_name, line, message) in
             crate::discover::check_non_python_file(file.path, language, parsed.root)
         {
             if let Some(&rule) = rules.get(rule_name) {
-                let fix = crate::rewrite::native_fixes::harden_fix(
-                    rule_name,
-                    language,
-                    parsed.root,
-                    src,
-                    line,
-                );
-                sink.push_with_fix(pack, rule, &[line], message, fix);
+                sink.push_with_fix(pack, rule, &[line], message, None);
             }
         }
     }
@@ -1377,16 +1392,26 @@ fn append_rust_analyzer_findings(
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum OptimizePass {
+    Run,
+    Defer,
+}
+
 fn push_optimize_and_harden(
     sink: &mut RustAnalyzerSink<'_>,
     file: File<'_>,
     parsed: &Parsed<'_>,
     catalog: &Catalog,
+    edits: Edits,
+    optimize_pass: OptimizePass,
     existing_by_line: &HashMap<usize, Vec<(String, String)>>,
 ) {
     let language = parsed.language;
     let src = parsed.src;
-    if let Some((pack, rules)) = active_pack_rules(catalog, "optimize") {
+    if optimize_pass == OptimizePass::Run
+        && let Some((pack, rules)) = active_pack_rules(catalog, "optimize")
+    {
         for (rule_name, lines, message) in
             crate::optimize::check_file(file.path, language, parsed.root)
         {
@@ -1411,7 +1436,9 @@ fn push_optimize_and_harden(
                     parsed.root,
                     src,
                     &lines,
-                );
+                    &message,
+                )
+                .filter(|f| edits.includes(f.level));
                 sink.push_with_fix(pack, rule, &lines, message, fix);
             }
         }
@@ -1441,7 +1468,8 @@ fn push_optimize_and_harden(
                     parsed.root,
                     src,
                     line,
-                );
+                )
+                .filter(|f| edits.includes(f.level));
                 sink.push_with_fix(pack, rule, &[line], message, fix);
             }
         }
@@ -1785,8 +1813,10 @@ impl<'s> Parsed<'s> {
                 .iter()
                 .enumerate()
                 .filter_map(|(i, pack)| {
-                    pack.applies(self.root, self.src, self.language, imported)
-                        .then_some(i)
+                    (pack.applies(self.root, self.src, self.language, imported)
+                        || (self.language == SupportLang::Python
+                            && catalog.is_explicit_workflow_pack(pack)))
+                    .then_some(i)
                 })
                 .collect()
         })
@@ -2080,6 +2110,32 @@ impl FixContext<'_, '_> {
     }
 }
 
+fn is_non_variable_occurrence(node: &Node<'_>) -> bool {
+    if let Some(parent) = node.parent() {
+        let kind = parent.kind();
+        if kind == "attribute"
+            && parent
+                .field("attribute")
+                .is_some_and(|attr| attr.range() == node.range())
+        {
+            return true;
+        }
+        if kind == "keyword_argument"
+            && parent
+                .field("name")
+                .is_some_and(|kw| kw.range() == node.range())
+        {
+            return true;
+        }
+    }
+    node.ancestors().any(|anc| {
+        anc.kind() == "import_from_statement"
+            && anc
+                .field("module_name")
+                .is_some_and(|m| m.range().contains(&node.range().start))
+    })
+}
+
 /// Reuse a direct module import that precedes the fix and is the only binding of the name.
 /// Otherwise insert an import only when the name is unused throughout the file.
 fn requires_import(index: &FileIndex<'_>, name: &Unbound<'_>, before: usize) -> Option<bool> {
@@ -2089,10 +2145,10 @@ fn requires_import(index: &FileIndex<'_>, name: &Unbound<'_>, before: usize) -> 
     };
     let mut imported = false;
     let mut seen = false;
-    if index.wildcard {
-        return None;
-    }
     for node in index.occurrences(name.name) {
+        if is_non_variable_occurrence(node) {
+            continue;
+        }
         seen = true;
         if !crate::names::is_bound(node) && !crate::names::is_parameter_name(node) {
             continue;
@@ -2111,8 +2167,10 @@ fn requires_import(index: &FileIndex<'_>, name: &Unbound<'_>, before: usize) -> 
         }
         imported = true;
     }
-    if imported || !seen {
-        Some(!imported)
+    if imported {
+        Some(false)
+    } else if !seen && !index.wildcard {
+        Some(true)
     } else {
         None
     }

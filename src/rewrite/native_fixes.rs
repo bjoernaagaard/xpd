@@ -15,6 +15,7 @@ pub(crate) fn optimize_fix(
     root: &Root,
     src: &str,
     lines: &[usize],
+    message: &str,
 ) -> Option<Fix> {
     if language != SupportLang::Python {
         return None;
@@ -23,9 +24,9 @@ pub(crate) fn optimize_fix(
     let replacements = match rule {
         "materialized-for-one" => fix_materialized_for_one(root, src, primary_line)?,
         "linear-scan-in-loop" => fix_linear_scan_in_loop(root, src, primary_line)?,
-        "loop-invariant-call" => fix_loop_invariant_call(root, src, primary_line)?,
-        "repeated-call" => fix_repeated_expr(root, src, lines, RepeatKind::Call)?,
-        "repeated-mask" => fix_repeated_expr(root, src, lines, RepeatKind::Mask)?,
+        "loop-invariant-call" => fix_loop_invariant_call(root, src, primary_line, message)?,
+        "repeated-call" => fix_repeated_expr(root, src, lines, RepeatKind::Call, message)?,
+        "repeated-mask" => fix_repeated_expr(root, src, lines, RepeatKind::Mask, message)?,
         _ => return None,
     };
     build_fix(Applicability::Unsafe, replacements)
@@ -268,10 +269,51 @@ fn fix_linear_scan_in_loop(root: &Root, src: &str, line: usize) -> Option<Vec<Re
     None
 }
 
-fn fix_loop_invariant_call(root: &Root, src: &str, line: usize) -> Option<Vec<Replacement>> {
+fn backtick_expr(message: &str) -> Option<&str> {
+    let (_, rest) = message.split_once('`')?;
+    let (expr, _) = rest.split_once('`')?;
+    (!expr.is_empty()).then_some(expr)
+}
+
+fn loop_bound_names(loop_node: &Node<'_>) -> BTreeSet<String> {
+    let mut names = BTreeSet::new();
+    for node in loop_node.dfs() {
+        if node.kind() == "identifier"
+            && (crate::names::is_bound(&node) || crate::names::is_parameter_name(&node))
+        {
+            names.insert(node.text().into_owned());
+        }
+    }
+    names
+}
+
+fn uses_any_name(expr: &Node<'_>, forbidden: &BTreeSet<String>) -> bool {
+    expr.dfs().any(|n| {
+        if n.kind() != "identifier" || !forbidden.contains(n.text().as_ref()) {
+            return false;
+        }
+        !n.parent().is_some_and(|p| {
+            (p.kind() == "attribute"
+                && p.field("attribute").is_some_and(|a| a.range() == n.range()))
+                || (p.kind() == "keyword_argument"
+                    && p.field("name").is_some_and(|k| k.range() == n.range()))
+        })
+    })
+}
+
+fn fix_loop_invariant_call(
+    root: &Root,
+    src: &str,
+    line: usize,
+    message: &str,
+) -> Option<Vec<Replacement>> {
     let span = line_range(src, line)?;
+    let target = backtick_expr(message)?;
     let call = root.root().dfs().find(|n| {
-        n.kind() == "call" && n.range().start >= span.start && n.range().start < span.end
+        n.kind() == "call"
+            && n.range().start >= span.start
+            && n.range().start < span.end
+            && n.text() == target
     })?;
     let loop_node = call.ancestors().find(|a| a.kind() == "for_statement")?;
     if call
@@ -284,6 +326,10 @@ fn fix_loop_invariant_call(root: &Root, src: &str, line: usize) -> Option<Vec<Re
             )
         })
     {
+        return None;
+    }
+    let bound_in_loop = loop_bound_names(&loop_node);
+    if uses_any_name(&call, &bound_in_loop) {
         return None;
     }
     let indent = line_indent(src, loop_node.range().start);
@@ -311,10 +357,12 @@ fn fix_repeated_expr(
     src: &str,
     lines: &[usize],
     kind: RepeatKind,
+    message: &str,
 ) -> Option<Vec<Replacement>> {
     if lines.len() < 2 {
         return None;
     }
+    let target = backtick_expr(message);
     let first_span = line_range(src, lines[0])?;
     let candidate_nodes: Vec<Node<'_>> = root
         .root()
@@ -324,10 +372,13 @@ fn fix_repeated_expr(
                 RepeatKind::Call => n.kind() == "call",
                 RepeatKind::Mask => matches!(
                     n.kind().as_ref(),
-                    "comparison_operator" | "boolean_operator"
+                    "subscript" | "comparison_operator" | "boolean_operator"
                 ),
             };
-            matches_kind && n.range().start >= first_span.start && n.range().start < first_span.end
+            matches_kind
+                && n.range().start >= first_span.start
+                && n.range().start < first_span.end
+                && target.is_none_or(|t| n.text() == t)
         })
         .collect();
     for cand in candidate_nodes {

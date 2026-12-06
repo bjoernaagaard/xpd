@@ -415,22 +415,66 @@ fn collapse_repeated_group(
     let template_start = first_stmt.range().start;
     let template_end = stmts.get(first_start + group.group_size - 1)?.range().end;
     let template_raw = &source[template_start..template_end];
-    let quoted_double = format!("\"{first_part}\"");
-    let quoted_single = format!("'{first_part}'");
-    if !template_raw.contains(&quoted_double) && !template_raw.contains(&quoted_single) {
-        return None;
-    }
     let line_start = source[..template_start].rfind('\n').map_or(0, |p| p + 1);
     let indent = &source[line_start..template_start];
     if indent.bytes().any(|b| b != b' ' && b != b'\t') {
         return None;
     }
-    let body_replaced = template_raw
-        .replace(&quoted_double, "_part")
-        .replace(&quoted_single, "_part");
-    if body_replaced.contains(first_part) {
-        return None;
+    let parts_tuple = group
+        .parts
+        .iter()
+        .map(|p| format!("{p:?}"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let quoted_double = format!("\"{first_part}\"");
+    let quoted_single = format!("'{first_part}'");
+    if template_raw.contains(&quoted_double) || template_raw.contains(&quoted_single) {
+        let body_replaced = template_raw
+            .replace(&quoted_double, "part")
+            .replace(&quoted_single, "part");
+        if !body_replaced.contains(first_part) {
+            return Some(format_loop_replacement(
+                template_start,
+                last_stmt.range().end,
+                &body_replaced,
+                indent,
+                &parts_tuple,
+            ));
+        }
     }
+    if let Some(body_replaced) = rewrite_string_affix_block(
+        &stmts[first_start..first_start + group.group_size],
+        template_start,
+        template_end,
+        first_part,
+        source,
+    ) {
+        return Some(format_loop_replacement(
+            template_start,
+            last_stmt.range().end,
+            &body_replaced,
+            indent,
+            &parts_tuple,
+        ));
+    }
+    collapse_assign_echo_group(
+        &stmts,
+        first_start,
+        last_end_idx,
+        group,
+        indent,
+        &parts_tuple,
+        source,
+    )
+}
+
+fn format_loop_replacement(
+    start: usize,
+    end: usize,
+    body_replaced: &str,
+    indent: &str,
+    parts_tuple: &str,
+) -> crate::scan::Replacement {
     let mut loop_body = String::new();
     for (idx, line) in body_replaced.lines().enumerate() {
         let trimmed = if idx == 0 {
@@ -445,20 +489,218 @@ fn collapse_repeated_group(
         }
         loop_body.push('\n');
     }
-    let parts_tuple = group
-        .parts
-        .iter()
-        .map(|p| format!("{p:?}"))
-        .collect::<Vec<_>>()
-        .join(", ");
     let loop_code = format!(
-        "for _part in ({parts_tuple}):\n{}",
+        "for part in ({parts_tuple}):\n{}",
         loop_body.trim_end_matches('\n')
     );
-    Some(crate::scan::Replacement {
-        range: template_start..last_stmt.range().end,
+    crate::scan::Replacement {
+        range: start..end,
         text: loop_code,
+    }
+}
+
+fn rewrite_string_affix_block(
+    group_stmts: &[Node<'_>],
+    template_start: usize,
+    template_end: usize,
+    first_part: &str,
+    source: &str,
+) -> Option<String> {
+    let raw = &source[template_start..template_end];
+    let mut edits: Vec<(std::ops::Range<usize>, String)> = Vec::new();
+    for stmt in group_stmts {
+        for child in stmt.dfs() {
+            if child.kind() != "string" {
+                continue;
+            }
+            let txt = child.text();
+            if !txt.contains(first_part) || txt.contains(['{', '}']) {
+                continue;
+            }
+            let quote = if txt.starts_with('"') {
+                "\""
+            } else if txt.starts_with('\'') {
+                "'"
+            } else {
+                return None;
+            };
+            let inner = txt.strip_prefix(quote)?.strip_suffix(quote)?;
+            let repl = if inner == first_part {
+                "part".to_owned()
+            } else {
+                format!("f{quote}{}{quote}", inner.replace(first_part, "{part}"))
+            };
+            let r = child.range();
+            edits.push((r.start - template_start..r.end - template_start, repl));
+        }
+    }
+    if edits.is_empty() {
+        return None;
+    }
+    edits.sort_by_key(|(r, _)| r.start);
+    if edits.windows(2).any(|w| w[0].0.end > w[1].0.start) {
+        return None;
+    }
+    let mut out = String::with_capacity(raw.len() + 32);
+    let mut pos = 0;
+    for (r, repl) in edits {
+        out.push_str(&raw[pos..r.start]);
+        out.push_str(&repl);
+        pos = r.end;
+    }
+    out.push_str(&raw[pos..]);
+    if out.contains(first_part) {
+        return None;
+    }
+    Some(out)
+}
+
+fn collapse_assign_echo_group(
+    stmts: &[Node<'_>],
+    first_start: usize,
+    last_end_idx: usize,
+    group: &RepeatedGroup,
+    indent: &str,
+    parts_tuple: &str,
+    source: &str,
+) -> Option<crate::scan::Replacement> {
+    let first_part = group.parts.first()?;
+    let prefix = format!("{first_part}_");
+    let mut suffixes = Vec::with_capacity(group.group_size);
+    let mut rhs_nodes = Vec::with_capacity(group.group_size);
+    for stmt in &stmts[first_start..first_start + group.group_size] {
+        if stmt.kind() != "expression_statement" {
+            return None;
+        }
+        let assign = stmt
+            .named_children()
+            .next()
+            .filter(|n| n.kind() == "assignment")?;
+        let lhs = assign.field("left").filter(|l| l.kind() == "identifier")?;
+        let lhs_name = lhs.text();
+        let suffix = lhs_name.strip_prefix(&prefix)?;
+        if suffix.is_empty() {
+            return None;
+        }
+        suffixes.push(suffix.to_owned());
+        rhs_nodes.push(assign.field("right")?);
+    }
+    let ret_stmt = stmts.get(last_end_idx)?;
+    if ret_stmt.kind() != "return_statement" {
+        return None;
+    }
+    let call = ret_stmt
+        .named_children()
+        .next()
+        .filter(|n| n.kind() == "call")?;
+    let func = call.field("function").filter(|f| f.kind() == "attribute")?;
+    if func.field("attribute")?.text() != "assign" {
+        return None;
+    }
+    let base_expr = func.field("object")?.text().into_owned();
+    let args = call.field("arguments")?;
+    let mut expected_vars: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+    for part in &group.parts {
+        for suffix in &suffixes {
+            expected_vars.insert(format!("{part}_{suffix}"));
+        }
+    }
+    let mut seen_vars: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+    for arg in args.named_children() {
+        if arg.kind() == "comment" {
+            continue;
+        }
+        if arg.kind() != "keyword_argument" {
+            return None;
+        }
+        let k = arg.field("name")?.text();
+        let v = arg.field("value")?;
+        if v.kind() != "identifier" || v.text() != k {
+            return None;
+        }
+        seen_vars.insert(k.into_owned());
+    }
+    if seen_vars != expected_vars {
+        return None;
+    }
+    let local_names: std::collections::BTreeSet<String> = suffixes
+        .iter()
+        .map(|s| format!("{first_part}_{s}"))
+        .collect();
+    let mut lines = vec![
+        "derived = {}".to_owned(),
+        format!("{indent}for part in ({parts_tuple}):"),
+    ];
+    for (suffix, rhs) in suffixes.iter().zip(&rhs_nodes) {
+        let rewritten = rewrite_prefix_expr(rhs, source, &prefix, &local_names)?;
+        lines.push(format!(
+            "{indent}    derived[f\"{{part}}_{suffix}\"] = {rewritten}"
+        ));
+    }
+    lines.push(format!("{indent}return {base_expr}.assign(**derived)"));
+    let template_start = stmts.get(first_start)?.range().start;
+    Some(crate::scan::Replacement {
+        range: template_start..ret_stmt.range().end,
+        text: lines.join("\n"),
     })
+}
+
+fn rewrite_prefix_expr(
+    node: &Node<'_>,
+    source: &str,
+    prefix: &str,
+    local_names: &std::collections::BTreeSet<String>,
+) -> Option<String> {
+    let base = node.range().start;
+    let raw = &source[node.range()];
+    let mut edits: Vec<(std::ops::Range<usize>, String)> = Vec::new();
+    for child in node.dfs() {
+        if child.kind() == "string" {
+            let txt = child.text();
+            if txt.contains(prefix) {
+                if txt.contains(['{', '}']) {
+                    return None;
+                }
+                let quote = if txt.starts_with('"') {
+                    "\""
+                } else if txt.starts_with('\'') {
+                    "'"
+                } else {
+                    return None;
+                };
+                let inner = txt.strip_prefix(quote)?.strip_suffix(quote)?;
+                let replaced = inner.replace(prefix, "{part}_");
+                let r = child.range();
+                edits.push((
+                    r.start - base..r.end - base,
+                    format!("f{quote}{replaced}{quote}"),
+                ));
+            }
+        } else if child.kind() == "identifier" && local_names.contains(child.text().as_ref()) {
+            let suffix = child.text().strip_prefix(prefix)?.to_owned();
+            let r = child.range();
+            edits.push((
+                r.start - base..r.end - base,
+                format!("derived[f\"{{part}}_{suffix}\"]"),
+            ));
+        }
+    }
+    edits.sort_by_key(|(r, _)| r.start);
+    if edits.windows(2).any(|w| w[0].0.end > w[1].0.start) {
+        return None;
+    }
+    let mut out = String::with_capacity(raw.len() + 32);
+    let mut pos = 0;
+    for (r, repl) in edits {
+        out.push_str(&raw[pos..r.start]);
+        out.push_str(&repl);
+        pos = r.end;
+    }
+    out.push_str(&raw[pos..]);
+    if out.contains(prefix) {
+        return None;
+    }
+    Some(out)
 }
 
 /// Returns the diagnostic message if `func` repeats three or more structurally identical

@@ -28,3 +28,4 @@ expr > 0 & expr < 5  # xpd: polars-expr-mask-precedence
 df.select(pl.when(expr > 1).then(expr))  # xpd: polars-when-without-otherwise
 pl.DataFrame([[1, 2], [3, 4]], schema=["x", "y"])  # xpd: polars-dataframe-orient
 pl.Series([[1], [2, 3]]).list.get(1)  # xpd: polars-list-get-oob
+pl.Series(["1", "bad"]).cast(pl.Int64, strict=False)  # xpd: polars-silent-dtype-coercion

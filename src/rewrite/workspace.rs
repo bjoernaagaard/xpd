@@ -64,12 +64,150 @@ pub(crate) fn apply(workspace: &Workspace, paths: &[PathBuf]) -> Result<usize> {
         .iter()
         .map(|(p, s)| (p.clone(), syntax::parse(s)))
         .collect();
-    let cache = crate::scan::ScanCache::new(&workspace.catalog);
-    let mut fixed = 0;
+    let selected_abs: BTreeSet<PathBuf> = selected
+        .iter()
+        .filter_map(|p| fs::canonicalize(workspace.root.join(p)).ok())
+        .collect();
+    let mut fixed = 0usize;
+    let deleted = run_workspace_passes(
+        workspace,
+        &root,
+        &selected,
+        &selected_abs,
+        &mut sources,
+        &mut |_| {
+            fixed += 1;
+        },
+    )?;
+    write_workspace_changes(&root, &original, &sources, &deleted)?;
+    Ok(fixed)
+}
+
+/// Outcome of in-memory workspace codemod verification (`xpd rules verify-fixes --unsafe-fixes`).
+#[derive(Default)]
+pub(crate) struct WorkspaceVerifyReport {
+    pub(crate) by_rule: BTreeMap<String, usize>,
+    pub(crate) parse_failures: Vec<(PathBuf, String)>,
+    pub(crate) idempotence_failures: Vec<(PathBuf, String)>,
+}
+
+/// Verifies Python and `untangle/*` workspace codemods purely in memory on `root`.
+pub(crate) fn verify_in_memory(
+    workspace: &Workspace,
+    root: &Path,
+    selected: &[PathBuf],
+) -> Result<WorkspaceVerifyReport> {
+    let original = collect_python_files(root)?
+        .into_iter()
+        .map(|p| {
+            Ok((
+                p.clone(),
+                fs::read_to_string(&p).with_context(|| format!("cannot read {}", p.display()))?,
+            ))
+        })
+        .collect::<Result<BTreeMap<_, _>>>()?;
+    let mut sources: Sources = original
+        .iter()
+        .map(|(p, s)| (p.clone(), syntax::parse(s)))
+        .collect();
+    let selected_abs: BTreeSet<PathBuf> = selected
+        .iter()
+        .filter_map(|p| fs::canonicalize(root.join(p)).ok())
+        .collect();
+    let mut report = WorkspaceVerifyReport::default();
+    let _deleted = run_workspace_passes(
+        workspace,
+        root,
+        selected,
+        &selected_abs,
+        &mut sources,
+        &mut |rule| {
+            *report.by_rule.entry(rule.to_owned()).or_default() += 1;
+        },
+    )?;
+    for (path, tree) in &sources {
+        let Some(before) = original.get(path) else {
+            continue;
+        };
+        if tree.source() != before && !crate::scan::accepts_rewrite(path, before, tree.source()) {
+            let shown = path.strip_prefix(root).unwrap_or(path).to_path_buf();
+            report.parse_failures.push((
+                shown,
+                "workspace codemod produced invalid syntax".to_owned(),
+            ));
+        }
+    }
+    let after_first: BTreeMap<PathBuf, String> = sources
+        .iter()
+        .map(|(p, t)| (p.clone(), t.source().to_owned()))
+        .collect();
+    let mut second_count = 0usize;
+    let remaining_selected: Vec<PathBuf> = selected
+        .iter()
+        .filter(|p| fs::canonicalize(root.join(p)).is_ok_and(|abs| sources.contains_key(&abs)))
+        .cloned()
+        .collect();
+    let remaining_abs: BTreeSet<PathBuf> = remaining_selected
+        .iter()
+        .filter_map(|p| fs::canonicalize(root.join(p)).ok())
+        .collect();
+    let mut second_rules: Vec<String> = Vec::new();
+    let _ = run_workspace_passes(
+        workspace,
+        root,
+        &remaining_selected,
+        &remaining_abs,
+        &mut sources,
+        &mut |rule| {
+            second_count += 1;
+            second_rules.push(rule.to_owned());
+        },
+    )?;
+    if second_count > 0 {
+        for (path, before) in &after_first {
+            let changed = sources
+                .get(path)
+                .is_none_or(|after| after.source() != before);
+            if changed {
+                let shown = path.strip_prefix(root).unwrap_or(path).to_path_buf();
+                report.idempotence_failures.push((
+                    shown,
+                    format!(
+                        "second workspace pass applied {second_count} fixes ({})",
+                        second_rules.join(", ")
+                    ),
+                ));
+                break;
+            }
+        }
+    }
+    Ok(report)
+}
+
+fn run_workspace_passes(
+    workspace: &Workspace,
+    root: &Path,
+    selected: &[PathBuf],
+    selected_abs: &BTreeSet<PathBuf>,
+    sources: &mut Sources,
+    record: &mut impl FnMut(&str),
+) -> Result<BTreeSet<PathBuf>> {
+    let py_catalog = workspace.catalog.with_rules_filter(vec![
+        "python/import-alias".to_owned(),
+        "python/module-private-name".to_owned(),
+        "python/pass-through-function".to_owned(),
+        "python/symbol-alias".to_owned(),
+        "python/wildcard-import".to_owned(),
+    ]);
+    let cache = crate::scan::ScanCache::new(&py_catalog);
     for _ in 0..10 {
-        let start = fixed;
-        for path in &selected {
-            let disk = fs::canonicalize(workspace.root.join(path))?;
+        let mut progressed = false;
+        for path in selected {
+            let Ok(disk) = fs::canonicalize(workspace.root.join(path))
+                .or_else(|_| fs::canonicalize(root.join(path)))
+            else {
+                continue;
+            };
             while let Some(tree) = sources.get(&disk) {
                 let found = cache.report(
                     File {
@@ -79,7 +217,7 @@ pub(crate) fn apply(workspace: &Workspace, paths: &[PathBuf]) -> Result<usize> {
                     tree.source(),
                     &workspace.settings,
                 );
-                let Some(edits) = found
+                let Some((rule_id, edits)) = found
                     .found
                     .iter()
                     .filter(|f| f.id().package() == "python")
@@ -96,7 +234,8 @@ pub(crate) fn apply(workspace: &Workspace, paths: &[PathBuf]) -> Result<usize> {
                                         | "import_from_statement"
                                 )
                         })?;
-                        plan(&sources, &disk, tree, f.id().name(), &matched)
+                        plan(sources, &disk, tree, f.id().name(), &matched)
+                            .map(|e| (f.id().to_string(), e))
                     })
                 else {
                     break;
@@ -105,52 +244,75 @@ pub(crate) fn apply(workspace: &Workspace, paths: &[PathBuf]) -> Result<usize> {
                     let before = sources.get_mut(&file).context("missing workspace source")?;
                     *before = syntax::parse(&apply_byte_edits(before.source(), changes));
                 }
-                fixed += 1;
+                record(&rule_id);
+                progressed = true;
             }
         }
-        if start == fixed {
+        if !progressed {
             break;
         }
     }
-    let deleted = apply_untangle_workspace(workspace, &root, paths, &mut sources, &mut fixed);
-    write_workspace_changes(&root, &original, &sources, &deleted)?;
-    Ok(fixed)
+    let deleted = apply_untangle_workspace(workspace, root, selected_abs, sources, record);
+    Ok(deleted)
 }
 
 fn apply_untangle_workspace(
     workspace: &Workspace,
     root: &Path,
-    paths: &[PathBuf],
+    selected_abs: &BTreeSet<PathBuf>,
     sources: &mut Sources,
-    fixed: &mut usize,
+    record: &mut impl FnMut(&str),
 ) -> BTreeSet<PathBuf> {
     let mut deleted: BTreeSet<PathBuf> = BTreeSet::new();
-    let ws_files: Vec<PathBuf> = sources
-        .keys()
-        .map(|p| p.strip_prefix(root).unwrap_or(p).to_path_buf())
-        .collect();
-    let ws_sources: Vec<Option<String>> = sources
-        .values()
-        .map(|t| Some(t.source().to_owned()))
-        .collect();
-    if let Ok(pass) =
-        crate::workspace_rules::run(root, paths, &workspace.catalog, &ws_files, &ws_sources)
-    {
-        for mutation in plan_untangle_mutations(root, sources, &pass.issues) {
-            match mutation {
-                UntangleMutation::Edit { path, edits } => {
-                    if let Some(before) = sources.get_mut(&path) {
-                        *before = syntax::parse(&apply_byte_edits(before.source(), edits));
-                        *fixed += 1;
+    for _ in 0..10 {
+        let ws_files: Vec<PathBuf> = sources
+            .keys()
+            .map(|p| p.strip_prefix(root).unwrap_or(p).to_path_buf())
+            .collect();
+        let ws_sources: Vec<Option<String>> = sources
+            .values()
+            .map(|t| Some(t.source().to_owned()))
+            .collect();
+        let Ok(pass) =
+            crate::workspace_rules::run_in_memory(root, &workspace.catalog, &ws_files, &ws_sources)
+        else {
+            break;
+        };
+        let planned = plan_untangle_mutations(root, sources, selected_abs, &pass.issues);
+        if planned.is_empty() {
+            break;
+        }
+        let mut progressed = false;
+        for item in planned {
+            let mut applied = false;
+            for mutation in item.mutations {
+                match mutation {
+                    UntangleMutation::Edit { path, edits } => {
+                        if let Some(before) = sources.get_mut(&path) {
+                            let next = apply_byte_edits(before.source(), edits);
+                            if next != before.source()
+                                && crate::scan::accepts_rewrite(&path, before.source(), &next)
+                            {
+                                *before = syntax::parse(&next);
+                                applied = true;
+                            }
+                        }
                     }
-                }
-                UntangleMutation::DeleteFile { path } => {
-                    if sources.remove(&path).is_some() {
-                        deleted.insert(path);
-                        *fixed += 1;
+                    UntangleMutation::DeleteFile { path } => {
+                        if sources.remove(&path).is_some() {
+                            deleted.insert(path);
+                            applied = true;
+                        }
                     }
                 }
             }
+            if applied {
+                record(&item.rule);
+                progressed = true;
+            }
+        }
+        if !progressed {
+            break;
         }
     }
     deleted
@@ -361,14 +523,21 @@ fn rename_definition(
             });
         }
     } else {
-        if tree.source()[owner.range().end..]
-            .lines()
-            .next()
-            .is_some_and(|s| !s.trim().is_empty())
-        {
+        let rest = &tree.source()[owner.range().end..];
+        let trailing = rest.split('\n').next().unwrap_or("");
+        let trimmed = trailing.trim();
+        if !trimmed.is_empty() && !trimmed.starts_with('#') {
             return None;
         }
-        edits.push(edit(&owner, ""));
+        let mut end = owner.range().end + trailing.len();
+        if tree.source().as_bytes().get(end) == Some(&b'\n') {
+            end += 1;
+        }
+        edits.push(ByteEdit {
+            start: owner.range().start,
+            end,
+            replacement: String::new(),
+        });
     }
     export_strings(tree, &old, &new, &mut edits)?;
     let mut changes = BTreeMap::from([(path.to_owned(), edits)]);
