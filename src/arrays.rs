@@ -112,17 +112,24 @@ impl Dtype {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) struct ArrayFact {
     pub(crate) is_array: bool,
+    pub(crate) is_sequence: bool,
     pub(crate) dtype: Option<Dtype>,
     pub(crate) ndim: Option<u8>,
     pub(crate) finite: bool,
 }
 
 /// Per-capture array proof requirements declared in YAML `metadata.array.<VAR>`.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "Mirrors flat YAML metadata.array boolean predicate flags."
+)]
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct ArrayReq {
     #[serde(default)]
     pub(crate) array: bool,
+    #[serde(default)]
+    pub(crate) sequence: bool,
     pub(crate) dtype: Option<Dtype>,
     pub(crate) ndim: Option<u8>,
     #[serde(default)]
@@ -175,6 +182,9 @@ impl<'t> Arrays<'t> {
         };
         let fact = self.fact_of(usage, &statement, 0);
         if req.array && !fact.is_array {
+            return false;
+        }
+        if req.sequence && !(fact.is_sequence || fact.is_array) {
             return false;
         }
         if let Some(dtype) = req.dtype
@@ -328,16 +338,34 @@ impl<'t> Arrays<'t> {
         if let Some(fact) = self.type_aliases.get(cleaned.as_str()) {
             return Some(*fact);
         }
-        let inner = cleaned
+        if let Some(inner) = cleaned
             .strip_prefix("NDArray[")
             .or_else(|| cleaned.strip_prefix("npt.NDArray["))
             .or_else(|| cleaned.strip_prefix("np.typing.NDArray["))
             .or_else(|| cleaned.strip_prefix("numpy.typing.NDArray["))
+            .and_then(|s| s.strip_suffix(']'))
+        {
+            let dtype = dtype_from_token(inner);
+            return Some(ArrayFact {
+                is_array: true,
+                is_sequence: true,
+                dtype,
+                ndim: None,
+                finite: false,
+            });
+        }
+        let seq_inner = cleaned
+            .strip_prefix("tuple[")
+            .or_else(|| cleaned.strip_prefix("list["))
+            .or_else(|| cleaned.strip_prefix("Sequence["))
+            .or_else(|| cleaned.strip_prefix("collections.abc.Sequence["))
+            .or_else(|| cleaned.strip_prefix("typing.Sequence["))
             .and_then(|s| s.strip_suffix(']'))?;
-        let dtype = dtype_from_token(inner);
+        let first = seq_inner.split(',').next().unwrap_or("");
         Some(ArrayFact {
-            is_array: true,
-            dtype,
+            is_array: false,
+            is_sequence: true,
+            dtype: dtype_from_token(first),
             ndim: None,
             finite: false,
         })
@@ -361,6 +389,7 @@ impl<'t> Arrays<'t> {
                     .any(|ch| self.fact_of(&ch, statement, depth + 1).is_array);
                 ArrayFact {
                     is_array: any_array,
+                    is_sequence: false,
                     dtype: Some(Dtype::Bool),
                     ndim: None,
                     finite: true,
@@ -368,21 +397,28 @@ impl<'t> Arrays<'t> {
             }
             "true" | "false" => ArrayFact {
                 is_array: false,
+                is_sequence: false,
                 dtype: Some(Dtype::Bool),
                 ndim: Some(0),
                 finite: true,
             },
             "integer" => ArrayFact {
                 is_array: false,
+                is_sequence: false,
                 dtype: Some(Dtype::Int),
                 ndim: Some(0),
                 finite: true,
             },
             "float" => ArrayFact {
                 is_array: false,
+                is_sequence: false,
                 dtype: Some(Dtype::RealFloat),
                 ndim: Some(0),
                 finite: true,
+            },
+            "list" | "tuple" | "list_comprehension" => ArrayFact {
+                is_sequence: true,
+                ..ArrayFact::default()
             },
             "unary_operator" => self.fact_of_unary(expr, statement, depth),
             "binary_operator" => self.fact_of_binary(expr, statement, depth),
@@ -423,15 +459,26 @@ impl<'t> Arrays<'t> {
             "&" | "|" | "^" if lf.dtype == Some(Dtype::Bool) && rf.dtype == Some(Dtype::Bool) => {
                 ArrayFact {
                     is_array: lf.is_array || rf.is_array,
+                    is_sequence: false,
                     dtype: Some(Dtype::Bool),
                     ndim: combine_broadcast_ndim(lf, rf),
                     finite: true,
                 }
             }
             "+" | "-" | "*" | "/" | "**" | "%" | "//" => {
+                if op.text() == "*"
+                    && ((lf.is_sequence && !lf.is_array && rf.dtype == Some(Dtype::Int))
+                        || (rf.is_sequence && !rf.is_array && lf.dtype == Some(Dtype::Int)))
+                {
+                    return ArrayFact {
+                        is_sequence: true,
+                        ..ArrayFact::default()
+                    };
+                }
                 let dtype = combine_arith_dtype(lf.dtype, rf.dtype, op.text().as_ref());
                 ArrayFact {
                     is_array: lf.is_array || rf.is_array,
+                    is_sequence: lf.is_array || rf.is_array,
                     dtype,
                     ndim: combine_broadcast_ndim(lf, rf),
                     finite: lf.finite && rf.finite && matches!(op.text().as_ref(), "+" | "-" | "*"),
@@ -447,6 +494,7 @@ impl<'t> Arrays<'t> {
                 };
                 ArrayFact {
                     is_array: lf.is_array || rf.is_array,
+                    is_sequence: false,
                     dtype,
                     ndim,
                     finite: lf.finite && rf.finite,
@@ -530,12 +578,14 @@ impl<'t> Arrays<'t> {
                     return match slot {
                         0 => ArrayFact {
                             is_array: true,
+                            is_sequence: false,
                             dtype: Some(dt),
                             ndim: Some(2),
                             finite: false,
                         },
                         1 => ArrayFact {
                             is_array: true,
+                            is_sequence: false,
                             dtype: Some(dt),
                             ndim: Some(1),
                             finite: false,
@@ -572,12 +622,14 @@ impl<'t> Arrays<'t> {
             return match slot {
                 0 => ArrayFact {
                     is_array: true,
+                    is_sequence: false,
                     dtype,
                     ndim: b_fact.ndim,
                     finite: false,
                 },
                 2 => ArrayFact {
                     is_array: false,
+                    is_sequence: false,
                     dtype: Some(Dtype::Int),
                     ndim: Some(0),
                     finite: true,
@@ -594,12 +646,14 @@ impl<'t> Arrays<'t> {
                 return match slot {
                     0 => ArrayFact {
                         is_array: true,
+                        is_sequence: false,
                         dtype: Some(Dtype::RealFloat),
                         ndim: Some(1),
                         finite: false,
                     },
                     1 => ArrayFact {
                         is_array: true,
+                        is_sequence: false,
                         dtype: Some(Dtype::RealFloat),
                         ndim: Some(2),
                         finite: false,
@@ -655,6 +709,7 @@ impl<'t> Arrays<'t> {
         if attr_name == "size" || attr_name == "ndim" {
             return ArrayFact {
                 is_array: false,
+                is_sequence: false,
                 dtype: Some(Dtype::Int),
                 ndim: Some(0),
                 finite: true,
@@ -685,6 +740,7 @@ impl<'t> Arrays<'t> {
         {
             return ArrayFact {
                 is_array: false,
+                is_sequence: false,
                 dtype: Some(Dtype::Int),
                 ndim: Some(0),
                 finite: true,
@@ -694,6 +750,7 @@ impl<'t> Arrays<'t> {
         if base.is_array {
             return ArrayFact {
                 is_array: true,
+                is_sequence: false,
                 dtype: base.dtype,
                 ndim: None,
                 finite: base.finite,
@@ -726,9 +783,16 @@ impl<'t> Arrays<'t> {
         if callee.kind() == "identifier" {
             let fname = callee.text();
             match fname.as_ref() {
+                "tuple" | "list" => {
+                    return ArrayFact {
+                        is_sequence: true,
+                        ..ArrayFact::default()
+                    };
+                }
                 "int" | "len" => {
                     return ArrayFact {
                         is_array: false,
+                        is_sequence: false,
                         dtype: Some(Dtype::Int),
                         ndim: Some(0),
                         finite: true,
@@ -737,6 +801,7 @@ impl<'t> Arrays<'t> {
                 "float" => {
                     return ArrayFact {
                         is_array: false,
+                        is_sequence: false,
                         dtype: Some(Dtype::RealFloat),
                         ndim: Some(0),
                         finite: false,
@@ -770,6 +835,7 @@ impl<'t> Arrays<'t> {
                         if all_scalar_real {
                             return ArrayFact {
                                 is_array: false,
+                                is_sequence: false,
                                 dtype: acc,
                                 ndim: Some(0),
                                 finite: false,
@@ -796,6 +862,7 @@ impl<'t> Arrays<'t> {
         if BOOL_NUMPY_UFUNCS.contains(&name) {
             return ArrayFact {
                 is_array: true,
+                is_sequence: false,
                 dtype: Some(Dtype::Bool),
                 ndim: first_positional_arg(call)
                     .and_then(|a| self.fact_of(&a, statement, depth + 1).ndim),
@@ -812,6 +879,7 @@ impl<'t> Arrays<'t> {
             };
             return ArrayFact {
                 is_array: arg0.is_array,
+                is_sequence: false,
                 dtype,
                 ndim: arg0.ndim,
                 finite: false,
@@ -836,6 +904,7 @@ impl<'t> Arrays<'t> {
                     .and_then(ndim_from_shape_arg);
                 ArrayFact {
                     is_array: true,
+                    is_sequence: false,
                     dtype: explicit_dtype.or(Some(Dtype::RealFloat)),
                     ndim,
                     finite: matches!(name, "zeros" | "ones"),
@@ -849,6 +918,7 @@ impl<'t> Arrays<'t> {
                     .and_then(|v| self.fact_of(&v, statement, depth + 1).dtype);
                 ArrayFact {
                     is_array: true,
+                    is_sequence: false,
                     dtype: explicit_dtype.or(fill_dtype),
                     ndim,
                     finite: false,
@@ -856,6 +926,7 @@ impl<'t> Arrays<'t> {
             }
             "eye" | "identity" => ArrayFact {
                 is_array: true,
+                is_sequence: false,
                 dtype: explicit_dtype.or(Some(Dtype::RealFloat)),
                 ndim: Some(2),
                 finite: true,
@@ -866,6 +937,7 @@ impl<'t> Arrays<'t> {
                     .unwrap_or_default();
                 ArrayFact {
                     is_array: true,
+                    is_sequence: false,
                     dtype: base.dtype,
                     ndim: base.ndim.or(Some(2)),
                     finite: base.finite,
@@ -873,6 +945,7 @@ impl<'t> Arrays<'t> {
             }
             "arange" | "linspace" => ArrayFact {
                 is_array: true,
+                is_sequence: false,
                 dtype: explicit_dtype.or(Some(if name == "linspace" {
                     Dtype::RealFloat
                 } else {
@@ -888,6 +961,7 @@ impl<'t> Arrays<'t> {
                     .unwrap_or_default();
                 ArrayFact {
                     is_array: true,
+                    is_sequence: false,
                     dtype: base.dtype,
                     ndim: if axis.is_none() { Some(1) } else { base.ndim },
                     finite: false,
@@ -895,6 +969,7 @@ impl<'t> Arrays<'t> {
             }
             "column_stack" | "linalg.inv" | "linalg.pinv" => ArrayFact {
                 is_array: true,
+                is_sequence: false,
                 dtype: Some(Dtype::RealFloat),
                 ndim: Some(2),
                 finite: false,
@@ -908,6 +983,7 @@ impl<'t> Arrays<'t> {
                     .unwrap_or_default();
                 ArrayFact {
                     is_array: true,
+                    is_sequence: false,
                     dtype: explicit_dtype.or(base_fact.dtype),
                     ndim: lit_ndim.or(base_fact.ndim),
                     finite: false,
@@ -928,6 +1004,7 @@ impl<'t> Arrays<'t> {
         match method {
             "toarray" | "todense" => ArrayFact {
                 is_array: true,
+                is_sequence: false,
                 dtype: Some(Dtype::RealFloat),
                 ndim: Some(2),
                 finite: false,
@@ -937,6 +1014,7 @@ impl<'t> Arrays<'t> {
                 let dt = first_positional_arg(call).and_then(|a| dtype_from_token(&a.text()));
                 ArrayFact {
                     is_array: base.is_array,
+                    is_sequence: false,
                     dtype: dt,
                     ndim: base.ndim,
                     finite: false,
@@ -947,6 +1025,7 @@ impl<'t> Arrays<'t> {
                 let base = self.fact_of(obj, statement, depth + 1);
                 ArrayFact {
                     is_array: base.is_array,
+                    is_sequence: false,
                     dtype: base.dtype,
                     ndim: Some(1),
                     finite: base.finite,
@@ -958,6 +1037,7 @@ impl<'t> Arrays<'t> {
                     .and_then(ndim_from_shape_arg);
                 ArrayFact {
                     is_array: ndim.is_some(),
+                    is_sequence: false,
                     dtype: Some(Dtype::RealFloat),
                     ndim,
                     finite: false,
@@ -1336,6 +1416,7 @@ fn combine_broadcast_ndim(left: ArrayFact, right: ArrayFact) -> Option<u8> {
 fn merge_facts(a: ArrayFact, b: ArrayFact) -> ArrayFact {
     ArrayFact {
         is_array: a.is_array || b.is_array,
+        is_sequence: a.is_sequence || b.is_sequence,
         dtype: b.dtype.or(a.dtype),
         ndim: b.ndim.or(a.ndim),
         finite: a.finite || b.finite,
@@ -1345,6 +1426,7 @@ fn merge_facts(a: ArrayFact, b: ArrayFact) -> ArrayFact {
 fn intersect_facts(a: ArrayFact, b: ArrayFact) -> ArrayFact {
     ArrayFact {
         is_array: a.is_array && b.is_array,
+        is_sequence: a.is_sequence && b.is_sequence,
         dtype: if a.dtype == b.dtype { a.dtype } else { None },
         ndim: if a.ndim == b.ndim { a.ndim } else { None },
         finite: a.finite && b.finite,

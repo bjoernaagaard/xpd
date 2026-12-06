@@ -1,0 +1,33 @@
+id: indexed-sum-loop
+language: python
+severity: warning
+message: This sums one 2D array element per pass in Python. Index all rows at once with $MAT[np.arange($N), $IDX[:$N]].sum().item(), which avoids the Python generator loop.
+rule:
+  pattern: sum($MAT[$I, $IDX[$I]].item() for $I in range($N))
+constraints:
+  I: { kind: identifier }
+metadata:
+  fix: safe
+  safeNumeric: true
+  structuralFix: numpy-indexed-sum-loop
+  array:
+    MAT: { array: true, dtype: real-float, pure: true }
+    IDX: { sequence: true, pure: true }
+    N: { dtype: int, pure: true }
+---
+id: indexed-sum-loop
+language: python
+severity: warning
+message: This sums one 2D array element per pass in Python. Index all rows at once with $MAT[np.arange($N), $IDX[:$N]].sum(), which avoids the Python generator loop.
+rule:
+  pattern: sum($MAT[$I, $IDX[$I]] for $I in range($N))
+constraints:
+  I: { kind: identifier }
+metadata:
+  fix: safe
+  safeNumeric: true
+  structuralFix: numpy-indexed-sum-loop
+  array:
+    MAT: { array: true, dtype: real-float, ndim: 2, pure: true }
+    IDX: { sequence: true, pure: true }
+    N: { dtype: int, pure: true }

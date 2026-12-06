@@ -30,9 +30,21 @@ def per_row(X, centre):
     return out
 
 
-def left_alone(X, arrays, y):
+def indexed_sums(values):
+    mat = np.asarray(values, dtype=np.float64)
+    n = mat.shape[0]
+    cols = tuple(range(n))
+    scalar = sum(mat[i, cols[i]].item() for i in range(n))  # xpd: indexed-sum-loop
+    grid = np.zeros((3, 3), dtype=np.float64)
+    idx = [0, 1, 2]
+    total = sum(grid[i, idx[i]] for i in range(3))  # xpd: indexed-sum-loop
+    return scalar, total
+
+
+def left_alone(X, arrays, y, mapping):
     with_axis = [np.mean(X[:, j], axis=0) for j in range(X.shape[1])]
     one_column = [np.mean(X[:, 0]) * k for k in range(3)]
     ragged = [np.linalg.norm(a) for a in arrays]
     kept = [j for j in range(X.shape[1]) if np.count_nonzero(y[:, j] == 1) > 0]
-    return with_axis, one_column, ragged, kept
+    from_mapping = sum(X[i, mapping[i]].item() for i in range(X.shape[0]))
+    return with_axis, one_column, ragged, kept, from_mapping

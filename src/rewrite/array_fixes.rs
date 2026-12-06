@@ -9,9 +9,9 @@ use ast_grep_language::SupportLang;
 use super::python_edit::{
     call_args, count_identifier_uses, dedup_replacements, delete_delimited_span, find_kw,
     format_pos_and_kwargs, is_identifier_use, is_valid_py_ident, leaf_name, line_end_after,
-    loop_has_control_escape, module_alias, non_comment_children, rename_import_alias,
-    replace_literal_ext, single_body_stmt, split_call_args, split_callee, stmt_line_range,
-    validate_edits,
+    loop_has_control_escape, module_alias, module_import_alias, non_comment_children,
+    rename_import_alias, replace_literal_ext, single_body_stmt, split_call_args, split_callee,
+    stmt_line_range, validate_edits,
 };
 use super::scope::{enclosing_scope, fresh_name, indent_of, replace_ranges, scope_allows_rewrite};
 use crate::names::{FileIndex, is_bound, is_identifier_named, is_parameter_name, statement_around};
@@ -284,6 +284,81 @@ fn rewrite_loop_container(
         });
     }
     None
+}
+
+/// Vectorizes `sum(mat[i, idx[i]].item() for i in range(n))` and its non-`.item()` form into
+/// `mat[np.arange(n), idx[:n]].sum().item()` or `.sum()`.
+pub(super) fn numpy_indexed_sum_loop(
+    matched: &NodeMatch<'_, StrDoc<SupportLang>>,
+    index: &FileIndex<'_>,
+) -> Option<Vec<Replacement>> {
+    let call: &Node<'_> = matched;
+    if call.kind() != "call" {
+        return None;
+    }
+    let env = matched.get_env();
+    let mat = env.get_match("MAT")?;
+    let idx = env.get_match("IDX")?;
+    let var = env.get_match("I")?;
+    let n = env.get_match("N")?;
+    let var_name = var.text();
+    if count_identifier_uses(mat, &var_name) != 0
+        || count_identifier_uses(idx, &var_name) != 0
+        || count_identifier_uses(n, &var_name) != 0
+    {
+        return None;
+    }
+    let args = call.field("arguments")?;
+    let generator = if args.kind() == "generator_expression" {
+        args
+    } else {
+        args.named_children()
+            .find(|ch| ch.kind() == "generator_expression")?
+    };
+    let clauses: Vec<Node<'_>> = generator
+        .named_children()
+        .filter(|ch| matches!(ch.kind().as_ref(), "for_in_clause" | "if_clause"))
+        .collect();
+    if clauses.len() != 1 || clauses[0].kind() != "for_in_clause" {
+        return None;
+    }
+    let body = generator.field("body")?;
+    let suffix = if body.kind() == "call" {
+        let func = body.field("function")?;
+        if func.kind() != "attribute" || func.field("attribute")?.text() != "item" {
+            return None;
+        }
+        let (pos, kw) = call_args(&body)?;
+        if !pos.is_empty() || !kw.is_empty() {
+            return None;
+        }
+        ".sum().item()"
+    } else if body.kind() == "subscript" {
+        ".sum()"
+    } else {
+        return None;
+    };
+    let np = module_import_alias(index, "numpy")?;
+    let mat_expr = parenthesize_for_subscript(mat);
+    let idx_expr = parenthesize_for_subscript(idx);
+    let n_text = n.text();
+    let text = format!("{mat_expr}[{np}.arange({n_text}), {idx_expr}[:{n_text}]]{suffix}");
+    Some(vec![Replacement {
+        range: call.range(),
+        text,
+    }])
+}
+
+fn parenthesize_for_subscript(node: &Node<'_>) -> String {
+    let text = node.text();
+    if matches!(
+        node.kind().as_ref(),
+        "identifier" | "attribute" | "subscript" | "call" | "parenthesized_expression"
+    ) {
+        text.into_owned()
+    } else {
+        format!("({text})")
+    }
 }
 
 pub(super) fn numpy_axis_reduce_loop(

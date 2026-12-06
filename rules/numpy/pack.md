@@ -33,6 +33,7 @@ The NumPy pack catches silent bugs, NumPy 2.5 deprecations and removals, slow Py
 
 - element-loop
 - axis-reduce-loop
+- indexed-sum-loop
 - growth-in-loop
 - per-value-comprehension
 - builtin-on-array

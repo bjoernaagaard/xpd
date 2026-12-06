@@ -76,6 +76,7 @@ pub(crate) enum StructuralFix {
     XgboostQuantileRef,
     XgboostFreshEarlyStopping,
     NumpyAxisReduceLoop,
+    NumpyIndexedSumLoop,
     NumpyFileRoundtrip,
     NumpyGrowthInLoop,
     NumpyMaskPerLabel,
@@ -385,6 +386,7 @@ pub(crate) fn build_fix(
             array_fixes::numpy_slice_fill_searchsorted(node, source)
         }
         StructuralFix::NumpyAxisReduceLoop => array_fixes::numpy_axis_reduce_loop(matched, source),
+        StructuralFix::NumpyIndexedSumLoop => array_fixes::numpy_indexed_sum_loop(matched, index),
         StructuralFix::NumpyFileRoundtrip => array_fixes::numpy_file_roundtrip(matched),
         StructuralFix::NumpyGrowthInLoop => {
             array_fixes::numpy_growth_in_loop(matched, source, index)
