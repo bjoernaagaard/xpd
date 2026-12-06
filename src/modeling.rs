@@ -1,7 +1,6 @@
 mod model_runtime;
 mod model_static;
 
-use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::process::ExitCode;
 use std::sync::OnceLock;
@@ -10,32 +9,14 @@ use anyhow::Result;
 use clap::ValueEnum;
 use serde::{Deserialize, Serialize};
 
-use crate::ledger::{self, Goal, QuestionCatalog, Select, WorkflowId, WorkflowPackages};
+use crate::ledger::{self, DomainRuleCatalog, Goal, Select, WorkflowId, WorkflowPackages};
 use crate::output::Format;
 
 const MODEL_CATALOG: &str = include_str!("../rules/xpd/modeling.yml");
 
-#[derive(Deserialize, Serialize)]
-struct ModelCatalog {
-    #[serde(flatten)]
-    checklist: QuestionCatalog,
-    mcp_gates: Vec<String>,
-    rules: BTreeMap<String, Kind>,
-}
-
-impl ModelCatalog {
-    fn load() -> Result<Self> {
-        Ok(serde_saphyr::from_str(MODEL_CATALOG)?)
-    }
-
-    fn cached() -> Result<&'static Self> {
-        static CACHED: OnceLock<ModelCatalog> = OnceLock::new();
-        if let Some(catalog) = CACHED.get() {
-            return Ok(catalog);
-        }
-        let parsed = Self::load()?;
-        Ok(CACHED.get_or_init(|| parsed))
-    }
+fn cached_catalog() -> Result<&'static DomainRuleCatalog<Kind>> {
+    static CACHED: OnceLock<DomainRuleCatalog<Kind>> = OnceLock::new();
+    DomainRuleCatalog::cached(&CACHED, MODEL_CATALOG)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
@@ -163,21 +144,21 @@ pub(crate) fn audit_survey_on_snapshot(
 impl ModelingArgs {
     pub(crate) fn run(self, default: Format) -> Result<ExitCode> {
         if self.questions {
-            let catalog = ModelCatalog::load()?;
+            let catalog = DomainRuleCatalog::<Kind>::load(MODEL_CATALOG)?;
             let cwd = std::env::current_dir().unwrap_or_default();
             let packages = WorkflowPackages::probe(WorkflowId::Modeling, &cwd);
             return match self.select.format_override().unwrap_or(default) {
                 Format::Json => {
                     #[derive(Serialize)]
-                    struct ModelCatalogOutput<'a> {
+                    struct CatalogOutput<'a> {
                         #[serde(flatten)]
-                        catalog: &'a ModelCatalog,
+                        catalog: &'a DomainRuleCatalog<Kind>,
                         #[serde(skip_serializing_if = "Option::is_none")]
                         packages: Option<WorkflowPackages>,
                     }
                     println!(
                         "{}",
-                        serde_json::to_string(&ModelCatalogOutput {
+                        serde_json::to_string(&CatalogOutput {
                             catalog: &catalog,
                             packages,
                         })?

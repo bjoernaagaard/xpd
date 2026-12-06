@@ -19,7 +19,7 @@ use crate::ledger::fact_cache::CachedFinding;
 use crate::ledger::survey_engine::{self, WorkflowSurvey};
 use crate::ledger::survey_snapshot::{SurveyFile, SurveySnapshot};
 use crate::ledger::{
-    self, AdapterPolicy, Goal, LedgerFinding, PackScanTarget, QuestionCatalog, Select,
+    self, AdapterPolicy, DomainRuleCatalog, Goal, LedgerFinding, PackScanTarget, Select,
     SurveyOutput, Tree, WorkflowId,
 };
 use crate::output::Format;
@@ -33,22 +33,9 @@ use static_review::{ModuleSummary, SignatureSummary};
 const DSPY_CATALOG: &str = include_str!("../rules/xpd/dspy.yml");
 const DSPY_FACTS: &str = include_str!("../py/dspy_facts.py");
 
-#[derive(Deserialize, Serialize)]
-struct DspyCatalog {
-    #[serde(flatten)]
-    checklist: QuestionCatalog,
-    rules: BTreeMap<String, Kind>,
-}
-
-impl DspyCatalog {
-    fn cached() -> Result<&'static Self> {
-        static CACHED: OnceLock<DspyCatalog> = OnceLock::new();
-        if let Some(catalog) = CACHED.get() {
-            return Ok(catalog);
-        }
-        let parsed: DspyCatalog = serde_saphyr::from_str(DSPY_CATALOG)?;
-        Ok(CACHED.get_or_init(|| parsed))
-    }
+fn cached_catalog() -> Result<&'static DomainRuleCatalog<Kind>> {
+    static CACHED: OnceLock<DomainRuleCatalog<Kind>> = OnceLock::new();
+    DomainRuleCatalog::cached(&CACHED, DSPY_CATALOG)
 }
 
 /// Grouping for `DSPy` workflow findings.
@@ -212,7 +199,7 @@ impl DspyArgs {
 }
 
 fn print_questions(format: Format) -> Result<ExitCode> {
-    let catalog: DspyCatalog = serde_saphyr::from_str(DSPY_CATALOG)?;
+    let catalog = DomainRuleCatalog::<Kind>::load(DSPY_CATALOG)?;
     ledger::print_catalog_questions(
         WorkflowId::Dspy,
         &catalog,
@@ -252,7 +239,7 @@ struct DspyFileFacts {
 }
 
 fn matches_dspy_rule(candidate: RuleCandidate<'_>) -> bool {
-    let Ok(catalog) = DspyCatalog::cached() else {
+    let Ok(catalog) = cached_catalog() else {
         return false;
     };
     let qualified = format!("{}/{}", candidate.module, candidate.public_id);
@@ -265,7 +252,7 @@ fn keep_all_compiled(_rule: &crate::rule::Rule) -> bool {
 
 struct DspyWorkflow<'a> {
     root: PathBuf,
-    catalog: &'static DspyCatalog,
+    catalog: &'static DomainRuleCatalog<Kind>,
     adapter: Option<&'a str>,
     policy: AdapterPolicy,
 }
@@ -427,7 +414,7 @@ fn survey_programs_on_snapshot(
     adapter: Option<&str>,
     policy: AdapterPolicy,
 ) -> Result<SurveyOutput<Kind, DspyRead>> {
-    let catalog = DspyCatalog::cached()?;
+    let catalog = cached_catalog()?;
     let cwd = std::env::current_dir()?;
     let root = tree.top.unwrap_or(&cwd).to_path_buf();
     let workflow = DspyWorkflow {

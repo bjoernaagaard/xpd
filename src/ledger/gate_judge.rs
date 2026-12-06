@@ -7,9 +7,7 @@ use anyhow::{Context, Result, bail, ensure};
 use serde::{Deserialize, Serialize};
 
 use super::ChecklistOwners;
-use super::chart_evidence::{self, ChartEvidence};
-use super::feature_evidence::{FeatureEvidence, plan_invalidation};
-use super::model_evidence::{self, ModelEvidence};
+use super::domain_evidence::DomainEvidence;
 use super::run_journal::{AnswerRecord, BenchTiming, Goal, RunJournal, Timing, format_speedup};
 use super::run_probes::{
     GateMode, RunWorkspace, SurveyProbe, broken_checks_in, commit_tree_oid, count_lines,
@@ -582,17 +580,9 @@ pub(super) struct MeasuredGate {
     #[serde(skip_serializing_if = "BTreeSet::is_empty")]
     pub(super) outside_added: BTreeSet<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(super) feature_before: Option<FeatureEvidence>,
+    pub(super) evidence_before: Option<DomainEvidence>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(super) feature_after: Option<FeatureEvidence>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(super) model_before: Option<ModelEvidence>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(super) model_after: Option<ModelEvidence>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(super) chart_before: Option<ChartEvidence>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(super) chart_after: Option<ChartEvidence>,
+    pub(super) evidence_after: Option<DomainEvidence>,
 }
 
 #[derive(Default)]
@@ -796,12 +786,8 @@ pub(super) fn measure_gate(
         checklist_before: gate_checklist,
         changed_files: changed,
         outside_added: BTreeSet::new(),
-        feature_before: evidence_before.feature,
-        feature_after: evidence_after.feature,
-        model_before: evidence_before.model,
-        model_after: evidence_after.model,
-        chart_before: evidence_before.chart,
-        chart_after: evidence_after.chart,
+        evidence_before: evidence_before.domain,
+        evidence_after: evidence_after.domain,
     })
 }
 
@@ -906,12 +892,8 @@ pub(super) fn measure_pinned_gate(
         checklist_before: gate_checklist,
         changed_files: changed,
         outside_added,
-        feature_before: evidence_before.feature,
-        feature_after: evidence_after.feature,
-        model_before: evidence_before.model,
-        model_after: evidence_after.model,
-        chart_before: evidence_before.chart,
-        chart_after: evidence_after.chart,
+        evidence_before: evidence_before.domain,
+        evidence_after: evidence_after.domain,
     })
 }
 
@@ -946,9 +928,7 @@ pub(super) struct MeasuredFinish {
     pub(super) current_lines: usize,
     /// The checklist item ids of today.
     pub(super) checklist_after: ChecklistOwners,
-    pub(super) feature_evidence: Option<FeatureEvidence>,
-    pub(super) model_evidence: Option<ModelEvidence>,
-    pub(super) chart_evidence: Option<ChartEvidence>,
+    pub(super) domain_evidence: Option<DomainEvidence>,
     pub(super) stale: BTreeSet<String>,
 }
 
@@ -966,44 +946,36 @@ pub(super) fn measure_finish(
     }
     let (before, _, _) = found(journal, Some(&journal.base))?;
     let (after, checklist, evidence) = found(journal, None)?;
-    let mut stale = plan_invalidation(
-        journal.feature_evidence.as_ref(),
-        evidence.feature.as_ref(),
+    let stale = DomainEvidence::plan_invalidation(
+        journal.domain_evidence.as_ref(),
+        evidence.domain.as_ref(),
+        &[],
         &[],
     )?;
-    stale.extend(model_evidence::plan_invalidation(
-        journal.model_evidence.as_ref(),
-        evidence.model.as_ref(),
-        &[],
-    )?);
-    stale.extend(chart_evidence::plan_invalidation(
-        journal.chart_evidence.as_ref(),
-        evidence.chart.as_ref(),
-        &[],
-        &[],
-    )?);
     Ok(MeasuredFinish {
         before,
         after,
         advice: evidence.advice,
         current_lines: count_lines(&journal.paths),
         checklist_after: checklist,
-        feature_evidence: evidence.feature,
-        model_evidence: evidence.model,
-        chart_evidence: evidence.chart,
+        domain_evidence: evidence.domain,
         stale,
     })
 }
 
 /// The findings that block `finish` because they lack a recorded exception.
 ///
-/// For `charts` runs (where `chart_evidence` is present), every remaining mechanical finding in
+/// For presentation runs (`charts`, `tables`, `views`), every remaining mechanical finding in
 /// `after` must be fixed or explicitly accepted; other workflows block on newly introduced findings.
 pub(super) fn unexplained_findings<'s>(
     journal: &RunJournal,
     surveyed: &'s MeasuredFinish,
 ) -> Vec<&'s str> {
-    if surveyed.chart_evidence.is_some() {
+    if surveyed
+        .domain_evidence
+        .as_ref()
+        .is_some_and(DomainEvidence::is_chart)
+    {
         surveyed
             .after
             .iter()
@@ -1044,16 +1016,26 @@ pub(super) fn unanswered_checklist<'s>(
 }
 
 /// Prints unexplained findings without recorded reasons to stderr.
-pub(super) fn report_unexplained(surveyed: &MeasuredFinish, unexplained: &[&str]) {
-    let prefix = if surveyed.chart_evidence.is_some() {
-        "xpd: these chart findings remain unresolved and have no accepted reason"
+pub(super) fn report_unexplained(
+    workflow: WorkflowId,
+    surveyed: &MeasuredFinish,
+    unexplained: &[&str],
+) {
+    let joined = unexplained.join(", ");
+    if surveyed
+        .domain_evidence
+        .as_ref()
+        .is_some_and(DomainEvidence::is_chart)
+    {
+        let noun = DomainEvidence::unresolved_presentation_noun(workflow);
+        eprintln!(
+            "xpd: these {noun} findings remain unresolved and have no accepted reason: {joined}. Remove them, or accept them in a plan"
+        );
     } else {
-        "xpd: these findings are new since the start and have no reason"
-    };
-    eprintln!(
-        "{prefix}: {}. Remove them, or accept them in a plan",
-        unexplained.join(", ")
-    );
+        eprintln!(
+            "xpd: these findings are new since the start and have no reason: {joined}. Remove them, or accept them in a plan"
+        );
+    }
 }
 
 /// Prints remaining unanswered checklist items to stderr.

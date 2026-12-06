@@ -14,9 +14,7 @@ use rayon::prelude::*;
 use crate::git;
 
 use super::ChecklistOwners;
-use super::chart_evidence::ChartEvidence;
-use super::feature_evidence::FeatureEvidence;
-use super::model_evidence::ModelEvidence;
+use super::domain_evidence::DomainEvidence;
 use super::run_journal::{
     BenchTiming, JournalBench, JournalCheck, RunJournal, Timing, WorkloadSource,
 };
@@ -29,9 +27,7 @@ const OUTPUT_KEPT: usize = 1500;
 /// Optional workflow-specific evidence captured during a recorded ledger survey.
 #[derive(Debug, Default)]
 pub(super) struct StageEvidence {
-    pub(super) feature: Option<FeatureEvidence>,
-    pub(super) model: Option<ModelEvidence>,
-    pub(super) chart: Option<ChartEvidence>,
+    pub(super) domain: Option<DomainEvidence>,
     /// The ids among the surveyed findings that are advice: a fix may cite one, and no stage
     /// counts one against the run.
     pub(super) advice: BTreeSet<String>,
@@ -586,9 +582,7 @@ pub(super) fn build_initial_journal(
         bench,
         adapter,
         review_all_modules: review_scope == ModuleReviewScope::AllModules,
-        feature_evidence: None,
-        model_evidence: None,
-        chart_evidence: None,
+        domain_evidence: None,
         was: 0,
         was_lines: lines,
         current_lines: lines,
@@ -600,9 +594,7 @@ pub(super) fn build_initial_journal(
     };
     let (findings, _, evidence) = found(&journal, None)?;
     journal.was = findings.len();
-    journal.feature_evidence = evidence.feature;
-    journal.model_evidence = evidence.model;
-    journal.chart_evidence = evidence.chart;
+    journal.domain_evidence = evidence.domain;
     Ok(journal)
 }
 
@@ -611,9 +603,13 @@ pub(super) fn require_locked_feature_head(
     journal: &RunJournal,
     workspace: &RunWorkspace,
 ) -> Result<()> {
-    if journal.feature_evidence.is_some() && journal.working_tree {
+    let is_feature = journal
+        .domain_evidence
+        .as_ref()
+        .is_some_and(DomainEvidence::is_feature);
+    if is_feature && journal.working_tree {
         require_current_tree(journal, workspace)?;
-    } else if journal.feature_evidence.is_some() {
+    } else if is_feature {
         workspace.clean()?;
         ensure!(
             workspace.head()? == journal.current,

@@ -10,10 +10,8 @@ use anyhow::{Context, Result, bail, ensure};
 use serde::{Deserialize, Serialize};
 
 use super::LedgerKind;
-use super::chart_evidence::ChartEvidence;
-use super::feature_evidence::FeatureEvidence;
+use super::domain_evidence::DomainEvidence;
 use super::gate_judge::{TimingVerdict, approval_reason};
-use super::model_evidence::ModelEvidence;
 use super::orchestration::{FixOutcome, MAX_GATE_ATTEMPTS};
 use super::workflow_registry::{BlockingPolicy, WorkflowId};
 
@@ -213,11 +211,7 @@ pub(super) struct RunJournal {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub(crate) working_tree: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(super) feature_evidence: Option<FeatureEvidence>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(super) model_evidence: Option<ModelEvidence>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(super) chart_evidence: Option<ChartEvidence>,
+    pub(super) domain_evidence: Option<DomainEvidence>,
     /// How many findings the base had.
     pub(super) was: usize,
     /// Total lines of code in `paths` at the start commit.

@@ -10,7 +10,8 @@ use crate::ledger::fact_cache::CachedFinding;
 use crate::ledger::survey_engine::{self, WorkflowSurvey};
 use crate::ledger::survey_snapshot::{SurveyFile, SurveySnapshot};
 use crate::ledger::{
-    self, AdapterPolicy, FindingPlace, LedgerEntry, LedgerFinding, SurveyOutput, Tree, WorkflowId,
+    self, AdapterPolicy, DomainRuleCatalog, FindingPlace, LedgerEntry, LedgerFinding, SurveyOutput,
+    Tree, WorkflowId,
 };
 use crate::pack::{RuleCandidate, WorkflowRuleSelection};
 use crate::scan::{ReportMode, ScanCache};
@@ -18,7 +19,7 @@ use crate::source;
 use crate::syntax;
 use crate::workspace::Workspace;
 
-use super::{Kind, ModelCatalog, model_static};
+use super::{Kind, cached_catalog, model_static};
 
 const MODEL_FACTS_RUNNER: &str = include_str!("../../py/model_facts.py");
 
@@ -56,7 +57,7 @@ struct ModelFileFacts {
 }
 
 fn matches_modeling_rule(candidate: RuleCandidate<'_>) -> bool {
-    let Ok(catalog) = ModelCatalog::cached() else {
+    let Ok(catalog) = cached_catalog() else {
         return false;
     };
     let qualified = format!("{}/{}", candidate.module, candidate.public_id);
@@ -70,7 +71,7 @@ fn keep_all_compiled(_rule: &crate::rule::Rule) -> bool {
 struct ModelingWorkflow<'a> {
     root: PathBuf,
     work_dir: PathBuf,
-    catalog: &'static ModelCatalog,
+    catalog: &'static DomainRuleCatalog<Kind>,
     adapter: Option<&'a str>,
     policy: AdapterPolicy,
 }
@@ -294,7 +295,7 @@ pub(super) fn survey_models_on_snapshot(
     adapter: Option<&str>,
     policy: AdapterPolicy,
 ) -> Result<SurveyOutput<Kind, ModelRead>> {
-    let catalog = ModelCatalog::cached()?;
+    let catalog = cached_catalog()?;
     let cwd = std::env::current_dir()?;
     let root = tree.top.unwrap_or(&cwd).to_path_buf();
     let work_dir = if policy == AdapterPolicy::Required || tree.shown_from.is_some() {

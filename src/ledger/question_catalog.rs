@@ -1,11 +1,12 @@
 //! Loads and prints YAML question and fact catalogs for ledger workflows.
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::sync::{LazyLock, RwLock};
+use std::sync::{LazyLock, OnceLock, RwLock};
 
 use anyhow::{Context as _, Result};
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 use crate::output::Format;
@@ -21,6 +22,32 @@ use super::{
 pub(crate) struct QuestionCatalog {
     facts: Vec<CatalogFact>,
     questions: Vec<CatalogQuestion>,
+}
+
+/// Shared YAML catalog layout for workflows that pair a [`QuestionCatalog`] with a rule-to-kind map.
+#[derive(Debug, Deserialize, Serialize)]
+pub(crate) struct DomainRuleCatalog<K> {
+    #[serde(flatten)]
+    pub(crate) checklist: QuestionCatalog,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) mcp_gates: Vec<String>,
+    pub(crate) rules: BTreeMap<String, K>,
+}
+
+impl<K: DeserializeOwned> DomainRuleCatalog<K> {
+    /// Parses one embedded domain rule catalog from YAML.
+    pub(crate) fn load(source: &str) -> Result<Self> {
+        Ok(serde_saphyr::from_str(source)?)
+    }
+
+    /// Parses and caches an embedded domain rule catalog in `slot`.
+    pub(crate) fn cached(slot: &'static OnceLock<Self>, source: &str) -> Result<&'static Self> {
+        if let Some(catalog) = slot.get() {
+            return Ok(catalog);
+        }
+        let parsed = Self::load(source)?;
+        Ok(slot.get_or_init(|| parsed))
+    }
 }
 
 #[derive(Debug, Deserialize, Serialize)]

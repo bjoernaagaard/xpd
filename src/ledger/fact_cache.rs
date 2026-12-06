@@ -274,11 +274,7 @@ pub(super) struct CommitSurveySnapshot {
     pub(super) findings: BTreeSet<String>,
     pub(super) checklist_owners: BTreeMap<String, (String, bool)>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(super) feature_evidence: Option<super::feature_evidence::FeatureEvidence>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(super) model_evidence: Option<super::model_evidence::ModelEvidence>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(super) chart_evidence: Option<super::chart_evidence::ChartEvidence>,
+    pub(super) domain_evidence: Option<super::domain_evidence::DomainEvidence>,
     /// The ids in `findings` that are advice.
     pub(super) advice: BTreeSet<String>,
 }

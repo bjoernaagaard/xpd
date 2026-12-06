@@ -11,6 +11,7 @@ use serde::Serialize;
 use crate::output::Format;
 
 use super::chart_evidence::ChartEvidence;
+use super::domain_evidence::DomainEvidence;
 use super::durable::start_command;
 use super::durable_store::{
     LatestRun, LocalMeasurements, RunStanding, WAIT, WorktreeRunStore, command_id,
@@ -387,9 +388,7 @@ fn load_cached_found(
         record_head_checklist(last_head_checklist, &checklist);
     }
     let evidence = StageEvidence {
-        feature: cached.feature_evidence,
-        model: cached.model_evidence,
-        chart: cached.chart_evidence,
+        domain: cached.domain_evidence,
         advice: cached.advice,
     };
     Some((cached.findings, checklist, evidence))
@@ -418,9 +417,7 @@ fn persist_cached_found(
         &CommitSurveySnapshot {
             findings: ids.clone(),
             checklist_owners: owners,
-            feature_evidence: evidence.feature.clone(),
-            model_evidence: evidence.model.clone(),
-            chart_evidence: evidence.chart.clone(),
+            domain_evidence: evidence.domain.clone(),
             advice: evidence.advice.clone(),
         },
     );
@@ -508,26 +505,24 @@ fn extract_stage_evidence<K: LedgerKind, R: Serialize>(
         return Ok(StageEvidence::default());
     }
     let read_json = serde_json::to_value(read)?;
-    let feature = want_feature
-        .then(|| FeatureEvidence::from_read(&read_json))
-        .transpose()?;
-    let model = want_model
-        .then(|| ModelEvidence::from_read(&read_json))
-        .transpose()?;
-    let chart = if want_chart {
+    let domain = if want_feature {
+        Some(DomainEvidence::Feature(FeatureEvidence::from_read(
+            &read_json,
+        )?))
+    } else if want_model {
+        Some(DomainEvidence::Model(ModelEvidence::from_read(&read_json)?))
+    } else if want_chart {
         let findings_json = serde_json::to_value(findings)?;
-        Some(ChartEvidence::from_survey(
+        Some(DomainEvidence::Chart(ChartEvidence::from_survey(
             spec.id,
             &read_json,
             &findings_json,
-        )?)
+        )?))
     } else {
         None
     };
     Ok(StageEvidence {
-        feature,
-        model,
-        chart,
+        domain,
         advice: BTreeSet::new(),
     })
 }
@@ -733,9 +728,7 @@ fn plan_run<K: LedgerKind>(
         known: Some(ValidatePlanOutput {
             known,
             checklist: crate::ledger::checklist_files(checklist),
-            feature_evidence: evidence.feature,
-            model_evidence: evidence.model,
-            chart_evidence: evidence.chart,
+            domain_evidence: evidence.domain,
         }),
         ..at.measurements()
     };
@@ -857,9 +850,7 @@ fn finish_run(at: RunHandle<'_>, found: SurveyProbe<'_>) -> Result<(RunJournal, 
             after: surveyed.after.clone(),
             advice_after: surveyed.advice.clone(),
             current_lines: surveyed.current_lines,
-            feature_evidence: surveyed.feature_evidence.clone(),
-            model_evidence: surveyed.model_evidence.clone(),
-            chart_evidence: surveyed.chart_evidence.clone(),
+            domain_evidence: surveyed.domain_evidence.clone(),
         }),
         ..at.measurements()
     };
@@ -871,7 +862,7 @@ fn finish_run(at: RunHandle<'_>, found: SurveyProbe<'_>) -> Result<(RunJournal, 
     }
     let unexplained = unexplained_findings(&journal, &surveyed);
     if !unexplained.is_empty() {
-        report_unexplained(&surveyed, &unexplained);
+        report_unexplained(at.store.workflow, &surveyed, &unexplained);
         return Ok((journal, false));
     }
     let unanswered = unanswered_checklist(&journal, &surveyed);

@@ -15,15 +15,12 @@ use serde::{Deserialize, Serialize};
 
 use duroxide::{OrchestrationContext, RetryPolicy};
 
-use super::chart_evidence::{self, ChartEvidence};
-use super::feature_evidence::{
-    FeatureEvidence, gate_invalidation, invalidate_answers, plan_invalidation,
-};
+use super::domain_evidence::DomainEvidence;
+use super::feature_evidence::invalidate_answers;
 use super::gate_judge::{
     Compared, GateEvidence, Speedup, TimingVerdict, approval_reason, is_repository_file, judge_fix,
     judge_timing_verdict,
 };
-use super::model_evidence::{self, ModelEvidence};
 pub(super) use super::run_journal::{AnswerRecord, Answered, BenchTiming, Goal, WorkloadSource};
 use super::workflow_registry::{FeatureEvidencePolicy, WorkflowId};
 
@@ -156,11 +153,7 @@ pub(crate) struct JournalState {
     pub(crate) outside_added: BTreeSet<String>,
     pub(crate) finished: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(super) feature_evidence: Option<FeatureEvidence>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(super) model_evidence: Option<ModelEvidence>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(super) chart_evidence: Option<ChartEvidence>,
+    pub(super) domain_evidence: Option<DomainEvidence>,
 }
 
 /// The stage that comes next, with what to do in it.
@@ -328,11 +321,7 @@ pub(crate) struct BaselineOutput {
     pub(crate) was: usize,
     pub(crate) was_lines: usize,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(super) feature_evidence: Option<FeatureEvidence>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(super) model_evidence: Option<ModelEvidence>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(super) chart_evidence: Option<ChartEvidence>,
+    pub(super) domain_evidence: Option<DomainEvidence>,
 }
 
 /// What `ValidatePlan` returns: the finding ids and per-figure checklist items of the working tree.
@@ -342,11 +331,7 @@ pub(crate) struct ValidatePlanOutput {
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub(crate) checklist: BTreeMap<String, String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(super) feature_evidence: Option<FeatureEvidence>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(super) model_evidence: Option<ModelEvidence>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(super) chart_evidence: Option<ChartEvidence>,
+    pub(super) domain_evidence: Option<DomainEvidence>,
 }
 
 /// What `GateFix` measures for one fix. The judgment itself stays pure, in
@@ -375,17 +360,9 @@ pub(crate) struct GateOutput {
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub(crate) outside_added: BTreeSet<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(super) feature_before: Option<FeatureEvidence>,
+    pub(super) evidence_before: Option<DomainEvidence>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(super) feature_after: Option<FeatureEvidence>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(super) model_before: Option<ModelEvidence>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(super) model_after: Option<ModelEvidence>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(super) chart_before: Option<ChartEvidence>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(super) chart_after: Option<ChartEvidence>,
+    pub(super) evidence_after: Option<DomainEvidence>,
 }
 
 /// What `FinishRun` surveys at the end of a run.
@@ -402,11 +379,7 @@ pub(crate) struct FinishOutput {
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub(crate) checklist_requires_na: BTreeSet<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(super) feature_evidence: Option<FeatureEvidence>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(super) model_evidence: Option<ModelEvidence>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(super) chart_evidence: Option<ChartEvidence>,
+    pub(super) domain_evidence: Option<DomainEvidence>,
 }
 
 /// One mutating command on the `commands` queue.
@@ -725,34 +698,16 @@ async fn apply_plan(
         .schedule_activity_with_retry_typed(ACT_VALIDATE_PLAN, &state.paths, transient())
         .await
         .map_err(|error| format!("the plan survey failed: {error}"))?;
-    let mut invalidated = plan_invalidation(
-        state.feature_evidence.as_ref(),
-        known.feature_evidence.as_ref(),
+    let invalidated = DomainEvidence::plan_invalidation(
+        state.domain_evidence.as_ref(),
+        known.domain_evidence.as_ref(),
         &answered,
+        &accepted,
     )
     .map_err(|error| error.to_string())?;
-    invalidated.extend(
-        model_evidence::plan_invalidation(
-            state.model_evidence.as_ref(),
-            known.model_evidence.as_ref(),
-            &answered,
-        )
-        .map_err(|error| error.to_string())?,
-    );
-    invalidated.extend(
-        chart_evidence::plan_invalidation(
-            state.chart_evidence.as_ref(),
-            known.chart_evidence.as_ref(),
-            &answered,
-            &accepted,
-        )
-        .map_err(|error| error.to_string())?,
-    );
     validate_plan_entries(state, &known, &fixes, &accepted, &answered)?;
     invalidate_answers(&mut state.answered, &invalidated);
-    state.feature_evidence = known.feature_evidence;
-    state.model_evidence = known.model_evidence;
-    state.chart_evidence = known.chart_evidence;
+    state.domain_evidence = known.domain_evidence;
     for item in accepted {
         state.accepted.insert(item.finding, item.reason);
     }
@@ -807,25 +762,13 @@ async fn apply_gate(
             output.commit, head
         ));
     }
-    let mut invalidated = gate_invalidation(
-        state.feature_evidence.as_ref(),
-        output.feature_before.as_ref(),
-        output.feature_after.as_ref(),
+    let invalidated = DomainEvidence::gate_invalidation(
+        state.domain_evidence.as_ref(),
+        output.evidence_before.as_ref(),
+        output.evidence_after.as_ref(),
         &output.changed_files,
     )
     .map_err(|error| error.to_string())?;
-    invalidated.extend(model_evidence::gate_invalidation(
-        state.model_evidence.as_ref(),
-        output.model_before.as_ref(),
-        output.model_after.as_ref(),
-        &output.changed_files,
-    ));
-    invalidated.extend(chart_evidence::gate_invalidation(
-        state.chart_evidence.as_ref(),
-        output.chart_before.as_ref(),
-        output.chart_after.as_ref(),
-        &output.changed_files,
-    ));
     let judged = {
         let paths = state.paths.clone();
         let fix = state.fix_mut(id)?;
@@ -902,17 +845,9 @@ fn apply_kept_gate_state(
     state.current.clone_from(&commit);
     state.outside_added.extend(output.outside_added);
     state.current_lines = output.lines_after;
-    if output.feature_after.is_some() {
+    if output.evidence_after.is_some() {
         invalidate_answers(&mut state.answered, invalidated);
-        state.feature_evidence = output.feature_after;
-    }
-    if output.model_after.is_some() {
-        invalidate_answers(&mut state.answered, invalidated);
-        state.model_evidence = output.model_after;
-    }
-    if output.chart_after.is_some() {
-        invalidate_answers(&mut state.answered, invalidated);
-        state.chart_evidence = output.chart_after;
+        state.domain_evidence = output.evidence_after;
     }
     for item in questions
         .into_iter()
@@ -932,7 +867,11 @@ fn apply_kept_gate_state(
     }
 }
 
-async fn apply_finish(ctx: &OrchestrationContext, state: &mut JournalState) -> Result<(), String> {
+async fn apply_finish(
+    ctx: &OrchestrationContext,
+    workflow: WorkflowId,
+    state: &mut JournalState,
+) -> Result<(), String> {
     if let Some(open) = state.open() {
         return Err(format!("the fix {} is still open", open.id));
     }
@@ -940,7 +879,11 @@ async fn apply_finish(ctx: &OrchestrationContext, state: &mut JournalState) -> R
         .schedule_activity_with_retry_typed(ACT_FINISH_RUN, &state.paths, transient())
         .await
         .map_err(|error| format!("the finish survey failed: {error}"))?;
-    let unexplained: Vec<&str> = if output.chart_evidence.is_some() {
+    let is_presentation = output
+        .domain_evidence
+        .as_ref()
+        .is_some_and(DomainEvidence::is_chart);
+    let unexplained: Vec<&str> = if is_presentation {
         output
             .after
             .iter()
@@ -956,36 +899,24 @@ async fn apply_finish(ctx: &OrchestrationContext, state: &mut JournalState) -> R
             .collect()
     };
     if !unexplained.is_empty() {
-        let label = if output.chart_evidence.is_some() {
-            "these chart findings remain unresolved and have no accepted reason"
-        } else {
-            "these findings are new since the start and have no reason"
-        };
-        return Err(format!("{label}: {}", join_ids_capped(&unexplained)));
+        let joined = join_ids_capped(&unexplained);
+        if is_presentation {
+            let noun = DomainEvidence::unresolved_presentation_noun(workflow);
+            return Err(format!(
+                "these {noun} findings remain unresolved and have no accepted reason: {joined}"
+            ));
+        }
+        return Err(format!(
+            "these findings are new since the start and have no reason: {joined}"
+        ));
     }
-    let mut invalidated = plan_invalidation(
-        state.feature_evidence.as_ref(),
-        output.feature_evidence.as_ref(),
+    let invalidated = DomainEvidence::plan_invalidation(
+        state.domain_evidence.as_ref(),
+        output.domain_evidence.as_ref(),
+        &[],
         &[],
     )
     .map_err(|error| error.to_string())?;
-    invalidated.extend(
-        model_evidence::plan_invalidation(
-            state.model_evidence.as_ref(),
-            output.model_evidence.as_ref(),
-            &[],
-        )
-        .map_err(|error| error.to_string())?,
-    );
-    invalidated.extend(
-        chart_evidence::plan_invalidation(
-            state.chart_evidence.as_ref(),
-            output.chart_evidence.as_ref(),
-            &[],
-            &[],
-        )
-        .map_err(|error| error.to_string())?,
-    );
     let unanswered: Vec<&str> = (output.checklist_after.iter())
         .filter(|item| {
             match state
@@ -1007,9 +938,7 @@ async fn apply_finish(ctx: &OrchestrationContext, state: &mut JournalState) -> R
         ));
     }
     state.current_lines = output.current_lines;
-    state.feature_evidence = output.feature_evidence;
-    state.model_evidence = output.model_evidence;
-    state.chart_evidence = output.chart_evidence;
+    state.domain_evidence = output.domain_evidence;
     state.finished = true;
     Ok(())
 }
@@ -1024,9 +953,7 @@ fn journal_from_baseline(baseline: BaselineOutput) -> JournalState {
         adapter: baseline.adapter,
         review_all_modules: baseline.review_all_modules,
         working_tree: baseline.working_tree,
-        feature_evidence: baseline.feature_evidence,
-        model_evidence: baseline.model_evidence,
-        chart_evidence: baseline.chart_evidence,
+        domain_evidence: baseline.domain_evidence,
         was: baseline.was,
         was_lines: baseline.was_lines,
         current_lines: baseline.was_lines,
@@ -1106,7 +1033,7 @@ pub(crate) async fn ledger_run(ctx: OrchestrationContext, input: String) -> Resu
                     ))
                 }
             }
-            Command::Finish => apply_finish(&ctx, &mut state).await,
+            Command::Finish => apply_finish(&ctx, workflow, &mut state).await,
         };
         let stage_after = state.next(workflow).stage;
         let receipt_value = match applied {
