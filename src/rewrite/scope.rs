@@ -27,9 +27,23 @@ pub(super) fn replace_ranges(
     text
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum LambdaPolicy {
+    Forbid,
+    Allow,
+}
+
 pub(super) fn enclosing_statement<'t, 's>(
     expr: &Node<'t>,
     source: &'s str,
+) -> Option<(Node<'t>, Node<'t>, &'s str)> {
+    enclosing_statement_with(expr, source, LambdaPolicy::Forbid)
+}
+
+pub(super) fn enclosing_statement_with<'t, 's>(
+    expr: &Node<'t>,
+    source: &'s str,
+    lambdas: LambdaPolicy,
 ) -> Option<(Node<'t>, Node<'t>, &'s str)> {
     let statement = expr.ancestors().find(|node| {
         matches!(
@@ -37,23 +51,28 @@ pub(super) fn enclosing_statement<'t, 's>(
             "return_statement" | "expression_statement"
         )
     })?;
-    let block = statement.parent()?;
-    if block.kind() != "block" {
+    let parent = statement.parent()?;
+    let (scope, indent) = if parent.kind() == "block" {
+        let scope = enclosing_scope(&parent)?;
+        if scope.kind() != "function_definition" {
+            return None;
+        }
+        let indent = indent_of(source, &statement)?;
+        if indent.is_empty() {
+            return None;
+        }
+        (scope, indent)
+    } else if parent.kind() == "module" {
+        let indent = indent_of(source, &statement)?;
+        (parent, indent)
+    } else {
         return None;
-    }
-    let scope = enclosing_scope(&block)?;
-    if scope.kind() != "function_definition" {
-        return None;
-    }
-    let indent = indent_of(source, &statement)?;
-    if indent.is_empty() {
-        return None;
-    }
+    };
     if expr.dfs().any(|node| {
         matches!(
             node.kind().as_ref(),
-            "lambda" | "named_expression" | "comment" | "async" | "await"
-        )
+            "named_expression" | "comment" | "async" | "await"
+        ) || (lambdas == LambdaPolicy::Forbid && node.kind() == "lambda")
     }) {
         return None;
     }

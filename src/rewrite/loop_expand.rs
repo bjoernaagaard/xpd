@@ -25,16 +25,7 @@ pub(super) fn inline_loop(
     {
         return None;
     }
-    if expr.dfs().skip(1).any(|n| {
-        matches!(
-            n.kind().as_ref(),
-            "list_comprehension"
-                | "dictionary_comprehension"
-                | "generator_expression"
-                | "set_comprehension"
-                | "yield"
-        )
-    }) {
+    if expr.dfs().skip(1).any(|n| n.kind() == "yield") {
         return None;
     }
     let mut names = std::collections::BTreeMap::new();
@@ -46,14 +37,27 @@ pub(super) fn inline_loop(
                 loops += 1;
                 for_header(index, expr, &clause, scope, source, loops, &mut names)?
             }
-            "if_clause" if !clause.text().contains('\n') => {
-                format!("{}:", renamed(&clause, &names, source))
+            "if_clause" => {
+                let text = renamed(&clause, &names, source);
+                if text.contains('\n') {
+                    let cond = text.strip_prefix("if")?.trim();
+                    let pad_str = "    ".repeat(depth);
+                    let continuation = format!("\n{indent}{pad_str}    ");
+                    let body = cond
+                        .lines()
+                        .map(str::trim_start)
+                        .collect::<Vec<_>>()
+                        .join(&continuation);
+                    format!("if ({continuation}{body}\n{indent}{pad_str}):")
+                } else {
+                    format!("{text}:")
+                }
             }
             _ => return None,
         };
         lines.push(format!("{}{line}", "    ".repeat(depth)));
     }
-    if loops == 0 || matches!(rewrite, StructuralFix::NestedLoop) == (loops == 1) {
+    if loops == 0 || (matches!(rewrite, StructuralFix::NestedLoop) && loops == 1) {
         return None;
     }
     let pad = "    ".repeat(lines.len());
@@ -95,7 +99,12 @@ pub(super) fn inline_loop(
         } else {
             lines.push(format!("{pad}{item} = {}", expression(&body)));
         }
-        lines.push(format!("{pad}{result}.append({item})"));
+        let method = if expr.kind() == "set_comprehension" {
+            "add"
+        } else {
+            "append"
+        };
+        lines.push(format!("{pad}{result}.{method}({item})"));
     }
     Some(lines)
 }
@@ -208,7 +217,21 @@ fn for_header(
         if !collision {
             continue;
         }
-        if expr.dfs().any(|n| n.kind() == "interpolation") {
+        if expr
+            .dfs()
+            .any(|n| n.kind() == "interpolation" && n.text().contains('='))
+        {
+            return None;
+        }
+        if expr.dfs().skip(1).any(|n| {
+            matches!(
+                n.kind().as_ref(),
+                "list_comprehension"
+                    | "dictionary_comprehension"
+                    | "generator_expression"
+                    | "set_comprehension"
+            )
+        }) {
             return None;
         }
         let base = match original.as_str() {

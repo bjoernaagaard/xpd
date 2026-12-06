@@ -23,7 +23,7 @@ use serde::Deserialize;
 
 use bind::bind_call_arguments;
 use loop_expand::{accumulator_target, inline_loop};
-use scope::{enclosing_statement, fresh_name, replace_ranges};
+use scope::{LambdaPolicy, enclosing_statement_with, fresh_name, replace_ranges};
 
 use crate::names::FileIndex;
 use crate::syntax::Node;
@@ -170,7 +170,17 @@ impl StructuralFix {
         source: &str,
         index: &FileIndex<'_>,
     ) -> Option<Replacement> {
-        let (statement, scope, indent) = enclosing_statement(expr, source)?;
+        if matches!(self, Self::SingleLoop | Self::NestedLoop)
+            && let Some(rep) = expand_for_iterable(self, expr, source, index)
+        {
+            return Some(rep);
+        }
+        let lambdas = if matches!(self, Self::BindArgument | Self::MultiLineArgument) {
+            LambdaPolicy::Allow
+        } else {
+            LambdaPolicy::Forbid
+        };
+        let (statement, scope, indent) = enclosing_statement_with(expr, source, lambdas)?;
         let returned = statement.named_children().next()?;
         let assignment = (returned.kind() == "assignment").then_some(&returned);
         let value = match assignment {
@@ -196,15 +206,18 @@ impl StructuralFix {
         }
         let text = match self {
             Self::BindArgument | Self::MultiLineArgument if !direct => {
-                lines.push(format!("{collected} = {}", expr.text()));
+                let raw = expr.text();
+                let rhs = if expr.kind() == "generator_expression" && !raw.starts_with('(') {
+                    format!("({raw})")
+                } else {
+                    raw.into_owned()
+                };
+                lines.push(format!("{collected} = {rhs}"));
                 lines.push(replace_ranges(source, statement.range(), &replacements));
                 lines.join(&format!("\n{indent}"))
             }
             Self::SingleLoop | Self::NestedLoop | Self::MergeDicts => {
-                if !matches!(
-                    expr.kind().as_ref(),
-                    "list_comprehension" | "dictionary_comprehension"
-                ) {
+                if !is_supported_loop_expr(self, expr) {
                     return None;
                 }
                 let direct_target = assignment
@@ -213,10 +226,10 @@ impl StructuralFix {
                 let result = direct_target
                     .as_ref()
                     .map_or_else(|| collected.clone(), |n| n.text().into_owned());
-                let init = if expr.kind() == "list_comprehension" {
-                    "[]"
-                } else {
-                    "{}"
+                let init = match expr.kind().as_ref() {
+                    "dictionary_comprehension" => "{}",
+                    "set_comprehension" => "set()",
+                    _ => "[]",
                 };
                 if direct_target.is_some() {
                     lines.push(replace_ranges(
@@ -245,6 +258,135 @@ impl StructuralFix {
             text,
         })
     }
+}
+
+fn is_supported_loop_expr(spec: StructuralFix, expr: &Node<'_>) -> bool {
+    match spec {
+        StructuralFix::MergeDicts => matches!(
+            expr.kind().as_ref(),
+            "list_comprehension" | "dictionary_comprehension"
+        ),
+        _ => {
+            matches!(
+                expr.kind().as_ref(),
+                "list_comprehension" | "dictionary_comprehension" | "set_comprehension"
+            ) || (expr.kind() == "generator_expression" && is_eager_generator_consumer(expr))
+        }
+    }
+}
+
+fn is_eager_generator_consumer(expr: &Node<'_>) -> bool {
+    let outer = match expr.parent() {
+        Some(p) if p.kind() == "parenthesized_expression" => p,
+        _ => expr.clone(),
+    };
+    let call = match outer.parent() {
+        Some(p)
+            if p.kind() == "call"
+                && p.field("arguments")
+                    .is_some_and(|a| a.range() == outer.range()) =>
+        {
+            p
+        }
+        Some(args) if args.kind() == "argument_list" && args.named_children().count() == 1 => {
+            match args.parent().filter(|p| p.kind() == "call") {
+                Some(c) => c,
+                None => return false,
+            }
+        }
+        _ => return false,
+    };
+    let Some(func) = call.field("function") else {
+        return false;
+    };
+    let leaf = match func.kind().as_ref() {
+        "identifier" => func.text(),
+        "attribute" => match func.field("attribute") {
+            Some(attr) => attr.text(),
+            None => return false,
+        },
+        _ => return false,
+    };
+    matches!(
+        leaf.as_ref(),
+        "extend"
+            | "update"
+            | "list"
+            | "tuple"
+            | "set"
+            | "frozenset"
+            | "sorted"
+            | "sum"
+            | "min"
+            | "max"
+            | "all"
+            | "any"
+            | "join"
+            | "Counter"
+            | "from_iterable"
+            | "enumerate"
+            | "reversed"
+    )
+}
+
+fn expand_for_iterable(
+    spec: StructuralFix,
+    expr: &Node<'_>,
+    source: &str,
+    index: &FileIndex<'_>,
+) -> Option<Replacement> {
+    if !matches!(
+        expr.kind().as_ref(),
+        "list_comprehension" | "set_comprehension" | "generator_expression"
+    ) {
+        return None;
+    }
+    let outer = match expr.parent() {
+        Some(p) if p.kind() == "parenthesized_expression" => p,
+        _ => expr.clone(),
+    };
+    let for_stmt = outer.parent().filter(|p| p.kind() == "for_statement")?;
+    if for_stmt.field("right")?.range() != outer.range() {
+        return None;
+    }
+    let parent = for_stmt.parent()?;
+    let scope = if parent.kind() == "block" {
+        let s = scope::enclosing_scope(&parent)?;
+        if s.kind() != "function_definition" {
+            return None;
+        }
+        s
+    } else if parent.kind() == "module" {
+        parent
+    } else {
+        return None;
+    };
+    scope::scope_allows_rewrite(&scope)?;
+    if expr.dfs().any(|node| {
+        matches!(
+            node.kind().as_ref(),
+            "lambda" | "named_expression" | "comment" | "async" | "await"
+        )
+    }) {
+        return None;
+    }
+    let indent = scope::indent_of(source, &for_stmt)?;
+    let collected = fresh_name(index, "collected");
+    let init = if expr.kind() == "set_comprehension" {
+        "set()"
+    } else {
+        "[]"
+    };
+    let mut lines = vec![format!("{collected} = {init}")];
+    lines.extend(inline_loop(
+        index, expr, source, &scope, &collected, spec, indent,
+    )?);
+    let header_prefix = &source[for_stmt.range().start..outer.range().start];
+    lines.push(format!("{header_prefix}{collected}"));
+    Some(Replacement {
+        range: for_stmt.range().start..outer.range().end,
+        text: lines.join(&format!("\n{indent}")),
+    })
 }
 
 fn is_core_async_guarded(spec: StructuralFix) -> bool {
