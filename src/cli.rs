@@ -469,7 +469,7 @@ fn find(args: FindArgs) -> Result<()> {
     if let Some(path) = check {
         return check_ranking(&index, &path);
     }
-    let entries = index::load(&index)?;
+    let entries = index::load_with_discovered(&index)?;
     let try_exact = exact
         || (package.is_none()
             && kind.is_none()

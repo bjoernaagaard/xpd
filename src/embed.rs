@@ -126,6 +126,25 @@ fn path() -> Result<PathBuf> {
     Ok(cache_folder()?.join("models").join(FILE))
 }
 
+/// The folder for installed companion data files: `$XDG_DATA_HOME/xpd`, or else `xpd` in the
+/// platform's user data folder.
+pub(crate) fn data_folder() -> Result<PathBuf> {
+    let var = |name| env::var_os(name).filter(|value| !value.is_empty());
+    let data = if let Some(data) = var("XDG_DATA_HOME") {
+        PathBuf::from(data)
+    } else if cfg!(windows) {
+        PathBuf::from(var("LOCALAPPDATA").context("LOCALAPPDATA is not set")?)
+    } else {
+        let home = PathBuf::from(var("HOME").context("HOME is not set")?);
+        if cfg!(target_os = "macos") {
+            home.join("Library").join("Application Support")
+        } else {
+            home.join(".local").join("share")
+        }
+    };
+    Ok(data.join("xpd"))
+}
+
 /// The folder for files that xpd can make again: `$XDG_CACHE_HOME/xpd`, or else `xpd` in the
 /// platform's cache folder.
 pub(crate) fn cache_folder() -> Result<PathBuf> {

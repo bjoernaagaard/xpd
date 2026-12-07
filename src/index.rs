@@ -7,7 +7,7 @@ use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 
 use crate::category::{Categories, Category, IndexCategories};
-use crate::embed::Model;
+use crate::embed::{Model, data_folder};
 use crate::pack_names::{TransformerMethods, public_module, transformer_methods};
 use crate::python_outline::{self as outline, Callable, ParameterText};
 use crate::search::{
@@ -684,6 +684,38 @@ pub(crate) fn expand_index_paths(paths: &[PathBuf]) -> Result<Vec<PathBuf>> {
         }
     }
     Ok(files)
+}
+
+/// Discovers installed sidecar index files or directories from `$XDG_DATA_HOME/xpd/indexes.d`
+/// and the `XPD_EXTRA_INDEXES` path list unless `XPD_NO_EXTRA_INDEXES` is set.
+pub(crate) fn discover_sidecar_paths() -> Vec<PathBuf> {
+    if std::env::var_os("XPD_NO_EXTRA_INDEXES")
+        .is_some_and(|value| !value.is_empty() && value != "0")
+    {
+        return Vec::new();
+    }
+    let mut paths = Vec::new();
+    if let Ok(data) = data_folder() {
+        let dir = data.join("indexes.d");
+        if dir.is_dir() {
+            paths.push(dir);
+        }
+    }
+    if let Some(raw) = std::env::var_os("XPD_EXTRA_INDEXES") {
+        for path in std::env::split_paths(&raw) {
+            if !path.as_os_str().is_empty() && (path.is_file() || path.is_dir()) {
+                paths.push(path);
+            }
+        }
+    }
+    paths
+}
+
+/// Loads bundled records, auto-discovered sidecar indexes, and explicit `--index` layers.
+pub(crate) fn load_with_discovered(extras: &[PathBuf]) -> Result<Library> {
+    let mut combined = discover_sidecar_paths();
+    combined.extend_from_slice(extras);
+    load(&combined)
 }
 
 pub(crate) fn load(extras: &[PathBuf]) -> Result<Library> {
