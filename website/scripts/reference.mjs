@@ -1,5 +1,5 @@
 
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -44,6 +44,9 @@ const NO_EXAMPLE = {
 };
 
 export async function generateReference(xpd) {
+  for (const stale of ['chart-examples', 'table-examples', 'view-examples']) {
+    rmSync(join(docs, 'guides', stale), { recursive: true, force: true });
+  }
   const python = serverPython();
   const exampleIds = new Set();
   const examples = exampleRunner({ repository, xpd, python, pythonPath: join(repository, 'python') });
