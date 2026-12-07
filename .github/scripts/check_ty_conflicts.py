@@ -18,7 +18,7 @@ contract  the typed NumPy, pandas and SciPy scalar idioms pass both ty check and
 ```
 """
 
-# ruff: noqa: INP001, PERF401, S603
+# ruff: noqa: PERF401
 
 import argparse
 import json

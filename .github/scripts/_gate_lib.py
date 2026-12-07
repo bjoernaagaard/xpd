@@ -1,7 +1,5 @@
 """Shared subprocess, git-hook isolation, and fixture helpers for `.github/scripts/check_*.py`."""
 
-# ruff: noqa: INP001, S603, S607
-
 import os
 import re
 import subprocess

@@ -9,8 +9,6 @@ Pass `--fail-on-outdated` to exit 1 when any pin lags upstream.
 Pass `--upsert-issue` in scheduled CI to create or update one deduplicated tracking issue.
 """
 
-# ruff: noqa: INP001, S310, S603, T201
-
 from __future__ import annotations
 
 import argparse

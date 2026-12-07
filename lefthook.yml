@@ -18,13 +18,16 @@ pre-commit:
             run: cargo fmt
             stage_fixed: true
           - name: ruff format
-            glob: &python_sources ["py/*.py", "python/**/*.py"]
+            glob: &python_sources ["py/*.py", "python/**/*.py", ".github/scripts/*.py", "tools/*.py"]
             run: ruff format {staged_files}
             stage_fixed: true
           - name: ruff check
             glob: *python_sources
             run: ruff check --fix {staged_files}
             stage_fixed: true
+          - name: ty check
+            glob: ["python/**/*.py"]
+            run: ty check python
           - name: jactionlint
             glob: ".github/**/*.yml"
             run: jactionlint {staged_files}

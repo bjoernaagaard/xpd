@@ -5,11 +5,17 @@ import ipaddress
 import os
 from collections.abc import Sequence
 from pathlib import Path
-from typing import Literal, NamedTuple
+from typing import Literal, NamedTuple, TypedDict
 
 import fastmcp
 
 Transport = Literal["stdio", "http"]
+EffectiveTransport = Literal["stdio", "http", "sse", "streamable-http"]
+
+
+class TransportOptions(TypedDict, total=False):
+    host: str
+    port: int
 
 
 def is_loopback_host(host: str) -> bool:
@@ -83,13 +89,13 @@ class Settings(NamedTuple):
             auth_token=env.auth_token,
         )
 
-    def effective_transport(self) -> str:
+    def effective_transport(self) -> EffectiveTransport:
         return self.transport or fastmcp.settings.transport
 
     def effective_host(self) -> str:
         return self.host or fastmcp.settings.host
 
-    def validate_transport(self) -> tuple[str, str]:
+    def validate_transport(self) -> tuple[EffectiveTransport, str]:
         transport = self.effective_transport()
         host = self.effective_host()
         if transport != "stdio":
@@ -107,6 +113,10 @@ class Settings(NamedTuple):
                 raise ValueError(msg)
         return transport, host
 
-    def transport_options(self) -> dict[str, str | int]:
-        options = {"host": self.host, "port": self.port}
-        return {key: value for key, value in options.items() if value is not None}
+    def transport_options(self) -> TransportOptions:
+        options: TransportOptions = {}
+        if self.host is not None:
+            options["host"] = self.host
+        if self.port is not None:
+            options["port"] = self.port
+        return options

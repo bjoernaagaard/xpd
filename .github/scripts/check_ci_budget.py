@@ -1,11 +1,8 @@
 """Enforce static CI/build invariants in pre-commit and hard runtime budgets in GitHub Actions."""
 
-# ruff: noqa: INP001, T201
-
 from __future__ import annotations
 
 import argparse
-import ast
 import os
 import re
 import sys

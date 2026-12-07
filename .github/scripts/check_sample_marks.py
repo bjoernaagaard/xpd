@@ -1,9 +1,6 @@
 """Check sample comments against xpd check samples --format json."""
 
-# ruff: noqa: INP001
-
 import json
-import os
 import subprocess
 import sys
 import tokenize
@@ -36,7 +33,7 @@ def expected_findings() -> Counter[Finding]:
 
 
 def reported_findings(command: list[str]) -> Counter[Finding]:
-    result = subprocess.run(  # noqa: S603
+    result = subprocess.run(
         [*command, "check", str(SAMPLES), "--format", "json"],
         check=False,
         stdout=subprocess.PIPE,

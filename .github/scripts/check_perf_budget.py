@@ -16,11 +16,8 @@ come from the binary given, so record the baseline with the same build:
 Usage: check_perf_budget.py XPD [--record]
 """
 
-# ruff: noqa: INP001, S603, S607, T201
-
 import argparse
 import json
-import os
 import shutil
 import subprocess
 import sys

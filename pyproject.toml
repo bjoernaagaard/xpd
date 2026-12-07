@@ -37,6 +37,49 @@ ignore = ["D", "COM812", "ISC001", "CPY"]
 
 [tool.ruff.lint.per-file-ignores]
 "py/*.py" = ["T20", "INP001"]
+".github/scripts/*.py" = [
+  "ANN",
+  "BLE001",
+  "C901",
+  "E501",
+  "EM",
+  "ICN001",
+  "INP001",
+  "ISC004",
+  "PLC0415",
+  "PLR0911",
+  "PLR0912",
+  "PLR0915",
+  "PLR2004",
+  "S101",
+  "S310",
+  "S603",
+  "S607",
+  "T20",
+  "TRY003",
+  "TRY300",
+  "TRY301",
+]
+"tools/*.py" = [
+  "ANN",
+  "BLE001",
+  "C901",
+  "E501",
+  "EM",
+  "INP001",
+  "PLC0415",
+  "PLR0911",
+  "PLR0912",
+  "PLR0915",
+  "PLR2004",
+  "S310",
+  "S603",
+  "S607",
+  "T20",
+  "TRY003",
+  "TRY300",
+  "TRY301",
+]
 
 [tool.xpd.references]
 citation-paths = ["samples/python/source_names.py"]

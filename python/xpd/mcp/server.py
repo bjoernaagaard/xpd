@@ -11,7 +11,7 @@ from xpd.mcp import catalog, discovery, fix_plan, prompts
 from xpd.mcp.binary import BUILTIN_RULES, SKILLS, Xpd, find_binary
 from xpd.mcp.models import ToolName
 from xpd.mcp.root import Project, Root
-from xpd.mcp.settings import Settings
+from xpd.mcp.settings import Settings, TransportOptions
 
 
 def instructions(skill_uris: dict[str, str]) -> str:
@@ -88,5 +88,5 @@ def main(argv: Sequence[str] | None = None) -> None:
     except ValueError as error:
         raise SystemExit(str(error)) from error
     mcp = build_server(settings)
-    options = settings.transport_options() if transport != "stdio" else {}
+    options: TransportOptions = settings.transport_options() if transport != "stdio" else {}
     mcp.run(transport=transport, **options)

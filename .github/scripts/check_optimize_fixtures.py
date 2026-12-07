@@ -14,10 +14,7 @@ The check writes a throwaway Git project and reads `xpd check . --rule optimize 
 Usage: check_optimize_fixtures.py XPD
 """
 
-# ruff: noqa: INP001, S603, S607, T201
-
 import json
-import os
 import subprocess
 import sys
 import tempfile

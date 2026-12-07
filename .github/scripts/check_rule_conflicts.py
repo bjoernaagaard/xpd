@@ -19,8 +19,6 @@ broken   one xpd rule's fixes on samples/ leave an undefined name, a redefinitio
 ```
 """
 
-# ruff: noqa: INP001, S603
-
 import argparse
 import json
 import os

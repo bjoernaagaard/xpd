@@ -7,8 +7,6 @@ must call `drop_git_environment()` or `isolated_env(...)` (typically imported fr
 Usage: check_hook_isolation.py
 """
 
-# ruff: noqa: INP001, T201
-
 import ast
 import sys
 from pathlib import Path

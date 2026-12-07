@@ -21,7 +21,9 @@ def main() -> int:
 
     help_text = subprocess.check_output([binary, "--help"], text=True)
     cli_cmds = sorted(
-        cmd for cmd in re.findall(r"^  ([a-z][a-z0-9-]+)\s+", help_text, re.M) if cmd != "help"
+        cmd
+        for cmd in re.findall(r"^  ([a-z][a-z0-9-]+)\s+", help_text, re.MULTILINE)
+        if cmd != "help"
     )
     ref_dir = ROOT / "website/reference/commands"
     ref_cmds = sorted(p.stem for p in ref_dir.glob("*.md") if p.stem != "README")

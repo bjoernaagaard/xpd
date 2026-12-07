@@ -1,7 +1,5 @@
 """Verify unified `xpd check` convergence, workspace fixes, `--plan`/`--apply-plan`, and modes."""
 
-# ruff: noqa: INP001, S603, T201
-
 import json
 import os
 import pathlib

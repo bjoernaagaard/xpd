@@ -3,8 +3,8 @@
 import argparse
 import ast
 import hashlib
-import io
 import importlib.util
+import io
 import json
 import os
 import re
@@ -244,9 +244,12 @@ def report_library(item):
                 return package, f"{pinned} is current", changes, False
             with wheel_source(release["url"], release["digests"]["sha256"]) as after:
                 changes = compare_exports(
-                    wheel_exports(before, package, reviewed), wheel_exports(after, package, reviewed)
+                    wheel_exports(before, package, reviewed),
+                    wheel_exports(after, package, reviewed),
                 )
-                changes.extend(compare_native_declarations(before, after, native.get("symbols", {})))
+                changes.extend(
+                    compare_native_declarations(before, after, native.get("symbols", {}))
+                )
         return package, f"{pinned} -> {latest}", changes, False
     except (OSError, ValueError, zipfile.BadZipFile) as error:
         return package, f"unavailable: {error}", [], True
@@ -271,7 +274,9 @@ def main():
     )
     with ThreadPoolExecutor(max_workers=6) as pool:
         results = list(
-            pool.map(report_library, ((name, inventory[name], native.get(name, {})) for name in packages))
+            pool.map(
+                report_library, ((name, inventory[name], native.get(name, {})) for name in packages)
+            )
         )
     for name, versions, changes, failed in results:
         status = "source comparison failed" if failed else f"{len(changes)} candidates"

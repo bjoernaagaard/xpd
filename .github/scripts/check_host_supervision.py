@@ -13,8 +13,6 @@ check reads the host and changes nothing:
 Usage: check_host_supervision.py
 """
 
-# ruff: noqa: INP001, S603, S607, T201
-
 import os
 import shutil
 import subprocess

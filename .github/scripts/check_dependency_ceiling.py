@@ -7,8 +7,6 @@ than one version. Lower these ceilings when a change shrinks the tree. Crate ban
 Usage: check_dependency_ceiling.py
 """
 
-# ruff: noqa: INP001, T201
-
 import collections
 import sys
 import tomllib

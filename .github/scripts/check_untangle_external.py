@@ -12,8 +12,6 @@ warm:
 Usage: check_untangle_external.py XPD
 """
 
-# ruff: noqa: INP001, S603, T201
-
 import json
 import os
 import subprocess

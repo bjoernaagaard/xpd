@@ -89,7 +89,7 @@ class Project(NamedTuple):
         if uses_handshake(ctx):
             if not ctx.session.check_client_capability(ClientCapabilities(roots=RootsCapability())):
                 raise ToolError(NO_ROOTS)
-            listed = await ctx.session.list_roots()
+            listed = await ctx.session.send_request(ListRootsRequest(), ListRootsResult)
         else:
             responses = ctx.input_responses
             if responses is None or ROOTS not in responses:
@@ -130,8 +130,8 @@ def rooted[**P, R](
 
 
 READS = ToolAnnotations(
-    readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False
+    read_only_hint=True, destructive_hint=False, idempotent_hint=True, open_world_hint=False
 )
 EDITS_FILES = ToolAnnotations(
-    readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False
+    read_only_hint=False, destructive_hint=False, idempotent_hint=False, open_world_hint=False
 )

@@ -6,8 +6,6 @@ at most that many bytes.
 Usage: check_binary_size.py BINARY_OR_WHEEL [--max-bytes N]
 """
 
-# ruff: noqa: INP001, T201
-
 import argparse
 import sys
 import zipfile
