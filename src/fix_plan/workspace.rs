@@ -453,6 +453,118 @@ fn collides(tree: &Root, new: &str, except: &Range<usize>) -> bool {
     })
 }
 
+/// Whether the workspace codemod for `rule` can plausibly fix `n` based on single-file checks.
+pub(crate) fn can_plan_locally(tree: &Root, rule: &str, n: &Node<'_>) -> bool {
+    if dynamic(tree) {
+        return false;
+    }
+    match (rule, n.kind().as_ref()) {
+        ("wildcard-import", "import_from_statement") => {
+            top(n)
+                && tree
+                    .root()
+                    .dfs()
+                    .filter(|child| child.kind() == "wildcard_import")
+                    .count()
+                    == 1
+                && identifiers(tree, "__all__").next().is_none()
+        }
+        ("import-alias", "aliased_import") => {
+            let Some(parent) = n.parent() else {
+                return false;
+            };
+            if !top(&parent) {
+                return false;
+            }
+            let (Some(old_node), Some(new_node)) = (n.field("alias"), n.field("name")) else {
+                return false;
+            };
+            let old = old_node.text().into_owned();
+            let new = new_node.text().into_owned();
+            if new.contains('.')
+                || new == old
+                || collides(tree, &new, &n.range())
+                || tree.root().dfs().any(|x| x.kind() == "wildcard_import")
+            {
+                return false;
+            }
+            let Some(mut edits) = references(tree, &old, &new, &n.range()) else {
+                return false;
+            };
+            export_strings(tree, &old, &new, &mut edits).is_some()
+        }
+        ("symbol-alias", "assignment" | "type_alias_statement" | "class_definition")
+        | ("module-private-name", "assignment" | "function_definition" | "class_definition")
+        | ("pass-through-function", "function_definition") => {
+            rename_definition_local(tree, rule, n).is_some()
+        }
+        _ => false,
+    }
+}
+
+/// Demotes workspace Python issues whose cross-file planner declines to `fix: None` + `RefactorBrief`.
+pub(crate) fn reconcile_workspace_fixes(
+    root: &Path,
+    files: &[PathBuf],
+    sources: &[Option<String>],
+    issues: &mut [crate::report::Issue],
+) {
+    let has_candidates = issues.iter().any(|issue| {
+        issue.fix == Some(Applicability::Unsafe)
+            && crate::fix_spec::is_python_workspace_fix_rule(issue.id.package(), issue.id.name())
+    });
+    if !has_candidates {
+        return;
+    }
+    let parsed_sources: Sources = files
+        .iter()
+        .zip(sources.iter())
+        .filter_map(|(path, src)| {
+            let text = src.as_deref()?;
+            if path.extension().and_then(|e| e.to_str()) != Some("py") {
+                return None;
+            }
+            let abs = fs::canonicalize(root.join(path)).unwrap_or_else(|_| root.join(path));
+            Some((abs, syntax::parse(text)))
+        })
+        .collect();
+    for issue in issues.iter_mut() {
+        if issue.fix != Some(Applicability::Unsafe)
+            || !crate::fix_spec::is_python_workspace_fix_rule(issue.id.package(), issue.id.name())
+        {
+            continue;
+        }
+        let abs =
+            fs::canonicalize(root.join(&issue.file)).unwrap_or_else(|_| root.join(&issue.file));
+        let feasible = issue
+            .position
+            .and_then(|pos| {
+                let tree = parsed_sources.get(&abs)?;
+                let matched = tree.root().dfs().find(|n| {
+                    n.start_pos().line() + 1 == pos.line
+                        && n.start_pos().column(n) + 1 == pos.column
+                        && matches!(
+                            n.kind().as_ref(),
+                            "aliased_import"
+                                | "assignment"
+                                | "type_alias_statement"
+                                | "function_definition"
+                                | "class_definition"
+                                | "import_from_statement"
+                        )
+                })?;
+                plan(&parsed_sources, &abs, tree, issue.id.name(), &matched)
+            })
+            .is_some();
+        if !feasible {
+            issue.fix = None;
+            if issue.fix_plan.is_none() {
+                issue.fix_plan = Some(crate::fix_spec::FixPlanKind::RefactorBrief);
+            }
+        }
+    }
+}
+
 fn plan(sources: &Sources, path: &Path, tree: &Root, rule: &str, n: &Node<'_>) -> Option<Edits> {
     if dynamic(tree) {
         return None;
@@ -492,13 +604,11 @@ fn plan(sources: &Sources, path: &Path, tree: &Root, rule: &str, n: &Node<'_>) -
     }
 }
 
-fn rename_definition(
-    sources: &Sources,
-    path: &Path,
+fn rename_definition_local(
     tree: &Root,
     rule: &str,
     n: &Node<'_>,
-) -> Option<Edits> {
+) -> Option<(String, String, Vec<ByteEdit>)> {
     if tree
         .root()
         .dfs()
@@ -570,6 +680,17 @@ fn rename_definition(
         });
     }
     export_strings(tree, &old, &new, &mut edits)?;
+    Some((old, new, edits))
+}
+
+fn rename_definition(
+    sources: &Sources,
+    path: &Path,
+    tree: &Root,
+    rule: &str,
+    n: &Node<'_>,
+) -> Option<Edits> {
+    let (old, new, edits) = rename_definition_local(tree, rule, n)?;
     let mut changes = BTreeMap::from([(path.to_owned(), edits)]);
     for (file, caller) in sources {
         let edits = caller_edits(sources, file, caller, path, &old, &new)?;

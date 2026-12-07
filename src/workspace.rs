@@ -526,6 +526,12 @@ pub(crate) fn attach_workspace_rules(
         &loaded
     };
     let pass = crate::workspace_rules::run(root, paths, catalog, files, sources)?;
+    crate::fix_plan::workspace::reconcile_workspace_fixes(
+        root,
+        files,
+        sources,
+        &mut scanned.issues,
+    );
     if !pass.issues.is_empty() {
         scanned.issues.extend(pass.issues);
     }

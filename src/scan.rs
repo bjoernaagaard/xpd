@@ -1055,10 +1055,23 @@ fn module_ratchet_fix(
     }
 }
 
-fn workspace_fix_level(rule: &Rule) -> Option<Applicability> {
+fn workspace_fix_level(
+    rule: &Rule,
+    root: &Root,
+    m: &NodeMatch<'_, StrDoc<SupportLang>>,
+) -> Option<Applicability> {
     if rule.workspace_fix {
-        rule.fix
-    } else if crate::fix_spec::is_python_workspace_fix_rule(rule.id.package(), rule.id.name()) {
+        let level = rule.fix?;
+        if rule.id.package() == "python"
+            && !crate::fix_plan::workspace::can_plan_locally(root, rule.id.name(), m)
+        {
+            return None;
+        }
+        Some(level)
+    } else if crate::fix_spec::is_python_workspace_fix_rule(rule.id.package(), rule.id.name())
+        && rule.fix.is_some()
+        && crate::fix_plan::workspace::can_plan_locally(root, rule.id.name(), m)
+    {
         Some(Applicability::Unsafe)
     } else {
         None
@@ -1098,6 +1111,7 @@ fn build_matched_issue(
     ctx: &MatchCtx<'_>,
     pack: &Pack,
     rule: &Rule,
+    root: &Root,
     m: &NodeMatch<'_, StrDoc<SupportLang>>,
     message: String,
 ) -> Issue {
@@ -1116,7 +1130,7 @@ fn build_matched_issue(
         fix: full
             .then(|| {
                 module_ratchet_fix(rule, ctx.file, ctx.settings, ctx.file_sizes)
-                    .or_else(|| workspace_fix_level(rule))
+                    .or_else(|| workspace_fix_level(rule, root, m))
             })
             .flatten(),
         fix_plan: full
@@ -1210,7 +1224,7 @@ fn analyze_parsed(
                 file_sizes: &file_sizes,
                 mode,
             };
-            let issue = build_matched_issue(&ctx, pack, rule, &m, message);
+            let issue = build_matched_issue(&ctx, pack, rule, root, &m, message);
             push_matched_found(&mut found, rule, &m, src, issue, fix, mode);
         }
     }

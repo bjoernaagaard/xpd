@@ -185,5 +185,6 @@ utils:
     any: [{ kind: list_splat_pattern }, { kind: dictionary_splat_pattern }]
     has: { kind: identifier, pattern: $ARG }
 metadata:
-  fix: unsafe
-  workspaceFix: true
+  fixPlan:
+    kind: refactorBrief
+    contract: Call the target method directly at call sites and delete this forwarding method.

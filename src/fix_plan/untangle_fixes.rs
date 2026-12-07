@@ -23,6 +23,64 @@ pub(crate) struct PlannedUntangle {
     pub(crate) mutations: Vec<UntangleMutation>,
 }
 
+/// Whether `untangle/default-argument` can strip `kw_name` on `line` of `src`.
+pub(crate) fn can_plan_default_argument(src: &str, line: usize, kw_name: &str) -> bool {
+    let tree = crate::syntax::parse(src);
+    fix_default_argument(&tree, line, kw_name).is_some()
+}
+
+/// Whether `untangle/import-cycle` has a `TYPE_CHECKING`-eligible edge among `candidates`.
+pub(crate) fn can_plan_import_cycle(candidates: &[(&str, Option<usize>)]) -> bool {
+    candidates.iter().any(|(src, line)| {
+        let tree = crate::syntax::parse(src);
+        fix_type_checking_import_cycle(&tree, *line).is_some()
+    })
+}
+
+/// Whether `untangle/single-use-module` can safely fold `helper_path` into its sole importer.
+pub(crate) fn can_plan_single_use_module(
+    root: &Path,
+    helper_path: &Path,
+    helper_src: &str,
+    files: &[PathBuf],
+    sources: &[Option<String>],
+) -> bool {
+    let abs_root = std::fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
+    let helper_abs = std::fs::canonicalize(root.join(helper_path))
+        .unwrap_or_else(|_| abs_root.join(helper_path));
+    let Some(helper_dotted) = module_dotted_path(&abs_root, &helper_abs) else {
+        return false;
+    };
+    let leaf = helper_dotted
+        .rsplit('.')
+        .next()
+        .unwrap_or(helper_dotted.as_str());
+    let helper_tree = crate::syntax::parse(helper_src);
+    let mut parsed_sources = BTreeMap::new();
+    for (file, src) in files.iter().zip(sources.iter()) {
+        let Some(text) = src.as_deref() else {
+            continue;
+        };
+        if !text.contains(leaf) && !text.contains("from .") {
+            continue;
+        }
+        let abs = std::fs::canonicalize(root.join(file)).unwrap_or_else(|_| abs_root.join(file));
+        if abs == helper_abs {
+            continue;
+        }
+        parsed_sources.insert(abs, crate::syntax::parse(text));
+    }
+    let touched = BTreeSet::new();
+    fix_single_use_module(
+        &abs_root,
+        &parsed_sources,
+        &helper_abs,
+        &helper_tree,
+        &touched,
+    )
+    .is_some()
+}
+
 /// Plans deterministic Python workspace mutations for `untangle/*` issues reported by Stage B.
 pub(crate) fn plan_untangle_mutations(
     root: &Path,

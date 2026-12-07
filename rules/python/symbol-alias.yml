@@ -157,5 +157,7 @@ rule:
                           - kind: expression_statement
                             has: { kind: string }
 metadata:
-  fix: unsafe
+  fixPlan:
+    kind: refactorBrief
+    contract: Read the underlying attribute directly at call sites and delete this aliasing property.
   workspaceFix: true

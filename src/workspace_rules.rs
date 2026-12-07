@@ -271,15 +271,16 @@ pub(crate) fn run(
         untangle::DefaultArgsMode::Skip
     };
     let diagnostics = untangle::evaluate_workspace_graph(all_facts, tree, &listing, defaults_mode)?;
-    let (mut issues, consumed_suppressions) = build_workspace_issues(
-        diagnostics,
+    let issue_ctx = WorkspaceIssueCtx {
+        root,
         pack,
         catalog,
-        &active_rules,
+        active_rules: &active_rules,
         files,
         sources,
-        &by_shown,
-    );
+        by_shown: &by_shown,
+    };
+    let (mut issues, consumed_suppressions) = build_workspace_issues(&issue_ctx, diagnostics);
     issues.sort_by(|a, b| {
         a.file
             .cmp(&b.file)
@@ -346,15 +347,16 @@ pub(crate) fn run_in_memory(
         untangle::DefaultArgsMode::Skip
     };
     let diagnostics = untangle::evaluate_workspace_graph(all_facts, tree, &listing, defaults_mode)?;
-    let (mut issues, consumed_suppressions) = build_workspace_issues(
-        diagnostics,
+    let issue_ctx = WorkspaceIssueCtx {
+        root,
         pack,
         catalog,
-        &active_rules,
+        active_rules: &active_rules,
         files,
         sources,
-        &by_shown,
-    );
+        by_shown: &by_shown,
+    };
+    let (mut issues, consumed_suppressions) = build_workspace_issues(&issue_ctx, diagnostics);
     issues.sort_by(|a, b| {
         a.file
             .cmp(&b.file)
@@ -483,30 +485,83 @@ fn resolve_workspace_facts(
     (facts_slots.into_iter().flatten().collect(), dirty)
 }
 
+struct WorkspaceIssueCtx<'a> {
+    root: &'a Path,
+    pack: &'a Pack,
+    catalog: &'a Catalog,
+    active_rules: &'a HashMap<&'a str, &'a Rule>,
+    files: &'a [PathBuf],
+    sources: &'a [Option<String>],
+    by_shown: &'a HashMap<String, usize>,
+}
+
+fn untangle_fix_feasible(
+    ctx: &WorkspaceIssueCtx<'_>,
+    rule_name: &str,
+    diagnostic: &untangle::WorkspaceDiagnostic,
+    primary_idx: usize,
+) -> bool {
+    match rule_name {
+        "default-argument" => {
+            let Some(src) = ctx.sources[primary_idx].as_deref() else {
+                return false;
+            };
+            let Some(kw_name) = diagnostic.symbol.as_deref() else {
+                return false;
+            };
+            let line = diagnostic
+                .places
+                .first()
+                .and_then(|(_, line)| *line)
+                .unwrap_or(1);
+            crate::fix_plan::untangle_fixes::can_plan_default_argument(src, line, kw_name)
+        }
+        "import-cycle" => {
+            let candidates: Vec<(&str, Option<usize>)> = diagnostic
+                .places
+                .iter()
+                .filter_map(|(shown, line)| {
+                    let &idx = ctx.by_shown.get(shown.as_str())?;
+                    Some((ctx.sources[idx].as_deref()?, *line))
+                })
+                .collect();
+            crate::fix_plan::untangle_fixes::can_plan_import_cycle(&candidates)
+        }
+        "single-use-module" => {
+            let Some(src) = ctx.sources[primary_idx].as_deref() else {
+                return false;
+            };
+            crate::fix_plan::untangle_fixes::can_plan_single_use_module(
+                ctx.root,
+                &ctx.files[primary_idx],
+                src,
+                ctx.files,
+                ctx.sources,
+            )
+        }
+        _ => true,
+    }
+}
+
 fn build_workspace_issues(
+    ctx: &WorkspaceIssueCtx<'_>,
     diagnostics: Vec<untangle::WorkspaceDiagnostic>,
-    pack: &Pack,
-    catalog: &Catalog,
-    active_rules: &HashMap<&str, &Rule>,
-    files: &[PathBuf],
-    sources: &[Option<String>],
-    by_shown: &HashMap<String, usize>,
 ) -> (Vec<Issue>, HashMap<PathBuf, HashSet<usize>>) {
     let mut suppressions_cache: HashMap<usize, FileSuppressions> = HashMap::new();
     let mut consumed_suppressions: HashMap<PathBuf, HashSet<usize>> = HashMap::new();
     let mut issues = Vec::new();
     for diagnostic in diagnostics {
-        let Some(&rule) = active_rules.get(diagnostic.rule) else {
+        let Some(&rule) = ctx.active_rules.get(diagnostic.rule) else {
             continue;
         };
         let Some((primary_shown, primary_line)) = diagnostic.places.first() else {
             continue;
         };
-        let Some(&file_idx) = by_shown.get(primary_shown.as_str()) else {
+        let Some(&file_idx) = ctx.by_shown.get(primary_shown.as_str()) else {
             continue;
         };
-        let primary_path = &files[file_idx];
-        if let Some(text) = sources[file_idx].as_deref()
+        let primary_path = &ctx.files[file_idx];
+        if let Some(text) = ctx.sources[file_idx].as_deref()
             && text.contains("ast-grep-ignore")
         {
             let sup = suppressions_cache.entry(file_idx).or_insert_with(|| {
@@ -531,9 +586,10 @@ fn build_workspace_issues(
             .iter()
             .skip(1)
             .map(|(shown, line)| {
-                let path = by_shown
+                let path = ctx
+                    .by_shown
                     .get(shown.as_str())
-                    .map_or_else(|| PathBuf::from(shown), |&idx| files[idx].clone());
+                    .map_or_else(|| PathBuf::from(shown), |&idx| ctx.files[idx].clone());
                 RelatedLocation {
                     file: path,
                     position: line.map(|l| Position { line: l, column: 1 }),
@@ -541,24 +597,28 @@ fn build_workspace_issues(
                 }
             })
             .collect();
-        let fix = rule.workspace_fix.then_some(rule.fix).flatten();
+        let declared_fix = rule.workspace_fix.then_some(rule.fix).flatten();
+        let fix = declared_fix
+            .filter(|_| untangle_fix_feasible(ctx, rule.id.name(), &diagnostic, file_idx));
         let fix_plan = if fix.is_some() {
             None
         } else {
             rule.fix_plan
                 .as_ref()
                 .map(crate::fix_spec::FixPlanSpec::kind)
+                .or(Some(crate::fix_spec::FixPlanKind::RefactorBrief))
         };
         issues.push(Issue {
             id: rule.id.clone(),
-            category: pack.rule_category(),
+            category: ctx.pack.rule_category(),
             file: primary_path.clone(),
             position: primary_line.map(|line| Position { line, column: 1 }),
-            severity: rule.severity_under(catalog.style),
+            severity: rule.severity_under(ctx.catalog.style),
             message: diagnostic.message,
             fix,
             fix_plan,
-            help: pack
+            help: ctx
+                .pack
                 .page(rule.id.name())
                 .or_else(|| rule.config.url.clone()),
             related,
