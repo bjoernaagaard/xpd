@@ -51,6 +51,21 @@ pub(super) fn enclosing_statement_with<'t, 's>(
             "return_statement" | "expression_statement"
         )
     })?;
+    if expr
+        .ancestors()
+        .take_while(|node| node.range() != statement.range())
+        .any(|node| {
+            matches!(
+                node.kind().as_ref(),
+                "list_comprehension"
+                    | "dictionary_comprehension"
+                    | "set_comprehension"
+                    | "generator_expression"
+            )
+        })
+    {
+        return None;
+    }
     let parent = statement.parent()?;
     let (scope, indent) = if parent.kind() == "block" {
         let scope = enclosing_scope(&parent)?;

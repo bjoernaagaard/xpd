@@ -87,6 +87,7 @@ pub(crate) enum StructuralFix {
     PolarsCollectInLoop,
     PolarsConcatInLoop,
     PolarsGroupbyJoinOver,
+    PolarsSequentialWithColumns,
     PolarsSqlFrameGlobals,
     PolarsRowIteration,
     ScipyLegacyInterpolate,
@@ -135,7 +136,6 @@ pub(crate) enum StructuralFix {
     PlotlyGaugeBullet,
     PlotlyPieToBar,
     PlotlyPolarBarToBar,
-    PythonUnwrapFallbackTry,
     SkfolioFitOnHoldout,
     SkfolioMetadataRouting,
     SkfolioGuardFailedPortfolio,
@@ -454,9 +454,6 @@ pub(crate) fn build_fix(
             python_fixes::dataclass_to_namedtuple(node, source, index)
         }
         StructuralFix::SetdefaultToDefaultdict => python_fixes::setdefault_to_defaultdict(node),
-        StructuralFix::PythonUnwrapFallbackTry => {
-            python_fixes::python_unwrap_fallback_try(node, source)
-        }
 
         StructuralFix::ChainPrecedingPandasOutput => {
             pandas_fixes::chain_preceding_pandas_output(node)
@@ -548,6 +545,9 @@ pub(crate) fn build_fix(
         }
         StructuralFix::PolarsGroupbyJoinOver => {
             array_fixes::polars_groupby_join_over(matched, source)
+        }
+        StructuralFix::PolarsSequentialWithColumns => {
+            array_fixes::polars_sequential_with_columns(matched, source)
         }
         StructuralFix::PolarsSqlFrameGlobals => {
             array_fixes::polars_sql_frame_globals(matched, source, index)

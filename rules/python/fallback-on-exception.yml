@@ -37,5 +37,7 @@ rule:
                         field: function
                         regex: '^(log|logger|logging)\.'
 metadata:
-  fix: unsafe
-  structuralFix: python-unwrap-fallback-try
+  fixPlan:
+    kind: replaceNode
+    target: statement
+    example: "return compute_score(values)"

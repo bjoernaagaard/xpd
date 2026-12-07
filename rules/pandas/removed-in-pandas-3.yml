@@ -604,6 +604,8 @@ message: is_monotonic was removed and raises AttributeError on pandas 3. Write i
 rule:
   pattern: $X.is_monotonic
   not: { inside: { kind: call, field: function } }
+constraints:
+  X: { not: { regex: '^(self|cls)$' } }
 fix: $X.is_monotonic_increasing
 metadata: { fix: safe }
 ---

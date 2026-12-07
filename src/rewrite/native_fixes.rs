@@ -280,6 +280,62 @@ fn fix_linear_scan_in_loop(
     None
 }
 
+fn is_hashable_literal(node: &Node<'_>) -> bool {
+    match node.kind().as_ref() {
+        "string" | "concatenated_string" | "integer" | "float" | "true" | "false" | "none" => true,
+        "unary_operator" => node
+            .named_children()
+            .next()
+            .is_some_and(|c| matches!(c.kind().as_ref(), "integer" | "float")),
+        "tuple" => node
+            .named_children()
+            .filter(|c| c.kind() != "comment")
+            .all(|c| is_hashable_literal(&c)),
+        _ => false,
+    }
+}
+
+fn enclosing_unconditional_for_loop<'t>(node: &Node<'t>) -> Option<Node<'t>> {
+    for above in node.ancestors() {
+        match above.kind().as_ref() {
+            "for_statement" => {
+                if in_repeating_header(node, &above) {
+                    return None;
+                }
+                return Some(above);
+            }
+            "if_statement" => {
+                if !above
+                    .field("condition")
+                    .is_some_and(|cond| within(node, &cond))
+                {
+                    return None;
+                }
+            }
+            "function_definition"
+            | "class_definition"
+            | "lambda"
+            | "module"
+            | "while_statement"
+            | "list_comprehension"
+            | "dictionary_comprehension"
+            | "set_comprehension"
+            | "generator_expression"
+            | "elif_clause"
+            | "else_clause"
+            | "conditional_expression"
+            | "boolean_operator"
+            | "try_statement"
+            | "except_clause"
+            | "except_group_clause"
+            | "with_statement"
+            | "match_statement" => return None,
+            _ => {}
+        }
+    }
+    None
+}
+
 fn rewrite_linear_scan_comparison(
     node: &Node<'_>,
     src: &str,
@@ -295,8 +351,12 @@ fn rewrite_linear_scan_comparison(
     }
     let rhs = &children[1];
     if rhs.kind() == "list" {
+        let items: Vec<Node<'_>> = rhs
+            .named_children()
+            .filter(|c| c.kind() != "comment")
+            .collect();
         let inner = &src[rhs.range().start + 1..rhs.range().end - 1];
-        if !inner.trim().is_empty() {
+        if !items.is_empty() && !inner.trim().is_empty() && items.iter().all(is_hashable_literal) {
             return Some(vec![Replacement {
                 range: rhs.range(),
                 text: format!("{{{inner}}}"),
@@ -304,10 +364,13 @@ fn rewrite_linear_scan_comparison(
         }
     }
     if rhs.kind() == "identifier"
-        && let Some(loop_node) = node.ancestors().find(|a| a.kind() == "for_statement")
+        && let Some(loop_node) = enclosing_unconditional_for_loop(node)
     {
-        let indent = line_indent(src, loop_node.range().start);
         let var = rhs.text();
+        if loop_written_names(&loop_node).contains(var.as_ref()) {
+            return None;
+        }
+        let indent = line_indent(src, loop_node.range().start);
         let set_name = fresh_local(used_names, &format!("{var}_set"));
         return Some(vec![
             Replacement {

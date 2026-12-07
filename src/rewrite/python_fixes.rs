@@ -2,10 +2,10 @@
 
 use super::call_edit::target_call;
 use super::python_edit::{
-    block_stmts, callee_leaf, delete_full_line, delete_statement_or_pass, find_binding_in_scope,
+    callee_leaf, delete_full_line, delete_statement_or_pass, find_binding_in_scope,
     non_comment_children, rename_import_alias, validate_edits,
 };
-use super::scope::{enclosing_scope, indent_of};
+use super::scope::enclosing_scope;
 use crate::names::{
     FileIndex, import_binding, is_bound, is_identifier_named, is_parameter_name, statement_around,
 };
@@ -151,6 +151,9 @@ pub(super) fn unalias_import(
             range: matched.range(),
             text: target_name,
         }]);
+    }
+    if import_stmt.parent().is_some_and(|p| p.kind() == "module") {
+        return None;
     }
     rename_import_alias(
         &import_stmt,
@@ -391,52 +394,4 @@ pub(super) fn setdefault_to_defaultdict(matched: &Node<'_>) -> Option<Vec<Replac
         &mut edits,
     )?;
     validate_edits(edits)
-}
-
-/// Dedents a single-`except` `try` body with no `else` or `finally` clause.
-pub(super) fn python_unwrap_fallback_try(
-    matched: &Node<'_>,
-    source: &str,
-) -> Option<Vec<Replacement>> {
-    if matched.kind() != "try_statement" {
-        return None;
-    }
-    let mut except_count = 0usize;
-    for child in matched.named_children() {
-        match child.kind().as_ref() {
-            "except_clause" => except_count += 1,
-            "else_clause" | "finally_clause" | "except_group_clause" => return None,
-            _ => {}
-        }
-    }
-    if except_count != 1 {
-        return None;
-    }
-    let body = matched.field("body")?;
-    let first = block_stmts(&body).into_iter().next()?;
-    let try_indent = indent_of(source, matched)?;
-    let body_indent = indent_of(source, &first)?;
-    let extra = body_indent.strip_prefix(try_indent)?;
-    if extra.is_empty() {
-        return None;
-    }
-    let body_line_start = source[..first.range().start]
-        .rfind('\n')
-        .map_or(0, |pos| pos + 1);
-    let raw = source.get(body_line_start..body.range().end)?;
-    let mut out = Vec::new();
-    for line in raw.split('\n') {
-        if line.trim().is_empty() {
-            out.push(String::new());
-        } else {
-            let rest = line.strip_prefix(extra)?;
-            out.push(rest.to_owned());
-        }
-    }
-    let dedented = out.join("\n");
-    let aligned = dedented.strip_prefix(try_indent)?.to_owned();
-    Some(vec![Replacement {
-        range: matched.range(),
-        text: aligned,
-    }])
 }

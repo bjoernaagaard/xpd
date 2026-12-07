@@ -2,25 +2,49 @@ id: object-dtype-check
 language: python
 severity: error
 message: Text columns have dtype str in pandas 3, so this comparison with object is False for them. Write pd.api.types.is_string_dtype($X).
-rule: { pattern: $X.dtype == $O }
+rule:
+  pattern: $X.dtype == $O
+  not:
+    inside:
+      stopBy: { kind: function_definition }
+      kind: if_statement
+      has:
+        stopBy: end
+        any:
+          - regex: '\bis_string_dtype\b'
+          - regex: '["'']str["'']\s+in\b'
 constraints:
   O: { matches: object-dtype }
 utils:
   object-dtype: { regex: '^(object|["'']object["'']|["'']O["'']|np\.object_|np\.dtype\(["'']O["'']\))$' }
-fix: pd.api.types.is_string_dtype($X)
-metadata: { fix: unsafe, fixImports: [pd] }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    example: "pd.api.types.is_string_dtype(s)"
 ---
 id: object-dtype-check
 language: python
 severity: error
 message: Text columns have dtype str in pandas 3, so this comparison with object is True for them. Write not pd.api.types.is_string_dtype($X).
-rule: { pattern: $X.dtype != $O }
+rule:
+  pattern: $X.dtype != $O
+  not:
+    inside:
+      stopBy: { kind: function_definition }
+      kind: if_statement
+      has:
+        stopBy: end
+        any:
+          - regex: '\bis_string_dtype\b'
+          - regex: '["'']str["'']\s+in\b'
 constraints:
   O: { matches: object-dtype }
 utils:
   object-dtype: { regex: '^(object|["'']object["'']|["'']O["'']|np\.object_|np\.dtype\(["'']O["'']\))$' }
-fix: not pd.api.types.is_string_dtype($X)
-metadata: { fix: unsafe, fixImports: [pd] }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    example: "not pd.api.types.is_string_dtype(s)"
 ---
 id: object-dtype-check
 language: python
@@ -89,10 +113,21 @@ severity: error
 message: Text columns have dtype str in pandas 3, so is_object_dtype is False for them. Write pd.api.types.is_string_dtype($X).
 rule:
   pattern: $F($X)
+  not:
+    inside:
+      stopBy: { kind: function_definition }
+      kind: if_statement
+      has:
+        stopBy: end
+        any:
+          - regex: '\bis_string_dtype\b'
+          - regex: '["'']str["'']\s+in\b'
 constraints:
   F: { regex: '(^|\.)is_object_dtype$' }
-fix: pd.api.types.is_string_dtype($X)
-metadata: { fix: unsafe, fixImports: [pd] }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    example: "pd.api.types.is_string_dtype(s)"
 ---
 id: object-dtype-check
 language: python
@@ -114,21 +149,45 @@ id: object-dtype-check
 language: python
 severity: error
 message: Text columns have dtype str in pandas 3, so this test against object is False for them. Write pd.api.types.is_string_dtype($X).
-rule: { pattern: $X.dtype.name == $O }
+rule:
+  pattern: $X.dtype.name == $O
+  not:
+    inside:
+      stopBy: { kind: function_definition }
+      kind: if_statement
+      has:
+        stopBy: end
+        any:
+          - regex: '\bis_string_dtype\b'
+          - regex: '["'']str["'']\s+in\b'
 constraints:
   O: { regex: '^["'']object["'']$' }
-fix: pd.api.types.is_string_dtype($X)
-metadata: { fix: unsafe, fixImports: [pd] }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    example: "pd.api.types.is_string_dtype(s)"
 ---
 id: object-dtype-check
 language: python
 severity: error
 message: Text columns have dtype str in pandas 3, so this test against object is True for them. Write not pd.api.types.is_string_dtype($X).
-rule: { pattern: $X.dtype.name != $O }
+rule:
+  pattern: $X.dtype.name != $O
+  not:
+    inside:
+      stopBy: { kind: function_definition }
+      kind: if_statement
+      has:
+        stopBy: end
+        any:
+          - regex: '\bis_string_dtype\b'
+          - regex: '["'']str["'']\s+in\b'
 constraints:
   O: { regex: '^["'']object["'']$' }
-fix: not pd.api.types.is_string_dtype($X)
-metadata: { fix: unsafe, fixImports: [pd] }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    example: "not pd.api.types.is_string_dtype(s)"
 ---
 id: object-dtype-check
 language: python

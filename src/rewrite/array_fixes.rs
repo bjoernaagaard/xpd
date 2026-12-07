@@ -1643,6 +1643,114 @@ pub(super) fn polars_groupby_join_over(
     }])
 }
 
+fn polars_created_columns(args: &Node<'_>) -> Option<Vec<String>> {
+    let mut cols = Vec::new();
+    for item in args.named_children().filter(|c| c.kind() != "comment") {
+        if matches!(item.kind().as_ref(), "list_splat" | "dictionary_splat") {
+            return None;
+        }
+        if item.kind() == "keyword_argument" {
+            cols.push(item.field("name")?.text().into_owned());
+            continue;
+        }
+        if item.kind() == "call"
+            && let Some(func) = item.field("function").filter(|f| f.kind() == "attribute")
+            && func.field("attribute").is_some_and(|a| a.text() == "alias")
+            && let Some((pos, _)) = call_args(&item)
+            && let Some(first) = pos.first()
+            && let Some(name) = string_literal(first)
+        {
+            cols.push(name);
+            continue;
+        }
+        return None;
+    }
+    Some(cols)
+}
+
+fn polars_args_read_any(args: &Node<'_>, created: &[String]) -> bool {
+    for node in args.dfs() {
+        if matches!(node.kind().as_ref(), "list_splat" | "dictionary_splat") {
+            return true;
+        }
+        if node.kind() == "call"
+            && let Some(func) = node.field("function").filter(|f| f.kind() == "attribute")
+            && func
+                .field("attribute")
+                .is_some_and(|a| matches!(a.text().as_ref(), "all" | "exclude"))
+        {
+            return true;
+        }
+        if node.kind() == "string"
+            && let Some(val) = string_literal(&node)
+            && created.iter().any(|c| c == &val)
+        {
+            return true;
+        }
+        if node.kind() == "keyword_argument"
+            && let Some(name) = node.field("name")
+            && created.iter().any(|c| c == name.text().as_ref())
+        {
+            return true;
+        }
+    }
+    false
+}
+
+pub(super) fn polars_sequential_with_columns(
+    matched: &NodeMatch<'_, StrDoc<SupportLang>>,
+    source: &str,
+) -> Option<Vec<Replacement>> {
+    let outer: &Node<'_> = matched;
+    if outer.kind() != "call" {
+        return None;
+    }
+    let outer_fn = outer
+        .field("function")
+        .filter(|f| f.kind() == "attribute")?;
+    if outer_fn.field("attribute")?.text() != "with_columns" {
+        return None;
+    }
+    let inner = outer_fn.field("object").filter(|o| o.kind() == "call")?;
+    let inner_fn = inner
+        .field("function")
+        .filter(|f| f.kind() == "attribute")?;
+    if inner_fn.field("attribute")?.text() != "with_columns" {
+        return None;
+    }
+    let receiver = inner_fn.field("object")?;
+    let inner_args = inner.field("arguments")?;
+    let outer_args = outer.field("arguments")?;
+    let created = polars_created_columns(&inner_args)?;
+    if polars_args_read_any(&outer_args, &created) {
+        return None;
+    }
+    let inner_has_kw = inner_args
+        .named_children()
+        .any(|c| c.kind() == "keyword_argument");
+    let outer_has_pos = outer_args
+        .named_children()
+        .any(|c| !matches!(c.kind().as_ref(), "keyword_argument" | "comment"));
+    if inner_has_kw && outer_has_pos {
+        return None;
+    }
+    let one = source
+        .get(inner_args.range().start + 1..inner_args.range().end.checked_sub(1)?)?
+        .trim()
+        .trim_end_matches(',');
+    let two = source
+        .get(outer_args.range().start + 1..outer_args.range().end.checked_sub(1)?)?
+        .trim()
+        .trim_end_matches(',');
+    if one.is_empty() || two.is_empty() {
+        return None;
+    }
+    Some(vec![Replacement {
+        range: outer.range(),
+        text: format!("{}.with_columns({one}, {two})", receiver.text()),
+    }])
+}
+
 fn join_keys_match(gb_pos: &[Node<'_>], on_node: &Node<'_>) -> bool {
     if gb_pos.len() == 1 && gb_pos[0].text() == on_node.text() {
         return true;

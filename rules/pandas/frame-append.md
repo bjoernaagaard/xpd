@@ -13,9 +13,7 @@ The rule reports `df = df.append(row)` and `df.append(row, ignore_index=True)`, 
 
 ## How to fix it
 
-`xpd check --fix --unsafe-fixes` rewrites non-loop `df.append(other)` and `df.append(other, ignore_index=...)` calls to `pd.concat([df, other], ...)`. Calls inside loops or with dict literals remain manual so you can collect parts in a list and call `pd.concat` once.
-
-`xpd check --fix` applies the `pd.concat([df, other])` fix when the file proves that both `df` and `other` are DataFrames and imports pandas as `pd`, because `DataFrame.append` called `pd.concat` with the same arguments.
+`xpd check --fix` applies the `pd.concat([df, other])` fix when the file proves that both `df` and `other` are DataFrames and imports pandas as `pd`, because `DataFrame.append` called `pd.concat` with the same arguments. Unproven sites, calls inside loops, and dict-literal appends emit a `fixPlan` (`xpd check --plan` / MCP `fix_plan`) so `Index.append` and loop accumulation are not rewritten blindly.
 
 The replacement assumes that `parts` is not empty. For single rows, collect the rows in a list and build the frame once.
 

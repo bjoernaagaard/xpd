@@ -61,8 +61,10 @@ utils:
       - { has: { field: name, kind: identifier, pattern: $P2 } }
       - kind: typed_parameter
         has: { kind: identifier, pattern: $P2 }
-fix: pass
-metadata: { fix: unsafe }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: statement
 ---
 id: parameter-alias
 language: python
@@ -188,8 +190,10 @@ utils:
         has:
           kind: dictionary_splat_pattern
           has: { kind: identifier, pattern: $KW }
-fix: pass
-metadata: { fix: unsafe }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: statement
 ---
 id: parameter-alias
 language: python

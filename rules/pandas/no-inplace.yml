@@ -7,7 +7,7 @@ rule:
   inside: { kind: expression_statement }
   has: { field: arguments, has: { matches: inplace-true } }
 constraints:
-  OBJ: { all: [{ matches: assignable }, { not: { matches: selection } }] }
+  OBJ: { all: [{ matches: assignable }, { not: { matches: selection } }, { not: { regex: '\.(cat|str|dt|sparse|plot)$' } }] }
 utils:
   assignable:
     any: [{ kind: identifier }, { kind: attribute }, { kind: subscript }]
@@ -41,7 +41,7 @@ rule:
   inside: { kind: expression_statement }
   has: { field: arguments, has: { matches: inplace-true } }
 constraints:
-  OBJ: { all: [{ matches: assignable }, { not: { matches: selection } }] }
+  OBJ: { all: [{ matches: assignable }, { not: { matches: selection } }, { not: { regex: '\.(cat|str|dt|sparse|plot)$' } }] }
 utils:
   assignable:
     any: [{ kind: identifier }, { kind: attribute }, { kind: subscript }]
@@ -94,6 +94,41 @@ metadata:
   rewrite:
     op: callEdit
     deleteKwarg: [inplace]
+---
+id: no-inplace
+language: python
+severity: info
+message: inplace=True gives no speedup and blocks chaining. Reassign instead.
+rule:
+  pattern: $BASE.$ACC.$M($$$ARGS)
+  inside: { kind: expression_statement }
+  has: { field: arguments, has: { matches: inplace-true } }
+constraints:
+  BASE: { all: [{ matches: assignable }, { not: { matches: selection } }] }
+  ACC: { regex: '^(cat|str|dt|sparse|plot)$' }
+utils:
+  assignable:
+    any: [{ kind: identifier }, { kind: attribute }, { kind: subscript }]
+rewriters:
+  - id: drop-inplace
+    rule: { kind: keyword_argument, has: { field: name, regex: ^inplace$ } }
+    fix: ""
+  - id: keep-argument
+    rule:
+      pattern: $ARG
+      not:
+        any:
+          - kind: comment
+          - kind: keyword_argument
+            has: { field: name, regex: ^inplace$ }
+    fix: "$ARG, "
+transform:
+  KEPT:
+    rewrite: { source: $$$ARGS, rewriters: [drop-inplace, keep-argument], joinBy: "" }
+  REST:
+    replace: { source: $KEPT, replace: ", $", by: "" }
+fix: $BASE = $BASE.$ACC.$M($REST)
+metadata: { style: house, fix: unsafe }
 ---
 id: no-inplace
 language: python

@@ -12,10 +12,11 @@ rule:
         - has: { field: function, regex: '\.astype$' }
         - has: { field: arguments, has: { regex: '^errors\s*=\s*["'']ignore["'']$' } }
 metadata:
-  fix: unsafe
-  rewrite:
-    op: callEdit
-    setKwarg: { errors: '"raise"' }
+  fixPlan:
+    kind: chooseKwargEnum
+    kwarg: errors
+    choices: ['"raise"']
+    replaceExisting: true
 ---
 id: silent-dtype-coercion
 language: python

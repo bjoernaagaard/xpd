@@ -42,6 +42,11 @@ pub(super) enum UntangleKind {
     SingleUseModule,
 }
 
+/// Whether `(callee_leaf, kw_name)` is exempt from `untangle/default-argument`.
+pub(crate) fn is_explicit_default_kwarg(callee_leaf: &str, kw_name: &str) -> bool {
+    redundancy::is_explicit_default_kwarg(callee_leaf, kw_name)
+}
+
 /// Cached per-file syntax and graph facts for Stage B `xpd check` workspace rules.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub(crate) struct WorkspaceFileFacts {

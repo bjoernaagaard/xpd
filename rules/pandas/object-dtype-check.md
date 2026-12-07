@@ -11,8 +11,6 @@ The rule reports `df["k"].dtype == object`, `select_dtypes(include="object")`, `
 
 ## How to fix it
 
-`xpd check --fix --unsafe-fixes` applies the fixes of this rule. Check the result, because an unsafe fix can change what the code does.
+`xpd check --fix --unsafe-fixes` writes `["object", "str"]` in `select_dtypes`, which keeps selecting both object and text columns on pandas 3.
 
-The unsafe fix writes `pd.api.types.is_string_dtype(df["k"])` for `dtype == object`, `is_object_dtype` and `dtype.name == "object"`, and `["object", "str"]` in `select_dtypes`, which selects the same columns on pandas 3 and raises TypeError on pandas 2. `dtypes == object`, a test with `in`, and any other spelling of object in `select_dtypes`, such as `np.dtype("O")`, have no fix.
-
-`is_string_dtype` returns false for an object column of mixed values. The rule leaves a `select_dtypes` call alone when its list already names both `object` and `"str"`.
+Checks on `dtype == object`, `is_object_dtype`, `dtype.name == "object"`, `dtypes == object`, `dtype in (...)`, and custom `select_dtypes` spellings emit a fix plan instead of auto-rewriting, because `is_string_dtype` returns false for an object column holding mixed or non-text values. Replace them with `pd.api.types.is_string_dtype(...)` when the check targets text columns. The rule leaves a `select_dtypes` call alone when its list already names both `object` and `"str"`.

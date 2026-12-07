@@ -518,8 +518,10 @@ pub(crate) fn can_plan_locally(tree: &Root, rule: &str, n: &Node<'_>) -> bool {
 struct WorkspaceIndex {
     importers_of: BTreeMap<PathBuf, BTreeSet<PathBuf>>,
     attr_files: BTreeMap<String, BTreeSet<PathBuf>>,
+    string_refs: BTreeMap<String, BTreeSet<PathBuf>>,
     file_imports: BTreeMap<PathBuf, Vec<PathBuf>>,
     file_attrs: BTreeMap<PathBuf, Vec<String>>,
+    file_string_refs: BTreeMap<PathBuf, Vec<String>>,
 }
 
 impl WorkspaceIndex {
@@ -527,8 +529,10 @@ impl WorkspaceIndex {
         let mut idx = Self {
             importers_of: BTreeMap::new(),
             attr_files: BTreeMap::new(),
+            string_refs: BTreeMap::new(),
             file_imports: BTreeMap::new(),
             file_attrs: BTreeMap::new(),
+            file_string_refs: BTreeMap::new(),
         };
         for file in sources.keys() {
             idx.reindex_file(file, sources);
@@ -551,11 +555,19 @@ impl WorkspaceIndex {
                 }
             }
         }
+        if let Some(prev_strs) = self.file_string_refs.remove(file) {
+            for s in prev_strs {
+                if let Some(set) = self.string_refs.get_mut(&s) {
+                    set.remove(file);
+                }
+            }
+        }
         let Some(tree) = sources.get(file) else {
             return;
         };
         let mut targets = BTreeSet::new();
         let mut attrs = BTreeSet::new();
+        let mut str_refs = BTreeSet::new();
         for imported in imports::imported_with(file, tree, |p| sources.contains_key(p)) {
             targets.insert(imported.module);
         }
@@ -575,6 +587,16 @@ impl WorkspaceIndex {
                         attrs.insert(attr.text().into_owned());
                     }
                 }
+                "string" => {
+                    if let Some(val) = syntax::string_literal(&node) {
+                        let leaf = val.rsplit(['.', ':']).next().unwrap_or(val.as_str());
+                        if !leaf.is_empty()
+                            && leaf.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+                        {
+                            str_refs.insert(leaf.to_owned());
+                        }
+                    }
+                }
                 _ => {}
             }
         }
@@ -590,10 +612,18 @@ impl WorkspaceIndex {
                 .or_default()
                 .insert(file.to_path_buf());
         }
+        for s in &str_refs {
+            self.string_refs
+                .entry(s.clone())
+                .or_default()
+                .insert(file.to_path_buf());
+        }
         self.file_imports
             .insert(file.to_path_buf(), targets.into_iter().collect());
         self.file_attrs
             .insert(file.to_path_buf(), attrs.into_iter().collect());
+        self.file_string_refs
+            .insert(file.to_path_buf(), str_refs.into_iter().collect());
     }
 
     fn candidate_callers(&self, module: &Path, old: &str) -> BTreeSet<PathBuf> {
@@ -602,6 +632,12 @@ impl WorkspaceIndex {
             out.extend(files.iter().cloned());
         }
         out
+    }
+
+    fn has_external_string_ref(&self, module: &Path, old: &str) -> bool {
+        self.string_refs
+            .get(old)
+            .is_some_and(|files| files.iter().any(|f| f != module))
     }
 }
 
@@ -724,7 +760,9 @@ fn plan_with_index(
             let mut edits = references(tree, &old, &new, &n.range())?;
             edits.push(edit(n, &new));
             export_strings(tree, &old, &new, &mut edits)?;
-            if imported_elsewhere(sources, index, path, &old) {
+            if imported_elsewhere(sources, index, path, &old)
+                || string_referenced_elsewhere(sources, index, path, &old)
+            {
                 return None;
             }
             Some(BTreeMap::from([(path.to_owned(), edits)]))
@@ -747,6 +785,12 @@ fn rename_definition_local(
         .root()
         .dfs()
         .any(|node| node.kind() == "wildcard_import")
+    {
+        return None;
+    }
+    if rule == "module-private-name"
+        && n.parent()
+            .is_some_and(|p| p.kind() == "decorated_definition")
     {
         return None;
     }
@@ -826,6 +870,9 @@ fn rename_definition(
     n: &Node<'_>,
 ) -> Option<Edits> {
     let (old, new, edits) = rename_definition_local(tree, rule, n)?;
+    if string_referenced_elsewhere(sources, index, path, &old) {
+        return None;
+    }
     let mut changes = BTreeMap::from([(path.to_owned(), edits)]);
     if let Some(idx) = index {
         for file in idx.candidate_callers(path, &old) {
@@ -1140,6 +1187,27 @@ fn module_leaf(module: &Path) -> Option<&str> {
         } else {
             stem
         }
+    })
+}
+
+fn string_referenced_elsewhere(
+    sources: &Sources,
+    index: Option<&WorkspaceIndex>,
+    path: &Path,
+    old: &str,
+) -> bool {
+    if let Some(idx) = index {
+        return idx.has_external_string_ref(path, old);
+    }
+    sources.iter().any(|(file, caller)| {
+        file != path
+            && caller.source().contains(old)
+            && caller.root().dfs().any(|node| {
+                node.kind() == "string"
+                    && syntax::string_literal(&node).is_some_and(|val| {
+                        val.rsplit(['.', ':']).next().unwrap_or(val.as_str()) == old
+                    })
+            })
     })
 }
 

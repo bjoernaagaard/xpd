@@ -3125,15 +3125,56 @@ fn strip_column_array_suffix(arg: &Node<'_>) -> String {
     arg.text().into_owned()
 }
 
-pub(super) fn pandas_repeated_reset_index(
-    matched: &Node<'_>,
-    source: &str,
-) -> Option<Vec<Replacement>> {
-    if matched.kind() != "function_definition" {
-        return None;
+fn is_direct_groupby_agg(obj: &Node<'_>, var_name: &str) -> bool {
+    if obj.kind() != "call" {
+        return false;
     }
-    let body = matched.field("body")?;
-    let mut edits = Vec::new();
+    let Some(func) = obj.field("function").filter(|f| f.kind() == "attribute") else {
+        return false;
+    };
+    let Some(method) = func.field("attribute") else {
+        return false;
+    };
+    if !matches!(
+        method.text().as_ref(),
+        "agg"
+            | "aggregate"
+            | "all"
+            | "any"
+            | "count"
+            | "first"
+            | "last"
+            | "max"
+            | "mean"
+            | "median"
+            | "min"
+            | "nunique"
+            | "prod"
+            | "quantile"
+            | "sem"
+            | "size"
+            | "skew"
+            | "std"
+            | "sum"
+            | "var"
+    ) {
+        return false;
+    }
+    let Some(recv) = func.field("object") else {
+        return false;
+    };
+    if recv.kind() == "identifier" {
+        return recv.text() == var_name;
+    }
+    if recv.kind() == "subscript" {
+        return recv
+            .field("value")
+            .is_some_and(|v| v.kind() == "identifier" && v.text() == var_name);
+    }
+    false
+}
+
+fn collect_groupby_reset_edits(body: &Node<'_>, source: &str, edits: &mut Vec<Replacement>) {
     let mut gb_vars = Vec::new();
     for node in body.dfs() {
         if node.kind() != "assignment" {
@@ -3145,14 +3186,16 @@ pub(super) fn pandas_repeated_reset_index(
         let Some(rhs) = node.field("right").filter(|r| r.kind() == "call") else {
             continue;
         };
-        if leaf_name(&rhs.field("function")?).as_deref() == Some("groupby")
-            && !rhs.text().contains("as_index")
-        {
-            gb_vars.push((lhs.text().into_owned(), rhs));
+        let Some(func) = rhs.field("function") else {
+            continue;
+        };
+        if leaf_name(&func).as_deref() == Some("groupby") && !rhs.text().contains("as_index") {
+            gb_vars.push((lhs.text().into_owned(), lhs.range(), rhs));
         }
     }
-    for (var_name, gb_call) in &gb_vars {
+    for (var_name, lhs_range, gb_call) in &gb_vars {
         let mut resets = Vec::new();
+        let mut covered = Vec::new();
         for node in body.dfs() {
             if node.kind() != "call" {
                 continue;
@@ -3166,16 +3209,35 @@ pub(super) fn pandas_repeated_reset_index(
             {
                 continue;
             }
+            if call_args(&node).is_none_or(|(p, k)| !p.is_empty() || !k.is_empty()) {
+                continue;
+            }
             let Some(obj) = func.field("object") else {
                 continue;
             };
-            if obj.text().starts_with(&format!("{var_name}."))
-                || obj.text().starts_with(&format!("{var_name}["))
-            {
+            if is_direct_groupby_agg(&obj, var_name) {
+                covered.push(node.range());
                 resets.push((obj.range().end..node.range().end, String::new()));
             }
         }
+        let all_uses_covered = body.dfs().all(|n| {
+            if n.kind() != "identifier" || n.text() != *var_name || n.range() == *lhs_range {
+                return true;
+            }
+            if n.parent().is_some_and(|p| {
+                (p.kind() == "attribute"
+                    && p.field("attribute").is_some_and(|a| a.range() == n.range()))
+                    || (p.kind() == "keyword_argument"
+                        && p.field("name").is_some_and(|k| k.range() == n.range()))
+            }) {
+                return true;
+            }
+            covered
+                .iter()
+                .any(|r| r.start <= n.range().start && n.range().end <= r.end)
+        });
         if !resets.is_empty()
+            && all_uses_covered
             && let Some(add_as_idx) = insert_kwarg(gb_call, source, "as_index", "False")
         {
             edits.push(add_as_idx);
@@ -3184,6 +3246,18 @@ pub(super) fn pandas_repeated_reset_index(
             }
         }
     }
+}
+
+pub(super) fn pandas_repeated_reset_index(
+    matched: &Node<'_>,
+    source: &str,
+) -> Option<Vec<Replacement>> {
+    if matched.kind() != "function_definition" {
+        return None;
+    }
+    let body = matched.field("body")?;
+    let mut edits = Vec::new();
+    collect_groupby_reset_edits(&body, source, &mut edits);
     for node in body.dfs() {
         if node.kind() != "call" {
             continue;

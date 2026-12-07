@@ -4,6 +4,12 @@ use super::scope::fresh_name;
 use crate::names::FileIndex;
 use crate::syntax::Node;
 fn can_hoist_eager(expr: &Node<'_>, value: &Node<'_>) -> bool {
+    if matches!(
+        value.kind().as_ref(),
+        "boolean_operator" | "conditional_expression"
+    ) {
+        return false;
+    }
     let all_eager = expr
         .ancestors()
         .take_while(|a| a.range() != value.range())

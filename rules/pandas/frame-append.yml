@@ -16,11 +16,13 @@ rule:
     - not: { inside: { stopBy: { kind: function_definition }, any: [{ kind: for_statement }, { kind: while_statement }] } }
 constraints:
   OBJ: { not: { regex: '(^\w*(np|numpy)$|\.(index|columns)$)' } }
-  OTHER: { not: { any: [{ kind: dictionary }, { kind: list }, { kind: list_splat }, { kind: dictionary_splat }, { kind: keyword_argument }] } }
-fix: pd.concat([$OBJ, $OTHER])
+  OTHER: { not: { any: [{ kind: dictionary }, { kind: list }, { kind: list_splat }, { kind: dictionary_splat }, { kind: keyword_argument }, { kind: subscript, has: { kind: slice } }] } }
 metadata:
-  fix: unsafe
   unlessFrame: { OBJ: frame, OTHER: frame }
+  fixPlan:
+    kind: replaceNode
+    target: call
+    example: "pd.concat([df, other])"
 ---
 id: frame-append
 language: python
@@ -31,11 +33,13 @@ rule:
   not: { inside: { stopBy: { kind: function_definition }, any: [{ kind: for_statement }, { kind: while_statement }] } }
 constraints:
   OBJ: { not: { regex: '(^\w*(np|numpy)$|\.(index|columns)$)' } }
-  OTHER: { not: { any: [{ kind: dictionary }, { kind: list }, { kind: list_splat }, { kind: dictionary_splat }, { kind: keyword_argument }] } }
-fix: pd.concat([$OBJ, $OTHER], ignore_index=$IGN)
+  OTHER: { not: { any: [{ kind: dictionary }, { kind: list }, { kind: list_splat }, { kind: dictionary_splat }, { kind: keyword_argument }, { kind: subscript, has: { kind: slice } }] } }
 metadata:
-  fix: unsafe
   unlessFrame: { OBJ: frame, OTHER: frame }
+  fixPlan:
+    kind: replaceNode
+    target: call
+    example: "pd.concat([df, other], ignore_index=True)"
 ---
 id: frame-append
 language: python
@@ -58,10 +62,10 @@ rule:
       - any:
           - all:
               - pattern: $OBJ.append($OTHER)
-              - has: { field: arguments, has: { nthChild: 1, not: { any: [{ kind: dictionary }, { kind: list }, { kind: list_splat }, { kind: dictionary_splat }, { kind: keyword_argument }] } } }
+              - has: { field: arguments, has: { nthChild: 1, not: { any: [{ kind: dictionary }, { kind: list }, { kind: list_splat }, { kind: dictionary_splat }, { kind: keyword_argument }, { kind: subscript, has: { kind: slice } }] } } }
           - all:
               - pattern: $OBJ.append($OTHER, ignore_index=$IGN)
-              - has: { field: arguments, has: { nthChild: 1, not: { any: [{ kind: dictionary }, { kind: list }, { kind: list_splat }, { kind: dictionary_splat }, { kind: keyword_argument }] } } }
+              - has: { field: arguments, has: { nthChild: 1, not: { any: [{ kind: dictionary }, { kind: list }, { kind: list_splat }, { kind: dictionary_splat }, { kind: keyword_argument }, { kind: subscript, has: { kind: slice } }] } } }
 constraints:
   OBJ: { not: { regex: '(^\w*(np|numpy)$|\.(index|columns)$)' } }
 metadata:
@@ -89,7 +93,7 @@ rule:
     - not: { inside: { stopBy: { kind: function_definition }, any: [{ kind: for_statement }, { kind: while_statement }] } }
 constraints:
   OBJ: { not: { regex: '(^\w*(np|numpy)$|\.(index|columns)$)' } }
-  OTHER: { not: { any: [{ kind: dictionary }, { kind: list }, { kind: list_splat }, { kind: dictionary_splat }, { kind: keyword_argument }] } }
+  OTHER: { not: { any: [{ kind: dictionary }, { kind: list }, { kind: list_splat }, { kind: dictionary_splat }, { kind: keyword_argument }, { kind: subscript, has: { kind: slice } }] } }
 fix: pd.concat([$OBJ, $OTHER])
 metadata:
   fix: safe
@@ -105,7 +109,7 @@ rule:
   not: { inside: { stopBy: { kind: function_definition }, any: [{ kind: for_statement }, { kind: while_statement }] } }
 constraints:
   OBJ: { not: { regex: '(^\w*(np|numpy)$|\.(index|columns)$)' } }
-  OTHER: { not: { any: [{ kind: dictionary }, { kind: list }, { kind: list_splat }, { kind: dictionary_splat }, { kind: keyword_argument }] } }
+  OTHER: { not: { any: [{ kind: dictionary }, { kind: list }, { kind: list_splat }, { kind: dictionary_splat }, { kind: keyword_argument }, { kind: subscript, has: { kind: slice } }] } }
 fix: pd.concat([$OBJ, $OTHER], ignore_index=$IGN)
 metadata:
   fix: safe

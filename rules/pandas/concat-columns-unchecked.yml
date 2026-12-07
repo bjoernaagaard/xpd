@@ -15,7 +15,7 @@ rule:
             - has: { field: value, regex: '^(1|["'']columns["''])$' }
     - not: { has: { field: arguments, has: { kind: keyword_argument, has: { field: name, regex: ^join$ } } } }
 metadata:
-  fix: unsafe
-  rewrite:
-    op: callEdit
-    addKwarg: { name: join, value: '"inner"' }
+  fixPlan:
+    kind: chooseKwargEnum
+    kwarg: join
+    choices: ['"inner"', '"outer"']

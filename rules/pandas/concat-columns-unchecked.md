@@ -16,6 +16,6 @@ The rule reports `pd.concat([...], axis=1)` without `join=`, which pairs rows by
 
 ## How to fix it
 
-Run `xpd check --fix --unsafe-fixes` to apply the automatic fix, or `xpd check --plan` / MCP `fix_plan` when a site needs a refactor brief.
+Run `xpd check --plan` / `--apply-plan` (or MCP `fix_plan` / `fix_apply_plan`) to choose `join="inner"` or `join="outer"`.
 
 Write `join="outer"` when you want the missing values.

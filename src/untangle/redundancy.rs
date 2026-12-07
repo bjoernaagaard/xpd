@@ -23,6 +23,7 @@ const EXPLICIT_BY_RULE: &[(&str, &str)] = &[
     ("cv", "shuffle"),
     ("first", "skipna"),
     ("groupby", "observed"),
+    ("join", "how"),
     ("last", "skipna"),
     ("make_scorer", "greater_is_better"),
     ("merge", "how"),
@@ -31,6 +32,10 @@ const EXPLICIT_BY_RULE: &[(&str, &str)] = &[
     ("to_csv", "header"),
     ("to_csv", "index"),
 ];
+
+pub(super) fn is_explicit_default_kwarg(callee_leaf: &str, kw_name: &str) -> bool {
+    EXPLICIT_BY_RULE.contains(&(callee_leaf, kw_name))
+}
 
 /// What a call names as the thing it calls.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -236,11 +241,15 @@ pub(super) fn extract_default_arg_facts(root: &Root) -> DefaultArgFacts {
         let Some(arguments) = call.field("arguments") else {
             continue;
         };
-        let keywords: Vec<(String, String)> = (arguments.children())
+        let keywords: Vec<(usize, String, String)> = (arguments.children())
             .filter(|argument| argument.kind() == "keyword_argument")
             .filter_map(|argument| {
                 let value = literal(&argument.field("value")?)?;
-                Some((argument.field("name")?.text().into_owned(), value))
+                Some((
+                    line(&argument),
+                    argument.field("name")?.text().into_owned(),
+                    value,
+                ))
             })
             .collect();
         if keywords.is_empty() {
@@ -251,8 +260,8 @@ pub(super) fn extract_default_arg_facts(root: &Root) -> DefaultArgFacts {
         };
         facts
             .keywords
-            .extend(keywords.into_iter().map(|(name, value)| Keyword {
-                line: line(&call),
+            .extend(keywords.into_iter().map(|(kw_line, name, value)| Keyword {
+                line: kw_line,
                 callee: callee.clone(),
                 name,
                 value,

@@ -24,12 +24,12 @@ rule:
               any:
               - kind: comment
               - kind: line_continuation
-fix: $R.with_columns($$$ONE, $$$TWO)
 metadata:
   holds:
     R:
       matches: polars-frame
   fix: unsafe
+  structuralFix: polars-sequential-with-columns
 ---
 id: polars-sequential-with-columns
 language: python

@@ -316,9 +316,28 @@ fn fix_default_argument(tree: &Root, line: usize, kw_name: &str) -> Option<Vec<B
         ..CallEditSpec::default()
     };
     for node in tree.root().dfs() {
-        if node.kind() != "call"
-            || node.range().start < span.start
-            || node.range().start >= span.end
+        if node.kind() != "call" {
+            continue;
+        }
+        let Some(arguments) = node.field("arguments") else {
+            continue;
+        };
+        let has_kw_on_line = arguments.children().any(|arg| {
+            arg.kind() == "keyword_argument"
+                && arg.range().start >= span.start
+                && arg.range().start < span.end
+                && arg.field("name").is_some_and(|n| n.text() == kw_name)
+        });
+        if !has_kw_on_line {
+            continue;
+        }
+        let leaf = crate::python_ast::called_method_name(&node).or_else(|| {
+            node.field("function")
+                .map(|f| f.text().rsplit('.').next().unwrap_or("").to_owned())
+        });
+        if leaf
+            .as_deref()
+            .is_some_and(|name| crate::untangle::is_explicit_default_kwarg(name, kw_name))
         {
             continue;
         }
