@@ -3,7 +3,7 @@ Run `xpd find "<task>"` before choosing a library function to search xpd's bundl
 ## Examples
 
 ```console
-$ xpd find "rounded bars" --kind recipe
+$ xpd find "rounded bars" --kind recipe --format text
 Recipes
 plotly/recipe/rounded-bars [recipe] [installed 7.1]
 Rounded Bars
@@ -14,7 +14,7 @@ Round to nearest integer towards zero.
 ```
 
 ```console
-$ xpd find "improve my charts" --kind recipe
+$ xpd find "improve my charts" --kind recipe --format text
 Recipes
 xpd/recipe/plotly-chart [recipe]
 ...

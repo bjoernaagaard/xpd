@@ -9,7 +9,6 @@ import { exampleRunner } from './examples.mjs';
 import { generateMcpReference } from './mcp-reference.mjs';
 import { generateCommandReference } from './command-reference.mjs';
 import { buildXpd, run as exec } from './exec.mjs';
-import { generateChartExamples } from './chart-examples.mjs';
 
 const website = join(dirname(fileURLToPath(import.meta.url)), '..');
 const repository = join(website, '..');
@@ -20,16 +19,13 @@ const PYTHON_VERSION = '3.14';
 
 const run = (command, args, options = {}) => exec(command, args, { cwd: repository, ...options });
 
-const SAMPLE_LIBRARIES = ['pandas==3.1.1', 'pyarrow==26.0.1', 'scikit-learn==1.9.1', 'joblib==1.6.0', 'numpy==2.5.5'].map((pin) =>
+const SAMPLE_LIBRARIES = ['pandas==3.1.1', 'pyarrow==26.0.1', 'scikit-learn==1.9.1', 'joblib==1.6.0', 'numpy==2.5.5', 'plotly==7.1.0'].map((pin) =>
   process.env.XPD_NEWEST_LIBRARIES ? pin.split('==')[0] : pin,
 );
-const CHART_LIBRARIES = ['matplotlib==3.11.2', 'seaborn==0.13.2', 'plotly==7.1.0', 'great-tables==1.2.0'].map((pin) => (process.env.XPD_NEWEST_LIBRARIES ? pin.split('==')[0] : pin));
-
-const SOLVER_LIBRARIES = ['cvxpy==1.9.3', 'scs==3.3.2'].map((pin) => (process.env.XPD_NEWEST_LIBRARIES ? pin.split('==')[0] : pin));
 
 function serverPython() {
   run('uv', ['venv', '--quiet', '--allow-existing', '--python', PYTHON_VERSION, venv]);
-  run('uv', ['pip', 'install', '--quiet', '--upgrade', '--python', venv, '-r', join(repository, 'pyproject.toml'), ...SAMPLE_LIBRARIES, ...CHART_LIBRARIES, ...SOLVER_LIBRARIES]);
+  run('uv', ['pip', 'install', '--quiet', '--upgrade', '--python', venv, '-r', join(repository, 'pyproject.toml'), ...SAMPLE_LIBRARIES]);
   return join(venv, process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
 }
 
@@ -47,9 +43,9 @@ const NO_EXAMPLE = {
   discovery_gate: 'Its arguments hold a discovery record, which is 28 kB for samples/pipeline.',
 };
 
-export async function generateReference(xpd, exampleFilter) {
+export async function generateReference(xpd) {
   const python = serverPython();
-  const exampleIds = await generateChartExamples(xpd, python, exampleFilter);
+  const exampleIds = new Set();
   const examples = exampleRunner({ repository, xpd, python, pythonPath: join(repository, 'python') });
   const commands = JSON.parse(run(xpd, ['commands']));
   const commandFolder = join(authored, 'commands');

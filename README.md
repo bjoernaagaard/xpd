@@ -79,10 +79,10 @@ Set `style = "strict"` in `[tool.xpd]` of `pyproject.toml` or in `~/.config/xpd/
 
 ## Audit a repository in one command
 
-Run `xpd check --audit` for a read-only rollup of `xpd check`, static ledger workflows (`--workflows all`), `--since` regression counts, and recorded ledger debt. Add `--fail-on-regression` in CI or local gates to exit `1` when new issues appear.
+Run `xpd audit` (or `xpd check --audit`) for a read-only rollup of `xpd check` diagnostics and `--since` regression counts. Add `--fail-on-regression` in CI or local gates to exit `1` when new issues appear.
 
 ```sh
-xpd check src/ --since HEAD~1 --fail-on-regression
+xpd audit src/ --since HEAD~1 --fail-on-regression
 ```
 
 ## Commands at a glance

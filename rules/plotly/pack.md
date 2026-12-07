@@ -1,6 +1,6 @@
 # plotly
 
-The plotly pack applies Edward Tufte's "The Visual Display of Quantitative Information" (second edition) to files that import `plotly` or set pandas's plotting backend to `"plotly"`. Pair the pack with [`xpd charts`](../../guides/charts/) to check principles that require inspecting rendered data and layout.
+The plotly pack applies Edward Tufte's "The Visual Display of Quantitative Information" (second edition) to files that import `plotly` or set pandas's plotting backend to `"plotly"`. Pair the pack with `xpv look` to check principles that require inspecting rendered data and layout.
 
 The Plotly Express rules also read pandas calls such as `df.plot.bar(x="team", y="score")` when
 the file selects Plotly as its sole plotting backend and the call supplies its arguments by name.

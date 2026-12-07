@@ -3,20 +3,17 @@
 Read this file when running `xpd check --audit`, `xpd check --plan` / `--apply-plan`, built-in
 `optimize`/`harden`/`untangle` packs, `[tool.xpd]` settings, or `xpd equiv`.
 
-## Read-only audit gates (`xpd check --audit`)
+## Read-only audit gates (`xpd audit` / `xpd check --audit`)
 
-Audit mode aggregates `xpd check` diagnostics, optional static workflow scans (`--workflows all`
-or comma-separated names), `--since` regression deltas, and recorded Duroxide ledger debt without
-executing project code.
+Audit mode aggregates `xpd check` diagnostics and `--since` regression deltas without executing
+project code. For recorded data-science review workflows and ledger debt, use `xpa audit`.
 
 | Question | Command | Fails (exit 1) when |
 | --- | --- | --- |
-| Is the tree clean? | `xpd check <paths> --strict-clean --format json` | Any check error/warning, blocking workflow finding, open fix, or newly accepted debt. Follow `next.command` and `next.then` until `next` is `null`. |
-| Did changes add regressions? | `xpd check <paths> --since <commit> --fail-on-regression --format json` | Net new check issues or workflow findings vs `<commit>`, or remaining check errors. |
-| Did ledger debt grow? | `xpd check <paths> --fail-on-debt-increase --format json` | Newly accepted findings or checklist exceptions since the prior run (add `--since <commit>` to anchor). |
-| Full domain rollup? | `xpd check <paths> --audit --workflows all --format json` | Read-only summary (`schema_version: 2`); combine with `--since` or `--strict-clean` to gate. |
+| Is the tree clean? | `xpd audit <paths> --strict-clean --format json` | Any check error or warning remains. Follow `next.command` and `next.then` until `next` is `null`. |
+| Did changes add regressions? | `xpd audit <paths> --since <commit> --fail-on-regression --format json` | Net new check issues vs `<commit>`, or remaining check errors. |
 
-Audit flags conflict with `--fix`, `--review`, `--unsafe-fixes`, `--plan`, and `--apply-plan`.
+Audit flags on `xpd check` conflict with `--fix`, `--review`, `--unsafe-fixes`, `--plan`, and `--apply-plan`.
 
 ## 3-mode fix contract
 
