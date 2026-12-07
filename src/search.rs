@@ -1,5 +1,9 @@
 //! Query tokenization and BM25-style keyword scoring over embedded API and rule records.
 
+use std::collections::BTreeMap;
+
+use anyhow::{Context, Result, ensure};
+
 /// The values that `indexes/vectors.bin` keeps of each vector.
 pub(crate) const DIMENSIONS: usize = 256;
 /// The start of `indexes/vectors.bin`, shared between build.rs and runtime.
@@ -11,6 +15,45 @@ pub(crate) const TAG_TRUE: u8 = 2;
 pub(crate) const TAG_STRING: u8 = 3;
 pub(crate) const TAG_ARRAY: u8 = 4;
 pub(crate) const TAG_OBJECT: u8 = 5;
+
+/// FNV-1a 64-bit hash over an index record's name and summary, shared between build.rs and runtime.
+pub(crate) fn text_hash(name: &str, summary: &str) -> u64 {
+    name.bytes()
+        .chain([0])
+        .chain(summary.bytes())
+        .fold(0xcbf2_9ce4_8422_2325, |hash, byte| {
+            (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3)
+        })
+}
+
+/// Parses a `VECTORS_HEADER` binary vector table into `(text_hash, raw_int8_vector)` by entry name.
+pub(crate) fn parse_vectors_map<'a>(
+    bytes: &'a [u8],
+    label: &str,
+) -> Result<BTreeMap<&'a str, (u64, &'a [u8; DIMENSIONS])>> {
+    let mut rest = bytes
+        .strip_prefix(VECTORS_HEADER)
+        .with_context(|| format!("{label} does not start with {VECTORS_HEADER:?}"))?;
+    let mut found = BTreeMap::new();
+    while let Some((length, tail)) = rest.split_first_chunk::<2>() {
+        let (name, tail) = tail
+            .split_at_checked(usize::from(u16::from_le_bytes(*length)))
+            .with_context(|| format!("{label} ends inside a name"))?;
+        let (hash, tail) = tail
+            .split_first_chunk::<8>()
+            .with_context(|| format!("{label} ends inside a text hash"))?;
+        let (vector, tail) = tail
+            .split_first_chunk::<DIMENSIONS>()
+            .with_context(|| format!("{label} ends inside a vector"))?;
+        found.insert(
+            std::str::from_utf8(name)?,
+            (u64::from_le_bytes(*hash), vector),
+        );
+        rest = tail;
+    }
+    ensure!(rest.is_empty(), "{label} ends inside a name length");
+    Ok(found)
+}
 
 pub(crate) fn tokens(text: &str) -> Vec<String> {
     let mut split = String::new();

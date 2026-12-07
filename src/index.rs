@@ -12,7 +12,7 @@ use crate::pack_names::{TransformerMethods, public_module, transformer_methods};
 use crate::python_outline::{self as outline, Callable, ParameterText};
 use crate::search::{
     DIMENSIONS, TAG_ARRAY, TAG_FALSE, TAG_NULL, TAG_OBJECT, TAG_STRING, TAG_TRUE, VECTORS_HEADER,
-    tokens,
+    parse_vectors_map, text_hash, tokens,
 };
 use crate::workflow_role::WorkflowRole;
 use crate::{pack, venv};
@@ -401,16 +401,44 @@ struct LibraryLayer {
     package: String,
     entries: Vec<Entry>,
     categories: IndexCategories,
+    vectors: Vec<[u8; DIMENSIONS]>,
 }
 
 impl LibraryLayer {
-    fn from_index(index: Index) -> Self {
+    fn from_index(index: Index, vectors: Vec<[u8; DIMENSIONS]>) -> Self {
         Self {
             package: index.package,
             entries: index.entries,
             categories: index.categories,
+            vectors,
         }
     }
+}
+
+/// Returns the companion `.vectors.bin` path beside a sidecar `.json` index file.
+pub(crate) fn sidecar_vectors_path(index_path: &Path) -> PathBuf {
+    index_path.with_extension("vectors.bin")
+}
+
+/// Reads companion sidecar vectors aligned to `entries` by name and text hash, or all zeros when absent.
+fn read_sidecar_vectors(index_path: &Path, entries: &[Entry]) -> Result<Vec<[u8; DIMENSIONS]>> {
+    let mut aligned = vec![[0_u8; DIMENSIONS]; entries.len()];
+    let vectors_path = sidecar_vectors_path(index_path);
+    if !vectors_path.is_file() {
+        return Ok(aligned);
+    }
+    let bytes = std::fs::read(&vectors_path)
+        .with_context(|| format!("cannot read sidecar vectors {}", vectors_path.display()))?;
+    let label = vectors_path.display().to_string();
+    let map = parse_vectors_map(&bytes, &label)?;
+    for (entry, slot) in entries.iter().zip(&mut aligned) {
+        if let Some((hash, vector)) = map.get(entry.name.as_str())
+            && *hash == text_hash(&entry.name, &entry.summary)
+        {
+            *slot = **vector;
+        }
+    }
+    Ok(aligned)
 }
 
 #[derive(Debug)]
@@ -621,12 +649,14 @@ fn validate_index(index: &Index, label: &str) -> Result<()> {
 
 /// Load a candidate index without bundled symbols or semantic ranking.
 pub(crate) fn coverage_layer(candidate: &Index) -> Library {
+    let vector_count = candidate.entries.len();
     Library {
         include_bundled: false,
         layers: vec![LibraryLayer {
             package: candidate.package.clone(),
             entries: candidate.entries.clone(),
             categories: candidate.categories.clone(),
+            vectors: vec![[0_u8; DIMENSIONS]; vector_count],
         }],
         embed_mode: EmbedMode::KeywordsOnly,
         model: OnceCell::from(None),
@@ -660,7 +690,8 @@ pub(crate) fn load(extras: &[PathBuf]) -> Result<Library> {
     let mut layers = Vec::new();
     for path in expand_index_paths(extras)? {
         let index = read_index_file(&path)?;
-        layers.push(LibraryLayer::from_index(index));
+        let vectors = read_sidecar_vectors(&path, &index.entries)?;
+        layers.push(LibraryLayer::from_index(index, vectors));
     }
     Ok(Library {
         include_bundled: true,
@@ -1085,6 +1116,16 @@ pub(crate) fn find_with_filters(
                             .map(|(index, score)| (Candidate::Bundled(index), score)),
                     );
                 }
+                for &layer_idx in &active_layers {
+                    meaning.extend(layer_meaning_ranking(
+                        &library.layers[layer_idx],
+                        layer_idx,
+                        &query_vectors[0],
+                        package,
+                        kind,
+                        role,
+                    ));
+                }
                 sort_candidates(library, &mut meaning);
                 ranked = fuse_candidates(library, &ranked, &meaning);
                 prioritize_rule_candidates(
@@ -1449,6 +1490,44 @@ fn keyword_ranking(query: &str, passes: impl Fn(&Stored) -> bool) -> Vec<(usize,
         .collect();
     sort_ranking(&mut ranked);
     ranked
+}
+
+/// Every sidecar layer entry with a non-zero vector, by cosine similarity to `meaning`.
+fn layer_meaning_ranking(
+    layer: &LibraryLayer,
+    layer_idx: usize,
+    meaning: &[f32],
+    package: Option<&str>,
+    kind: Option<Kind>,
+    role: Option<WorkflowRole>,
+) -> Vec<(Candidate, f64)> {
+    layer
+        .entries
+        .iter()
+        .zip(&layer.vectors)
+        .enumerate()
+        .filter(|(_, (entry, _))| {
+            package.is_none_or(|pkg| entry.package == pkg)
+                && kind.is_none_or(|wanted| entry.kind == wanted)
+                && role.is_none_or(|wanted| entry.workflow_role == Some(wanted))
+        })
+        .filter_map(|(entry_idx, (_, vector))| {
+            let (dot, norm) =
+                vector
+                    .iter()
+                    .zip(meaning)
+                    .fold((0.0, 0.0), |(dot, norm), (&v, &m)| {
+                        let v = f32::from(v.cast_signed());
+                        (dot + v * m, norm + v * v)
+                    });
+            (norm > 0.0).then(|| {
+                (
+                    Candidate::Layer(layer_idx, entry_idx),
+                    f64::from(dot / norm.sqrt()),
+                )
+            })
+        })
+        .collect()
 }
 
 /// Every record with a vector, by its cosine similarity to the query's vector, best first.

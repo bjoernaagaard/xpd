@@ -76,16 +76,8 @@ const PLUGIN_MCP: &str = "mcp.json";
 const VECTORS: &str = "indexes/vectors.bin";
 use search::{
     DIMENSIONS, TAG_ARRAY, TAG_FALSE, TAG_NULL, TAG_OBJECT, TAG_STRING, TAG_TRUE, VECTORS_HEADER,
+    parse_vectors_map, text_hash,
 };
-
-fn text_hash(name: &str, summary: &str) -> u64 {
-    name.bytes()
-        .chain([0])
-        .chain(summary.bytes())
-        .fold(0xcbf2_9ce4_8422_2325, |hash, byte| {
-            (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3)
-        })
-}
 /// Fails the build when the plugin names another version than the crate, so a release
 /// cannot ship skills under an old version or start an old xpd.
 fn plugin_version() -> Result<()> {
@@ -1122,34 +1114,14 @@ fn vectors_source(out: &Path, entries: &[serde_json::Value]) -> Result<()> {
     } else {
         VECTORS_HEADER.to_vec()
     };
-    let mut rest = bytes
-        .strip_prefix(VECTORS_HEADER)
-        .with_context(|| format!("{VECTORS} does not start with {VECTORS_HEADER:?}"))?;
-    let mut found = BTreeMap::new();
-    while let Some((length, tail)) = rest.split_first_chunk::<2>() {
-        let (name, tail) = tail
-            .split_at_checked(usize::from(u16::from_le_bytes(*length)))
-            .with_context(|| format!("{VECTORS} ends inside a name"))?;
-        let (hash, tail) = tail
-            .split_first_chunk::<8>()
-            .with_context(|| format!("{VECTORS} ends inside a text hash"))?;
-        let (vector, tail) = tail
-            .split_at_checked(DIMENSIONS)
-            .with_context(|| format!("{VECTORS} ends inside a vector"))?;
-        found.insert(
-            std::str::from_utf8(name)?,
-            (u64::from_le_bytes(*hash), vector),
-        );
-        rest = tail;
-    }
-    ensure!(rest.is_empty(), "{VECTORS} ends inside a name length");
+    let found = parse_vectors_map(&bytes, VECTORS)?;
     let mut data = Vec::with_capacity(entries.len() * DIMENSIONS);
     for entry in entries {
         let name = entry["name"].as_str().context("entry name")?;
         let summary = entry["summary"].as_str().unwrap_or_default();
         match found.get(name) {
             Some((hash, vector)) if *hash == text_hash(name, summary) => {
-                data.extend_from_slice(vector);
+                data.extend_from_slice(*vector);
             }
             _ => data.resize(data.len() + DIMENSIONS, 0),
         }
