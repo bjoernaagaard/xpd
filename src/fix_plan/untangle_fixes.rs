@@ -122,6 +122,7 @@ pub(crate) fn plan_untangle_mutations(
             "default-argument" => {
                 if let Some(kw_name) = issue.symbol.as_deref()
                     && let Some(edits) = fix_default_argument(tree, line, kw_name)
+                    && edits_accepted(tree.source(), edits.clone())
                 {
                     push_non_overlapping(&mut batched_edits, &abs, &rule_id, edits);
                 }
@@ -191,7 +192,9 @@ fn plan_import_cycle_mutation(
         let Some(cand_tree) = ctx.sources.get(&cand_abs) else {
             continue;
         };
-        if let Some(edits) = fix_type_checking_import_cycle(cand_tree, cand_line) {
+        if let Some(edits) = fix_type_checking_import_cycle(cand_tree, cand_line)
+            && edits_accepted(cand_tree.source(), edits.clone())
+        {
             exclusive_files.insert(cand_abs.clone());
             return Some(PlannedUntangle {
                 rule: rule_id.to_owned(),
@@ -221,6 +224,15 @@ fn plan_single_use_mutation(
         }
     });
     if touches_batched {
+        return None;
+    }
+    let all_valid = mutations.iter().all(|m| match m {
+        UntangleMutation::Edit { path, edits } => sources
+            .get(path)
+            .is_some_and(|before| edits_accepted(before.source(), edits.clone())),
+        UntangleMutation::DeleteFile { .. } => true,
+    });
+    if !all_valid {
         return None;
     }
     for m in &mutations {
@@ -377,10 +389,21 @@ fn fix_type_checking_import_cycle(tree: &Root, line: Option<usize>) -> Option<Ve
     let mut edits = Vec::new();
     let future_pos = future_import_offset(tree, src);
     let mut prefix_insert = String::new();
-    if !src.contains("from __future__ import annotations") {
+    let has_future_annotations = tree.root().children().any(|n| {
+        n.kind() == "future_import_statement"
+            && n.field_children("name")
+                .any(|item| item.text() == "annotations")
+    });
+    if !has_future_annotations {
         prefix_insert.push_str("from __future__ import annotations\n");
     }
-    if !src.contains("TYPE_CHECKING") {
+    let has_type_checking_import = tree.root().children().any(|n| {
+        n.kind() == "import_from_statement"
+            && n.field_children("name").any(|item| {
+                item.field("alias").unwrap_or_else(|| item.clone()).text() == "TYPE_CHECKING"
+            })
+    });
+    if !has_type_checking_import {
         prefix_insert.push_str("from typing import TYPE_CHECKING\n");
     }
     if !prefix_insert.is_empty() {
