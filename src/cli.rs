@@ -111,9 +111,9 @@ struct FindArgs {
     /// Maximum results per kind (defaults to 5 symbols, 3 rules and 3 recipes).
     #[arg(long)]
     limit: Option<usize>,
-    /// Print text, or JSON with `symbols`, `rules` and `recipes`.
-    #[arg(long, value_enum, default_value = "text")]
-    format: Format,
+    /// Output format. Default: text on a terminal, json otherwise.
+    #[arg(long, value_enum)]
+    format: Option<Format>,
     /// Additional index JSON file or directory of index JSON files. Repeat to load several layers.
     #[arg(long)]
     index: Vec<PathBuf>,
@@ -301,6 +301,97 @@ struct FixArgs {
     unsafe_fixes: bool,
 }
 
+#[derive(Debug, clap::Args)]
+struct FixCmdArgs {
+    /// Files or directories (directories respect .gitignore).
+    #[arg(default_value = ".")]
+    paths: Vec<PathBuf>,
+    /// Apply unsafe fixes alongside safe fixes.
+    #[arg(long = "unsafe", alias = "unsafe-fixes")]
+    unsafe_fixes: bool,
+    /// Prompt interactively before writing each fix.
+    #[arg(short = 'i', long)]
+    review: bool,
+    /// Fix only this package or rule. Repeat to name several.
+    #[arg(long = "rule", value_name = "NAME")]
+    rules: Vec<String>,
+    /// The project file to read instead of the nearest sgconfig.yml.
+    #[arg(short, long)]
+    config: Option<PathBuf>,
+    /// Control ANSI colors and rich source snippets for text diagnostics.
+    #[arg(long, value_enum, default_value_t = ColorChoice::Auto)]
+    color: ColorChoice,
+    /// Output format. Default: text on a terminal, json otherwise.
+    #[arg(long, value_enum)]
+    format: Option<CheckFormat>,
+    /// Maximum worker threads for file scanning.
+    #[arg(short, long, value_name = "N")]
+    jobs: Option<NonZeroUsize>,
+}
+
+#[derive(Debug, clap::Args)]
+struct PlanCmdArgs {
+    /// Files or directories (directories respect .gitignore).
+    #[arg(default_value = ".")]
+    paths: Vec<PathBuf>,
+    /// Extract fix plans only for this package or rule. Repeat to name several.
+    #[arg(long = "rule", value_name = "NAME")]
+    rules: Vec<String>,
+    /// The project file to read instead of the nearest sgconfig.yml.
+    #[arg(short, long)]
+    config: Option<PathBuf>,
+    /// Output format. Default: json.
+    #[arg(long, value_enum)]
+    format: Option<Format>,
+    /// Maximum worker threads for file scanning.
+    #[arg(short, long, value_name = "N")]
+    jobs: Option<NonZeroUsize>,
+}
+
+#[derive(Debug, clap::Args)]
+struct ApplyPlanCmdArgs {
+    /// Answered fix-plan JSON file (`-` reads stdin).
+    #[arg(value_name = "FILE")]
+    plan_file: PathBuf,
+    /// Files or directories to scope plan application.
+    #[arg(default_value = ".")]
+    paths: Vec<PathBuf>,
+    /// Limit plan application to this package or rule.
+    #[arg(long = "rule", value_name = "NAME")]
+    rules: Vec<String>,
+    /// The project file to read instead of the nearest sgconfig.yml.
+    #[arg(short, long)]
+    config: Option<PathBuf>,
+    /// Output format. Default: text on a terminal, json otherwise.
+    #[arg(long, value_enum)]
+    format: Option<Format>,
+    /// Maximum worker threads for file scanning.
+    #[arg(short, long, value_name = "N")]
+    jobs: Option<NonZeroUsize>,
+}
+
+#[derive(Debug, clap::Args)]
+struct AuditCmdArgs {
+    /// Files or directories (directories respect .gitignore).
+    #[arg(default_value = ".")]
+    paths: Vec<PathBuf>,
+    /// Compare against this git commit to detect regressions.
+    #[arg(long, value_name = "COMMIT")]
+    since: Option<String>,
+    /// Exit 1 when `--since` detects net new issues or check finds errors.
+    #[arg(long)]
+    fail_on_regression: bool,
+    /// Exit 1 for any check error, warning, or open fix.
+    #[arg(long)]
+    strict_clean: bool,
+    /// Output format. Default: text on a terminal, json otherwise.
+    #[arg(long, value_enum)]
+    format: Option<Format>,
+    /// Maximum worker threads for file scanning.
+    #[arg(short, long, value_name = "N")]
+    jobs: Option<NonZeroUsize>,
+}
+
 #[derive(Debug, Subcommand)]
 enum Cmd {
     /// Find libraries, rules, recipes, or inspect an exact symbol signature without importing Python.
@@ -327,6 +418,14 @@ enum Cmd {
   xpd check . --strict-clean --format json")]
     #[command(visible_alias = "scan")]
     Check(CheckArgs),
+    /// Apply automatic fixes to Python files.
+    Fix(FixCmdArgs),
+    /// Extract typed-hole fix plans for domain-judgment findings without editing files.
+    Plan(PlanCmdArgs),
+    /// Atomically apply answered fix plans via rollback journal.
+    ApplyPlan(ApplyPlanCmdArgs),
+    /// Read-only static lint health and `--since` regression rollup.
+    Audit(AuditCmdArgs),
     /// Check that two scripts produce an equal `result` (`DataFrame` or Series). Needs pandas.
     ///
     /// With `--since`, name one script, and xpd compares it with the version of the same file
@@ -394,12 +493,9 @@ enum Cmd {
         #[arg(value_enum)]
         shell: clap_complete::Shell,
     },
-    /// Print every command with its arguments, defaults and help as JSON, for the documentation
-    /// site's command reference.
-    #[command(hide = true)]
+    /// Print every command with its arguments, defaults and help as JSON.
     Commands,
-    /// Print the rule catalog as JSON or text for MCP, documentation, and internal scripts.
-    #[command(hide = true)]
+    /// List and filter bundled and project rules.
     Catalog(CatalogOptions),
 }
 
@@ -411,6 +507,10 @@ pub fn run() -> ExitCode {
     if uses_thread_pool(&cli.cmd) {
         let requested_jobs = match &cli.cmd {
             Cmd::Check(args) => args.jobs,
+            Cmd::Fix(args) => args.jobs,
+            Cmd::Plan(args) => args.jobs,
+            Cmd::ApplyPlan(args) => args.jobs,
+            Cmd::Audit(args) => args.jobs,
             _ => None,
         };
         if let Err(error) = configure_thread_pool(requested_jobs) {
@@ -420,7 +520,11 @@ pub fn run() -> ExitCode {
     }
     match cli.cmd {
         Cmd::Check(args) => command_result(check(args, default_format)),
-        Cmd::Find(args) => unit_result(find(args)),
+        Cmd::Fix(args) => command_result(run_fix_cmd(args, default_format)),
+        Cmd::Plan(args) => command_result(run_plan_cmd(args)),
+        Cmd::ApplyPlan(args) => command_result(run_apply_plan_cmd(args, default_format)),
+        Cmd::Audit(args) => command_result(run_audit_cmd(args, default_format)),
+        Cmd::Find(args) => unit_result(find(args, default_format)),
         Cmd::Present(args) => command_result(args.run(default_format)),
         Cmd::Charts(args) => command_result(args.run(default_format)),
         Cmd::Tables(args) => command_result(args.run(default_format)),
@@ -449,7 +553,7 @@ pub fn run() -> ExitCode {
     }
 }
 
-fn find(args: FindArgs) -> Result<()> {
+fn find(args: FindArgs, default_format: Format) -> Result<()> {
     let FindArgs {
         query,
         exact,
@@ -464,6 +568,7 @@ fn find(args: FindArgs) -> Result<()> {
         check,
         write_vectors,
     } = args;
+    let format = format.unwrap_or(default_format);
     if let Some(path) = write_vectors {
         if index.is_empty() {
             return index::write_vectors(&path);
@@ -691,6 +796,73 @@ fn check_mode_format(format: Option<CheckFormat>, fallback: Format) -> Result<Fo
         }
         None => Ok(fallback),
     }
+}
+
+fn run_fix_cmd(args: FixCmdArgs, default_format: Format) -> Result<ExitCode> {
+    let format = args.format.unwrap_or(match default_format {
+        Format::Text => CheckFormat::Text,
+        Format::Json => CheckFormat::Json,
+    });
+    let allowed = if args.unsafe_fixes {
+        Applicability::Unsafe
+    } else {
+        Applicability::Safe
+    };
+    let fixes = if args.review {
+        FixMode::Review(allowed)
+    } else {
+        FixMode::Apply(Some(allowed))
+    };
+    let root = std::env::current_dir()?;
+    let filters = Filters {
+        rules: args.rules,
+        severity: None,
+    };
+    let (_workspace, report) =
+        run_lint_mode(root, args.config.as_deref(), &filters, &args.paths, fixes)?;
+    print_check_report(&report, format, allowed, args.color);
+    Ok(if report.has_issues_from(Severity::Error) {
+        ExitCode::FAILURE
+    } else if report.skipped > 0 {
+        ExitCode::from(CHECK_FAILED)
+    } else {
+        ExitCode::SUCCESS
+    })
+}
+
+fn run_plan_cmd(args: PlanCmdArgs) -> Result<ExitCode> {
+    let root = std::env::current_dir()?;
+    crate::fix_driver::run_plan(
+        &root,
+        args.config.as_deref(),
+        &args.paths,
+        args.rules,
+        args.format.unwrap_or(Format::Json),
+    )
+}
+
+fn run_apply_plan_cmd(args: ApplyPlanCmdArgs, default_format: Format) -> Result<ExitCode> {
+    let root = std::env::current_dir()?;
+    crate::fix_driver::run_apply_plan(
+        &root,
+        args.config.as_deref(),
+        &args.paths,
+        args.rules,
+        &args.plan_file,
+        args.format.unwrap_or(default_format),
+    )
+}
+
+fn run_audit_cmd(args: AuditCmdArgs, default_format: Format) -> Result<ExitCode> {
+    crate::audit::AuditOptions {
+        paths: args.paths,
+        since: args.since,
+        workflows: Vec::new(),
+        fail_on_regression: args.fail_on_regression,
+        fail_on_debt_increase: false,
+        strict_clean: args.strict_clean,
+    }
+    .run(args.format.unwrap_or(default_format))
 }
 
 fn check(args: CheckArgs, default_format: Format) -> Result<ExitCode> {
@@ -1225,6 +1397,10 @@ fn check_ranking(indexes: &[PathBuf], path: &std::path::Path) -> Result<()> {
 fn uses_thread_pool(cmd: &Cmd) -> bool {
     match cmd {
         Cmd::Check(_)
+        | Cmd::Fix(_)
+        | Cmd::Plan(_)
+        | Cmd::ApplyPlan(_)
+        | Cmd::Audit(_)
         | Cmd::Present(_)
         | Cmd::Charts(_)
         | Cmd::Tables(_)
