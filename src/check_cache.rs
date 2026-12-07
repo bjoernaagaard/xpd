@@ -159,6 +159,7 @@ impl From<CachedLinted> for Linted {
             found: cached.found.into_iter().map(Found::from).collect(),
             calls: Calls::from_entries(cached.calls),
             cross_file: false,
+            optimize_deferred: false,
         }
     }
 }

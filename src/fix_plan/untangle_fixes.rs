@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use super::files::ByteEdit;
+use super::files::{ByteEdit, apply_byte_edits};
 use crate::fix_safety::Applicability;
 use crate::report::Issue;
 use crate::rewrite::call_edit::CallEditSpec;
@@ -23,17 +23,22 @@ pub(crate) struct PlannedUntangle {
     pub(crate) mutations: Vec<UntangleMutation>,
 }
 
+fn edits_accepted(src: &str, edits: Vec<ByteEdit>) -> bool {
+    let next = apply_byte_edits(src, edits);
+    next != src && crate::scan::accepts_rewrite(Path::new("module.py"), src, &next)
+}
+
 /// Whether `untangle/default-argument` can strip `kw_name` on `line` of `src`.
 pub(crate) fn can_plan_default_argument(src: &str, line: usize, kw_name: &str) -> bool {
     let tree = crate::syntax::parse(src);
-    fix_default_argument(&tree, line, kw_name).is_some()
+    fix_default_argument(&tree, line, kw_name).is_some_and(|edits| edits_accepted(src, edits))
 }
 
 /// Whether `untangle/import-cycle` has a `TYPE_CHECKING`-eligible edge among `candidates`.
 pub(crate) fn can_plan_import_cycle(candidates: &[(&str, Option<usize>)]) -> bool {
     candidates.iter().any(|(src, line)| {
         let tree = crate::syntax::parse(src);
-        fix_type_checking_import_cycle(&tree, *line).is_some()
+        fix_type_checking_import_cycle(&tree, *line).is_some_and(|edits| edits_accepted(src, edits))
     })
 }
 
@@ -71,14 +76,21 @@ pub(crate) fn can_plan_single_use_module(
         parsed_sources.insert(abs, crate::syntax::parse(text));
     }
     let touched = BTreeSet::new();
-    fix_single_use_module(
+    let Some(mutations) = fix_single_use_module(
         &abs_root,
         &parsed_sources,
         &helper_abs,
         &helper_tree,
         &touched,
-    )
-    .is_some()
+    ) else {
+        return false;
+    };
+    mutations.into_iter().all(|m| match m {
+        UntangleMutation::Edit { path, edits } => parsed_sources
+            .get(&path)
+            .is_some_and(|before| edits_accepted(before.source(), edits)),
+        UntangleMutation::DeleteFile { .. } => true,
+    })
 }
 
 /// Plans deterministic Python workspace mutations for `untangle/*` issues reported by Stage B.
@@ -379,32 +391,55 @@ fn fix_type_checking_import_cycle(tree: &Root, line: Option<usize>) -> Option<Ve
         });
     }
     let text = &src[import_stmt.range()];
+    let indented = text
+        .lines()
+        .map(|l| {
+            if l.is_empty() {
+                String::new()
+            } else {
+                format!("    {l}")
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
     edits.push(ByteEdit {
         start: import_stmt.range().start,
         end: import_stmt.range().end,
-        replacement: format!("if TYPE_CHECKING:\n    {text}"),
+        replacement: format!("if TYPE_CHECKING:\n{indented}"),
     });
     Some(edits)
 }
 
 fn future_import_offset(tree: &Root, src: &str) -> usize {
+    let mut offset = if src.starts_with('\u{feff}') { 3 } else { 0 };
+    let mut saw_non_comment = false;
     for child in tree.root().children() {
-        if child.kind() == "comment" {
-            continue;
+        match child.kind().as_ref() {
+            "comment" => {
+                if !saw_non_comment {
+                    let end = child.range().end;
+                    offset = src[end..].find('\n').map_or(src.len(), |d| end + d + 1);
+                }
+            }
+            "expression_statement"
+                if !saw_non_comment
+                    && child.named_children().next().is_some_and(|n| {
+                        matches!(n.kind().as_ref(), "string" | "concatenated_string")
+                    }) =>
+            {
+                saw_non_comment = true;
+                let end = child.range().end;
+                offset = src[end..].find('\n').map_or(src.len(), |d| end + d + 1);
+            }
+            "future_import_statement" => {
+                saw_non_comment = true;
+                let end = child.range().end;
+                offset = src[end..].find('\n').map_or(src.len(), |d| end + d + 1);
+            }
+            _ => break,
         }
-        if child.kind() == "expression_statement"
-            && child
-                .named_children()
-                .next()
-                .is_some_and(|n| n.kind() == "string")
-        {
-            let end = child.range().end;
-            let nl = src[end..].find('\n').map_or(src.len(), |d| end + d + 1);
-            return nl;
-        }
-        break;
     }
-    0
+    offset
 }
 
 fn imported_identifiers(stmt: &Node<'_>) -> BTreeSet<String> {

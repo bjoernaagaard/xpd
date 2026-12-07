@@ -293,7 +293,7 @@ fn apply_untangle_workspace(
     record: &mut impl FnMut(&str),
 ) -> BTreeSet<PathBuf> {
     let mut deleted: BTreeSet<PathBuf> = BTreeSet::new();
-    for _ in 0..10 {
+    for _ in 0..32 {
         let ws_files: Vec<PathBuf> = sources
             .keys()
             .map(|p| p.strip_prefix(root).unwrap_or(p).to_path_buf())

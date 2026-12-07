@@ -24,7 +24,7 @@ use super::plan_ops::{
 };
 use crate::catalog::Filters;
 use crate::rewrite::call_edit::{
-    insert_kwarg, insert_positional_arg, replace_kwarg_value, target_call,
+    insert_kwarg_allowing_splat, insert_positional_arg, replace_kwarg_value, target_call,
 };
 use crate::rewrite::rng_migrate::{RngScopeMode, migrate_scope_rng_with_params};
 use crate::source::File;
@@ -616,7 +616,7 @@ fn apply_inject_arg_plan(
         )
         .with_context(|| format!("cannot upsert argument `{expr}`"))?
     } else if let Some(kw) = target_kwarg {
-        insert_kwarg(&call, source, kw, expr)
+        insert_kwarg_allowing_splat(&call, source, kw, expr)
             .with_context(|| format!("cannot insert keyword `{kw}={expr}`"))?
     } else {
         insert_positional_arg(&call, source, positional_index.unwrap_or(0), expr)
@@ -645,7 +645,7 @@ fn apply_choose_enum_plan(
         replace_or_insert_arg(&call, source, Some(kwarg), None, positional_index, value)
             .with_context(|| format!("cannot set `{kwarg}={value}`"))?
     } else {
-        insert_kwarg(&call, source, kwarg, value)
+        insert_kwarg_allowing_splat(&call, source, kwarg, value)
             .with_context(|| format!("cannot insert `{kwarg}={value}`"))?
     };
     Ok(vec![edit])
@@ -749,7 +749,7 @@ fn replace_or_insert_arg(
         }
     }
     if let Some(kw) = target_kwarg {
-        insert_kwarg(call, source, kw, expr)
+        insert_kwarg_allowing_splat(call, source, kw, expr)
     } else {
         insert_positional_arg(call, source, positional_index.unwrap_or(0), expr)
     }

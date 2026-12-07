@@ -53,6 +53,15 @@ fn needs_call_target_binding(callable: &Node<'_>, expr: &Node<'_>) -> bool {
     })
 }
 
+fn is_simple_prior_arg(prior: &Node<'_>, expr: &Node<'_>) -> bool {
+    crate::syntax::string_literal(prior).is_some()
+        || matches!(
+            prior.kind().as_ref(),
+            "integer" | "float" | "true" | "false" | "none"
+        )
+        || (prior.kind() == "identifier" && !needs_call_target_binding(prior, expr))
+}
+
 pub(super) fn bind_call_arguments(
     index: &FileIndex<'_>,
     expr: &Node<'_>,
@@ -147,9 +156,7 @@ pub(super) fn bind_call_arguments(
         } else {
             earlier
         };
-        if crate::syntax::string_literal(&prior).is_some()
-            || matches!(prior.kind().as_ref(), "integer" | "true" | "false" | "none")
-        {
+        if is_simple_prior_arg(&prior, expr) {
             continue;
         }
         let name = fresh_name(index, &format!("argument_{}", position + 1));

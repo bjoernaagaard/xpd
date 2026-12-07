@@ -13,7 +13,7 @@ use super::plan_apply::{
     find_import_offset, required_str, validate_identifier, validate_python_expr,
 };
 use crate::rewrite::call_edit::{
-    insert_kwarg, insert_positional_arg, replace_kwarg_value, target_call,
+    insert_kwarg_allowing_splat, insert_positional_arg, replace_kwarg_value, target_call,
 };
 use crate::syntax::{self, Node, Root};
 use crate::text_edit::Replacement;
@@ -344,7 +344,7 @@ pub(crate) fn apply_inject_binding_arg(
         }
     };
     let edit = replace_kwarg_value(&target, target_kwarg, expr)
-        .or_else(|| insert_kwarg(&target, source, target_kwarg, expr))
+        .or_else(|| insert_kwarg_allowing_splat(&target, source, target_kwarg, expr))
         .with_context(|| format!("cannot set `{target_kwarg}={expr}` on target call"))?;
     Ok(vec![edit])
 }
@@ -714,7 +714,7 @@ fn apply_calendar_freq_lag(
     let attr = func.field("attribute").context("missing method name")?;
     if matches!(attr.text().as_ref(), "shift" | "pct_change")
         && syntax::keyword_arg(call, "freq").is_none()
-        && let Some(rep) = insert_kwarg(call, source, "freq", freq)
+        && let Some(rep) = insert_kwarg_allowing_splat(call, source, "freq", freq)
     {
         return Ok(vec![rep]);
     }

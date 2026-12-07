@@ -533,7 +533,12 @@ pub(crate) fn attach_workspace_rules(
     if has_py_ws_candidates {
         let ws_root = crate::fix_plan::workspace::project_root(root, paths)
             .unwrap_or_else(|_| root.to_path_buf());
-        if has_dir {
+        let ws_root_canon = std::fs::canonicalize(&ws_root).unwrap_or_else(|_| ws_root.clone());
+        let covers_root = has_dir
+            && paths.iter().any(|p| {
+                std::fs::canonicalize(root.join(p)).ok().as_deref() == Some(ws_root_canon.as_path())
+            });
+        if covers_root {
             crate::fix_plan::workspace::reconcile_workspace_fixes(
                 root,
                 files,

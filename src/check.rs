@@ -20,37 +20,49 @@ impl Workspace {
     pub(crate) fn fix_workspace(
         &self,
         paths: &[PathBuf],
-        scanned: crate::scan::Scanned,
+        mut scanned: crate::scan::Scanned,
         allowed: Applicability,
     ) -> Result<Report> {
-        let single_file_count = scanned.fixed;
+        let mut total_fixed = scanned.fixed;
         let has_dir = paths.iter().any(|p| self.root.join(p).is_dir());
-        let has_python_ws_issue = allowed >= Applicability::Unsafe
-            && scanned.issues.iter().any(|issue| {
-                crate::fix_spec::is_python_workspace_fix_rule(issue.id.package(), issue.id.name())
-            });
-        let has_untangle_ws_issue = has_dir
-            && scanned.issues.iter().any(|issue| {
-                issue.id.package() == "untangle" && issue.fix.is_some_and(|level| level <= allowed)
-            });
-        if !has_python_ws_issue && !has_untangle_ws_issue {
-            return self.check_report(scanned, single_file_count);
+        for _ in 0..4 {
+            let has_python_ws_issue = allowed >= Applicability::Unsafe
+                && scanned.issues.iter().any(|issue| {
+                    crate::fix_spec::is_python_workspace_fix_rule(
+                        issue.id.package(),
+                        issue.id.name(),
+                    )
+                });
+            let has_untangle_ws_issue = has_dir
+                && scanned.issues.iter().any(|issue| {
+                    issue.id.package() == "untangle"
+                        && issue.fix.is_some_and(|level| level <= allowed)
+                });
+            if !has_python_ws_issue && !has_untangle_ws_issue {
+                break;
+            }
+            let count = crate::fix_plan::workspace::apply(self, paths, allowed)?;
+            if count == 0 {
+                break;
+            }
+            total_fixed += count;
+            let files = self.collect_files(paths)?;
+            let rescanned = self.scan_files(&files, Some(allowed))?;
+            let sf_fixed = rescanned.fixed;
+            total_fixed += sf_fixed;
+            scanned = crate::workspace::attach_workspace_rules(
+                &self.root,
+                paths,
+                &self.catalog,
+                &files,
+                None,
+                rescanned,
+            )?;
+            if sf_fixed == 0 {
+                break;
+            }
         }
-        let count = crate::fix_plan::workspace::apply(self, paths, allowed)?;
-        if count == 0 {
-            return self.check_report(scanned, single_file_count);
-        }
-        let files = self.collect_files(paths)?;
-        let rescanned = self.scan_files(&files, None)?;
-        let rescanned = crate::workspace::attach_workspace_rules(
-            &self.root,
-            paths,
-            &self.catalog,
-            &files,
-            None,
-            rescanned,
-        )?;
-        self.check_report(rescanned, single_file_count + count)
+        self.check_report(scanned, total_fixed)
     }
 
     pub(crate) fn check_report(

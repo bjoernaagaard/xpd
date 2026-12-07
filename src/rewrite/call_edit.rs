@@ -469,6 +469,47 @@ pub(crate) fn insert_kwarg(
     insert_at_end_of_args(&args, &items, source, &binding)
 }
 
+/// Inserts `name=value` into `call` for an answered fix plan, placing it before any `**kwargs` splat.
+pub(crate) fn insert_kwarg_allowing_splat(
+    call: &Node<'_>,
+    source: &str,
+    name: &str,
+    value: &str,
+) -> Option<Replacement> {
+    let args = call.field("arguments")?;
+    if args.kind() != "argument_list" {
+        return None;
+    }
+    let items: Vec<Node<'_>> = args
+        .named_children()
+        .filter(|n| n.kind() != "comment")
+        .collect();
+    if items.iter().any(|n| {
+        n.kind() == "keyword_argument" && n.field("name").is_some_and(|k| k.text() == name)
+    }) {
+        return None;
+    }
+    let binding = format!("{name}={value}");
+    if let Some(splat) = items.iter().find(|n| n.kind() == "dictionary_splat") {
+        let pos = splat.range().start;
+        let line_start = source[..pos].rfind('\n').map_or(0, |p| p + 1);
+        let own_line = source[line_start..pos]
+            .bytes()
+            .all(|b| b == b' ' || b == b'\t');
+        let text = if own_line {
+            let indent = line_indent(source, pos);
+            format!("{binding},\n{indent}")
+        } else {
+            format!("{binding}, ")
+        };
+        return Some(Replacement {
+            range: pos..pos,
+            text,
+        });
+    }
+    insert_at_end_of_args(&args, &items, source, &binding)
+}
+
 /// Replaces the value of an existing keyword argument `name` in `call`.
 pub(crate) fn replace_kwarg_value(call: &Node<'_>, name: &str, value: &str) -> Option<Replacement> {
     let args = call.field("arguments")?;

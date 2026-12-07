@@ -774,9 +774,23 @@ impl ScanCache<'_> {
             let mode = self.fix_mode(allowed, &source);
             let mut analysis =
                 analyze_parsed(file, &parsed, self, active_settings, mode, ReportMode::Full);
-            let Some((next, applied)) =
-                validated_batch(&parsed, &mut analysis, allowed, &mut record)
-            else {
+            let batch =
+                validated_batch(&parsed, &mut analysis, allowed, &mut record).or_else(|| {
+                    if analysis.optimize_deferred {
+                        append_deferred_optimize(
+                            file,
+                            &parsed,
+                            self.catalog,
+                            mode,
+                            &mut analysis.found,
+                        );
+                        analysis.optimize_deferred = false;
+                        validated_batch(&parsed, &mut analysis, allowed, &mut record)
+                    } else {
+                        None
+                    }
+                });
+            let Some((next, applied)) = batch else {
                 let linted = match report {
                     None => Linted::default(),
                     Some(_) if mode == Edits::Report => analysis.in_source_order(),
@@ -899,6 +913,8 @@ pub(crate) struct Linted {
     pub(crate) calls: Calls,
     /// True when any matched rule inspected imported sibling files via `unlessImported`.
     pub(crate) cross_file: bool,
+    /// True when `optimize/*` analysis was deferred behind pending AST-grep fixes.
+    pub(crate) optimize_deferred: bool,
 }
 
 impl Linted {
@@ -1228,8 +1244,9 @@ fn analyze_parsed(
             push_matched_found(&mut found, rule, &m, src, issue, fix, mode);
         }
     }
+    let mut optimize_deferred = false;
     if mode == ReportMode::Full {
-        append_rust_analyzer_findings(file, parsed, catalog, edits, &mut found);
+        optimize_deferred = append_rust_analyzer_findings(file, parsed, catalog, edits, &mut found);
         if matches!(edits, Edits::Report) {
             parsed.validate(found.iter_mut().map(|finding| &mut finding.fix));
             ensure_fallback_plans(language, &mut found);
@@ -1239,6 +1256,7 @@ fn analyze_parsed(
         found,
         calls,
         cross_file,
+        optimize_deferred,
     }
 }
 
@@ -1375,12 +1393,12 @@ fn append_rust_analyzer_findings(
     catalog: &Catalog,
     edits: Edits,
     found: &mut Vec<Found>,
-) {
+) -> bool {
     let src = parsed.src;
     if crate::zones::is_generated_content(file.path, src)
         || crate::zones::is_minified_js(file.path, src)
     {
-        return;
+        return false;
     }
     let language = parsed.language;
     let existing_by_line = existing_rules_by_line(found);
@@ -1405,15 +1423,10 @@ fn append_rust_analyzer_findings(
         found,
     };
 
-    push_optimize_and_harden(
-        &mut sink,
-        file,
-        parsed,
-        catalog,
-        edits,
-        optimize_pass,
-        &existing_by_line,
-    );
+    if optimize_pass == OptimizePass::Run {
+        push_optimize(&mut sink, file, parsed, catalog, edits, &existing_by_line);
+    }
+    push_harden(&mut sink, file, parsed, catalog, edits, &existing_by_line);
     if matches!(edits, Edits::Report)
         && language != SupportLang::Python
         && let Some((pack, rules)) = active_pack_rules(catalog, "python")
@@ -1447,6 +1460,35 @@ fn append_rust_analyzer_findings(
                     .is_some_and(|pos| consumed.contains(&pos.line)))
         });
     }
+    optimize_pass == OptimizePass::Defer
+}
+
+fn append_deferred_optimize(
+    file: File<'_>,
+    parsed: &Parsed<'_>,
+    catalog: &Catalog,
+    edits: Edits,
+    found: &mut Vec<Found>,
+) {
+    let src = parsed.src;
+    if crate::zones::is_generated_content(file.path, src)
+        || crate::zones::is_minified_js(file.path, src)
+    {
+        return;
+    }
+    let existing_by_line = existing_rules_by_line(found);
+    let suppressions = src
+        .contains("ast-grep-ignore")
+        .then(|| FileSuppressions::parse(src, parsed.language));
+    let mut sink = RustAnalyzerSink {
+        file,
+        src,
+        catalog,
+        suppressions,
+        consumed_lines: HashSet::new(),
+        found,
+    };
+    push_optimize(&mut sink, file, parsed, catalog, edits, &existing_by_line);
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -1455,20 +1497,17 @@ enum OptimizePass {
     Defer,
 }
 
-fn push_optimize_and_harden(
+fn push_optimize(
     sink: &mut RustAnalyzerSink<'_>,
     file: File<'_>,
     parsed: &Parsed<'_>,
     catalog: &Catalog,
     edits: Edits,
-    optimize_pass: OptimizePass,
     existing_by_line: &HashMap<usize, Vec<(String, String)>>,
 ) {
     let language = parsed.language;
     let src = parsed.src;
-    if optimize_pass == OptimizePass::Run
-        && let Some((pack, rules)) = active_pack_rules(catalog, "optimize")
-    {
+    if let Some((pack, rules)) = active_pack_rules(catalog, "optimize") {
         let findings = crate::optimize::check_file(file.path, language, parsed.root);
         let mut used_names = if !findings.is_empty() && language == SupportLang::Python {
             crate::rewrite::native_fixes::collect_identifiers(parsed.root)
@@ -1518,6 +1557,18 @@ fn push_optimize_and_harden(
             }
         }
     }
+}
+
+fn push_harden(
+    sink: &mut RustAnalyzerSink<'_>,
+    file: File<'_>,
+    parsed: &Parsed<'_>,
+    catalog: &Catalog,
+    edits: Edits,
+    existing_by_line: &HashMap<usize, Vec<(String, String)>>,
+) {
+    let language = parsed.language;
+    let src = parsed.src;
     if let Some((pack, rules)) = active_pack_rules(catalog, "harden") {
         for (rule_name, line, message) in
             crate::harden::check_file(file.path, language, parsed.root)
