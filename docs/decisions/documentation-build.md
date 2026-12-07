@@ -2,7 +2,7 @@
 
 Status. Accepted.
 
-The docs build reads rules, commands and MCP definitions from the xpd binary and server it builds. The rule catalog comes from `xpd rules --builtin --format json`, so the site uses the same rule text as an installed binary. The MCP listing uses an empty project root to exclude rules from the checkout. The example server forwards `XPD_BIN` and `PYTHONPATH` because its stdio transport uses a minimal environment by default. When an example supplies no fixed root, `PLUGIN_ROOT` asks the client for its roots.
+The docs build reads rules, commands and MCP definitions from the xpd binary and server it builds. The rule catalog comes from `xpd rules --builtin --format json`, so the site uses the same rule text as an installed binary. The MCP listing uses an empty project root to exclude rules from the checkout. The example server forwards `XPD_BIN` and `PYTHONPATH` because its stdio transport uses a minimal environment by default. When an example supplies no fixed root, `XPD_MCP_USE_CLIENT_ROOTS` asks the client for its roots.
 
 The reference build uses Python 3.14 for a common build interpreter with the global interpreter lock. Normal builds pin libraries that the examples import, so upgrades do not change output unexpectedly. The weekly workflow sets `XPD_NEWEST_LIBRARIES` to remove those pins and surface output changes after a library release.
 

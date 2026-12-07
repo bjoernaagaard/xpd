@@ -100,17 +100,16 @@ Run `xpd <command> -h` or read the [command reference](https://xpd-docs.aagaardb
 
 ## Connect agents and editors
 
-Install the xpd plugin in Claude Code or Codex to enable the 3-tool MCP server and all 3 bundled skills (`xpd`, `xpd-look`, `xpd-quest`) in one step.
+Install the bundled skills (`xpd`, `xpd-look`, `xpd-quest`) and register the 3-tool MCP server directly in your client.
 
 ```sh
-claude plugin marketplace add https://git.cafe/dynd/xpd.git
-claude plugin install xpd@xpd
+npx skills add https://git.cafe/dynd/xpd.git
+claude mcp add xpd -- uvx xpd mcp
 ```
 
 | Goal | Setup | Guide |
 | --- | --- | --- |
-| Connect agents with MCP and bundled skills | Install the Claude Code or Codex plugin | [Claude Code and other agents](https://xpd-docs.aagaardbs.workers.dev/guides/claude-code/) |
-| Install only the agent skills | `npx skills add https://git.cafe/dynd/xpd.git` | [Agent skills](https://xpd-docs.aagaardbs.workers.dev/guides/claude-code/#agent-skill) |
+| Install agent skills | `npx skills add https://git.cafe/dynd/xpd.git` | [Claude Code and other agents](https://xpd-docs.aagaardbs.workers.dev/guides/claude-code/#agent-skill) |
 | Add the discovery gate and fix plan MCP tools | `claude mcp add xpd -- uvx xpd mcp` | [Connect an agent with MCP](https://xpd-docs.aagaardbs.workers.dev/guides/mcp/) |
 | Run a unified read-only repository audit | `xpd check src/ --since main` | [Audit a repository](https://xpd-docs.aagaardbs.workers.dev/guides/audit/) |
 | Lint, quick-fix, and view workspace hints in an editor | Configure `xpd lsp` | [Use xpd in an editor](https://xpd-docs.aagaardbs.workers.dev/guides/editors/) |

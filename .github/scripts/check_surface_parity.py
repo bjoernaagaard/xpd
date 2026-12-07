@@ -1,6 +1,5 @@
-"""Verify CLI, version SHA, plugin manifest, MCP tools, and website reference parity."""
+"""Verify CLI, version SHA, MCP tools, and website reference parity."""
 
-import json
 import os
 import pathlib
 import re
@@ -42,13 +41,6 @@ def main() -> int:
             errors.append(f"`xpd --version` (`{version_out}`) missing HEAD SHA `{head_sha}`")
 
     mcp_tool_count = len(list((ROOT / "website/reference/mcp/tools").glob("*.md")))
-
-    plugin = json.loads((ROOT / ".claude-plugin/plugin.json").read_text(encoding="utf-8"))
-    desc = plugin.get("description", "")
-    if f"{mcp_tool_count} MCP tools" not in desc:
-        errors.append(
-            f".claude-plugin/plugin.json description must state `{mcp_tool_count} MCP tools`"
-        )
 
     for error in errors:
         print(f"surface parity: {error}", file=sys.stderr)

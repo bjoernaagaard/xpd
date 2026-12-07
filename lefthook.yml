@@ -41,8 +41,6 @@ pre-commit:
         - "LICENSE-*"
         - pyproject.toml
         - .cargo/config.toml
-        - .claude-plugin/plugin.json
-        - mcp.json
         - Cargo.toml
         - Cargo.lock
         - "samples/**"

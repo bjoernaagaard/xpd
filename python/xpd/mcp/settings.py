@@ -23,12 +23,11 @@ def is_loopback_host(host: str) -> bool:
 
 
 def default_root() -> Path | None:
-    """`XPD_MCP_ROOT`, else the working directory. A client that loads xpd as an agent plugin
-    sets `PLUGIN_ROOT` and starts the server in the plugin's folder, so there the root is
-    `None` and each call takes it from the client's roots."""
+    """`XPD_MCP_ROOT`, else `None` when `XPD_MCP_USE_CLIENT_ROOTS` is set so each call reads the
+    client's MCP roots, else the working directory."""
     if named := os.environ.get("XPD_MCP_ROOT"):
         return Path(named)
-    return None if "PLUGIN_ROOT" in os.environ else Path.cwd()
+    return None if os.environ.get("XPD_MCP_USE_CLIENT_ROOTS") else Path.cwd()
 
 
 class Settings(NamedTuple):
@@ -61,8 +60,8 @@ class Settings(NamedTuple):
             type=Path,
             default=env.root,
             help="The project root. Every path a tool gets must be inside it. "
-            "Default: XPD_MCP_ROOT, else the working directory. As an agent plugin, "
-            "the default is the first root the client names.",
+            "Default: XPD_MCP_ROOT, else the client's MCP roots when "
+            "XPD_MCP_USE_CLIENT_ROOTS is set, else the working directory.",
         )
         parser.add_argument(
             "--transport",

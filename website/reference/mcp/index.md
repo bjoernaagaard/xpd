@@ -6,7 +6,7 @@ claude mcp add xpd -- uvx xpd mcp
 
 ## How a call runs
 
-Each tool validates that every file path stays inside the project root (`--root`, `XPD_MCP_ROOT`, client MCP roots when `PLUGIN_ROOT` is set, or the working directory), executes the matching `xpd` command, and returns typed JSON.
+Each tool validates that every file path stays inside the project root (`--root`, `XPD_MCP_ROOT`, client MCP roots when `XPD_MCP_USE_CLIENT_ROOTS` is set, or the working directory), executes the matching `xpd` command, and returns typed JSON.
 
 ```mermaid
 sequenceDiagram

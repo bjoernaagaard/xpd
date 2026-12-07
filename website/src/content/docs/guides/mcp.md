@@ -59,9 +59,9 @@ Every file path passed to a tool must stay inside the resolved project root.
 
 ```text
 project root resolution
-├── --root or XPD_MCP_ROOT is set    use that folder
-├── PLUGIN_ROOT is set               use the client's first local root from MCP roots
-└── otherwise                        use the server's starting working directory
+├── --root or XPD_MCP_ROOT is set             use that folder
+├── XPD_MCP_USE_CLIENT_ROOTS is set           use the client's first local root from MCP roots
+└── otherwise                                 use the server's starting working directory
 ```
 
 When running over HTTP, set a server-side root. Binding a non-loopback `--host` requires `XPD_MCP_AUTH_TOKEN` for bearer authentication.

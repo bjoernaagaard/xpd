@@ -10,7 +10,7 @@ homepage = "https://xpd-docs.aagaardbs.workers.dev/"
 readme = "README.md"
 keywords = ["pandas", "python", "linter", "ast-grep", "agents"]
 categories = ["command-line-utilities", "development-tools"]
-include = ["/src", "/.cargo/config.toml", "/indexes", "/licenses", "/python/**/*.py", "/rules", "/py", "/build.rs", "/mise.toml", "/.github/rule-admission-ratchet.json", "/skills", "/.claude-plugin/plugin.json", "/mcp.json", "/LICENSE-*", "/README.md", "/pyproject.toml"]
+include = ["/src", "/.cargo/config.toml", "/indexes", "/licenses", "/python/**/*.py", "/rules", "/py", "/build.rs", "/mise.toml", "/.github/rule-admission-ratchet.json", "/skills", "/LICENSE-*", "/README.md", "/pyproject.toml"]
 
 [[bin]]
 name = "xpd"

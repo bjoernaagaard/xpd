@@ -68,31 +68,12 @@ const REPOSITORY: &str = "https://git.cafe/dynd/xpd";
 const UTILS: &str = "utils";
 /// The pinned legacy exceptions of the rule admission gate, which may only shrink.
 const RULE_ADMISSION_RATCHET: &str = ".github/rule-admission-ratchet.json";
-/// The manifest of the plugin that this repository is. Claude Code and Codex both read it.
-const PLUGIN: &str = ".claude-plugin/plugin.json";
-/// The plugin's file that starts xpd with `uvx xpd@VERSION`.
-const PLUGIN_MCP: &str = "mcp.json";
 /// The vector of each index record, by the record's name. `xpd find --write-vectors` writes it.
 const VECTORS: &str = "indexes/vectors.bin";
 use search::{
     DIMENSIONS, TAG_ARRAY, TAG_FALSE, TAG_NULL, TAG_OBJECT, TAG_STRING, TAG_TRUE, VECTORS_HEADER,
     parse_vectors_map, text_hash,
 };
-/// Fails the build when the plugin names another version than the crate, so a release
-/// cannot ship skills under an old version or start an old xpd.
-fn plugin_version() -> Result<()> {
-    let version = env::var("CARGO_PKG_VERSION").context("cargo sets CARGO_PKG_VERSION")?;
-    let manifest = fs::read_to_string(PLUGIN).with_context(|| format!("cannot read {PLUGIN}"))?;
-    if !manifest.contains(&format!("\"version\": \"{version}\"")) {
-        bail!("{PLUGIN} must have \"version\": \"{version}\", as Cargo.toml does");
-    }
-    let servers =
-        fs::read_to_string(PLUGIN_MCP).with_context(|| format!("cannot read {PLUGIN_MCP}"))?;
-    if !servers.contains(&format!("\"xpd@{version}\"")) {
-        bail!("{PLUGIN_MCP} must start \"xpd@{version}\", as Cargo.toml does");
-    }
-    Ok(())
-}
 
 fn git_path(arg: &str) -> Option<PathBuf> {
     std::process::Command::new("git")
@@ -146,9 +127,6 @@ fn main() -> Result<()> {
     let root = Path::new("rules");
     println!("cargo:rerun-if-changed={}", root.display());
     println!("cargo:rerun-if-changed=skills");
-    println!("cargo:rerun-if-changed={PLUGIN}");
-    println!("cargo:rerun-if-changed={PLUGIN_MCP}");
-    plugin_version()?;
     verify_workflows()?;
     println!("cargo:rerun-if-changed=indexes");
     let mut admission = Admission::load()?;

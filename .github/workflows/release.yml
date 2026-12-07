@@ -32,29 +32,12 @@ jobs:
           REF: ${{ github.ref }}
         run: |
           python3 - <<'PYTHON' >> "$GITHUB_OUTPUT"
-          import json, os, subprocess, sys, tomllib
+          import os, subprocess, sys, tomllib
           from pathlib import Path
 
           rust = tomllib.loads(Path("mise.toml").read_text())["tools"]["rust"]
           rust_version = rust if isinstance(rust, str) else rust["version"]
           cargo_version = tomllib.loads(Path("Cargo.toml").read_text())["package"]["version"]
-          plugin_version = json.loads(Path(".claude-plugin/plugin.json").read_text())["version"]
-          mcp_args = json.loads(Path("mcp.json").read_text())["mcpServers"]["xpd"]["args"]
-
-          if plugin_version != cargo_version:
-              print(
-                  f"::error title=Version mismatch::.claude-plugin/plugin.json ({plugin_version}) != Cargo.toml ({cargo_version})",
-                  file=sys.stderr,
-              )
-              sys.exit(1)
-
-          expected_mcp = f"xpd@{cargo_version}"
-          if expected_mcp not in mcp_args:
-              print(
-                  f"::error title=Version mismatch::mcp.json args {mcp_args} missing {expected_mcp}",
-                  file=sys.stderr,
-              )
-              sys.exit(1)
 
           tag = f"v{cargo_version}"
           publish = os.environ.get("DRY_RUN", "false").lower() != "true"

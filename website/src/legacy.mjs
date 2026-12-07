@@ -47,8 +47,6 @@ function commandsFragments(docs) {
 }
 
 const claudeCodeFragments = {
-  'what-the-hook-does': 'guides/claude-code/',
-  'agent-plugin': 'guides/claude-code/#agent-plugin',
   'agent-skill': 'guides/claude-code/#agent-skill',
   'mcp-server': 'guides/mcp/',
 };

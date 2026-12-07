@@ -17,8 +17,6 @@ on:
       - pyproject.toml
       - mise.toml
       - .cargo/config.toml
-      - .claude-plugin/plugin.json
-      - mcp.json
       - licenses/**
       - LICENSE-*
       - .github/workflows/docs.yml

@@ -1,4 +1,4 @@
-//! The findings of one lint run, and how `check` and `hook` print them.
+//! The findings of one lint run, and how `check` prints them.
 
 use std::collections::{BTreeMap, HashMap};
 use std::fs;

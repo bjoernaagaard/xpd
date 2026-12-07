@@ -12,5 +12,5 @@ def stdio_server(root: str | None = None, *flags: str) -> StdioTransport:
     env = dict(os.environ)
     if root is None:
         env.pop("XPD_MCP_ROOT", None)
-        env["PLUGIN_ROOT"] = ""
+        env["XPD_MCP_USE_CLIENT_ROOTS"] = "1"
     return StdioTransport(command=sys.executable, args=args, env=env)

@@ -5,37 +5,12 @@ sidebar:
   order: 1
 ---
 
-Install the xpd plugin in Claude Code or Codex to expose xpd's 3-tool MCP server and all 3 bundled skills in one step. Agents run `xpd check`, `xpd find`, and recorded ledgers directly in the shell, and use MCP for discovery gates and fix plans.
+Use `xpd`'s bundled skills and 3-tool MCP server in Claude Code, Codex, or any compatible client. Agents run `xpd check` and `xpd find` directly in the shell, and use MCP for discovery gates and fix plans.
 
 | Setup option | What the agent gets | Requires |
 | --- | --- | --- |
-| [Agent plugin](#agent-plugin) | 3-tool MCP server and all 3 bundled skills | Claude Code or Codex, `xpd` on `PATH`, and [uv](https://docs.astral.sh/uv/) |
-| [MCP server](../mcp/) | Discovery gate, fix plan tools, workflow prompts, and rule/skill resources | `uv` |
-| [Agent skill](#agent-skill) | Lean instructions for `xpd check --strict-clean`, all 9 domain ledgers, and Python style | Nothing |
-
-## Agent plugin
-
-Install `xpd` on `PATH` as [Get started](../../#install) shows, then install the plugin in your client.
-
-```sh
-# Claude Code
-claude plugin marketplace add https://git.cafe/dynd/xpd.git
-claude plugin install xpd@xpd
-
-# Codex
-codex plugin marketplace add https://git.cafe/dynd/xpd.git
-codex plugin add xpd@xpd
-```
-
-```text
-xpd repository (loaded as a plugin)
-├── .claude-plugin/
-│   ├── plugin.json                     plugin name and version
-│   └── marketplace.json                Claude Code marketplace listing
-├── .agents/plugins/marketplace.json    Codex marketplace listing
-├── mcp.json                            starts uvx xpd@<version> mcp
-└── skills/                             xpd, xpd-look, xpd-quest
-```
+| [MCP server](../mcp/) | Discovery gate, fix plan tools, workflow prompts, and rule/skill resources | [uv](https://docs.astral.sh/uv/) |
+| [Agent skill](#agent-skill) | Lean instructions for `xpd check --strict-clean`, `xpd find`, and companion `xpo`/`xpv` routing | Nothing |
 
 See [`xpd find`](../../commands/find/#playbooks) for the bundled playbooks.
 
