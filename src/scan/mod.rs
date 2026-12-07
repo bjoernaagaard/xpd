@@ -17,7 +17,6 @@ use ast_grep_core::tree_sitter::StrDoc;
 use ast_grep_core::{Language, Matcher, NodeMatch};
 use ast_grep_language::SupportLang;
 
-use crate::bloat::FileSizeSummary;
 use crate::catalog::Catalog;
 use crate::fix_safety::Applicability;
 use crate::names::FileIndex;
@@ -114,54 +113,7 @@ pub(crate) fn scan(
             )
         })
         .collect::<Result<Vec<_>>>()?;
-    finish_scan(
-        root,
-        files,
-        catalog,
-        settings,
-        fix,
-        collect_scanned(per_file),
-    )
-}
-
-pub(crate) fn finish_scan(
-    root: &Path,
-    files: &[PathBuf],
-    catalog: &Catalog,
-    settings: &Settings,
-    fix: Option<Applicability>,
-    scanned: Scanned,
-) -> Result<Scanned> {
-    if fix.is_some() {
-        let mut updated = settings.clone();
-        let mut edited = 0;
-        for issue in &scanned.issues {
-            if issue.fix.is_some()
-                && issue.id.package() == "python"
-                && issue.id.name() == "module-too-large"
-            {
-                let disk = root.join(&issue.file);
-                let file = File {
-                    path: &issue.file,
-                    disk: Some(&disk),
-                };
-                let source = fs::read_to_string(&disk)?;
-                let tree = parse_as(&source, SupportLang::Python);
-                let summary = crate::bloat::summarize_file_sizes(&tree.root());
-                if updated.ratchet.fix_module(file, &summary)? {
-                    edited += 1;
-                }
-            }
-        }
-        if edited > 0 {
-            let mut checked = scan(root, files, catalog, &updated, None)?;
-            checked.fixed = scanned.fixed + edited;
-            checked.pass_limit = scanned.pass_limit;
-            checked.pass_limit.sort();
-            return Ok(checked);
-        }
-    }
-    Ok(scanned)
+    Ok(collect_scanned(per_file))
 }
 
 /// A newly activated pack defers the file before any changes reach disk.
@@ -946,9 +898,7 @@ fn resolve_rule_message(
     rule: &Rule,
     m: &NodeMatch<'_, StrDoc<SupportLang>>,
     root: &Root,
-    file: File<'_>,
     settings: &Settings,
-    file_sizes: &OnceCell<FileSizeSummary>,
     look_alikes: &OnceCell<HashMap<usize, String>>,
 ) -> Option<String> {
     let detector = crate::math_opt_static::opt_rule_detector(rule.id.package(), rule.id.name());
@@ -969,20 +919,9 @@ fn resolve_rule_message(
         ));
     }
     if rule.id.package() == "python" {
-        let ratchet = &settings.ratchet;
         match rule.id.name() {
             "source-derived-name" => return settings.references.banned_name(m),
             "repeated-block" => return crate::bloat::repeated_block_message(m),
-            "module-too-large" => {
-                let summary =
-                    file_sizes.get_or_init(|| crate::bloat::summarize_file_sizes(&root.root()));
-                return crate::bloat::module_size_message(summary, file, ratchet);
-            }
-            "function-too-large" => {
-                let summary =
-                    file_sizes.get_or_init(|| crate::bloat::summarize_file_sizes(&root.root()));
-                return crate::bloat::function_size_message(m, summary, file, ratchet);
-            }
             "look-alike-definition" => {
                 let messages = look_alikes
                     .get_or_init(|| crate::lookalikes::same_file_look_alike_messages(&root.root()));
@@ -1021,22 +960,6 @@ fn citation_findings(
             }
         })
         .collect()
-}
-
-fn module_ratchet_fix(
-    rule: &Rule,
-    file: File<'_>,
-    settings: &Settings,
-    sizes: &OnceCell<FileSizeSummary>,
-) -> Option<Applicability> {
-    if rule.id.package() == "python" && rule.id.name() == "module-too-large" {
-        settings
-            .ratchet
-            .module_edit(file, sizes.get()?)
-            .map(|_| Applicability::Safe)
-    } else {
-        None
-    }
 }
 
 fn workspace_fix_level(
@@ -1086,8 +1009,6 @@ fn ensure_fallback_plans(language: SupportLang, found: &mut [Found]) {
 struct MatchCtx<'a> {
     file: File<'a>,
     catalog: &'a Catalog,
-    settings: &'a Settings,
-    file_sizes: &'a OnceCell<FileSizeSummary>,
     mode: ReportMode,
 }
 
@@ -1112,12 +1033,7 @@ fn build_matched_issue(
         primary_span: Some(m.range()),
         severity: rule.severity_under(ctx.catalog.style),
         message,
-        fix: full
-            .then(|| {
-                module_ratchet_fix(rule, ctx.file, ctx.settings, ctx.file_sizes)
-                    .or_else(|| workspace_fix_level(rule, root, m))
-            })
-            .flatten(),
+        fix: full.then(|| workspace_fix_level(rule, root, m)).flatten(),
         fix_plan: full
             .then(|| {
                 rule.fix_plan
@@ -1173,7 +1089,6 @@ fn analyze_parsed(
         parsed,
         import_offset: OnceCell::new(),
     };
-    let file_sizes = OnceCell::new();
     let look_alikes = OnceCell::new();
     let mut found = Vec::new();
     let (matched, cross_file) = matched_rules(parsed, &plan, file);
@@ -1196,17 +1111,13 @@ fn analyze_parsed(
             Vec::new()
         };
         for m in matches {
-            let Some(message) =
-                resolve_rule_message(rule, &m, root, file, settings, &file_sizes, &look_alikes)
-            else {
+            let Some(message) = resolve_rule_message(rule, &m, root, settings, &look_alikes) else {
                 continue;
             };
             let fix = level.and_then(|level| context.build(rule, &m, pack, &unbound, level));
             let ctx = MatchCtx {
                 file,
                 catalog,
-                settings,
-                file_sizes: &file_sizes,
                 mode,
             };
             let issue = build_matched_issue(&ctx, pack, rule, root, &m, message);

@@ -2959,7 +2959,6 @@ dependencies = [
  "sha2 0.10.9",
  "similar",
  "toml_edit",
- "toml_parser",
 ]
 
 [[package]]

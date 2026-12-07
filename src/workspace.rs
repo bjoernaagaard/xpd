@@ -108,14 +108,7 @@ impl Workspace {
                 scan::scan_source(file, source, cache, settings, fix, loaded)
             },
         )?;
-        let scanned = scan::finish_scan(
-            &workspace.root,
-            &files,
-            &workspace.catalog,
-            &workspace.settings,
-            fix,
-            scan::collect_scanned(results),
-        )?;
+        let scanned = scan::collect_scanned(results);
         let scanned = attach_workspace_rules(
             &workspace.root,
             paths,
