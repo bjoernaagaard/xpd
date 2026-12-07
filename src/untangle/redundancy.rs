@@ -14,6 +14,24 @@ use super::{Finding, UntangleKind};
 
 const CLASSES_SHOWN: usize = 3;
 
+/// `(callee_leaf, keyword)` pairs where another xpd rule asks callers to spell the default out.
+const EXPLICIT_BY_RULE: &[(&str, &str)] = &[
+    ("KFold", "shuffle"),
+    ("StratifiedKFold", "shuffle"),
+    ("concat", "join"),
+    ("contains", "regex"),
+    ("cv", "shuffle"),
+    ("first", "skipna"),
+    ("groupby", "observed"),
+    ("last", "skipna"),
+    ("make_scorer", "greater_is_better"),
+    ("merge", "how"),
+    ("pivot_table", "aggfunc"),
+    ("replace", "regex"),
+    ("to_csv", "header"),
+    ("to_csv", "index"),
+];
+
 /// What a call names as the thing it calls.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub(super) enum Callee {
@@ -138,6 +156,13 @@ impl Defaults {
     /// file imports. A method counts when every class of those packages that has a method of
     /// the name, with the parameter, gives it this default.
     fn passed(&mut self, keyword: &Keyword, packages: &BTreeSet<String>) -> Result<Option<String>> {
+        let leaf = match &keyword.callee {
+            Callee::Symbol(symbol) => symbol.rsplit('.').next().unwrap_or(symbol),
+            Callee::Method(method) => method.as_str(),
+        };
+        if EXPLICIT_BY_RULE.contains(&(leaf, keyword.name.as_str())) {
+            return Ok(None);
+        }
         let is_default = |written: &String| {
             default_of(written).is_some_and(|(name, default)| {
                 name == keyword.name && same_value(&keyword.value, default)
