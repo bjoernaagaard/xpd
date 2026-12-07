@@ -3,16 +3,16 @@ name: xpd-look
 description: >-
   Improves how a dashboard, chart, table, or report looks by rendering it, inspecting the image,
   and fixing observed visual flaws. Use when asked to polish layout, typography, readability, or
-  visual design; don't use for recorded rule reviews (xpd charts/tables/views), Python code checks
-  (xpd), or open-ended goals (xpd-quest).
+  visual design; don't use for 19-book rule inspections (`xpv look`/`xpv book`), Python code checks
+  (`xpd`), or open-ended workflows (`xpo`).
 ---
 
 # Look at it, then improve it
 
 The rendered picture is the only evidence. A rule list, lint result, checklist, or book is not
-evidence, and a display that passes all of them can still read badly. Leave `xpd charts`,
-`xpd tables`, `xpd views`, and `xpd check` alone unless the user asks for them, and tie every edit
-to a concrete flaw observed in the picture.
+evidence, and a display that passes all of them can still read badly. Pair with `xpv look` when
+you also need automated WCAG/CVD/DOM metrics, leave `xpd check` alone unless asked, and tie every
+edit to a concrete flaw observed in the picture.
 
 ## Visual inspection loop
 
