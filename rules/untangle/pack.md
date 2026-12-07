@@ -9,3 +9,4 @@ Workspace graph and library-index rules that detect unreferenced definitions, ci
 - default-argument
 - orphaned-module
 - single-use-module
+- duplicate-definition

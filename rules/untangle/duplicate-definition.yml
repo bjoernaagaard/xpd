@@ -1,0 +1,11 @@
+id: duplicate-definition
+language: python
+severity: warning
+message: These definitions share most of their normalized code across modules. Consolidate them into one canonical implementation.
+rule:
+  kind: module
+metadata:
+  rustAnalyzer: true
+  fixPlan:
+    kind: refactorBrief
+    contract: Consolidate duplicated definitions into one canonical implementation parameterized by what differs, and update callers.

@@ -85,8 +85,6 @@ pub(crate) struct Definition {
     /// The first and the last line, counted from 1.
     lines: (usize, usize),
     tokens: usize,
-    /// The same for two definitions with the same tokens.
-    exact: u64,
     /// Each run of tokens of the definition, once, with variable names and literal values
     /// set aside. Sorted.
     runs: Vec<u64>,
@@ -288,7 +286,6 @@ pub(crate) fn definitions(root: &Node<'_>) -> Vec<Definition> {
             if span.kind == DefinitionKind::Module || end - first < COMMIT_TOKENS {
                 return None;
             }
-            let texts: Vec<&str> = leaves[first..end].iter().map(|leaf| leaf.text).collect();
             let tokens = match span.kind {
                 DefinitionKind::Function => &in_functions,
                 DefinitionKind::Class | DefinitionKind::Module => &in_declarations,
@@ -301,7 +298,6 @@ pub(crate) fn definitions(root: &Node<'_>) -> Vec<Definition> {
                 parameters: span.parameters,
                 lines: span.lines,
                 tokens: end - first,
-                exact: hash_of(texts),
                 runs: runs.into_iter().collect(),
             })
         })
@@ -347,18 +343,23 @@ struct Likeness {
 }
 
 /// Whether `a` and `b` are same-named methods on different classes implementing one interface.
-fn same_named_methods_of_different_classes(a: &Definition, b: &Definition) -> bool {
+fn same_named_methods_of_different_classes(
+    first: At,
+    a: &Definition,
+    other: At,
+    b: &Definition,
+) -> bool {
     a.kind == DefinitionKind::Function
         && b.kind == DefinitionKind::Function
         && a.name == b.name
         && matches!(
             (a.enclosing_class, b.enclosing_class),
-            (Some(class_a), Some(class_b)) if class_a != class_b
+            (Some(class_a), Some(class_b)) if (first.0, class_a) != (other.0, class_b)
         )
 }
 
 fn likeness(a: &Definition, b: &Definition) -> Option<Likeness> {
-    if a.exact == b.exact {
+    if a.runs.is_empty() || b.runs.is_empty() {
         return None;
     }
     let shared = shared_count(&a.runs, &b.runs);
@@ -439,7 +440,7 @@ impl Files<'_> {
             if a.kind != b.kind {
                 return None;
             }
-            if same_named_methods_of_different_classes(a, b) {
+            if same_named_methods_of_different_classes(first, a, other, b) {
                 return None;
             }
             let found = likeness(a, b)?;
@@ -486,50 +487,90 @@ fn group_alike_pairs(alike: &[AlikePair]) -> Vec<(BTreeSet<At>, &AlikePair)> {
         .collect()
 }
 
-/// Runs the look-alike detector on definitions within a single parsed file and maps each
-/// look-alike group's earliest definition line (1-indexed) to its commit-time diagnostic message.
-pub(crate) fn same_file_look_alike_messages(root: &Node<'_>) -> HashMap<usize, String> {
-    let defs = definitions(root);
-    let compared: Vec<At> = (0..defs.len())
-        .filter(|&index| {
-            defs[index].kind != DefinitionKind::Module && defs[index].tokens >= COMMIT_TOKENS
-        })
-        .map(|index| (0, index))
-        .collect();
-    if compared.len() < 2 {
-        return HashMap::new();
+/// One group of duplicated or near-duplicate definitions across one or more workspace files.
+#[derive(Debug, Clone)]
+pub(crate) struct WorkspaceClone {
+    pub(crate) places: Vec<(String, usize)>,
+    pub(crate) symbol: String,
+    pub(crate) message: String,
+}
+
+/// Runs the normalized AST clone detector across surveyed workspace files.
+pub(crate) fn workspace_duplicate_findings(files: &[(&str, &[Definition])]) -> Vec<WorkspaceClone> {
+    let mut compared = Vec::new();
+    for (file_idx, (_, defs)) in files.iter().enumerate() {
+        for (def_idx, def) in defs.iter().enumerate() {
+            if def.kind != DefinitionKind::Module && def.tokens >= COMMIT_TOKENS {
+                compared.push((file_idx, def_idx));
+            }
+        }
     }
-    let files = [("", defs.as_slice())];
-    let surveyed = Files {
-        files: &files,
-        stems: vec![String::new()],
-    };
+    if compared.len() < 2 {
+        return Vec::new();
+    }
+    let stems: Vec<String> = files
+        .iter()
+        .map(|(path, _)| {
+            std::path::Path::new(path)
+                .file_stem()
+                .and_then(|stem| stem.to_str())
+                .unwrap_or(path)
+                .to_owned()
+        })
+        .collect();
+    let surveyed = Files { files, stems };
     let alike = surveyed.alike_pairs_for(&compared);
-    let mut messages = HashMap::new();
+    let mut findings = Vec::new();
     for (members, closest) in group_alike_pairs(&alike) {
         let mut ordered: Vec<At> = members.iter().copied().collect();
-        ordered.sort_by_key(|&at| surveyed.definition(at).lines);
+        ordered.sort_by(|&a, &b| {
+            let def_a = surveyed.definition(a);
+            let def_b = surveyed.definition(b);
+            (files[a.0].0, def_a.lines.0, def_a.lines.1, &def_a.name).cmp(&(
+                files[b.0].0,
+                def_b.lines.0,
+                def_b.lines.1,
+                &def_b.name,
+            ))
+        });
         let Some(&first) = ordered.first() else {
             continue;
         };
         let kind = surveyed.definition(first).kind;
+        let cross_file = ordered.iter().any(|&at| at.0 != first.0);
         let mut names: Vec<String> = ordered
             .iter()
             .take(NAMES_SHOWN)
-            .map(|&at| format!("`{}`", surveyed.name_of(at)))
+            .map(|&at| {
+                let name = surveyed.name_of(at);
+                if cross_file {
+                    format!("`{name}` (`{}`)", files[at.0].0)
+                } else {
+                    format!("`{name}`")
+                }
+            })
             .collect();
         if ordered.len() > NAMES_SHOWN {
             names.push(format!("{} more", ordered.len() - NAMES_SHOWN));
         }
+        let places: Vec<(String, usize)> = ordered
+            .iter()
+            .map(|&at| (files[at.0].0.to_owned(), surveyed.definition(at).lines.0))
+            .collect();
         let message = format!(
-            "These {} {} do much the same work ({}, {}% shared code). Merge them into one {} parameterized by what differs.",
+            "These {} {} share {}% normalized code ({}). Consolidate them into one canonical {} parameterized by what differs.",
             ordered.len(),
             kind.plural(),
-            names.join(", "),
             closest.2.code,
+            names.join(", "),
             kind.singular(),
         );
-        messages.insert(surveyed.definition(first).lines.0, message);
+        findings.push(WorkspaceClone {
+            places,
+            symbol: surveyed.name_of(first).to_owned(),
+            message,
+        });
     }
-    messages
+    findings.sort_by(|a, b| a.places.first().cmp(&b.places.first()));
+    findings
 }

@@ -40,6 +40,7 @@ pub(super) enum UntangleKind {
     DefaultArgument,
     OrphanedModule,
     SingleUseModule,
+    DuplicateDefinition,
 }
 
 /// Whether `(callee_leaf, kw_name)` is exempt from `untangle/default-argument`.
@@ -55,6 +56,8 @@ pub(crate) struct WorkspaceFileFacts {
     pub(crate) absolute: PathBuf,
     python: Option<python_facts::ModuleFacts>,
     defaults: Option<redundancy::DefaultArgFacts>,
+    #[serde(default)]
+    lookalikes: Vec<crate::lookalikes::Definition>,
     javascript: Option<javascript_graph::Module>,
     go: Option<go_graph::GoFile>,
     rust: Option<rust_graph::RustModule>,
@@ -82,6 +85,11 @@ pub(crate) fn extract_workspace_file(
     });
     let defaults =
         (language == SupportLang::Python).then(|| redundancy::extract_default_arg_facts(&root));
+    let lookalikes = if language == SupportLang::Python {
+        crate::lookalikes::definitions(&root.root())
+    } else {
+        Vec::new()
+    };
     let javascript = javascript::is_js_ts(language).then(|| {
         javascript_graph::Module::read(
             shown.clone(),
@@ -112,6 +120,7 @@ pub(crate) fn extract_workspace_file(
         absolute,
         python,
         defaults,
+        lookalikes,
         javascript,
         go,
         rust,
@@ -152,6 +161,7 @@ pub(crate) fn evaluate_workspace_graph(
                 UntangleKind::DefaultArgument => "default-argument",
                 UntangleKind::OrphanedModule => "orphaned-module",
                 UntangleKind::SingleUseModule => "single-use-module",
+                UntangleKind::DuplicateDefinition => "duplicate-definition",
             };
             let places = finding
                 .places
@@ -188,6 +198,32 @@ fn collect_workspace_findings(
             .collect();
         if !default_inputs.is_empty() {
             findings.extend(redundancy::default_arguments_from_facts(&default_inputs)?);
+        }
+    }
+
+    let clone_inputs: Vec<(&str, &[crate::lookalikes::Definition])> = files
+        .iter()
+        .filter(|file| {
+            !file.lookalikes.is_empty()
+                && file
+                    .python
+                    .as_ref()
+                    .is_some_and(|py| py.zone == crate::zones::Zone::Production)
+        })
+        .map(|file| (file.shown.as_str(), file.lookalikes.as_slice()))
+        .collect();
+    if !clone_inputs.is_empty() {
+        for clone in crate::lookalikes::workspace_duplicate_findings(&clone_inputs) {
+            findings.push(Finding {
+                kind: UntangleKind::DuplicateDefinition,
+                places: clone
+                    .places
+                    .into_iter()
+                    .map(|(path, line)| FindingPlace::line(&path, line))
+                    .collect(),
+                evidence: clone.message,
+                symbol: Some(clone.symbol),
+            });
         }
     }
 

@@ -897,9 +897,7 @@ fn optuna_integration_rule_applies(rule_name: &str, call: &Node<'_>) -> bool {
 fn resolve_rule_message(
     rule: &Rule,
     m: &NodeMatch<'_, StrDoc<SupportLang>>,
-    root: &Root,
     settings: &Settings,
-    look_alikes: &OnceCell<HashMap<usize, String>>,
 ) -> Option<String> {
     let detector = crate::math_opt_static::opt_rule_detector(rule.id.package(), rule.id.name());
     if detector.is_some_and(|detect| detect(m).is_none()) {
@@ -922,11 +920,6 @@ fn resolve_rule_message(
         match rule.id.name() {
             "source-derived-name" => return settings.references.banned_name(m),
             "repeated-block" => return crate::bloat::repeated_block_message(m),
-            "look-alike-definition" => {
-                let messages = look_alikes
-                    .get_or_init(|| crate::lookalikes::same_file_look_alike_messages(&root.root()));
-                return messages.get(&(m.start_pos().line() + 1)).cloned();
-            }
             _ => {}
         }
     }
@@ -1089,7 +1082,6 @@ fn analyze_parsed(
         parsed,
         import_offset: OnceCell::new(),
     };
-    let look_alikes = OnceCell::new();
     let mut found = Vec::new();
     let (matched, cross_file) = matched_rules(parsed, &plan, file);
     for MatchedRule {
@@ -1111,7 +1103,7 @@ fn analyze_parsed(
             Vec::new()
         };
         for m in matches {
-            let Some(message) = resolve_rule_message(rule, &m, root, settings, &look_alikes) else {
+            let Some(message) = resolve_rule_message(rule, &m, settings) else {
                 continue;
             };
             let fix = level.and_then(|level| context.build(rule, &m, pack, &unbound, level));
