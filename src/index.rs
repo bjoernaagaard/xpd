@@ -1564,6 +1564,22 @@ pub(crate) fn records_without_vector() -> Vec<&'static str> {
         .collect()
 }
 
+/// Quantizes a float embedding vector into signed 8-bit coordinates scaled to `[-127, 127]`.
+fn quantize_vector(vector: &[f32]) -> [u8; DIMENSIONS] {
+    let largest = vector.iter().fold(f32::EPSILON, |m, v| m.max(v.abs()));
+    let mut out = [0_u8; DIMENSIONS];
+    for (slot, v) in out.iter_mut().zip(vector) {
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::as_conversions,
+            reason = "rounded value within -127..=127"
+        )]
+        let byte = (v / largest * 127.0).round() as i8;
+        *slot = byte.cast_unsigned();
+    }
+    out
+}
+
 /// Writes the vector of every embedded record to `path`, as build.rs reads it. A record keeps
 /// the vector that this build holds for it. build.rs drops the vector of a record whose text
 /// changed, so only new and changed records are embedded, and a new rule costs one text. Each vector is scaled so its largest value is 127. Search
@@ -1593,16 +1609,7 @@ pub(crate) fn write_vectors(path: &Path) -> Result<()> {
         let vector = embedded
             .next()
             .context("every missing record was embedded")?;
-        let largest = vector.iter().fold(f32::EPSILON, |m, v| m.max(v.abs()));
-        data.extend(vector.iter().map(|v| {
-            #[expect(
-                clippy::cast_possible_truncation,
-                clippy::as_conversions,
-                reason = "rounded value within -127..=127"
-            )]
-            let byte = (v / largest * 127.0).round() as i8;
-            byte.cast_unsigned()
-        }));
+        data.extend(quantize_vector(&vector));
     }
     eprintln!(
         "xpd: embedded {} records and kept {}",
@@ -1610,6 +1617,70 @@ pub(crate) fn write_vectors(path: &Path) -> Result<()> {
         RECORDS.len() - missing.len()
     );
     std::fs::write(path, data).with_context(|| format!("cannot write {}", path.display()))
+}
+
+/// Embeds entries from sidecar index files into a `VECTORS_HEADER` binary table at `output_path`.
+pub(crate) fn write_sidecar_vectors(extras: &[PathBuf], output_path: &Path) -> Result<()> {
+    let mut entries = Vec::new();
+    for index_path in expand_index_paths(extras)? {
+        entries.extend(read_index_file(&index_path)?.entries);
+    }
+    let existing_bytes = if output_path.is_file() {
+        Some(
+            std::fs::read(output_path)
+                .with_context(|| format!("cannot read {}", output_path.display()))?,
+        )
+    } else {
+        None
+    };
+    let label = output_path.display().to_string();
+    let existing = match existing_bytes.as_deref() {
+        Some(bytes) => parse_vectors_map(bytes, &label)?,
+        None => BTreeMap::new(),
+    };
+    let mut aligned: Vec<Option<[u8; DIMENSIONS]>> = Vec::with_capacity(entries.len());
+    let mut missing: Vec<(&str, &str)> = Vec::new();
+    for entry in &entries {
+        let hash = text_hash(&entry.name, &entry.summary);
+        if let Some((stored_hash, vector)) = existing.get(entry.name.as_str())
+            && *stored_hash == hash
+            && vector.iter().any(|&v| v != 0)
+        {
+            aligned.push(Some(**vector));
+        } else {
+            aligned.push(None);
+            missing.push((entry.name.as_str(), entry.summary.as_str()));
+        }
+    }
+    let mut embedded = if missing.is_empty() {
+        Vec::new()
+    } else {
+        let model = Model::open().context("the embedding model is needed to write vectors")?;
+        model.documents(&missing)?
+    }
+    .into_iter();
+    let mut data = VECTORS_HEADER.to_vec();
+    for (entry, cached) in entries.iter().zip(aligned) {
+        let hash = text_hash(&entry.name, &entry.summary);
+        data.extend(u16::try_from(entry.name.len())?.to_le_bytes());
+        data.extend(entry.name.as_bytes());
+        data.extend(hash.to_le_bytes());
+        if let Some(vector) = cached {
+            data.extend(vector);
+        } else {
+            let vector = embedded
+                .next()
+                .context("every missing sidecar record was embedded")?;
+            data.extend(quantize_vector(&vector));
+        }
+    }
+    eprintln!(
+        "xpd: embedded {} sidecar records and kept {}",
+        missing.len(),
+        entries.len() - missing.len()
+    );
+    std::fs::write(output_path, data)
+        .with_context(|| format!("cannot write {}", output_path.display()))
 }
 
 fn rank_score(

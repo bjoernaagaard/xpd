@@ -120,9 +120,9 @@ struct FindArgs {
     #[arg(long, conflicts_with = "query")]
     check: Option<PathBuf>,
     /// Embed the index records that are new or whose text changed, and write all vectors to
-    /// this file, which is indexes/vectors.bin in the repository. Remove the file and build
-    /// again to embed every record.
-    #[arg(long, hide = true, conflicts_with_all = ["query", "check", "index"])]
+    /// this file, which is indexes/vectors.bin in the repository. Pass `--index` to embed
+    /// sidecar index layers instead of bundled records.
+    #[arg(long, hide = true, conflicts_with_all = ["query", "check"])]
     write_vectors: Option<PathBuf>,
 }
 
@@ -461,7 +461,10 @@ fn find(args: FindArgs) -> Result<()> {
         write_vectors,
     } = args;
     if let Some(path) = write_vectors {
-        return index::write_vectors(&path);
+        if index.is_empty() {
+            return index::write_vectors(&path);
+        }
+        return index::write_sidecar_vectors(&index, &path);
     }
     if let Some(path) = check {
         return check_ranking(&index, &path);
