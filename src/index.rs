@@ -686,8 +686,8 @@ pub(crate) fn expand_index_paths(paths: &[PathBuf]) -> Result<Vec<PathBuf>> {
     Ok(files)
 }
 
-/// Discovers installed sidecar index files or directories from `$XDG_DATA_HOME/xpd/indexes.d`
-/// and the `XPD_EXTRA_INDEXES` path list unless `XPD_NO_EXTRA_INDEXES` is set.
+/// Discovers installed sidecar index files or directories from nearest `.xpd/indexes`,
+/// `$XDG_DATA_HOME/xpd/indexes.d`, and `XPD_EXTRA_INDEXES` unless `XPD_NO_EXTRA_INDEXES` is set.
 pub(crate) fn discover_sidecar_paths() -> Vec<PathBuf> {
     if std::env::var_os("XPD_NO_EXTRA_INDEXES")
         .is_some_and(|value| !value.is_empty() && value != "0")
@@ -695,15 +695,30 @@ pub(crate) fn discover_sidecar_paths() -> Vec<PathBuf> {
         return Vec::new();
     }
     let mut paths = Vec::new();
+    if let Ok(cwd) = std::env::current_dir() {
+        let bound = crate::project::boundary();
+        for dir in cwd
+            .ancestors()
+            .take_while(|dir| bound.as_deref().is_none_or(|root| dir.starts_with(root)))
+        {
+            let local_dir = dir.join(".xpd").join("indexes");
+            if local_dir.is_dir() && !paths.contains(&local_dir) {
+                paths.push(local_dir);
+            }
+        }
+    }
     if let Ok(data) = data_folder() {
         let dir = data.join("indexes.d");
-        if dir.is_dir() {
+        if dir.is_dir() && !paths.contains(&dir) {
             paths.push(dir);
         }
     }
     if let Some(raw) = std::env::var_os("XPD_EXTRA_INDEXES") {
         for path in std::env::split_paths(&raw) {
-            if !path.as_os_str().is_empty() && (path.is_file() || path.is_dir()) {
+            if !path.as_os_str().is_empty()
+                && (path.is_file() || path.is_dir())
+                && !paths.contains(&path)
+            {
                 paths.push(path);
             }
         }

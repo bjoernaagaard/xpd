@@ -1,0 +1,11 @@
+id: single-use-wrapper
+language: python
+severity: hint
+message: This thin wrapper function delegates to one call and is called only once in the workspace. Inline it at its sole call site and delete it.
+rule:
+  kind: module
+metadata:
+  rustAnalyzer: true
+  fixPlan:
+    kind: refactorBrief
+    contract: Inline the single-use wrapper call at its sole call site and delete the wrapper function.

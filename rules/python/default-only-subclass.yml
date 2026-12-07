@@ -1,0 +1,15 @@
+id: default-only-subclass
+language: python
+severity: warning
+message: This subclass only configures defaults on its base class. Instantiate the base class directly with those arguments instead.
+rule:
+  kind: class_definition
+  not: { inside: { kind: decorated_definition } }
+  has:
+    field: superclasses
+    kind: argument_list
+metadata:
+  rustAnalyzer: true
+  fixPlan:
+    kind: refactorBrief
+    contract: Replace the default-only subclass with direct instantiation of its base class (or a shared configuration constant) and update callers.

@@ -137,7 +137,7 @@ impl Defaults {
             .iter()
             .flat_map(|facts| facts.packages.iter().cloned())
             .collect();
-        let library = index::load(&[])?;
+        let library = index::load_with_discovered(&[])?;
         Ok(Self {
             methods: index::methods(&library, &packages)?,
             library,

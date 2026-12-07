@@ -25,6 +25,7 @@ mod index;
 mod javascript;
 mod journal;
 mod key_guarantees;
+mod local_index;
 mod lookalikes;
 mod lsp;
 mod map;

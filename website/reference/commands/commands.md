@@ -4,7 +4,7 @@ Emit the full machine-readable CLI command and argument schema as JSON.
 
 ```console
 $ xpd commands | jq -c '[.[].name] | length'
-13
+15
 ```
 
 ## Exit status

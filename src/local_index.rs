@@ -1,0 +1,522 @@
+//! Pure-Rust static Python API indexer for `xpd index`, writing schema-v2 sidecar indexes
+//! into `.xpd/indexes/` without requiring `griffe` or importing target code.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+
+use anyhow::{Context, Result, bail};
+use serde::Serialize;
+
+use crate::category::IndexCategories;
+use crate::index::{CallableKind, Entry, Index, Kind, Member, write_sidecar_vectors};
+use crate::output::Format;
+use crate::python_outline::{ParameterText, function_parameters};
+use crate::syntax::{self, Node};
+use crate::toml;
+use crate::venv::Venv;
+
+/// Schema version matching `src/index.rs::INDEX_SCHEMA`.
+const SCHEMA_VERSION: u32 = 2;
+
+/// Options controlling `xpd index`.
+#[derive(Debug)]
+pub(crate) struct IndexOptions {
+    pub(crate) target: String,
+    pub(crate) package: Option<String>,
+    pub(crate) version: Option<String>,
+    pub(crate) out: Option<PathBuf>,
+    pub(crate) write_vectors: bool,
+}
+
+#[derive(Debug, Serialize)]
+struct IndexSummary {
+    schema_version: u32,
+    package: String,
+    version: String,
+    entries: usize,
+    output: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    vectors: Option<String>,
+}
+
+struct ResolvedTarget {
+    source_path: PathBuf,
+    package: String,
+    version: String,
+}
+
+impl IndexOptions {
+    /// Indexes a local directory/file or installed `.venv` package into a schema-v2 JSON sidecar.
+    pub(crate) fn run(self, format: Format) -> Result<ExitCode> {
+        let cwd = std::env::current_dir()?;
+        let resolved = resolve_target(
+            &cwd,
+            &self.target,
+            self.package.as_deref(),
+            self.version.as_deref(),
+        )?;
+        let entries = index_source_tree(&resolved.source_path, &resolved.package)?;
+
+        let out_dir = self.out.unwrap_or_else(|| cwd.join(".xpd").join("indexes"));
+        fs::create_dir_all(&out_dir)
+            .with_context(|| format!("cannot create {}", out_dir.display()))?;
+        let out_file = out_dir.join(format!("{}.json", resolved.package));
+
+        let doc = Index {
+            schema_version: SCHEMA_VERSION,
+            package: resolved.package.clone(),
+            version: resolved.version.clone(),
+            entries,
+            recipes: None,
+            categories: IndexCategories::default(),
+        };
+        let payload = serde_json::to_string_pretty(&doc)?;
+        fs::write(&out_file, format!("{payload}\n"))
+            .with_context(|| format!("cannot write {}", out_file.display()))?;
+
+        let vectors = if self.write_vectors {
+            let vec_path = out_file.with_extension("vectors.bin");
+            write_sidecar_vectors(std::slice::from_ref(&out_file), &vec_path)?;
+            Some(vec_path.display().to_string())
+        } else {
+            None
+        };
+
+        let summary = IndexSummary {
+            schema_version: SCHEMA_VERSION,
+            package: resolved.package,
+            version: resolved.version,
+            entries: doc.entries.len(),
+            output: out_file.display().to_string(),
+            vectors,
+        };
+        match format {
+            Format::Json => println!("{}", serde_json::to_string(&summary)?),
+            Format::Text => {
+                println!(
+                    "xpd index: {} {} ({} entries) -> {}",
+                    summary.package, summary.version, summary.entries, summary.output
+                );
+                if let Some(vec_file) = &summary.vectors {
+                    println!("xpd index: vectors -> {vec_file}");
+                }
+            }
+        }
+        Ok(ExitCode::SUCCESS)
+    }
+}
+
+fn resolve_target(
+    cwd: &Path,
+    target: &str,
+    package_override: Option<&str>,
+    version_override: Option<&str>,
+) -> Result<ResolvedTarget> {
+    let candidate = cwd.join(target);
+    if candidate.is_dir() || candidate.is_file() {
+        let canonical = fs::canonicalize(&candidate).unwrap_or(candidate);
+        let default_pkg = canonical
+            .file_stem()
+            .and_then(|stem| stem.to_str())
+            .filter(|stem| !stem.is_empty())
+            .with_context(|| format!("cannot derive package name from {}", canonical.display()))?;
+        let package = package_override.unwrap_or(default_pkg).to_owned();
+        let version = version_override
+            .map(ToOwned::to_owned)
+            .or_else(|| nearest_pyproject_version(&canonical))
+            .unwrap_or_else(|| "local".to_owned());
+        return Ok(ResolvedTarget {
+            source_path: canonical,
+            package,
+            version,
+        });
+    }
+
+    let venv = Venv::find_from(cwd).with_context(|| {
+        format!("target `{target}` does not exist on disk and no .venv or $VIRTUAL_ENV was found")
+    })?;
+    let module_rel = target.replace('.', "/");
+    let mut found: Option<PathBuf> = None;
+    for site in venv.site_dirs() {
+        let dir_path = site.join(&module_rel);
+        if dir_path.is_dir() {
+            found = Some(dir_path);
+            break;
+        }
+        let file_path = site.join(format!("{module_rel}.py"));
+        if file_path.is_file() {
+            found = Some(file_path);
+            break;
+        }
+    }
+    let Some(source_path) = found else {
+        bail!(
+            "cannot find `{target}` on disk or in {}",
+            venv.root().display()
+        );
+    };
+    let root_pkg = target.split('.').next().unwrap_or(target);
+    let package = package_override.unwrap_or(target).to_owned();
+    let dists = venv.distributions();
+    let version = version_override
+        .map(ToOwned::to_owned)
+        .or_else(|| {
+            dists
+                .version(target)
+                .or_else(|| dists.version(root_pkg))
+                .map(ToString::to_string)
+        })
+        .unwrap_or_else(|| "installed".to_owned());
+    Ok(ResolvedTarget {
+        source_path,
+        package,
+        version,
+    })
+}
+
+fn nearest_pyproject_version(start: &Path) -> Option<String> {
+    let dir = if start.is_file() {
+        start.parent()?
+    } else {
+        start
+    };
+    for ancestor in dir.ancestors() {
+        let file = ancestor.join("pyproject.toml");
+        if let Ok(Some(doc)) = toml::read(&file)
+            && let Some(ver) =
+                toml::get(&doc, &["project", "version"]).and_then(|item| item.as_str())
+        {
+            return Some(ver.to_owned());
+        }
+    }
+    None
+}
+
+fn collect_python_files(root: &Path) -> Result<Vec<PathBuf>> {
+    if root.is_file() {
+        return Ok(vec![root.to_path_buf()]);
+    }
+    let mut files = Vec::new();
+    walk_python_dir(root, &mut files)?;
+    files.sort();
+    Ok(files)
+}
+
+fn walk_python_dir(dir: &Path, out: &mut Vec<PathBuf>) -> Result<()> {
+    let entries =
+        fs::read_dir(dir).with_context(|| format!("cannot read directory {}", dir.display()))?;
+    for entry in entries {
+        let entry = entry?;
+        let path = entry.path();
+        let name = entry.file_name();
+        let Some(name_str) = name.to_str() else {
+            continue;
+        };
+        if path.is_dir() {
+            if matches!(
+                name_str,
+                "__pycache__" | ".git" | ".venv" | "tests" | "test" | "build" | "dist"
+            ) || name_str.ends_with(".egg-info")
+                || name_str.ends_with(".dist-info")
+            {
+                continue;
+            }
+            walk_python_dir(&path, out)?;
+        } else if path.extension().is_some_and(|ext| ext == "py")
+            && !name_str.starts_with("test_")
+            && !name_str.ends_with("_test.py")
+        {
+            out.push(path);
+        }
+    }
+    Ok(())
+}
+
+fn module_path_for(root: &Path, file: &Path, package: &str) -> String {
+    if root.is_file() {
+        return package.to_owned();
+    }
+    let Ok(rel) = file.strip_prefix(root) else {
+        return package.to_owned();
+    };
+    let mut parts = vec![package.to_owned()];
+    for comp in rel.components() {
+        let part = comp.as_os_str().to_string_lossy();
+        if part == "__init__.py" {
+            continue;
+        }
+        let stem = part.strip_suffix(".py").unwrap_or(&part);
+        if !stem.is_empty() {
+            parts.push(stem.to_owned());
+        }
+    }
+    parts.join(".")
+}
+
+fn index_source_tree(source_path: &Path, package: &str) -> Result<Vec<Entry>> {
+    let py_files = collect_python_files(source_path)?;
+    let mut entries_by_name: BTreeMap<String, Entry> = BTreeMap::new();
+    let mut reexports: Vec<(String, String)> = Vec::new();
+
+    for file in &py_files {
+        let Ok(src) = fs::read_to_string(file) else {
+            continue;
+        };
+        let module_name = module_path_for(source_path, file, package);
+        let parsed = syntax::parse(&src);
+        let root = parsed.root();
+
+        if file.file_name().is_some_and(|name| name == "__init__.py") {
+            collect_reexports(&root, &module_name, &mut reexports);
+        }
+        extract_module_entries(&root, &src, package, &module_name, &mut entries_by_name);
+    }
+
+    for (target_name, alias_name) in reexports {
+        if let Some(entry) = entries_by_name.get_mut(&target_name)
+            && alias_name != entry.name
+            && !entry.aliases.contains(&alias_name)
+        {
+            entry.aliases.push(alias_name);
+        }
+    }
+    for entry in entries_by_name.values_mut() {
+        entry.aliases.sort();
+    }
+    Ok(entries_by_name.into_values().collect())
+}
+
+fn collect_reexports(root: &Node<'_>, module_name: &str, out: &mut Vec<(String, String)>) {
+    for child in root.named_children() {
+        if child.kind() != "import_from_statement" {
+            continue;
+        }
+        let Some(from_mod) = child.field("module_name") else {
+            continue;
+        };
+        let raw_mod = from_mod.text();
+        let resolved_mod = if let Some(rest) = raw_mod.strip_prefix('.') {
+            let trimmed = rest.trim_start_matches('.');
+            if trimmed.is_empty() {
+                module_name.to_owned()
+            } else {
+                format!("{module_name}.{trimmed}")
+            }
+        } else {
+            raw_mod.into_owned()
+        };
+        for item in child.named_children() {
+            if item.kind() == "dotted_name" && item.node_id() != from_mod.node_id() {
+                let sym = item.text();
+                if !sym.starts_with('_') {
+                    out.push((
+                        format!("{resolved_mod}.{sym}"),
+                        format!("{module_name}.{sym}"),
+                    ));
+                }
+            } else if item.kind() == "aliased_import"
+                && let Some(orig) = item.field("name")
+                && let Some(alias) = item.field("alias")
+            {
+                let orig_text = orig.text();
+                let alias_text = alias.text();
+                if !alias_text.starts_with('_') {
+                    out.push((
+                        format!("{resolved_mod}.{orig_text}"),
+                        format!("{module_name}.{alias_text}"),
+                    ));
+                }
+            }
+        }
+    }
+}
+
+fn extract_module_entries(
+    root: &Node<'_>,
+    src: &str,
+    package: &str,
+    module_name: &str,
+    entries: &mut BTreeMap<String, Entry>,
+) {
+    for child in root.named_children() {
+        let definition = if child.kind() == "decorated_definition" {
+            let Some(inner) = child.field("definition") else {
+                continue;
+            };
+            inner
+        } else {
+            child
+        };
+        match definition.kind().as_ref() {
+            "function_definition" => {
+                if let Some(entry) = extract_function_entry(&definition, src, package, module_name)
+                {
+                    entries.entry(entry.name.clone()).or_insert(entry);
+                }
+            }
+            "class_definition" => {
+                if let Some(entry) = extract_class_entry(&definition, src, package, module_name) {
+                    entries.entry(entry.name.clone()).or_insert(entry);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+fn extract_function_entry(
+    node: &Node<'_>,
+    src: &str,
+    package: &str,
+    module_name: &str,
+) -> Option<Entry> {
+    let fn_name = node.field("name")?.text().into_owned();
+    if fn_name.starts_with('_') {
+        return None;
+    }
+    let raw_params = function_parameters(src, node);
+    let (parameters, parameters_written) = split_parameters(&raw_params, Receiver::Keep);
+    let summary = body_docstring_summary(node).unwrap_or_default();
+    let full_name = format!("{module_name}.{fn_name}");
+    Some(Entry {
+        kind: Kind::Symbol,
+        package: package.to_owned(),
+        name: full_name,
+        aliases: Vec::new(),
+        defined_in: None,
+        callable: Some(CallableKind::Function),
+        parameters,
+        parameters_written,
+        summary,
+        keywords: Vec::new(),
+        members: Vec::new(),
+        rules: Vec::new(),
+        recipe: None,
+        categories: BTreeSet::new(),
+        workflow_role: None,
+        installed: None,
+        installed_version: None,
+    })
+}
+
+fn extract_class_entry(
+    node: &Node<'_>,
+    src: &str,
+    package: &str,
+    module_name: &str,
+) -> Option<Entry> {
+    let class_name = node.field("name")?.text().into_owned();
+    if class_name.starts_with('_') {
+        return None;
+    }
+    let summary = body_docstring_summary(node).unwrap_or_default();
+    let mut init_params = Vec::new();
+    let mut init_written = Vec::new();
+    let mut members = Vec::new();
+
+    if let Some(body) = node.field("body") {
+        for item in body.named_children() {
+            let (is_property, func) = if item.kind() == "decorated_definition" {
+                let is_prop = item
+                    .named_children()
+                    .any(|child| child.kind() == "decorator" && child.text().contains("property"));
+                let Some(inner) = item.field("definition") else {
+                    continue;
+                };
+                if inner.kind() != "function_definition" {
+                    continue;
+                }
+                (is_prop, inner)
+            } else if item.kind() == "function_definition" {
+                (false, item)
+            } else {
+                continue;
+            };
+            let Some(m_name) = func.field("name").map(|n| n.text().into_owned()) else {
+                continue;
+            };
+            let raw_params = function_parameters(src, &func);
+            let (parameters, parameters_written) = split_parameters(&raw_params, Receiver::Drop);
+            if m_name == "__init__" {
+                init_params = parameters;
+                init_written = parameters_written;
+                continue;
+            }
+            if m_name.starts_with('_') {
+                continue;
+            }
+            members.push(Member {
+                name: m_name,
+                parameters,
+                parameters_written,
+                summary: body_docstring_summary(&func).unwrap_or_default(),
+                property: is_property,
+            });
+        }
+    }
+
+    let full_name = format!("{module_name}.{class_name}");
+    Some(Entry {
+        kind: Kind::Symbol,
+        package: package.to_owned(),
+        name: full_name,
+        aliases: Vec::new(),
+        defined_in: None,
+        callable: Some(CallableKind::Class),
+        parameters: init_params,
+        parameters_written: init_written,
+        summary,
+        keywords: Vec::new(),
+        members,
+        rules: Vec::new(),
+        recipe: None,
+        categories: BTreeSet::new(),
+        workflow_role: None,
+        installed: None,
+        installed_version: None,
+    })
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Receiver {
+    Keep,
+    Drop,
+}
+
+fn split_parameters(params: &[ParameterText], receiver: Receiver) -> (Vec<String>, Vec<String>) {
+    let mut names = Vec::new();
+    let mut written = Vec::new();
+    for (idx, param) in params.iter().enumerate() {
+        if receiver == Receiver::Drop
+            && idx == 0
+            && matches!(param.name.as_deref(), Some("self" | "cls"))
+        {
+            continue;
+        }
+        if let Some(name) = &param.name {
+            names.push(name.clone());
+        }
+        written.push(param.written.clone());
+    }
+    (names, written)
+}
+
+fn body_docstring_summary(node: &Node<'_>) -> Option<String> {
+    let body = node.field("body")?;
+    let first = body
+        .named_children()
+        .find(|child| !child.kind().contains("comment"))?;
+    if first.kind() != "expression_statement" {
+        return None;
+    }
+    let string_node = first.named_children().next()?;
+    let raw = syntax::python_string_literal(&string_node)?;
+    let line = raw.lines().map(str::trim).find(|line| !line.is_empty())?;
+    let mut summary: String = line.chars().take(160).collect();
+    if line.chars().count() > 160 {
+        summary.push_str("...");
+    }
+    Some(summary)
+}

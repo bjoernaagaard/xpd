@@ -1300,6 +1300,27 @@ fn append_rust_analyzer_findings(
         push_optimize(&mut sink, file, parsed, catalog, edits, &existing_by_line);
     }
     push_harden(&mut sink, file, parsed, catalog, edits, &existing_by_line);
+    if language == SupportLang::Python
+        && src.contains("class ")
+        && let Some((pack, rules)) = active_pack_rules(catalog, "python")
+        && let Some(&rule) = rules.get("default-only-subclass")
+    {
+        for (line, primary_span, message) in
+            crate::bloat::default_only_subclass_findings(&parsed.root.root())
+        {
+            sink.push_with_fix(
+                pack,
+                rule,
+                AnalyzerLocation {
+                    lines: &[line],
+                    primary_span: Some(primary_span),
+                },
+                message,
+                None,
+                rule.fix_plan.clone(),
+            );
+        }
+    }
     if matches!(edits, Edits::Report)
         && language != SupportLang::Python
         && let Some((pack, rules)) = active_pack_rules(catalog, "python")

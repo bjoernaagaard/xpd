@@ -2,12 +2,14 @@ Print a deterministic structural map of Python modules, resolved direct importer
 
 ## Examples
 
-```console
-$ xpd map src/ --format text
+```python title="clean.py"
+def positive_total(values: list[int], offset: int) -> int:
+    return sum(v for v in values if v > 0) + offset
 ```
 
 ```console
-$ xpd map src/ --format json | jq '{total_files, orphaned: .leads.orphaned, cycles: .leads.cycles}'
+$ xpd map clean.py --format json | jq -c '{total_files, total_lines, total_statements}'
+{"total_files":1,"total_lines":2,"total_statements":2}
 ```
 
 ## Exit status

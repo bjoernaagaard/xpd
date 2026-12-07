@@ -42,27 +42,7 @@ pub(crate) fn python_callables(src: &str) -> Vec<Callable> {
             }
             _ => node.start_pos().line() + 1,
         };
-        let mut parameters = Vec::new();
-        if let Some(params) = node.field("parameters") {
-            for param in params.named_children() {
-                if param.kind() == "comment" {
-                    continue;
-                }
-                let stands_alone = matches!(
-                    param.kind().as_ref(),
-                    "keyword_separator" | "positional_separator"
-                );
-                let pname = if stands_alone {
-                    None
-                } else {
-                    callable_param_name(&param)
-                };
-                parameters.push(ParameterText {
-                    name: pname,
-                    written: one_line(src, &param),
-                });
-            }
-        }
+        let parameters = function_parameters(src, &node);
         out.push(Callable {
             name: name.text().into_owned(),
             line,
@@ -70,6 +50,32 @@ pub(crate) fn python_callables(src: &str) -> Vec<Callable> {
         });
     }
     out
+}
+
+/// Extracts parameter names and one-line source representations for one `function_definition`.
+pub(crate) fn function_parameters(src: &str, node: &Node<'_>) -> Vec<ParameterText> {
+    let mut parameters = Vec::new();
+    if let Some(params) = node.field("parameters") {
+        for param in params.named_children() {
+            if param.kind() == "comment" {
+                continue;
+            }
+            let stands_alone = matches!(
+                param.kind().as_ref(),
+                "keyword_separator" | "positional_separator"
+            );
+            let pname = if stands_alone {
+                None
+            } else {
+                callable_param_name(&param)
+            };
+            parameters.push(ParameterText {
+                name: pname,
+                written: one_line(src, &param),
+            });
+        }
+    }
+    parameters
 }
 
 fn callable_param_name(param: &Node<'_>) -> Option<String> {

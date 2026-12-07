@@ -389,6 +389,28 @@ struct MapCmdArgs {
     jobs: Option<NonZeroUsize>,
 }
 
+#[derive(Debug, clap::Args)]
+struct IndexCmdArgs {
+    /// Local Python package directory/file or installed `.venv` package name to index.
+    #[arg(value_name = "TARGET")]
+    target: String,
+    /// Package name written into the sidecar index (defaults to target name).
+    #[arg(long, value_name = "NAME")]
+    package: Option<String>,
+    /// Version string written into the sidecar index (defaults to pyproject.toml or dist-info).
+    #[arg(long, value_name = "VERSION")]
+    version: Option<String>,
+    /// Output directory for `<package>.json` (default: `.xpd/indexes`).
+    #[arg(short, long, value_name = "DIR")]
+    out: Option<PathBuf>,
+    /// Also write companion `EmbeddingGemma` vectors next to the generated JSON index.
+    #[arg(long)]
+    write_vectors: bool,
+    /// Output format. Default: text on a terminal, json otherwise.
+    #[arg(long, value_enum)]
+    format: Option<Format>,
+}
+
 #[derive(Debug, Subcommand)]
 enum Cmd {
     /// Find libraries, rules, recipes, or inspect an exact symbol signature without importing Python.
@@ -425,6 +447,8 @@ enum Cmd {
     Audit(AuditCmdArgs),
     /// Print a deterministic structural map of Python modules, imports, entrypoints, and cleanup leads.
     Map(MapCmdArgs),
+    /// Index a local Python package or installed `.venv` package into `.xpd/indexes/` for `xpd find`.
+    Index(IndexCmdArgs),
     /// Check that two scripts produce an equal `result` (`DataFrame` or Series). Needs pandas.
     ///
     /// With `--since`, name one script, and xpd compares it with the version of the same file
@@ -560,6 +584,7 @@ pub fn run() -> ExitCode {
         Cmd::ApplyPlan(args) => command_result(run_apply_plan_cmd(args, default_format)),
         Cmd::Audit(args) => command_result(run_audit_cmd(args, default_format)),
         Cmd::Map(args) => command_result(run_map_cmd(args, default_format)),
+        Cmd::Index(args) => command_result(run_index_cmd(args, default_format)),
         Cmd::Find(args) => unit_result(find(args, default_format)),
         Cmd::Present { .. } => moved_command("present", "xpv", "xpv look / xpv init / xpv book"),
         Cmd::Charts { .. } => moved_command("charts", "xpv", "xpv look <file> / xpv init"),
@@ -901,6 +926,17 @@ fn run_map_cmd(args: MapCmdArgs, default_format: Format) -> Result<ExitCode> {
     crate::map::MapOptions {
         paths: args.paths,
         oversized_lines: args.oversized_lines,
+    }
+    .run(args.format.unwrap_or(default_format))
+}
+
+fn run_index_cmd(args: IndexCmdArgs, default_format: Format) -> Result<ExitCode> {
+    crate::local_index::IndexOptions {
+        target: args.target,
+        package: args.package,
+        version: args.version,
+        out: args.out,
+        write_vectors: args.write_vectors,
     }
     .run(args.format.unwrap_or(default_format))
 }
@@ -1425,6 +1461,7 @@ fn uses_thread_pool(cmd: &Cmd) -> bool {
         | Cmd::Catalog(_)
         | Cmd::Lsp => true,
         Cmd::Find(_)
+        | Cmd::Index(_)
         | Cmd::Present { .. }
         | Cmd::Charts { .. }
         | Cmd::Tables { .. }

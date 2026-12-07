@@ -196,6 +196,63 @@ impl<'m> ProjectSymbolIndex<'m> {
         }
         findings
     }
+
+    /// Top-level production wrapper functions that delegate to one call and have only one caller.
+    pub(super) fn single_use_wrappers(&self, entry_points: &EntryPoints) -> Vec<Finding> {
+        let mut findings = Vec::new();
+        for module in self.modules {
+            let skipped = module.facts.zone != Zone::Production || is_init_py(&module.file);
+            if skipped {
+                continue;
+            }
+            for definition in &module.facts.definitions {
+                let Some(callee) = definition.thin_wrapper_callee.as_deref() else {
+                    continue;
+                };
+                let name = definition.name.as_str();
+                let declared_entry = module
+                    .facts
+                    .module_name
+                    .as_deref()
+                    .is_some_and(|dotted| entry_points.is_callable(dotted, name));
+                if definition.decorated
+                    || name == "main"
+                    || name.starts_with("__")
+                    || declared_entry
+                    || entry_points.is_named_outside(name)
+                    || self.quoted.contains(name)
+                    || module.facts.top_level_mentions.contains(name)
+                    || self.defined.get(name).copied().unwrap_or(0) != 1
+                {
+                    continue;
+                }
+                let Some(calls) = self.calls.get(name) else {
+                    continue;
+                };
+                let [(caller_mod, caller_call)] = calls.as_slice() else {
+                    continue;
+                };
+                let total_mentions = self.mentions.get(name).copied().unwrap_or(0);
+                let import_mentions = self.import_mentions.get(name).copied().unwrap_or(0);
+                if total_mentions.saturating_sub(import_mentions) != 2 {
+                    continue;
+                }
+                findings.push(Finding {
+                    kind: UntangleKind::SingleUseWrapper,
+                    places: vec![
+                        FindingPlace::line(&module.shown, definition.line),
+                        FindingPlace::line(&caller_mod.shown, caller_call.line),
+                    ],
+                    evidence: format!(
+                        "`{name}` wraps `{callee}` and is called only once ({}:{}). Inline the call at its sole call site and delete `{name}`.",
+                        caller_mod.shown, caller_call.line
+                    ),
+                    symbol: Some(name.to_owned()),
+                });
+            }
+        }
+        findings
+    }
 }
 
 /// Appends a single-symbol line finding (`Unreferenced`).

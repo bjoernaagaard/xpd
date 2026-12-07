@@ -40,6 +40,7 @@ pub(super) enum UntangleKind {
     DefaultArgument,
     OrphanedModule,
     SingleUseModule,
+    SingleUseWrapper,
     DuplicateDefinition,
 }
 
@@ -161,6 +162,7 @@ pub(crate) fn evaluate_workspace_graph(
                 UntangleKind::DefaultArgument => "default-argument",
                 UntangleKind::OrphanedModule => "orphaned-module",
                 UntangleKind::SingleUseModule => "single-use-module",
+                UntangleKind::SingleUseWrapper => "single-use-wrapper",
                 UntangleKind::DuplicateDefinition => "duplicate-definition",
             };
             let places = finding

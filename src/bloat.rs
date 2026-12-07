@@ -781,3 +781,269 @@ fn back_off_suffix_to_separator(suffix: &str) -> usize {
         .find(|(_, ch)| matches!(ch, '_' | '-' | '.' | '/'))
         .map_or(0, |(idx, _)| suffix.len() - idx)
 }
+
+/// Base class names whose subclasses declare schemas, enums, exceptions, protocols, or data types.
+const EXCLUDED_SUBCLASS_BASES: &[&str] = &[
+    "ABC",
+    "ABCMeta",
+    "BaseException",
+    "BaseModel",
+    "BaseSettings",
+    "Enum",
+    "Exception",
+    "Flag",
+    "Generic",
+    "IntEnum",
+    "IntFlag",
+    "Meta",
+    "NamedTuple",
+    "Namespace",
+    "Protocol",
+    "Signature",
+    "SimpleNamespace",
+    "StrEnum",
+    "TestCase",
+    "TypedDict",
+    "UserDict",
+    "UserList",
+    "UserString",
+    "Warning",
+    "bytes",
+    "dict",
+    "float",
+    "int",
+    "list",
+    "object",
+    "set",
+    "str",
+    "tuple",
+];
+
+/// Suffixes indicating schema, exception, protocol, or framework marker classes.
+const EXCLUDED_SUBCLASS_SUFFIXES: &[&str] = &[
+    "ABC",
+    "Enum",
+    "Error",
+    "Exception",
+    "Meta",
+    "Mixin",
+    "Model",
+    "NamedTuple",
+    "Protocol",
+    "Schema",
+    "Signature",
+    "TestCase",
+    "TypedDict",
+    "Warning",
+];
+
+fn is_excluded_class_ident(name: &str) -> bool {
+    let leaf = name.rsplit('.').next().unwrap_or(name);
+    EXCLUDED_SUBCLASS_BASES.contains(&leaf)
+        || EXCLUDED_SUBCLASS_SUFFIXES
+            .iter()
+            .any(|suffix| leaf.ends_with(suffix))
+}
+
+/// Extracts the sole non-keyword superclass name of a `class_definition`, if it is a normal base.
+fn single_non_excluded_base(class_node: &Node<'_>) -> Option<String> {
+    let supers = class_node.field("superclasses")?;
+    let mut base_name: Option<String> = None;
+    for child in supers.named_children() {
+        let kind = child.kind();
+        if kind.contains("comment") || kind == "keyword_argument" {
+            continue;
+        }
+        if base_name.is_some() {
+            return None;
+        }
+        let text = child.text();
+        let trimmed = text.split('[').next().unwrap_or(&text).trim();
+        if trimmed.is_empty() || is_excluded_class_ident(trimmed) {
+            return None;
+        }
+        base_name = Some(trimmed.to_owned());
+    }
+    base_name
+}
+
+/// Descriptor/schema call names that define ORM, Pydantic, Marshmallow, attrs, or `DSPy` fields.
+const SCHEMA_DESCRIPTOR_CALLS: &[&str] = &[
+    "Argument",
+    "Column",
+    "Field",
+    "ForeignKey",
+    "InputField",
+    "Nested",
+    "Option",
+    "OutputField",
+    "Param",
+    "PrivateAttr",
+    "attrib",
+    "field",
+    "ib",
+    "mapped_column",
+    "relationship",
+];
+
+fn is_schema_descriptor_rhs(rhs: &Node<'_>) -> bool {
+    if rhs.kind() != "call" {
+        return false;
+    }
+    let Some(func) = rhs.field("function") else {
+        return false;
+    };
+    let text = func.text();
+    let leaf = text.rsplit('.').next().unwrap_or(&text);
+    SCHEMA_DESCRIPTOR_CALLS.contains(&leaf)
+        || text.starts_with("fields.")
+        || text.starts_with("sa.")
+        || text.starts_with("db.")
+        || text.starts_with("models.")
+}
+
+/// Whether `stmt` is an unannotated class attribute default assignment (`name = val`) that is not
+/// a schema/ORM field descriptor.
+fn is_default_attr_assignment(stmt: &Node<'_>) -> Option<bool> {
+    if stmt.kind() != "expression_statement" {
+        return None;
+    }
+    let inner = stmt.named_children().next()?;
+    if inner.kind() != "assignment" {
+        return None;
+    }
+    if inner.field("type").is_some() {
+        return None;
+    }
+    let rhs = inner.field("right")?;
+    if is_schema_descriptor_rhs(&rhs) {
+        return None;
+    }
+    let left = inner.field("left")?;
+    if left.kind() != "identifier" {
+        return None;
+    }
+    let name = left.text();
+    Some(!name.starts_with("__"))
+}
+
+/// Whether `stmt` is `def __init__(...): super(...).__init__(...)` with no other executable logic.
+fn is_super_init_only(stmt: &Node<'_>) -> bool {
+    if stmt.kind() != "function_definition" {
+        return false;
+    }
+    if stmt
+        .field("name")
+        .is_none_or(|name| name.text() != "__init__")
+    {
+        return false;
+    }
+    let Some(body) = stmt.field("body") else {
+        return false;
+    };
+    let mut executable: Vec<Node<'_>> = Vec::new();
+    let mut seen_code = false;
+    for child in body.named_children() {
+        if child.kind().contains("comment") {
+            continue;
+        }
+        if !seen_code && is_docstring_statement(&child) {
+            seen_code = true;
+            continue;
+        }
+        seen_code = true;
+        executable.push(child);
+    }
+    let [only] = executable.as_slice() else {
+        return false;
+    };
+    if only.kind() != "expression_statement" {
+        return false;
+    }
+    let Some(call) = only.named_children().next() else {
+        return false;
+    };
+    if call.kind() != "call" {
+        return false;
+    }
+    let Some(func) = call.field("function") else {
+        return false;
+    };
+    if func.kind() != "attribute" {
+        return false;
+    }
+    if func
+        .field("attribute")
+        .is_none_or(|attr| attr.text() != "__init__")
+    {
+        return false;
+    }
+    let Some(object) = func.field("object") else {
+        return false;
+    };
+    object.kind() == "call"
+        && object
+            .field("function")
+            .is_some_and(|super_fn| super_fn.text() == "super")
+}
+
+/// Returns `(line, span, message)` for every undecorated default-only subclass under `root`.
+pub(crate) fn default_only_subclass_findings(
+    root: &Node<'_>,
+) -> Vec<(usize, std::ops::Range<usize>, String)> {
+    let mut findings = Vec::new();
+    for node in root.dfs() {
+        if node.kind() != "class_definition" {
+            continue;
+        }
+        if node
+            .parent()
+            .is_some_and(|parent| parent.kind() == "decorated_definition")
+        {
+            continue;
+        }
+        if let Some(message) = default_only_subclass_message(&node) {
+            findings.push((node.start_pos().line() + 1, node.range(), message));
+        }
+    }
+    findings
+}
+
+/// Returns a diagnostic message when `class_node` subclasses a base only to configure defaults.
+fn default_only_subclass_message(class_node: &Node<'_>) -> Option<String> {
+    let class_name = class_node.field("name")?.text().into_owned();
+    if is_excluded_class_ident(&class_name) {
+        return None;
+    }
+    let base_name = single_non_excluded_base(class_node)?;
+    let body = class_node.field("body")?;
+    let mut has_non_dunder_default = false;
+    let mut has_super_init = false;
+    let mut seen_code = false;
+    for child in body.named_children() {
+        let kind = child.kind();
+        if kind.contains("comment") {
+            continue;
+        }
+        if !seen_code && is_docstring_statement(&child) {
+            seen_code = true;
+            continue;
+        }
+        seen_code = true;
+        if let Some(non_dunder) = is_default_attr_assignment(&child) {
+            has_non_dunder_default |= non_dunder;
+            continue;
+        }
+        if is_super_init_only(&child) {
+            has_super_init = true;
+            continue;
+        }
+        return None;
+    }
+    if !has_non_dunder_default && !has_super_init {
+        return None;
+    }
+    Some(format!(
+        "Class `{class_name}` subclasses `{base_name}` only to configure defaults. Instantiate `{base_name}` directly with those arguments instead of adding a wrapper subclass."
+    ))
+}
