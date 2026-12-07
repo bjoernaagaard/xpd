@@ -43,6 +43,16 @@ fn direct_call_matches(value: &Node<'_>, call: &Node<'_>) -> Option<bool> {
     Some(receiver.range() == call.range())
 }
 
+fn needs_call_target_binding(callable: &Node<'_>, expr: &Node<'_>) -> bool {
+    if callable.kind() != "identifier" {
+        return true;
+    }
+    let name = callable.text();
+    expr.dfs().any(|n| {
+        n.kind() == "named_expression" && n.field("name").is_some_and(|id| id.text() == name)
+    })
+}
+
 pub(super) fn bind_call_arguments(
     index: &FileIndex<'_>,
     expr: &Node<'_>,
@@ -70,9 +80,11 @@ pub(super) fn bind_call_arguments(
             {
                 return None;
             }
-            let target = fresh_name(index, "call_target");
-            lines.push(format!("{target} = {}", callable.text()));
-            replacements.push((callable.range(), target));
+            if needs_call_target_binding(&callable, expr) {
+                let target = fresh_name(index, "call_target");
+                lines.push(format!("{target} = {}", callable.text()));
+                replacements.push((callable.range(), target));
+            }
         } else if !can_hoist_eager(expr, value) {
             return None;
         }
@@ -112,9 +124,11 @@ pub(super) fn bind_call_arguments(
     {
         return None;
     }
-    let target = fresh_name(index, "call_target");
-    lines.push(format!("{target} = {}", callable.text()));
-    replacements.push((callable.range(), target));
+    if needs_call_target_binding(&callable, expr) {
+        let target = fresh_name(index, "call_target");
+        lines.push(format!("{target} = {}", callable.text()));
+        replacements.push((callable.range(), target));
+    }
     for (position, earlier) in args
         .named_children()
         .take_while(|node| node.range() != argument.range())
