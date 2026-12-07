@@ -448,6 +448,128 @@ fn outermost_invariant_loop<'t>(call: &Node<'t>) -> Option<Node<'t>> {
     best
 }
 
+const PURE_NUMPY_FUNCS: &[&str] = &[
+    "abs",
+    "arccos",
+    "arcsin",
+    "arctan",
+    "arctan2",
+    "argmax",
+    "argmin",
+    "ceil",
+    "clip",
+    "cos",
+    "dot",
+    "exp",
+    "expm1",
+    "fabs",
+    "floor",
+    "isfinite",
+    "isinf",
+    "isnan",
+    "linalg.norm",
+    "log",
+    "log10",
+    "log1p",
+    "log2",
+    "matmul",
+    "max",
+    "mean",
+    "median",
+    "min",
+    "percentile",
+    "prod",
+    "quantile",
+    "round",
+    "sin",
+    "sinh",
+    "sqrt",
+    "std",
+    "sum",
+    "tan",
+    "tanh",
+    "unique",
+    "var",
+    "where",
+];
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum HoistSite {
+    ForIterable,
+    General,
+}
+
+fn hoist_site(call: &Node<'_>) -> HoistSite {
+    if call.parent().is_some_and(|p| {
+        p.kind() == "for_statement" && p.field("right").is_some_and(|r| r.range() == call.range())
+    }) {
+        HoistSite::ForIterable
+    } else {
+        HoistSite::General
+    }
+}
+
+fn file_imports(root: &Root) -> std::collections::HashMap<String, String> {
+    let mut imports = std::collections::HashMap::new();
+    for node in root.root().dfs() {
+        if matches!(
+            node.kind().as_ref(),
+            "import_statement" | "import_from_statement"
+        ) {
+            for (bound, module) in crate::python_ast::imports_of(&node) {
+                imports.insert(bound, module);
+            }
+        }
+    }
+    imports
+}
+
+fn is_safe_auto_hoist(root: &Root, call: &Node<'_>, site: HoistSite) -> bool {
+    let Some(func) = call.field("function") else {
+        return false;
+    };
+    let text = func.text();
+    if !text
+        .split('.')
+        .all(|part| !part.is_empty() && part.chars().all(|c| c.is_alphanumeric() || c == '_'))
+    {
+        return false;
+    }
+    let imports = file_imports(root);
+    if func.kind() == "identifier" {
+        if let Some(resolved) = imports.get(text.as_ref()) {
+            return is_pure_symbol(resolved);
+        }
+        return match text.as_ref() {
+            "sorted" => site == HoistSite::ForIterable,
+            "frozenset" | "tuple" | "bytes" => true,
+            _ => false,
+        };
+    }
+    if func.kind() == "attribute"
+        && let Some(root_ident) = crate::python_ast::root_name(&func)
+        && let Some(module) = imports.get(&root_ident)
+    {
+        let rest = text.strip_prefix(root_ident.as_str()).unwrap_or("");
+        let resolved = format!("{module}{rest}");
+        return is_pure_symbol(&resolved);
+    }
+    false
+}
+
+fn is_pure_symbol(symbol: &str) -> bool {
+    if symbol == "re.compile" {
+        return true;
+    }
+    if symbol.starts_with("math.") || symbol.starts_with("cmath.") {
+        return true;
+    }
+    if let Some(rest) = symbol.strip_prefix("numpy.") {
+        return PURE_NUMPY_FUNCS.contains(&rest);
+    }
+    false
+}
+
 fn fix_loop_invariant_call(
     root: &Root,
     src: &str,
@@ -459,6 +581,9 @@ fn fix_loop_invariant_call(
         .root()
         .dfs()
         .find(|n| n.kind() == "call" && n.range() == *span)?;
+    if !is_safe_auto_hoist(root, &call, hoist_site(&call)) {
+        return None;
+    }
     let repeating = outermost_invariant_loop(&call)?;
     let anchor = if repeating.kind() == "for_statement" {
         repeating
@@ -520,6 +645,9 @@ fn fix_repeated_expr(
     hits.sort_by_key(|n| n.range().start);
     hits.dedup_by_key(|n| n.range().start);
     if hits.len() < 2 {
+        return None;
+    }
+    if matches!(kind, RepeatKind::Call) && !is_safe_auto_hoist(root, &hits[0], HoistSite::General) {
         return None;
     }
     let common_block = hits[0]

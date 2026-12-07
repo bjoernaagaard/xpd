@@ -209,6 +209,37 @@ const FRESH: &[&str] = &[
     "zeros_like",
 ];
 
+/// Single-pass iterators and generators whose results exhaust after one traversal.
+const ITERATORS: &[&str] = &[
+    "accumulate",
+    "aiter",
+    "batched",
+    "chain",
+    "combinations",
+    "combinations_with_replacement",
+    "compress",
+    "cycle",
+    "dropwhile",
+    "filterfalse",
+    "glob",
+    "iglob",
+    "islice",
+    "iterdir",
+    "iteritems",
+    "iterrows",
+    "itertuples",
+    "pairwise",
+    "permutations",
+    "product",
+    "rglob",
+    "scandir",
+    "starmap",
+    "takewhile",
+    "tee",
+    "walk",
+    "zip_longest",
+];
+
 /// Calls that return a boolean mask over an array or frame.
 const MASK_CALLS: &[&str] = &[
     "between",
@@ -388,9 +419,11 @@ fn pure(call: &Node<'_>) -> bool {
     !CHEAP.contains(&name.as_str())
         && !IMPURE.contains(&name.as_str())
         && !FRESH.contains(&name.as_str())
+        && !ITERATORS.contains(&name.as_str())
         && !name.starts_with("__")
         && !name.starts_with(char::is_uppercase)
         && ![
+            "itertools",
             "random",
             "rng",
             "uuid",
@@ -965,10 +998,12 @@ struct Function<'t> {
     impure_locals: HashSet<String>,
     /// Local variables bound to stateful random generators.
     rng_vars: HashSet<String>,
+    /// File-level bindings imported from `itertools`.
+    itertools_names: &'t HashSet<String>,
 }
 
 impl<'t> Function<'t> {
-    fn new(node: Node<'t>) -> Option<Self> {
+    fn new(node: Node<'t>, itertools_names: &'t HashSet<String>) -> Option<Self> {
         let name = node.field("name")?.text().into_owned();
         let body = node.field("body")?;
         let mut nodes = Vec::new();
@@ -994,6 +1029,7 @@ impl<'t> Function<'t> {
             writes,
             impure_locals,
             rng_vars,
+            itertools_names,
         })
     }
 
@@ -1002,8 +1038,14 @@ impl<'t> Function<'t> {
             return false;
         };
         match function.kind().as_ref() {
-            "identifier" => self.impure_locals.contains(function.text().as_ref()),
-            "attribute" => root_name(&function).is_some_and(|root| self.rng_vars.contains(&root)),
+            "identifier" => {
+                let name = function.text();
+                self.impure_locals.contains(name.as_ref())
+                    || self.itertools_names.contains(name.as_ref())
+            }
+            "attribute" => root_name(&function).is_some_and(|root| {
+                self.rng_vars.contains(&root) || self.itertools_names.contains(&root)
+            }),
             _ => false,
         }
     }
@@ -1539,6 +1581,19 @@ impl<'t> Function<'t> {
 /// to say what it checks, so the calls of a test file are left out.
 pub(super) fn facts(path: &Path, root: &Root) -> Facts {
     let mut facts = Facts::default();
+    let mut itertools_names = HashSet::new();
+    for node in root.root().dfs() {
+        if matches!(
+            node.kind().as_ref(),
+            "import_statement" | "import_from_statement"
+        ) {
+            for (bound, module) in imports_of(&node) {
+                if module == "itertools" || module.starts_with("itertools.") {
+                    itertools_names.insert(bound);
+                }
+            }
+        }
+    }
     let mut functions = Vec::new();
     for node in root.root().dfs() {
         if node.kind() == "function_definition" {
@@ -1549,7 +1604,7 @@ pub(super) fn facts(path: &Path, root: &Root) -> Facts {
                     node.end_pos().line() + 1,
                 ));
             }
-            functions.extend(Function::new(node));
+            functions.extend(Function::new(node, &itertools_names));
         }
     }
     let test = source::is_test(path);
