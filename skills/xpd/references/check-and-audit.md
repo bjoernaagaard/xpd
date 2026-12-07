@@ -6,7 +6,7 @@ Read this file when running `xpd check --audit`, `xpd check --plan` / `--apply-p
 ## Read-only audit gates (`xpd audit` / `xpd check --audit`)
 
 Audit mode aggregates `xpd check` diagnostics and `--since` regression deltas without executing
-project code. For recorded data-science review workflows and ledger debt, use `xpa audit`.
+project code. For recorded data-science review workflows and ledger debt, use `xpo audit`.
 
 | Question | Command | Fails (exit 1) when |
 | --- | --- | --- |

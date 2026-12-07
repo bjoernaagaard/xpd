@@ -3,7 +3,7 @@ title: Audit a repository
 description: Run a read-only static audit across xpd check diagnostics and --since git regression deltas.
 ---
 
-Run `xpd audit` (or `xpd check --audit`, `--strict-clean`, or `--since`) to roll up `xpd check` diagnostics and `--since` git regression deltas into one read-only report without executing project code. For recorded data-science review workflows and ledger debt, use `xpa audit`.
+Run `xpd audit` (or `xpd check --audit`, `--strict-clean`, or `--since`) to roll up `xpd check` diagnostics and `--since` git regression deltas into one read-only report without executing project code. For recorded data-science review workflows and ledger debt, use `xpo audit`.
 
 ```mermaid
 flowchart LR

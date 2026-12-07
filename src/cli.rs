@@ -543,20 +543,20 @@ pub fn run() -> ExitCode {
         Cmd::Charts { .. } => moved_command("charts", "xpv", "xpv look <file> / xpv init"),
         Cmd::Tables { .. } => moved_command("tables", "xpv", "xpv look <file> / xpv init"),
         Cmd::Views { .. } => moved_command("views", "xpv", "xpv look <file> / xpv init"),
-        Cmd::DataPrep { .. } => moved_command("data-prep", "xpa", "xpa data-prep"),
-        Cmd::TimeSeries { .. } => moved_command("time-series", "xpa", "xpa time-series"),
+        Cmd::DataPrep { .. } => moved_command("data-prep", "xpo", "xpo data-prep"),
+        Cmd::TimeSeries { .. } => moved_command("time-series", "xpo", "xpo time-series"),
         Cmd::FeatureEngineering { .. } => {
-            moved_command("feature-engineering", "xpa", "xpa feature-engineering")
+            moved_command("feature-engineering", "xpo", "xpo feature-engineering")
         }
-        Cmd::Modeling { .. } => moved_command("modeling", "xpa", "xpa modeling"),
-        Cmd::MathOpt { .. } => moved_command("math-opt", "xpa", "xpa math-opt"),
-        Cmd::Dspy { .. } => moved_command("dspy", "xpa", "xpa dspy"),
+        Cmd::Modeling { .. } => moved_command("modeling", "xpo", "xpo modeling"),
+        Cmd::MathOpt { .. } => moved_command("math-opt", "xpo", "xpo math-opt"),
+        Cmd::Dspy { .. } => moved_command("dspy", "xpo", "xpo dspy"),
         Cmd::Equiv {
             scripts,
             since,
             contract,
         } => command_result(equiv(&scripts, since.as_deref(), contract)),
-        Cmd::Quest { .. } => moved_command("quest", "xpa", "xpa quest"),
+        Cmd::Quest { .. } => moved_command("quest", "xpo", "xpo quest"),
         Cmd::Skill { json: false } => output::print_out(SKILL),
         Cmd::Skill { json: true } => output::print_out(&format!("{}\n", skills::to_json())),
         Cmd::Mcp { args } => mcp::run(&args),
@@ -1057,7 +1057,7 @@ fn print_category_summary(policy: &crate::category::Categories, report: &crate::
     }
 }
 
-/// Prints an explicit migration hint for a command spun off to `xpv` or `xpa`.
+/// Prints an explicit migration hint for a command spun off to `xpv` or `xpo`.
 fn moved_command(old: &str, tool: &str, replacement: &str) -> ExitCode {
     eprintln!(
         "xpd: `xpd {old}` moved to `{tool}` in xpd v10. Install `{tool}` (`uv tool install {tool}`) and run `{replacement}` instead."

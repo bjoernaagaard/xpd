@@ -30,7 +30,7 @@ unless you can say why the code is right. `xpd check <paths> --fix` writes safe 
 - When you make, change or review a chart, table or view, install `xpv` and run \
 `xpv look <file>` or `xpv init`.
 - For recorded data-science analysis workflows (`data-prep`, `time-series`, `feature-engineering`, \
-`modeling`, `math-opt`, `dspy`) or guided routing, install `xpa` and run `xpa quest` or `xpa audit`.
+`modeling`, `math-opt`, `dspy`) or guided routing, install `xpo` and run `xpo quest` or `xpo audit`.
 - After you refactor data logic, run `xpd equiv <script.py> --since HEAD`. The refactor is done \
 when it prints `"equivalent": true`.
 - To build a model from a data file, follow the `build_pipeline` prompt and call \

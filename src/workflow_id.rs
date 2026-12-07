@@ -19,7 +19,7 @@ impl fmt::Display for UnknownWorkflowError {
 
 impl std::error::Error for UnknownWorkflowError {}
 
-/// Workflow domain tags used to associate rule packs with `xpa` / `xpv` workflows.
+/// Workflow domain tags used to associate rule packs with `xpo` / `xpv` workflows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(crate) enum WorkflowId {
     Charts,

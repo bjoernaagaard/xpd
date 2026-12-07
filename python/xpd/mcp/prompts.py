@@ -86,7 +86,7 @@ def register_prompts(mcp: FastMCP, review_uri: str) -> None:
     @mcp.prompt(tags={"pipeline"})
     def build_pipeline(data: str, target: str, task: str = "") -> str:
         """Build a scikit-learn model from a data file, save it with its contract, and prove
-        with `xpd check`, `xpa modeling`, and `xpd equiv` that a new Python process predicts from
+        with `xpd check`, `xpo modeling`, and `xpd equiv` that a new Python process predicts from
         the saved file.
 
         Args:
@@ -137,7 +137,7 @@ Never install silently, and do not treat successful discovery as proof of instal
 5. Call `{ToolName.DISCOVERY_GATE}` with the three scripts as paths and the discovery record:
    the question as `{{"task": "{found}"}}`, the candidates you read, and the choice with its
    name, reason and symbols. Stop and fix the scripts when its gate fails.
-6. Run `xpd check train.py predict.py features.py`, `xpa modeling` on the project, and
+6. Run `xpd check train.py predict.py features.py`, `xpo modeling` on the project, and
    `xpd equiv train.py predict.py` to prove that the scripts have no lint errors and that a
    fresh process predicts the exact same `result` from the saved model.
 
