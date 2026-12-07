@@ -27,7 +27,9 @@ pre-commit:
             stage_fixed: true
           - name: ty check
             glob: ["python/**/*.py"]
-            run: ty check python
+            run: >-
+              uv run --no-project --python 3.13 --with 'fastmcp~=4.2.0' --with 'pyyaml>=6'
+              -- sh -c 'ty check --python "$(command -v python)" --extra-search-path "$(python -c "import fastmcp, pathlib; print(pathlib.Path(fastmcp.__file__).parents[1])")" python'
           - name: jactionlint
             glob: ".github/**/*.yml"
             run: jactionlint {staged_files}
