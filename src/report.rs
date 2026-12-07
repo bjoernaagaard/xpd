@@ -1,9 +1,15 @@
 //! The findings of one lint run, and how `check` and `hook` print them.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
+use std::fs;
+use std::ops::Range;
 use std::path::PathBuf;
 
 use crate::severity::Severity;
+use annotate_snippets::renderer::DecorStyle;
+use annotate_snippets::{AnnotationKind, Level, Renderer, Snippet};
+use anstyle::{AnsiColor, Style};
+use clap::ValueEnum;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -26,6 +32,15 @@ pub(crate) struct RelatedLocation {
     pub(crate) message: String,
 }
 
+/// Controls ANSI color and rich source-snippet rendering for text diagnostics.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, ValueEnum)]
+pub(crate) enum ColorChoice {
+    #[default]
+    Auto,
+    Always,
+    Never,
+}
+
 /// One thing a rule or a package check found.
 #[derive(Debug, Clone)]
 pub(crate) struct Issue {
@@ -34,6 +49,8 @@ pub(crate) struct Issue {
     pub(crate) file: PathBuf,
     /// `None` for an issue about the project as a whole, such as a missing package.
     pub(crate) position: Option<Position>,
+    /// Byte span in `file` for rich source-snippet rendering.
+    pub(crate) primary_span: Option<Range<usize>>,
     pub(crate) severity: Severity,
     pub(crate) message: String,
     /// `None` when the rule has no fix.
@@ -230,6 +247,74 @@ impl Report {
         json!({"fixed": self.fixed, "fixable": fixable, "issues": issues})
     }
 
+    /// Renders diagnostics as rustc-style annotated source snippets with ANSI styling.
+    pub(crate) fn render_rich(&self, allowed: Applicability) -> String {
+        use std::fmt::Write as _;
+
+        let renderer = Renderer::styled().decor_style(DecorStyle::Unicode);
+        let mut sources: HashMap<PathBuf, Option<String>> = HashMap::new();
+        let mut out = String::new();
+
+        for issue in &self.issues {
+            let level = match issue.severity {
+                Severity::Error => Level::ERROR,
+                Severity::Warning => Level::WARNING,
+                Severity::Info => Level::INFO,
+                Severity::Hint | Severity::Off => Level::NOTE,
+            };
+            let fix_badge = if issue.fixable(allowed) { " [*]" } else { "" };
+            let title = format!("{} [{}]{fix_badge}", issue.message, issue.id);
+            let title_el = level.primary_title(title);
+
+            let src_opt = sources
+                .entry(issue.file.clone())
+                .or_insert_with(|| fs::read_to_string(&issue.file).ok())
+                .as_deref();
+
+            let path_display = issue.file.display().to_string();
+            let mut group = if let Some(src) = src_opt
+                && let Some(span) = resolve_display_span(src, issue)
+            {
+                let snippet = Snippet::source(src)
+                    .path(&path_display)
+                    .annotation(AnnotationKind::Primary.span(span));
+                title_el.element(snippet)
+            } else {
+                title_el.element(Level::NOTE.message(issue.line(allowed)))
+            };
+
+            for rel in &issue.related {
+                let rel_place = match rel.position {
+                    Some(Position { line, column }) => {
+                        format!("{}:{line}:{column}", rel.file.display())
+                    }
+                    None => rel.file.display().to_string(),
+                };
+                group = group
+                    .element(Level::NOTE.message(format!("related: {rel_place}: {}", rel.message)));
+            }
+            if let Some(help) = &issue.help {
+                group = group.element(Level::HELP.message(format!("docs: {help}")));
+            }
+
+            let snippet_text = renderer.render(&[group]);
+            let _ = writeln!(out, "{snippet_text}\n");
+        }
+        out
+    }
+
+    /// Formats the summary line with ANSI emphasis.
+    pub(crate) fn styled_summary(&self, allowed: Applicability) -> String {
+        let plain = self.summary(allowed);
+        let accent = if self.issues.is_empty() {
+            Style::new().bold().fg_color(Some(AnsiColor::Green.into()))
+        } else {
+            Style::new().bold().fg_color(Some(AnsiColor::Yellow.into()))
+        };
+        let reset = Style::new();
+        format!("{accent}xpd:{reset} {plain}")
+    }
+
     /// For example `fixed 2, 3 issues, 1 fixable with --fix, 1 more with --fix --unsafe-fixes`.
     pub(crate) fn summary(&self, allowed: Applicability) -> String {
         let mut parts = Vec::new();
@@ -254,6 +339,36 @@ impl Report {
         }
         parts.join(", ")
     }
+}
+
+fn resolve_display_span(src: &str, issue: &Issue) -> Option<Range<usize>> {
+    if let Some(span) = &issue.primary_span
+        && span.start < span.end
+        && span.end <= src.len()
+        && src.is_char_boundary(span.start)
+        && src.is_char_boundary(span.end)
+    {
+        return Some(span.clone());
+    }
+    let pos = issue.position?;
+    let mut offset = 0usize;
+    for (idx, line) in src.split_inclusive('\n').enumerate() {
+        if idx + 1 == pos.line {
+            let trimmed = line.trim_end_matches(['\r', '\n']);
+            let col_byte = trimmed
+                .char_indices()
+                .nth(pos.column.saturating_sub(1))
+                .map_or(0, |(b, _)| b);
+            let start = offset + col_byte;
+            let end = (offset + trimmed.len()).max(start + 1).min(src.len());
+            if start < end && src.is_char_boundary(start) && src.is_char_boundary(end) {
+                return Some(start..end);
+            }
+            return None;
+        }
+        offset += line.len();
+    }
+    None
 }
 
 fn annotation_text(value: &str) -> String {

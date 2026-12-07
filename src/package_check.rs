@@ -182,6 +182,7 @@ pub(crate) fn missing(
                 category: crate::category::RuleCategory::Default(pack.default_category),
                 file: file.clone(),
                 position: None,
+                primary_span: None,
                 severity: SEVERITY,
                 message,
                 fix: None,

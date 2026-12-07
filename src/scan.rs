@@ -623,7 +623,13 @@ impl Found {
 
     pub(crate) fn issue(&self) -> Issue {
         let fix = self.fix.as_ref().map(|fix| fix.level).or(self.issue.fix);
+        let primary_span = self
+            .issue
+            .primary_span
+            .clone()
+            .or_else(|| (!self.range.is_empty()).then(|| self.range.clone()));
         Issue {
+            primary_span,
             fix,
             fix_plan: if fix.is_some() {
                 None
@@ -636,7 +642,12 @@ impl Found {
 
     pub(crate) fn into_issue(self) -> Issue {
         let fix = self.fix.map(|fix| fix.level).or(self.issue.fix);
+        let primary_span = self
+            .issue
+            .primary_span
+            .or_else(|| (!self.range.is_empty()).then_some(self.range));
         Issue {
+            primary_span,
             fix,
             fix_plan: if fix.is_some() {
                 None
@@ -648,12 +659,14 @@ impl Found {
     }
 
     pub(crate) fn invalid_rule(file: PathBuf, text: &str, message: String) -> Self {
+        let range = 0..text.lines().next().map_or(0, str::len);
         Self {
             issue: Issue {
                 id: RuleId::qualified(OWN_PACK, "invalid-rule"),
                 category: crate::category::RuleCategory::Bundled,
                 file,
                 position: Some(Position { line: 1, column: 1 }),
+                primary_span: (!range.is_empty()).then(|| range.clone()),
                 severity: Severity::Error,
                 message,
                 fix: None,
@@ -662,7 +675,7 @@ impl Found {
                 related: Vec::new(),
                 symbol: None,
             },
-            range: 0..text.lines().next().map_or(0, str::len),
+            range,
             fix: None,
             fix_plan: None,
         }
@@ -1141,6 +1154,7 @@ fn build_matched_issue(
             line: start.line() + 1,
             column: start.column(m) + 1,
         }),
+        primary_span: Some(m.range()),
         severity: rule.severity_under(ctx.catalog.style),
         message,
         fix: full
@@ -1370,6 +1384,7 @@ impl RustAnalyzerSink<'_> {
                     line: primary_line,
                     column: 1,
                 }),
+                primary_span: (!range.is_empty()).then(|| range.clone()),
                 severity: rule.severity_under(self.catalog.style),
                 message,
                 fix: None,

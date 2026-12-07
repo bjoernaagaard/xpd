@@ -17,6 +17,9 @@ name = "xpd"
 path = "src/main.rs"
 
 [dependencies]
+annotate-snippets = "0.12.18"
+anstream = "1.0.0"
+anstyle = "1.0.14"
 anyhow = "1.0.104"
 ast-grep-config = "0.51.3"
 ast-grep-core = "0.51.3"

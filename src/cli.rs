@@ -21,6 +21,7 @@ use crate::index::{self, Kind};
 use crate::lsp;
 use crate::mcp;
 use crate::output::{self, Format};
+use crate::report::ColorChoice;
 use crate::settings::Settings;
 use crate::skills;
 use crate::style::Style;
@@ -138,6 +139,9 @@ struct CheckArgs {
     /// Output format. Default: text on a terminal, json otherwise.
     #[arg(long, value_enum)]
     format: Option<CheckFormat>,
+    /// Control ANSI colors and rich source snippets for text diagnostics.
+    #[arg(long, value_enum, default_value_t = ColorChoice::Auto)]
+    color: ColorChoice,
     #[command(flatten)]
     fixes: FixArgs,
     /// Emit parameterized fix plans (JSON) for domain-judgment rules without editing files.
@@ -693,6 +697,7 @@ fn check(args: CheckArgs, default_format: Format) -> Result<ExitCode> {
     let CheckArgs {
         paths,
         format,
+        color,
         fixes: FixArgs {
             fix,
             review,
@@ -769,7 +774,7 @@ fn check(args: CheckArgs, default_format: Format) -> Result<ExitCode> {
     let root = std::env::current_dir()?;
     let filters = Filters { rules, severity };
     let (workspace, report) = run_lint_mode(root, config.as_deref(), &filters, &paths, fixes)?;
-    print_check_report(&report, format, allowed);
+    print_check_report(&report, format, allowed, color);
     if category_summary {
         let policy = catalog::load_categories(
             workspace
@@ -818,7 +823,12 @@ fn run_lint_mode(
     }
 }
 
-fn print_check_report(report: &crate::report::Report, format: CheckFormat, allowed: Applicability) {
+fn print_check_report(
+    report: &crate::report::Report,
+    format: CheckFormat,
+    allowed: Applicability,
+    color: ColorChoice,
+) {
     match format {
         CheckFormat::Json => println!("{}", report.to_json(allowed)),
         CheckFormat::Sarif => println!("{}", report.sarif()),
@@ -828,10 +838,32 @@ fn print_check_report(report: &crate::report::Report, format: CheckFormat, allow
             }
         }
         CheckFormat::Text => {
-            for i in &report.issues {
-                println!("{}", i.line(allowed));
+            let styled = match color {
+                ColorChoice::Always => true,
+                ColorChoice::Never => false,
+                ColorChoice::Auto => {
+                    io::stdout().is_terminal() && std::env::var_os("NO_COLOR").is_none()
+                }
+            };
+            if styled {
+                let choice = match color {
+                    ColorChoice::Always => anstream::ColorChoice::Always,
+                    ColorChoice::Auto => anstream::ColorChoice::Auto,
+                    ColorChoice::Never => anstream::ColorChoice::Never,
+                };
+                let mut out = anstream::AutoStream::new(io::stdout().lock(), choice);
+                let _ = std::io::Write::write_all(&mut out, report.render_rich(allowed).as_bytes());
+                let mut err = anstream::AutoStream::new(io::stderr().lock(), choice);
+                let _ = std::io::Write::write_all(
+                    &mut err,
+                    format!("{}\n", report.styled_summary(allowed)).as_bytes(),
+                );
+            } else {
+                for i in &report.issues {
+                    println!("{}", i.line(allowed));
+                }
+                eprintln!("xpd: {}", report.summary(allowed));
             }
-            eprintln!("xpd: {}", report.summary(allowed));
         }
     }
 }

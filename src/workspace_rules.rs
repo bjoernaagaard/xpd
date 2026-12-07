@@ -47,6 +47,8 @@ struct CachedWorkspaceIssue {
     category: RuleCategory,
     file: PathBuf,
     position: Option<Position>,
+    #[serde(default)]
+    primary_span: Option<std::ops::Range<usize>>,
     severity: Severity,
     message: String,
     #[serde(default)]
@@ -66,6 +68,7 @@ impl From<&Issue> for CachedWorkspaceIssue {
             category: issue.category,
             file: issue.file.clone(),
             position: issue.position,
+            primary_span: issue.primary_span.clone(),
             severity: issue.severity,
             message: issue.message.clone(),
             fix: issue.fix,
@@ -84,6 +87,7 @@ impl From<CachedWorkspaceIssue> for Issue {
             category: cached.category,
             file: cached.file,
             position: cached.position,
+            primary_span: cached.primary_span,
             severity: cached.severity,
             message: cached.message,
             fix: cached.fix,
@@ -613,6 +617,7 @@ fn build_workspace_issues(
             category: ctx.pack.rule_category(),
             file: primary_path.clone(),
             position: primary_line.map(|line| Position { line, column: 1 }),
+            primary_span: None,
             severity: rule.severity_under(ctx.catalog.style),
             message: diagnostic.message,
             fix,
