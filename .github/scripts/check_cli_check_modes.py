@@ -126,9 +126,7 @@ def check_workspace_modes(binary: str, env: dict[str, str], errors: list[str]) -
             env,
         )
         if plan_res.returncode != 0:
-            errors.append(
-                f"untangle `--plan` failed: rc={plan_res.returncode} {plan_res.stderr!r}"
-            )
+            errors.append(f"untangle `--plan` failed: rc={plan_res.returncode} {plan_res.stderr!r}")
             return
         ws_plans = json.loads(plan_res.stdout).get("plans", [])
         plan_rules = {pl.get("rule") for pl in ws_plans}
@@ -239,12 +237,10 @@ def check_zero_dead_zone(binary: str, env: dict[str, str], errors: list[str]) ->
     dead = [
         f"{item['package']}/{item['rule']}@{item['file']}:{item['line']}"
         for item in data.get("issues", [])
-        if item["package"] in ("optimize", "untangle")
-        and item.get("fix") is None
-        and item.get("fix_plan") is None
+        if item.get("fix") is None and item.get("fix_plan") is None
     ]
     if dead:
-        errors.append(f"dead-zone findings in optimize/untangle ({len(dead)}): {dead[:5]}")
+        errors.append(f"dead-zone findings in samples ({len(dead)}): {dead[:5]}")
     opt_planned = [
         item
         for item in data.get("issues", [])
@@ -268,6 +264,75 @@ def check_zero_dead_zone(binary: str, env: dict[str, str], errors: list[str]) ->
             )
 
 
+def check_config_ref_preservation(binary: str, env: dict[str, str], errors: list[str]) -> None:
+    with tempfile.TemporaryDirectory(prefix="xpd-config-ref-gate-") as tmp:
+        project = pathlib.Path(tmp)
+        (project / "pyproject.toml").write_text(
+            '[project]\nname = "dagdemo"\nversion = "0.1.0"\n'
+            '[tool.dagster]\nmodule_name = "pkg.definitions"\n',
+            encoding="utf-8",
+        )
+        (project / "workspace.yaml").write_text(
+            "load_from:\n  - python_module: pkg.definitions\n",
+            encoding="utf-8",
+        )
+        (project / "pipelines.yml").write_text(
+            "loaders:\n  - pkg.loaders:load_backfill\n",
+            encoding="utf-8",
+        )
+        pkg = project / "pkg"
+        pkg.mkdir()
+        (pkg / "__init__.py").write_text("", encoding="utf-8")
+        (pkg / "definitions.py").write_text(
+            "\n".join(f"X{i} = {i}" for i in range(15))
+            + "\ndef defs():\n    return 'pkg.loaders:load_backfill'\n",
+            encoding="utf-8",
+        )
+        (pkg / "loaders.py").write_text(
+            "def load_backfill():\n    return 1\n\ndef dead_fn():\n    return 2\n",
+            encoding="utf-8",
+        )
+        (pkg / "orphan.py").write_text(
+            "\n".join(f"Y{i} = {i}" for i in range(15)) + "\n",
+            encoding="utf-8",
+        )
+        res = run_cmd(
+            [binary, "check", str(project), "--fix", "--unsafe-fixes", "--format", "json"],
+            project,
+            env,
+        )
+        if res.returncode not in (0, 1):
+            errors.append(f"config-ref `--fix --unsafe-fixes` failed: rc={res.returncode}")
+            return
+        if not (pkg / "definitions.py").exists() or not (pkg / "orphan.py").exists():
+            errors.append("config-ref `--fix --unsafe-fixes` deleted a Python module")
+        loaders_text = (pkg / "loaders.py").read_text(encoding="utf-8")
+        if "def load_backfill" not in loaders_text or "def dead_fn" not in loaders_text:
+            errors.append("config-ref `--fix --unsafe-fixes` deleted a Python function")
+        issues = json.loads(res.stdout).get("issues", [])
+        if any(
+            i["rule"] == "orphaned-module" and pathlib.Path(i["file"]).name == "definitions.py"
+            for i in issues
+        ):
+            errors.append("false positive orphaned-module on Dagster-referenced definitions.py")
+        if any(
+            i["rule"] == "unreferenced" and "load_backfill" in i.get("message", "") for i in issues
+        ):
+            errors.append("false positive unreferenced on YAML-referenced load_backfill")
+        ruff_bin = shutil.which("ruff")
+        if ruff_bin:
+            ruff_res = run_cmd(
+                [ruff_bin, "check", "--select", "F821,E999", "--output-format", "json", str(pkg)],
+                project,
+                env,
+            )
+            ruff_issues = (
+                json.loads(ruff_res.stdout) if ruff_res.stdout.strip().startswith("[") else []
+            )
+            if ruff_issues:
+                errors.append(f"config-ref autofix introduced Ruff F821/E999 errors: {ruff_issues}")
+
+
 def main() -> int:
     drop_git_environment()
     default_xpd = (
@@ -281,11 +346,10 @@ def main() -> int:
     check_workspace_modes(binary, env, errors)
     check_plan_mode(binary, env, errors)
     check_zero_dead_zone(binary, env, errors)
+    check_config_ref_preservation(binary, env, errors)
     for error in errors:
         print(f"check gate: {error}", file=sys.stderr)
-    print(
-        f"check gate: 3-mode + workspace/plan + legacy doctor + dead-zone, {len(errors)} failures"
-    )
+    print(f"check gate: 3-mode + workspace/plan + config-refs + dead-zone, {len(errors)} failures")
     return 1 if errors else 0
 
 

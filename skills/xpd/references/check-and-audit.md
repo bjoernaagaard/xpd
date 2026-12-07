@@ -22,11 +22,15 @@ Audit flags conflict with `--fix`, `--review`, `--unsafe-fixes`, `--plan`, and `
 
 1. **Safe automatic fixes**: `xpd check <paths> --fix` rewrites verified behavior-preserving issues.
 2. **Unsafe automatic fixes**: `xpd check <paths> --fix --unsafe-fixes` adds rewrites that can
-   change edge-case behavior; inspect `git diff` after applying.
+   change edge-case behavior; inspect `git diff` after applying. It never deletes files or
+   definitions (`untangle/orphaned-module` and `untangle/unreferenced` require opt-in deletion
+   plans below).
 3. **Typed-hole fix plans**:
    - Inspect: `xpd check <paths> --plan --format json` (or MCP `fix_plan`).
    - Answer: build `{"answers": [{"plan_id": "...", "params": {...}, "file_sha256": "..."}]}` using
-     the emitted `holes`, `choices`, `evidence`, and `candidates`.
+     the emitted `holes`, `choices`, `evidence` (including `example` when no auto-default exists),
+     and `candidates`. Deletion plans (`untangle/orphaned-module`, `untangle/unreferenced`) require
+     explicit `"confirm_delete": true`.
    - Apply: `xpd check <paths> --apply-plan answers.json --format json` (or `-` on stdin, or MCP
      `fix_apply_plan`). Applies atomically through libcst validation and a rollback journal; stale
      `file_sha256` rolls back the entire batch.

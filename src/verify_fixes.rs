@@ -659,7 +659,15 @@ fn verify_package_check_plans(workspace: &Workspace, report: &mut Report) {
     }
 }
 
+fn has_stale_no_fix_prose(markdown: &str) -> bool {
+    let lower = markdown.to_ascii_lowercase();
+    lower.contains("no automatic fix")
+        || lower.contains("not automatically fixable")
+        || lower.contains("cannot be fixed automatically")
+}
+
 fn verify_catalog_fix_coverage(workspace: &Workspace, report: &mut Report) {
+    let mut checked_docs = std::collections::BTreeSet::new();
     for pack in &workspace.catalog.packs {
         for (idx, rule) in pack.rules.iter().enumerate() {
             let has_mode = !rule.config.fixer.is_empty()
@@ -675,6 +683,19 @@ fn verify_catalog_fix_coverage(workspace: &Workspace, report: &mut Report) {
                     kind: Kind::UnfixedRule,
                     detail: format!(
                         "rule {} (doc {idx}) has neither a fix nor a fixPlan",
+                        rule.id
+                    ),
+                });
+            } else if checked_docs.insert(rule.id.to_string())
+                && let Some(markdown) = pack.doc(rule.id.name())
+                && has_stale_no_fix_prose(markdown)
+            {
+                report.unfixed_rule_failures += 1;
+                report.failures.push(Failure {
+                    file: PathBuf::from(format!("rules/{}/{}.md", pack.module, rule.id.name())),
+                    kind: Kind::UnfixedRule,
+                    detail: format!(
+                        "rule {} doc still claims no automatic fix despite declared fix or fixPlan",
                         rule.id
                     ),
                 });
