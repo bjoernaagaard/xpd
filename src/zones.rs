@@ -24,6 +24,18 @@ impl Zone {
     pub(crate) fn is_generated_or_vendor(self) -> bool {
         matches!(self, Self::Generated | Self::Vendor)
     }
+
+    /// Lowercase label for this intent zone in JSON and text outputs.
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Self::Production => "production",
+            Self::Test => "test",
+            Self::Config => "config",
+            Self::Generated => "generated",
+            Self::Script => "script",
+            Self::Vendor => "vendor",
+        }
+    }
 }
 
 /// Maximum lines at the top of a file inspected for generated-code markers.

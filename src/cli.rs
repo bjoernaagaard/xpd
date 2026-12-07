@@ -373,6 +373,22 @@ struct AuditCmdArgs {
     jobs: Option<NonZeroUsize>,
 }
 
+#[derive(Debug, clap::Args)]
+struct MapCmdArgs {
+    /// Files or directories to map (directories respect .gitignore).
+    #[arg(default_value = ".")]
+    paths: Vec<PathBuf>,
+    /// Line count threshold for flagging oversized modules in summary leads.
+    #[arg(long, default_value_t = 500)]
+    oversized_lines: usize,
+    /// Output format. Default: text on a terminal, json otherwise.
+    #[arg(long, value_enum)]
+    format: Option<Format>,
+    /// Maximum worker threads for file scanning.
+    #[arg(short, long, value_name = "N")]
+    jobs: Option<NonZeroUsize>,
+}
+
 #[derive(Debug, Subcommand)]
 enum Cmd {
     /// Find libraries, rules, recipes, or inspect an exact symbol signature without importing Python.
@@ -407,6 +423,8 @@ enum Cmd {
     ApplyPlan(ApplyPlanCmdArgs),
     /// Read-only static lint health and `--since` regression rollup.
     Audit(AuditCmdArgs),
+    /// Print a deterministic structural map of Python modules, imports, entrypoints, and cleanup leads.
+    Map(MapCmdArgs),
     /// Check that two scripts produce an equal `result` (`DataFrame` or Series). Needs pandas.
     ///
     /// With `--since`, name one script, and xpd compares it with the version of the same file
@@ -527,6 +545,7 @@ pub fn run() -> ExitCode {
             Cmd::Plan(args) => args.jobs,
             Cmd::ApplyPlan(args) => args.jobs,
             Cmd::Audit(args) => args.jobs,
+            Cmd::Map(args) => args.jobs,
             _ => None,
         };
         if let Err(error) = configure_thread_pool(requested_jobs) {
@@ -540,6 +559,7 @@ pub fn run() -> ExitCode {
         Cmd::Plan(args) => command_result(run_plan_cmd(args)),
         Cmd::ApplyPlan(args) => command_result(run_apply_plan_cmd(args, default_format)),
         Cmd::Audit(args) => command_result(run_audit_cmd(args, default_format)),
+        Cmd::Map(args) => command_result(run_map_cmd(args, default_format)),
         Cmd::Find(args) => unit_result(find(args, default_format)),
         Cmd::Present { .. } => moved_command("present", "xpv", "xpv look / xpv init / xpv book"),
         Cmd::Charts { .. } => moved_command("charts", "xpv", "xpv look <file> / xpv init"),
@@ -873,6 +893,14 @@ fn run_audit_cmd(args: AuditCmdArgs, default_format: Format) -> Result<ExitCode>
         since: args.since,
         fail_on_regression: args.fail_on_regression,
         strict_clean: args.strict_clean,
+    }
+    .run(args.format.unwrap_or(default_format))
+}
+
+fn run_map_cmd(args: MapCmdArgs, default_format: Format) -> Result<ExitCode> {
+    crate::map::MapOptions {
+        paths: args.paths,
+        oversized_lines: args.oversized_lines,
     }
     .run(args.format.unwrap_or(default_format))
 }
@@ -1393,6 +1421,7 @@ fn uses_thread_pool(cmd: &Cmd) -> bool {
         | Cmd::Plan(_)
         | Cmd::ApplyPlan(_)
         | Cmd::Audit(_)
+        | Cmd::Map(_)
         | Cmd::Catalog(_)
         | Cmd::Lsp => true,
         Cmd::Find(_)

@@ -85,9 +85,18 @@ impl<'m> ModuleImportGraph<'m> {
             .count()
     }
 
-    /// Each group of modules that import one another eagerly at module level, found as the
-    /// strongly connected parts of the eager import graph.
-    pub(super) fn cycles(&self) -> Vec<Finding> {
+    /// Indices of surveyed modules imported by `module`.
+    pub(super) fn imported_indices(&self, module: usize) -> Vec<usize> {
+        self.imports[module].keys().copied().collect()
+    }
+
+    /// Indices of surveyed modules that import `module`.
+    pub(super) fn importer_indices(&self, module: usize) -> &[usize] {
+        &self.importers[module]
+    }
+
+    /// Strongly connected eager import cycles as sorted module index groups.
+    pub(super) fn cycle_groups(&self) -> Vec<Vec<usize>> {
         let mut state = Tarjan {
             imports: &self.eager_imports,
             order: vec![None; self.modules.len()],
@@ -102,7 +111,9 @@ impl<'m> ModuleImportGraph<'m> {
                 state.visit(module);
             }
         }
-        (state.parts.into_iter())
+        state
+            .parts
+            .into_iter()
             .filter(|part| {
                 part.len() > 1
                     && !part.iter().all(|&module| {
@@ -112,6 +123,17 @@ impl<'m> ModuleImportGraph<'m> {
             })
             .map(|mut part| {
                 part.sort_unstable();
+                part
+            })
+            .collect()
+    }
+
+    /// Each group of modules that import one another eagerly at module level, found as the
+    /// strongly connected parts of the eager import graph.
+    pub(super) fn cycles(&self) -> Vec<Finding> {
+        self.cycle_groups()
+            .into_iter()
+            .map(|part| {
                 let places = (part.iter())
                     .map(|&module| {
                         let line = (self.eager_imports[module].iter())

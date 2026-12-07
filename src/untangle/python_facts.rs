@@ -31,6 +31,10 @@ pub(super) struct ModuleFacts {
     pub(super) zone: Zone,
     pub(super) module_name: Option<String>,
     pub(super) loc: usize,
+    #[serde(default)]
+    pub(super) statements: usize,
+    #[serde(default)]
+    pub(super) doc: Option<String>,
     pub(super) has_dunder_all: bool,
     pub(super) has_main_guard: bool,
     pub(super) is_facade: bool,
@@ -95,6 +99,63 @@ pub(super) fn node_line(node: &Node<'_>) -> usize {
     node.start_pos().line() + 1
 }
 
+/// Counts executable Python statements in a parsed module, skipping comments and docstrings.
+fn count_module_statements(root: &Node<'_>) -> usize {
+    let mut total = 0;
+    for node in root.dfs() {
+        let kind = node.kind();
+        if matches!(
+            kind.as_ref(),
+            "expression_statement"
+                | "return_statement"
+                | "delete_statement"
+                | "raise_statement"
+                | "pass_statement"
+                | "break_statement"
+                | "continue_statement"
+                | "global_statement"
+                | "nonlocal_statement"
+                | "assert_statement"
+                | "import_statement"
+                | "import_from_statement"
+                | "future_import_statement"
+                | "type_alias_statement"
+                | "exec_statement"
+                | "print_statement"
+                | "if_statement"
+                | "for_statement"
+                | "while_statement"
+                | "with_statement"
+                | "try_statement"
+                | "match_statement"
+                | "function_definition"
+                | "class_definition"
+        ) && !crate::python_ast::is_docstring(&node)
+        {
+            total += 1;
+        }
+    }
+    total
+}
+
+/// Extracts the first non-empty summary line of a module's leading docstring, if present.
+fn module_doc_summary(root: &Node<'_>) -> Option<String> {
+    let first = root
+        .named_children()
+        .find(|child| !child.kind().contains("comment"))?;
+    if first.kind() != "expression_statement" {
+        return None;
+    }
+    let string_node = first.named_children().next()?;
+    let raw = crate::syntax::python_string_literal(&string_node)?;
+    let line = raw.lines().map(str::trim).find(|line| !line.is_empty())?;
+    let mut summary: String = line.chars().take(88).collect();
+    if line.chars().count() > 88 {
+        summary.push_str("...");
+    }
+    Some(summary)
+}
+
 /// Extracts syntax, import, call, branch, and local finding facts for one Python module.
 pub(super) fn extract_module_facts(
     path: &Path,
@@ -110,6 +171,8 @@ pub(super) fn extract_module_facts(
         zone,
         module_name: imports::module_name(path, &exists),
         loc: text.lines().count(),
+        statements: count_module_statements(&module_root),
+        doc: module_doc_summary(&module_root),
         has_dunder_all: top_summary.has_dunder_all,
         has_main_guard: top_summary.has_main_guard,
         is_facade: top_summary.is_facade,

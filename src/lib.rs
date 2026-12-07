@@ -27,6 +27,7 @@ mod journal;
 mod key_guarantees;
 mod lookalikes;
 mod lsp;
+mod map;
 mod math_opt_static;
 mod mcp;
 mod model_checks;
