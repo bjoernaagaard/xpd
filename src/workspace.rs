@@ -506,7 +506,12 @@ pub(crate) fn attach_workspace_rules(
 ) -> Result<Scanned> {
     use rayon::prelude::*;
 
-    if !paths.iter().any(|path| root.join(path).is_dir()) {
+    let has_dir = paths.iter().any(|path| root.join(path).is_dir());
+    let has_py_ws_candidates = scanned.issues.iter().any(|issue| {
+        issue.fix == Some(Applicability::Unsafe)
+            && crate::fix_spec::is_python_workspace_fix_rule(issue.id.package(), issue.id.name())
+    });
+    if !has_dir && !has_py_ws_candidates {
         return Ok(scanned);
     }
     let loaded;
@@ -525,13 +530,37 @@ pub(crate) fn attach_workspace_rules(
             .collect::<Vec<_>>();
         &loaded
     };
+    if has_py_ws_candidates {
+        let ws_root = crate::fix_plan::workspace::project_root(root, paths)
+            .unwrap_or_else(|_| root.to_path_buf());
+        if has_dir {
+            crate::fix_plan::workspace::reconcile_workspace_fixes(
+                root,
+                files,
+                sources,
+                &mut scanned.issues,
+            );
+        } else if let Ok(all_py) = crate::fix_plan::files::collect_python_files(&ws_root) {
+            let ws_files: Vec<PathBuf> = all_py
+                .iter()
+                .map(|p| p.strip_prefix(&ws_root).unwrap_or(p).to_path_buf())
+                .collect();
+            let ws_sources: Vec<Option<String>> = all_py
+                .par_iter()
+                .map(|p| std::fs::read_to_string(p).ok())
+                .collect();
+            crate::fix_plan::workspace::reconcile_workspace_fixes(
+                &ws_root,
+                &ws_files,
+                &ws_sources,
+                &mut scanned.issues,
+            );
+        }
+    }
+    if !has_dir {
+        return Ok(scanned);
+    }
     let pass = crate::workspace_rules::run(root, paths, catalog, files, sources)?;
-    crate::fix_plan::workspace::reconcile_workspace_fixes(
-        root,
-        files,
-        sources,
-        &mut scanned.issues,
-    );
     if !pass.issues.is_empty() {
         scanned.issues.extend(pass.issues);
     }

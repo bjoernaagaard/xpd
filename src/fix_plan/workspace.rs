@@ -214,6 +214,7 @@ fn run_workspace_passes(
                 .collect(),
         );
         let cache = crate::scan::ScanCache::new(&py_catalog);
+        let mut index = WorkspaceIndex::build(sources);
         for _ in 0..10 {
             let mut progressed = false;
             for path in selected {
@@ -248,15 +249,27 @@ fn run_workspace_passes(
                                             | "import_from_statement"
                                     )
                             })?;
-                            plan(sources, &disk, tree, f.id().name(), &matched)
-                                .map(|e| (f.id().to_string(), e))
+                            plan_with_index(
+                                sources,
+                                Some(&index),
+                                &disk,
+                                tree,
+                                f.id().name(),
+                                &matched,
+                            )
+                            .map(|e| (f.id().to_string(), e))
                         })
                     else {
                         break;
                     };
+                    let mut touched = Vec::with_capacity(edits.len());
                     for (file, changes) in edits {
                         let before = sources.get_mut(&file).context("missing workspace source")?;
                         *before = syntax::parse(&apply_byte_edits(before.source(), changes));
+                        touched.push(file);
+                    }
+                    for file in touched {
+                        index.reindex_file(&file, sources);
                     }
                     record(&rule_id);
                     progressed = true;
@@ -502,6 +515,124 @@ pub(crate) fn can_plan_locally(tree: &Root, rule: &str, n: &Node<'_>) -> bool {
     }
 }
 
+struct WorkspaceIndex {
+    importers_of: BTreeMap<PathBuf, BTreeSet<PathBuf>>,
+    attr_files: BTreeMap<String, BTreeSet<PathBuf>>,
+    file_imports: BTreeMap<PathBuf, Vec<PathBuf>>,
+    file_attrs: BTreeMap<PathBuf, Vec<String>>,
+}
+
+impl WorkspaceIndex {
+    fn build(sources: &Sources) -> Self {
+        let mut idx = Self {
+            importers_of: BTreeMap::new(),
+            attr_files: BTreeMap::new(),
+            file_imports: BTreeMap::new(),
+            file_attrs: BTreeMap::new(),
+        };
+        for file in sources.keys() {
+            idx.reindex_file(file, sources);
+        }
+        idx
+    }
+
+    fn reindex_file(&mut self, file: &Path, sources: &Sources) {
+        if let Some(prev_targets) = self.file_imports.remove(file) {
+            for target in prev_targets {
+                if let Some(set) = self.importers_of.get_mut(&target) {
+                    set.remove(file);
+                }
+            }
+        }
+        if let Some(prev_attrs) = self.file_attrs.remove(file) {
+            for attr in prev_attrs {
+                if let Some(set) = self.attr_files.get_mut(&attr) {
+                    set.remove(file);
+                }
+            }
+        }
+        let Some(tree) = sources.get(file) else {
+            return;
+        };
+        let mut targets = BTreeSet::new();
+        let mut attrs = BTreeSet::new();
+        for imported in imports::imported_with(file, tree, |p| sources.contains_key(p)) {
+            targets.insert(imported.module);
+        }
+        for node in tree.root().dfs() {
+            match node.kind().as_ref() {
+                "import_from_statement" => {
+                    if let Some(target) =
+                        imports::resolve_from_module(file, &node, &|p| sources.contains_key(p))
+                    {
+                        targets.insert(target);
+                    }
+                }
+                "attribute" => {
+                    if let Some(attr) = node.field("attribute")
+                        && attr.kind() == "identifier"
+                    {
+                        attrs.insert(attr.text().into_owned());
+                    }
+                }
+                _ => {}
+            }
+        }
+        for target in &targets {
+            self.importers_of
+                .entry(target.clone())
+                .or_default()
+                .insert(file.to_path_buf());
+        }
+        for attr in &attrs {
+            self.attr_files
+                .entry(attr.clone())
+                .or_default()
+                .insert(file.to_path_buf());
+        }
+        self.file_imports
+            .insert(file.to_path_buf(), targets.into_iter().collect());
+        self.file_attrs
+            .insert(file.to_path_buf(), attrs.into_iter().collect());
+    }
+
+    fn candidate_callers(&self, module: &Path, old: &str) -> BTreeSet<PathBuf> {
+        let mut out = self.importers_of.get(module).cloned().unwrap_or_default();
+        if let Some(files) = self.attr_files.get(old) {
+            out.extend(files.iter().cloned());
+        }
+        out
+    }
+}
+
+fn find_node_at(node: Node<'_>, line: usize, col: usize) -> Option<Node<'_>> {
+    let start = node.start_pos();
+    let end = node.end_pos();
+    if line < start.line() + 1 || line > end.line() + 1 {
+        return None;
+    }
+    if start.line() + 1 == line
+        && start.column(&node) + 1 == col
+        && matches!(
+            node.kind().as_ref(),
+            "aliased_import"
+                | "assignment"
+                | "type_alias_statement"
+                | "function_definition"
+                | "class_definition"
+                | "import_from_statement"
+        )
+    {
+        return Some(node);
+    }
+    for child in node.children() {
+        if let Some(found) = find_node_at(child, line, col) {
+            return Some(found);
+        }
+    }
+    None
+}
+
 /// Demotes workspace Python issues whose cross-file planner declines to `fix: None` + `RefactorBrief`.
 pub(crate) fn reconcile_workspace_fixes(
     root: &Path,
@@ -528,6 +659,7 @@ pub(crate) fn reconcile_workspace_fixes(
             Some((abs, syntax::parse(text)))
         })
         .collect();
+    let index = WorkspaceIndex::build(&parsed_sources);
     for issue in issues.iter_mut() {
         if issue.fix != Some(Applicability::Unsafe)
             || !crate::fix_spec::is_python_workspace_fix_rule(issue.id.package(), issue.id.name())
@@ -540,20 +672,15 @@ pub(crate) fn reconcile_workspace_fixes(
             .position
             .and_then(|pos| {
                 let tree = parsed_sources.get(&abs)?;
-                let matched = tree.root().dfs().find(|n| {
-                    n.start_pos().line() + 1 == pos.line
-                        && n.start_pos().column(n) + 1 == pos.column
-                        && matches!(
-                            n.kind().as_ref(),
-                            "aliased_import"
-                                | "assignment"
-                                | "type_alias_statement"
-                                | "function_definition"
-                                | "class_definition"
-                                | "import_from_statement"
-                        )
-                })?;
-                plan(&parsed_sources, &abs, tree, issue.id.name(), &matched)
+                let matched = find_node_at(tree.root(), pos.line, pos.column)?;
+                plan_with_index(
+                    &parsed_sources,
+                    Some(&index),
+                    &abs,
+                    tree,
+                    issue.id.name(),
+                    &matched,
+                )
             })
             .is_some();
         if !feasible {
@@ -565,13 +692,20 @@ pub(crate) fn reconcile_workspace_fixes(
     }
 }
 
-fn plan(sources: &Sources, path: &Path, tree: &Root, rule: &str, n: &Node<'_>) -> Option<Edits> {
+fn plan_with_index(
+    sources: &Sources,
+    index: Option<&WorkspaceIndex>,
+    path: &Path,
+    tree: &Root,
+    rule: &str,
+    n: &Node<'_>,
+) -> Option<Edits> {
     if dynamic(tree) {
         return None;
     }
     match (rule, n.kind().as_ref()) {
         ("wildcard-import", "import_from_statement") => {
-            let edits = wildcard(sources, path, tree, n)?;
+            let edits = wildcard(sources, index, path, tree, n)?;
             Some(BTreeMap::from([(path.to_owned(), edits)]))
         }
         ("import-alias", "aliased_import") => {
@@ -590,7 +724,7 @@ fn plan(sources: &Sources, path: &Path, tree: &Root, rule: &str, n: &Node<'_>) -
             let mut edits = references(tree, &old, &new, &n.range())?;
             edits.push(edit(n, &new));
             export_strings(tree, &old, &new, &mut edits)?;
-            if imported_elsewhere(sources, path, &old) {
+            if imported_elsewhere(sources, index, path, &old) {
                 return None;
             }
             Some(BTreeMap::from([(path.to_owned(), edits)]))
@@ -598,7 +732,7 @@ fn plan(sources: &Sources, path: &Path, tree: &Root, rule: &str, n: &Node<'_>) -
         ("symbol-alias", "assignment" | "type_alias_statement" | "class_definition")
         | ("module-private-name", "assignment" | "function_definition" | "class_definition")
         | ("pass-through-function", "function_definition") => {
-            rename_definition(sources, path, tree, rule, n)
+            rename_definition(sources, index, path, tree, rule, n)
         }
         _ => None,
     }
@@ -685,6 +819,7 @@ fn rename_definition_local(
 
 fn rename_definition(
     sources: &Sources,
+    index: Option<&WorkspaceIndex>,
     path: &Path,
     tree: &Root,
     rule: &str,
@@ -692,10 +827,22 @@ fn rename_definition(
 ) -> Option<Edits> {
     let (old, new, edits) = rename_definition_local(tree, rule, n)?;
     let mut changes = BTreeMap::from([(path.to_owned(), edits)]);
-    for (file, caller) in sources {
-        let edits = caller_edits(sources, file, caller, path, &old, &new)?;
-        if !edits.is_empty() {
-            changes.entry(file.clone()).or_default().extend(edits);
+    if let Some(idx) = index {
+        for file in idx.candidate_callers(path, &old) {
+            let Some(caller) = sources.get(&file) else {
+                continue;
+            };
+            let edits = caller_edits(sources, Some(idx), &file, caller, path, &old, &new)?;
+            if !edits.is_empty() {
+                changes.entry(file).or_default().extend(edits);
+            }
+        }
+    } else {
+        for (file, caller) in sources {
+            let edits = caller_edits(sources, None, file, caller, path, &old, &new)?;
+            if !edits.is_empty() {
+                changes.entry(file.clone()).or_default().extend(edits);
+            }
         }
     }
     Some(changes)
@@ -932,7 +1079,13 @@ fn implicit_exports(tree: &Root) -> Option<BTreeSet<String>> {
     Some(names)
 }
 
-fn wildcard(sources: &Sources, path: &Path, tree: &Root, n: &Node<'_>) -> Option<Vec<ByteEdit>> {
+fn wildcard(
+    sources: &Sources,
+    index: Option<&WorkspaceIndex>,
+    path: &Path,
+    tree: &Root,
+    n: &Node<'_>,
+) -> Option<Vec<ByteEdit>> {
     if !top(n)
         || tree
             .root()
@@ -969,128 +1122,212 @@ fn wildcard(sources: &Sources, path: &Path, tree: &Root, n: &Node<'_>) -> Option
         }
         if read {
             used.push(name);
-        } else if imported_elsewhere(sources, path, &name) {
+        } else if imported_elsewhere(sources, index, path, &name) {
             return None;
         }
     }
     (!used.is_empty()).then(|| vec![edit(&star, &used.join(", "))])
 }
 
-fn imported_elsewhere(sources: &Sources, module: &Path, name: &str) -> bool {
+fn module_leaf(module: &Path) -> Option<&str> {
+    module.file_stem().and_then(|s| s.to_str()).map(|stem| {
+        if stem == "__init__" {
+            module
+                .parent()
+                .and_then(|p| p.file_name())
+                .and_then(|s| s.to_str())
+                .unwrap_or(stem)
+        } else {
+            stem
+        }
+    })
+}
+
+fn imported_elsewhere(
+    sources: &Sources,
+    index: Option<&WorkspaceIndex>,
+    module: &Path,
+    name: &str,
+) -> bool {
+    let checks_file = |path: &Path, tree: &Root| {
+        imports::imported_with(path, tree, |p| sources.contains_key(p))
+            .iter()
+            .any(|i| {
+                i.module == module
+                    && (i.name.as_deref() == Some(name)
+                        || i.name.is_none() && identifiers(tree, name).any(|n| label(&n)))
+            })
+            || tree
+                .root()
+                .dfs()
+                .filter(|n| {
+                    n.kind() == "import_from_statement"
+                        && n.children().any(|c| c.kind() == "wildcard_import")
+                })
+                .any(|n| {
+                    imports::resolve_from_module(path, &n, &|p| sources.contains_key(p)).as_deref()
+                        == Some(module)
+                })
+    };
+    if let Some(idx) = index {
+        return idx
+            .importers_of
+            .get(module)
+            .into_iter()
+            .flatten()
+            .filter(|p| p.as_path() != module)
+            .any(|path| {
+                sources
+                    .get(path)
+                    .is_some_and(|tree| checks_file(path, tree))
+            });
+    }
+    let mod_leaf = module_leaf(module);
     sources
         .iter()
         .filter(|(p, _)| p.as_path() != module)
-        .any(|(path, tree)| {
-            imports::imported_with(path, tree, |p| sources.contains_key(p))
-                .iter()
-                .any(|i| {
-                    i.module == module
-                        && (i.name.as_deref() == Some(name)
-                            || i.name.is_none() && identifiers(tree, name).any(|n| label(&n)))
-                })
-                || tree
-                    .root()
-                    .dfs()
-                    .filter(|n| {
-                        n.kind() == "import_from_statement"
-                            && n.children().any(|c| c.kind() == "wildcard_import")
-                    })
-                    .any(|n| {
-                        imports::resolve_from_module(path, &n, &|p| sources.contains_key(p))
-                            .as_deref()
-                            == Some(module)
-                    })
+        .filter(|(_, tree)| {
+            let src = tree.source();
+            src.contains(name)
+                || src.contains("import *")
+                || mod_leaf.is_some_and(|leaf| src.contains(leaf))
         })
+        .any(|(path, tree)| checks_file(path, tree))
 }
 
-fn caller_edits(
+struct RenameTarget<'a> {
+    module: &'a Path,
+    old: &'a str,
+    new: &'a str,
+}
+
+fn caller_from_import_edits(
     sources: &Sources,
+    index: Option<&WorkspaceIndex>,
     file: &Path,
     tree: &Root,
-    module: &Path,
-    old: &str,
-    new: &str,
-) -> Option<Vec<ByteEdit>> {
-    let mut edits = Vec::new();
+    target: &RenameTarget<'_>,
+    edits: &mut Vec<ByteEdit>,
+) -> Option<()> {
+    let has_old = tree.source().contains(target.old);
     for stmt in tree
         .root()
         .dfs()
         .filter(|n| n.kind() == "import_from_statement")
     {
         if imports::resolve_from_module(file, &stmt, &|p| sources.contains_key(p)).as_deref()
-            != Some(module)
+            != Some(target.module)
         {
             continue;
         }
         if stmt.children().any(|c| c.kind() == "wildcard_import") {
             return None;
         }
+        if !has_old {
+            continue;
+        }
         for item in stmt.field_children("name") {
             let name = item.field("name").unwrap_or_else(|| item.clone());
-            if name.text() != old {
+            if name.text() != target.old {
                 continue;
             }
             if !top(&stmt) || dynamic(tree) {
                 return None;
             }
             if item.field("alias").is_none() {
-                if collides(tree, new, &item.range())
-                    || imported_elsewhere(sources, file, old)
+                if collides(tree, target.new, &item.range())
+                    || imported_elsewhere(sources, index, file, target.old)
                     || tree.root().dfs().any(|n| n.kind() == "wildcard_import")
                 {
                     return None;
                 }
-                edits.extend(references(tree, old, new, &item.range())?);
-                export_strings(tree, old, new, &mut edits)?;
+                edits.extend(references(tree, target.old, target.new, &item.range())?);
+                export_strings(tree, target.old, target.new, edits)?;
             }
-            edits.push(edit(&name, new));
+            edits.push(edit(&name, target.new));
         }
+    }
+    Some(())
+}
+
+fn caller_edits(
+    sources: &Sources,
+    index: Option<&WorkspaceIndex>,
+    file: &Path,
+    tree: &Root,
+    module: &Path,
+    old: &str,
+    new: &str,
+) -> Option<Vec<ByteEdit>> {
+    let src = tree.source();
+    let has_old = src.contains(old);
+    let has_star = src.contains("import *");
+    let has_dynamic_word = src.contains("eval")
+        || src.contains("exec")
+        || src.contains("locals")
+        || src.contains("globals")
+        || src.contains("vars");
+    if !has_old && !has_star && !has_dynamic_word {
+        return Some(Vec::new());
+    }
+    let mut edits = Vec::new();
+    let target = RenameTarget { module, old, new };
+    if has_old || has_star {
+        caller_from_import_edits(sources, index, file, tree, &target, &mut edits)?;
     }
     let mut resolved_members = BTreeSet::new();
-    for i in imports::imported_with(file, tree, |p| sources.contains_key(p))
-        .iter()
-        .filter(|i| i.module == module && i.name.is_none())
-    {
-        if dynamic(tree)
-            || tree
-                .root()
-                .dfs()
-                .any(|n| syntax::string_literal(&n).as_deref() == Some(old))
+    if (has_old || has_dynamic_word) && module_leaf(module).is_none_or(|leaf| src.contains(leaf)) {
+        for i in imports::imported_with(file, tree, |p| sources.contains_key(p))
+            .iter()
+            .filter(|i| i.module == module && i.name.is_none())
         {
-            return None;
-        }
-        let head = i.bound.split('.').next()?;
-        if identifiers(tree, head)
-            .any(|n| binds(&n) && (!imported_name(&n) || n.start_pos().line() + 1 != i.line))
-        {
-            return None;
-        }
-        for n in identifiers(tree, old).filter(|n| {
-            n.parent().is_some_and(|p| {
-                p.kind() == "attribute"
-                    && p.field("object").is_some_and(|obj| obj.text() == i.bound)
-            }) && label(n)
-        }) {
-            if i.scope != imports::ImportScope::TopLevel {
+            if dynamic(tree)
+                || (has_old
+                    && tree
+                        .root()
+                        .dfs()
+                        .any(|n| syntax::string_literal(&n).as_deref() == Some(old)))
+            {
                 return None;
             }
-            let attr = n.parent()?;
-            if attr.parent().is_some_and(|p| {
-                p.kind() == "delete_statement"
-                    || p.field("left")
-                        .is_some_and(|left| left.range() == attr.range())
+            if !has_old {
+                continue;
+            }
+            let head = i.bound.split('.').next()?;
+            if identifiers(tree, head)
+                .any(|n| binds(&n) && (!imported_name(&n) || n.start_pos().line() + 1 != i.line))
+            {
+                return None;
+            }
+            for n in identifiers(tree, old).filter(|n| {
+                n.parent().is_some_and(|p| {
+                    p.kind() == "attribute"
+                        && p.field("object").is_some_and(|obj| obj.text() == i.bound)
+                }) && label(n)
             }) {
-                return None;
+                if i.scope != imports::ImportScope::TopLevel {
+                    return None;
+                }
+                let attr = n.parent()?;
+                if attr.parent().is_some_and(|p| {
+                    p.kind() == "delete_statement"
+                        || p.field("left")
+                            .is_some_and(|left| left.range() == attr.range())
+                }) {
+                    return None;
+                }
+                resolved_members.insert(n.range().start);
+                edits.push(edit(&n, new));
             }
-            resolved_members.insert(n.range().start);
-            edits.push(edit(&n, new));
         }
     }
-    if identifiers(tree, old).any(|n| {
-        n.parent().is_some_and(|p| p.kind() == "attribute")
-            && label(&n)
-            && !resolved_members.contains(&n.range().start)
-    }) {
+    if has_old
+        && identifiers(tree, old).any(|n| {
+            n.parent().is_some_and(|p| p.kind() == "attribute")
+                && label(&n)
+                && !resolved_members.contains(&n.range().start)
+        })
+    {
         return None;
     }
     Some(edits)
