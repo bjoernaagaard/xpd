@@ -1455,7 +1455,13 @@ fn push_optimize_and_harden(
     if optimize_pass == OptimizePass::Run
         && let Some((pack, rules)) = active_pack_rules(catalog, "optimize")
     {
-        for finding in crate::optimize::check_file(file.path, language, parsed.root) {
+        let findings = crate::optimize::check_file(file.path, language, parsed.root);
+        let mut used_names = if !findings.is_empty() && language == SupportLang::Python {
+            crate::rewrite::native_fixes::collect_identifiers(parsed.root)
+        } else {
+            std::collections::BTreeSet::new()
+        };
+        for finding in findings {
             let primary_line = finding.lines.first().copied().unwrap_or(1);
             if finding.rule == "materialized-for-one"
                 && line_has_any_rule(
@@ -1478,6 +1484,7 @@ fn push_optimize_and_harden(
                     src,
                     &finding.lines,
                     &finding.spans,
+                    &mut used_names,
                 )
                 .filter(|f| edits.includes(f.level));
                 let fix_plan = fix
