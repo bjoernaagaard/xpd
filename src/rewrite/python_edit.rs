@@ -8,7 +8,7 @@ use super::scope::{replace_ranges, scope_allows_rewrite};
 use crate::names::{
     FileIndex, import_binding, imported_at, is_bound, is_identifier_named, statement_around,
 };
-use crate::syntax::{Node, keyword_arg, string_literal};
+use crate::syntax::{Node, keyword_arg, python_string_literal};
 use crate::text_edit::Replacement;
 
 /// Positional and keyword arguments extracted from a Python call expression.
@@ -659,7 +659,7 @@ pub(super) fn substitute_identifier(node: &Node<'_>, source: &str, from: &str, t
 
 /// Rewrites a string literal's file extension when it ends with one of `exts`.
 pub(super) fn replace_literal_ext(node: &Node<'_>, exts: &[&str], new_ext: &str) -> Option<String> {
-    let raw = string_literal(node)?;
+    let raw = python_string_literal(node)?;
     for ext in exts {
         if let Some(stem) = raw.strip_suffix(ext) {
             let full = node.text();
@@ -821,7 +821,7 @@ fn exported_in_dunder_all(module: &Node<'_>, name: &str) -> bool {
                         .is_some_and(|left| is_identifier_named(&left, "__all__"))
                     && assign.field("right").is_some_and(|rhs| {
                         rhs.dfs()
-                            .any(|node| string_literal(&node).as_deref() == Some(name))
+                            .any(|node| python_string_literal(&node).as_deref() == Some(name))
                     })
             })
     })

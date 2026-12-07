@@ -60,7 +60,7 @@ fn needs_call_target_binding(callable: &Node<'_>, expr: &Node<'_>) -> bool {
 }
 
 fn is_simple_prior_arg(prior: &Node<'_>, expr: &Node<'_>) -> bool {
-    crate::syntax::string_literal(prior).is_some()
+    crate::syntax::python_string_literal(prior).is_some()
         || matches!(
             prior.kind().as_ref(),
             "integer" | "float" | "true" | "false" | "none"

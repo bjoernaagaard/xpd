@@ -13,9 +13,11 @@ use super::python_edit::{
     rename_import_alias, replace_literal_ext, single_body_stmt, split_call_args, split_callee,
     stmt_line_range, validate_edits,
 };
-use super::scope::{enclosing_scope, fresh_name, indent_of, replace_ranges, scope_allows_rewrite};
+use super::scope::{
+    enclosing_def_or_class, fresh_name, indent_of, replace_ranges, scope_allows_rewrite,
+};
 use crate::names::{FileIndex, is_bound, is_identifier_named, is_parameter_name, statement_around};
-use crate::syntax::{Node, string_literal};
+use crate::syntax::{Node, python_string_literal};
 use crate::text_edit::Replacement;
 
 /// Rewrites `import numpy as X` to `import numpy as np` and updates non-shadowed references.
@@ -584,7 +586,7 @@ pub(super) fn numpy_file_roundtrip(
         RoundtripFormat::Binary
     };
     let file_text = valid_roundtrip_read_file(read_call, format)?;
-    let scope = enclosing_scope(read_call).unwrap_or_else(|| read_call.root().root());
+    let scope = enclosing_def_or_class(read_call).unwrap_or_else(|| read_call.root().root());
     scope_allows_rewrite(&scope)?;
     let mut edits = Vec::new();
     let mut found_write = false;
@@ -931,7 +933,7 @@ pub(super) fn numpy_rng_in_loop(
     if call.kind() != "call" {
         return None;
     }
-    let scope = enclosing_scope(call).unwrap_or_else(|| call.root().root());
+    let scope = enclosing_def_or_class(call).unwrap_or_else(|| call.root().root());
     scope_allows_rewrite(&scope)?;
     let outermost_loop = call
         .ancestors()
@@ -1584,7 +1586,7 @@ pub(super) fn polars_groupby_join_over(
     let (join_pos, join_kw) = call_args(join_call)?;
     let agg_call = join_pos.first().filter(|n| n.kind() == "call")?;
     if let Some(how) = find_kw(&join_kw, "how")
-        && let Some(val) = string_literal(how)
+        && let Some(val) = python_string_literal(how)
         && !matches!(val.as_str(), "left" | "inner")
     {
         return None;
@@ -1653,7 +1655,7 @@ fn polars_created_columns(args: &Node<'_>) -> Option<Vec<String>> {
             && func.field("attribute").is_some_and(|a| a.text() == "alias")
             && let Some((pos, _)) = call_args(&item)
             && let Some(first) = pos.first()
-            && let Some(name) = string_literal(first)
+            && let Some(name) = python_string_literal(first)
         {
             cols.push(name);
             continue;
@@ -1677,7 +1679,7 @@ fn polars_args_read_any(args: &Node<'_>, created: &[String]) -> bool {
             return true;
         }
         if node.kind() == "string"
-            && let Some(val) = string_literal(&node)
+            && let Some(val) = python_string_literal(&node)
             && created.iter().any(|c| c == &val)
         {
             return true;
@@ -1788,7 +1790,7 @@ pub(super) fn polars_sql_frame_globals(
     }
     let (pos, kw) = call_args(call)?;
     let query_node = pos.first().or_else(|| find_kw(&kw, "query"))?;
-    let sql_text = string_literal(query_node)?;
+    let sql_text = python_string_literal(query_node)?;
     let tables = extract_sql_table_names(&sql_text);
     if tables.is_empty() {
         return None;
@@ -1928,7 +1930,7 @@ pub(super) fn polars_row_iteration(
     }
     let sub = body.field("subscript")?;
     let replacement = if named {
-        string_literal(&sub)?;
+        python_string_literal(&sub)?;
         format!("{df_text}[{}].sum()", sub.text())
     } else {
         if sub.kind() != "integer" {
@@ -2009,7 +2011,7 @@ fn rewrite_interp1d(
     let k_val = match kind_node {
         None => "1".to_owned(),
         Some(node) => {
-            if let Some(s) = string_literal(node) {
+            if let Some(s) = python_string_literal(node) {
                 match s.as_str() {
                     "linear" | "slinear" => "1".to_owned(),
                     "quadratic" => "2".to_owned(),
@@ -2275,7 +2277,7 @@ fn rewrite_paired_splrep(
     }
     let lhs = assign.field("left").filter(|l| l.kind() == "identifier")?;
     let tck_var = lhs.text().into_owned();
-    let scope = enclosing_scope(call).unwrap_or_else(|| call.root().root());
+    let scope = enclosing_def_or_class(call).unwrap_or_else(|| call.root().root());
     scope_allows_rewrite(&scope)?;
     let mut edits = Vec::new();
     let bspl_expr = build_make_splrep_expr(call, source, index, &mut edits)?;
@@ -2548,7 +2550,7 @@ pub(super) fn scipy_solve_in_loop(
     }
     let mat_text = pos[0].text().into_owned();
     let rhs_text = pos[1].text().into_owned();
-    let scope = enclosing_scope(call).unwrap_or_else(|| call.root().root());
+    let scope = enclosing_def_or_class(call).unwrap_or_else(|| call.root().root());
     scope_allows_rewrite(&scope)?;
     let loop_node = call
         .ancestors()

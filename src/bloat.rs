@@ -1141,7 +1141,7 @@ impl SizeRatchet {
         let path = self
             .root
             .as_ref()
-            .expect("ratchet file has a project root")
+            .context("ratchet file has a project root")?
             .join(PROJECT_FILE);
         let mut handle = std::fs::OpenOptions::new()
             .read(true)

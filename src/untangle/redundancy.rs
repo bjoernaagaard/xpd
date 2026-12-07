@@ -70,7 +70,7 @@ fn literal(node: &Node<'_>) -> Option<String> {
     let number = |node: &Node<'_>| matches!(node.kind().as_ref(), "integer" | "float");
     let plain = match node.kind().as_ref() {
         "integer" | "float" | "true" | "false" | "none" => true,
-        "string" => crate::syntax::string_literal(node).is_some(),
+        "string" => crate::syntax::python_string_literal(node).is_some(),
         "unary_operator" => node.field("argument").is_some_and(|inner| number(&inner)),
         _ => false,
     };

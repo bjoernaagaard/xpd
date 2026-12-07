@@ -350,7 +350,8 @@ pub(crate) fn apply_inject_binding_arg(
 }
 
 fn find_binding_ctor_call<'t>(node: &Node<'t>, name: &str) -> Option<Node<'t>> {
-    let scope = crate::rewrite::scope::enclosing_scope(node).unwrap_or_else(|| node.root().root());
+    let scope =
+        crate::rewrite::scope::enclosing_def_or_class(node).unwrap_or_else(|| node.root().root());
     let limit = node.range().start;
     scope
         .dfs()
@@ -872,7 +873,7 @@ pub(crate) fn enum_dtype_details(node: &Node<'_>) -> (Vec<HoleSpec>, Value, Vec<
     if let Some(call) = target_call(node) {
         for n in call.dfs() {
             if n.kind() == "string"
-                && let Some(s) = syntax::string_literal(&n)
+                && let Some(s) = syntax::python_string_literal(&n)
                 && !cats.contains(&s)
             {
                 cats.push(s);

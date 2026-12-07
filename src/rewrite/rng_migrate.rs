@@ -3,7 +3,7 @@
 use serde::Deserialize;
 
 use super::scope::{
-    body_insertion_point, enclosing_scope, fresh_name, indent_of, scope_allows_rewrite,
+    body_insertion_point, enclosing_def_or_class, fresh_name, indent_of, scope_allows_rewrite,
 };
 use crate::names::FileIndex;
 use crate::syntax::Node;
@@ -78,7 +78,7 @@ pub(crate) struct ScopeRngSummary {
 
 /// Summarizes `np.random.*` calls in the scope containing `matched` for plan evidence.
 pub(crate) fn summarize_scope(matched: &Node<'_>) -> ScopeRngSummary {
-    let scope = enclosing_scope(matched).unwrap_or_else(|| matched.root().root());
+    let scope = enclosing_def_or_class(matched).unwrap_or_else(|| matched.root().root());
     let in_function = scope.kind() == "function_definition";
     let mut np_alias = None;
     let mut call_count = 0;
@@ -136,7 +136,7 @@ pub(crate) fn scope_rng_migrate(
     if stmt.kind() != "expression_statement" {
         return None;
     }
-    let scope = enclosing_scope(matched).unwrap_or_else(|| matched.root().root());
+    let scope = enclosing_def_or_class(matched).unwrap_or_else(|| matched.root().root());
     scope_allows_rewrite(&scope)?;
     if scope
         .dfs()
@@ -189,7 +189,7 @@ pub(crate) fn migrate_scope_rng_with_params(
     seed_expr: &str,
     var_name: &str,
 ) -> Option<Vec<Replacement>> {
-    let scope = enclosing_scope(matched).unwrap_or_else(|| matched.root().root());
+    let scope = enclosing_def_or_class(matched).unwrap_or_else(|| matched.root().root());
     scope_allows_rewrite(&scope)?;
     let mut np_alias = None;
     let mut calls = Vec::new();

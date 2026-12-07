@@ -143,7 +143,7 @@ fn test_control<'t>(
         }
         _ => return None,
     };
-    let title = argument.as_ref().and_then(javascript::string_literal);
+    let title = argument.as_ref().and_then(javascript::js_string_literal);
     let evidence = match (control.as_str(), title) {
         ("only", Some(title)) => {
             format!("The exclusive test or suite `{title}` disables other tests.")
@@ -162,11 +162,12 @@ fn node_test_option(call: &Node<'_>) -> Option<String> {
     options.named_children().find_map(|pair| {
         let key = pair.field("key")?;
         let value = pair.field("value")?;
-        let key = javascript::string_literal(&key).unwrap_or_else(|| key.text().into_owned());
+        let key = javascript::js_string_literal(&key).unwrap_or_else(|| key.text().into_owned());
         let matches = match key.as_str() {
             "skip" | "todo" => {
                 value.kind() == "true"
-                    || javascript::string_literal(&value).is_some_and(|reason| !reason.is_empty())
+                    || javascript::js_string_literal(&value)
+                        .is_some_and(|reason| !reason.is_empty())
             }
             "only" => value.kind() == "true",
             _ => false,

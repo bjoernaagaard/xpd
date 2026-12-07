@@ -5,7 +5,7 @@ use serde::Deserialize;
 use super::call_edit::{CallEditSpec, apply_call_edit, target_call};
 use super::import_move::{ImportMoveSpec, apply_import_move};
 use super::rng_migrate::{RngMigrateSpec, scope_rng_migrate};
-use super::scope::{enclosing_scope, fresh_name, indent_of, scope_allows_rewrite};
+use super::scope::{enclosing_def_or_class, fresh_name, indent_of, scope_allows_rewrite};
 use crate::names::FileIndex;
 use crate::syntax::Node;
 use crate::text_edit::Replacement;
@@ -90,7 +90,7 @@ fn apply_hoist_binding(
     }) {
         return None;
     }
-    let scope = enclosing_scope(&stmt).unwrap_or_else(|| stmt.root().root());
+    let scope = enclosing_def_or_class(&stmt).unwrap_or_else(|| stmt.root().root());
     scope_allows_rewrite(&scope)?;
     let indent = indent_of(source, &stmt)?;
     let var = fresh_name(index, &spec.base_name);

@@ -5,7 +5,7 @@ use super::python_edit::{
     callee_leaf, delete_full_line, delete_statement_or_pass, find_binding_in_scope,
     non_comment_children, rename_import_alias, validate_edits,
 };
-use super::scope::enclosing_scope;
+use super::scope::enclosing_def_or_class;
 use crate::names::{
     FileIndex, import_binding, is_bound, is_identifier_named, is_parameter_name, statement_around,
 };
@@ -364,7 +364,7 @@ pub(super) fn setdefault_to_defaultdict(matched: &Node<'_>) -> Option<Vec<Replac
     if !empty_dict {
         return None;
     }
-    let scope = enclosing_scope(&init_stmt).unwrap_or_else(|| init_stmt.root().root());
+    let scope = enclosing_def_or_class(&init_stmt).unwrap_or_else(|| init_stmt.root().root());
     let init_left = init_assign.field("left")?;
     let reassigned = scope.dfs().any(|node| {
         is_identifier_named(&node, &dict_name)

@@ -2,7 +2,7 @@
 
 use crate::names::{is_bound, is_parameter_name};
 use crate::python_ast::{
-    assignments, call_receiver, called_method_name, enclosing_scope, identifier,
+    assignments, call_receiver, called_method_name, enclosing_lexical_scope, identifier,
     is_optuna_search_cv, local_nodes, positional_call_args, resolved_call,
 };
 use crate::syntax::{Node, keyword_arg};
@@ -30,7 +30,7 @@ pub(crate) fn split_pair(left: &Node<'_>, right: &Node<'_>) -> Option<(Pair, Pai
 }
 
 pub(crate) fn same_local_binding(use_site: &Node<'_>, name: &str, definition: &Node<'_>) -> bool {
-    enclosing_scope(use_site).is_some_and(|scope| {
+    enclosing_lexical_scope(use_site).is_some_and(|scope| {
         let mut binds = local_nodes(&scope).filter(|node| {
             node.kind() == "identifier"
                 && node.text() == name
@@ -62,7 +62,7 @@ pub(crate) fn grouped_splitter(name: &str) -> bool {
 
 pub(crate) fn local_assignment_value<'t>(node: &Node<'t>) -> Option<Node<'t>> {
     let name = identifier(node)?;
-    local_nodes(&enclosing_scope(node)?)
+    local_nodes(&enclosing_lexical_scope(node)?)
         .filter_map(|item| assignments(&item))
         .find_map(|(left, right)| {
             (left.text() == name && same_local_binding(node, &name, &left)).then_some(right)
@@ -164,7 +164,7 @@ fn optuna_search_cv_splitter<'t>(fit: &Node<'t>, search: &Node<'t>) -> Option<No
     if matches!(fit_update, CvParameterUpdate::Unchanged)
         && let Some(name) = identifier(&search)
     {
-        for update in local_nodes(&enclosing_scope(fit)?).filter(|node| {
+        for update in local_nodes(&enclosing_lexical_scope(fit)?).filter(|node| {
             let start = node.range().start;
             start > constructor.range().start
                 && start < fit.range().start
@@ -246,7 +246,7 @@ pub(crate) fn early_stop_test_pair(fit: &Node<'_>, library: &str) -> Option<(Str
     if !test_named(&test.0) || !test_named(&test.1) {
         return None;
     }
-    let scope = enclosing_scope(fit)?;
+    let scope = enclosing_lexical_scope(fit)?;
     let nodes: Vec<_> = local_nodes(&scope).collect();
     let constructor = nodes
         .iter()

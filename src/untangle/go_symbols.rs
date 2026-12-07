@@ -252,6 +252,12 @@ pub(super) fn symbol_findings(
     let mut ordered_groups: Vec<_> = groups.into_iter().collect();
     ordered_groups.sort_by_key(|(key, _)| *key);
 
+    let project = GoProjectMentions {
+        prod_mentions: &prod_mentions,
+        test_mentions: &test_mentions,
+        prod_quoted: &prod_quoted,
+        test_quoted: &test_quoted,
+    };
     let mut findings = Vec::new();
     for ((dir, package_name), file_indices) in ordered_groups {
         check_package_group(
@@ -259,29 +265,33 @@ pub(super) fn symbol_findings(
             &file_indices,
             package_name,
             package_meta.get(dir),
-            &prod_mentions,
-            &test_mentions,
-            &prod_quoted,
-            &test_quoted,
+            &project,
             &mut findings,
         );
     }
     findings
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "Internal package grouping pass combining production and test symbol indexes."
-)]
+struct GoProjectMentions<'a> {
+    prod_mentions: &'a HashMap<&'a str, usize>,
+    test_mentions: &'a HashMap<&'a str, usize>,
+    prod_quoted: &'a HashSet<&'a str>,
+    test_quoted: &'a HashSet<&'a str>,
+}
+
+struct PackageSymbols<'a> {
+    defs: Vec<(usize, &'a GoDefinition)>,
+    mentions: HashMap<&'a str, usize>,
+    top_mentions: HashSet<&'a str>,
+    method_refs: HashMap<&'a str, HashSet<&'a str>>,
+}
+
 fn check_package_group(
     files: &[super::go_graph::GoFile],
     file_indices: &[usize],
     package_name: &str,
     meta: Option<&GoPackageMeta>,
-    prod_mentions: &HashMap<&str, usize>,
-    test_mentions: &HashMap<&str, usize>,
-    prod_quoted: &HashSet<&str>,
-    test_quoted: &HashSet<&str>,
+    project: &GoProjectMentions<'_>,
     findings: &mut Vec<Finding>,
 ) {
     let export_scope = if package_name == "main" {
@@ -294,19 +304,19 @@ fn check_package_group(
         PackageExportScope::PublicLibrary
     };
 
-    let mut package_types: HashSet<&str> = HashSet::new();
-    let mut package_mentions: HashMap<&str, usize> = HashMap::new();
-    let mut package_top_mentions: HashSet<&str> = HashSet::new();
-    let mut package_method_refs: HashMap<&str, HashSet<&str>> = HashMap::new();
-    let mut defs: Vec<(usize, &GoDefinition)> = Vec::new();
+    let mut symbols = PackageSymbols {
+        defs: Vec::new(),
+        mentions: HashMap::new(),
+        top_mentions: HashSet::new(),
+        method_refs: HashMap::new(),
+    };
 
     for &file_idx in file_indices {
         let file = &files[file_idx];
-        package_types.extend(file.facts.type_names.iter().map(String::as_str));
         for (name, count) in &file.facts.mentions {
-            *package_mentions.entry(name.as_str()).or_default() += count;
+            *symbols.mentions.entry(name.as_str()).or_default() += count;
         }
-        package_top_mentions.extend(
+        symbols.top_mentions.extend(
             file.facts
                 .top_level_mentions
                 .iter()
@@ -314,71 +324,50 @@ fn check_package_group(
                 .map(String::as_str),
         );
         for (recv, refs) in &file.facts.method_refs {
-            package_method_refs
+            symbols
+                .method_refs
                 .entry(recv.as_str())
                 .or_default()
                 .extend(refs.iter().map(String::as_str));
         }
         for def in &file.facts.definitions {
-            defs.push((file_idx, def));
+            symbols.defs.push((file_idx, def));
         }
     }
 
-    collect_package_unreferenced(
-        files,
-        &defs,
-        &package_mentions,
-        &mut package_top_mentions,
-        &package_method_refs,
-        prod_mentions,
-        test_mentions,
-        prod_quoted,
-        test_quoted,
-        export_scope,
-        findings,
-    );
+    collect_package_unreferenced(files, &mut symbols, project, export_scope, findings);
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "Internal package reachability pass combining per-package and project-wide indexes."
-)]
-fn collect_package_unreferenced<'a>(
+fn collect_package_unreferenced(
     files: &[super::go_graph::GoFile],
-    defs: &[(usize, &GoDefinition)],
-    package_mentions: &HashMap<&str, usize>,
-    package_top_mentions: &mut HashSet<&'a str>,
-    package_method_refs: &HashMap<&str, HashSet<&'a str>>,
-    prod_mentions: &HashMap<&str, usize>,
-    test_mentions: &HashMap<&str, usize>,
-    prod_quoted: &HashSet<&str>,
-    test_quoted: &HashSet<&str>,
+    symbols: &mut PackageSymbols<'_>,
+    project: &GoProjectMentions<'_>,
     scope: PackageExportScope,
     findings: &mut Vec<Finding>,
 ) {
-    if defs.is_empty() {
+    if symbols.defs.is_empty() {
         return;
     }
     let mut by_name: HashMap<&str, Vec<usize>> = HashMap::new();
-    for (slot, (_, def)) in defs.iter().enumerate() {
+    for (slot, (_, def)) in symbols.defs.iter().enumerate() {
         by_name.entry(def.name.as_str()).or_default().push(slot);
     }
-    for (recv, refs) in package_method_refs {
+    for (recv, refs) in &symbols.method_refs {
         if !by_name.contains_key(recv) {
-            package_top_mentions.extend(refs.iter().copied());
+            symbols.top_mentions.extend(refs.iter().copied());
         }
     }
 
-    let mut prod_live = vec![false; defs.len()];
+    let mut prod_live = vec![false; symbols.defs.len()];
     let mut prod_queue = VecDeque::new();
-    let mut direct_test_ref = vec![false; defs.len()];
-    for (slot, (_, def)) in defs.iter().enumerate() {
+    let mut direct_test_ref = vec![false; symbols.defs.len()];
+    for (slot, (_, def)) in symbols.defs.iter().enumerate() {
         let name = def.name.as_str();
-        let prod_total = prod_mentions.get(name).copied().unwrap_or(0);
-        let in_pkg = package_mentions.get(name).copied().unwrap_or(0);
+        let prod_total = project.prod_mentions.get(name).copied().unwrap_or(0);
+        let in_pkg = symbols.mentions.get(name).copied().unwrap_or(0);
         let mentioned_outside_pkg_prod = prod_total > in_pkg;
-        let mentioned_in_tests =
-            test_mentions.get(name).copied().unwrap_or(0) > 0 || test_quoted.contains(name);
+        let mentioned_in_tests = project.test_mentions.get(name).copied().unwrap_or(0) > 0
+            || project.test_quoted.contains(name);
         let exported_prod_root = def.is_exported
             && (scope == PackageExportScope::PublicLibrary || mentioned_outside_pkg_prod);
         let prod_root = name == "main"
@@ -387,8 +376,8 @@ fn collect_package_unreferenced<'a>(
             || def.has_directive
             || exported_prod_root
             || (!def.is_exported && mentioned_outside_pkg_prod)
-            || prod_quoted.contains(name)
-            || package_top_mentions.contains(name);
+            || project.prod_quoted.contains(name)
+            || symbols.top_mentions.contains(name);
         if prod_root {
             prod_live[slot] = true;
             prod_queue.push_back(slot);
@@ -398,9 +387,9 @@ fn collect_package_unreferenced<'a>(
     }
 
     propagate_go_refs(
-        defs,
+        &symbols.defs,
         &by_name,
-        package_method_refs,
+        &symbols.method_refs,
         &mut prod_live,
         &mut prod_queue,
     );
@@ -413,14 +402,14 @@ fn collect_package_unreferenced<'a>(
         }
     }
     propagate_go_refs(
-        defs,
+        &symbols.defs,
         &by_name,
-        package_method_refs,
+        &symbols.method_refs,
         &mut test_live,
         &mut test_queue,
     );
 
-    for (slot, (file_idx, def)) in defs.iter().enumerate() {
+    for (slot, (file_idx, def)) in symbols.defs.iter().enumerate() {
         if prod_live[slot] {
             continue;
         }

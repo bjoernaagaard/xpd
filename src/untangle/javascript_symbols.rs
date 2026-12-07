@@ -365,7 +365,7 @@ impl TopLevelBuilder {
         let has_default = child.children().any(|node| node.kind() == "default");
         if let Some(source) = child
             .field("source")
-            .and_then(|node| javascript::string_literal(&node))
+            .and_then(|node| javascript::js_string_literal(&node))
         {
             self.has_reexport = true;
             if child
@@ -616,7 +616,7 @@ fn scan_mentions_and_dynamic_uses(
                 }
             }
             "string" | "template_string" => {
-                if let Some(value) = javascript::string_literal(&node)
+                if let Some(value) = javascript::js_string_literal(&node)
                     && !value.is_empty()
                     && value.len() <= 160
                 {
@@ -866,7 +866,7 @@ fn record_imported_bindings(import_stmt: &Node<'_>, out: &mut HashSet<String>) {
 fn record_namespace_import(import_stmt: &Node<'_>, out: &mut HashMap<String, String>) {
     let Some(source) = import_stmt
         .field("source")
-        .and_then(|node| javascript::string_literal(&node))
+        .and_then(|node| javascript::js_string_literal(&node))
     else {
         return;
     };
@@ -959,7 +959,7 @@ fn is_dynamic_module_loader(call: &Node<'_>) -> bool {
     }
     if matches!(text.as_ref(), "import" | "require") {
         let first_arg = javascript::call_arguments(call).next();
-        return first_arg.is_some_and(|arg| javascript::string_literal(&arg).is_none());
+        return first_arg.is_some_and(|arg| javascript::js_string_literal(&arg).is_none());
     }
     false
 }

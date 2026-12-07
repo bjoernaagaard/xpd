@@ -607,12 +607,12 @@ fn passes_inplace(call: &Node<'_>) -> bool {
 /// The column names that `node` spells out: one string, or a list or tuple of strings.
 fn column_names(node: &Node<'_>) -> Option<BTreeSet<String>> {
     match &*node.kind() {
-        "string" => syntax::string_literal(node).map(|name| BTreeSet::from([name])),
+        "string" => syntax::python_string_literal(node).map(|name| BTreeSet::from([name])),
         "list" | "tuple" => {
             let names: Option<BTreeSet<String>> = node
                 .named_children()
                 .filter(|child| child.kind() != "comment")
-                .map(|child| syntax::string_literal(&child))
+                .map(|child| syntax::python_string_literal(&child))
                 .collect();
             names.filter(|names| !names.is_empty())
         }
@@ -685,8 +685,8 @@ fn renamed_columns(call: &Node<'_>) -> Option<BTreeSet<String>> {
         match &*pair.kind() {
             "comment" => {}
             "pair" => {
-                names.insert(syntax::string_literal(&pair.field("key")?)?);
-                names.insert(syntax::string_literal(&pair.field("value")?)?);
+                names.insert(syntax::python_string_literal(&pair.field("key")?)?);
+                names.insert(syntax::python_string_literal(&pair.field("value")?)?);
             }
             _ => return None,
         }
@@ -758,7 +758,7 @@ fn join_site<'t>(call: &Node<'t>, names: Resolver<'_, 't>) -> Option<JoinSite<'t
     let validate = syntax::keyword_arg(call, "validate");
     let validation = validate
         .as_ref()
-        .and_then(syntax::string_literal)
+        .and_then(syntax::python_string_literal)
         .and_then(|text| Validation::of(&text));
     let how = syntax::keyword_arg(call, "how");
     Some(JoinSite {
@@ -768,7 +768,9 @@ fn join_site<'t>(call: &Node<'t>, names: Resolver<'_, 't>) -> Option<JoinSite<'t
         validation,
         unread_validation: validate.is_some() && validation.is_none(),
         how: match how {
-            Some(value) => syntax::string_literal(&value).unwrap_or_else(|| "unread".to_owned()),
+            Some(value) => {
+                syntax::python_string_literal(&value).unwrap_or_else(|| "unread".to_owned())
+            }
             None => "inner".to_owned(),
         },
         is_merge: method == "merge",

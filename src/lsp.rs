@@ -717,7 +717,7 @@ impl<'c> Server<'c> {
             DidOpenTextDocument::METHOD => self.handle(params, Self::did_open),
             DidChangeTextDocument::METHOD => self.handle(params, Self::did_change),
             DidSaveTextDocument::METHOD => self.handle(params, Self::did_save),
-            DidCloseTextDocument::METHOD => self.handle(params, Self::did_close),
+            DidCloseTextDocument::METHOD => self.handle_infallible(params, Self::did_close),
             DidChangeConfiguration::METHOD => self.handle(params, Self::did_change_configuration),
             DidChangeWatchedFiles::METHOD => self.handle(params, Self::did_change_watched_files),
             DidChangeWorkspaceFolders::METHOD => {
@@ -736,6 +736,15 @@ impl<'c> Server<'c> {
         handler: fn(&mut Self, P) -> Result<()>,
     ) -> Result<()> {
         handler(self, serde_json::from_value(params)?)
+    }
+
+    fn handle_infallible<P: DeserializeOwned>(
+        &mut self,
+        params: Value,
+        handler: fn(&mut Self, P),
+    ) -> Result<()> {
+        handler(self, serde_json::from_value(params)?);
+        Ok(())
     }
 
     fn did_open(&mut self, params: DidOpenTextDocumentParams) -> Result<()> {
@@ -787,14 +796,10 @@ impl<'c> Server<'c> {
         self.refresh_project(&root, Reload::WithImports)
     }
 
-    #[expect(
-        clippy::unnecessary_wraps,
-        reason = "notification dispatch via Server::handle expects Result<()>"
-    )]
-    fn did_close(&mut self, params: DidCloseTextDocumentParams) -> Result<()> {
+    fn did_close(&mut self, params: DidCloseTextDocumentParams) {
         let uri = params.text_document.uri;
         let Some(closed) = self.documents.remove(uri.as_str()) else {
-            return Ok(());
+            return;
         };
         self.unpublished.remove(uri.as_str());
         if self.client.delivery == Delivery::Push {
@@ -806,7 +811,6 @@ impl<'c> Server<'c> {
         } else {
             self.close_project(&root);
         }
-        Ok(())
     }
 
     fn did_change_configuration(&mut self, params: DidChangeConfigurationParams) -> Result<()> {
@@ -1170,18 +1174,15 @@ impl<'c> Server<'c> {
                         ..CodeAction::default()
                     });
                 } else if let Some(spec) = &found.fix_plan {
-                    push_plan_quick_fixes(
-                        &mut actions,
+                    let ctx = QuickFixCtx {
                         form,
                         document,
                         linted,
-                        &lines,
+                        lines: &lines,
                         file,
-                        found,
-                        &marked,
-                        spec,
-                        plans_for_doc.as_deref(),
-                    );
+                        plans: plans_for_doc.as_deref(),
+                    };
+                    ctx.push_plan_quick_fixes(&mut actions, found, &marked, spec);
                 }
             }
         }
@@ -1245,80 +1246,82 @@ fn collect_doc_plans(
         })
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "LSP quick-fix builder shares document state"
-)]
-fn push_plan_quick_fixes(
-    actions: &mut Vec<CodeAction>,
+struct QuickFixCtx<'a> {
     form: EditForm,
-    document: &Document,
-    linted: &Linted,
-    lines: &Lines<'_>,
-    file: source::File<'_>,
-    found: &Found,
-    marked: &Range<usize>,
-    spec: &crate::fix_spec::FixPlanSpec,
-    plans: Option<&[crate::fix_plan::plan::PlanItem]>,
-) {
-    if matches!(
-        spec,
-        crate::fix_spec::FixPlanSpec::RenameModule
-            | crate::fix_spec::FixPlanSpec::DeleteOrphanedModule
-            | crate::fix_spec::FixPlanSpec::DeleteUnreferencedDef
-            | crate::fix_spec::FixPlanSpec::RefactorBrief { .. }
+    document: &'a Document,
+    linted: &'a Linted,
+    lines: &'a Lines<'a>,
+    file: source::File<'a>,
+    plans: Option<&'a [crate::fix_plan::plan::PlanItem]>,
+}
+
+impl QuickFixCtx<'_> {
+    fn push_plan_quick_fixes(
+        &self,
+        actions: &mut Vec<CodeAction>,
+        found: &Found,
+        marked: &Range<usize>,
+        spec: &crate::fix_spec::FixPlanSpec,
     ) {
-        return;
-    }
-    let name = found.id().to_string();
-    let Some(item) = plans.and_then(|items| {
-        items
-            .iter()
-            .find(|p| p.range == found.range && p.rule == name)
-    }) else {
-        return;
-    };
-    for candidate in item.candidates.iter().take(4) {
-        let Some(obj) = candidate.as_object() else {
-            continue;
-        };
-        let params = obj.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
-        let answer = crate::fix_plan::plan::PlanAnswer {
-            plan_id: item.plan_id.clone(),
-            file_sha256: Some(item.file_sha256.clone()),
-            params,
-        };
-        let Ok(after) = crate::fix_plan::plan_apply::apply_plan_in_memory(
+        if matches!(
             spec,
-            file,
-            &document.text,
-            &found.range,
-            &answer,
-        ) else {
-            continue;
-        };
-        if after == document.text {
-            continue;
+            crate::fix_spec::FixPlanSpec::RenameModule
+                | crate::fix_spec::FixPlanSpec::DeleteOrphanedModule
+                | crate::fix_spec::FixPlanSpec::DeleteUnreferencedDef
+                | crate::fix_spec::FixPlanSpec::RefactorBrief { .. }
+        ) {
+            return;
         }
-        let summary = obj
-            .iter()
-            .filter(|(k, _)| k.as_str() != "fields")
-            .map(|(k, v)| format!("{k}={v}"))
-            .collect::<Vec<_>>()
-            .join(", ");
-        let change = changed_part(&document.text, &after);
-        actions.push(CodeAction {
-            title: format!("xpd: fix {name} ({summary})"),
-            kind: Some(CodeActionKind::QUICKFIX),
-            diagnostics: Some(vec![found_diagnostic(
-                &linted.workspace.catalog,
-                found,
-                lsp_range(lines, marked),
-            )]),
-            edit: Some(edit(form, document, lines, &[change])),
-            is_preferred: Some(false),
-            ..CodeAction::default()
-        });
+        let name = found.id().to_string();
+        let Some(item) = self.plans.and_then(|items| {
+            items
+                .iter()
+                .find(|p| p.range == found.range && p.rule == name)
+        }) else {
+            return;
+        };
+        for candidate in item.candidates.iter().take(4) {
+            let Some(obj) = candidate.as_object() else {
+                continue;
+            };
+            let params = obj.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
+            let answer = crate::fix_plan::plan::PlanAnswer {
+                plan_id: item.plan_id.clone(),
+                file_sha256: Some(item.file_sha256.clone()),
+                params,
+            };
+            let Ok(after) = crate::fix_plan::plan_apply::apply_plan_in_memory(
+                spec,
+                self.file,
+                &self.document.text,
+                &found.range,
+                &answer,
+            ) else {
+                continue;
+            };
+            if after == self.document.text {
+                continue;
+            }
+            let summary = obj
+                .iter()
+                .filter(|(k, _)| k.as_str() != "fields")
+                .map(|(k, v)| format!("{k}={v}"))
+                .collect::<Vec<_>>()
+                .join(", ");
+            let change = changed_part(&self.document.text, &after);
+            actions.push(CodeAction {
+                title: format!("xpd: fix {name} ({summary})"),
+                kind: Some(CodeActionKind::QUICKFIX),
+                diagnostics: Some(vec![found_diagnostic(
+                    &self.linted.workspace.catalog,
+                    found,
+                    lsp_range(self.lines, marked),
+                )]),
+                edit: Some(edit(self.form, self.document, self.lines, &[change])),
+                is_preferred: Some(false),
+                ..CodeAction::default()
+            });
+        }
     }
 }
 

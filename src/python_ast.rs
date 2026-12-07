@@ -78,7 +78,7 @@ pub(crate) fn is_python_scope(node: &Node<'_>) -> bool {
 }
 
 /// Nearest enclosing Python lexical scope ancestor of `node`.
-pub(crate) fn enclosing_scope<'t>(node: &Node<'t>) -> Option<Node<'t>> {
+pub(crate) fn enclosing_lexical_scope<'t>(node: &Node<'t>) -> Option<Node<'t>> {
     node.ancestors().find(is_python_scope)
 }
 

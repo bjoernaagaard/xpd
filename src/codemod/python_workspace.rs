@@ -240,7 +240,7 @@ impl WorkspaceIndex {
                     }
                 }
                 "string" => {
-                    if let Some(val) = syntax::string_literal(&node) {
+                    if let Some(val) = syntax::python_string_literal(&node) {
                         let leaf = val.rsplit(['.', ':']).next().unwrap_or(val.as_str());
                         if !leaf.is_empty()
                             && leaf.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
@@ -699,7 +699,7 @@ fn literal_exports(tree: &Root) -> Option<Vec<Node<'_>>> {
     let items = value.named_children().collect::<Vec<_>>();
     items
         .iter()
-        .all(|n| syntax::string_literal(n).is_some())
+        .all(|n| syntax::python_string_literal(n).is_some())
         .then_some(items)
 }
 
@@ -716,7 +716,7 @@ fn export_strings(tree: &Root, old: &str, new: &str, edits: &mut Vec<ByteEdit>) 
                 .any(|word| word == old)
     }) {
         if !exports.iter().any(|e| e.range() == n.range())
-            || syntax::string_literal(&n)?.as_str() != old
+            || syntax::python_string_literal(&n)?.as_str() != old
         {
             return None;
         }
@@ -805,7 +805,7 @@ fn wildcard(
     let exports = if identifiers(defs, "__all__").next().is_some() {
         literal_exports(defs)?
             .iter()
-            .map(syntax::string_literal)
+            .map(syntax::python_string_literal)
             .collect::<Option<BTreeSet<_>>>()?
     } else {
         implicit_exports(defs)?
@@ -856,7 +856,7 @@ fn string_referenced_elsewhere(
             && caller.source().contains(old)
             && caller.root().dfs().any(|node| {
                 node.kind() == "string"
-                    && syntax::string_literal(&node).is_some_and(|val| {
+                    && syntax::python_string_literal(&node).is_some_and(|val| {
                         val.rsplit(['.', ':']).next().unwrap_or(val.as_str()) == old
                     })
             })
@@ -1006,7 +1006,7 @@ fn caller_edits(
                     && tree
                         .root()
                         .dfs()
-                        .any(|n| syntax::string_literal(&n).as_deref() == Some(old)))
+                        .any(|n| syntax::python_string_literal(&n).as_deref() == Some(old)))
             {
                 return None;
             }

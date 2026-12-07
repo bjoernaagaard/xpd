@@ -1604,9 +1604,9 @@ fn quantize_vector(vector: &[f32]) -> [u8; DIMENSIONS] {
         #[expect(
             clippy::cast_possible_truncation,
             clippy::as_conversions,
-            reason = "rounded value within -127..=127"
+            reason = "clamped and rounded value within -127..=127"
         )]
-        let byte = (v / largest * 127.0).round() as i8;
+        let byte = (v / largest * 127.0).round().clamp(-127.0, 127.0) as i8;
         *slot = byte.cast_unsigned();
     }
     out

@@ -38,48 +38,63 @@ pub(crate) fn ensure_terminal() -> Result<()> {
     Ok(())
 }
 
+/// Immutable corpus inputs threaded through an interactive review session.
+pub(crate) struct ReviewRequest<'a> {
+    pub(crate) root: &'a Path,
+    pub(crate) files: &'a [PathBuf],
+    pub(crate) sources: &'a [Option<String>],
+    pub(crate) cache_keys: &'a [Option<String>],
+    pub(crate) settings: &'a Settings,
+    pub(crate) allowed: Applicability,
+}
+
 /// Interactively reviews pre-read `sources` and returns the post-review scan without re-scanning
 /// unmodified files.
-#[expect(
-    clippy::too_many_arguments,
-    reason = "threads pre-loaded cache and lazy pack context across the review lifecycle"
-)]
 pub(crate) fn review_with_lazy_packs(
-    root: &Path,
-    files: &[PathBuf],
-    sources: &[Option<String>],
+    request: &ReviewRequest<'_>,
     preloaded: Vec<Option<Linted>>,
-    cache_keys: &[Option<String>],
     check_cache: &mut CheckCache,
     catalog: &mut Catalog,
-    settings: &Settings,
-    allowed: Applicability,
     lazy: &mut LazyPacks<'_>,
 ) -> Result<Scanned> {
     let was_cached: Vec<bool> = preloaded.iter().map(Option::is_some).collect();
     let had_all_hits = !preloaded.is_empty() && was_cached.iter().all(|&hit| hit);
     let mut outcome = {
         let cache = ScanCache::for_env(catalog, lazy.installed);
-        let mut outcome =
-            run_review_loop(root, files, sources, preloaded, &cache, settings, allowed)?;
+        let batch = ReviewBatch {
+            root: request.root,
+            files: request.files,
+            sources: request.sources,
+            cache: &cache,
+            settings: request.settings,
+            allowed: request.allowed,
+        };
+        let mut outcome = batch.run_loop(preloaded)?;
         if outcome.modified.is_empty() {
-            save_review_cache(check_cache, files, cache_keys, &was_cached, &outcome, &[]);
+            save_review_cache(
+                check_cache,
+                request.files,
+                request.cache_keys,
+                &was_cached,
+                &outcome,
+                &[],
+            );
             return Ok(assemble_scanned(outcome.results, outcome.fixed));
         }
         let needs_reload = had_all_hits || needs_pack_reload(&outcome.modified, lazy);
         if !needs_reload {
             rescan_modified(
-                root,
-                files,
+                request.root,
+                request.files,
                 &outcome.modified,
                 &cache,
-                settings,
+                request.settings,
                 &mut outcome.results,
             );
             save_review_cache(
                 check_cache,
-                files,
-                cache_keys,
+                request.files,
+                request.cache_keys,
                 &was_cached,
                 &outcome,
                 &outcome.modified,
@@ -120,17 +135,17 @@ pub(crate) fn review_with_lazy_packs(
     )?;
     let cache = ScanCache::for_env(catalog, lazy.installed);
     rescan_modified(
-        root,
-        files,
+        request.root,
+        request.files,
         &outcome.modified,
         &cache,
-        settings,
+        request.settings,
         &mut outcome.results,
     );
     save_review_cache(
         check_cache,
-        files,
-        cache_keys,
+        request.files,
+        request.cache_keys,
         &was_cached,
         &outcome,
         &outcome.modified,
@@ -326,172 +341,138 @@ impl ReviewState {
     }
 }
 
-fn run_review_loop(
-    root: &Path,
-    files: &[PathBuf],
-    sources: &[Option<String>],
-    mut preloaded: Vec<Option<Linted>>,
-    cache: &ScanCache<'_>,
-    settings: &Settings,
+struct ReviewBatch<'a> {
+    root: &'a Path,
+    files: &'a [PathBuf],
+    sources: &'a [Option<String>],
+    cache: &'a ScanCache<'a>,
+    settings: &'a Settings,
     allowed: Applicability,
-) -> Result<ReviewOutcome> {
-    if preloaded.len() < files.len() {
-        preloaded.resize_with(files.len(), || None);
-    }
-    let mut state = ReviewState::new(files.len());
-    let miss_indices: Vec<usize> = (0..files.len())
-        .filter(|&idx| sources[idx].is_some() && preloaded[idx].is_none())
-        .collect();
-    if miss_indices.len() <= 1 || rayon::current_thread_index().is_some() {
-        run_review_inline(
-            root,
-            files,
-            sources,
-            &mut preloaded,
-            cache,
-            settings,
-            allowed,
-            &mut state,
-        )?;
-    } else {
-        run_review_streaming(
-            root,
-            files,
-            sources,
-            &mut preloaded,
-            &miss_indices,
-            cache,
-            settings,
-            allowed,
-            &mut state,
-        )?;
-    }
-    state.apply_pending(root, files, sources, allowed)?;
-    Ok(ReviewOutcome {
-        results: state.results,
-        modified: state.modified,
-        fixed: state.fixed,
-    })
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "shares review context with the streaming worker loop"
-)]
-fn run_review_inline(
-    root: &Path,
-    files: &[PathBuf],
-    sources: &[Option<String>],
-    preloaded: &mut [Option<Linted>],
-    cache: &ScanCache<'_>,
-    settings: &Settings,
-    allowed: Applicability,
-    state: &mut ReviewState,
-) -> Result<()> {
-    for (idx, path) in files.iter().enumerate() {
-        let Some(source) = sources[idx].as_deref() else {
-            continue;
-        };
-        let disk = root.join(path);
-        let linted = preloaded[idx].take().unwrap_or_else(|| {
-            cache.report(
-                File {
-                    path,
-                    disk: Some(&disk),
-                },
-                source,
-                settings,
-            )
-        });
-        state.process_file(idx, path, &disk, source, linted, allowed)?;
-    }
-    Ok(())
-}
-
-#[expect(
-    clippy::too_many_arguments,
-    reason = "threads worker slices and prompt state into rayon::scope"
-)]
-fn run_review_streaming(
-    root: &Path,
-    files: &[PathBuf],
-    sources: &[Option<String>],
-    preloaded: &mut [Option<Linted>],
-    miss_indices: &[usize],
-    cache: &ScanCache<'_>,
-    settings: &Settings,
-    allowed: Applicability,
-    state: &mut ReviewState,
-) -> Result<()> {
-    let next_pos = AtomicUsize::new(0);
-    let cancelled = AtomicBool::new(false);
-    let (tx, rx) = mpsc::channel::<(usize, Linted)>();
-    let workers = rayon::current_num_threads().min(miss_indices.len());
-    rayon::scope(|scope| {
-        for _ in 0..workers {
-            let tx = tx.clone();
-            let next_pos = &next_pos;
-            let cancelled = &cancelled;
-            scope.spawn(move |_| {
-                while !cancelled.load(Ordering::Relaxed) {
-                    let pos = next_pos.fetch_add(1, Ordering::Relaxed);
-                    let Some(&idx) = miss_indices.get(pos) else {
-                        break;
-                    };
-                    let source = sources[idx].as_deref().expect("miss index has source");
-                    let path = &files[idx];
-                    let disk = root.join(path);
-                    let linted = cache.report(
-                        File {
-                            path,
-                            disk: Some(&disk),
-                        },
-                        source,
-                        settings,
-                    );
-                    if tx.send((idx, linted)).is_err() {
-                        break;
-                    }
-                }
-            });
+impl ReviewBatch<'_> {
+    fn run_loop(&self, mut preloaded: Vec<Option<Linted>>) -> Result<ReviewOutcome> {
+        if preloaded.len() < self.files.len() {
+            preloaded.resize_with(self.files.len(), || None);
         }
-        drop(tx);
+        let mut state = ReviewState::new(self.files.len());
+        let miss_indices: Vec<usize> = (0..self.files.len())
+            .filter(|&idx| self.sources[idx].is_some() && preloaded[idx].is_none())
+            .collect();
+        if miss_indices.len() <= 1 || rayon::current_thread_index().is_some() {
+            self.run_inline(&mut preloaded, &mut state)?;
+        } else {
+            self.run_streaming(&mut preloaded, &miss_indices, &mut state)?;
+        }
+        state.apply_pending(self.root, self.files, self.sources, self.allowed)?;
+        Ok(ReviewOutcome {
+            results: state.results,
+            modified: state.modified,
+            fixed: state.fixed,
+        })
+    }
 
-        let mut buffered: BTreeMap<usize, Linted> = BTreeMap::new();
-        for (idx, path) in files.iter().enumerate() {
-            let Some(source) = sources[idx].as_deref() else {
+    fn run_inline(&self, preloaded: &mut [Option<Linted>], state: &mut ReviewState) -> Result<()> {
+        for (idx, path) in self.files.iter().enumerate() {
+            let Some(source) = self.sources[idx].as_deref() else {
                 continue;
             };
-            let linted = if let Some(cached) = preloaded[idx].take() {
-                cached
-            } else {
-                recv_ordered_linted(idx, &rx, &mut buffered)
-            };
-            let disk = root.join(path);
-            if let Err(error) = state.process_file(idx, path, &disk, source, linted, allowed) {
-                cancelled.store(true, Ordering::Relaxed);
-                drop(rx);
-                return Err(error);
-            }
+            let disk = self.root.join(path);
+            let linted = preloaded[idx].take().unwrap_or_else(|| {
+                self.cache.report(
+                    File {
+                        path,
+                        disk: Some(&disk),
+                    },
+                    source,
+                    self.settings,
+                )
+            });
+            state.process_file(idx, path, &disk, source, linted, self.allowed)?;
         }
         Ok(())
-    })
+    }
+
+    fn run_streaming(
+        &self,
+        preloaded: &mut [Option<Linted>],
+        miss_indices: &[usize],
+        state: &mut ReviewState,
+    ) -> Result<()> {
+        let next_pos = AtomicUsize::new(0);
+        let cancelled = AtomicBool::new(false);
+        let (tx, rx) = mpsc::channel::<(usize, Linted)>();
+        let workers = rayon::current_num_threads().min(miss_indices.len());
+        rayon::scope(|scope| {
+            for _ in 0..workers {
+                let tx = tx.clone();
+                let next_pos = &next_pos;
+                let cancelled = &cancelled;
+                scope.spawn(move |_| {
+                    while !cancelled.load(Ordering::Relaxed) {
+                        let pos = next_pos.fetch_add(1, Ordering::Relaxed);
+                        let Some(&idx) = miss_indices.get(pos) else {
+                            break;
+                        };
+                        let Some(source) = self.sources[idx].as_deref() else {
+                            continue;
+                        };
+                        let path = &self.files[idx];
+                        let disk = self.root.join(path);
+                        let linted = self.cache.report(
+                            File {
+                                path,
+                                disk: Some(&disk),
+                            },
+                            source,
+                            self.settings,
+                        );
+                        if tx.send((idx, linted)).is_err() {
+                            break;
+                        }
+                    }
+                });
+            }
+            drop(tx);
+
+            let mut buffered: BTreeMap<usize, Linted> = BTreeMap::new();
+            for (idx, path) in self.files.iter().enumerate() {
+                let Some(source) = self.sources[idx].as_deref() else {
+                    continue;
+                };
+                let linted = if let Some(cached) = preloaded[idx].take() {
+                    cached
+                } else {
+                    recv_ordered_linted(idx, &rx, &mut buffered)?
+                };
+                let disk = self.root.join(path);
+                if let Err(error) =
+                    state.process_file(idx, path, &disk, source, linted, self.allowed)
+                {
+                    cancelled.store(true, Ordering::Relaxed);
+                    drop(rx);
+                    return Err(error);
+                }
+            }
+            Ok(())
+        })
+    }
 }
 
 fn recv_ordered_linted(
     idx: usize,
     rx: &mpsc::Receiver<(usize, Linted)>,
     buffered: &mut BTreeMap<usize, Linted>,
-) -> Linted {
+) -> Result<Linted> {
     loop {
         if let Some(ready) = buffered.remove(&idx) {
-            return ready;
+            return Ok(ready);
         }
         let (ready_idx, ready_linted) = rx
             .recv()
-            .expect("worker channel stays open until all miss files finish");
+            .context("review worker channel closed before finishing file")?;
         if ready_idx == idx {
-            return ready_linted;
+            return Ok(ready_linted);
         }
         buffered.insert(ready_idx, ready_linted);
     }

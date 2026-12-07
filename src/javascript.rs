@@ -17,7 +17,7 @@ pub(crate) fn is_js_ts(language: SupportLang) -> bool {
 }
 
 /// Returns uninterpolated string content as written in the source.
-pub(crate) fn string_literal(node: &Node<'_>) -> Option<String> {
+pub(crate) fn js_string_literal(node: &Node<'_>) -> Option<String> {
     let raw = node.text();
     let quote = match node.kind().as_ref() {
         "string" => raw.chars().next()?,
@@ -52,7 +52,7 @@ pub(crate) fn module_source(node: &Node<'_>) -> Option<String> {
         }
         _ => return None,
     };
-    string_literal(&source)
+    js_string_literal(&source)
 }
 
 /// Resolves the written local bindings of ES and `CommonJS` imports.
@@ -143,8 +143,8 @@ pub(crate) fn import_bindings<'t>(
                                 (field.field("key"), field.field("value"))
                                 && local.kind() == "identifier"
                             {
-                                let key =
-                                    string_literal(&key).unwrap_or_else(|| key.text().into_owned());
+                                let key = js_string_literal(&key)
+                                    .unwrap_or_else(|| key.text().into_owned());
                                 binding(&source, &local, &key, Some(&call));
                             }
                         }

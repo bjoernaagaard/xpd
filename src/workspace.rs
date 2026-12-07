@@ -70,16 +70,19 @@ impl Workspace {
             installed,
             corpus_tokens: corpus_tokens.as_ref(),
         };
+        let request = crate::review::ReviewRequest {
+            root: &ctx.root,
+            files: &ctx.files,
+            sources: &ctx.sources,
+            cache_keys: &cache_keys,
+            settings: &ctx.settings,
+            allowed,
+        };
         let scanned = crate::review::review_with_lazy_packs(
-            &ctx.root,
-            &ctx.files,
-            &ctx.sources,
+            &request,
             preloaded,
-            &cache_keys,
             &mut check_cache,
             &mut ctx.catalog,
-            &ctx.settings,
-            allowed,
             &mut lazy,
         )?;
         Ok((ctx.into_workspace(), scanned))

@@ -2,10 +2,10 @@
 
 use crate::names::{Binding, is_bound, is_parameter_name, origin};
 use crate::python_ast::{
-    assignments, call_receiver, called_method_name, enclosing_scope, identifier, is_python_scope,
-    local_nodes, positional_call_args, resolved_call, resolved_name,
+    assignments, call_receiver, called_method_name, enclosing_lexical_scope, identifier,
+    is_python_scope, local_nodes, positional_call_args, resolved_call, resolved_name,
 };
-use crate::syntax::{Node, keyword_arg, string_literal};
+use crate::syntax::{Node, keyword_arg, python_string_literal};
 
 pub(crate) fn problem_kind(call: &Node<'_>) -> Option<&'static str> {
     let Some(name) = resolved_call(call) else {
@@ -21,7 +21,7 @@ pub(crate) fn problem_kind(call: &Node<'_>) -> Option<&'static str> {
     if name == "pymoo.problems.get_problem"
         && positional_call_args(call)
             .first()
-            .and_then(string_literal)
+            .and_then(python_string_literal)
             .is_some()
     {
         return Some("pymoo");
@@ -91,7 +91,7 @@ fn pymoo_subclass<'t>(call: &Node<'t>) -> Option<Node<'t>> {
 
 fn local_pymoo_problem(call: &Node<'_>) -> bool {
     pymoo_subclass(call).is_some()
-        && enclosing_scope(call).is_some_and(|owner| {
+        && enclosing_lexical_scope(call).is_some_and(|owner| {
             local_nodes(&owner).any(|node| {
                 resolved_call(&node).as_deref() == Some("pymoo.optimize.minimize")
                     && keyword_arg(&node, "problem")
@@ -117,8 +117,8 @@ fn local_value<'t>(node: &Node<'t>) -> Option<Node<'t>> {
         return Some(node.clone());
     }
     let value = assigned_value(node)?;
-    let scope = enclosing_scope(node)?;
-    let value_scope = enclosing_scope(&value)?;
+    let scope = enclosing_lexical_scope(node)?;
+    let value_scope = enclosing_lexical_scope(&value)?;
     (scope.node_id() == value_scope.node_id()).then_some(value)
 }
 
@@ -164,7 +164,7 @@ fn unit_label(leaf: &Node<'_>) -> Option<String> {
     if !call_is(&leaf, "Variable") && !call_is(&leaf, "Parameter") {
         return None;
     }
-    let name = string_literal(&keyword_arg(&leaf, "name")?)?;
+    let name = python_string_literal(&keyword_arg(&leaf, "name")?)?;
     let unit = name.strip_suffix(']')?.rsplit_once('[')?.1;
     matches!(
         unit,
@@ -177,7 +177,7 @@ pub(crate) fn unit_mismatch<'t>(node: &Node<'t>) -> Option<Node<'t>> {
     let (left, _, right) = comparison(node)?;
     let list = node.parent()?;
     (unit_label(&left)? != unit_label(&right)?
-        && crate::python_ast::local_nodes(&enclosing_scope(node)?).any(|problem| {
+        && crate::python_ast::local_nodes(&enclosing_lexical_scope(node)?).any(|problem| {
             call_is(&problem, "Problem")
                 && constraints(&problem).is_some_and(|owned| owned.node_id() == list.node_id())
         }))
@@ -287,7 +287,7 @@ pub(crate) fn non_dcp<'t>(node: &Node<'t>) -> Option<Node<'t>> {
     if !valid_anchor {
         return None;
     }
-    let scope = enclosing_scope(node)?;
+    let scope = enclosing_lexical_scope(node)?;
     crate::python_ast::local_nodes(&scope)
         .filter(default_dcp_solve)
         .filter_map(|solve| cvxpy_problem(&call_receiver(&solve)?))

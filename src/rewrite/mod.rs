@@ -351,7 +351,7 @@ fn expand_for_iterable(
     }
     let parent = for_stmt.parent()?;
     let scope = if parent.kind() == "block" {
-        let s = scope::enclosing_scope(&parent)?;
+        let s = scope::enclosing_def_or_class(&parent)?;
         if s.kind() != "function_definition" {
             return None;
         }

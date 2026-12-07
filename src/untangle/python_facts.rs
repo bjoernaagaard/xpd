@@ -416,7 +416,7 @@ fn literal(node: &Node<'_>) -> Option<String> {
     let plain = matches!(
         kind.as_ref(),
         "integer" | "float" | "true" | "false" | "none"
-    ) || (kind == "string" && crate::syntax::string_literal(node).is_some())
+    ) || (kind == "string" && crate::syntax::python_string_literal(node).is_some())
         || (kind == "unary_operator" && node.field("argument").is_some_and(|n| number(&n)));
     plain.then(|| node.text().into_owned())
 }

@@ -34,7 +34,7 @@ pub(crate) fn keyword_arg<'t>(call: &Node<'t>, name: &str) -> Option<Node<'t>> {
 }
 
 /// The text of a string literal with no interpolation, without its quotes.
-pub(crate) fn string_literal(node: &Node<'_>) -> Option<String> {
+pub(crate) fn python_string_literal(node: &Node<'_>) -> Option<String> {
     if node.kind() != "string" {
         return None;
     }

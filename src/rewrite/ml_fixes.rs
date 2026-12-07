@@ -14,11 +14,11 @@ use super::python_edit::{
     value_refs_in_scope,
 };
 use super::scope::{
-    body_insertion_point, enclosing_scope, fresh_name, indent_of, replace_ranges,
+    body_insertion_point, enclosing_def_or_class, fresh_name, indent_of, replace_ranges,
     scope_allows_rewrite,
 };
 use crate::names::{FileIndex, import_binding, is_bound, is_identifier_named, statement_around};
-use crate::syntax::{Node, keyword_arg, string_literal};
+use crate::syntax::{Node, keyword_arg, python_string_literal};
 use crate::text_edit::Replacement;
 
 /// Wraps `LinearExplainer`'s masker argument with `shap.maskers.Independent(...)` and drops deprecated kwargs.
@@ -420,7 +420,7 @@ fn rewrite_interval_lhs(
         return None;
     }
     let other_name = other_left.text().into_owned();
-    let scope = enclosing_scope(other_stmt).unwrap_or_else(|| other_stmt.root().root());
+    let scope = enclosing_def_or_class(other_stmt).unwrap_or_else(|| other_stmt.root().root());
     let is_subscripted = scope.dfs().any(|node| {
         node.kind() == "subscript"
             && node
@@ -528,7 +528,7 @@ fn pymoo_seed_minimize_doc1(seed_call: &Node<'_>, source: &str) -> Option<Vec<Re
     if seed_stmt.kind() != "expression_statement" || non_comment_children(&seed_stmt).len() != 1 {
         return None;
     }
-    let scope = enclosing_scope(&seed_stmt).unwrap_or_else(|| seed_stmt.root().root());
+    let scope = enclosing_def_or_class(&seed_stmt).unwrap_or_else(|| seed_stmt.root().root());
     let mut edits = Vec::new();
     for node in scope.dfs() {
         if node.kind() != "call" || callee_leaf(&node).as_deref() != Some("minimize") {
@@ -763,7 +763,7 @@ pub(super) fn xgboost_fresh_early_stopping(
     if rhs.kind() != "call" || callee_leaf(&rhs).as_deref() != Some("EarlyStopping") {
         return None;
     }
-    let scope = enclosing_scope(&for_stmt).unwrap_or_else(|| for_stmt.root().root());
+    let scope = enclosing_def_or_class(&for_stmt).unwrap_or_else(|| for_stmt.root().root());
     let cb_range = cb_stmt.range();
     let for_range = for_stmt.range();
     let used_outside_loop = scope.dfs().any(|node| {
@@ -874,7 +874,7 @@ pub(super) fn encode_before_split(
         return encode_before_split_from_split_call(matched, source, index);
     }
     let op = parse_pre_split_op(matched)?;
-    let scope = enclosing_scope(&op.stmt).unwrap_or_else(|| op.stmt.root().root());
+    let scope = enclosing_def_or_class(&op.stmt).unwrap_or_else(|| op.stmt.root().root());
     scope_allows_rewrite(&scope)?;
     let (split_stmt, split_call) = find_following_split(&op)?;
     if let Some(ref var) = op.target_var
@@ -905,7 +905,7 @@ fn encode_before_split_from_split_call(
     }
     let var = first_arg.text().into_owned();
     let (assign_stmt, rhs) = find_preceding_assign(&split_stmt, &var)?;
-    let scope = enclosing_scope(&split_stmt).unwrap_or_else(|| split_stmt.root().root());
+    let scope = enclosing_def_or_class(&split_stmt).unwrap_or_else(|| split_stmt.root().root());
     scope_allows_rewrite(&scope)?;
     if value_refs_in_scope(&scope, &var).len() != 2 {
         return None;
@@ -1396,7 +1396,7 @@ fn wrap_prebound_cv(
     x_arg: &Node<'_>,
     source: &str,
 ) -> Option<Vec<Replacement>> {
-    let scope = enclosing_scope(assign_stmt).unwrap_or_else(|| assign_stmt.root().root());
+    let scope = enclosing_def_or_class(assign_stmt).unwrap_or_else(|| assign_stmt.root().root());
     scope_allows_rewrite(&scope)?;
     if value_refs_in_scope(&scope, var).len() != 2 {
         return None;
@@ -2114,7 +2114,7 @@ pub(super) fn pymoo_declare_constraints(
     if indices.len() != 1 {
         return None;
     }
-    let kwarg_name = match string_literal(&indices[0])?.as_str() {
+    let kwarg_name = match python_string_literal(&indices[0])?.as_str() {
         "G" => "n_ieq_constr",
         "H" => "n_eq_constr",
         _ => return None,
@@ -2465,7 +2465,7 @@ fn parse_scored_cv_call(call: &Node<'_>) -> Option<(CvScoreKey, String, Vec<Stri
     let mut ordered_other_args: Vec<String> = pos.iter().map(|n| n.text().into_owned()).collect();
     for (k, v) in kwargs {
         if k == "scoring" {
-            scoring = string_literal(&v);
+            scoring = python_string_literal(&v);
         } else {
             ordered_other_args.push(format!("{k}={}", v.text()));
             other_kwargs.insert(k, v.text().into_owned());
@@ -3012,7 +3012,7 @@ fn pipeline_last_step_name(pipe_call: &Node<'_>) -> Option<String> {
             return None;
         }
         let name_node = last.named_children().find(|n| n.kind() != "comment")?;
-        return string_literal(&name_node);
+        return python_string_literal(&name_node);
     }
     if fn_name == "make_pipeline" {
         let (pos, _) = split_call_args(pipe_call)?;
@@ -3235,7 +3235,7 @@ pub(super) fn sklearn_scaled_target_wrap(
     }
     let var = lhs.text().into_owned();
     let assign_stmt = statement_around(assign)?;
-    let scope = enclosing_scope(&assign_stmt).unwrap_or_else(|| assign_stmt.root().root());
+    let scope = enclosing_def_or_class(&assign_stmt).unwrap_or_else(|| assign_stmt.root().root());
     scope_allows_rewrite(&scope)?;
     if value_refs_in_scope(&scope, &var).len() != 2 {
         return None;
@@ -3585,7 +3585,7 @@ pub(super) fn feature_eng_rolling_shift(
 ) -> Option<Vec<Replacement>> {
     let call = target_call(matched)?;
     if keyword_arg(&call, "closed")
-        .and_then(|v| string_literal(&v))
+        .and_then(|v| python_string_literal(&v))
         .is_some_and(|s| s == "left")
     {
         return None;

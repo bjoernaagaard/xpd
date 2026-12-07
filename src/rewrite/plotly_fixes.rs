@@ -8,7 +8,7 @@ use super::python_edit::{
     split_call_args, validate_edits,
 };
 use crate::names::statement_around;
-use crate::syntax::{Node, keyword_arg, string_literal};
+use crate::syntax::{Node, keyword_arg, python_string_literal};
 use crate::text_edit::Replacement;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -173,7 +173,7 @@ fn is_1x1_secondary_y_specs(call: &Node<'_>) -> bool {
             pairs.len() == 1
                 && pairs[0]
                     .field("key")
-                    .and_then(|k| string_literal(&k))
+                    .and_then(|k| python_string_literal(&k))
                     .is_some_and(|s| s == "secondary_y")
                 && pairs[0].field("value").is_some_and(|v| v.kind() == "true")
         }
@@ -282,7 +282,7 @@ fn upsert_dict_pair(dict: &Node<'_>, source: &str, key: &str, value: &str) -> Op
         if item.kind() == "pair"
             && item
                 .field("key")
-                .and_then(|k| string_literal(&k))
+                .and_then(|k| python_string_literal(&k))
                 .is_some_and(|k| k == key)
         {
             let val = item.field("value")?;
@@ -440,7 +440,7 @@ fn frame_col_subscript(node: &Node<'_>) -> Option<(String, String)> {
     }
     let frame = node.field("value").filter(|v| v.kind() == "identifier")?;
     let col = node.field("subscript")?;
-    string_literal(&col)?;
+    python_string_literal(&col)?;
     Some((frame.text().into_owned(), col.text().into_owned()))
 }
 
@@ -562,7 +562,7 @@ pub(super) fn plotly_small_bar_to_table(matched: &Node<'_>) -> Option<Vec<Replac
         "Pie" => (find_kw(&kwargs, "labels")?, find_kw(&kwargs, "values")?),
         _ => {
             let is_horiz = find_kw(&kwargs, "orientation")
-                .and_then(|v| string_literal(v))
+                .and_then(|v| python_string_literal(v))
                 .is_some_and(|s| s == "h");
             if is_horiz {
                 (find_kw(&kwargs, "y")?, find_kw(&kwargs, "x")?)

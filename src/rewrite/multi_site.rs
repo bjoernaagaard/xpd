@@ -1,6 +1,6 @@
 //! Multi-site single-file Python structural rewrites such as `__slots__` and front-insert.
 
-use super::scope::{body_insertion_point, enclosing_scope, indent_of, scope_allows_rewrite};
+use super::scope::{body_insertion_point, enclosing_def_or_class, indent_of, scope_allows_rewrite};
 use crate::names::is_identifier_named;
 use crate::syntax::Node;
 use crate::text_edit::Replacement;
@@ -26,7 +26,7 @@ pub(super) fn front_insert(call: &Node<'_>, source: &str) -> Option<Vec<Replacem
         return None;
     }
     let init = previous.named_children().next()?;
-    let scope = enclosing_scope(&loop_node).unwrap_or_else(|| loop_node.root().root());
+    let scope = enclosing_def_or_class(&loop_node).unwrap_or_else(|| loop_node.root().root());
     scope_allows_rewrite(&scope)?;
     if !matches!(scope.kind().as_ref(), "function_definition" | "module")
         || scope
@@ -170,7 +170,7 @@ pub(super) fn array_default(param: &Node<'_>, source: &str) -> Option<Vec<Replac
 }
 
 pub(super) fn deprecated(call: &Node<'_>, source: &str) -> Option<Vec<Replacement>> {
-    let function = enclosing_scope(call)?;
+    let function = enclosing_def_or_class(call)?;
     let statement = call.parent()?;
     scope_allows_rewrite(&function)?;
     let at = body_insertion_point(&function)?;
@@ -201,7 +201,7 @@ pub(super) fn deprecated(call: &Node<'_>, source: &str) -> Option<Vec<Replacemen
     };
     if call.field("function")?.text() != "warnings.warn"
         || category.text() != "DeprecationWarning"
-        || crate::syntax::string_literal(message).is_none()
+        || crate::syntax::python_string_literal(message).is_none()
         || message.text().contains('\n')
         || function.kind() != "function_definition"
         || function.parent()?.kind() == "decorated_definition"
@@ -275,14 +275,16 @@ fn base_fields(class: &Node<'_>) -> Option<BTreeSet<String>> {
         })?;
     let value = assignment.field("right")?;
     if value.kind() == "string" {
-        return Some(BTreeSet::from([crate::syntax::string_literal(&value)?]));
+        return Some(BTreeSet::from([crate::syntax::python_string_literal(
+            &value,
+        )?]));
     }
     if !matches!(value.kind().as_ref(), "tuple" | "list") {
         return None;
     }
     value
         .named_children()
-        .map(|n| crate::syntax::string_literal(&n))
+        .map(|n| crate::syntax::python_string_literal(&n))
         .collect()
 }
 

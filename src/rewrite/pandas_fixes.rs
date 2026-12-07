@@ -14,9 +14,9 @@ use super::python_edit::{
     module_alias, non_comment_children, replace_literal_ext, single_body_stmt, split_callee,
     stmt_line_range, substitute_identifier, validate_edits,
 };
-use super::scope::{enclosing_scope, fresh_name, indent_of, scope_allows_rewrite};
+use super::scope::{enclosing_def_or_class, fresh_name, indent_of, scope_allows_rewrite};
 use crate::names::{FileIndex, is_identifier_named, statement_around};
-use crate::syntax::{Node, keyword_arg, parse, string_literal};
+use crate::syntax::{Node, keyword_arg, parse, python_string_literal};
 use crate::text_edit::Replacement;
 
 /// Returns whether `leaf` names an array-producing `scikit-learn` preprocessing step.
@@ -106,7 +106,7 @@ fn parse_merge_indicator_filter(
     let [left_expr, right_expr] = parts.as_slice() else {
         return None;
     };
-    let side = string_literal(right_expr)?;
+    let side = python_string_literal(right_expr)?;
     let (expected_how, new_how) = match side.as_str() {
         "left_only" => ("left", "\"left_anti\""),
         "right_only" => ("right", "\"right_anti\""),
@@ -117,7 +117,7 @@ fn parse_merge_indicator_filter(
     }
     let m_inner = left_expr.field("value")?;
     if m_inner.kind() != "identifier"
-        || string_literal(&left_expr.field("subscript")?).as_deref() != Some("_merge")
+        || python_string_literal(&left_expr.field("subscript")?).as_deref() != Some("_merge")
     {
         return None;
     }
@@ -143,7 +143,7 @@ pub(super) fn pandas_merge_left_anti(matched: &Node<'_>, source: &str) -> Option
     }) {
         return None;
     }
-    let scope = enclosing_scope(&outer_sub).unwrap_or_else(|| outer_sub.root().root());
+    let scope = enclosing_def_or_class(&outer_sub).unwrap_or_else(|| outer_sub.root().root());
     let use_count = scope
         .dfs()
         .filter(|node| is_identifier_named(node, &m_name) && !is_non_var_identifier(node))
@@ -158,7 +158,7 @@ pub(super) fn pandas_merge_left_anti(matched: &Node<'_>, source: &str) -> Option
         return None;
     }
     let how_val = keyword_arg(&merge_call, "how")?;
-    if string_literal(&how_val).as_deref() != Some(expected_how) {
+    if python_string_literal(&how_val).as_deref() != Some(expected_how) {
         return None;
     }
     let merge_args = merge_call.field("arguments")?;
@@ -269,7 +269,7 @@ pub(super) fn pandas_aggregate_merge_back(
         let right = pos.first()?;
         let on_node = find_kw(&kw, "on").or_else(|| pos.get(1))?;
         if let Some(how) = find_kw(&kw, "how")
-            && let Some(h) = string_literal(how)
+            && let Some(h) = python_string_literal(how)
             && !matches!(h.as_str(), "left" | "inner")
         {
             return None;
@@ -291,7 +291,7 @@ pub(super) fn pandas_aggregate_merge_back(
         if !r_kw.is_empty() || r_pos.len() != 1 {
             return None;
         }
-        let new_name = string_literal(&r_pos[0])?;
+        let new_name = python_string_literal(&r_pos[0])?;
         if !is_valid_py_ident(&new_name) {
             return None;
         }
@@ -318,7 +318,7 @@ pub(super) fn pandas_assign_echo_keywords(
         return None;
     }
     let stmt = statement_around(call.clone())?;
-    let scope = enclosing_scope(&stmt).unwrap_or_else(|| stmt.root().root());
+    let scope = enclosing_def_or_class(&stmt).unwrap_or_else(|| stmt.root().root());
     scope_allows_rewrite(&scope)?;
     let args = call.field("arguments")?;
     let mut echo_kwargs: Vec<(String, Node<'_>)> = Vec::new();
@@ -663,7 +663,7 @@ fn extract_melt_spec(expr: &Node<'_>, col_var: &str, value_vars: &str) -> Option
             {
                 for pair in cols_dict.named_children().filter(|p| p.kind() == "pair") {
                     if pair.field("key").is_some_and(|k| k.text() == col_var)
-                        && let Some(v) = pair.field("value").and_then(|v| string_literal(&v))
+                        && let Some(v) = pair.field("value").and_then(|v| python_string_literal(&v))
                     {
                         value_name = Some(v);
                     }
@@ -754,7 +754,7 @@ fn column_loop_to_long_comp(comp: &Node<'_>, source: &str) -> Option<Vec<Replace
     let def_stmt = assign
         .parent()
         .filter(|p| p.kind() == "expression_statement")?;
-    let scope = enclosing_scope(&def_stmt).unwrap_or_else(|| def_stmt.root().root());
+    let scope = enclosing_def_or_class(&def_stmt).unwrap_or_else(|| def_stmt.root().root());
     if count_identifier_uses(&scope, &parts_var) != 2 {
         return None;
     }
@@ -793,7 +793,7 @@ fn column_loop_to_long_for(loop_node: &Node<'_>, source: &str) -> Option<Vec<Rep
         return None;
     }
     let next_stmt = loop_node.next()?;
-    let scope = enclosing_scope(loop_node).unwrap_or_else(|| loop_node.root().root());
+    let scope = enclosing_def_or_class(loop_node).unwrap_or_else(|| loop_node.root().root());
     if count_identifier_uses(&scope, &parts_var) != 3 {
         return None;
     }
@@ -918,7 +918,7 @@ pub(super) fn pandas_csv_round_trip(
         return None;
     }
     let path_text = path_node.text().into_owned();
-    let mut scope = enclosing_scope(write_call).unwrap_or_else(|| write_call.root().root());
+    let mut scope = enclosing_def_or_class(write_call).unwrap_or_else(|| write_call.root().root());
     scope_allows_rewrite(&scope)?;
     let mut edits = vec![Replacement {
         range: write_attr.range(),
@@ -1116,7 +1116,7 @@ fn translate_row_filter_cond(
 fn translate_row_filter_atom(node: &Node<'_>, row_var: &str, df_var: &str) -> Option<String> {
     if node.kind() == "subscript" && node.field("value").is_some_and(|v| v.text() == row_var) {
         let sub = node.field("subscript")?;
-        if sub.kind() == "integer" || string_literal(&sub).is_some() {
+        if sub.kind() == "integer" || python_string_literal(&sub).is_some() {
             return Some(format!("{df_var}[{}]", sub.text()));
         }
         return None;
@@ -1217,7 +1217,7 @@ fn extract_col_write_step<'t>(stmt: &Node<'t>, df_name: &str) -> Option<(String,
     if lhs.field("value")?.text() != df_name {
         return None;
     }
-    let key = string_literal(&lhs.field("subscript")?)?;
+    let key = python_string_literal(&lhs.field("subscript")?)?;
     if !is_valid_py_ident(&key) {
         return None;
     }
@@ -1262,7 +1262,7 @@ pub(super) fn pandas_frame_column_write(
             n.kind() == "subscript"
                 && n.field("value").is_some_and(|v| v.text() == df_name)
                 && n.field("subscript")
-                    .and_then(|s| string_literal(&s))
+                    .and_then(|s| python_string_literal(&s))
                     .is_some_and(|k| seen.contains(&k) && k != *col)
         });
         let val_expr = if reads_earlier {
@@ -1407,7 +1407,7 @@ pub(super) fn pandas_frame_rebuilt_from_columns(
             return None;
         }
         let key_node = pair.field("key")?;
-        let new_col = string_literal(&key_node)?;
+        let new_col = python_string_literal(&key_node)?;
         let val = pair.field("value").filter(|v| v.kind() == "subscript")?;
         let raw = val.field("value")?.text().into_owned();
         if let Some(prev) = &raw_name {
@@ -1418,7 +1418,7 @@ pub(super) fn pandas_frame_rebuilt_from_columns(
             raw_name = Some(raw);
         }
         let sub_node = val.field("subscript")?;
-        let old_col = string_literal(&sub_node)?;
+        let old_col = python_string_literal(&sub_node)?;
         if !seen_src.insert(old_col.clone()) {
             return None;
         }
@@ -1484,7 +1484,7 @@ pub(super) fn pandas_groupby_loop_collects(
         return None;
     }
     let next_stmt = loop_node.next()?;
-    let scope = enclosing_scope(loop_node).unwrap_or_else(|| loop_node.root().root());
+    let scope = enclosing_def_or_class(loop_node).unwrap_or_else(|| loop_node.root().root());
     if count_identifier_uses(&scope, &rows_var) != 3 {
         return None;
     }
@@ -1537,7 +1537,7 @@ fn extract_groupby_loop_header(
     if gb_pos.len() != 1 || !gb_kw.is_empty() {
         return None;
     }
-    let gb_key_lit = string_literal(&gb_pos[0])?;
+    let gb_key_lit = python_string_literal(&gb_pos[0])?;
     Some((
         vars[0].text().into_owned(),
         vars[1].text().into_owned(),
@@ -1557,7 +1557,7 @@ fn extract_groupby_agg_pairs<'t>(
             if p.kind() != "pair" {
                 return None;
             }
-            pairs.push((string_literal(&p.field("key")?)?, p.field("value")?));
+            pairs.push((python_string_literal(&p.field("key")?)?, p.field("value")?));
         }
         return Some(pairs);
     }
@@ -1569,7 +1569,7 @@ fn extract_groupby_agg_pairs<'t>(
         find_kw(&df_kw, "columns").filter(|c| matches!(c.kind().as_ref(), "list" | "tuple"))?;
     let col_names: Option<Vec<String>> = cols_node
         .named_children()
-        .map(|n| string_literal(&n))
+        .map(|n| python_string_literal(&n))
         .collect();
     let col_names = col_names?;
     let vals: Vec<Node<'t>> = record.named_children().collect();
@@ -1780,12 +1780,12 @@ pub(super) fn pandas_groupby_apply_key(
     let gb_call = apply_fn.field("object").filter(|o| o.kind() == "call")?;
     let (gb_pos, _) = call_args(&gb_call)?;
     let by_node = gb_pos.first()?;
-    let keys: Vec<String> = if let Some(single) = string_literal(by_node) {
+    let keys: Vec<String> = if let Some(single) = python_string_literal(by_node) {
         vec![single]
     } else if matches!(by_node.kind().as_ref(), "list" | "tuple") {
         let parsed: Option<Vec<String>> = by_node
             .named_children()
-            .map(|n| string_literal(&n))
+            .map(|n| python_string_literal(&n))
             .collect();
         parsed?
     } else {
@@ -1812,7 +1812,10 @@ pub(super) fn pandas_groupby_apply_key(
         {
             continue;
         }
-        let Some(col_key) = base_sub.field("subscript").and_then(|s| string_literal(&s)) else {
+        let Some(col_key) = base_sub
+            .field("subscript")
+            .and_then(|s| python_string_literal(&s))
+        else {
             continue;
         };
         let Some(idx) = keys.iter().position(|k| *k == col_key) else {
@@ -2342,14 +2345,14 @@ pub(super) fn pandas_pickle_hdf_roundtrip(
             return None;
         }
         let key_node = w_pos.get(1).or_else(|| find_kw(&w_kw, "key"))?;
-        Some(string_literal(key_node)?)
+        Some(python_string_literal(key_node)?)
     } else {
         if w_pos.len() != 1 || !w_kw.is_empty() {
             return None;
         }
         None
     };
-    let scope = enclosing_scope(call).unwrap_or_else(|| call.root().root());
+    let scope = enclosing_def_or_class(call).unwrap_or_else(|| call.root().root());
     scope_allows_rewrite(&scope)?;
     let write_obj = func.field("object")?.text();
     let mut edits = vec![Replacement {
@@ -2402,7 +2405,7 @@ fn collect_paired_storage_reads(
                 let other_key = p
                     .get(1)
                     .or_else(|| find_kw(&k, "key"))
-                    .and_then(|n| string_literal(n));
+                    .and_then(|n| python_string_literal(n));
                 if other_key.as_deref() != hdf_key {
                     return None;
                 }
@@ -2422,7 +2425,7 @@ fn collect_paired_storage_reads(
             let r_key = r_pos
                 .get(1)
                 .or_else(|| find_kw(&r_kw, "key"))
-                .and_then(|n| string_literal(n));
+                .and_then(|n| python_string_literal(n));
             if r_key.as_deref() != Some(expected_k) {
                 return None;
             }
@@ -2483,7 +2486,7 @@ pub(super) fn pandas_query_string(
     if !kw.is_empty() || pos.len() != 1 {
         return None;
     }
-    let query_text = string_literal(&pos[0])?;
+    let query_text = python_string_literal(&pos[0])?;
     if query_text.contains('@') || query_text.contains('`') {
         return None;
     }
@@ -2613,7 +2616,7 @@ pub(super) fn pandas_read_csv_converters(
             return None;
         }
         let key_node = pair.field("key")?;
-        let col_name = string_literal(&key_node)?;
+        let col_name = python_string_literal(&key_node)?;
         let val = pair.field("value")?;
         let val_text = val.text();
         if is_scalar_dtype_expr(&val_text) {
@@ -2771,7 +2774,7 @@ pub(super) fn pandas_repeat_rows_cross_merge(
         && let Some(lhs2) = assign2.field("left").filter(|l| l.kind() == "subscript")
         && lhs2.field("value").is_some_and(|v| v.text() == out_name)
         && let Some(col_lit) = lhs2.field("subscript")
-        && string_literal(&col_lit).is_some()
+        && python_string_literal(&col_lit).is_some()
         && let Some(tile_call) = assign2.field("right").filter(|r| r.kind() == "call")
         && let Some((Some(np_alias), tile_attr)) =
             tile_call.field("function").and_then(|f| split_callee(&f))
@@ -2995,7 +2998,7 @@ fn resolve_row_access(node: &Node<'_>, df_text: &str, kind: &RowIterKind) -> Opt
             if node.kind() == "subscript"
                 && node.field("value").is_some_and(|v| v.text() == *row_var)
                 && let Some(sub) = node.field("subscript")
-                && string_literal(&sub).is_some()
+                && python_string_literal(&sub).is_some()
             {
                 return Some(format!("{df_text}[{}]", sub.text()));
             }
@@ -3014,7 +3017,7 @@ fn resolve_row_access(node: &Node<'_>, df_text: &str, kind: &RowIterKind) -> Opt
         RowIterKind::RangeLen { idx_var } => {
             if node.kind() == "subscript"
                 && let Some(sub) = node.field("subscript")
-                && string_literal(&sub).is_some()
+                && python_string_literal(&sub).is_some()
                 && let Some(val) = node.field("value").filter(|v| v.kind() == "subscript")
                 && val.field("subscript").is_some_and(|s| s.text() == *idx_var)
                 && let Some(iloc) = val.field("value").filter(|v| v.kind() == "attribute")
@@ -3038,7 +3041,7 @@ fn resolve_row_access(node: &Node<'_>, df_text: &str, kind: &RowIterKind) -> Opt
                 && col_sub.field("value").is_some_and(|v| v.text() == df_text)
                 && col_sub
                     .field("subscript")
-                    .and_then(|s| string_literal(&s))
+                    .and_then(|s| python_string_literal(&s))
                     .is_some()
             {
                 return Some(col_sub.text().into_owned());

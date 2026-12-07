@@ -131,10 +131,26 @@ struct FindArgs {
 }
 
 #[derive(Debug, clap::Args)]
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "independent command line switches for unified check modes"
-)]
+struct CheckAuditArgs {
+    /// Run a read-only static audit aggregating lint diagnostics and `--since` regressions.
+    #[arg(long, conflicts_with_all = ["fix", "review", "unsafe_fixes", "plan", "apply_plan"])]
+    audit: bool,
+    /// Compare findings against this git commit and report new and resolved counts (activates audit mode).
+    #[arg(
+        long,
+        value_name = "COMMIT",
+        conflicts_with_all = ["fix", "review", "unsafe_fixes", "plan", "apply_plan"]
+    )]
+    since: Option<String>,
+    /// Exit 1 when `--since` detects net new issues, or when check finds errors (activates audit mode).
+    #[arg(long, conflicts_with_all = ["fix", "review", "unsafe_fixes", "plan", "apply_plan"])]
+    fail_on_regression: bool,
+    /// Exit 1 for any check error or warning (activates audit mode).
+    #[arg(long, conflicts_with_all = ["fix", "review", "unsafe_fixes", "plan", "apply_plan"])]
+    strict_clean: bool,
+}
+
+#[derive(Debug, clap::Args)]
 struct CheckArgs {
     /// Files or directories (directories respect .gitignore).
     #[arg(default_value = ".")]
@@ -178,22 +194,8 @@ struct CheckArgs {
         ]
     )]
     apply_plan: Option<PathBuf>,
-    /// Run a read-only static audit aggregating lint diagnostics and `--since` regressions.
-    #[arg(long, conflicts_with_all = ["fix", "review", "unsafe_fixes", "plan", "apply_plan"])]
-    audit: bool,
-    /// Compare findings against this git commit and report new and resolved counts (activates audit mode).
-    #[arg(
-        long,
-        value_name = "COMMIT",
-        conflicts_with_all = ["fix", "review", "unsafe_fixes", "plan", "apply_plan"]
-    )]
-    since: Option<String>,
-    /// Exit 1 when `--since` detects net new issues, or when check finds errors (activates audit mode).
-    #[arg(long, conflicts_with_all = ["fix", "review", "unsafe_fixes", "plan", "apply_plan"])]
-    fail_on_regression: bool,
-    /// Exit 1 for any check error or warning (activates audit mode).
-    #[arg(long, conflicts_with_all = ["fix", "review", "unsafe_fixes", "plan", "apply_plan"])]
-    strict_clean: bool,
+    #[command(flatten)]
+    audit_args: CheckAuditArgs,
     /// Run only this package or rule, as `pandas`, `chained-assignment` or
     /// `pandas/chained-assignment`. Repeat it to name several.
     #[arg(
@@ -887,10 +889,13 @@ fn check(args: CheckArgs, default_format: Format) -> Result<ExitCode> {
         },
         plan,
         apply_plan,
-        audit,
-        since,
-        fail_on_regression,
-        strict_clean,
+        audit_args:
+            CheckAuditArgs {
+                audit,
+                since,
+                fail_on_regression,
+                strict_clean,
+            },
         rules,
         severity,
         fail_on,

@@ -344,7 +344,7 @@ fn extract_file_plans_with_calls(
         };
         if matches!(spec, FixPlanSpec::MigrateScopeRng) {
             let scope_start =
-                crate::rewrite::scope::enclosing_scope(&node).map_or(0, |s| s.range().start);
+                crate::rewrite::scope::enclosing_def_or_class(&node).map_or(0, |s| s.range().start);
             if !seen_scopes.insert((found.id().to_string(), scope_start)) {
                 continue;
             }
@@ -742,7 +742,8 @@ fn refactor_brief_details(
 }
 
 pub(crate) fn extract_expr_candidates(node: &Node<'_>, kind: EvidenceKind) -> Vec<String> {
-    let scope = crate::rewrite::scope::enclosing_scope(node).unwrap_or_else(|| node.root().root());
+    let scope =
+        crate::rewrite::scope::enclosing_def_or_class(node).unwrap_or_else(|| node.root().root());
     let mut names = BTreeSet::new();
     for n in scope.dfs() {
         if n.kind() == "identifier"
@@ -913,7 +914,7 @@ fn extract_dict_schema_evidence(
             if n.kind() == "subscript"
                 && n.field("value").is_some_and(|v| v.text() == *param)
                 && let Some(sub) = n.field("subscript")
-                && let Some(key) = syntax::string_literal(&sub)
+                && let Some(key) = syntax::python_string_literal(&sub)
             {
                 fields.entry(key).or_insert_with(|| "Any".to_owned());
             } else if n.kind() == "call"
@@ -926,7 +927,7 @@ fn extract_dict_schema_evidence(
             {
                 let mut children = args.named_children().filter(|c| c.kind() != "comment");
                 if let Some(first) = children.next()
-                    && let Some(key) = syntax::string_literal(&first)
+                    && let Some(key) = syntax::python_string_literal(&first)
                 {
                     let inferred = children
                         .next()

@@ -56,8 +56,12 @@ pub(crate) fn apply_answers(
         .collect();
     let spec_lookup = build_spec_lookup(&workspace);
     let scan_cache = crate::scan::ScanCache::new(&workspace.catalog);
-    let mut per_file_specs: BTreeMap<PathBuf, BTreeMap<(String, usize, usize), FixPlanSpec>> =
-        BTreeMap::new();
+    let mut spec_resolver = PlanSpecResolver {
+        per_file_specs: BTreeMap::new(),
+        scan_cache: &scan_cache,
+        settings: &workspace.settings,
+        spec_lookup: &spec_lookup,
+    };
 
     let mut single_file_edits: BTreeMap<PathBuf, Vec<ByteEdit>> = BTreeMap::new();
     let mut manifest_updates: BTreeMap<PathBuf, String> = BTreeMap::new();
@@ -106,16 +110,7 @@ pub(crate) fn apply_answers(
                 item.file.display()
             )
         })?;
-        let spec = resolve_file_plan_spec(
-            &mut per_file_specs,
-            &scan_cache,
-            &workspace.settings,
-            &spec_lookup,
-            &disk,
-            item,
-            &source,
-            &tree,
-        )?;
+        let spec = spec_resolver.resolve(&disk, item, &source, &tree)?;
         if matches!(spec, FixPlanSpec::RenameModule) {
             let target_rel = required_str(answer, "new_path")?;
             let target_abs = root.join(target_rel);
@@ -357,10 +352,6 @@ fn find_plan_spec<'a>(
     lookup.get(&(rule.to_owned(), kind))
 }
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "Single flat dispatch table over every single-file FixPlanSpec variant."
-)]
 fn execute_single_file_plan(
     spec: &FixPlanSpec,
     tree: &Root,
@@ -449,32 +440,10 @@ fn execute_single_file_plan(
         FixPlanSpec::ReplaceNode {
             choices, target, ..
         } => apply_replace_node_plan(tree, node, choices, *target, answer),
-        FixPlanSpec::RefactorBrief { .. } => {
-            let replacement = required_str(answer, "replacement")?;
-            let target = enclosing_refactor_target(node).unwrap_or_else(|| node.clone());
-            Ok(vec![Replacement {
-                range: target.range(),
-                text: replacement.to_owned(),
-            }])
-        }
+        FixPlanSpec::RefactorBrief { .. } => apply_refactor_brief(node, answer),
+        FixPlanSpec::DeleteUnreferencedDef => apply_delete_unreferenced_def(tree, node, answer),
         FixPlanSpec::DeleteOrphanedModule => {
             bail!("delete-orphaned-module executes at workspace level, not single-file level")
-        }
-        FixPlanSpec::DeleteUnreferencedDef => {
-            ensure!(
-                answer.params.get("confirm_delete").and_then(Value::as_bool) == Some(true),
-                "delete-unreferenced-def requires explicit confirm_delete: true"
-            );
-            let line = node.start_pos().line() + 1;
-            let edits = crate::codemod::untangle_fixes::fix_unreferenced_def(tree, line)
-                .context("could not locate top-level definition to delete")?;
-            Ok(edits
-                .into_iter()
-                .map(|e| Replacement {
-                    range: e.start..e.end,
-                    text: e.replacement,
-                })
-                .collect())
         }
         FixPlanSpec::RenameModule => {
             bail!("rename-module executes at workspace level, not single-file level")
@@ -482,48 +451,83 @@ fn execute_single_file_plan(
     }
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "resolves exact per-file plan specs from cached workspace state"
-)]
-fn resolve_file_plan_spec(
-    per_file_specs: &mut BTreeMap<PathBuf, BTreeMap<(String, usize, usize), FixPlanSpec>>,
-    scan_cache: &crate::scan::ScanCache<'_>,
-    settings: &crate::settings::Settings,
-    spec_lookup: &BTreeMap<(String, &'static str), FixPlanSpec>,
-    disk: &Path,
-    item: &PlanItem,
-    source: &str,
+fn apply_refactor_brief(node: &Node<'_>, answer: &PlanAnswer) -> Result<Vec<Replacement>> {
+    let replacement = required_str(answer, "replacement")?;
+    let target = enclosing_refactor_target(node).unwrap_or_else(|| node.clone());
+    Ok(vec![Replacement {
+        range: target.range(),
+        text: replacement.to_owned(),
+    }])
+}
+
+fn apply_delete_unreferenced_def(
     tree: &Root,
-) -> Result<FixPlanSpec> {
-    let file_specs = per_file_specs.entry(disk.to_path_buf()).or_insert_with(|| {
-        let file_ctx = File::on_disk(&item.file);
-        let linted = scan_cache.report_parsed(
-            file_ctx,
-            source,
-            tree,
-            settings,
-            crate::scan::ReportMode::Full,
-        );
-        linted
-            .found
-            .into_iter()
-            .filter_map(|f| {
-                let key = (f.id().to_string(), f.range.start, f.range.end);
-                Some((key, f.fix_plan?))
-            })
-            .collect()
-    });
-    file_specs
-        .get(&(item.rule.clone(), item.range.start, item.range.end))
-        .or_else(|| find_plan_spec(spec_lookup, &item.rule, item.kind))
-        .cloned()
-        .with_context(|| {
-            format!(
-                "rule `{}` has no fixPlan specification of kind `{}`",
-                item.rule, item.kind
-            )
+    node: &Node<'_>,
+    answer: &PlanAnswer,
+) -> Result<Vec<Replacement>> {
+    ensure!(
+        answer.params.get("confirm_delete").and_then(Value::as_bool) == Some(true),
+        "delete-unreferenced-def requires explicit confirm_delete: true"
+    );
+    let line = node.start_pos().line() + 1;
+    let edits = crate::codemod::untangle_fixes::fix_unreferenced_def(tree, line)
+        .context("could not locate top-level definition to delete")?;
+    Ok(edits
+        .into_iter()
+        .map(|e| Replacement {
+            range: e.start..e.end,
+            text: e.replacement,
         })
+        .collect())
+}
+
+struct PlanSpecResolver<'a> {
+    per_file_specs: BTreeMap<PathBuf, BTreeMap<(String, usize, usize), FixPlanSpec>>,
+    scan_cache: &'a crate::scan::ScanCache<'a>,
+    settings: &'a crate::settings::Settings,
+    spec_lookup: &'a BTreeMap<(String, &'static str), FixPlanSpec>,
+}
+
+impl PlanSpecResolver<'_> {
+    fn resolve(
+        &mut self,
+        disk: &Path,
+        item: &PlanItem,
+        source: &str,
+        tree: &Root,
+    ) -> Result<FixPlanSpec> {
+        let file_specs = self
+            .per_file_specs
+            .entry(disk.to_path_buf())
+            .or_insert_with(|| {
+                let file_ctx = File::on_disk(&item.file);
+                let linted = self.scan_cache.report_parsed(
+                    file_ctx,
+                    source,
+                    tree,
+                    self.settings,
+                    crate::scan::ReportMode::Full,
+                );
+                linted
+                    .found
+                    .into_iter()
+                    .filter_map(|f| {
+                        let key = (f.id().to_string(), f.range.start, f.range.end);
+                        Some((key, f.fix_plan?))
+                    })
+                    .collect()
+            });
+        file_specs
+            .get(&(item.rule.clone(), item.range.start, item.range.end))
+            .or_else(|| find_plan_spec(self.spec_lookup, &item.rule, item.kind))
+            .cloned()
+            .with_context(|| {
+                format!(
+                    "rule `{}` has no fixPlan specification of kind `{}`",
+                    item.rule, item.kind
+                )
+            })
+    }
 }
 
 fn apply_replace_node_plan(
@@ -822,7 +826,7 @@ fn build_typed_schema_edits(
             if n.kind() == "subscript"
                 && n.field("value").is_some_and(|v| v.text() == param_name)
                 && let Some(sub) = n.field("subscript")
-                && let Some(key) = syntax::string_literal(&sub)
+                && let Some(key) = syntax::python_string_literal(&sub)
                 && declared.contains(key.as_str())
                 && !n.parent().is_some_and(|p| {
                     p.kind() == "assignment"
