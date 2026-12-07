@@ -787,7 +787,7 @@ fn verify_harden_non_python(
 }
 
 fn walk_python_relative(root: &std::path::Path) -> Result<Vec<PathBuf>> {
-    let mut out: Vec<PathBuf> = crate::fix_plan::files::collect_python_files(root)?
+    let mut out: Vec<PathBuf> = crate::codemod::files::collect_python_files(root)?
         .into_iter()
         .filter_map(|p| p.strip_prefix(root).ok().map(PathBuf::from))
         .collect();

@@ -25,7 +25,7 @@ pub(crate) struct PlannedUntangle {
 
 fn edits_accepted(src: &str, edits: Vec<ByteEdit>) -> bool {
     let next = apply_byte_edits(src, edits);
-    next != src && crate::scan::accepts_rewrite(Path::new("module.py"), src, &next)
+    next != src && crate::syntax::accepts_python_rewrite(src, &next)
 }
 
 /// Whether `untangle/default-argument` can strip `kw_name` on `line` of `src`.
@@ -356,7 +356,7 @@ fn fix_default_argument(tree: &Root, line: usize, kw_name: &str) -> Option<Vec<B
     None
 }
 
-pub(super) fn fix_unreferenced_def(tree: &Root, line: usize) -> Option<Vec<ByteEdit>> {
+pub(crate) fn fix_unreferenced_def(tree: &Root, line: usize) -> Option<Vec<ByteEdit>> {
     let src = tree.source();
     let span = line_range(src, line)?;
     for child in tree.root().children() {

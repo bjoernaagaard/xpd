@@ -1,5 +1,7 @@
 //! Tree-sitter parsing and lightweight Python AST query helpers shared across analyzers.
 
+use std::collections::HashSet;
+
 use ast_grep_core::AstGrep;
 use ast_grep_core::tree_sitter::StrDoc;
 use ast_grep_language::SupportLang;
@@ -69,4 +71,54 @@ pub(crate) fn parses_python_cells(code: &str) -> bool {
         }
     }
     parses(&hidden)
+}
+
+/// The number of syntax errors in a parsed file.
+pub(crate) fn syntax_errors(root: &Root) -> usize {
+    let top = root.root();
+    if !top.get_inner_node().has_error() {
+        return 0;
+    }
+    top.dfs()
+        .filter(|node| node.is_error() || node.is_missing())
+        .count()
+}
+
+/// How often Python code imports from a module a name that the same block has imported from it
+/// already, in the same statement or in an earlier one.
+pub(crate) fn repeated_imports(root: &Root) -> usize {
+    let mut seen = HashSet::new();
+    let mut repeats = 0;
+    for import in root.root().dfs() {
+        if import.kind() != "import_from_statement" {
+            continue;
+        }
+        let block = import.parent().map(|parent| parent.range().start);
+        let module = import
+            .field("module_name")
+            .map(|module| module.text().into_owned());
+        for name in import.field_children("name") {
+            if !seen.insert((block, module.clone(), name.text().into_owned())) {
+                repeats += 1;
+            }
+        }
+    }
+    repeats
+}
+
+/// Whether `after` is an accepted rewrite of `before` for `language`.
+pub(crate) fn accepts_rewrite_as(language: SupportLang, before: &str, after: &str) -> bool {
+    if language == SupportLang::Python {
+        accepts_python_rewrite(before, after)
+    } else {
+        syntax_errors(&parse_as(after, language)) <= syntax_errors(&parse_as(before, language))
+    }
+}
+
+/// Whether `after` is an accepted Python rewrite of `before`: libcst parses both (with `IPython`
+/// magic lines masked) and `after` does not introduce additional repeated imports.
+pub(crate) fn accepts_python_rewrite(before: &str, after: &str) -> bool {
+    parses_python_cells(before)
+        && parses_python_cells(after)
+        && repeated_imports(&parse(after)) <= repeated_imports(&parse(before))
 }

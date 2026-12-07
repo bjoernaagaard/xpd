@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, ensure};
 
-use super::files::{
+use crate::codemod::files::{
     ByteEdit, FileEdit, apply_byte_edits, collect_python_files, validate_python_syntax,
     write_python_files,
 };

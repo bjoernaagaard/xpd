@@ -300,3 +300,73 @@ pub(crate) fn imported_python_modules(root: &crate::syntax::Root) -> Vec<String>
     }
     modules
 }
+
+fn is_docstring_expression(statement: &Node<'_>) -> bool {
+    let Some(mut value) = statement.named_children().next() else {
+        return false;
+    };
+    while value.kind() == "parenthesized_expression" {
+        let Some(inside) = value.named_children().find(|node| node.kind() != "comment") else {
+            return false;
+        };
+        value = inside;
+    }
+    matches!(value.kind().as_ref(), "string" | "concatenated_string")
+}
+
+/// Byte offset in a Python module where new module-level imports belong: immediately after the
+/// leading import block, or after any leading shebang, encoding comment, module docstring, and
+/// `from __future__` imports. Returns `None` if a preamble statement shares a line with code.
+pub(crate) fn module_import_insertion_offset(
+    root: &crate::syntax::Root,
+    src: &str,
+) -> Option<usize> {
+    let clean_line_end = |byte: usize| -> Option<usize> {
+        let next_nl = src[byte..].find('\n').map_or(src.len(), |d| byte + d);
+        let rest = src[byte..next_nl].trim_start();
+        if rest.is_empty() || rest.starts_with('#') {
+            Some(if next_nl < src.len() {
+                next_nl + 1
+            } else {
+                src.len()
+            })
+        } else {
+            None
+        }
+    };
+    let mut after_preamble = if src.starts_with('\u{feff}') { 3 } else { 0 };
+    let mut after_imports: Option<usize> = None;
+    let mut saw_non_comment = false;
+    for child in root.root().children() {
+        let kind = child.kind();
+        match &*kind {
+            "comment" => {
+                if !saw_non_comment && after_imports.is_none() {
+                    let text = child.text();
+                    if (text.starts_with("#!") || text.contains("coding"))
+                        && let Some(end) = clean_line_end(child.range().end)
+                    {
+                        after_preamble = end;
+                    }
+                }
+            }
+            "expression_statement" if !saw_non_comment && is_docstring_expression(&child) => {
+                saw_non_comment = true;
+                after_preamble = clean_line_end(child.range().end)?;
+            }
+            "future_import_statement" => {
+                saw_non_comment = true;
+                after_preamble = clean_line_end(child.range().end)?;
+            }
+            "import_statement" | "import_from_statement" => {
+                saw_non_comment = true;
+                let Some(end) = clean_line_end(child.range().end) else {
+                    break;
+                };
+                after_imports = Some(end);
+            }
+            _ => break,
+        }
+    }
+    Some(after_imports.unwrap_or(after_preamble))
+}

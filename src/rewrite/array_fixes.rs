@@ -165,24 +165,19 @@ fn parse_range_call<'t>(node: &Node<'t>) -> Option<Vec<Node<'t>>> {
     Some(pos)
 }
 
-fn insert_kwarg_into_call(call: &Node<'_>, source: &str, kv: &str) -> Option<String> {
-    let args = call.field("arguments")?;
-    let close = args.range().end.checked_sub(1)?;
-    if source.as_bytes().get(close) != Some(&b')') {
-        return None;
-    }
-    let has_any = args.named_children().any(|c| c.kind() != "comment");
-    let before = &source[call.range().start..close];
-    let sep = if has_any {
-        if before.trim_end().ends_with(',') {
-            " "
-        } else {
-            ", "
-        }
-    } else {
-        ""
-    };
-    Some(format!("{before}{sep}{kv})"))
+fn insert_kwarg_into_call(
+    call: &Node<'_>,
+    source: &str,
+    name: &str,
+    value: &str,
+) -> Option<String> {
+    let rep = super::call_edit::insert_kwarg(call, source, name, value)?;
+    let call_range = call.range();
+    let mut out = String::with_capacity(call_range.len() + rep.text.len());
+    out.push_str(&source[call_range.start..rep.range.start]);
+    out.push_str(&rep.text);
+    out.push_str(&source[rep.range.end..call_range.end]);
+    Some(out)
 }
 
 fn append_text_with_edits(
@@ -437,7 +432,7 @@ fn axis_reduce_column(
     if sub_edits.windows(2).any(|w| w[0].0.end > w[1].0.start) {
         return None;
     }
-    let with_axis = insert_kwarg_into_call(call, source, "axis=0")?;
+    let with_axis = insert_kwarg_into_call(call, source, "axis", "0")?;
     let base_start = call.range().start;
     let mut adjusted = with_axis;
     for (range, repl) in sub_edits.into_iter().rev() {
@@ -554,7 +549,7 @@ fn axis_reduce_norm(
     if count_identifier_uses(call, idx_var) != sub_edits.len() {
         return None;
     }
-    let with_axis = insert_kwarg_into_call(call, source, "axis=1")?;
+    let with_axis = insert_kwarg_into_call(call, source, "axis", "1")?;
     let base_start = call.range().start;
     let mut adjusted = with_axis;
     sub_edits.sort_by_key(|(r, _)| (r.start, r.end));
@@ -920,7 +915,7 @@ pub(super) fn numpy_random_draw_loop(
     if draw_pos.len() > max_pos || find_kw(&draw_kw, "size").is_some() {
         return None;
     }
-    let sized = insert_kwarg_into_call(draw_call, source, &format!("size={count}"))?;
+    let sized = insert_kwarg_into_call(draw_call, source, "size", &count)?;
     Some(vec![Replacement {
         range: loop_node.range(),
         text: format!("{out_var}.extend({sized}.tolist())"),
@@ -2809,7 +2804,7 @@ fn stats_axis_in_loop(
     if sub_edits.windows(2).any(|w| w[0].0.end > w[1].0.start) {
         return None;
     }
-    let with_axis = insert_kwarg_into_call(call, source, "axis=0")?;
+    let with_axis = insert_kwarg_into_call(call, source, "axis", "0")?;
     let base_start = call.range().start;
     let mut adjusted = with_axis;
     for (range, repl) in sub_edits.into_iter().rev() {

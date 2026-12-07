@@ -9,7 +9,6 @@ use anyhow::{Context, Result, bail, ensure};
 use serde::Serialize;
 use serde_json::Value;
 
-use super::files::{ByteEdit, FileEdit, apply_byte_edits, validate_python_syntax};
 use super::move_module::{apply_move_plan, plan_move_module};
 use super::plan::{
     AnswerBundle, FixPlanSpec, PlanAnswer, PlanItem, SchemaTargetMode,
@@ -23,6 +22,7 @@ use super::plan_ops::{
     apply_route_sample_weight, apply_scale_comparison,
 };
 use crate::catalog::Filters;
+use crate::codemod::files::{ByteEdit, FileEdit, apply_byte_edits, validate_python_syntax};
 use crate::rewrite::call_edit::{
     insert_kwarg_allowing_splat, insert_positional_arg, replace_kwarg_value, target_call,
 };
@@ -198,8 +198,8 @@ fn apply_deletion_answer(
         return Ok(());
     }
     let tree = syntax::parse(source);
-    let edits =
-        super::untangle_fixes::fix_unreferenced_def(&tree, item.line).with_context(|| {
+    let edits = crate::codemod::untangle_fixes::fix_unreferenced_def(&tree, item.line)
+        .with_context(|| {
             format!(
                 "could not locate top-level definition at {}:{}",
                 item.file.display(),
@@ -302,7 +302,7 @@ fn write_single_file_updates(
         }
     }
     let count = file_edits.len();
-    crate::fix_plan::files::write_journaled_files(&canonical_root, &file_edits)?;
+    crate::codemod::files::write_journaled_files(&canonical_root, &file_edits)?;
     Ok(count)
 }
 
@@ -466,7 +466,7 @@ fn execute_single_file_plan(
                 "delete-unreferenced-def requires explicit confirm_delete: true"
             );
             let line = node.start_pos().line() + 1;
-            let edits = super::untangle_fixes::fix_unreferenced_def(tree, line)
+            let edits = crate::codemod::untangle_fixes::fix_unreferenced_def(tree, line)
                 .context("could not locate top-level definition to delete")?;
             Ok(edits
                 .into_iter()
@@ -876,42 +876,7 @@ fn indent_block(text: &str, prefix: &str) -> String {
 }
 
 pub(crate) fn find_import_offset(tree: &Root, source: &str) -> usize {
-    let mut after_imports = None;
-    let mut after_preamble = 0usize;
-    let mut saw_code = false;
-    for child in tree.root().children() {
-        let end = line_end_offset(source, child.range().end);
-        match child.kind().as_ref() {
-            "comment" if !saw_code && after_imports.is_none() => {
-                after_preamble = end;
-            }
-            "expression_statement"
-                if !saw_code
-                    && child.named_children().next().is_some_and(|n| {
-                        matches!(n.kind().as_ref(), "string" | "concatenated_string")
-                    }) =>
-            {
-                saw_code = true;
-                after_preamble = end;
-            }
-            "future_import_statement" => {
-                saw_code = true;
-                after_preamble = end;
-            }
-            "import_statement" | "import_from_statement" => {
-                saw_code = true;
-                after_imports = Some(end);
-            }
-            _ => break,
-        }
-    }
-    after_imports.unwrap_or(after_preamble)
-}
-
-fn line_end_offset(source: &str, byte: usize) -> usize {
-    source[byte..]
-        .find('\n')
-        .map_or(source.len(), |delta| byte + delta + 1)
+    crate::python_ast::module_import_insertion_offset(tree, source).unwrap_or(0)
 }
 
 pub(crate) fn required_str<'a>(answer: &'a PlanAnswer, key: &str) -> Result<&'a str> {
@@ -948,7 +913,7 @@ fn parse_fields(answer: &PlanAnswer) -> Result<Vec<(String, String)>> {
 
 pub(crate) fn validate_identifier(name: &str) -> Result<()> {
     ensure!(
-        crate::fix_plan::files::is_valid_python_identifier(name),
+        crate::codemod::files::is_valid_python_identifier(name),
         "invalid Python identifier `{name}`"
     );
     Ok(())

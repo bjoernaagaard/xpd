@@ -518,7 +518,7 @@ fn untangle_fix_feasible(
                 .first()
                 .and_then(|(_, line)| *line)
                 .unwrap_or(1);
-            crate::fix_plan::untangle_fixes::can_plan_default_argument(src, line, kw_name)
+            crate::codemod::untangle_fixes::can_plan_default_argument(src, line, kw_name)
         }
         "import-cycle" => {
             let candidates: Vec<(&str, Option<usize>)> = diagnostic
@@ -529,13 +529,13 @@ fn untangle_fix_feasible(
                     Some((ctx.sources[idx].as_deref()?, *line))
                 })
                 .collect();
-            crate::fix_plan::untangle_fixes::can_plan_import_cycle(&candidates)
+            crate::codemod::untangle_fixes::can_plan_import_cycle(&candidates)
         }
         "single-use-module" => {
             let Some(src) = ctx.sources[primary_idx].as_deref() else {
                 return false;
             };
-            crate::fix_plan::untangle_fixes::can_plan_single_use_module(
+            crate::codemod::untangle_fixes::can_plan_single_use_module(
                 ctx.root,
                 &ctx.files[primary_idx],
                 src,

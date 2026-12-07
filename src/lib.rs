@@ -9,6 +9,7 @@ mod category;
 mod check;
 mod check_cache;
 mod cli;
+mod codemod;
 mod commands;
 mod discover;
 mod embed;

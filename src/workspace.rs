@@ -428,7 +428,7 @@ pub(crate) fn attach_workspace_rules(
         &loaded
     };
     if has_py_ws_candidates {
-        let ws_root = crate::fix_plan::workspace::project_root(root, paths)
+        let ws_root = crate::codemod::python_workspace::project_root(root, paths)
             .unwrap_or_else(|_| root.to_path_buf());
         let ws_root_canon = std::fs::canonicalize(&ws_root).unwrap_or_else(|_| ws_root.clone());
         let covers_root = has_dir
@@ -436,13 +436,13 @@ pub(crate) fn attach_workspace_rules(
                 std::fs::canonicalize(root.join(p)).ok().as_deref() == Some(ws_root_canon.as_path())
             });
         if covers_root {
-            crate::fix_plan::workspace::reconcile_workspace_fixes(
+            crate::codemod::python_workspace::reconcile_workspace_fixes(
                 root,
                 files,
                 sources,
                 &mut scanned.issues,
             );
-        } else if let Ok(all_py) = crate::fix_plan::files::collect_python_files(&ws_root) {
+        } else if let Ok(all_py) = crate::codemod::files::collect_python_files(&ws_root) {
             let ws_files: Vec<PathBuf> = all_py
                 .iter()
                 .map(|p| p.strip_prefix(&ws_root).unwrap_or(p).to_path_buf())
@@ -451,7 +451,7 @@ pub(crate) fn attach_workspace_rules(
                 .par_iter()
                 .map(|p| std::fs::read_to_string(p).ok())
                 .collect();
-            crate::fix_plan::workspace::reconcile_workspace_fixes(
+            crate::codemod::python_workspace::reconcile_workspace_fixes(
                 &ws_root,
                 &ws_files,
                 &ws_sources,
