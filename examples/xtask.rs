@@ -90,8 +90,6 @@ enum XtaskCommand {
         #[arg(long, default_value = pack_tools::WORKFLOW_ROLES_INVENTORY)]
         inventory: PathBuf,
     },
-    /// Fuzz the shared coordinator `TrackQueue` across 1,200 randomized transition sequences.
-    CheckCoordinators,
     /// Enforce AST-root indexing, `severity: error` admission, and Ruff overlap ratchets.
     CheckRuleAdmission,
     /// Verify that rule fixes produce valid code and converge in memory.
@@ -174,7 +172,6 @@ fn main() -> Result<()> {
         XtaskCommand::CheckWorkflowRoles { inventory } => {
             pack_tools::check_workflow_roles(&inventory)
         }
-        XtaskCommand::CheckCoordinators => pack_tools::check_coordinators(),
         XtaskCommand::CheckRuleAdmission => check_rule_admission(),
         XtaskCommand::VerifyFixes(args) => {
             if let Some(jobs) = args.jobs {

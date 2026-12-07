@@ -41,21 +41,10 @@ def main() -> int:
         if head_sha not in version_out:
             errors.append(f"`xpd --version` (`{version_out}`) missing HEAD SHA `{head_sha}`")
 
-    registry = (ROOT / "src/workflow_id.rs").read_text(encoding="utf-8")
-    enum_match = re.search(r"pub\(crate\)\s+enum\s+WorkflowId\s*\{([^}]+)\}", registry, re.S)
-    ledger_count = (
-        len([line for line in enum_match.group(1).splitlines() if line.strip().endswith(",")])
-        if enum_match
-        else 0
-    )
     mcp_tool_count = len(list((ROOT / "website/reference/mcp/tools").glob("*.md")))
 
     plugin = json.loads((ROOT / ".claude-plugin/plugin.json").read_text(encoding="utf-8"))
     desc = plugin.get("description", "")
-    if f"{ledger_count} recorded review ledgers" not in desc:
-        errors.append(
-            f".claude-plugin/plugin.json description must state `{ledger_count} recorded review ledgers`"
-        )
     if f"{mcp_tool_count} MCP tools" not in desc:
         errors.append(
             f".claude-plugin/plugin.json description must state `{mcp_tool_count} MCP tools`"
@@ -64,7 +53,7 @@ def main() -> int:
     for error in errors:
         print(f"surface parity: {error}", file=sys.stderr)
     print(
-        f"surface parity: {len(cli_cmds)} CLI commands, {ledger_count} ledgers, "
+        f"surface parity: {len(cli_cmds)} CLI commands, "
         f"{mcp_tool_count} MCP tools, {len(errors)} failures"
     )
     return 1 if errors else 0

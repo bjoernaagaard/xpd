@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use anyhow::Result;
 
-use crate::catalog::{Catalog, Filters, LocalRuleLanguages};
+use crate::catalog::{Catalog, Filters};
 use crate::check_cache::CheckCache;
 use crate::fix_safety::Applicability;
 use crate::pack;
@@ -309,109 +309,6 @@ impl Workspace {
         }
         let files = std::mem::take(&mut ctx.files);
         Ok((ctx.into_workspace(), files, results))
-    }
-
-    pub(crate) fn open_ledger_pack(root: PathBuf, module: &str) -> Result<Self> {
-        let config = Catalog::config(&root, None)?;
-        let settings = Settings::find(&root)?;
-        let venv = Venv::find_from(&root);
-        if let Some(config) = config {
-            return Self::load_with_local_languages(
-                root,
-                Some(&config),
-                settings,
-                venv,
-                &Filters {
-                    rules: vec![module.to_owned()],
-                    severity: None,
-                },
-                LocalRuleLanguages::Ledger,
-            );
-        }
-        let environment = inventory(venv);
-        let catalog = Catalog::embedded_pack(module, distributions(&environment), settings.style)?;
-        Ok(Self {
-            root,
-            settings,
-            catalog: Arc::new(catalog),
-            environment,
-        })
-    }
-
-    fn load_with_local_languages(
-        root: PathBuf,
-        config: Option<&Path>,
-        settings: Settings,
-        venv: Option<Venv>,
-        filters: &Filters,
-        languages: LocalRuleLanguages,
-    ) -> Result<Self> {
-        let environment = inventory(venv);
-        let config = Catalog::config(&root, config)?;
-        let catalog = Catalog::load_filtered(
-            config.as_deref(),
-            distributions(&environment),
-            settings.style,
-            languages,
-            filters,
-        )?;
-        Ok(Self {
-            root,
-            settings,
-            catalog: Arc::new(catalog),
-            environment,
-        })
-    }
-
-    /// Opens a rule workspace compiled only for `selection` and modules in `needed`.
-    pub(crate) fn open_workflow_rules(
-        root: PathBuf,
-        languages: LocalRuleLanguages,
-        selection: &pack::WorkflowRuleSelection<'_>,
-        needed: Option<&HashSet<&str>>,
-    ) -> Result<Self> {
-        let settings = Settings::find(&root)?;
-        let environment = inventory(Venv::find_from(&root));
-        let config = Catalog::config(&root, None)?;
-        let catalog = Catalog::load_workflow_rules(
-            config.as_deref(),
-            distributions(&environment),
-            settings.style,
-            languages,
-            selection,
-            needed,
-        )?;
-        Ok(Self {
-            root,
-            settings,
-            catalog: Arc::new(catalog),
-            environment,
-        })
-    }
-
-    /// Opens a bundled-only rule workspace compiled only for `selection` and modules in `needed`.
-    pub(crate) fn bundled_workflow(
-        style: Style,
-        selection: &pack::WorkflowRuleSelection<'_>,
-        needed: Option<&HashSet<&str>>,
-    ) -> Result<Self> {
-        let catalog = Catalog::load_workflow_rules(
-            None,
-            None,
-            style,
-            LocalRuleLanguages::Ledger,
-            selection,
-            needed,
-        )?;
-        Ok(Self {
-            root: PathBuf::new(),
-            settings: Settings {
-                style,
-                ..Settings::default()
-            },
-            catalog: Arc::new(catalog),
-            environment: None,
-        })
     }
 
     pub(crate) fn bundled(style: Style) -> Result<Self> {

@@ -331,7 +331,7 @@ fn pack_source<'a>(
             let doc_tokens = doc_tokens_literal(&documents, &pack_utils);
             admission.admit_rule(&path, &documents, &pack_utils);
             rules.push(format!(
-                "            RuleSource {{ document_offsets: &[{offsets}], doc_tokens: &[{doc_tokens}], public_id: {public:?}, path: {path:?}, yaml: {include} }},\n"
+                "            RuleSource {{ document_offsets: &[{offsets}], doc_tokens: &[{doc_tokens}], path: {path:?}, yaml: {include} }},\n"
             ));
             if let Some(first) = owners.insert(id.to_owned(), module) {
                 bail!("rules/{module}: the id {id} is also a rule of rules/{first}");
@@ -736,7 +736,7 @@ fn util_sources(module: &str, utils: &Path) -> Result<(Vec<String>, BTreeMap<Str
         }
         let include = include(&format!("/{path}"));
         sources.push(format!(
-            "            RuleSource {{ document_offsets: &[], doc_tokens: &[], public_id: \"\", path: {path:?}, yaml: {include} }},\n"
+            "            RuleSource {{ document_offsets: &[], doc_tokens: &[], path: {path:?}, yaml: {include} }},\n"
         ));
     }
     Ok((sources, parsed))
@@ -1250,15 +1250,10 @@ fn encode(
 }
 
 /// Verifies that every `WorkflowId` variant is listed in `WorkflowId::ALL`, round-trips through
-/// `spec()` and `FromStr`, and ships its companion catalog, skill, and (in git checkouts) command
-/// documentation page.
+/// `FromStr`, and that bundled skills are intact.
 fn verify_workflows() -> Result<()> {
     let registry_path = "src/workflow_id.rs";
     println!("cargo:rerun-if-changed={registry_path}");
-    let command_docs = Path::new("website/reference/commands");
-    if command_docs.exists() {
-        println!("cargo:rerun-if-changed={}", command_docs.display());
-    }
 
     let source = fs::read_to_string(registry_path)
         .with_context(|| format!("cannot read {registry_path}"))?;
@@ -1278,19 +1273,9 @@ fn verify_workflows() -> Result<()> {
         );
     }
 
-    let xpd_skill = verify_bundled_skills()?;
+    let _ = verify_bundled_skills()?;
 
-    let check_website_docs = Path::new(".git").exists() || Path::new("website").exists();
     for &id in workflow_registry::WorkflowId::ALL {
-        let spec = id.spec();
-        ensure!(
-            spec.id == id,
-            "{registry_path}: WorkflowId::{id:?}.spec().id does not match"
-        );
-        ensure!(
-            spec.cli_name == id.as_str(),
-            "{registry_path}: WorkflowId::{id:?}.spec().cli_name does not match as_str()"
-        );
         let parsed: workflow_registry::WorkflowId = id.as_str().parse().with_context(|| {
             format!(
                 "{registry_path}: WorkflowId::from_str({:?}) failed",
@@ -1302,42 +1287,6 @@ fn verify_workflows() -> Result<()> {
             "{registry_path}: WorkflowId::from_str({:?}) returned {parsed:?}, expected {id:?}",
             id.as_str()
         );
-
-        let slug = id.as_str();
-        let catalog_path = PathBuf::from(format!("rules/xpd/{slug}.yml"));
-        let catalog = fs::read_to_string(&catalog_path).with_context(|| {
-            format!(
-                "missing workflow catalog {} for WorkflowId::{id:?}",
-                catalog_path.display()
-            )
-        })?;
-        ensure!(
-            !catalog.trim().is_empty(),
-            "empty workflow catalog {} for WorkflowId::{id:?}",
-            catalog_path.display()
-        );
-
-        let route_token = format!("`{slug}`");
-        ensure!(
-            xpd_skill.contains(&route_token),
-            "unified skill skills/xpd/SKILL.md must route `{slug}` for WorkflowId::{id:?}",
-        );
-
-        if check_website_docs {
-            let doc_slug = id.cli_path().replace(' ', "/");
-            let doc_path = command_docs.join(format!("{doc_slug}.md"));
-            let doc = fs::read_to_string(&doc_path).with_context(|| {
-                format!(
-                    "missing command documentation {} for WorkflowId::{id:?}",
-                    doc_path.display()
-                )
-            })?;
-            ensure!(
-                !doc.trim().is_empty(),
-                "empty command documentation {} for WorkflowId::{id:?}",
-                doc_path.display()
-            );
-        }
     }
     Ok(())
 }

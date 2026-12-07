@@ -6,24 +6,20 @@
 //! without what `.ignore` files leave out, sorted and without repeats. A path that names a file
 //! is kept as it is, as the walk keeps a file it is given.
 
-use std::collections::HashMap;
+use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::Mutex;
 
 use rayon::prelude::*;
 
 use anyhow::Result;
-use ast_grep_language::SupportLang;
 
 use crate::repo_tree::Tree;
 
 /// The code files that one survey reads, and where their text comes from.
 #[derive(Debug)]
 pub(crate) struct Listing {
-    /// Each file in path order, with its language. The path of a file of a commit is the path
-    /// it has in the copy of the commit that the tree of the survey names.
-    pub(crate) files: Vec<(PathBuf, SupportLang)>,
     origin: Origin,
 }
 
@@ -32,13 +28,12 @@ enum Origin {
     Disk {
         top: Option<PathBuf>,
     },
-    /// The files of a commit, each with its path below the top of the repository and the id of
-    /// its blob.
+    /// The files of a commit, each stored by its path in the copy of the commit.
     Commit {
         source: GixSource,
         commit: String,
         copy: PathBuf,
-        blobs: HashMap<PathBuf, (String, String)>,
+        blobs: HashSet<PathBuf>,
     },
 }
 
@@ -58,7 +53,6 @@ impl Listing {
             return Self::at_commit(paths, copy, top, commit);
         }
         Ok(Self {
-            files: crate::repo_tree::walk_code_files(paths),
             origin: Origin::Disk {
                 top: top.map(Path::to_path_buf),
             },
@@ -74,17 +68,11 @@ impl Listing {
         let roots: Vec<PathBuf> = (paths.iter())
             .filter_map(|path| path.strip_prefix(copy).ok().map(Path::to_path_buf))
             .collect();
-        let mut files = Vec::new();
-        let mut blobs = HashMap::new();
-        for (below, blob, language) in source.list_code_files(&roots, Some(commit))? {
-            let path = copy.join(&below);
-            files.push((path.clone(), language));
-            blobs.insert(path, (below, blob));
+        let mut blobs = HashSet::new();
+        for (below, _blob, _language) in source.list_code_files(&roots, Some(commit))? {
+            blobs.insert(copy.join(&below));
         }
-        files.sort_by(|a, b| a.0.cmp(&b.0));
-        files.dedup_by(|a, b| a.0 == b.0);
         Ok(Self {
-            files,
             origin: Origin::Commit {
                 source,
                 commit: commit.to_owned(),
@@ -92,27 +80,6 @@ impl Listing {
                 blobs,
             },
         })
-    }
-
-    /// The git blob object id of `path` when reading from a commit snapshot, or `None` on disk.
-    pub(crate) fn blob_oid(&self, path: &Path) -> Option<&str> {
-        match &self.origin {
-            Origin::Disk { .. } => None,
-            Origin::Commit { blobs, .. } => blobs.get(path).map(|(_, blob)| blob.as_str()),
-        }
-    }
-
-    /// The text of the file at `path`. `None` for a file that cannot be read or is not UTF-8.
-    pub(crate) fn text(&self, path: &Path) -> Option<Arc<str>> {
-        match &self.origin {
-            Origin::Disk { .. } => fs::read_to_string(path).ok().map(Arc::from),
-            Origin::Commit { source, blobs, .. } => {
-                use crate::repo_tree::ContentSource as _;
-
-                let (below, blob) = blobs.get(path)?;
-                source.read_blob(below, blob).ok()
-            }
-        }
     }
 
     /// Reads a file outside the selected paths from the surveyed tree or commit.
@@ -131,15 +98,6 @@ impl Listing {
         }
     }
 
-    /// The absolute path of the file at `path`, which the tree of the survey names below its
-    /// top. A file of a commit keeps the path it has in the copy of the commit.
-    pub(crate) fn absolute(&self, path: &Path) -> Option<PathBuf> {
-        match &self.origin {
-            Origin::Disk { .. } => fs::canonicalize(path).ok(),
-            Origin::Commit { blobs, .. } => blobs.contains_key(path).then(|| path.to_path_buf()),
-        }
-    }
-
     /// Whether a regular file exists at `path` in the surveyed tree or commit.
     pub(crate) fn exists(&self, path: &Path) -> bool {
         match &self.origin {
@@ -150,7 +108,7 @@ impl Listing {
                 copy,
                 blobs,
             } => {
-                if blobs.contains_key(path) {
+                if blobs.contains(path) {
                     return true;
                 }
                 let Ok(below) = path.strip_prefix(copy) else {
@@ -207,7 +165,6 @@ mod commit {
     use std::cell::RefCell;
     use std::collections::{BTreeMap, HashMap};
     use std::path::{Path, PathBuf};
-    use std::sync::Arc;
 
     use anyhow::{Context as _, Result, bail};
     use ast_grep_language::SupportLang;
@@ -255,20 +212,6 @@ mod commit {
                 let (_, repo) = opened.as_ref().context("the repository was just opened")?;
                 read(repo)
             })
-        }
-
-        /// Whether any tree entry (file or folder) exists at `rel_path` in `commit`.
-        pub(crate) fn has_entry_at(&self, commit: &str, rel_path: &Path) -> bool {
-            let rel = below_top(rel_path);
-            if rel.is_empty() {
-                return true;
-            }
-            self.with(|repo| {
-                let id = ObjectId::from_hex(commit.as_bytes())?;
-                let tree = repo.find_commit(id)?.tree()?;
-                Ok(tree.lookup_entry_by_path(&rel)?.is_some())
-            })
-            .unwrap_or(false)
         }
 
         /// Whether a regular file exists at `rel_path` in `commit`.
@@ -389,17 +332,6 @@ mod commit {
             files.sort_by(|a, b| Path::new(&a.0).cmp(Path::new(&b.0)));
             files.dedup_by(|a, b| a.0 == b.0);
             Ok(files)
-        }
-
-        fn read_blob(&self, rel_path: &str, blob_oid: &str) -> Result<Arc<str>> {
-            self.with(|repo| {
-                let id = ObjectId::from_hex(blob_oid.as_bytes())
-                    .with_context(|| format!("{blob_oid} is not the full id of a blob"))?;
-                let blob = repo.find_blob(id)?;
-                let text = std::str::from_utf8(&blob.data)
-                    .with_context(|| format!("{rel_path} is not UTF-8"))?;
-                Ok(Arc::from(text))
-            })
         }
     }
 

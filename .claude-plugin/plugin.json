@@ -1,7 +1,7 @@
 {
   "name": "xpd",
   "version": "9.2.0",
-  "description": "Static Python linter, 44-pack library index, unified repo audit, and 9 recorded review ledgers for Python (pandas, Polars, NumPy, SciPy, scikit-learn, skrub, Feature-engine, scikit-lego, optbinning, glum, InterpretML, quantile-forest, MAPIE, venn-abers, PyMC, skore, model-diagnostics, SHAP, fippy, effector, Optuna, LightGBM, XGBoost, statsmodels, tslearn, CVXPY, skfolio, pymoo, Nixtla, plotly, Hamilton, DSPy) over LSP and 3 MCP tools.",
+  "description": "Static Python linter, 44-pack library index, and read-only repo audit for Python (pandas, Polars, NumPy, SciPy, scikit-learn, skrub, Feature-engine, scikit-lego, optbinning, glum, InterpretML, quantile-forest, MAPIE, venn-abers, PyMC, skore, model-diagnostics, SHAP, fippy, effector, Optuna, LightGBM, XGBoost, statsmodels, tslearn, CVXPY, skfolio, pymoo, Nixtla, plotly, Hamilton, DSPy) over LSP and 3 MCP tools.",
   "author": {
     "name": "Bjørn Aagaard",
     "url": "https://git.cafe/dynd"

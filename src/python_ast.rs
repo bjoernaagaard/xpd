@@ -1,166 +1,7 @@
-//! Shared Python syntax tree query helpers for ledger surveys.
-
-use std::cell::RefCell;
-use std::collections::HashMap;
-use std::rc::Rc;
+//! Shared Python syntax tree query helpers.
 
 use crate::names::{import_binding, is_bound, is_parameter_name};
-use crate::syntax::{Node, Root};
-
-enum ScopeEntry {
-    Shadowed,
-    Imported { stmt_start: usize, full: String },
-}
-
-#[derive(Default)]
-struct TempScopeEntry {
-    shadowed: bool,
-    imported: Option<(usize, String)>,
-    bound_import: Option<String>,
-}
-
-/// Per-file lexical import table built in a single `O(N)` pass for `O(1)` symbol resolution.
-pub(crate) struct PythonScopeIndex {
-    source_ptr: usize,
-    source_len: usize,
-    root_id: usize,
-    scopes: HashMap<usize, HashMap<String, ScopeEntry>>,
-}
-
-impl PythonScopeIndex {
-    /// Builds a lexical scope and import index for one parsed Python module.
-    pub(crate) fn build(root: &Root) -> Self {
-        let mut scopes = HashMap::new();
-        let top = root.root();
-        let mut queue = vec![top.clone()];
-        while let Some(scope) = queue.pop() {
-            let mut entries: HashMap<String, TempScopeEntry> = HashMap::new();
-            for item in local_nodes(&scope) {
-                if is_python_scope(&item) {
-                    queue.push(item.clone());
-                }
-                match item.kind().as_ref() {
-                    "import_statement" | "import_from_statement" => {
-                        let stmt_start = item.range().start;
-                        for (bound, full) in imports_of(&item) {
-                            let entry = entries.entry(bound).or_default();
-                            if entry.shadowed {
-                                continue;
-                            }
-                            if let Some((_, prev)) = &entry.imported {
-                                if prev != &full {
-                                    entry.shadowed = true;
-                                }
-                            } else {
-                                entry.imported = Some((stmt_start, full));
-                            }
-                        }
-                    }
-                    "function_definition" | "class_definition" => {
-                        if let Some(defined) = item.field("name") {
-                            entries
-                                .entry(defined.text().into_owned())
-                                .or_default()
-                                .shadowed = true;
-                        }
-                    }
-                    "identifier" if is_bound(&item) || is_parameter_name(&item) => {
-                        let entry = entries.entry(item.text().into_owned()).or_default();
-                        if entry.shadowed {
-                            continue;
-                        }
-                        match import_binding(&item) {
-                            None => entry.shadowed = true,
-                            Some(bound_full) => {
-                                if let Some(prev) = &entry.bound_import {
-                                    if prev != &bound_full {
-                                        entry.shadowed = true;
-                                    }
-                                } else {
-                                    entry.bound_import = Some(bound_full);
-                                }
-                            }
-                        }
-                    }
-                    _ => {}
-                }
-            }
-            let finalized: HashMap<String, ScopeEntry> = entries
-                .into_iter()
-                .filter_map(|(name, entry)| {
-                    if entry.shadowed {
-                        return Some((name, ScopeEntry::Shadowed));
-                    }
-                    if let Some(bound_full) = entry.bound_import {
-                        return match entry.imported {
-                            Some((stmt_start, full)) if full == bound_full => {
-                                Some((name, ScopeEntry::Imported { stmt_start, full }))
-                            }
-                            _ => Some((name, ScopeEntry::Shadowed)),
-                        };
-                    }
-                    entry
-                        .imported
-                        .map(|(stmt_start, full)| (name, ScopeEntry::Imported { stmt_start, full }))
-                })
-                .collect();
-            if !finalized.is_empty() {
-                scopes.insert(scope.node_id(), finalized);
-            }
-        }
-        Self {
-            source_ptr: root.source().as_ptr().addr(),
-            source_len: root.source().len(),
-            root_id: top.node_id(),
-            scopes,
-        }
-    }
-
-    fn matches(&self, node: &Node<'_>) -> bool {
-        let root = node.root();
-        root.source().as_ptr().addr() == self.source_ptr
-            && root.source().len() == self.source_len
-            && root.root().node_id() == self.root_id
-    }
-
-    fn enclosing_import(&self, node: &Node<'_>, name: &str) -> Option<String> {
-        for scope in node.ancestors().filter(is_python_scope) {
-            if let Some(entry) = self.scopes.get(&scope.node_id()).and_then(|s| s.get(name)) {
-                return match entry {
-                    ScopeEntry::Shadowed => None,
-                    ScopeEntry::Imported { stmt_start, full } => {
-                        (*stmt_start < node.range().start).then(|| full.clone())
-                    }
-                };
-            }
-        }
-        None
-    }
-}
-
-thread_local! {
-    static ACTIVE_SCOPE_INDEX: RefCell<Option<Rc<PythonScopeIndex>>> = const { RefCell::new(None) };
-}
-
-struct ScopeIndexGuard {
-    previous: Option<Rc<PythonScopeIndex>>,
-}
-
-impl Drop for ScopeIndexGuard {
-    fn drop(&mut self) {
-        ACTIVE_SCOPE_INDEX.with(|slot| {
-            *slot.borrow_mut() = self.previous.take();
-        });
-    }
-}
-
-/// Runs `visit` with `index` installed for `O(1)` `resolved_call` and `resolved_name` lookups.
-pub(crate) fn with_scope_index<T>(root: &Root, visit: impl FnOnce() -> T) -> T {
-    let index = Rc::new(PythonScopeIndex::build(root));
-    let previous = ACTIVE_SCOPE_INDEX.with(|slot| slot.borrow_mut().replace(index));
-    let _guard = ScopeIndexGuard { previous };
-    visit()
-}
+use crate::syntax::Node;
 
 /// The name at the left end of `node`, as `frame` in `frame.loc[rows].sum`.
 pub(crate) fn root_name(node: &Node<'_>) -> Option<String> {
@@ -269,18 +110,6 @@ pub(crate) fn local_nodes<'t>(root: &Node<'t>) -> impl Iterator<Item = Node<'t>>
     LocalNodes { stack }
 }
 
-/// Builds a dotted scope-qualified name for `name` using its enclosing function and class scopes.
-pub(crate) fn scope_qualified_name(node: &Node<'_>, name: &str) -> String {
-    let mut names: Vec<_> = node
-        .ancestors()
-        .filter(is_python_scope)
-        .filter_map(|parent| parent.field("name").map(|name| name.text().into_owned()))
-        .collect();
-    names.reverse();
-    names.push(name.to_owned());
-    names.join(".")
-}
-
 /// Extracts `(left, right)` from an `assignment` node.
 pub(crate) fn assignments<'t>(node: &Node<'t>) -> Option<(Node<'t>, Node<'t>)> {
     (node.kind() == "assignment").then_some(())?;
@@ -305,15 +134,6 @@ fn dotted(node: &Node<'_>) -> Option<String> {
 }
 
 fn enclosing_import(node: &Node<'_>, name: &str) -> Option<String> {
-    if let Some(found) = ACTIVE_SCOPE_INDEX.with(|slot| {
-        let guard = slot.borrow();
-        let index = guard.as_ref()?;
-        index
-            .matches(node)
-            .then(|| index.enclosing_import(node, name))
-    }) {
-        return found;
-    }
     for scope in node.ancestors().filter(is_python_scope) {
         let mut imported: Option<(Node<'_>, String)> = None;
         let mut bound_import: Option<String> = None;
@@ -389,20 +209,6 @@ pub(crate) fn is_optuna_search_cv(name: &str) -> bool {
 /// Whether a resolved Python name belongs to the Optuna integration package or its compatibility module.
 pub(crate) fn is_optuna_integration_symbol(name: &str) -> bool {
     name.starts_with("optuna_integration.") || name.starts_with("optuna.integration.")
-}
-
-/// Recognizes CV search estimators whose fit receives the model input as X.
-pub(crate) fn is_cv_search_estimator(name: &str) -> bool {
-    is_optuna_search_cv(name)
-        || matches!(
-            name,
-            "sklearn.model_selection.GridSearchCV"
-                | "sklearn.model_selection.RandomizedSearchCV"
-                | "sklearn.model_selection.HalvingGridSearchCV"
-                | "sklearn.model_selection.HalvingRandomSearchCV"
-                | "skfolio.model_selection.OnlineGridSearch"
-                | "skfolio.model_selection.OnlineRandomizedSearch"
-        )
 }
 
 /// Resolves an identifier or dotted attribute expression against enclosing imports.
@@ -493,25 +299,4 @@ pub(crate) fn imported_python_modules(root: &crate::syntax::Root) -> Vec<String>
         }
     }
     modules
-}
-
-/// Whether a parsed Python module imports `dspy` or any `dspy.*` submodule.
-pub(crate) fn file_imports_dspy(root: &Node<'_>) -> bool {
-    root.dfs().any(|node| {
-        matches!(
-            node.kind().as_ref(),
-            "import_statement" | "import_from_statement"
-        ) && imports_of(&node)
-            .into_iter()
-            .any(|(_, target)| target == "dspy" || target.starts_with("dspy."))
-    })
-}
-
-/// Whether raw Python source text imports `dspy` or any `dspy.*` submodule.
-pub(crate) fn imports_dspy(text: &str) -> bool {
-    if !text.contains("dspy") {
-        return false;
-    }
-    let parsed = crate::syntax::parse(text);
-    file_imports_dspy(&parsed.root())
 }

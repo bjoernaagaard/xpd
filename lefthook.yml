@@ -7,8 +7,6 @@ pre-commit:
         jobs:
           - name: ci budget
             run: python3 .github/scripts/check_ci_budget.py --static
-          - name: blocking gate
-            run: python3 .github/scripts/check_blocking_gate.py
           - name: dependency ceiling
             run: python3 .github/scripts/check_dependency_ceiling.py
           - name: hook isolation
@@ -50,14 +48,11 @@ pre-commit:
         - "samples/**"
         - ".github/scripts/_gate_lib.py"
         - ".github/scripts/check_sample_marks.py"
-        - ".github/scripts/check_present_accuracy.py"
         - ".github/scripts/check_surface_parity.py"
         - ".github/scripts/check_untangle_external.py"
         - ".github/scripts/check_optimize_fixtures.py"
         - ".github/scripts/check_protocol_surfaces.py"
         - ".github/scripts/check_cli_check_modes.py"
-        - ".github/scripts/check_data_tools.py"
-        - ".github/scripts/check_create_runtime.py"
         - ".github/scripts/check_perf_budget.py"
         - ".github/perf-baseline.json"
         - lefthook.yml
@@ -71,25 +66,19 @@ pre-commit:
               parallel: true
               jobs:
                 - name: rules load
-                  run: '"${CARGO_TARGET_DIR:-target}/debug/xpd" check samples/good.py --format text && "${CARGO_TARGET_DIR:-target}/debug/xpd" charts --questions --format json > /dev/null && "${CARGO_TARGET_DIR:-target}/debug/xpd" tables --questions --format json > /dev/null && "${CARGO_TARGET_DIR:-target}/debug/xpd" views --questions --format json > /dev/null'
+                  run: '"${CARGO_TARGET_DIR:-target}/debug/xpd" check samples/good.py --format text'
                 - name: discovery ranking
                   run: '"${CARGO_TARGET_DIR:-target}/debug/xpd" find --check indexes/questions.json'
                 - name: preprocessing coverage
                   run: '"${CARGO_TARGET_DIR:-target}/debug/examples/xtask" check-preprocessing'
                 - name: workflow roles coverage
                   run: '"${CARGO_TARGET_DIR:-target}/debug/examples/xtask" check-workflow-roles'
-                - name: coordinator invariants
-                  run: '"${CARGO_TARGET_DIR:-target}/debug/examples/xtask" check-coordinators'
                 - name: surface parity
                   run: python3 .github/scripts/check_surface_parity.py "${CARGO_TARGET_DIR:-target}/debug/xpd"
                 - name: protocol surfaces
                   run: python3 .github/scripts/check_protocol_surfaces.py "${CARGO_TARGET_DIR:-target}/debug/xpd"
                 - name: cli check modes
                   run: python3 .github/scripts/check_cli_check_modes.py "${CARGO_TARGET_DIR:-target}/debug/xpd"
-                - name: data tools
-                  run: python3 .github/scripts/check_data_tools.py "${CARGO_TARGET_DIR:-target}/debug/xpd"
-                - name: create runtime
-                  run: python3 .github/scripts/check_create_runtime.py "${CARGO_TARGET_DIR:-target}/debug/xpd"
                 - name: sample marks
                   run: python3 .github/scripts/check_sample_marks.py "${CARGO_TARGET_DIR:-target}/debug/xpd"
                 - name: verify fixes
@@ -100,8 +89,6 @@ pre-commit:
                   run: python3 .github/scripts/check_untangle_external.py "${CARGO_TARGET_DIR:-target}/debug/xpd"
                 - name: optimize fixtures
                   run: python3 .github/scripts/check_optimize_fixtures.py "${CARGO_TARGET_DIR:-target}/debug/xpd"
-                - name: present accuracy
-                  run: python3 .github/scripts/check_present_accuracy.py "${CARGO_TARGET_DIR:-target}/debug/xpd" --max-errors 0 --max-create-errors 0
                 - name: clippy
                   glob: "*.rs"
                   run: cargo clippy --all-targets --all-features -- -D warnings

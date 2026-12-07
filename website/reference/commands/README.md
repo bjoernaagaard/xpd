@@ -7,7 +7,7 @@ Start with [`xpd check`](./check/), which lints Python files and writes fixes.
 
 ## The project's Python
 
-`equiv`, `charts --adapter`, `tables --adapter`, `views --adapter`, `data-prep --adapter`, `time-series --adapter`, `feature-engineering --adapter`, `modeling --adapter`, `math-opt --adapter` and `dspy --adapter` run Python code, and `find` uses Python once to download
+`equiv` runs Python code, and `find` uses Python once to download
 its search model. xpd uses the first of these Pythons that it finds.
 
 1. The one in `$VIRTUAL_ENV`

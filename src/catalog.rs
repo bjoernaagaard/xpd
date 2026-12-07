@@ -108,19 +108,17 @@ impl Filters {
     }
 }
 
-/// Which local rule languages a workflow is allowed to compile.
+/// Which local rule languages a scan is allowed to compile.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum LocalRuleLanguages {
     All,
-    Ledger,
 }
 
 impl LocalRuleLanguages {
     /// Whether local rules may be compiled and run for this source language.
-    pub(crate) fn allows(self, language: SupportLang) -> bool {
-        self == Self::All
-            || !(crate::javascript::is_js_ts(language)
-                || matches!(language, SupportLang::Go | SupportLang::Rust))
+    pub(crate) fn allows(self, _language: SupportLang) -> bool {
+        let Self::All = self;
+        true
     }
 }
 
@@ -152,10 +150,6 @@ impl Catalog {
         filters: &Filters,
     ) -> Result<Self> {
         let (local, project) = match config {
-            Some(config) if languages == LocalRuleLanguages::All => {
-                let (project, packs) = LocalProject::read(config)?;
-                (packs, Some(project))
-            }
             Some(config) => {
                 let (project, packs) = LocalProject::read_with_languages(config, languages)?;
                 (packs, Some(project))
@@ -163,39 +157,6 @@ impl Catalog {
             None => (Vec::new(), None),
         };
         Self::assemble_filtered(local, project, installed, style, filters)
-    }
-
-    /// Loads the project catalog narrowed to `selection` and active modules in `needed`.
-    pub(crate) fn load_workflow_rules(
-        config: Option<&Path>,
-        installed: Option<&Distributions>,
-        style: Style,
-        languages: LocalRuleLanguages,
-        selection: &pack::WorkflowRuleSelection<'_>,
-        needed: Option<&HashSet<&str>>,
-    ) -> Result<Self> {
-        let (local, project) = match config {
-            Some(config) if languages == LocalRuleLanguages::All => {
-                let (project, packs) = LocalProject::read(config)?;
-                (packs, Some(project))
-            }
-            Some(config) => {
-                let (project, packs) = LocalProject::read_with_languages(config, languages)?;
-                (packs, Some(project))
-            }
-            None => (Vec::new(), None),
-        };
-        let mut packs =
-            pack::workflow_packs(selection, needed).context("invalid embedded rules")?;
-        packs.extend(local.into_iter().map(Arc::new));
-        let versions = installed_pack_versions(&packs, installed);
-        Ok(Self {
-            packs,
-            project,
-            style,
-            versions,
-            filters: Filters::default(),
-        })
     }
 
     /// Reads local packs and validates selectors before discovering target files.
@@ -339,22 +300,6 @@ impl Catalog {
         filters: &Filters,
     ) -> Result<Self> {
         Self::assemble_filtered(Vec::new(), None, installed, style, filters)
-    }
-
-    pub(crate) fn embedded_pack(
-        module: &str,
-        installed: Option<&Distributions>,
-        style: Style,
-    ) -> Result<Self> {
-        let pack = pack::embedded_pack(module)?;
-        let versions = installed_pack_versions(std::slice::from_ref(&pack), installed);
-        Ok(Self {
-            packs: vec![pack],
-            project: None,
-            style,
-            versions,
-            filters: Filters::default(),
-        })
     }
 
     fn assemble_filtered(

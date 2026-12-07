@@ -3,7 +3,7 @@
 use crate::names::{Binding, is_bound, is_parameter_name, origin};
 use crate::python_ast::{
     assignments, call_receiver, called_method_name, enclosing_scope, identifier, is_python_scope,
-    local_nodes, positional_call_args, resolved_call, resolved_name, scope_qualified_name,
+    local_nodes, positional_call_args, resolved_call, resolved_name,
 };
 use crate::syntax::{Node, keyword_arg, string_literal};
 
@@ -103,63 +103,6 @@ fn local_pymoo_problem(call: &Node<'_>) -> bool {
                         })
             })
         })
-}
-
-pub(crate) fn definition_name(call: &Node<'_>) -> String {
-    let definition = call
-        .parent()
-        .and_then(|parent| {
-            if parent.kind() == "attribute"
-                && parent
-                    .field("attribute")
-                    .is_some_and(|name| name.text() == "fit")
-            {
-                parent.parent()
-            } else {
-                None
-            }
-        })
-        .unwrap_or_else(|| call.clone());
-    let name = definition
-        .parent()
-        .and_then(|parent| {
-            assignments(&parent).and_then(|(left, right)| {
-                (right.node_id() == definition.node_id())
-                    .then(|| identifier(&left))
-                    .flatten()
-            })
-        })
-        .unwrap_or_else(|| {
-            definition
-                .ancestors()
-                .find(|node| {
-                    matches!(
-                        node.kind().as_ref(),
-                        "return_statement" | "expression_statement"
-                    )
-                })
-                .map_or_else(|| "expression".to_owned(), |node| node.kind().into_owned())
-        });
-    scope_qualified_name(call, &name)
-}
-
-pub(crate) fn front_applies(call: &Node<'_>) -> bool {
-    keyword_arg(call, "n_obj").is_none_or(|count| count.text() != "1")
-        && !positional_call_args(call)
-            .first()
-            .and_then(string_literal)
-            .is_some_and(|name| {
-                matches!(
-                    name.as_str(),
-                    "sphere"
-                        | "rastrigin"
-                        | "ackley"
-                        | "rosenbrock"
-                        | "griewank"
-                        | "schwefel"
-                        | "zakharov"
-                )
-            })
 }
 
 fn assigned_value<'t>(node: &Node<'t>) -> Option<Node<'t>> {

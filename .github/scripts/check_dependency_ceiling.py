@@ -15,7 +15,7 @@ import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-MAX_PACKAGES = 327
+MAX_PACKAGES = 283
 MAX_DUPLICATES = 15
 
 

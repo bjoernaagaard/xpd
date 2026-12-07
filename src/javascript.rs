@@ -157,15 +157,6 @@ pub(crate) fn import_bindings<'t>(
     }
 }
 
-/// Resolves a direct require or awaited import using the lexical bindings in the file.
-pub(crate) fn module_call_source<'t>(node: &Node<'t>, bindings: &JsBindings<'t>) -> Option<String> {
-    let call = module_call(node)?;
-    if bindings.is_local_require(&call) {
-        return None;
-    }
-    module_source(&call)
-}
-
 fn module_call<'t>(node: &Node<'t>) -> Option<Node<'t>> {
     let call = unwrap_module_expression(node.clone())?;
     (call.kind() == "call_expression").then_some(call)
@@ -321,11 +312,6 @@ impl<'t> JsBindings<'t> {
             .iter()
             .filter(|binding| pos < binding.scope.end)
             .min_by_key(|binding| (binding.scope.len(), binding.name.range().start))
-    }
-
-    /// Iterates declared names, including those with an initializer used as a chart component.
-    pub(crate) fn declarations(&self) -> impl Iterator<Item = &JsBinding<'t>> {
-        self.names.values().flatten()
     }
 
     /// Checks whether a call uses a local binding for `CommonJS` require.

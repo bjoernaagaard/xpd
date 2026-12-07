@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, LazyLock, OnceLock, RwLock};
+use std::sync::{Arc, OnceLock};
 
 use anyhow::{Context, Error, Result, anyhow, bail, ensure};
 use ast_grep_config::{
@@ -79,36 +79,8 @@ struct DocSource {
 struct RuleSource {
     document_offsets: &'static [usize],
     doc_tokens: &'static [&'static [&'static [&'static str]]],
-    public_id: &'static str,
     path: &'static str,
     yaml: &'static str,
-}
-
-/// Metadata of one embedded rule source passed to workflow rule-selection predicates.
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct RuleCandidate<'a> {
-    pub(crate) module: &'a str,
-    pub(crate) public_id: &'a str,
-}
-
-/// Embedded rule predicate scoped to one workflow for narrowed, lazy pack compilation.
-pub(crate) struct WorkflowRuleSelection<'a> {
-    pub(crate) workflow: crate::workflow_id::WorkflowId,
-    pub(crate) matches_source: &'a (dyn Fn(RuleCandidate<'_>) -> bool + Sync),
-    pub(crate) matches_compiled: &'a (dyn Fn(&Rule) -> bool + Sync),
-}
-
-impl WorkflowRuleSelection<'_> {
-    fn selects_source(&self, module: &str, rule: &RuleSource) -> bool {
-        (self.matches_source)(RuleCandidate {
-            module,
-            public_id: rule.public_id,
-        })
-    }
-
-    fn selects_compiled(&self, rule: &Rule) -> bool {
-        (self.matches_compiled)(rule)
-    }
 }
 
 impl RuleSource {
@@ -125,13 +97,6 @@ const SOURCES: &[PackSource] = include!(concat!(env!("OUT_DIR"), "/packs.rs"));
 /// Compile-time digest over all embedded rule packs, used to key persistent survey caches.
 pub(crate) const EMBEDDED_RULES_DIGEST: &str =
     include!(concat!(env!("OUT_DIR"), "/rules_digest.rs"));
-
-/// Embedded library packs declaring membership in `workflow` via `pack.yml`.
-pub(crate) fn packs_for_workflow(
-    workflow: crate::workflow_id::WorkflowId,
-) -> &'static [&'static str] {
-    include!(concat!(env!("OUT_DIR"), "/pack_workflows.rs"))
-}
 
 /// The Markdown of xpd's own rules, from `rules/xpd/<id>.md`.
 const OWN_DOCS: &[DocSource] = include!(concat!(env!("OUT_DIR"), "/own_docs.rs"));
@@ -516,78 +481,6 @@ impl PackSource {
         self.rules
             .iter()
             .all(|file| file.doc_tokens.iter().all(|doc| doc_matches(doc, tokens)))
-    }
-
-    fn compile_selection(&self, selection: &WorkflowRuleSelection<'_>) -> Result<Option<Pack>> {
-        let selected: Vec<&RuleSource> = self
-            .rules
-            .iter()
-            .filter(|rule| selection.selects_source(self.module, rule))
-            .collect();
-        if selected.is_empty() {
-            return Ok(None);
-        }
-        let globals = global_utils(
-            self.utils
-                .iter()
-                .map(|file| (Path::new(file.path), file.yaml)),
-        )?;
-        let compile = |file: &&RuleSource| {
-            let path = Path::new(file.path);
-            let pack = Some(self.module);
-            if !file.document_offsets.is_empty() {
-                let count = file.document_offsets.len() - 1;
-                let parts: Result<Vec<Vec<Rule>>> = file
-                    .document_offsets
-                    .par_windows(2)
-                    .enumerate()
-                    .map(|(index, range)| {
-                        let yaml = &file.yaml[range[0]..range[1]];
-                        let configs = ast_grep_config::from_yaml_string(yaml, &globals)?;
-                        compile_documents(
-                            path,
-                            configs,
-                            Origin::Embedded,
-                            pack,
-                            index,
-                            count,
-                            file.doc_tokens,
-                        )
-                    })
-                    .collect();
-                return parts
-                    .map(|parts| parts.into_iter().flatten().collect())
-                    .with_context(|| format!("{}.yml", file.id()));
-            }
-            let configs = ast_grep_config::from_yaml_string::<SupportLang>(file.yaml, &globals)
-                .with_context(|| format!("{}.yml", file.id()))?;
-            let count = configs.len();
-            compile_documents(
-                path,
-                configs,
-                Origin::Embedded,
-                pack,
-                0,
-                count,
-                file.doc_tokens,
-            )
-            .with_context(|| format!("{}.yml", file.id()))
-        };
-        let per_file: Vec<Vec<Rule>> = selected.par_iter().map(compile).collect::<Result<_>>()?;
-        let rules: Vec<Rule> = per_file
-            .into_iter()
-            .flatten()
-            .filter(|rule| selection.selects_compiled(rule))
-            .collect();
-        if rules.is_empty() {
-            return Ok(None);
-        }
-        let mut manifest = self.read_manifest()?;
-        manifest.packages.clear();
-        let mut pack =
-            Pack::library(self.module, manifest, rules, &globals, None).context("pack.yml")?;
-        pack.docs = self.docs;
-        Ok(Some(pack))
     }
 
     fn read_manifest(&self) -> Result<Manifest> {
@@ -1143,60 +1036,6 @@ pub(crate) fn category_policies() -> Result<BTreeMap<String, Policy>> {
 type CachedPackSlot = OnceLock<Result<Arc<Pack>, String>>;
 
 static EMBEDDED_SLOTS: [CachedPackSlot; SOURCES.len()] = [const { OnceLock::new() }; SOURCES.len()];
-
-type WorkflowPackKey = (crate::workflow_id::WorkflowId, usize);
-type WorkflowPackCache = HashMap<WorkflowPackKey, Option<Arc<Pack>>>;
-
-static WORKFLOW_PACKS: LazyLock<RwLock<WorkflowPackCache>> =
-    LazyLock::new(|| RwLock::new(HashMap::new()));
-
-fn compile_cached_workflow_source(
-    selection: &WorkflowRuleSelection<'_>,
-    index: usize,
-) -> Result<Option<Arc<Pack>>> {
-    let key = (selection.workflow, index);
-    if let Some(cached) = WORKFLOW_PACKS
-        .read()
-        .expect("workflow pack cache read lock")
-        .get(&key)
-    {
-        return Ok(cached.as_ref().map(Arc::clone));
-    }
-    let compiled = SOURCES[index]
-        .compile_selection(selection)
-        .with_context(|| format!("rules/{}", SOURCES[index].module))?
-        .map(Arc::new);
-    let mut guard = WORKFLOW_PACKS
-        .write()
-        .expect("workflow pack cache write lock");
-    let entry = guard.entry(key).or_insert(compiled);
-    Ok(entry.as_ref().map(Arc::clone))
-}
-
-/// Embedded packs narrowed to `selection` and optionally to modules referenced in `needed`.
-pub(crate) fn workflow_packs(
-    selection: &WorkflowRuleSelection<'_>,
-    needed: Option<&HashSet<&str>>,
-) -> Result<Vec<Arc<Pack>>> {
-    let indices: Vec<usize> = SOURCES
-        .iter()
-        .enumerate()
-        .filter_map(|(index, source)| {
-            let module_active =
-                source.every_file || needed.is_none_or(|modules| modules.contains(source.module));
-            let has_workflow_rule = source
-                .rules
-                .iter()
-                .any(|rule| selection.selects_source(source.module, rule));
-            (module_active && has_workflow_rule).then_some(index)
-        })
-        .collect();
-    let packs: Vec<Option<Arc<Pack>>> = indices
-        .par_iter()
-        .map(|&index| compile_cached_workflow_source(selection, index))
-        .collect::<Result<_>>()?;
-    Ok(packs.into_iter().flatten().collect())
-}
 
 fn compile_cached_source(index: usize) -> Result<Arc<Pack>> {
     let source = &SOURCES[index];

@@ -37,6 +37,9 @@ const EQUIV_PY: &str = include_str!("../py/equiv.py");
 /// Exit code when xpd itself fails, as opposed to finding issues.
 const CHECK_FAILED: u8 = 2;
 
+/// Guidance shown when `xpd find` surfaces a package not installed in the active environment.
+const MISSING_PACKAGE_POLICY: &str = "Distinguish installed packages from missing ones before choosing an implementation. If a missing recommended package fits the task, ask the user whether to install it (for example with `uv add <package>`) before falling back to hand-rolled manual code.";
+
 /// Upper bound on default Rayon worker threads when neither `--jobs` nor `RAYON_NUM_THREADS` is set.
 const DEFAULT_MAX_THREADS: usize = 8;
 
@@ -154,9 +157,7 @@ struct CheckArgs {
             "apply_plan",
             "audit",
             "since",
-            "workflows",
             "fail_on_regression",
-            "fail_on_debt_increase",
             "strict_clean",
         ]
     )]
@@ -172,14 +173,12 @@ struct CheckArgs {
             "plan",
             "audit",
             "since",
-            "workflows",
             "fail_on_regression",
-            "fail_on_debt_increase",
             "strict_clean",
         ]
     )]
     apply_plan: Option<PathBuf>,
-    /// Run a unified read-only audit aggregating lint diagnostics, static workflows, and ledger debt.
+    /// Run a read-only static audit aggregating lint diagnostics and `--since` regressions.
     #[arg(long, conflicts_with_all = ["fix", "review", "unsafe_fixes", "plan", "apply_plan"])]
     audit: bool,
     /// Compare findings against this git commit and report new and resolved counts (activates audit mode).
@@ -189,20 +188,10 @@ struct CheckArgs {
         conflicts_with_all = ["fix", "review", "unsafe_fixes", "plan", "apply_plan"]
     )]
     since: Option<String>,
-    /// Comma-separated static workflows to run in audit mode, or `all` for every registered workflow.
-    #[arg(
-        long,
-        value_delimiter = ',',
-        conflicts_with_all = ["fix", "review", "unsafe_fixes", "plan", "apply_plan"]
-    )]
-    workflows: Vec<String>,
-    /// Exit 1 when `--since` detects net new issues or findings, or when check finds errors (activates audit mode).
+    /// Exit 1 when `--since` detects net new issues, or when check finds errors (activates audit mode).
     #[arg(long, conflicts_with_all = ["fix", "review", "unsafe_fixes", "plan", "apply_plan"])]
     fail_on_regression: bool,
-    /// Exit 1 for newly accepted workflow findings or checklist exceptions (activates audit mode).
-    #[arg(long, conflicts_with_all = ["fix", "review", "unsafe_fixes", "plan", "apply_plan"])]
-    fail_on_debt_increase: bool,
-    /// Exit 1 for any check error or warning, blocking workflow finding, open fix, or newly accepted debt (activates audit mode).
+    /// Exit 1 for any check error or warning (activates audit mode).
     #[arg(long, conflicts_with_all = ["fix", "review", "unsafe_fixes", "plan", "apply_plan"])]
     strict_clean: bool,
     /// Run only this package or rule, as `pandas`, `chained-assignment` or
@@ -213,9 +202,7 @@ struct CheckArgs {
         conflicts_with_all = [
             "audit",
             "since",
-            "workflows",
             "fail_on_regression",
-            "fail_on_debt_increase",
             "strict_clean",
         ]
     )]
@@ -229,9 +216,7 @@ struct CheckArgs {
             "apply_plan",
             "audit",
             "since",
-            "workflows",
             "fail_on_regression",
-            "fail_on_debt_increase",
             "strict_clean",
         ]
     )]
@@ -246,9 +231,7 @@ struct CheckArgs {
             "apply_plan",
             "audit",
             "since",
-            "workflows",
             "fail_on_regression",
-            "fail_on_debt_increase",
             "strict_clean",
         ]
     )]
@@ -261,9 +244,7 @@ struct CheckArgs {
             "apply_plan",
             "audit",
             "since",
-            "workflows",
             "fail_on_regression",
-            "fail_on_debt_increase",
             "strict_clean",
         ]
     )]
@@ -275,9 +256,7 @@ struct CheckArgs {
         conflicts_with_all = [
             "audit",
             "since",
-            "workflows",
             "fail_on_regression",
-            "fail_on_debt_increase",
             "strict_clean",
         ]
     )]
@@ -445,26 +424,61 @@ enum Cmd {
         #[arg(long)]
         contract: Option<PathBuf>,
     },
-    /// Start a guided RPG-style quest that clarifies your goal and recommends xpd workflows step by step.
-    #[command(subcommand)]
-    Quest(crate::quest::QuestCommand),
-    /// Triage and coordinate data presentation workflows (charts, tables, views).
-    Present(crate::present::PresentArgs),
-    Charts(crate::presentation::ChartsArgs),
-    Tables(crate::presentation::TablesArgs),
-    Views(crate::presentation::ViewsArgs),
-    /// Audit the preparation of features and targets, from raw data through scaling.
-    DataPrep(crate::data_prep::DataPrepArgs),
-    /// Analyze time series cadence, seasonalities, breaks, and groups before forecasting.
-    TimeSeries(crate::time_series::TimeSeriesArgs),
-    /// Engineer and validate features: domain mechanisms, cutoff safety, and fold lift.
-    FeatureEngineering(crate::feature_engineering::FeatureEngineeringArgs),
-    /// Select, validate, calibrate, and verify ML models with baseline comparisons.
-    Modeling(crate::modeling::ModelingArgs),
-    /// Formulate and verify numerical optimization problems (CVXPY, pymoo, skfolio).
-    MathOpt(crate::math_opt::MathOptArgs),
-    /// Review `DSPy` 3.5 modules, typed signatures, adapters, concurrency, and optimizers.
-    Dspy(crate::dspy::DspyArgs),
+    #[command(hide = true, disable_help_flag = true)]
+    Quest {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        _args: Vec<OsString>,
+    },
+    #[command(hide = true, disable_help_flag = true)]
+    Present {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        _args: Vec<OsString>,
+    },
+    #[command(hide = true, disable_help_flag = true)]
+    Charts {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        _args: Vec<OsString>,
+    },
+    #[command(hide = true, disable_help_flag = true)]
+    Tables {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        _args: Vec<OsString>,
+    },
+    #[command(hide = true, disable_help_flag = true)]
+    Views {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        _args: Vec<OsString>,
+    },
+    #[command(hide = true, disable_help_flag = true)]
+    DataPrep {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        _args: Vec<OsString>,
+    },
+    #[command(hide = true, disable_help_flag = true)]
+    TimeSeries {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        _args: Vec<OsString>,
+    },
+    #[command(hide = true, disable_help_flag = true)]
+    FeatureEngineering {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        _args: Vec<OsString>,
+    },
+    #[command(hide = true, disable_help_flag = true)]
+    Modeling {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        _args: Vec<OsString>,
+    },
+    #[command(hide = true, disable_help_flag = true)]
+    MathOpt {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        _args: Vec<OsString>,
+    },
+    #[command(hide = true, disable_help_flag = true)]
+    Dspy {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        _args: Vec<OsString>,
+    },
     /// Print the agent skill (SKILL.md) for this xpd version.
     Skill {
         /// Print every skill that ships with xpd, with the path and text of each of its files,
@@ -525,22 +539,24 @@ pub fn run() -> ExitCode {
         Cmd::ApplyPlan(args) => command_result(run_apply_plan_cmd(args, default_format)),
         Cmd::Audit(args) => command_result(run_audit_cmd(args, default_format)),
         Cmd::Find(args) => unit_result(find(args, default_format)),
-        Cmd::Present(args) => command_result(args.run(default_format)),
-        Cmd::Charts(args) => command_result(args.run(default_format)),
-        Cmd::Tables(args) => command_result(args.run(default_format)),
-        Cmd::Views(args) => command_result(args.run(default_format)),
-        Cmd::DataPrep(args) => command_result(args.run(default_format)),
-        Cmd::TimeSeries(args) => command_result(args.run(default_format)),
-        Cmd::FeatureEngineering(args) => command_result(args.run(default_format)),
-        Cmd::Modeling(args) => command_result(args.run(default_format)),
-        Cmd::MathOpt(args) => command_result(args.run(default_format)),
-        Cmd::Dspy(args) => command_result(args.run(default_format)),
+        Cmd::Present { .. } => moved_command("present", "xpv", "xpv look / xpv init / xpv book"),
+        Cmd::Charts { .. } => moved_command("charts", "xpv", "xpv look <file> / xpv init"),
+        Cmd::Tables { .. } => moved_command("tables", "xpv", "xpv look <file> / xpv init"),
+        Cmd::Views { .. } => moved_command("views", "xpv", "xpv look <file> / xpv init"),
+        Cmd::DataPrep { .. } => moved_command("data-prep", "xpa", "xpa data-prep"),
+        Cmd::TimeSeries { .. } => moved_command("time-series", "xpa", "xpa time-series"),
+        Cmd::FeatureEngineering { .. } => {
+            moved_command("feature-engineering", "xpa", "xpa feature-engineering")
+        }
+        Cmd::Modeling { .. } => moved_command("modeling", "xpa", "xpa modeling"),
+        Cmd::MathOpt { .. } => moved_command("math-opt", "xpa", "xpa math-opt"),
+        Cmd::Dspy { .. } => moved_command("dspy", "xpa", "xpa dspy"),
         Cmd::Equiv {
             scripts,
             since,
             contract,
         } => command_result(equiv(&scripts, since.as_deref(), contract)),
-        Cmd::Quest(command) => command_result(command.run(default_format)),
+        Cmd::Quest { .. } => moved_command("quest", "xpa", "xpa quest"),
         Cmd::Skill { json: false } => output::print_out(SKILL),
         Cmd::Skill { json: true } => output::print_out(&format!("{}\n", skills::to_json())),
         Cmd::Mcp { args } => mcp::run(&args),
@@ -674,7 +690,7 @@ fn annotate_installed_packages(found: &mut index::Matches) {
         }
     }
     if any_missing {
-        found.package_policy = Some(crate::ledger::MISSING_PACKAGE_POLICY);
+        found.package_policy = Some(MISSING_PACKAGE_POLICY);
     }
 }
 
@@ -744,7 +760,6 @@ fn catalog_cmd(options: CatalogOptions, default: Format) -> Result<ExitCode> {
         .then(|| catalog::load_categories(project))
         .transpose()?;
     let entries = catalog.entries();
-    let review = crate::presentation::load()?;
     let selected = entries.iter().filter_map(|entry| {
         let labels = policy.as_ref().map(|policy| entry.categories(policy));
         category
@@ -760,9 +775,6 @@ fn catalog_cmd(options: CatalogOptions, default: Format) -> Result<ExitCode> {
             let rules = selected
                 .map(|(entry, labels)| {
                     let mut value = entry.to_json();
-                    if value["package"] == "plotly" {
-                        value["questions"] = review_questions(review, &value["rule"]);
-                    }
                     if let Some(labels) = labels {
                         value["categories"] = serde_json::json!(labels);
                     }
@@ -857,9 +869,7 @@ fn run_audit_cmd(args: AuditCmdArgs, default_format: Format) -> Result<ExitCode>
     crate::audit::AuditOptions {
         paths: args.paths,
         since: args.since,
-        workflows: Vec::new(),
         fail_on_regression: args.fail_on_regression,
-        fail_on_debt_increase: false,
         strict_clean: args.strict_clean,
     }
     .run(args.format.unwrap_or(default_format))
@@ -879,9 +889,7 @@ fn check(args: CheckArgs, default_format: Format) -> Result<ExitCode> {
         apply_plan,
         audit,
         since,
-        workflows,
         fail_on_regression,
-        fail_on_debt_increase,
         strict_clean,
         rules,
         severity,
@@ -890,12 +898,7 @@ fn check(args: CheckArgs, default_format: Format) -> Result<ExitCode> {
         category_summary,
         jobs: _,
     } = args;
-    let audit_mode = audit
-        || since.is_some()
-        || !workflows.is_empty()
-        || fail_on_regression
-        || fail_on_debt_increase
-        || strict_clean;
+    let audit_mode = audit || since.is_some() || fail_on_regression || strict_clean;
     if plan || apply_plan.is_some() || audit_mode {
         let fallback = if plan { Format::Json } else { default_format };
         let mode_format = check_mode_format(format, fallback)?;
@@ -922,9 +925,7 @@ fn check(args: CheckArgs, default_format: Format) -> Result<ExitCode> {
         return crate::audit::AuditOptions {
             paths,
             since,
-            workflows,
             fail_on_regression,
-            fail_on_debt_increase,
             strict_clean,
         }
         .run(mode_format);
@@ -1056,26 +1057,12 @@ fn print_category_summary(policy: &crate::category::Categories, report: &crate::
     }
 }
 
-/// The questions of `xpd charts` that a plotly rule reports in code, as `xpd rules` and the
-/// rule pages show them.
-fn review_questions(review: &crate::presentation::Inventory, rule: &Value) -> Value {
-    let questions: Vec<Value> = (review.questions.iter())
-        .filter(|question| {
-            rule.as_str()
-                .is_some_and(|rule| review.rules_of_question(&question.id).contains(&rule))
-        })
-        .map(|question| {
-            serde_json::json!({
-                "id": question.id,
-                "tier": question.tier,
-                "page": question.page(),
-                "sources": question.sources,
-                "principle": question.principle,
-                "text": question.text,
-            })
-        })
-        .collect();
-    Value::Array(questions)
+/// Prints an explicit migration hint for a command spun off to `xpv` or `xpa`.
+fn moved_command(old: &str, tool: &str, replacement: &str) -> ExitCode {
+    eprintln!(
+        "xpd: `xpd {old}` moved to `{tool}` in xpd v10. Install `{tool}` (`uv tool install {tool}`) and run `{replacement}` instead."
+    );
+    ExitCode::from(CHECK_FAILED)
 }
 
 /// Compares the `result` of two scripts, or of one script and its version in the commit
@@ -1401,20 +1388,20 @@ fn uses_thread_pool(cmd: &Cmd) -> bool {
         | Cmd::Plan(_)
         | Cmd::ApplyPlan(_)
         | Cmd::Audit(_)
-        | Cmd::Present(_)
-        | Cmd::Charts(_)
-        | Cmd::Tables(_)
-        | Cmd::Views(_)
-        | Cmd::DataPrep(_)
-        | Cmd::TimeSeries(_)
-        | Cmd::FeatureEngineering(_)
-        | Cmd::Modeling(_)
-        | Cmd::MathOpt(_)
-        | Cmd::Dspy(_)
-        | Cmd::Quest(_)
         | Cmd::Catalog(_)
         | Cmd::Lsp => true,
         Cmd::Find(_)
+        | Cmd::Present { .. }
+        | Cmd::Charts { .. }
+        | Cmd::Tables { .. }
+        | Cmd::Views { .. }
+        | Cmd::DataPrep { .. }
+        | Cmd::TimeSeries { .. }
+        | Cmd::FeatureEngineering { .. }
+        | Cmd::Modeling { .. }
+        | Cmd::MathOpt { .. }
+        | Cmd::Dspy { .. }
+        | Cmd::Quest { .. }
         | Cmd::Equiv { .. }
         | Cmd::Skill { .. }
         | Cmd::Mcp { .. }
