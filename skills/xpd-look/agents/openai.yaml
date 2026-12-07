@@ -1,0 +1,4 @@
+interface:
+  display_name: "Xpd Look"
+  short_description: "Render charts, tables, or dashboards, inspect the image, and fix visual flaws"
+  default_prompt: "Use $xpd-look to render this chart, table, or dashboard, inspect the picture, and fix what looks wrong."

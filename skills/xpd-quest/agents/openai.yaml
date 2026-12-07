@@ -1,0 +1,4 @@
+interface:
+  display_name: "Xpd Quest"
+  short_description: "Clarify open-ended analytics or cleanup goals and sequence xpd workflows"
+  default_prompt: "Use $xpd-quest to clarify my goal and guide the right xpd workflows step by step."

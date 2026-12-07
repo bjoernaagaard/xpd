@@ -1,38 +1,38 @@
 ---
 name: xpd-quest
 description: >-
-  Start and guide an RPG-style xpd quest for open-ended analytics, modeling, or codebase cleanup
-  goals when the user starts from rough notes, wants to explore where data, features, models, or
-  charts could improve, or does not know which xpd workflows to run in what order. Clarifies
-  intent step by step, sequences xpd workflows, and tracks progress in a durable Duroxide quest.
+  Guides an open-ended analytics, modeling, or cleanup goal through an xpd quest by clarifying
+  intent and tracking durable objectives. Use when starting from rough notes or unsure which xpd
+  workflows to run; don't use when the exact xpd command (xpd), visual polish (xpd-look), or
+  pyproject.toml setup (python-env) is already clear.
 ---
 
 # xpd quest
 
-Use `xpd quest` when the user wants to accomplish a goal in a repository without memorizing
-`xpd`'s command catalog. You act as the quest guide: clarify intent only when needed, show the
-quest log, run the active `xpd` workflow, and advance through each objective until complete.
+Use `xpd quest` when the user has an open-ended repository goal without a chosen `xpd` workflow.
+Act as the quest guide: clarify intent only when `stage == "clarifying"`, execute each active
+objective directly, and advance the durable Duroxide quest until `stage == "complete"`.
 
 ## Workflow
 
-1. **Start the quest** with whatever notes the user gave (or blank from scratch):
+1. **Start the quest** (read-only survey + quest creation):
    - From notes: `xpd quest start "<user goal or notes>" --format json` (or `--file <notes.md>`).
    - From scratch: `xpd quest start --format json`.
-2. **Clarify when `stage == "clarifying"`**:
-   - Inspect `questions` and `workspace.detected_domains` in the JSON response.
-   - Ask the user one clear, plain-language question at a time without dumping internal `xpd`
-     jargon.
-   - Record their answers with `xpd quest clarify <run> --note "<answer>" --answer outcome="<choice>" --format json`.
-3. **Act on the active objective (`stage == "active"`)**:
-   - Present the short quest log and the active objective's `command` and `why`.
-   - Execute the recommended `xpd` command or workflow (`check`, `audit`, `data-prep`,
+2. **Clarify (`stage == "clarifying"`)**:
+   - Read `questions` and `workspace.detected_domains` from the JSON response.
+   - Ask one concise, plain-language question at a time without dumping internal `xpd` jargon.
+   - Record answers with
+     `xpd quest clarify <run> --note "<answer>" --answer outcome="<choice>" --format json`.
+3. **Execute the active objective (`stage == "active"`)**:
+   - Show the brief quest log and the active objective's `command` and `why`.
+   - Run the recommended `xpd` command or ledger (`check`, `check --strict-clean`, `data-prep`,
      `time-series`, `feature-engineering`, `modeling`, `present`, `charts`, `tables`, `views`,
      `math-opt`, or `dspy`) following the `xpd` skill.
-4. **Advance through the quest**:
-   - After finishing an objective, record it with
+4. **Advance and loop**:
+   - Record completion with
      `xpd quest advance <run> --note "<what was done and proven>" --format json`.
-   - To skip an objective that does not apply, pass `--skip --note "<why>"`.
-   - Repeat until `stage == "complete"`.
-5. **Resume or inspect anytime**:
-   - `xpd quest status <run> --format json` shows the quest log without starting a runtime.
+   - Skip an inapplicable objective with `--skip --note "<why>"`.
+   - Continue until `stage == "complete"`; do not stop early while an authorized objective remains.
+5. **Inspect or recover**:
+   - `xpd quest status <run> --format json` reads the quest log without starting a runtime.
    - `xpd quest resume <run> --format json` refreshes workspace and ledger state after a pause.
