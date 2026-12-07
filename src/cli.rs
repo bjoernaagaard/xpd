@@ -113,9 +113,9 @@ struct FindArgs {
     /// Print text, or JSON with `symbols`, `rules` and `recipes`.
     #[arg(long, value_enum, default_value = "text")]
     format: Format,
-    /// Additional index generated from local source.
+    /// Additional index JSON file or directory of index JSON files. Repeat to load several layers.
     #[arg(long)]
-    index: Option<PathBuf>,
+    index: Vec<PathBuf>,
     /// Run real discovery questions and fail if an expected entry misses the top five.
     #[arg(long, conflicts_with = "query")]
     check: Option<PathBuf>,
@@ -464,9 +464,9 @@ fn find(args: FindArgs) -> Result<()> {
         return index::write_vectors(&path);
     }
     if let Some(path) = check {
-        return check_ranking(index.as_deref(), &path);
+        return check_ranking(&index, &path);
     }
-    let entries = index::load(index.as_deref())?;
+    let entries = index::load(&index)?;
     let try_exact = exact
         || (package.is_none()
             && kind.is_none()
@@ -1099,10 +1099,10 @@ fn unclean_playbooks() -> Result<usize> {
 /// question is asked with keyword search, which is what runs without the embedding model, and
 /// again with the model when it is there. A question with `"needs_model": true` is asked only
 /// with the model.
-fn check_ranking(index: Option<&std::path::Path>, path: &std::path::Path) -> Result<()> {
+fn check_ranking(indexes: &[PathBuf], path: &std::path::Path) -> Result<()> {
     let questions: Vec<serde_json::Value> = serde_json::from_str(&std::fs::read_to_string(path)?)?;
-    let with_model = index::load(index)?;
-    let keywords = index::load(index)?.keywords_only();
+    let with_model = index::load(indexes)?;
+    let keywords = index::load(indexes)?.keywords_only();
     let searches = [
         ("keywords", &keywords),
         ("keywords and the embedding model", &with_model),

@@ -305,7 +305,7 @@ pub(crate) fn check_preprocessing(inventory: &Path, candidate: Option<&Path>) ->
     if let Some(candidate) = candidate {
         return coverage.check_generated(&index::read_index_file(candidate)?, &categories);
     }
-    let library = index::load(None)?.keywords_only();
+    let library = index::load(&[])?.keywords_only();
     let mut report = CoverageReport::default();
     let mut packages = BTreeSet::new();
     for path in fs::read_dir("indexes")? {

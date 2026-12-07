@@ -39,7 +39,9 @@ impl CallableKind {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, clap::ValueEnum)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, clap::ValueEnum,
+)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum Kind {
     Symbol,
@@ -444,18 +446,13 @@ impl Library {
     }
 
     fn effective_layers(&self) -> Vec<usize> {
-        let mut latest_by_package = BTreeMap::new();
-        for (index, layer) in self.layers.iter().enumerate() {
-            latest_by_package.insert(layer.package.as_str(), index);
-        }
-        let mut active: Vec<usize> = latest_by_package.into_values().collect();
-        active.sort_unstable();
-        active
+        (0..self.layers.len()).collect()
     }
 
     fn shadowed_packages(&self) -> BTreeSet<&str> {
         self.layers
             .iter()
+            .filter(|layer| layer.entries.iter().any(|entry| entry.kind == Kind::Symbol))
             .map(|layer| layer.package.as_str())
             .collect()
     }
@@ -636,10 +633,33 @@ pub(crate) fn coverage_layer(candidate: &Index) -> Library {
     }
 }
 
-pub(crate) fn load(extra: Option<&Path>) -> Result<Library> {
+/// Expands explicit index files and directories into a deterministic ordered list of `.json` files.
+pub(crate) fn expand_index_paths(paths: &[PathBuf]) -> Result<Vec<PathBuf>> {
+    let mut files = Vec::new();
+    for path in paths {
+        if path.is_dir() {
+            let mut dir_files = Vec::new();
+            for entry in std::fs::read_dir(path)
+                .with_context(|| format!("cannot read index directory {}", path.display()))?
+            {
+                let child = entry?.path();
+                if child.is_file() && child.extension().is_some_and(|ext| ext == "json") {
+                    dir_files.push(child);
+                }
+            }
+            dir_files.sort();
+            files.extend(dir_files);
+        } else {
+            files.push(path.clone());
+        }
+    }
+    Ok(files)
+}
+
+pub(crate) fn load(extras: &[PathBuf]) -> Result<Library> {
     let mut layers = Vec::new();
-    if let Some(path) = extra {
-        let index = read_index_file(path)?;
+    for path in expand_index_paths(extras)? {
+        let index = read_index_file(&path)?;
         layers.push(LibraryLayer::from_index(index));
     }
     Ok(Library {
@@ -1092,10 +1112,15 @@ fn collect_candidates(
     role: Option<WorkflowRole>,
 ) -> Matches {
     let mut counts = [0; 3];
+    let mut seen_names = BTreeSet::new();
     Matches::collect(
         ranked
             .into_iter()
             .filter(|&(candidate, _)| {
+                if !seen_names.insert((candidate.kind(library), candidate.name(library).to_owned()))
+                {
+                    return false;
+                }
                 if let Some(wanted_role) = role {
                     let matches_role = match candidate {
                         Candidate::Bundled(index) => {

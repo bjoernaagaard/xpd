@@ -75,7 +75,7 @@ pub(crate) fn check_workflow_roles(inventory_path: &Path) -> Result<()> {
         manifest.schema_version
     );
 
-    let library = index::load(None)?;
+    let library = index::load(&[])?;
     let mut failures = Vec::new();
     let mut role_counts = BTreeMap::<WorkflowRole, usize>::new();
     let mut seen_symbols = BTreeSet::new();
