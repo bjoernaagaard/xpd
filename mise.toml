@@ -22,6 +22,14 @@ npm ci
 npm run build
 """
 
+[tasks.stress]
+description = "Run static autofix, plan, and map stress checks on cached external monoliths"
+run = "uv run --no-project python tools/stress-monoliths.py static --verify-zero"
+
+[tasks.stress-behavioral]
+description = "Run before/after pytest differential audits on external monolith checkouts"
+run = "uv run --no-project python tools/stress-monoliths.py behavioral --verify-zero"
+
 [tasks.wheels]
 description = "Build the sdist and the Linux wheels into dist/, and the macOS wheels on a Mac"
 run = """
