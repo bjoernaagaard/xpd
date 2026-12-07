@@ -1,16 +1,15 @@
 # xpd
 
-`xpd` is a fast static analyzer, API search engine, and recorded review workbench for Python codebases, data pipelines, and coding agents. Run `uvx xpd check .` to catch slow or wrong library calls without running Python, or run `uvx xpd check . --audit` for a unified read-only health report across linter rules, static review workflows, `--since` regression deltas, and recorded ledger debt.
+`xpd` is a fast static analyzer, autofix engine, and bundled API search engine for Python codebases, data pipelines, and coding agents. Run `uvx xpd check .` to catch slow or wrong library calls without running Python, or run `uvx xpd audit .` for a unified read-only health report with `--since` regression deltas. Companion tools [`xpv`](https://git.cafe/dynd/xpv) and [`xpo`](https://git.cafe/dynd/xpo) handle visual presentation inspection and durable Duroxide analysis workflows.
 
 Read the full documentation at <https://xpd-docs.aagaardbs.workers.dev/>.
 
 ```mermaid
 flowchart LR
-    Code["Python, TSX, and Rust files"] --> Lint["Lint, fix, and audit (xpd check, lsp)"]
-    Code --> Search["Search bundled APIs (xpd find)"]
-    Code --> Ledgers["Recorded workflows (quest, data, ML, optimization, charts, tables, views, dspy)"]
+    Code["Python, TSX, and Rust files"] --> Lint["Lint, fix, and audit (xpd check, fix, plan, audit, lsp)"]
+    Code --> Search["Search bundled APIs (xpd find, catalog)"]
     Code --> Proof["Equivalence proof (xpd equiv)"]
-    Code --> Agent["Agent tools (xpd mcp, plugin)"]
+    Code --> Agent["Agent tools (xpd mcp, skill, commands)"]
 ```
 
 `xpd` ships rule packs and symbol indexes for pandas, Polars, NumPy, SciPy, scikit-learn, skrub, Feature-engine, scikit-lego, optbinning, glum, InterpretML, quantile-forest, MAPIE, venn-abers, PyMC, skore, model-diagnostics, SHAP, fippy, effector, Optuna, Optuna Integration, Category Encoders, LightGBM, XGBoost, statsmodels, linearmodels, arch, tslearn, CVXPY, skfolio, pymoo, Nixtla forecasting libraries, plotly, Apache Hamilton, DSPy, and core Python.
@@ -91,12 +90,11 @@ Run `xpd <command> -h` or read the [command reference](https://xpd-docs.aagaardb
 
 | Area | Commands | What they do |
 | --- | --- | --- |
-| Guided meta-workflow | `quest` | Clarify an open-ended goal and sequence workflows step by step |
-| Lint, fix, audit, and editors | `check`, `lsp` | Lint files (including built-in `optimize`, `harden`, and `untangle` packs), apply `--fix`, `--fix --unsafe-fixes`, or `--plan` / `--apply-plan`, run read-only audits with `--audit` / `--strict-clean` / `--since`, and serve editor diagnostics |
-| Data, ML, and visual workflows | `present`, `charts`, `tables`, `views`, `data-prep`, `time-series`, `feature-engineering`, `modeling`, `math-opt`, `dspy` | Guide and verify ingestion and scaling, time series diagnostics, feature engineering lift, model selection and calibration, numerical solvers, DSPy modules, and charts, tables, and views |
-| Library and rule lookup | `find` | Search bundled library symbols, rules, and playbooks, or inspect exact signatures and rule docs |
+| Lint, fix, audit, and editors | `check`, `fix`, `plan`, `apply-plan`, `audit`, `lsp` | Lint files (including built-in `optimize`, `harden`, and `untangle` packs), apply safe/unsafe fixes or typed-hole plans, run read-only `--since` regression audits, and serve editor diagnostics |
+| Library, rule, and CLI lookup | `find`, `catalog`, `commands` | Search bundled library symbols, rules, and playbooks (including `--index` sidecars from `xpv`/`xpo`), inspect exact signatures, and emit machine-readable manifests |
 | Equivalence proof | `equiv` | Prove refactors preserve `result` across isolated Python runs |
 | Integrations | `mcp`, `skill`, `completions` | Run the 3-tool MCP server, print bundled agent skills, and generate shell completions |
+| Companion tools | `xpv`, `xpo` | Visual chart/table/view inspection (`xpv look`, `xpv init`) and durable analysis workflows (`xpo workflow`, `xpo audit`, `xpo quest`) |
 
 ## Connect agents and editors
 

@@ -21,8 +21,8 @@ multiple-versions = "warn"
 wildcards = "deny"
 allow-wildcard-paths = true
 deny = [
-    { crate = "sqlx", reason = "Replaced by bundled rusqlite to keep cross-compiled Linux wheels free of system libraries and RUSTSEC-2026-0459" },
-    { crate = "duroxide-pg", reason = "Postgres provider pulls sqlx and TLS stacks; xpd uses bundled rusqlite" },
+    { crate = "sqlx", reason = "Banned in xpd static core to keep cross-compiled Linux wheels free of system libraries and RUSTSEC-2026-0459" },
+    { crate = "duroxide-pg", reason = "Durable workflow runtimes live in xpo; keep xpd lean and free of sqlx/TLS stacks" },
     { crate = "openssl", reason = "No unvendored system-header TLS crate in cross-compiled zig wheels" },
     { crate = "openssl-sys", reason = "No unvendored system-header TLS crate in cross-compiled zig wheels" },
     { crate = "native-tls", reason = "No unvendored system-header TLS crate in cross-compiled zig wheels" },

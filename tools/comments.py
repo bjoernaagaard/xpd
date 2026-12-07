@@ -135,12 +135,6 @@ def protection(path: Path, text: str, kind: str, row: int, source: bytes) -> str
         and re.fullmatch(r"# xpd: [\w-]+(?:, *[\w-]+)*", text)
     ):
         return "expected diagnostic read by the sample validators"
-    if (
-        path.suffix == ".py"
-        and path.parts[:2] == ("samples", "present")
-        and re.fullmatch(r"# present: [a-z]+=[\w,-]*(?: [a-z]+=[\w,-]*)*", text)
-    ):
-        return "figure label read by .github/scripts/check_present_accuracy.py"
     if path.parts[0] == ".github" and re.fullmatch(
         r"# v[0-9]+(?:\.[0-9]+)*(?: # jactionlint ignore=[\w-]+)?", text
     ):

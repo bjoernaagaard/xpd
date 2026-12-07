@@ -221,20 +221,6 @@ def check_lefthook() -> list[str]:
     return errors
 
 
-def check_chart_example_imports() -> list[str]:
-    errors: list[str] = []
-    path = ROOT / "website" / "scripts" / "chart-example.py"
-    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
-    for node in tree.body:
-        is_import = isinstance(node, ast.Import) and any(
-            alias.name.startswith("plotly") for alias in node.names
-        )
-        is_from = isinstance(node, ast.ImportFrom) and (node.module or "").startswith("plotly")
-        if is_import or is_from:
-            errors.append("website/scripts/chart-example.py: top-level plotly import is banned")
-    return errors
-
-
 def run_static() -> int:
     errors = [
         *check_banned_patterns(),
@@ -242,7 +228,6 @@ def run_static() -> int:
         *check_cache_isolation(),
         *check_cargo_profile(),
         *check_lefthook(),
-        *check_chart_example_imports(),
     ]
     if errors:
         for error in errors:
