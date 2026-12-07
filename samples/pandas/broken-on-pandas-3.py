@@ -525,3 +525,18 @@ def removed_names(df):
 def current_names(df):
     pd.set_option("display.max_rows", 100)
     return df["k"].value_counts(), df.index.is_monotonic_increasing, df.to_numpy(), pd.json_normalize([{"a": 1}]), pd.to_numeric(df["a"], errors="coerce"), list(df.items())  # xpd: silent-dtype-coercion
+
+
+@case
+def categorical_accessor_inplace(df):
+    cats = df["k"].astype("category")
+    cats.cat.remove_unused_categories(inplace=True)  # xpd: no-inplace
+    return cats
+
+
+class MonotonicBox:
+    def __init__(self, flag: bool):
+        self.is_monotonic = flag
+
+    def read(self) -> bool:
+        return self.is_monotonic

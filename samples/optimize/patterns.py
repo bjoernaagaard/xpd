@@ -55,3 +55,11 @@ def cross_block_repeated_call(compute, value, flag):
         out += compute(value)  # xpd: repeated-call
     out += compute(value)
     return out
+
+
+def loop_unhashable_list_literal(rows, first, second, third, fourth):
+    hits = 0
+    for row in rows:
+        if row in [first, second, third, fourth]:  # xpd: linear-scan-in-loop
+            hits += 1
+    return hits

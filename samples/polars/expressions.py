@@ -16,6 +16,7 @@ expr.map_elements(lambda value: value + 1, return_dtype=pl.Int64)  # xpd: polars
 expr.map_elements(lambda value: (value,))  # xpd: polars-map-without-return-dtype
 sum(row[0] for row in df.iter_rows())  # xpd: polars-row-iteration
 df.with_columns(a=expr + 1).with_columns(b=expr + 2)  # xpd: polars-sequential-with-columns
+df.with_columns(count=expr.sum()).with_columns(weight=pl.col("y") / pl.col("count"))  # xpd: polars-sequential-with-columns
 output = pl.DataFrame(schema=df.schema)
 for piece in df.iter_slices(1):
     output = pl.concat([output, piece], rechunk=True)  # xpd: polars-concat-in-loop

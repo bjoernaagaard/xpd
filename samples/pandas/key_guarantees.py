@@ -132,3 +132,8 @@ def proven_right_key_for_left_join(orders: pd.DataFrame, regions: pd.DataFrame) 
 def unproven_left_key_for_left_join(orders: pd.DataFrame, regions: pd.DataFrame) -> pd.DataFrame:
     unique_orders = orders.drop_duplicates(subset=["k"])
     return unique_orders.merge(regions, on="k", how="left")  # xpd: merge-without-validate
+
+
+def unproven_with_splat_kwargs(orders: pd.DataFrame, regions: pd.DataFrame, **kwargs) -> pd.DataFrame:
+    unique_orders = orders.drop_duplicates(subset=["k"])
+    return unique_orders.merge(regions, on="k", **kwargs)  # xpd: merge-without-validate
