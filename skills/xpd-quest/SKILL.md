@@ -16,7 +16,7 @@ Durable quests and analysis workflows moved from `xpd` to `xpo`, and visual char
 1. **Plan the quest with `xpo`**:
    - Run `xpo quest "<user goal>" --paths <paths> --format json` (or call MCP `quest_plan`).
 2. **Run each routed step**:
-   - Static Python linting and library discovery: `xpd check <paths> --strict-clean --format json` and `xpd find "<topic>"`.
+   - Static Python linting, mapping, indexing, and library discovery: `xpd audit <paths> --strict-clean --format json`, `xpd map <paths> --format json`, `xpd index <target>`, and `xpd find "<topic>"`.
    - Durable domain workflows (`data-prep`, `time-series`, `feature-engineering`, `modeling`, `math-opt`, `dspy`): `xpo workflow start <workflow> <paths> --format json` and `xpo audit <paths> --format json`.
    - Visual chart, table, and dashboard inspection: `xpv look <target> --format json` and `xpv init --lang py|ts --lib <lib>`.
 3. **Close open ledger items**:

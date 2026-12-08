@@ -1,7 +1,8 @@
-# Checks, 3-mode fixes, audits, built-in packs, and equiv
+# Checks, 3-mode fixes, audits, map, index, built-in packs, and equiv
 
-Read this file when running `xpd check --audit`, `xpd check --plan` / `--apply-plan`, built-in
-`optimize`/`harden`/`untangle` packs, `[tool.xpd]` settings, or `xpd equiv`.
+Read this file when running `xpd audit`, `xpd fix`, `xpd plan` / `xpd apply-plan`, `xpd map`,
+`xpd index`, `xpd catalog`, built-in `optimize`/`harden`/`untangle` packs, `[tool.xpd]` settings,
+or `xpd equiv`.
 
 ## Read-only audit gates (`xpd audit` / `xpd check --audit`)
 
@@ -13,26 +14,51 @@ project code. For recorded data-science review workflows and ledger debt, use `x
 | Is the tree clean? | `xpd audit <paths> --strict-clean --format json` | Any check error or warning remains. Follow `next.command` and `next.then` until `next` is `null`. |
 | Did changes add regressions? | `xpd audit <paths> --since <commit> --fail-on-regression --format json` | Net new check issues vs `<commit>`, or remaining check errors. |
 
-Audit flags on `xpd check` conflict with `--fix`, `--review`, `--unsafe-fixes`, `--plan`, and `--apply-plan`.
+Audit flags on `xpd check` (`--audit`, `--since`, `--strict-clean`, `--fail-on-regression`)
+conflict with `--fix`, `--review`, `--unsafe-fixes`, `--plan`, and `--apply-plan`.
 
 ## 3-mode fix contract
 
-1. **Safe automatic fixes**: `xpd check <paths> --fix` rewrites verified behavior-preserving issues.
-2. **Unsafe automatic fixes**: `xpd check <paths> --fix --unsafe-fixes` adds rewrites that can
-   change edge-case behavior; inspect `git diff` after applying. It never deletes files or
-   definitions (`untangle/orphaned-module` and `untangle/unreferenced` require opt-in deletion
-   plans below).
-3. **Typed-hole fix plans**:
-   - Inspect: `xpd check <paths> --plan --format json` (or MCP `fix_plan`).
+1. **Safe automatic fixes**: `xpd fix <paths>` (or `xpd check <paths> --fix`) rewrites verified
+   behavior-preserving issues.
+2. **Unsafe automatic fixes**: `xpd fix <paths> --unsafe-fixes` (or
+   `xpd check <paths> --fix --unsafe-fixes`) adds rewrites that can change edge-case behavior;
+   inspect `git diff` after applying. It never deletes files or definitions
+   (`untangle/orphaned-module` and `untangle/unreferenced` require opt-in deletion plans below).
+3. **Typed-hole fix plans and RefactorBriefs**:
+   - Inspect: `xpd plan <paths> --format json` (or `xpd check <paths> --plan --format json`, or MCP
+     `fix_plan`).
    - Answer: build `{"answers": [{"plan_id": "...", "params": {...}, "file_sha256": "..."}]}` using
      the emitted `holes`, `choices`, `evidence` (including `example` when no auto-default exists),
      and `candidates`. Deletion plans (`untangle/orphaned-module`, `untangle/unreferenced`) require
      explicit `"confirm_delete": true`.
-   - Apply: `xpd check <paths> --apply-plan answers.json --format json` (or `-` on stdin, or MCP
-     `fix_apply_plan`). Applies atomically through libcst validation and a rollback journal; stale
-     `file_sha256` rolls back the entire batch.
-   - `refactor-brief` plans provide a structured `contract`, `snippet`, and `verify` hint for manual
-     refactoring; edit directly and re-verify with `xpd check` (and `xpd equiv` when listed).
+   - Apply: `xpd apply-plan answers.json --format json` (or `xpd check <paths> --apply-plan -`, or
+     MCP `fix_apply_plan`). Applies atomically through libcst validation and a rollback journal;
+     stale `file_sha256` rolls back the entire batch.
+   - `refactor-brief` plans (emitted for `untangle/duplicate-definition`,
+     `python/default-only-subclass`, `untangle/single-use-wrapper`, and similar refactors) provide
+     a structured `contract`, `snippet`, and `verify` hint for manual refactoring; edit directly
+     and re-verify with `xpd check` (and `xpd equiv` when listed).
+
+## Structural map (`xpd map`)
+
+Run `xpd map <paths> [--oversized-lines 500] --format json` to print a deterministic JSON map
+(`total_files`, `total_lines`, `total_statements`, `files`, `leads`) of Python modules, resolved
+direct importers, entrypoints, oversized modules, and cleanup leads without importing Python.
+
+## Local and `.venv` package indexing (`xpd index`)
+
+Run `xpd index <target> [--package <name>] [--version <ver>] [--out .xpd/indexes] [--write-vectors] --format json`
+to index a local Python file/package or installed `.venv` package into a schema-v2 JSON sidecar
+under `.xpd/indexes/<package>.json`.
+
+- `xpd find` and `untangle/default-argument` **auto-discover** `.xpd/indexes/*.json` in the project
+  root without needing `--index`.
+- Pass `--write-vectors` to also emit companion `EmbeddingGemma` vectors for semantic search.
+
+## Rule catalog (`xpd catalog`)
+
+Inspect active rules and metadata with `xpd catalog [--builtin] [--rule <pack-or-rule>] [--severity <level>] [--category <cat>] --format json`.
 
 ## Project configuration (`[tool.xpd]`)
 
@@ -43,7 +69,7 @@ Configure in nearest `pyproject.toml` (`[tool.xpd]`) or `$XDG_CONFIG_HOME/xpd/co
   files also scan automatically when explicitly named or in directories without `.py` files).
 - `safe-numeric = false`: opts out of numeric-safety gates when needed (default `true`).
 
-## Built-in `optimize`, `harden`, and `untangle` packs
+## Built-in `optimize`, `harden`, `untangle`, and bloat rules
 
 These packs run inside `xpd check` with zero ledgers. Suppress an intentional hit on the line above
 with `# ast-grep-ignore: <pack>/<rule>` (Python) or `// ast-grep-ignore: <pack>/<rule>`
@@ -53,7 +79,8 @@ with `# ast-grep-ignore: <pack>/<rule>` (Python) or `// ast-grep-ignore: <pack>/
 | --- | --- | --- |
 | `optimize` | Single-file | `repeated-call` (`warning`), `repeated-mask` (`warning`), `materialized-for-one` (`warning`), `loop-invariant-call` (`info`), `linear-scan-in-loop` (`info`) |
 | `harden` | Single-file | `disabled-test` (`warning`, non-Python; Python uses `python/test-skip`), `sleep-or-retry` (`info`), `flaky-test-heuristic` (`hint`) |
-| `untangle` | Workspace pass (directories) | `unreferenced` (`warning`), `import-cycle` (`warning`), `default-argument` (`info`), `orphaned-module` (`hint`), `single-use-module` (`hint`) |
+| `untangle` | Workspace pass (directories) | `unreferenced` (`warning`), `import-cycle` (`warning`), `duplicate-definition` (`warning`, `RefactorBrief` for >=80-token clones), `default-argument` (`info`, safe fix), `orphaned-module` (`hint`), `single-use-module` (`hint`), `single-use-wrapper` (`hint`, `RefactorBrief` for 1-caller thin wrappers) |
+| `python` bloat | Single-file | `python/default-only-subclass` (`warning`, `RefactorBrief` for undecorated subclasses only setting defaults or forwarding `super().__init__`) |
 
 ## Rule conflict priority
 
