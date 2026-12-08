@@ -9,6 +9,14 @@ uvx xpd mcp --transport http --port 8000
 
 Set `XPD_MCP_AUTH_TOKEN` when binding `--transport http` to a non-loopback `--host`.
 
+```console
+$ xpd mcp --help
+Start the native Rust MCP server (stdio by default, or Streamable HTTP with `--transport http`)
+
+Usage: xpd mcp [OPTIONS]
+...
+```
+
 ## Exit status
 
 Exits 0 after the transport closes cleanly, or 1 when configuration, root resolution, or listener startup fails.
