@@ -19,7 +19,7 @@ rules, and playbooks (`xpd find`, `xpd catalog`), and prove pandas/Polars refact
 
 | Need | Action | Load reference |
 | --- | --- | --- |
-| Lint or auto-fix Python files | `xpd check <paths> --fail-on warning` or `xpd fix <paths> [--unsafe-fixes]` | None |
+| Lint or auto-fix Python files | `xpd check <paths> --fail-on warning` or `xpd fix <paths> [--unsafe]` | None |
 | Full cleanup loop, `--strict-clean`, `--since` regression audit, `xpd plan` / `xpd apply-plan`, built-in `optimize`/`harden`/`untangle` packs, or `[tool.xpd]` config | Run **Make a project right** or audit/plan commands | [references/check-and-audit.md](references/check-and-audit.md) |
 | Structural module map, direct importers, entrypoints, oversized modules, or cleanup leads | `xpd map <paths> [--oversized-lines N] --format json` | [references/check-and-audit.md](references/check-and-audit.md) |
 | Index a local or `.venv` package into `.xpd/indexes/` for `xpd find` and `untangle/default-argument` | `xpd index <target> [--package <name>] [--write-vectors] --format json` | [references/check-and-audit.md](references/check-and-audit.md) |
@@ -55,7 +55,7 @@ this exact loop:
 | Mode | Command | Behavior |
 | --- | --- | --- |
 | Safe rewrites | `xpd fix <paths>` (or `xpd check <paths> --fix`) | Applies verified behavior-preserving fixes |
-| Unsafe rewrites | `xpd fix <paths> --unsafe-fixes` (or `xpd check <paths> --fix --unsafe-fixes`) | Applies behavior-changing fixes; review the diff |
+| Unsafe rewrites | `xpd fix <paths> --unsafe` (or `xpd check <paths> --fix --unsafe-fixes`) | Applies behavior-changing fixes; review the diff |
 | Judgment plans and RefactorBriefs | `xpd plan <paths> --format json` then `xpd apply-plan <file\|->` (or `xpd check --plan` / `--apply-plan`) | Fills typed holes (`plan_id`, `params`, `file_sha256`) atomically via rollback journal; apply `RefactorBrief` items directly and verify |
 
 - Always pass `--fail-on warning` on standalone `xpd check` runs and fix every `error` and

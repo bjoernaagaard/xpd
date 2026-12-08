@@ -21,7 +21,7 @@ conflict with `--fix`, `--review`, `--unsafe-fixes`, `--plan`, and `--apply-plan
 
 1. **Safe automatic fixes**: `xpd fix <paths>` (or `xpd check <paths> --fix`) rewrites verified
    behavior-preserving issues.
-2. **Unsafe automatic fixes**: `xpd fix <paths> --unsafe-fixes` (or
+2. **Unsafe automatic fixes**: `xpd fix <paths> --unsafe` (or
    `xpd check <paths> --fix --unsafe-fixes`) adds rewrites that can change edge-case behavior;
    inspect `git diff` after applying. It never deletes files or definitions
    (`untangle/orphaned-module` and `untangle/unreferenced` require opt-in deletion plans below).
