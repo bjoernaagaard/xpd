@@ -8,6 +8,7 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 
 use crate::python_ast::{called_method_name, imports_of, root_name};
+use crate::python_effects::{Effect, Effects, IMPURE};
 use crate::source;
 use crate::syntax::{Node, Root};
 
@@ -62,130 +63,6 @@ const CHEAP: &[&str] = &[
     "upper",
     "values",
     "zip",
-];
-
-/// Calls whose result differs from one call to the next, or that are made for their effect.
-const IMPURE: &[&str] = &[
-    "acquire",
-    "add",
-    "append",
-    "call",
-    "check_call",
-    "check_output",
-    "chisquare",
-    "choice",
-    "clear",
-    "close",
-    "commit",
-    "connect",
-    "copy",
-    "critical",
-    "debug",
-    "deepcopy",
-    "delete",
-    "dirichlet",
-    "emit",
-    "error",
-    "exception",
-    "execute",
-    "executemany",
-    "exponential",
-    "extend",
-    "fetch",
-    "flush",
-    "geometric",
-    "get_event_loop",
-    "gumbel",
-    "hypergeometric",
-    "info",
-    "input",
-    "insert",
-    "integers",
-    "iter",
-    "laplace",
-    "log",
-    "logistic",
-    "lognormal",
-    "logseries",
-    "monotonic",
-    "multinomial",
-    "multivariate_hypergeometric",
-    "multivariate_normal",
-    "negative_binomial",
-    "next",
-    "noncentral_chisquare",
-    "noncentral_f",
-    "normal",
-    "now",
-    "open",
-    "pareto",
-    "perf_counter",
-    "permutation",
-    "permuted",
-    "poisson",
-    "pop",
-    "popleft",
-    "post",
-    "print",
-    "put",
-    "rand",
-    "randint",
-    "randn",
-    "random",
-    "random_sample",
-    "rayleigh",
-    "read",
-    "readline",
-    "recv",
-    "release",
-    "remove",
-    "request",
-    "run",
-    "sample",
-    "seed",
-    "send",
-    "setdefault",
-    "shuffle",
-    "sleep",
-    "sort",
-    "standard_cauchy",
-    "standard_exponential",
-    "standard_gamma",
-    "standard_normal",
-    "standard_t",
-    "start",
-    "submit",
-    "system",
-    "time",
-    "today",
-    "triangular",
-    "uniform",
-    "update",
-    "urlopen",
-    "uuid4",
-    "vonmises",
-    "wait",
-    "wald",
-    "warn",
-    "warning",
-    "weibull",
-    "write",
-    "zipf",
-];
-
-/// Constructors or factories whose return value is a stateful random generator.
-const RNG_FACTORIES: &[&str] = &[
-    "Generator",
-    "MT19937",
-    "PCG64",
-    "PCG64DXSM",
-    "Philox",
-    "Random",
-    "RandomState",
-    "SFC64",
-    "SeedSequence",
-    "SystemRandom",
-    "default_rng",
 ];
 
 /// Calls that give each caller a new value to fill.
@@ -407,39 +284,17 @@ fn reads(node: &Node<'_>) -> HashSet<String> {
 }
 
 /// Whether `call` is worth computing once: it is no cheap built-in, it builds no object for its
-/// caller, as a class does, and its name does not say that its result changes from one call to
-/// the next.
+/// caller, as a class does, and it is no single-pass iterator. What it does besides return its
+/// value is for [`Effects::call`] to say.
 fn pure(call: &Node<'_>) -> bool {
     let Some(name) = called_method_name(call) else {
         return false;
     };
-    let written = call
-        .field("function")
-        .map_or_else(String::new, |function| function.text().to_lowercase());
     !CHEAP.contains(&name.as_str())
-        && !IMPURE.contains(&name.as_str())
         && !FRESH.contains(&name.as_str())
         && !ITERATORS.contains(&name.as_str())
         && !name.starts_with("__")
         && !name.starts_with(char::is_uppercase)
-        && ![
-            "itertools",
-            "random",
-            "rng",
-            "uuid",
-            "mock",
-            "logger",
-            "logging",
-            "subprocess",
-            "requests",
-            "httpx",
-            "socket",
-            "cursor",
-            "session",
-            "client",
-        ]
-        .iter()
-        .any(|word| written.contains(word))
         && call.parent().is_none_or(|parent| parent.kind() != "await")
         && !call
             .ancestors()
@@ -610,118 +465,6 @@ fn is_list_expr(node: &Node<'_>) -> bool {
         }
         _ => false,
     }
-}
-
-/// Whether a nested function parameter subtree binds `names`.
-fn parameter_names(params: &Node<'_>) -> HashSet<String> {
-    let mut names = HashSet::new();
-    for child in params.children() {
-        match child.kind().as_ref() {
-            "identifier" => {
-                names.insert(child.text().into_owned());
-            }
-            "default_parameter" | "typed_default_parameter" => {
-                if let Some(name) = child.field("name") {
-                    names.insert(name.text().into_owned());
-                }
-            }
-            "typed_parameter" | "list_splat_pattern" | "dictionary_splat_pattern" => {
-                if let Some(ident) = child.children().find(|n| n.kind() == "identifier") {
-                    names.insert(ident.text().into_owned());
-                }
-            }
-            _ => {}
-        }
-    }
-    names
-}
-
-/// Whether a nested function mutates outer state (`nonlocal`, `global`, captured writes) or yields.
-fn nested_def_is_impure(def: &Node<'_>) -> bool {
-    let Some(body) = def.field("body") else {
-        return false;
-    };
-    let mut local_bound = def
-        .field("parameters")
-        .map_or_else(HashSet::new, |params| parameter_names(&params));
-    let mut inner = Vec::new();
-    scope(&body, &mut inner);
-    for node in &inner {
-        match node.kind().as_ref() {
-            "nonlocal_statement" | "global_statement" | "yield" => return true,
-            "assignment" | "augmented_assignment" | "for_statement" | "for_in_clause" => {
-                if let Some(left) = node.field("left") {
-                    if left.kind() == "identifier" {
-                        if node.kind() == "assignment"
-                            || node.kind() == "for_statement"
-                            || node.kind() == "for_in_clause"
-                        {
-                            local_bound.insert(left.text().into_owned());
-                        }
-                    } else if matches!(left.kind().as_ref(), "attribute" | "subscript")
-                        && root_name(&left).is_some_and(|name| !local_bound.contains(&name))
-                    {
-                        return true;
-                    } else {
-                        let mut bound = Vec::new();
-                        targets(&left, &mut bound);
-                        local_bound.extend(bound);
-                    }
-                }
-            }
-            "import_statement" | "import_from_statement" => {
-                for (bound, _) in imports_of(node) {
-                    local_bound.insert(bound);
-                }
-            }
-            "expression_statement" | "call" => {
-                for written in writes(node) {
-                    if !local_bound.contains(&written) {
-                        return true;
-                    }
-                }
-            }
-            _ => {}
-        }
-    }
-    false
-}
-
-/// Names of nested functions defined in `body` that mutate outer state or yield.
-fn impure_nested_defs(body: &Node<'_>) -> HashSet<String> {
-    let mut impure = HashSet::new();
-    let mut stack = vec![body.clone()];
-    while let Some(node) = stack.pop() {
-        for child in node.children() {
-            match child.kind().as_ref() {
-                "function_definition" => {
-                    if nested_def_is_impure(&child)
-                        && let Some(name) = child.field("name")
-                    {
-                        impure.insert(name.text().into_owned());
-                    }
-                }
-                "class_definition" | "lambda" => {}
-                _ => stack.push(child),
-            }
-        }
-    }
-    impure
-}
-
-/// Whether `rhs` constructs or propagates a stateful random generator.
-fn is_rng_expr(rhs: &Node<'_>, rng_vars: &HashSet<String>) -> bool {
-    rhs.dfs().any(|inner| match inner.kind().as_ref() {
-        "call" => {
-            called_method_name(&inner).is_some_and(|name| RNG_FACTORIES.contains(&name.as_str()))
-        }
-        "identifier" => {
-            let text = inner.text();
-            let lower = text.to_lowercase();
-            rng_vars.contains(text.as_ref()) || lower.contains("rng") || lower.contains("random")
-        }
-        _ => false,
-    })
 }
 
 /// Constant literal value parsed from a guard condition for disjoint-branch comparison.
@@ -988,22 +731,26 @@ fn within(inner: &Node<'_>, around: &Node<'_>) -> bool {
 }
 
 /// One function, with the nodes of its own scope.
-struct Function<'t> {
+struct Function<'t, 'x> {
     node: Node<'t>,
     name: String,
     nodes: Vec<Node<'t>>,
     /// Each name the function changes, with the line of the change.
     writes: Vec<(String, usize)>,
-    /// Nested functions defined in this scope that mutate outer state or yield.
-    impure_locals: HashSet<String>,
-    /// Local variables bound to stateful random generators.
-    rng_vars: HashSet<String>,
     /// File-level bindings imported from `itertools`.
     itertools_names: &'t HashSet<String>,
+    /// What the calls of the file do besides return their value.
+    effects: &'t Effects<'x>,
+    /// The calls worth computing once that have no known effect, in source order.
+    calls: Vec<Node<'t>>,
 }
 
-impl<'t> Function<'t> {
-    fn new(node: Node<'t>, itertools_names: &'t HashSet<String>) -> Option<Self> {
+impl<'t, 'x> Function<'t, 'x> {
+    fn new(
+        node: Node<'t>,
+        itertools_names: &'t HashSet<String>,
+        effects: &'t Effects<'x>,
+    ) -> Option<Self> {
         let name = node.field("name")?.text().into_owned();
         let body = node.field("body")?;
         let mut nodes = Vec::new();
@@ -1011,49 +758,42 @@ impl<'t> Function<'t> {
         let writes = (nodes.iter())
             .flat_map(|inner| (writes(inner).into_iter()).map(|name| (name, line(inner))))
             .collect();
-        let impure_locals = impure_nested_defs(&body);
-        let mut rng_vars = HashSet::new();
-        for inner in &nodes {
-            if inner.kind() == "assignment"
-                && let Some(left) = inner.field("left").filter(|l| l.kind() == "identifier")
-                && let Some(right) = inner.field("right")
-                && is_rng_expr(&right, &rng_vars)
-            {
-                rng_vars.insert(left.text().into_owned());
-            }
-        }
-        Some(Self {
+        let mut function = Self {
             node,
             name,
             nodes,
             writes,
-            impure_locals,
-            rng_vars,
             itertools_names,
-        })
+            effects,
+            calls: Vec::new(),
+        };
+        function.calls = (function.nodes.iter())
+            .filter(|node| {
+                node.kind() == "call"
+                    && pure(node)
+                    && !function.uses_itertools(node)
+                    && effects.call(node) != Effect::Effectful
+            })
+            .cloned()
+            .collect();
+        Some(function)
     }
 
-    fn is_impure_local_or_rng(&self, call: &Node<'_>) -> bool {
+    fn uses_itertools(&self, call: &Node<'_>) -> bool {
         let Some(function) = call.field("function") else {
             return false;
         };
         match function.kind().as_ref() {
-            "identifier" => {
-                let name = function.text();
-                self.impure_locals.contains(name.as_ref())
-                    || self.itertools_names.contains(name.as_ref())
+            "identifier" => self.itertools_names.contains(function.text().as_ref()),
+            "attribute" => {
+                root_name(&function).is_some_and(|root| self.itertools_names.contains(&root))
             }
-            "attribute" => root_name(&function).is_some_and(|root| {
-                self.rng_vars.contains(&root) || self.itertools_names.contains(&root)
-            }),
             _ => false,
         }
     }
 
     fn calls(&self) -> impl Iterator<Item = &Node<'t>> {
-        (self.nodes.iter()).filter(|node| {
-            node.kind() == "call" && pure(node) && !self.is_impure_local_or_rng(node)
-        })
+        self.calls.iter()
     }
 
     /// Whether two guard sets contradict on a variable that is not written between them.
@@ -1091,7 +831,7 @@ impl<'t> Function<'t> {
         if nodes.len() < 2 {
             return None;
         }
-        let read = reads(nodes[0]);
+        let read = self.effects.reads(nodes[0]);
         let changed: Vec<usize> = (self.writes.iter())
             .filter(|(name, _)| read.contains(name))
             .map(|(_, line)| *line)
@@ -1357,7 +1097,7 @@ impl<'t> Function<'t> {
                 continue;
             };
             let changed = Self::loop_writes(&repeating, loop_cache);
-            if reads(call).is_disjoint(changed) {
+            if self.effects.reads(call).is_disjoint(changed) {
                 found.push((call.clone(), line(&repeating)));
             }
         }
@@ -1579,7 +1319,7 @@ impl<'t> Function<'t> {
 
 /// The facts of the Python file at `path`, whose parsed source is `root`. A test repeats a call
 /// to say what it checks, so the calls of a test file are left out.
-pub(super) fn facts(path: &Path, root: &Root) -> Facts {
+pub(super) fn facts(path: &Path, root: &Root, effects: &Effects<'_>) -> Facts {
     let mut facts = Facts::default();
     let mut itertools_names = HashSet::new();
     for node in root.root().dfs() {
@@ -1604,7 +1344,7 @@ pub(super) fn facts(path: &Path, root: &Root) -> Facts {
                     node.end_pos().line() + 1,
                 ));
             }
-            functions.extend(Function::new(node, &itertools_names));
+            functions.extend(Function::new(node, &itertools_names, effects));
         }
     }
     let test = source::is_test(path);

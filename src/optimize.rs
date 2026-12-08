@@ -47,10 +47,11 @@ pub(crate) fn check_file(
     path: &Path,
     language: SupportLang,
     root: &syntax::Root,
+    effects: &crate::python_effects::Effects<'_>,
 ) -> Vec<OptimizeFinding> {
     let mut out = Vec::new();
     if language == SupportLang::Python {
-        for local in optimize_python::facts(path, root).local {
+        for local in optimize_python::facts(path, root, effects).local {
             let rule = match local.kind {
                 Kind::RepeatedCall => "repeated-call",
                 Kind::RepeatedMask => "repeated-mask",

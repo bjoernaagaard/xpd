@@ -919,6 +919,9 @@ fn resolve_rule_message(
     if rule.id.package() == "python" {
         match rule.id.name() {
             "source-derived-name" => return settings.references.banned_name(m),
+            "import-side-effect" if crate::python_effects::builds_module_namespace(m) => {
+                return None;
+            }
             "repeated-block" => return crate::bloat::repeated_block_message(m),
             _ => {}
         }
@@ -1402,7 +1405,12 @@ fn push_optimize(
     let language = parsed.language;
     let src = parsed.src;
     if let Some((pack, rules)) = active_pack_rules(catalog, "optimize") {
-        let findings = crate::optimize::check_file(file.path, language, parsed.root);
+        let effects = if language == SupportLang::Python {
+            crate::python_effects::Effects::of(parsed.root)
+        } else {
+            crate::python_effects::Effects::default()
+        };
+        let findings = crate::optimize::check_file(file.path, language, parsed.root, &effects);
         let mut used_names = if !findings.is_empty() && language == SupportLang::Python {
             crate::rewrite::native_fixes::collect_identifiers(parsed.root)
         } else {
@@ -1428,6 +1436,7 @@ fn push_optimize(
                     finding.rule,
                     language,
                     parsed.root,
+                    &effects,
                     src,
                     &finding.lines,
                     &finding.spans,

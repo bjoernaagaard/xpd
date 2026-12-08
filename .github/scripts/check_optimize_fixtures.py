@@ -14,6 +14,7 @@ The check writes a throwaway Git project and reads `xpd check . --rule optimize 
 Usage: check_optimize_fixtures.py XPD
 """
 
+import ast
 import json
 import subprocess
 import sys
@@ -99,6 +100,89 @@ def masked(frame):
     high = frame[frame["a"] > 1]["c"].sum()
     return low + high
 """,
+    "rng_loop.py": """\
+def paths(simulate, rng, n):
+    out = []
+    for _ in range(n):
+        out.append(simulate(n, rng))
+    return out
+""",
+    "with_loop.py": """\
+def run(context, steps):
+    for step in steps:
+        with context(mode="xml"):
+            step()
+""",
+    "closure_loop.py": """\
+def recurse(z, eps, phi, n):
+    for t in range(1, n):
+
+        def lag(k):
+            return z[t - k] if t - k >= 0 else 0.0
+
+        z[t] = phi * lag(1) + eps[t]
+    return z
+
+
+def recurse_outer(z, phi, n):
+    t = 0
+
+    def lag(k):
+        return z[t - k]
+
+    for t in range(1, n):
+        z[t] = phi * lag(1)
+    return z
+""",
+    "effectful_helper.py": """\
+def push(seen, value):
+    seen.append(value)
+    return len(seen)
+
+
+def twice(seen, value):
+    return push(seen, value) + push(seen, value)
+""",
+    "pure_helper.py": """\
+def cov(x, y):
+    return (x * y) - (x + y)
+
+
+def spread(a, b):
+    return cov(a, b) / (1.0 + cov(a, b))
+""",
+    "pure_helper_loop.py": """\
+def cov(x, y):
+    return (x * y) - (x + y)
+
+
+def scale(xs, a):
+    out = []
+    for x in xs:
+        out.append(x * cov(a, a))
+    return out
+""",
+    "loader.py": """\
+from sys import modules as _modules
+from types import ModuleType as _ModuleType
+
+
+def _load_section(stem, source):
+    module = _ModuleType(f"{__name__}.{stem}")
+    _modules[module.__name__] = module
+    exec(source, module.__dict__)
+    globals().update(vars(module))
+
+
+_load_section("one", "VALUE = 1")
+""",
+    "announce.py": """\
+def announce():
+    print("loaded")
+
+
+announce()
+""",
     "stubbed.py": """\
 def area(width, height):
     return width * height
@@ -120,8 +204,16 @@ NOT_REPEATED = [
     "nonlocal_closure.py",
     "rng_generator.py",
     "disjoint_if.py",
+    "effectful_helper.py",
 ]
+NOT_INVARIANT = ["rng_loop.py", "with_loop.py", "closure_loop.py"]
 REPEATED = [("repeated-call", "repeat.py"), ("repeated-mask", "repeat.py")]
+DIRECT_FIX = [
+    ("repeated-call", "pure_helper.py", "spread(3.0, 4.0)"),
+    ("loop-invariant-call", "pure_helper_loop.py", "scale([1.0, 2.0], 3.0)"),
+]
+NAMESPACE_LOADER = "loader.py"
+IMPORT_SIDE_EFFECT = "announce.py"
 PACKS = ["optimize", "untangle", "harden"]
 
 
@@ -146,6 +238,62 @@ def commit_all(project: Path) -> None:
         )
 
 
+def evaluate(source: str, expression: str) -> str:
+    """What `expression` prints after `source` runs, in a separate Python process."""
+    result = subprocess.run(
+        [sys.executable, "-"],
+        input=f"{source}\nprint(repr({expression}))\n",
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    return result.stdout + result.stderr
+
+
+def check_direct_fixes(xpd: str, tmp: Path, optimize: list[dict]) -> list[str]:
+    errors = []
+    fixes = {
+        (issue["rule"], issue["file"].removeprefix("./")): issue.get("fix") for issue in optimize
+    }
+    project = tmp / "fixed"
+    project.mkdir()
+    for rule, name, expression in DIRECT_FIX:
+        if fixes.get((rule, name)) != "unsafe":
+            errors.append(
+                f"{name}: {rule} has no direct unsafe fix (fix={fixes.get((rule, name))!r})"
+            )
+            continue
+        before = FILES[name]
+        target = project / name
+        target.write_text(before, encoding="utf-8")
+        subprocess.run(
+            [xpd, "check", name, "--rule", rule, "--fix", "--unsafe-fixes", "--format", "json"],
+            cwd=project,
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+        after = target.read_text(encoding="utf-8")
+        if after == before:
+            errors.append(f"{name}: the {rule} fix left the file unchanged")
+            continue
+        try:
+            ast.parse(after)
+        except SyntaxError as exc:
+            errors.append(f"{name}: the {rule} fix broke the syntax: {exc}")
+            continue
+        left = {
+            issue["rule"]
+            for issue in check_issues(xpd, project, rule)
+            if issue["file"].removeprefix("./") == name
+        }
+        if rule in left:
+            errors.append(f"{name}: {rule} still fires after its fix")
+        if evaluate(before, expression) != evaluate(after, expression):
+            errors.append(f"{name}: the {rule} fix changed what {expression} returns")
+    return errors
+
+
 def main() -> int:
     drop_git_environment()
     xpd = str(Path(sys.argv[1]).resolve())
@@ -163,6 +311,24 @@ def main() -> int:
             for name in NOT_REPEATED
             if ("repeated-call", name) in places
         )
+        errors.extend(
+            f"{name}: reported as loop-invariant-call, though the call reads what the loop"
+            " changes or runs for its effect"
+            for name in NOT_INVARIANT
+            if ("loop-invariant-call", name) in places
+        )
+        errors.extend(check_direct_fixes(xpd, Path(tmp), optimize))
+        side_effects = {
+            issue["file"].removeprefix("./")
+            for issue in check_issues(xpd, project, "python/import-side-effect")
+        }
+        if NAMESPACE_LOADER in side_effects:
+            errors.append(
+                f"{NAMESPACE_LOADER}: a call that builds the module namespace is reported"
+                " as import-side-effect"
+            )
+        if IMPORT_SIDE_EFFECT not in side_effects:
+            errors.append(f"{IMPORT_SIDE_EFFECT}: import-side-effect was not reported")
         errors.extend(
             f"{name}: {kind} was not reported"
             for kind, name in REPEATED

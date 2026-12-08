@@ -47,4 +47,7 @@ has parsed its own arguments.
   - A call whose name starts with `register`, and `include_router`, `add_typer`,
     `add_middleware` and `mount` on a web or command line app.
   - `pytest.importorskip`, which is how a test module skips itself.
+  - A call to a function of the same file that fills the module namespace through `globals()`
+    or `sys.modules`, as a loader of bundled sections does. Moved into a function, it would take
+    the names it defines away from the module.
 - A call inside `if`, `try`, `with` or a class body, and a call whose result is assigned.

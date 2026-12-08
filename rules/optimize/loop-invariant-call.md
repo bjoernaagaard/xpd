@@ -2,8 +2,18 @@ Evaluating an invariant pure call inside a loop repeats identical work on every 
 
 ## What the rule reports
 
-Reports pure calls inside Python loops or comprehensions whose arguments are not modified by the loop.
+Reports calls inside Python loops or comprehensions that read nothing the loop changes.
+
+The rule leaves alone a call that passes a random generator or calls one of its methods, the
+context manager of a `with` statement, a call that changes state, and a call to a function of the
+same file whose body reads a name that the loop changes.
 
 ## How to fix it
 
 Move the call before the loop and reference the local variable inside the loop body.
+
+`xpd check --fix --unsafe-fixes` moves the call itself when xpd can show that it has no effect:
+a `math` or `cmath` function, a listed NumPy or SciPy function, a built-in such as `len` or
+`round`, a read-only method such as `.mean()` or `.item()`, or a function of the same file whose
+body only computes a value from what it reads. Any other call keeps a refactor brief, which
+`xpd plan` lists.

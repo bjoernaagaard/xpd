@@ -53,6 +53,7 @@ mod preprocessing_coverage;
 mod private;
 mod project;
 mod python_ast;
+mod python_effects;
 mod python_outline;
 mod recipe;
 mod reference_rules;
