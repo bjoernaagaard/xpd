@@ -9,6 +9,9 @@ ty = "1.1.0"
 "aqua:Kitware/CMake" = "4.5.0"
 node = "26.13.1"
 uv = "0.13.12"
+shellcheck = "0.12.0"
+hyperfine = "2.0.0"
+cloudflare-cf = "1.0.0-rc.9"
 
 [env]
 CARGO_BUILD_JOBS = "6"
