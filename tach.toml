@@ -1,0 +1,52 @@
+source_roots = ["python"]
+exact = true
+forbid_circular_dependencies = true
+
+[[modules]]
+path = "xpd.mcp.models"
+depends_on = []
+
+[[modules]]
+path = "xpd.mcp.root"
+depends_on = []
+
+[[modules]]
+path = "xpd.mcp.settings"
+depends_on = []
+
+[[modules]]
+path = "xpd.mcp.binary"
+depends_on = ["xpd.mcp.models"]
+
+[[modules]]
+path = "xpd.mcp.catalog"
+depends_on = ["xpd.mcp.binary", "xpd.mcp.models", "xpd.mcp.root"]
+
+[[modules]]
+path = "xpd.mcp.discovery"
+depends_on = ["xpd.mcp.binary", "xpd.mcp.models", "xpd.mcp.root"]
+
+[[modules]]
+path = "xpd.mcp.fix_plan"
+depends_on = ["xpd.mcp.binary", "xpd.mcp.models", "xpd.mcp.root"]
+
+[[modules]]
+path = "xpd.mcp.prompts"
+depends_on = ["xpd.mcp.catalog", "xpd.mcp.models"]
+
+[[modules]]
+path = "xpd.mcp.server"
+depends_on = [
+  "xpd.mcp.binary",
+  "xpd.mcp.catalog",
+  "xpd.mcp.discovery",
+  "xpd.mcp.fix_plan",
+  "xpd.mcp.models",
+  "xpd.mcp.prompts",
+  "xpd.mcp.root",
+  "xpd.mcp.settings",
+]
+
+[[modules]]
+path = "xpd.mcp.__main__"
+depends_on = ["xpd.mcp.server"]

@@ -81,6 +81,9 @@ ignore = ["D", "COM812", "ISC001", "CPY"]
   "TRY301",
 ]
 
+[tool.ty.environment]
+python-version = "3.13"
+
 [tool.xpd.references]
 citation-paths = ["samples/python/source_names.py"]
 name-paths = ["samples/python/source_names.py"]
