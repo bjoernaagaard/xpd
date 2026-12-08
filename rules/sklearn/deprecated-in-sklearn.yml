@@ -638,11 +638,8 @@ rule:
             kind: module
             stopBy: end
             has: { kind: import_from_statement, stopBy: end, all: [{ has: { field: module_name, regex: '^sklearn(\.|$)' } }, { has: { kind: dotted_name, pattern: $C } }] }
-metadata:
-  fixPlan:
-    kind: injectCallArg
-    targetKwarg: copy
-    defaultValue: "False"
+fix: $C($$$ARGS, copy=False)
+metadata: { fix: unsafe }
 ---
 id: deprecated-in-sklearn
 language: python

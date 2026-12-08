@@ -32,6 +32,7 @@ severity: warning
 message: $C runs a bootstrap from a new seed on every run, so the p-values change from run to run, and np.random.seed does not reach it. Pass seed.
 rule:
   kind: call
+  pattern: $C($$$ARGS)
   all:
     - has:
         field: function
@@ -60,12 +61,8 @@ utils:
               any:
                 - { kind: call, has: { field: function, kind: attribute, all: [{ has: { field: attribute, regex: '^seed$' } }, { has: { field: object, pattern: $B } }] } }
                 - { kind: assignment, has: { field: left, kind: attribute, all: [{ has: { field: attribute, regex: '^(state|generator)$' } }, { has: { field: object, pattern: $B } }] } }
-metadata:
-  since: "5.0"
-  fixPlan:
-    kind: injectCallArg
-    targetKwarg: seed
-    defaultValue: "0"
+fix: $C($$$ARGS, seed=0)
+metadata: { since: "5.0", fix: unsafe }
 ---
 id: arch-unseeded-draws
 language: python
@@ -94,7 +91,7 @@ metadata:
   fixPlan:
     kind: injectCallArg
     targetKwarg: rng
-    defaultValue: "np.random.default_rng(0)"
+    defaultValue: "np.random.default_rng(0).standard_normal"
 ---
 id: arch-unseeded-draws
 language: python

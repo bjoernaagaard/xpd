@@ -29,7 +29,7 @@ The bootstrap check leaves the removed `seed()` method to `removed-in-arch`. The
 
 ## How to fix it
 
-With `--unsafe-fixes`, xpd sets `seed=0` on bootstrap constructors.
+With `--unsafe-fixes`, xpd sets `seed=0` on bootstrap constructors and on `SPA`, `StepM`, `MCS` and `RealityCheck`.
 
 arch draws from generators of its own, which start from a new seed in every process. Each form
 was run twice without a seed and twice with one, on arch 9.0.0 and on 8.0.0. The two runs

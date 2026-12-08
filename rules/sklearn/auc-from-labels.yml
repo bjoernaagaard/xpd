@@ -325,6 +325,7 @@ severity: warning
 message: make_scorer calls predict by default, so $F ranks the class labels. Pass response_method=("decision_function", "predict_proba"), or use scoring="$NAME".
 rule:
   kind: call
+  pattern: $MS($$$ARGS)
   all:
     - has: { field: function, regex: '^((sklearn\.)?metrics\.)?make_scorer$' }
     - has: { field: arguments, has: { nthChild: 1, pattern: $F } }
@@ -333,9 +334,5 @@ constraints:
   F: { regex: '^(metrics\.)?(roc_auc_score|average_precision_score)$' }
 transform:
   NAME: { replace: { source: $F, replace: '^(metrics\.)?(roc_auc|average_precision)(_score)?$', by: '$2' } }
-metadata:
-  since: "1.4"
-  fixPlan:
-    kind: injectCallArg
-    targetKwarg: response_method
-    defaultValue: '("decision_function", "predict_proba")'
+fix: '$MS($$$ARGS, response_method=("decision_function", "predict_proba"))'
+metadata: { since: "1.4", fix: unsafe }
