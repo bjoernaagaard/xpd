@@ -15,10 +15,7 @@ classifiers = [
   "Topic :: Software Development :: Quality Assurance",
 ]
 dynamic = ["version", "description", "readme", "keywords"]
-dependencies = [
-  "fastmcp~=4.2.0",
-  "pyyaml>=6",
-]
+dependencies = []
 
 [project.urls]
 Documentation = "https://xpd-docs.aagaardbs.workers.dev/"
@@ -26,7 +23,7 @@ Repository = "https://git.cafe/dynd/xpd"
 
 [tool.maturin]
 bindings = "bin"
-python-source = "python"
+strip = true
 
 [tool.ruff]
 line-length = 100

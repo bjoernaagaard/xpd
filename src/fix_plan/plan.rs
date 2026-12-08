@@ -6,6 +6,7 @@ use std::ops::Range;
 use std::path::{Path, PathBuf};
 
 use anyhow::Result;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -27,7 +28,7 @@ use crate::workspace::Workspace;
 pub(crate) use crate::fix_spec::{EvidenceKind, FixPlanSpec, ReplaceTarget, SchemaTargetMode};
 
 /// Typed input slot required before a [`PlanItem`] can execute deterministically.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct HoleSpec {
     pub(crate) name: String,
     pub(crate) kind: String,
@@ -38,7 +39,7 @@ pub(crate) struct HoleSpec {
 }
 
 /// One typed-hole fix plan emitted by `xpd check --plan`.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, JsonSchema)]
 pub(crate) struct PlanItem {
     pub(crate) plan_id: String,
     pub(crate) kind: &'static str,
@@ -55,7 +56,7 @@ pub(crate) struct PlanItem {
 }
 
 /// Collection of plans emitted for a project scan.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, JsonSchema)]
 pub(crate) struct PlanBundle {
     pub(crate) root: PathBuf,
     pub(crate) total_plans: usize,
@@ -63,7 +64,7 @@ pub(crate) struct PlanBundle {
 }
 
 /// One typed answer filling the holes of a [`PlanItem`].
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Debug, Clone, Deserialize, Serialize, JsonSchema)]
 pub(crate) struct PlanAnswer {
     pub(crate) plan_id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]

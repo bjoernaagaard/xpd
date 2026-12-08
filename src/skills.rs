@@ -4,20 +4,25 @@ use serde_json::{Value, json};
 
 /// One skill folder, `skills/<name>/`.
 #[derive(Debug)]
-struct SkillSource {
-    name: &'static str,
-    files: &'static [SkillFile],
+pub(crate) struct SkillSource {
+    pub(crate) name: &'static str,
+    pub(crate) files: &'static [SkillFile],
 }
 
 /// One file of a skill, with its path below the skill folder written with `/`.
 #[derive(Debug)]
-struct SkillFile {
-    path: &'static str,
-    text: &'static str,
+pub(crate) struct SkillFile {
+    pub(crate) path: &'static str,
+    pub(crate) text: &'static str,
 }
 
 /// Every skill under `skills/`, in name order.
 const SKILLS: &[SkillSource] = include!(concat!(env!("OUT_DIR"), "/skills.rs"));
+
+/// Returns every embedded skill with its files.
+pub(crate) fn all() -> &'static [SkillSource] {
+    SKILLS
+}
 
 /// Every skill with the path and text of each of its files, for `xpd skill --json`.
 pub(crate) fn to_json() -> Value {

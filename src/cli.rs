@@ -19,7 +19,7 @@ use crate::check::FixMode;
 use crate::fix_safety::Applicability;
 use crate::index::{self, Kind};
 use crate::lsp;
-use crate::mcp;
+use crate::mcp::{McpOptions, McpTransport, run_mcp_server};
 use crate::output::{self, Format};
 use crate::report::ColorChoice;
 use crate::settings::Settings;
@@ -411,6 +411,27 @@ struct IndexCmdArgs {
     format: Option<Format>,
 }
 
+#[derive(Debug, clap::Args)]
+struct McpArgs {
+    /// Project root directory bounding all local file reads and writes.
+    #[arg(long)]
+    root: Option<PathBuf>,
+    /// Wire transport (`stdio` or `http` Streamable HTTP).
+    #[arg(long, value_enum, default_value_t = McpTransport::Stdio)]
+    transport: McpTransport,
+    /// Bind address for `--transport http` (non-loopback requires `XPD_MCP_AUTH_TOKEN`).
+    #[arg(long, default_value = "127.0.0.1")]
+    host: String,
+    /// Listen port for `--transport http`.
+    #[arg(long, default_value_t = 8000)]
+    port: u16,
+}
+
+fn run_mcp_cmd(args: McpArgs) -> Result<()> {
+    let (policy, options) = McpOptions::resolve(args.root, args.transport, args.host, args.port)?;
+    run_mcp_server(policy, options)
+}
+
 #[derive(Debug, Subcommand)]
 enum Cmd {
     /// Find libraries, rules, recipes, or inspect an exact symbol signature without importing Python.
@@ -530,15 +551,8 @@ enum Cmd {
         #[arg(long)]
         json: bool,
     },
-    /// Start the MCP server
-    ///
-    /// The arguments go to the server, so `xpd mcp -h` lists its flags.
-    #[command(disable_help_flag = true)]
-    Mcp {
-        /// Arguments for the server, such as --transport http.
-        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
-        args: Vec<OsString>,
-    },
+    /// Start the native Rust MCP server (stdio by default, or Streamable HTTP with `--transport http`).
+    Mcp(McpArgs),
     /// Start the language server, which an editor runs to show the issues as you type.
     ///
     /// It speaks the Language Server Protocol on stdin and stdout, and lints the text the editor
@@ -606,7 +620,7 @@ pub fn run() -> ExitCode {
         Cmd::Quest { .. } => moved_command("quest", "xpo", "xpo quest"),
         Cmd::Skill { json: false } => output::print_out(SKILL),
         Cmd::Skill { json: true } => output::print_out(&format!("{}\n", skills::to_json())),
-        Cmd::Mcp { args } => mcp::run(&args),
+        Cmd::Mcp(args) => unit_result(run_mcp_cmd(args)),
         Cmd::Lsp => lsp::run(),
         Cmd::Completions { shell } => run_completions(shell),
         Cmd::Commands => {
@@ -1475,7 +1489,7 @@ fn uses_thread_pool(cmd: &Cmd) -> bool {
         | Cmd::Quest { .. }
         | Cmd::Equiv { .. }
         | Cmd::Skill { .. }
-        | Cmd::Mcp { .. }
+        | Cmd::Mcp(_)
         | Cmd::Completions { .. }
         | Cmd::Commands => false,
     }

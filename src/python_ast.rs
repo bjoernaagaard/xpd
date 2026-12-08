@@ -121,7 +121,8 @@ pub(crate) fn identifier(node: &Node<'_>) -> Option<String> {
     (node.kind() == "identifier").then(|| node.text().into_owned())
 }
 
-fn dotted(node: &Node<'_>) -> Option<String> {
+/// Resolves a dotted attribute chain such as `pd.DataFrame` to its textual path.
+pub(crate) fn dotted(node: &Node<'_>) -> Option<String> {
     match node.kind().as_ref() {
         "identifier" => identifier(node),
         "attribute" => Some(format!(

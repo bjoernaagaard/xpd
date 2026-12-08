@@ -582,6 +582,34 @@ impl Entry<'_> {
             "doc": self.doc,
         })
     }
+
+    /// Serializes this rule entry without its Markdown body, matching `xpd://rules` resources.
+    pub(crate) fn to_summary_json(&self) -> Value {
+        json!({
+            "package": self.id.package(),
+            "rule": self.id.name(),
+            "severity": self.severity.as_str(),
+            "style": self.style.map(Mark::as_str),
+            "severities": {
+                Style::Default.as_str(): self.by_style[0].as_str(),
+                Style::Strict.as_str(): self.by_style[1].as_str(),
+            },
+            "message": self.message,
+            "fix": self.fix.map(Applicability::as_str),
+            "since": self.since.map(ToString::to_string),
+            "url": self.url,
+        })
+    }
+
+    /// Returns the rule's summary message.
+    pub(crate) fn message(&self) -> &str {
+        self.message
+    }
+
+    /// Returns the rule's Markdown documentation when available.
+    pub(crate) fn doc(&self) -> Option<&str> {
+        self.doc
+    }
 }
 
 impl Catalog {

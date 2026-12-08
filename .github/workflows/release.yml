@@ -190,7 +190,7 @@ jobs:
             ghcr.io/astral-sh/uv:python3.13-bookworm-slim@sha256:d5e34701320b43e3f110543e96d8ee5e676b9a716d9f6868a0d02e525fd30ded \
             sh -ec 'wheel=$(ls dist/*.whl)
               uv run --isolated --no-project --with "$wheel" -- xpd check samples/good.py --format text
-              uv run --isolated --no-project --with "$wheel" -- fastmcp call --command "xpd mcp" --target fix_plan --input-json "{\"paths\": [\"samples/good.py\"]}"'
+              uv run --isolated --no-project --with "$wheel" -- python3 -c "import json, subprocess, sys; meta = {\"io.modelcontextprotocol/protocolVersion\": \"2026-07-28\", \"io.modelcontextprotocol/clientInfo\": {\"name\": \"smoke\", \"version\": \"1\"}, \"io.modelcontextprotocol/clientCapabilities\": {}}; p = subprocess.Popen([\"xpd\", \"mcp\", \"--root\", \".\"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True); call = lambda i, m, a: (p.stdin.write(json.dumps({\"jsonrpc\": \"2.0\", \"id\": i, \"method\": m, \"params\": {**a, \"_meta\": meta}}) + \"\n\"), p.stdin.flush(), json.loads(p.stdout.readline()))[2]; disc = call(1, \"server/discover\", {}); assert disc[\"result\"][\"_meta\"][\"io.modelcontextprotocol/serverInfo\"][\"name\"] == \"xpd\" and \"2026-07-28\" in disc[\"result\"][\"supportedVersions\"], disc; resp = call(2, \"tools/call\", {\"name\": \"fix_plan\", \"arguments\": {\"paths\": [\"samples/good.py\"]}}); assert not resp.get(\"error\") and not resp[\"result\"].get(\"isError\") and \"structuredContent\" in resp[\"result\"], resp; p.stdin.close(); sys.exit(p.wait(timeout=10))"'
       - name: Upload wheels to R2
         shell: bash
         env:

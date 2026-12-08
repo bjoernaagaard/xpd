@@ -1,13 +1,17 @@
-"""Drive real stdio JSON-RPC against `xpd lsp` and `xpd mcp`."""
+"""Drive real stdio and HTTP JSON-RPC against `xpd lsp` and native `xpd mcp`."""
 
 import json
 import os
 import pathlib
+import secrets
 import select
+import socket
 import subprocess
 import sys
 import tempfile
 import time
+import urllib.error
+import urllib.request
 
 from _gate_lib import drop_git_environment
 
@@ -16,6 +20,25 @@ EXPECTED_MCP_TOOLS = {
     "discovery_gate",
     "fix_plan",
     "fix_apply_plan",
+}
+EXPECTED_MCP_PROMPTS = {
+    "lint_and_fix",
+    "review",
+    "refactor_data_logic",
+    "build_pipeline",
+}
+EXPECTED_MCP_SKILLS = {
+    "xpd",
+    "xpd-look",
+    "xpd-quest",
+}
+META_2026 = {
+    "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+    "io.modelcontextprotocol/clientInfo": {"name": "xpd-protocol-gate", "version": "1.0"},
+    "io.modelcontextprotocol/clientCapabilities": {
+        "extensions": {"io.modelcontextprotocol/tasks": {}},
+        "roots": {},
+    },
 }
 
 
@@ -257,13 +280,13 @@ class McpClient:
         self.proc.stdin.write(line)
         self.proc.stdin.flush()
 
-    def request(self, method: str, params: object | None = None) -> int:
+    def request(self, method: str, params: dict | None = None, *, v2026: bool = True) -> int:
         req_id = self.next_id
         self.next_id += 1
-        msg: dict[str, object] = {"jsonrpc": "2.0", "id": req_id, "method": method}
-        if params is not None:
-            msg["params"] = params
-        self.send(msg)
+        payload: dict[str, object] = dict(params or {})
+        if v2026:
+            payload["_meta"] = META_2026
+        self.send({"jsonrpc": "2.0", "id": req_id, "method": method, "params": payload})
         return req_id
 
     def notify(self, method: str, params: object | None = None) -> None:
@@ -308,6 +331,12 @@ class McpClient:
             if msg.get("id") == req_id and ("result" in msg or "error" in msg):
                 return msg
 
+    def call(
+        self, method: str, params: dict | None = None, *, timeout: float = 15.0, v2026: bool = True
+    ) -> dict:
+        req_id = self.request(method, params, v2026=v2026)
+        return self.wait_for_response(req_id, timeout=timeout)
+
     def close(self) -> int:
         if self.proc.stdin and not self.proc.stdin.closed:
             self.proc.stdin.close()
@@ -330,174 +359,532 @@ def mcp_error_text(resp: dict) -> str:
     return " ".join(str(p.get("text", "")) for p in parts if isinstance(p, dict))
 
 
-def prepare_mcp_launcher(
-    binary: str, launcher_dir: pathlib.Path
-) -> tuple[list[str], dict[str, str]]:
-    venv_dir = launcher_dir / "venv"
-    subprocess.run(
-        ["uv", "venv", "--quiet", str(venv_dir)],
-        check=True,
-        capture_output=True,
-        text=True,
-        timeout=30.0,
-    )
-    venv_python = venv_dir / "bin" / "python"
-    subprocess.run(
-        [
-            "uv",
-            "pip",
-            "install",
-            "--quiet",
-            "--python",
-            str(venv_python),
-            "fastmcp~=4.2.0",
-            "pyyaml>=6",
-        ],
-        check=True,
-        capture_output=True,
-        text=True,
-        timeout=60.0,
-    )
-    launcher_bin = venv_dir / "bin" / "xpd"
-    os.link(binary, launcher_bin)
+def find_free_port() -> int:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.bind(("127.0.0.1", 0))
+        return int(sock.getsockname()[1])
+
+
+def check_mcp_stdio(binary: str, root: pathlib.Path, errors: list[str]) -> None:
     env = os.environ.copy()
-    python_src = str(ROOT / "python")
-    existing_pp = env.get("PYTHONPATH", "")
-    env["PYTHONPATH"] = f"{python_src}:{existing_pp}" if existing_pp else python_src
-    return [str(launcher_bin), "mcp"], env
+    env.pop("XPD_MCP_ROOT", None)
+    env.pop("XPD_MCP_USE_CLIENT_ROOTS", None)
+    env.pop("XPD_MCP_AUTH_TOKEN", None)
+    client = McpClient([binary, "mcp", "--root", str(root)], root, env)
+    try:
+        disc_resp = client.call("server/discover")
+        if "error" in disc_resp:
+            errors.append(f"MCP server/discover failed: {disc_resp['error']}")
+            return
+        disc = disc_resp.get("result", {})
+        server_info = (disc.get("_meta") or {}).get("io.modelcontextprotocol/serverInfo") or {}
+        if server_info.get("name") != "xpd":
+            errors.append(f"MCP serverInfo.name={server_info.get('name')!r}, expected 'xpd'")
+        if "2026-07-28" not in (disc.get("supportedVersions") or []):
+            errors.append(
+                f"MCP supportedVersions missing 2026-07-28: {disc.get('supportedVersions')!r}"
+            )
+        caps = disc.get("capabilities") or {}
+        errors.extend(
+            f"MCP capabilities missing {cap_key!r}: {caps!r}"
+            for cap_key in ("tools", "resources", "prompts", "completions")
+            if cap_key not in caps
+        )
+        exts = caps.get("extensions") or {}
+        errors.extend(
+            f"MCP extensions missing {ext_key!r}: {exts!r}"
+            for ext_key in ("io.modelcontextprotocol/skills", "io.modelcontextprotocol/tasks")
+            if ext_key not in exts
+        )
+
+        list_resp = client.call("tools/list")
+        tool_map = {t["name"]: t for t in list_resp.get("result", {}).get("tools", [])}
+        tools = set(tool_map)
+        if tools != EXPECTED_MCP_TOOLS:
+            errors.append(
+                f"MCP tools/list mismatch: got {sorted(tools)}, expected {sorted(EXPECTED_MCP_TOOLS)}"
+            )
+        for name, spec in tool_map.items():
+            if not spec.get("inputSchema") or not spec.get("outputSchema"):
+                errors.append(f"MCP tool `{name}` missing inputSchema or outputSchema")
+        apply_ann = tool_map.get("fix_apply_plan", {}).get("annotations") or {}
+        if (
+            apply_ann.get("readOnlyHint") is not False
+            or apply_ann.get("openWorldHint") is not False
+            or apply_ann.get("destructiveHint") is not False
+            or apply_ann.get("idempotentHint") is not False
+        ):
+            errors.append(f"MCP fix_apply_plan annotations must match EDITS_FILES: {apply_ann!r}")
+        for ro_name in ("fix_plan", "discovery_gate"):
+            ann = tool_map.get(ro_name, {}).get("annotations") or {}
+            if ann.get("readOnlyHint") is not True:
+                errors.append(f"MCP `{ro_name}` must set readOnlyHint=true: {ann!r}")
+
+        skills_resp = client.call("skills/list")
+        skills_res = skills_resp.get("result", {})
+        skill_names = {s.get("frontmatter", {}).get("name") for s in skills_res.get("skills", [])}
+        if skill_names != EXPECTED_MCP_SKILLS:
+            errors.append(
+                f"MCP skills/list mismatch: {sorted(skill_names)} != {sorted(EXPECTED_MCP_SKILLS)}"
+            )
+        if "ttlMs" not in skills_res or "cacheScope" not in skills_res:
+            errors.append(f"MCP skills/list missing SEP-2549 cache hints: {skills_res!r}")
+
+        get_skill_resp = client.call("skills/get", {"uri": "skill://xpd/SKILL.md"})
+        if (
+            "error" in get_skill_resp
+            or get_skill_resp.get("result", {}).get("skill", {}).get("frontmatter", {}).get("name")
+            != "xpd"
+        ):
+            errors.append(f"MCP skills/get failed: {get_skill_resp}")
+
+        res_resp = client.call("resources/list")
+        res_uris = {r["uri"] for r in res_resp.get("result", {}).get("resources", [])}
+        errors.extend(
+            f"MCP resources/list missing {req_uri!r}"
+            for req_uri in ("xpd://version", "xpd://rules", "skill://xpd/SKILL.md")
+            if req_uri not in res_uris
+        )
+
+        tpl_resp = client.call("resources/templates/list")
+        tpl_uris = {
+            t["uriTemplate"] for t in tpl_resp.get("result", {}).get("resourceTemplates", [])
+        }
+        errors.extend(
+            f"MCP resources/templates/list missing {req_tpl!r}"
+            for req_tpl in ("xpd://rules/{package}", "xpd://rules/{package}/{rule}")
+            if req_tpl not in tpl_uris
+        )
+
+        for read_uri in (
+            "xpd://version",
+            "xpd://rules",
+            "xpd://rules/pandas",
+            "xpd://rules/pandas/chained-assignment",
+            "skill://xpd/SKILL.md",
+            "skill://xpd/references/check-and-audit.md",
+        ):
+            r_resp = client.call("resources/read", {"uri": read_uri})
+            r_res = r_resp.get("result", {})
+            if "error" in r_resp or not r_res.get("contents"):
+                errors.append(f"MCP resources/read `{read_uri}` failed: {r_resp}")
+            elif "ttlMs" not in r_res or "cacheScope" not in r_res:
+                errors.append(f"MCP resources/read `{read_uri}` missing SEP-2549 cache hints")
+
+        prompts_resp = client.call("prompts/list")
+        prompt_names = {p["name"] for p in prompts_resp.get("result", {}).get("prompts", [])}
+        if prompt_names != EXPECTED_MCP_PROMPTS:
+            errors.append(
+                f"MCP prompts/list mismatch: {sorted(prompt_names)} != {sorted(EXPECTED_MCP_PROMPTS)}"
+            )
+
+        get_p_resp = client.call(
+            "prompts/get",
+            {"name": "review", "arguments": {"target": "sample.py", "package": "pandas"}},
+        )
+        if "error" in get_p_resp or not get_p_resp.get("result", {}).get("messages"):
+            errors.append(f"MCP prompts/get `review` failed: {get_p_resp}")
+
+        comp_pkg_resp = client.call(
+            "completion/complete",
+            {
+                "ref": {"type": "ref/resource", "uri": "xpd://rules/{package}"},
+                "argument": {"name": "package", "value": "pan"},
+            },
+        )
+        pkg_vals = comp_pkg_resp.get("result", {}).get("completion", {}).get("values", [])
+        if "pandas" not in pkg_vals:
+            errors.append(f"MCP completion for package 'pan' missing 'pandas': {pkg_vals!r}")
+
+        comp_rule_resp = client.call(
+            "completion/complete",
+            {
+                "ref": {"type": "ref/resource", "uri": "xpd://rules/{package}/{rule}"},
+                "argument": {"name": "rule", "value": "chained"},
+                "context": {"arguments": {"package": "pandas"}},
+            },
+        )
+        rule_vals = comp_rule_resp.get("result", {}).get("completion", {}).get("values", [])
+        if "chained-assignment" not in rule_vals:
+            errors.append(
+                f"MCP context-filtered completion for rule 'chained' missing 'chained-assignment': {rule_vals!r}"
+            )
+
+        valid_calls: list[tuple[str, dict]] = [
+            ("fix_plan", {"paths": ["sample.py"]}),
+            ("fix_apply_plan", {"answers": [], "paths": ["sample.py"]}),
+            (
+                "discovery_gate",
+                {
+                    "paths": ["sample.py"],
+                    "discovery": {
+                        "question": {"task": "build dataframe"},
+                        "candidates": {
+                            "symbols": [
+                                {
+                                    "name": "pandas.DataFrame",
+                                    "kind": "symbol",
+                                    "package": "pandas",
+                                    "callable": "class",
+                                    "parameters": ["data"],
+                                    "summary": "Two-dimensional table.",
+                                    "members": [],
+                                    "rules": [],
+                                }
+                            ]
+                        },
+                        "choice": {
+                            "name": "pandas.DataFrame",
+                            "reason": "Direct table construction.",
+                            "symbols": ["pandas.DataFrame"],
+                        },
+                    },
+                },
+            ),
+        ]
+        for tool_name, arguments in valid_calls:
+            resp = client.call(
+                "tools/call", {"name": tool_name, "arguments": arguments}, timeout=20.0
+            )
+            if is_mcp_error(resp):
+                errors.append(f"MCP valid call `{tool_name}` failed: {resp}")
+            elif not resp.get("result", {}).get("structuredContent"):
+                errors.append(f"MCP valid call `{tool_name}` missing structuredContent: {resp}")
+            elif tool_name == "discovery_gate":
+                gate = resp["result"]["structuredContent"].get("gate", {})
+                if gate.get("passed") is not True:
+                    errors.append(f"MCP discovery_gate expected passed=true, got {gate!r}")
+
+        bad_disc_resp = client.call(
+            "tools/call",
+            {
+                "name": "discovery_gate",
+                "arguments": {
+                    "paths": ["sample.py"],
+                    "discovery": {
+                        "question": {"task": "read csv"},
+                        "candidates": {
+                            "symbols": [
+                                {
+                                    "name": "pandas.read_csv",
+                                    "kind": "symbol",
+                                    "package": "pandas",
+                                    "callable": "function",
+                                    "parameters": ["filepath_or_buffer"],
+                                    "summary": "Read CSV.",
+                                    "members": [],
+                                    "rules": [],
+                                }
+                            ]
+                        },
+                        "choice": {
+                            "name": "pandas.read_csv",
+                            "reason": "Load CSV.",
+                            "symbols": ["pandas.read_csv"],
+                        },
+                    },
+                },
+            },
+        )
+        if is_mcp_error(bad_disc_resp):
+            errors.append(
+                f"MCP failing discovery_gate returned error instead of proof: {bad_disc_resp}"
+            )
+        else:
+            bad_gate = bad_disc_resp.get("result", {}).get("structuredContent", {}).get("gate", {})
+            if bad_gate.get("passed") is not False:
+                errors.append(
+                    f"MCP discovery_gate expected passed=false for uncalled symbol, got {bad_gate!r}"
+                )
+
+        task_resp = client.call(
+            "tools/call",
+            {"name": "fix_plan", "arguments": {"paths": ["sample.py"], "background": True}},
+        )
+        task_res = task_resp.get("result", {})
+        task_id = task_res.get("taskId") or (task_res.get("task") or {}).get("taskId")
+        if task_res.get("resultType") != "task" or not task_id:
+            errors.append(f"MCP SEP-2663 background fix_plan did not return task: {task_resp}")
+        else:
+            deadline = time.monotonic() + 15.0
+            final_task = None
+            while time.monotonic() < deadline:
+                g_resp = client.call("tasks/get", {"taskId": task_id}, timeout=10.0)
+                t_res = g_resp.get("result", {})
+                t_state = t_res.get("task", t_res)
+                if t_state.get("status") in {"completed", "failed", "cancelled"}:
+                    final_task = t_state
+                    break
+                time.sleep(0.05)
+            if not final_task or final_task.get("status") != "completed":
+                errors.append(f"MCP SEP-2663 task did not complete: {final_task!r}")
+
+        malformed_calls: list[tuple[str, dict, str]] = [
+            ("fix_plan", {"paths": 123}, "validation error"),
+            ("fix_apply_plan", {"paths": ["sample.py"]}, "validation error"),
+            ("discovery_gate", {"paths": ["sample.py"]}, "validation error"),
+        ]
+        for tool_name, arguments, expected_phrase in malformed_calls:
+            resp = client.call("tools/call", {"name": tool_name, "arguments": arguments})
+            if not is_mcp_error(resp):
+                errors.append(f"MCP malformed call `{tool_name}` unexpectedly succeeded: {resp}")
+            elif expected_phrase.lower() not in mcp_error_text(resp).lower():
+                errors.append(
+                    f"MCP malformed call `{tool_name}` error lacked `{expected_phrase}`: {mcp_error_text(resp)!r}"
+                )
+
+        unknown_resp = client.call("tools/call", {"name": "xpd_unknown_tool", "arguments": {}})
+        if not is_mcp_error(unknown_resp):
+            errors.append(f"MCP unknown tool call unexpectedly succeeded: {unknown_resp}")
+        elif "unknown tool" not in mcp_error_text(unknown_resp).lower():
+            errors.append(
+                f"MCP unknown tool error lacked 'unknown tool': {mcp_error_text(unknown_resp)!r}"
+            )
+
+        client.close()
+    except Exception as exc:
+        client.close()
+        errors.append(f"MCP stdio session failed: {exc}")
 
 
-def check_mcp(binary: str, errors: list[str]) -> None:
-    bare = subprocess.run(
-        [binary, "mcp"],
+def check_mcp_legacy_compat(binary: str, root: pathlib.Path, errors: list[str]) -> None:
+    env = os.environ.copy()
+    env.pop("XPD_MCP_ROOT", None)
+    env.pop("XPD_MCP_USE_CLIENT_ROOTS", None)
+    client = McpClient([binary, "mcp", "--root", str(root)], root, env)
+    try:
+        init_resp = client.call(
+            "initialize",
+            {
+                "protocolVersion": "2024-11-05",
+                "capabilities": {},
+                "clientInfo": {"name": "xpd-legacy-gate", "version": "1.0"},
+            },
+            v2026=False,
+        )
+        if init_resp.get("result", {}).get("protocolVersion") != "2024-11-05":
+            errors.append(f"MCP legacy 2024-11-05 negotiate failed: {init_resp}")
+            return
+        client.notify("notifications/initialized")
+        list_resp = client.call("tools/list", {}, v2026=False)
+        tools = {t["name"] for t in list_resp.get("result", {}).get("tools", [])}
+        if tools != EXPECTED_MCP_TOOLS:
+            errors.append(f"MCP legacy tools/list mismatch: {sorted(tools)}")
+    except Exception as exc:
+        errors.append(f"MCP legacy compat check failed: {exc}")
+    finally:
+        client.close()
+
+
+def check_mcp_mrtr_roots(binary: str, root: pathlib.Path, errors: list[str]) -> None:
+    env = os.environ.copy()
+    env.pop("XPD_MCP_ROOT", None)
+    env["XPD_MCP_USE_CLIENT_ROOTS"] = "1"
+    client = McpClient([binary, "mcp"], root, env)
+    try:
+        first_resp = client.call(
+            "tools/call", {"name": "fix_plan", "arguments": {"paths": ["sample.py"]}}
+        )
+        res = first_resp.get("result", {})
+        if res.get("resultType") != "input_required" or "project_roots" not in (
+            res.get("inputRequests") or {}
+        ):
+            errors.append(f"MCP MRTR roots expected input_required, got: {first_resp}")
+            return
+
+        second_resp = client.call(
+            "tools/call",
+            {
+                "name": "fix_plan",
+                "arguments": {"paths": ["sample.py"]},
+                "inputResponses": {"project_roots": {"roots": [{"uri": root.as_uri()}]}},
+            },
+        )
+        if is_mcp_error(second_resp) or not second_resp.get("result", {}).get("structuredContent"):
+            errors.append(f"MCP MRTR roots resume failed: {second_resp}")
+    except Exception as exc:
+        errors.append(f"MCP MRTR roots check failed: {exc}")
+    finally:
+        client.close()
+
+
+def check_mcp_http(binary: str, root: pathlib.Path, errors: list[str]) -> None:
+    env_no_token = os.environ.copy()
+    env_no_token.pop("XPD_MCP_AUTH_TOKEN", None)
+    denied = subprocess.run(
+        [
+            binary,
+            "mcp",
+            "--root",
+            str(root),
+            "--transport",
+            "http",
+            "--host",
+            "198.51.100.1",
+            "--port",
+            "0",
+        ],
         capture_output=True,
         text=True,
+        env=env_no_token,
         timeout=10.0,
         check=False,
     )
-    if bare.returncode != 2:
+    if denied.returncode == 0:
         errors.append(
-            f"`xpd mcp` without sibling fastmcp python exited {bare.returncode}, expected 2"
+            "MCP HTTP on non-loopback 198.51.100.1 without XPD_MCP_AUTH_TOKEN unexpectedly succeeded"
         )
 
-    binary_path = pathlib.Path(binary).resolve()
-    with (
-        tempfile.TemporaryDirectory(prefix="xpd-mcp-gate-") as tmp,
-        tempfile.TemporaryDirectory(prefix=".xpd-mcp-launcher-", dir=binary_path.parent) as ltmp,
-    ):
+    port = find_free_port()
+    auth_value = secrets.token_hex(16)
+    env = os.environ.copy()
+    env["XPD_MCP_AUTH_TOKEN"] = auth_value
+    proc = subprocess.Popen(
+        [
+            binary,
+            "mcp",
+            "--root",
+            str(root),
+            "--transport",
+            "http",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            str(port),
+        ],
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        cwd=root,
+        env=env,
+    )
+    url = f"http://127.0.0.1:{port}/mcp"
+    payload = json.dumps(
+        {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "server/discover",
+            "params": {"_meta": META_2026},
+        }
+    ).encode("utf-8")
+    try:
+        ready = False
+        deadline = time.monotonic() + 5.0
+        while time.monotonic() < deadline:
+            if proc.poll() is not None:
+                err_out = (
+                    proc.stderr.read().decode("utf-8", errors="replace") if proc.stderr else ""
+                )
+                errors.append(f"MCP HTTP server exited early ({proc.returncode}): {err_out}")
+                return
+            try:
+                with socket.create_connection(("127.0.0.1", port), timeout=0.2):
+                    ready = True
+                    break
+            except OSError:
+                time.sleep(0.05)
+        if not ready:
+            errors.append("MCP HTTP server failed to bind within 5s")
+            return
+
+        unauth_req = urllib.request.Request(
+            url,
+            data=payload,
+            headers={
+                "Content-Type": "application/json",
+                "Accept": "application/json, text/event-stream",
+            },
+            method="POST",
+        )
+        try:
+            urllib.request.urlopen(unauth_req, timeout=5.0)
+            errors.append("MCP HTTP POST without Bearer token unexpectedly returned 200")
+        except urllib.error.HTTPError as exc:
+            if exc.code != 401:
+                errors.append(f"MCP HTTP unauthorized POST returned {exc.code}, expected 401")
+
+        auth_req = urllib.request.Request(
+            url,
+            data=payload,
+            headers={
+                "Content-Type": "application/json",
+                "Accept": "application/json, text/event-stream",
+                "Authorization": f"Bearer {auth_value}",
+                "MCP-Protocol-Version": "2026-07-28",
+                "Mcp-Method": "server/discover",
+            },
+            method="POST",
+        )
+        with urllib.request.urlopen(auth_req, timeout=5.0) as resp:
+            if resp.status != 200:
+                errors.append(
+                    f"MCP HTTP authorized server/discover returned {resp.status}, expected 200"
+                )
+            body = resp.read().decode("utf-8", errors="replace")
+            if '"2026-07-28"' not in body or '"xpd"' not in body:
+                errors.append(
+                    f"MCP HTTP server/discover body missing xpd/2026-07-28: {body[:200]!r}"
+                )
+    except Exception as exc:
+        errors.append(f"MCP HTTP check failed: {exc}")
+    finally:
+        proc.terminate()
+        try:
+            proc.wait(timeout=5.0)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait(timeout=5.0)
+
+
+def check_mcp_catalog_mtime(binary: str, errors: list[str]) -> None:
+    with tempfile.TemporaryDirectory(prefix="xpd-mcp-mtime-") as tmp:
+        root = pathlib.Path(tmp)
+        rules_dir = root / "local-rules"
+        rules_dir.mkdir()
+        (root / "sgconfig.yml").write_text("ruleDirs:\n  - local-rules\n", encoding="utf-8")
+        rule_file = rules_dir / "custom-check.yml"
+        rule_file.write_text(
+            "id: custom-check\nlanguage: Python\nseverity: warning\nmessage: mtime-v1\nrule:\n  pattern: foo()\n",
+            encoding="utf-8",
+        )
+        env = os.environ.copy()
+        env.pop("XPD_MCP_ROOT", None)
+        env.pop("XPD_MCP_USE_CLIENT_ROOTS", None)
+        client = McpClient([binary, "mcp", "--root", str(root)], root, env)
+        try:
+            first = client.call("resources/read", {"uri": "xpd://rules"})
+            first_text = first.get("result", {}).get("contents", [{}])[0].get("text", "")
+            if "mtime-v1" not in first_text:
+                errors.append("MCP catalog missing local rule message mtime-v1")
+                return
+            rule_file.write_text(
+                "id: custom-check\nlanguage: Python\nseverity: warning\nmessage: mtime-v2-updated\nrule:\n  pattern: foo()\n",
+                encoding="utf-8",
+            )
+            second = client.call("resources/read", {"uri": "xpd://rules"})
+            second_text = second.get("result", {}).get("contents", [{}])[0].get("text", "")
+            if "mtime-v2-updated" not in second_text:
+                errors.append("MCP catalog did not invalidate cache after local rule edit")
+        except Exception as exc:
+            errors.append(f"MCP catalog mtime check failed: {exc}")
+        finally:
+            client.close()
+
+
+def check_mcp(binary: str, errors: list[str]) -> None:
+    binary_path = str(pathlib.Path(binary).resolve())
+    with tempfile.TemporaryDirectory(prefix="xpd-mcp-gate-") as tmp:
         root = pathlib.Path(tmp)
         sample = root / "sample.py"
         sample.write_text(
             "import pandas as pd\ndf = pd.DataFrame({'a': [1, 2]})\ntotal = df['a'].sum()\n",
             encoding="utf-8",
         )
-        cmd, env = prepare_mcp_launcher(str(binary_path), pathlib.Path(ltmp))
-        cmd.extend(["--root", str(root)])
-        client = McpClient(cmd, root, env)
-        try:
-            init_id = client.request(
-                "initialize",
-                {
-                    "protocolVersion": "2025-03-26",
-                    "capabilities": {},
-                    "clientInfo": {"name": "xpd-protocol-gate", "version": "1.0"},
-                },
-            )
-            init_resp = client.wait_for_response(init_id, timeout=30.0)
-            if "error" in init_resp:
-                errors.append(f"MCP initialize failed: {init_resp['error']}")
-                return
-            server_name = init_resp.get("result", {}).get("serverInfo", {}).get("name")
-            if server_name != "xpd":
-                errors.append(f"MCP initialize serverInfo.name={server_name!r}, expected 'xpd'")
-
-            client.notify("notifications/initialized")
-
-            list_id = client.request("tools/list", {})
-            list_resp = client.wait_for_response(list_id)
-            tool_map = {t["name"]: t for t in list_resp.get("result", {}).get("tools", [])}
-            tools = set(tool_map)
-            if tools != EXPECTED_MCP_TOOLS:
-                errors.append(
-                    f"MCP tools/list mismatch: got {sorted(tools)}, expected {sorted(EXPECTED_MCP_TOOLS)}"
-                )
-            apply_ann = tool_map.get("fix_apply_plan", {}).get("annotations") or {}
-            if (
-                apply_ann.get("openWorldHint") is not False
-                or apply_ann.get("destructiveHint") is not False
-            ):
-                errors.append(
-                    f"MCP fix_apply_plan annotations must be local/non-destructive: {apply_ann!r}"
-                )
-
-            valid_calls: list[tuple[str, dict]] = [
-                ("fix_plan", {"paths": ["sample.py"]}),
-                ("fix_apply_plan", {"answers": [], "paths": ["sample.py"]}),
-                (
-                    "discovery_gate",
-                    {
-                        "paths": ["sample.py"],
-                        "discovery": {
-                            "question": {"task": "build dataframe"},
-                            "candidates": {
-                                "symbols": [
-                                    {
-                                        "name": "pandas.DataFrame",
-                                        "kind": "symbol",
-                                        "package": "pandas",
-                                        "callable": "class",
-                                        "parameters": ["data"],
-                                        "summary": "Two-dimensional table.",
-                                        "members": [],
-                                        "rules": [],
-                                    }
-                                ]
-                            },
-                            "choice": {
-                                "name": "pandas.DataFrame",
-                                "reason": "Direct table construction.",
-                                "symbols": ["pandas.DataFrame"],
-                            },
-                        },
-                    },
-                ),
-            ]
-            for tool_name, arguments in valid_calls:
-                call_id = client.request("tools/call", {"name": tool_name, "arguments": arguments})
-                resp = client.wait_for_response(call_id, timeout=20.0)
-                if is_mcp_error(resp):
-                    errors.append(f"MCP valid call `{tool_name}` failed: {resp}")
-
-            malformed_calls: list[tuple[str, dict, str]] = [
-                ("fix_plan", {"paths": 123}, "validation error"),
-                ("fix_apply_plan", {"paths": ["sample.py"]}, "validation error"),
-                ("discovery_gate", {"paths": ["sample.py"]}, "validation error"),
-            ]
-            for tool_name, arguments, expected_phrase in malformed_calls:
-                call_id = client.request("tools/call", {"name": tool_name, "arguments": arguments})
-                resp = client.wait_for_response(call_id, timeout=15.0)
-                if not is_mcp_error(resp):
-                    errors.append(
-                        f"MCP malformed call `{tool_name}` unexpectedly succeeded: {resp}"
-                    )
-                elif expected_phrase.lower() not in mcp_error_text(resp).lower():
-                    errors.append(
-                        f"MCP malformed call `{tool_name}` error lacked `{expected_phrase}`: {mcp_error_text(resp)!r}"
-                    )
-
-            unknown_id = client.request("tools/call", {"name": "xpd_unknown_tool", "arguments": {}})
-            unknown_resp = client.wait_for_response(unknown_id)
-            if not is_mcp_error(unknown_resp):
-                errors.append(f"MCP unknown tool call unexpectedly succeeded: {unknown_resp}")
-            elif "unknown tool" not in mcp_error_text(unknown_resp).lower():
-                errors.append(
-                    f"MCP unknown tool error lacked 'unknown tool': {mcp_error_text(unknown_resp)!r}"
-                )
-
-            client.close()
-        except Exception as exc:
-            client.close()
-            errors.append(f"MCP session failed: {exc}")
+        check_mcp_stdio(binary_path, root, errors)
+        check_mcp_legacy_compat(binary_path, root, errors)
+        check_mcp_mrtr_roots(binary_path, root, errors)
+        check_mcp_catalog_mtime(binary_path, errors)
+        check_mcp_http(binary_path, root, errors)
 
 
 def main() -> int:

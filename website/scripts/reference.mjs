@@ -25,14 +25,14 @@ const SAMPLE_LIBRARIES = ['pandas==3.1.1', 'pyarrow==26.0.1', 'scikit-learn==1.9
 
 function serverPython() {
   run('uv', ['venv', '--quiet', '--allow-existing', '--python', PYTHON_VERSION, venv]);
-  run('uv', ['pip', 'install', '--quiet', '--upgrade', '--python', venv, '-r', join(repository, 'pyproject.toml'), ...SAMPLE_LIBRARIES]);
+  run('uv', ['pip', 'install', '--quiet', '--upgrade', '--python', venv, ...SAMPLE_LIBRARIES]);
   return join(venv, process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
 }
 
 function mcpListing(xpd, python) {
   return JSON.parse(
     run(python, [join(website, 'scripts', 'mcp_listing.py')], {
-      env: { ...process.env, XPD_BIN: xpd, PYTHONPATH: join(repository, 'python') },
+      env: { ...process.env, XPD_BIN: xpd },
       stdio: ['ignore', 'pipe', 'ignore'],
     }),
   );

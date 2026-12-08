@@ -18,21 +18,13 @@ pre-commit:
             run: cargo fmt
             stage_fixed: true
           - name: ruff format
-            glob: &python_sources ["py/*.py", "python/**/*.py", ".github/scripts/*.py", "tools/*.py"]
+            glob: &python_sources ["py/*.py", ".github/scripts/*.py", "tools/*.py"]
             run: ruff format {staged_files}
             stage_fixed: true
           - name: ruff check
             glob: *python_sources
             run: ruff check --fix {staged_files}
             stage_fixed: true
-          - name: ty check
-            glob: ["python/**/*.py"]
-            run: >-
-              uv run --no-project --python 3.13 --with 'fastmcp~=4.2.0' --with 'pyyaml>=6'
-              -- sh -c 'ty check --python "$(command -v python)" --extra-search-path "$(python -c "import fastmcp, pathlib; print(pathlib.Path(fastmcp.__file__).parents[1])")" python'
-          - name: tach check
-            glob: ["python/**/*.py", "tach.toml"]
-            run: uvx tach@latest check
           - name: jactionlint
             glob: ".github/**/*.yml"
             run: jactionlint {staged_files}
@@ -43,7 +35,6 @@ pre-commit:
         - "rules/**"
         - "skills/**"
         - "py/**"
-        - "python/**/*.py"
         - "indexes/**"
         - "licenses/**"
         - "LICENSE-*"

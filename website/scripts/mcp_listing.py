@@ -1,10 +1,5 @@
-"""Prints what the xpd MCP server lists, as JSON, for the site's MCP reference.
+"""Prints what the native xpd MCP server lists, as JSON, for the site's MCP reference."""
 
-It starts the server the way a client does, as `python -m xpd.mcp` over stdio, and asks it for
-its tools, resources, resource templates and prompts. It also prints the server's own `--help`, which lists its flags.
-"""
-
-import asyncio
 import json
 import os
 import subprocess
@@ -12,33 +7,34 @@ import sys
 import tempfile
 from typing import Any
 
-from fastmcp import Client
-from mcp_server import stdio_server
-from pydantic import BaseModel
+from mcp_server import StdioMcpClient, xpd_binary
 
 
-def dump(items: list[BaseModel]) -> list[dict[str, Any]]:
-    return [item.model_dump(mode="json", by_alias=True, exclude_none=True) for item in items]
-
-
-async def listing(root: str) -> dict[str, Any]:
-    async with Client(stdio_server(root)) as client:
-        info = client.server_info
+def listing(root: str) -> dict[str, Any]:
+    with StdioMcpClient(root) as client:
+        tools = client.request("tools/list", {}).get("result", {}).get("tools", [])
+        resources = client.request("resources/list", {}).get("result", {}).get("resources", [])
+        templates = (
+            client.request("resources/templates/list", {})
+            .get("result", {})
+            .get("resourceTemplates", [])
+        )
+        prompts = client.request("prompts/list", {}).get("result", {}).get("prompts", [])
         return {
-            "server": info.model_dump(mode="json", exclude_none=True) if info else None,
+            "server": client.server_info,
             "instructions": client.instructions,
-            "tools": dump(await client.list_tools()),
-            "resources": dump(await client.list_resources()),
-            "resource_templates": dump(await client.list_resource_templates()),
-            "prompts": dump(await client.list_prompts()),
+            "tools": tools,
+            "resources": resources,
+            "resource_templates": templates,
+            "prompts": prompts,
         }
 
 
 def main() -> None:
     with tempfile.TemporaryDirectory() as root:
-        default = asyncio.run(listing(root))
+        default = listing(root)
     help_text = subprocess.run(
-        [sys.executable, "-m", "xpd.mcp", "--help"],
+        [xpd_binary(), "mcp", "--help"],
         capture_output=True,
         text=True,
         check=True,

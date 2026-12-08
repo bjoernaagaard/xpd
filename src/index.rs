@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, ensure};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::category::{Categories, Category, IndexCategories};
@@ -17,7 +18,7 @@ use crate::search::{
 use crate::workflow_role::WorkflowRole;
 use crate::{pack, venv};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum CallableKind {
     Class,
@@ -689,17 +690,21 @@ pub(crate) fn expand_index_paths(paths: &[PathBuf]) -> Result<Vec<PathBuf>> {
 /// Discovers installed sidecar index files or directories from nearest `.xpd/indexes`,
 /// `$XDG_DATA_HOME/xpd/indexes.d`, and `XPD_EXTRA_INDEXES` unless `XPD_NO_EXTRA_INDEXES` is set.
 pub(crate) fn discover_sidecar_paths() -> Vec<PathBuf> {
+    let cwd = std::env::current_dir().ok();
+    discover_sidecar_paths_from(cwd.as_deref(), crate::project::boundary().as_deref())
+}
+
+fn discover_sidecar_paths_from(start: Option<&Path>, bound: Option<&Path>) -> Vec<PathBuf> {
     if std::env::var_os("XPD_NO_EXTRA_INDEXES")
         .is_some_and(|value| !value.is_empty() && value != "0")
     {
         return Vec::new();
     }
     let mut paths = Vec::new();
-    if let Ok(cwd) = std::env::current_dir() {
-        let bound = crate::project::boundary();
+    if let Some(cwd) = start {
         for dir in cwd
             .ancestors()
-            .take_while(|dir| bound.as_deref().is_none_or(|root| dir.starts_with(root)))
+            .take_while(|dir| bound.is_none_or(|root| dir.starts_with(root)))
         {
             let local_dir = dir.join(".xpd").join("indexes");
             if local_dir.is_dir() && !paths.contains(&local_dir) {
@@ -729,6 +734,13 @@ pub(crate) fn discover_sidecar_paths() -> Vec<PathBuf> {
 /// Loads bundled records, auto-discovered sidecar indexes, and explicit `--index` layers.
 pub(crate) fn load_with_discovered(extras: &[PathBuf]) -> Result<Library> {
     let mut combined = discover_sidecar_paths();
+    combined.extend_from_slice(extras);
+    load(&combined)
+}
+
+/// Loads bundled records and sidecar indexes discovered relative to `root`.
+pub(crate) fn load_with_discovered_at(root: &Path, extras: &[PathBuf]) -> Result<Library> {
+    let mut combined = discover_sidecar_paths_from(Some(root), Some(root));
     combined.extend_from_slice(extras);
     load(&combined)
 }
