@@ -13,10 +13,12 @@ flowchart LR
 
 ```console
 $ xpd check samples/bad.py --unsafe-fixes --format text
-samples/bad.py:5:15: warning [pandas/row-loop] iterrows() builds a Series for every row. Compute on whole columns instead, such as df["a"] * df["w"]. When each row has to become a Python object, loop over itertuples() or to_dict("records").
+samples/bad.py:5:15: warning [pandas/row-loop] [plan] iterrows() builds a Series for every row. Compute on whole columns instead, such as df["a"] * df["w"]. When each row has to become a Python object, loop over itertuples() or to_dict("records").
 samples/bad.py:6:5: error [pandas/chained-assignment] [*] Chained assignment writes to a copy under copy-on-write, so the frame keeps its old values. Assign to df.loc[i, "a"] instead.
-...
-xpd: 5 issues, 3 fixable with --fix --unsafe-fixes
+samples/bad.py:7:1: info [pandas/no-inplace] [*] inplace=True gives no speedup and blocks chaining. Reassign instead.
+samples/bad.py:8:5: warning [pandas/merge-without-validate] [plan] This merge can silently duplicate rows. Prove the key unique first, or pass validate=.
+samples/bad.py:11:5: warning [pandas/concat-in-loop] [*] out grows by one concat per pass, and each concat copies every earlier row. Collect the frames in a list and concat once after the loop.
+xpd: 5 issues, 3 fixable with --fix --unsafe-fixes, 2 with a fix plan from --plan
 ```
 
 ```console
@@ -24,7 +26,7 @@ $ xpd check samples/bad.py --format json | jq -c '{fixed, fixable, issue: .issue
 {"fixed":0,"fixable":0,"issue":{"column":5,"file":"samples/bad.py","fix":"unsafe","line":6,"message":"Chained assignment writes to a copy under copy-on-write, so the frame keeps its old values. Assign to df.loc[i, \"a\"] instead.","package":"pandas","rule":"chained-assignment","severity":"error"}}
 ```
 
-`[*]` marks issues fixable under the current flags. Use `--format sarif` for code scanning tools and `--format github` for pull request annotations.
+`[*]` marks issues fixable under the current flags. `[plan]` marks issues with no direct fix and a fix plan, which `--plan` emits and `--apply-plan` applies once its choices are answered. Use `--format sarif` for code scanning tools and `--format github` for pull request annotations.
 
 ## Fix modes
 

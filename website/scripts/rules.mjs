@@ -13,11 +13,13 @@ const out = join(website, 'src', 'content', 'docs', 'rules');
 const summary = (doc) => firstSentence(doc).replaceAll('`', '');
 
 function fixText(rule) {
-  switch (rule.fix) {
+  switch (rule.remediation) {
     case 'safe':
       return 'safe, with `xpd check --fix`';
     case 'unsafe':
       return 'unsafe, with `xpd check --fix --unsafe-fixes`';
+    case 'plan':
+      return 'fix plan, with `xpd check --plan` and `xpd check --apply-plan`';
     default:
       return 'none, edit by hand';
   }
@@ -137,7 +139,7 @@ export function generateRules(xpd, exampleIds = new Set()) {
       if (id && ids.has(id)) {
         const rule = ids.get(id);
         listed.add(id);
-        table.push(`| [${id}](./${id}/) | ${rule.severity} | ${rule.fix ?? 'none'} | ${summary(rule.doc).replaceAll('|', '\\|')} |`);
+        table.push(`| [${id}](./${id}/) | ${rule.severity} | ${rule.remediation} | ${summary(rule.doc).replaceAll('|', '\\|')} |`);
         continue;
       }
       flush();
@@ -148,13 +150,11 @@ export function generateRules(xpd, exampleIds = new Set()) {
     if (unlistedRules.length) {
       throw new Error(`rules/${pack}/pack.md does not list ${unlistedRules.join(', ')}`);
     }
-    const safe = rules.filter((rule) => rule.fix === 'safe').length;
-    const unsafe = rules.filter((rule) => rule.fix === 'unsafe').length;
-    const manual = rules.length - safe - unsafe;
+    const count = (remediation) => rules.filter((rule) => rule.remediation === remediation).length;
     const statsTable = [
-      '| Rules | Safe fix | Unsafe fix | Manual fix |',
-      '| ---: | ---: | ---: | ---: |',
-      `| ${rules.length} | ${safe} | ${unsafe} | ${manual} |`,
+      '| Rules | Safe fix | Unsafe fix | Fix plan | No fix |',
+      '| ---: | ---: | ---: | ---: | ---: |',
+      `| ${rules.length} | ${count('safe')} | ${count('unsafe')} | ${count('plan')} | ${count('none')} |`,
     ].join('\n');
     const rendered = siteLinks(lines.join('\n'), pack, 1).trim();
     const splitAt = rendered.indexOf('\n\n');
@@ -176,14 +176,14 @@ export function generateRules(xpd, exampleIds = new Set()) {
 
   const overview = splitTitle(readFileSync(join(rulesFolder, 'README.md'), 'utf8'), 'rules/README.md').body;
   const table = [
-    '| Pack | Rules | Safe fix | Unsafe fix | No fix |',
-    '| --- | ---: | ---: | ---: | ---: |',
+    '| Pack | Rules | Safe fix | Unsafe fix | Fix plan | No fix |',
+    '| --- | ---: | ---: | ---: | ---: | ---: |',
     ...packs.map((pack) => {
       const rules = grouped.get(pack);
-      const count = (fix) => rules.filter((rule) => rule.fix === fix).length;
-      return `| [${pages.get(pack).title}](./${pack}/) | ${rules.length} | ${count('safe')} | ${count('unsafe')} | ${count(null)} |`;
+      const count = (remediation) => rules.filter((rule) => rule.remediation === remediation).length;
+      return `| [${pages.get(pack).title}](./${pack}/) | ${rules.length} | ${count('safe')} | ${count('unsafe')} | ${count('plan')} | ${count('none')} |`;
     }),
-    `| All packs | ${catalog.length} | ${catalog.filter((r) => r.fix === 'safe').length} | ${catalog.filter((r) => r.fix === 'unsafe').length} | ${catalog.filter((r) => !r.fix).length} |`,
+    `| All packs | ${catalog.length} | ${['safe', 'unsafe', 'plan', 'none'].map((r) => catalog.filter((rule) => rule.remediation === r).length).join(' | ')} |`,
   ];
   writeFileSync(
     join(out, 'index.md'),

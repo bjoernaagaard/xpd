@@ -69,13 +69,30 @@ impl Issue {
         self.fix.is_some_and(|fix| fix <= allowed)
     }
 
-    /// One line per issue. `[*]` marks an issue that `--fix` fixes at the `allowed` level.
+    /// Whether the issue has no direct fix and a fix plan that `--plan` emits.
+    fn planned(&self) -> bool {
+        self.fix.is_none() && self.fix_plan.is_some()
+    }
+
+    /// `[*]` for an issue that `--fix` fixes at the `allowed` level, `[plan]` for one that only
+    /// `--plan` and `--apply-plan` fix.
+    fn badge(&self, allowed: Applicability) -> &'static str {
+        if self.fixable(allowed) {
+            " [*]"
+        } else if self.planned() {
+            " [plan]"
+        } else {
+            ""
+        }
+    }
+
+    /// One line per issue, with the mark of [`Issue::badge`].
     pub(crate) fn line(&self, allowed: Applicability) -> String {
         let place = match self.position {
             Some(Position { line, column }) => format!("{}:{line}:{column}", self.file.display()),
             None => self.file.display().to_string(),
         };
-        let mark = if self.fixable(allowed) { " [*]" } else { "" };
+        let mark = self.badge(allowed);
         format!(
             "{place}: {} [{}]{mark} {}",
             self.severity, self.id, self.message
@@ -262,7 +279,7 @@ impl Report {
                 Severity::Info => Level::INFO,
                 Severity::Hint | Severity::Off => Level::NOTE,
             };
-            let fix_badge = if issue.fixable(allowed) { " [*]" } else { "" };
+            let fix_badge = issue.badge(allowed);
             let title = format!("{} [{}]{fix_badge}", issue.message, issue.id);
             let title_el = level.primary_title(title);
 
@@ -315,7 +332,8 @@ impl Report {
         format!("{accent}xpd:{reset} {plain}")
     }
 
-    /// For example `fixed 2, 3 issues, 1 fixable with --fix, 1 more with --fix --unsafe-fixes`.
+    /// For example `fixed 2, 3 issues, 1 fixable with --fix, 1 more with --fix --unsafe-fixes,
+    /// 1 with a fix plan from --plan`.
     pub(crate) fn summary(&self, allowed: Applicability) -> String {
         let mut parts = Vec::new();
         if self.fixed > 0 {
@@ -336,6 +354,10 @@ impl Report {
         let hidden = self.issues.iter().filter(|i| i.fix > Some(allowed)).count();
         if hidden > 0 {
             parts.push(format!("{hidden} more with --fix --unsafe-fixes"));
+        }
+        let planned = self.issues.iter().filter(|i| i.planned()).count();
+        if planned > 0 {
+            parts.push(format!("{planned} with a fix plan from --plan"));
         }
         parts.join(", ")
     }

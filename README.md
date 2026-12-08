@@ -44,12 +44,12 @@ Run `xpd check bad.py --format text`. Terminal runs default to text, and piped r
 
 ```console
 $ xpd check bad.py --format text
-bad.py:5:15: warning [pandas/row-loop] iterrows() builds a Series for every row. Compute on whole columns instead, such as df["a"] * df["w"]. When each row has to become a Python object, loop over itertuples() or to_dict("records").
+bad.py:5:15: warning [pandas/row-loop] [plan] iterrows() builds a Series for every row. Compute on whole columns instead, such as df["a"] * df["w"]. When each row has to become a Python object, loop over itertuples() or to_dict("records").
 bad.py:6:5: error [pandas/chained-assignment] Chained assignment writes to a copy under copy-on-write, so the frame keeps its old values. Assign to df.loc[i, "a"] instead.
 bad.py:7:1: info [pandas/no-inplace] inplace=True gives no speedup and blocks chaining. Reassign instead.
-bad.py:8:5: warning [pandas/merge-without-validate] This merge can silently duplicate rows. Prove the key unique first, or pass validate=.
+bad.py:8:5: warning [pandas/merge-without-validate] [plan] This merge can silently duplicate rows. Prove the key unique first, or pass validate=.
 bad.py:11:5: warning [pandas/concat-in-loop] out grows by one concat per pass, and each concat copies every earlier row. Collect the frames in a list and concat once after the loop.
-xpd: 5 issues, 3 more with --fix --unsafe-fixes
+xpd: 5 issues, 3 more with --fix --unsafe-fixes, 2 with a fix plan from --plan
 ```
 
 | Severity | Meaning | Exit code |
@@ -62,8 +62,9 @@ Apply safe rewrites with `--fix`. Add `--unsafe-fixes` when you accept fixes tha
 
 ```console
 $ xpd check bad.py --fix --unsafe-fixes --format text
-...
-xpd: fixed 3, 2 issues
+bad.py:5:15: warning [pandas/row-loop] [plan] iterrows() builds a Series for every row. Compute on whole columns instead, such as df["a"] * df["w"]. When each row has to become a Python object, loop over itertuples() or to_dict("records").
+bad.py:8:5: warning [pandas/merge-without-validate] [plan] This merge can silently duplicate rows. Prove the key unique first, or pass validate=.
+xpd: fixed 3, 2 issues, 2 with a fix plan from --plan
 ```
 
 ```diff

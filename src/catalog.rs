@@ -536,6 +536,9 @@ pub(crate) struct Entry<'a> {
     message: &'a str,
     /// `None` when no document of the rule has a fix.
     fix: Option<Applicability>,
+    /// Whether a document of the rule carries a `fixPlan`, which `xpd check --plan` and the MCP
+    /// `fix_plan` tool turn into an edit.
+    plan: bool,
     since: Option<&'a Version>,
     /// The page about the rule. `None` for a local rule without `url`.
     url: Option<String>,
@@ -551,10 +554,11 @@ impl Entry<'_> {
     /// One line per rule, such as
     /// `error [pandas/chained-assignment] (unsafe fix) Chained assignment writes to a copy ...`.
     pub(crate) fn line(&self) -> String {
-        let fix = self
-            .fix
-            .map(|fix| format!(" ({} fix)", fix.as_str()))
-            .unwrap_or_default();
+        let fix = match self.remediation() {
+            "none" => String::new(),
+            "plan" => " (fix plan)".to_owned(),
+            fix => format!(" ({fix} fix)"),
+        };
         let since = self
             .since
             .map(|since| format!(" (since {since})"))
@@ -563,6 +567,16 @@ impl Entry<'_> {
             "{} [{}]{fix}{since} {}",
             self.severity, self.id, self.message
         )
+    }
+
+    /// How the rule's findings get fixed: `safe` or `unsafe` for the least safe direct fix of its
+    /// documents, `plan` when they carry only a `fixPlan`, and `none` otherwise.
+    pub(crate) fn remediation(&self) -> &'static str {
+        match (self.fix, self.plan) {
+            (Some(fix), _) => fix.as_str(),
+            (None, true) => "plan",
+            (None, false) => "none",
+        }
     }
 
     pub(crate) fn to_json(&self) -> Value {
@@ -577,6 +591,7 @@ impl Entry<'_> {
             },
             "message": self.message,
             "fix": self.fix.map(Applicability::as_str),
+            "remediation": self.remediation(),
             "since": self.since.map(ToString::to_string),
             "url": self.url,
             "doc": self.doc,
@@ -596,6 +611,7 @@ impl Entry<'_> {
             },
             "message": self.message,
             "fix": self.fix.map(Applicability::as_str),
+            "remediation": self.remediation(),
             "since": self.since.map(ToString::to_string),
             "url": self.url,
         })
@@ -636,6 +652,7 @@ impl Catalog {
                             *highest = (*highest).max(severity);
                         }
                         entry.fix = entry.fix.max(rule.fix);
+                        entry.plan |= rule.fix_plan.is_some();
                         entry.since = entry.since.zip(since).map(|(a, b)| a.min(b));
                     }
                     None => entries.push(Entry {
@@ -646,6 +663,7 @@ impl Catalog {
                         by_style,
                         message: &rule.config.message,
                         fix: rule.fix,
+                        plan: rule.fix_plan.is_some(),
                         since,
                         url: page(id).or_else(|| rule.config.url.clone()),
                         doc: pack.doc(id).or(rule.config.note.as_deref()),
@@ -660,6 +678,7 @@ impl Catalog {
                 by_style: [pack::PACKAGE_CHECK_SEVERITY, pack::PACKAGE_CHECK_SEVERITY],
                 message: &check.message,
                 fix: None,
+                plan: false,
                 since: None,
                 url: page(&check.id),
                 doc: pack.doc(&check.id),

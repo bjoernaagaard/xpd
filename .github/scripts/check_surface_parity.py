@@ -1,5 +1,6 @@
-"""Verify CLI, version SHA, MCP tools, and website reference parity."""
+"""Verify CLI, version SHA, MCP tools, website reference, and rule remediation parity."""
 
+import json
 import os
 import pathlib
 import re
@@ -9,6 +10,42 @@ import sys
 from _gate_lib import drop_git_environment
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
+REMEDIATIONS = {"safe", "unsafe", "plan", "none"}
+
+
+def package_check_ids() -> set[str]:
+    """The `<pack>/<id>` of each package check in `rules/*/pack.yml`."""
+    return {
+        f"{manifest.parent.name}/{found}"
+        for manifest in (ROOT / "rules").glob("*/pack.yml")
+        for found in re.findall(r"^  - id: (\S+)$", manifest.read_text(), re.MULTILINE)
+    }
+
+
+def remediation_errors(binary: str) -> tuple[int, list[str]]:
+    """Catalog rules whose `remediation` disagrees with `fix`, or that have no fix path at all.
+
+    `remediation` is `safe` or `unsafe` when the rule has a direct fix and then equals `fix`,
+    `plan` when it has only a fix plan, and `none` only for a package check, which no code edit
+    fixes.
+    """
+    catalog = json.loads(
+        subprocess.check_output([binary, "catalog", "--builtin", "--format", "json"], text=True)
+    )
+    package_checks = package_check_ids()
+    errors = []
+    for rule in catalog:
+        rule_id = f"{rule['package']}/{rule['rule']}"
+        remediation = rule.get("remediation")
+        if remediation not in REMEDIATIONS:
+            errors.append(f"`{rule_id}` has remediation {remediation!r}")
+        elif rule["fix"] is not None and remediation != rule["fix"]:
+            errors.append(f"`{rule_id}` has fix {rule['fix']} and remediation {remediation}")
+        elif rule["fix"] is None and remediation not in {"plan", "none"}:
+            errors.append(f"`{rule_id}` has no fix and remediation {remediation}")
+        elif remediation == "none" and rule_id not in package_checks:
+            errors.append(f"`{rule_id}` has neither a fix nor a fixPlan; add one")
+    return len(catalog), errors
 
 
 def main() -> int:
@@ -42,13 +79,16 @@ def main() -> int:
         if head_sha not in version_out:
             errors.append(f"`xpd --version` (`{version_out}`) missing HEAD SHA `{head_sha}`")
 
+    rule_count, rule_errors = remediation_errors(binary)
+    errors.extend(rule_errors)
+
     mcp_tool_count = len(list((ROOT / "website/reference/mcp/tools").glob("*.md")))
 
     for error in errors:
         print(f"surface parity: {error}", file=sys.stderr)
     print(
         f"surface parity: {len(cli_cmds)} CLI commands, "
-        f"{mcp_tool_count} MCP tools, {len(errors)} failures"
+        f"{mcp_tool_count} MCP tools, {rule_count} rule remediations, {len(errors)} failures"
     )
     return 1 if errors else 0
 
