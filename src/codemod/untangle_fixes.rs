@@ -308,6 +308,12 @@ fn line_range(src: &str, line: usize) -> Option<std::ops::Range<usize>> {
     None
 }
 
+/// The edit that strips `kw_name` from the one call on `line` that passes it.
+///
+/// The finding names only a line and a keyword. When two calls on that line pass the
+/// keyword, as in `np.sum(np.stack(xs, axis=0), axis=0)`, the default may belong to either
+/// one, so this returns `None` and the finding keeps its plan instead of losing the wrong
+/// keyword.
 fn fix_default_argument(tree: &Root, line: usize, kw_name: &str) -> Option<Vec<ByteEdit>> {
     let src = tree.source();
     let span = line_range(src, line)?;
@@ -315,45 +321,42 @@ fn fix_default_argument(tree: &Root, line: usize, kw_name: &str) -> Option<Vec<B
         delete_kwarg: vec![kw_name.to_owned()],
         ..CallEditSpec::default()
     };
-    for node in tree.root().dfs() {
-        if node.kind() != "call" {
-            continue;
-        }
-        let Some(arguments) = node.field("arguments") else {
-            continue;
-        };
-        let has_kw_on_line = arguments.children().any(|arg| {
-            arg.kind() == "keyword_argument"
-                && arg.range().start >= span.start
-                && arg.range().start < span.end
-                && arg.field("name").is_some_and(|n| n.text() == kw_name)
-        });
-        if !has_kw_on_line {
-            continue;
-        }
-        let leaf = crate::python_ast::called_method_name(&node).or_else(|| {
-            node.field("function")
-                .map(|f| f.text().rsplit('.').next().unwrap_or("").to_owned())
-        });
-        if leaf
-            .as_deref()
-            .is_some_and(|name| crate::untangle::is_explicit_default_kwarg(name, kw_name))
-        {
-            continue;
-        }
-        if let Some(reps) = apply_call_edit(&spec, &node, src) {
-            return Some(
-                reps.into_iter()
-                    .map(|r| ByteEdit {
-                        start: r.range.start,
-                        end: r.range.end,
-                        replacement: r.text,
-                    })
-                    .collect(),
-            );
-        }
+    let root = tree.root();
+    let mut candidates = root.dfs().filter(|node| {
+        node.kind() == "call"
+            && node.field("arguments").is_some_and(|arguments| {
+                arguments.children().any(|arg| {
+                    arg.kind() == "keyword_argument"
+                        && arg.range().start >= span.start
+                        && arg.range().start < span.end
+                        && arg.field("name").is_some_and(|n| n.text() == kw_name)
+                })
+            })
+    });
+    let node = candidates.next()?;
+    if candidates.next().is_some() {
+        return None;
     }
-    None
+    let leaf = crate::python_ast::called_method_name(&node).or_else(|| {
+        node.field("function")
+            .map(|f| f.text().rsplit('.').next().unwrap_or("").to_owned())
+    });
+    if leaf
+        .as_deref()
+        .is_some_and(|name| crate::untangle::is_explicit_default_kwarg(name, kw_name))
+    {
+        return None;
+    }
+    let reps = apply_call_edit(&spec, &node, src)?;
+    Some(
+        reps.into_iter()
+            .map(|r| ByteEdit {
+                start: r.range.start,
+                end: r.range.end,
+                replacement: r.text,
+            })
+            .collect(),
+    )
 }
 
 pub(crate) fn fix_unreferenced_def(tree: &Root, line: usize) -> Option<Vec<ByteEdit>> {

@@ -171,6 +171,45 @@ def check_workspace_modes(binary: str, env: dict[str, str], errors: list[str]) -
             errors.append("`untangle/unreferenced` opt-in `--apply-plan` did not delete function")
 
 
+NESTED_DEFAULT_SOURCE = """import numpy as np
+
+
+def column_sum(terms):
+    return np.sum(np.stack(terms, axis=0), axis=0)
+
+
+def stacked(terms):
+    return np.stack(terms, axis=0)
+
+
+print(column_sum([[1.0], [2.0]]), stacked([[1.0], [2.0]]))
+"""
+
+
+def check_default_argument_nested_call(binary: str, env: dict[str, str], errors: list[str]) -> None:
+    """`axis=0` is the default of `np.stack` but not of `np.sum`, so the fix must not touch `np.sum`."""
+    with tempfile.TemporaryDirectory(prefix="xpd-default-arg-gate-") as tmp:
+        project = pathlib.Path(tmp)
+        (project / "pyproject.toml").write_text(
+            '[project]\nname = "defaultdemo"\nversion = "0.1.0"\ndependencies = ["numpy"]\n',
+            encoding="utf-8",
+        )
+        target = project / "nested.py"
+        target.write_text(NESTED_DEFAULT_SOURCE, encoding="utf-8")
+        for _ in range(2):
+            res = run_cmd(
+                [binary, "check", ".", "--fix", "--unsafe-fixes", "--format", "json"], project, env
+            )
+            if res.returncode not in (0, 1):
+                errors.append(f"nested default-argument `--fix` failed: rc={res.returncode}")
+                return
+        text = target.read_text(encoding="utf-8")
+        if "np.sum(np.stack(terms, axis=0), axis=0)" not in text:
+            errors.append(f"`untangle/default-argument` rewrote a nested call wrongly: {text!r}")
+        if "return np.stack(terms)\n" not in text:
+            errors.append(f"`untangle/default-argument` missed `np.stack(terms, axis=0)`: {text!r}")
+
+
 def check_plan_mode(binary: str, env: dict[str, str], errors: list[str]) -> None:
     with tempfile.TemporaryDirectory(prefix="xpd-plan-gate-") as tmp:
         project = pathlib.Path(tmp)
@@ -416,6 +455,7 @@ def main() -> int:
     check_cli_modes(binary, env, errors)
     check_convergence(binary, env, errors)
     check_workspace_modes(binary, env, errors)
+    check_default_argument_nested_call(binary, env, errors)
     check_plan_mode(binary, env, errors)
     check_plan_for_every_finding(binary, env, errors)
     check_zero_dead_zone(binary, env, errors)
