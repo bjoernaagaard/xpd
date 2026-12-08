@@ -1,6 +1,6 @@
 id: ckdtree
 language: python
-severity: info
+severity: warning
 message: cKDTree is functionally identical to KDTree and SciPy keeps the name only for backward compatibility, as its docstring says. Write KDTree, unless the code must run on SciPy older than 1.6.
 rule:
   kind: call

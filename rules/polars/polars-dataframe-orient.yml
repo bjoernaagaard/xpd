@@ -1,6 +1,6 @@
 id: polars-dataframe-orient
 language: python
-severity: info
+severity: warning
 message: Nested list data can fit both DataFrame orientations. Set orient explicitly so the values land
   in the intended columns.
 rule:

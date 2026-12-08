@@ -1,6 +1,6 @@
 id: skfolio-unseeded-estimator
 language: python
-severity: info
+severity: warning
 message: Set random_state= explicitly to reproduce this skfolio estimator's random draws.
 rule:
   all:
@@ -47,7 +47,7 @@ metadata:
 ---
 id: skfolio-unseeded-estimator
 language: python
-severity: info
+severity: warning
 message: Set random_state= explicitly to reproduce this skfolio estimator's random draws.
 rule:
   all:
@@ -94,7 +94,7 @@ metadata:
 ---
 id: skfolio-unseeded-estimator
 language: python
-severity: info
+severity: warning
 message: Set random_state= explicitly to reproduce this skfolio estimator's random draws.
 rule:
   all:
@@ -132,7 +132,7 @@ metadata:
 ---
 id: skfolio-unseeded-estimator
 language: python
-severity: info
+severity: warning
 message: Set seed= explicitly to reproduce this skfolio estimator's random draws.
 rule:
   all:
@@ -183,7 +183,7 @@ metadata:
 ---
 id: skfolio-unseeded-estimator
 language: python
-severity: info
+severity: warning
 message: For reproducible skfolio SyntheticData, pass a distribution_estimator configured with a seed.
 rule:
   all:
@@ -225,7 +225,7 @@ metadata:
 ---
 id: skfolio-unseeded-estimator
 language: python
-severity: info
+severity: warning
 message: skfolio Random uses NumPy's global random state. For reproducibility, seed that state before fit or supply
   deterministic portfolio weights.
 rule:

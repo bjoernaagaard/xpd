@@ -32,7 +32,7 @@ metadata:
 ---
 id: fit-on-test
 language: python
-severity: info
+severity: warning
 message: fit_transform on test data learns from the test rows, so the same value can get another code or scale than in training. Call $S.transform($X) on the object that was fitted on the training data.
 rule:
   pattern: $S.fit_transform($X)
@@ -44,7 +44,7 @@ metadata: { fix: unsafe }
 ---
 id: fit-on-test
 language: python
-severity: info
+severity: warning
 message: fit_transform on test data learns from the test rows. Fit the step on the training data, keep it, and call transform here.
 rule:
   pattern: $S.fit_transform($X)
@@ -71,7 +71,7 @@ metadata:
 ---
 id: fit-on-test
 language: python
-severity: info
+severity: warning
 message: fit_transform on test data learns from the test rows and their labels. Call $S.transform($X) on the object that was fitted on the training data.
 rule:
   pattern: $S.fit_transform($X, $$$REST)
@@ -83,7 +83,7 @@ metadata: { fix: unsafe }
 ---
 id: fit-on-test
 language: python
-severity: info
+severity: warning
 message: fit_transform on test data learns from the test rows and their labels. Call transform on the object that was fitted on the training data.
 rule:
   pattern: $S.fit_transform($X, $$$REST)
@@ -98,7 +98,7 @@ metadata:
 ---
 id: fit-on-test
 language: python
-severity: info
+severity: warning
 message: This fits $S on the test rows, so the same value can get another scale or code than in training. Fit $S on the training rows and call transform on the test rows.
 rule:
   pattern: $S.fit($X)

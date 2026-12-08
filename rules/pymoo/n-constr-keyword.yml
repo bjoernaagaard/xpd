@@ -1,6 +1,6 @@
 id: n-constr-keyword
 language: python
-severity: info
+severity: warning
 message: n_constr is no longer a parameter of Problem since pymoo 0.6.0, which reads it from **kwargs as n_ieq_constr. Write n_ieq_constr for the constraints in out["G"], and n_eq_constr for those in out["H"].
 rule:
   kind: identifier

@@ -1,6 +1,6 @@
 id: stateful-function-transformer
 language: python
-severity: info
+severity: warning
 message: This function takes statistics of the rows it gets, so at predict time it scales by the test rows, and a prediction changes with the other rows in the batch. Use StandardScaler or MinMaxScaler, which learn the statistics at fit.
 rule:
   any:
@@ -24,7 +24,7 @@ metadata: { fix: unsafe, fixImports: [StandardScaler] }
 ---
 id: stateful-function-transformer
 language: python
-severity: info
+severity: warning
 message: This function takes statistics of the rows it gets, so at predict time it scales by the test rows, and a prediction changes with the other rows in the batch. Use StandardScaler or MinMaxScaler, which learn the statistics at fit.
 rule:
   any:
@@ -48,7 +48,7 @@ metadata: { fix: unsafe, fixImports: [MinMaxScaler] }
 ---
 id: stateful-function-transformer
 language: python
-severity: info
+severity: warning
 message: This function takes statistics of the rows it gets, so at predict time it scales by the test rows, and a prediction changes with the other rows in the batch. Use StandardScaler or MinMaxScaler, which learn the statistics at fit.
 rule:
   pattern: $F($$$A)

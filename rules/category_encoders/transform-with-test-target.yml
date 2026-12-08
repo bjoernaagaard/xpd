@@ -18,7 +18,7 @@ metadata: { fix: unsafe }
 ---
 id: transform-with-test-target
 language: python
-severity: info
+severity: warning
 message: transform($X, $Y) passes the test labels to the encoder. The target in transform is for the training rows, where it adds the noise of sigma or randomized=True. Call $E.transform($X).
 rule:
   any:

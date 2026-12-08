@@ -42,7 +42,7 @@ metadata:
 ---
 id: skfolio-base-hierarchical-check
 language: python
-severity: info
+severity: warning
 message: BaseHierarchicalOptimization is deprecated in skfolio. Inherit from BaseOptimization and implement fit
   to set weights_.
 rule:

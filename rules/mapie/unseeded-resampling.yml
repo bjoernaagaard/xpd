@@ -1,6 +1,6 @@
 id: unseeded-resampling
 language: python
-severity: info
+severity: warning
 message: $C shuffles its folds with a new seed on every run when cv is a number, so the intervals or sets change from run to run. Pass random_state.
 rule:
   pattern: $C($$$ARGS)
@@ -26,7 +26,7 @@ metadata:
 ---
 id: unseeded-resampling
 language: python
-severity: info
+severity: warning
 message: $C draws its samples with a new seed on every run, so the result changes from run to run. Pass random_state.
 rule:
   pattern: $C($$$ARGS)
@@ -54,7 +54,7 @@ metadata:
 ---
 id: unseeded-resampling
 language: python
-severity: info
+severity: warning
 message: The "aps" and "raps" scores draw a random number for each row with a new seed on every run, so the sets change from run to run. Pass random_state.
 rule:
   pattern: SplitConformalClassifier($$$ARGS)

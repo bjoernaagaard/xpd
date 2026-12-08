@@ -32,7 +32,7 @@ The calls below gained nothing, because pandas does not hand them to bottleneck.
 | `groupby.median()` | 137.59 ms | 137.01 ms | 1.00 |
 | `rolling.std()` | 141.04 ms | 141.62 ms | 1.00 |
 
-The warning appears when bottleneck is not installed and a file that imports pandas calls a
+The advice, at severity info, appears when bottleneck is not installed and a file that imports pandas calls a
 method named `std`, `var`, `min`, `max` or `median`, or calls `agg` or `aggregate` with one of
 those names as a string. A call with `skipna=False` does not count. A call whose receiver holds
 `.groupby(`, `.rolling(`, `.resample(`, `.expanding(` or `.ewm(` does not count, and neither

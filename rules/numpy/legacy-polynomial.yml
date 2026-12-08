@@ -1,6 +1,6 @@
 id: legacy-polynomial
 language: python
-severity: info
+severity: warning
 message: $NP.polyfit is part of NumPy's legacy polynomial API, and its docs recommend Polynomial.fit as more stable numerically. Write $NP.polynomial.Polynomial.fit($X, $Y, $DEG).convert().coef[::-1], which keeps the coefficients from the highest degree down.
 rule: { pattern: "$NP.polyfit($X, $Y, $DEG)" }
 constraints:
@@ -13,7 +13,7 @@ metadata: { fix: unsafe }
 ---
 id: legacy-polynomial
 language: python
-severity: info
+severity: warning
 message: $NP.poly1d is part of NumPy's legacy polynomial API. Write $NP.polynomial.Polynomial($PC[::-1]), because the new class takes coefficients from degree zero up.
 rule: { pattern: "$NP.poly1d($C)" }
 constraints:
@@ -33,7 +33,7 @@ metadata: { fix: unsafe }
 ---
 id: legacy-polynomial
 language: python
-severity: info
+severity: warning
 message: $NP.polyval is part of NumPy's legacy polynomial API. Write $NP.polynomial.polynomial.polyval($X, $PC[::-1]), which takes x first and coefficients from degree zero up.
 rule: { pattern: "$NP.polyval($C, $X)" }
 constraints:
@@ -54,7 +54,7 @@ metadata: { fix: unsafe }
 ---
 id: legacy-polynomial
 language: python
-severity: info
+severity: warning
 message: $NP.roots is part of NumPy's legacy polynomial API. Write $NP.polynomial.polynomial.polyroots($PC[::-1]), because the new functions take coefficients from degree zero up.
 rule: { pattern: "$NP.roots($C)" }
 constraints:
@@ -74,7 +74,7 @@ metadata: { fix: unsafe }
 ---
 id: legacy-polynomial
 language: python
-severity: info
+severity: warning
 message: $NP.poly is part of NumPy's legacy polynomial API. Write $NP.polynomial.polynomial.polyfromroots($R)[::-1], which gives the same coefficients from the highest degree down.
 rule: { pattern: "$NP.poly($R)" }
 constraints:
@@ -85,7 +85,7 @@ metadata: { fix: unsafe }
 ---
 id: legacy-polynomial
 language: python
-severity: info
+severity: warning
 message: $NP.polyder is part of NumPy's legacy polynomial API. Write $NP.polynomial.polynomial.polyder($PC[::-1])[::-1], because the new functions take coefficients from degree zero up.
 rule: { pattern: "$NP.polyder($C)" }
 constraints:
@@ -105,7 +105,7 @@ metadata: { fix: unsafe }
 ---
 id: legacy-polynomial
 language: python
-severity: info
+severity: warning
 message: $NP.polyint is part of NumPy's legacy polynomial API. Write $NP.polynomial.polynomial.polyint($PC[::-1])[::-1], because the new functions take coefficients from degree zero up.
 rule: { pattern: "$NP.polyint($C)" }
 constraints:
@@ -125,7 +125,7 @@ metadata: { fix: unsafe }
 ---
 id: legacy-polynomial
 language: python
-severity: info
+severity: warning
 message: $NP.$F is part of NumPy's legacy polynomial API. Make $NP.polynomial.Polynomial objects from coef[::-1] and use the + - * and divmod operators on them.
 rule: { pattern: $NP.$F($$$ARGS) }
 constraints:
@@ -139,7 +139,7 @@ metadata:
 ---
 id: legacy-polynomial
 language: python
-severity: info
+severity: warning
 message: $NP.$F is part of NumPy's legacy polynomial API. $HINT
 rule:
   pattern: $NP.$F($$$ARGS)

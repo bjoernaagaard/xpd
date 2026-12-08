@@ -1,6 +1,6 @@
 id: legacy-optimize
 language: python
-severity: info
+severity: warning
 message: SciPy lists optimize.$F among the legacy functions that are not recommended for new scripts. Write optimize.$NEW,
   which returns an OptimizeResult.
 rule:

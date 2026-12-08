@@ -26,7 +26,7 @@ previously fitted object to call `transform` on.
 
 `xpd check --fix --unsafe-fixes` applies the fixes of this rule. Check the result, because an unsafe fix can change what the code does.
 
-The severity is error for `fit` with a target and for `partial_fit`, and info for `fit_transform` and for `fit` without a target. The unsafe fix writes `scaler.transform(X_test)` for `scaler.fit_transform(X_test)`, and `selector.transform(X_test)` for `selector.fit_transform(X_test, y_test)` on a named encoder or selector. A fit on test rows can be meant, and transform raises on a step that was never fitted. The other forms have no fix.
+The severity is error for `fit` with a target and for `partial_fit`, and warning for `fit_transform` and for `fit` without a target. The unsafe fix writes `scaler.transform(X_test)` for `scaler.fit_transform(X_test)`, and `selector.transform(X_test)` for `selector.fit_transform(X_test, y_test)` on a named encoder or selector. A fit on test rows can be meant, and transform raises on a step that was never fitted. The other forms have no fix.
 
 The rule reads the name of the first argument, and for `fit_transform` also the name of the step:
 
@@ -40,7 +40,7 @@ The rule reads the step's name, because code that refits `PolynomialFeatures` or
 does it on purpose.
 
 A refitted step can't move a score on data with no signal, so the forms without a target are
-info. With the target, only some steps leaked, so `fit_transform` with a target is info as well.
+a warning. With the target, only some steps leaked, so `fit_transform` with a target is a warning as well.
 
 | Form | Data | Result |
 | --- | --- | --- |
@@ -59,6 +59,6 @@ was built again on the line before, or one `LabelEncoder` was last fitted on ano
 
 The rule as the readers saw it gave wrong advice in 3 and 3 of 23 labelled reports, and the
 narrowed rule no longer makes the reports. Recall was 41 of 45 for the error forms and 62 of 85
-for the info forms. The rule misses a step whose name it doesn't read, such as
+for the warning forms. The rule misses a step whose name it doesn't read, such as
 `rs = RobustScaler()` or `imp`, and a test name with no separator, such as `Xtest`. It also
 misses held-out rows named `X_dev`, `X_te` or `X_cv`.

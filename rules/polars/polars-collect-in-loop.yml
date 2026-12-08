@@ -1,6 +1,6 @@
 id: polars-collect-in-loop
 language: python
-severity: info
+severity: warning
 message: Collect inside a loop can execute a separate query on each iteration. Build the queries first
   and use collect_all when they are independent.
 rule:

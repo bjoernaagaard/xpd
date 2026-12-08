@@ -1,6 +1,6 @@
 id: polars-selector-coercion
 language: python
-severity: info
+severity: warning
 message: A selector combined with col by &, | or ^ becomes a value expression in Polars 2.1.0. Use selectors.by_name
   to combine column selections.
 rule:
@@ -57,7 +57,7 @@ metadata:
 ---
 id: polars-selector-coercion
 language: python
-severity: info
+severity: warning
 message: A selector combined with col by &, | or ^ becomes a value expression in Polars 2.1.0. Use selectors.by_name
   to combine column selections.
 rule:

@@ -1,6 +1,6 @@
 id: legacy-odeint
 language: python
-severity: info
+severity: warning
 message: SciPy's docs say new code should use solve_ivp instead of odeint. Write solve_ivp(fun, (t0, t1), y0, t_eval=t)
   with fun taking t before y. solve_ivp raises ValueError when t_eval repeats a time, which odeint accepts, and
   its values differ from odeint's in the last digits. Keep its default method for a large system, because method='LSODA'

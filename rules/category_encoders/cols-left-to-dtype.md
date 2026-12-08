@@ -27,6 +27,6 @@ on purpose comes back as it went in. On a whole-number column of 5 values, the s
 | `ce.TargetEncoder()` | the column unchanged |
 
 `cols="all"` was added in category_encoders 2.10, so the rule carries `since: "2.10"`. The rule
-can't see the dtype of the chosen columns, and on text columns the old form is right. The rule is
-therefore info. For `OneHotEncoder`, `OrdinalEncoder` and `TargetEncoder` the message also names the
+can't see the dtype of the chosen columns, and on text columns the old form is right. The rule is a
+warning, so each report gets a look. For `OneHotEncoder`, `OrdinalEncoder` and `TargetEncoder` the message also names the
 scikit-learn class, which encodes every column it is given.

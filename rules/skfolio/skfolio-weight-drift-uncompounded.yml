@@ -1,6 +1,6 @@
 id: skfolio-weight-drift-uncompounded
 language: python
-severity: info
+severity: warning
 message: skfolio weight drift changes period returns. Set compounded=True if you want accumulated wealth. Two drifted
   periods ended at 1.22 with compounding.
 rule:
@@ -26,7 +26,7 @@ metadata: {since: 1.14.4, holds: {F: {regex: '(^|\.)(?:Portfolio)$'}}, fix: unsa
 ---
 id: skfolio-weight-drift-uncompounded
 language: python
-severity: info
+severity: warning
 message: skfolio weight drift changes period returns. Set compounded=True if you want accumulated wealth. Two drifted
   periods ended at 1.22 with compounding.
 rule:
@@ -58,7 +58,7 @@ metadata: {since: 1.14.4, holds: {F: {regex: '(^|\.)(?:Portfolio)$'}}, fix: unsa
 ---
 id: skfolio-weight-drift-uncompounded
 language: python
-severity: info
+severity: warning
 message: skfolio weight drift changes period returns. Set compounded=True if you want accumulated wealth. Two drifted
   periods ended at 1.22 with compounding.
 rule:
@@ -97,7 +97,7 @@ metadata:
 ---
 id: skfolio-weight-drift-uncompounded
 language: python
-severity: info
+severity: warning
 message: skfolio weight drift changes period returns. Set compounded=True if you want accumulated wealth. Two drifted
   periods ended at 1.22 with compounding.
 rule:
@@ -160,7 +160,7 @@ metadata:
 ---
 id: skfolio-weight-drift-uncompounded
 language: python
-severity: info
+severity: warning
 message: skfolio weight drift changes period returns. Set compounded=True if you want accumulated wealth. Two drifted
   periods ended at 1.22 with compounding.
 rule:
@@ -231,7 +231,7 @@ metadata:
 ---
 id: skfolio-weight-drift-uncompounded
 language: python
-severity: info
+severity: warning
 message: skfolio weight drift changes period returns. Set compounded=True if you want accumulated wealth. Two drifted
   periods ended at 1.22 with compounding.
 rule:

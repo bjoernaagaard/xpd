@@ -67,7 +67,7 @@ metadata:
 ---
 id: manual-importance-loop
 language: python
-severity: info
+severity: warning
 message: This drops $G from the features and refits once per pass, which is leave-one-covariate-out importance. fippy Explainer(predict, X_train, loss=fippy.losses.squared_error) with set_y_train(y_train) and then .loco(X, y, learner=est) runs it with repeats, and SequentialFeatureSelector(est, direction="backward", cv=...) or RFECV(est, cv=...) select features by the same refits with cross-validation.
 rule:
   kind: for_statement

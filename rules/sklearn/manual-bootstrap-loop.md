@@ -11,7 +11,7 @@ A loop that draws a bootstrap sample of the rows and refits on it once per pass 
 
 ## What the rule reports
 
-The rule reports, as info, a loop over `range(...)` that assigns a row sample from `choice`, `integers`, `randint`, `resample` or `df.sample(replace=True)` and passes it to `fit`. A bootstrap of a whole pipeline or of a metric is often written this way on purpose, so the severity is info.
+The rule reports a loop over `range(...)` that assigns a row sample from `choice`, `integers`, `randint`, `resample` or `df.sample(replace=True)` and passes it to `fit`. A bootstrap of a whole pipeline or of a metric is often written this way on purpose, so the severity is warning and not error.
 
 ## How to fix it
 

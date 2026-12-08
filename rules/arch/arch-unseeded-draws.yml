@@ -1,6 +1,6 @@
 id: arch-unseeded-draws
 language: python
-severity: info
+severity: warning
 message: $C draws its samples from a new seed on every run, so the intervals and variances change from run to run, and np.random.seed does not reach it. Pass seed.
 rule:
   pattern: $C($$$ARGS)
@@ -28,7 +28,7 @@ metadata: { since: "5.0", fix: unsafe }
 ---
 id: arch-unseeded-draws
 language: python
-severity: info
+severity: warning
 message: $C runs a bootstrap from a new seed on every run, so the p-values change from run to run, and np.random.seed does not reach it. Pass seed.
 rule:
   kind: call
@@ -69,7 +69,7 @@ metadata:
 ---
 id: arch-unseeded-draws
 language: python
-severity: info
+severity: warning
 message: forecast with method="simulation" draws from a new seed on every run. Two calls gave 2.671 and 2.601 for the same step on arch 9.0.0, and np.random.seed did not change that. Give the model a seeded distribution, such as Normal(seed=0), or pass a seeded rng.
 rule:
   kind: call
@@ -98,7 +98,7 @@ metadata:
 ---
 id: arch-unseeded-draws
 language: python
-severity: info
+severity: warning
 message: forecast with method="bootstrap" draws from a new seed on every run. Two calls gave 2.587 and 2.578 for the same step on arch 9.0.0, and np.random.seed did not change that. Pass random_state=np.random.RandomState(0), which gave the same forecast twice.
 rule:
   kind: call
@@ -115,7 +115,7 @@ metadata:
 ---
 id: arch-unseeded-draws
 language: python
-severity: info
+severity: warning
 message: simulate draws from a new seed on every run, so the simulated series changes from run to run, and np.random.seed does not reach it. Give the model a seeded distribution, such as Normal(seed=0).
 rule:
   kind: call

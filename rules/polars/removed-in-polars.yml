@@ -1269,7 +1269,7 @@ metadata:
 ---
 id: removed-in-polars
 language: python
-severity: info
+severity: warning
 message: Polars 2.1.0 ignores POLARS_AUTO_STRUCTIFY. Wrap multiple outputs explicitly with pl.struct.
 rule:
   any:
@@ -1293,7 +1293,7 @@ metadata:
 ---
 id: removed-in-polars
 language: python
-severity: info
+severity: warning
 message: Polars 2.1.0 ignores POLARS_STREAMING_CHUNK_SIZE. Set POLARS_IDEAL_MORSEL_SIZE or call Config.set_streaming_chunk_size.
 rule:
   all:
@@ -1314,7 +1314,7 @@ metadata:
 ---
 id: removed-in-polars
 language: python
-severity: info
+severity: warning
 message: Polars 2.1.0 ignores POLARS_STREAMING_CHUNK_SIZE. Set POLARS_IDEAL_MORSEL_SIZE or call Config.set_streaming_chunk_size.
 rule:
   pattern: $OS.putenv($KEY, $V)

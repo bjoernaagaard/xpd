@@ -18,7 +18,7 @@ whole matrix, such as `log_loss(y_test, model.predict(X_test))`,
 
 `xpd check --fix --unsafe-fixes` applies the fixes of this rule. Check the result, because an unsafe fix can change what the code does.
 
-The severity is error for `log_loss` and `brier_score_loss` given labels, for the whole `predict_proba` matrix where one score per row is needed, for `decision_function` given to a loss, and for `roc_auc_score` with `multi_class` given labels, and info for ranking metrics given labels, column 0 of `predict_proba`, and `make_scorer(roc_auc_score)` without `response_method`. The unsafe fix writes `log_loss(y_test, model.predict_proba(X_test))` for labels or `decision_function` given to a loss, `model.predict_proba(X_test)[:, 1]` for labels given to `brier_score_loss` and for the whole matrix given to `roc_curve`, `precision_recall_curve` or `det_curve`, `model.predict_proba(X_test)` for labels given to `roc_auc_score` with `multi_class`, and column 1 for column 0 when no `pos_label` is passed. Each fix changes the score on purpose, and the `multi_class` fix raises on a target with two classes. The other forms have no fix.
+The severity is error for `log_loss` and `brier_score_loss` given labels, for the whole `predict_proba` matrix where one score per row is needed, for `decision_function` given to a loss, and for `roc_auc_score` with `multi_class` given labels, and warning for ranking metrics given labels, column 0 of `predict_proba`, and `make_scorer(roc_auc_score)` without `response_method`. The unsafe fix writes `log_loss(y_test, model.predict_proba(X_test))` for labels or `decision_function` given to a loss, `model.predict_proba(X_test)[:, 1]` for labels given to `brier_score_loss` and for the whole matrix given to `roc_curve`, `precision_recall_curve` or `det_curve`, `model.predict_proba(X_test)` for labels given to `roc_auc_score` with `multi_class`, and column 1 for column 0 when no `pos_label` is passed. Each fix changes the score on purpose, and the `multi_class` fix raises on a target with two classes. The other forms have no fix.
 
 The rule was measured with `LogisticRegression` over 30 seeds:
 
@@ -32,7 +32,7 @@ The rule was measured with `LogisticRegression` over 30 seeds:
 | AUC from column 0 of `predict_proba` | signal | 0.178 | not given |
 | `make_scorer(roc_auc_score)` without `response_method`, in `cross_val_score` | signal | 0.739 | 0.824 |
 
-Ranking metrics given labels are info, because on noise the labels and the probabilities scored
+Ranking metrics given labels are a warning and not an error, because on noise the labels and the probabilities scored
 about the same. The following forms raise ValueError:
 
 - the whole `predict_proba` matrix given to `roc_auc_score` without `multi_class`, or to

@@ -32,4 +32,4 @@ transform:
   REST:
     replace: { source: $KEPT, replace: ", $", by: "" }
 fix: $X.plot.$KIND($REST)
-metadata: { fix: safe }
+metadata: { style: house, fix: safe }

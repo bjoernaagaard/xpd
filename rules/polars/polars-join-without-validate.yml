@@ -1,6 +1,6 @@
 id: polars-join-without-validate
 language: python
-severity: info
+severity: warning
 message: A Polars join allows duplicate keys on either side by default. Pass validate when the keys should
   be unique on one or both sides.
 rule:

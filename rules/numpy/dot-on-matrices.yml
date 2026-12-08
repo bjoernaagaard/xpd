@@ -29,7 +29,7 @@ transform:
   PA: { rewrite: { source: $A, rewriters: [tight, wrap] } }
   PB: { rewrite: { source: $B, rewriters: [tight, wrap] } }
 fix: $PA @ $PB
-metadata: { fix: unsafe }
+metadata: { style: house, fix: unsafe }
 ---
 id: dot-on-matrices
 language: python
@@ -62,4 +62,4 @@ transform:
   PA: { rewrite: { source: $A, rewriters: [tight, wrap] } }
   PB: { rewrite: { source: $B, rewriters: [tight, wrap] } }
 fix: ($PA @ $PB)
-metadata: { fix: unsafe }
+metadata: { style: house, fix: unsafe }

@@ -24,7 +24,7 @@ metadata: { fix: safe, since: "2.6" }
 ---
 id: deprecated-in-category-encoders
 language: python
-severity: info
+severity: warning
 message: HashingEncoder(max_sample=) is deprecated since category_encoders 2.6.4 and does nothing. Drop it.
 rule:
   pattern: $C($$$ARGS)

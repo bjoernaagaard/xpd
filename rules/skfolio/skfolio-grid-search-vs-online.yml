@@ -1,6 +1,6 @@
 id: skfolio-grid-search-vs-online
 language: python
-severity: info
+severity: warning
 message: Consider skfolio OnlineGridSearch or OnlineRandomizedSearch for an expanding WalkForward search with an
   incrementally updatable estimator.
 rule:

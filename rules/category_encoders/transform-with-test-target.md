@@ -17,7 +17,7 @@ meant for the training rows.
 
 `xpd check --fix --unsafe-fixes` applies the fixes of this rule. Check the result, because an unsafe fix can change what the code does.
 
-The severity is error when the encoder is a `LeaveOneOutEncoder`, and info for the other supervised encoders. The unsafe fix writes `encoder.transform(X_test)`.
+The severity is error when the encoder is a `LeaveOneOutEncoder`, and warning for the other supervised encoders. The unsafe fix writes `encoder.transform(X_test)`.
 
 | Encoder | Test AUC with `transform(X_test, y_test)` | With `transform(X_test)` |
 | --- | --- | --- |
@@ -28,7 +28,7 @@ The severity is error when the encoder is a `LeaveOneOutEncoder`, and info for t
 With the target, `LeaveOneOutEncoder` takes each row's own label out of the mean of its category,
 so the code of a test row moves with its label. The other supervised encoders read the target in
 `transform` only to add the noise of `sigma` or `randomized=True`. The form is still not meant for
-test rows, so it is info for them.
+test rows, so it is a warning for them.
 
 The rule reads the name of the first argument, which must hold `test` or `holdout`, or be a
 validation name such as `X_val`. It needs the encoder assigned from a supervised class in the same

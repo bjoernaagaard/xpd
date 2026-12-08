@@ -1,6 +1,6 @@
 id: legacy-fftpack
 language: python
-severity: info
+severity: warning
 message: scipy.fftpack is legacy, and its SciPy docstring says new code should use scipy.fft. Import from scipy.fft instead, and check rfft, whose output layout differs.
 rule:
   kind: import_from_statement
@@ -28,7 +28,7 @@ metadata: { fix: unsafe }
 ---
 id: legacy-fftpack
 language: python
-severity: info
+severity: warning
 message: scipy.fftpack is legacy, and its SciPy docstring says new code should use scipy.fft. Import from scipy.fft instead, and check rfft, whose output layout differs.
 rule:
   any:

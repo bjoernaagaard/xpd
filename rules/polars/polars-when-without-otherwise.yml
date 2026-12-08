@@ -1,6 +1,6 @@
 id: polars-when-without-otherwise
 language: python
-severity: info
+severity: warning
 message: Polars returns null for unmatched rows when then has no otherwise. Supply otherwise if those
   rows need a value.
 rule:

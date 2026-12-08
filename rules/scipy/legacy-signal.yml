@@ -1,6 +1,6 @@
 id: legacy-signal
 language: python
-severity: info
+severity: warning
 message: SciPy marks signal.$F as a legacy function. Write a ShortTimeFFT object and call its method of the same
   purpose, such as stft or spectrogram.
 rule:
@@ -85,7 +85,7 @@ metadata:
 ---
 id: legacy-signal
 language: python
-severity: info
+severity: warning
 message: SciPy marks signal.sosfreqz as a legacy alias of freqz_sos. Write freqz_sos.
 rule:
   kind: attribute

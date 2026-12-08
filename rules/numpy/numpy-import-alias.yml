@@ -1,6 +1,6 @@
 id: numpy-import-alias
 language: python
-severity: info
+severity: warning
 message: NumPy's docs import it as np, and other code and the fixes of this pack expect that name. Write import numpy as np.
 rule:
   kind: aliased_import
@@ -16,7 +16,7 @@ metadata:
 ---
 id: numpy-import-alias
 language: python
-severity: info
+severity: warning
 message: from numpy import * replaces Python's sum, min, max, round, abs, all and any with NumPy's versions. Write import numpy as np and use the np. prefix.
 rule:
   kind: import_from_statement

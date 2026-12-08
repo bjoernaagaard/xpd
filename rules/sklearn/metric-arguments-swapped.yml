@@ -26,7 +26,7 @@ metadata: { fix: unsafe }
 ---
 id: metric-arguments-swapped
 language: python
-severity: info
+severity: warning
 message: $F takes the true values first and the predictions second. In this order it returns another number.
 rule:
   pattern: $F($P, $T)
@@ -39,7 +39,7 @@ metadata: { fix: unsafe }
 ---
 id: metric-arguments-swapped
 language: python
-severity: info
+severity: warning
 message: $F takes the true values first and the predictions second. In this order it returns another number.
 rule:
   pattern: $F($P, $T, $$$REST)

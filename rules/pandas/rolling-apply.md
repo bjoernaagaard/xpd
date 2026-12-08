@@ -13,6 +13,6 @@ The rule reports `rolling(20).apply(lambda w: w.max())`, `rolling(20).apply(f)` 
 
 `xpd check --fix --unsafe-fixes` applies the fixes of this rule. Check the result, because an unsafe fix can change what the code does.
 
-The safe fix writes `rolling(20).max()` for min, max and median. The unsafe fix writes the rolling method for sum, mean, std and var, and `rolling(20).max()` for a NumPy function such as `np.max` with sum, mean, min, max or median, which can differ in the last bit and skip a missing value. The `raw=True` case, which reports as info, and `np.std` and `np.var`, which divide by n where the window methods divide by n - 1, have no fix.
+The safe fix writes `rolling(20).max()` for min, max and median. The unsafe fix writes the rolling method for sum, mean, std and var, and `rolling(20).max()` for a NumPy function such as `np.max` with sum, mean, min, max or median, which can differ in the last bit and skip a missing value. The `raw=True` case and `np.std` and `np.var`, which divide by n where the window methods divide by n - 1, have no fix.
 
 The fixes for sum, mean, std and var are unsafe, because the window methods keep running totals. Values far apart in size can then give another result. For a function with no window method, the message names `raw=True` and `engine="numba"`.

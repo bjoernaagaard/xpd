@@ -24,7 +24,7 @@ With `--unsafe-fixes`, xpd supplies `random_state=0` for an unseeded split or fo
 
 Any fixed number makes the run repeatable, and 0 is only the example.
 
-The rule is info, because a seed doesn't move the expected score. A seed can still change which
+The rule is a warning. A seed doesn't move the expected score, but it can change which
 model wins a comparison, as the worse of two models whose true accuracy differs a little won more
 often without a seed:
 

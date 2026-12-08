@@ -1,6 +1,6 @@
 id: printoptions-restore
 language: python
-severity: info
+severity: warning
 message: This restores the previous print options. Use $NP.printoptions(...) as a context manager so an exception also restores them.
 rule:
   kind: expression_statement
@@ -30,7 +30,7 @@ metadata: { fix: unsafe }
 ---
 id: printoptions-restore
 language: python
-severity: info
+severity: warning
 message: This restores print options that were changed for a while, and NumPy's docs say to use the context manager for that. Wrap the code in with $NP.printoptions(...) instead, which also restores the options when an error is raised.
 rule:
   pattern: $NP.set_printoptions(**$OLD)

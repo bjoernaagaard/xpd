@@ -1,6 +1,6 @@
 id: legacy-interpolate
 language: python
-severity: info
+severity: warning
 message: SciPy marks interpolate.interp1d as legacy. For linear interpolation write make_interp_spline(x, y, k=1),
   with axis=-1 when y has more than one dimension, because interp1d works along the last axis and make_interp_spline
   along the first. numpy.interp does the same for 1-D y only. Outside the data interp1d raises by default, where
@@ -85,7 +85,7 @@ metadata:
 ---
 id: legacy-interpolate
 language: python
-severity: info
+severity: warning
 message: SciPy marks interpolate.Rbf as legacy. Write RBFInterpolator, which takes the points as one (n, d) array.
 rule:
   kind: call
@@ -165,7 +165,7 @@ metadata: { since: '1.7', fix: unsafe, structuralFix: scipy-legacy-interpolate }
 ---
 id: legacy-interpolate
 language: python
-severity: info
+severity: warning
 message: SciPy marks interpolate.UnivariateSpline as legacy. Write make_splrep, which returns a BSpline.
 rule:
   kind: call
@@ -245,7 +245,7 @@ metadata: { since: '1.15', fix: unsafe, structuralFix: scipy-legacy-interpolate 
 ---
 id: legacy-interpolate
 language: python
-severity: info
+severity: warning
 message: SciPy marks interpolate.InterpolatedUnivariateSpline as legacy. Write make_interp_spline, which returns
   a BSpline.
 rule:
@@ -328,7 +328,7 @@ metadata:
 ---
 id: legacy-interpolate
 language: python
-severity: info
+severity: warning
 message: SciPy marks interpolate.LSQUnivariateSpline as legacy. Write make_lsq_spline, which returns a BSpline.
 rule:
   kind: call
@@ -410,7 +410,7 @@ metadata:
 ---
 id: legacy-interpolate
 language: python
-severity: info
+severity: warning
 message: SciPy marks interpolate.splrep as legacy. Write make_splrep, which returns a BSpline.
 rule:
   kind: call
@@ -490,7 +490,7 @@ metadata: { since: '1.15', fix: unsafe, structuralFix: scipy-legacy-interpolate 
 ---
 id: legacy-interpolate
 language: python
-severity: info
+severity: warning
 message: SciPy marks interpolate.splprep as legacy. Write make_splprep, which returns a BSpline.
 rule:
   kind: call
@@ -570,7 +570,7 @@ metadata: { since: '1.15', fix: unsafe, structuralFix: scipy-legacy-interpolate 
 ---
 id: legacy-interpolate
 language: python
-severity: info
+severity: warning
 message: SciPy marks interpolate.splev as legacy. Build a BSpline and call it, with nu=n in the call where splev
   took der=n.
 rule:
@@ -653,7 +653,7 @@ metadata:
 ---
 id: legacy-interpolate
 language: python
-severity: info
+severity: warning
 message: SciPy marks interpolate.splint as legacy. Build a BSpline and call its integrate method.
 rule:
   kind: call
@@ -735,7 +735,7 @@ metadata:
 ---
 id: legacy-interpolate
 language: python
-severity: info
+severity: warning
 message: SciPy marks interpolate.sproot as legacy. Write PPoly.from_spline(spl).roots() on a BSpline.
 rule:
   kind: call
@@ -817,7 +817,7 @@ metadata:
 ---
 id: legacy-interpolate
 language: python
-severity: info
+severity: warning
 message: SciPy marks interpolate.spalde as legacy. Build a BSpline and evaluate its derivative.
 rule:
   kind: call
@@ -899,7 +899,7 @@ metadata:
 ---
 id: legacy-interpolate
 language: python
-severity: info
+severity: warning
 message: SciPy marks interpolate.splder as legacy. Build a BSpline and call its derivative method.
 rule:
   kind: call
@@ -981,7 +981,7 @@ metadata:
 ---
 id: legacy-interpolate
 language: python
-severity: info
+severity: warning
 message: SciPy marks interpolate.splantider as legacy. Build a BSpline and call its antiderivative method.
 rule:
   kind: call

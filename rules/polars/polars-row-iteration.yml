@@ -1,6 +1,6 @@
 id: polars-row-iteration
 language: python
-severity: info
+severity: warning
 message: Use a Polars expression to compute a reduction over rows. A column sum ran 1,279 and 623 times
   faster on 50,000 and 500,000 rows.
 rule:

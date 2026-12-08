@@ -26,5 +26,5 @@ error or a warning:
 
 A text column raises `TypeError` on 7.1, and 7.0 took it like the integers. One of the 4 public files
 that the rule reports turns its columns into text with `astype(str)` right before the call. The
-code doesn't show a dtype, so the rule is info. Data that is categorical when it is loaded is
+code doesn't show a dtype, so the rule is a warning and not an error. Data that is categorical when it is loaded is
 reported without need.

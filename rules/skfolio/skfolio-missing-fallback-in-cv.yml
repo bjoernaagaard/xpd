@@ -1,6 +1,6 @@
 id: skfolio-missing-fallback-in-cv
 language: python
-severity: info
+severity: warning
 message: Consider a fallback for skfolio cross-validation when a fold may be infeasible. Supply fallback= or handle
   failed predictions with raise_on_failure=False.
 rule:
@@ -70,7 +70,7 @@ metadata:
 ---
 id: skfolio-missing-fallback-in-cv
 language: python
-severity: info
+severity: warning
 message: Consider a fallback for skfolio cross-validation when a fold may be infeasible. Supply fallback= or handle
   failed predictions with raise_on_failure=False.
 rule:
@@ -145,7 +145,7 @@ metadata:
 ---
 id: skfolio-missing-fallback-in-cv
 language: python
-severity: info
+severity: warning
 message: Consider a fallback for skfolio cross-validation when a fold may be infeasible. Supply fallback= or handle
   failed predictions with raise_on_failure=False.
 rule:
@@ -209,7 +209,7 @@ metadata:
 ---
 id: skfolio-missing-fallback-in-cv
 language: python
-severity: info
+severity: warning
 message: Consider a fallback for skfolio cross-validation when a fold may be infeasible. Supply fallback= or handle
   failed predictions with raise_on_failure=False.
 rule:

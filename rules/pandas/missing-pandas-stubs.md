@@ -10,4 +10,4 @@ Add the package to the project environment, not to xpd itself.
 
 Without pandas-stubs, a type checker doesn't check calls to pandas.
 
-The warning appears when pandas-stubs is not installed and the project uses mypy, pyright, basedpyright, ty or pyrefly.
+The advice, at severity info, appears when pandas-stubs is not installed and the project uses mypy, pyright, basedpyright, ty or pyrefly.

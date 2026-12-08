@@ -1,6 +1,6 @@
 id: polars-collect-then-lazy
 language: python
-severity: info
+severity: warning
 message: Collect executes this query before lazy starts a new plan. Keep the operations in one plan when
   they can run together.
 rule:
@@ -14,7 +14,7 @@ metadata:
 ---
 id: polars-collect-then-lazy
 language: python
-severity: info
+severity: warning
 message: Collect executes this query before lazy starts a new plan. Keep the operations in one plan when
   they can run together.
 rule:

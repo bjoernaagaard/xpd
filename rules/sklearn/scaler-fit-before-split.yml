@@ -1,6 +1,6 @@
 id: scaler-fit-before-split
 language: python
-severity: info
+severity: warning
 message: Split the rows before fitting this scaler or imputer, or fit it inside a Pipeline.
 rule:
   all:

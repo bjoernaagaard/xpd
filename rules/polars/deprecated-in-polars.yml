@@ -162,7 +162,7 @@ metadata:
 ---
 id: deprecated-in-polars
 language: python
-severity: info
+severity: warning
 message: Polars 2.1.0 exposes Utf8 as the same dtype object as String. Use String in new code.
 rule:
   all:
@@ -187,7 +187,7 @@ metadata:
 ---
 id: deprecated-in-polars
 language: python
-severity: info
+severity: warning
 message: Polars 2.1.0 emits UnstableWarning for Avro reads when warn_unstable is enabled. Use a stable
   storage format if you need a stable API.
 rule:
@@ -215,7 +215,7 @@ metadata:
 ---
 id: deprecated-in-polars
 language: python
-severity: info
+severity: warning
 message: Polars 2.1.0 emits UnstableWarning for Avro writes when warn_unstable is enabled. Use a stable
   storage format if you need a stable API.
 rule:

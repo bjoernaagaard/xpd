@@ -1,6 +1,6 @@
 id: skfolio-unchecked-failed-portfolio
 language: python
-severity: info
+severity: warning
 message: skfolio can return FailedPortfolio after optimization fails. The measured failed portfolio had 3 NaN weights.
   Check for failure before using portfolio values.
 rule:

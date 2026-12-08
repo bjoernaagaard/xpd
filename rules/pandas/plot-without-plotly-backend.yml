@@ -53,7 +53,7 @@ utils:
 fix: |-
   $IMPORT
   pd.options.plotting.backend = "plotly"
-metadata: { fix: unsafe, unlessImported: { matches: sets-backend } }
+metadata: { style: house, fix: unsafe, unlessImported: { matches: sets-backend } }
 ---
 id: plot-without-plotly-backend
 language: python
@@ -107,6 +107,7 @@ utils:
           - has: { field: function, regex: '(^|\.)set_option$' }
           - has: { field: arguments, regex: '^\(\s*["'']plotting\.backend["'']' }
 metadata:
+  style: house
   unlessImported: { matches: sets-backend }
   fixPlan:
     kind: insertStatementBefore

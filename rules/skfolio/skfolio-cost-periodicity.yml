@@ -1,6 +1,6 @@
 id: skfolio-cost-periodicity
 language: python
-severity: info
+severity: warning
 message: skfolio applies management fees on each return observation. Confirm that management_fees uses the same
   period as the data.
 rule:
@@ -39,7 +39,7 @@ metadata:
 ---
 id: skfolio-cost-periodicity
 language: python
-severity: info
+severity: warning
 message: Set previous_weights if your skfolio portfolio already holds assets. A 1% transaction cost charged 0.01
   with omitted holdings and 0 with identical holdings.
 rule:

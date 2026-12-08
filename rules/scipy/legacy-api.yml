@@ -1,6 +1,6 @@
 id: legacy-api
 language: python
-severity: info
+severity: warning
 message: SciPy keeps ndimage.sum only for backwards compatibility and asks new code to use sum_labels. Write ndimage.sum_labels.
 rule:
   kind: attribute
@@ -274,7 +274,7 @@ metadata: {fix: safe}
 ---
 id: legacy-api
 language: python
-severity: info
+severity: warning
 message: SciPy marks stats.ranksums as legacy and asks new code to use mannwhitneyu. Write mannwhitneyu(x, y, use_continuity=False,
   method='asymptotic'), which gives the same p-value and reports the U statistic instead of a z score.
 rule:

@@ -1,6 +1,6 @@
 id: merge-on-both-indexes
 language: python
-severity: info
+severity: warning
 message: A merge on both indexes is a join. Write $A.join(..., how=...), which says that the rows are paired by index label. merge keeps the shared labels unless how= says otherwise, which is how="inner" in join.
 rule:
   pattern: $A.merge($B, $$$ARGS)
@@ -34,7 +34,7 @@ metadata: { fix: unsafe }
 ---
 id: merge-on-both-indexes
 language: python
-severity: info
+severity: warning
 message: A merge on both indexes is a join. Write $A.join(..., how=...), which says that the rows are paired by index label. merge keeps the shared labels unless how= says otherwise, which is how="inner" in join.
 rule:
   pattern: $A.merge($B, $$$ARGS)
@@ -68,7 +68,7 @@ metadata: { fix: unsafe }
 ---
 id: merge-on-both-indexes
 language: python
-severity: info
+severity: warning
 message: A merge on both indexes is a join. Write $A.join(..., how=...), which says that the rows are paired by index label. merge keeps the shared labels unless how= says otherwise, which is how="inner" in join.
 rule:
   pattern: $PD.merge($A, $B, $$$ARGS)
@@ -102,7 +102,7 @@ metadata: { fix: unsafe }
 ---
 id: merge-on-both-indexes
 language: python
-severity: info
+severity: warning
 message: A merge on both indexes is a join. Write $A.join(..., how=...), which says that the rows are paired by index label. merge keeps the shared labels unless how= says otherwise, which is how="inner" in join.
 rule:
   pattern: $PD.merge($A, $B, $$$ARGS)
@@ -136,7 +136,7 @@ metadata: { fix: unsafe }
 ---
 id: merge-on-both-indexes
 language: python
-severity: info
+severity: warning
 message: A merge on both indexes is a join. Write $A.join(..., how=...), which says that the rows are paired by index label. merge keeps the shared labels unless how= says otherwise, which is how="inner" in join.
 rule:
   pattern: $A.merge($B, $$$ARGS)

@@ -15,7 +15,7 @@ The rule reports `encoder.get_feature_names()` and `HashingEncoder(max_sample=..
 
 `xpd check --fix` applies the fix of this rule.
 
-The severity is warning for `get_feature_names`, and info for `max_sample`. The fix is safe.
+The severity is warning for `get_feature_names` and for `max_sample`. The fix is safe.
 
 `get_feature_names` raised ``FutureWarning: `get_feature_names` is deprecated in all of
 sklearn. Use `get_feature_names_out` instead.`` Both methods returned the same NumPy array, so
@@ -29,6 +29,6 @@ needs the receiver built from a class whose name ends in `Encoder` or `Wrapper`,
 assignment of the same function.
 
 The changelog of 2.6.4 says of `max_sample` that "it has no use anymore". `HashingEncoder` still
-takes the keyword and raises no warning, so the document is info. With `max_sample=10` and
+takes the keyword and raises no warning, and the keyword still does nothing. With `max_sample=10` and
 without it the encoded frame was equal, with one process and with two, so the fix that drops the
 keyword is safe.

@@ -1,6 +1,6 @@
 id: reindex-is-default
 language: python
-severity: info
+severity: warning
 message: reindex=False is the default of forecast since arch 6.2, so this argument does nothing. Drop it.
 rule:
   kind: keyword_argument
@@ -40,7 +40,7 @@ metadata: { fix: safe, since: "6.2" }
 ---
 id: reindex-is-default
 language: python
-severity: info
+severity: warning
 message: reindex=False is the default of forecast since arch 6.2, so this argument does nothing. Drop it.
 rule:
   kind: keyword_argument

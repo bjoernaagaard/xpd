@@ -13,7 +13,7 @@ A loop that shuffles a column, sets a column to grid values, or drops a feature 
 
 - **Permutation importance**: a column of an array or frame set from `permutation`, `shuffle` or `sample`, in a loop that passes that same array to `predict`, `predict_proba`, `decision_function` or `score`.
 - **Partial dependence**: a column set to the loop value, as in `X_tmp[:, j] = v`, in a loop that passes that same array to `predict`.
-- **Leave-one-covariate-out**, as info: a loop that drops the loop's feature or group with `[c for c in cols if c not in group]` or `X.drop(columns=group)` and refits. A loop that also reads the dropped column, as iterative imputation does, is left alone.
+- **Leave-one-covariate-out**: a loop that drops the loop's feature or group with `[c for c in cols if c not in group]` or `X.drop(columns=group)` and refits. A loop that also reads the dropped column, as iterative imputation does, is left alone.
 
 ## How to fix it
 

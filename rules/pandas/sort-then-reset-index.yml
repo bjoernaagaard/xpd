@@ -1,6 +1,6 @@
 id: sort-then-reset-index
 language: python
-severity: info
+severity: warning
 message: Pass ignore_index=True to $M instead of calling reset_index(drop=True) afterwards.
 rule:
   pattern: $X.$M($$$A).reset_index(drop=True)
@@ -23,7 +23,7 @@ metadata: { fix: unsafe, until: "2.0" }
 ---
 id: sort-then-reset-index
 language: python
-severity: info
+severity: warning
 message: Pass ignore_index=True to $M instead of calling reset_index(drop=True) afterwards.
 rule:
   pattern: $X.$M($$$A).reset_index(drop=True)
@@ -49,7 +49,7 @@ metadata:
 ---
 id: sort-then-reset-index
 language: python
-severity: info
+severity: warning
 message: Pass ignore_index=True to $M instead of calling reset_index(drop=True) afterwards.
 rule:
   pattern: $X.$M($$$A).reset_index(drop=True)
@@ -72,7 +72,7 @@ metadata: { fix: unsafe, since: "2.0" }
 ---
 id: sort-then-reset-index
 language: python
-severity: info
+severity: warning
 message: Pass ignore_index=True to $M instead of calling reset_index(drop=True) afterwards.
 rule:
   pattern: $X.$M($$$A).reset_index(drop=True)
@@ -98,7 +98,7 @@ metadata:
 ---
 id: sort-then-reset-index
 language: python
-severity: info
+severity: warning
 message: Pass ignore_index=True to $M instead of calling reset_index(drop=True) afterwards.
 rule: { pattern: $X.$M().reset_index(drop=True) }
 constraints:
@@ -109,7 +109,7 @@ metadata: { fix: unsafe, until: "2.0" }
 ---
 id: sort-then-reset-index
 language: python
-severity: info
+severity: warning
 message: Pass ignore_index=True to $M instead of calling reset_index(drop=True) afterwards.
 rule: { pattern: $X.$M().reset_index(drop=True) }
 constraints:
@@ -123,7 +123,7 @@ metadata:
 ---
 id: sort-then-reset-index
 language: python
-severity: info
+severity: warning
 message: Pass ignore_index=True to $M instead of calling reset_index(drop=True) afterwards.
 rule: { pattern: $X.$M().reset_index(drop=True) }
 constraints:
@@ -134,7 +134,7 @@ metadata: { fix: unsafe, since: "2.0" }
 ---
 id: sort-then-reset-index
 language: python
-severity: info
+severity: warning
 message: Pass ignore_index=True to $M instead of calling reset_index(drop=True) afterwards.
 rule: { pattern: $X.$M().reset_index(drop=True) }
 constraints:

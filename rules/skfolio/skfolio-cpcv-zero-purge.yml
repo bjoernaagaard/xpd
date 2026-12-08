@@ -1,6 +1,6 @@
 id: skfolio-cpcv-zero-purge
 language: python
-severity: info
+severity: warning
 message: Both skfolio combinatorial validation gaps are zero. If observations or labels overlap across a fold boundary,
   size purged_size and embargo_size for that overlap.
 rule:

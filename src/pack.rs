@@ -28,9 +28,11 @@ use crate::syntax::Root;
 use crate::venv::Distributions;
 use crate::version::Version;
 
-/// Every package check reports at this severity.
+/// Every package check reports at this severity. A package check is advice about the
+/// environment that no code edit fixes, so it stays below `warning` and never fails
+/// `--fail-on warning` or `--strict-clean`.
 pub(crate) const PACKAGE_CHECK_SEVERITY: crate::severity::Severity =
-    crate::severity::Severity::Warning;
+    crate::severity::Severity::Info;
 
 /// The folder of the published rule pages, one page for each pack and each rule in it.
 const RULES_URL: &str = concat!(env!("CARGO_PKG_HOMEPAGE"), "rules/");
@@ -1199,9 +1201,36 @@ pub struct EmbeddedRuleDocFact {
     pub rule_path: String,
     pub rule_id: String,
     pub pack_module: String,
-    pub is_error: bool,
+    /// The declared severity: `error`, `warning`, `info` or `hint`.
+    pub severity: &'static str,
+    /// The `metadata.style` mark of the document, as `house`, when it has one.
+    pub style: Option<&'static str>,
+    /// Whether the document declares a `refactorBrief` fix plan.
+    pub has_refactor_brief: bool,
     pub has_unindexed_ast_root: bool,
     pub has_empty_or_generic_tokens: bool,
+}
+
+/// The severity every package check of a pack manifest reports at, as `info`, `warning`, ...
+#[must_use]
+pub fn package_check_severity() -> &'static str {
+    PACKAGE_CHECK_SEVERITY.as_str()
+}
+
+/// The `<module>/<id>` of every package check in the embedded pack manifests.
+///
+/// # Errors
+///
+/// Returns an error if an embedded pack fails to compile.
+pub fn embedded_package_check_ids() -> Result<Vec<String>> {
+    Ok(embedded()?
+        .iter()
+        .flat_map(|pack| {
+            pack.package_checks
+                .iter()
+                .map(|check| format!("{}/{}", pack.module, check.id))
+        })
+        .collect())
 }
 
 /// Compiles every embedded rule document and extracts admission facts keyed by `<path>#<index>`.
@@ -1252,7 +1281,17 @@ pub fn embedded_rule_doc_facts() -> Result<Vec<EmbeddedRuleDocFact>> {
                     rule_path: file.path.to_owned(),
                     rule_id: format!("{}/{}", rule.id.package(), rule.id.name()),
                     pack_module: source.module.to_owned(),
-                    is_error: rule.config.severity == Severity::Error,
+                    severity: match rule.config.severity {
+                        Severity::Error => "error",
+                        Severity::Warning => "warning",
+                        Severity::Info => "info",
+                        Severity::Hint => "hint",
+                        Severity::Off => "off",
+                    },
+                    style: rule.style.map(crate::style::Mark::as_str),
+                    has_refactor_brief: rule.fix_plan.as_ref().is_some_and(|plan| {
+                        plan.kind() == crate::fix_spec::FixPlanKind::RefactorBrief
+                    }),
                     has_unindexed_ast_root: rule.config.matcher.potential_kinds().is_none(),
                     has_empty_or_generic_tokens,
                 });

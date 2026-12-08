@@ -23,7 +23,7 @@ the following shares of the draws:
 | 1,000 draws of 200 entities and 8 periods, with an AR(1) regressor and an AR(1) error within each entity, both with coefficient 0.8 | 17.3% | 16.4% | 5.7% |
 | 300 entities and 3 periods, with errors that are heteroskedastic and unrelated over time | 22.4% | 7.1% | 5.0% |
 
-How far the default is off depends on the data, so the rule is info. It is the rule with the most
+How far the default is off depends on the data, so the rule is a warning and not an error. It is the rule with the most
 reports, 372 in 142 of the 950 public files. `BetweenOLS` has one row for each entity and
 `FamaMacBeth` has its own covariance, so both are left alone. A call that states `cov_type`, also
 as `"unadjusted"`, is left alone, because the choice is written out.

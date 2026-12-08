@@ -30,7 +30,7 @@ gaps:
 
 With `random_state=0` the two calls were equal in each row of the table, and a
 `NestedCVWrapper` with `shuffle=False` was equal too. A seed does not move the expected score,
-so the rule is info, as [`missing-random-state`](../sklearn/missing-random-state.md) of the scikit-learn
-pack is. A `NestedCVWrapper` given a splitter as `cv` is left alone, because the splitter
+but it changes the result of every run, so the rule is a warning, as
+[`missing-random-state`](../sklearn/missing-random-state.md) of the scikit-learn pack is. A `NestedCVWrapper` given a splitter as `cv` is left alone, because the splitter
 brings its own seed. A file that calls `np.random.seed` is left alone, because the encoders then
 draw from the global NumPy seed.

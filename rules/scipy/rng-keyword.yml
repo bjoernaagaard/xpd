@@ -1,6 +1,6 @@
 id: rng-keyword
 language: python
-severity: info
+severity: warning
 message: $F takes rng= since SciPy 1.15, and SciPy's docs say new code should pass rng instead of random_state=.
   The same integer gives different numbers under rng, so expect results to change. Keep random_state= if the code
   must also run on a SciPy older than 1.15, where rng= raises TypeError.
@@ -99,7 +99,7 @@ metadata: {fix: unsafe, since: '1.15'}
 ---
 id: rng-keyword
 language: python
-severity: info
+severity: warning
 message: $F takes rng= since SciPy 1.15, and SciPy's docs say new code should pass rng instead of random_state=.
   The same integer gives different numbers under rng, so expect results to change. Keep random_state= if the code
   must also run on a SciPy older than 1.15, where rng= raises TypeError.
@@ -222,7 +222,7 @@ metadata: {fix: unsafe, since: '1.15'}
 ---
 id: rng-keyword
 language: python
-severity: info
+severity: warning
 message: $F takes rng= since SciPy 1.15, and SciPy's docs say new code should pass rng instead of random_state=.
   The same integer gives different numbers under rng, so expect results to change. Keep random_state= if the code
   must also run on a SciPy older than 1.15, where rng= raises TypeError.
@@ -325,7 +325,7 @@ metadata: {fix: unsafe, since: '1.15'}
 ---
 id: rng-keyword
 language: python
-severity: info
+severity: warning
 message: $F takes rng= since SciPy 1.15, and SciPy's docs say new code should pass rng instead of random_state=.
   The same integer gives different numbers under rng, so expect results to change. Keep random_state= if the code
   must also run on a SciPy older than 1.15, where rng= raises TypeError.
@@ -424,7 +424,7 @@ metadata: {fix: unsafe, since: '1.15'}
 ---
 id: rng-keyword
 language: python
-severity: info
+severity: warning
 message: $F takes rng= since SciPy 1.15, and SciPy's docs say new code should pass rng instead of random_state=.
   The same integer gives different numbers under rng, so expect results to change. Keep random_state= if the code
   must also run on a SciPy older than 1.15, where rng= raises TypeError.
@@ -571,7 +571,7 @@ metadata: {fix: unsafe, since: '1.15'}
 ---
 id: rng-keyword
 language: python
-severity: info
+severity: warning
 message: $F takes rng= since SciPy 1.15, and SciPy's docs say new code should pass rng instead of seed=. The same
   integer gives different numbers under rng, so expect results to change. Keep seed= if the code must also run on
   a SciPy older than 1.15, where rng= raises TypeError.
@@ -694,7 +694,7 @@ metadata: {fix: unsafe, since: '1.15'}
 ---
 id: rng-keyword
 language: python
-severity: info
+severity: warning
 message: $F takes rng= since SciPy 1.15, and SciPy's docs say new code should pass rng instead of seed=. The same
   integer gives different numbers under rng, so expect results to change. Keep seed= if the code must also run on
   a SciPy older than 1.15, where rng= raises TypeError.
@@ -793,7 +793,7 @@ metadata: {fix: unsafe, since: '1.15'}
 ---
 id: rng-keyword
 language: python
-severity: info
+severity: warning
 message: $F takes rng= since SciPy 1.15, and SciPy's docs say new code should pass rng instead of seed=. The same
   integer gives different numbers under rng, so expect results to change. Keep seed= if the code must also run on
   a SciPy older than 1.15, where rng= raises TypeError.
@@ -892,7 +892,7 @@ metadata: {fix: unsafe, since: '1.15'}
 ---
 id: rng-keyword
 language: python
-severity: info
+severity: warning
 message: $F takes rng= since SciPy 1.15, and SciPy's docs say new code should pass rng instead of seed=. The same
   integer gives different numbers under rng, so expect results to change. Keep seed= if the code must also run on
   a SciPy older than 1.15, where rng= raises TypeError.
@@ -1015,7 +1015,7 @@ metadata: {fix: unsafe, since: '1.15'}
 ---
 id: rng-keyword
 language: python
-severity: info
+severity: warning
 message: $F takes rng= since SciPy 1.15, and SciPy's docs say new code should pass rng instead of seed=. The same
   integer gives different numbers under rng, so expect results to change. Keep seed= if the code must also run on
   a SciPy older than 1.15, where rng= raises TypeError.

@@ -1010,7 +1010,7 @@ fn check_rule_admission() -> Result<()> {
                 ));
             }
         }
-        if fact.is_error {
+        if fact.severity == "error" {
             seen_errors.insert(fact.doc_id.clone());
             if pinned_errors.contains(&fact.doc_id) {
                 continue;
@@ -1038,6 +1038,8 @@ fn check_rule_admission() -> Result<()> {
         }
     }
 
+    let tiers = check_severity_tiers(&ratchet, &ratchet_path, &facts, &mut failures)?;
+
     let seen_overlap = stance_overlaps(&root)?;
     for item in seen_overlap.difference(&pinned_overlap) {
         failures.push(format!(
@@ -1057,12 +1059,179 @@ fn check_rule_admission() -> Result<()> {
     }
 
     println!(
-        "rule admission: {} docs checked, {} unindexed_ast_rules, {} legacy_error_rules, {} admitted_error_rules, {} legacy_python_overlap, 0 failures",
+        "rule admission: {} docs checked, {} unindexed_ast_rules, {} legacy_error_rules, {} admitted_error_rules, {} legacy_python_overlap, {}, 0 failures",
         facts.len(),
         seen_unindexed.len(),
         seen_errors.len(),
         admitted_errors.len(),
-        seen_overlap.len()
+        seen_overlap.len(),
+        tiers
     );
     Ok(())
+}
+
+/// Reads an object of `rule -> justification` and rejects empty justifications.
+fn read_justified_rules(data: &Value, key: &str, path: &Path) -> Result<BTreeMap<String, String>> {
+    let map = data
+        .get(key)
+        .and_then(Value::as_object)
+        .with_context(|| format!("{}: `{key}` must be an object", path.display()))?;
+    let mut out = BTreeMap::new();
+    for (rule, why) in map {
+        let why = why.as_str().unwrap_or_default().trim();
+        ensure!(
+            !why.is_empty(),
+            "{}: `{key}.{rule}` needs a non-empty justification string",
+            path.display()
+        );
+        out.insert(rule.clone(), why.to_owned());
+    }
+    Ok(out)
+}
+
+/// Reads an object of `rule -> count`.
+fn read_rule_counts(data: &Value, key: &str, path: &Path) -> Result<BTreeMap<String, u64>> {
+    let map = data
+        .get(key)
+        .and_then(Value::as_object)
+        .with_context(|| format!("{}: `{key}` must be an object", path.display()))?;
+    map.iter()
+        .map(|(rule, count)| {
+            let count = count.as_u64().with_context(|| {
+                format!("{}: `{key}.{rule}` must be a whole number", path.display())
+            })?;
+            Ok((rule.clone(), count))
+        })
+        .collect()
+}
+
+/// The severity tier gate. `info` is for house style (`metadata.style: house`, a `warning` under
+/// `style = "strict"`) and the rules in `admitted_info_rules`; `hint` only for the rules in
+/// `admitted_hint_rules`. No rule mixes `info`/`hint` documents with `warning`/`error` ones, and
+/// `admitted_refactor_briefs` pins how many `refactorBrief` plans each rule declares: the count
+/// may only fall, and the pin must fall with it.
+fn check_severity_tiers(
+    ratchet: &Value,
+    ratchet_path: &Path,
+    facts: &[xpd::pack_admission::EmbeddedRuleDocFact],
+    failures: &mut Vec<String>,
+) -> Result<String> {
+    let admitted_info = read_justified_rules(ratchet, "admitted_info_rules", ratchet_path)?;
+    let admitted_hint = read_string_set(ratchet, "admitted_hint_rules", ratchet_path)?;
+    let pinned_briefs = read_rule_counts(ratchet, "admitted_refactor_briefs", ratchet_path)?;
+
+    let mut used_info = BTreeSet::new();
+    let mut seen_hint = BTreeSet::new();
+    let mut house = BTreeSet::new();
+    let mut briefs: BTreeMap<String, u64> = BTreeMap::new();
+    let mut severities: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+
+    for fact in facts {
+        let rule = fact.rule_id.as_str();
+        severities.entry(rule).or_default().insert(fact.severity);
+        if fact.has_refactor_brief {
+            *briefs.entry(fact.rule_id.clone()).or_default() += 1;
+        }
+        if fact.style == Some("house") {
+            house.insert(rule);
+            if fact.severity != "info" {
+                failures.push(format!(
+                    "severity_tiers: `{}` sets metadata.style: house at severity {}; house style is info (warning under style = \"strict\")",
+                    fact.doc_id, fact.severity
+                ));
+            }
+            continue;
+        }
+        match fact.severity {
+            "info" if admitted_info.contains_key(rule) => {
+                used_info.insert(fact.rule_id.clone());
+            }
+            "info" => failures.push(format!(
+                "severity_tiers: `{}` (`{rule}`) is info without metadata.style: house or an admitted_info_rules entry; make it warning",
+                fact.doc_id
+            )),
+            "hint" => {
+                seen_hint.insert(fact.rule_id.clone());
+                if !admitted_hint.contains(rule) {
+                    failures.push(format!(
+                        "severity_tiers: `{}` (`{rule}`) is hint without an admitted_hint_rules entry; make it warning",
+                        fact.doc_id
+                    ));
+                }
+            }
+            _ => {}
+        }
+    }
+
+    if xpd::pack_admission::package_check_severity() == "info" {
+        for id in xpd::pack_admission::embedded_package_check_ids()? {
+            if admitted_info.contains_key(&id) {
+                used_info.insert(id);
+            } else {
+                failures.push(format!(
+                    "severity_tiers: package check `{id}` is info without an admitted_info_rules entry"
+                ));
+            }
+        }
+    }
+
+    for (rule, levels) in &severities {
+        let quiet = levels.contains("info") || levels.contains("hint");
+        let loud = levels.contains("warning") || levels.contains("error");
+        if quiet && loud {
+            failures.push(format!(
+                "mixed_severity_docs: `{rule}` mixes {} documents; give every document one severity",
+                levels.iter().copied().collect::<Vec<_>>().join(" and ")
+            ));
+        }
+    }
+
+    for stale in admitted_info
+        .keys()
+        .filter(|rule| !used_info.contains(*rule))
+    {
+        failures.push(format!("admitted_info_rules: stale entry `{stale}`"));
+    }
+    for stale in admitted_hint.difference(&seen_hint) {
+        failures.push(format!("admitted_hint_rules: stale entry `{stale}`"));
+    }
+    check_refactor_brief_pins(&briefs, &pinned_briefs, failures);
+
+    Ok(format!(
+        "{} house rules, {} admitted_info_rules, {} admitted_hint_rules, {} admitted_refactor_briefs",
+        house.len(),
+        used_info.len(),
+        seen_hint.len(),
+        briefs.len()
+    ))
+}
+
+/// Fails when a rule's count of declared `refactorBrief` plans differs from its pin in
+/// `admitted_refactor_briefs`: a new or grown count needs a real fix, and a fallen count needs
+/// the pin lowered so it cannot grow back.
+fn check_refactor_brief_pins(
+    briefs: &BTreeMap<String, u64>,
+    pinned_briefs: &BTreeMap<String, u64>,
+    failures: &mut Vec<String>,
+) {
+    for (rule, &count) in briefs {
+        match pinned_briefs.get(rule) {
+            None => failures.push(format!(
+                "admitted_refactor_briefs: `{rule}` declares {count} refactorBrief plan(s) and is not pinned; ship a direct fix or a typed fixPlan"
+            )),
+            Some(&pin) if count > pin => failures.push(format!(
+                "admitted_refactor_briefs: `{rule}` grew from {pin} to {count} refactorBrief plan(s)"
+            )),
+            Some(&pin) if count < pin => failures.push(format!(
+                "admitted_refactor_briefs: `{rule}` fell from {pin} to {count} refactorBrief plan(s); lower the pin to {count}"
+            )),
+            Some(_) => {}
+        }
+    }
+    for stale in pinned_briefs
+        .keys()
+        .filter(|rule| !briefs.contains_key(*rule))
+    {
+        failures.push(format!("admitted_refactor_briefs: stale entry `{stale}`"));
+    }
 }

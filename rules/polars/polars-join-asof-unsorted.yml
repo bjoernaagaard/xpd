@@ -1,6 +1,6 @@
 id: polars-join-asof-unsorted
 language: python
-severity: info
+severity: warning
 message: An as-of join needs ascending join keys. Check that each input is sorted by the join key within
   each group.
 rule:

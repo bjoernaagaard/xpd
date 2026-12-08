@@ -1,6 +1,6 @@
 id: pickle-or-hdf-storage
 language: python
-severity: info
+severity: warning
 message: read_pickle runs what the file tells it to call, so a pickle from someone else can run any code. Parquet holds data only. to_parquet and read_parquet returned a frame equal to the one written, with every dtype, in a file 3.3 times smaller than the pickle, on 1,000,000 rows.
 rule:
   any:
@@ -17,7 +17,7 @@ metadata:
 ---
 id: pickle-or-hdf-storage
 language: python
-severity: info
+severity: warning
 message: HDF needs the PyTables package, and without it this call raised ImportError. to_parquet and read_parquet need only pyarrow, and returned a frame equal to the one written, with every dtype, on 1,000,000 rows.
 rule:
   any:

@@ -1,6 +1,6 @@
 id: cols-left-to-dtype
 language: python
-severity: info
+severity: warning
 message: $C() without cols encodes only text and category columns, so a numeric column that this ColumnTransformer hands it passes through as it is. A whole-number column of 5 values came back as 1 column. Pass cols="all" to encode every column it is given.
 rule:
   kind: call
@@ -13,7 +13,7 @@ metadata: { since: "2.10", fix: unsafe }
 ---
 id: cols-left-to-dtype
 language: python
-severity: info
+severity: warning
 message: $C() without cols encodes only text and category columns, so a numeric column that this ColumnTransformer hands it passes through as it is. A whole-number column of 5 values came back as 1 column. Pass cols="all" to encode every column it is given.
 rule:
   kind: call
@@ -30,7 +30,7 @@ metadata: { since: "2.10", fix: unsafe }
 ---
 id: cols-left-to-dtype
 language: python
-severity: info
+severity: warning
 message: $C() without cols encodes only text and category columns, so a numeric column that this ColumnTransformer hands it passes through as it is. A whole-number column of 5 values came back as 1 column. Pass cols="all" to encode every column it is given.
 rule:
   kind: call
@@ -51,7 +51,7 @@ metadata:
 ---
 id: cols-left-to-dtype
 language: python
-severity: info
+severity: warning
 message: $C() of category_encoders without cols encodes only text and category columns, so a numeric column that this ColumnTransformer hands it passes through as it is. A whole-number column of 5 values came back as 1 column. Pass cols="all", or use the scikit-learn class of the same name, which encodes every column it is given.
 rule:
   kind: call

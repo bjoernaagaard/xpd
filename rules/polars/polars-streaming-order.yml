@@ -1,6 +1,6 @@
 id: polars-streaming-order
 language: python
-severity: info
+severity: warning
 message: Polars 2.0 made streaming the default for lazy queries. Sort on the keys that define the required
   order before taking a positional slice.
 rule:

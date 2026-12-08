@@ -1,6 +1,6 @@
 id: auc-from-labels
 language: python
-severity: info
+severity: warning
 message: $F ranks the rows by score, and predict returns the class labels, which leaves two values to rank. Pass predict_proba(X)[:, 1] or decision_function(X).
 rule:
   pattern: $F($$$ARGS)
@@ -26,7 +26,7 @@ metadata:
 ---
 id: auc-from-labels
 language: python
-severity: info
+severity: warning
 message: $V holds the class labels that predict returned, and this metric ranks the rows by score. Pass predict_proba(X)[:, 1] or decision_function(X).
 rule:
   pattern: $V = $M.predict($$$X)
@@ -276,7 +276,7 @@ metadata: { fix: unsafe }
 ---
 id: auc-from-labels
 language: python
-severity: info
+severity: warning
 message: Column 0 of predict_proba is the probability of the first class, so this scores the model upside down. Write $M.predict_proba($$$X)[:, 1].
 rule:
   pattern: $F($$$ARGS)
@@ -305,7 +305,7 @@ metadata: { fix: unsafe }
 ---
 id: auc-from-labels
 language: python
-severity: info
+severity: warning
 message: Column 0 of predict_proba is the probability of the first class, so this scores the model upside down. Take column 1.
 rule:
   pattern: $F($$$ARGS)
@@ -321,7 +321,7 @@ metadata:
 ---
 id: auc-from-labels
 language: python
-severity: info
+severity: warning
 message: make_scorer calls predict by default, so $F ranks the class labels. Pass response_method=("decision_function", "predict_proba"), or use scoring="$NAME".
 rule:
   kind: call

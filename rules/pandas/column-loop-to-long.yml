@@ -1,6 +1,6 @@
 id: column-loop-to-long
 language: python
-severity: info
+severity: warning
 message: This builds one frame per column and stacks them. melt does that in one call, as in df.melt(id_vars=["id"], value_vars=columns, var_name="year", value_name="sales"). For 20 columns it gave the same rows in the same order and ran 1.4 times faster.
 rule:
   kind: list_comprehension
@@ -35,7 +35,7 @@ metadata:
 ---
 id: column-loop-to-long
 language: python
-severity: info
+severity: warning
 message: This builds one frame per column and stacks them. melt does that in one call, as in df.melt(id_vars=["id"], value_vars=columns, var_name="year", value_name="sales"). For 20 columns it gave the same rows in the same order and ran 1.4 times faster.
 rule:
   kind: for_statement

@@ -1,6 +1,6 @@
 id: unread-history
 language: python
-severity: info
+severity: warning
 message: save_history=True keeps a deep copy of the algorithm for every generation, and this file never reads history. A run of 200 generations with 100 solutions took 2.6 times as long, and its result pickled to 20.3 MB against 0.13 MB, with the same F. Drop save_history, or record the values you need in a Callback.
 rule:
   kind: keyword_argument

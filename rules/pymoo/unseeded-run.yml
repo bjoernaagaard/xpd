@@ -1,6 +1,6 @@
 id: unseeded-run
 language: python
-severity: info
+severity: warning
 message: minimize without seed starts from a new random state on every run, and two runs returned different fronts. Pass seed, such as seed=1, to get the same result again.
 rule:
   kind: call

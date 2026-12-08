@@ -1,6 +1,6 @@
 id: unseeded-random-estimator
 language: python
-severity: info
+severity: warning
 ignores: ["**/tests/**", "**/test_*.py", "**/*_test.py", "**/conftest.py"]
 message: $C without random_state draws new numbers on every call, so two calls on one fitted object gave different results. Pass random_state= to make the run repeatable.
 rule:

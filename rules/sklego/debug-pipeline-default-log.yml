@@ -1,6 +1,6 @@
 id: debug-pipeline-default-log
 language: python
-severity: info
+severity: warning
 message: log_callback="default" logs at level INFO, which Python hides until logging is set up, so the pipeline printed 0 characters. Call logging.basicConfig(level=logging.INFO) first, or pass a callback that prints.
 rule:
   kind: keyword_argument

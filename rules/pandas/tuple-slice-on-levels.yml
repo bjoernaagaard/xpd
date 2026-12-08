@@ -15,7 +15,7 @@ transform:
   NEW:
     replace: { source: $INNER, replace: 'slice\(None\)', by: ":" }
 fix: pd.IndexSlice[$NEW]
-metadata: { fix: safe }
+metadata: { style: house, fix: safe }
 ---
 id: tuple-slice-on-levels
 language: python
@@ -54,7 +54,7 @@ transform:
   NEW:
     substring: { source: $COLONS, startChar: 1, endChar: -1 }
 fix: pd.IndexSlice[$NEW]
-metadata: { fix: safe }
+metadata: { style: house, fix: safe }
 ---
 id: tuple-slice-on-levels
 language: python
@@ -74,6 +74,7 @@ utils:
       - not: { any: [{ pattern: slice($A) }, { pattern: 'slice($A, $B)' }, { pattern: 'slice($A, $B, $C)' }] }
       - has: { field: arguments, has: { any: [{ kind: keyword_argument }, { kind: list_splat }, { kind: dictionary_splat }] } }
 metadata:
+  style: house
   fixPlan:
     kind: replaceNode
     example: "pd.IndexSlice[:, :]"

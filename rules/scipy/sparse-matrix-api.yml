@@ -1,6 +1,6 @@
 id: sparse-matrix-api
 language: python
-severity: info
+severity: warning
 message: $N builds a sparse matrix, and SciPy's docstring for it says the sparse matrix interface is expected to be deprecated. Write $ARR in new code, and check the code that uses it, because * and ** work elementwise on a sparse array and a row slice of one is 1-D.
 rule:
   pattern: $M.$N
@@ -48,7 +48,7 @@ utils:
 ---
 id: sparse-matrix-api
 language: python
-severity: info
+severity: warning
 message: $N builds a sparse matrix, and SciPy's docstring for it says the sparse matrix interface is expected to be deprecated. Write $ARR in new code, and check the code that uses it, because * and ** work elementwise on a sparse array and a row slice of one is 1-D.
 rule:
   kind: call
@@ -98,7 +98,7 @@ utils:
 ---
 id: sparse-matrix-api
 language: python
-severity: info
+severity: warning
 message: $N returns a sparse matrix, and its SciPy docstring encourages $NEW, which returns a sparse array. Write $NEW, whose arguments differ, and check the code that uses the result.
 rule:
   kind: call

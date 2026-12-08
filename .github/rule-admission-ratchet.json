@@ -1360,5 +1360,52 @@
       "justification": "Safe twin of frame-append rewriting to pd.concat([a, b], ignore_index=...): fires only when src/frames.rs proves both the receiver and the argument DataFrames and the module imports pandas as pd, where DataFrame.append was concat of the two; the unsafe original carries unlessFrame so each match reports once.",
       "negative_sample": "samples/pandas/alignment.py"
     }
+  },
+  "admitted_info_rules": {
+    "pandas/missing-pyarrow": "Package check about the environment: no code edit fixes it, so it must not fail --fail-on warning or --strict-clean.",
+    "pandas/missing-bottleneck": "Package check about the environment: no code edit fixes it, so it must not fail --fail-on warning or --strict-clean.",
+    "pandas/missing-plotly": "Package check about the environment: no code edit fixes it, so it must not fail --fail-on warning or --strict-clean.",
+    "pandas/missing-pandas-stubs": "Package check about the environment: no code edit fixes it, so it must not fail --fail-on warning or --strict-clean."
+  },
+  "admitted_hint_rules": [
+    "harden/flaky-test-heuristic",
+    "untangle/orphaned-module",
+    "untangle/single-use-module",
+    "untangle/single-use-wrapper"
+  ],
+  "admitted_refactor_briefs": {
+    "arch/arch-unseeded-draws": 1,
+    "cvxpy/solve-result-as-status": 1,
+    "mapie/prefit-estimator-not-fitted": 1,
+    "mapie/refit-per-confidence-level": 1,
+    "numpy/axis-reduce-loop": 4,
+    "numpy/file-roundtrip": 2,
+    "numpy/mask-per-label": 2,
+    "numpy/numpy-import-alias": 2,
+    "numpy/random-draw-loop": 1,
+    "numpy/recurrence-loop": 1,
+    "pandas/column-loop-to-long": 2,
+    "pandas/pickle-or-hdf-storage": 2,
+    "pandas/row-loop": 3,
+    "pandas/zip-over-columns": 1,
+    "plotly/dual-y-axis": 2,
+    "python/comprehension-among-arguments": 1,
+    "python/comprehension-merges-dicts": 1,
+    "python/comprehension-multi-line": 1,
+    "python/comprehension-two-fors": 1,
+    "python/default-only-subclass": 1,
+    "python/deprecated-without-decorator": 1,
+    "python/multi-line-call-argument": 1,
+    "python/pass-through-function": 1,
+    "python/symbol-alias": 1,
+    "python/unpacked-comprehension": 1,
+    "sklearn/cross-val-on-fitted-data": 5,
+    "sklearn/cross-val-score-per-metric": 4,
+    "sklearn/fit-before-split": 6,
+    "sklearn/manual-cv-loop": 6,
+    "sklearn/manual-importance-loop": 3,
+    "untangle/duplicate-definition": 1,
+    "untangle/single-use-wrapper": 1,
+    "xgboost/quantile-eval-without-train-ref": 1
   }
 }

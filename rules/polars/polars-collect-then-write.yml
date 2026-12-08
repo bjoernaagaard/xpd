@@ -1,6 +1,6 @@
 id: polars-collect-then-write
 language: python
-severity: info
+severity: warning
 message: Collect builds a DataFrame before writing. Use a matching sink when only the file is needed.
 rule:
   all:
@@ -23,7 +23,7 @@ metadata:
 ---
 id: polars-collect-then-write
 language: python
-severity: info
+severity: warning
 message: Collect builds a DataFrame before writing. Use a matching sink when only the file is needed.
 rule:
   kind: call

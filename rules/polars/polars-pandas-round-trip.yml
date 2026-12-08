@@ -1,6 +1,6 @@
 id: polars-pandas-round-trip
 language: python
-severity: info
+severity: warning
 message: A Polars to pandas to Polars round trip converts the data twice. Keep the original frame when
   no pandas operation is needed.
 rule:

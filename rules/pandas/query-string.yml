@@ -1,6 +1,6 @@
 id: query-string
 language: python
-severity: info
+severity: warning
 message: A query string hides column names from editors, type checkers and xpd. Write the condition as an expression, such as df.loc[(pd.col("a") > 50) & (pd.col("b") < 0)].
 rule: { pattern: $X.query($S) }
 constraints:

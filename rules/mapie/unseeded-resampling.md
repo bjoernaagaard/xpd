@@ -24,7 +24,8 @@ The seed is not in the file. Run `xpd check --fix --unsafe-fixes` to apply the a
 
 Any fixed number makes the run repeatable, and 0 is only the example.
 
-The rule is info, because a seed doesn't move the expected coverage. Each form it names gave
+The rule is a warning, because a run without a seed can't be repeated, even though a seed
+doesn't move the expected coverage. Each form it names gave
 another result in two fresh runs and the same result with `random_state`.
 
 The cross classes shuffle their folds when `cv` is a number, which is the default. They gave the

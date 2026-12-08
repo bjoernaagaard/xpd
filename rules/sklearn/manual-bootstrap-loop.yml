@@ -1,6 +1,6 @@
 id: manual-bootstrap-loop
 language: python
-severity: info
+severity: warning
 message: This refits on one bootstrap sample of rows $IDX per pass. BaggingRegressor or BaggingClassifier(est, n_estimators=n_boot, bootstrap=True, n_jobs=-1) fits the same resampled clones in parallel, with the rows of each in estimators_samples_, and scipy.stats.bootstrap(data, statistic, vectorized=True) gives a confidence interval of a statistic without the loop.
 rule:
   kind: for_statement
@@ -28,7 +28,7 @@ metadata:
 ---
 id: manual-bootstrap-loop
 language: python
-severity: info
+severity: warning
 message: This refits on one bootstrap sample $IDX per pass. BaggingRegressor or BaggingClassifier(est, n_estimators=n_boot, bootstrap=True, n_jobs=-1) fits the same resampled clones in parallel, and scipy.stats.bootstrap(data, statistic, vectorized=True) gives a confidence interval of a statistic without the loop.
 rule:
   kind: for_statement

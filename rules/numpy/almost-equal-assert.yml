@@ -1,6 +1,6 @@
 id: almost-equal-assert
 language: python
-severity: info
+severity: warning
 message: assert_almost_equal is on NumPy's not recommended list, and its default test is an absolute tolerance of 1.5e-7. Write $M.assert_allclose($A, $B, rtol=0, atol=1.5e-7).
 rule: { pattern: "$M.assert_almost_equal($A, $B)" }
 constraints:
@@ -12,7 +12,7 @@ metadata: { fix: unsafe }
 ---
 id: almost-equal-assert
 language: python
-severity: info
+severity: warning
 message: assert_almost_equal is on NumPy's not recommended list, and decimal=$D is an absolute tolerance of 1.5e-$D. Write $M.assert_allclose($A, $B, rtol=0, atol=1.5e-$D).
 rule: { pattern: "$M.assert_almost_equal($A, $B, $DECIMAL)" }
 constraints:
@@ -27,7 +27,7 @@ metadata: { fix: unsafe }
 ---
 id: almost-equal-assert
 language: python
-severity: info
+severity: warning
 message: assert_array_almost_equal is on NumPy's not recommended list, and its default test is an absolute tolerance of 1.5e-6. Write $M.assert_allclose($A, $B, rtol=0, atol=1.5e-6).
 rule: { pattern: "$M.assert_array_almost_equal($A, $B)" }
 constraints:
@@ -39,7 +39,7 @@ metadata: { fix: unsafe }
 ---
 id: almost-equal-assert
 language: python
-severity: info
+severity: warning
 message: assert_array_almost_equal is on NumPy's not recommended list, and decimal=$D is an absolute tolerance of 1.5e-$D. Write $M.assert_allclose($A, $B, rtol=0, atol=1.5e-$D).
 rule: { pattern: "$M.assert_array_almost_equal($A, $B, $DECIMAL)" }
 constraints:
@@ -54,7 +54,7 @@ metadata: { fix: unsafe }
 ---
 id: almost-equal-assert
 language: python
-severity: info
+severity: warning
 message: assert_almost_equal is on NumPy's not recommended list, and its default test is an absolute tolerance of 1.5e-7. Write assert_allclose($A, $B, rtol=0, atol=1.5e-7).
 rule:
   all:
@@ -70,7 +70,7 @@ metadata: { fix: unsafe }
 ---
 id: almost-equal-assert
 language: python
-severity: info
+severity: warning
 message: assert_array_almost_equal is on NumPy's not recommended list, and its default test is an absolute tolerance of 1.5e-6. Write assert_allclose($A, $B, rtol=0, atol=1.5e-6).
 rule:
   all:
@@ -86,7 +86,7 @@ metadata: { fix: unsafe }
 ---
 id: almost-equal-assert
 language: python
-severity: info
+severity: warning
 message: $F is on NumPy's not recommended list, and decimal=$D is an absolute tolerance of 1.5e-$D. Write assert_allclose($A, $B, rtol=0, atol=1.5e-$D).
 rule:
   all:
@@ -105,7 +105,7 @@ metadata: { fix: unsafe }
 ---
 id: almost-equal-assert
 language: python
-severity: info
+severity: warning
 message: $F is on NumPy's not recommended list. Write assert_allclose with rtol=0 and atol=1.5 * 10**-decimal, where decimal defaults to 7 for assert_almost_equal and 6 for assert_array_almost_equal.
 rule:
   pattern: $F($$$ARGS)
@@ -138,7 +138,7 @@ metadata:
 ---
 id: almost-equal-assert
 language: python
-severity: info
+severity: warning
 message: assert_approx_equal is on NumPy's not recommended list, and its default compares 7 significant digits. Write $M.assert_allclose($A, $B, rtol=1e-6).
 rule: { pattern: "$M.assert_approx_equal($A, $B)" }
 constraints:
@@ -150,7 +150,7 @@ metadata: { fix: unsafe }
 ---
 id: almost-equal-assert
 language: python
-severity: info
+severity: warning
 message: assert_approx_equal is on NumPy's not recommended list, and its default compares 7 significant digits. Write assert_allclose($A, $B, rtol=1e-6).
 rule:
   all:
@@ -166,7 +166,7 @@ metadata: { fix: unsafe }
 ---
 id: almost-equal-assert
 language: python
-severity: info
+severity: warning
 message: assert_approx_equal is on NumPy's not recommended list. Write assert_allclose with rtol set to the relative tolerance the test needs, such as rtol=1e-6 for 7 significant digits.
 rule:
   pattern: $F($$$ARGS)

@@ -1,6 +1,6 @@
 id: polars-eager-read-before-query
 language: python
-severity: info
+severity: warning
 message: Start this lazy query with a scan to enable projection and predicate pushdown. On 50,000 and
   500,000 Parquet rows the scan ran 4.64 and 32.60 times faster.
 rule:
@@ -53,7 +53,7 @@ metadata:
 ---
 id: polars-eager-read-before-query
 language: python
-severity: info
+severity: warning
 message: Start this lazy query with a scan to enable projection and predicate pushdown. On 50,000 and
   500,000 Parquet rows the scan ran 4.64 and 32.60 times faster.
 rule:

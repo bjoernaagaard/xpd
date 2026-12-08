@@ -1,6 +1,6 @@
 id: dense-identity-quad-form
 language: python
-severity: info
+severity: warning
 message: CVXPY quad_form with a dense identity allocates a square matrix for a sum of squares. Use cvxpy.sum_squares(x).
 rule:
   kind: call
@@ -45,7 +45,7 @@ metadata:
 ---
 id: dense-identity-quad-form
 language: python
-severity: info
+severity: warning
 message: CVXPY quad_form with a dense identity allocates a square matrix for a sum of squares. Use cvxpy.sum_squares(x).
 rule:
   kind: call
@@ -91,7 +91,7 @@ metadata:
 ---
 id: dense-identity-quad-form
 language: python
-severity: info
+severity: warning
 message: CVXPY quad_form with a dense identity allocates a square matrix for a sum of squares. Use cvxpy.sum_squares(x).
 rule:
   kind: call

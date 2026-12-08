@@ -54,5 +54,5 @@ report has wrong advice, on a placeholder bootstrap that a base class in arch's 
 builds and never draws from.
 
 `seed` is a keyword of the bootstraps, the tests and the distributions since arch 5.0, so every
-document carries `since: "5.0"`. The rule is info, because a seed does not move what the method
-estimates.
+document carries `since: "5.0"`. The rule is a warning, because an unseeded draw gives another result on every run, even
+though a seed does not move what the method estimates.

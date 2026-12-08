@@ -2,6 +2,7 @@ id: matplotlib-on-frame
 language: python
 severity: info
 metadata:
+  style: house
   fix: unsafe
   structuralFix: matplotlib-to-plotly
   fixImports: [px]
@@ -39,6 +40,7 @@ id: matplotlib-on-frame
 language: python
 severity: info
 metadata:
+  style: house
   fix: unsafe
   structuralFix: matplotlib-to-plotly
   fixImports: [px]
@@ -71,6 +73,7 @@ id: matplotlib-on-frame
 language: python
 severity: info
 metadata:
+  style: house
   fix: unsafe
   structuralFix: matplotlib-to-plotly
   fixImports: [px]

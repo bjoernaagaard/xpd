@@ -1,6 +1,6 @@
 id: polars-sequential-with-columns
 language: python
-severity: info
+severity: warning
 message: Chained with_columns calls may split work into separate steps. Combine independent expressions
   and keep later calls for expressions that use newly created columns.
 rule:
@@ -33,7 +33,7 @@ metadata:
 ---
 id: polars-sequential-with-columns
 language: python
-severity: info
+severity: warning
 message: Chained with_columns calls may split work into separate steps. Combine independent expressions
   and keep later calls for expressions that use newly created columns.
 rule:

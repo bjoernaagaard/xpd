@@ -22,4 +22,4 @@ With `--unsafe-fixes`, xpd uses a callback that prints the step type and elapsed
 Without the setup, fitting the pipeline printed 0 characters. After
 `logging.basicConfig(level=logging.INFO)` it logged one line for each step, such as
 `[StandardScaler()] shape=(400, 6) time=0s`. Logging may be set up in another module, so the rule
-is info.
+is a warning and not an error.

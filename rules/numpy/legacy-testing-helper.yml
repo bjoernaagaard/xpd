@@ -1,6 +1,6 @@
 id: legacy-testing-helper
 language: python
-severity: info
+severity: warning
 message: assert_ is the legacy form of the assert statement, which pytest rewrites to show the compared values. Write assert $X.
 rule:
   kind: expression_statement
@@ -14,7 +14,7 @@ metadata: { fix: unsafe }
 ---
 id: legacy-testing-helper
 language: python
-severity: info
+severity: warning
 message: assert_ is the legacy form of the assert statement, which pytest rewrites to show the compared values. Write assert $X, $MSG.
 rule:
   kind: expression_statement
@@ -28,7 +28,7 @@ metadata: { fix: unsafe }
 ---
 id: legacy-testing-helper
 language: python
-severity: info
+severity: warning
 message: assert_ is the legacy form of the assert statement, which pytest rewrites to show the compared values. Write assert ($X), with the parentheses, because the condition is on more than one line.
 rule:
   kind: expression_statement
@@ -42,7 +42,7 @@ metadata: { fix: unsafe }
 ---
 id: legacy-testing-helper
 language: python
-severity: info
+severity: warning
 message: assert_ is the legacy form of the assert statement, which pytest rewrites to show the compared values. Write assert ($X), ($MSG), with the parentheses, because the call is on more than one line.
 rule:
   kind: expression_statement
@@ -59,7 +59,7 @@ metadata: { fix: unsafe }
 ---
 id: legacy-testing-helper
 language: python
-severity: info
+severity: warning
 message: NumPy's testing guidelines prefer pytest.raises to $F. Write with pytest.raises(Error, match=...) around the call, and use match to pin the message.
 rule:
   pattern: $F($$$ARGS)

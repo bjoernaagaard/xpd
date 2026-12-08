@@ -1,6 +1,6 @@
 id: polars-map-without-return-dtype
 language: python
-severity: info
+severity: warning
 message: Polars may fail to infer the result type of a Python function. Pass return_dtype to declare the
   output type before collecting.
 rule:

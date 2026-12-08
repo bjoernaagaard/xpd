@@ -1,6 +1,6 @@
 id: polars-concat-in-loop
 language: python
-severity: info
+severity: warning
 message: Concatenating into the same frame on every iteration repeatedly grows the result. Collect the
   pieces and concatenate once.
 rule:

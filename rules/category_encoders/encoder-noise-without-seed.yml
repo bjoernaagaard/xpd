@@ -1,6 +1,6 @@
 id: encoder-noise-without-seed
 language: python
-severity: info
+severity: warning
 message: $C(randomized=True) adds noise from a new seed on every run, so the codes change from run to run. Pass random_state.
 rule:
   kind: call
@@ -24,7 +24,7 @@ metadata: { fix: unsafe }
 ---
 id: encoder-noise-without-seed
 language: python
-severity: info
+severity: warning
 message: $C(sigma=) adds noise from a new seed on every run, so the codes change from run to run. Pass random_state.
 rule:
   kind: call
@@ -48,7 +48,7 @@ metadata: { fix: unsafe }
 ---
 id: encoder-noise-without-seed
 language: python
-severity: info
+severity: warning
 message: NestedCVWrapper shuffles its folds with a new seed on every run, so the codes change from run to run. Pass random_state.
 rule:
   kind: call

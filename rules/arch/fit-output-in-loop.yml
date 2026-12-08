@@ -1,6 +1,6 @@
 id: fit-output-in-loop
 language: python
-severity: info
+severity: warning
 message: fit prints every iteration and a summary on each call, and this one runs in a loop. On arch 9.0.0, 20 fits printed 240 lines. Pass disp="off".
 rule:
   kind: call

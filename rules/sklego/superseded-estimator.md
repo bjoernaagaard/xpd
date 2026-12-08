@@ -28,7 +28,7 @@ A call that sets `check_X` is left alone. To replace `IdentityTransformer(check_
 
 `xpd check --fix --unsafe-fixes` applies the fixes of this rule. Check the result, because an unsafe fix can change what the code does.
 
-The severity is warning for the classes that warn, and info for `IdentityTransformer()`. The unsafe fix writes `FunctionTransformer()` for `IdentityTransformer()`, in a file that imports `FunctionTransformer` from `sklearn.preprocessing`. The step is then another class, whose parameters and repr differ. The other classes have no fix.
+The severity is warning for the classes that warn, and for `IdentityTransformer()`. The unsafe fix writes `FunctionTransformer()` for `IdentityTransformer()`, in a file that imports `FunctionTransformer` from `sklearn.preprocessing`. The step is then another class, whose parameters and repr differ. The other classes have no fix.
 
 xpd gives the other replacements as advice and doesn't apply them, because each one is another
 model with other parameter names. On 500 rows `QuantileRegression(quantile=0.8)` and

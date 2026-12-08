@@ -1,6 +1,6 @@
 id: stack-then-reset-index
 language: python
-severity: info
+severity: warning
 message: This builds a long frame whose new columns are named level_1 and 0. melt names them, as in $X.melt(id_vars=$K, var_name="year", value_name="sales"), and ran 2.9 times faster. It lists the values column by column, where stack lists them row by row.
 rule:
   pattern: $X.set_index($K).stack($$$S).reset_index($$$R)

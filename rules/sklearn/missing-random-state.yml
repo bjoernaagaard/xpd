@@ -1,6 +1,6 @@
 id: missing-random-state
 language: python
-severity: info
+severity: warning
 message: train_test_split shuffles with a new seed on every run, so the score changes from run to run. Pass random_state.
 rule:
   pattern: train_test_split($$$ARGS)
@@ -26,7 +26,7 @@ metadata: { fix: unsafe }
 ---
 id: missing-random-state
 language: python
-severity: info
+severity: warning
 message: $C draws random numbers with a new seed on every run, so the result changes from run to run. Pass random_state.
 rule:
   pattern: $C($$$ARGS)
@@ -58,7 +58,7 @@ metadata:
 ---
 id: missing-random-state
 language: python
-severity: info
+severity: warning
 message: $C with shuffle=True shuffles with a new seed on every run, so the folds change from run to run. Pass random_state.
 rule:
   pattern: $C($$$ARGS)
@@ -86,7 +86,7 @@ metadata: { fix: unsafe }
 ---
 id: missing-random-state
 language: python
-severity: info
+severity: warning
 message: $C with these arguments draws random numbers with a new seed on every run, so the result changes from run to run. Pass random_state.
 rule:
   pattern: $C($$$ARGS)
@@ -120,7 +120,7 @@ metadata:
 ---
 id: missing-random-state
 language: python
-severity: info
+severity: warning
 message: $C holds out a random validation part when it gets more than 10000 rows, so from that size the result changes from run to run. Pass random_state.
 rule:
   pattern: $C($$$ARGS)

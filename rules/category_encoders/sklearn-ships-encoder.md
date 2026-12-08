@@ -27,7 +27,7 @@ runs on one thread, category_encoders against scikit-learn:
 | `OrdinalEncoder` | 7.5 ms against 3.9 ms, 1.94 times | 47.0 ms against 28.1 ms, 1.67 times |
 | `TargetEncoder` | 18.5 ms against 6.5 ms, 2.83 times | 99.7 ms against 46.7 ms, 2.14 times |
 
-The two libraries do not return the same thing, so the rule is info and has no fix:
+The two libraries do not return the same thing, so the rule has no direct fix:
 
 - category_encoders returns a DataFrame with every column of the input. scikit-learn returns an
   array of the encoded columns, and a `ColumnTransformer` chooses the columns.

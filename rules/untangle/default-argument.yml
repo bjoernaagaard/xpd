@@ -1,6 +1,6 @@
 id: default-argument
 language: python
-severity: info
+severity: warning
 message: This keyword argument repeats the library's own default value.
 rule:
   kind: module

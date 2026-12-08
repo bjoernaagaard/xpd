@@ -1,6 +1,6 @@
 id: skfolio-metadata-routing-setup
 language: python
-severity: info
+severity: warning
 message: Check skfolio metadata routing for this parent fit. Enable routing when required by your scikit-learn configuration
   and request the key on the consuming estimator.
 rule:
@@ -48,7 +48,7 @@ metadata:
 ---
 id: skfolio-metadata-routing-setup
 language: python
-severity: info
+severity: warning
 message: Request implied_vol on the skfolio ImpliedCovariance estimator. Enabling routing alone can still raise
   UnsetMetadataPassedError.
 rule:

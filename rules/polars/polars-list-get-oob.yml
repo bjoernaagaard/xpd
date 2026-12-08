@@ -1,6 +1,6 @@
 id: polars-list-get-oob
 language: python
-severity: info
+severity: warning
 message: Polars raises ComputeError for an out-of-bounds list offset by default. Pass null_on_oob=True
   when shorter lists are expected.
 rule:
@@ -27,7 +27,7 @@ metadata:
 ---
 id: polars-list-get-oob
 language: python
-severity: info
+severity: warning
 message: Polars raises ComputeError for an out-of-bounds list offset by default. Pass null_on_oob=True
   when shorter lists are expected.
 rule:

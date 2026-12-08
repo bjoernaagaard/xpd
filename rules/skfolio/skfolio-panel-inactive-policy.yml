@@ -140,7 +140,7 @@ metadata:
 ---
 id: skfolio-panel-inactive-policy
 language: python
-severity: info
+severity: warning
 message: Check the skfolio AssetPanel fields outside active_mask. Raw numeric fields use InactivePolicy.MISSING,
   which rejected one finite inactive value in a two-asset example.
 rule:

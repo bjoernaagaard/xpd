@@ -1,6 +1,6 @@
 id: polars-categorical-vs-enum
 language: python
-severity: info
+severity: warning
 message: Categorical accepts every string label. Use Enum when you have a fixed list and want unknown
   labels to raise.
 rule:

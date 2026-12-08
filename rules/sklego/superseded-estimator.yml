@@ -46,7 +46,7 @@ metadata:
 ---
 id: superseded-estimator
 language: python
-severity: info
+severity: warning
 message: IdentityTransformer() returns its input, which scikit-learn's FunctionTransformer() also does. Both returned the same array. Write FunctionTransformer(). In a ColumnTransformer or FeatureUnion, "passthrough" also works.
 rule:
   pattern: $F()
