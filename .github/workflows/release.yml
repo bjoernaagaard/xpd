@@ -186,7 +186,7 @@ jobs:
       - name: Smoke-test the Linux arm64 wheel
         if: matrix.rust_target == 'aarch64-unknown-linux-gnu'
         run: |
-          docker run --rm --platform linux/arm64 -v "$PWD:/src:ro" -w /src \
+          podman run --rm --platform linux/arm64 -v "$PWD:/src:ro" -w /src \
             ghcr.io/astral-sh/uv:python3.13-bookworm-slim@sha256:d5e34701320b43e3f110543e96d8ee5e676b9a716d9f6868a0d02e525fd30ded \
             sh -ec 'wheel=$(ls dist/*.whl)
               uv run --isolated --no-project --with "$wheel" -- xpd check samples/good.py --format text
