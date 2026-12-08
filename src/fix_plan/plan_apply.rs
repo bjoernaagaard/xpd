@@ -522,6 +522,12 @@ impl PlanSpecResolver<'_> {
             .get(&(item.rule.clone(), item.range.start, item.range.end))
             .or_else(|| find_plan_spec(self.spec_lookup, &item.rule, item.kind))
             .cloned()
+            .or_else(|| {
+                (item.kind == "refactor-brief").then(|| FixPlanSpec::RefactorBrief {
+                    contract: item.message.clone(),
+                    verify: None,
+                })
+            })
             .with_context(|| {
                 format!(
                     "rule `{}` has no fixPlan specification of kind `{}`",

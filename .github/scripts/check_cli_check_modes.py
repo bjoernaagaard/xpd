@@ -226,6 +226,80 @@ def check_plan_mode(binary: str, env: dict[str, str], errors: list[str]) -> None
             errors.append(f"`xpd check --apply-plan -` did not rewrite `pd.merge`: {applied}")
 
 
+DUPLICATE_TOTAL = '''"""Totals for {noun}s."""
+
+
+def {noun}_total({items}, {tax}_rate, discount, currency):
+    """Sum the amounts, take off the discount and add {tax}."""
+    subtotal = 0.0
+    for entry in {items}:
+        if entry["quantity"] <= 0:
+            raise ValueError(f"bad quantity in {{entry['name']}}")
+        subtotal += entry["price"] * entry["quantity"]
+    subtotal -= min(discount, subtotal)
+    {tax} = subtotal * {tax}_rate
+    total = round(subtotal + {tax}, 2)
+    return {{"currency": currency, "total": total, "{tax}": round({tax}, 2)}}
+'''
+
+
+def check_plan_for_every_finding(binary: str, env: dict[str, str], errors: list[str]) -> None:
+    """A plan-only finding, cross-module ones included, is one `xpd plan` away from an answer."""
+    with tempfile.TemporaryDirectory(prefix="xpd-plan-every-") as tmp:
+        project = pathlib.Path(tmp)
+        (project / "pyproject.toml").write_text(
+            '[project]\nname = "pkg"\nversion = "0.1.0"\n', encoding="utf-8"
+        )
+        pkg = project / "src" / "pkg"
+        pkg.mkdir(parents=True)
+        (pkg / "__init__.py").write_text("", encoding="utf-8")
+        for module, noun, items, tax in (
+            ("a", "invoice", "lines", "tax"),
+            ("b", "order", "items", "vat"),
+        ):
+            (pkg / f"{module}.py").write_text(
+                DUPLICATE_TOTAL.format(noun=noun, items=items, tax=tax), encoding="utf-8"
+            )
+        (pkg / "__main__.py").write_text(
+            "from pkg.a import invoice_total\nfrom pkg.b import order_total\n\n"
+            'print(invoice_total([], 0.2, 0.0, "EUR"), order_total([], 0.2, 0.0, "EUR"))\n',
+            encoding="utf-8",
+        )
+        for args in (["init", "-q"], ["add", "-A"], ["commit", "-q", "--no-gpg-sign", "-m", "x"]):
+            run_cmd(
+                ["git", "-c", "user.name=g", "-c", "user.email=g@example.invalid", *args],
+                project,
+                env,
+            )
+        check = run_cmd([binary, "check", ".", "--format", "json"], project, env)
+        issues = json.loads(check.stdout).get("issues", [])
+        plan_only = {
+            (f"{i['package']}/{i['rule']}", i["file"].removeprefix("./"), i["line"])
+            for i in issues
+            if i.get("fix") is None and i.get("fix_plan")
+        }
+        if ("untangle/duplicate-definition", "src/pkg/a.py", 4) not in plan_only:
+            errors.append(
+                f"plan fixture: no plan-only duplicate-definition finding: {sorted(plan_only)}"
+            )
+            return
+        plan = run_cmd([binary, "plan", ".", "--format", "json"], project, env)
+        planned = {
+            (p["rule"], p["file"].removeprefix("./"), p["line"])
+            for p in json.loads(plan.stdout or "{}").get("plans", [])
+        }
+        missing = sorted(plan_only - planned)
+        if missing:
+            errors.append(f"`xpd plan` emitted no plan for plan-only findings: {missing}")
+        audit = run_cmd([binary, "check", ".", "--strict-clean", "--format", "json"], project, env)
+        step = (json.loads(audit.stdout or "{}").get("next") or {}).get("command", "")
+        if not step.startswith("xpd plan "):
+            errors.append(
+                f"strict-clean next.command is {step!r} though only plan-only findings block;"
+                " it should be `xpd plan`"
+            )
+
+
 def check_zero_dead_zone(binary: str, env: dict[str, str], errors: list[str]) -> None:
     res = run_cmd([binary, "check", "samples", "--unsafe-fixes", "--format", "json"], ROOT, env)
     if res.returncode not in (0, 1):
@@ -343,6 +417,7 @@ def main() -> int:
     check_convergence(binary, env, errors)
     check_workspace_modes(binary, env, errors)
     check_plan_mode(binary, env, errors)
+    check_plan_for_every_finding(binary, env, errors)
     check_zero_dead_zone(binary, env, errors)
     check_config_ref_preservation(binary, env, errors)
     for error in errors:

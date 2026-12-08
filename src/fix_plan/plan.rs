@@ -135,7 +135,7 @@ pub(crate) fn collect_plans_with_workspace(
         sources.push(source);
     }
     plans.extend(collect_package_check_plans(&workspace, &merged_calls)?);
-    plans.extend(collect_workspace_deletion_plans(
+    plans.extend(collect_workspace_plans(
         &workspace, paths, &files, &sources,
     )?);
     plans.sort_by(|a, b| (&a.file, a.range.start, &a.rule).cmp(&(&b.file, b.range.start, &b.rule)));
@@ -148,7 +148,9 @@ pub(crate) fn collect_plans_with_workspace(
     Ok((workspace, bundle))
 }
 
-fn collect_workspace_deletion_plans(
+/// Plans for the cross-module findings of the workspace pass: confirmed deletions, and a
+/// refactor brief for each finding that no rewrite settles, such as a duplicated definition.
+fn collect_workspace_plans(
     workspace: &Workspace,
     paths: &[PathBuf],
     files: &[PathBuf],
@@ -192,6 +194,12 @@ fn collect_workspace_deletion_plans(
                 }
                 found
             }
+            crate::fix_spec::FixPlanKind::RefactorBrief => {
+                out.extend(workspace_brief_plan(
+                    workspace, issue, &tree, file_hash, line, column,
+                ));
+                continue;
+            }
             _ => continue,
         };
         let rule_name = issue.id.to_string();
@@ -231,6 +239,83 @@ fn collect_workspace_deletion_plans(
         });
     }
     Ok(out)
+}
+
+/// A refactor-brief plan for a workspace finding, aimed at the definition on its line.
+fn workspace_brief_plan(
+    workspace: &Workspace,
+    issue: crate::report::Issue,
+    tree: &Root,
+    file_sha256: String,
+    line: usize,
+    column: usize,
+) -> Option<PlanItem> {
+    let node = statement_at_line(tree, line)?;
+    let rule = issue.id.to_string();
+    let range = node.range();
+    let (contract, verify) = workspace_brief(workspace, &issue);
+    let (holes, mut evidence, candidates) = refactor_brief_details(&node, &contract, Some(&verify));
+    evidence["places"] = json!(
+        issue
+            .related
+            .iter()
+            .map(|place| match place.position {
+                Some(pos) => format!("{}:{}", place.file.display(), pos.line),
+                None => place.file.display().to_string(),
+            })
+            .collect::<Vec<_>>()
+    );
+    Some(PlanItem {
+        plan_id: plan_id_for(&rule, &issue.file, &range),
+        kind: crate::fix_spec::FixPlanKind::RefactorBrief.as_str(),
+        rule,
+        file: issue.file,
+        file_sha256,
+        line,
+        column,
+        range,
+        message: issue.message,
+        holes,
+        evidence,
+        candidates,
+    })
+}
+
+/// The refactor contract and verify command for a workspace finding: the rule's own
+/// `refactorBrief`, or one written from its message.
+fn workspace_brief(workspace: &Workspace, issue: &crate::report::Issue) -> (String, String) {
+    let declared = workspace
+        .catalog
+        .packs
+        .iter()
+        .filter(|pack| pack.module == issue.id.package())
+        .flat_map(|pack| workspace.catalog.active_rules(pack))
+        .find(|rule| rule.id == issue.id)
+        .and_then(|rule| rule.fix_plan.clone());
+    let spec = match declared {
+        Some(spec @ FixPlanSpec::RefactorBrief { .. }) => spec,
+        _ => crate::fix_spec::rule_refactor_brief(&issue.id, &issue.message),
+    };
+    let FixPlanSpec::RefactorBrief { contract, verify } = spec else {
+        unreachable!("both arms build a refactor brief");
+    };
+    let verify = verify.unwrap_or_else(|| format!("xpd check . --rule {}", issue.id));
+    (contract, verify)
+}
+
+/// The definition or statement that starts on the 1-based `line`, outermost first.
+fn statement_at_line(tree: &Root, line: usize) -> Option<Node<'_>> {
+    let row = line.checked_sub(1)?;
+    tree.root().dfs().find(|node| {
+        node.start_pos().line() == row
+            && node.parent().is_some_and(|parent| {
+                matches!(
+                    parent.kind().as_ref(),
+                    "module" | "block" | "decorated_definition"
+                )
+            })
+            && node.kind() != "comment"
+    })
 }
 
 fn collect_package_check_plans(

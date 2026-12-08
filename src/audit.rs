@@ -56,6 +56,9 @@ struct CheckSummary {
     fresh: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
     resolved: Option<usize>,
+    /// Errors and warnings that carry only a fix plan, which `xpd plan` lists.
+    #[serde(skip)]
+    plan_only: usize,
 }
 
 /// One newly introduced issue (or blocking `check` error without `--since`).
@@ -121,6 +124,7 @@ struct SeverityCounts {
     warnings: usize,
     info: usize,
     hints: usize,
+    plan_only: usize,
 }
 
 impl AuditOptions {
@@ -244,6 +248,12 @@ fn summarize_issues(issues: &[Issue], tree: Tree<'_>) -> (Vec<IssueRecord>, Seve
             Severity::Hint => counts.hints += 1,
             Severity::Off => {}
         }
+        if matches!(issue.severity, Severity::Error | Severity::Warning)
+            && issue.fix.is_none()
+            && issue.fix_plan.is_some()
+        {
+            counts.plan_only += 1;
+        }
         let shown = tree.shown(&issue.file);
         let place = match issue.position {
             Some(Position { line, column }) => format!("{shown}:{line}:{column}"),
@@ -339,6 +349,7 @@ fn build_check_summary(
         warnings: counts.warnings,
         info: counts.info,
         hints: counts.hints,
+        plan_only: counts.plan_only,
         was,
         fresh,
         resolved,
