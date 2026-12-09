@@ -188,17 +188,20 @@ fn listed(lines: &[usize]) -> String {
 }
 
 /// The nodes below `node` that run in its own scope, without the bodies of the functions,
-/// classes and lambdas inside it.
+/// classes and lambdas inside it. Nested `def`/`class` nodes themselves are included because
+/// executing them binds their names in the enclosing scope.
 fn scope<'t>(node: &Node<'t>, nodes: &mut Vec<Node<'t>>) {
     for child in node.children() {
-        if matches!(
-            child.kind().as_ref(),
-            "function_definition" | "class_definition" | "lambda"
-        ) {
-            continue;
+        match child.kind().as_ref() {
+            "function_definition" | "class_definition" | "decorated_definition" => {
+                nodes.push(child);
+            }
+            "lambda" => {}
+            _ => {
+                nodes.push(child.clone());
+                scope(&child, nodes);
+            }
         }
-        nodes.push(child.clone());
-        scope(&child, nodes);
     }
 }
 
@@ -232,6 +235,14 @@ fn writes(node: &Node<'_>) -> Vec<String> {
         "delete_statement" | "global_statement" | "nonlocal_statement" => {
             for child in node.children() {
                 targets(&child, &mut names);
+            }
+        }
+        "function_definition" | "class_definition" => {
+            names.extend(node.field("name").map(|name| name.text().into_owned()));
+        }
+        "decorated_definition" => {
+            if let Some(def) = node.field("definition") {
+                names.extend(def.field("name").map(|name| name.text().into_owned()));
             }
         }
         "import_statement" | "import_from_statement" => {
@@ -725,6 +736,58 @@ fn guards_of(node: &Node<'_>, function: &Node<'_>) -> Vec<GuardFact> {
     facts
 }
 
+/// Collects alias pairs `(a, b)` where `a = b` or `for a in (b, ...):` binds `a` to an existing
+/// local referent so mutations through one name are visible to reads of the other.
+fn collect_aliases(nodes: &[Node<'_>]) -> Vec<(String, String)> {
+    let mut aliases = Vec::new();
+    for node in nodes {
+        match node.kind().as_ref() {
+            "assignment" => {
+                if let Some(left) = node.field("left").filter(|l| l.kind() == "identifier")
+                    && let Some(right) = node.field("right").filter(|r| r.kind() == "identifier")
+                {
+                    aliases.push((left.text().into_owned(), right.text().into_owned()));
+                }
+            }
+            "for_statement" | "for_in_clause" => {
+                if let Some(left) = node.field("left").filter(|l| l.kind() == "identifier")
+                    && let Some(right) = node
+                        .field("right")
+                        .filter(|r| matches!(r.kind().as_ref(), "tuple" | "list"))
+                {
+                    let lhs = left.text().into_owned();
+                    for item in right.named_children().filter(|c| c.kind() == "identifier") {
+                        aliases.push((lhs.clone(), item.text().into_owned()));
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    aliases
+}
+
+/// Closes `changed` symmetrically under `aliases` so mutating any alias marks its target written.
+fn expand_aliases(changed: &mut HashSet<String>, aliases: &[(String, String)]) {
+    loop {
+        let mut grew = false;
+        for (a, b) in aliases {
+            let has_a = changed.contains(a);
+            let has_b = changed.contains(b);
+            if has_a && !has_b {
+                changed.insert(b.clone());
+                grew = true;
+            } else if has_b && !has_a {
+                changed.insert(a.clone());
+                grew = true;
+            }
+        }
+        if !grew {
+            break;
+        }
+    }
+}
+
 /// Whether `inner` lies completely inside the byte range of `around`.
 fn within(inner: &Node<'_>, around: &Node<'_>) -> bool {
     let (inner, around) = (inner.range(), around.range());
@@ -809,6 +872,8 @@ struct Function<'t, 'x> {
     nodes: Vec<Node<'t>>,
     /// Each name the function changes, with the line of the change.
     writes: Vec<(String, usize)>,
+    /// Pairs of local names that may refer to the same object (`a = b`, `for a in (b, ...):`).
+    aliases: Vec<(String, String)>,
     /// File-level bindings imported from `itertools`.
     itertools_names: &'t HashSet<String>,
     /// What the calls of the file do besides return their value.
@@ -828,13 +893,21 @@ impl<'t, 'x> Function<'t, 'x> {
         let mut nodes = Vec::new();
         scope(&body, &mut nodes);
         let writes = (nodes.iter())
-            .flat_map(|inner| (writes(inner).into_iter()).map(|name| (name, line(inner))))
+            .flat_map(|inner| {
+                let mut names = writes(inner);
+                if inner.kind() == "call" {
+                    names.extend(effects.mutated_arg_names(inner));
+                }
+                names.into_iter().map(|name| (name, line(inner)))
+            })
             .collect();
+        let aliases = collect_aliases(&nodes);
         let mut function = Self {
             node,
             name,
             nodes,
             writes,
+            aliases,
             itertools_names,
             effects,
             calls: Vec::new(),
@@ -1129,15 +1202,28 @@ impl<'t, 'x> Function<'t, 'x> {
         None
     }
 
-    /// Returns the set of names written anywhere inside `repeating`, cached by its start byte.
+    /// Returns the set of names written anywhere inside `repeating`, cached by its start byte,
+    /// closed over callee-mutated arguments and local name aliases.
     fn loop_writes<'c>(
+        &self,
         repeating: &Node<'t>,
         cache: &'c mut HashMap<usize, HashSet<String>>,
     ) -> &'c HashSet<String> {
         cache.entry(repeating.range().start).or_insert_with(|| {
             let mut inside = vec![repeating.clone()];
             scope(repeating, &mut inside);
-            inside.iter().flat_map(writes).collect()
+            let mut changed: HashSet<String> = inside
+                .iter()
+                .flat_map(|node| {
+                    let mut names = writes(node);
+                    if node.kind() == "call" {
+                        names.extend(self.effects.mutated_arg_names(node));
+                    }
+                    names
+                })
+                .collect();
+            expand_aliases(&mut changed, &self.aliases);
+            changed
         })
     }
 
@@ -1171,7 +1257,7 @@ impl<'t, 'x> Function<'t, 'x> {
             if result_mutated_in_loop(call, &repeating) {
                 continue;
             }
-            let changed = Self::loop_writes(&repeating, loop_cache);
+            let changed = self.loop_writes(&repeating, loop_cache);
             if self.effects.reads(call).is_disjoint(changed) {
                 found.push((call.clone(), line(&repeating)));
             }
@@ -1329,7 +1415,9 @@ impl<'t, 'x> Function<'t, 'x> {
                     continue;
                 };
                 let linear_var = maybe_var
-                    && !Self::loop_writes(&repeating, loop_cache).contains(rhs.text().as_ref());
+                    && !self
+                        .loop_writes(&repeating, loop_cache)
+                        .contains(rhs.text().as_ref());
                 if linear_literal || linear_var {
                     let text = one_line(node);
                     if seen.insert((line(node), text.clone())) {
@@ -1362,7 +1450,7 @@ impl<'t, 'x> Function<'t, 'x> {
                 let Some(frame_name) = root_name(&frame) else {
                     continue;
                 };
-                let changed = Self::loop_writes(&repeating, loop_cache);
+                let changed = self.loop_writes(&repeating, loop_cache);
                 if changed.contains(&frame_name) {
                     continue;
                 }

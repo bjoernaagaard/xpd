@@ -321,6 +321,10 @@ struct Summary {
     effect: Effect,
     /// The names that its body reads from the scopes around it.
     free_reads: HashSet<String>,
+    /// Positional indices of parameters whose referent the body mutates in place.
+    mutated_params: HashSet<usize>,
+    /// Names of parameters whose referent the body mutates in place.
+    mutated_param_names: HashSet<String>,
     range: Range<usize>,
 }
 
@@ -396,6 +400,61 @@ impl<'t> Effects<'t> {
     pub(crate) fn local_definition(&self, call: &Node<'_>) -> Option<Range<usize>> {
         let start = self.local_def(call)?;
         self.defs.get(&start).map(Node::range)
+    }
+
+    /// Root names of arguments that `call` may mutate in place: either parameters that a
+    /// same-file callee mutates, or arguments of a bare statement call that is not known pure.
+    pub(crate) fn mutated_arg_names(&self, call: &Node<'_>) -> Vec<String> {
+        let Some(arguments) = call.field("arguments") else {
+            return Vec::new();
+        };
+        if let Some(summary) = self.local_summary(call) {
+            if summary.mutated_params.is_empty() && summary.mutated_param_names.is_empty() {
+                return Vec::new();
+            }
+            let mut out = Vec::new();
+            let mut pos = 0usize;
+            for arg in arguments.named_children() {
+                if arg.kind() == "keyword_argument" {
+                    if arg
+                        .field("name")
+                        .is_some_and(|n| summary.mutated_param_names.contains(n.text().as_ref()))
+                        && let Some(val) = arg.field("value")
+                    {
+                        out.extend(root_name(&val));
+                    }
+                } else {
+                    if summary.mutated_params.contains(&pos) {
+                        out.extend(root_name(&arg));
+                    }
+                    pos += 1;
+                }
+            }
+            return out;
+        }
+        let is_statement = call
+            .parent()
+            .is_some_and(|parent| parent.kind() == "expression_statement");
+        if !is_statement || self.call(call) == Effect::Pure {
+            return Vec::new();
+        }
+        let mut out = Vec::new();
+        for arg in arguments.named_children() {
+            let value = if arg.kind() == "keyword_argument" {
+                arg.field("value")
+            } else {
+                Some(arg)
+            };
+            if let Some(val) = value
+                && matches!(
+                    val.kind().as_ref(),
+                    "identifier" | "attribute" | "subscript"
+                )
+            {
+                out.extend(root_name(&val));
+            }
+        }
+        out
     }
 
     fn identifier_effect(&self, call: &Node<'_>, name: &str) -> Effect {
@@ -603,6 +662,8 @@ impl<'t> Effects<'t> {
         let summary = Rc::new(Summary {
             effect,
             free_reads,
+            mutated_params: own.mutated_params,
+            mutated_param_names: own.mutated_param_names,
             range: def.range(),
         });
         if complete {
@@ -620,11 +681,22 @@ impl<'t> Effects<'t> {
             free_reads: HashSet::new(),
             callees: Vec::new(),
             bound: HashSet::new(),
+            mutated_params: HashSet::new(),
+            mutated_param_names: HashSet::new(),
         };
         let Some(body) = def.field("body") else {
             facts.effect = Effect::Unknown;
             return facts;
         };
+        let ordered_params = def
+            .field("parameters")
+            .map(|params| ordered_parameter_names(&params))
+            .unwrap_or_default();
+        let param_index: HashMap<&str, usize> = ordered_params
+            .iter()
+            .enumerate()
+            .map(|(idx, name)| (name.as_str(), idx))
+            .collect();
         if let Some(params) = def.field("parameters") {
             facts.bound.extend(parameter_names(&params));
         }
@@ -639,32 +711,58 @@ impl<'t> Effects<'t> {
                     facts.effect = Effect::Effectful;
                 }
                 "assignment" | "augmented_assignment" => {
-                    if let Some(left) = node.field("left")
-                        && mutates_shared(&left, &owned)
-                    {
-                        facts.effect = Effect::Effectful;
+                    if let Some(left) = node.field("left") {
+                        if mutates_shared(&left, &owned) {
+                            facts.effect = Effect::Effectful;
+                        }
+                        if (node.kind() == "augmented_assignment"
+                            || matches!(left.kind().as_ref(), "attribute" | "subscript"))
+                            && let Some(root) = root_name(&left)
+                            && let Some(&idx) = param_index.get(root.as_str())
+                        {
+                            facts.mutated_params.insert(idx);
+                            facts.mutated_param_names.insert(root);
+                        }
                     }
                 }
                 "delete_statement" => {
-                    if node
-                        .named_children()
-                        .any(|target| mutates_shared(&target, &owned))
-                    {
-                        facts.effect = Effect::Effectful;
-                    }
-                }
-                "call" => match self.local_def(&node) {
-                    Some(callee) => {
-                        facts.callees.push(callee);
-                        let flagged = node.field("function").is_some_and(|function| {
-                            self.flagged(&node, &function, &function.text())
-                        });
-                        if flagged {
+                    for target in node.named_children() {
+                        if mutates_shared(&target, &owned) {
                             facts.effect = Effect::Effectful;
                         }
+                        if matches!(target.kind().as_ref(), "attribute" | "subscript")
+                            && let Some(root) = root_name(&target)
+                            && let Some(&idx) = param_index.get(root.as_str())
+                        {
+                            facts.mutated_params.insert(idx);
+                            facts.mutated_param_names.insert(root);
+                        }
                     }
-                    None => facts.effect = facts.effect.and(self.call_alone(&node)),
-                },
+                }
+                "call" => {
+                    if let Some(function) =
+                        node.field("function").filter(|f| f.kind() == "attribute")
+                        && let Some(root) = root_name(&function)
+                        && let Some(&idx) = param_index.get(root.as_str())
+                        && !called_method_name(&node)
+                            .is_some_and(|name| PURE_METHODS.contains(&name.as_str()))
+                    {
+                        facts.mutated_params.insert(idx);
+                        facts.mutated_param_names.insert(root);
+                    }
+                    match self.local_def(&node) {
+                        Some(callee) => {
+                            facts.callees.push(callee);
+                            let flagged = node.field("function").is_some_and(|function| {
+                                self.flagged(&node, &function, &function.text())
+                            });
+                            if flagged {
+                                facts.effect = Effect::Effectful;
+                            }
+                        }
+                        None => facts.effect = facts.effect.and(self.call_alone(&node)),
+                    }
+                }
                 "identifier" if !is_label(&node) => {
                     let name = node.text();
                     if !facts.bound.contains(name.as_ref()) {
@@ -686,6 +784,10 @@ struct DefFacts {
     callees: Vec<usize>,
     /// Its parameters and the names it binds, which a callee's free read does not escape.
     bound: HashSet<String>,
+    /// Positional indices of parameters mutated by this body.
+    mutated_params: HashSet<usize>,
+    /// Names of parameters mutated by this body.
+    mutated_param_names: HashSet<String>,
 }
 
 /// Whether the function whose plain-name call is `call` fills the module namespace, as a
@@ -933,6 +1035,28 @@ fn bound_targets(target: &Node<'_>, names: &mut HashSet<String>) {
             }
         }
     }
+}
+
+/// Positional parameter names of a `parameters` node in declaration order.
+fn ordered_parameter_names(params: &Node<'_>) -> Vec<String> {
+    let mut names = Vec::new();
+    for child in params.children() {
+        match child.kind().as_ref() {
+            "identifier" => names.push(child.text().into_owned()),
+            "default_parameter" | "typed_default_parameter" => {
+                if let Some(name) = child.field("name") {
+                    names.push(name.text().into_owned());
+                }
+            }
+            "typed_parameter" => {
+                if let Some(ident) = child.children().find(|n| n.kind() == "identifier") {
+                    names.push(ident.text().into_owned());
+                }
+            }
+            _ => {}
+        }
+    }
+    names
 }
 
 /// The parameter names of a `parameters` node.

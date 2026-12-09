@@ -238,6 +238,49 @@ def assigned_index_write(alloc_buffer, n, vals):
 def copied_templates(template, n):
     return [copy.deepcopy(template) for _ in range(n)]
 """,
+    "loop_writes_soundness.py": """\
+import math
+
+import numpy as np
+from scipy.integrate import quad
+
+
+def weighted_integrals(rates: list[float], end: float) -> float:
+    total = 0.0
+    for rate in rates:
+
+        def integrand(s: float, r: float = rate) -> float:
+            return math.exp(-r * s)
+
+        value, _ = quad(integrand, 0.0, end)
+        total += value
+    return total
+
+
+def deactivate(active: np.ndarray, done: np.ndarray) -> None:
+    active[done] = False
+
+
+def run(n: int, steps: int) -> int:
+    active = np.ones(n, dtype=bool)
+    total = 0
+    for step in range(steps):
+        idx = np.flatnonzero(active)
+        total += idx.size
+        deactivate(active, idx[: step % 2])
+    return total
+
+
+def drop_one_alias(costs: np.ndarray) -> list[float]:
+    kept_all = np.ones(costs.size, dtype=bool)
+    order = costs.argsort().tolist()
+    out = []
+    for kept in (kept_all,):
+        for drop in order:
+            kept[drop] = False
+            out.append(np.where(kept_all, costs, 0.0).sum().item())
+    return out
+""",
 }
 
 NOT_REPEATED = [
@@ -255,6 +298,7 @@ NOT_INVARIANT = [
     "closure_loop.py",
     "bagging.py",
     "mutated_factory_loop.py",
+    "loop_writes_soundness.py",
 ]
 REPEATED = [("repeated-call", "repeat.py"), ("repeated-mask", "repeat.py")]
 DIRECT_FIX = [
