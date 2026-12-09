@@ -509,6 +509,85 @@ def check_source_derived_name_matching(binary: str, env: dict[str, str], errors:
         )
 
 
+def check_untangle_file_mode(binary: str, env: dict[str, str], errors: list[str]) -> None:
+    """File-local untangle rules (`default-argument`, `duplicate-definition`) run on explicit files."""
+    with tempfile.TemporaryDirectory(prefix="xpd-untangle-file-gate-") as tmp:
+        project = pathlib.Path(tmp)
+        (project / "pyproject.toml").write_text(
+            '[project]\nname = "demo"\nversion = "0.1.0"\ndependencies = ["numpy"]\n',
+            encoding="utf-8",
+        )
+        src_dir = project / "src" / "demo"
+        src_dir.mkdir(parents=True)
+        defaults_py = src_dir / "defaults.py"
+        defaults_py.write_text(
+            "import numpy as np\n\n\n"
+            "def rank(values: np.ndarray, level: float) -> int:\n"
+            '    return np.searchsorted(np.sort(values), level, side="left").item()\n',
+            encoding="utf-8",
+        )
+        res = run_cmd(
+            [binary, "check", "src/demo/defaults.py", "--format", "json"],
+            project,
+            env,
+        )
+        if res.returncode not in (0, 1):
+            errors.append(
+                f"untangle file mode check failed: rc={res.returncode} stderr={res.stderr!r}"
+            )
+            return
+        issues = json.loads(res.stdout).get("issues", [])
+        rules = {(item.get("package"), item.get("rule")) for item in issues}
+        if ("untangle", "default-argument") not in rules:
+            errors.append(f"file mode missed `untangle/default-argument`: {issues}")
+        if ("untangle", "unreferenced") in rules:
+            errors.append(f"file mode unexpectedly reported `untangle/unreferenced`: {issues}")
+
+        fix_res = run_cmd(
+            [binary, "check", "src/demo/defaults.py", "--fix", "--format", "json"],
+            project,
+            env,
+        )
+        if fix_res.returncode != 0 or 'side="left"' in defaults_py.read_text(encoding="utf-8"):
+            errors.append(
+                f"file mode `--fix` did not fix `untangle/default-argument`: "
+                f"rc={fix_res.returncode} text={defaults_py.read_text(encoding='utf-8')!r}"
+            )
+
+        dups_py = src_dir / "dups.py"
+        dups_py.write_text(
+            DUPLICATE_TOTAL.format(noun="invoice", items="lines", tax="tax")
+            + "\n"
+            + DUPLICATE_TOTAL.format(noun="order", items="items", tax="vat"),
+            encoding="utf-8",
+        )
+        dup_res = run_cmd(
+            [binary, "check", "src/demo/dups.py", "--format", "json"],
+            project,
+            env,
+        )
+        dup_issues = json.loads(dup_res.stdout or "{}").get("issues", [])
+        dup_rules = {(item.get("package"), item.get("rule")) for item in dup_issues}
+        if ("untangle", "duplicate-definition") not in dup_rules:
+            errors.append(
+                f"file mode missed single-file `untangle/duplicate-definition`: {dup_issues}"
+            )
+        if ("untangle", "unreferenced") in dup_rules:
+            errors.append(
+                f"file mode unexpectedly reported `untangle/unreferenced` on dups: {dup_issues}"
+            )
+        plan_res = run_cmd(
+            [binary, "plan", "src/demo/dups.py", "--format", "json"],
+            project,
+            env,
+        )
+        plan_rules = {p.get("rule") for p in json.loads(plan_res.stdout or "{}").get("plans", [])}
+        if "untangle/duplicate-definition" not in plan_rules:
+            errors.append(
+                f"file mode `xpd plan` missed `untangle/duplicate-definition`: {plan_rules}"
+            )
+
+
 def main() -> int:
     drop_git_environment()
     default_xpd = (
@@ -526,6 +605,7 @@ def main() -> int:
     check_zero_dead_zone(binary, env, errors)
     check_config_ref_preservation(binary, env, errors)
     check_source_derived_name_matching(binary, env, errors)
+    check_untangle_file_mode(binary, env, errors)
     for error in errors:
         print(f"check gate: {error}", file=sys.stderr)
     print(f"check gate: 3-mode + workspace/plan + config-refs + dead-zone, {len(errors)} failures")

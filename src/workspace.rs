@@ -404,7 +404,8 @@ pub(crate) fn attach_workspace_rules(
         issue.fix == Some(Applicability::Unsafe)
             && crate::fix_spec::is_python_workspace_fix_rule(issue.id.package(), issue.id.name())
     });
-    if !has_dir && !has_py_ws_candidates {
+    let run_untangle = !files.is_empty() && crate::workspace_rules::has_active_rules(catalog);
+    if !run_untangle && !has_py_ws_candidates {
         return Ok(scanned);
     }
     let loaded;
@@ -455,7 +456,7 @@ pub(crate) fn attach_workspace_rules(
             );
         }
     }
-    if !has_dir {
+    if !run_untangle {
         return Ok(scanned);
     }
     let pass = crate::workspace_rules::run(root, paths, catalog, files, sources)?;

@@ -144,6 +144,13 @@ pub(crate) enum DefaultArgsMode {
     Skip,
 }
 
+/// Whether Stage B workspace evaluation covers the full project or only explicit files.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum WorkspaceScope {
+    FilesOnly,
+    FullProject,
+}
+
 /// Evaluates the surviving Stage B workspace rules (`unreferenced`, `import-cycle`,
 /// `default-argument`, `orphaned-module`, `single-use-module`) from cached per-file facts.
 pub(crate) fn evaluate_workspace_graph(
@@ -153,7 +160,69 @@ pub(crate) fn evaluate_workspace_graph(
     defaults: DefaultArgsMode,
 ) -> Result<Vec<WorkspaceDiagnostic>> {
     let findings = collect_workspace_findings(files, tree, listing, defaults)?;
-    Ok(findings
+    Ok(findings_to_diagnostics(findings))
+}
+
+/// Evaluates file-local `untangle/*` rules (`default-argument`, `duplicate-definition`) directly
+/// over explicitly passed files without walking the repository graph or git index.
+pub(crate) fn evaluate_file_local(
+    files: &[(String, SupportLang, &str)],
+    defaults: DefaultArgsMode,
+) -> Result<Vec<WorkspaceDiagnostic>> {
+    let mut findings = Vec::new();
+    let mut default_facts: Vec<(String, redundancy::DefaultArgFacts)> = Vec::new();
+    let mut lookalikes: Vec<(String, Vec<crate::lookalikes::Definition>)> = Vec::new();
+
+    for (shown, language, text) in files {
+        if *language != SupportLang::Python {
+            continue;
+        }
+        let root = syntax::parse_as(text, *language);
+        if defaults == DefaultArgsMode::Include {
+            default_facts.push((shown.clone(), redundancy::extract_default_arg_facts(&root)));
+        }
+        if crate::zones::classify_file_zone(std::path::Path::new(shown))
+            == crate::zones::Zone::Production
+        {
+            let defs = crate::lookalikes::definitions(&root.root());
+            if !defs.is_empty() {
+                lookalikes.push((shown.clone(), defs));
+            }
+        }
+    }
+
+    if !default_facts.is_empty() {
+        let default_inputs: Vec<(&str, Option<&str>, &redundancy::DefaultArgFacts)> = default_facts
+            .iter()
+            .map(|(shown, facts)| (shown.as_str(), None, facts))
+            .collect();
+        findings.extend(redundancy::default_arguments_from_facts(&default_inputs)?);
+    }
+
+    if !lookalikes.is_empty() {
+        let clone_inputs: Vec<(&str, &[crate::lookalikes::Definition])> = lookalikes
+            .iter()
+            .map(|(shown, defs)| (shown.as_str(), defs.as_slice()))
+            .collect();
+        for clone in crate::lookalikes::workspace_duplicate_findings(&clone_inputs) {
+            findings.push(Finding {
+                kind: UntangleKind::DuplicateDefinition,
+                places: clone
+                    .places
+                    .into_iter()
+                    .map(|(path, line)| FindingPlace::line(&path, line))
+                    .collect(),
+                evidence: clone.message,
+                symbol: Some(clone.symbol),
+            });
+        }
+    }
+
+    Ok(findings_to_diagnostics(findings))
+}
+
+fn findings_to_diagnostics(findings: Vec<Finding>) -> Vec<WorkspaceDiagnostic> {
+    findings
         .into_iter()
         .map(|finding| {
             let rule = match finding.kind {
@@ -177,7 +246,7 @@ pub(crate) fn evaluate_workspace_graph(
                 symbol: finding.symbol,
             }
         })
-        .collect())
+        .collect()
 }
 
 fn collect_workspace_findings(

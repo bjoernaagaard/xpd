@@ -24,7 +24,6 @@ impl Workspace {
         allowed: Applicability,
     ) -> Result<Report> {
         let mut total_fixed = scanned.fixed;
-        let has_dir = paths.iter().any(|p| self.root.join(p).is_dir());
         for _ in 0..4 {
             let has_python_ws_issue = allowed >= Applicability::Unsafe
                 && scanned.issues.iter().any(|issue| {
@@ -33,11 +32,9 @@ impl Workspace {
                         issue.id.name(),
                     )
                 });
-            let has_untangle_ws_issue = has_dir
-                && scanned.issues.iter().any(|issue| {
-                    issue.id.package() == "untangle"
-                        && issue.fix.is_some_and(|level| level <= allowed)
-                });
+            let has_untangle_ws_issue = scanned.issues.iter().any(|issue| {
+                issue.id.package() == "untangle" && issue.fix.is_some_and(|level| level <= allowed)
+            });
             if !has_python_ws_issue && !has_untangle_ws_issue {
                 break;
             }

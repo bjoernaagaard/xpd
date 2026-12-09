@@ -145,6 +145,11 @@ fn atomic_write(path: &Path, bytes: &[u8]) {
     }
 }
 
+/// Whether the catalog has any active `untangle/*` rules.
+pub(crate) fn has_active_rules(catalog: &Catalog) -> bool {
+    active_untangle_rules(catalog).is_some()
+}
+
 fn active_untangle_rules(catalog: &Catalog) -> Option<(&crate::pack::Pack, HashMap<&str, &Rule>)> {
     let pack = catalog.packs.iter().find(|p| p.module == "untangle")?;
     let rules: HashMap<&str, &Rule> = catalog
@@ -209,6 +214,8 @@ struct WorkspaceEntry<'a> {
 }
 
 /// Runs Stage B workspace rules over the already-collected `files` and `sources`.
+/// When `paths` contains only explicit files (no directory), evaluates file-local rules
+/// (`default-argument` and `duplicate-definition`) without scanning the repository graph.
 pub(crate) fn run(
     root: &Path,
     paths: &[PathBuf],
@@ -216,15 +223,33 @@ pub(crate) fn run(
     files: &[PathBuf],
     sources: &[Option<String>],
 ) -> Result<WorkspacePass> {
-    if !paths.iter().any(|path| root.join(path).is_dir()) || files.is_empty() {
+    if files.is_empty() {
         return Ok(WorkspacePass::default());
     }
     let Some((pack, active_rules)) = active_untangle_rules(catalog) else {
         return Ok(WorkspacePass::default());
     };
+    let has_dir = paths.iter().any(|path| root.join(path).is_dir());
     let (entries, by_shown) = collect_workspace_entries(files, sources);
     if entries.is_empty() {
         return Ok(WorkspacePass::default());
+    }
+    if !has_dir {
+        if !active_rules.contains_key("default-argument")
+            && !active_rules.contains_key("duplicate-definition")
+        {
+            return Ok(WorkspacePass::default());
+        }
+        return run_file_local_entries(
+            root,
+            pack,
+            catalog,
+            &active_rules,
+            files,
+            sources,
+            &entries,
+            &by_shown,
+        );
     }
     let rules_fp = compute_rules_fingerprint(catalog, &active_rules);
     let keyed_refs: Vec<(&str, &str)> = entries
@@ -326,6 +351,7 @@ pub(crate) fn run_in_memory(
     catalog: &Catalog,
     files: &[PathBuf],
     sources: &[Option<String>],
+    scope: untangle::WorkspaceScope,
 ) -> Result<WorkspacePass> {
     if files.is_empty() {
         return Ok(WorkspacePass::default());
@@ -336,6 +362,23 @@ pub(crate) fn run_in_memory(
     let (entries, by_shown) = collect_workspace_entries(files, sources);
     if entries.is_empty() {
         return Ok(WorkspacePass::default());
+    }
+    if scope == untangle::WorkspaceScope::FilesOnly {
+        if !active_rules.contains_key("default-argument")
+            && !active_rules.contains_key("duplicate-definition")
+        {
+            return Ok(WorkspacePass::default());
+        }
+        return run_file_local_entries(
+            root,
+            pack,
+            catalog,
+            &active_rules,
+            files,
+            sources,
+            &entries,
+            &by_shown,
+        );
     }
     let tree = Tree {
         top: None,
@@ -359,6 +402,58 @@ pub(crate) fn run_in_memory(
         files,
         sources,
         by_shown: &by_shown,
+    };
+    let (mut issues, consumed_suppressions) = build_workspace_issues(&issue_ctx, diagnostics);
+    issues.sort_by(|a, b| {
+        a.file
+            .cmp(&b.file)
+            .then_with(|| a.position.cmp(&b.position))
+            .then_with(|| a.id.to_string().cmp(&b.id.to_string()))
+    });
+    Ok(WorkspacePass {
+        issues,
+        consumed_suppressions,
+    })
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "mirrors WorkspaceIssueCtx fields alongside collected entries"
+)]
+fn run_file_local_entries(
+    root: &Path,
+    pack: &Pack,
+    catalog: &Catalog,
+    active_rules: &HashMap<&str, &Rule>,
+    files: &[PathBuf],
+    sources: &[Option<String>],
+    entries: &[WorkspaceEntry<'_>],
+    by_shown: &HashMap<String, usize>,
+) -> Result<WorkspacePass> {
+    let defaults_mode = if active_rules.contains_key("default-argument") {
+        untangle::DefaultArgsMode::Include
+    } else {
+        untangle::DefaultArgsMode::Skip
+    };
+    let local_inputs: Vec<(String, ast_grep_language::SupportLang, &str)> = entries
+        .iter()
+        .map(|entry| {
+            (
+                entry.shown.clone(),
+                source::language_of(entry.path),
+                entry.text,
+            )
+        })
+        .collect();
+    let diagnostics = untangle::evaluate_file_local(&local_inputs, defaults_mode)?;
+    let issue_ctx = WorkspaceIssueCtx {
+        root,
+        pack,
+        catalog,
+        active_rules,
+        files,
+        sources,
+        by_shown,
     };
     let (mut issues, consumed_suppressions) = build_workspace_issues(&issue_ctx, diagnostics);
     issues.sort_by(|a, b| {

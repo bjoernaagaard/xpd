@@ -41,6 +41,11 @@ pub(crate) fn apply(
         .iter()
         .filter_map(|p| fs::canonicalize(workspace.root.join(p)).ok())
         .collect();
+    let scope = if paths.iter().any(|p| workspace.root.join(p).is_dir()) {
+        crate::untangle::WorkspaceScope::FullProject
+    } else {
+        crate::untangle::WorkspaceScope::FilesOnly
+    };
     let mut fixed = 0usize;
     let deleted = run_workspace_passes(
         workspace,
@@ -48,6 +53,7 @@ pub(crate) fn apply(
         &selected,
         &selected_abs,
         allowed,
+        scope,
         &mut sources,
         &mut |_| {
             fixed += 1;
@@ -95,6 +101,7 @@ pub(crate) fn verify_in_memory(
         selected,
         &selected_abs,
         Applicability::Unsafe,
+        crate::untangle::WorkspaceScope::FullProject,
         &mut sources,
         &mut |rule| {
             *report.by_rule.entry(rule.to_owned()).or_default() += 1;
@@ -133,6 +140,7 @@ pub(crate) fn verify_in_memory(
         &remaining_selected,
         &remaining_abs,
         Applicability::Unsafe,
+        crate::untangle::WorkspaceScope::FullProject,
         &mut sources,
         &mut |rule| {
             second_count += 1;
@@ -160,12 +168,17 @@ pub(crate) fn verify_in_memory(
     Ok(report)
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "workspace fix pass coordinates roots, selection, applicability, scope and mutable sources"
+)]
 fn run_workspace_passes(
     workspace: &Workspace,
     root: &Path,
     selected: &[PathBuf],
     selected_abs: &BTreeSet<PathBuf>,
     allowed: Applicability,
+    scope: crate::untangle::WorkspaceScope,
     sources: &mut Sources,
     record: &mut impl FnMut(&str),
 ) -> Result<BTreeSet<PathBuf>> {
@@ -243,7 +256,15 @@ fn run_workspace_passes(
             }
         }
     }
-    let deleted = apply_untangle_workspace(workspace, root, selected_abs, allowed, sources, record);
+    let deleted = apply_untangle_workspace(
+        workspace,
+        root,
+        selected_abs,
+        allowed,
+        scope,
+        sources,
+        record,
+    );
     Ok(deleted)
 }
 
@@ -252,6 +273,7 @@ fn apply_untangle_workspace(
     root: &Path,
     selected_abs: &BTreeSet<PathBuf>,
     allowed: Applicability,
+    scope: crate::untangle::WorkspaceScope,
     sources: &mut Sources,
     record: &mut impl FnMut(&str),
 ) -> BTreeSet<PathBuf> {
@@ -259,15 +281,25 @@ fn apply_untangle_workspace(
     for _ in 0..32 {
         let ws_files: Vec<PathBuf> = sources
             .keys()
+            .filter(|p| {
+                scope == crate::untangle::WorkspaceScope::FullProject || selected_abs.contains(*p)
+            })
             .map(|p| p.strip_prefix(root).unwrap_or(p).to_path_buf())
             .collect();
         let ws_sources: Vec<Option<String>> = sources
-            .values()
-            .map(|t| Some(t.source().to_owned()))
+            .iter()
+            .filter(|(p, _)| {
+                scope == crate::untangle::WorkspaceScope::FullProject || selected_abs.contains(*p)
+            })
+            .map(|(_, t)| Some(t.source().to_owned()))
             .collect();
-        let Ok(pass) =
-            crate::workspace_rules::run_in_memory(root, &workspace.catalog, &ws_files, &ws_sources)
-        else {
+        let Ok(pass) = crate::workspace_rules::run_in_memory(
+            root,
+            &workspace.catalog,
+            &ws_files,
+            &ws_sources,
+            scope,
+        ) else {
             break;
         };
         let planned = plan_untangle_mutations(root, sources, selected_abs, &pass.issues, allowed);
