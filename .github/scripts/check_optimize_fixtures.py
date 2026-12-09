@@ -195,6 +195,49 @@ def perimeter(width, height):
 def area(width: float, height: float) -> float: ...
 def perimeter(width: float, height: float) -> float: ...
 """,
+    "bagging.py": """\
+import numpy as np
+from sklearn.base import BaseEstimator, clone
+
+
+def bootstrap_models(
+    base: BaseEstimator, X: np.ndarray, y: np.ndarray, draws: np.ndarray
+) -> list[BaseEstimator]:
+    return [clone(base).fit(X[draw], y[draw]) for draw in draws]
+
+
+def fresh_clones(base: BaseEstimator, n: int) -> list[BaseEstimator]:
+    return [clone(base) for _ in range(n)]
+""",
+    "mutated_factory_loop.py": """\
+import copy
+
+
+def chained_fit(make_estimator, cfg, xs, ys, draws):
+    return [make_estimator(cfg).fit(xs[draw], ys[draw]) for draw in draws]
+
+
+def assigned_fit(make_estimator, cfg, xs, ys, draws):
+    fitted = []
+    for draw in draws:
+        est = make_estimator(cfg)
+        est.fit(xs[draw], ys[draw])
+        fitted.append(est)
+    return fitted
+
+
+def assigned_index_write(alloc_buffer, n, vals):
+    out = []
+    for val in vals:
+        buf = alloc_buffer(n)
+        buf[0] = val
+        out.append(buf)
+    return out
+
+
+def copied_templates(template, n):
+    return [copy.deepcopy(template) for _ in range(n)]
+""",
 }
 
 NOT_REPEATED = [
@@ -206,7 +249,13 @@ NOT_REPEATED = [
     "disjoint_if.py",
     "effectful_helper.py",
 ]
-NOT_INVARIANT = ["rng_loop.py", "with_loop.py", "closure_loop.py"]
+NOT_INVARIANT = [
+    "rng_loop.py",
+    "with_loop.py",
+    "closure_loop.py",
+    "bagging.py",
+    "mutated_factory_loop.py",
+]
 REPEATED = [("repeated-call", "repeat.py"), ("repeated-mask", "repeat.py")]
 DIRECT_FIX = [
     ("repeated-call", "pure_helper.py", "spread(3.0, 4.0)"),

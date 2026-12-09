@@ -193,7 +193,7 @@ const PURE_BUILTINS: &[&str] = &[
 
 /// Methods that read their receiver and return a new value, as `NumPy` arrays, strings and regex
 /// matches define them.
-const PURE_METHODS: &[&str] = &[
+pub(crate) const PURE_METHODS: &[&str] = &[
     "all",
     "any",
     "argmax",

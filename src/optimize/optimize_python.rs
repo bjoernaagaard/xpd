@@ -8,7 +8,7 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 
 use crate::python_ast::{called_method_name, imports_of, root_name};
-use crate::python_effects::{Effect, Effects, IMPURE};
+use crate::python_effects::{Effect, Effects, IMPURE, PURE_METHODS};
 use crate::source;
 use crate::syntax::{Node, Root};
 
@@ -70,6 +70,7 @@ const FRESH: &[&str] = &[
     "DataFrame",
     "Series",
     "array",
+    "clone",
     "defaultdict",
     "deque",
     "empty",
@@ -730,6 +731,77 @@ fn within(inner: &Node<'_>, around: &Node<'_>) -> bool {
     around.start <= inner.start && inner.end <= around.end
 }
 
+/// Whether the value returned by `call` is mutated inside `repeating`, either directly through a
+/// chained non-pure method call (such as `clone(base).fit(...)`) or through a local variable it is
+/// assigned to (such as `est = make_estimator(cfg); est.fit(...)` or `buf[0] = val`).
+fn result_mutated_in_loop(call: &Node<'_>, repeating: &Node<'_>) -> bool {
+    let mut expr = call.clone();
+    while let Some(parent) = expr.parent() {
+        if parent.kind() == "parenthesized_expression" {
+            expr = parent;
+        } else {
+            break;
+        }
+    }
+    let Some(parent) = expr.parent() else {
+        return false;
+    };
+    if parent.kind() == "attribute"
+        && parent
+            .field("object")
+            .is_some_and(|obj| obj.range() == expr.range())
+        && let Some(outer_call) = parent.parent()
+        && outer_call.kind() == "call"
+        && outer_call
+            .field("function")
+            .is_some_and(|func| func.range() == parent.range())
+        && !parent
+            .field("attribute")
+            .is_some_and(|attr| PURE_METHODS.contains(&attr.text().as_ref()))
+    {
+        return true;
+    }
+    if parent.kind() == "assignment"
+        && parent
+            .field("right")
+            .is_some_and(|rhs| rhs.range() == expr.range())
+        && let Some(left) = parent.field("left").filter(|l| l.kind() == "identifier")
+    {
+        let var = left.text();
+        let mut inside = Vec::new();
+        scope(repeating, &mut inside);
+        return inside.iter().any(|node| mutates_var(node, var.as_ref()));
+    }
+    false
+}
+
+/// Whether `node` mutates `var` in place via attribute/subscript assignment, augmented assignment,
+/// deletion, or a non-pure method call.
+fn mutates_var(node: &Node<'_>, var: &str) -> bool {
+    match node.kind().as_ref() {
+        "assignment" => node.field("left").is_some_and(|left| {
+            matches!(left.kind().as_ref(), "attribute" | "subscript")
+                && root_name(&left).as_deref() == Some(var)
+        }),
+        "augmented_assignment" => node
+            .field("left")
+            .is_some_and(|left| root_name(&left).as_deref() == Some(var)),
+        "delete_statement" => node.named_children().any(|target| {
+            matches!(target.kind().as_ref(), "attribute" | "subscript")
+                && root_name(&target).as_deref() == Some(var)
+        }),
+        "call" => {
+            let Some(function) = node.field("function").filter(|f| f.kind() == "attribute") else {
+                return false;
+            };
+            root_name(&function).as_deref() == Some(var)
+                && !called_method_name(node)
+                    .is_some_and(|name| PURE_METHODS.contains(&name.as_str()))
+        }
+        _ => false,
+    }
+}
+
 /// One function, with the nodes of its own scope.
 struct Function<'t, 'x> {
     node: Node<'t>,
@@ -1096,6 +1168,9 @@ impl<'t, 'x> Function<'t, 'x> {
             let Some(repeating) = self.loop_around(call) else {
                 continue;
             };
+            if result_mutated_in_loop(call, &repeating) {
+                continue;
+            }
             let changed = Self::loop_writes(&repeating, loop_cache);
             if self.effects.reads(call).is_disjoint(changed) {
                 found.push((call.clone(), line(&repeating)));
