@@ -917,7 +917,12 @@ impl<'t, 'x> Function<'t, 'x> {
                 if inner.kind() == "call" {
                     names.extend(effects.mutated_arg_names(inner));
                 }
-                names.into_iter().map(|name| (name, line(inner)))
+                let at = if matches!(inner.kind().as_ref(), "call" | "expression_statement") {
+                    inner.end_pos().line() + 1
+                } else {
+                    line(inner)
+                };
+                names.into_iter().map(move |name| (name, at))
             })
             .collect();
         let aliases = collect_aliases(&nodes);
