@@ -780,6 +780,317 @@ def check_duplicate_definition_e_and_f(binary: str, env: dict[str, str], errors:
             )
 
 
+RESULTS_REPRO_SOURCE = """\
+from typing import NamedTuple
+
+import numpy as np
+
+
+class Clearing(NamedTuple):
+    dispatch: np.ndarray
+    demand: np.ndarray
+    price: np.ndarray
+    rt_price: np.ndarray
+    supply_cost: float
+    deficit: float
+    uplift: np.ndarray
+    success: bool
+
+
+class Dispatch(NamedTuple):
+    output: np.ndarray
+    flow: np.ndarray
+    price: np.ndarray
+    energy_price: float
+    congestion_price: np.ndarray
+    shadow_price: np.ndarray
+    cost: float
+    success: bool
+
+
+def failed_clearing(n_scen: int, n_gen: int, n_bus: int) -> Clearing:
+    return Clearing(
+        dispatch=np.zeros(n_gen),
+        demand=np.zeros(n_bus),
+        price=np.full(n_bus, np.nan),
+        rt_price=np.full((n_scen, n_bus), np.nan),
+        supply_cost=float("nan"),
+        deficit=float("nan"),
+        uplift=np.full(n_gen, np.nan),
+        success=False,
+    )
+
+
+def failed_dispatch(n_unit: int, n_line: int, n_bus: int) -> Dispatch:
+    return Dispatch(
+        output=np.zeros(n_unit),
+        flow=np.zeros(n_line),
+        price=np.full(n_bus, np.nan),
+        energy_price=float("nan"),
+        congestion_price=np.full(n_bus, np.nan),
+        shadow_price=np.full(n_line, np.nan),
+        cost=float("nan"),
+        success=False,
+    )
+"""
+
+LAW_REPRO_SOURCE = """\
+import math
+from typing import Any
+
+
+class LogNormal:
+    def __init__(self, shape: float) -> None:
+        self.shape = shape
+
+    def standard_logcdf(self, z: Any, eng: Any) -> Any:
+        s, zero, ninf = eng.constant(self.shape), eng.constant(0.0), eng.constant(-math.inf)
+        return eng.piecewise(
+            z <= zero,
+            z,
+            low=lambda zp: zp * 0 + ninf,
+            high=lambda zp: eng.log_normal_cdf(eng.log(zp) / s),
+        )
+
+    def standard_sf(self, z: Any, eng: Any) -> Any:
+        s, zero, one = eng.constant(self.shape), eng.constant(0.0), eng.constant(1.0)
+        return eng.piecewise(
+            z <= zero,
+            z,
+            low=lambda zp: zp * 0 + one,
+            high=lambda zp: eng.normal_cdf(-eng.log(zp) / s),
+        )
+"""
+
+
+def check_duplicate_definition_g_and_h(binary: str, env: dict[str, str], errors: list[str]) -> None:
+    """Distinct keyword constructors (G) and piecewise math methods with different callees/constants (H) are not clones."""
+    with tempfile.TemporaryDirectory(prefix="xpd-dup-gh-gate-") as tmp:
+        project = pathlib.Path(tmp)
+        (project / "pyproject.toml").write_text(
+            '[project]\nname = "dupgh"\nversion = "0.1.0"\n', encoding="utf-8"
+        )
+        src_dir = project / "src" / "demo"
+        src_dir.mkdir(parents=True)
+        (src_dir / "results.py").write_text(RESULTS_REPRO_SOURCE, encoding="utf-8")
+        (src_dir / "law.py").write_text(LAW_REPRO_SOURCE, encoding="utf-8")
+        res = run_cmd(
+            [
+                binary,
+                "check",
+                "src/demo/results.py",
+                "src/demo/law.py",
+                "--rule",
+                "untangle/duplicate-definition",
+                "--format",
+                "json",
+            ],
+            project,
+            env,
+        )
+        if res.returncode not in (0, 1):
+            errors.append(
+                f"duplicate-definition G/H check failed: rc={res.returncode} stderr={res.stderr!r}"
+            )
+            return
+        issues = json.loads(res.stdout).get("issues", [])
+        if issues:
+            messages = [item.get("message", "") for item in issues]
+            errors.append(
+                f"duplicate-definition G/H falsely flagged distinct functions: {messages}"
+            )
+
+
+def check_duplicate_definition_qualified_allowed(
+    binary: str, env: dict[str, str], errors: list[str]
+) -> None:
+    """Qualified allowed-duplicates selectors (Class.method, module:func, path::func) scope precisely."""
+    with tempfile.TemporaryDirectory(prefix="xpd-dup-qual-gate-") as tmp:
+        project = pathlib.Path(tmp)
+        (project / "pyproject.toml").write_text(
+            '[project]\nname = "dupqual"\nversion = "0.1.0"\n\n'
+            "[tool.xpd.untangle]\n"
+            "allowed-duplicates = [\n"
+            '  { names = ["AllowedClass.compute_low", "AllowedClass.compute_high"], reason = "AllowedClass mirror" },\n'
+            '  { names = ["src/demo/qualified.py::path_left", "src/demo/qualified.py::path_right"], reason = "path-qualified mirror" },\n'
+            '  { names = ["demo.qualified:mod_left", "demo.qualified:mod_right"], reason = "module-qualified mirror" },\n'
+            '  { names = ["ExactClass.same_a", "ExactClass.same_b"], reason = "exact duplicate must still fail" },\n'
+            "]\n",
+            encoding="utf-8",
+        )
+        src_dir = project / "src" / "demo"
+        src_dir.mkdir(parents=True)
+        body_a = (
+            "def {name}(self, items, rate, discount, currency):\n"
+            "    subtotal = 0.0\n"
+            "    for entry in items:\n"
+            '        if entry["quantity"] <= 0:\n'
+            "            raise ValueError(f\"bad quantity in {{entry['name']}}\")\n"
+            '        subtotal += entry["price"] * entry["quantity"]\n'
+            "    subtotal -= min(discount, subtotal)\n"
+            "    tax = subtotal * rate\n"
+            "    total = round(subtotal + tax, 2)\n"
+            '    return {{"currency": currency, "total": total, "tax": round(tax, 2)}}\n'
+        )
+        body_b = body_a.replace("subtotal + tax", "subtotal - tax").replace(
+            "subtotal -= min(discount, subtotal)", "subtotal += min(discount, subtotal)"
+        )
+        exact_method = (
+            "    def {name}(self, values, cap, floor):\n"
+            "        total = 0.0\n"
+            "        peak = 0.0\n"
+            "        count = 0\n"
+            "        for value in values:\n"
+            "            if value <= floor:\n"
+            "                continue\n"
+            "            bounded = value if value < cap else cap\n"
+            "            scaled = bounded * 1.5 - floor\n"
+            "            if scaled > peak:\n"
+            "                peak = scaled\n"
+            "            total += scaled\n"
+            "            count += 1\n"
+            "        mean = 0.0 if count == 0 else round(total / count, 4)\n"
+            '        return {{"mean": mean, "peak": round(peak, 4), "count": float(count)}}\n'
+        )
+        other_a = (
+            "def {name}(self, buckets, factor, limit, floor):\n"
+            "    total = 0.0\n"
+            "    peak = 0.0\n"
+            "    clipped = 0\n"
+            "    kept = 0\n"
+            "    for bucket in buckets:\n"
+            "        if bucket <= floor:\n"
+            "            continue\n"
+            "        part = (bucket - floor) * factor\n"
+            "        if part > limit:\n"
+            "            part = limit\n"
+            "            clipped += 1\n"
+            "        if part > peak:\n"
+            "            peak = part\n"
+            "        total += part\n"
+            "        kept += 1\n"
+            "    avg = 0.0 if kept == 0 else round(total / kept, 2)\n"
+            '    return {{"total": round(total, 2), "avg": avg, "peak": round(peak, 2), "clipped": clipped}}\n'
+        )
+        other_b = other_a.replace("total += part", "total -= part")
+        fn_a = (
+            "def {name}(xs, scale, offset, cap, bonus):\n"
+            "    acc = 0.0\n"
+            "    best = 0.0\n"
+            "    seen = 0\n"
+            "    capped = 0\n"
+            "    for idx, val in enumerate(xs):\n"
+            "        if val < offset:\n"
+            "            continue\n"
+            "        step = (val - offset) * scale + idx + bonus\n"
+            "        if step > cap:\n"
+            "            step = cap\n"
+            "            capped += 1\n"
+            "        if step > best:\n"
+            "            best = step\n"
+            "        acc += step\n"
+            "        seen += 1\n"
+            "    mean = 0.0 if seen == 0 else round(acc / seen, 3)\n"
+            "    return round(acc + best + mean + capped, 3)\n"
+        )
+        fn_b = fn_a.replace("acc += step", "acc -= step")
+        mod_a = (
+            "def {name}(rows, weight, bias, floor, ceiling):\n"
+            "    out = []\n"
+            "    running = 1.0\n"
+            "    peak = 0.0\n"
+            "    dropped = 0\n"
+            "    for row in rows:\n"
+            "        if row <= floor:\n"
+            "            dropped += 1\n"
+            "            continue\n"
+            "        term = (row - floor) * weight + bias\n"
+            "        if term > ceiling:\n"
+            "            term = ceiling\n"
+            "        if term > peak:\n"
+            "            peak = term\n"
+            "        running = running + term\n"
+            "        out.append(round(running, 2))\n"
+            "    return tuple(out), round(peak, 2), dropped\n"
+        )
+        mod_b = mod_a.replace("running = running + term", "running = running - term")
+
+        def indent(text: str) -> str:
+            return "\n".join(f"    {line}" if line else "" for line in text.splitlines()) + "\n"
+
+        source = (
+            "class AllowedClass:\n"
+            + indent(body_a.format(name="compute_low"))
+            + "\n"
+            + indent(body_b.format(name="compute_high"))
+            + "\n\nclass OtherClass:\n"
+            + indent(other_a.format(name="compute_low"))
+            + "\n"
+            + indent(other_b.format(name="compute_high"))
+            + "\n\nclass ExactClass:\n"
+            + exact_method.format(name="same_a")
+            + "\n"
+            + exact_method.format(name="same_b")
+            + "\n\n"
+            + fn_a.format(name="path_left")
+            + "\n"
+            + fn_b.format(name="path_right")
+            + "\n"
+            + mod_a.format(name="mod_left")
+            + "\n"
+            + mod_b.format(name="mod_right")
+        )
+        (src_dir / "qualified.py").write_text(source, encoding="utf-8")
+        res = run_cmd(
+            [
+                binary,
+                "check",
+                "src/demo/qualified.py",
+                "--rule",
+                "untangle/duplicate-definition",
+                "--format",
+                "json",
+            ],
+            project,
+            env,
+        )
+        if res.returncode not in (0, 1):
+            errors.append(
+                f"duplicate-definition I check failed: rc={res.returncode} stderr={res.stderr!r}"
+            )
+            return
+        issues = json.loads(res.stdout).get("issues", [])
+        messages = [item.get("message", "") for item in issues]
+        other_line = source.splitlines().index("class OtherClass:") + 1
+        allowed_issues = [
+            item
+            for item in issues
+            if "`compute_low`" in item.get("message", "") and item.get("line", 0) < other_line
+        ]
+        other_issues = [
+            item
+            for item in issues
+            if "`compute_low`" in item.get("message", "") and item.get("line", 0) > other_line
+        ]
+        if allowed_issues:
+            errors.append(
+                f"qualified allowed-duplicates failed to exempt AllowedClass: {allowed_issues}"
+            )
+        if not other_issues:
+            errors.append(
+                f"qualified allowed-duplicates over-exempted OtherClass sibling methods: {messages}"
+            )
+        errors.extend(
+            f"qualified allowed-duplicates failed to exempt {forbidden}: {messages}"
+            for forbidden in ("`path_left`", "`mod_left`")
+            if any(forbidden in msg for msg in messages)
+        )
+        if not any("`same_a`" in msg and "`same_b`" in msg for msg in messages):
+            errors.append(
+                f"qualified allowed-duplicates hid 100% exact duplicate ExactClass.same_a/same_b: {messages}"
+            )
+
+
 def main() -> int:
     drop_git_environment()
     default_xpd = (
@@ -800,6 +1111,8 @@ def main() -> int:
     check_untangle_file_mode(binary, env, errors)
     check_workbench_regression_guards(binary, env, errors)
     check_duplicate_definition_e_and_f(binary, env, errors)
+    check_duplicate_definition_g_and_h(binary, env, errors)
+    check_duplicate_definition_qualified_allowed(binary, env, errors)
     for error in errors:
         print(f"check gate: {error}", file=sys.stderr)
     print(f"check gate: 3-mode + workspace/plan + config-refs + dead-zone, {len(errors)} failures")

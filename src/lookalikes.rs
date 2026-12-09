@@ -109,6 +109,9 @@ pub(crate) struct Definition {
     name: String,
     /// Line span of the enclosing class when this definition is a direct method of a class.
     enclosing_class: Option<(usize, usize)>,
+    /// Name of the enclosing class when this definition is a direct method of a class.
+    #[serde(default)]
+    enclosing_class_name: Option<String>,
     /// The parameter names in order, without the receiver of a method.
     parameters: Vec<String>,
     /// The first and the last line, counted from 1.
@@ -119,16 +122,22 @@ pub(crate) struct Definition {
     runs: Vec<u64>,
 }
 
+/// Semantic category of a leaf token during clone normalization.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum LeafRole {
+    Other,
+    Name,
+    KeywordName,
+    StringLiteral,
+    FormulaString,
+    NumericLiteral,
+}
+
 /// One token of a file, borrowing its slice from the module text.
 struct Leaf<'a> {
     text: &'a str,
     kind: u16,
-    /// Whether the token is a name, whose text may differ between look-alikes.
-    is_name: bool,
-    /// Whether the token is a literal value.
-    is_literal: bool,
-    /// Whether this literal defines a formula/pattern (e.g. `einsum`/`query`/regex) and keeps its text.
-    preserve_literal: bool,
+    role: LeafRole,
 }
 
 /// A definition before its tokens are known: what it is and where its tokens start and end.
@@ -136,6 +145,7 @@ struct Span {
     kind: DefinitionKind,
     name: String,
     enclosing_class: Option<(usize, usize)>,
+    enclosing_class_name: Option<String>,
     parameters: Vec<String>,
     lines: (usize, usize),
     leaves: (usize, usize),
@@ -248,11 +258,45 @@ struct SpanWalk<'a> {
     spans: Vec<Span>,
 }
 
+fn leaf_role(
+    node: &Node<'_>,
+    kind: &str,
+    range: std::ops::Range<usize>,
+    literal_mode: LiteralMode,
+) -> LeafRole {
+    if kind.contains("string") {
+        if literal_mode == LiteralMode::PreserveFormula {
+            LeafRole::FormulaString
+        } else {
+            LeafRole::StringLiteral
+        }
+    } else if ["integer", "float", "number"]
+        .iter()
+        .any(|literal| kind.contains(literal))
+    {
+        LeafRole::NumericLiteral
+    } else if kind.contains("identifier") {
+        let is_kw = node.parent().is_some_and(|parent| {
+            parent.kind() == "keyword_argument"
+                && parent
+                    .field("name")
+                    .is_some_and(|name| name.range() == range)
+        });
+        if is_kw {
+            LeafRole::KeywordName
+        } else {
+            LeafRole::Name
+        }
+    } else {
+        LeafRole::Other
+    }
+}
+
 impl SpanWalk<'_> {
     fn visit(
         &mut self,
         node: &Node<'_>,
-        enclosing_class: Option<(usize, usize)>,
+        enclosing_class: Option<((usize, usize), &str)>,
         current_params: &[String],
         literal_mode: LiteralMode,
     ) {
@@ -275,15 +319,11 @@ impl SpanWalk<'_> {
                     .source
                     .get(range.start.saturating_sub(self.base)..range.end.saturating_sub(self.base))
                     .unwrap_or("");
-                let is_string = kind.contains("string");
+                let role = leaf_role(node, &kind, range, literal_mode);
                 self.leaves.push(Leaf {
                     text,
                     kind: node.kind_id(),
-                    is_name: kind.contains("identifier"),
-                    is_literal: ["string", "integer", "float", "number"]
-                        .iter()
-                        .any(|literal| kind.contains(literal)),
-                    preserve_literal: literal_mode == LiteralMode::PreserveFormula && is_string,
+                    role,
                 });
             }
             return;
@@ -298,19 +338,28 @@ impl SpanWalk<'_> {
         };
         let first = self.leaves.len();
         let span_lines = (node.start_pos().line() + 1, node.end_pos().line() + 1);
+        let class_name_owned = (defined == Some(DefinitionKind::Class))
+            .then(|| node.field("name").map(|n| n.text().into_owned()))
+            .flatten();
         let child_enclosing_class = match defined {
-            Some(DefinitionKind::Class) => Some(span_lines),
+            Some(DefinitionKind::Class) => {
+                class_name_owned.as_deref().map(|cname| (span_lines, cname))
+            }
             Some(DefinitionKind::Function) => None,
             _ => enclosing_class,
         };
         let fn_params = (defined == Some(DefinitionKind::Function)).then(|| parameters_of(node));
         let child_params = fn_params.as_deref().unwrap_or(current_params);
+        let body_range = (defined == Some(DefinitionKind::Function))
+            .then(|| node.field("body").map(|body| body.range()))
+            .flatten();
         let is_formula_call = kind == "call"
             && twins::called_method_name(node)
                 .is_some_and(|name| FORMULA_CALLS.contains(&name.as_str()));
         let args_range = is_formula_call
             .then(|| node.field("arguments").map(|a| a.range()))
             .flatten();
+        let mut body_leaves: Option<(usize, usize)> = None;
         for child in children {
             let child_mode = if literal_mode == LiteralMode::PreserveFormula
                 || args_range.as_ref().is_some_and(|r| child.range() == *r)
@@ -319,7 +368,12 @@ impl SpanWalk<'_> {
             } else {
                 LiteralMode::Normalize
             };
+            let is_body = body_range.as_ref().is_some_and(|r| child.range() == *r);
+            let child_first = self.leaves.len();
             self.visit(&child, child_enclosing_class, child_params, child_mode);
+            if is_body {
+                body_leaves = Some((child_first, self.leaves.len()));
+            }
         }
         let (Some(kind), Some(name)) = (defined, node.field("name")) else {
             return;
@@ -328,38 +382,42 @@ impl SpanWalk<'_> {
             kind,
             name: name.text().into_owned(),
             enclosing_class: (kind == DefinitionKind::Function)
-                .then_some(enclosing_class)
+                .then_some(enclosing_class.map(|(lines, _)| lines))
+                .flatten(),
+            enclosing_class_name: (kind == DefinitionKind::Function)
+                .then_some(enclosing_class.map(|(_, cname)| cname.to_owned()))
                 .flatten(),
             parameters: fn_params.unwrap_or_else(|| parameters_of(node)),
             lines: span_lines,
-            leaves: (first, self.leaves.len()),
+            leaves: body_leaves.unwrap_or((first, self.leaves.len())),
         });
     }
 }
 
-/// What `leaves[at]` contributes to a run of a function. A called name, an attribute and a name
-/// in a path such as `Self::Active` keep their text, because they say what the code does. Another name and a literal count by their
-/// kind alone, so a renamed variable or another value leaves the run as it is, except formula
-/// string literals (such as `einsum` subscripts or `query`/regex strings).
+/// What `leaves[at]` contributes to a run of a function. Called names, attributes, keyword
+/// argument names, paths such as `Self::Active`, and numeric constants keep their text because
+/// they define the API or formula; local variable names and non-formula string literals count by
+/// their syntax kind alone.
 fn function_token(leaves: &[Leaf<'_>], at: usize) -> u64 {
     let leaf = &leaves[at];
     let declared = at > 0 && matches!(leaves[at - 1].text, "def" | "fn" | "function");
     let called = !declared && leaves.get(at + 1).is_some_and(|next| next.text == "(");
     let attribute = at > 0 && matches!(leaves[at - 1].text, "." | "::");
-    if (leaf.is_literal && !leaf.preserve_literal) || (leaf.is_name && !called && !attribute) {
-        hash_of(leaf.kind)
-    } else {
-        hash_of(leaf.text)
+    match leaf.role {
+        LeafRole::StringLiteral => hash_of(leaf.kind),
+        LeafRole::Name if !called && !attribute => hash_of(leaf.kind),
+        _ => hash_of(leaf.text),
     }
 }
 
 /// What `leaf` contributes to a run of a class or a module. Every name keeps its text, because
 /// two classes that declare other fields are other classes, however alike their layout is.
 fn declaration_token(leaf: &Leaf<'_>) -> u64 {
-    if leaf.is_literal {
-        hash_of(leaf.kind)
-    } else {
-        hash_of(leaf.text)
+    match leaf.role {
+        LeafRole::StringLiteral | LeafRole::FormulaString | LeafRole::NumericLiteral => {
+            hash_of(leaf.kind)
+        }
+        _ => hash_of(leaf.text),
     }
 }
 
@@ -393,6 +451,7 @@ pub(crate) fn definitions(root: &Node<'_>) -> Vec<Definition> {
         kind: DefinitionKind::Module,
         name: String::new(),
         enclosing_class: None,
+        enclosing_class_name: None,
         parameters: Vec::new(),
         lines: (1, root.end_pos().line() + 1),
         leaves: (0, leaves.len()),
@@ -417,6 +476,7 @@ pub(crate) fn definitions(root: &Node<'_>) -> Vec<Definition> {
                 kind: span.kind,
                 name: span.name,
                 enclosing_class: span.enclosing_class,
+                enclosing_class_name: span.enclosing_class_name,
                 parameters: span.parameters,
                 lines: span.lines,
                 tokens: end - first,
@@ -617,18 +677,104 @@ pub(crate) struct WorkspaceClone {
     pub(crate) message: String,
 }
 
+/// Derives dotted Python module names for a relative file path (both full and `src/`-stripped).
+fn module_names_for_path(path: &str) -> (String, Option<String>) {
+    let norm = path.replace('\\', "/");
+    let stripped = norm.trim_start_matches("./");
+    let to_mod = |p: &str| {
+        let no_ext = p
+            .strip_suffix(".py")
+            .or_else(|| p.strip_suffix(".pyi"))
+            .unwrap_or(p);
+        let no_init = no_ext.strip_suffix("/__init__").unwrap_or(no_ext);
+        no_init.replace('/', ".")
+    };
+    let raw = to_mod(stripped);
+    let without_src = stripped.strip_prefix("src/").map(to_mod);
+    (raw, without_src)
+}
+
+/// Whether `selector` from `[tool.xpd.untangle].allowed-duplicates` matches `def` in `shown_path`.
+/// Supports bare names (`func`), class-qualified (`Class.method`), path-qualified
+/// (`path/to/file.py::Class.method` or `path/to/file.py:func`), and module-qualified
+/// (`pkg.mod:Class.method`, `pkg.mod:func`, `pkg.mod.Class.method`).
+fn matches_allowed_selector(
+    selector: &str,
+    shown_path: &str,
+    def: &Definition,
+    bare_name: &str,
+) -> bool {
+    let class_qual = def
+        .enclosing_class_name
+        .as_deref()
+        .map(|cls| format!("{cls}.{bare_name}"));
+    let path_norm = shown_path.replace('\\', "/");
+    let path_trimmed = path_norm.trim_start_matches("./");
+    let (raw_mod, src_mod) = module_names_for_path(shown_path);
+    if let Some((loc, sym)) = selector
+        .split_once("::")
+        .or_else(|| selector.split_once(':'))
+    {
+        let loc_norm = loc.replace('\\', "/");
+        let loc_trimmed = loc_norm.trim_start_matches("./");
+        let loc_matches = loc_trimmed == path_trimmed
+            || raw_mod == loc_trimmed
+            || src_mod.as_deref() == Some(loc_trimmed);
+        let sym_matches = if sym.contains('.') {
+            class_qual.as_deref() == Some(sym)
+        } else {
+            bare_name == sym
+        };
+        return loc_matches && sym_matches;
+    }
+    if selector.contains('.') {
+        if class_qual.as_deref() == Some(selector) {
+            return true;
+        }
+        return [Some(raw_mod.as_str()), src_mod.as_deref()]
+            .into_iter()
+            .flatten()
+            .any(|module| {
+                selector
+                    .strip_prefix(module)
+                    .and_then(|rest| rest.strip_prefix('.'))
+                    .is_some_and(|rest| rest == bare_name || class_qual.as_deref() == Some(rest))
+            });
+    }
+    bare_name == selector
+}
+
 /// Whether a look-alike pair is explicitly allowed by `[tool.xpd.untangle].allowed-duplicates`.
 /// Exact 100% duplicates are never exempted so copy-paste mistakes still fail.
 fn pair_is_allowed_duplicate(
-    name_a: &str,
-    name_b: &str,
+    surveyed: &Files<'_>,
+    first: At,
+    other: At,
     code: usize,
     allowed_duplicates: &[crate::settings::AllowedDuplicate],
 ) -> bool {
-    code < 100
-        && allowed_duplicates
-            .iter()
-            .any(|entry| entry.names.contains(name_a) && entry.names.contains(name_b))
+    if code >= 100 {
+        return false;
+    }
+    let path_a = surveyed.files[first.0].0;
+    let path_b = surveyed.files[other.0].0;
+    let def_a = surveyed.definition(first);
+    let def_b = surveyed.definition(other);
+    let name_a = surveyed.name_of(first);
+    let name_b = surveyed.name_of(other);
+    allowed_duplicates.iter().any(|entry| {
+        let mut match_a = Vec::new();
+        let mut match_b = Vec::new();
+        for (idx, selector) in entry.names.iter().enumerate() {
+            if matches_allowed_selector(selector, path_a, def_a, name_a) {
+                match_a.push(idx);
+            }
+            if matches_allowed_selector(selector, path_b, def_b, name_b) {
+                match_b.push(idx);
+            }
+        }
+        match_a.iter().any(|&ia| match_b.iter().any(|&ib| ia != ib))
+    })
 }
 
 /// Runs the normalized AST clone detector across surveyed workspace files, honoring
@@ -662,12 +808,7 @@ pub(crate) fn workspace_duplicate_findings(
     let mut alike = surveyed.alike_pairs_for(&compared);
     if !allowed_duplicates.is_empty() {
         alike.retain(|&(first, other, ref found)| {
-            !pair_is_allowed_duplicate(
-                surveyed.name_of(first),
-                surveyed.name_of(other),
-                found.code,
-                allowed_duplicates,
-            )
+            !pair_is_allowed_duplicate(&surveyed, first, other, found.code, allowed_duplicates)
         });
     }
     let mut findings = Vec::new();
