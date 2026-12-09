@@ -113,6 +113,7 @@ impl Workspace {
             &workspace.root,
             paths,
             &workspace.catalog,
+            &workspace.settings,
             &files,
             None,
             scanned,
@@ -195,6 +196,7 @@ impl Workspace {
             &ctx.root,
             paths,
             &ctx.catalog,
+            &ctx.settings,
             &ctx.files,
             Some(&ctx.sources),
             scan::collect_scanned(per_file),
@@ -393,6 +395,7 @@ pub(crate) fn attach_workspace_rules(
     root: &Path,
     paths: &[PathBuf],
     catalog: &Catalog,
+    settings: &Settings,
     files: &[PathBuf],
     preloaded_sources: Option<&[Option<String>]>,
     mut scanned: Scanned,
@@ -459,7 +462,14 @@ pub(crate) fn attach_workspace_rules(
     if !run_untangle {
         return Ok(scanned);
     }
-    let pass = crate::workspace_rules::run(root, paths, catalog, files, sources)?;
+    let pass = crate::workspace_rules::run(
+        root,
+        paths,
+        catalog,
+        files,
+        sources,
+        &settings.untangle.allowed_duplicates,
+    )?;
     if !pass.issues.is_empty() {
         scanned.issues.extend(pass.issues);
     }

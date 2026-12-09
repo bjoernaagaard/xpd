@@ -668,6 +668,118 @@ def check_workbench_regression_guards(binary: str, env: dict[str, str], errors: 
             )
 
 
+FORMULAS_SOURCE = """import numpy as np
+from numpy.typing import ArrayLike
+
+
+def plant_profit(price: ArrayLike, support: ArrayLike, cost: ArrayLike, output: ArrayLike) -> np.ndarray:
+    p = np.asarray(price, dtype=np.float64)
+    s = np.asarray(support, dtype=np.float64)
+    c = np.asarray(cost, dtype=np.float64)
+    q = np.asarray(output, dtype=np.float64)
+    return (p + s - c) * q
+
+
+def cournot_residual(price: ArrayLike, output: ArrayLike, obligation: ArrayLike, slope: ArrayLike, cost: ArrayLike) -> np.ndarray:
+    p = np.asarray(price, dtype=np.float64)
+    q = np.asarray(output, dtype=np.float64)
+    r = np.asarray(obligation, dtype=np.float64)
+    k = np.asarray(slope, dtype=np.float64)
+    c = np.asarray(cost, dtype=np.float64)
+    return p + (q - r) * k - c
+
+
+def reserve_revenue(prob: ArrayLike, price: ArrayLike, accept: ArrayLike, volume: ArrayLike) -> float:
+    total = np.einsum("i,lt,ilt,lit->", np.asarray(prob, dtype=np.float64), np.asarray(price, dtype=np.float64), np.asarray(accept, dtype=np.float64), np.asarray(volume, dtype=np.float64))
+    return np.asarray(total, dtype=np.float64).item()
+
+
+def energy_revenue(prob_i: ArrayLike, prob_j: ArrayLike, price: ArrayLike, trade: ArrayLike) -> float:
+    total = np.einsum("i,j,jh,ijh->", np.asarray(prob_i, dtype=np.float64), np.asarray(prob_j, dtype=np.float64), np.asarray(price, dtype=np.float64), np.asarray(trade, dtype=np.float64))
+    return np.asarray(total, dtype=np.float64).item()
+"""
+
+
+def check_duplicate_definition_e_and_f(binary: str, env: dict[str, str], errors: list[str]) -> None:
+    """Coercion boilerplate/einsum literals are not clones, and allowed-duplicates exempts non-exact pairs."""
+    with tempfile.TemporaryDirectory(prefix="xpd-dup-ef-gate-") as tmp:
+        project = pathlib.Path(tmp)
+        (project / "pyproject.toml").write_text(
+            '[project]\nname = "dupdemo"\nversion = "0.1.0"\n\n'
+            "[tool.xpd.untangle]\n"
+            "allowed-duplicates = [\n"
+            '  { names = ["supplier_cost", "consumer_cost"], reason = "Eqs. 10a and 10b, mirrored signs" },\n'
+            '  { names = ["exact_a", "exact_b"], reason = "exact duplicate must still fail" },\n'
+            "]\n",
+            encoding="utf-8",
+        )
+        src_dir = project / "src" / "demo"
+        src_dir.mkdir(parents=True)
+        (src_dir / "formulas.py").write_text(FORMULAS_SOURCE, encoding="utf-8")
+        mirror_a = DUPLICATE_TOTAL.format(noun="supplier", items="lines", tax="tax").replace(
+            "def supplier_total", "def supplier_cost"
+        )
+        mirror_b = (
+            DUPLICATE_TOTAL.format(noun="consumer", items="items", tax="vat")
+            .replace("def consumer_total", "def consumer_cost")
+            .replace("subtotal + vat", "subtotal - vat")
+            .replace("subtotal -= min(discount, subtotal)", "subtotal += min(discount, subtotal)")
+        )
+        exact_body = (
+            "def {name}(values: list[float], cap: float, floor: float) -> dict[str, float]:\n"
+            "    total = 0.0\n"
+            "    peak = 0.0\n"
+            "    count = 0\n"
+            "    for value in values:\n"
+            "        if value <= floor:\n"
+            "            continue\n"
+            "        bounded = value if value < cap else cap\n"
+            "        scaled = bounded * 1.5 - floor\n"
+            "        if scaled > peak:\n"
+            "            peak = scaled\n"
+            "        total += scaled\n"
+            "        count += 1\n"
+            "    mean = 0.0 if count == 0 else round(total / count, 4)\n"
+            '    return {{"mean": mean, "peak": round(peak, 4), "count": float(count)}}\n'
+        )
+        exact_a = exact_body.format(name="exact_a")
+        exact_b = exact_body.format(name="exact_b")
+        (src_dir / "mirrors.py").write_text(
+            mirror_a + "\n" + mirror_b + "\n" + exact_a + "\n" + exact_b,
+            encoding="utf-8",
+        )
+        res = run_cmd(
+            [
+                binary,
+                "check",
+                "src/demo/formulas.py",
+                "src/demo/mirrors.py",
+                "--rule",
+                "untangle/duplicate-definition",
+                "--format",
+                "json",
+            ],
+            project,
+            env,
+        )
+        if res.returncode not in (0, 1):
+            errors.append(
+                f"duplicate-definition E/F check failed: rc={res.returncode} stderr={res.stderr!r}"
+            )
+            return
+        issues = json.loads(res.stdout).get("issues", [])
+        messages = [item.get("message", "") for item in issues]
+        errors.extend(
+            f"duplicate-definition falsely flagged {forbidden}: {messages}"
+            for forbidden in ("`plant_profit`", "`reserve_revenue`", "`supplier_cost`")
+            if any(forbidden in msg for msg in messages)
+        )
+        if not any("`exact_a`" in msg and "`exact_b`" in msg for msg in messages):
+            errors.append(
+                f"duplicate-definition failed to flag 100% exact duplicate in allowed-duplicates: {messages}"
+            )
+
+
 def main() -> int:
     drop_git_environment()
     default_xpd = (
@@ -687,6 +799,7 @@ def main() -> int:
     check_source_derived_name_matching(binary, env, errors)
     check_untangle_file_mode(binary, env, errors)
     check_workbench_regression_guards(binary, env, errors)
+    check_duplicate_definition_e_and_f(binary, env, errors)
     for error in errors:
         print(f"check gate: {error}", file=sys.stderr)
     print(f"check gate: 3-mode + workspace/plan + config-refs + dead-zone, {len(errors)} failures")

@@ -719,6 +719,20 @@ impl<'t> Effects<'t> {
         Some(summary)
     }
 
+    /// Records `target`'s root parameter in `facts` when `target` mutates a parameter by index.
+    fn record_mutated_param(
+        target: &Node<'_>,
+        param_index: &HashMap<&str, usize>,
+        facts: &mut DefFacts,
+    ) {
+        if let Some(root) = root_name(target)
+            && let Some(&idx) = param_index.get(root.as_str())
+        {
+            facts.mutated_params.insert(idx);
+            facts.mutated_param_names.insert(root);
+        }
+    }
+
     /// What the body of `def` does on its own, and the functions of this file that it calls.
     fn def_facts(&self, def: &Node<'_>) -> DefFacts {
         let mut facts = DefFacts {
@@ -735,9 +749,7 @@ impl<'t> Effects<'t> {
             facts.effect = Effect::Unknown;
             return facts;
         };
-        let (returns_fresh, return_callees) = self.body_returns_fresh(&body);
-        facts.returns_fresh = returns_fresh;
-        facts.return_callees = return_callees;
+        (facts.returns_fresh, facts.return_callees) = self.body_returns_fresh(&body);
         let ordered_params = def
             .field("parameters")
             .map(|params| ordered_parameter_names(&params))
@@ -765,13 +777,10 @@ impl<'t> Effects<'t> {
                         if mutates_shared(&left, &owned) {
                             facts.effect = Effect::Effectful;
                         }
-                        if (node.kind() == "augmented_assignment"
-                            || matches!(left.kind().as_ref(), "attribute" | "subscript"))
-                            && let Some(root) = root_name(&left)
-                            && let Some(&idx) = param_index.get(root.as_str())
+                        if node.kind() == "augmented_assignment"
+                            || matches!(left.kind().as_ref(), "attribute" | "subscript")
                         {
-                            facts.mutated_params.insert(idx);
-                            facts.mutated_param_names.insert(root);
+                            Self::record_mutated_param(&left, &param_index, &mut facts);
                         }
                     }
                 }
@@ -780,33 +789,25 @@ impl<'t> Effects<'t> {
                         if mutates_shared(&target, &owned) {
                             facts.effect = Effect::Effectful;
                         }
-                        if matches!(target.kind().as_ref(), "attribute" | "subscript")
-                            && let Some(root) = root_name(&target)
-                            && let Some(&idx) = param_index.get(root.as_str())
-                        {
-                            facts.mutated_params.insert(idx);
-                            facts.mutated_param_names.insert(root);
+                        if matches!(target.kind().as_ref(), "attribute" | "subscript") {
+                            Self::record_mutated_param(&target, &param_index, &mut facts);
                         }
                     }
                 }
                 "call" => {
                     if let Some(function) =
                         node.field("function").filter(|f| f.kind() == "attribute")
-                        && let Some(root) = root_name(&function)
-                        && let Some(&idx) = param_index.get(root.as_str())
                         && !called_method_name(&node)
                             .is_some_and(|name| PURE_METHODS.contains(&name.as_str()))
                     {
-                        facts.mutated_params.insert(idx);
-                        facts.mutated_param_names.insert(root);
+                        Self::record_mutated_param(&function, &param_index, &mut facts);
                     }
                     match self.local_def(&node) {
                         Some(callee) => {
                             facts.callees.push(callee);
-                            let flagged = node.field("function").is_some_and(|function| {
+                            if node.field("function").is_some_and(|function| {
                                 self.flagged(&node, &function, &function.text())
-                            });
-                            if flagged {
+                            }) {
                                 facts.effect = Effect::Effectful;
                             }
                         }

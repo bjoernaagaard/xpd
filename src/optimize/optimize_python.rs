@@ -736,28 +736,47 @@ fn guards_of(node: &Node<'_>, function: &Node<'_>) -> Vec<GuardFact> {
     facts
 }
 
-/// Collects alias pairs `(a, b)` where `a = b` or `for a in (b, ...):` binds `a` to an existing
-/// local referent so mutations through one name are visible to reads of the other.
+/// Records `(lhs, rhs)` alias pairs from a binding of `left` to `right`, recursing into aligned
+/// tuple/list unpacking patterns such as `a, b = x, y` or `for a, b in ((x, 1), (y, 2)):`.
+fn record_binding_aliases(left: &Node<'_>, right: &Node<'_>, aliases: &mut Vec<(String, String)>) {
+    match (left.kind().as_ref(), right.kind().as_ref()) {
+        ("identifier", "identifier") => {
+            aliases.push((left.text().into_owned(), right.text().into_owned()));
+        }
+        (
+            "pattern_list" | "tuple_pattern" | "list_pattern",
+            "expression_list" | "tuple" | "list",
+        ) => {
+            for (l_item, r_item) in left.named_children().zip(right.named_children()) {
+                record_binding_aliases(&l_item, &r_item, aliases);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Collects alias pairs `(a, b)` where `a = b`, `a, b = x, y`, or `for a in (b, ...):` binds
+/// local names to existing referents so mutations through one name are visible to reads of the
+/// other.
 fn collect_aliases(nodes: &[Node<'_>]) -> Vec<(String, String)> {
     let mut aliases = Vec::new();
     for node in nodes {
         match node.kind().as_ref() {
             "assignment" => {
-                if let Some(left) = node.field("left").filter(|l| l.kind() == "identifier")
-                    && let Some(right) = node.field("right").filter(|r| r.kind() == "identifier")
+                if let Some(left) = node.field("left")
+                    && let Some(right) = node.field("right")
                 {
-                    aliases.push((left.text().into_owned(), right.text().into_owned()));
+                    record_binding_aliases(&left, &right, &mut aliases);
                 }
             }
             "for_statement" | "for_in_clause" => {
-                if let Some(left) = node.field("left").filter(|l| l.kind() == "identifier")
+                if let Some(left) = node.field("left")
                     && let Some(right) = node
                         .field("right")
                         .filter(|r| matches!(r.kind().as_ref(), "tuple" | "list"))
                 {
-                    let lhs = left.text().into_owned();
-                    for item in right.named_children().filter(|c| c.kind() == "identifier") {
-                        aliases.push((lhs.clone(), item.text().into_owned()));
+                    for item in right.named_children() {
+                        record_binding_aliases(&left, &item, &mut aliases);
                     }
                 }
             }

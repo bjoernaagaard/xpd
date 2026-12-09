@@ -33,6 +33,35 @@ const CROWD: usize = 48;
 /// How many names the evidence of a finding lists.
 const NAMES_SHOWN: usize = 4;
 
+/// Parameter-coercion wrappers whose boilerplate lines or inline parameter wraps should not
+/// inflate structural similarity between otherwise distinct formulas.
+const COERCION_CALLS: &[&str] = &[
+    "array",
+    "asanyarray",
+    "asarray",
+    "ascontiguousarray",
+    "atleast_1d",
+    "atleast_2d",
+    "bool",
+    "float",
+    "int",
+    "str",
+];
+/// Calls whose string literal arguments define the mathematical or query formula itself and must
+/// therefore keep their exact text during clone normalization.
+const FORMULA_CALLS: &[&str] = &[
+    "compile",
+    "einsum",
+    "einsum_path",
+    "eval",
+    "findall",
+    "fullmatch",
+    "match",
+    "query",
+    "search",
+    "sub",
+];
+
 /// The syntax kinds of a function or method, in the languages ast-grep parses.
 const FUNCTIONS: [&str; 6] = [
     "function_definition",
@@ -98,6 +127,8 @@ struct Leaf<'a> {
     is_name: bool,
     /// Whether the token is a literal value.
     is_literal: bool,
+    /// Whether this literal defines a formula/pattern (e.g. `einsum`/`query`/regex) and keeps its text.
+    preserve_literal: bool,
 }
 
 /// A definition before its tokens are known: what it is and where its tokens start and end.
@@ -160,77 +191,162 @@ fn is_formatting_punctuation(node: &Node<'_>) -> bool {
     false
 }
 
-fn collect_spans<'a>(
-    node: &Node<'_>,
+/// Returns the single parameter identifier wrapped by a simple coercion call such as
+/// `np.asarray(price, dtype=np.float64)` or `float(x)`.
+fn coerced_param_arg<'t>(call: &Node<'t>, params: &[String]) -> Option<Node<'t>> {
+    if call.kind() != "call" || params.is_empty() {
+        return None;
+    }
+    let callee = twins::called_method_name(call)?;
+    if !COERCION_CALLS.contains(&callee.as_str()) {
+        return None;
+    }
+    let args = call.field("arguments")?;
+    let mut positional = args
+        .named_children()
+        .filter(|arg| arg.kind() != "keyword_argument");
+    let first = positional.next()?;
+    if positional.next().is_some() || first.kind() != "identifier" {
+        return None;
+    }
+    params
+        .iter()
+        .any(|p| p == first.text().as_ref())
+        .then_some(first)
+}
+
+/// Whether `node` is a standalone parameter coercion statement (`p = np.asarray(price, ...)`).
+fn is_param_coercion_stmt(node: &Node<'_>, params: &[String]) -> bool {
+    if node.kind() != "expression_statement" || params.is_empty() {
+        return false;
+    }
+    let Some(assign) = node
+        .named_children()
+        .next()
+        .filter(|n| n.kind() == "assignment")
+    else {
+        return false;
+    };
+    assign
+        .field("left")
+        .is_some_and(|left| left.kind() == "identifier")
+        && assign
+            .field("right")
+            .is_some_and(|right| coerced_param_arg(&right, params).is_some())
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum LiteralMode {
+    Normalize,
+    PreserveFormula,
+}
+
+struct SpanWalk<'a> {
     source: &'a str,
     base: usize,
-    leaves: &mut Vec<Leaf<'a>>,
-    spans: &mut Vec<Span>,
-    enclosing_class: Option<(usize, usize)>,
-) {
-    if twins::is_docstring(node) || node.kind() == "type" {
-        return;
-    }
-    let children = node.children();
-    if children.len() == 0 {
-        let kind = node.kind();
-        if !kind.contains("comment") && !is_formatting_punctuation(node) {
-            let range = node.range();
-            let text = source
-                .get(range.start.saturating_sub(base)..range.end.saturating_sub(base))
-                .unwrap_or("");
-            leaves.push(Leaf {
-                text,
-                kind: node.kind_id(),
-                is_name: kind.contains("identifier"),
-                is_literal: ["string", "integer", "float", "number"]
-                    .iter()
-                    .any(|literal| kind.contains(literal)),
-            });
+    leaves: Vec<Leaf<'a>>,
+    spans: Vec<Span>,
+}
+
+impl SpanWalk<'_> {
+    fn visit(
+        &mut self,
+        node: &Node<'_>,
+        enclosing_class: Option<(usize, usize)>,
+        current_params: &[String],
+        literal_mode: LiteralMode,
+    ) {
+        if twins::is_docstring(node)
+            || node.kind() == "type"
+            || is_param_coercion_stmt(node, current_params)
+        {
+            return;
         }
-        return;
+        if let Some(arg) = coerced_param_arg(node, current_params) {
+            self.visit(&arg, enclosing_class, current_params, literal_mode);
+            return;
+        }
+        let children = node.children();
+        if children.len() == 0 {
+            let kind = node.kind();
+            if !kind.contains("comment") && !is_formatting_punctuation(node) {
+                let range = node.range();
+                let text = self
+                    .source
+                    .get(range.start.saturating_sub(self.base)..range.end.saturating_sub(self.base))
+                    .unwrap_or("");
+                let is_string = kind.contains("string");
+                self.leaves.push(Leaf {
+                    text,
+                    kind: node.kind_id(),
+                    is_name: kind.contains("identifier"),
+                    is_literal: ["string", "integer", "float", "number"]
+                        .iter()
+                        .any(|literal| kind.contains(literal)),
+                    preserve_literal: literal_mode == LiteralMode::PreserveFormula && is_string,
+                });
+            }
+            return;
+        }
+        let kind = node.kind();
+        let defined = if FUNCTIONS.contains(&kind.as_ref()) {
+            Some(DefinitionKind::Function)
+        } else if CLASSES.contains(&kind.as_ref()) {
+            Some(DefinitionKind::Class)
+        } else {
+            None
+        };
+        let first = self.leaves.len();
+        let span_lines = (node.start_pos().line() + 1, node.end_pos().line() + 1);
+        let child_enclosing_class = match defined {
+            Some(DefinitionKind::Class) => Some(span_lines),
+            Some(DefinitionKind::Function) => None,
+            _ => enclosing_class,
+        };
+        let fn_params = (defined == Some(DefinitionKind::Function)).then(|| parameters_of(node));
+        let child_params = fn_params.as_deref().unwrap_or(current_params);
+        let is_formula_call = kind == "call"
+            && twins::called_method_name(node)
+                .is_some_and(|name| FORMULA_CALLS.contains(&name.as_str()));
+        let args_range = is_formula_call
+            .then(|| node.field("arguments").map(|a| a.range()))
+            .flatten();
+        for child in children {
+            let child_mode = if literal_mode == LiteralMode::PreserveFormula
+                || args_range.as_ref().is_some_and(|r| child.range() == *r)
+            {
+                LiteralMode::PreserveFormula
+            } else {
+                LiteralMode::Normalize
+            };
+            self.visit(&child, child_enclosing_class, child_params, child_mode);
+        }
+        let (Some(kind), Some(name)) = (defined, node.field("name")) else {
+            return;
+        };
+        self.spans.push(Span {
+            kind,
+            name: name.text().into_owned(),
+            enclosing_class: (kind == DefinitionKind::Function)
+                .then_some(enclosing_class)
+                .flatten(),
+            parameters: fn_params.unwrap_or_else(|| parameters_of(node)),
+            lines: span_lines,
+            leaves: (first, self.leaves.len()),
+        });
     }
-    let kind = node.kind();
-    let defined = if FUNCTIONS.contains(&kind.as_ref()) {
-        Some(DefinitionKind::Function)
-    } else if CLASSES.contains(&kind.as_ref()) {
-        Some(DefinitionKind::Class)
-    } else {
-        None
-    };
-    let first = leaves.len();
-    let span_lines = (node.start_pos().line() + 1, node.end_pos().line() + 1);
-    let child_enclosing_class = match defined {
-        Some(DefinitionKind::Class) => Some(span_lines),
-        Some(DefinitionKind::Function) => None,
-        _ => enclosing_class,
-    };
-    for child in children {
-        collect_spans(&child, source, base, leaves, spans, child_enclosing_class);
-    }
-    let (Some(kind), Some(name)) = (defined, node.field("name")) else {
-        return;
-    };
-    spans.push(Span {
-        kind,
-        name: name.text().into_owned(),
-        enclosing_class: (kind == DefinitionKind::Function)
-            .then_some(enclosing_class)
-            .flatten(),
-        parameters: parameters_of(node),
-        lines: span_lines,
-        leaves: (first, leaves.len()),
-    });
 }
 
 /// What `leaves[at]` contributes to a run of a function. A called name, an attribute and a name
 /// in a path such as `Self::Active` keep their text, because they say what the code does. Another name and a literal count by their
-/// kind alone, so a renamed variable or another value leaves the run as it is.
+/// kind alone, so a renamed variable or another value leaves the run as it is, except formula
+/// string literals (such as `einsum` subscripts or `query`/regex strings).
 fn function_token(leaves: &[Leaf<'_>], at: usize) -> u64 {
     let leaf = &leaves[at];
-    let called = leaves.get(at + 1).is_some_and(|next| next.text == "(");
+    let declared = at > 0 && matches!(leaves[at - 1].text, "def" | "fn" | "function");
+    let called = !declared && leaves.get(at + 1).is_some_and(|next| next.text == "(");
     let attribute = at > 0 && matches!(leaves[at - 1].text, "." | "::");
-    if leaf.is_literal || (leaf.is_name && !called && !attribute) {
+    if (leaf.is_literal && !leaf.preserve_literal) || (leaf.is_name && !called && !attribute) {
         hash_of(leaf.kind)
     } else {
         hash_of(leaf.text)
@@ -264,9 +380,15 @@ pub(crate) fn definitions(root: &Node<'_>) -> Vec<Definition> {
         return Vec::new();
     }
     let base = root.range().start;
-    let mut leaves = Vec::new();
-    let mut spans = Vec::new();
-    collect_spans(root, &source, base, &mut leaves, &mut spans, None);
+    let mut walk = SpanWalk {
+        source: &source,
+        base,
+        leaves: Vec::new(),
+        spans: Vec::new(),
+    };
+    walk.visit(root, None, &[], LiteralMode::Normalize);
+    let leaves = walk.leaves;
+    let mut spans = walk.spans;
     spans.push(Span {
         kind: DefinitionKind::Module,
         name: String::new(),
@@ -495,8 +617,26 @@ pub(crate) struct WorkspaceClone {
     pub(crate) message: String,
 }
 
-/// Runs the normalized AST clone detector across surveyed workspace files.
-pub(crate) fn workspace_duplicate_findings(files: &[(&str, &[Definition])]) -> Vec<WorkspaceClone> {
+/// Whether a look-alike pair is explicitly allowed by `[tool.xpd.untangle].allowed-duplicates`.
+/// Exact 100% duplicates are never exempted so copy-paste mistakes still fail.
+fn pair_is_allowed_duplicate(
+    name_a: &str,
+    name_b: &str,
+    code: usize,
+    allowed_duplicates: &[crate::settings::AllowedDuplicate],
+) -> bool {
+    code < 100
+        && allowed_duplicates
+            .iter()
+            .any(|entry| entry.names.contains(name_a) && entry.names.contains(name_b))
+}
+
+/// Runs the normalized AST clone detector across surveyed workspace files, honoring
+/// `[tool.xpd.untangle].allowed-duplicates` for non-exact (<100%) mirror pairs.
+pub(crate) fn workspace_duplicate_findings(
+    files: &[(&str, &[Definition])],
+    allowed_duplicates: &[crate::settings::AllowedDuplicate],
+) -> Vec<WorkspaceClone> {
     let mut compared = Vec::new();
     for (file_idx, (_, defs)) in files.iter().enumerate() {
         for (def_idx, def) in defs.iter().enumerate() {
@@ -519,7 +659,17 @@ pub(crate) fn workspace_duplicate_findings(files: &[(&str, &[Definition])]) -> V
         })
         .collect();
     let surveyed = Files { files, stems };
-    let alike = surveyed.alike_pairs_for(&compared);
+    let mut alike = surveyed.alike_pairs_for(&compared);
+    if !allowed_duplicates.is_empty() {
+        alike.retain(|&(first, other, ref found)| {
+            !pair_is_allowed_duplicate(
+                surveyed.name_of(first),
+                surveyed.name_of(other),
+                found.code,
+                allowed_duplicates,
+            )
+        });
+    }
     let mut findings = Vec::new();
     for (members, closest) in group_alike_pairs(&alike) {
         let mut ordered: Vec<At> = members.iter().copied().collect();

@@ -280,6 +280,20 @@ def drop_one_alias(costs: np.ndarray) -> list[float]:
             kept[drop] = False
             out.append(np.where(kept_all, costs, 0.0).sum().item())
     return out
+
+
+def drop_tuple_alias(up_costs: np.ndarray, down_costs: np.ndarray) -> list[float]:
+    kept_up = np.ones(up_costs.size, dtype=bool)
+    kept_down = np.ones(down_costs.size, dtype=bool)
+    up_order = up_costs.argsort().tolist()
+    down_order = down_costs.argsort().tolist()
+    out = []
+    for kept, order, upward in ((kept_up, up_order, True), (kept_down, down_order, False)):
+        for drop in order:
+            kept[drop] = False
+            arr = np.where(kept_up, up_costs, 0.0) if upward else np.where(kept_down, down_costs, 0.0)
+            out.append(arr.sum().item())
+    return out
 """,
     "factory_loop.py": """\
 import numpy as np

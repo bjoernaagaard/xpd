@@ -51,6 +51,7 @@ impl Workspace {
                 &self.root,
                 paths,
                 &self.catalog,
+                &self.settings,
                 &files,
                 None,
                 rescanned,

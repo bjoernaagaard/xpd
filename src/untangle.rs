@@ -158,8 +158,9 @@ pub(crate) fn evaluate_workspace_graph(
     tree: Tree<'_>,
     listing: &Listing,
     defaults: DefaultArgsMode,
+    allowed_duplicates: &[crate::settings::AllowedDuplicate],
 ) -> Result<Vec<WorkspaceDiagnostic>> {
-    let findings = collect_workspace_findings(files, tree, listing, defaults)?;
+    let findings = collect_workspace_findings(files, tree, listing, defaults, allowed_duplicates)?;
     Ok(findings_to_diagnostics(findings))
 }
 
@@ -168,6 +169,7 @@ pub(crate) fn evaluate_workspace_graph(
 pub(crate) fn evaluate_file_local(
     files: &[(String, SupportLang, &str)],
     defaults: DefaultArgsMode,
+    allowed_duplicates: &[crate::settings::AllowedDuplicate],
 ) -> Result<Vec<WorkspaceDiagnostic>> {
     let mut findings = Vec::new();
     let mut default_facts: Vec<(String, redundancy::DefaultArgFacts)> = Vec::new();
@@ -204,7 +206,9 @@ pub(crate) fn evaluate_file_local(
             .iter()
             .map(|(shown, defs)| (shown.as_str(), defs.as_slice()))
             .collect();
-        for clone in crate::lookalikes::workspace_duplicate_findings(&clone_inputs) {
+        for clone in
+            crate::lookalikes::workspace_duplicate_findings(&clone_inputs, allowed_duplicates)
+        {
             findings.push(Finding {
                 kind: UntangleKind::DuplicateDefinition,
                 places: clone
@@ -254,6 +258,7 @@ fn collect_workspace_findings(
     tree: Tree<'_>,
     listing: &Listing,
     defaults: DefaultArgsMode,
+    allowed_duplicates: &[crate::settings::AllowedDuplicate],
 ) -> Result<Vec<Finding>> {
     let mut findings = Vec::new();
     if defaults == DefaultArgsMode::Include {
@@ -284,7 +289,9 @@ fn collect_workspace_findings(
         .map(|file| (file.shown.as_str(), file.lookalikes.as_slice()))
         .collect();
     if !clone_inputs.is_empty() {
-        for clone in crate::lookalikes::workspace_duplicate_findings(&clone_inputs) {
+        for clone in
+            crate::lookalikes::workspace_duplicate_findings(&clone_inputs, allowed_duplicates)
+        {
             findings.push(Finding {
                 kind: UntangleKind::DuplicateDefinition,
                 places: clone
@@ -457,7 +464,7 @@ fn duplicate_clone_messages(files: &[WorkspaceFileFacts]) -> Vec<String> {
         })
         .map(|file| (file.shown.as_str(), file.lookalikes.as_slice()))
         .collect();
-    crate::lookalikes::workspace_duplicate_findings(&clone_refs)
+    crate::lookalikes::workspace_duplicate_findings(&clone_refs, &[])
         .into_iter()
         .map(|clone| clone.message)
         .collect()

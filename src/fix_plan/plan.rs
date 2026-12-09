@@ -156,8 +156,14 @@ fn collect_workspace_plans(
     files: &[PathBuf],
     sources: &[Option<String>],
 ) -> Result<Vec<PlanItem>> {
-    let pass =
-        crate::workspace_rules::run(&workspace.root, paths, &workspace.catalog, files, sources)?;
+    let pass = crate::workspace_rules::run(
+        &workspace.root,
+        paths,
+        &workspace.catalog,
+        files,
+        sources,
+        &workspace.settings.untangle.allowed_duplicates,
+    )?;
     let source_by_file: BTreeMap<&Path, &str> = files
         .iter()
         .zip(sources.iter())

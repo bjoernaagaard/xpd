@@ -11,6 +11,7 @@
 //! project file sets wins over the user's file. The project file also tolerates legacy
 //! `[tool.xpd.doctor]` and `[tool.xpd.ratchet]` tables silently.
 
+use std::collections::BTreeSet;
 use std::env;
 use std::path::{Path, PathBuf};
 
@@ -36,12 +37,29 @@ const RATCHET: &str = "ratchet";
 const LANGUAGES: &str = "languages";
 /// The key toggling real-float reassociation-safe vectorization rules (default `true`).
 const SAFE_NUMERIC: &str = "safe-numeric";
+/// The key of `[tool.xpd.untangle]` project overrides.
+const UNTANGLE: &str = "untangle";
+
+/// One intentionally mirrored duplicate group exempted from `untangle/duplicate-definition`
+/// unless its normalized similarity reaches 100% (exact clone).
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub(crate) struct AllowedDuplicate {
+    pub(crate) names: BTreeSet<String>,
+    pub(crate) reason: String,
+}
+
+/// Project overrides under `[tool.xpd.untangle]`.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub(crate) struct UntangleSettings {
+    pub(crate) allowed_duplicates: Vec<AllowedDuplicate>,
+}
 
 /// What the settings files say for one project.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Settings {
     pub(crate) style: Style,
     pub(crate) references: ReferenceRules,
+    pub(crate) untangle: UntangleSettings,
     pub(crate) languages: Vec<SupportLang>,
     pub(crate) safe_numeric: bool,
 }
@@ -51,6 +69,7 @@ impl Default for Settings {
         Self {
             style: Style::default(),
             references: ReferenceRules::default(),
+            untangle: UntangleSettings::default(),
             languages: Vec::new(),
             safe_numeric: true,
         }
@@ -66,7 +85,7 @@ impl Settings {
     }
 
     pub(crate) fn find_in(project: &Path, invocation_dir: &Path) -> Result<Self> {
-        let (project_style, references, languages, project_safe_numeric) =
+        let (project_style, references, untangle, languages, project_safe_numeric) =
             match project_table(project)? {
                 Some((file, doc)) => {
                     let table =
@@ -81,28 +100,44 @@ impl Settings {
                                     DOCTOR,
                                     RATCHET,
                                     "references",
+                                    UNTANGLE,
                                     LANGUAGES,
                                     SAFE_NUMERIC,
                                 ],
                             )?;
                             let languages = load_languages(table, &file)?;
                             let safe_numeric = load_safe_numeric(table, &file)?;
+                            let untangle = load_untangle(table, &file)?;
                             (
                                 style,
                                 ReferenceRules::load(table, &file)?,
+                                untangle,
                                 languages,
                                 safe_numeric,
                             )
                         }
-                        None => (None, ReferenceRules::default(), Vec::new(), None),
+                        None => (
+                            None,
+                            ReferenceRules::default(),
+                            UntangleSettings::default(),
+                            Vec::new(),
+                            None,
+                        ),
                     }
                 }
-                None => (None, ReferenceRules::default(), Vec::new(), None),
+                None => (
+                    None,
+                    ReferenceRules::default(),
+                    UntangleSettings::default(),
+                    Vec::new(),
+                    None,
+                ),
             };
         let (user_style_val, user_safe_numeric) = user_settings(invocation_dir)?;
         Ok(Self {
             style: project_style.or(user_style_val).unwrap_or_default(),
             references,
+            untangle,
             languages,
             safe_numeric: project_safe_numeric.or(user_safe_numeric).unwrap_or(true),
         })
@@ -236,4 +271,87 @@ fn load_languages(table: &dyn TableLike, file: &Path) -> Result<Vec<SupportLang>
         }
     }
     Ok(languages)
+}
+
+/// Loads `[tool.xpd.untangle]` overrides from `table` in `file`.
+fn load_untangle(table: &dyn TableLike, file: &Path) -> Result<UntangleSettings> {
+    let Some(item) = table.get(UNTANGLE) else {
+        return Ok(UntangleSettings::default());
+    };
+    let display = file.display();
+    let Some(untangle_table) = item.as_table_like() else {
+        bail!("[tool.xpd.untangle] in {display} must be a table");
+    };
+    for (key, _) in untangle_table.iter() {
+        if key != "allowed-duplicates" {
+            bail!("unknown [tool.xpd.untangle] setting in {display}: {key}");
+        }
+    }
+    let Some(allowed_item) = untangle_table.get("allowed-duplicates") else {
+        return Ok(UntangleSettings::default());
+    };
+    let mut entries = Vec::new();
+    if let Some(array) = allowed_item.as_array() {
+        for value in array {
+            let Some(inline) = value.as_inline_table() else {
+                bail!(
+                    "invalid [tool.xpd.untangle].allowed-duplicates entry in {display}: each item must be a table with `names` and `reason`"
+                );
+            };
+            entries.push(parse_allowed_duplicate(inline, file)?);
+        }
+    } else if let Some(tables) = allowed_item.as_array_of_tables() {
+        for entry in tables {
+            entries.push(parse_allowed_duplicate(entry, file)?);
+        }
+    } else {
+        bail!(
+            "invalid [tool.xpd.untangle].allowed-duplicates in {display}: must be an array of tables"
+        );
+    }
+    Ok(UntangleSettings {
+        allowed_duplicates: entries,
+    })
+}
+
+fn parse_allowed_duplicate(entry: &dyn TableLike, file: &Path) -> Result<AllowedDuplicate> {
+    let display = file.display();
+    for (key, _) in entry.iter() {
+        if !matches!(key, "names" | "reason") {
+            bail!("unknown [tool.xpd.untangle].allowed-duplicates key in {display}: {key}");
+        }
+    }
+    let Some(names_arr) = entry.get("names").and_then(|item| item.as_array()) else {
+        bail!(
+            "invalid [tool.xpd.untangle].allowed-duplicates entry in {display}: `names` must be an array of at least 2 strings"
+        );
+    };
+    let mut names = BTreeSet::new();
+    for value in names_arr {
+        let Some(name) = value.as_str().filter(|s| !s.is_empty()) else {
+            bail!(
+                "invalid [tool.xpd.untangle].allowed-duplicates entry in {display}: `names` must contain nonempty strings"
+            );
+        };
+        names.insert(name.to_owned());
+    }
+    if names.len() < 2 {
+        bail!(
+            "invalid [tool.xpd.untangle].allowed-duplicates entry in {display}: `names` must list at least 2 distinct definition names"
+        );
+    }
+    let Some(reason) = entry
+        .get("reason")
+        .and_then(|item| item.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    else {
+        bail!(
+            "invalid [tool.xpd.untangle].allowed-duplicates entry in {display}: `reason` must be a nonempty string"
+        );
+    };
+    Ok(AllowedDuplicate {
+        names,
+        reason: reason.to_owned(),
+    })
 }
