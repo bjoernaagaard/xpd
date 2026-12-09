@@ -4,7 +4,10 @@ severity: warning
 message: dt.$P makes a column of Python objects. Use dt.normalize() or dt.floor("D") to keep datetime64, and compare the result with a pd.Timestamp, not a date.
 rule:
   pattern: $X.dt.$P
-  not: { inside: { kind: comparison_operator } }
+  not:
+    any:
+      - inside: { kind: comparison_operator }
+      - inside: { kind: call, field: function }
 constraints:
   P: { regex: ^date$ }
 fix: $X.dt.normalize()
@@ -16,7 +19,10 @@ severity: warning
 message: dt.$P makes a column of Python objects. Use dt.normalize() or dt.floor("D") to keep datetime64, and compare the result with a pd.Timestamp, not a date.
 rule:
   pattern: $X.dt.$P
-  not: { inside: { kind: comparison_operator } }
+  not:
+    any:
+      - inside: { kind: comparison_operator }
+      - inside: { kind: call, field: function }
 constraints:
   P: { regex: ^time$ }
 metadata:

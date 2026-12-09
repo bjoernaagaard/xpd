@@ -134,14 +134,17 @@ impl<'m> ModuleImportGraph<'m> {
         self.cycle_groups()
             .into_iter()
             .map(|part| {
-                let places = (part.iter())
+                let mut places: Vec<FindingPlace> = (part.iter())
                     .map(|&module| {
                         let line = (self.eager_imports[module].iter())
-                            .find(|(imported, _)| part.contains(imported))
-                            .map_or(1, |(_, line)| *line);
+                            .filter(|(imported, _)| part.contains(imported))
+                            .map(|(_, line)| *line)
+                            .min()
+                            .unwrap_or(1);
                         self.place(module, line)
                     })
                     .collect();
+                places.sort_by(|a, b| a.path.cmp(&b.path).then_with(|| a.line.cmp(&b.line)));
                 Finding {
                     kind: UntangleKind::ImportCycle,
                     places,

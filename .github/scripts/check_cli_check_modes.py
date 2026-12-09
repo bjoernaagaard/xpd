@@ -588,6 +588,86 @@ def check_untangle_file_mode(binary: str, env: dict[str, str], errors: list[str]
             )
 
 
+def check_workbench_regression_guards(binary: str, env: dict[str, str], errors: list[str]) -> None:
+    """Polars `.dt.date()` and DSPy `Module.__call__ -> self.forward()` must not be rewritten."""
+    with tempfile.TemporaryDirectory(prefix="xpd-workbench-guards-") as tmp:
+        project = pathlib.Path(tmp)
+        (project / "pyproject.toml").write_text(
+            '[project]\nname = "guarddemo"\nversion = "0.1.0"\n', encoding="utf-8"
+        )
+        polars_py = project / "dates.py"
+        polars_py.write_text(
+            "import pandas as pd\n"
+            "import polars as pl\n\n\n"
+            "def is_date_polars(col: pl.Series) -> bool:\n"
+            "    return col.dt.date().is_in([])\n\n\n"
+            "def pandas_days(df: pd.DataFrame):\n"
+            '    return df["time"].dt.date\n',
+            encoding="utf-8",
+        )
+        res = run_cmd(
+            [
+                binary,
+                "check",
+                str(polars_py),
+                "--rule",
+                "pandas/object-dates",
+                "--fix",
+                "--unsafe-fixes",
+                "--format",
+                "json",
+            ],
+            project,
+            env,
+        )
+        if res.returncode not in (0, 1):
+            errors.append(f"`pandas/object-dates` failed: rc={res.returncode}")
+            return
+        text = polars_py.read_text(encoding="utf-8")
+        if "col.dt.date().is_in([])" not in text:
+            errors.append(f"`pandas/object-dates` corrupted Polars `.dt.date()`: {text!r}")
+        if 'df["time"].dt.normalize()' not in text:
+            errors.append(f"`pandas/object-dates` missed pandas `.dt.date`: {text!r}")
+
+        dspy_py = project / "mod.py"
+        dspy_py.write_text(
+            "import dspy\n\n\n"
+            "class BaseModule:\n"
+            "    def __call__(self, *args, **kwargs):\n"
+            "        return self.forward(*args, **kwargs)\n\n"
+            "    def run(self, q):\n"
+            "        return self.respond.forward(question=q)\n",
+            encoding="utf-8",
+        )
+        dspy_res = run_cmd(
+            [
+                binary,
+                "check",
+                str(dspy_py),
+                "--rule",
+                "dspy/direct-forward-call",
+                "--fix",
+                "--unsafe-fixes",
+                "--format",
+                "json",
+            ],
+            project,
+            env,
+        )
+        if dspy_res.returncode not in (0, 1):
+            errors.append(f"`dspy/direct-forward-call` failed: rc={dspy_res.returncode}")
+            return
+        dspy_text = dspy_py.read_text(encoding="utf-8")
+        if "return self.forward(*args, **kwargs)" not in dspy_text:
+            errors.append(
+                f"`dspy/direct-forward-call` broke `__call__` with infinite recursion: {dspy_text!r}"
+            )
+        if "return self.respond(question=q)" not in dspy_text:
+            errors.append(
+                f"`dspy/direct-forward-call` missed `self.respond.forward(...)`: {dspy_text!r}"
+            )
+
+
 def main() -> int:
     drop_git_environment()
     default_xpd = (
@@ -606,6 +686,7 @@ def main() -> int:
     check_config_ref_preservation(binary, env, errors)
     check_source_derived_name_matching(binary, env, errors)
     check_untangle_file_mode(binary, env, errors)
+    check_workbench_regression_guards(binary, env, errors)
     for error in errors:
         print(f"check gate: {error}", file=sys.stderr)
     print(f"check gate: 3-mode + workspace/plan + config-refs + dead-zone, {len(errors)} failures")

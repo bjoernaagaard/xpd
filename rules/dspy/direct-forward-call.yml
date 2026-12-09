@@ -4,16 +4,27 @@ severity: warning
 message: Calling .forward(...) directly bypasses dspy.Module.__call__ hooks, MLflow tracing, usage tracking, and optimizer trace capture. Call the module directly instead.
 rule:
   kind: call
-  has:
-    field: function
-    kind: attribute
-    all:
-      - has: { field: attribute, regex: '^forward$' }
-      - not:
-          has:
-            field: object
-            kind: call
-            has: { field: function, kind: identifier, regex: '^super$' }
+  all:
+    - has:
+        field: function
+        kind: attribute
+        all:
+          - has: { field: attribute, regex: '^forward$' }
+          - not:
+              has:
+                field: object
+                kind: call
+                has: { field: function, kind: identifier, regex: '^super$' }
+    - not:
+        all:
+          - has:
+              field: function
+              kind: attribute
+              has: { field: object, kind: identifier, regex: '^self$' }
+          - inside:
+              kind: function_definition
+              stopBy: end
+              has: { field: name, regex: '^__call__$' }
 metadata:
   fix: unsafe
   rewrite:
