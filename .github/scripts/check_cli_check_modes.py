@@ -444,6 +444,71 @@ def check_config_ref_preservation(binary: str, env: dict[str, str], errors: list
                 errors.append(f"config-ref autofix introduced Ruff F821/E999 errors: {ruff_issues}")
 
 
+def check_source_derived_name_matching(binary: str, env: dict[str, str], errors: list[str]) -> None:
+    """Long source words match only whole words or consecutive word runs, and allowed-names exempts."""
+    with tempfile.TemporaryDirectory(prefix="xpd-source-name-gate-") as tmp:
+        project = pathlib.Path(tmp)
+        (project / "papers" / "storti2021nonparametric").mkdir(parents=True)
+        (project / "papers" / "storti2021nonparametric" / "paper.py").write_text(
+            "", encoding="utf-8"
+        )
+        (project / "pyproject.toml").write_text(
+            '[project]\nname = "demo"\nversion = "0.1.0"\n\n'
+            "[tool.xpd.references]\n"
+            'name-paths = ["src"]\n'
+            'surname-directory = "papers"\n'
+            'banned-words = ["robustperiod", "webel", "white"]\n'
+            'allowed-names = ["white", "storti_allowed"]\n',
+            encoding="utf-8",
+        )
+        src_dir = project / "src" / "demo"
+        src_dir.mkdir(parents=True)
+        (src_dir / "clearing.py").write_text(
+            "def price_distortion(stochastic, deterministic):\n"
+            "    return stochastic - deterministic\n\n\n"
+            "def storti_weights(n):\n"
+            "    return [1.0 / n] * n\n\n\n"
+            "def storti_allowed(n):\n"
+            "    return [1.0 / n] * n\n\n\n"
+            "class RobustPeriodOptions:\n"
+            "    pass\n\n\n"
+            "def webelfit(x):\n"
+            "    return x\n\n\n"
+            "def white_noise(x):\n"
+            "    return x\n",
+            encoding="utf-8",
+        )
+        res = run_cmd(
+            [binary, "check", "src", "--rule", "python/source-derived-name", "--format", "json"],
+            project,
+            env,
+        )
+        if res.returncode not in (0, 1):
+            errors.append(
+                f"source-derived-name check failed: rc={res.returncode} stderr={res.stderr!r}"
+            )
+            return
+        issues = json.loads(res.stdout).get("issues", [])
+        flagged = sorted(item.get("message", "") for item in issues)
+        expected_present = ("`storti_weights`", "`RobustPeriodOptions`")
+        expected_absent = (
+            "`price_distortion`",
+            "`webelfit`",
+            "`white_noise`",
+            "`storti_allowed`",
+        )
+        errors.extend(
+            f"source-derived-name missed {token}: {flagged}"
+            for token in expected_present
+            if not any(token in msg for msg in flagged)
+        )
+        errors.extend(
+            f"source-derived-name falsely flagged {token}: {flagged}"
+            for token in expected_absent
+            if any(token in msg for msg in flagged)
+        )
+
+
 def main() -> int:
     drop_git_environment()
     default_xpd = (
@@ -460,6 +525,7 @@ def main() -> int:
     check_plan_for_every_finding(binary, env, errors)
     check_zero_dead_zone(binary, env, errors)
     check_config_ref_preservation(binary, env, errors)
+    check_source_derived_name_matching(binary, env, errors)
     for error in errors:
         print(f"check gate: {error}", file=sys.stderr)
     print(f"check gate: 3-mode + workspace/plan + config-refs + dead-zone, {len(errors)} failures")

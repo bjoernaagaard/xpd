@@ -44,6 +44,7 @@ pub(crate) struct ReferenceRules {
     citation_paths: Vec<PathBuf>,
     name_paths: Vec<PathBuf>,
     banned_words: BTreeSet<String>,
+    allowed_names: BTreeSet<String>,
 }
 
 fn project_path(root: &Path, path: &str) -> Result<PathBuf> {
@@ -75,6 +76,7 @@ impl ReferenceRules {
                     "citation-paths"
                         | "name-paths"
                         | "banned-words"
+                        | "allowed-names"
                         | "surname-directory"
                         | "title-acronym-paths"
                 ),
@@ -141,6 +143,11 @@ impl ReferenceRules {
                 }
             }
         }
+        let allowed_names: BTreeSet<_> = strings("allowed-names")?
+            .into_iter()
+            .map(str::to_lowercase)
+            .collect();
+        banned_words.retain(|w| !allowed_names.contains(w));
         let name_paths = if table.contains_key("name-paths") {
             paths("name-paths")?
         } else {
@@ -150,6 +157,7 @@ impl ReferenceRules {
             citation_paths: paths("citation-paths")?,
             name_paths,
             banned_words,
+            allowed_names,
         })
     }
 
@@ -182,8 +190,12 @@ impl ReferenceRules {
             }
             _ => return None,
         };
-        let joined = name.replace('_', "").to_lowercase();
-        let mut words = name
+        let lower = name.to_lowercase();
+        if self.allowed_names.contains(&lower) {
+            return None;
+        }
+        let joined = lower.replace('_', "");
+        let words: Vec<String> = name
             .as_bytes()
             .split(|b| !b.is_ascii_alphanumeric())
             .flat_map(|run| {
@@ -200,17 +212,31 @@ impl ReferenceRules {
                         String::from_utf8_lossy(word).to_lowercase()
                     })
                 })
-            });
-        let word = words.find(|w| self.banned_words.contains(w)).or_else(|| {
-            self.banned_words
-                .iter()
-                .find(|w| **w == joined || w.chars().count() >= 6 && joined.contains(*w))
-                .cloned()
-        })?;
+            })
+            .collect();
+        let word = words
+            .iter()
+            .find(|w| self.banned_words.contains(w.as_str()))
+            .cloned()
+            .or_else(|| self.banned_words.get(&joined).cloned())
+            .or_else(|| matching_word_run(&words, &self.banned_words))?;
         Some(format!(
             "Rename `{name}` to describe its purpose without the source word `{word}` and update its uses."
         ))
     }
+}
+
+fn matching_word_run(words: &[String], banned: &BTreeSet<String>) -> Option<String> {
+    for start in 0..words.len() {
+        let mut run = String::new();
+        for part in &words[start..] {
+            run.push_str(part);
+            if run.chars().count() >= 6 && banned.contains(&run) {
+                return Some(run);
+            }
+        }
+    }
+    None
 }
 
 fn is_declaration(node: &Node<'_>) -> bool {
