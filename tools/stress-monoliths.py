@@ -20,8 +20,13 @@ XPD_ROOT = Path(__file__).resolve().parents[1]
 TARGET_DIR = Path(os.environ.get("CARGO_TARGET_DIR", str(XPD_ROOT / "target")))
 DEFAULT_ORACLE_CACHE = Path.home() / ".cache" / "xpd-oracle"
 DEFAULT_BEHAVIORAL_DIR = Path.home() / "scratch" / "xpd-monolith-stress"
-STATIC_REPOS = ("pudl", "OpenBB", "superset")
-BEHAVIORAL_REPOS = ("dask", "pudl")
+STATIC_REPOS = ("pudl", "OpenBB", "superset", "skrub", "statsmodels", "dspy")
+STATIC_REPO_URLS = {
+    "skrub": "https://github.com/skrub-data/skrub.git",
+    "statsmodels": "https://github.com/statsmodels/statsmodels.git",
+    "dspy": "https://github.com/stanfordnlp/dspy.git",
+}
+BEHAVIORAL_REPOS = ("dask", "pudl", "skrub", "dspy", "scikit-power")
 NEW_RULES = (
     "untangle/duplicate-definition",
     "python/default-only-subclass",
@@ -256,8 +261,16 @@ def run_static(args: argparse.Namespace) -> int:
     for name in args.repos:
         repo_dir = oracle_cache / name
         if not repo_dir.is_dir():
-            print(f"missing cached repo: {repo_dir}", file=sys.stderr)
-            return 2
+            url = STATIC_REPO_URLS.get(name)
+            if not url:
+                print(f"missing cached repo: {repo_dir}", file=sys.stderr)
+                return 2
+            oracle_cache.mkdir(parents=True, exist_ok=True)
+            print(f"=== {name}: cloning into {repo_dir} ===", flush=True)
+            subprocess.run(
+                ["git", "clone", "--depth", "1", "--quiet", url, str(repo_dir)],
+                check=True,
+            )
 
         plan_check = None
         plan_fails = 0
@@ -437,6 +450,174 @@ def run_repo_behavioral(xpd: Path, target: BehavioralTarget, threads: int) -> di
     }
 
 
+def pytest_base_cmd(py: Path, threads: int, tests: list[str]) -> list[str]:
+    """Build a uniform xdist pytest invocation for behavioral differential audits."""
+    return [
+        str(py),
+        "-m",
+        "pytest",
+        "-o",
+        "addopts=",
+        "-n",
+        str(threads),
+        "-q",
+        "-rA",
+        "-p",
+        "no:cacheprovider",
+        "--tb=no",
+        *tests,
+    ]
+
+
+def build_behavioral_target(
+    name: str, work_root: Path, threads: int
+) -> tuple[BehavioralTarget | None, str | None]:
+    """Resolve one behavioral differential target under `work_root`."""
+    if name == "dask":
+        repo = work_root / "dask"
+        py = repo / ".venv" / "bin" / "python"
+        if not py.is_file():
+            return None, f"missing dask checkout/venv at {repo}"
+        src_files = sorted(
+            str(p.relative_to(repo))
+            for t in ("dask/dataframe", "dask/array")
+            for p in (repo / t).rglob("*.py")
+            if "/tests/" not in f"/{p.as_posix()}/"
+        )
+        candidates = [
+            "dask/dataframe/tests/test_dataframe.py",
+            "dask/dataframe/tests/test_groupby.py",
+            "dask/dataframe/tests/test_multi.py",
+            "dask/dataframe/tests/test_rolling.py",
+            "dask/dataframe/tests/test_indexing.py",
+            "dask/array/tests/test_array_core.py",
+            "dask/array/tests/test_reductions.py",
+            "dask/array/tests/test_linalg.py",
+        ]
+        existing = [t for t in candidates if (repo / t).exists()]
+        return (
+            BehavioralTarget(
+                name="dask",
+                repo=repo,
+                src_args=src_files,
+                test_cmd=pytest_base_cmd(py, threads, existing),
+            ),
+            None,
+        )
+    if name == "pudl":
+        repo = work_root / "pudl-work"
+        if not repo.is_dir():
+            return None, f"missing pudl checkout at {repo}"
+        env = dict(os.environ)
+        tmp_root = Path(tempfile.gettempdir())
+        in_dir = tmp_root / "pudl-in"
+        out_dir = tmp_root / "pudl-out"
+        in_dir.mkdir(parents=True, exist_ok=True)
+        out_dir.mkdir(parents=True, exist_ok=True)
+        env["PUDL_INPUT"] = str(in_dir)
+        env["PUDL_OUTPUT"] = str(out_dir)
+        test_cmd = [
+            "pixi",
+            "run",
+            "pytest",
+            "--no-cov",
+            "-n",
+            str(threads),
+            "-q",
+            "-rA",
+            "-p",
+            "no:cacheprovider",
+            "--tb=no",
+            "tests/unit",
+        ]
+        return (
+            BehavioralTarget(
+                name="pudl",
+                repo=repo,
+                src_args=["src/pudl"],
+                test_cmd=test_cmd,
+                test_env=env,
+            ),
+            None,
+        )
+    if name == "skrub":
+        repo = work_root / "skrub"
+        py = repo / ".venv" / "bin" / "python"
+        if not py.is_file():
+            return None, f"missing skrub checkout/venv at {repo}"
+        src_files = sorted(
+            str(p.relative_to(repo))
+            for p in (repo / "skrub").rglob("*.py")
+            if "/tests/" not in f"/{p.as_posix()}/"
+        )
+        candidates = [
+            "skrub/tests/test_agg_joiner.py",
+            "skrub/tests/test_datetime_encoder.py",
+            "skrub/tests/test_table_vectorizer.py",
+            "skrub/tests/test_clean_categories.py",
+        ]
+        existing = [t for t in candidates if (repo / t).exists()]
+        return (
+            BehavioralTarget(
+                name="skrub",
+                repo=repo,
+                src_args=src_files,
+                test_cmd=pytest_base_cmd(py, threads, existing),
+            ),
+            None,
+        )
+    if name == "dspy":
+        repo = work_root / "dspy"
+        py = repo / ".venv" / "bin" / "python"
+        if not py.is_file():
+            return None, f"missing dspy checkout/venv at {repo}"
+        src_files = sorted(
+            str(p.relative_to(repo))
+            for p in (repo / "dspy").rglob("*.py")
+            if "/tests/" not in f"/{p.as_posix()}/"
+        )
+        candidates = [
+            "tests/signatures",
+            "tests/primitives",
+            "tests/adapters/test_chat_adapter.py",
+            "tests/predict/test_predict.py",
+        ]
+        existing = [t for t in candidates if (repo / t).exists()]
+        return (
+            BehavioralTarget(
+                name="dspy",
+                repo=repo,
+                src_args=src_files,
+                test_cmd=pytest_base_cmd(py, threads, existing),
+            ),
+            None,
+        )
+    if name == "scikit-power":
+        repo = work_root / "scikit-power"
+        py = repo / ".venv" / "bin" / "python"
+        if not py.is_file():
+            return None, f"missing scikit-power throwaway checkout/venv at {repo}"
+        candidates = [
+            "tests/test_adequacy_support_curtailment.py",
+            "tests/test_auctions_english_bounds.py",
+            "tests/test_balancing_equilibrium.py",
+            "tests/test_bidding_arbitrage.py",
+            "tests/test_coupling_stochastic_clearing.py",
+            "tests/test_forecasting_cross_validation.py",
+        ]
+        existing = [t for t in candidates if (repo / t).exists()]
+        return (
+            BehavioralTarget(
+                name="scikit-power",
+                repo=repo,
+                src_args=["src/skpower"],
+                test_cmd=pytest_base_cmd(py, threads, existing),
+            ),
+            None,
+        )
+    return None, f"unknown behavioral repo: {name}"
+
+
 def run_behavioral(args: argparse.Namespace) -> int:
     """Execute before/after pytest differential audits on local external checkouts."""
     xpd, _ = (
@@ -447,90 +628,11 @@ def run_behavioral(args: argparse.Namespace) -> int:
     work_root = Path(args.work_dir)
     results: dict[str, dict] = {}
     for name in args.repos:
-        if name == "dask":
-            repo = work_root / "dask"
-            py = repo / ".venv" / "bin" / "python"
-            if not py.is_file():
-                print(f"missing dask checkout/venv at {repo}", file=sys.stderr)
-                return 2
-            src_files = sorted(
-                str(p.relative_to(repo))
-                for t in ("dask/dataframe", "dask/array")
-                for p in (repo / t).rglob("*.py")
-                if "/tests/" not in f"/{p.as_posix()}/"
-            )
-            candidates = [
-                "dask/dataframe/tests/test_dataframe.py",
-                "dask/dataframe/tests/test_groupby.py",
-                "dask/dataframe/tests/test_multi.py",
-                "dask/dataframe/tests/test_rolling.py",
-                "dask/dataframe/tests/test_indexing.py",
-                "dask/array/tests/test_array_core.py",
-                "dask/array/tests/test_reductions.py",
-                "dask/array/tests/test_linalg.py",
-            ]
-            existing = [t for t in candidates if (repo / t).exists()]
-            test_cmd = [
-                str(py),
-                "-m",
-                "pytest",
-                "-o",
-                "addopts=",
-                "-n",
-                str(args.threads),
-                "-q",
-                "-rA",
-                "-p",
-                "no:cacheprovider",
-                "--tb=no",
-                *existing,
-            ]
-            results["dask"] = run_repo_behavioral(
-                xpd,
-                BehavioralTarget(name="dask", repo=repo, src_args=src_files, test_cmd=test_cmd),
-                args.threads,
-            )
-        elif name == "pudl":
-            repo = work_root / "pudl-work"
-            if not repo.is_dir():
-                print(f"missing pudl checkout at {repo}", file=sys.stderr)
-                return 2
-            env = dict(os.environ)
-            tmp_root = Path(tempfile.gettempdir())
-            in_dir = tmp_root / "pudl-in"
-            out_dir = tmp_root / "pudl-out"
-            in_dir.mkdir(parents=True, exist_ok=True)
-            out_dir.mkdir(parents=True, exist_ok=True)
-            env["PUDL_INPUT"] = str(in_dir)
-            env["PUDL_OUTPUT"] = str(out_dir)
-            test_cmd = [
-                "pixi",
-                "run",
-                "pytest",
-                "--no-cov",
-                "-n",
-                str(args.threads),
-                "-q",
-                "-rA",
-                "-p",
-                "no:cacheprovider",
-                "--tb=no",
-                "tests/unit",
-            ]
-            results["pudl"] = run_repo_behavioral(
-                xpd,
-                BehavioralTarget(
-                    name="pudl",
-                    repo=repo,
-                    src_args=["src/pudl"],
-                    test_cmd=test_cmd,
-                    test_env=env,
-                ),
-                args.threads,
-            )
-        else:
-            print(f"unknown behavioral repo: {name}", file=sys.stderr)
+        target, err = build_behavioral_target(name, work_root, args.threads)
+        if target is None:
+            print(err, file=sys.stderr)
             return 2
+        results[name] = run_repo_behavioral(xpd, target, args.threads)
 
     summary = {
         "repos": results,
