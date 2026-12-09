@@ -2,7 +2,7 @@
 
 `xpd` is a fast static analyzer, autofix engine, and bundled API search engine for Python codebases, data pipelines, and coding agents. Run `uvx xpd check .` to catch slow or wrong library calls without running Python, or run `uvx xpd audit .` for a unified read-only health report with `--since` regression deltas. Companion tools [`xpv`](https://git.cafe/dynd/xpv) and [`xpo`](https://git.cafe/dynd/xpo) handle visual presentation inspection and durable Duroxide analysis workflows.
 
-Read the full documentation at <https://xpd-docs.aagaardbs.workers.dev/>.
+Read the full documentation at <https://xpd.dynd.ai/>.
 
 ```mermaid
 flowchart LR
@@ -75,7 +75,7 @@ xpd: fixed 3, 2 issues, 2 with a fix plan from --plan
 +df = df.dropna()
 ```
 
-Set `style = "strict"` in `[tool.xpd]` of `pyproject.toml` or in `~/.config/xpd/config.toml` to promote house style `info` rules to warnings. See [`xpd check`](https://xpd-docs.aagaardbs.workers.dev/commands/check/#house-style) for details.
+Set `style = "strict"` in `[tool.xpd]` of `pyproject.toml` or in `~/.config/xpd/config.toml` to promote house style `info` rules to warnings. See [`xpd check`](https://xpd.dynd.ai/commands/check/#house-style) for details.
 
 ## Audit a repository in one command
 
@@ -87,7 +87,7 @@ xpd audit src/ --since HEAD~1 --fail-on-regression
 
 ## Commands at a glance
 
-Run `xpd <command> -h` or read the [command reference](https://xpd-docs.aagaardbs.workers.dev/commands/) for every option and exit status.
+Run `xpd <command> -h` or read the [command reference](https://xpd.dynd.ai/commands/) for every option and exit status.
 
 | Area | Commands | What they do |
 | --- | --- | --- |
@@ -108,11 +108,11 @@ claude mcp add xpd -- uvx xpd mcp
 
 | Goal | Setup | Guide |
 | --- | --- | --- |
-| Install agent skills | `npx skills add https://git.cafe/dynd/xpd.git` | [Claude Code and other agents](https://xpd-docs.aagaardbs.workers.dev/guides/claude-code/#agent-skill) |
-| Add the discovery gate and fix plan MCP tools | `claude mcp add xpd -- uvx xpd mcp` | [Connect an agent with MCP](https://xpd-docs.aagaardbs.workers.dev/guides/mcp/) |
-| Run a unified read-only repository audit | `xpd check src/ --since main` | [Audit a repository](https://xpd-docs.aagaardbs.workers.dev/guides/audit/) |
-| Lint, quick-fix, and view workspace hints in an editor | Configure `xpd lsp` | [Use xpd in an editor](https://xpd-docs.aagaardbs.workers.dev/guides/editors/) |
-| Check performance, reliability, and coupling rules | `xpd check src/` | [Optimize](https://xpd-docs.aagaardbs.workers.dev/rules/optimize/), [Harden](https://xpd-docs.aagaardbs.workers.dev/rules/harden/), and [Untangle](https://xpd-docs.aagaardbs.workers.dev/rules/untangle/) |
+| Install agent skills | `npx skills add https://git.cafe/dynd/xpd.git` | [Claude Code and other agents](https://xpd.dynd.ai/guides/claude-code/#agent-skill) |
+| Add the discovery gate and fix plan MCP tools | `claude mcp add xpd -- uvx xpd mcp` | [Connect an agent with MCP](https://xpd.dynd.ai/guides/mcp/) |
+| Run a unified read-only repository audit | `xpd check src/ --since main` | [Audit a repository](https://xpd.dynd.ai/guides/audit/) |
+| Lint, quick-fix, and view workspace hints in an editor | Configure `xpd lsp` | [Use xpd in an editor](https://xpd.dynd.ai/guides/editors/) |
+| Check performance, reliability, and coupling rules | `xpd check src/` | [Optimize](https://xpd.dynd.ai/rules/optimize/), [Harden](https://xpd.dynd.ai/rules/harden/), and [Untangle](https://xpd.dynd.ai/rules/untangle/) |
 
 ## License
 

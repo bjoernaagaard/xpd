@@ -18,7 +18,7 @@ dynamic = ["version", "description", "readme", "keywords"]
 dependencies = []
 
 [project.urls]
-Documentation = "https://xpd-docs.aagaardbs.workers.dev/"
+Documentation = "https://xpd.dynd.ai/"
 Repository = "https://git.cafe/dynd/xpd"
 
 [tool.maturin]

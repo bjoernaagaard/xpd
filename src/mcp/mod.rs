@@ -46,7 +46,7 @@ use tower_service::Service as _;
 use self::root::{ProjectPolicy, ProjectRoot};
 use self::surfaces::CatalogCache;
 
-const WEBSITE_URL: &str = "https://xpd-docs.aagaardbs.workers.dev/";
+const WEBSITE_URL: &str = "https://xpd.dynd.ai/";
 
 /// Wire transport for `xpd mcp`.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, ValueEnum)]

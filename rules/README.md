@@ -16,4 +16,4 @@ flowchart LR
 | `unsafe` | May change runtime behavior, review the diff | `xpd check --fix --unsafe-fixes` |
 | `none` | Requires a manual edit | Edit by hand |
 
-House style rules report as `info` by default and become `warning` when `style = "strict"` is set in `[tool.xpd]` of `pyproject.toml` or `~/.config/xpd/config.toml`. See [`xpd check`](https://xpd-docs.aagaardbs.workers.dev/commands/check/#house-style).
+House style rules report as `info` by default and become `warning` when `style = "strict"` is set in `[tool.xpd]` of `pyproject.toml` or `~/.config/xpd/config.toml`. See [`xpd check`](https://xpd.dynd.ai/commands/check/#house-style).
