@@ -315,6 +315,33 @@ impl Effect {
     }
 }
 
+/// Constructors and factories that allocate a fresh mutable object per call.
+const FRESH_ALLOCATORS: &[&str] = &[
+    "DataFrame",
+    "Series",
+    "array",
+    "clone",
+    "copy",
+    "deepcopy",
+    "defaultdict",
+    "deque",
+    "dict",
+    "empty",
+    "empty_like",
+    "figure",
+    "full",
+    "full_like",
+    "list",
+    "make_column_transformer",
+    "make_pipeline",
+    "ones",
+    "ones_like",
+    "set",
+    "subplots",
+    "zeros",
+    "zeros_like",
+];
+
 /// What one function of the file does when it is called.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Summary {
@@ -325,6 +352,9 @@ struct Summary {
     mutated_params: HashSet<usize>,
     /// Names of parameters whose referent the body mutates in place.
     mutated_param_names: HashSet<String>,
+    /// Whether every return statement yields a newly allocated object (class instance, fresh
+    /// container/array, or local factory call) that callers must not alias across calls.
+    returns_fresh: bool,
     range: Range<usize>,
 }
 
@@ -400,6 +430,13 @@ impl<'t> Effects<'t> {
     pub(crate) fn local_definition(&self, call: &Node<'_>) -> Option<Range<usize>> {
         let start = self.local_def(call)?;
         self.defs.get(&start).map(Node::range)
+    }
+
+    /// Whether `call` invokes a same-file factory whose return value is a freshly allocated object
+    /// that must not be shared across calls or loop iterations.
+    pub(crate) fn returns_fresh(&self, call: &Node<'_>) -> bool {
+        self.local_summary(call)
+            .is_some_and(|summary| summary.returns_fresh)
     }
 
     /// Root names of arguments that `call` may mutate in place: either parameters that a
@@ -658,12 +695,20 @@ impl<'t> Effects<'t> {
                 complete = false;
             }
         }
+        let mut returns_fresh = own.returns_fresh;
+        if returns_fresh && !own.return_callees.is_empty() {
+            returns_fresh = own.return_callees.iter().all(|&callee| {
+                self.summary(callee)
+                    .is_some_and(|summary| summary.returns_fresh)
+            });
+        }
         self.visiting.borrow_mut().remove(&start);
         let summary = Rc::new(Summary {
             effect,
             free_reads,
             mutated_params: own.mutated_params,
             mutated_param_names: own.mutated_param_names,
+            returns_fresh,
             range: def.range(),
         });
         if complete {
@@ -683,11 +728,16 @@ impl<'t> Effects<'t> {
             bound: HashSet::new(),
             mutated_params: HashSet::new(),
             mutated_param_names: HashSet::new(),
+            returns_fresh: false,
+            return_callees: Vec::new(),
         };
         let Some(body) = def.field("body") else {
             facts.effect = Effect::Unknown;
             return facts;
         };
+        let (returns_fresh, return_callees) = self.body_returns_fresh(&body);
+        facts.returns_fresh = returns_fresh;
+        facts.return_callees = return_callees;
         let ordered_params = def
             .field("parameters")
             .map(|params| ordered_parameter_names(&params))
@@ -774,6 +824,85 @@ impl<'t> Effects<'t> {
         }
         facts
     }
+
+    /// Whether every `return` statement in `body` yields a freshly allocated object (or a local
+    /// callee whose summary must also be fresh, returned in the second tuple element).
+    fn body_returns_fresh(&self, body: &Node<'_>) -> (bool, Vec<usize>) {
+        let nodes = own_nodes(body);
+        let mut fresh_locals = HashSet::new();
+        let mut fresh_local_callees: HashMap<String, usize> = HashMap::new();
+        let mut non_fresh_locals = HashSet::new();
+        for node in &nodes {
+            if node.kind() == "assignment"
+                && let Some(left) = node.field("left").filter(|l| l.kind() == "identifier")
+                && let Some(right) = node.field("right")
+            {
+                let name = left.text().into_owned();
+                if expr_allocates_fresh(&right, &fresh_locals) {
+                    fresh_locals.insert(name);
+                } else if right.kind() == "call"
+                    && let Some(callee) = self.local_def(&right)
+                {
+                    fresh_local_callees.insert(name, callee);
+                } else {
+                    non_fresh_locals.insert(name);
+                }
+            }
+        }
+        fresh_locals.retain(|name| !non_fresh_locals.contains(name));
+        let mut saw_return = false;
+        let mut all_fresh = true;
+        let mut return_callees = Vec::new();
+        for node in &nodes {
+            if node.kind() != "return_statement" {
+                continue;
+            }
+            let Some(value) = node.named_children().next() else {
+                all_fresh = false;
+                continue;
+            };
+            saw_return = true;
+            if expr_allocates_fresh(&value, &fresh_locals) {
+                continue;
+            }
+            if value.kind() == "call"
+                && let Some(callee) = self.local_def(&value)
+            {
+                return_callees.push(callee);
+                continue;
+            }
+            if value.kind() == "identifier"
+                && !non_fresh_locals.contains(value.text().as_ref())
+                && let Some(&callee) = fresh_local_callees.get(value.text().as_ref())
+            {
+                return_callees.push(callee);
+                continue;
+            }
+            all_fresh = false;
+        }
+        (saw_return && all_fresh, return_callees)
+    }
+}
+
+/// Whether `expr` directly constructs a fresh mutable value or references a fresh local binding.
+fn expr_allocates_fresh(expr: &Node<'_>, fresh_locals: &HashSet<String>) -> bool {
+    match expr.kind().as_ref() {
+        "parenthesized_expression" => expr
+            .named_children()
+            .next()
+            .is_some_and(|inner| expr_allocates_fresh(&inner, fresh_locals)),
+        "list"
+        | "dictionary"
+        | "set"
+        | "list_comprehension"
+        | "dictionary_comprehension"
+        | "set_comprehension" => true,
+        "identifier" => fresh_locals.contains(expr.text().as_ref()),
+        "call" => called_method_name(expr).is_some_and(|name| {
+            name.starts_with(char::is_uppercase) || FRESH_ALLOCATORS.contains(&name.as_str())
+        }),
+        _ => false,
+    }
 }
 
 /// What one function body does on its own, before the functions it calls are known.
@@ -788,6 +917,10 @@ struct DefFacts {
     mutated_params: HashSet<usize>,
     /// Names of parameters mutated by this body.
     mutated_param_names: HashSet<String>,
+    /// Whether every direct return allocates a fresh value (subject to `return_callees`).
+    returns_fresh: bool,
+    /// Local callees directly returned that must also return fresh values.
+    return_callees: Vec<usize>,
 }
 
 /// Whether the function whose plain-name call is `call` fills the module namespace, as a

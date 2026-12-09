@@ -917,6 +917,7 @@ impl<'t, 'x> Function<'t, 'x> {
                 node.kind() == "call"
                     && pure(node)
                     && !function.uses_itertools(node)
+                    && !effects.returns_fresh(node)
                     && effects.call(node) != Effect::Effectful
             })
             .cloned()

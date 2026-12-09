@@ -281,6 +281,31 @@ def drop_one_alias(costs: np.ndarray) -> list[float]:
             out.append(np.where(kept_all, costs, 0.0).sum().item())
     return out
 """,
+    "factory_loop.py": """\
+import numpy as np
+
+
+class Prior:
+    def __init__(self, n: int) -> None:
+        self.scale = np.ones(n)
+
+
+def new_prior(n: int) -> Prior:
+    return Prior(n)
+
+
+def new_prior_via_local(n: int) -> Prior:
+    state = Prior(n)
+    return state
+
+
+def priors(periods: list[int], n: int) -> list[Prior]:
+    return [new_prior(n) for _ in periods]
+
+
+def priors_local(periods: list[int], n: int) -> list[Prior]:
+    return [new_prior_via_local(n) for _ in periods]
+""",
 }
 
 NOT_REPEATED = [
@@ -299,6 +324,7 @@ NOT_INVARIANT = [
     "bagging.py",
     "mutated_factory_loop.py",
     "loop_writes_soundness.py",
+    "factory_loop.py",
 ]
 REPEATED = [("repeated-call", "repeat.py"), ("repeated-mask", "repeat.py")]
 DIRECT_FIX = [
