@@ -6,9 +6,11 @@ Reports calls inside Python loops or comprehensions that read nothing the loop c
 
 The rule leaves alone a call that passes a random generator or calls one of its methods, the
 context manager of a `with` statement, a call that changes state or allocates a fresh object per
-iteration (such as `clone`, `copy`, `deepcopy`, or `empty`), a call whose returned object is
-mutated inside the loop, and a call to a function of the same file whose body reads a name that
-the loop changes.
+iteration (such as `clone`, `copy`, `deepcopy`, `empty`, or a same-file factory function returning
+a fresh object or mutable container), a call whose returned object is mutated inside the loop, a
+call that reads a name defined or bound in the loop (`def`, `class`, or local alias of a mutated
+name), a call reading a value mutated through a callee in the loop, and a call to a function of
+the same file whose body reads a name that the loop changes.
 
 ## How to fix it
 

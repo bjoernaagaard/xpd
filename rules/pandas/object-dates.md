@@ -7,7 +7,7 @@
 
 ## What the rule reports
 
-The rule reports `df["d"].dt.date` and `dt.time`, which turn a datetime64 column into a column of Python objects. The rule leaves alone a `dt.date` that is one side of a comparison, because the replacement `dt.normalize()` keeps datetime64. A datetime64 value compared with a Python `date` raises TypeError.
+The rule reports `df["d"].dt.date` and `dt.time` property accesses, which turn a datetime64 column into a column of Python objects. It leaves alone method calls such as Polars `col.dt.date()` and `col.dt.time()`, as well as a `dt.date` that is one side of a comparison, because the replacement `dt.normalize()` keeps datetime64 and comparing datetime64 with a Python `date` raises TypeError.
 
 ## How to fix it
 

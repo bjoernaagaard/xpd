@@ -7,7 +7,7 @@ Calling `.forward(...)` directly on a `dspy.Module` or predictor skips `Module._
 
 ## What the rule reports
 
-Attribute calls to `.forward(...)` on files that import `dspy`, excluding `super().forward(...)`.
+Attribute calls to `.forward(...)` on files that import `dspy`, excluding `super().forward(...)` and `self.forward(...)` inside `def __call__` (where delegating from `__call__` to `self.forward` avoids infinite recursion).
 
 ## How to fix it
 
