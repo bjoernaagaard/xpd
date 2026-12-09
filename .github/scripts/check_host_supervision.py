@@ -32,7 +32,7 @@ def main() -> int:
     drop_git_environment()
     home = str(Path.home())
     login = output("env", "-i", f"HOME={home}", "bash", "-lc", "which -a xpd")
-    found = [line for line in login.splitlines() if line.strip()]
+    found = list(dict.fromkeys(line.strip() for line in login.splitlines() if line.strip()))
     errors = []
     if len(found) != 1:
         errors.append(f"a clean login shell finds {len(found)} xpd: {', '.join(found) or 'none'}")
