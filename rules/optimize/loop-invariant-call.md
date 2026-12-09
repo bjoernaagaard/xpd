@@ -5,8 +5,10 @@ Evaluating an invariant pure call inside a loop repeats identical work on every 
 Reports calls inside Python loops or comprehensions that read nothing the loop changes.
 
 The rule leaves alone a call that passes a random generator or calls one of its methods, the
-context manager of a `with` statement, a call that changes state, and a call to a function of the
-same file whose body reads a name that the loop changes.
+context manager of a `with` statement, a call that changes state or allocates a fresh object per
+iteration (such as `clone`, `copy`, `deepcopy`, or `empty`), a call whose returned object is
+mutated inside the loop, and a call to a function of the same file whose body reads a name that
+the loop changes.
 
 ## How to fix it
 
