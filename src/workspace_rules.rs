@@ -272,15 +272,7 @@ pub(crate) fn run(
         });
     }
 
-    let first_target = root.join(&paths[0]);
-    let top = repo_tree::git_repository(&first_target).or_else(|| {
-        let base = if first_target.is_dir() {
-            first_target.clone()
-        } else {
-            root.to_path_buf()
-        };
-        fs::canonicalize(&base).ok().or(Some(base))
-    });
+    let top = resolve_repo_top(root, &paths[0]);
     let tree = Tree {
         top: top.as_deref(),
         shown_from: None,
@@ -310,38 +302,76 @@ pub(crate) fn run(
         by_shown: &by_shown,
     };
     let (mut issues, consumed_suppressions) = build_workspace_issues(&issue_ctx, diagnostics);
-    issues.sort_by(|a, b| {
-        a.file
-            .cmp(&b.file)
-            .then_with(|| a.position.cmp(&b.position))
-            .then_with(|| a.id.to_string().cmp(&b.id.to_string()))
-    });
+    sort_workspace_issues(&mut issues);
 
     if let Some((corpus_path, facts_path)) = cache_paths.as_ref() {
-        let mut consumed_vec: BTreeMap<PathBuf, Vec<usize>> = BTreeMap::new();
-        for (file, lines) in &consumed_suppressions {
-            let mut sorted: Vec<usize> = lines.iter().copied().collect();
-            sorted.sort_unstable();
-            consumed_vec.insert(file.clone(), sorted);
-        }
-        let corpus_cache = StoredCorpusCache {
-            rules_fingerprint: rules_fp,
+        save_workspace_cache(
+            corpus_path,
+            facts_path,
+            rules_fp,
             corpus_key,
-            corpus_issues: issues.iter().map(CachedWorkspaceIssue::from).collect(),
-            consumed_suppressions: consumed_vec.into_iter().collect(),
-        };
-        if let Ok(bytes) = serde_json::to_vec(&corpus_cache) {
-            atomic_write(corpus_path, &bytes);
-        }
-        if facts_dirty && let Ok(bytes) = serde_json::to_vec(&stored_facts) {
-            atomic_write(facts_path, &bytes);
-        }
+            &issues,
+            &consumed_suppressions,
+            facts_dirty.then_some(&stored_facts),
+        );
     }
 
     Ok(WorkspacePass {
         issues,
         consumed_suppressions,
     })
+}
+
+fn resolve_repo_top(root: &Path, first: &Path) -> Option<PathBuf> {
+    let target = root.join(first);
+    repo_tree::git_repository(&target).or_else(|| {
+        let base = if target.is_dir() {
+            target
+        } else {
+            root.to_path_buf()
+        };
+        fs::canonicalize(&base).ok().or(Some(base))
+    })
+}
+
+fn sort_workspace_issues(issues: &mut [Issue]) {
+    issues.sort_by(|a, b| {
+        a.file
+            .cmp(&b.file)
+            .then_with(|| a.position.cmp(&b.position))
+            .then_with(|| a.id.to_string().cmp(&b.id.to_string()))
+    });
+}
+
+fn save_workspace_cache(
+    corpus_path: &Path,
+    facts_path: &Path,
+    rules_fingerprint: String,
+    corpus_key: String,
+    issues: &[Issue],
+    consumed_suppressions: &HashMap<PathBuf, HashSet<usize>>,
+    dirty_facts: Option<&StoredFactsCache>,
+) {
+    let mut consumed_vec: BTreeMap<PathBuf, Vec<usize>> = BTreeMap::new();
+    for (file, lines) in consumed_suppressions {
+        let mut sorted: Vec<usize> = lines.iter().copied().collect();
+        sorted.sort_unstable();
+        consumed_vec.insert(file.clone(), sorted);
+    }
+    let corpus_cache = StoredCorpusCache {
+        rules_fingerprint,
+        corpus_key,
+        corpus_issues: issues.iter().map(CachedWorkspaceIssue::from).collect(),
+        consumed_suppressions: consumed_vec.into_iter().collect(),
+    };
+    if let Ok(bytes) = serde_json::to_vec(&corpus_cache) {
+        atomic_write(corpus_path, &bytes);
+    }
+    if let Some(stored_facts) = dirty_facts
+        && let Ok(bytes) = serde_json::to_vec(stored_facts)
+    {
+        atomic_write(facts_path, &bytes);
+    }
 }
 
 /// Evaluates Stage B workspace rules purely in memory relative to `root` (without disk cache or
@@ -404,12 +434,7 @@ pub(crate) fn run_in_memory(
         by_shown: &by_shown,
     };
     let (mut issues, consumed_suppressions) = build_workspace_issues(&issue_ctx, diagnostics);
-    issues.sort_by(|a, b| {
-        a.file
-            .cmp(&b.file)
-            .then_with(|| a.position.cmp(&b.position))
-            .then_with(|| a.id.to_string().cmp(&b.id.to_string()))
-    });
+    sort_workspace_issues(&mut issues);
     Ok(WorkspacePass {
         issues,
         consumed_suppressions,
@@ -456,12 +481,7 @@ fn run_file_local_entries(
         by_shown,
     };
     let (mut issues, consumed_suppressions) = build_workspace_issues(&issue_ctx, diagnostics);
-    issues.sort_by(|a, b| {
-        a.file
-            .cmp(&b.file)
-            .then_with(|| a.position.cmp(&b.position))
-            .then_with(|| a.id.to_string().cmp(&b.id.to_string()))
-    });
+    sort_workspace_issues(&mut issues);
     Ok(WorkspacePass {
         issues,
         consumed_suppressions,
