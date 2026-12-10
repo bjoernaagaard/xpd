@@ -1,0 +1,17 @@
+version: "0.5"
+processes:
+  docs-preview:
+    command: "mise run docs && exec python3 -m http.server 4321 --directory out"
+    working_dir: "${HOME}/src/xpd/website"
+    availability:
+      restart: "on_failure"
+      max_restarts: 3
+    readiness_probe:
+      http_get:
+        host: "127.0.0.1"
+        scheme: "http"
+        port: 4321
+        path: "/"
+      initial_delay_seconds: 10
+      period_seconds: 5
+      failure_threshold: 90

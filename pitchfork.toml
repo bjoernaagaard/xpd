@@ -1,8 +1,0 @@
-#:schema https://pitchfork.jdx.dev/schema.json
-
-[daemons.docs-preview]
-dir = "website"
-run = "mise run docs && exec npm run preview -- --port 4321"
-mise = true
-ready_http = { url = "http://127.0.0.1:4321/xpd/", timeout = "5m" }
-retry = 3
