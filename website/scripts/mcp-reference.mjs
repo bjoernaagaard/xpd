@@ -102,6 +102,8 @@ function toolPage(tool, prose) {
   return body.join('\n');
 }
 
+const toolSlug = (name) => (name === 'index' ? 'xpd-index' : name);
+
 export async function generateMcpReference(mcp, { repository, mcpFolder, mcpOut, checkExample }) {
   rmSync(mcpOut, { recursive: true, force: true });
   mkdirSync(join(mcpOut, 'tools'), { recursive: true });
@@ -117,7 +119,7 @@ export async function generateMcpReference(mcp, { repository, mcpFolder, mcpOut,
     }
     await checkExample(source, prose.source, tool.name);
     writeFileSync(
-      join(mcpOut, 'tools', `${tool.name}.md`),
+      join(mcpOut, 'tools', `${toolSlug(tool.name)}.md`),
       page(
         {
           title: yaml(`${tool.name} tool`),
@@ -225,7 +227,7 @@ export async function generateMcpReference(mcp, { repository, mcpFolder, mcpOut,
       '',
       '| Tool | What it does | May change files |',
       '| --- | --- | --- |',
-      ...mcp.tools.map((tool) => `| [${code(tool.name)}](./tools/${tool.name}/) | ${text(firstSentence(tool.description))} | ${behavior(tool)} |`),
+      ...mcp.tools.map((tool) => `| [${code(tool.name)}](./tools/${toolSlug(tool.name)}/) | ${text(firstSentence(tool.description))} | ${behavior(tool)} |`),
       '',
       'The [resources](./resources/) page lists the resources and templates, and the [prompts](./prompts/) page lists the prompts.',
       '',
