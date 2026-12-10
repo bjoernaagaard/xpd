@@ -1,5 +1,5 @@
 Apply automatic safe fixes (or unsafe fixes when `unsafe_fixes` is true) to files inside the
-project root. Never deletes files or definitions; deletion rules require `fix_plan` followed by
+project root. Never deletes files or definitions. Deletion rules require `fix_plan` followed by
 `fix_apply_plan` with `confirm_delete: true`.
 
 ## Example
