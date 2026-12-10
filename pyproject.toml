@@ -86,3 +86,6 @@ citation-paths = ["samples/python/source_names.py"]
 name-paths = ["samples/python/source_names.py"]
 banned-words = ["webel", "str", "robust"]
 title-acronym-paths = ["samples/python/source_names.py"]
+
+[tool.uv]
+managed = false

@@ -3,7 +3,6 @@
 /site
 
 /.venv
-/uv.lock
 __pycache__/
 
 /research/
