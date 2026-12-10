@@ -94,22 +94,21 @@ Run `xpd <command> -h` or read the [command reference](https://xpd.dynd.ai/comma
 | Lint, fix, audit, and editors | `check`, `fix`, `plan`, `apply-plan`, `audit`, `lsp` | Lint files (including built-in `optimize`, `harden`, and `untangle` packs), apply safe/unsafe fixes or typed-hole plans, run read-only `--since` regression audits, and serve editor diagnostics |
 | Library, rule, and CLI lookup | `find`, `catalog`, `commands` | Search bundled library symbols, rules, and playbooks (including `--index` sidecars from `xpv`/`xpo`), inspect exact signatures, and emit machine-readable manifests |
 | Equivalence proof | `equiv` | Prove refactors preserve `result` across isolated Python runs |
-| Integrations | `mcp`, `skill`, `completions` | Run the 3-tool MCP server, print bundled agent skills, and generate shell completions |
+| Integrations | `mcp`, `skill`, `completions` | Run the self-contained 11-tool MCP server, print optional CLI skills, and generate shell completions |
 | Companion tools | `xpv`, `xpo` | Visual chart/table/view inspection (`xpv look`, `xpv init`) and durable analysis workflows (`xpo workflow`, `xpo audit`, `xpo quest`) |
 
 ## Connect agents and editors
 
-Install the bundled skills (`xpd`, `xpd-look`, `xpd-quest`) and register the 3-tool MCP server directly in your client.
+Register the self-contained 11-tool MCP server directly in your client (no separate skills required).
 
 ```sh
-npx skills add https://git.cafe/dynd/xpd.git
 claude mcp add xpd -- uvx xpd mcp
 ```
 
 | Goal | Setup | Guide |
 | --- | --- | --- |
-| Install agent skills | `npx skills add https://git.cafe/dynd/xpd.git` | [Claude Code and other agents](https://xpd.dynd.ai/guides/claude-code/#agent-skill) |
-| Add the discovery gate and fix plan MCP tools | `claude mcp add xpd -- uvx xpd mcp` | [Connect an agent with MCP](https://xpd.dynd.ai/guides/mcp/) |
+| Connect the 11-tool MCP server (recommended, skill-free) | `claude mcp add xpd -- uvx xpd mcp` | [Connect an agent with MCP](https://xpd.dynd.ai/guides/mcp/) |
+| Optional CLI skill export | `xpd skill` | [Claude Code and other agents](https://xpd.dynd.ai/guides/claude-code/#agent-skill) |
 | Run a unified read-only repository audit | `xpd check src/ --since main` | [Audit a repository](https://xpd.dynd.ai/guides/audit/) |
 | Lint, quick-fix, and view workspace hints in an editor | Configure `xpd lsp` | [Use xpd in an editor](https://xpd.dynd.ai/guides/editors/) |
 | Check performance, reliability, and coupling rules | `xpd check src/` | [Optimize](https://xpd.dynd.ai/rules/optimize/), [Harden](https://xpd.dynd.ai/rules/harden/), and [Untangle](https://xpd.dynd.ai/rules/untangle/) |

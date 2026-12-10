@@ -366,7 +366,7 @@ fn collect_workspace_findings(
 }
 
 /// Structural metadata for one mapped Python module.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, schemars::JsonSchema)]
 pub(crate) struct PythonMapFile {
     pub(crate) path: String,
     pub(crate) zone: &'static str,

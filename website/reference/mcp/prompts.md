@@ -1,31 +1,22 @@
-Each prompt gives the agent the steps of one workflow of the xpd skill, with the commands to run,
-the tools to call and the result that ends it. The server completes the `package` and `rule` arguments as it does in
-resource templates.
+Each prompt guides an agent through one xpd MCP workflow using this server's tools directly. The
+server completes the `package` and `rule` arguments as it does in resource templates.
 
 ## lint_and_fix
 
-The agent lints, fixes, and lints again until only explained warnings are left. With
-`path` set to `samples/bad.py`, the prompt starts like this.
-
-```text
-Lint samples/bad.py with xpd and fix what it finds.
-
-1. Run `xpd check samples/bad.py --format json`.
-2. Run `xpd check samples/bad.py --fix` to write the safe fixes.
-```
+The agent runs `audit`, applies `fix` and `fix_plan`/`fix_apply_plan`, and repeats until
+`strict_clean` is true and `next` is null.
 
 ## review
 
-The agent reviews a path or a git range with the xpd skill and `xpd check`.
+The agent reviews a path or git range with `check`, `map`, and `catalog` without editing files.
 
 ## refactor_data_logic
 
-The agent refactors a script and proves with `xpd equiv --since HEAD` that its result did not
-change.
+The agent refactors a script, clears lint findings with `audit`, and proves with `equiv` that
+`result` did not change.
 
 ## build_pipeline
 
-The agent builds a scikit-learn model from a data file and saves it with its contract. It
-chooses a library with `xpd find` and the `discovery_gate` tool, asks the user
-before it adds a dependency, and proves the pipeline with `xpd check`, `xpd modeling`, and
-`xpd equiv`.
+The agent builds a scikit-learn model from a data file, saves it with its contract, chooses
+libraries via `find` and `discovery_gate`, and verifies the pipeline with `audit`, `xpo`, and
+`equiv`.

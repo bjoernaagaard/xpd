@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use anyhow::{Context, Result, bail};
+use schemars::JsonSchema;
 use serde::Serialize;
 
 use crate::category::IndexCategories;
@@ -30,15 +31,15 @@ pub(crate) struct IndexOptions {
     pub(crate) write_vectors: bool,
 }
 
-#[derive(Debug, Serialize)]
-struct IndexSummary {
-    schema_version: u32,
-    package: String,
-    version: String,
-    entries: usize,
-    output: String,
+#[derive(Debug, Serialize, JsonSchema)]
+pub(crate) struct IndexSummary {
+    pub(crate) schema_version: u32,
+    pub(crate) package: String,
+    pub(crate) version: String,
+    pub(crate) entries: usize,
+    pub(crate) output: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    vectors: Option<String>,
+    pub(crate) vectors: Option<String>,
 }
 
 struct ResolvedTarget {
@@ -48,18 +49,26 @@ struct ResolvedTarget {
 }
 
 impl IndexOptions {
-    /// Indexes a local directory/file or installed `.venv` package into a schema-v2 JSON sidecar.
-    pub(crate) fn run(self, format: Format) -> Result<ExitCode> {
-        let cwd = std::env::current_dir()?;
+    /// Indexes a local directory/file or installed `.venv` package anchored at `root`.
+    pub(crate) fn run_in(&self, root: &Path) -> Result<IndexSummary> {
         let resolved = resolve_target(
-            &cwd,
+            root,
             &self.target,
             self.package.as_deref(),
             self.version.as_deref(),
         )?;
         let entries = index_source_tree(&resolved.source_path, &resolved.package)?;
 
-        let out_dir = self.out.unwrap_or_else(|| cwd.join(".xpd").join("indexes"));
+        let out_dir = self.out.as_ref().map_or_else(
+            || root.join(".xpd").join("indexes"),
+            |p| {
+                if p.is_absolute() {
+                    p.clone()
+                } else {
+                    root.join(p)
+                }
+            },
+        );
         fs::create_dir_all(&out_dir)
             .with_context(|| format!("cannot create {}", out_dir.display()))?;
         let out_file = out_dir.join(format!("{}.json", resolved.package));
@@ -84,14 +93,20 @@ impl IndexOptions {
             None
         };
 
-        let summary = IndexSummary {
+        Ok(IndexSummary {
             schema_version: SCHEMA_VERSION,
             package: resolved.package,
             version: resolved.version,
             entries: doc.entries.len(),
             output: out_file.display().to_string(),
             vectors,
-        };
+        })
+    }
+
+    /// Indexes a local directory/file or installed `.venv` package into a schema-v2 JSON sidecar.
+    pub(crate) fn run(self, format: Format) -> Result<ExitCode> {
+        let cwd = std::env::current_dir()?;
+        let summary = self.run_in(&cwd)?;
         match format {
             Format::Json => println!("{}", serde_json::to_string(&summary)?),
             Format::Text => {

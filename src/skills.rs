@@ -19,11 +19,6 @@ pub(crate) struct SkillFile {
 /// Every skill under `skills/`, in name order.
 const SKILLS: &[SkillSource] = include!(concat!(env!("OUT_DIR"), "/skills.rs"));
 
-/// Returns every embedded skill with its files.
-pub(crate) fn all() -> &'static [SkillSource] {
-    SKILLS
-}
-
 /// Every skill with the path and text of each of its files, for `xpd skill --json`.
 pub(crate) fn to_json() -> Value {
     let skills: Vec<Value> = SKILLS

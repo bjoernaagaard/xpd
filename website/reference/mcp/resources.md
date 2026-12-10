@@ -1,7 +1,7 @@
-An agent can read every rule and every skill of xpd as a resource. A client can ask the server to
-complete the `package` and `rule` parts of a template, so the user picks a value from a list
-while typing. The server offers only the rules of the package that is already chosen, so `rule`
-with the text `chained` in the pandas pack completes to `chained-assignment`.
+An agent can read every rule of xpd as a resource. A client can ask the server to complete the
+`package` and `rule` parts of a template, so the user picks a value from a list while typing. The
+server offers only the rules of the package that is already chosen, so `rule` with the text
+`chained` in the pandas pack completes to `chained-assignment`.
 
 ## xpd://rules
 
@@ -12,14 +12,6 @@ It lists the project's own rules as well, and reads them again after the project
 ## xpd://version
 
 The resource holds the installed xpd version and nothing else.
-
-## skill://xpd/
-
-The unified skill that `xpd skill` prints, covering everyday CLI commands, `xpd check --audit`, `xpd quest`, and all recorded domain workflows. Each skill's `_manifest` lists its files with their size and SHA-256 hash, and clients that support the Skills extension list the skills.
-
-## skill://xpd-quest/
-
-The RPG-style quest handbook for `xpd quest`, guiding agents through goal intake, clarifying questions, sequenced workflow recommendations, and durable step tracking.
 
 ## xpd://rules/{package}
 
@@ -38,7 +30,3 @@ One rule's documentation as Markdown, the same text as its [rule page](../../rul
 +df = df.dropna()
 ```
 ````
-
-## skill://xpd-look/
-
-The look-first loop for improving a dashboard, chart, table, or report: render it, look at the picture, fix what is wrong, and compare before and after.

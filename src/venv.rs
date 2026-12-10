@@ -165,7 +165,20 @@ fn normalized(name: &str) -> String {
 
 /// The Python that `profile` and `equiv` run: the venv's, or else `python3` on `PATH`.
 pub(crate) fn project_python() -> PathBuf {
-    Venv::find()
+    env::current_dir().ok().map_or_else(
+        || {
+            Venv::find()
+                .and_then(|venv| venv.python())
+                .or_else(path_python)
+                .unwrap_or_else(|| PathBuf::from("python3"))
+        },
+        |dir| project_python_from(&dir),
+    )
+}
+
+/// The Python interpreter for a specific project directory: its venv's, or else `python3` on `PATH`.
+pub(crate) fn project_python_from(dir: &Path) -> PathBuf {
+    Venv::find_from(dir)
         .and_then(|venv| venv.python())
         .or_else(path_python)
         .unwrap_or_else(|| PathBuf::from("python3"))

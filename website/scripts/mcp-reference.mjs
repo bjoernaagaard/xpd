@@ -43,10 +43,10 @@ function fieldTable(rows, summary) {
   const table = [
     '| Field | Type | Required | Default | Description |',
     '| --- | --- | --- | --- | --- |',
-    ...rows.map(
-      ({ path, field, required }) =>
-        `| ${code(path)} | ${cell(typeOf(field))} | ${required ? 'yes' : 'no'} | ${'default' in field ? code(JSON.stringify(field.default)) : ' '} | ${cell(field.description) || ' '} |`,
-    ),
+    ...rows.map(({ path, field, required }) => {
+      const obj = field && typeof field === 'object' ? field : {};
+      return `| ${code(path)} | ${cell(typeOf(field))} | ${required ? 'yes' : 'no'} | ${'default' in obj ? code(JSON.stringify(obj.default)) : ' '} | ${cell(obj.description) || ' '} |`;
+    }),
   ];
   return rows.length > 12 ? `<details>\n<summary>${summary}</summary>\n\n${table.join('\n')}\n\n</details>` : table.join('\n');
 }

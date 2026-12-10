@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 /// Python rule names whose unsafe autofixes run as cross-file workspace rewrites.
@@ -19,7 +20,9 @@ pub(crate) fn is_python_workspace_fix_rule(package: &str, name: &str) -> bool {
 }
 
 /// Stable kebab-case identifier of one parameterized fix-plan kind.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
+)]
 #[serde(rename_all = "kebab-case")]
 pub(crate) enum FixPlanKind {
     InjectCallArg,

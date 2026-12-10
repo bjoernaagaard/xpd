@@ -1,5 +1,5 @@
-//! Typed in-process MCP tools for `xpd`: `fix_plan`, `fix_apply_plan`, and `discovery_gate`
-//! with JSON Schema 2020-12 input/output schemas and SEP-2663 async background tasks.
+//! Typed in-process MCP tools for `xpd` with JSON Schema 2020-12 input/output schemas
+//! and SEP-2663 async background tasks.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
@@ -20,13 +20,200 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::catalog::Filters;
+use crate::audit::{AuditOptions, AuditReport, NextStepSurface};
+use crate::catalog::{self, Catalog, Filters, LocalRuleLanguages};
+use crate::category::Category;
+use crate::check::FixMode;
+use crate::cli::{MISSING_PACKAGE_POLICY, first_paragraph, run_equiv_json, run_lint_mode};
 use crate::fix_plan::plan::{AnswerBundle, PlanAnswer, PlanBundle, collect_plans};
 use crate::fix_plan::plan_apply::{ApplyPlanReport, apply_answers};
+use crate::fix_safety::Applicability;
 use crate::index::{self, CallableKind, Entry, Kind};
+use crate::local_index::{IndexOptions, IndexSummary};
+use crate::map::{CodebaseMap, MapOptions};
 use crate::mcp::root::{ProjectPolicy, ProjectRoot, RootResolution};
 use crate::python_ast::{dotted, imports_of};
+use crate::report::CheckReportJson;
+use crate::settings::Settings;
+use crate::severity::Severity;
+use crate::style::Style;
 use crate::syntax::{self, Node};
+use crate::venv::Venv;
+use crate::workflow_role::WorkflowRole;
+
+/// Selectable diagnostic severity threshold for MCP lint and catalog tools.
+#[derive(Debug, Clone, Copy, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+enum SeverityFilter {
+    Error,
+    Warning,
+    Info,
+    Hint,
+}
+
+impl From<SeverityFilter> for Severity {
+    fn from(value: SeverityFilter) -> Self {
+        match value {
+            SeverityFilter::Error => Self::Error,
+            SeverityFilter::Warning => Self::Warning,
+            SeverityFilter::Info => Self::Info,
+            SeverityFilter::Hint => Self::Hint,
+        }
+    }
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+struct CheckInput {
+    /// Files or directories inside the project root (defaults to `.`).
+    #[serde(default)]
+    paths: Option<Vec<String>>,
+    /// Optional rule or package selectors (`pandas`, `chained-assignment`, or `pandas/chained-assignment`).
+    #[serde(default)]
+    rules: Option<Vec<String>>,
+    /// Minimum diagnostic severity to report (`error`, `warning`, `info`, or `hint`).
+    #[serde(default)]
+    severity: Option<SeverityFilter>,
+    /// When true, also count unsafe fixes in `fixable` without modifying files.
+    #[serde(default)]
+    unsafe_fixes: bool,
+    /// When true and the client supports SEP-2663 tasks, run asynchronously and return a task handle.
+    #[serde(default)]
+    background: bool,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+struct AuditInput {
+    /// Files or directories inside the project root (defaults to `.`).
+    #[serde(default)]
+    paths: Option<Vec<String>>,
+    /// Optional git commit (such as `HEAD` or `main`) to compare against for net-new regressions.
+    #[serde(default)]
+    since: Option<String>,
+    /// Flag regression failures when `--since` detects net-new issues or errors remain.
+    #[serde(default)]
+    fail_on_regression: bool,
+    /// Require zero errors and zero warnings; emits `next` step guidance until strict clean.
+    #[serde(default = "default_true")]
+    strict_clean: bool,
+    /// When true and the client supports SEP-2663 tasks, run asynchronously and return a task handle.
+    #[serde(default)]
+    background: bool,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+struct MapInput {
+    /// Files or directories inside the project root (defaults to `.`).
+    #[serde(default)]
+    paths: Option<Vec<String>>,
+    /// Line-count threshold above which modules appear in `leads.oversized` (default `500`).
+    #[serde(default = "default_oversized_lines")]
+    oversized_lines: usize,
+    /// When true and the client supports SEP-2663 tasks, run asynchronously and return a task handle.
+    #[serde(default)]
+    background: bool,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+struct FindInput {
+    /// Natural-language task query (e.g. `"grouped regression"`), or an exact symbol, rule, or recipe name.
+    #[serde(default)]
+    query: Option<String>,
+    /// Force exact lookup of a symbol, rule, or recipe (returns full signature, members, and guarding rules).
+    #[serde(default)]
+    exact: bool,
+    /// Filter results to one Python import name (e.g. `sklearn`, `pandas`, `scipy`).
+    #[serde(default)]
+    package: Option<String>,
+    /// Restrict search to `symbol`, `rule`, or `recipe`.
+    #[serde(default)]
+    kind: Option<Kind>,
+    /// Filter results by domain category (`data`, `numerics`, `statistics`, `features`, `models`, `evaluation`, `optimization`, `visualization`, `workflow`).
+    #[serde(default)]
+    category: Option<Category>,
+    /// Filter or list symbols by canonical workflow role (e.g. `splitters`, `linear-models`, `scalers`, `forecasting`, `evaluation`).
+    #[serde(default)]
+    role: Option<String>,
+    /// Maximum results per kind (defaults to 5 symbols, 3 rules, and 3 recipes).
+    #[serde(default)]
+    limit: Option<usize>,
+    /// Include category labels on exact lookup entries.
+    #[serde(default)]
+    include_categories: bool,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+struct CatalogInput {
+    /// When true, list only bundled rules and ignore project `sgconfig.yml` / `xpd.yml` rules.
+    #[serde(default)]
+    builtin: bool,
+    /// Filter to specific packages or rules (`pandas`, `chained-assignment`, or `pandas/chained-assignment`).
+    #[serde(default)]
+    rules: Option<Vec<String>>,
+    /// Filter to rules at or above this severity (`error`, `warning`, `info`, or `hint`).
+    #[serde(default)]
+    severity: Option<SeverityFilter>,
+    /// Filter to rules matching one domain category.
+    #[serde(default)]
+    category: Option<Category>,
+    /// Include resolved category lists on each returned rule.
+    #[serde(default)]
+    include_categories: bool,
+    /// Include full Markdown rule documentation (`doc`). Default `false` to keep full-catalog listings compact.
+    #[serde(default)]
+    include_doc: bool,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+struct EquivInput {
+    /// Two scripts `[before, after]` inside the project root, or one script `[after]` when `since` is set. Each script must bind its output to `result`.
+    scripts: Vec<String>,
+    /// Git commit (such as `HEAD` or `main`) providing the before version when `scripts` has one path.
+    #[serde(default)]
+    since: Option<String>,
+    /// Optional pandas-to-Polars migration contract JSON path inside the project root.
+    #[serde(default)]
+    contract: Option<String>,
+    /// When true and the client supports SEP-2663 tasks, run asynchronously and return a task handle.
+    #[serde(default)]
+    background: bool,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+struct FixInput {
+    /// Files or directories inside the project root (defaults to `.`).
+    #[serde(default)]
+    paths: Option<Vec<String>>,
+    /// Optional rule or package selectors (`pandas`, `chained-assignment`, or `pandas/chained-assignment`).
+    #[serde(default)]
+    rules: Option<Vec<String>>,
+    /// When true, apply unsafe fixes alongside safe fixes (may change edge-case behavior; never deletes files or definitions).
+    #[serde(default)]
+    unsafe_fixes: bool,
+    /// When true and the client supports SEP-2663 tasks, run asynchronously and return a task handle.
+    #[serde(default)]
+    background: bool,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+struct IndexInput {
+    /// Local Python directory/file inside the project root, or an installed `.venv` package name to index.
+    target: String,
+    /// Package name written into the sidecar index (defaults to target name).
+    #[serde(default)]
+    package: Option<String>,
+    /// Version string written into the sidecar index (defaults to `pyproject.toml` or `.dist-info`).
+    #[serde(default)]
+    version: Option<String>,
+    /// Output directory inside the project root (defaults to `.xpd/indexes`).
+    #[serde(default)]
+    out: Option<String>,
+    /// When true, also write companion `EmbeddingGemma` vectors next to the generated JSON index.
+    #[serde(default)]
+    write_vectors: bool,
+    /// When true and the client supports SEP-2663 tasks, run asynchronously and return a task handle.
+    #[serde(default)]
+    background: bool,
+}
 
 #[derive(Debug, Deserialize, JsonSchema)]
 struct FixPlanInput {
@@ -162,6 +349,177 @@ struct DiscoveryProof {
     gate: Gate,
 }
 
+#[derive(Debug, Serialize, JsonSchema)]
+struct FindMemberJson {
+    name: String,
+    parameters: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    parameters_written: Vec<String>,
+    summary: String,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    property: bool,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+struct FindRecipeJson {
+    title: String,
+    symbols: Vec<String>,
+    source: String,
+    code: Option<String>,
+    license: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    attribution: String,
+    modified: bool,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    asks: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    commands: Vec<String>,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+struct FindEntryJson {
+    kind: Kind,
+    package: String,
+    name: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    aliases: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    defined_in: Option<String>,
+    callable: Option<CallableKind>,
+    parameters: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    parameters_written: Vec<String>,
+    summary: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    members: Vec<FindMemberJson>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    rules: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    recipe: Option<FindRecipeJson>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    categories: Vec<Category>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    workflow_role: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    installed: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    installed_version: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum EntryDetail {
+    Summary,
+    Full,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ExecutionMode {
+    Sync,
+    Background,
+}
+
+impl FindEntryJson {
+    fn from_entry(entry: Entry, detail: EntryDetail) -> Self {
+        let full = detail == EntryDetail::Full;
+        let summary = if full {
+            entry.summary
+        } else {
+            first_paragraph(&entry.summary)
+        };
+        let parameters_written = if full {
+            entry.parameters_written
+        } else {
+            Vec::new()
+        };
+        let members = if full {
+            entry
+                .members
+                .into_iter()
+                .map(|m| FindMemberJson {
+                    name: m.name,
+                    parameters: m.parameters,
+                    parameters_written: m.parameters_written,
+                    summary: m.summary,
+                    property: m.property,
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
+        let recipe = entry.recipe.map(|r| FindRecipeJson {
+            title: r.title,
+            symbols: r.symbols,
+            source: r.source,
+            code: r.code,
+            license: r.license,
+            attribution: r.attribution,
+            modified: r.modified,
+            asks: r.asks,
+            commands: r.commands,
+        });
+        Self {
+            kind: entry.kind,
+            package: entry.package,
+            name: entry.name,
+            aliases: entry.aliases,
+            defined_in: entry.defined_in,
+            callable: entry.callable,
+            parameters: entry.parameters,
+            parameters_written,
+            summary,
+            members,
+            rules: entry.rules,
+            recipe,
+            categories: entry.categories.into_iter().collect(),
+            workflow_role: entry.workflow_role.map(|r| r.as_slug().to_owned()),
+            installed: entry.installed,
+            installed_version: entry.installed_version,
+        }
+    }
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+struct FindResponse {
+    mode: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    entry: Option<FindEntryJson>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    symbols: Vec<FindEntryJson>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    rules: Vec<FindEntryJson>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    recipes: Vec<FindEntryJson>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    package_policy: Option<String>,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+struct CatalogResponse {
+    total: usize,
+    rules: Vec<Value>,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+struct EquivResponse {
+    equivalent: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    detail: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    status: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    error: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    comparison: Option<Value>,
+}
+
+const fn default_true() -> bool {
+    true
+}
+
+const fn default_oversized_lines() -> usize {
+    500
+}
+
 fn reads_annotations(title: &str) -> ToolAnnotations {
     ToolAnnotations::with_title(title)
         .read_only(true)
@@ -170,20 +528,53 @@ fn reads_annotations(title: &str) -> ToolAnnotations {
         .open_world(false)
 }
 
-fn edits_files_annotations() -> ToolAnnotations {
-    ToolAnnotations::with_title("Apply Parameterized Fix Plans")
+fn edits_files_annotations_with_title(title: &str) -> ToolAnnotations {
+    ToolAnnotations::with_title(title)
         .read_only(false)
         .destructive(false)
         .idempotent(false)
         .open_world(false)
 }
 
+fn edits_files_annotations() -> ToolAnnotations {
+    edits_files_annotations_with_title("Apply Parameterized Fix Plans")
+}
+
 /// Builds the `tools/list` catalog with JSON Schema 2020-12 input and output schemas.
 pub(crate) fn list_tools() -> ListToolsResult {
-    let tools = vec![
+    let mut tools = lint_and_edit_tools();
+    tools.extend(discovery_and_verify_tools());
+    ListToolsResult::with_all_items(tools)
+}
+
+fn lint_and_edit_tools() -> Vec<Tool> {
+    vec![
+        Tool::new(
+            "check",
+            "Lint Python and configured non-Python files for library habits, performance \
+             antipatterns (`optimize`), test-hardening issues (`harden`), and workspace bloat \
+             (`untangle`) without editing files. Returns structured diagnostics with fixability \
+             and plan-kind metadata.",
+            schema_for_type::<CheckInput>(),
+        )
+        .with_title("Lint Code")
+        .with_output_schema::<CheckReportJson>()
+        .with_annotations(reads_annotations("Lint Code")),
+        Tool::new(
+            "fix",
+            "Apply automatic safe fixes (or unsafe fixes when `unsafe_fixes: true`) to Python and \
+             configured non-Python files inside the project root. Never deletes files or \
+             definitions (`untangle/orphaned-module` and `untangle/unreferenced` require \
+             `fix_plan` plus `fix_apply_plan` with `confirm_delete: true`).",
+            schema_for_type::<FixInput>(),
+        )
+        .with_title("Apply Automatic Fixes")
+        .with_output_schema::<CheckReportJson>()
+        .with_annotations(edits_files_annotations_with_title("Apply Automatic Fixes")),
         Tool::new(
             "fix_plan",
-            "Extract typed-hole fix plans with static AST and workspace evidence.",
+            "Extract typed-hole fix plans and RefactorBriefs with static AST and workspace \
+             evidence without editing files.",
             schema_for_type::<FixPlanInput>(),
         )
         .with_title("Extract Parameterized Fix Plans")
@@ -191,28 +582,95 @@ pub(crate) fn list_tools() -> ListToolsResult {
         .with_annotations(reads_annotations("Extract Parameterized Fix Plans")),
         Tool::new(
             "fix_apply_plan",
-            "Apply answered fix plans atomically through xpd's libcst validator and rollback journal.",
+            "Apply answered fix plans atomically through xpd's libcst validator and rollback \
+             journal. Deletion plans (`untangle/orphaned-module`, `untangle/unreferenced`) require \
+             explicit `confirm_delete: true`.",
             schema_for_type::<FixApplyPlanInput>(),
         )
         .with_title("Apply Parameterized Fix Plans")
         .with_output_schema::<ApplyPlanReport>()
         .with_annotations(edits_files_annotations()),
         Tool::new(
+            "audit",
+            "Run a read-only static audit aggregating `check` diagnostics and optional `--since` \
+             git regression deltas. Returns `strict_clean`, severity totals, regressions, and \
+             structured `next` (`tool`, `arguments`, `then`) driving the full cleanup loop until \
+             `next` is null.",
+            schema_for_type::<AuditInput>(),
+        )
+        .with_title("Audit Code Health and Regressions")
+        .with_output_schema::<AuditReport>()
+        .with_annotations(reads_annotations("Audit Code Health and Regressions")),
+    ]
+}
+
+fn discovery_and_verify_tools() -> Vec<Tool> {
+    vec![
+        Tool::new(
+            "map",
+            "Build a deterministic structural map of Python modules, resolved imports/importers, \
+             entrypoints, oversized modules, orphaned modules, cycles, and duplicate clones \
+             without importing Python.",
+            schema_for_type::<MapInput>(),
+        )
+        .with_title("Map Python Codebase Structure")
+        .with_output_schema::<CodebaseMap>()
+        .with_annotations(reads_annotations("Map Python Codebase Structure")),
+        Tool::new(
+            "index",
+            "Index a local Python package/file or an installed `.venv` package into a schema-v2 \
+             sidecar under `.xpd/indexes/` so `find` and `untangle/default-argument` discover its \
+             API without importing target code.",
+            schema_for_type::<IndexInput>(),
+        )
+        .with_title("Index Python Package API")
+        .with_output_schema::<IndexSummary>()
+        .with_annotations(edits_files_annotations_with_title(
+            "Index Python Package API",
+        )),
+        Tool::new(
+            "find",
+            "Search bundled and project-local (`.xpd/indexes/`) Python APIs, rules, and house-style \
+             recipes by plain-language task or workflow role, or look up an exact dotted symbol \
+             signature, members, and guarding rules without importing Python.",
+            schema_for_type::<FindInput>(),
+        )
+        .with_title("Find Library APIs, Rules, and Recipes")
+        .with_output_schema::<FindResponse>()
+        .with_annotations(reads_annotations("Find Library APIs, Rules, and Recipes")),
+        Tool::new(
+            "catalog",
+            "List and filter bundled and project lint rules by package, rule selector, severity, \
+             or category, optionally including full Markdown rule documentation.",
+            schema_for_type::<CatalogInput>(),
+        )
+        .with_title("List and Filter Lint Rules")
+        .with_output_schema::<CatalogResponse>()
+        .with_annotations(reads_annotations("List and Filter Lint Rules")),
+        Tool::new(
+            "equiv",
+            "Run two Python scripts (or one script against a `--since` git commit) in isolated \
+             Python processes using the project's venv and prove their `result` DataFrame, Series, \
+             array, or Polars contract output is equivalent.",
+            schema_for_type::<EquivInput>(),
+        )
+        .with_title("Prove Refactor Equivalence")
+        .with_output_schema::<EquivResponse>()
+        .with_annotations(reads_annotations("Prove Refactor Equivalence")),
+        Tool::new(
             "discovery_gate",
             "Read Python files and check direct imported calls in the chosen symbols' modules. \
-             Resolve import aliases and ask `xpd find --exact` for each direct call's dotted name. \
+             Resolve import aliases and verify each direct call against `find` exact signatures. \
              Require every chosen symbol to be called and every literal keyword to occur in the \
              index's parameter list. Fail on unknown names and ** arguments. Reject a keyword \
-             matching a positional-only parameter if the signature has no **kwargs. Run before equiv. \
-             This is a source spelling check, not Python name or type resolution. It runs no project \
-             code and imports no library.",
+             matching a positional-only parameter if the signature has no **kwargs. Run before \
+             `equiv`. Runs no project code and imports no library.",
             schema_for_type::<DiscoveryGateInput>(),
         )
         .with_title("Check Discovery API Calls")
         .with_output_schema::<DiscoveryProof>()
         .with_annotations(reads_annotations("Check Discovery API Calls")),
-    ];
-    ListToolsResult::with_all_items(tools)
+    ]
 }
 
 /// Dispatches `tools/call` with root sandboxing, in-process execution, and SEP-2663 tasks.
@@ -226,6 +684,70 @@ pub(crate) async fn call_tool(
     let responses = request.input_responses.as_ref();
 
     match request.name.as_ref() {
+        "check" => {
+            let input: CheckInput = parse_args(args)?;
+            let root = match resolve_or_return(policy, &context, responses).await? {
+                RootStep::Ready(r) => r,
+                RootStep::NeedInput(res) => return Ok(CallToolResponse::InputRequired(res)),
+            };
+            run_check(&root, input, &context, tasks).await
+        }
+        "fix" => {
+            let input: FixInput = parse_args(args)?;
+            let root = match resolve_or_return(policy, &context, responses).await? {
+                RootStep::Ready(r) => r,
+                RootStep::NeedInput(res) => return Ok(CallToolResponse::InputRequired(res)),
+            };
+            run_fix(&root, input, &context, tasks).await
+        }
+        "index" => {
+            let input: IndexInput = parse_args(args)?;
+            let root = match resolve_or_return(policy, &context, responses).await? {
+                RootStep::Ready(r) => r,
+                RootStep::NeedInput(res) => return Ok(CallToolResponse::InputRequired(res)),
+            };
+            run_index(&root, input, &context, tasks).await
+        }
+        "audit" => {
+            let input: AuditInput = parse_args(args)?;
+            let root = match resolve_or_return(policy, &context, responses).await? {
+                RootStep::Ready(r) => r,
+                RootStep::NeedInput(res) => return Ok(CallToolResponse::InputRequired(res)),
+            };
+            run_audit(&root, input, &context, tasks).await
+        }
+        "map" => {
+            let input: MapInput = parse_args(args)?;
+            let root = match resolve_or_return(policy, &context, responses).await? {
+                RootStep::Ready(r) => r,
+                RootStep::NeedInput(res) => return Ok(CallToolResponse::InputRequired(res)),
+            };
+            run_map(&root, input, &context, tasks).await
+        }
+        "find" => {
+            let input: FindInput = parse_args(args)?;
+            let root = match resolve_or_return(policy, &context, responses).await? {
+                RootStep::Ready(r) => r,
+                RootStep::NeedInput(res) => return Ok(CallToolResponse::InputRequired(res)),
+            };
+            run_find(&root, input).await
+        }
+        "catalog" => {
+            let input: CatalogInput = parse_args(args)?;
+            let root = match resolve_or_return(policy, &context, responses).await? {
+                RootStep::Ready(r) => r,
+                RootStep::NeedInput(res) => return Ok(CallToolResponse::InputRequired(res)),
+            };
+            run_catalog(&root, input).await
+        }
+        "equiv" => {
+            let input: EquivInput = parse_args(args)?;
+            let root = match resolve_or_return(policy, &context, responses).await? {
+                RootStep::Ready(r) => r,
+                RootStep::NeedInput(res) => return Ok(CallToolResponse::InputRequired(res)),
+            };
+            run_equiv(&root, input, &context, tasks).await
+        }
         "fix_plan" => {
             let input: FixPlanInput = parse_args(args)?;
             let root = match resolve_or_return(policy, &context, responses).await? {
@@ -276,6 +798,513 @@ async fn resolve_or_return(
     }
 }
 
+async fn run_blocking_or_task<T, F>(
+    mode: ExecutionMode,
+    status_message: &'static str,
+    context: &RequestContext<RoleServer>,
+    tasks: &Arc<TaskManager>,
+    work: F,
+) -> Result<CallToolResponse, McpError>
+where
+    T: Serialize + Send + 'static,
+    F: FnOnce() -> Result<T> + Send + 'static,
+{
+    if mode == ExecutionMode::Background && client_supports_tasks(context) {
+        let task = tasks.spawn(
+            TaskOptions::new().with_status_message(status_message),
+            move |task_ctx| {
+                Box::pin(async move {
+                    if task_ctx.is_cancel_requested() {
+                        return Err(TaskExit::Cancelled);
+                    }
+                    let res = tokio::task::spawn_blocking(work).await.map_err(|err| {
+                        TaskExit::Error(McpError::internal_error(err.to_string(), None))
+                    })?;
+                    result_to_tool(res).map_err(TaskExit::Error)
+                })
+            },
+        );
+        return Ok(CallToolResponse::Task(CreateTaskResult::new(task)));
+    }
+    let res = tokio::task::spawn_blocking(work)
+        .await
+        .map_err(|err| McpError::internal_error(err.to_string(), None))?;
+    Ok(CallToolResponse::Complete(result_to_tool(res)?))
+}
+
+async fn run_check(
+    root: &ProjectRoot,
+    input: CheckInput,
+    context: &RequestContext<RoleServer>,
+    tasks: &Arc<TaskManager>,
+) -> Result<CallToolResponse, McpError> {
+    let raw_paths = input.paths.unwrap_or_else(|| vec![".".to_owned()]);
+    let resolved = match root.all_inside(&raw_paths) {
+        Ok(paths) => paths,
+        Err(err) => return Ok(CallToolResponse::Complete(tool_error(&err))),
+    };
+    let root_path = root.path().to_path_buf();
+    let path_bufs: Vec<PathBuf> = resolved.iter().map(|rel| root_path.join(rel)).collect();
+    let filters = Filters {
+        rules: input.rules.unwrap_or_default(),
+        severity: input.severity.map(Severity::from),
+    };
+    let allowed = if input.unsafe_fixes {
+        Applicability::Unsafe
+    } else {
+        Applicability::Safe
+    };
+    run_blocking_or_task(
+        if input.background {
+            ExecutionMode::Background
+        } else {
+            ExecutionMode::Sync
+        },
+        "Running xpd check",
+        context,
+        tasks,
+        move || {
+            let (_ws, report) =
+                run_lint_mode(root_path, None, &filters, &path_bufs, FixMode::Apply(None))?;
+            Ok(report.to_structured(allowed))
+        },
+    )
+    .await
+}
+
+async fn run_fix(
+    root: &ProjectRoot,
+    input: FixInput,
+    context: &RequestContext<RoleServer>,
+    tasks: &Arc<TaskManager>,
+) -> Result<CallToolResponse, McpError> {
+    let raw_paths = input.paths.unwrap_or_else(|| vec![".".to_owned()]);
+    let resolved = match root.all_inside(&raw_paths) {
+        Ok(paths) => paths,
+        Err(err) => return Ok(CallToolResponse::Complete(tool_error(&err))),
+    };
+    let root_path = root.path().to_path_buf();
+    let path_bufs: Vec<PathBuf> = resolved.iter().map(|rel| root_path.join(rel)).collect();
+    let filters = Filters {
+        rules: input.rules.unwrap_or_default(),
+        severity: None,
+    };
+    let allowed = if input.unsafe_fixes {
+        Applicability::Unsafe
+    } else {
+        Applicability::Safe
+    };
+    run_blocking_or_task(
+        if input.background {
+            ExecutionMode::Background
+        } else {
+            ExecutionMode::Sync
+        },
+        "Applying xpd automatic fixes",
+        context,
+        tasks,
+        move || {
+            let (_ws, report) = run_lint_mode(
+                root_path,
+                None,
+                &filters,
+                &path_bufs,
+                FixMode::Apply(Some(allowed)),
+            )?;
+            Ok(report.to_structured(allowed))
+        },
+    )
+    .await
+}
+
+async fn run_index(
+    root: &ProjectRoot,
+    input: IndexInput,
+    context: &RequestContext<RoleServer>,
+    tasks: &Arc<TaskManager>,
+) -> Result<CallToolResponse, McpError> {
+    let target = input.target.trim().to_owned();
+    if target.is_empty() {
+        return Err(McpError::invalid_params(
+            "xpd-mcp: validation error: `target` must not be empty",
+            None,
+        ));
+    }
+    let looks_like_path = target.contains('/')
+        || target.contains('\\')
+        || target.starts_with('.')
+        || target.contains("..")
+        || root.path().join(&target).exists();
+    let sanitized_target = if looks_like_path {
+        match root.relative_inside(&target) {
+            Ok(rel) => rel,
+            Err(err) => return Ok(CallToolResponse::Complete(tool_error(&err))),
+        }
+    } else {
+        target
+    };
+    let sanitized_out = match input.out.as_deref() {
+        Some(raw) => match root.relative_inside(raw) {
+            Ok(rel) => Some(PathBuf::from(rel)),
+            Err(err) => return Ok(CallToolResponse::Complete(tool_error(&err))),
+        },
+        None => None,
+    };
+    let root_path = root.path().to_path_buf();
+    let options = IndexOptions {
+        target: sanitized_target,
+        package: input.package,
+        version: input.version,
+        out: sanitized_out,
+        write_vectors: input.write_vectors,
+    };
+    run_blocking_or_task(
+        if input.background {
+            ExecutionMode::Background
+        } else {
+            ExecutionMode::Sync
+        },
+        "Indexing Python package API",
+        context,
+        tasks,
+        move || options.run_in(&root_path),
+    )
+    .await
+}
+
+async fn run_audit(
+    root: &ProjectRoot,
+    input: AuditInput,
+    context: &RequestContext<RoleServer>,
+    tasks: &Arc<TaskManager>,
+) -> Result<CallToolResponse, McpError> {
+    let raw_paths = input.paths.unwrap_or_else(|| vec![".".to_owned()]);
+    let resolved = match root.all_inside(&raw_paths) {
+        Ok(paths) => paths,
+        Err(err) => return Ok(CallToolResponse::Complete(tool_error(&err))),
+    };
+    let root_path = root.path().to_path_buf();
+    let options = AuditOptions {
+        paths: resolved.into_iter().map(PathBuf::from).collect(),
+        since: input.since,
+        fail_on_regression: input.fail_on_regression,
+        strict_clean: input.strict_clean,
+    };
+    run_blocking_or_task(
+        if input.background {
+            ExecutionMode::Background
+        } else {
+            ExecutionMode::Sync
+        },
+        "Running xpd audit",
+        context,
+        tasks,
+        move || options.collect_in(&root_path, NextStepSurface::Mcp),
+    )
+    .await
+}
+
+async fn run_map(
+    root: &ProjectRoot,
+    input: MapInput,
+    context: &RequestContext<RoleServer>,
+    tasks: &Arc<TaskManager>,
+) -> Result<CallToolResponse, McpError> {
+    let raw_paths = input.paths.unwrap_or_else(|| vec![".".to_owned()]);
+    let resolved = match root.all_inside(&raw_paths) {
+        Ok(paths) => paths,
+        Err(err) => return Ok(CallToolResponse::Complete(tool_error(&err))),
+    };
+    let root_path = root.path().to_path_buf();
+    let options = MapOptions {
+        paths: resolved.into_iter().map(PathBuf::from).collect(),
+        oversized_lines: input.oversized_lines,
+    };
+    run_blocking_or_task(
+        if input.background {
+            ExecutionMode::Background
+        } else {
+            ExecutionMode::Sync
+        },
+        "Building xpd structural map",
+        context,
+        tasks,
+        move || options.collect_in(&root_path),
+    )
+    .await
+}
+
+async fn run_find(root: &ProjectRoot, input: FindInput) -> Result<CallToolResponse, McpError> {
+    let role = match input.role.as_deref() {
+        Some(raw) => {
+            if let Some(parsed) = WorkflowRole::parse(raw) {
+                Some(parsed)
+            } else {
+                let valid: Vec<&str> = WorkflowRole::ALL.iter().map(|r| r.cli_name()).collect();
+                return Err(McpError::invalid_params(
+                    format!(
+                        "xpd-mcp: validation error: unknown role '{raw}' (expected one of: {})",
+                        valid.join(", ")
+                    ),
+                    None,
+                ));
+            }
+        }
+        None => None,
+    };
+    if input.exact && input.query.as_deref().is_none_or(str::is_empty) {
+        return Err(McpError::invalid_params(
+            "xpd-mcp: validation error: `exact: true` requires a non-empty `query`",
+            None,
+        ));
+    }
+    if input.query.as_deref().is_none_or(str::is_empty) && role.is_none() {
+        return Err(McpError::invalid_params(
+            "xpd-mcp: validation error: provide `query` or `role`",
+            None,
+        ));
+    }
+    let root_path = root.path().to_path_buf();
+    let res = tokio::task::spawn_blocking(move || execute_find(&root_path, input, role))
+        .await
+        .map_err(|err| McpError::internal_error(err.to_string(), None))?;
+    Ok(CallToolResponse::Complete(result_to_tool(res)?))
+}
+
+fn execute_find(root: &Path, input: FindInput, role: Option<WorkflowRole>) -> Result<FindResponse> {
+    let entries = index::load_with_discovered_at(root, &[])?;
+    let try_exact = input.exact
+        || (input.package.is_none()
+            && input.kind.is_none()
+            && input.category.is_none()
+            && role.is_none()
+            && input.limit.is_none()
+            && input
+                .query
+                .as_deref()
+                .is_some_and(|q| !q.is_empty() && !q.chars().any(char::is_whitespace)));
+    if try_exact && let Some(name) = input.query.as_deref() {
+        if let Some(mut entry) = index::api(&entries, name)? {
+            entry.keywords.clear();
+            if input.include_categories {
+                entry.categories =
+                    entries.entry_categories(&catalog::current_categories()?, &entry);
+            }
+            return Ok(FindResponse {
+                mode: "exact",
+                entry: Some(FindEntryJson::from_entry(entry, EntryDetail::Full)),
+                symbols: Vec::new(),
+                rules: Vec::new(),
+                recipes: Vec::new(),
+                package_policy: None,
+            });
+        }
+        if input.exact {
+            anyhow::bail!("no entry named {name}");
+        }
+    }
+    let mut found = match (input.query, role) {
+        (None, Some(wanted_role)) => {
+            index::list_by_role(&entries, wanted_role, input.package.as_deref(), input.limit)
+        }
+        (Some(query), role) => {
+            let policy = input
+                .category
+                .map(|_| catalog::current_categories())
+                .transpose()?;
+            index::find_with_filters(
+                &entries,
+                &query,
+                input.package.as_deref(),
+                input.kind,
+                input.limit,
+                policy.as_ref().zip(input.category),
+                role,
+            )
+        }
+        (None, None) => anyhow::bail!("provide `query` or `role`"),
+    };
+    annotate_installed_from(root, &mut found);
+    let show = |wanted: Kind, group: Vec<Entry>| -> Vec<FindEntryJson> {
+        if input.kind.is_none_or(|k| k == wanted) {
+            group
+                .into_iter()
+                .map(|entry| FindEntryJson::from_entry(entry, EntryDetail::Summary))
+                .collect()
+        } else {
+            Vec::new()
+        }
+    };
+    Ok(FindResponse {
+        mode: "search",
+        entry: None,
+        symbols: show(Kind::Symbol, found.symbols),
+        rules: show(Kind::Rule, found.rules),
+        recipes: show(Kind::Recipe, found.recipes),
+        package_policy: found.package_policy.map(str::to_owned),
+    })
+}
+
+fn annotate_installed_from(root: &Path, found: &mut index::Matches) {
+    let Some(venv) = Venv::find_from(root) else {
+        return;
+    };
+    let distributions = venv.distributions();
+    let mut any_missing = false;
+    for group in [&mut found.symbols, &mut found.rules, &mut found.recipes] {
+        for entry in group {
+            if matches!(entry.package.as_str(), "" | "xpd" | "python" | "local") {
+                continue;
+            }
+            if let Some(version) = distributions.version(&entry.package) {
+                entry.installed = Some(true);
+                entry.installed_version = Some(version.to_string());
+            } else {
+                entry.installed = Some(false);
+                any_missing = true;
+            }
+        }
+    }
+    if any_missing {
+        found.package_policy = Some(MISSING_PACKAGE_POLICY);
+    }
+}
+
+async fn run_catalog(
+    root: &ProjectRoot,
+    input: CatalogInput,
+) -> Result<CallToolResponse, McpError> {
+    let root_path = root.path().to_path_buf();
+    let res = tokio::task::spawn_blocking(move || execute_catalog(&root_path, input))
+        .await
+        .map_err(|err| McpError::internal_error(err.to_string(), None))?;
+    Ok(CallToolResponse::Complete(result_to_tool(res)?))
+}
+
+fn execute_catalog(root: &Path, input: CatalogInput) -> Result<CatalogResponse> {
+    let filters = Filters {
+        rules: input.rules.unwrap_or_default(),
+        severity: input.severity.map(Severity::from),
+    };
+    let catalog = if input.builtin {
+        Catalog::embedded_filtered(None, Style::Default, &filters)?
+    } else {
+        let settings = Settings::find(root)?;
+        Catalog::load_filtered(
+            Catalog::config(root, None)?.as_deref(),
+            None,
+            settings.style,
+            LocalRuleLanguages::All,
+            &filters,
+        )?
+    };
+    let project = catalog
+        .project
+        .as_ref()
+        .map(|project| project.config.as_path());
+    let policy = (input.include_categories || input.category.is_some())
+        .then(|| catalog::load_categories(project))
+        .transpose()?;
+    let entries = catalog.entries();
+    let rules: Vec<Value> = entries
+        .iter()
+        .filter_map(|entry| {
+            let labels = policy.as_ref().map(|policy| entry.categories(policy));
+            if input.category.is_some_and(|wanted| {
+                !labels
+                    .as_ref()
+                    .is_some_and(|labels| labels.contains(&wanted))
+            }) {
+                return None;
+            }
+            let mut value = if input.include_doc {
+                entry.to_json()
+            } else {
+                entry.to_summary_json()
+            };
+            if let Some(labels) = labels {
+                value["categories"] = json!(labels);
+            }
+            Some(value)
+        })
+        .collect();
+    Ok(CatalogResponse {
+        total: rules.len(),
+        rules,
+    })
+}
+
+async fn run_equiv(
+    root: &ProjectRoot,
+    input: EquivInput,
+    context: &RequestContext<RoleServer>,
+    tasks: &Arc<TaskManager>,
+) -> Result<CallToolResponse, McpError> {
+    if input.scripts.is_empty() || input.scripts.len() > 2 {
+        return Err(McpError::invalid_params(
+            "xpd-mcp: validation error: `scripts` must contain 1 path (with `since`) or 2 paths",
+            None,
+        ));
+    }
+    let resolved_scripts = match root.all_inside(&input.scripts) {
+        Ok(paths) => paths,
+        Err(err) => return Ok(CallToolResponse::Complete(tool_error(&err))),
+    };
+    let resolved_contract = match input.contract.as_deref() {
+        Some(raw) => match root.relative_inside(raw) {
+            Ok(rel) => Some(rel),
+            Err(err) => return Ok(CallToolResponse::Complete(tool_error(&err))),
+        },
+        None => None,
+    };
+    let root_path = root.path().to_path_buf();
+    let script_paths: Vec<PathBuf> = resolved_scripts
+        .into_iter()
+        .map(|rel| root_path.join(rel))
+        .collect();
+    let contract_path = resolved_contract.map(|rel| root_path.join(rel));
+    run_blocking_or_task(
+        if input.background {
+            ExecutionMode::Background
+        } else {
+            ExecutionMode::Sync
+        },
+        "Running xpd equiv comparison",
+        context,
+        tasks,
+        move || {
+            let raw = run_equiv_json(
+                &root_path,
+                &script_paths,
+                input.since.as_deref(),
+                contract_path.as_deref(),
+            )?;
+            let equivalent = raw.get("equivalent").and_then(Value::as_bool);
+            let detail = raw
+                .get("detail")
+                .and_then(Value::as_str)
+                .map(ToOwned::to_owned);
+            let status = raw
+                .get("status")
+                .and_then(Value::as_str)
+                .map(ToOwned::to_owned);
+            let error = raw
+                .get("error")
+                .and_then(Value::as_str)
+                .map(ToOwned::to_owned);
+            let comparison = raw.get("comparison").cloned();
+            Ok(EquivResponse {
+                equivalent,
+                detail,
+                status,
+                error,
+                comparison,
+            })
+        },
+    )
+    .await
+}
+
 async fn run_fix_plan(
     root: &ProjectRoot,
     input: FixPlanInput,
@@ -293,34 +1322,18 @@ async fn run_fix_plan(
         rules: input.rules.unwrap_or_default(),
         severity: None,
     };
-
-    if input.background && client_supports_tasks(context) {
-        let task = tasks.spawn(
-            TaskOptions::new().with_status_message("Extracting xpd fix plans"),
-            move |task_ctx| {
-                Box::pin(async move {
-                    if task_ctx.is_cancel_requested() {
-                        return Err(TaskExit::Cancelled);
-                    }
-                    let res = tokio::task::spawn_blocking(move || {
-                        collect_plans(&root_path, None, &filters, &path_bufs)
-                    })
-                    .await
-                    .map_err(|err| {
-                        TaskExit::Error(McpError::internal_error(err.to_string(), None))
-                    })?;
-                    result_to_tool(res).map_err(TaskExit::Error)
-                })
-            },
-        );
-        return Ok(CallToolResponse::Task(CreateTaskResult::new(task)));
-    }
-
-    let res =
-        tokio::task::spawn_blocking(move || collect_plans(&root_path, None, &filters, &path_bufs))
-            .await
-            .map_err(|err| McpError::internal_error(err.to_string(), None))?;
-    Ok(CallToolResponse::Complete(result_to_tool(res)?))
+    run_blocking_or_task(
+        if input.background {
+            ExecutionMode::Background
+        } else {
+            ExecutionMode::Sync
+        },
+        "Extracting xpd fix plans",
+        context,
+        tasks,
+        move || collect_plans(&root_path, None, &filters, &path_bufs),
+    )
+    .await
 }
 
 async fn run_fix_apply_plan(
@@ -343,35 +1356,18 @@ async fn run_fix_apply_plan(
     let bundle = AnswerBundle {
         answers: input.answers,
     };
-
-    if input.background && client_supports_tasks(context) {
-        let task = tasks.spawn(
-            TaskOptions::new().with_status_message("Applying xpd fix plans"),
-            move |task_ctx| {
-                Box::pin(async move {
-                    if task_ctx.is_cancel_requested() {
-                        return Err(TaskExit::Cancelled);
-                    }
-                    let res = tokio::task::spawn_blocking(move || {
-                        apply_answers(&root_path, None, &filters, &path_bufs, &bundle)
-                    })
-                    .await
-                    .map_err(|err| {
-                        TaskExit::Error(McpError::internal_error(err.to_string(), None))
-                    })?;
-                    result_to_tool(res).map_err(TaskExit::Error)
-                })
-            },
-        );
-        return Ok(CallToolResponse::Task(CreateTaskResult::new(task)));
-    }
-
-    let res = tokio::task::spawn_blocking(move || {
-        apply_answers(&root_path, None, &filters, &path_bufs, &bundle)
-    })
+    run_blocking_or_task(
+        if input.background {
+            ExecutionMode::Background
+        } else {
+            ExecutionMode::Sync
+        },
+        "Applying xpd fix plans",
+        context,
+        tasks,
+        move || apply_answers(&root_path, None, &filters, &path_bufs, &bundle),
+    )
     .await
-    .map_err(|err| McpError::internal_error(err.to_string(), None))?;
-    Ok(CallToolResponse::Complete(result_to_tool(res)?))
 }
 
 fn validate_discovery(discovery: &Discovery) -> Result<(), McpError> {

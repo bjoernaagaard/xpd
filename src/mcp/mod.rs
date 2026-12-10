@@ -1,7 +1,7 @@
 //! Native in-process MCP `2026-07-28` server for `xpd` built on `rmcp`.
 //!
 //! Spawns a Tokio runtime only inside `xpd mcp`, keeping CLI commands synchronous while serving
-//! MCP `2026-07-28` (`server/discover`, SEP-2640 embedded skills, SEP-2663 background tasks,
+//! MCP `2026-07-28` (`server/discover`, full tool parity, SEP-2663 background tasks,
 //! SEP-2549 caching, JSON Schema 2020-12 structured outputs, SEP-2322 MRTR roots, and opt-in
 //! Streamable HTTP with bearer-token enforcement off loopback).
 
@@ -28,11 +28,10 @@ use hyper_util::rt::TokioIo;
 use rmcp::ErrorData as McpError;
 use rmcp::model::{
     CallToolRequestParams, CallToolResponse, CancelTaskParams, CompleteRequestParams,
-    CompleteResult, GetPromptRequestParams, GetPromptResponse, GetSkillRequestParams,
-    GetSkillResult, GetTaskParams, GetTaskResult, Implementation, ListPromptsResult,
-    ListResourceTemplatesResult, ListResourcesResult, ListSkillsResult, ListToolsResult,
-    PaginatedRequestParams, ProtocolVersion, ReadResourceRequestParams, ReadResourceResponse,
-    ServerCapabilities, ServerConfig, UpdateTaskParams,
+    CompleteResult, GetPromptRequestParams, GetPromptResponse, GetTaskParams, GetTaskResult,
+    Implementation, ListPromptsResult, ListResourceTemplatesResult, ListResourcesResult,
+    ListToolsResult, PaginatedRequestParams, ProtocolVersion, ReadResourceRequestParams,
+    ReadResourceResponse, ServerCapabilities, ServerConfig, UpdateTaskParams,
 };
 use rmcp::service::{RequestContext, RoleServer, ServerInitializeError};
 use rmcp::task_manager::TaskManager;
@@ -156,7 +155,6 @@ impl ServerHandler for XpdMcpServer {
             .enable_resources()
             .enable_prompts()
             .enable_completions()
-            .enable_skills()
             .enable_tasks()
             .build();
         let mut info = Implementation::new("xpd", env!("XPD_BUILD_VERSION"));
@@ -235,22 +233,6 @@ impl ServerHandler for XpdMcpServer {
         surfaces::complete(&request, &self.policy, &context, &self.catalogs).await
     }
 
-    fn list_skills(
-        &self,
-        _request: Option<PaginatedRequestParams>,
-        _context: RequestContext<RoleServer>,
-    ) -> impl Future<Output = Result<ListSkillsResult, McpError>> + Send + '_ {
-        std::future::ready(Ok(surfaces::list_skills()))
-    }
-
-    fn get_skill(
-        &self,
-        request: GetSkillRequestParams,
-        _context: RequestContext<RoleServer>,
-    ) -> impl Future<Output = Result<GetSkillResult, McpError>> + Send + '_ {
-        std::future::ready(surfaces::get_skill(&request.uri))
-    }
-
     fn get_task(
         &self,
         request: GetTaskParams,
@@ -284,30 +266,33 @@ impl ServerHandler for XpdMcpServer {
 }
 
 fn server_instructions() -> String {
-    format!(
-        "xpd lints Python for slow or wrong habits with pandas, NumPy, SciPy, scikit-learn, \
-         scikit-lego, MAPIE, Category Encoders, linearmodels, arch, pymoo, plotly and Apache \
-         Hamilton, and checks that a refactor keeps its result. Its commands run in your shell, \
-         and this server adds what a command cannot do. Every path is relative to the project root.\n\n\
-         - Before choosing a library, run `xpd find \"<task>\"`, then `xpd find <name>` with a \
-           returned name. `xpd find Class.method` prints a method's parameters with their defaults.\n\
-         - After you write or change Python, run `xpd check <paths>`. Fix every error. Fix a \
-           warning unless you can say why the code is right. `xpd check <paths> --fix` writes safe \
-           fixes, `xpd check <paths> --fix --unsafe-fixes` adds unsafe fixes, `xpd check <paths> \
-           --strict-clean --format json` runs a read-only audit, and `xpd find <pack>/<rule>` \
-           explains a rule.\n\
-         - When you make, change or review a chart, table or view, install `xpv` and run \
-           `xpv look <file>` or `xpv init`.\n\
-         - For recorded data-science analysis workflows (`data-prep`, `time-series`, \
-           `feature-engineering`, `modeling`, `math-opt`, `dspy`) or guided routing, install \
-           `xpo` and run `xpo quest` or `xpo audit`.\n\
-         - After you refactor data logic, run `xpd equiv <script.py> --since HEAD`. The refactor \
-           is done when it prints `\"equivalent\": true`.\n\
-         - To build a model from a data file, follow the `build_pipeline` prompt and call \
-           `discovery_gate` on the files once the library is chosen.\n\
-         - {} holds the workflows and style a linter cannot check.",
-        surfaces::PRIMARY_SKILL_URI
-    )
+    "xpd lints, fixes, audits, maps, indexes, searches, and equivalence-checks Python data and ML \
+     code (pandas, NumPy, SciPy, scikit-learn, scikit-lego, MAPIE, Category Encoders, \
+     linearmodels, arch, pymoo, plotly, Apache Hamilton, DSPy) plus built-in `optimize`, \
+     `harden`, and `untangle` packs. Every path is relative to the project root. Every workflow \
+     runs directly through this server's tools.\n\n\
+     - Audit and cleanup loop (default for check, fix, audit, or cleanup tasks): call \
+       `audit(paths, strict_clean=true)`. Execute `next.tool` with `next.arguments` and follow \
+       `next.then`, repeating `audit` until `strict_clean` is true and `next` is null. Never add \
+       `# ast-grep-ignore:` solely to pass; keep an ignore only when code is right as written.\n\
+     - Lint and 3-mode fixes: call `check` for diagnostics (pass `severity=\"warning\"` to cover \
+       warnings), `fix` for safe rewrites (`unsafe_fixes=true` adds behavior-changing rewrites; \
+       review diffs; `fix` never deletes files or definitions), and `fix_plan` followed by \
+       `fix_apply_plan` for typed-hole plans and `RefactorBrief`s. Deletion plans \
+       (`untangle/orphaned-module`, `untangle/unreferenced`) require explicit \
+       `confirm_delete: true`.\n\
+     - Discovery and indexing: call `find(query)` before choosing a library, `find(query, \
+       exact=true)` for exact signatures, members, and guarding rules, `index(target)` to index a \
+       local package or installed `.venv` package into `.xpd/indexes/`, `catalog` to filter rules \
+       or read Markdown rule docs (`include_doc=true`), and `discovery_gate` after writing code \
+       to verify direct imported calls.\n\
+     - Structure and equivalence: call `map` for module graphs, entrypoints, and bloat leads; \
+       call `equiv(scripts, since=\"HEAD\")` after refactoring data logic and stop only when \
+       `equivalent` is true.\n\
+     - Sibling MCP servers: use `xpo` for durable ML/data workflows (`quest_plan`, \
+       `workflow_survey`, `workflow_start`, `audit_project`) and `xpv` for visual chart, table, \
+       and dashboard inspection (`look_inspect`, `color_check`, `starter_init`)."
+        .to_owned()
 }
 
 /// Runs the `xpd` MCP server on a dedicated Tokio runtime (stdio or Streamable HTTP).

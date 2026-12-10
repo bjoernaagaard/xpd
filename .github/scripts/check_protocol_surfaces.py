@@ -17,20 +17,39 @@ from _gate_lib import drop_git_environment
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 EXPECTED_MCP_TOOLS = {
-    "discovery_gate",
+    "check",
+    "fix",
     "fix_plan",
     "fix_apply_plan",
+    "audit",
+    "map",
+    "index",
+    "find",
+    "catalog",
+    "equiv",
+    "discovery_gate",
+}
+EDIT_MCP_TOOLS = {
+    "fix",
+    "fix_apply_plan",
+    "index",
+}
+CLI_ONLY_COMMANDS = {
+    "commands",
+    "completions",
+    "lsp",
+    "mcp",
+    "skill",
+}
+CLI_TO_MCP_TOOL_MAP = {
+    "plan": "fix_plan",
+    "apply-plan": "fix_apply_plan",
 }
 EXPECTED_MCP_PROMPTS = {
     "lint_and_fix",
     "review",
     "refactor_data_logic",
     "build_pipeline",
-}
-EXPECTED_MCP_SKILLS = {
-    "xpd",
-    "xpd-look",
-    "xpd-quest",
 }
 META_2026 = {
     "io.modelcontextprotocol/protocolVersion": "2026-07-28",
@@ -391,10 +410,17 @@ def check_mcp_stdio(binary: str, root: pathlib.Path, errors: list[str]) -> None:
             if cap_key not in caps
         )
         exts = caps.get("extensions") or {}
+        if "io.modelcontextprotocol/tasks" not in exts:
+            errors.append(f"MCP extensions missing 'io.modelcontextprotocol/tasks': {exts!r}")
+        if "io.modelcontextprotocol/skills" in exts:
+            errors.append(f"MCP extensions must not advertise SEP-2640 skills: {exts!r}")
+        instructions = disc.get("instructions") or ""
+        if not instructions.strip():
+            errors.append("MCP server/discover missing self-contained instructions")
         errors.extend(
-            f"MCP extensions missing {ext_key!r}: {exts!r}"
-            for ext_key in ("io.modelcontextprotocol/skills", "io.modelcontextprotocol/tasks")
-            if ext_key not in exts
+            f"MCP server instructions must not reference {forbidden!r}"
+            for forbidden in ("skill://", "SKILL.md")
+            if forbidden in instructions
         )
 
         list_resp = client.call("tools/list")
@@ -404,47 +430,51 @@ def check_mcp_stdio(binary: str, root: pathlib.Path, errors: list[str]) -> None:
             errors.append(
                 f"MCP tools/list mismatch: got {sorted(tools)}, expected {sorted(EXPECTED_MCP_TOOLS)}"
             )
+        cli_cmds_raw = json.loads(subprocess.check_output([binary, "commands"], text=True))
+        cli_subcommands = {
+            entry["name"].removeprefix("xpd ")
+            for entry in cli_cmds_raw
+            if isinstance(entry, dict) and str(entry.get("name", "")).startswith("xpd ")
+        }
+        required_from_cli = {
+            CLI_TO_MCP_TOOL_MAP.get(cmd, cmd.replace("-", "_"))
+            for cmd in cli_subcommands - CLI_ONLY_COMMANDS
+        }
+        missing_cli_parity = sorted(required_from_cli - tools)
+        if missing_cli_parity:
+            errors.append(
+                f"CLI-to-MCP parity drift: CLI commands missing MCP tools: {missing_cli_parity}"
+            )
         for name, spec in tool_map.items():
             if not spec.get("inputSchema") or not spec.get("outputSchema"):
                 errors.append(f"MCP tool `{name}` missing inputSchema or outputSchema")
-        apply_ann = tool_map.get("fix_apply_plan", {}).get("annotations") or {}
-        if (
-            apply_ann.get("readOnlyHint") is not False
-            or apply_ann.get("openWorldHint") is not False
-            or apply_ann.get("destructiveHint") is not False
-            or apply_ann.get("idempotentHint") is not False
-        ):
-            errors.append(f"MCP fix_apply_plan annotations must match EDITS_FILES: {apply_ann!r}")
-        for ro_name in ("fix_plan", "discovery_gate"):
+        for edit_name in sorted(EDIT_MCP_TOOLS):
+            ann = tool_map.get(edit_name, {}).get("annotations") or {}
+            if (
+                ann.get("readOnlyHint") is not False
+                or ann.get("openWorldHint") is not False
+                or ann.get("destructiveHint") is not False
+                or ann.get("idempotentHint") is not False
+            ):
+                errors.append(f"MCP `{edit_name}` annotations must match EDITS_FILES: {ann!r}")
+        for ro_name in sorted(EXPECTED_MCP_TOOLS - EDIT_MCP_TOOLS):
             ann = tool_map.get(ro_name, {}).get("annotations") or {}
             if ann.get("readOnlyHint") is not True:
                 errors.append(f"MCP `{ro_name}` must set readOnlyHint=true: {ann!r}")
-
-        skills_resp = client.call("skills/list")
-        skills_res = skills_resp.get("result", {})
-        skill_names = {s.get("frontmatter", {}).get("name") for s in skills_res.get("skills", [])}
-        if skill_names != EXPECTED_MCP_SKILLS:
-            errors.append(
-                f"MCP skills/list mismatch: {sorted(skill_names)} != {sorted(EXPECTED_MCP_SKILLS)}"
-            )
-        if "ttlMs" not in skills_res or "cacheScope" not in skills_res:
-            errors.append(f"MCP skills/list missing SEP-2549 cache hints: {skills_res!r}")
-
-        get_skill_resp = client.call("skills/get", {"uri": "skill://xpd/SKILL.md"})
-        if (
-            "error" in get_skill_resp
-            or get_skill_resp.get("result", {}).get("skill", {}).get("frontmatter", {}).get("name")
-            != "xpd"
-        ):
-            errors.append(f"MCP skills/get failed: {get_skill_resp}")
 
         res_resp = client.call("resources/list")
         res_uris = {r["uri"] for r in res_resp.get("result", {}).get("resources", [])}
         errors.extend(
             f"MCP resources/list missing {req_uri!r}"
-            for req_uri in ("xpd://version", "xpd://rules", "skill://xpd/SKILL.md")
+            for req_uri in ("xpd://version", "xpd://rules")
             if req_uri not in res_uris
         )
+        skill_res = sorted(uri for uri in res_uris if uri.startswith("skill://"))
+        if skill_res:
+            errors.append(f"MCP resources/list must not expose skill:// URIs: {skill_res}")
+        denied_skill = client.call("resources/read", {"uri": "skill://xpd/SKILL.md"})
+        if not is_mcp_error(denied_skill):
+            errors.append(f"MCP resources/read unexpectedly served skill:// URI: {denied_skill}")
 
         tpl_resp = client.call("resources/templates/list")
         tpl_uris = {
@@ -461,8 +491,6 @@ def check_mcp_stdio(binary: str, root: pathlib.Path, errors: list[str]) -> None:
             "xpd://rules",
             "xpd://rules/pandas",
             "xpd://rules/pandas/chained-assignment",
-            "skill://xpd/SKILL.md",
-            "skill://xpd/references/check-and-audit.md",
         ):
             r_resp = client.call("resources/read", {"uri": read_uri})
             r_res = r_resp.get("result", {})
@@ -478,12 +506,27 @@ def check_mcp_stdio(binary: str, root: pathlib.Path, errors: list[str]) -> None:
                 f"MCP prompts/list mismatch: {sorted(prompt_names)} != {sorted(EXPECTED_MCP_PROMPTS)}"
             )
 
-        get_p_resp = client.call(
-            "prompts/get",
-            {"name": "review", "arguments": {"target": "sample.py", "package": "pandas"}},
-        )
-        if "error" in get_p_resp or not get_p_resp.get("result", {}).get("messages"):
-            errors.append(f"MCP prompts/get `review` failed: {get_p_resp}")
+        for p_name, p_args in (
+            ("lint_and_fix", {"path": "sample.py"}),
+            ("review", {"target": "sample.py", "package": "pandas"}),
+            ("refactor_data_logic", {"path": "sample.py", "goal": "replace loop"}),
+            ("build_pipeline", {"data": "train.csv", "target": "y"}),
+        ):
+            get_p_resp = client.call("prompts/get", {"name": p_name, "arguments": p_args})
+            msgs = get_p_resp.get("result", {}).get("messages") or []
+            if "error" in get_p_resp or not msgs:
+                errors.append(f"MCP prompts/get `{p_name}` failed: {get_p_resp}")
+            else:
+                p_text = " ".join(
+                    str((m.get("content") or {}).get("text", ""))
+                    for m in msgs
+                    if isinstance(m, dict)
+                )
+                errors.extend(
+                    f"MCP prompt `{p_name}` must not reference {forbidden!r}"
+                    for forbidden in ("skill://", "SKILL.md")
+                    if forbidden in p_text
+                )
 
         comp_pkg_resp = client.call(
             "completion/complete",
@@ -510,7 +553,33 @@ def check_mcp_stdio(binary: str, root: pathlib.Path, errors: list[str]) -> None:
                 f"MCP context-filtered completion for rule 'chained' missing 'chained-assignment': {rule_vals!r}"
             )
 
+        dirty_fix = root / "dirty_fix.py"
+        dirty_fix.write_text(
+            "import numpy as np\n\ndef f(x, y):\n    return np.alltrue(x) and bool(y)\n",
+            encoding="utf-8",
+        )
+        local_mod = root / "local_mod.py"
+        local_mod.write_text(
+            "def greet(name: str = 'world') -> str:\n    return f'hi {name}'\n",
+            encoding="utf-8",
+        )
+        eq_a = root / "eq_a.py"
+        eq_b = root / "eq_b.py"
+        eq_a.write_text("result = [1, 2, 3]\n", encoding="utf-8")
+        eq_b.write_text("result = [1, 2, 3]\n", encoding="utf-8")
+
         valid_calls: list[tuple[str, dict]] = [
+            ("check", {"paths": ["dirty_fix.py"]}),
+            ("audit", {"paths": ["dirty_fix.py"], "strict_clean": True}),
+            ("fix", {"paths": ["dirty_fix.py"]}),
+            ("audit", {"paths": ["dirty_fix.py"], "strict_clean": True}),
+            ("map", {"paths": ["."]}),
+            ("index", {"target": "local_mod.py"}),
+            ("find", {"query": "merge dataframes"}),
+            ("find", {"query": "pandas.DataFrame.merge", "exact": True}),
+            ("find", {"role": "splitters", "limit": 3}),
+            ("catalog", {"rules": ["pandas/chained-assignment"], "include_doc": True}),
+            ("equiv", {"scripts": ["eq_a.py", "eq_b.py"]}),
             ("fix_plan", {"paths": ["sample.py"]}),
             ("fix_apply_plan", {"answers": [], "paths": ["sample.py"]}),
             (
@@ -542,18 +611,62 @@ def check_mcp_stdio(binary: str, root: pathlib.Path, errors: list[str]) -> None:
                 },
             ),
         ]
+        audit_seen = 0
         for tool_name, arguments in valid_calls:
             resp = client.call(
                 "tools/call", {"name": tool_name, "arguments": arguments}, timeout=20.0
             )
             if is_mcp_error(resp):
                 errors.append(f"MCP valid call `{tool_name}` failed: {resp}")
-            elif not resp.get("result", {}).get("structuredContent"):
+                continue
+            sc = resp.get("result", {}).get("structuredContent")
+            if not sc:
                 errors.append(f"MCP valid call `{tool_name}` missing structuredContent: {resp}")
+                continue
+            if tool_name == "check" and not sc.get("issues"):
+                errors.append(f"MCP check expected diagnostics on dirty_fix.py, got {sc!r}")
+            elif tool_name == "fix" and sc.get("fixed", 0) < 1:
+                errors.append(f"MCP fix expected >=1 fixed issue on dirty_fix.py, got {sc!r}")
+            elif tool_name == "audit":
+                audit_seen += 1
+                if audit_seen == 1:
+                    nxt = sc.get("next") or {}
+                    if sc.get("strict_clean") is not False or nxt.get("tool") not in {
+                        "check",
+                        "fix_plan",
+                    }:
+                        errors.append(f"MCP dirty audit missing MCP next.tool guidance: {sc!r}")
+                elif sc.get("strict_clean") is not True or sc.get("next") is not None:
+                    errors.append(f"MCP clean audit expected strict_clean=true, next=null: {sc!r}")
+            elif tool_name == "map" and sc.get("total_files", 0) < 1:
+                errors.append(f"MCP map expected >=1 Python file, got {sc!r}")
+            elif tool_name == "index" and sc.get("entries", 0) < 1:
+                errors.append(f"MCP index expected >=1 entry for local_mod.py, got {sc!r}")
+            elif tool_name == "find" and arguments.get("exact"):
+                if (sc.get("entry") or {}).get("name") != "pandas.DataFrame.merge":
+                    errors.append(f"MCP find exact mismatch: {sc!r}")
+            elif tool_name == "catalog":
+                if sc.get("total") != 1 or not (sc.get("rules") or [{}])[0].get("doc"):
+                    errors.append(f"MCP catalog include_doc mismatch: {sc!r}")
+            elif tool_name == "equiv" and "equivalent" not in sc:
+                errors.append(f"MCP equiv missing `equivalent` field: {sc!r}")
             elif tool_name == "discovery_gate":
-                gate = resp["result"]["structuredContent"].get("gate", {})
+                gate = sc.get("gate", {})
                 if gate.get("passed") is not True:
                     errors.append(f"MCP discovery_gate expected passed=true, got {gate!r}")
+
+        escape_calls: list[tuple[str, dict]] = [
+            ("check", {"paths": ["../escape.py"]}),
+            ("fix", {"paths": ["../escape.py"]}),
+            ("audit", {"paths": ["../escape.py"]}),
+            ("map", {"paths": ["../escape.py"]}),
+            ("index", {"target": "../escape.py"}),
+            ("equiv", {"scripts": ["../escape.py", "eq_b.py"]}),
+        ]
+        for tool_name, arguments in escape_calls:
+            esc = client.call("tools/call", {"name": tool_name, "arguments": arguments})
+            if not is_mcp_error(esc):
+                errors.append(f"MCP `{tool_name}` unexpectedly allowed path outside root: {esc}")
 
         bad_disc_resp = client.call(
             "tools/call",

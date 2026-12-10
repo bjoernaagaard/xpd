@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use anyhow::{Result, ensure};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::pack_names::{RuleSymbol, TransformerMethods, is_module_name};
@@ -19,6 +20,7 @@ use crate::pack_names::{RuleSymbol, TransformerMethods, is_module_name};
     Ord,
     Serialize,
     Deserialize,
+    JsonSchema,
     clap::ValueEnum,
 )]
 #[serde(rename_all = "snake_case")]

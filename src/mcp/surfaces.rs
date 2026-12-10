@@ -1,5 +1,5 @@
 //! MCP resources, resource templates, live mtime-invalidated rule catalog cache,
-//! embedded SEP-2640 skills, prompts, and argument completions for `xpd`.
+//! prompts, and argument completions for `xpd`.
 
 use std::collections::{BTreeSet, HashMap};
 use std::fs;
@@ -11,22 +11,18 @@ use rmcp::ErrorData as McpError;
 use rmcp::RoleServer;
 use rmcp::model::{
     Annotations, CacheScope, CompleteRequestParams, CompleteResult, CompletionInfo,
-    GetPromptRequestParams, GetPromptResult, GetSkillResult, ListPromptsResult,
-    ListResourceTemplatesResult, ListResourcesResult, ListSkillsResult, Prompt, PromptArgument,
-    PromptMessage, ReadResourceResult, Reference, Resource, ResourceContents, ResourceTemplate,
-    Role, Skill, SkillFrontmatter, SkillResource, SkillResources,
+    GetPromptRequestParams, GetPromptResult, ListPromptsResult, ListResourceTemplatesResult,
+    ListResourcesResult, Prompt, PromptArgument, PromptMessage, ReadResourceResult, Reference,
+    Resource, ResourceContents, ResourceTemplate, Role,
 };
 use rmcp::service::RequestContext;
-use serde::Deserialize;
 use serde_json::Value;
 
 use crate::catalog::{Catalog, Filters, LocalRuleLanguages};
 use crate::mcp::root::{ProjectPolicy, RootResolution};
 use crate::settings::Settings;
-use crate::skills::{self, SkillSource};
 use crate::style::Style;
 
-pub(crate) const PRIMARY_SKILL_URI: &str = "skill://xpd/SKILL.md";
 const STATIC_CACHE_TTL_MS: u64 = 3_600_000;
 const DYNAMIC_CACHE_TTL_MS: u64 = 0;
 
@@ -331,89 +327,15 @@ fn file_stamp(path: &Path) -> Option<InputStamp> {
     Some((path.to_path_buf(), modified, meta.len()))
 }
 
-#[derive(Debug, Deserialize)]
-struct ParsedFrontmatter {
-    name: Option<String>,
-    description: Option<String>,
-}
-
-fn parse_skill_frontmatter(skill: &SkillSource) -> SkillFrontmatter {
-    let body = skill
-        .files
-        .iter()
-        .find(|file| file.path == "SKILL.md")
-        .map(|file| file.text)
-        .unwrap_or_default();
-    if let Some(rest) = body.strip_prefix("---\n")
-        && let Some((yaml_block, _)) = rest.split_once("\n---")
-        && let Ok(parsed) = serde_saphyr::from_str::<ParsedFrontmatter>(yaml_block)
-    {
-        let name = parsed.name.unwrap_or_else(|| skill.name.to_owned());
-        let description = parsed
-            .description
-            .map(|d| d.trim().to_owned())
-            .filter(|d| !d.is_empty())
-            .unwrap_or_else(|| format!("Embedded {name} agent skill."));
-        return SkillFrontmatter::new(name, description);
-    }
-    SkillFrontmatter::new(skill.name, format!("Embedded {} agent skill.", skill.name))
-}
-
-fn build_skill(skill: &SkillSource) -> Skill {
-    let primary_uri = format!("skill://{}/SKILL.md", skill.name);
-    let frontmatter = parse_skill_frontmatter(skill);
-    let files: Vec<SkillResource> = skill
-        .files
-        .iter()
-        .map(|file| {
-            let uri = format!("skill://{}/{}", skill.name, file.path);
-            SkillResource::from_bytes(uri, file.text.as_bytes())
-        })
-        .collect();
-    Skill::new(primary_uri, frontmatter, SkillResources::Files(files))
-}
-
-/// Handles SEP-2640 `skills/list` for all embedded skills (`xpd`, `xpd-look`, `xpd-quest`).
-pub(crate) fn list_skills() -> ListSkillsResult {
-    let items: Vec<Skill> = skills::all().iter().map(build_skill).collect();
-    let mut result = ListSkillsResult::with_all_items(items);
-    result.ttl_ms = Some(STATIC_CACHE_TTL_MS);
-    result.cache_scope = Some(CacheScope::Public);
-    result
-}
-
-/// Handles SEP-2640 `skills/get` by skill URI.
-pub(crate) fn get_skill(uri: &str) -> Result<GetSkillResult, McpError> {
-    for skill in skills::all() {
-        let primary_uri = format!("skill://{}/SKILL.md", skill.name);
-        if uri == primary_uri {
-            return Ok(GetSkillResult::new(build_skill(skill))
-                .with_ttl_ms(STATIC_CACHE_TTL_MS)
-                .with_cache_scope(CacheScope::Public));
-        }
-    }
-    let valid: Vec<String> = skills::all()
-        .iter()
-        .map(|skill| format!("skill://{}/SKILL.md", skill.name))
-        .collect();
-    Err(McpError::invalid_params(
-        format!(
-            "xpd-mcp: unknown skill URI '{uri}' (expected one of: {})",
-            valid.join(", ")
-        ),
-        None,
-    ))
-}
-
 fn assistant_annotations(priority: f32) -> Annotations {
     Annotations::default()
         .with_priority(priority)
         .with_audience(vec![Role::Assistant])
 }
 
-/// Lists static MCP resources (version, rules catalog, and embedded skills).
+/// Lists static MCP resources (version and rules catalog).
 pub(crate) fn list_resources() -> ListResourcesResult {
-    let mut resources = vec![
+    let resources = vec![
         Resource::new(VERSION_URI, "version")
             .with_title("xpd Version")
             .with_description("The version of the xpd binary that this server runs.")
@@ -429,23 +351,6 @@ pub(crate) fn list_resources() -> ListResourcesResult {
             .with_mime_type("application/json")
             .with_annotations(assistant_annotations(0.5)),
     ];
-    for skill in skills::all() {
-        let uri = format!("skill://{}/SKILL.md", skill.name);
-        let frontmatter = parse_skill_frontmatter(skill);
-        let size = skill
-            .files
-            .iter()
-            .find(|file| file.path == "SKILL.md")
-            .map_or(0, |file| u64::try_from(file.text.len()).unwrap_or(0));
-        resources.push(
-            Resource::new(uri, format!("{}-skill", skill.name))
-                .with_title(format!("{} Agent Skill", skill.name))
-                .with_description(frontmatter.description)
-                .with_mime_type("text/markdown")
-                .with_size(size)
-                .with_annotations(assistant_annotations(0.8)),
-        );
-    }
     let mut result = ListResourcesResult::with_all_items(resources);
     result.ttl_ms = Some(STATIC_CACHE_TTL_MS);
     result.cache_scope = Some(CacheScope::Public);
@@ -476,7 +381,7 @@ pub(crate) fn list_resource_templates() -> ListResourceTemplatesResult {
     result
 }
 
-/// Reads any static resource, embedded skill file, or template-matched rule URI.
+/// Reads any static resource or template-matched rule URI.
 pub(crate) async fn read_resource(
     uri: &str,
     policy: &ProjectPolicy,
@@ -491,9 +396,6 @@ pub(crate) async fn read_resource(
             STATIC_CACHE_TTL_MS,
             CacheScope::Public,
         ));
-    }
-    if let Some(rest) = uri.strip_prefix("skill://") {
-        return read_skill_file(uri, rest);
     }
     if uri == RULES_URI {
         let catalog = cache.resolve_for_request(policy, context).await?;
@@ -533,42 +435,6 @@ fn catalog_cache_hint(catalog: &CachedCatalog) -> (u64, CacheScope) {
     }
 }
 
-fn read_skill_file(uri: &str, rest: &str) -> Result<ReadResourceResult, McpError> {
-    let Some((skill_name, rel_path)) = rest.split_once('/') else {
-        return Err(McpError::resource_not_found(
-            format!("xpd-mcp: invalid skill URI '{uri}'"),
-            None,
-        ));
-    };
-    for skill in skills::all() {
-        if skill.name == skill_name
-            && let Some(file) = skill.files.iter().find(|item| item.path == rel_path)
-        {
-            let ext = Path::new(rel_path).extension().and_then(|e| e.to_str());
-            let mime = if ext.is_some_and(|e| e.eq_ignore_ascii_case("md")) {
-                "text/markdown"
-            } else if ext
-                .is_some_and(|e| e.eq_ignore_ascii_case("yaml") || e.eq_ignore_ascii_case("yml"))
-            {
-                "application/yaml"
-            } else {
-                "text/plain"
-            };
-            return Ok(text_resource(
-                uri,
-                mime,
-                file.text.to_owned(),
-                STATIC_CACHE_TTL_MS,
-                CacheScope::Public,
-            ));
-        }
-    }
-    Err(McpError::resource_not_found(
-        format!("xpd-mcp: unknown skill resource '{uri}'"),
-        None,
-    ))
-}
-
 fn text_resource(
     uri: &str,
     mime_type: &str,
@@ -599,7 +465,7 @@ pub(crate) fn list_prompts() -> ListPromptsResult {
         .with_title("Lint and Fix"),
         Prompt::new(
             "review",
-            Some("Review a file, a folder or a diff against xpd's rules and the Python review skill."),
+            Some("Review a file, a folder, or a diff against xpd's rules and structural map."),
             Some(vec![
                 PromptArgument::new("target")
                     .with_title("Target")
@@ -682,17 +548,16 @@ pub(crate) fn get_prompt(request: &GetPromptRequestParams) -> Result<GetPromptRe
 fn render_lint_and_fix(path: &str) -> GetPromptResult {
     let text = format!(
         "Lint {path} with xpd and fix what it finds.\n\n\
-         1. Run `xpd check {path} --format json`.\n\
-         2. Run `xpd check {path} --fix` to write the safe fixes.\n\
-         3. For each issue left, read the rule with `xpd find <pack>/<rule>` and change the code as its\n\
-            example shows. Fix every `error`. Fix a `warning` unless you can say why the code is right\n\
-            here, and say so. Don't silence rules.\n\
-         4. If an issue has an unsafe fix, ask the user before you run `xpd check {path} --fix\n\
-            --unsafe-fixes`. Read the diff afterwards.\n\
-         5. A `pandas/missing-<package>` warning names a package the project lacks. Ask the user before\n\
-            you add it.\n\
-         6. Run `xpd check {path}` again. You are done when it reports no error and every warning left\n\
-            has a reason."
+         1. Call `audit(paths=[\"{path}\"], strict_clean=true)`.\n\
+         2. Call `fix(paths=[\"{path}\"])` to apply safe fixes.\n\
+         3. For remaining findings, inspect rule docs with `catalog(rules=[\"<pack>/<rule>\"], \
+            include_doc=true)` or `find(query=\"<pack>/<rule>\", exact=true)`.\n\
+         4. If unsafe fixes remain, call `fix(paths=[\"{path}\"], unsafe_fixes=true)` and review \
+            the diff. For plan-only findings, call `fix_plan(paths=[\"{path}\"])`, fill holes \
+            (explicit `confirm_delete: true` only for deliberate deletions), and call \
+            `fix_apply_plan`.\n\
+         5. Repeat `audit(paths=[\"{path}\"], strict_clean=true)` until `strict_clean` is true and \
+            `next` is null."
     );
     GetPromptResult::new(vec![PromptMessage::new_text(Role::User, text)])
         .with_description("Lint a path with xpd and fix reported issues")
@@ -707,27 +572,23 @@ fn render_review(
         target.ok_or_else(|| McpError::invalid_params("review requires `target`", None))?;
     let focus = match (package, rule) {
         (Some(pkg), Some(rule_name)) => format!(
-            "\nLook closest at the rule {pkg}/{rule_name}. Read xpd://rules/{pkg}/{rule_name} first."
+            "\nLook closest at {pkg}/{rule_name} via `catalog(rules=[\"{pkg}/{rule_name}\"], include_doc=true)`."
         ),
         (Some(pkg), None) => {
-            format!("\nLook closest at the {pkg} rules. xpd://rules/{pkg} lists them.")
+            format!("\nLook closest at {pkg} rules via `catalog(rules=[\"{pkg}\"])`.")
         }
         _ => String::new(),
     };
     let text = format!(
-        "Review {target} and report what is slow, wrong or hard to maintain.{focus}\n\n\
-         1. Read {PRIMARY_SKILL_URI} and follow it. It cites a rule for every finding.\n\
-         2. If {target} is a git range, list the changed .py files with git and review those.\n\
-         3. Run `xpd check <files> --format json`. Each issue is a finding. Cite it as\n\
-            `<package>/<rule>` and read its documentation with `xpd find <package>/<rule>` or\n\
-            `xpd://rules/<package>/<rule>`.\n\
-         4. Then read the code for what a linter cannot see, as the skill describes.\n\
-         5. Report the findings, worst first, each with the file and line, the rule, and the fix. Change\n\
-            no file unless the user asks."
+        "Review {target} and report what is slow, wrong, or hard to maintain.{focus}\n\n\
+         1. If {target} is a git range, list the changed .py files and scope tools to them.\n\
+         2. Call `check(paths=[...], severity=\"warning\")` and `map(paths=[...])`.\n\
+         3. For each issue, cite `<package>/<rule>` and read docs via `catalog(rules=[\"<pack>/<rule>\"], include_doc=true)`.\n\
+         4. Report findings worst-first with file, line, rule, and concrete fix. Change no file unless asked."
     );
     Ok(
         GetPromptResult::new(vec![PromptMessage::new_text(Role::User, text)])
-            .with_description("Review Python code against xpd rules and skill guidance"),
+            .with_description("Review Python code against xpd rules and structural map"),
     )
 }
 
@@ -738,19 +599,15 @@ fn render_refactor(path: Option<&str>, goal: Option<&str>) -> Result<GetPromptRe
         goal.ok_or_else(|| McpError::invalid_params("refactor_data_logic requires `goal`", None))?;
     let text = format!(
         "Refactor {path} so that: {goal}\n\n\
-         1. Inspect the data file's schema, dtypes, nulls, and sizes first so your choices fit the\n\
-            real data.\n\
-         2. The script must leave its output in a variable named `result`. Add one if it is missing,\n\
-            and commit that before you change anything else, so the commit holds the old script.\n\
-         3. Change {path}. Run `xpd check {path}` and fix what it reports.\n\
-         4. Run `xpd equiv {path} --since HEAD`. The refactor is done only when it prints\n\
-            `\"equivalent\": true`. If it prints false, read `detail` and fix the new code, not the\n\
-            comparison.\n\
-         5. Tell the user what changed and that `xpd equiv` passed."
+         1. Inspect the data file's schema, dtypes, nulls, and sizes first.\n\
+         2. Ensure the script leaves its output in `result` and commit that baseline before editing.\n\
+         3. Refactor {path}, then call `audit(paths=[\"{path}\"], strict_clean=true)` and fix issues.\n\
+         4. Call `equiv(scripts=[\"{path}\"], since=\"HEAD\")`. Stop only when `equivalent` is true.\n\
+         5. Report what changed and confirm `equiv` passed."
     );
     Ok(
         GetPromptResult::new(vec![PromptMessage::new_text(Role::User, text)])
-            .with_description("Refactor data logic and verify equivalence with xpd equiv"),
+            .with_description("Refactor data logic and verify equivalence with equiv"),
     )
 }
 
@@ -767,10 +624,10 @@ fn render_build_pipeline(
     let text = format!(
         "Build a model that predicts {target} from {data}. Write three scripts in the \
          project root, which is where each of them runs, and save the model in the folder model.\n\n\
-         First run `xpd find \"{found}\" --format json`, then `xpd find <name> --format json` on the\n\
-         candidates. Keep each candidate's kind, name, signature, summary and guarding rules. Kinds may\n\
-         include recipes as well as symbols and rules. Choose a candidate and state why. For a recipe,\n\
-         name its indexed callable symbols too.\n\
+         First call `find(query=\"{found}\")`, then `find(query=\"<name>\", exact=true)` on the\n\
+         candidates. Keep each candidate's kind, name, signature, summary, and guarding rules. Kinds\n\
+         may include recipes as well as symbols and rules. Choose a candidate and state why. For a\n\
+         recipe, name its indexed callable symbols too.\n\
          Check the project's dependency declaration and environment. Say when a chosen library is\n\
          not installed. Get permission before adding it through the project's dependency manager.\n\
          Never install silently, and do not treat successful discovery as proof of installation.\n\n\
@@ -794,9 +651,7 @@ fn render_build_pipeline(
               function by its module and name, so the model loads only where features.py can be\n\
               imported.\n\
             - Leave what the model says about the held out rows in `result`, with the rows' index: the\n\
-              class probabilities as a DataFrame, or the predictions of a regressor as a Series. Two\n\
-              models with other fitted values then leave another `result`, where their classes could\n\
-              still agree.\n\
+              class probabilities as a DataFrame, or the predictions of a regressor as a Series.\n\
          4. Write predict.py. It reads model/contract.json and the files the contract names. It\n\
             raises when the input columns or dtypes of {data} differ from the contract, when\n\
             scikit-learn is another version, or when a file under `code` is missing. It repeats the\n\
@@ -804,10 +659,10 @@ fn render_build_pipeline(
             does.\n\
          5. Call `discovery_gate` with the three scripts as paths and the discovery record:\n\
             the question as `{{\"task\": \"{found}\"}}`, the candidates you read, and the choice with its\n\
-            name, reason and symbols. Stop and fix the scripts when its gate fails.\n\
-         6. Run `xpd check train.py predict.py features.py`, `xpo modeling` on the project, and\n\
-            `xpd equiv train.py predict.py` to prove that the scripts have no lint errors and that a\n\
-            fresh process predicts the exact same `result` from the saved model.\n\n\
+            name, reason, and symbols. Stop and fix the scripts when its gate fails.\n\
+         6. Call `audit(paths=[\"train.py\", \"predict.py\", \"features.py\"], strict_clean=true)`,\n\
+            `xpo` `workflow_survey(workflow=\"modeling\")`, and `equiv(scripts=[\"train.py\", \"predict.py\"])`\n\
+            to prove zero lint errors and identical `result` predictions in a fresh process.\n\n\
          The contract, with the values of the run in place of these:\n\n\
          ```json\n\
          {{\n\

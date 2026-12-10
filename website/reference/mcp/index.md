@@ -1,4 +1,4 @@
-Start `xpd mcp` to expose xpd's API discovery gate, fix plan tools, rule catalog resources, prompts, and embedded SEP-2640 skills over the [Model Context Protocol](https://modelcontextprotocol.io) (`2026-07-28`, built natively in Rust on `rmcp`). Every tool runs in-process inside the `xpd` binary with zero subprocess spawning, and agents continue to run lint, audit, search, and ledger commands in their shell. See [`xpd mcp`](../commands/mcp/) for server flags.
+Start `xpd mcp` to expose xpd's full static linter, fixer, audit loop, structural mapper, package indexer, API/rule/recipe search, equivalence verifier, discovery gate, rule catalog resources, and workflow prompts over the [Model Context Protocol](https://modelcontextprotocol.io) (`2026-07-28`, built natively in Rust on `rmcp`). Every tool runs in-process inside the `xpd` binary with self-contained server instructions and structured `next` guidance, requiring no external skill files. See [`xpd mcp`](../commands/mcp/) for server flags.
 
 ```sh
 claude mcp add xpd -- uvx xpd mcp
@@ -13,11 +13,11 @@ sequenceDiagram
     participant Agent
     participant Server as xpd mcp (in-process)
     participant Engine as xpd analyzer
-    Agent->>Server: fix_plan(paths=["pipeline.py"])
+    Agent->>Server: audit(paths=["pipeline.py"], strict_clean=true)
     Server->>Server: Verify path stays inside project root
-    Server->>Engine: collect_plans(root, ["pipeline.py"])
-    Engine-->>Server: Typed fix plans with holes
-    Server-->>Agent: Structured plans to answer with fix_apply_plan
+    Server->>Engine: collect_in(root, NextStepSurface::Mcp)
+    Engine-->>Server: AuditReport with next.tool + next.arguments
+    Server-->>Agent: Structured audit and next MCP call
 ```
 
 ## Errors

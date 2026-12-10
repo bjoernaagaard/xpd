@@ -10,6 +10,7 @@ use annotate_snippets::renderer::DecorStyle;
 use annotate_snippets::{AnnotationKind, Level, Renderer, Snippet};
 use anstyle::{AnsiColor, Style};
 use clap::ValueEnum;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -130,6 +131,41 @@ impl Issue {
         }
         obj
     }
+}
+
+/// Secondary diagnostic location serialized in structured check reports.
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+pub(crate) struct RelatedDiagnosticJson {
+    pub(crate) file: String,
+    pub(crate) line: Option<usize>,
+    pub(crate) column: Option<usize>,
+    pub(crate) message: String,
+}
+
+/// One serialized lint finding emitted by MCP `check` and `fix` tools.
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+pub(crate) struct IssueJson {
+    pub(crate) package: String,
+    pub(crate) rule: String,
+    pub(crate) file: String,
+    pub(crate) line: Option<usize>,
+    pub(crate) column: Option<usize>,
+    pub(crate) severity: String,
+    pub(crate) message: String,
+    pub(crate) fix: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) fix_plan: Option<crate::fix_spec::FixPlanKind>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) related: Vec<RelatedDiagnosticJson>,
+}
+
+/// Structured lint report returned by MCP `check` and `fix` tools.
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+pub(crate) struct CheckReportJson {
+    pub(crate) fixed: usize,
+    pub(crate) fixable: usize,
+    pub(crate) skipped: usize,
+    pub(crate) issues: Vec<IssueJson>,
 }
 
 /// Everything one run found.
@@ -262,6 +298,42 @@ impl Report {
         let issues: Vec<Value> = self.issues.iter().map(Issue::to_json).collect();
         let fixable = self.issues.iter().filter(|i| i.fixable(allowed)).count();
         json!({"fixed": self.fixed, "fixable": fixable, "issues": issues})
+    }
+
+    /// Returns a typed JSON-schema-backed report for MCP `check` and `fix` tools.
+    pub(crate) fn to_structured(&self, allowed: Applicability) -> CheckReportJson {
+        let issues = self
+            .issues
+            .iter()
+            .map(|issue| IssueJson {
+                package: issue.id.package().to_owned(),
+                rule: issue.id.name().to_owned(),
+                file: issue.file.display().to_string(),
+                line: issue.position.map(|at| at.line),
+                column: issue.position.map(|at| at.column),
+                severity: issue.severity.as_str().to_owned(),
+                message: issue.message.clone(),
+                fix: issue.fix.map(|f| f.as_str().to_owned()),
+                fix_plan: issue.fix_plan,
+                related: issue
+                    .related
+                    .iter()
+                    .map(|loc| RelatedDiagnosticJson {
+                        file: loc.file.display().to_string(),
+                        line: loc.position.map(|at| at.line),
+                        column: loc.position.map(|at| at.column),
+                        message: loc.message.clone(),
+                    })
+                    .collect(),
+            })
+            .collect();
+        let fixable = self.issues.iter().filter(|i| i.fixable(allowed)).count();
+        CheckReportJson {
+            fixed: self.fixed,
+            fixable,
+            skipped: self.skipped,
+            issues,
+        }
     }
 
     /// Renders diagnostics as rustc-style annotated source snippets with ANSI styling.

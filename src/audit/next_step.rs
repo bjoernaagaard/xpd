@@ -1,26 +1,79 @@
-//! The one command `xpd audit` tells an agent to run next, so a full cleanup is a fixed loop.
+//! The one command or MCP tool call `xpd audit` tells an agent to run next, so a full cleanup is a fixed loop.
 
+use schemars::JsonSchema;
 use serde::Serialize;
+use serde_json::{Value, json};
 
 use super::AuditReport;
 
-/// The single next command of the audit loop and what to do with its output.
-#[derive(Debug, Serialize)]
-pub(super) struct NextStep {
-    pub(super) command: String,
-    pub(super) then: String,
+/// The single next step of the audit loop and what to do with its output.
+#[derive(Debug, Serialize, JsonSchema)]
+pub(crate) struct NextStep {
+    pub(crate) command: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) tool: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) arguments: Option<Value>,
+    pub(crate) then: String,
 }
 
 impl NextStep {
-    fn new(command: String, then: String) -> Self {
-        Self { command, then }
+    fn cli(command: String, then: String) -> Self {
+        Self {
+            command,
+            tool: None,
+            arguments: None,
+            then,
+        }
+    }
+
+    fn mcp(command: String, tool: &str, arguments: Value, then: String) -> Self {
+        Self {
+            command,
+            tool: Some(tool.to_owned()),
+            arguments: Some(arguments),
+            then,
+        }
     }
 }
 
-/// Picks the first unmet gate in loop order, or `None` when the audit is strict clean.
+/// Picks the first unmet gate in loop order for CLI output, or `None` when strict clean.
 pub(super) fn next_step(report: &AuditReport) -> Option<NextStep> {
     let paths = shell_words(&report.paths);
     check_step(report, &paths)
+}
+
+/// Picks the first unmet gate in loop order with MCP tool routing hints, or `None` when strict clean.
+pub(super) fn mcp_next_step(report: &AuditReport) -> Option<NextStep> {
+    let blocking = report.check.errors + report.check.warnings;
+    if blocking == 0 {
+        return None;
+    }
+    let paths = shell_words(&report.paths);
+    if report.check.plan_only == blocking {
+        return Some(NextStep::mcp(
+            format!("xpd plan {paths} --format json"),
+            "fix_plan",
+            json!({"paths": report.paths}),
+            "Each plan names its rule, place, holes, evidence, and candidates. Fill every hole \
+             (set `confirm_delete: true` only for deliberate deletion plans) and call \
+             `fix_apply_plan`, or apply `refactor-brief` changes directly. Keep a finding only \
+             when the code is right as written with `# ast-grep-ignore: <pack>/<rule>` above it. \
+             Then call `audit` with `strict_clean: true` again."
+                .to_owned(),
+        ));
+    }
+    Some(NextStep::mcp(
+        format!("xpd check {paths} --fail-on warning --format json"),
+        "check",
+        json!({"paths": report.paths, "severity": "warning"}),
+        "Fix every error and warning returned. Call `fix` (with `unsafe_fixes: true` after \
+         reviewing diffs) for automatic rewrites, or `fix_plan` then `fix_apply_plan` for \
+         plan-only findings. Keep a warning only when the code is right as written with \
+         `# ast-grep-ignore: <pack>/<rule>` above it. Then call `audit` with `strict_clean: true` \
+         again."
+            .to_owned(),
+    ))
 }
 
 fn check_step(report: &AuditReport, paths: &str) -> Option<NextStep> {
@@ -31,7 +84,7 @@ fn check_step(report: &AuditReport, paths: &str) -> Option<NextStep> {
     if report.check.plan_only == blocking {
         return Some(plan_step(paths));
     }
-    Some(NextStep::new(
+    Some(NextStep::cli(
         format!("xpd check {paths} --fail-on warning --format json"),
         format!(
             "Fix every error and warning it lists. Run `xpd fix {paths}` (or add `--unsafe`, \
@@ -44,7 +97,7 @@ fn check_step(report: &AuditReport, paths: &str) -> Option<NextStep> {
 
 /// Every finding left carries only a fix plan, so the next command lists the plans themselves.
 fn plan_step(paths: &str) -> NextStep {
-    NextStep::new(
+    NextStep::cli(
         format!("xpd plan {paths} --format json"),
         format!(
             "Each plan names its rule, place, holes, evidence and candidates. Fill every hole: \

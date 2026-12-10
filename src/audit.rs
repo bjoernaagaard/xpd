@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use anyhow::{Context, Result};
+use schemars::JsonSchema;
 use serde::Serialize;
 
 use crate::catalog::Filters;
@@ -43,61 +44,61 @@ pub(crate) struct AuditOptions {
 }
 
 /// Summary of `xpd check` diagnostics for an audit run.
-#[derive(Debug, Serialize)]
-struct CheckSummary {
-    total: usize,
-    errors: usize,
-    warnings: usize,
-    info: usize,
-    hints: usize,
+#[derive(Debug, Serialize, JsonSchema)]
+pub(crate) struct CheckSummary {
+    pub(crate) total: usize,
+    pub(crate) errors: usize,
+    pub(crate) warnings: usize,
+    pub(crate) info: usize,
+    pub(crate) hints: usize,
     #[serde(skip_serializing_if = "Option::is_none")]
-    was: Option<usize>,
+    pub(crate) was: Option<usize>,
     #[serde(rename = "new", skip_serializing_if = "Option::is_none")]
-    fresh: Option<usize>,
+    pub(crate) fresh: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    resolved: Option<usize>,
+    pub(crate) resolved: Option<usize>,
     /// Errors and warnings that carry only a fix plan, which `xpd plan` lists.
     #[serde(skip)]
-    plan_only: usize,
+    pub(crate) plan_only: usize,
 }
 
 /// One newly introduced issue (or blocking `check` error without `--since`).
-#[derive(Debug, Clone, Serialize)]
-struct AuditRegression {
-    source: String,
-    kind: String,
-    place: String,
-    message: String,
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+pub(crate) struct AuditRegression {
+    pub(crate) source: String,
+    pub(crate) kind: String,
+    pub(crate) place: String,
+    pub(crate) message: String,
 }
 
 /// Aggregate totals across audited static checks.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, JsonSchema)]
 #[expect(
     clippy::struct_field_names,
     reason = "JSON schema preserves check_issues field names"
 )]
-struct AuditTotals {
-    check_issues: usize,
+pub(crate) struct AuditTotals {
+    pub(crate) check_issues: usize,
     #[serde(skip_serializing_if = "Option::is_none")]
-    new_check_issues: Option<usize>,
+    pub(crate) new_check_issues: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    resolved_check_issues: Option<usize>,
+    pub(crate) resolved_check_issues: Option<usize>,
 }
 
 /// Complete JSON report emitted by `xpd audit --format json` and `xpd check --audit --format json`.
-#[derive(Debug, Serialize)]
-struct AuditReport {
-    schema_version: u32,
-    paths: Vec<String>,
+#[derive(Debug, Serialize, JsonSchema)]
+pub(crate) struct AuditReport {
+    pub(crate) schema_version: u32,
+    pub(crate) paths: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    since: Option<String>,
-    check: CheckSummary,
+    pub(crate) since: Option<String>,
+    pub(crate) check: CheckSummary,
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    regressions: Vec<AuditRegression>,
-    totals: AuditTotals,
-    regression: bool,
-    strict_clean: bool,
-    next: Option<next_step::NextStep>,
+    pub(crate) regressions: Vec<AuditRegression>,
+    pub(crate) totals: AuditTotals,
+    pub(crate) regression: bool,
+    pub(crate) strict_clean: bool,
+    pub(crate) next: Option<next_step::NextStep>,
 }
 
 /// Snapshot of `check` issues at one tree.
@@ -127,16 +128,38 @@ struct SeverityCounts {
     plan_only: usize,
 }
 
+/// Target surface for `AuditReport::next` step formatting.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum NextStepSurface {
+    Cli,
+    Mcp,
+}
+
 impl AuditOptions {
-    /// Runs the read-only static audit and prints text or JSON output.
-    pub(crate) fn run(self, format: Format) -> Result<ExitCode> {
-        let first_path = self.paths.first().map_or(Path::new("."), PathBuf::as_path);
+    /// Collects the read-only static audit report anchored at `root`.
+    pub(crate) fn collect_in(&self, root: &Path, surface: NextStepSurface) -> Result<AuditReport> {
+        let resolved: Vec<PathBuf> = self
+            .paths
+            .iter()
+            .map(|p| {
+                if p.is_absolute() {
+                    p.clone()
+                } else {
+                    root.join(p)
+                }
+            })
+            .collect();
+        let first_path = resolved.first().map_or(root, PathBuf::as_path);
         let top = repo_tree::git_repository(first_path);
+        let shown_from = match surface {
+            NextStepSurface::Mcp => Some(root),
+            NextStepSurface::Cli => None,
+        };
         let current_tree = Tree {
             top: top.as_deref(),
-            shown_from: None,
+            shown_from,
         };
-        let current = run_tree_audit(&self.paths, current_tree)?;
+        let current = run_tree_audit(&resolved, current_tree)?;
         let baseline = match &self.since {
             Some(commit) => {
                 let repo = top.as_deref().with_context(|| {
@@ -145,13 +168,23 @@ impl AuditOptions {
                         first_path.display()
                     )
                 })?;
-                let snapshot = at_commit(&self.paths, repo, commit, run_tree_audit)?;
+                let snapshot = at_commit(&resolved, root, repo, commit, run_tree_audit)?;
                 Some((commit.clone(), snapshot))
             }
             None => None,
         };
         let mut report = build_report(&self.paths, &current, baseline);
-        report.next = next_step::next_step(&report);
+        report.next = match surface {
+            NextStepSurface::Mcp => next_step::mcp_next_step(&report),
+            NextStepSurface::Cli => next_step::next_step(&report),
+        };
+        Ok(report)
+    }
+
+    /// Runs the read-only static audit and prints text or JSON output.
+    pub(crate) fn run(self, format: Format) -> Result<ExitCode> {
+        let cwd = std::env::current_dir()?;
+        let report = self.collect_in(&cwd, NextStepSurface::Cli)?;
         match format {
             Format::Json => println!("{}", serde_json::to_string(&report)?),
             Format::Text => print!("{}", format_text(&report)),
@@ -183,6 +216,7 @@ fn rules_workspace_root(paths: &[PathBuf], tree: Tree<'_>) -> PathBuf {
 
 fn at_commit<T>(
     paths: &[PathBuf],
+    root: &Path,
     top: &Path,
     commit: &str,
     survey: impl FnOnce(&[PathBuf], Tree<'_>) -> Result<T>,
@@ -213,7 +247,7 @@ fn at_commit<T>(
     if then.is_empty() {
         return Ok(None);
     }
-    let here = std::env::current_dir().and_then(fs::canonicalize).ok();
+    let here = fs::canonicalize(root).ok();
     let shown_from = here
         .as_deref()
         .and_then(|here| here.strip_prefix(top).ok())

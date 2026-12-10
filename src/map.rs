@@ -9,6 +9,7 @@ use std::process::ExitCode;
 use anyhow::Result;
 use ast_grep_language::SupportLang;
 use rayon::prelude::*;
+use schemars::JsonSchema;
 use serde::Serialize;
 
 use crate::output::Format;
@@ -25,66 +26,77 @@ pub(crate) struct MapOptions {
 }
 
 /// Oversized Python module reported in `MapLeads`.
-#[derive(Debug, Serialize)]
-struct OversizedModule {
-    path: String,
-    lines: usize,
-    statements: usize,
+#[derive(Debug, Serialize, JsonSchema)]
+pub(crate) struct OversizedModule {
+    pub(crate) path: String,
+    pub(crate) lines: usize,
+    pub(crate) statements: usize,
 }
 
 /// High-leverage structural cleanup leads summarized at the top of `xpd map`.
-#[derive(Debug, Serialize)]
-struct MapLeads {
-    oversized_threshold_lines: usize,
-    oversized: Vec<OversizedModule>,
-    orphaned: Vec<String>,
-    single_use: Vec<String>,
-    cycles: Vec<Vec<String>>,
-    duplicates: Vec<String>,
+#[derive(Debug, Serialize, JsonSchema)]
+pub(crate) struct MapLeads {
+    pub(crate) oversized_threshold_lines: usize,
+    pub(crate) oversized: Vec<OversizedModule>,
+    pub(crate) orphaned: Vec<String>,
+    pub(crate) single_use: Vec<String>,
+    pub(crate) cycles: Vec<Vec<String>>,
+    pub(crate) duplicates: Vec<String>,
 }
 
 /// Complete JSON report emitted by `xpd map --format json`.
-#[derive(Debug, Serialize)]
-struct CodebaseMap {
-    schema_version: u32,
-    paths: Vec<String>,
-    total_files: usize,
-    total_lines: usize,
-    total_statements: usize,
-    files: Vec<PythonMapFile>,
-    leads: MapLeads,
+#[derive(Debug, Serialize, JsonSchema)]
+pub(crate) struct CodebaseMap {
+    pub(crate) schema_version: u32,
+    pub(crate) paths: Vec<String>,
+    pub(crate) total_files: usize,
+    pub(crate) total_lines: usize,
+    pub(crate) total_statements: usize,
+    pub(crate) files: Vec<PythonMapFile>,
+    pub(crate) leads: MapLeads,
 }
 
 impl MapOptions {
-    /// Scans Python files under `self.paths` and prints a deterministic structural map.
-    pub(crate) fn run(self, format: Format) -> Result<ExitCode> {
-        let cwd = std::env::current_dir()?;
-        let first_path = self.paths.first().map_or(Path::new("."), PathBuf::as_path);
-        let top = repo_tree::git_repository(first_path);
-        let tree = Tree {
-            top: top.as_deref(),
-            shown_from: None,
-        };
+    /// Collects a deterministic structural map anchored at `root`.
+    pub(crate) fn collect_in(&self, root: &Path) -> Result<CodebaseMap> {
         let resolved_paths: Vec<PathBuf> = self
             .paths
             .iter()
-            .map(|path| fs::canonicalize(path).unwrap_or_else(|_| cwd.join(path)))
+            .map(|path| {
+                let joined = if path.is_absolute() {
+                    path.clone()
+                } else {
+                    root.join(path)
+                };
+                fs::canonicalize(&joined).unwrap_or(joined)
+            })
             .collect();
+        let first_path = resolved_paths.first().map_or(root, PathBuf::as_path);
+        let top = repo_tree::git_repository(first_path);
+        let tree = Tree {
+            top: top.as_deref(),
+            shown_from: Some(root),
+        };
         let listing = Listing::of(&resolved_paths, tree, top.as_deref(), "HEAD")?;
 
-        let mut py_files = source::files_under(&cwd, &self.paths, source::is_python)?;
+        let mut py_files = source::files_under(root, &self.paths, source::is_python)?;
         py_files.sort();
         py_files.dedup();
 
         let facts: Vec<untangle::WorkspaceFileFacts> = py_files
             .par_iter()
             .filter_map(|path| {
-                let text = fs::read_to_string(path).ok()?;
-                let abs = fs::canonicalize(path).unwrap_or_else(|_| cwd.join(path));
-                let shown = display_path(path, &self.paths);
+                let disk = if path.is_absolute() {
+                    path.clone()
+                } else {
+                    root.join(path)
+                };
+                let text = fs::read_to_string(&disk).ok()?;
+                let abs = fs::canonicalize(&disk).unwrap_or(disk);
+                let shown = display_path(&abs, root, path, &self.paths);
                 let tracked = tree
                     .top
-                    .and_then(|root| abs.strip_prefix(root).ok())
+                    .and_then(|git_root| abs.strip_prefix(git_root).ok())
                     .map(|rel| rel.to_string_lossy().replace('\\', "/"));
                 Some(untangle::extract_workspace_file(
                     shown,
@@ -115,7 +127,7 @@ impl MapOptions {
             .collect();
         oversized.sort_by(|a, b| b.lines.cmp(&a.lines).then_with(|| a.path.cmp(&b.path)));
 
-        let report = CodebaseMap {
+        Ok(CodebaseMap {
             schema_version: 1,
             paths: self
                 .paths
@@ -134,7 +146,13 @@ impl MapOptions {
                 cycles: snapshot.cycles,
                 duplicates: snapshot.duplicates,
             },
-        };
+        })
+    }
+
+    /// Scans Python files under `self.paths` and prints a deterministic structural map.
+    pub(crate) fn run(self, format: Format) -> Result<ExitCode> {
+        let cwd = std::env::current_dir()?;
+        let report = self.collect_in(&cwd)?;
 
         match format {
             Format::Json => println!("{}", serde_json::to_string(&report)?),
@@ -144,15 +162,23 @@ impl MapOptions {
     }
 }
 
-fn display_path(file: &Path, roots: &[PathBuf]) -> String {
+fn display_path(abs: &Path, root: &Path, raw: &Path, roots: &[PathBuf]) -> String {
     if roots.len() == 1
-        && let Some(root) = roots.first()
-        && root.is_dir()
-        && let Ok(rel) = file.strip_prefix(root)
+        && let Some(first) = roots.first()
+        && let Ok(first_abs) = fs::canonicalize(if first.is_absolute() {
+            first.clone()
+        } else {
+            root.join(first)
+        })
+        && first_abs.is_dir()
+        && let Ok(rel) = abs.strip_prefix(&first_abs)
     {
         return rel.to_string_lossy().replace('\\', "/");
     }
-    file.to_string_lossy().replace('\\', "/")
+    if let Ok(rel) = abs.strip_prefix(root) {
+        return rel.to_string_lossy().replace('\\', "/");
+    }
+    raw.to_string_lossy().replace('\\', "/")
 }
 
 fn format_importer_label(file_path: &str, importer_path: &str) -> String {

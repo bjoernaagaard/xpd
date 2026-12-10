@@ -38,7 +38,7 @@ const EQUIV_PY: &str = include_str!("../py/equiv.py");
 const CHECK_FAILED: u8 = 2;
 
 /// Guidance shown when `xpd find` surfaces a package not installed in the active environment.
-const MISSING_PACKAGE_POLICY: &str = "Distinguish installed packages from missing ones before choosing an implementation. If a missing recommended package fits the task, ask the user whether to install it (for example with `uv add <package>`) before falling back to hand-rolled manual code.";
+pub(crate) const MISSING_PACKAGE_POLICY: &str = "Distinguish installed packages from missing ones before choosing an implementation. If a missing recommended package fits the task, ask the user whether to install it (for example with `uv add <package>`) before falling back to hand-rolled manual code.";
 
 /// Upper bound on default Rayon worker threads when neither `--jobs` nor `RAYON_NUM_THREADS` is set.
 const DEFAULT_MAX_THREADS: usize = 8;
@@ -1050,7 +1050,7 @@ fn check(args: CheckArgs, default_format: Format) -> Result<ExitCode> {
     }
 }
 
-fn run_lint_mode(
+pub(crate) fn run_lint_mode(
     root: PathBuf,
     config: Option<&Path>,
     filters: &Filters,
@@ -1170,6 +1170,53 @@ fn equiv(scripts: &[PathBuf], since: Option<&str>, contract: Option<PathBuf>) ->
     Ok(code)
 }
 
+/// Runs `equiv` anchored at `root` and parses its JSON output for MCP callers.
+pub(crate) fn run_equiv_json(
+    root: &Path,
+    scripts: &[PathBuf],
+    since: Option<&str>,
+    contract: Option<&Path>,
+) -> Result<Value> {
+    let (mut paths, committed) = match (scripts, since) {
+        ([old, new], None) => (vec![old.clone(), new.clone()], None),
+        ([script], Some(commit)) => {
+            let committed = Committed::write(script, commit)?;
+            (vec![committed.0.clone(), script.clone()], Some(committed))
+        }
+        ([_], None) => {
+            anyhow::bail!("name two scripts (before and after), or one script with `since` commit")
+        }
+        (_, Some(_)) => anyhow::bail!("`since` takes one script, and git gives the other"),
+        _ => anyhow::bail!("provide one script with `since`, or two scripts to compare"),
+    };
+    if let Some(c) = contract {
+        paths.push(c.to_path_buf());
+    }
+    let output = Command::new(venv::project_python_from(root))
+        .current_dir(root)
+        .arg("-c")
+        .arg(EQUIV_PY)
+        .args(&paths)
+        .output()
+        .context("could not start python")?;
+    drop(committed);
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let line = stdout
+        .lines()
+        .rev()
+        .find(|l| !l.trim().is_empty())
+        .unwrap_or("");
+    if let Ok(parsed) = serde_json::from_str::<Value>(line) {
+        return Ok(parsed);
+    }
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    anyhow::bail!(
+        "xpd equiv exited with {:?}: {}",
+        output.status.code(),
+        stderr.trim()
+    )
+}
+
 /// The version of a script in a git commit, in a file that is removed when this is dropped.
 struct Committed(PathBuf);
 
@@ -1228,7 +1275,7 @@ enum Detail {
 }
 
 /// The first paragraph of a summary, which is what `find` and a short `api` listing show.
-fn first_paragraph(summary: &str) -> String {
+pub(crate) fn first_paragraph(summary: &str) -> String {
     summary.split("\n\n").next().unwrap_or_default().to_owned()
 }
 
