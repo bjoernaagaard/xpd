@@ -7,9 +7,9 @@ import { siteUrl } from '../src/markdown.mjs';
 const PAGES_BASE_PATH = siteUrl.pathname.replace(/\/$/, '');
 const SITE_ORIGIN = siteUrl.origin;
 
-const LINK_ATTRIBUTE = /\s(?:href|src)="([^"]*)"/g;
+const LINK_ATTRIBUTE = /(?<![a-zA-Z0-9_-])(?:href|src)="([^"]*)"/g;
 const ID_ATTRIBUTE = /\sid="([^"]*)"/g;
-const FOLDERS_WITHOUT_PAGE_LINKS = new Set(['pagefind', '_astro']);
+const FOLDERS_WITHOUT_PAGE_LINKS = new Set(['_next', 'api', 'llms.mdx', 'pagefind', '_astro']);
 const SELF_LINK_OF_NOT_FOUND_PAGE = '/404/';
 
 const decode = (text) =>
@@ -72,6 +72,11 @@ export function brokenLinks(site) {
   for (const file of files) {
     const page = relative(site, file);
     const pagePath = `/${page}`;
+    const isErrorPage =
+      page === '404.html' ||
+      page === '404/index.html' ||
+      page === '_not-found.html' ||
+      page === '_not-found/index.html';
     for (const [, link] of readFileSync(file, 'utf8').matchAll(LINK_ATTRIBUTE)) {
       const target = internalTarget(link, pagePath);
       if (!target || target.path === SELF_LINK_OF_NOT_FOUND_PAGE) continue;
@@ -83,7 +88,12 @@ export function brokenLinks(site) {
       const served = servedFile(site, target.path);
       if (!served) {
         broken.push({ page, link, reason: 'has no page or file' });
-      } else if (target.fragment && served.endsWith('.html') && !idsOf(served).has(decodeURIComponent(target.fragment))) {
+      } else if (
+        target.fragment &&
+        !(isErrorPage && target.fragment === 'nd-page') &&
+        served.endsWith('.html') &&
+        !idsOf(served).has(decodeURIComponent(target.fragment))
+      ) {
         broken.push({ page, link, reason: `has no heading or element with id "${target.fragment}"` });
       }
     }
@@ -92,7 +102,7 @@ export function brokenLinks(site) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const site = resolve(process.argv[2] ?? join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'site'));
+  const site = resolve(process.argv[2] ?? join(dirname(fileURLToPath(import.meta.url)), '..', 'out'));
   const { broken, checked, pages } = brokenLinks(site);
   for (const { page, link, reason } of broken) console.error(`${page}: ${link} ${reason}`);
   if (broken.length) {

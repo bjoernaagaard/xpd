@@ -18,7 +18,7 @@ CARGO_BUILD_JOBS = "6"
 CMAKE_BUILD_PARALLEL_LEVEL = "6"
 
 [tasks.docs]
-description = "Build the documentation site into site/"
+description = "Build the Fumadocs documentation site into website/out/"
 dir = "website"
 run = """
 npm ci

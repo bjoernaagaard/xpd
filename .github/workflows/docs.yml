@@ -71,7 +71,7 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_CI_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-        run: cf deploy ../site --force
+        run: cf deploy ./out --force
       - name: Deploy docs preview to Cloudflare Workers
         if: github.event_name == 'pull_request' && vars.CLOUDFLARE_ACCOUNT_ID != '' && env.CLOUDFLARE_API_TOKEN != ''
         working-directory: website
@@ -79,4 +79,4 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_CI_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
-        run: cf previews deploy ../site --preview-name "pr-${PR_NUMBER}"
+        run: cf previews deploy ./out --preview-name "pr-${PR_NUMBER}"

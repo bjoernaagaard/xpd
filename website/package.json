@@ -8,15 +8,29 @@
   "scripts": {
     "rules": "node scripts/rules.mjs",
     "reference": "node scripts/reference.mjs",
-    "dev": "node scripts/generate.mjs && astro dev",
-    "build": "node scripts/generate.mjs && astro build && node scripts/check-links.mjs",
-    "preview": "astro preview"
+    "dev": "node scripts/generate.mjs && next dev",
+    "build": "node scripts/generate.mjs && next build && node scripts/legacy-redirects.mjs && node scripts/check-links.mjs",
+    "typecheck": "next typegen && tsc --noEmit"
   },
   "dependencies": {
-    "@astrojs/markdown-satteri": "0.4.10",
-    "@astrojs/starlight": "0.43.1",
-    "@expressive-code/plugin-line-numbers": "0.44.4",
-    "astro": "7.4.13",
-    "pele": "1.13.0"
+    "fumadocs-core": "16.19.9",
+    "fumadocs-mdx": "15.6.5",
+    "fumadocs-ui": "npm:@fumadocs/base-ui@16.19.9",
+    "lucide-react": "1.87.0",
+    "next": "16.5.0",
+    "pele": "1.13.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "4.3.5",
+    "@types/mdx": "2.0.14",
+    "@types/node": "26.6.11",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "postcss": "8.5.34",
+    "tailwindcss": "4.3.5",
+    "typescript": "7.0.2"
   }
 }

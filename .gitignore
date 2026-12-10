@@ -25,3 +25,9 @@ __pycache__/
 /website/public/chart-examples/
 /website/src/content/docs/guides/tufte-examples/
 /website/public/tufte-examples/
+/website/out/
+/website/.next/
+/website/.source/
+/website/public/data/
+/website/lib/rule-packs.json
+/website/next-env.d.ts

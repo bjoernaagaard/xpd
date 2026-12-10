@@ -197,12 +197,44 @@ export function generateRules(xpd, exampleIds = new Set()) {
     ),
   );
 
-  const navDir = join(website, '.astro');
-  mkdirSync(navDir, { recursive: true });
-  writeFileSync(
-    join(navDir, 'rule-packs.json'),
-    `${JSON.stringify(packs.map((pack) => ({ label: pages.get(pack).title, link: `/rules/${pack}/` })), null, 2)}\n`,
-  );
+  const DOMAIN_GROUPS = [
+    { name: 'Dataframes & Arrays', packs: ['pandas', 'polars', 'numpy', 'scipy'] },
+    { name: 'Features & Preprocessing', packs: ['feature-engineering', 'feature_engine', 'skrub', 'category_encoders', 'optbinning'] },
+    { name: 'ML, Ensembles & Tuning', packs: ['sklearn', 'sklego', 'lightgbm', 'xgboost', 'glum', 'quantile_forest', 'optuna', 'optuna_integration', 'skore'] },
+    { name: 'Uncertainty & Explainability', packs: ['mapie', 'venn_abers', 'pymc', 'model_diagnostics', 'interpret', 'shap', 'fippy', 'effector'] },
+    { name: 'Time Series & Econometrics', packs: ['time-series', 'statsmodels', 'linearmodels', 'arch', 'tslearn', 'coreforecast', 'statsforecast', 'mlforecast', 'hierarchicalforecast', 'utilsforecast'] },
+    { name: 'Optimization, Pipelines & AI', packs: ['cvxpy', 'pymoo', 'skfolio', 'plotly', 'hamilton', 'dspy'] },
+    { name: 'Python & Code Quality', packs: ['python', 'optimize', 'harden', 'untangle', 'xpd'] },
+  ];
+  const groupByPack = new Map();
+  for (const g of DOMAIN_GROUPS) {
+    for (const p of g.packs) groupByPack.set(p, g.name);
+  }
+  const dataDir = join(website, 'public', 'data');
+  mkdirSync(dataDir, { recursive: true });
+  const rulesIndex = {
+    groups: DOMAIN_GROUPS.map((g) => ({
+      name: g.name,
+      packs: g.packs.filter((p) => grouped.has(p)),
+    })),
+    packs: packs.map((pack) => ({
+      pack,
+      title: pages.get(pack).title,
+      group: groupByPack.get(pack) ?? 'Other Packs',
+      count: grouped.get(pack).length,
+    })),
+    rules: catalog.map((r) => ({
+      id: `${r.package}/${r.rule}`,
+      pack: r.package,
+      packTitle: pages.get(r.package).title,
+      group: groupByPack.get(r.package) ?? 'Other Packs',
+      severity: r.severity,
+      fix: r.remediation,
+      summary: summary(r.doc),
+      href: `/rules/${r.package}/${r.rule}/`,
+    })),
+  };
+  writeFileSync(join(dataDir, 'rules-index.json'), `${JSON.stringify(rulesIndex)}\n`);
 
   console.log(`rules.mjs: wrote ${catalog.length} rule pages and ${packs.length} pack pages`);
 }
