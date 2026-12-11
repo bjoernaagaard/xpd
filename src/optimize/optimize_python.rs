@@ -8,7 +8,7 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 
 use crate::python_ast::{called_method_name, imports_of, root_name};
-use crate::python_effects::{Effect, Effects, IMPURE, PURE_METHODS};
+use crate::python_effects::{Effect, Effects, FRESH_ALLOCATORS, IMPURE, PURE_METHODS};
 use crate::source;
 use crate::syntax::{Node, Root};
 
@@ -63,28 +63,6 @@ const CHEAP: &[&str] = &[
     "upper",
     "values",
     "zip",
-];
-
-/// Calls that give each caller a new value to fill.
-const FRESH: &[&str] = &[
-    "DataFrame",
-    "Series",
-    "array",
-    "clone",
-    "defaultdict",
-    "deque",
-    "empty",
-    "empty_like",
-    "figure",
-    "full",
-    "full_like",
-    "make_column_transformer",
-    "make_pipeline",
-    "ones",
-    "ones_like",
-    "subplots",
-    "zeros",
-    "zeros_like",
 ];
 
 /// Single-pass iterators and generators whose results exhaust after one traversal.
@@ -303,7 +281,7 @@ fn pure(call: &Node<'_>) -> bool {
         return false;
     };
     !CHEAP.contains(&name.as_str())
-        && !FRESH.contains(&name.as_str())
+        && !FRESH_ALLOCATORS.contains(&name.as_str())
         && !ITERATORS.contains(&name.as_str())
         && !name.starts_with("__")
         && !name.starts_with(char::is_uppercase)
@@ -758,6 +736,56 @@ fn record_binding_aliases(left: &Node<'_>, right: &Node<'_>, aliases: &mut Vec<(
 /// Collects alias pairs `(a, b)` where `a = b`, `a, b = x, y`, or `for a in (b, ...):` binds
 /// local names to existing referents so mutations through one name are visible to reads of the
 /// other.
+/// Local names mutated in place through subscript/attribute writes, augmented assignments,
+/// deletions, or mutating calls.
+fn collect_mutated_bindings(nodes: &[Node<'_>], effects: &Effects<'_>) -> HashSet<String> {
+    let mut mutated = HashSet::new();
+    for node in nodes {
+        match node.kind().as_ref() {
+            "assignment" => {
+                if let Some(left) = node.field("left")
+                    && matches!(left.kind().as_ref(), "subscript" | "attribute")
+                {
+                    mutated.extend(root_name(&left));
+                }
+            }
+            "augmented_assignment" => {
+                if let Some(left) = node.field("left") {
+                    mutated.extend(root_name(&left));
+                }
+            }
+            "delete_statement" => {
+                for child in node.children() {
+                    if matches!(child.kind().as_ref(), "subscript" | "attribute") {
+                        mutated.extend(root_name(&child));
+                    }
+                }
+            }
+            "expression_statement" => {
+                if let Some(call) = node.child(0).filter(|c| c.kind() == "call")
+                    && let Some(function) =
+                        call.field("function").filter(|f| f.kind() == "attribute")
+                    && !called_method_name(&call)
+                        .is_some_and(|name| PURE_METHODS.contains(&name.as_str()))
+                {
+                    mutated.extend(root_name(&function));
+                }
+            }
+            "call" => {
+                mutated.extend(effects.mutated_arg_names(node));
+                if called_method_name(node).is_some_and(|name| IMPURE.contains(&name.as_str()))
+                    && let Some(function) =
+                        node.field("function").filter(|f| f.kind() == "attribute")
+                {
+                    mutated.extend(root_name(&function));
+                }
+            }
+            _ => {}
+        }
+    }
+    mutated
+}
+
 fn collect_aliases(nodes: &[Node<'_>]) -> Vec<(String, String)> {
     let mut aliases = Vec::new();
     for node in nodes {
@@ -897,6 +925,8 @@ struct Function<'t, 'x> {
     itertools_names: &'t HashSet<String>,
     /// What the calls of the file do besides return their value.
     effects: &'t Effects<'x>,
+    /// Local names mutated in place by subscript, attribute, augmented assignment, or method call.
+    mutated_bindings: HashSet<String>,
     /// The calls worth computing once that have no known effect, in source order.
     calls: Vec<Node<'t>>,
 }
@@ -926,6 +956,7 @@ impl<'t, 'x> Function<'t, 'x> {
             })
             .collect();
         let aliases = collect_aliases(&nodes);
+        let mutated_bindings = collect_mutated_bindings(&nodes, effects);
         let mut function = Self {
             node,
             name,
@@ -934,6 +965,7 @@ impl<'t, 'x> Function<'t, 'x> {
             aliases,
             itertools_names,
             effects,
+            mutated_bindings,
             calls: Vec::new(),
         };
         function.calls = (function.nodes.iter())
@@ -1089,6 +1121,45 @@ impl<'t, 'x> Function<'t, 'x> {
         }
     }
 
+    /// Whether `call` is directly bound to a local variable that is later mutated in place.
+    fn assigned_to_mutated_binding(&self, call: &Node<'_>) -> bool {
+        let mut current = call.clone();
+        while let Some(parent) = current.parent() {
+            if parent.kind() == "parenthesized_expression" {
+                current = parent;
+                continue;
+            }
+            match parent.kind().as_ref() {
+                "assignment" => {
+                    if parent
+                        .field("right")
+                        .is_some_and(|right| right.range() == current.range())
+                        && let Some(left) = parent.field("left")
+                    {
+                        let mut bound = Vec::new();
+                        targets(&left, &mut bound);
+                        return bound
+                            .iter()
+                            .any(|name| self.mutated_bindings.contains(name));
+                    }
+                }
+                "named_expression" => {
+                    if parent
+                        .field("value")
+                        .is_some_and(|value| value.range() == current.range())
+                        && let Some(name) = parent.field("name")
+                    {
+                        return root_name(&name)
+                            .is_some_and(|ident| self.mutated_bindings.contains(&ident));
+                    }
+                }
+                _ => {}
+            }
+            break;
+        }
+        false
+    }
+
     /// The calls that the function computes more than once with nothing changed in between.
     fn repeated(&self) -> (Vec<Local>, HashSet<String>) {
         let mut by_text: std::collections::BTreeMap<String, Vec<&Node<'t>>> =
@@ -1098,6 +1169,12 @@ impl<'t, 'x> Function<'t, 'x> {
         }
         let mut found: Vec<RepeatedGroup> = Vec::new();
         for (text, calls) in by_text {
+            if calls
+                .iter()
+                .any(|call| self.assigned_to_mutated_binding(call))
+            {
+                continue;
+            }
             if let Some(occurrences) = self.repeated_occurrences(calls) {
                 found.push((text, occurrences));
             }
