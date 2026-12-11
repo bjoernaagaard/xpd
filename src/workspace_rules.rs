@@ -245,7 +245,7 @@ pub(crate) fn run(
         return Ok(WorkspacePass::default());
     };
     let has_dir = paths.iter().any(|path| root.join(path).is_dir());
-    let (entries, by_shown) = collect_workspace_entries(files, sources);
+    let (entries, by_shown) = collect_workspace_entries(root, files, sources);
     if entries.is_empty() {
         return Ok(WorkspacePass::default());
     }
@@ -412,7 +412,7 @@ pub(crate) fn run_in_memory(
     let Some((pack, active_rules)) = active_untangle_rules(catalog) else {
         return Ok(WorkspacePass::default());
     };
-    let (entries, by_shown) = collect_workspace_entries(files, sources);
+    let (entries, by_shown) = collect_workspace_entries(root, files, sources);
     if entries.is_empty() {
         return Ok(WorkspacePass::default());
     }
@@ -521,9 +521,11 @@ fn run_file_local_entries(
 }
 
 fn collect_workspace_entries<'a>(
+    root: &Path,
     files: &'a [PathBuf],
     sources: &'a [Option<String>],
 ) -> (Vec<WorkspaceEntry<'a>>, HashMap<String, usize>) {
+    let canonical_root = fs::canonicalize(root).ok();
     let raw: Vec<(usize, WorkspaceEntry<'a>)> = files
         .par_iter()
         .zip(sources.par_iter())
@@ -533,7 +535,20 @@ fn collect_workspace_entries<'a>(
             if is_generated_content(path, text) || is_minified_js(path, text) {
                 return None;
             }
-            let shown = path.to_string_lossy().replace('\\', "/");
+            let rel = path
+                .strip_prefix(root)
+                .ok()
+                .or_else(|| {
+                    canonical_root
+                        .as_deref()
+                        .and_then(|canon| path.strip_prefix(canon).ok())
+                })
+                .unwrap_or(path);
+            let raw_shown = rel.to_string_lossy().replace('\\', "/");
+            let shown = raw_shown
+                .strip_prefix("./")
+                .unwrap_or(&raw_shown)
+                .to_owned();
             let key = file_fact_key(&shown, text);
             Some((
                 idx,
