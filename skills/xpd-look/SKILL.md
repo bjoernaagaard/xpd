@@ -16,9 +16,11 @@ edit to a concrete flaw observed in the picture.
 
 ## Visual inspection loop
 
+Use a supplied screenshot or trusted local code and authorized data. Preserve the original image separately. If rendering fails, leave the original intact. For review only, stop after step 3 and report evidence.
+
 1. **Render what the user sees.** Run the project's own app, notebook, or script at the user's
    viewport size and theme, capturing every page, tab, and state. Use fixture data when it matches
-   real data shape, and real data otherwise.
+   real data shape, and authorized local data otherwise.
    - Dash / web apps: screenshot in a browser.
    - Plotly: `fig.write_image(...)` or write self-contained HTML and screenshot it.
    - Matplotlib: `savefig(...)`.

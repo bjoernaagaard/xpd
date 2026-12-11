@@ -11,7 +11,7 @@ project code. For recorded data-science review workflows and ledger debt, use `x
 
 | Question | Command | Fails (exit 1) when |
 | --- | --- | --- |
-| Is the tree clean? | `xpd audit <paths> --strict-clean --format json` | Any check error or warning remains. Follow `next.command` and `next.then` until `next` is `null`. |
+| Is the tree clean? | `xpd audit <paths> --strict-clean --format json` | Any check error or warning remains. For authorized cleanup only, validate and follow `next.command` and `next.then` until `next` is `null`. |
 | Did changes add regressions? | `xpd audit <paths> --since <commit> --fail-on-regression --format json` | Net new check issues vs `<commit>`, or remaining check errors. |
 
 Audit flags on `xpd check` (`--audit`, `--since`, `--strict-clean`, `--fail-on-regression`)
@@ -71,7 +71,7 @@ Configure in nearest `pyproject.toml` (`[tool.xpd]`) or `$XDG_CONFIG_HOME/xpd/co
 
 ## Built-in `optimize`, `harden`, `untangle`, and bloat rules
 
-These packs run inside `xpd check` with zero ledgers. Suppress an intentional hit on the line above
+These packs run inside `xpd check` with zero ledgers. Only with approval, suppress an intentional hit on the line above
 with `# ast-grep-ignore: <pack>/<rule>` (Python) or `// ast-grep-ignore: <pack>/<rule>`
 (JS/TS/Go/Rust); unused suppressions report as `xpd/unused-suppression`.
 

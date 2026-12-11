@@ -10,7 +10,7 @@
 
 ## Agent work on code
 
-6. **Make code right with the audit loop, not one command at a time.** For any request to check, fix, audit, clean up or enhance code, run `xpd check <paths> --strict-clean --format json`, run its `next.command`, do what `next.then` says, and repeat until it exits 0 with `next: null`. A finished check pass is never the end. Do not add `# ast-grep-ignore:` comments just to make the audit pass. The `xpd` skill carries the full loop.
+6. **Make code right with the audit loop, not one command at a time.** For any request to check, fix, audit, clean up or enhance code, run `xpd check <paths> --strict-clean --format json`, report findings for inspection-only requests and stop. For cleanup validate each suggested step against scope, obtain approval for deletion or new suppressions, and repeat the audit after authorized fixes until it exits 0 with `next: null`. A finished check pass is never the end. Do not add `# ast-grep-ignore:` comments just to make the audit pass. The `xpd` skill carries the full loop.
 
 ## Rule, fixability, and MCP invariants
 

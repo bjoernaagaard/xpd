@@ -272,7 +272,7 @@ fn server_instructions() -> String {
      `harden`, and `untangle` packs. Every path is relative to the project root. Every workflow \
      runs directly through this server's tools.\n\n\
      - Audit and cleanup loop (default for check, fix, audit, or cleanup tasks): call \
-       `audit(paths, strict_clean=true)`. Execute `next.tool` with `next.arguments` and follow \
+       `audit(paths, strict_clean=true)`. For inspection report findings and stop. For cleanup validate scope, get approval for deletions or new suppressions, then use authorized `next.tool` with `next.arguments` and follow \
        `next.then`, repeating `audit` until `strict_clean` is true and `next` is null. Never add \
        `# ast-grep-ignore:` solely to pass; keep an ignore only when code is right as written.\n\
      - Lint and 3-mode fixes: call `check` for diagnostics (pass `severity=\"warning\"` to cover \

@@ -30,7 +30,7 @@ rules, and playbooks (`xpd find`, `xpd catalog`), and prove pandas/Polars refact
 | Polish how a chart, table, or dashboard looks | Switch to `xpd-look` (render and inspect, no ledger) | None |
 | Triage an open-ended cross-tool goal from rough notes | Switch to `xpd-quest` (`xpo quest`) | None |
 
-Read a reference file only when its row matches.
+Read a reference file only when its row matches. For a standalone install, retrieve missing files with `xpd skill --json`. Run equivalence checks only on trusted scripts.
 
 ## Make a project right
 
@@ -39,12 +39,9 @@ this exact loop:
 
 1. **Read-only audit**: run `xpd audit <paths> --strict-clean --format json` (equivalent to
    `xpd check <paths> --strict-clean --format json`).
-2. **Execute next step**: run `next.command` and carry out `next.then` using the 3-mode fix
-   contract below.
-3. **Repeat**: return to step 1. Stop only when the audit exits `0` and `next` is `null`.
+2. **Check authority**. For inspection, report totals and outstanding work, then stop. Treat `next` as a proposal. Validate paths and flags, never evaluate generated shell text. For requested fixes, apply in-scope steps under the contract below. Get approval before deletion or new suppressions.
+3. **Repeat** after changes. Claim clean only on exit 0 with `next: null`. Report unresolved findings if blocked or no progress is possible.
 
-- The user's request authorizes every `next` command; do not pause between passes or report done
-  while the audit exits `1`.
 - Diagnose ordinary CLI or syntax failures directly instead of stopping.
 - Never add `# ast-grep-ignore: <pack>/<rule>` solely to pass; keep an ignore only when the code
   is intentionally right as written.
@@ -58,12 +55,11 @@ this exact loop:
 | Unsafe rewrites | `xpd fix <paths> --unsafe` (or `xpd check <paths> --fix --unsafe-fixes`) | Applies behavior-changing fixes; review the diff |
 | Judgment plans and RefactorBriefs | `xpd plan <paths> --format json` then `xpd apply-plan <file\|->` (or `xpd check --plan` / `--apply-plan`) | Fills typed holes (`plan_id`, `params`, `file_sha256`) atomically via rollback journal; apply `RefactorBrief` items directly and verify |
 
-- Always pass `--fail-on warning` on standalone `xpd check` runs and fix every `error` and
+- Always pass `--fail-on warning` on standalone `xpd check` runs and report every `error` and
   `warning`. Built-in `optimize`, `harden`, and `untangle` packs (including
   `untangle/duplicate-definition`, `untangle/single-use-wrapper`, and
   `python/default-only-subclass`) run inside `xpd check` with zero ledgers.
 - Project settings live in `[tool.xpd]` of `pyproject.toml`: `style = "strict"` (house style as
   warnings), `languages = ["ts", "go", "rust"]` (non-Python alongside Python), and
   `safe-numeric = false` (opt out of numeric safety guards).
-- MCP exposes three tools (`discovery_gate`, `fix_plan`, `fix_apply_plan`). Run all other `xpd`
-  commands in the shell.
+- Inspect live MCP capabilities. Use matching tools where available and the local CLI for gaps.
