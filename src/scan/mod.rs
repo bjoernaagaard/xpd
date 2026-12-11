@@ -387,6 +387,101 @@ fn reference_rule(rule: &Rule) -> bool {
         )
 }
 
+fn retain_rule_matches<'p, 'r>(
+    parsed: &Parsed<'r>,
+    pack: &'p Pack,
+    rule: &'p Rule,
+    raw: Vec<NodeMatch<'r, StrDoc<SupportLang>>>,
+    disk: Option<&Path>,
+) -> Option<MatchedRule<'p, 'r>> {
+    let mut matches = rule.retain_matches(
+        parsed.root,
+        raw,
+        disk,
+        pack.library_in(parsed.root, parsed.src, parsed.index()),
+    );
+    if rule.id.package() == "python"
+        && rule.id.name() == "pass-through-function"
+        && parsed.src.contains("__all__")
+    {
+        let exports = dunder_all_exports(parsed.root);
+        if !exports.is_empty() {
+            matches.retain(|matched| !is_exported_top_level_function(matched.get_node(), &exports));
+        }
+    }
+    (!matches.is_empty()).then_some(MatchedRule {
+        pack,
+        rule,
+        matches,
+    })
+}
+
+fn dunder_all_exports(root: &Root) -> HashSet<String> {
+    let mut exports = HashSet::new();
+    for child in root.root().children() {
+        if child.kind() != "expression_statement" {
+            continue;
+        }
+        let Some(expr) = child.named_children().next() else {
+            continue;
+        };
+        let rhs = match expr.kind().as_ref() {
+            "assignment" | "augmented_assignment"
+                if expr.field("left").is_some_and(|left| {
+                    left.kind() == "identifier" && left.text() == "__all__"
+                }) =>
+            {
+                expr.field("right")
+            }
+            "call"
+                if expr.field("function").is_some_and(|func| {
+                    func.kind() == "attribute"
+                        && func.field("object").is_some_and(|obj| {
+                            obj.kind() == "identifier" && obj.text() == "__all__"
+                        })
+                        && func
+                            .field("attribute")
+                            .is_some_and(|attr| matches!(attr.text().as_ref(), "append" | "extend"))
+                }) =>
+            {
+                expr.field("arguments")
+            }
+            _ => None,
+        };
+        let Some(rhs) = rhs else {
+            continue;
+        };
+        for inner in rhs.dfs() {
+            if inner.kind() == "string"
+                && let Some(content) = inner
+                    .children()
+                    .find(|part| part.kind() == "string_content")
+            {
+                let text = content.text();
+                if !text.is_empty() {
+                    exports.insert(text.into_owned());
+                }
+            }
+        }
+    }
+    exports
+}
+
+fn is_exported_top_level_function(node: &Node<'_>, exports: &HashSet<String>) -> bool {
+    if node.kind() != "function_definition" {
+        return false;
+    }
+    let is_top_level = node.parent().is_some_and(|parent| {
+        parent.kind() == "module"
+            || (parent.kind() == "decorated_definition"
+                && parent.parent().is_some_and(|gp| gp.kind() == "module"))
+    });
+    is_top_level
+        && node
+            .field("name")
+            .is_some_and(|name| exports.contains(name.text().as_ref()))
+}
+
 struct MatchedRule<'p, 'r> {
     pack: &'p Pack,
     rule: &'p Rule,
@@ -420,17 +515,7 @@ fn matched_rules<'p, 'r>(
                     if rule.has_unless_imported() {
                         cross_file = true;
                     }
-                    let matches = rule.retain_matches(
-                        root,
-                        raw,
-                        file.disk,
-                        pack.library_in(root, parsed.src, parsed.index()),
-                    );
-                    (!matches.is_empty()).then_some(MatchedRule {
-                        pack,
-                        rule,
-                        matches,
-                    })
+                    retain_rule_matches(parsed, pack, rule, raw, file.disk)
                 })
                 .collect();
             (found, cross_file)
@@ -481,17 +566,7 @@ fn matched_rules<'p, 'r>(
                     if rule.has_unless_imported() {
                         cross_file = true;
                     }
-                    let matches = rule.retain_matches(
-                        root,
-                        raw,
-                        file.disk,
-                        pack.library_in(root, parsed.src, parsed.index()),
-                    );
-                    (!matches.is_empty()).then_some(MatchedRule {
-                        pack,
-                        rule,
-                        matches,
-                    })
+                    retain_rule_matches(parsed, pack, rule, raw, file.disk)
                 })
                 .collect();
             (found, cross_file)

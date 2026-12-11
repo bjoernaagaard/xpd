@@ -22,6 +22,7 @@ The rule leaves alone the cases in the list:
 - A zero-argument factory function such as `def default_config() -> Config: return Config()`.
 - A dunder method such as `__len__` or `__iter__`, a method forwarding to a collaborator attribute such as `self._client.fetch(x)`, or a function decorated by a framework decorator.
 - A function that returns a chain of two or more `pipe` calls, such as `frame.pipe(clean).pipe(features)`, because that function names the steps of a pipeline in the order they run.
+- A top-level function whose name is listed in the module's `__all__`, because the exported name is part of the module's public API.
 
 ## How to fix it
 
