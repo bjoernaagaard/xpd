@@ -41,7 +41,7 @@ impl Fix {
         let mut out = Vec::with_capacity(2);
         if !self.imports.is_empty() {
             let lines: Vec<&str> = self.imports.values().map(String::as_str).collect();
-            out.push(import_replacement(src, self.import_offset, &lines));
+            out.extend(import_replacements(src, self.import_offset, &lines));
         }
         out.extend_from_slice(&self.replacements);
         out.sort_by_key(|edit| (edit.range.start, edit.range.end));
@@ -138,9 +138,9 @@ pub(crate) fn apply_fixes(src: &str, fixes: &[&Fix]) -> String {
     }
     let import_edits: Vec<Replacement> = by_offset
         .into_iter()
-        .map(|(offset, lines)| {
+        .flat_map(|(offset, lines)| {
             let ordered: Vec<&str> = lines.into_iter().collect();
-            import_replacement(src, offset, &ordered)
+            import_replacements(src, offset, &ordered)
         })
         .collect();
     let mut all: Vec<&Replacement> = Vec::with_capacity(fixes.len() + import_edits.len());
@@ -152,6 +152,211 @@ pub(crate) fn apply_fixes(src: &str, fixes: &[&Fix]) -> String {
     }
     all.sort_by_key(|edit| (edit.range.start, edit.range.end));
     splice(src, &all)
+}
+
+const STDLIB_MODULES: &[&str] = &[
+    "abc",
+    "argparse",
+    "array",
+    "ast",
+    "asyncio",
+    "atexit",
+    "base64",
+    "bisect",
+    "collections",
+    "collections.abc",
+    "concurrent",
+    "contextlib",
+    "copy",
+    "csv",
+    "dataclasses",
+    "datetime",
+    "decimal",
+    "difflib",
+    "enum",
+    "fractions",
+    "functools",
+    "glob",
+    "gzip",
+    "hashlib",
+    "heapq",
+    "http",
+    "importlib",
+    "inspect",
+    "io",
+    "itertools",
+    "json",
+    "logging",
+    "math",
+    "multiprocessing",
+    "numbers",
+    "operator",
+    "os",
+    "pathlib",
+    "pickle",
+    "platform",
+    "pprint",
+    "queue",
+    "random",
+    "re",
+    "secrets",
+    "shutil",
+    "signal",
+    "socket",
+    "sqlite3",
+    "ssl",
+    "stat",
+    "statistics",
+    "string",
+    "struct",
+    "subprocess",
+    "sys",
+    "tempfile",
+    "textwrap",
+    "threading",
+    "time",
+    "tomllib",
+    "traceback",
+    "types",
+    "typing",
+    "unicodedata",
+    "unittest",
+    "urllib",
+    "uuid",
+    "warnings",
+    "weakref",
+    "xml",
+    "zipfile",
+    "zlib",
+    "zoneinfo",
+];
+
+fn ruff_member_sort_key(name: &str) -> (u8, String, &str) {
+    let rank = if name.chars().all(|c| !c.is_lowercase()) {
+        0
+    } else if name.chars().next().is_some_and(char::is_uppercase) {
+        1
+    } else {
+        2
+    };
+    (rank, name.to_lowercase(), name)
+}
+
+fn find_mergeable_from_import(header: &str, module: &str) -> Option<(usize, usize, Vec<String>)> {
+    let prefix = format!("from {module} import ");
+    let mut pos = 0;
+    for raw_line in header.split_inclusive('\n') {
+        let trimmed = raw_line.trim_end_matches(['\r', '\n']);
+        if let Some(rest) = trimmed.strip_prefix(&prefix)
+            && !rest.contains('(')
+            && !rest.contains('#')
+            && !rest.contains('*')
+            && !rest.contains(" as ")
+        {
+            let items: Vec<String> = rest
+                .split(',')
+                .map(str::trim)
+                .filter(|item| !item.is_empty())
+                .map(str::to_owned)
+                .collect();
+            if !items.is_empty() {
+                return Some((pos, pos + trimmed.len(), items));
+            }
+        }
+        pos += raw_line.len();
+    }
+    None
+}
+
+fn stdlib_insert_offset(header: &str, new_line: &str) -> Option<usize> {
+    let mut pos = 0;
+    let mut stdlib_lines: Vec<(usize, usize, &str)> = Vec::new();
+    let mut saw_stdlib = false;
+    for raw_line in header.split_inclusive('\n') {
+        let trimmed = raw_line.trim_end_matches(['\r', '\n']);
+        let is_from = trimmed
+            .strip_prefix("from ")
+            .and_then(|r| r.split_whitespace().next());
+        let is_plain = trimmed
+            .strip_prefix("import ")
+            .and_then(|r| r.split([' ', ',']).next());
+        let module = is_from.or(is_plain);
+        if let Some(mod_name) = module {
+            let root_mod = mod_name.split('.').next().unwrap_or(mod_name);
+            if mod_name == "__future__" {
+                pos += raw_line.len();
+                continue;
+            }
+            if STDLIB_MODULES.contains(&mod_name) || STDLIB_MODULES.contains(&root_mod) {
+                saw_stdlib = true;
+                stdlib_lines.push((pos, pos + raw_line.len(), trimmed));
+            } else if saw_stdlib {
+                break;
+            }
+        } else if saw_stdlib && trimmed.is_empty() {
+            break;
+        }
+        pos += raw_line.len();
+    }
+    if stdlib_lines.is_empty() {
+        return None;
+    }
+    let new_is_from = new_line.starts_with("from ");
+    for &(line_start, _, existing) in &stdlib_lines {
+        let existing_is_from = existing.starts_with("from ");
+        if (!new_is_from && existing_is_from)
+            || (new_is_from == existing_is_from
+                && new_line.to_lowercase() < existing.to_lowercase())
+        {
+            return Some(line_start);
+        }
+    }
+    stdlib_lines.last().map(|&(_, end, _)| end)
+}
+
+/// Builds replacements placing `lines` into `src`'s import block (merging existing `from` imports
+/// and placing stdlib imports in sorted order when possible).
+pub(crate) fn import_replacements(src: &str, offset: usize, lines: &[&str]) -> Vec<Replacement> {
+    let header = &src[..offset];
+    let mut merged: BTreeMap<(usize, usize), (String, Vec<String>)> = BTreeMap::new();
+    let mut by_insert: BTreeMap<usize, Vec<&str>> = BTreeMap::new();
+    for &line in lines {
+        if let Some(rest) = line.strip_prefix("from ")
+            && let Some((module, name)) = rest.split_once(" import ")
+            && !name.contains(',')
+        {
+            if let Some((start, end, existing)) = find_mergeable_from_import(header, module) {
+                let entry = merged
+                    .entry((start, end))
+                    .or_insert_with(|| (module.to_owned(), existing));
+                if !entry.1.iter().any(|item| item == name) {
+                    entry.1.push(name.to_owned());
+                }
+                continue;
+            }
+            let root_mod = module.split('.').next().unwrap_or(module);
+            if (STDLIB_MODULES.contains(&module) || STDLIB_MODULES.contains(&root_mod))
+                && let Some(pos) = stdlib_insert_offset(header, line)
+            {
+                by_insert.entry(pos).or_default().push(line);
+                continue;
+            }
+        }
+        by_insert.entry(offset).or_default().push(line);
+    }
+    let mut out = Vec::new();
+    for ((start, end), (module, mut items)) in merged {
+        items.sort_by(|a, b| ruff_member_sort_key(a).cmp(&ruff_member_sort_key(b)));
+        out.push(Replacement {
+            range: start..end,
+            text: format!("from {module} import {}", items.join(", ")),
+        });
+    }
+    for (pos, group) in by_insert {
+        out.push(import_replacement(src, pos, &group));
+    }
+    out.sort_by_key(|edit| (edit.range.start, edit.range.end));
+    out
 }
 
 /// Builds one insertion replacement placing `lines` at `offset` using `src`'s line ending.

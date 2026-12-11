@@ -167,10 +167,16 @@ impl FixContext<'_, '_> {
             )?
         } else {
             let edit = matched.make_edit(&rule.config.matcher, rule.config.fixer.first()?);
-            let range = edit.position..edit.position + edit.deleted_length;
+            let mut range = edit.position..edit.position + edit.deleted_length;
             let text = String::from_utf8(edit.inserted_text).ok()?;
             if self.parsed.src[range.clone()] == text {
                 return None;
+            }
+            if rule.id.package() == "xpd"
+                && rule.id.name() == "unused-suppression"
+                && text.is_empty()
+            {
+                range = expand_standalone_line_deletion(self.parsed.src, range);
             }
             if let Some(dedup) = dedup_import_item_fix(matched, &text, self.parsed.src) {
                 dedup
@@ -239,6 +245,30 @@ impl FixContext<'_, '_> {
             validated_layer: None,
         })
     }
+}
+
+fn expand_standalone_line_deletion(
+    src: &str,
+    range: std::ops::Range<usize>,
+) -> std::ops::Range<usize> {
+    let line_start = src[..range.start].rfind('\n').map_or(0, |pos| pos + 1);
+    if !src[line_start..range.start]
+        .bytes()
+        .all(|b| b == b' ' || b == b'\t')
+    {
+        return range;
+    }
+    let after = &src[range.end..];
+    let trailing_end = if after.starts_with("\r\n") {
+        range.end + 2
+    } else if after.starts_with('\n') {
+        range.end + 1
+    } else if after.trim_matches([' ', '\t']).is_empty() {
+        src.len()
+    } else {
+        return range;
+    };
+    line_start..trailing_end
 }
 
 fn dedup_import_item_fix(

@@ -1473,20 +1473,13 @@ pub(crate) fn rename_symbol_details(node: &Node<'_>) -> (Vec<HoleSpec>, Value, V
     } else {
         node.text().into_owned()
     };
-    let suggested = match old.split_once('_') {
-        Some((_, rest)) if !rest.is_empty() && !rest.starts_with(|c: char| c.is_ascii_digit()) => {
-            format!("{rest}_value")
-        }
-        _ => "renamed_symbol".to_owned(),
-    };
     let holes = vec![HoleSpec {
         name: "new_name".to_owned(),
         kind: "identifier".to_owned(),
         choices: Vec::new(),
-        default: Some(json!(suggested)),
+        default: None,
     }];
-    let candidates = vec![json!({ "new_name": suggested })];
-    (holes, json!({ "current_name": old }), candidates)
+    (holes, json!({ "current_name": old }), Vec::new())
 }
 
 /// Executes [`super::plan::FixPlanSpec::RenameSymbol`] in a single file.

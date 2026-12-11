@@ -4,6 +4,63 @@ use super::StructuralFix;
 use super::scope::{fresh_name, replace_ranges};
 use crate::names::FileIndex;
 use crate::syntax::Node;
+/// Rebases continuation lines of a multi-line expression from the indentation of the line
+/// containing `origin_start` onto `target_indent`, preserving nested relative indentation.
+pub(super) fn rebase_multiline_indent(
+    text: &str,
+    source: &str,
+    origin_start: usize,
+    target_indent: &str,
+) -> String {
+    if !text.contains('\n') {
+        return text.to_owned();
+    }
+    let line_start = source[..origin_start].rfind('\n').map_or(0, |pos| pos + 1);
+    let orig_indent = source[line_start..origin_start]
+        .bytes()
+        .take_while(|b| *b == b' ' || *b == b'\t')
+        .count();
+    let mut lines = text.lines();
+    let Some(first) = lines.next() else {
+        return text.to_owned();
+    };
+    let mut out = String::with_capacity(text.len());
+    out.push_str(first);
+    for line in lines {
+        out.push('\n');
+        let trimmed = line.trim_start();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let lead = line.len() - trimmed.len();
+        let extra = lead.saturating_sub(orig_indent);
+        out.push_str(target_indent);
+        for _ in 0..extra {
+            out.push(' ');
+        }
+        out.push_str(trimmed);
+    }
+    out
+}
+
+fn format_if_clause(
+    clause: &Node<'_>,
+    names: &std::collections::BTreeMap<String, String>,
+    source: &str,
+    indent: &str,
+    depth: usize,
+) -> Option<String> {
+    let text = renamed(clause, names, source);
+    if !text.contains('\n') {
+        return Some(format!("{text}:"));
+    }
+    let cond = text.strip_prefix("if")?.trim();
+    let pad_str = "    ".repeat(depth);
+    let target_indent = format!("{indent}{pad_str}    ");
+    let body = rebase_multiline_indent(cond, source, clause.range().start, &target_indent);
+    Some(format!("if (\n{target_indent}{body}\n{indent}{pad_str}):"))
+}
+
 pub(super) fn inline_loop(
     index: &FileIndex<'_>,
     expr: &Node<'_>,
@@ -35,24 +92,19 @@ pub(super) fn inline_loop(
         let line = match clause.kind().as_ref() {
             "for_in_clause" => {
                 loops += 1;
-                for_header(index, expr, &clause, scope, source, loops, &mut names)?
+                let target_indent = format!("{indent}{}", "    ".repeat(depth));
+                for_header(
+                    index,
+                    expr,
+                    &clause,
+                    scope,
+                    source,
+                    loops,
+                    &target_indent,
+                    &mut names,
+                )?
             }
-            "if_clause" => {
-                let text = renamed(&clause, &names, source);
-                if text.contains('\n') {
-                    let cond = text.strip_prefix("if")?.trim();
-                    let pad_str = "    ".repeat(depth);
-                    let continuation = format!("\n{indent}{pad_str}    ");
-                    let body = cond
-                        .lines()
-                        .map(str::trim_start)
-                        .collect::<Vec<_>>()
-                        .join(&continuation);
-                    format!("if ({continuation}{body}\n{indent}{pad_str}):")
-                } else {
-                    format!("{text}:")
-                }
-            }
+            "if_clause" => format_if_clause(&clause, &names, source, indent, depth)?,
             _ => return None,
         };
         lines.push(format!("{}{line}", "    ".repeat(depth)));
@@ -167,6 +219,10 @@ fn renamed(
     replace_ranges(source, node.range(), &edits)
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "carries loop expansion context alongside target indentation"
+)]
 fn for_header(
     index: &FileIndex<'_>,
     expr: &Node<'_>,
@@ -174,6 +230,7 @@ fn for_header(
     scope: &Node<'_>,
     source: &str,
     loops: usize,
+    target_indent: &str,
     names: &mut std::collections::BTreeMap<String, String>,
 ) -> Option<String> {
     let left = clause.field("left")?;
@@ -189,8 +246,15 @@ fn for_header(
     }) {
         return None;
     }
-    let mut iterable = renamed(&right, names, source);
-    if iterable.contains('\n') {
+    let raw_iterable = renamed(&right, names, source);
+    let mut iterable =
+        rebase_multiline_indent(&raw_iterable, source, clause.range().start, target_indent);
+    if iterable.contains('\n')
+        && !matches!(
+            right.kind().as_ref(),
+            "call" | "tuple" | "list" | "dictionary" | "set" | "parenthesized_expression"
+        )
+    {
         iterable = format!("({iterable})");
     }
     for name in left.dfs().filter(|n| n.kind() == "identifier") {

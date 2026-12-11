@@ -256,13 +256,78 @@ pub(super) fn dataclass_to_namedtuple(
     }
     let class_name = matched.field("name")?;
     let name_end = class_name.range().end;
-    validate_edits(vec![
+    let mut edits = vec![
         delete_full_line(decorator, source)?,
         Replacement {
             range: name_end..name_end,
             text: "(NamedTuple)".to_owned(),
         },
-    ])
+    ];
+    if let Some(import_cleanup) = remove_orphaned_dataclass_import(decorator, source, index) {
+        edits.push(import_cleanup);
+    }
+    validate_edits(edits)
+}
+
+fn remove_orphaned_dataclass_import(
+    decorator: &Node<'_>,
+    source: &str,
+    index: &FileIndex<'_>,
+) -> Option<Replacement> {
+    let dec_range = decorator.range();
+    let other_uses = index.occurrences("dataclass").iter().any(|occ| {
+        let range = occ.range();
+        if dec_range.start <= range.start && range.end <= dec_range.end {
+            return false;
+        }
+        !occ.ancestors().any(|anc| {
+            matches!(
+                anc.kind().as_ref(),
+                "import_from_statement" | "import_statement"
+            )
+        })
+    });
+    if other_uses {
+        return None;
+    }
+    for import_node in &index.import_nodes {
+        if import_node.kind() != "import_from_statement" {
+            continue;
+        }
+        if import_node
+            .field("module_name")
+            .is_none_or(|m| m.text() != "dataclasses")
+        {
+            continue;
+        }
+        let names: Vec<Node<'_>> = import_node.field_children("name").collect();
+        let target_idx = names
+            .iter()
+            .position(|n| n.kind() == "dotted_name" && n.text() == "dataclass")?;
+        if names.len() == 1 {
+            return delete_full_line(import_node, source);
+        }
+        let range = names[target_idx].range();
+        let after = &source[range.end..];
+        if let Some(comma) = after.find(',') {
+            let mut end = range.end + comma + 1;
+            while source.as_bytes().get(end).is_some_and(|b| *b == b' ') {
+                end += 1;
+            }
+            return Some(Replacement {
+                range: range.start..end,
+                text: String::new(),
+            });
+        }
+        let before = &source[import_node.range().start..range.start];
+        if let Some(comma) = before.rfind(',') {
+            return Some(Replacement {
+                range: (import_node.range().start + comma)..range.end,
+                text: String::new(),
+            });
+        }
+    }
+    None
 }
 
 /// Maps a `dict.setdefault(k, default)` literal second argument to its `defaultdict` factory name.
