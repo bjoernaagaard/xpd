@@ -1,10 +1,9 @@
 ---
 name: xpd-look
 description: >-
-  Improves how a dashboard, chart, table, or report looks by rendering it, inspecting the image,
-  and fixing observed visual flaws. Use when asked to polish layout, typography, readability, or
-  visual design; don't use for 19-book rule inspections (`xpv look`/`xpv book`), Python code checks
-  (`xpd`), or open-ended workflows (`xpo`).
+  Improve an existing chart, dashboard, table or report by eye. Use for layout, overlapping labels,
+  typography, or readability, including when a screenshot is still needed. Inspect a local render
+  before editing. Route book rules to xpv and Python linting to xpd.
 ---
 
 # Look at it, then improve it
