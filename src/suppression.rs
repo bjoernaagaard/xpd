@@ -86,6 +86,27 @@ impl FileSuppressions {
                 .map(|dir| dir.line)
         })
     }
+
+    /// 1-based lines of directives that explicitly name a cross-file `untangle` rule (which is
+    /// not evaluated during single-file scans and must not trigger `xpd/unused-suppression`).
+    pub(crate) fn cross_file_untangle_lines(&self, active_untangle: &[&str]) -> Vec<usize> {
+        let mut lines = Vec::new();
+        for (&line, directives) in &self.by_line {
+            let names_cross_file = directives.iter().any(|dir| {
+                !dir.rules.is_empty()
+                    && dir.rules.iter().any(|selector| {
+                        let bare = selector.strip_prefix("untangle/").unwrap_or(selector);
+                        bare != "default-argument"
+                            && active_untangle.contains(&bare)
+                            && (selector.starts_with("untangle/") || selector == bare)
+                    })
+            });
+            if names_cross_file {
+                lines.push(line);
+            }
+        }
+        lines
+    }
 }
 
 /// Drops `xpd/unused-suppression` issues on lines consumed by Rust-backed or workspace rules.

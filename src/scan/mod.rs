@@ -1386,6 +1386,17 @@ fn append_deferred_optimize(
         found,
     };
     push_optimize(&mut sink, file, parsed, catalog, edits, &existing_by_line);
+    let consumed = sink.consumed_lines;
+    if !consumed.is_empty() {
+        found.retain(|item| {
+            let issue = item.raw_issue();
+            !(issue.id.package() == "xpd"
+                && issue.id.name() == "unused-suppression"
+                && issue
+                    .position
+                    .is_some_and(|pos| consumed.contains(&pos.line)))
+        });
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
