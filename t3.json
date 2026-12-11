@@ -1,0 +1,12 @@
+{
+  "$schema": "https://t3.codes/schema/t3.json",
+  "scripts": [
+    {
+      "name": "Update xpd",
+      "command": "cd ~ && mise run install:xpd --pull && mise run sync:skills && xpd --version",
+      "icon": "configure",
+      "runOnWorktreeCreate": true,
+      "async": true
+    }
+  ]
+}
