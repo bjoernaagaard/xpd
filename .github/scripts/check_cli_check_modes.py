@@ -2343,6 +2343,576 @@ def check_wayfinder_map_71(binary: str, env: dict[str, str], errors: list[str]) 
     row_verify_fixes_all_candidates_and_workspace_replay(binary, env, errors)
 
 
+def _wf71_project(tmp: str, files: dict[str, str]) -> pathlib.Path:
+    project = pathlib.Path(tmp)
+    (project / "pyproject.toml").write_text(
+        '[project]\nname = "wf71"\nversion = "0.1.0"\n', encoding="utf-8"
+    )
+    for rel, text in files.items():
+        path = project / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+    return project
+
+
+def _wf71_snapshot(project: pathlib.Path) -> dict[str, str]:
+    return {
+        str(path.relative_to(project)): path.read_text(encoding="utf-8")
+        for path in sorted(project.rglob("*.py"))
+    }
+
+
+def _wf71_check(
+    binary: str, project: pathlib.Path, env: dict[str, str], *args: str, stdin: str | None = None
+) -> tuple[int, dict]:
+    res = run_cmd([binary, "check", *args, "--format", "json"], project, env, stdin=stdin)
+    try:
+        data = json.loads(res.stdout or "{}")
+    except json.JSONDecodeError:
+        data = {}
+    return res.returncode, data
+
+
+def _wf71_answer(plan: dict, params: dict) -> str:
+    return json.dumps(
+        {
+            "answers": [
+                {"plan_id": plan["plan_id"], "file_sha256": plan["file_sha256"], "params": params}
+            ]
+        }
+    )
+
+
+WRAPPER_HARDENING_ROWS: tuple[tuple[str, dict[str, str], str], ...] = (
+    (
+        "attribute_callee_rebound_by_argument",
+        {
+            "billing.py": (
+                "__all__ = ['checkout']\n\n\n"
+                "class Rates:\n"
+                "    def price(self, amount: int, currency: str) -> int:\n"
+                "        return amount\n\n\n"
+                "rates = Rates()\n\n\n"
+                "def quote(amount: int) -> int:\n"
+                "    return rates.price(amount, currency='USD')\n\n\n"
+                "def update() -> int:\n"
+                "    rates.price = lambda amount, currency: amount + 1\n"
+                "    return 100\n\n\n"
+                "def checkout() -> int:\n"
+                "    total = quote(update())\n"
+                "    return total\n"
+            ),
+        },
+        "import billing; assert billing.checkout() == 101",
+    ),
+    (
+        "call_argument_rebinds_target",
+        {
+            "mod.py": (
+                "import sys\n\n\n"
+                "def price(amount: int, currency: str = 'EUR') -> tuple[int, str]:\n"
+                "    return (amount, currency)\n\n\n"
+                "def quote(amount: int) -> tuple[int, str]:\n"
+                "    return price(amount, currency='USD')\n\n\n"
+                "def swap() -> int:\n"
+                "    sys.modules[__name__].price = lambda amount, currency='': (amount + 1, currency)\n"
+                "    return 100\n\n\n"
+                "def checkout() -> tuple[int, str]:\n"
+                "    return quote(swap())\n"
+            ),
+        },
+        "import mod; assert mod.checkout() == (101, 'USD')",
+    ),
+    (
+        "class_body_shadows_target",
+        {
+            "mod.py": (
+                "def price(amount: int, currency: str = 'EUR') -> tuple[int, str]:\n"
+                "    return (amount, currency)\n\n\n"
+                "def quote(amount: int) -> tuple[int, str]:\n"
+                "    return price(amount, currency='USD')\n\n\n"
+                "class Shop:\n"
+                "    price = staticmethod(lambda amount, currency='': (0, currency))\n"
+                "    total = quote(5)\n"
+            ),
+        },
+        "import mod; assert mod.Shop.total == (5, 'USD')",
+    ),
+    (
+        "cross_module_caller",
+        {
+            "mod.py": (
+                "def price(amount: int, currency: str = 'EUR') -> tuple[int, str]:\n"
+                "    return (amount, currency)\n\n\n"
+                "def quote(amount: int) -> tuple[int, str]:\n"
+                "    return price(amount, currency='USD')\n"
+            ),
+            "other.py": (
+                "from mod import quote\n\n\n"
+                "def run(amount: int) -> tuple[int, str]:\n"
+                "    return quote(amount)\n"
+            ),
+        },
+        "import other; assert other.run(5) == (5, 'USD')",
+    ),
+)
+
+
+def row_wf71_wrapper_evaluation_order_and_scope(
+    binary: str, env: dict[str, str], errors: list[str]
+) -> None:
+    """Wrapper redirects never reorder target lookup, cross a class scope or a module boundary."""
+    for name, files, check_expr in WRAPPER_HARDENING_ROWS:
+        with tempfile.TemporaryDirectory(prefix=f"xpd-wf71-wrap-h-{name}-") as tmp:
+            project = _wf71_project(tmp, files)
+            before = _wf71_snapshot(project)
+            _, data = _wf71_check(
+                binary, project, env, ".", "--rule", "untangle/single-use-wrapper"
+            )
+            for item in data.get("issues", []):
+                if item.get("fix") is not None or item.get("fix_plan") != "refactor-brief":
+                    errors.append(f"wrapper_h[{name}]: must stay refactor-brief, got {item}")
+                if "confirm" not in item.get("message", ""):
+                    errors.append(
+                        f"wrapper_h[{name}]: message must require confirmation before removal: {item.get('message')!r}"
+                    )
+            _wf71_check(
+                binary,
+                project,
+                env,
+                ".",
+                "--rule",
+                "untangle/single-use-wrapper",
+                "--fix",
+                "--unsafe-fixes",
+            )
+            if _wf71_snapshot(project) != before:
+                errors.append(f"wrapper_h[{name}]: --fix --unsafe-fixes modified source")
+            py_res = _run_python_expr(project, check_expr)
+            if py_res.returncode != 0:
+                errors.append(f"wrapper_h[{name}]: behavior changed: {py_res.stderr[-300:]!r}")
+    with tempfile.TemporaryDirectory(prefix="xpd-wf71-wrap-h-message-") as tmp:
+        project = _wf71_project(
+            tmp,
+            {
+                "billing.py": (
+                    "def price(amount: float, currency: str = 'EUR') -> tuple[float, str]:\n"
+                    "    return (amount, currency)\n\n\n"
+                    "def quote(amount: float) -> tuple[float, str]:\n"
+                    "    return price(amount, currency='USD')\n\n\n"
+                    "def checkout(amount: float) -> tuple[float, str]:\n"
+                    "    return quote(amount)\n"
+                ),
+            },
+        )
+        _, data = _wf71_check(binary, project, env, ".", "--rule", "untangle/single-use-wrapper")
+        issues = data.get("issues", [])
+        if len(issues) != 1 or "confirm" not in issues[0].get("message", ""):
+            errors.append(
+                f"wrapper_h[message]: proven wrapper message must require confirmation: {issues}"
+            )
+
+
+MOCK_HARDENING_SOURCE = (
+    "import pytest\n"
+    "from unittest.mock import Mock\n\n\n"
+    "def test_echo() -> None:\n"
+    "    price = Mock(return_value=80)\n"
+    "    assert price(100) == 80\n\n\n"
+    "def test_before_assignment() -> None:\n"
+    "    assert price(100) == 80\n"
+    "    price = Mock(return_value=80)\n\n\n"
+    "def test_property() -> None:\n"
+    "    price = Mock(return_value=80)\n"
+    "    assert price(order.total) == 80\n\n\n"
+    "def test_callback() -> None:\n"
+    "    price = Mock(return_value=80)\n"
+    "    assert price(calculate) == 80\n\n\n"
+    "def test_local_literal_argument() -> None:\n"
+    "    amount = 100\n"
+    "    price = Mock(return_value=80)\n"
+    "    assert price(amount) == 80\n\n\n"
+    "def test_rebound_literal_argument() -> None:\n"
+    "    amount = 100\n"
+    "    amount = 200\n"
+    "    price = Mock(return_value=80)\n"
+    "    assert price(amount) == 80\n\n\n"
+    "def test_reset() -> None:\n"
+    "    price = Mock(return_value=80)\n"
+    "    price.reset_mock()\n"
+    "    assert price(100) == 80\n\n\n"
+    "def test_fixture(tmp_path) -> None:\n"
+    "    price = Mock(return_value=80)\n"
+    "    assert price(100) == 80\n\n\n"
+    "@pytest.mark.slow\n"
+    "def test_decorated() -> None:\n"
+    "    price = Mock(return_value=80)\n"
+    "    assert price(100) == 80\n"
+)
+
+MOCK_CONSTRUCTOR_REBINDING_SOURCES: tuple[tuple[str, str], ...] = (
+    (
+        "conditional_assignment",
+        "from unittest.mock import Mock\n\n"
+        "if True:\n"
+        "    Mock = lambda return_value: (lambda *args: return_value + 1)\n\n\n"
+        "def test_echo() -> None:\n"
+        "    price = Mock(return_value=80)\n"
+        "    assert price(100) == 80\n",
+    ),
+    (
+        "try_fallback",
+        "try:\n"
+        "    from unittest.mock import Mock\n"
+        "except ImportError:\n"
+        "    Mock = None\n\n\n"
+        "def test_echo() -> None:\n"
+        "    price = Mock(return_value=80)\n"
+        "    assert price(100) == 80\n",
+    ),
+)
+
+
+def row_wf71_mock_echo_false_positives(binary: str, env: dict[str, str], errors: list[str]) -> None:
+    """Only a proven local echo with literal arguments flags; ordering, escapes and rebinding fail closed."""
+    with tempfile.TemporaryDirectory(prefix="xpd-wf71-mock-h-") as tmp:
+        files = {"tests/test_price.py": MOCK_HARDENING_SOURCE}
+        files.update(
+            {f"tests/test_ctor_{name}.py": src for name, src in MOCK_CONSTRUCTOR_REBINDING_SOURCES}
+        )
+        project = _wf71_project(tmp, files)
+        _, data = _wf71_check(binary, project, env, "tests", "--rule", "python/mock-return-echo")
+        flagged = sorted(
+            (item.get("file", "").removeprefix("./"), item.get("line"))
+            for item in data.get("issues", [])
+        )
+        expected = [("tests/test_price.py", 5), ("tests/test_price.py", 25)]
+        if flagged != expected:
+            errors.append(f"mock_h: expected only proven echoes {expected}, got {flagged}")
+
+
+REEXPORT_NEGATIVE_ROWS: tuple[tuple[str, dict[str, str]], ...] = (
+    (
+        "facade_rebinds_by_second_import",
+        {
+            "pkg/__init__.py": (
+                "from ._internal import total\nfrom .other import total\n\n__all__ = ['total']\n"
+            ),
+            "pkg/other.py": "def total() -> int:\n    return 200\n",
+        },
+    ),
+    (
+        "facade_rebinds_by_assignment",
+        {
+            "pkg/__init__.py": (
+                "from ._internal import total\n"
+                "from .other import total as _other_total\n\n"
+                "total = _other_total\n\n"
+                "__all__ = ['total']\n"
+            ),
+            "pkg/other.py": "def total() -> int:\n    return 200\n",
+        },
+    ),
+    (
+        "facade_rebinds_conditionally",
+        {
+            "pkg/__init__.py": (
+                "from ._internal import total\n\n"
+                "if True:\n"
+                "    from .other import total\n\n"
+                "__all__ = ['total']\n"
+            ),
+            "pkg/other.py": "def total() -> int:\n    return 200\n",
+        },
+    ),
+    (
+        "non_ancestor_facade_with_side_effects",
+        {
+            "pkg/__init__.py": "",
+            "noisy.py": "import sys\n\nsys.modules.setdefault('noisy_loaded', sys)\n",
+            "facade.py": ("import noisy\nfrom pkg._internal import total\n\n__all__ = ['total']\n"),
+        },
+    ),
+    (
+        "caller_rebinds_imported_name",
+        {
+            "pkg/__init__.py": "from ._internal import total\n\n__all__ = ['total']\n",
+            "pkg/other.py": "def total() -> int:\n    return 200\n",
+            "app.py": (
+                "from pkg._internal import total\n"
+                "from pkg.other import total\n\n\n"
+                "def run() -> int:\n"
+                "    return total()\n"
+            ),
+        },
+    ),
+    (
+        "caller_imports_name_twice",
+        {
+            "pkg/__init__.py": "from ._internal import total\n\n__all__ = ['total']\n",
+            "app.py": (
+                "from pkg._internal import total, total as total_again\n\n\n"
+                "def run() -> int:\n"
+                "    return total() + total_again()\n"
+            ),
+        },
+    ),
+    (
+        "same_package_internal_caller",
+        {
+            "pkg/__init__.py": "from ._internal import total\n\n__all__ = ['total']\n",
+            "pkg/api.py": (
+                "from ._internal import total\n\n\ndef run() -> int:\n    return total()\n"
+            ),
+            "app.py": "",
+        },
+    ),
+)
+
+REEXPORT_DEFAULT_APP = (
+    "from pkg._internal import total\n\n\ndef run() -> int:\n    return total()\n"
+)
+
+
+def row_wf71_reexport_same_object_and_binding(
+    binary: str, env: dict[str, str], errors: list[str]
+) -> None:
+    """Re-export plans need one unambiguous binding chain and keep the caller's local name and scopes."""
+    for name, extra in REEXPORT_NEGATIVE_ROWS:
+        with tempfile.TemporaryDirectory(prefix=f"xpd-wf71-reexport-h-{name}-") as tmp:
+            files = {
+                "pkg/_internal.py": "def total() -> int:\n    return 100\n",
+                "app.py": REEXPORT_DEFAULT_APP,
+            }
+            files.update(extra)
+            project = _wf71_project(tmp, files)
+            _, data = _wf71_check(
+                binary, project, env, ".", "--rule", "untangle/private-import-reexport"
+            )
+            if data.get("issues"):
+                errors.append(f"reexport_h[{name}]: unproven re-export flagged: {data['issues']}")
+            _, plans = _wf71_check(
+                binary, project, env, ".", "--plan", "--rule", "untangle/private-import-reexport"
+            )
+            if plans.get("plans"):
+                errors.append(f"reexport_h[{name}]: unproven re-export planned: {plans['plans']}")
+
+    with tempfile.TemporaryDirectory(prefix="xpd-wf71-reexport-h-alias-") as tmp:
+        project = _wf71_project(
+            tmp,
+            {
+                "pkg/_internal.py": "def _total() -> int:\n    return 100\n",
+                "pkg/__init__.py": "from ._internal import _total as total\n\n__all__ = ['total']\n",
+                "app.py": (
+                    "from pkg._internal import _total\n\n\n"
+                    "def render(_total: int) -> int:\n"
+                    "    return _total\n\n\n"
+                    "def run() -> tuple[int, int]:\n"
+                    "    return (_total(), render(_total=12))\n"
+                ),
+            },
+        )
+        behavior = "import app; assert app.run() == (100, 12)"
+        _, plans = _wf71_check(
+            binary, project, env, ".", "--plan", "--rule", "untangle/private-import-reexport"
+        )
+        items = plans.get("plans", [])
+        candidates = items[0].get("candidates", []) if len(items) == 1 else []
+        if [c.get("replacement") for c in candidates] != ["from pkg import total as _total"]:
+            errors.append(f"reexport_h[alias]: expected binding-preserving candidate, got {items}")
+            return
+        rc, _ = _wf71_check(
+            binary,
+            project,
+            env,
+            ".",
+            "--apply-plan",
+            "-",
+            "--rule",
+            "untangle/private-import-reexport",
+            stdin=_wf71_answer(items[0], candidates[0]),
+        )
+        app_after = (project / "app.py").read_text(encoding="utf-8")
+        if rc != 0 or "def render(_total: int)" not in app_after:
+            errors.append(
+                f"reexport_h[alias]: apply failed or renamed a shadowing parameter: {app_after!r}"
+            )
+        py_res = _run_python_expr(project, behavior)
+        if py_res.returncode != 0:
+            errors.append(f"reexport_h[alias]: behavior changed: {py_res.stderr[-300:]!r}")
+        _, again = _wf71_check(
+            binary, project, env, ".", "--plan", "--rule", "untangle/private-import-reexport"
+        )
+        if again.get("plans"):
+            errors.append(f"reexport_h[alias]: second plan pass not empty: {again['plans']}")
+
+
+RENAME_REFUSAL_ROWS: tuple[tuple[str, dict[str, str], str], ...] = (
+    (
+        "capture_collision",
+        {
+            "orders.py": "def load(raw: str) -> str:\n    return f'order:{raw}'\n",
+            "consumer.py": (
+                "from orders import load\n\n\n"
+                "def run(raw: str) -> tuple[str, int]:\n"
+                "    load_orders = 1\n"
+                "    return (load(raw), load_orders)\n"
+            ),
+        },
+        "import consumer; assert consumer.run('x') == ('order:x', 1)",
+    ),
+    (
+        "dynamic_string_reference",
+        {
+            "orders.py": "def load(raw: str) -> str:\n    return f'order:{raw}'\n",
+            "dyn.py": (
+                "import importlib\n\n\n"
+                "def run(raw: str) -> str:\n"
+                "    module = importlib.import_module('orders')\n"
+                "    return getattr(module, 'load')(raw)\n"
+            ),
+        },
+        "import dyn; assert dyn.run('x') == 'order:x'",
+    ),
+    (
+        "unresolved_star_import",
+        {
+            "orders.py": "def load(raw: str) -> str:\n    return f'order:{raw}'\n",
+            "star_caller.py": (
+                "from orders import *\n\n\ndef run(raw: str) -> str:\n    return load(raw)\n"
+            ),
+        },
+        "import star_caller; assert star_caller.run('x') == 'order:x'",
+    ),
+    (
+        "decorated_definition",
+        {
+            "orders.py": (
+                "import functools\n\n\n"
+                "@functools.cache\n"
+                "def load(raw: str) -> str:\n"
+                "    return f'order:{raw}'\n"
+            ),
+            "consumer.py": (
+                "from orders import load\n\n\ndef run(raw: str) -> str:\n    return load(raw)\n"
+            ),
+        },
+        "import consumer; assert consumer.run('x') == 'order:x'",
+    ),
+)
+
+RENAME_MAY_DECLINE_PLAN = frozenset({"decorated_definition"})
+
+
+def row_wf71_rename_guards_and_repeat(binary: str, env: dict[str, str], errors: list[str]) -> None:
+    """Workspace renames refuse unsafe scopes atomically, keep consumers working and do not repeat."""
+    for name, files, behavior in RENAME_REFUSAL_ROWS:
+        with tempfile.TemporaryDirectory(prefix=f"xpd-wf71-rename-h-{name}-") as tmp:
+            project = _wf71_project(tmp, files)
+            before = _wf71_snapshot(project)
+            _, plans = _wf71_check(
+                binary, project, env, "orders.py", "--plan", "--rule", "python/generic-verb-name"
+            )
+            items = plans.get("plans", [])
+            if not items and name in RENAME_MAY_DECLINE_PLAN:
+                continue
+            if len(items) != 1:
+                errors.append(
+                    f"rename_h[{name}]: expected 1 rename plan for orders.py, got {items}"
+                )
+                continue
+            rc, _ = _wf71_check(
+                binary,
+                project,
+                env,
+                ".",
+                "--apply-plan",
+                "-",
+                "--rule",
+                "python/generic-verb-name",
+                stdin=_wf71_answer(items[0], {"new_name": "load_orders"}),
+            )
+            if rc == 0 or _wf71_snapshot(project) != before:
+                errors.append(f"rename_h[{name}]: unsafe rename was applied (rc={rc})")
+            py_res = _run_python_expr(project, behavior)
+            if py_res.returncode != 0:
+                errors.append(f"rename_h[{name}]: behavior changed: {py_res.stderr[-300:]!r}")
+
+    with tempfile.TemporaryDirectory(prefix="xpd-wf71-rename-h-module-attr-") as tmp:
+        project = _wf71_project(
+            tmp,
+            {
+                "pkg/__init__.py": "",
+                "pkg/orders.py": "def load(raw: str) -> str:\n    return f'order:{raw}'\n",
+                "pkg/user.py": (
+                    "from pkg import orders\n\n\n"
+                    "def run(raw: str) -> str:\n"
+                    "    return orders.load(raw)\n"
+                ),
+            },
+        )
+        behavior = "from pkg import user; assert user.run('x') == 'order:x'"
+        before = _wf71_snapshot(project)
+        _, plans = _wf71_check(
+            binary, project, env, "pkg/orders.py", "--plan", "--rule", "python/generic-verb-name"
+        )
+        items = plans.get("plans", [])
+        if len(items) != 1:
+            errors.append(f"rename_h[module_attr]: expected 1 rename plan, got {items}")
+            return
+        payload = _wf71_answer(items[0], {"new_name": "load_orders"})
+        rc, _ = _wf71_check(
+            binary,
+            project,
+            env,
+            ".",
+            "--apply-plan",
+            "-",
+            "--rule",
+            "python/generic-verb-name",
+            stdin=payload,
+        )
+        after = _wf71_snapshot(project)
+        if rc != 0 and after != before:
+            errors.append("rename_h[module_attr]: refused rename left partial edits")
+        py_res = _run_python_expr(project, behavior)
+        if py_res.returncode != 0:
+            errors.append(f"rename_h[module_attr]: consumer broke: {py_res.stderr[-300:]!r}")
+        if rc == 0:
+            _, again = _wf71_check(
+                binary,
+                project,
+                env,
+                "pkg/orders.py",
+                "--plan",
+                "--rule",
+                "python/generic-verb-name",
+            )
+            if again.get("plans"):
+                errors.append(f"rename_h[module_attr]: renamed def still planned: {again['plans']}")
+            rc_two, _ = _wf71_check(
+                binary,
+                project,
+                env,
+                ".",
+                "--apply-plan",
+                "-",
+                "--rule",
+                "python/generic-verb-name",
+                stdin=payload,
+            )
+            if rc_two == 0 or _wf71_snapshot(project) != after:
+                errors.append("rename_h[module_attr]: stale second application changed files")
+
+
+def check_wayfinder_map_71_hardening(binary: str, env: dict[str, str], errors: list[str]) -> None:
+    """Shrunk counterexamples found while reviewing the Wayfinder #71 candidate."""
+    row_wf71_wrapper_evaluation_order_and_scope(binary, env, errors)
+    row_wf71_mock_echo_false_positives(binary, env, errors)
+    row_wf71_reexport_same_object_and_binding(binary, env, errors)
+    row_wf71_rename_guards_and_repeat(binary, env, errors)
+
+
 def main() -> int:
     drop_git_environment()
     raw_args = sys.argv[1:]
@@ -2354,11 +2924,12 @@ def main() -> int:
     binary = str(pathlib.Path(positional[0] if positional else default_xpd).resolve())
     env = {**os.environ, "XPD_NO_CACHE": "1"}
     errors: list[str] = []
+    check_wayfinder_map_71(binary, env, errors)
+    check_wayfinder_map_71_hardening(binary, env, errors)
     if wayfinder_only:
-        check_wayfinder_map_71(binary, env, errors)
         for error in errors:
             print(f"wayfinder-71 gate: {error}", file=sys.stderr)
-        print(f"wayfinder-71 gate: 8 named rows, {len(errors)} failures")
+        print(f"wayfinder-71 gate: named acceptance and hardening cases, {len(errors)} failures")
         return 1 if errors else 0
     check_cli_modes(binary, env, errors)
     check_launch_guidance(binary, env, errors)

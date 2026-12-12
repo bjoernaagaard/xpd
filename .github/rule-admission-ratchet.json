@@ -1405,7 +1405,6 @@
     "sklearn/manual-cv-loop": 6,
     "sklearn/manual-importance-loop": 3,
     "untangle/duplicate-definition": 1,
-    "untangle/single-use-wrapper": 1,
     "xgboost/quantile-eval-without-train-ref": 1
   }
 }

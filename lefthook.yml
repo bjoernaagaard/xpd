@@ -85,7 +85,7 @@ pre-commit:
                 - name: untangle external
                   run: python3 .github/scripts/check_untangle_external.py "${CARGO_TARGET_DIR:-target}/debug/xpd"
                 - name: field cases
-                  run: python3 .github/scripts/check_field_cases.py "${CARGO_TARGET_DIR:-target}/debug/xpd"
+                  run: python3 .github/scripts/check_field_cases.py "${CARGO_TARGET_DIR:-target}/debug/xpd" --workspace-answers
                 - name: optimize fixtures
                   run: python3 .github/scripts/check_optimize_fixtures.py "${CARGO_TARGET_DIR:-target}/debug/xpd"
                 - name: clippy
