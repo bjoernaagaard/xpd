@@ -1147,14 +1147,1219 @@ def check_duplicate_definition_qualified_allowed(
             )
 
 
+def _run_python_expr(project: pathlib.Path, expr: str) -> subprocess.CompletedProcess:
+    py_env = {**os.environ, "PYTHONPATH": str(project), "PYTHONDONTWRITEBYTECODE": "1"}
+    return run_cmd([sys.executable, "-c", expr], project, py_env)
+
+
+def row_single_use_wrapper_proven_redirect_and_consent(
+    binary: str, env: dict[str, str], errors: list[str]
+) -> None:
+    """Proven single-use wrapper redirects its sole call, preserves its definition, and requires consent to delete."""
+    with tempfile.TemporaryDirectory(prefix="xpd-wf71-wrapper-pos-") as tmp:
+        project = pathlib.Path(tmp)
+        (project / "pyproject.toml").write_text(
+            '[project]\nname = "wrapperpos"\nversion = "0.1.0"\n', encoding="utf-8"
+        )
+        billing = project / "billing.py"
+        billing.write_text(
+            "__all__ = ['checkout']\n\n\n"
+            "def price(amount: float, currency: str = 'EUR') -> tuple[float, str]:\n"
+            "    return (round(amount * 1.1, 2), currency)\n\n\n"
+            "def quote(amount: float) -> tuple[float, str]:\n"
+            "    return price(amount, currency='USD')\n\n\n"
+            "def checkout(amount: float) -> tuple[float, str]:\n"
+            "    total, unit = quote(amount)\n"
+            "    return (total, unit)\n",
+            encoding="utf-8",
+        )
+        before_py = _run_python_expr(
+            project, "import billing; assert billing.checkout(100.0) == (110.0, 'USD')"
+        )
+        if before_py.returncode != 0:
+            errors.append(f"wrapper_pos: baseline python failed: {before_py.stderr!r}")
+            return
+
+        check_res = run_cmd(
+            [binary, "check", ".", "--rule", "untangle/single-use-wrapper", "--format", "json"],
+            project,
+            env,
+        )
+        issues = json.loads(check_res.stdout or "{}").get("issues", [])
+        if len(issues) != 1:
+            errors.append(f"wrapper_pos: expected 1 single-use-wrapper issue, got {issues}")
+            return
+        if issues[0].get("fix") != "unsafe" or issues[0].get("fix_plan") is not None:
+            errors.append(
+                f"wrapper_pos: proven single-use-wrapper must emit fix='unsafe' and fix_plan=None: {issues[0]}"
+            )
+
+        fix_one = run_cmd(
+            [binary, "check", ".", "--fix", "--unsafe-fixes", "--format", "json"], project, env
+        )
+        if fix_one.returncode not in (0, 1):
+            errors.append(f"wrapper_pos: pass 1 fix failed: {fix_one.stderr!r}")
+            return
+        after_one_text = billing.read_text(encoding="utf-8")
+        if (
+            "total, unit = price(amount, currency='USD')"
+            not in after_one_text.split("def checkout", 1)[-1]
+        ):
+            errors.append(
+                f"wrapper_pos: sole call not redirected to price(...): {after_one_text!r}"
+            )
+        if "def quote(" not in after_one_text:
+            errors.append("wrapper_pos: wrapper definition was deleted without explicit consent")
+
+        after_one_issues = json.loads(fix_one.stdout or "{}").get("issues", [])
+        if any(i.get("rule") == "single-use-wrapper" for i in after_one_issues):
+            errors.append(
+                f"wrapper_pos: single-use-wrapper did not clear after redirect: {after_one_issues}"
+            )
+        unref = [i for i in after_one_issues if i.get("rule") == "unreferenced"]
+        if (
+            len(unref) != 1
+            or unref[0].get("fix") is not None
+            or unref[0].get("fix_plan") != "delete-unreferenced-def"
+        ):
+            errors.append(
+                f"wrapper_pos: expected confirmed delete-unreferenced-def for preserved wrapper: {unref}"
+            )
+
+        fix_two = run_cmd(
+            [binary, "check", ".", "--fix", "--unsafe-fixes", "--format", "json"], project, env
+        )
+        fix_two_data = json.loads(fix_two.stdout or "{}")
+        if (
+            fix_two_data.get("fixed", 0) != 0
+            or billing.read_text(encoding="utf-8") != after_one_text
+        ):
+            errors.append(f"wrapper_pos: second fix pass was not idempotent: {fix_two_data}")
+
+        after_py = _run_python_expr(
+            project, "import billing; assert billing.checkout(100.0) == (110.0, 'USD')"
+        )
+        if after_py.returncode != 0:
+            errors.append(f"wrapper_pos: post-redirect behavior regressed: {after_py.stderr!r}")
+
+        plan_res = run_cmd(
+            [binary, "check", ".", "--plan", "--rule", "untangle/unreferenced", "--format", "json"],
+            project,
+            env,
+        )
+        unref_plans = json.loads(plan_res.stdout or "{}").get("plans", [])
+        if len(unref_plans) != 1:
+            errors.append(
+                f"wrapper_pos: expected 1 delete-unreferenced-def plan, got {unref_plans}"
+            )
+            return
+        deny_payload = json.dumps(
+            {
+                "answers": [
+                    {
+                        "plan_id": unref_plans[0]["plan_id"],
+                        "file_sha256": unref_plans[0]["file_sha256"],
+                        "params": {"confirm_delete": False},
+                    }
+                ]
+            }
+        )
+        deny_res = run_cmd(
+            [
+                binary,
+                "check",
+                ".",
+                "--apply-plan",
+                "-",
+                "--rule",
+                "untangle/unreferenced",
+                "--format",
+                "json",
+            ],
+            project,
+            env,
+            stdin=deny_payload,
+        )
+        if deny_res.returncode == 0 or "def quote(" not in billing.read_text(encoding="utf-8"):
+            errors.append("wrapper_pos: confirm_delete=False unexpectedly deleted wrapper")
+
+        allow_payload = json.dumps(
+            {
+                "answers": [
+                    {
+                        "plan_id": unref_plans[0]["plan_id"],
+                        "file_sha256": unref_plans[0]["file_sha256"],
+                        "params": {"confirm_delete": True},
+                    }
+                ]
+            }
+        )
+        allow_res = run_cmd(
+            [
+                binary,
+                "check",
+                ".",
+                "--apply-plan",
+                "-",
+                "--rule",
+                "untangle/unreferenced",
+                "--format",
+                "json",
+            ],
+            project,
+            env,
+            stdin=allow_payload,
+        )
+        if allow_res.returncode != 0 or "def quote(" in billing.read_text(encoding="utf-8"):
+            errors.append(
+                f"wrapper_pos: confirm_delete=True did not remove wrapper: rc={allow_res.returncode} {allow_res.stderr!r}"
+            )
+        final_py = _run_python_expr(
+            project, "import billing; assert billing.checkout(100.0) == (110.0, 'USD')"
+        )
+        if final_py.returncode != 0:
+            errors.append(f"wrapper_pos: post-delete behavior regressed: {final_py.stderr!r}")
+
+
+WRAPPER_NEGATIVE_ROWS: tuple[tuple[str, str, str], ...] = (
+    (
+        "reordered_side_effects",
+        (
+            "events: list[str] = []\n\n\n"
+            "def first() -> int:\n"
+            "    events.append('first')\n"
+            "    return 1\n\n\n"
+            "def second() -> int:\n"
+            "    events.append('second')\n"
+            "    return 2\n\n\n"
+            "def target(b: int, a: int, tag: str = 'x') -> tuple[int, int, str]:\n"
+            "    return (b, a, tag)\n\n\n"
+            "def wrap_reordered(a: int, b: int) -> tuple[int, int, str]:\n"
+            "    return target(b, a, tag='ok')\n\n\n"
+            "def run() -> tuple[tuple[int, int, str], list[str]]:\n"
+            "    events.clear()\n"
+            "    res = wrap_reordered(first(), second())\n"
+            "    return res, list(events)\n"
+        ),
+        "import mod; assert mod.run() == ((2, 1, 'ok'), ['first', 'second'])",
+    ),
+    (
+        "repeated_side_effects",
+        (
+            "calls: list[int] = []\n\n\n"
+            "def tick() -> int:\n"
+            "    calls.append(1)\n"
+            "    return len(calls)\n\n\n"
+            "def pair(left: int, right: int) -> tuple[int, int]:\n"
+            "    return (left, right)\n\n\n"
+            "def wrap_repeated(x: int) -> tuple[int, int]:\n"
+            "    return pair(x, x)\n\n\n"
+            "def run() -> tuple[tuple[int, int], int]:\n"
+            "    calls.clear()\n"
+            "    return wrap_repeated(tick()), len(calls)\n"
+        ),
+        "import mod; assert mod.run() == ((1, 1), 1)",
+    ),
+    (
+        "default_parameter",
+        (
+            "def price(amount: int, currency: str = 'EUR') -> tuple[int, str]:\n"
+            "    return (amount, currency)\n\n\n"
+            "def wrap_default(amount: int = 10) -> tuple[int, str]:\n"
+            "    return price(amount, currency='USD')\n\n\n"
+            "def run() -> tuple[int, str]:\n"
+            "    return wrap_default()\n"
+        ),
+        "import mod; assert mod.run() == (10, 'USD')",
+    ),
+    (
+        "non_literal_addition",
+        (
+            "def current_currency() -> str:\n"
+            "    return 'USD'\n\n\n"
+            "def price(amount: int, currency: str = 'EUR') -> tuple[int, str]:\n"
+            "    return (amount, currency)\n\n\n"
+            "def wrap_dynamic(amount: int) -> tuple[int, str]:\n"
+            "    return price(amount, currency=current_currency())\n\n\n"
+            "def run() -> tuple[int, str]:\n"
+            "    return wrap_dynamic(5)\n"
+        ),
+        "import mod; assert mod.run() == (5, 'USD')",
+    ),
+    (
+        "shadowed_target_at_caller",
+        (
+            "def price(amount: int, currency: str = 'EUR') -> tuple[int, str]:\n"
+            "    return (amount, currency)\n\n\n"
+            "def wrap_shadow(amount: int) -> tuple[int, str]:\n"
+            "    return price(amount, currency='USD')\n\n\n"
+            "def run() -> tuple[int, str]:\n"
+            "    price = lambda v, currency='': (0, currency)\n"
+            "    _ = price(1)\n"
+            "    return wrap_shadow(5)\n"
+        ),
+        "import mod; assert mod.run() == (5, 'USD')",
+    ),
+    (
+        "async_wrapper",
+        (
+            "import asyncio\n\n\n"
+            "async def fetch(item: int, mode: str = 'slow') -> tuple[int, str]:\n"
+            "    return (item, mode)\n\n\n"
+            "async def wrap_async(item: int) -> tuple[int, str]:\n"
+            "    return await fetch(item, mode='fast')\n\n\n"
+            "def run() -> tuple[int, str]:\n"
+            "    return asyncio.run(wrap_async(7))\n"
+        ),
+        "import mod; assert mod.run() == (7, 'fast')",
+    ),
+)
+
+
+def row_single_use_wrapper_negative_boundaries(
+    binary: str, env: dict[str, str], errors: list[str]
+) -> None:
+    """Negative wrapper cases stay advisory briefs and are never auto-inlined."""
+    for name, source, check_expr in WRAPPER_NEGATIVE_ROWS:
+        with tempfile.TemporaryDirectory(prefix=f"xpd-wf71-wrapper-neg-{name}-") as tmp:
+            project = pathlib.Path(tmp)
+            (project / "pyproject.toml").write_text(
+                '[project]\nname = "wrapperneg"\nversion = "0.1.0"\n', encoding="utf-8"
+            )
+            mod_py = project / "mod.py"
+            mod_py.write_text(source, encoding="utf-8")
+            res = run_cmd(
+                [binary, "check", ".", "--rule", "untangle/single-use-wrapper", "--format", "json"],
+                project,
+                env,
+            )
+            issues = json.loads(res.stdout or "{}").get("issues", [])
+            errors.extend(
+                f"wrapper_neg[{name}]: unsafe wrapper must stay refactor-brief, got {item}"
+                for item in issues
+                if item.get("fix") is not None or item.get("fix_plan") != "refactor-brief"
+            )
+            run_cmd(
+                [
+                    binary,
+                    "check",
+                    ".",
+                    "--rule",
+                    "untangle/single-use-wrapper",
+                    "--fix",
+                    "--unsafe-fixes",
+                    "--format",
+                    "json",
+                ],
+                project,
+                env,
+            )
+            if mod_py.read_text(encoding="utf-8") != source:
+                errors.append(f"wrapper_neg[{name}]: --fix unexpectedly modified source")
+            py_res = _run_python_expr(project, check_expr)
+            if py_res.returncode != 0:
+                errors.append(f"wrapper_neg[{name}]: runtime check failed: {py_res.stderr!r}")
+
+
+def row_duplicate_distinct_globals_stays_advisory(
+    binary: str, env: dict[str, str], errors: list[str]
+) -> None:
+    """Identical function text referencing different module-level globals is never auto-merged."""
+    with tempfile.TemporaryDirectory(prefix="xpd-wf71-dup-globals-") as tmp:
+        project = pathlib.Path(tmp)
+        (project / "pyproject.toml").write_text(
+            '[project]\nname = "dupglobals"\nversion = "0.1.0"\n', encoding="utf-8"
+        )
+        body = (
+            "def compute_invoice(items: list[dict[str, float]], discount: float, cap: float) -> dict[str, float]:\n"
+            "    subtotal = 0.0\n"
+            "    peak = 0.0\n"
+            "    count = 0\n"
+            "    for entry in items:\n"
+            "        if entry['quantity'] <= 0:\n"
+            "            continue\n"
+            "        line_total = entry['price'] * entry['quantity']\n"
+            "        if line_total > cap:\n"
+            "            line_total = cap\n"
+            "        if line_total > peak:\n"
+            "            peak = line_total\n"
+            "        subtotal += line_total\n"
+            "        count += 1\n"
+            "    net = max(0.0, subtotal - discount)\n"
+            "    tax = round(net * RATE, 2)\n"
+            "    return {'net': round(net, 2), 'tax': tax, 'peak': round(peak, 2), 'count': float(count)}\n"
+        )
+        us_src = f"RATE = 0.08\n\n\n{body}"
+        eu_src = f"RATE = 0.20\n\n\n{body}"
+        (project / "us_tax.py").write_text(us_src, encoding="utf-8")
+        (project / "eu_tax.py").write_text(eu_src, encoding="utf-8")
+
+        expr = (
+            "import us_tax, eu_tax\n"
+            "rows = [{'price': 50.0, 'quantity': 2.0}]\n"
+            "assert us_tax.compute_invoice(rows, 0.0, 500.0)['tax'] == 8.0\n"
+            "assert eu_tax.compute_invoice(rows, 0.0, 500.0)['tax'] == 20.0\n"
+        )
+        if _run_python_expr(project, expr).returncode != 0:
+            errors.append("dup_globals: baseline python failed")
+            return
+
+        fix_res = run_cmd(
+            [
+                binary,
+                "check",
+                ".",
+                "--rule",
+                "untangle/duplicate-definition",
+                "--fix",
+                "--unsafe-fixes",
+                "--format",
+                "json",
+            ],
+            project,
+            env,
+        )
+        data = json.loads(fix_res.stdout or "{}")
+        if data.get("fixed", 0) != 0:
+            errors.append(f"dup_globals: duplicate-definition must stay advisory, got {data}")
+        errors.extend(
+            f"dup_globals: duplicate-definition must emit refactor-brief: {item}"
+            for item in data.get("issues", [])
+            if item.get("fix") is not None or item.get("fix_plan") != "refactor-brief"
+        )
+        if (project / "us_tax.py").read_text(encoding="utf-8") != us_src or (
+            project / "eu_tax.py"
+        ).read_text(encoding="utf-8") != eu_src:
+            errors.append("dup_globals: source files were unexpectedly modified")
+        if _run_python_expr(project, expr).returncode != 0:
+            errors.append("dup_globals: post-check python outcomes changed")
+
+
+def row_mock_return_echo_and_mutation_proof(
+    binary: str, env: dict[str, str], errors: list[str]
+) -> None:
+    """Narrow local mock-return echo uses caller-supplied replaceNode and fails under a real mutation."""
+    with tempfile.TemporaryDirectory(prefix="xpd-wf71-mock-echo-") as tmp:
+        project = pathlib.Path(tmp)
+        (project / "pyproject.toml").write_text(
+            '[project]\nname = "mockecho"\nversion = "0.1.0"\n', encoding="utf-8"
+        )
+        pricing_py = project / "pricing.py"
+        pricing_py.write_text(
+            "def apply_discount(amount: int) -> int:\n"
+            "    return int(amount * 0.8)\n\n\n"
+            "def checkout_with_fee(pricer, amount: int) -> int:\n"
+            "    return int(pricer(amount)) + 10\n",
+            encoding="utf-8",
+        )
+        tests_dir = project / "tests"
+        tests_dir.mkdir()
+        test_py = tests_dir / "test_pricing.py"
+        test_py.write_text(
+            "from unittest.mock import Mock, patch\n"
+            "from pricing import apply_discount, checkout_with_fee\n\n\n"
+            "def test_price_mock_echo() -> None:\n"
+            "    price = Mock(return_value=80)\n"
+            "    assert price(100) == 80\n\n\n"
+            "def test_real_consumer_uses_mock() -> None:\n"
+            "    price = Mock(return_value=80)\n"
+            "    assert checkout_with_fee(price, 100) == 90\n"
+            "    price.assert_called_once_with(100)\n\n\n"
+            "def test_mock_reassigned() -> None:\n"
+            "    price = Mock(return_value=80)\n"
+            "    price = apply_discount\n"
+            "    assert price(100) == 80\n\n\n"
+            "def test_mock_side_effect() -> None:\n"
+            "    price = Mock(return_value=80, side_effect=lambda x: int(x * 0.8))\n"
+            "    assert price(100) == 80\n\n\n"
+            "def test_mock_alias_escape() -> None:\n"
+            "    price = Mock(return_value=80)\n"
+            "    alias = price\n"
+            "    assert alias(100) == 80\n\n\n"
+            "def test_mock_wraps() -> None:\n"
+            "    price = Mock(wraps=apply_discount, return_value=80)\n"
+            "    assert price(100) == 80\n\n\n"
+            "def test_mock_patch_context() -> None:\n"
+            "    with patch('pricing.apply_discount', return_value=80) as patched:\n"
+            "        assert patched(100) == 80\n\n\n"
+            "def test_mock_different_literal() -> None:\n"
+            "    price = Mock(return_value=80)\n"
+            "    assert price(100) != 90\n",
+            encoding="utf-8",
+        )
+        check_res = run_cmd(
+            [
+                binary,
+                "check",
+                "tests/test_pricing.py",
+                "--rule",
+                "python/mock-return-echo",
+                "--format",
+                "json",
+            ],
+            project,
+            env,
+        )
+        if check_res.returncode not in (0, 1):
+            errors.append(
+                f"mock_echo: check failed: rc={check_res.returncode} {check_res.stderr!r}"
+            )
+            return
+        issues = json.loads(check_res.stdout or "{}").get("issues", [])
+        if len(issues) != 1 or issues[0].get("line") != 5:
+            errors.append(
+                f"mock_echo: expected exactly 1 finding at line 5 (test_price_mock_echo), got {issues}"
+            )
+            return
+        if issues[0].get("fix") is not None or issues[0].get("fix_plan") != "replace-node":
+            errors.append(
+                f"mock_echo: expected fix=None and fix_plan='replace-node', got {issues[0]}"
+            )
+
+        plan_res = run_cmd(
+            [
+                binary,
+                "check",
+                "tests/test_pricing.py",
+                "--plan",
+                "--rule",
+                "python/mock-return-echo",
+                "--format",
+                "json",
+            ],
+            project,
+            env,
+        )
+        plans = json.loads(plan_res.stdout or "{}").get("plans", [])
+        if len(plans) != 1:
+            errors.append(f"mock_echo: expected 1 replace-node plan, got {plans}")
+            return
+        plan = plans[0]
+        if plan.get("candidates") != []:
+            errors.append(
+                f"mock_echo: must not invent candidates/defaults, got {plan['candidates']}"
+            )
+        if not plan.get("holes") or plan["holes"][0].get("default") is not None:
+            errors.append(
+                f"mock_echo: replacement hole must have default=None: {plan.get('holes')}"
+            )
+
+        payload = json.dumps(
+            {
+                "answers": [
+                    {
+                        "plan_id": plan["plan_id"],
+                        "file_sha256": plan["file_sha256"],
+                        "params": {
+                            "replacement": (
+                                "def test_price_mock_echo() -> None:\n"
+                                "    assert apply_discount(100) == 80"
+                            )
+                        },
+                    }
+                ]
+            }
+        )
+        apply_res = run_cmd(
+            [
+                binary,
+                "check",
+                "tests/test_pricing.py",
+                "--apply-plan",
+                "-",
+                "--rule",
+                "python/mock-return-echo",
+                "--format",
+                "json",
+            ],
+            project,
+            env,
+            stdin=payload,
+        )
+        if apply_res.returncode != 0:
+            errors.append(
+                f"mock_echo: apply-plan failed: rc={apply_res.returncode} {apply_res.stderr!r}"
+            )
+            return
+
+        relint = run_cmd(
+            [
+                binary,
+                "check",
+                "tests/test_pricing.py",
+                "--rule",
+                "python/mock-return-echo",
+                "--format",
+                "json",
+            ],
+            project,
+            env,
+        )
+        if json.loads(relint.stdout or "{}").get("issues"):
+            errors.append(f"mock_echo: diagnostic did not clear after replaceNode: {relint.stdout}")
+        replan = run_cmd(
+            [
+                binary,
+                "check",
+                "tests/test_pricing.py",
+                "--plan",
+                "--rule",
+                "python/mock-return-echo",
+                "--format",
+                "json",
+            ],
+            project,
+            env,
+        )
+        if json.loads(replan.stdout or "{}").get("plans"):
+            errors.append(f"mock_echo: replan was not empty after apply: {replan.stdout}")
+
+        pass_run = _run_python_expr(
+            project, "import tests.test_pricing as t; t.test_price_mock_echo()"
+        )
+        if pass_run.returncode != 0:
+            errors.append(
+                f"mock_echo: rewritten test failed against real pricing: {pass_run.stderr!r}"
+            )
+
+        pricing_py.write_text(
+            "def apply_discount(amount: int) -> int:\n"
+            "    return int(amount * 0.9)\n\n\n"
+            "def checkout_with_fee(pricer, amount: int) -> int:\n"
+            "    return int(pricer(amount)) + 10\n",
+            encoding="utf-8",
+        )
+        mut_run = _run_python_expr(
+            project, "import tests.test_pricing as t; t.test_price_mock_echo()"
+        )
+        if mut_run.returncode == 0 or "AssertionError" not in mut_run.stderr:
+            errors.append(
+                f"mock_echo: rewritten test did not catch real production mutation: rc={mut_run.returncode} {mut_run.stderr!r}"
+            )
+
+
+def row_behavioral_review_replay_preserved(
+    binary: str, env: dict[str, str], errors: list[str]
+) -> None:
+    """Deterministic replay, idempotence, and boundary expectations are never falsely flagged."""
+    with tempfile.TemporaryDirectory(prefix="xpd-wf71-replay-") as tmp:
+        project = pathlib.Path(tmp)
+        (project / "pyproject.toml").write_text(
+            '[project]\nname = "replaydemo"\nversion = "0.1.0"\n', encoding="utf-8"
+        )
+        tests_dir = project / "tests"
+        tests_dir.mkdir()
+        (tests_dir / "test_replay.py").write_text(
+            "def compute_total(amount: int) -> int:\n"
+            "    return int(amount * 0.8)\n\n\n"
+            "def normalize_label(text: str) -> str:\n"
+            "    return ' '.join(text.split())\n\n\n"
+            "def test_replay_and_boundary() -> None:\n"
+            "    assert compute_total(100) == compute_total(100)\n"
+            "    assert normalize_label(normalize_label('  a  ')) == normalize_label('  a  ')\n"
+            "    assert compute_total(100) == 80\n",
+            encoding="utf-8",
+        )
+        res = run_cmd([binary, "check", "tests/test_replay.py", "--format", "json"], project, env)
+        issues = json.loads(res.stdout or "{}").get("issues", [])
+        if issues:
+            errors.append(f"replay_boundary: falsely flagged behavioral tests: {issues}")
+
+
+def row_generic_name_workspace_ambiguity_and_rename(
+    binary: str, env: dict[str, str], errors: list[str]
+) -> None:
+    """Generic verb names carry workspace collision evidence and apply collision-safe workspace renames."""
+    with tempfile.TemporaryDirectory(prefix="xpd-wf71-generic-name-") as tmp:
+        project = pathlib.Path(tmp)
+        (project / "pyproject.toml").write_text(
+            '[project]\nname = "namedemo"\nversion = "0.1.0"\n', encoding="utf-8"
+        )
+        pkg = project / "pkg"
+        pkg.mkdir()
+        (pkg / "__init__.py").write_text(
+            "from .orders import load\n\n__all__ = ['load']\n", encoding="utf-8"
+        )
+        (pkg / "orders.py").write_text(
+            "__all__ = ['load']\n\n\ndef load(raw: str) -> str:\n    return f'order:{raw}'\n",
+            encoding="utf-8",
+        )
+        (pkg / "prices.py").write_text(
+            "__all__ = ['load', 'existing_target']\n\n\n"
+            "def load(raw: str) -> str:\n"
+            "    return f'price:{raw}'\n\n\n"
+            "def existing_target(raw: str) -> str:\n"
+            "    return raw\n",
+            encoding="utf-8",
+        )
+        (pkg / "consumer.py").write_text(
+            "from pkg.orders import load\n\n\n"
+            "def read_order_payload(raw: str) -> str:\n"
+            "    return load(raw)\n\n\n"
+            "def shadowed_local() -> int:\n"
+            "    load = 99\n"
+            "    return load + 1\n",
+            encoding="utf-8",
+        )
+        (pkg / "aliased_consumer.py").write_text(
+            "from pkg.orders import load as read_orders\n\n\n"
+            "def run_alias(raw: str) -> str:\n"
+            "    return read_orders(raw)\n",
+            encoding="utf-8",
+        )
+        (pkg / "attr_consumer.py").write_text(
+            "import pkg.orders\n"
+            "import pkg.prices\n\n\n"
+            "def run_attrs(raw: str) -> tuple[str, str]:\n"
+            "    return (pkg.orders.load(raw), pkg.prices.load(raw))\n",
+            encoding="utf-8",
+        )
+        (pkg / "facade_consumer.py").write_text(
+            "from pkg import load\n\n\ndef run_facade(raw: str) -> str:\n    return load(raw)\n",
+            encoding="utf-8",
+        )
+
+        behavior_expr = (
+            "from pkg import consumer, aliased_consumer, attr_consumer, facade_consumer\n"
+            "assert consumer.read_order_payload('x') == 'order:x'\n"
+            "assert consumer.shadowed_local() == 100\n"
+            "assert aliased_consumer.run_alias('x') == 'order:x'\n"
+            "assert attr_consumer.run_attrs('x') == ('order:x', 'price:x')\n"
+            "assert facade_consumer.run_facade('x') == 'order:x'\n"
+        )
+        if _run_python_expr(project, behavior_expr).returncode != 0:
+            errors.append("generic_name: baseline python behavior failed")
+            return
+
+        check_res = run_cmd(
+            [binary, "check", ".", "--rule", "python/generic-verb-name", "--format", "json"],
+            project,
+            env,
+        )
+        issues = json.loads(check_res.stdout or "{}").get("issues", [])
+        orders_issues = [
+            i for i in issues if i.get("file", "").removeprefix("./") == "pkg/orders.py"
+        ]
+        if len(orders_issues) != 1:
+            errors.append(f"generic_name: expected 1 issue in pkg/orders.py, got {issues}")
+            return
+        related_files = {
+            r.get("file", "").removeprefix("./") for r in orders_issues[0].get("related", [])
+        }
+        if "pkg/prices.py" not in related_files or "pkg/__init__.py" in related_files:
+            errors.append(
+                f"generic_name: expected collision with pkg/prices.py and re-export pkg/__init__.py collapsed: {orders_issues[0]}"
+            )
+
+        plan_res = run_cmd(
+            [
+                binary,
+                "check",
+                ".",
+                "--plan",
+                "--rule",
+                "python/generic-verb-name",
+                "--format",
+                "json",
+            ],
+            project,
+            env,
+        )
+        plans = json.loads(plan_res.stdout or "{}").get("plans", [])
+        orders_plans = [p for p in plans if p.get("file", "").removeprefix("./") == "pkg/orders.py"]
+        if len(orders_plans) != 1:
+            errors.append(f"generic_name: expected 1 plan for pkg/orders.py, got {plans}")
+            return
+        orders_plan = orders_plans[0]
+        if orders_plan.get("candidates") != []:
+            errors.append(
+                f"generic_name: rename must require caller-selected name (no default candidates): {orders_plan['candidates']}"
+            )
+        evidence = orders_plan.get("evidence", {})
+        if "load_orders" not in evidence.get("suggested_names", []):
+            errors.append(f"generic_name: missing domain suggestion load_orders: {evidence}")
+        colliding = {
+            c.get("file", "").removeprefix("./") for c in evidence.get("colliding_definitions", [])
+        }
+        if colliding != {"pkg/prices.py"}:
+            errors.append(
+                f"generic_name: colliding_definitions must collapse re-exports to {{'pkg/prices.py'}}, got {colliding}"
+            )
+
+        collide_payload = json.dumps(
+            {
+                "answers": [
+                    {
+                        "plan_id": orders_plan["plan_id"],
+                        "file_sha256": orders_plan["file_sha256"],
+                        "params": {"new_name": "existing_target"},
+                    }
+                ]
+            }
+        )
+        collide_res = run_cmd(
+            [
+                binary,
+                "check",
+                ".",
+                "--apply-plan",
+                "-",
+                "--rule",
+                "python/generic-verb-name",
+                "--format",
+                "json",
+            ],
+            project,
+            env,
+            stdin=collide_payload,
+        )
+        if collide_res.returncode == 0:
+            errors.append("generic_name: rename accepted colliding public workspace name")
+
+        apply_payload = json.dumps(
+            {
+                "answers": [
+                    {
+                        "plan_id": orders_plan["plan_id"],
+                        "file_sha256": orders_plan["file_sha256"],
+                        "params": {"new_name": "load_orders"},
+                    }
+                ]
+            }
+        )
+        apply_res = run_cmd(
+            [
+                binary,
+                "check",
+                ".",
+                "--apply-plan",
+                "-",
+                "--rule",
+                "python/generic-verb-name",
+                "--format",
+                "json",
+            ],
+            project,
+            env,
+            stdin=apply_payload,
+        )
+        if apply_res.returncode != 0:
+            errors.append(f"generic_name: collision-safe rename failed: {apply_res.stderr!r}")
+            return
+
+        orders_after = (pkg / "orders.py").read_text(encoding="utf-8")
+        init_after = (pkg / "__init__.py").read_text(encoding="utf-8")
+        consumer_after = (pkg / "consumer.py").read_text(encoding="utf-8")
+        aliased_after = (pkg / "aliased_consumer.py").read_text(encoding="utf-8")
+        attr_after = (pkg / "attr_consumer.py").read_text(encoding="utf-8")
+        facade_after = (pkg / "facade_consumer.py").read_text(encoding="utf-8")
+        prices_after = (pkg / "prices.py").read_text(encoding="utf-8")
+
+        if "def load_orders(" not in orders_after or "'load_orders'" not in orders_after:
+            errors.append(f"generic_name: orders.py not updated cleanly: {orders_after!r}")
+        if "from .orders import load_orders" not in init_after or "'load_orders'" not in init_after:
+            errors.append(f"generic_name: __init__.py re-export not updated: {init_after!r}")
+        if (
+            "return load_orders(raw)" not in consumer_after
+            or "load = 99\n    return load + 1" not in consumer_after
+        ):
+            errors.append(
+                f"generic_name: consumer.py did not preserve shadowed local binding: {consumer_after!r}"
+            )
+        if (
+            "from pkg.orders import load_orders as read_orders" not in aliased_after
+            or "return read_orders(raw)" not in aliased_after
+        ):
+            errors.append(
+                f"generic_name: aliased_consumer.py did not preserve local alias: {aliased_after!r}"
+            )
+        if (
+            "pkg.orders.load_orders(raw)" not in attr_after
+            or "pkg.prices.load(raw)" not in attr_after
+        ):
+            errors.append(
+                f"generic_name: attr_consumer.py did not preserve unrelated module attr: {attr_after!r}"
+            )
+        if (
+            "from pkg import load_orders" not in facade_after
+            or "return load_orders(raw)" not in facade_after
+        ):
+            errors.append(f"generic_name: facade_consumer.py not updated: {facade_after!r}")
+        if "def load(" not in prices_after:
+            errors.append(f"generic_name: unrelated pkg/prices.py was modified: {prices_after!r}")
+
+        after_py = _run_python_expr(project, behavior_expr)
+        if after_py.returncode != 0:
+            errors.append(f"generic_name: post-rename behavior failed: {after_py.stderr!r}")
+
+        relint = run_cmd(
+            [
+                binary,
+                "check",
+                "pkg/orders.py",
+                "--rule",
+                "python/generic-verb-name",
+                "--format",
+                "json",
+            ],
+            project,
+            env,
+        )
+        if json.loads(relint.stdout or "{}").get("issues"):
+            errors.append(f"generic_name: pkg/orders.py did not clear on re-lint: {relint.stdout}")
+
+    with tempfile.TemporaryDirectory(prefix="xpd-wf71-generic-star-") as tmp:
+        project = pathlib.Path(tmp)
+        (project / "pyproject.toml").write_text(
+            '[project]\nname = "stardemo"\nversion = "0.1.0"\n', encoding="utf-8"
+        )
+        (project / "orders.py").write_text(
+            "def load(raw: str) -> str:\n    return raw\n", encoding="utf-8"
+        )
+        (project / "star_caller.py").write_text(
+            "from orders import *\n\n\ndef run(raw: str) -> str:\n    return load(raw)\n",
+            encoding="utf-8",
+        )
+        plan_res = run_cmd(
+            [
+                binary,
+                "check",
+                ".",
+                "--plan",
+                "--rule",
+                "python/generic-verb-name",
+                "--format",
+                "json",
+            ],
+            project,
+            env,
+        )
+        plans = json.loads(plan_res.stdout or "{}").get("plans", [])
+        if len(plans) == 1:
+            star_payload = json.dumps(
+                {
+                    "answers": [
+                        {
+                            "plan_id": plans[0]["plan_id"],
+                            "file_sha256": plans[0]["file_sha256"],
+                            "params": {"new_name": "load_orders"},
+                        }
+                    ]
+                }
+            )
+            star_apply = run_cmd(
+                [
+                    binary,
+                    "check",
+                    ".",
+                    "--apply-plan",
+                    "-",
+                    "--rule",
+                    "python/generic-verb-name",
+                    "--format",
+                    "json",
+                ],
+                project,
+                env,
+                stdin=star_payload,
+            )
+            if star_apply.returncode == 0:
+                errors.append(
+                    "generic_name: rename unexpectedly succeeded despite unresolved star import"
+                )
+
+
+def row_public_reexport_import_plan_vs_private_state(
+    binary: str, env: dict[str, str], errors: list[str]
+) -> None:
+    """Proven public re-export emits an import-path plan only; private state and unexported helpers stay untouched."""
+    with tempfile.TemporaryDirectory(prefix="xpd-wf71-reexport-") as tmp:
+        project = pathlib.Path(tmp)
+        (project / "pyproject.toml").write_text(
+            '[project]\nname = "reexportdemo"\nversion = "0.1.0"\n', encoding="utf-8"
+        )
+        pkg = project / "pkg"
+        pkg.mkdir()
+        (pkg / "_internal.py").write_text(
+            "def compute_total(items: list[int]) -> int:\n"
+            "    return sum(items)\n\n\n"
+            "def _secret_only(value: int) -> int:\n"
+            "    return value + 1\n",
+            encoding="utf-8",
+        )
+        (pkg / "_cycle_peer.py").write_text(
+            "from ._internal import compute_total\n\n\n"
+            "def peer_total(items: list[int]) -> int:\n"
+            "    return compute_total(items)\n",
+            encoding="utf-8",
+        )
+        (pkg / "__init__.py").write_text(
+            "from ._cycle_peer import peer_total\n"
+            "from ._internal import compute_total\n\n"
+            "__all__ = ['compute_total', 'peer_total']\n",
+            encoding="utf-8",
+        )
+        app_py = project / "app.py"
+        app_src = (
+            "from pkg._internal import compute_total\n"
+            "from pkg._internal import _secret_only\n\n\n"
+            "def run(items: list[int]) -> int:\n"
+            "    return compute_total(items) + _secret_only(1)\n"
+        )
+        app_py.write_text(app_src, encoding="utf-8")
+        tests_dir = project / "tests"
+        tests_dir.mkdir()
+        (tests_dir / "test_cart.py").write_text(
+            "class Cart:\n"
+            "    def __init__(self) -> None:\n"
+            "        self._items: list[int] = []\n\n\n"
+            "def test_cart_private_state() -> None:\n"
+            "    cart = Cart()\n"
+            "    assert cart._items == []\n",
+            encoding="utf-8",
+        )
+
+        behavior_expr = "import app; assert app.run([10, 20]) == 32"
+        if _run_python_expr(project, behavior_expr).returncode != 0:
+            errors.append("reexport: baseline python failed")
+            return
+
+        check_res = run_cmd(
+            [
+                binary,
+                "check",
+                ".",
+                "--rule",
+                "untangle/private-import-reexport",
+                "--format",
+                "json",
+            ],
+            project,
+            env,
+        )
+        if check_res.returncode not in (0, 1):
+            errors.append(f"reexport: check failed: rc={check_res.returncode} {check_res.stderr!r}")
+            return
+        issues = json.loads(check_res.stdout or "{}").get("issues", [])
+        if (
+            len(issues) != 1
+            or issues[0].get("file", "").removeprefix("./") != "app.py"
+            or issues[0].get("line") != 1
+        ):
+            errors.append(f"reexport: expected exactly 1 finding at app.py:1, got {issues}")
+            return
+        if issues[0].get("fix") is not None or issues[0].get("fix_plan") != "replace-node":
+            errors.append(
+                f"reexport: must be plan-only (fix=None, fix_plan='replace-node'), got {issues[0]}"
+            )
+
+        fix_res = run_cmd(
+            [
+                binary,
+                "check",
+                ".",
+                "--rule",
+                "untangle/private-import-reexport",
+                "--fix",
+                "--unsafe-fixes",
+                "--format",
+                "json",
+            ],
+            project,
+            env,
+        )
+        if (
+            json.loads(fix_res.stdout or "{}").get("fixed", 0) != 0
+            or app_py.read_text(encoding="utf-8") != app_src
+        ):
+            errors.append("reexport: --fix --unsafe-fixes unexpectedly auto-rewrote plan-only rule")
+
+        plan_res = run_cmd(
+            [
+                binary,
+                "check",
+                ".",
+                "--plan",
+                "--rule",
+                "untangle/private-import-reexport",
+                "--format",
+                "json",
+            ],
+            project,
+            env,
+        )
+        plans = json.loads(plan_res.stdout or "{}").get("plans", [])
+        if len(plans) != 1:
+            errors.append(f"reexport: expected 1 plan, got {plans}")
+            return
+        candidates = plans[0].get("candidates", [])
+        if not candidates or candidates[0].get("replacement") != "from pkg import compute_total":
+            errors.append(f"reexport: unexpected candidate(s): {candidates}")
+            return
+
+        payload = json.dumps(
+            {
+                "answers": [
+                    {
+                        "plan_id": plans[0]["plan_id"],
+                        "file_sha256": plans[0]["file_sha256"],
+                        "params": candidates[0],
+                    }
+                ]
+            }
+        )
+        apply_res = run_cmd(
+            [
+                binary,
+                "check",
+                ".",
+                "--apply-plan",
+                "-",
+                "--rule",
+                "untangle/private-import-reexport",
+                "--format",
+                "json",
+            ],
+            project,
+            env,
+            stdin=payload,
+        )
+        if apply_res.returncode != 0:
+            errors.append(f"reexport: apply-plan failed: {apply_res.stderr!r}")
+            return
+        app_after = app_py.read_text(encoding="utf-8")
+        if (
+            "from pkg import compute_total" not in app_after
+            or "from pkg._internal import _secret_only" not in app_after
+        ):
+            errors.append(f"reexport: unexpected app.py after apply: {app_after!r}")
+
+        relint = run_cmd(
+            [
+                binary,
+                "check",
+                ".",
+                "--rule",
+                "untangle/private-import-reexport",
+                "--format",
+                "json",
+            ],
+            project,
+            env,
+        )
+        if json.loads(relint.stdout or "{}").get("issues"):
+            errors.append(f"reexport: diagnostic did not clear after apply: {relint.stdout}")
+        replan = run_cmd(
+            [
+                binary,
+                "check",
+                ".",
+                "--plan",
+                "--rule",
+                "untangle/private-import-reexport",
+                "--format",
+                "json",
+            ],
+            project,
+            env,
+        )
+        if json.loads(replan.stdout or "{}").get("plans"):
+            errors.append(f"reexport: second plan pass was not empty: {replan.stdout}")
+        if _run_python_expr(project, behavior_expr).returncode != 0:
+            errors.append("reexport: post-apply python behavior regressed")
+
+
+def row_verify_fixes_all_candidates_and_workspace_replay(
+    binary: str, env: dict[str, str], errors: list[str]
+) -> None:
+    """`xtask verify-fixes --verify-plans` replays every executable candidate and workspace plans from fresh state."""
+    xtask = pathlib.Path(binary).parent / "examples" / "xtask"
+    if not xtask.is_file():
+        errors.append(f"verify_fixes_replay: missing xtask binary at {xtask}")
+        return
+    with tempfile.TemporaryDirectory(prefix="xpd-wf71-vfix-") as tmp:
+        project = pathlib.Path(tmp)
+        (project / "pyproject.toml").write_text(
+            '[project]\nname = "vfixdemo"\nversion = "0.1.0"\n', encoding="utf-8"
+        )
+        pkg = project / "pkg"
+        pkg.mkdir()
+        (pkg / "_internal.py").write_text(
+            "def compute_total(items: list[int]) -> int:\n    return sum(items)\n",
+            encoding="utf-8",
+        )
+        (pkg / "__init__.py").write_text(
+            "from ._internal import compute_total\n\n__all__ = ['compute_total']\n",
+            encoding="utf-8",
+        )
+        (project / "merge_sample.py").write_text(
+            "import pandas as pd\n"
+            "from pkg._internal import compute_total\n\n\n"
+            "def join_frames(left: pd.DataFrame, right: pd.DataFrame) -> pd.DataFrame:\n"
+            "    _ = compute_total([1, 2])\n"
+            "    return pd.merge(left, right, on='k')\n",
+            encoding="utf-8",
+        )
+        res = run_cmd(
+            [
+                str(xtask),
+                "verify-fixes",
+                ".",
+                "--unsafe-fixes",
+                "--verify-plans",
+                "--format",
+                "json",
+            ],
+            project,
+            env,
+        )
+        if res.returncode != 0:
+            errors.append(
+                f"verify_fixes_replay: xtask verify-fixes failed: rc={res.returncode} out={res.stdout!r} err={res.stderr!r}"
+            )
+            return
+        data = json.loads(res.stdout or "{}")
+        if data.get("failures"):
+            errors.append(f"verify_fixes_replay: unexpected failures: {data['failures']}")
+        if data.get("plans_verified", 0) < 4:
+            errors.append(
+                f"verify_fixes_replay: expected all executable candidates verified (>=4), got {data.get('plans_verified')}"
+            )
+        if data.get("workspace_plans_verified", 0) < 1:
+            errors.append(
+                f"verify_fixes_replay: expected workspace plans verified (>=1), got {data.get('workspace_plans_verified')}"
+            )
+
+
+def check_wayfinder_map_71(binary: str, env: dict[str, str], errors: list[str]) -> None:
+    """Run all frozen Wayfinder #71 acceptance rows covering #76 through #82."""
+    row_single_use_wrapper_proven_redirect_and_consent(binary, env, errors)
+    row_single_use_wrapper_negative_boundaries(binary, env, errors)
+    row_duplicate_distinct_globals_stays_advisory(binary, env, errors)
+    row_mock_return_echo_and_mutation_proof(binary, env, errors)
+    row_behavioral_review_replay_preserved(binary, env, errors)
+    row_generic_name_workspace_ambiguity_and_rename(binary, env, errors)
+    row_public_reexport_import_plan_vs_private_state(binary, env, errors)
+    row_verify_fixes_all_candidates_and_workspace_replay(binary, env, errors)
+
+
 def main() -> int:
     drop_git_environment()
+    raw_args = sys.argv[1:]
+    wayfinder_only = "--wayfinder-71" in raw_args
+    positional = [arg for arg in raw_args if not arg.startswith("--")]
     default_xpd = (
         pathlib.Path(os.environ.get("CARGO_TARGET_DIR") or (ROOT / "target")) / "debug/xpd"
     )
-    binary = str(pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else default_xpd).resolve())
+    binary = str(pathlib.Path(positional[0] if positional else default_xpd).resolve())
     env = {**os.environ, "XPD_NO_CACHE": "1"}
     errors: list[str] = []
+    if wayfinder_only:
+        check_wayfinder_map_71(binary, env, errors)
+        for error in errors:
+            print(f"wayfinder-71 gate: {error}", file=sys.stderr)
+        print(f"wayfinder-71 gate: 8 named rows, {len(errors)} failures")
+        return 1 if errors else 0
     check_cli_modes(binary, env, errors)
     check_launch_guidance(binary, env, errors)
     check_audit_next_launches(binary, env, errors)
