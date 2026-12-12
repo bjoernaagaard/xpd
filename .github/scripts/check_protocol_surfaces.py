@@ -498,6 +498,11 @@ def check_mcp_stdio(binary: str, root: pathlib.Path, errors: list[str]) -> None:
                 errors.append(f"MCP resources/read `{read_uri}` failed: {r_resp}")
             elif "ttlMs" not in r_res or "cacheScope" not in r_res:
                 errors.append(f"MCP resources/read `{read_uri}` missing SEP-2549 cache hints")
+        unknown_rule = client.call("resources/read", {"uri": "xpd://rules/pandas/no-such-rule"})
+        if "uvx xpd@latest catalog" not in str(unknown_rule.get("error", {}).get("message", "")):
+            errors.append(
+                f"MCP unknown rule must point at `uvx xpd@latest catalog`: {unknown_rule}"
+            )
 
         prompts_resp = client.call("prompts/list")
         prompt_names = {p["name"] for p in prompts_resp.get("result", {}).get("prompts", [])}
@@ -636,6 +641,8 @@ def check_mcp_stdio(binary: str, root: pathlib.Path, errors: list[str]) -> None:
                         "fix_plan",
                     }:
                         errors.append(f"MCP dirty audit missing MCP next.tool guidance: {sc!r}")
+                    if not str(nxt.get("command", "")).startswith("uvx xpd@latest "):
+                        errors.append(f"MCP audit next.command must launch uvx xpd@latest: {nxt!r}")
                 elif sc.get("strict_clean") is not True or sc.get("next") is not None:
                     errors.append(f"MCP clean audit expected strict_clean=true, next=null: {sc!r}")
             elif tool_name == "map" and sc.get("total_files", 0) < 1:

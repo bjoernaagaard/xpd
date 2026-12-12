@@ -3,6 +3,7 @@
 import json
 import os
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
@@ -65,6 +66,28 @@ def check_launch_guidance(binary: str, env: dict[str, str], errors: list[str]) -
         examples = help_text.split("Examples:", 1)[-1].strip().splitlines()
         if not examples or any(not line.strip().startswith(launch) for line in examples):
             errors.append(f"`xpd {command} --help` examples must start with `{launch}`: {examples}")
+
+
+BARE_XPD_LAUNCH = re.compile(r"`xpd (check|fix|plan|apply-plan|audit|find|catalog)\b")
+
+
+def check_audit_next_launches(binary: str, env: dict[str, str], errors: list[str]) -> None:
+    with tempfile.TemporaryDirectory(prefix="xpd-next-launch-") as tmp:
+        project = pathlib.Path(tmp)
+        (project / "bad.py").write_text(
+            "import numpy as np\n\ndef f(x, y):\n    return np.alltrue(x) and bool(y)\n",
+            encoding="utf-8",
+        )
+        audit = run_cmd([binary, "check", ".", "--strict-clean", "--format", "json"], project, env)
+        step = json.loads(audit.stdout or "{}").get("next") or {}
+        command, then = step.get("command", ""), step.get("then", "")
+        if not command.startswith("uvx xpd@latest check "):
+            errors.append(f"strict-clean next.command must launch `uvx xpd@latest check`: {step}")
+        if "`uvx xpd@latest audit " not in then or BARE_XPD_LAUNCH.search(then):
+            errors.append(f"strict-clean next.then must launch only `uvx xpd@latest`: {then!r}")
+        hint = run_cmd([binary, "check", "bad.py", "--rule", "no-such/rule"], project, env)
+        if "`uvx xpd@latest find " not in hint.stderr or BARE_XPD_LAUNCH.search(hint.stderr):
+            errors.append(f"unknown --rule must point at `uvx xpd@latest find`: {hint.stderr!r}")
 
 
 def check_convergence(binary: str, env: dict[str, str], errors: list[str]) -> None:
@@ -365,10 +388,10 @@ def check_plan_for_every_finding(binary: str, env: dict[str, str], errors: list[
             errors.append(f"`xpd plan` emitted no plan for plan-only findings: {missing}")
         audit = run_cmd([binary, "check", ".", "--strict-clean", "--format", "json"], project, env)
         step = (json.loads(audit.stdout or "{}").get("next") or {}).get("command", "")
-        if not step.startswith("xpd plan "):
+        if not step.startswith("uvx xpd@latest plan "):
             errors.append(
                 f"strict-clean next.command is {step!r} though only plan-only findings block;"
-                " it should be `xpd plan`"
+                " it should be `uvx xpd@latest plan`"
             )
 
 
@@ -1134,6 +1157,7 @@ def main() -> int:
     errors: list[str] = []
     check_cli_modes(binary, env, errors)
     check_launch_guidance(binary, env, errors)
+    check_audit_next_launches(binary, env, errors)
     check_convergence(binary, env, errors)
     check_workspace_modes(binary, env, errors)
     check_default_argument_nested_call(binary, env, errors)
