@@ -1,0 +1,11 @@
+id: private-import-reexport
+language: python
+severity: warning
+message: This import targets a private module or symbol that already has a proven public re-export. Import it from the public module instead.
+rule:
+  kind: module
+metadata:
+  rustAnalyzer: true
+  fixPlan:
+    kind: replaceNode
+    target: import

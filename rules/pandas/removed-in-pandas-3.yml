@@ -248,9 +248,7 @@ rule:
 metadata:
   fixPlan:
     kind: replaceNode
-    choices:
-      - '"YE"'
-      - '"Y"'
+    example: '"YE"'
 ---
 id: removed-in-pandas-3
 language: python

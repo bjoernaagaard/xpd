@@ -31,6 +31,7 @@ mod lsp;
 mod map;
 mod math_opt_static;
 mod mcp;
+mod mock_echo;
 mod model_checks;
 mod names;
 mod native_code;

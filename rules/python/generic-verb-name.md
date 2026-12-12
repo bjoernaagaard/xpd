@@ -24,8 +24,6 @@ The rule leaves alone the cases in the list:
 
 ## How to fix it
 
-Run `xpd check --plan` and `xpd check --apply-plan` (or MCP `fix_plan` and `fix_apply_plan`) to apply a parameterized fix plan with your chosen values.
+Run `uvx xpd@latest check --plan` and `uvx xpd@latest check --apply-plan` (or MCP `fix_plan` and `fix_apply_plan`) to inspect workspace collisions and domain-word suggestions, then apply a collision-safe workspace rename with your chosen unique name.
 
-Add the thing the verb acts on, and stop as soon as the name is the only one of its kind in the
-project. `xpd discover` reports a name that two modules define, and a rename that it gates checks
-that the new name is defined once. Rename every call in the same commit.
+Add the thing the verb acts on, and stop as soon as the name is unique across the project's public definitions. Workspace scans report colliding public definitions (collapsing re-exports of the same function), and `uvx xpd@latest check --apply-plan` checks workspace uniqueness, updates static `__all__` and resolved callers atomically, and preserves local import aliases and unrelated shadowed bindings.

@@ -1338,6 +1338,36 @@ impl RustAnalyzerSink<'_> {
     }
 }
 
+fn push_mock_echo(
+    sink: &mut RustAnalyzerSink<'_>,
+    file: File<'_>,
+    parsed: &Parsed<'_>,
+    catalog: &Catalog,
+) {
+    if parsed.language == SupportLang::Python
+        && parsed.src.contains("unittest")
+        && let Some((pack, rules)) = active_pack_rules(catalog, "python")
+        && let Some(&rule) = rules.get("mock-return-echo")
+        && rule.runs_on(file.path)
+    {
+        for (line, primary_span, message) in
+            crate::mock_echo::mock_return_echo_findings(parsed.root)
+        {
+            sink.push_with_fix(
+                pack,
+                rule,
+                AnalyzerLocation {
+                    lines: &[line],
+                    primary_span: Some(primary_span),
+                },
+                message,
+                None,
+                rule.fix_plan.clone(),
+            );
+        }
+    }
+}
+
 fn append_rust_analyzer_findings(
     file: File<'_>,
     parsed: &Parsed<'_>,
@@ -1399,6 +1429,7 @@ fn append_rust_analyzer_findings(
             );
         }
     }
+    push_mock_echo(&mut sink, file, parsed, catalog);
     if matches!(edits, Edits::Report)
         && language != SupportLang::Python
         && let Some((pack, rules)) = active_pack_rules(catalog, "python")

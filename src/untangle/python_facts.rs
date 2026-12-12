@@ -25,6 +25,13 @@ pub(super) struct SurveyedModule {
     pub(super) facts: ModuleFacts,
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub(super) enum Bindings {
+    Static,
+    #[default]
+    Dynamic,
+}
+
 /// Syntax and structural facts extracted from one Python file in isolation.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub(super) struct ModuleFacts {
@@ -36,6 +43,14 @@ pub(super) struct ModuleFacts {
     #[serde(default)]
     pub(super) doc: Option<String>,
     pub(super) has_dunder_all: bool,
+    /// The names of a static `__all__` list or tuple of string literals, `None` when it is absent
+    /// or built dynamically.
+    #[serde(default)]
+    pub(super) static_all: Option<Vec<String>>,
+    /// The module evaluates code, star-imports or reflects on attributes, so its bindings cannot
+    /// be resolved statically.
+    #[serde(default)]
+    pub(super) bindings: Bindings,
     pub(super) has_main_guard: bool,
     pub(super) is_facade: bool,
     pub(super) imports: Vec<Import>,
@@ -177,6 +192,17 @@ pub(super) fn extract_module_facts(
         statements: count_module_statements(&module_root),
         doc: module_doc_summary(&module_root),
         has_dunder_all: top_summary.has_dunder_all,
+        static_all: crate::codemod::python_workspace::literal_exports(root).map(|items| {
+            items
+                .iter()
+                .filter_map(crate::syntax::python_string_literal)
+                .collect()
+        }),
+        bindings: if crate::codemod::python_workspace::reflective(root) {
+            Bindings::Dynamic
+        } else {
+            Bindings::Static
+        },
         has_main_guard: top_summary.has_main_guard,
         is_facade: top_summary.is_facade,
         imports: imports::imported_with(path, root, &exists),
@@ -253,6 +279,9 @@ pub(super) fn cross_module_findings(
     findings.extend(graph.single_use(entry_points));
     findings.extend(project.unreferenced(entry_points));
     findings.extend(project.single_use_wrappers(entry_points));
+    findings.extend(super::reexport::private_import_reexport_findings(
+        modules, &graph,
+    ));
     findings
 }
 
@@ -406,7 +435,7 @@ fn is_main_guard_if(statement: &Node<'_>) -> bool {
 }
 
 /// The functions and classes at the top of the module in `root`.
-fn definitions(root: &Root) -> Vec<TopLevelDefinition> {
+pub(super) fn definitions(root: &Root) -> Vec<TopLevelDefinition> {
     root.root()
         .children()
         .filter_map(|item| {

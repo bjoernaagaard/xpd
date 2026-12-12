@@ -1,5 +1,5 @@
 //! Workspace-level codemods for `untangle/*` findings (`default-argument`, `unreferenced`,
-//! `import-cycle`, `orphaned-module`, `single-use-module`).
+//! `import-cycle`, `orphaned-module`, `single-use-module`, `single-use-wrapper`).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -10,6 +10,8 @@ use crate::report::Issue;
 use crate::rewrite::call_edit::CallEditSpec;
 use crate::rewrite::call_edit::apply_call_edit;
 use crate::syntax::{Node, Root};
+
+use super::python_workspace::{binds, identifiers, label, reflective, stable_target};
 
 /// One file-level workspace mutation produced by an `untangle/*` codemod.
 pub(crate) enum UntangleMutation {
@@ -40,6 +42,52 @@ pub(crate) fn can_plan_import_cycle(candidates: &[(&str, Option<usize>)]) -> boo
         let tree = crate::syntax::parse(src);
         fix_type_checking_import_cycle(&tree, *line).is_some_and(|edits| edits_accepted(src, edits))
     })
+}
+
+/// Site metadata for checking whether a single-use wrapper call can be redirected safely.
+pub(crate) struct SingleUseWrapperSite<'a> {
+    pub(crate) root: &'a Path,
+    pub(crate) def_path: &'a Path,
+    pub(crate) def_src: &'a str,
+    pub(crate) def_line: usize,
+    pub(crate) caller_path: &'a Path,
+    pub(crate) caller_line: usize,
+    pub(crate) wrapper_name: &'a str,
+    pub(crate) files: &'a [PathBuf],
+    pub(crate) sources: &'a [Option<String>],
+}
+
+/// Whether `untangle/single-use-wrapper` can safely redirect the sole same-module call site.
+pub(crate) fn can_plan_single_use_wrapper(site: &SingleUseWrapperSite<'_>) -> bool {
+    let abs_root = std::fs::canonicalize(site.root).unwrap_or_else(|_| site.root.to_path_buf());
+    let def_abs = std::fs::canonicalize(site.root.join(site.def_path))
+        .unwrap_or_else(|_| abs_root.join(site.def_path));
+    let caller_abs = std::fs::canonicalize(site.root.join(site.caller_path))
+        .unwrap_or_else(|_| abs_root.join(site.caller_path));
+    if def_abs != caller_abs {
+        return false;
+    }
+    let mentioned_elsewhere = site
+        .files
+        .iter()
+        .zip(site.sources.iter())
+        .any(|(file, src)| {
+            let Some(text) = src.as_deref() else {
+                return false;
+            };
+            if !text.contains(site.wrapper_name) {
+                return false;
+            }
+            let abs =
+                std::fs::canonicalize(site.root.join(file)).unwrap_or_else(|_| abs_root.join(file));
+            abs != def_abs
+        });
+    if mentioned_elsewhere {
+        return false;
+    }
+    let tree = crate::syntax::parse(site.def_src);
+    fix_single_use_wrapper(&tree, site.def_line, site.caller_line, site.wrapper_name)
+        .is_some_and(|edits| edits_accepted(site.def_src, edits))
 }
 
 /// Whether `untangle/single-use-module` can safely fold `helper_path` into its sole importer.
@@ -140,6 +188,26 @@ pub(crate) fn plan_untangle_mutations(
                     out.push(planned);
                 }
             }
+            "single-use-wrapper"
+                if allowed >= Applicability::Unsafe && !batched_edits.contains_key(&abs) =>
+            {
+                let ctx = UntanglePlanCtx {
+                    root,
+                    sources,
+                    selected,
+                    batched_edits: &batched_edits,
+                };
+                if let Some(planned) = plan_single_use_wrapper_mutation(
+                    &ctx,
+                    issue,
+                    &abs,
+                    tree,
+                    &rule_id,
+                    &mut exclusive_files,
+                ) {
+                    out.push(planned);
+                }
+            }
             "single-use-module"
                 if allowed >= Applicability::Unsafe && !batched_edits.contains_key(&abs) =>
             {
@@ -206,6 +274,44 @@ fn plan_import_cycle_mutation(
         }
     }
     None
+}
+
+fn plan_single_use_wrapper_mutation(
+    ctx: &UntanglePlanCtx<'_>,
+    issue: &Issue,
+    abs: &Path,
+    tree: &Root,
+    rule_id: &str,
+    exclusive_files: &mut BTreeSet<PathBuf>,
+) -> Option<PlannedUntangle> {
+    let wrapper_name = issue.symbol.as_deref()?;
+    let def_line = issue.position.map_or(1, |p| p.line);
+    let caller = issue.related.first()?;
+    let caller_abs = std::fs::canonicalize(ctx.root.join(&caller.file))
+        .unwrap_or_else(|_| ctx.root.join(&caller.file));
+    if caller_abs != abs {
+        return None;
+    }
+    let caller_line = caller.position.map_or(1, |p| p.line);
+    let mentioned_elsewhere = ctx
+        .sources
+        .iter()
+        .any(|(path, other)| path != abs && other.source().contains(wrapper_name));
+    if mentioned_elsewhere {
+        return None;
+    }
+    let edits = fix_single_use_wrapper(tree, def_line, caller_line, wrapper_name)?;
+    if !edits_accepted(tree.source(), edits.clone()) {
+        return None;
+    }
+    exclusive_files.insert(abs.to_path_buf());
+    Some(PlannedUntangle {
+        rule: rule_id.to_owned(),
+        mutations: vec![UntangleMutation::Edit {
+            path: abs.to_path_buf(),
+            edits,
+        }],
+    })
 }
 
 fn plan_single_use_mutation(
@@ -674,4 +780,247 @@ fn top_level_defined_names(tree: &Root) -> BTreeSet<String> {
         }
     }
     out
+}
+
+/// One argument of the wrapped call: a wrapper parameter or a plain literal.
+enum WrapperArgSlot {
+    ParamPositional(String),
+    ParamKeyword { kw: String, param: String },
+    LiteralText(String),
+}
+
+/// A single-use wrapper whose sole call can be redirected to its target without changing
+/// evaluation order or name resolution.
+struct ProvenWrapper {
+    params: Vec<String>,
+    callee: String,
+    slots: Vec<WrapperArgSlot>,
+    returns_value: bool,
+}
+
+fn is_plain_python_literal(node: &Node<'_>) -> bool {
+    match node.kind().as_ref() {
+        "integer" | "float" | "true" | "false" | "none" => true,
+        "string" => crate::syntax::python_string_literal(node).is_some(),
+        "unary_operator" => node
+            .field("argument")
+            .is_some_and(|inner| matches!(inner.kind().as_ref(), "integer" | "float")),
+        _ => false,
+    }
+}
+
+/// Parses `def wrapper(a, b): return target(b=b, a=a, flag=True)` into a [`ProvenWrapper`].
+///
+/// The target must be a plain name bound once in the module at top level, so no local, class or
+/// comprehension scope can shadow it at the caller and no call can rebind it. Every parameter is
+/// passed once and the remaining arguments are literals.
+fn parse_proven_wrapper<'a>(
+    tree: &'a Root,
+    def_line: usize,
+    wrapper_name: &str,
+) -> Option<(Node<'a>, ProvenWrapper)> {
+    let target_row = def_line.checked_sub(1)?;
+    let func = tree.root().children().find(|child| {
+        child.kind() == "function_definition"
+            && child.start_pos().line() == target_row
+            && child
+                .field("name")
+                .is_some_and(|n| n.text() == wrapper_name)
+    })?;
+    if func.children().any(|c| c.kind() == "async")
+        || func
+            .dfs()
+            .any(|n| matches!(n.kind().as_ref(), "yield" | "await"))
+    {
+        return None;
+    }
+    let params = wrapper_parameters(&func)?;
+    let body = func.field("body")?;
+    let mut executable = body
+        .named_children()
+        .filter(|stmt| stmt.kind() != "comment")
+        .skip_while(crate::python_ast::is_docstring);
+    let only = executable.next()?;
+    if executable.next().is_some() {
+        return None;
+    }
+    let returns_value = match only.kind().as_ref() {
+        "return_statement" => true,
+        "expression_statement" => false,
+        _ => return None,
+    };
+    let call = only
+        .named_children()
+        .next()
+        .filter(|n| n.kind() == "call")?;
+    let callee = call
+        .field("function")
+        .filter(|f| f.kind() == "identifier")?
+        .text()
+        .into_owned();
+    if callee == wrapper_name || params.contains(&callee) || !stable_target(tree, &callee, None) {
+        return None;
+    }
+    let arg_list = call
+        .field("arguments")
+        .filter(|a| a.kind() == "argument_list")?;
+    let mut slots = Vec::new();
+    let mut passed: Vec<String> = Vec::new();
+    let names: BTreeSet<_> = params.iter().map(String::as_str).collect();
+    for arg in arg_list.named_children() {
+        match arg.kind().as_ref() {
+            "comment" => {}
+            "identifier" if names.contains(arg.text().as_ref()) => {
+                let name = pass_once(arg.text().into_owned(), &mut passed)?;
+                slots.push(WrapperArgSlot::ParamPositional(name));
+            }
+            "keyword_argument" => {
+                let kw = arg.field("name")?.text().into_owned();
+                let val = arg.field("value")?;
+                if val.kind() == "identifier" && names.contains(val.text().as_ref()) {
+                    let param = pass_once(val.text().into_owned(), &mut passed)?;
+                    slots.push(WrapperArgSlot::ParamKeyword { kw, param });
+                } else if is_plain_python_literal(&val) {
+                    slots.push(WrapperArgSlot::LiteralText(arg.text().into_owned()));
+                } else {
+                    return None;
+                }
+            }
+            _ if is_plain_python_literal(&arg) => {
+                slots.push(WrapperArgSlot::LiteralText(arg.text().into_owned()));
+            }
+            _ => return None,
+        }
+    }
+    if passed.len() != params.len() {
+        return None;
+    }
+    Some((
+        func,
+        ProvenWrapper {
+            params,
+            callee,
+            slots,
+            returns_value,
+        },
+    ))
+}
+
+fn wrapper_parameters(func: &Node<'_>) -> Option<Vec<String>> {
+    let mut params = Vec::new();
+    for param in func.field("parameters")?.named_children() {
+        if param.kind() == "comment" {
+            continue;
+        }
+        let ident = match param.kind().as_ref() {
+            "identifier" => param,
+            "typed_parameter" => param
+                .named_children()
+                .next()
+                .filter(|first| first.kind() == "identifier")?,
+            _ => return None,
+        };
+        params.push(ident.text().into_owned());
+    }
+    if params.is_empty() {
+        return None;
+    }
+    Some(params)
+}
+
+/// Records that a wrapper parameter is forwarded, refusing a parameter forwarded twice.
+fn pass_once(name: String, passed: &mut Vec<String>) -> Option<String> {
+    if passed.contains(&name) {
+        return None;
+    }
+    passed.push(name.clone());
+    Some(name)
+}
+
+/// Redirects the sole call of a proven wrapper to its target, keeping the wrapper definition.
+///
+/// Caller arguments must be names or literals: evaluating them cannot run code, so looking the
+/// target up before them, as the redirected call does, is unobservable.
+fn fix_single_use_wrapper(
+    tree: &Root,
+    def_line: usize,
+    caller_line: usize,
+    wrapper_name: &str,
+) -> Option<Vec<ByteEdit>> {
+    if reflective(tree)
+        || tree.root().dfs().any(|node| {
+            node.kind() == "string"
+                && crate::syntax::python_string_literal(&node)
+                    .is_some_and(|val| val.rsplit(['.', ':']).next() == Some(wrapper_name))
+        })
+    {
+        return None;
+    }
+    let (func, wrapper) = parse_proven_wrapper(tree, def_line, wrapper_name)?;
+    let def_name_range = func.field("name")?.range();
+    let mut uses = identifiers(tree, wrapper_name)
+        .filter(|node| !label(node) && node.range() != def_name_range);
+    let sole_use = uses.next()?;
+    if uses.next().is_some() || binds(&sole_use) {
+        return None;
+    }
+    let call = sole_use.parent().filter(|parent| {
+        parent.kind() == "call"
+            && parent
+                .field("function")
+                .is_some_and(|callee| callee.range() == sole_use.range())
+    })?;
+    if call.start_pos().line() + 1 != caller_line
+        || !wrapper.returns_value
+            && call
+                .parent()
+                .is_none_or(|parent| parent.kind() != "expression_statement")
+    {
+        return None;
+    }
+    let call_args = call
+        .field("arguments")
+        .filter(|a| a.kind() == "argument_list")?;
+    let mut bound: BTreeMap<&str, String> = BTreeMap::new();
+    let mut positional = wrapper.params.iter();
+    let names: BTreeSet<_> = wrapper.params.iter().map(String::as_str).collect();
+    let mut seen_kw = false;
+    for arg in call_args.named_children() {
+        if arg.kind() == "comment" {
+            continue;
+        }
+        let (param, value) = if arg.kind() == "keyword_argument" {
+            seen_kw = true;
+            let kw = arg.field("name")?.text();
+            let param = names.get(kw.as_ref())?;
+            (*param, arg.field("value")?)
+        } else if seen_kw {
+            return None;
+        } else {
+            (positional.next()?.as_str(), arg)
+        };
+        if value.kind() != "identifier" && !is_plain_python_literal(&value) {
+            return None;
+        }
+        if bound.insert(param, value.text().into_owned()).is_some() {
+            return None;
+        }
+    }
+    if bound.len() != wrapper.params.len() {
+        return None;
+    }
+    let rendered: Vec<String> = wrapper
+        .slots
+        .iter()
+        .map(|slot| match slot {
+            WrapperArgSlot::ParamPositional(param) => bound[param.as_str()].clone(),
+            WrapperArgSlot::ParamKeyword { kw, param } => format!("{kw}={}", bound[param.as_str()]),
+            WrapperArgSlot::LiteralText(lit) => lit.clone(),
+        })
+        .collect();
+    Some(vec![ByteEdit {
+        start: call.range().start,
+        end: call.range().end,
+        replacement: format!("{}({})", wrapper.callee, rendered.join(", ")),
+    }])
 }

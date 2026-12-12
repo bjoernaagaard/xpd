@@ -407,8 +407,12 @@ pub(crate) fn attach_workspace_rules(
         issue.fix == Some(Applicability::Unsafe)
             && crate::fix_spec::is_python_workspace_fix_rule(issue.id.package(), issue.id.name())
     });
+    let has_generic_verb = scanned
+        .issues
+        .iter()
+        .any(|issue| issue.id.package() == "python" && issue.id.name() == "generic-verb-name");
     let run_untangle = !files.is_empty() && crate::workspace_rules::has_active_rules(catalog);
-    if !run_untangle && !has_py_ws_candidates {
+    if !run_untangle && !has_py_ws_candidates && !has_generic_verb {
         return Ok(scanned);
     }
     let loaded;
@@ -427,7 +431,7 @@ pub(crate) fn attach_workspace_rules(
             .collect::<Vec<_>>();
         &loaded
     };
-    if has_py_ws_candidates {
+    if has_py_ws_candidates || has_generic_verb {
         let ws_root = crate::codemod::python_workspace::project_root(root, paths)
             .unwrap_or_else(|_| root.to_path_buf());
         let ws_root_canon = std::fs::canonicalize(&ws_root).unwrap_or_else(|_| ws_root.clone());
@@ -436,12 +440,22 @@ pub(crate) fn attach_workspace_rules(
                 std::fs::canonicalize(root.join(p)).ok().as_deref() == Some(ws_root_canon.as_path())
             });
         if covers_root {
-            crate::codemod::python_workspace::reconcile_workspace_fixes(
-                root,
-                files,
-                sources,
-                &mut scanned.issues,
-            );
+            if has_py_ws_candidates {
+                crate::codemod::python_workspace::reconcile_workspace_fixes(
+                    root,
+                    files,
+                    sources,
+                    &mut scanned.issues,
+                );
+            }
+            if has_generic_verb {
+                crate::codemod::symbol_rename::enrich_generic_verb_issues(
+                    root,
+                    files,
+                    sources,
+                    &mut scanned.issues,
+                );
+            }
         } else if let Ok(all_py) = crate::codemod::files::collect_python_files(&ws_root) {
             let ws_files: Vec<PathBuf> = all_py
                 .iter()
@@ -451,12 +465,22 @@ pub(crate) fn attach_workspace_rules(
                 .par_iter()
                 .map(|p| std::fs::read_to_string(p).ok())
                 .collect();
-            crate::codemod::python_workspace::reconcile_workspace_fixes(
-                &ws_root,
-                &ws_files,
-                &ws_sources,
-                &mut scanned.issues,
-            );
+            if has_py_ws_candidates {
+                crate::codemod::python_workspace::reconcile_workspace_fixes(
+                    &ws_root,
+                    &ws_files,
+                    &ws_sources,
+                    &mut scanned.issues,
+                );
+            }
+            if has_generic_verb {
+                crate::codemod::symbol_rename::enrich_generic_verb_issues(
+                    &ws_root,
+                    &ws_files,
+                    &ws_sources,
+                    &mut scanned.issues,
+                );
+            }
         }
     }
     if !run_untangle {

@@ -46,7 +46,7 @@ pub(crate) fn project_root(workspace_root: &Path, paths: &[PathBuf]) -> Result<P
     Ok(root.to_owned())
 }
 
-fn edit(node: &Node<'_>, replacement: &str) -> ByteEdit {
+pub(crate) fn edit(node: &Node<'_>, replacement: &str) -> ByteEdit {
     ByteEdit {
         start: node.range().start,
         end: node.range().end,
@@ -54,11 +54,11 @@ fn edit(node: &Node<'_>, replacement: &str) -> ByteEdit {
     }
 }
 
-fn top(node: &Node<'_>) -> bool {
+pub(crate) fn top(node: &Node<'_>) -> bool {
     node.parent().is_some_and(|p| p.kind() == "module")
 }
 
-fn dynamic(tree: &Root) -> bool {
+pub(crate) fn dynamic(tree: &Root) -> bool {
     tree.root().dfs().any(|n| {
         n.is_error()
             || n.is_missing()
@@ -70,11 +70,25 @@ fn dynamic(tree: &Root) -> bool {
     })
 }
 
-fn binds(n: &Node<'_>) -> bool {
+/// Whether `tree` resolves names in ways a static rewrite cannot follow: [`dynamic`] code, a
+/// wildcard import, or attribute reflection through `getattr`, `setattr`, `delattr` or `hasattr`.
+pub(crate) fn reflective(tree: &Root) -> bool {
+    dynamic(tree)
+        || tree.root().dfs().any(|n| {
+            n.kind() == "wildcard_import"
+                || n.kind() == "identifier"
+                    && matches!(
+                        n.text().as_ref(),
+                        "getattr" | "setattr" | "delattr" | "hasattr"
+                    )
+        })
+}
+
+pub(crate) fn binds(n: &Node<'_>) -> bool {
     is_bound(n) || is_parameter_name(n)
 }
 
-fn identifiers<'a>(tree: &'a Root, name: &str) -> std::vec::IntoIter<Node<'a>> {
+pub(crate) fn identifiers<'a>(tree: &'a Root, name: &str) -> std::vec::IntoIter<Node<'a>> {
     tree.root()
         .dfs()
         .filter(|n| n.kind() == "identifier" && n.text() == name)
@@ -82,7 +96,7 @@ fn identifiers<'a>(tree: &'a Root, name: &str) -> std::vec::IntoIter<Node<'a>> {
         .into_iter()
 }
 
-fn label(n: &Node<'_>) -> bool {
+pub(crate) fn label(n: &Node<'_>) -> bool {
     n.parent().is_some_and(|p| match p.kind().as_ref() {
         "attribute" => p.field("attribute").is_some_and(|a| a.range() == n.range()),
         "keyword_argument" => p.field("name").is_some_and(|a| a.range() == n.range()),
@@ -90,7 +104,7 @@ fn label(n: &Node<'_>) -> bool {
     })
 }
 
-fn imported_name(n: &Node<'_>) -> bool {
+pub(crate) fn imported_name(n: &Node<'_>) -> bool {
     n.ancestors().take_while(|p| p.kind() != "block").any(|p| {
         matches!(
             p.kind().as_ref(),
@@ -112,7 +126,7 @@ fn references(tree: &Root, old: &str, new: &str, except: &Range<usize>) -> Optio
     Some(edits)
 }
 
-fn collides(tree: &Root, new: &str, except: &Range<usize>) -> bool {
+pub(crate) fn collides(tree: &Root, new: &str, except: &Range<usize>) -> bool {
     identifiers(tree, new).any(|n| {
         !except.contains(&n.range().start) && !label(&n) && (!imported_name(&n) || binds(&n))
     })
@@ -276,6 +290,11 @@ impl WorkspaceIndex {
             .insert(file.to_path_buf(), attrs.into_iter().collect());
         self.file_string_refs
             .insert(file.to_path_buf(), str_refs.into_iter().collect());
+    }
+
+    /// Workspace files whose imports resolve to `module`.
+    pub(crate) fn importers(&self, module: &Path) -> impl Iterator<Item = &PathBuf> {
+        self.importers_of.get(module).into_iter().flatten()
     }
 
     fn candidate_callers(&self, module: &Path, old: &str) -> BTreeSet<PathBuf> {
@@ -653,7 +672,7 @@ fn forwarded_parameters(function: &Node<'_>) -> Option<Vec<String>> {
         .collect()
 }
 
-fn stable_target(tree: &Root, new: &str, before: Option<usize>) -> bool {
+pub(crate) fn stable_target(tree: &Root, new: &str, before: Option<usize>) -> bool {
     let mut bindings = identifiers(tree, new).filter(binds);
     let Some(binding) = bindings.next() else {
         return false;
@@ -681,7 +700,7 @@ fn stable_target(tree: &Root, new: &str, before: Option<usize>) -> bool {
         })
 }
 
-fn literal_exports(tree: &Root) -> Option<Vec<Node<'_>>> {
+pub(crate) fn literal_exports(tree: &Root) -> Option<Vec<Node<'_>>> {
     let mut uses = identifiers(tree, "__all__");
     let left = uses.next()?;
     let assignment = left.parent()?;
@@ -842,7 +861,7 @@ fn module_leaf(module: &Path) -> Option<&str> {
     })
 }
 
-fn string_referenced_elsewhere(
+pub(crate) fn string_referenced_elsewhere(
     sources: &Sources,
     index: Option<&WorkspaceIndex>,
     path: &Path,

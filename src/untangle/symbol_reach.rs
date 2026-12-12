@@ -244,7 +244,7 @@ impl<'m> ProjectSymbolIndex<'m> {
                         FindingPlace::line(&caller_mod.shown, caller_call.line),
                     ],
                     evidence: format!(
-                        "`{name}` wraps `{callee}` and is called only once ({}:{}). Inline the call at its sole call site and delete `{name}`.",
+                        "`{name}` wraps `{callee}` and is called only once ({}:{}). Call `{callee}` there instead, then remove `{name}` only with explicit confirmation (`confirm_delete: true`).",
                         caller_mod.shown, caller_call.line
                     ),
                     symbol: Some(name.to_owned()),

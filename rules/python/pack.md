@@ -76,6 +76,7 @@ Test with real objects and let every test run once, because a mock, a skip, a re
 - test-skip
 - test-rerun
 - test-suppressed-health-check
+- mock-return-echo
 
 ## Comprehensions
 

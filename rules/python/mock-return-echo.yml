@@ -1,0 +1,13 @@
+id: mock-return-echo
+language: python
+severity: warning
+message: This test only asserts the literal return_value configured on its own local unittest.mock object. Replace it with a real operation and an independent expected result.
+files: ["**/tests/**", "**/test_*.py", "**/*_test.py", "**/conftest.py"]
+rule:
+  kind: function_definition
+metadata:
+  rustAnalyzer: true
+  fixPlan:
+    kind: replaceNode
+    target: node
+    example: "def test_price_discount() -> None:\n    assert apply_discount(100) == 80"

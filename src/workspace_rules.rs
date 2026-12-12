@@ -32,7 +32,7 @@ use crate::suppression::FileSuppressions;
 use crate::untangle::{self, WorkspaceFileFacts};
 use crate::zones::{is_generated_content, is_minified_js};
 
-const CACHE_SUBDIR: &str = "workspace-facts-v8";
+const CACHE_SUBDIR: &str = "workspace-facts-v9";
 const MAX_FACT_ENTRIES: usize = 8192;
 
 /// Output of the Stage B workspace pass: emitted issues and suppression directive lines consumed.
@@ -706,6 +706,38 @@ fn untangle_fix_feasible(
                 })
                 .collect();
             crate::codemod::untangle_fixes::can_plan_import_cycle(&candidates)
+        }
+        "single-use-wrapper" => {
+            let Some(src) = ctx.sources[primary_idx].as_deref() else {
+                return false;
+            };
+            let Some(wrapper_name) = diagnostic.symbol.as_deref() else {
+                return false;
+            };
+            let def_line = diagnostic
+                .places
+                .first()
+                .and_then(|(_, line)| *line)
+                .unwrap_or(1);
+            let Some((caller_shown, caller_line)) = diagnostic.places.get(1) else {
+                return false;
+            };
+            let Some(&caller_idx) = ctx.by_shown.get(caller_shown.as_str()) else {
+                return false;
+            };
+            crate::codemod::untangle_fixes::can_plan_single_use_wrapper(
+                &crate::codemod::untangle_fixes::SingleUseWrapperSite {
+                    root: ctx.root,
+                    def_path: &ctx.files[primary_idx],
+                    def_src: src,
+                    def_line,
+                    caller_path: &ctx.files[caller_idx],
+                    caller_line: caller_line.unwrap_or(1),
+                    wrapper_name,
+                    files: ctx.files,
+                    sources: ctx.sources,
+                },
+            )
         }
         "single-use-module" => {
             let Some(src) = ctx.sources[primary_idx].as_deref() else {

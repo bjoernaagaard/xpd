@@ -138,6 +138,7 @@ pub(crate) fn collect_plans_with_workspace(
     plans.extend(collect_workspace_plans(
         &workspace, paths, &files, &sources,
     )?);
+    crate::codemod::symbol_rename::enrich_rename_symbol_plans(&workspace.root, paths, &mut plans);
     plans.sort_by(|a, b| (&a.file, a.range.start, &a.rule).cmp(&(&b.file, b.range.start, &b.rule)));
     let total_plans = plans.len();
     let bundle = PlanBundle {
@@ -146,6 +147,29 @@ pub(crate) fn collect_plans_with_workspace(
         plans,
     };
     Ok((workspace, bundle))
+}
+
+/// Plans for in-memory workspace verification (`xtask verify-fixes --verify-plans`).
+pub(crate) fn collect_workspace_plans_in_memory(
+    workspace: &Workspace,
+    root: &Path,
+    files: &[PathBuf],
+    sources: &[Option<String>],
+) -> Result<Vec<PlanItem>> {
+    let pass = crate::workspace_rules::run_in_memory(
+        root,
+        &workspace.catalog,
+        files,
+        sources,
+        crate::untangle::WorkspaceScope::FullProject,
+        &workspace.settings.untangle.allowed_duplicates,
+    )?;
+    Ok(build_workspace_plan_items(
+        workspace,
+        pass.issues,
+        files,
+        sources,
+    ))
 }
 
 /// Plans for the cross-module findings of the workspace pass: confirmed deletions, and a
@@ -164,13 +188,27 @@ fn collect_workspace_plans(
         sources,
         &workspace.settings.untangle.allowed_duplicates,
     )?;
+    Ok(build_workspace_plan_items(
+        workspace,
+        pass.issues,
+        files,
+        sources,
+    ))
+}
+
+pub(crate) fn build_workspace_plan_items(
+    workspace: &Workspace,
+    issues: Vec<crate::report::Issue>,
+    files: &[PathBuf],
+    sources: &[Option<String>],
+) -> Vec<PlanItem> {
     let source_by_file: BTreeMap<&Path, &str> = files
         .iter()
         .zip(sources.iter())
         .filter_map(|(path, src)| Some((path.as_path(), src.as_deref()?)))
         .collect();
     let mut out = Vec::new();
-    for issue in pass.issues {
+    for issue in issues {
         if issue.fix.is_some() {
             continue;
         }
@@ -199,6 +237,14 @@ fn collect_workspace_plans(
                     offset += part.len();
                 }
                 found
+            }
+            crate::fix_spec::FixPlanKind::ReplaceNode
+                if issue.id.name() == "private-import-reexport" =>
+            {
+                if let Some(plan) = workspace_reexport_plan(issue, &tree, file_hash, line, column) {
+                    out.push(plan);
+                }
+                continue;
             }
             crate::fix_spec::FixPlanKind::RefactorBrief => {
                 out.extend(workspace_brief_plan(
@@ -244,7 +290,52 @@ fn collect_workspace_plans(
             candidates: vec![json!({ "confirm_delete": true })],
         });
     }
-    Ok(out)
+    out
+}
+
+/// A `replace-node` import-path plan for a proven `untangle/private-import-reexport` finding.
+fn workspace_reexport_plan(
+    issue: crate::report::Issue,
+    tree: &Root,
+    file_sha256: String,
+    line: usize,
+    column: usize,
+) -> Option<PlanItem> {
+    let node = statement_at_line(tree, line).filter(|n| n.kind() == "import_from_statement")?;
+    let choices = vec![crate::untangle::reexport::reexport_rewrite(
+        &node,
+        issue.symbol.as_deref()?,
+    )?];
+    let rule = issue.id.to_string();
+    let range = node.range();
+    let candidates: Vec<Value> = choices
+        .iter()
+        .map(|choice| json!({ "replacement": choice }))
+        .collect();
+    let evidence = json!({
+        "current_source": node.text().into_owned(),
+        "node_kind": node.kind().as_ref(),
+        "public_reexports": choices,
+    });
+    Some(PlanItem {
+        plan_id: plan_id_for(&rule, &issue.file, &range),
+        kind: crate::fix_spec::FixPlanKind::ReplaceNode.as_str(),
+        rule,
+        file: issue.file,
+        file_sha256,
+        line,
+        column,
+        range,
+        message: issue.message,
+        holes: vec![HoleSpec {
+            name: "replacement".to_owned(),
+            kind: "enum".to_owned(),
+            default: choices.first().map(|c| json!(c)),
+            choices,
+        }],
+        evidence,
+        candidates,
+    })
 }
 
 /// A refactor-brief plan for a workspace finding, aimed at the definition on its line.
@@ -595,25 +686,18 @@ fn inject_call_arg_details(
     default_value: Option<&str>,
     evidence: EvidenceKind,
 ) -> (Vec<HoleSpec>, Value, Vec<Value>) {
-    let mut ranked = extract_expr_candidates(node, evidence);
-    if let Some(def) = default_value
-        && !ranked.iter().any(|c| c == def)
-    {
-        ranked.push(def.to_owned());
-    }
-    let default = default_value
-        .map(|d| json!(d))
-        .or_else(|| ranked.first().map(|c| json!(c)));
+    let ranked = extract_expr_candidates(node, evidence);
+    let default = default_value.map(|d| json!(d));
     let holes = vec![HoleSpec {
         name: "expr".to_owned(),
         kind: "python-expr".to_owned(),
         choices: Vec::new(),
         default,
     }];
-    let mut candidates: Vec<Value> = ranked.iter().map(|c| json!({ "expr": c })).collect();
-    if let Some(def) = default_value {
-        candidates.insert(0, json!({ "expr": def }));
-    }
+    let candidates = default_value
+        .into_iter()
+        .map(|expr| json!({"expr":expr}))
+        .collect();
     let ev = json!({
         "target_kwarg": target_kwarg,
         "positional_index": positional_index,

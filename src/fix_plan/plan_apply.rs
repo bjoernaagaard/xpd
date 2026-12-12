@@ -64,18 +64,16 @@ pub(crate) fn apply_answers(
         spec_lookup: &spec_lookup,
     };
 
-    let mut single_file_edits: BTreeMap<PathBuf, Vec<ByteEdit>> = BTreeMap::new();
+    let mut batch = PythonEdits::default();
     let mut manifest_updates: BTreeMap<PathBuf, String> = BTreeMap::new();
     let mut pending_deletes: BTreeSet<PathBuf> = BTreeSet::new();
-    let mut originals: BTreeMap<PathBuf, String> = BTreeMap::new();
-    let mut pending_moves: Vec<(PathBuf, PathBuf)> = Vec::new();
     let mut applied = 0usize;
 
     for answer in &bundle.answers {
         let item = by_id
             .get(answer.plan_id.as_str())
             .with_context(|| format!("unknown or stale plan_id `{}`", answer.plan_id))?;
-        let (disk, source) = load_verified_source(root, item, answer, &mut originals)?;
+        let (disk, source) = load_verified_source(root, item, answer, &mut batch.originals)?;
         if item.kind == "add-project-dependency" {
             let current = manifest_updates
                 .get(&disk)
@@ -97,49 +95,31 @@ pub(crate) fn apply_answers(
                 disk,
                 &source,
                 &mut pending_deletes,
-                &mut single_file_edits,
+                &mut batch.single_file_edits,
             )?;
             applied += 1;
             continue;
         }
-        let tree = syntax::parse(&source);
-        let node = node_at_range(&tree, &item.range).with_context(|| {
-            format!(
-                "plan `{}` no longer matches AST range {:?} in {}",
-                item.plan_id,
-                item.range,
-                item.file.display()
-            )
-        })?;
-        let spec = spec_resolver.resolve(&disk, item, &source, &tree)?;
-        if matches!(spec, FixPlanSpec::RenameModule) {
-            let target_rel = required_str(answer, "new_path")?;
-            let target_abs = root.join(target_rel);
-            pending_moves.push((disk, target_abs));
-            applied += 1;
-            continue;
-        }
-        let replacements = execute_single_file_plan(&spec, &tree, &source, &node, answer)
-            .with_context(|| format!("failed executing plan `{}` ({})", item.plan_id, item.rule))?;
-        let entry = single_file_edits.entry(disk).or_default();
-        for rep in replacements {
-            entry.push(ByteEdit {
-                start: rep.range.start,
-                end: rep.range.end,
-                replacement: rep.text,
-            });
-        }
+        plan_python_answer(
+            &mut batch,
+            root,
+            &mut spec_resolver,
+            item,
+            answer,
+            disk,
+            &source,
+        )?;
         applied += 1;
     }
 
     let mut files_changed = write_single_file_updates(
         root,
-        &originals,
-        single_file_edits,
+        &batch.originals,
+        batch.single_file_edits,
         manifest_updates,
         &pending_deletes,
     )?;
-    let (moved_files, moved) = apply_pending_moves(root, pending_moves)?;
+    let (moved_files, moved) = apply_pending_moves(root, batch.pending_moves)?;
     files_changed += moved_files;
 
     Ok(ApplyPlanReport {
@@ -147,6 +127,118 @@ pub(crate) fn apply_answers(
         files_changed,
         moved,
     })
+}
+
+#[derive(Default)]
+struct PythonEdits {
+    pending_moves: Vec<(PathBuf, PathBuf)>,
+    rename_targets: BTreeSet<String>,
+    originals: BTreeMap<PathBuf, String>,
+    single_file_edits: BTreeMap<PathBuf, Vec<ByteEdit>>,
+}
+
+fn plan_python_answer(
+    batch: &mut PythonEdits,
+    root: &Path,
+    spec_resolver: &mut PlanSpecResolver<'_>,
+    item: &PlanItem,
+    answer: &PlanAnswer,
+    disk: PathBuf,
+    source: &str,
+) -> Result<()> {
+    let tree = syntax::parse(source);
+    let node = node_at_range(&tree, &item.range).with_context(|| {
+        format!(
+            "plan `{}` no longer matches AST range {:?} in {}",
+            item.plan_id,
+            item.range,
+            item.file.display()
+        )
+    })?;
+    if item.rule == "untangle/private-import-reexport" {
+        let edits = apply_reexport_import_plan(item, &node, answer)
+            .with_context(|| format!("failed executing plan `{}` ({})", item.plan_id, item.rule))?;
+        batch
+            .single_file_edits
+            .entry(disk)
+            .or_default()
+            .extend(edits);
+        return Ok(());
+    }
+    let spec = spec_resolver.resolve(&disk, item, source, &tree)?;
+    if matches!(spec, FixPlanSpec::RenameModule) {
+        let target_rel = required_str(answer, "new_path")?;
+        let target_abs = root.join(target_rel);
+        batch.pending_moves.push((disk, target_abs));
+        return Ok(());
+    }
+    if matches!(spec, FixPlanSpec::RenameSymbol)
+        && let Some(definition) = workspace_definition(&node)
+    {
+        let new_name = required_str(answer, "new_name")?.trim();
+        ensure!(
+            batch.rename_targets.insert(new_name.to_owned()),
+            "duplicate workspace rename target `{new_name}`"
+        );
+        let ws_edits = crate::codemod::symbol_rename::plan_workspace_rename_symbol(
+            root,
+            &disk,
+            &definition,
+            new_name,
+        )
+        .with_context(|| format!("failed executing plan `{}` ({})", item.plan_id, item.rule))?;
+        merge_rename_edits(ws_edits, &mut batch.originals, &mut batch.single_file_edits)?;
+        return Ok(());
+    }
+    let replacements = execute_single_file_plan(&spec, &tree, source, &node, answer)
+        .with_context(|| format!("failed executing plan `{}` ({})", item.plan_id, item.rule))?;
+    let entry = batch.single_file_edits.entry(disk).or_default();
+    for rep in replacements {
+        entry.push(ByteEdit {
+            start: rep.range.start,
+            end: rep.range.end,
+            replacement: rep.text,
+        });
+    }
+    Ok(())
+}
+
+fn workspace_definition<'a>(node: &Node<'a>) -> Option<Node<'a>> {
+    let definition = if node.kind() == "identifier" {
+        node.parent().filter(|parent| {
+            parent
+                .field("name")
+                .is_some_and(|name| name.range() == node.range())
+        })
+    } else {
+        Some(node.clone())
+    }?;
+    (matches!(
+        definition.kind().as_ref(),
+        "function_definition" | "class_definition"
+    ) && definition
+        .parent()
+        .is_some_and(|p| matches!(p.kind().as_ref(), "module" | "decorated_definition")))
+    .then_some(definition)
+}
+
+fn merge_rename_edits(
+    ws_edits: BTreeMap<PathBuf, Vec<ByteEdit>>,
+    originals: &mut BTreeMap<PathBuf, String>,
+    single_file_edits: &mut BTreeMap<PathBuf, Vec<ByteEdit>>,
+) -> Result<()> {
+    for (target_disk, edits) in ws_edits {
+        if !originals.contains_key(&target_disk) {
+            let text = fs::read_to_string(&target_disk)
+                .with_context(|| format!("cannot read {}", target_disk.display()))?;
+            originals.insert(target_disk.clone(), text);
+        }
+        single_file_edits
+            .entry(target_disk)
+            .or_default()
+            .extend(edits);
+    }
+    Ok(())
 }
 
 fn apply_pending_moves(
@@ -175,7 +267,7 @@ fn apply_pending_moves(
     Ok((files_changed, moved))
 }
 
-fn apply_deletion_answer(
+pub(crate) fn apply_deletion_answer(
     item: &PlanItem,
     answer: &PlanAnswer,
     disk: PathBuf,
@@ -302,7 +394,7 @@ fn write_single_file_updates(
     Ok(count)
 }
 
-/// Applies one single-file plan in memory (used by `xtask verify-fixes --verify-plans`).
+/// Applies one single-file plan in memory (used by LSP code actions).
 pub(crate) fn apply_plan_in_memory(
     spec: &FixPlanSpec,
     file: File<'_>,
@@ -310,22 +402,43 @@ pub(crate) fn apply_plan_in_memory(
     range: &std::ops::Range<usize>,
     answer: &PlanAnswer,
 ) -> Result<String> {
+    apply_plan_tracking_target(spec, file, source, range, answer).map(|(after, _)| after)
+}
+
+/// Applies one single-file plan in memory and tracks the target byte range across edits.
+pub(crate) fn apply_plan_tracking_target(
+    spec: &FixPlanSpec,
+    file: File<'_>,
+    source: &str,
+    range: &std::ops::Range<usize>,
+    answer: &PlanAnswer,
+) -> Result<(String, std::ops::Range<usize>)> {
     let tree = syntax::parse(source);
     let node = node_at_range(&tree, range)
         .with_context(|| format!("missing AST node at {:?} in {}", range, file.path.display()))?;
     let replacements = execute_single_file_plan(spec, &tree, source, &node, answer)?;
+    let mut target = range.clone();
     let edits: Vec<ByteEdit> = replacements
         .into_iter()
-        .map(|r| ByteEdit {
-            start: r.range.start,
-            end: r.range.end,
-            replacement: r.text,
+        .map(|r| {
+            let delta = r.text.len().cast_signed() - r.range.len().cast_signed();
+            if r.range.end <= range.start {
+                target.start = target.start.saturating_add_signed(delta);
+            }
+            if r.range.end <= range.end {
+                target.end = target.end.saturating_add_signed(delta);
+            }
+            ByteEdit {
+                start: r.range.start,
+                end: r.range.end,
+                replacement: r.text,
+            }
         })
         .collect();
     ensure_nonoverlapping(file.path, &edits)?;
     let after = apply_byte_edits(source, edits);
     validate_python_syntax(file.path, &after)?;
-    Ok(after)
+    Ok((after, target))
 }
 
 fn build_spec_lookup(workspace: &Workspace) -> BTreeMap<(String, &'static str), FixPlanSpec> {
@@ -535,6 +648,34 @@ impl PlanSpecResolver<'_> {
                 )
             })
     }
+}
+
+/// Edits for an answered `untangle/private-import-reexport` plan: the chosen proven public import
+/// replaces the private one and keeps the caller's local name, so no other code changes.
+pub(crate) fn apply_reexport_import_plan(
+    item: &PlanItem,
+    node: &Node<'_>,
+    answer: &PlanAnswer,
+) -> Result<Vec<ByteEdit>> {
+    let replacement = required_str(answer, "replacement")?.trim();
+    let proven = item
+        .holes
+        .iter()
+        .find(|h| h.name == "replacement")
+        .is_some_and(|h| h.choices.iter().any(|c| c == replacement));
+    ensure!(
+        proven,
+        "replacement `{replacement}` is not one of the proven public re-exports"
+    );
+    ensure!(
+        node.kind() == "import_from_statement",
+        "expected a from import"
+    );
+    Ok(vec![ByteEdit {
+        start: node.range().start,
+        end: node.range().end,
+        replacement: replacement.to_owned(),
+    }])
 }
 
 fn apply_replace_node_plan(

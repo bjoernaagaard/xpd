@@ -4,6 +4,16 @@ severity: error
 message: Use a chronological cutoff or TimeSeriesSplit for time-ordered rows.
 rule:
   kind: call
+  not:
+    all:
+      - has: { field: function, regex: '(^|\.)train_test_split$' }
+      - has:
+          field: arguments
+          has:
+            kind: keyword_argument
+            all:
+              - has: { field: name, regex: '^shuffle$' }
+              - has: { field: value, kind: 'false' }
   has:
     field: function
     any:

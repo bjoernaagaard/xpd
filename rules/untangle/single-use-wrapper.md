@@ -6,4 +6,6 @@ Reports undecorated top-level production Python functions whose body is a single
 
 ## How to fix it
 
-Inline the wrapped call at its sole call site and delete the wrapper function. Run `xpd check --plan --format json` to inspect the structured `RefactorBrief` plan and the caller location.
+When the sole call is in the same module, the wrapped target is stable and unshadowed, parameters are bound once in the same evaluation order, and added arguments are plain literals (with no defaults, decorators, async/generator semantics, rebinding, exports, or reflection), run `uvx xpd@latest check --fix --unsafe-fixes` to redirect the sole call site while preserving the wrapper definition. Removing the resulting unreferenced wrapper definition remains an explicit opt-in plan (`untangle/unreferenced` with `confirm_delete: true`).
+
+For wrappers where call redirection cannot be proven safe, run `uvx xpd@latest check --plan --format json` to inspect the structured `RefactorBrief` plan and the caller location.

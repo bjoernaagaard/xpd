@@ -95,6 +95,28 @@ impl<'m> ModuleImportGraph<'m> {
         &self.importers[module]
     }
 
+    /// Whether `from` can reach `target` through eager or package import edges.
+    pub(super) fn reaches(&self, from: usize, target: usize) -> bool {
+        if from == target {
+            return true;
+        }
+        let mut visited = vec![false; self.modules.len()];
+        let mut queue = std::collections::VecDeque::from([from]);
+        visited[from] = true;
+        while let Some(node) = queue.pop_front() {
+            for &next in self.imports[node].keys() {
+                if next == target {
+                    return true;
+                }
+                if !visited[next] {
+                    visited[next] = true;
+                    queue.push_back(next);
+                }
+            }
+        }
+        false
+    }
+
     /// Strongly connected eager import cycles as sorted module index groups.
     pub(super) fn cycle_groups(&self) -> Vec<Vec<usize>> {
         let mut state = Tarjan {

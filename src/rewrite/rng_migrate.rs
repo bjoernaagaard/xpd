@@ -181,6 +181,36 @@ pub(crate) fn scope_rng_migrate(
     Some(edits)
 }
 
+fn generator_parameter(
+    scope: &Node<'_>,
+    source: &str,
+    var_name: &str,
+    np: &str,
+) -> Option<Replacement> {
+    let params = scope.field("parameters")?;
+    let close = params.range().end.checked_sub(1)?;
+    let annotation = format!("{var_name}: {np}.random.Generator | None = None");
+    let (offset, text) = if let Some(kwargs) = params
+        .named_children()
+        .find(|p| p.kind() == "dictionary_splat_pattern" || p.text().starts_with("**"))
+    {
+        (kwargs.range().start, format!("{annotation}, "))
+    } else {
+        let prefix = if !params.named_children().any(|c| c.kind() != "comment") {
+            ""
+        } else if source[..close].trim_end().ends_with(',') {
+            " "
+        } else {
+            ", "
+        };
+        (close, format!("{prefix}{annotation}"))
+    };
+    Some(Replacement {
+        range: offset..offset,
+        text,
+    })
+}
+
 /// Translates every legacy `np.random.*` call in `matched`'s scope using explicit plan parameters.
 pub(crate) fn migrate_scope_rng_with_params(
     matched: &Node<'_>,
@@ -229,14 +259,7 @@ pub(crate) fn migrate_scope_rng_with_params(
             text: format!("{var_name} = {np}.random.default_rng({seed_expr})"),
         });
     } else if mode == RngScopeMode::Param && scope.kind() == "function_definition" {
-        let params = scope.field("parameters")?;
-        let close = params.range().end.checked_sub(1)?;
-        let has_params = params.named_children().any(|c| c.kind() != "comment");
-        let prefix = if has_params { ", " } else { "" };
-        edits.push(Replacement {
-            range: close..close,
-            text: format!("{prefix}{var_name}: {np}.random.Generator | None = None"),
-        });
+        edits.push(generator_parameter(&scope, source, var_name, &np)?);
         let insert_node = body_insertion_point(&scope)?;
         let indent = indent_of(source, &insert_node)?;
         let offset = insert_node.range().start;

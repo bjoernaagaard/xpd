@@ -2,4 +2,5 @@
 
 pub(crate) mod files;
 pub(crate) mod python_workspace;
+pub(crate) mod symbol_rename;
 pub(crate) mod untangle_fixes;

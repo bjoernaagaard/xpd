@@ -8,6 +8,7 @@ mod javascript_symbols;
 mod module_graph;
 mod python_facts;
 mod redundancy;
+pub(crate) mod reexport;
 mod rust_graph;
 mod symbol_reach;
 
@@ -42,11 +43,28 @@ pub(super) enum UntangleKind {
     SingleUseModule,
     SingleUseWrapper,
     DuplicateDefinition,
+    PrivateImportReexport,
 }
 
 /// Whether `(callee_leaf, kw_name)` is exempt from `untangle/default-argument`.
 pub(crate) fn is_explicit_default_kwarg(callee_leaf: &str, kw_name: &str) -> bool {
     redundancy::is_explicit_default_kwarg(callee_leaf, kw_name)
+}
+
+/// Recompute the definition facts that drive unreferenced diagnostics. No caller
+/// graph can make a removed definition eligible again. Check all surviving names
+/// in order, since a different definition may move onto the old line.
+pub(crate) fn verify_definition_removal(before: &str, after: &str, line: usize) -> bool {
+    let mut expected = python_facts::definitions(&crate::syntax::parse(before));
+    let Some(index) = expected.iter().position(|def| def.line == line) else {
+        return false;
+    };
+    expected.remove(index);
+    let remaining = python_facts::definitions(&crate::syntax::parse(after));
+    expected
+        .iter()
+        .map(|def| &def.name)
+        .eq(remaining.iter().map(|def| &def.name))
 }
 
 /// Cached per-file syntax and graph facts for Stage B `xpd check` workspace rules.
@@ -237,6 +255,7 @@ fn findings_to_diagnostics(findings: Vec<Finding>) -> Vec<WorkspaceDiagnostic> {
                 UntangleKind::SingleUseModule => "single-use-module",
                 UntangleKind::SingleUseWrapper => "single-use-wrapper",
                 UntangleKind::DuplicateDefinition => "duplicate-definition",
+                UntangleKind::PrivateImportReexport => "private-import-reexport",
             };
             let places = finding
                 .places
