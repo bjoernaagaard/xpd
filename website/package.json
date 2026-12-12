@@ -9,7 +9,7 @@
     "rules": "node scripts/rules.mjs",
     "reference": "node scripts/reference.mjs",
     "dev": "node scripts/generate.mjs && next dev",
-    "build": "node scripts/generate.mjs && next build && node scripts/legacy-redirects.mjs && node scripts/check-links.mjs",
+    "build": "node scripts/check-version.mjs --source && node scripts/generate.mjs && next build && node scripts/legacy-redirects.mjs && node scripts/check-links.mjs && node scripts/check-version.mjs",
     "typecheck": "next typegen && tsc --noEmit"
   },
   "dependencies": {
@@ -29,6 +29,7 @@
     "@types/node": "26.6.11",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
+    "node-html-parser": "9.0.20",
     "postcss": "8.5.34",
     "tailwindcss": "4.3.5",
     "typescript": "7.0.2"
