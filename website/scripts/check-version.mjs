@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { globSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { parse } from 'node-html-parser';
@@ -60,6 +60,14 @@ async function main() {
     checkLaunches();
   } else {
     const version = values.live ? await publishedVersion() : packageVersion();
+    if (!values.live) {
+      const pages = globSync(root + '/website/out/rules/*/*/index.html');
+      assert.ok(pages.length, 'Missing generated rule pages');
+      for (const page of pages) {
+        const bare = readFileSync(page, 'utf8').match(/<code>xpd (?:check|find|plan|equiv)\b/);
+        assert.ok(!bare, page + ': use uvx xpd@latest in rule examples');
+      }
+    }
     if (values.release) assert.equal(version, packageVersion(), 'Published version differs from release');
     for (const path of ['/', reference, '/mcp/']) {
       const url = 'https://' + tool + '.dynd.ai' + path;
