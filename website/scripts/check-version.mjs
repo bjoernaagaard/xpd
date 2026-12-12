@@ -20,12 +20,11 @@ function checkLaunches() {
   for (const file of files.filter(Boolean)) {
     const lines = readFileSync(resolve(root, file), 'utf8').split('\n');
     for (const [i, line] of lines.entries()) {
-      if (/\buvx\s+xp[dov]\b(?!@latest\b)|^(?:\$ )?xp[dov] (?:check|fix|audit|find|look|quest|workflow|provider|mcp|sidecar|commands|catalog|book|init|map|plan|apply-plan|equiv|skill|index|completions)\b/.test(line)) {
-        throw new Error(file + ':' + (i + 1) + ': use uvx <tool>@latest for ' + line);
+      if (/\bxp[dov]@\d|\buvx\s+xp[dov]\b(?!@latest\b)|^(?:\$ )?xp[dov] (?:check|fix|audit|find|look|quest|workflow|provider|mcp|sidecar|commands|catalog|book|init|map|plan|apply-plan|equiv|skill|index|completions)\b/.test(line)) {
+        throw new Error('Invalid launch in ' + file + ':' + (i + 1) + ': use uvx <tool>@latest for ' + line);
       }
     }
   }
-
 }
 
 function checkPage(html, path, version) {
@@ -33,7 +32,7 @@ function checkPage(html, path, version) {
   const badges = doc.querySelectorAll('a[href="/"] span').filter(span => span.previousElementSibling?.text === tool);
   assert.ok(badges.length, path + ': missing version badge');
   for (const badge of badges) assert.equal(badge.text.trim(), 'v' + version, path + ': version badge expected v' + version + ', got ' + badge.text.trim());
-  if (path === reference) {
+  if (path === reference || path === '/mcp/') {
     const mentions = doc.querySelectorAll('p').flatMap(p =>
       [...p.text.matchAll(new RegExp('\\b' + tool + ' v?(\\d+\\.\\d+\\.\\d+[^\\s,)]*)', 'g'))].map(m => m[1].replace(/\.$/, '')));
     assert.ok(mentions.length, path + ': missing CLI version');
@@ -41,16 +40,27 @@ function checkPage(html, path, version) {
   }
 }
 
-if (import.meta.main) {
+async function publishedVersion() {
+  const response = await fetch('https://pypi.org/pypi/' + tool + '/json', {
+    headers: { 'Cache-Control': 'no-cache' }, signal: AbortSignal.timeout(15000),
+  });
+  assert.ok(response.ok, 'PyPI returned HTTP ' + response.status);
+  const { info } = await response.json();
+  const launched = run('uvx', [tool + '@latest', '--version']);
+  assert.equal(launched.split(/\s+/)[1], info.version, tool + ' PyPI ' + info.version + ', uvx reported ' + launched);
+  return info.version;
+}
+
+async function main() {
   const { values } = parseArgs({ options: {
     source: { type: 'boolean' }, live: { type: 'boolean' }, release: { type: 'boolean' },
   } });
   if (values.source) {
     checkLaunches();
   } else {
-    const version = values.live ? run('uvx', [tool + '@latest', '--version']).split(/\s+/)[1] : packageVersion();
+    const version = values.live ? await publishedVersion() : packageVersion();
     if (values.release) assert.equal(version, packageVersion(), 'Published version differs from release');
-    for (const path of ['/', reference]) {
+    for (const path of ['/', reference, '/mcp/']) {
       const url = 'https://' + tool + '.dynd.ai' + path;
       if (values.live) {
         for (const headers of [{ 'Cache-Control': 'no-cache' }, {}]) {
@@ -65,3 +75,8 @@ if (import.meta.main) {
     console.log(tool, version, values.live ? 'public pages verified' : 'built pages verified');
   }
 }
+
+if (import.meta.main) main().catch(error => {
+  console.error(tool, error.message);
+  process.exitCode = 1;
+});
