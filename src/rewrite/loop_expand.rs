@@ -61,6 +61,18 @@ fn format_if_clause(
     Some(format!("if (\n{target_indent}{body}\n{indent}{pad_str}):"))
 }
 
+fn flattened_group<'t>(expr: &Node<'t>, body: &Node<'t>) -> Option<Node<'t>> {
+    let inner = expr.named_children().last()?;
+    if expr.kind() != "list_comprehension"
+        || body.kind() != "identifier"
+        || inner.kind() != "for_in_clause"
+        || inner.field("left")?.text() != body.text()
+    {
+        return None;
+    }
+    inner.field("right").filter(|n| n.kind() == "identifier")
+}
+
 pub(super) fn inline_loop(
     index: &FileIndex<'_>,
     expr: &Node<'_>,
@@ -111,6 +123,14 @@ pub(super) fn inline_loop(
     }
     if loops == 0 || (matches!(rewrite, StructuralFix::NestedLoop) && loops == 1) {
         return None;
+    }
+    if loops > 1
+        && let Some(group) = flattened_group(expr, &body)
+    {
+        let iterable = renamed(&group, &names, source);
+        let pad = "    ".repeat(lines.len() - 1);
+        *lines.last_mut()? = format!("{pad}{result}.extend({iterable})");
+        return Some(lines);
     }
     let pad = "    ".repeat(lines.len());
     let expression = |n: &Node<'_>| {

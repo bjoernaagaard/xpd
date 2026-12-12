@@ -25,15 +25,6 @@ mod next_step;
 /// Maximum regression entries printed inline in text mode.
 const MAX_TEXT_REGRESSIONS: usize = 20;
 
-/// Temporary directory removed automatically when dropped.
-struct ScratchDir(PathBuf);
-
-impl Drop for ScratchDir {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
-}
-
 /// Options controlling read-only static audit mode.
 #[derive(Debug)]
 pub(crate) struct AuditOptions {
@@ -227,11 +218,26 @@ fn at_commit<T>(
     )
     .with_context(|| format!("{commit} names no commit"))?;
     let resolved = resolved.trim();
-    let scratch =
-        ScratchDir(std::env::temp_dir().join(format!("xpd-audit-{}", std::process::id())));
-    let tree = scratch.0.join("tree");
-    fs::create_dir_all(&tree).with_context(|| format!("cannot create {}", tree.display()))?;
-    let index = scratch.0.join("index");
+    let scratch = tempfile::Builder::new().prefix("xpd-audit-").tempdir()?;
+    let tree = scratch.path().join("tree");
+    fs::create_dir(&tree).with_context(|| format!("cannot create {}", tree.display()))?;
+    let initialized = std::process::Command::new("git")
+        .current_dir(&tree)
+        .env_remove("GIT_DIR")
+        .env_remove("GIT_WORK_TREE")
+        .env_remove("GIT_COMMON_DIR")
+        .env_remove("GIT_OBJECT_DIRECTORY")
+        .env_remove("GIT_INDEX_FILE")
+        .args(["init", "--quiet", "--template="])
+        .output()
+        .context("cannot initialize audit snapshot")?;
+    if !initialized.status.success() {
+        anyhow::bail!(
+            "cannot initialize audit snapshot: {}",
+            String::from_utf8_lossy(&initialized.stderr)
+        );
+    }
+    let index = scratch.path().join("index");
     let env: [(&str, &OsStr); 1] = [("GIT_INDEX_FILE", index.as_os_str())];
     git::output_with(top, &["read-tree", resolved], &env)?;
     let prefix = format!("--prefix={}/", tree.display());
