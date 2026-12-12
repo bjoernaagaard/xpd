@@ -8,7 +8,7 @@ def positive_total(values: list[int], offset: int) -> int:
 ```
 
 ```console
-$ xpd audit clean.py --strict-clean --format json | jq -c '{schema_version, strict_clean, issues: .totals.check_issues}'
+$ uvx xpd@latest audit clean.py --strict-clean --format json | jq -c '{schema_version, strict_clean, issues: .totals.check_issues}'
 {"schema_version":1,"strict_clean":true,"issues":0}
 ```
 

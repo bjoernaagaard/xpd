@@ -201,7 +201,7 @@ impl Catalog {
             let modules = pack::selector_modules(selector, installed)?;
             if modules.is_empty() && !catalog.knows_selector(selector) {
                 bail!(
-                    "no rule or package is named {selector}. Run `xpd find \"<query>\" --kind rule` to search rules"
+                    "no rule or package is named {selector}. Run `uvx xpd@latest find \"<query>\" --kind rule` to search rules"
                 );
             }
             selected.extend(modules);
@@ -419,7 +419,7 @@ impl Catalog {
         for selector in &filters.rules {
             if !self.knows_selector(selector) {
                 bail!(
-                    "no rule or package is named {selector}. Run `xpd find \"<query>\" --kind rule` to search rules"
+                    "no rule or package is named {selector}. Run `uvx xpd@latest find \"<query>\" --kind rule` to search rules"
                 );
             }
         }

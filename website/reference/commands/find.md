@@ -1,9 +1,9 @@
-Run `xpd find "<task>"` before choosing a library function to search xpd's bundled library symbols, rules, worked recipes, and playbooks without installing those libraries. Pass an exact dotted name (such as `xpd find pandas.DataFrame.merge`, or force with `--exact`) to print the full signature, members, and guarding rules without loading the embedding model.
+Run `uvx xpd@latest find "<task>"` before choosing a library function to search xpd's bundled library symbols, rules, worked recipes, and playbooks without installing those libraries. Pass an exact dotted name (such as `uvx xpd@latest find pandas.DataFrame.merge`, or force with `--exact`) to print the full signature, members, and guarding rules without loading the embedding model.
 
 ## Examples
 
 ```console
-$ xpd find "rounded bars" --kind recipe --format text
+$ uvx xpd@latest find "rounded bars" --kind recipe --format text
 Recipes
 plotly/recipe/rounded-bars [recipe] [installed 7.1]
 Rounded Bars
@@ -14,7 +14,7 @@ Round to nearest integer towards zero.
 ```
 
 ```console
-$ xpd find "improve my charts" --kind recipe --format text
+$ uvx xpd@latest find "improve my charts" --kind recipe --format text
 Recipes
 xpd/recipe/plotly-chart [recipe]
 ...

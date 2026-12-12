@@ -1,3 +1,5 @@
+import assert from 'node:assert/strict';
+import { packageVersion } from './check-version.mjs';
 
 import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
@@ -8,7 +10,7 @@ import { parseMarkdown } from '../src/markdown.mjs';
 import { exampleRunner } from './examples.mjs';
 import { generateMcpReference } from './mcp-reference.mjs';
 import { generateCommandReference } from './command-reference.mjs';
-import { buildXpd, run as exec } from './exec.mjs';
+import { buildXpd, run } from './exec.mjs';
 
 const website = join(dirname(fileURLToPath(import.meta.url)), '..');
 const repository = join(website, '..');
@@ -17,21 +19,21 @@ const docs = join(website, 'src', 'content', 'docs');
 const venv = join(website, '.mcp-venv');
 const PYTHON_VERSION = '3.14';
 
-const run = (command, args, options = {}) => exec(command, args, { cwd: repository, ...options });
+const runInRepository = (command, args, options = {}) => run(command, args, { cwd: repository, ...options });
 
 const SAMPLE_LIBRARIES = ['pandas==3.1.1', 'pyarrow==26.0.1', 'scikit-learn==1.9.1', 'joblib==1.6.0', 'numpy==2.5.5', 'plotly==7.1.0'].map((pin) =>
   process.env.XPD_NEWEST_LIBRARIES ? pin.split('==')[0] : pin,
 );
 
 function serverPython() {
-  run('uv', ['venv', '--quiet', '--allow-existing', '--python', PYTHON_VERSION, venv]);
-  run('uv', ['pip', 'install', '--quiet', '--upgrade', '--python', venv, ...SAMPLE_LIBRARIES]);
+  runInRepository('uv', ['venv', '--quiet', '--allow-existing', '--python', PYTHON_VERSION, venv]);
+  runInRepository('uv', ['pip', 'install', '--quiet', '--upgrade', '--python', venv, ...SAMPLE_LIBRARIES]);
   return join(venv, process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
 }
 
 function mcpListing(xpd, python) {
   return JSON.parse(
-    run(python, [join(website, 'scripts', 'mcp_listing.py')], {
+    runInRepository(python, [join(website, 'scripts', 'mcp_listing.py')], {
       env: { ...process.env, XPD_BIN: xpd },
       stdio: ['ignore', 'pipe', 'ignore'],
     }),
@@ -50,7 +52,7 @@ export async function generateReference(xpd) {
   const python = serverPython();
   const exampleIds = new Set();
   const examples = exampleRunner({ repository, xpd, python, pythonPath: join(repository, 'python') });
-  const commands = JSON.parse(run(xpd, ['commands']));
+  const commands = JSON.parse(runInRepository(xpd, ['commands']));
   const commandFolder = join(authored, 'commands');
 
   const flagsOf = new Map(
@@ -66,7 +68,7 @@ export async function generateReference(xpd) {
     const spellings = [...canonical].filter(([, command]) => command === name).map(([spelling]) => new RegExp(`\\b${spelling}\\b`));
     const ranIt = options?.tool
       ? page.tools.includes(options.tool)
-      : page.commands.some((command) => spellings.some((spelling) => spelling.test(command)));
+      : page.commands.some((command) => spellings.some((spelling) => spelling.test(command.replaceAll('uvx xpd@latest', 'xpd'))));
     if (ranIt === Boolean(NO_EXAMPLE[name])) {
       examples.report(ranIt ? `${file} runs an example of ${name}, so take ${name} out of NO_EXAMPLE` : `${file} needs an example that runs ${name}`);
     }
@@ -77,7 +79,7 @@ export async function generateReference(xpd) {
   function unknownFlags(source, pageCommand) {
     const problems = [];
     const check = (snippet, context) => {
-      const words = snippet.replace(/^\$\s+/, '').replace(/^uvx\s+/, '').split(/\s+/);
+      const words = snippet.replace(/^\$\s+/, '').replace(/^uvx\s+/, '').replace(/^xpd@latest\b/, 'xpd').split(/\s+/);
       if (words[0] !== 'xpd') return;
       let name = 'xpd';
       for (const word of words.slice(1)) {
@@ -101,7 +103,7 @@ export async function generateReference(xpd) {
         continue;
       }
       for (const [, span] of line.matchAll(/`([^`]+)`/g)) {
-        if (span.startsWith('xpd ') || span.startsWith('uvx xpd ')) check(span, `\`${span}\``);
+        if (span.startsWith('xpd ') || span.startsWith('uvx xpd ') || span.startsWith('uvx xpd@latest ')) check(span, `\`${span}\``);
         else if (pageCommand && /^--[a-z][a-z0-9-]*$/.test(span.split(/[ =]/)[0])) {
           const flag = span.split(/[ =]/)[0];
           if (!builtinFlags.has(flag) && !flagsOf.get(pageCommand).has(flag)) problems.push(`${flag} in \`${span}\``);
@@ -114,6 +116,11 @@ export async function generateReference(xpd) {
   const flagProblems = [];
   const exampleTasks = [];
   const mcp = mcpListing(xpd, python);
+  const version = runInRepository(xpd, ['--version']).trim().replace(/^xpd /, '');
+  console.log(xpd, version);
+  const expected = packageVersion();
+  assert.equal(version.split(' ')[0], expected, 'CLI version');
+  assert.equal(mcp.server.version, version, 'MCP server version');
   const checkFlags = (source, markdown, name) => {
     const file = relative(repository, source);
     flagProblems.push(...unknownFlags(markdown, name).map((problem) => `${file}: ${problem}`));
@@ -123,7 +130,7 @@ export async function generateReference(xpd) {
     commandFolder,
     commandsOut: join(docs, 'commands'),
     serverHelp: mcp.help,
-    version: run(xpd, ['--version']).trim().replace(/^xpd /, ''),
+    version,
     checkExample: async (source, markdown, name) => {
       checkFlags(source, markdown, name);
       exampleTasks.push(() => runExamples(source, name));

@@ -3,7 +3,7 @@ title: Audit a repository
 description: Run a read-only static audit across xpd check diagnostics and --since git regression deltas.
 ---
 
-Run `xpd audit` (or `xpd check --audit`, `--strict-clean`, or `--since`) to roll up `xpd check` diagnostics and `--since` git regression deltas into one read-only report without executing project code. For recorded data-science review workflows and ledger debt, use `xpo audit`.
+Run `uvx xpd@latest audit` (or `uvx xpd@latest check --audit`, `--strict-clean`, or `--since`) to roll up `xpd check` diagnostics and `--since` git regression deltas into one read-only report without executing project code. For recorded data-science review workflows and ledger debt, use `xpo audit`.
 
 ```mermaid
 flowchart LR
@@ -18,8 +18,8 @@ flowchart LR
 `xpd audit` runs the static linter (including the `optimize`, `harden`, and `untangle` rule packs). Terminal runs print a summary, and piped runs print versioned JSON (`schema_version: 1`).
 
 ```sh
-xpd audit src/
-xpd audit src/ --format json
+uvx xpd@latest audit src/
+uvx xpd@latest audit src/ --format json
 ```
 
 | Flag | Purpose |
@@ -34,9 +34,9 @@ xpd audit src/ --format json
 Use `--since` with `--fail-on-regression` in CI or local pre-push checks to block newly introduced issues while leaving pre-existing technical debt visible without breaking builds.
 
 ```sh
-xpd audit src/ --since origin/main --fail-on-regression
+uvx xpd@latest audit src/ --since origin/main --fail-on-regression
 ```
 
-`xpd audit --since` checks out the baseline commit once into a temporary index, compares linter issue multisets, and reports both `new` and `resolved` counts.
+`uvx xpd@latest audit --since` checks out the baseline commit once into a temporary index, compares linter issue multisets, and reports both `new` and `resolved` counts.
 
 See [`xpd audit`](../../commands/audit/) and [`xpd check`](../../commands/check/) for the full flag list and exit status.

@@ -305,7 +305,7 @@ fn workspace_brief(workspace: &Workspace, issue: &crate::report::Issue) -> (Stri
     let FixPlanSpec::RefactorBrief { contract, verify } = spec else {
         unreachable!("both arms build a refactor brief");
     };
-    let verify = verify.unwrap_or_else(|| format!("xpd check . --rule {}", issue.id));
+    let verify = verify.unwrap_or_else(|| format!("uvx xpd@latest check . --rule {}", issue.id));
     (contract, verify)
 }
 

@@ -3,14 +3,14 @@ Use `xpd mcp` to give a coding agent xpd's tools, rule resources, embedded skill
 ## Examples
 
 ```sh
-claude mcp add xpd -- uvx xpd mcp
-uvx xpd mcp --transport http --port 8000
+claude mcp add xpd -- uvx xpd@latest mcp
+uvx xpd@latest mcp --transport http --port 8000
 ```
 
 Set `XPD_MCP_AUTH_TOKEN` when binding `--transport http` to a non-loopback `--host`.
 
 ```console
-$ xpd mcp --help
+$ uvx xpd@latest mcp --help
 Start the native Rust MCP server (stdio by default, or Streamable HTTP with `--transport http`)
 
 Usage: xpd mcp [OPTIONS]

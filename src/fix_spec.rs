@@ -324,7 +324,7 @@ pub(crate) fn optimize_refactor_brief(rule: &str) -> FixPlanSpec {
     };
     FixPlanSpec::RefactorBrief {
         contract: contract.to_owned(),
-        verify: Some("xpd check <file> --rule optimize".to_owned()),
+        verify: Some("uvx xpd@latest check <file> --rule optimize".to_owned()),
     }
 }
 
@@ -342,6 +342,6 @@ pub(crate) fn rule_refactor_brief(id: &crate::rule_id::RuleId, message: &str) ->
     };
     FixPlanSpec::RefactorBrief {
         contract,
-        verify: Some(format!("xpd check <file> --rule {id}")),
+        verify: Some(format!("uvx xpd@latest check <file> --rule {id}")),
     }
 }

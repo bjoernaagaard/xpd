@@ -11,7 +11,7 @@ def join_frames(a: pd.DataFrame, b: pd.DataFrame) -> pd.DataFrame:
 ```
 
 ```console
-$ xpd plan merge.py --format json | jq -c '{total_plans, rule: .plans[0].rule}'
+$ uvx xpd@latest plan merge.py --format json | jq -c '{total_plans, rule: .plans[0].rule}'
 {"total_plans":1,"rule":"pandas/merge-without-validate"}
 ```
 

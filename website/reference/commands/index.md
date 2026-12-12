@@ -9,7 +9,7 @@ def daily_drawdown(pnl: list[float], window: int = 20) -> float:
 ```
 
 ```console
-$ xpd index mykit.py --format json | jq -c '{schema_version, package, entries}'
+$ uvx xpd@latest index mykit.py --format json | jq -c '{schema_version, package, entries}'
 {"schema_version":2,"package":"mykit","entries":1}
 ```
 

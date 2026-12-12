@@ -14,7 +14,7 @@ metadata:
   fixPlan:
     kind: refactorBrief
     contract: Replace row-by-row iterrows() loop with vectorized column operations on the DataFrame.
-    verify: xpd equiv
+    verify: uvx xpd@latest equiv
 ---
 id: row-loop
 language: python
@@ -75,7 +75,7 @@ metadata:
   fixPlan:
     kind: refactorBrief
     contract: Replace row-by-row DataFrame iteration with vectorized column operations.
-    verify: xpd equiv
+    verify: uvx xpd@latest equiv
 ---
 id: row-loop
 language: python
@@ -101,4 +101,4 @@ metadata:
   fixPlan:
     kind: refactorBrief
     contract: Replace index-by-index range(len(df)) loop with vectorized column operations.
-    verify: xpd equiv
+    verify: uvx xpd@latest equiv

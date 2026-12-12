@@ -1,4 +1,4 @@
-Run `xpd equiv old.py new.py` (or `xpd equiv script.py --since HEAD` for an in-place edit) to prove two Python scripts leave an equal `result` variable. Each script executes in an isolated Python process using the project's environment, and DataFrames and Series are compared with `pandas.testing` (other values with `numpy.testing`).
+Run `uvx xpd@latest equiv old.py new.py` (or `uvx xpd@latest equiv script.py --since HEAD` for an in-place edit) to prove two Python scripts leave an equal `result` variable. Each script executes in an isolated Python process using the project's environment, and DataFrames and Series are compared with `pandas.testing` (other values with `numpy.testing`).
 
 ```mermaid
 flowchart LR
@@ -12,9 +12,9 @@ flowchart LR
 ## Examples
 
 ```console
-$ xpd equiv samples/equiv/old.py samples/equiv/new.py
+$ uvx xpd@latest equiv samples/equiv/old.py samples/equiv/new.py
 {"equivalent": true}
-$ xpd equiv samples/equiv/old.py samples/equiv/wrong.py
+$ uvx xpd@latest equiv samples/equiv/old.py samples/equiv/wrong.py
 {"equivalent": false, "detail": "DataFrame.iloc[:, 2] (column name=\"w\") are different\n\nDataFrame.iloc[:, 2] (column name=\"w\") values are different (100.0 %)\n[index]: [0, 1, 2]\n[left]:  [2, 4, 6]\n[right]: [3, 6, 9]"}
 ```
 
@@ -24,7 +24,7 @@ Compare an edited file directly against a git commit with `--since`:
 $ git init -q work && cp samples/equiv/old.py work/report.py && git -C work add report.py
 $ git -C work -c user.name=xpd -c user.email=xpd@example.com -c commit.gpgsign=false commit -qm "Add the report"
 $ cp samples/equiv/new.py work/report.py
-$ xpd equiv work/report.py --since HEAD
+$ uvx xpd@latest equiv work/report.py --since HEAD
 {"equivalent": true}
 ```
 

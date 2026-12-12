@@ -5,7 +5,7 @@ sidebar:
   order: 4
 ---
 
-Point your editor's LSP client at `xpd lsp` to receive diagnostics, quick fixes, and rule documentation on hover as you type. `xpd lsp` runs inside the compiled Rust binary over stdio and needs no Python runtime.
+Point your editor's LSP client at `uvx xpd@latest lsp` to receive diagnostics, quick fixes, and rule documentation on hover as you type. `uvx xpd@latest lsp` runs inside the compiled Rust binary over stdio and needs no Python runtime.
 
 ```mermaid
 sequenceDiagram
@@ -21,7 +21,7 @@ sequenceDiagram
 
 ## Set up an editor
 
-Install `xpd` on `PATH` as [Get started](../../#install) shows, then configure your editor.
+Put `uvx` on the editor's `PATH` as [Get started](../../#install) describes.
 
 | Editor | Launcher | Fix all safe issues |
 | --- | --- | --- |
@@ -37,7 +37,7 @@ Add the block below to `init.lua` for Neovim 0.11 or newer. Use `K` for hover he
 
 ```lua title="init.lua"
 vim.lsp.config('xpd', {
-  cmd = { 'xpd', 'lsp' },
+  cmd = { 'uvx', 'xpd@latest', 'lsp' },
   filetypes = { 'python' },
   root_markers = { 'pyproject.toml', '.git' },
   init_options = { unsafeFixes = false },
@@ -55,8 +55,8 @@ Add `xpd` to `languages.toml` (global or `.helix/`). Keep your existing Python s
 
 ```toml title="languages.toml"
 [language-server.xpd]
-command = "xpd"
-args = ["lsp"]
+command = "uvx"
+args = ["xpd@latest", "lsp"]
 config = { unsafeFixes = false }
 
 [[language]]
@@ -118,11 +118,11 @@ impl zed::Extension for Xpd {
         worktree: &zed::Worktree,
     ) -> Result<zed::Command> {
         let command = worktree
-            .which("xpd")
-            .ok_or("xpd is not on PATH. Install it with: uv tool install xpd")?;
+            .which("uvx")
+            .ok_or("Install uv and add uvx to PATH")?;
         Ok(zed::Command {
             command,
-            args: vec!["lsp".into()],
+            args: vec!["xpd@latest".into(), "lsp".into()],
             env: worktree.shell_env(),
         })
     }
@@ -162,8 +162,8 @@ Install the [Generic LSP Client](https://marketplace.visualstudio.com/items?item
 
 ```json title="settings.json"
 {
-  "glspc.serverCommand": "xpd",
-  "glspc.serverCommandArguments": ["lsp"],
+  "glspc.serverCommand": "uvx",
+  "glspc.serverCommandArguments": ["xpd@latest", "lsp"],
   "glspc.languageId": "python",
   "glspc.initializationOptions": { "unsafeFixes": false },
   "editor.codeActionsOnSave": { "source.fixAll.xpd": "explicit" }
@@ -174,14 +174,14 @@ Install the [Generic LSP Client](https://marketplace.visualstudio.com/items?item
 
 | Setting | Value |
 | --- | --- |
-| Command | `xpd lsp` over stdio |
+| Command | `uvx xpd@latest lsp` over stdio |
 | Languages | Python and every language named in project rules |
 | Settings | `{"unsafeFixes": false}` (or `{"xpd": {"unsafeFixes": true}}`) |
 | Exit code | `0` after `shutdown` and `exit`, `1` on unexpected disconnect |
 
 ## Code actions, hover, and cell files
 
-`xpd lsp` runs the same rules as [`xpd check`](../../commands/check/), respects `# ast-grep-ignore: <pack>/<rule>`, and links every diagnostic `codeDescription` to its rule page. Hover over any diagnostic to read the rule documentation inline. On file open and save, `xpd lsp` also publishes workspace-level structural diagnostics from the [`untangle`](../../rules/untangle/) rule pack (`untangle/import-cycle`, `untangle/orphaned-module`, and `untangle/single-use-module`).
+`uvx xpd@latest lsp` runs the same rules as [`xpd check`](../../commands/check/), respects `# ast-grep-ignore: <pack>/<rule>`, and links every diagnostic `codeDescription` to its rule page. Hover over any diagnostic to read the rule documentation inline. On file open and save, `uvx xpd@latest lsp` also publishes workspace-level structural diagnostics from the [`untangle`](../../rules/untangle/) rule pack (`untangle/import-cycle`, `untangle/orphaned-module`, and `untangle/single-use-module`).
 
 | Code action | Kind | Offered when |
 | --- | --- | --- |
@@ -209,7 +209,7 @@ workspace and venv lookup
 └── project rules    sgconfig.yml and xpd.yml (re-read on open, save, and YAML change)
 ```
 
-| Not provided by `xpd lsp` | Reason |
+| Not provided by `uvx xpd@latest lsp` | Reason |
 | --- | --- |
 | Completion, go-to-definition, rename, references | `xpd` lints syntax without cross-file type resolution |
 | Formatting | Use Ruff |

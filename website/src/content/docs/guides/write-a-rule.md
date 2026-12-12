@@ -15,7 +15,7 @@ flowchart LR
 
 ## Create a project rule
 
-Place `sgconfig.yml` and `rules/no-print.yml` in the project root, then run `xpd check` on `app.py`.
+Place `sgconfig.yml` and `rules/no-print.yml` in the project root, then run `uvx xpd@latest check` on `app.py`.
 
 ```yaml title="sgconfig.yml"
 ruleDirs:
@@ -49,7 +49,7 @@ logging.info("loaded")
 ```
 
 ```sh
-xpd check app.py --format text
+uvx xpd@latest check app.py --format text
 ```
 
 ## Scope rules to one library pack

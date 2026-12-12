@@ -52,7 +52,7 @@ pub(super) fn mcp_next_step(report: &AuditReport) -> Option<NextStep> {
     let paths = shell_words(&report.paths);
     if report.check.plan_only == blocking {
         return Some(NextStep::mcp(
-            format!("xpd plan {paths} --format json"),
+            format!("uvx xpd@latest plan {paths} --format json"),
             "fix_plan",
             json!({"paths": report.paths}),
             "Each plan names its rule, place, holes, evidence, and candidates. Fill every hole \
@@ -64,7 +64,7 @@ pub(super) fn mcp_next_step(report: &AuditReport) -> Option<NextStep> {
         ));
     }
     Some(NextStep::mcp(
-        format!("xpd check {paths} --fail-on warning --format json"),
+        format!("uvx xpd@latest check {paths} --fail-on warning --format json"),
         "check",
         json!({"paths": report.paths, "severity": "warning"}),
         "Fix every error and warning returned. Call `fix` (with `unsafe_fixes: true` after \
@@ -85,12 +85,12 @@ fn check_step(report: &AuditReport, paths: &str) -> Option<NextStep> {
         return Some(plan_step(paths));
     }
     Some(NextStep::cli(
-        format!("xpd check {paths} --fail-on warning --format json"),
+        format!("uvx xpd@latest check {paths} --fail-on warning --format json"),
         format!(
-            "Fix every error and warning it lists. Run `xpd fix {paths}` (or add `--unsafe`, \
-             or run `xpd plan {paths}` and `xpd apply-plan`) for automatic fixes. \
+            "Fix every error and warning it lists. Run `uvx xpd@latest fix {paths}` (or add `--unsafe`, \
+             or run `uvx xpd@latest plan {paths}` and `uvx xpd@latest apply-plan`) for automatic fixes. \
              Keep a warning only when the code is right as written, with `# ast-grep-ignore: <pack>/<rule>` \
-             on the line above. Then run `xpd audit {paths} --strict-clean --format json` again."
+             on the line above. Then run `uvx xpd@latest audit {paths} --strict-clean --format json` again."
         ),
     ))
 }
@@ -98,15 +98,15 @@ fn check_step(report: &AuditReport, paths: &str) -> Option<NextStep> {
 /// Every finding left carries only a fix plan, so the next command lists the plans themselves.
 fn plan_step(paths: &str) -> NextStep {
     NextStep::cli(
-        format!("xpd plan {paths} --format json"),
+        format!("uvx xpd@latest plan {paths} --format json"),
         format!(
             "Each plan names its rule, place, holes, evidence and candidates. Fill every hole: \
              pick a candidate, or write the code a `refactor-brief` asks for so that its \
              `verify` command passes. Save the answers as \
              `{{\"answers\": [{{\"plan_id\": ..., \"file_sha256\": ..., \"params\": {{...}}}}]}}` \
-             and run `xpd apply-plan <answers.json> {paths}`. Keep a finding only when the code is \
+             and run `uvx xpd@latest apply-plan <answers.json> {paths}`. Keep a finding only when the code is \
              right as written, with `# ast-grep-ignore: <pack>/<rule>` on the line above. Then run \
-             `xpd audit {paths} --strict-clean --format json` again."
+             `uvx xpd@latest audit {paths} --strict-clean --format json` again."
         ),
     )
 }

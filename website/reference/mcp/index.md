@@ -1,7 +1,7 @@
-Start `xpd mcp` to expose xpd's full static linter, fixer, audit loop, structural mapper, package indexer, API/rule/recipe search, equivalence verifier, discovery gate, rule catalog resources, and workflow prompts over the [Model Context Protocol](https://modelcontextprotocol.io) (`2026-07-28`, built natively in Rust on `rmcp`). Every tool runs in-process inside the `xpd` binary with self-contained server instructions and structured `next` guidance, requiring no external skill files. See [`xpd mcp`](../commands/mcp/) for server flags.
+Start `uvx xpd@latest mcp` to expose xpd's full static linter, fixer, audit loop, structural mapper, package indexer, API/rule/recipe search, equivalence verifier, discovery gate, rule catalog resources, and workflow prompts over the [Model Context Protocol](https://modelcontextprotocol.io) (`2026-07-28`, built natively in Rust on `rmcp`). Every tool runs in-process inside the `xpd` binary with self-contained server instructions and structured `next` guidance, requiring no external skill files. See [`xpd mcp`](../commands/mcp/) for server flags.
 
 ```sh
-claude mcp add xpd -- uvx xpd mcp
+claude mcp add xpd -- uvx xpd@latest mcp
 ```
 
 ## How a call runs

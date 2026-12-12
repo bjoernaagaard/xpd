@@ -4,14 +4,14 @@ completion script of a shell, for every command and flag of the installed xpd.
 ## Examples
 
 ```sh
-xpd completions bash > ~/.local/share/bash-completion/completions/xpd
-xpd completions zsh > "${fpath[1]}/_xpd"
+uvx xpd@latest completions bash > ~/.local/share/bash-completion/completions/xpd
+uvx xpd@latest completions zsh > "${fpath[1]}/_xpd"
 ```
 
 The script starts like this.
 
 ```console
-$ xpd completions bash | head -n 2
+$ uvx xpd@latest completions bash | head -n 2
 _xpd() {
     local i cur prev opts cmd
 ```

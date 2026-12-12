@@ -11,7 +11,7 @@ def join_frames(a: pd.DataFrame, b: pd.DataFrame) -> pd.DataFrame:
 ```
 
 ```console
-$ xpd plan merge.py --format json | jq '{answers: [{plan_id: .plans[0].plan_id, file_sha256: .plans[0].file_sha256, params: .plans[0].candidates[0]}]}' | xpd apply-plan - merge.py --format json | jq -c '{applied}'
+$ uvx xpd@latest plan merge.py --format json | jq '{answers: [{plan_id: .plans[0].plan_id, file_sha256: .plans[0].file_sha256, params: .plans[0].candidates[0]}]}' | uvx xpd@latest apply-plan - merge.py --format json | jq -c '{applied}'
 {"applied":1}
 ```
 

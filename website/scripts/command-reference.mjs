@@ -60,12 +60,12 @@ export async function generateCommandReference(commands, { repository, commandFo
     const prose = readAuthored(source);
     const topLevel = !slug.includes('/');
     if (topLevel && !prose.sections.some((section) => section.heading === 'Exit status')) {
-      throw new Error(`${relative(repository, source)} needs an "## Exit status" section`);
+      throw new Error(`Command page ${relative(repository, source)} needs an "## Exit status" section`);
     }
     await checkExample(source, prose.source, command.name);
 
     const lead = prose.intro.trim() || text(command.about);
-    const body = [lead, '', '## Usage', '', '```sh', command.usage, '```'];
+    const body = [lead, '', '## Usage', '', '```sh', command.usage.replace(/^xpd\b/, 'uvx xpd@latest'), '```'];
     if (command.aliases.length) {
       body.push('', `Aliases: ${command.aliases.map((alias) => code(command.name.replace(/\S+$/, alias))).join(', ')}.`);
     }

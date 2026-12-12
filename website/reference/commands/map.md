@@ -8,7 +8,7 @@ def positive_total(values: list[int], offset: int) -> int:
 ```
 
 ```console
-$ xpd map clean.py --format json | jq -c '{total_files, total_lines, total_statements}'
+$ uvx xpd@latest map clean.py --format json | jq -c '{total_files, total_lines, total_statements}'
 {"total_files":1,"total_lines":2,"total_statements":2}
 ```
 

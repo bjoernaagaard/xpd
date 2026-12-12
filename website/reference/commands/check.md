@@ -12,7 +12,7 @@ flowchart LR
 ## Examples
 
 ```console
-$ xpd check samples/bad.py --unsafe-fixes --format text
+$ uvx xpd@latest check samples/bad.py --unsafe-fixes --format text
 samples/bad.py:5:15: warning [pandas/row-loop] [plan] iterrows() builds a Series for every row. Compute on whole columns instead, such as df["a"] * df["w"]. When each row has to become a Python object, loop over itertuples() or to_dict("records").
 samples/bad.py:6:5: error [pandas/chained-assignment] [*] Chained assignment writes to a copy under copy-on-write, so the frame keeps its old values. Assign to df.loc[i, "a"] instead.
 samples/bad.py:7:1: info [pandas/no-inplace] [*] inplace=True gives no speedup and blocks chaining. Reassign instead.
@@ -22,7 +22,7 @@ xpd: 5 issues, 3 fixable with --fix --unsafe-fixes, 2 with a fix plan from --pla
 ```
 
 ```console
-$ xpd check samples/bad.py --format json | jq -c '{fixed, fixable, issue: .issues[1]}'
+$ uvx xpd@latest check samples/bad.py --format json | jq -c '{fixed, fixable, issue: .issues[1]}'
 {"fixed":0,"fixable":0,"issue":{"column":5,"file":"samples/bad.py","fix":"unsafe","line":6,"message":"Chained assignment writes to a copy under copy-on-write, so the frame keeps its old values. Assign to df.loc[i, \"a\"] instead.","package":"pandas","rule":"chained-assignment","severity":"error"}}
 ```
 
@@ -67,11 +67,11 @@ df = df[df["city"] != "Oslo"]
 ```
 
 ```console
-$ xpd check script.py --format text
+$ uvx xpd@latest check script.py --format text
 script.py:4:1: info [pandas/filter-ladder] df is filtered three or more times in a row, each time into itself, so every line leaves a half-filtered frame under the final name. Write one chain, as in df = df.loc[lambda d: ...].loc[lambda d: ...].loc[lambda d: ...].
 xpd: 1 issue, 1 more with --fix --unsafe-fixes
 $ printf '[tool.xpd]\nstyle = "strict"\n' > pyproject.toml
-$ xpd check script.py --format text
+$ uvx xpd@latest check script.py --format text
 script.py:4:1: warning [pandas/filter-ladder] df is filtered three or more times in a row, each time into itself, so every line leaves a half-filtered frame under the final name. Write one chain, as in df = df.loc[lambda d: ...].loc[lambda d: ...].loc[lambda d: ...].
 xpd: 1 issue, 1 more with --fix --unsafe-fixes
 ```

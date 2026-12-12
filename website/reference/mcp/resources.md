@@ -5,7 +5,7 @@ server offers only the rules of the package that is already chosen, so `rule` wi
 
 ## xpd://rules
 
-Every rule as a JSON list, with the same fields as `xpd catalog --format json` and without `doc`.
+Every rule as a JSON list, with the same fields as `uvx xpd@latest catalog --format json` and without `doc`.
 It lists the project's own rules as well, and reads them again after the project's
 `sgconfig.yml`, `xpd.yml` or a rule file has changed.
 

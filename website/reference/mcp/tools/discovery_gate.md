@@ -1,5 +1,5 @@
 Use `discovery_gate` after choosing a library with [`xpd find`](../../../commands/find/) and
-[`xpd find --exact`](../../../commands/find/), before any project code runs. It checks that the files call the chosen symbols
+[`uvx xpd@latest find --exact`](../../../commands/find/), before any project code runs. It checks that the files call the chosen symbols
 with names and keywords that xpd's index knows, and that the record of the choice is consistent.
 It reads the source and runs nothing.
 

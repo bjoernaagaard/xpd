@@ -3,7 +3,7 @@ title: Get started
 description: Install xpd, lint a pandas file, run a unified repository audit, and explore guides for ledgers, libraries, editors, and coding agents.
 ---
 
-Run `uvx xpd check .` in any Python project to find slow or broken library calls without importing or running your code, or run `uvx xpd check --audit .` for a read-only summary across linter rules, static review workflows, `--since` regression deltas, and recorded ledger debt.
+Run `uvx xpd@latest check .` in any Python project to find slow or broken library calls without importing or running your code, or run `uvx xpd@latest check --audit .` for a read-only summary across linter rules, static review workflows, `--since` regression deltas, and recorded ledger debt.
 
 ```mermaid
 flowchart LR
@@ -15,10 +15,10 @@ flowchart LR
 
 ## Install
 
-`xpd` requires Python 3.13 or newer. Install it once with [uv](https://docs.astral.sh/uv/getting-started/installation/), or replace `xpd` with `uvx xpd` in any command to run without installing.
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/). Use `uvx xpd@latest` to run the latest published release with Python 3.13 or newer.
 
 ```sh
-uv tool install --python '>=3.13' xpd
+uvx xpd@latest --version
 ```
 
 ## Check a sample file
@@ -39,10 +39,10 @@ for f in ["x.csv"]:
     out = pd.concat([out, pd.read_csv(f)])
 ```
 
-Run `xpd check bad.py`. Terminal runs print text, and piped runs print JSON (pass `--format text` in scripts when you want text).
+Run `uvx xpd@latest check bad.py`. Terminal runs print text, and piped runs print JSON (pass `--format text` in scripts when you want text).
 
 ```console
-$ xpd check bad.py --format text
+$ uvx xpd@latest check bad.py --format text
 bad.py:5:15: warning [pandas/row-loop] [plan] iterrows() builds a Series for every row. Compute on whole columns instead, such as df["a"] * df["w"]. When each row has to become a Python object, loop over itertuples() or to_dict("records").
 bad.py:6:5: error [pandas/chained-assignment] Chained assignment writes to a copy under copy-on-write, so the frame keeps its old values. Assign to df.loc[i, "a"] instead.
 bad.py:7:1: info [pandas/no-inplace] inplace=True gives no speedup and blocks chaining. Reassign instead.
@@ -64,7 +64,7 @@ Each diagnostic line names the location, severity, rule identifier, and replacem
 Safe fixes (`--fix`) preserve runtime behavior. Unsafe fixes (`--fix --unsafe-fixes`) can change behavior, so review the diff after applying them.
 
 ```console
-$ xpd check bad.py --fix --unsafe-fixes --format text
+$ uvx xpd@latest check bad.py --fix --unsafe-fixes --format text
 bad.py:5:15: warning [pandas/row-loop] [plan] iterrows() builds a Series for every row. Compute on whole columns instead, such as df["a"] * df["w"]. When each row has to become a Python object, loop over itertuples() or to_dict("records").
 bad.py:8:5: warning [pandas/merge-without-validate] [plan] This merge can silently duplicate rows. Prove the key unique first, or pass validate=.
 xpd: fixed 3, 2 issues, 2 with a fix plan from --plan

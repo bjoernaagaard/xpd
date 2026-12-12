@@ -3,7 +3,7 @@ List and filter bundled and workspace rules by package, severity, or category.
 ## Examples
 
 ```console
-$ xpd catalog --builtin --rule pandas/chained-assignment --format json | jq -c '.[0] | {package, rule, severity}'
+$ uvx xpd@latest catalog --builtin --rule pandas/chained-assignment --format json | jq -c '.[0] | {package, rule, severity}'
 {"package":"pandas","rule":"chained-assignment","severity":"error"}
 ```
 

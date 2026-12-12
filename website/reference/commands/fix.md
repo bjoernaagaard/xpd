@@ -11,7 +11,7 @@ def check_all(x, y):
 ```
 
 ```console
-$ xpd fix script.py --format json | jq -c '{fixed, remaining: (.issues | length)}'
+$ uvx xpd@latest fix script.py --format json | jq -c '{fixed, remaining: (.issues | length)}'
 {"fixed":1,"remaining":0}
 ```
 

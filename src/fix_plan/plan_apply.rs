@@ -215,7 +215,7 @@ fn load_verified_source(
     if let Some(expected_hash) = &answer.file_sha256 {
         ensure!(
             expected_hash == &item.file_sha256,
-            "{} changed since --plan was generated; re-run `xpd check --plan`",
+            "{} changed since --plan was generated; re-run `uvx xpd@latest check --plan`",
             item.file.display()
         );
     }
@@ -228,7 +228,7 @@ fn load_verified_source(
             fs::read_to_string(&disk).with_context(|| format!("cannot read {}", disk.display()))?;
         ensure!(
             sha256_hex(src.as_bytes()) == item.file_sha256,
-            "{} changed since --plan was generated; re-run `xpd check --plan`",
+            "{} changed since --plan was generated; re-run `uvx xpd@latest check --plan`",
             item.file.display()
         );
         originals.insert(disk.clone(), src.clone());

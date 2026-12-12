@@ -4,35 +4,35 @@ Read this file when running `xpd audit`, `xpd fix`, `xpd plan` / `xpd apply-plan
 `xpd index`, `xpd catalog`, built-in `optimize`/`harden`/`untangle` packs, `[tool.xpd]` settings,
 or `xpd equiv`.
 
-## Read-only audit gates (`xpd audit` / `xpd check --audit`)
+## Read-only audit gates (`xpd audit` / `uvx xpd@latest check --audit`)
 
 Audit mode aggregates `xpd check` diagnostics and `--since` regression deltas without executing
 project code. For recorded data-science review workflows and ledger debt, use `xpo audit`.
 
 | Question | Command | Fails (exit 1) when |
 | --- | --- | --- |
-| Is the tree clean? | `xpd audit <paths> --strict-clean --format json` | Any check error or warning remains. For authorized cleanup only, validate and follow `next.command` and `next.then` until `next` is `null`. |
-| Did changes add regressions? | `xpd audit <paths> --since <commit> --fail-on-regression --format json` | Net new check issues vs `<commit>`, or remaining check errors. |
+| Is the tree clean? | `uvx xpd@latest audit <paths> --strict-clean --format json` | Any check error or warning remains. For authorized cleanup only, validate and follow `next.command` and `next.then` until `next` is `null`. |
+| Did changes add regressions? | `uvx xpd@latest audit <paths> --since <commit> --fail-on-regression --format json` | Net new check issues vs `<commit>`, or remaining check errors. |
 
 Audit flags on `xpd check` (`--audit`, `--since`, `--strict-clean`, `--fail-on-regression`)
 conflict with `--fix`, `--review`, `--unsafe-fixes`, `--plan`, and `--apply-plan`.
 
 ## 3-mode fix contract
 
-1. **Safe automatic fixes**: `xpd fix <paths>` (or `xpd check <paths> --fix`) rewrites verified
+1. **Safe automatic fixes**: `uvx xpd@latest fix <paths>` (or `uvx xpd@latest check <paths> --fix`) rewrites verified
    behavior-preserving issues.
-2. **Unsafe automatic fixes**: `xpd fix <paths> --unsafe` (or
-   `xpd check <paths> --fix --unsafe-fixes`) adds rewrites that can change edge-case behavior;
+2. **Unsafe automatic fixes**: `uvx xpd@latest fix <paths> --unsafe` (or
+   `uvx xpd@latest check <paths> --fix --unsafe-fixes`) adds rewrites that can change edge-case behavior;
    inspect `git diff` after applying. It never deletes files or definitions
    (`untangle/orphaned-module` and `untangle/unreferenced` require opt-in deletion plans below).
 3. **Typed-hole fix plans and RefactorBriefs**:
-   - Inspect: `xpd plan <paths> --format json` (or `xpd check <paths> --plan --format json`, or MCP
+   - Inspect: `uvx xpd@latest plan <paths> --format json` (or `uvx xpd@latest check <paths> --plan --format json`, or MCP
      `fix_plan`).
    - Answer: build `{"answers": [{"plan_id": "...", "params": {...}, "file_sha256": "..."}]}` using
      the emitted `holes`, `choices`, `evidence` (including `example` when no auto-default exists),
      and `candidates`. Deletion plans (`untangle/orphaned-module`, `untangle/unreferenced`) require
      explicit `"confirm_delete": true`.
-   - Apply: `xpd apply-plan answers.json --format json` (or `xpd check <paths> --apply-plan -`, or
+   - Apply: `uvx xpd@latest apply-plan answers.json --format json` (or `uvx xpd@latest check <paths> --apply-plan -`, or
      MCP `fix_apply_plan`). Applies atomically through libcst validation and a rollback journal;
      stale `file_sha256` rolls back the entire batch.
    - `refactor-brief` plans (emitted for `untangle/duplicate-definition`,
@@ -42,13 +42,13 @@ conflict with `--fix`, `--review`, `--unsafe-fixes`, `--plan`, and `--apply-plan
 
 ## Structural map (`xpd map`)
 
-Run `xpd map <paths> [--oversized-lines 500] --format json` to print a deterministic JSON map
+Run `uvx xpd@latest map <paths> [--oversized-lines 500] --format json` to print a deterministic JSON map
 (`total_files`, `total_lines`, `total_statements`, `files`, `leads`) of Python modules, resolved
 direct importers, entrypoints, oversized modules, and cleanup leads without importing Python.
 
 ## Local and `.venv` package indexing (`xpd index`)
 
-Run `xpd index <target> [--package <name>] [--version <ver>] [--out .xpd/indexes] [--write-vectors] --format json`
+Run `uvx xpd@latest index <target> [--package <name>] [--version <ver>] [--out .xpd/indexes] [--write-vectors] --format json`
 to index a local Python file/package or installed `.venv` package into a schema-v2 JSON sidecar
 under `.xpd/indexes/<package>.json`.
 
@@ -58,7 +58,7 @@ under `.xpd/indexes/<package>.json`.
 
 ## Rule catalog (`xpd catalog`)
 
-Inspect active rules and metadata with `xpd catalog [--builtin] [--rule <pack-or-rule>] [--severity <level>] [--category <cat>] --format json`.
+Inspect active rules and metadata with `uvx xpd@latest catalog [--builtin] [--rule <pack-or-rule>] [--severity <level>] [--category <cat>] --format json`.
 
 ## Project configuration (`[tool.xpd]`)
 
@@ -92,6 +92,6 @@ When two rules pull in opposite directions, the higher level wins:
 
 ## Equivalence proof (`xpd equiv`)
 
-- `xpd equiv script.py --since HEAD` (or `xpd equiv old.py new.py`): runs both versions in isolated
+- `uvx xpd@latest equiv script.py --since HEAD` (or `uvx xpd@latest equiv old.py new.py`): runs both versions in isolated
   Python processes and proves the resulting pandas `DataFrame` or `Series` named `result` matches.
 - Pass `--contract <file>` when proving a pandas-to-Polars migration contract.

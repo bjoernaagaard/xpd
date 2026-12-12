@@ -112,7 +112,7 @@ export function exampleRunner({ repository, xpd, python, pythonPath }) {
   function runConsole(root, env, cases, where) {
     const mark = `xpd-example-${process.pid}-${sessions}`;
     const script = cases
-      .map(({ command }, index) => `${command.replaceAll(SHOWN_ROOT, root)}\n__status=$?; printf '\\n${mark} ${index}\\n'; (exit $__status)`)
+      .map(({ command }, index) => `${command.replaceAll('uvx xpd@latest', 'xpd').replaceAll(SHOWN_ROOT, root)}\n__status=$?; printf '\\n${mark} ${index}\\n'; (exit $__status)`)
       .join('\n');
     return new Promise((resolve) => {
       const child = spawn('bash', ['-c', `exec 2>&1\n${script}`], {
@@ -289,7 +289,7 @@ export function exampleRunner({ repository, xpd, python, pythonPath }) {
   async function finish() {
     if (mcpClient) await mcpClient.close();
     if (problems.length) {
-      throw new Error(`${problems.length} problems with the examples of the pages:\n\n${problems.join('\n\n')}`);
+      throw new Error(`Docs verification found ${problems.length} problems with the examples of the pages:\n\n${problems.join('\n\n')}`);
     }
     return ran;
   }

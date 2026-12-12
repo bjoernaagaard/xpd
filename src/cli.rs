@@ -436,9 +436,9 @@ fn run_mcp_cmd(args: McpArgs) -> Result<()> {
 enum Cmd {
     /// Find libraries, rules, recipes, or inspect an exact symbol signature without importing Python.
     #[command(after_long_help = "Examples:
-  xpd find \"grouped regression\"
-  xpd find pandas.DataFrame.merge --format json
-  xpd find sklego.model_selection.TimeGapSplit --exact")]
+  uvx xpd@latest find \"grouped regression\"
+  uvx xpd@latest find pandas.DataFrame.merge --format json
+  uvx xpd@latest find sklego.model_selection.TimeGapSplit --exact")]
     Find(FindArgs),
     /// Lint Python files. Exit 0 when clean, 1 on any issue of the --fail-on severity, which is
     /// error by default, 2 if xpd can't run.
@@ -449,13 +449,13 @@ enum Cmd {
     /// the next line.
     /// `[*]` marks an issue `--fix` fixes.
     #[command(after_long_help = "Examples:
-  xpd check src/
-  xpd check analysis.py --format json
-  xpd check . --fix
-  xpd check . --fix --unsafe-fixes
-  xpd check . --plan --format json
-  xpd check . --apply-plan answers.json
-  xpd check . --strict-clean --format json")]
+  uvx xpd@latest check src/
+  uvx xpd@latest check analysis.py --format json
+  uvx xpd@latest check . --fix
+  uvx xpd@latest check . --fix --unsafe-fixes
+  uvx xpd@latest check . --plan --format json
+  uvx xpd@latest check . --apply-plan answers.json
+  uvx xpd@latest check . --strict-clean --format json")]
     #[command(visible_alias = "scan")]
     Check(CheckArgs),
     /// Apply automatic fixes to Python files.
@@ -475,7 +475,7 @@ enum Cmd {
     /// With `--since`, name one script, and xpd compares it with the version of the same file
     /// in that git commit, so a script that was edited in place needs no second file.
     #[command(
-        after_help = "Examples:\n  xpd equiv old.py new.py\n  xpd equiv report.py --since HEAD"
+        after_help = "Examples:\n  uvx xpd@latest equiv old.py new.py\n  uvx xpd@latest equiv report.py --since HEAD"
     )]
     Equiv {
         /// The script before the change and the script after it. With `--since`, the one script
@@ -600,24 +600,30 @@ pub fn run() -> ExitCode {
         Cmd::Map(args) => command_result(run_map_cmd(args, default_format)),
         Cmd::Index(args) => command_result(run_index_cmd(args, default_format)),
         Cmd::Find(args) => unit_result(find(args, default_format)),
-        Cmd::Present { .. } => moved_command("present", "xpv", "xpv look / xpv init / xpv book"),
-        Cmd::Charts { .. } => moved_command("charts", "xpv", "xpv look <file> / xpv init"),
-        Cmd::Tables { .. } => moved_command("tables", "xpv", "xpv look <file> / xpv init"),
-        Cmd::Views { .. } => moved_command("views", "xpv", "xpv look <file> / xpv init"),
-        Cmd::DataPrep { .. } => moved_command("data-prep", "xpo", "xpo data-prep"),
-        Cmd::TimeSeries { .. } => moved_command("time-series", "xpo", "xpo time-series"),
-        Cmd::FeatureEngineering { .. } => {
-            moved_command("feature-engineering", "xpo", "xpo feature-engineering")
-        }
-        Cmd::Modeling { .. } => moved_command("modeling", "xpo", "xpo modeling"),
-        Cmd::MathOpt { .. } => moved_command("math-opt", "xpo", "xpo math-opt"),
-        Cmd::Dspy { .. } => moved_command("dspy", "xpo", "xpo dspy"),
+        Cmd::Present { .. } => moved_command(
+            "present",
+            "xpv",
+            "uvx xpv@latest look <file>`, `uvx xpv@latest init` or `uvx xpv@latest book",
+        ),
+        Cmd::Charts { .. } => moved_command("charts", "xpv", XPV_LOOK_OR_INIT),
+        Cmd::Tables { .. } => moved_command("tables", "xpv", XPV_LOOK_OR_INIT),
+        Cmd::Views { .. } => moved_command("views", "xpv", XPV_LOOK_OR_INIT),
+        Cmd::DataPrep { .. } => moved_workflow("data-prep"),
+        Cmd::TimeSeries { .. } => moved_workflow("time-series"),
+        Cmd::FeatureEngineering { .. } => moved_workflow("feature-engineering"),
+        Cmd::Modeling { .. } => moved_workflow("modeling"),
+        Cmd::MathOpt { .. } => moved_workflow("math-opt"),
+        Cmd::Dspy { .. } => moved_workflow("dspy"),
         Cmd::Equiv {
             scripts,
             since,
             contract,
         } => command_result(equiv(&scripts, since.as_deref(), contract)),
-        Cmd::Quest { .. } => moved_command("quest", "xpo", "xpo quest"),
+        Cmd::Quest { .. } => moved_command(
+            "quest",
+            "xpo",
+            "uvx xpo@latest quest \"<goal>\" --paths <path>",
+        ),
         Cmd::Skill { json: false } => output::print_out(SKILL),
         Cmd::Skill { json: true } => output::print_out(&format!("{}\n", skills::to_json())),
         Cmd::Mcp(args) => unit_result(run_mcp_cmd(args)),
@@ -1140,12 +1146,22 @@ fn print_category_summary(policy: &crate::category::Categories, report: &crate::
     }
 }
 
-/// Prints an explicit migration hint for a command spun off to `xpv` or `xpo`.
+const XPV_LOOK_OR_INIT: &str = "uvx xpv@latest look <file>` or `uvx xpv@latest init";
+
+/// Prints an explicit migration hint for a command spun off to `xpv` or `xpo`, launching the
+/// latest published companion through `uvx`.
 fn moved_command(old: &str, tool: &str, replacement: &str) -> ExitCode {
-    eprintln!(
-        "xpd: `xpd {old}` moved to `{tool}` in xpd v10. Install `{tool}` (`uv tool install {tool}`) and run `{replacement}` instead."
-    );
+    eprintln!("xpd: `xpd {old}` moved to `{tool}` in xpd v10. Run `{replacement}` instead.");
     ExitCode::from(CHECK_FAILED)
+}
+
+/// Points a removed domain workflow command at the matching durable `xpo` workflow.
+fn moved_workflow(workflow: &str) -> ExitCode {
+    moved_command(
+        workflow,
+        "xpo",
+        &format!("uvx xpo@latest workflow start {workflow} <path>"),
+    )
 }
 
 /// Compares the `result` of two scripts, or of one script and its version in the commit
@@ -1496,7 +1512,7 @@ fn check_ranking(indexes: &[PathBuf], path: &std::path::Path) -> Result<()> {
     let missing = index::records_without_vector();
     if let Some(first) = missing.first() {
         println!(
-            "{} records have no vector of their current text in indexes/vectors.bin, such as {first}. Write it again with xpd find --write-vectors indexes/vectors.bin",
+            "{} records have no vector of their current text in indexes/vectors.bin, such as {first}. Write it again with uvx xpd@latest find --write-vectors indexes/vectors.bin",
             missing.len()
         );
     }

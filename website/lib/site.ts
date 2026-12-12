@@ -1,7 +1,7 @@
 export const site = {
   id: 'xpd' as const,
   name: 'xpd',
-  version: '10.2.4',
+  version: process.env.NEXT_PUBLIC_DOCS_VERSION,
   domain: 'xpd.dynd.ai',
   origin: (process.env.XPD_DOCS_URL ?? 'https://xpd.dynd.ai').replace(/\/$/, ''),
   tagline: 'Static Python linter, autofixer, and library index for data science and ML.',

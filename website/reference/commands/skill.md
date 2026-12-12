@@ -7,7 +7,7 @@ agent skill, `SKILL.md`. With `--json`, it prints the bundled skills as a list o
 List the bundled skill names.
 
 ```console
-$ xpd skill --json | jq -r '.[].name'
+$ uvx xpd@latest skill --json | jq -r '.[].name'
 xpd
 xpd-look
 xpd-quest

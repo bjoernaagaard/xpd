@@ -187,7 +187,7 @@ impl CachedCatalog {
             .ok_or_else(|| {
                 McpError::resource_not_found(
                     format!(
-                        "The {package} pack has no rule {rule:?}. Run `xpd catalog` or read `xpd://rules/{package}` to list them."
+                        "The {package} pack has no rule {rule:?}. Run `uvx xpd@latest catalog` or read `xpd://rules/{package}` to list them."
                     ),
                     None,
                 )
@@ -484,7 +484,7 @@ pub(crate) fn list_prompts() -> ListPromptsResult {
         .with_title("Review Python Code"),
         Prompt::new(
             "refactor_data_logic",
-            Some("Refactor data logic and prove with `xpd equiv` that the result did not change."),
+            Some("Refactor data logic and prove with `uvx xpd@latest equiv` that the result did not change."),
             Some(vec![
                 PromptArgument::new("path")
                     .with_title("Script Path")
@@ -499,7 +499,7 @@ pub(crate) fn list_prompts() -> ListPromptsResult {
         .with_title("Refactor Data Logic"),
         Prompt::new(
             "build_pipeline",
-            Some("Build a scikit-learn model from a data file, save it with its contract, and prove with `xpd check`, `xpo modeling`, and `xpd equiv` that a new Python process predicts from the saved file."),
+            Some("Build a scikit-learn model from a data file, save it with its contract, and prove with xpd `check`, xpo `workflow_survey(workflow=\"modeling\")`, and xpd `equiv` that a new Python process predicts from the saved file."),
             Some(vec![
                 PromptArgument::new("data")
                     .with_title("Data File")

@@ -15,11 +15,11 @@ const summary = (doc) => firstSentence(doc).replaceAll('`', '');
 function fixText(rule) {
   switch (rule.remediation) {
     case 'safe':
-      return 'safe, with `xpd check --fix`';
+      return 'safe, with `uvx xpd@latest check --fix`';
     case 'unsafe':
-      return 'unsafe, with `xpd check --fix --unsafe-fixes`';
+      return 'unsafe, with `uvx xpd@latest check --fix --unsafe-fixes`';
     case 'plan':
-      return 'fix plan, with `xpd check --plan` and `xpd check --apply-plan`';
+      return 'fix plan, with `uvx xpd@latest check --plan` and `uvx xpd@latest check --apply-plan`';
     default:
       return 'none, edit by hand';
   }
@@ -100,7 +100,7 @@ export function generateRules(xpd, exampleIds = new Set()) {
         `| --- | --- | --- | --- |`,
         `| [${title}](../) | ${severityText(rule)} | ${fixText(rule)} | ${versions} |`,
         '',
-        siteLinks(rule.doc, pack, 2),
+        siteLinks(rule.doc.replaceAll(/`xpd (?=check\b|find\b|plan\b|equiv\b)/g, '`uvx xpd@latest '), pack, 2),
         '',
         ...reviewQuestions(rule, exampleIds),
         '## Diagnostic message',
@@ -126,7 +126,7 @@ export function generateRules(xpd, exampleIds = new Set()) {
 
     for (const rule of rules) {
       const rendered = readFileSync(join(folder, `${rule.rule}.md`), 'utf8');
-      if (rule.remediation === 'plan' && !rendered.includes('| fix plan, with `xpd check --plan`')) {
+      if (rule.remediation === 'plan' && !rendered.includes('| fix plan, with `uvx xpd@latest check --plan`')) {
         throw new Error(`Missing plan in ${pack}/${rule.rule}`);
       }
     }

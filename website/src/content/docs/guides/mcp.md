@@ -5,7 +5,7 @@ sidebar:
   order: 2
 ---
 
-Run `claude mcp add xpd -- uvx xpd mcp` to expose xpd's 3 MCP tools for API discovery gates and fix plans, alongside workflow prompts and rule and skill resources. Standard lint, audit, search, and ledger commands stay in the agent's shell, and the server delegates every tool call to the matching `xpd` binary.
+Run `claude mcp add xpd -- uvx xpd@latest mcp` to expose xpd's 3 MCP tools for API discovery gates and fix plans, alongside workflow prompts and rule and skill resources. Standard lint, audit, search, and ledger commands stay in the agent's shell, and the server delegates every tool call to the matching `xpd` binary.
 
 ```mermaid
 sequenceDiagram
@@ -24,7 +24,7 @@ sequenceDiagram
 Add the server to Claude Code with one command (requires [uv](https://docs.astral.sh/uv/)).
 
 ```sh
-claude mcp add xpd -- uvx xpd mcp
+claude mcp add xpd -- uvx xpd@latest mcp
 ```
 
 For any other MCP client, add the same launcher under `mcpServers`.
@@ -34,13 +34,13 @@ For any other MCP client, add the same launcher under `mcpServers`.
   "mcpServers": {
     "xpd": {
       "command": "uvx",
-      "args": ["xpd", "mcp"]
+      "args": ["xpd@latest", "mcp"]
     }
   }
 }
 ```
 
-Use `uvx xpd mcp` or `uv tool install xpd`. A binary compiled directly with `cargo` ships no Python runtime and exits with `2` on `xpd mcp`.
+Use `uvx xpd@latest mcp`. A binary compiled directly with `cargo` ships no Python runtime and exits with `2` on `xpd mcp`.
 
 ## Available tools
 
@@ -48,8 +48,8 @@ Browse schemas and live examples in the [MCP reference](../../mcp/).
 
 | Tool group | Tools | Built on |
 | --- | --- | --- |
-| Discovery gate | [`discovery_gate`](../../mcp/tools/discovery_gate/) | `xpd find --exact` and Python AST inspection |
-| Fix plans | [`fix_plan`](../../mcp/tools/fix_plan/), [`fix_apply_plan`](../../mcp/tools/fix_apply_plan/) | `xpd check --plan` and `xpd check --apply-plan` |
+| Discovery gate | [`discovery_gate`](../../mcp/tools/discovery_gate/) | `uvx xpd@latest find --exact` and Python AST inspection |
+| Fix plans | [`fix_plan`](../../mcp/tools/fix_plan/), [`fix_apply_plan`](../../mcp/tools/fix_apply_plan/) | `uvx xpd@latest check --plan` and `uvx xpd@latest check --apply-plan` |
 
 The server also serves four workflow [prompts](../../mcp/prompts/) and rule and skill [resources](../../mcp/resources/).
 
@@ -78,9 +78,9 @@ When running over HTTP, set a server-side root. Binding a non-loopback `--host` 
 
 ```sh
 # Streamable HTTP at http://127.0.0.1:8000/mcp
-uvx xpd mcp --transport http --port 8000
+uvx xpd@latest mcp --transport http --port 8000
 
 # Inspect tools, resources, and prompts from a terminal
-uvx fastmcp list --command 'uvx xpd mcp' --resources --prompts
-uvx fastmcp call --command 'uvx xpd mcp' --target fix_plan --input-json '{"paths": ["pipeline.py"]}'
+uvx fastmcp list --command 'uvx xpd@latest mcp' --resources --prompts
+uvx fastmcp call --command 'uvx xpd@latest mcp' --target fix_plan --input-json '{"paths": ["pipeline.py"]}'
 ```
