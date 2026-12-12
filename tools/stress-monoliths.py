@@ -32,7 +32,7 @@ NEW_RULES = (
     "python/default-only-subclass",
     "untangle/single-use-wrapper",
 )
-OUTCOME_RE = re.compile(r"^(PASSED|FAILED|ERROR|XFAIL|XPASS)\s+(\S+)")
+OUTCOME_RE = re.compile(r"^(PASSED|FAILED|ERROR|XFAIL|XPASS)\s+(.+)")
 
 
 def drop_git_environment() -> None:
@@ -44,9 +44,19 @@ def drop_git_environment() -> None:
 def capped_env(threads: int = 8) -> dict[str, str]:
     """Return hook-safe environment with bounded Cargo and Rayon concurrency."""
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-    env.setdefault("CARGO_BUILD_JOBS", str(threads))
-    env.setdefault("CMAKE_BUILD_PARALLEL_LEVEL", str(threads))
-    env.setdefault("RAYON_NUM_THREADS", str(threads))
+    for key in (
+        "CARGO_BUILD_JOBS",
+        "CMAKE_BUILD_PARALLEL_LEVEL",
+        "RAYON_NUM_THREADS",
+        "OPENBLAS_NUM_THREADS",
+        "MKL_NUM_THREADS",
+        "OMP_NUM_THREADS",
+        "NUMEXPR_NUM_THREADS",
+    ):
+        raw = env.get(key, "")
+        env[key] = str(min(threads, int(raw)) if raw.isdecimal() and int(raw) > 0 else threads)
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
+    env.pop("PYTEST_ADDOPTS", None)
     return env
 
 
@@ -95,12 +105,51 @@ def run_verify_plans(xtask: Path, repo_dir: Path, targets: list[str], threads: i
         text=True,
         check=False,
     )
-    if not proc.stdout.strip():
-        return {"error": f"empty stdout rc={proc.returncode} stderr={proc.stderr[:500]}"}
-    try:
-        return json.loads(proc.stdout)
-    except json.JSONDecodeError as exc:
-        return {"error": f"json error {exc}: stdout={proc.stdout[:500]}"}
+    data = scanner_json(proc, "plans")
+    if not isinstance(data.get("failures"), list) or not data.get("plans_verified"):
+        raise ValueError("missing plan evidence")
+    return data
+
+
+def scanner_json(proc: subprocess.CompletedProcess, stage: str) -> dict:
+    if proc.returncode not in (0, 1) or not proc.stdout.strip():
+        raise RuntimeError(
+            f"{stage} rc={proc.returncode} missing or failed output: {proc.stderr[:500]}"
+        )
+    data = json.loads(proc.stdout)
+    if not isinstance(data, dict):
+        raise TypeError(f"{stage} expected JSON object")
+    if stage == "plans":
+        if proc.returncode and not data.get("failures"):
+            raise ValueError("plan verification failed")
+    elif (
+        not isinstance(data.get("issues"), list)
+        or (proc.returncode and not data["issues"])
+        or type(data.get("fixed")) is not int
+    ):
+        raise ValueError(f"{stage} invalid check report rc={proc.returncode}")
+    return data
+
+
+def copy_source(source: Path, dest: Path) -> None:
+    def ignore(directory, names):
+        return [
+            name
+            for name in names
+            if name
+            in {
+                ".git",
+                "__pycache__",
+                ".mypy_cache",
+                ".ruff_cache",
+                ".pixi",
+                ".venv",
+                ".pytest_cache",
+            }
+            or (Path(directory) / name).is_symlink()
+        ]
+
+    shutil.copytree(source, dest, ignore=ignore)
 
 
 def run_cli_fix_audit(xpd: Path, repo_name: str, repo_dir: Path, threads: int) -> dict:
@@ -110,15 +159,8 @@ def run_cli_fix_audit(xpd: Path, repo_name: str, repo_dir: Path, threads: int) -
     with tempfile.TemporaryDirectory(prefix=f"xpd-fuzz-{repo_name}-") as td:
         orig = Path(td) / "orig"
         fixed = Path(td) / "fixed"
-        shutil.copytree(
-            repo_dir,
-            orig,
-            symlinks=True,
-            ignore=shutil.ignore_patterns(
-                ".git", "__pycache__", ".mypy_cache", ".ruff_cache", ".pixi", ".venv"
-            ),
-        )
-        shutil.copytree(orig, fixed, symlinks=True)
+        copy_source(repo_dir, orig)
+        shutil.copytree(orig, fixed)
 
         pre_proc = subprocess.run(
             [str(xpd), "check", ".", "--format", "json"],
@@ -128,9 +170,7 @@ def run_cli_fix_audit(xpd: Path, repo_name: str, repo_dir: Path, threads: int) -
             text=True,
             check=False,
         )
-        pre_issues = (
-            json.loads(pre_proc.stdout).get("issues", []) if pre_proc.stdout.strip() else []
-        )
+        pre_issues = scanner_json(pre_proc, "pre")["issues"]
         pre_counts = Counter((i["file"], f"{i['package']}/{i['rule']}") for i in pre_issues)
         new_rule_counts = {
             rule: sum(1 for i in pre_issues if f"{i['package']}/{i['rule']}" == rule)
@@ -145,13 +185,10 @@ def run_cli_fix_audit(xpd: Path, repo_name: str, repo_dir: Path, threads: int) -
             text=True,
             check=False,
         )
-        map_ok = map_proc.returncode == 0
-        map_files = 0
-        if map_ok and map_proc.stdout.strip():
-            try:
-                map_files = int(json.loads(map_proc.stdout).get("total_files", 0))
-            except json.JSONDecodeError:
-                map_ok = False
+        map_files = json.loads(map_proc.stdout).get("total_files")
+        if map_proc.returncode or not isinstance(map_files, int) or map_files <= 0:
+            raise ValueError(f"map failed or empty rc={map_proc.returncode}")
+        map_ok = True
 
         p1 = subprocess.run(
             [str(xpd), "check", ".", "--fix", "--unsafe-fixes", "--format", "json"],
@@ -161,7 +198,7 @@ def run_cli_fix_audit(xpd: Path, repo_name: str, repo_dir: Path, threads: int) -
             text=True,
             check=False,
         )
-        d1 = json.loads(p1.stdout) if p1.stdout.strip() else {}
+        d1 = scanner_json(p1, "pass1")
         p2 = subprocess.run(
             [str(xpd), "check", ".", "--fix", "--unsafe-fixes", "--format", "json"],
             cwd=fixed,
@@ -170,7 +207,7 @@ def run_cli_fix_audit(xpd: Path, repo_name: str, repo_dir: Path, threads: int) -
             text=True,
             check=False,
         )
-        d2 = json.loads(p2.stdout) if p2.stdout.strip() else {}
+        d2 = scanner_json(p2, "pass2")
 
         changed_files: list[str] = []
         syntax_regressions: list[str] = []
@@ -339,23 +376,21 @@ def run_pytest_outcomes(
         check=False,
         timeout=timeout_s,
     )
-    outcomes: dict[str, str] = {}
+    if proc.returncode not in (0, 1) or "ERROR collecting " in proc.stdout:
+        raise RuntimeError(
+            f"pytest rc={proc.returncode}: {proc.stdout[-1200:]} {proc.stderr[-500:]}"
+        )
+    outcomes = {}
     for line in proc.stdout.splitlines():
         match = OUTCOME_RE.match(line.strip())
         if match:
-            outcomes[match.group(2)] = match.group(1)
+            name = match[2] if match[1] == "PASSED" else match[2].split(" - ", 1)[0]
+            outcomes[name] = match[1]
+    if not outcomes or (
+        proc.returncode and not {"FAILED", "ERROR"}.intersection(outcomes.values())
+    ):
+        raise ValueError(f"pytest missing evidence rc={proc.returncode}: {proc.stdout[-500:]}")
     return outcomes
-
-
-def git_reset(repo_dir: Path) -> None:
-    """Restore a behavioral test worktree to its clean baseline."""
-    subprocess.run(["git", "checkout", "--", "."], cwd=repo_dir, check=True, capture_output=True)
-    subprocess.run(
-        ["git", "clean", "-fd", "-e", ".venv", "-e", ".pixi"],
-        cwd=repo_dir,
-        check=True,
-        capture_output=True,
-    )
 
 
 @dataclass(frozen=True)
@@ -371,15 +406,35 @@ class BehavioralTarget:
 
 def run_repo_behavioral(xpd: Path, target: BehavioralTarget, threads: int) -> dict:
     """Compare pytest outcomes before and after two-pass `xpd check --fix --unsafe-fixes`."""
+    with tempfile.TemporaryDirectory(prefix="xpd-behavior-") as directory:
+        repo = Path(directory) / "source"
+        copy_source(target.repo, repo)
+        if not target.src_args or any(
+            not (repo / path).resolve().is_relative_to(repo) or not (repo / path).exists()
+            for path in target.src_args
+        ):
+            raise ValueError("empty or missing source targets")
+        return compare_copy(xpd, target, threads, repo)
+
+
+def compare_copy(xpd: Path, target: BehavioralTarget, threads: int, repo: Path) -> dict:
     name = target.name
-    repo = target.repo
     src_args = target.src_args
     test_cmd = target.test_cmd
-    test_env = target.test_env
-    git_reset(repo)
+    test_env = capped_env(threads)
+    test_env.update(target.test_env or {})
+    test_env["PYTHONPATH"] = os.pathsep.join([str(repo), str(repo / "src")])
+    if name == "pudl":
+        for key in ("PUDL_INPUT", "PUDL_OUTPUT"):
+            folder = repo.parent / key
+            folder.mkdir()
+            test_env[key] = str(folder)
     print(f"=== {name} baseline pytest ===", flush=True)
     before = run_pytest_outcomes(test_cmd, repo, env=test_env)
     before_passed = {k for k, v in before.items() if v == "PASSED"}
+    if not before_passed:
+        raise ValueError(f"{name}: no passing baseline among {len(before)} outcomes")
+    snapshot = {p: p.read_bytes() for p in repo.rglob("*.py") if p.is_file()}
     print(f"  {name} baseline: {len(before)} collected, {len(before_passed)} PASSED", flush=True)
 
     print(f"=== {name} xpd --fix --unsafe-fixes ({len(src_args)} targets) ===", flush=True)
@@ -392,7 +447,7 @@ def run_repo_behavioral(xpd: Path, target: BehavioralTarget, threads: int) -> di
         text=True,
         check=False,
     )
-    d1 = json.loads(p1.stdout) if p1.stdout.strip() else {}
+    d1 = scanner_json(p1, "pass1")
     p2 = subprocess.run(
         [str(xpd), "check", *src_args, "--fix", "--unsafe-fixes", "--format", "json"],
         cwd=repo,
@@ -401,12 +456,13 @@ def run_repo_behavioral(xpd: Path, target: BehavioralTarget, threads: int) -> di
         text=True,
         check=False,
     )
-    d2 = json.loads(p2.stdout) if p2.stdout.strip() else {}
+    d2 = scanner_json(p2, "pass2")
 
-    diff_proc = subprocess.run(
-        ["git", "diff", "--name-only"], cwd=repo, capture_output=True, text=True, check=True
-    )
-    changed = [line.strip() for line in diff_proc.stdout.splitlines() if line.strip()]
+    changed = [
+        str(path.relative_to(repo))
+        for path, content in snapshot.items()
+        if not path.exists() or path.read_bytes() != content
+    ]
     post_issues = d2.get("issues", [])
     false_unsafe = [
         {
@@ -434,9 +490,13 @@ def run_repo_behavioral(xpd: Path, target: BehavioralTarget, threads: int) -> di
         f"pass2_fixed={d2.get('fixed', 0)}",
         flush=True,
     )
-    git_reset(repo)
+
     return {
         "repo": name,
+        "baseline": before,
+        "post": after,
+        "changed_paths": changed,
+        "workers": threads,
         "baseline_collected": len(before),
         "baseline_passed": len(before_passed),
         "pass1_fixed": d1.get("fixed", 0),
@@ -452,6 +512,8 @@ def run_repo_behavioral(xpd: Path, target: BehavioralTarget, threads: int) -> di
 
 def pytest_base_cmd(py: Path, threads: int, tests: list[str]) -> list[str]:
     """Build a uniform xdist pytest invocation for behavioral differential audits."""
+    if not tests:
+        raise ValueError("no test targets")
     return [
         str(py),
         "-m",
@@ -508,17 +570,12 @@ def build_behavioral_target(
         repo = work_root / "pudl-work"
         if not repo.is_dir():
             return None, f"missing pudl checkout at {repo}"
-        env = dict(os.environ)
-        tmp_root = Path(tempfile.gettempdir())
-        in_dir = tmp_root / "pudl-in"
-        out_dir = tmp_root / "pudl-out"
-        in_dir.mkdir(parents=True, exist_ok=True)
-        out_dir.mkdir(parents=True, exist_ok=True)
-        env["PUDL_INPUT"] = str(in_dir)
-        env["PUDL_OUTPUT"] = str(out_dir)
+        py = repo / ".pixi/envs/default/bin/python"
+        if not py.is_file():
+            return None, "missing pudl environment"
         test_cmd = [
-            "pixi",
-            "run",
+            str(py),
+            "-m",
             "pytest",
             "--no-cov",
             "-n",
@@ -536,7 +593,6 @@ def build_behavioral_target(
                 repo=repo,
                 src_args=["src/pudl"],
                 test_cmd=test_cmd,
-                test_env=env,
             ),
             None,
         )
@@ -625,13 +681,12 @@ def run_behavioral(args: argparse.Namespace) -> int:
         if args.skip_build
         else build_binaries(args.profile, args.threads)
     )
-    work_root = Path(args.work_dir)
+    work_root = Path(args.work_dir).resolve()
     results: dict[str, dict] = {}
     for name in args.repos:
         target, err = build_behavioral_target(name, work_root, args.threads)
         if target is None:
-            print(err, file=sys.stderr)
-            return 2
+            raise ValueError(err)
         results[name] = run_repo_behavioral(xpd, target, args.threads)
 
     summary = {
@@ -664,19 +719,19 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="mode", required=True)
 
     p_static = sub.add_parser("static", help="Run static autofix, plan, and map fuzzing")
-    p_static.add_argument("--repos", nargs="*", default=list(STATIC_REPOS))
+    p_static.add_argument("--repos", nargs="+", default=list(STATIC_REPOS))
     p_static.add_argument("--oracle-cache", default=str(DEFAULT_ORACLE_CACHE))
     p_static.add_argument("--profile", choices=("debug", "release"), default="release")
-    p_static.add_argument("--threads", type=int, default=8)
+    p_static.add_argument("--threads", type=int, default=2)
     p_static.add_argument("--skip-build", action="store_true")
     p_static.add_argument("--verify-zero", action="store_true")
     p_static.add_argument("--report", default=None)
 
     p_beh = sub.add_parser("behavioral", help="Run before/after pytest differential audits")
-    p_beh.add_argument("--repos", nargs="*", default=list(BEHAVIORAL_REPOS))
+    p_beh.add_argument("--repos", nargs="+", default=list(BEHAVIORAL_REPOS))
     p_beh.add_argument("--work-dir", default=str(DEFAULT_BEHAVIORAL_DIR))
     p_beh.add_argument("--profile", choices=("debug", "release"), default="release")
-    p_beh.add_argument("--threads", type=int, default=8)
+    p_beh.add_argument("--threads", type=int, default=2)
     p_beh.add_argument("--skip-build", action="store_true")
     p_beh.add_argument("--verify-zero", action="store_true")
     p_beh.add_argument("--report", default=None)
@@ -687,9 +742,37 @@ def main() -> int:
     """Run the selected monolith stress-test mode."""
     drop_git_environment()
     args = build_parser().parse_args()
-    if args.mode == "static":
-        return run_static(args)
-    return run_behavioral(args)
+    if args.threads < 1:
+        raise SystemExit(2)
+    limits = capped_env(args.threads)
+    print(
+        "Worker limits",
+        {
+            k: limits[k]
+            for k in ("CARGO_BUILD_JOBS", "CMAKE_BUILD_PARALLEL_LEVEL", "RAYON_NUM_THREADS")
+        },
+        "pytest",
+        args.threads,
+        flush=True,
+    )
+    try:
+        return run_static(args) if args.mode == "static" else run_behavioral(args)
+    except (
+        OSError,
+        ValueError,
+        RuntimeError,
+        subprocess.SubprocessError,
+        KeyboardInterrupt,
+    ) as exc:
+        reason = f"{type(exc).__name__}: {exc}"
+        print(reason, file=sys.stderr)
+        if args.report:
+            path = Path(args.report)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(
+                json.dumps({"error": reason, "requested": args.repos, "threads": args.threads})
+            )
+        return 2
 
 
 if __name__ == "__main__":
