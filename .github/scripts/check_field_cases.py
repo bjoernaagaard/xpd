@@ -28,6 +28,18 @@ def render(spec):
 def rows(cols):
     return [{"value": str(row["x"])} for row in pd.DataFrame(cols).to_dict("records")]
 
+def labels(months):
+    rows = []
+    for record in months.to_dict("records"):
+        zone = str(record["zone"])
+        rows.append(
+            (
+                zone,
+                float(record["price"]),
+            )
+        )
+    return rows
+
 def scored(df: pd.DataFrame):
     return min(df["x"]), [x*y for x,y in zip(df["x"],df["y"])]
 """
