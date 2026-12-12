@@ -97,7 +97,16 @@ def main():
             errors.append("missing scaler before CV")
         write(
             root / "groups.py",
-            "def flatten(groups):\n    return [point for group in groups for point in group]\n",
+            """def flatten(groups: list[list[int]]) -> list[int]:
+    return [point for group in groups for point in group]
+
+def filtered(groups):
+    return [point for group in groups for point in group if point > 0]
+
+for groups, expected in [([], []), ([[], []], []), ([[3, 3], [], [-1, 2]], [3, 3, -1, 2])]:
+    assert flatten(groups) == expected
+assert filtered([[1, -1], [], [2]]) == [1, 2]
+""",
         )
         write(
             root / "pyproject.toml",
@@ -121,8 +130,9 @@ def main():
             "--unsafe-fixes",
         )
         expanded = (root / "groups.py").read_text()
-        if "points.append(point)" not in expanded:
-            errors.append(f"generic loop names {expanded}")
+        if "points.extend(group)" not in expanded:
+            errors.append(f"expected bulk append for flatten {expanded}")
+        subprocess.run([sys.executable, "groups.py"], cwd=root, check=True)
         rules = [
             "dspy/direct-forward-call",
             "pandas/builtin-on-column",
