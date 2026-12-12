@@ -187,7 +187,15 @@ impl StructuralFix {
             Some(assign) => assign.field("right")?,
             None => returned.clone(),
         };
-        let collected = fresh_name(index, "collected");
+        let collected = expr
+            .field("body")
+            .filter(|body| body.kind() == "identifier" && body.text().len() > 1)
+            .map(|body| format!("{}s", body.text()))
+            .filter(|name| {
+                crate::codemod::files::is_valid_python_identifier(name)
+                    && index.occurrences(name).is_empty()
+            })
+            .unwrap_or_else(|| fresh_name(index, "collected"));
         let mut lines = Vec::new();
         let direct = expr.range() == value.range();
         let mut replacements = Vec::new();

@@ -145,12 +145,13 @@ pub(super) fn inline_loop(
         };
         lines.push(format!("{pad}{result}[{key}] = {value}"));
     } else {
-        let item = fresh_name(index, "item");
-        if matches!(rewrite, StructuralFix::MergeDicts) {
+        let item = if matches!(rewrite, StructuralFix::MergeDicts) {
+            let item = fresh_name(index, "merged_item");
             lines.extend(merge_item(&body, &item, &pad, expression)?);
+            item
         } else {
-            lines.push(format!("{pad}{item} = {}", expression(&body)));
-        }
+            expression(&body)
+        };
         let method = if expr.kind() == "set_comprehension" {
             "add"
         } else {
