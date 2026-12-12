@@ -39,8 +39,12 @@ rule:
           kind: for_statement
           has:
             field: body
-            stopBy: end
-            pattern: $OUT.append(($$$ITEMS))
+            has:
+              stopBy: end
+              kind: call
+              all:
+                - has: { field: function, kind: attribute, has: { field: attribute, regex: '^append$' } }
+                - has: { field: arguments, has: { kind: tuple } }
     - any:
         - inside:
             kind: for_statement
