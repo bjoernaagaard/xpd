@@ -82,9 +82,15 @@ def main():
             root / "scale.py",
             "from sklearn.model_selection import train_test_split, cross_val_score\nfrom sklearn.preprocessing import StandardScaler\nscaler=StandardScaler()\nX_scaled=scaler.fit_transform(X)\ntrain_test_split(X_scaled)\nX_imp=imputer.fit_transform(X)\ncross_val_score(model,X_imp,y)\n",
         )
+        write(root / "catalog.yml", "tool: py/data_facts.py\n")
+        write(root / "py/data_facts.py", "".join(f"COLUMN_{i} = {i}\n" for i in range(12)))
+        write(root / "py/other.py", "def measure_groups(data):\n    return data\n")
         git(root, "init", "-q")
         git(root, "add", ".")
         git(root, "commit", "-qm", "fixture")
+        comparison = run("audit", "py", "--since", "HEAD")["check"]
+        if comparison["new"] or comparison["resolved"]:
+            errors.append(f"external catalog reference differs in snapshot {comparison}")
         if run("audit", "scale.py", "--since", "HEAD")["regression"]:
             errors.append("identical revision reported regression")
         if not run("check", "scale.py", "--rule", "sklearn/scaler-fit-before-split")["issues"]:
