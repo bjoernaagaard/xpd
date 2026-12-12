@@ -5,6 +5,28 @@ message: Calling .forward(...) directly bypasses dspy.Module.__call__ hooks, MLf
 rule:
   kind: call
   all:
+    - pattern: $RECEIVER.forward($$$ARGS)
+    - any:
+        - has: { field: arguments, has: { kind: keyword_argument } }
+        - inside:
+            stopBy: end
+            kind: class_definition
+            has:
+              stopBy: end
+              pattern: $RECEIVER = dspy.$CTOR($$$)
+    - not:
+        inside:
+          stopBy: end
+          kind: class_definition
+          has:
+            stopBy: end
+            kind: assignment
+            all:
+              - has: { field: left, pattern: $RECEIVER }
+              - has:
+                  field: right
+                  kind: call
+                  has: { field: function, not: { regex: '^dspy\.' } }
     - has:
         field: function
         kind: attribute

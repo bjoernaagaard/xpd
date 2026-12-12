@@ -15,10 +15,8 @@ The rule reports three forms of dual-key compatibility fallback on the same obje
 - Nested `getattr(obj, "new_attr", getattr(obj, "old_attr", ...))` with two different attribute names on the same object.
 - `getattr(obj, "new_attr", None) or getattr(obj, "old_attr", ...)` with two different attribute names on the same object.
 
-The rule leaves alone fallbacks across two different objects, such as `overrides.get("host") or defaults.get("host")`, which layer configuration rather than aliasing a renamed key.
+Independent flags in an if condition can all affect the result. The rule skips those conditions. It also leaves alone fallbacks across two different objects, such as `overrides.get("host") or defaults.get("host")`, which layer configuration rather than aliasing a renamed key.
 
 ## How to fix it
 
-Run `xpd check --fix --unsafe-fixes` for directly fixable forms, and `xpd check --plan` / `--apply-plan` (or MCP `fix_plan` / `fix_apply_plan`) for parameterized forms.
-
-Translate any external wire or storage field name once at the outermost ingestion boundary into a typed record with one canonical field name, and read only that canonical name throughout the rest of the codebase.
+Use `xpd plan` to review the expression and supply a replacement after confirming the canonical field. Preserve independent flags and intentional fallback values. An unsafe fix run leaves the choice to you.

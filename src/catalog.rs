@@ -678,7 +678,7 @@ impl Catalog {
                 by_style: [pack::PACKAGE_CHECK_SEVERITY, pack::PACKAGE_CHECK_SEVERITY],
                 message: &check.message,
                 fix: None,
-                plan: false,
+                plan: true,
                 since: None,
                 url: page(&check.id),
                 doc: pack.doc(&check.id),

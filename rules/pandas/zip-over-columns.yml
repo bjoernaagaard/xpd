@@ -12,7 +12,10 @@ rule:
 utils:
   column:
     any:
-      - { kind: subscript, has: { field: subscript, kind: string } }
+      - kind: subscript
+        all:
+          - has: { field: subscript, kind: string }
+          - has: { field: value, regex: '(?i)(^|_)(df|frame)(_|\d|$)' }
       - pattern: $_A.values
       - pattern: $_B.to_numpy()
       - pattern: $_C.tolist()

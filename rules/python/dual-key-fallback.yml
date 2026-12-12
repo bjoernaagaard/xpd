@@ -6,6 +6,7 @@ rule:
   kind: boolean_operator
   all:
     - regex: \bor\b
+    - not: { inside: { stopBy: { kind: expression_statement }, kind: if_statement, field: condition } }
     - has:
         field: left
         any:
@@ -27,8 +28,10 @@ rule:
 constraints:
   KEY1: { kind: string }
   KEY2: { kind: string }
-fix: $OBJ.get($KEY1)
-metadata: { fix: unsafe }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    example: "normalized_value"
 ---
 id: dual-key-fallback
 language: python
@@ -38,6 +41,7 @@ rule:
   kind: boolean_operator
   all:
     - regex: \bor\b
+    - not: { inside: { stopBy: { kind: expression_statement }, kind: if_statement, field: condition } }
     - has:
         field: left
         any:
@@ -59,8 +63,10 @@ rule:
 constraints:
   KEY1: { kind: string }
   KEY2: { kind: string }
-fix: $OBJ.get($KEY1, $DEFAULT)
-metadata: { fix: unsafe }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    example: "normalized_value"
 ---
 id: dual-key-fallback
 language: python
@@ -70,6 +76,7 @@ rule:
   kind: boolean_operator
   all:
     - regex: \bor\b
+    - not: { inside: { stopBy: { kind: expression_statement }, kind: if_statement, field: condition } }
     - has:
         field: left
         any:
@@ -117,8 +124,10 @@ rule:
 constraints:
   ATTR1: { kind: string }
   ATTR2: { kind: string }
-fix: getattr($OBJ, $ATTR1)
-metadata: { fix: unsafe }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    example: "normalized_value"
 ---
 id: dual-key-fallback
 language: python
@@ -131,8 +140,10 @@ rule:
 constraints:
   ATTR1: { kind: string }
   ATTR2: { kind: string }
-fix: getattr($OBJ, $ATTR1, $DEFAULT)
-metadata: { fix: unsafe }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    example: "normalized_value"
 ---
 id: dual-key-fallback
 language: python
@@ -142,6 +153,7 @@ rule:
   kind: boolean_operator
   all:
     - regex: \bor\b
+    - not: { inside: { stopBy: { kind: expression_statement }, kind: if_statement, field: condition } }
     - has:
         field: left
         pattern: getattr($OBJ, $ATTR1, None)
@@ -159,8 +171,10 @@ rule:
 constraints:
   ATTR1: { kind: string }
   ATTR2: { kind: string }
-fix: getattr($OBJ, $ATTR1, None)
-metadata: { fix: unsafe }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    example: "normalized_value"
 ---
 id: dual-key-fallback
 language: python
@@ -170,6 +184,7 @@ rule:
   kind: boolean_operator
   all:
     - regex: \bor\b
+    - not: { inside: { stopBy: { kind: expression_statement }, kind: if_statement, field: condition } }
     - has:
         field: left
         pattern: getattr($OBJ, $ATTR1, None)
@@ -187,5 +202,7 @@ rule:
 constraints:
   ATTR1: { kind: string }
   ATTR2: { kind: string }
-fix: getattr($OBJ, $ATTR1, $DEFAULT)
-metadata: { fix: unsafe }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    example: "normalized_value"

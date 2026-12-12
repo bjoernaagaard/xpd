@@ -29,6 +29,18 @@ rule:
         - pattern: $DF.to_dict('records')
         - pattern: $DF.to_dict(orient="records")
         - pattern: $DF.to_dict(orient='records')
+    - not:
+        inside:
+          kind: for_in_clause
+          inside:
+            has: { field: body, any: [{ kind: dictionary }, { kind: tuple }, { kind: call }] }
+    - not:
+        inside:
+          kind: for_statement
+          has:
+            field: body
+            stopBy: end
+            pattern: $OUT.append(($$$ITEMS))
     - any:
         - inside:
             kind: for_statement

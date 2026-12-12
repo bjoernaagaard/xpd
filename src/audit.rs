@@ -294,7 +294,11 @@ fn summarize_issues(issues: &[Issue], tree: Tree<'_>) -> (Vec<IssueRecord>, Seve
             None => shown.clone(),
         };
         records.push(IssueRecord {
-            key: (shown, issue.id.to_string(), issue.message.clone()),
+            key: (
+                tree.tracked(&issue.file).unwrap_or(shown),
+                issue.id.to_string(),
+                issue.message.clone(),
+            ),
             severity: issue.severity,
             place,
         });

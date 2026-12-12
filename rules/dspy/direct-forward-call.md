@@ -7,7 +7,7 @@ Calling `.forward(...)` directly on a `dspy.Module` or predictor skips `Module._
 
 ## What the rule reports
 
-Attribute calls to `.forward(...)` on files that import `dspy`, excluding `super().forward(...)` and `self.forward(...)` inside `def __call__` (where delegating from `__call__` to `self.forward` avoids infinite recursion).
+In files that import `dspy`, the rule looks for keyword-based calls and receivers initialized with DSPy constructors. It skips receivers assigned from other constructors in the class, including helpers such as BridgeRuntime whose only entry point is `forward`. It also excludes `super().forward(...)` and `self.forward(...)` inside `def __call__` (where delegating from `__call__` to `self.forward` avoids infinite recursion).
 
 ## How to fix it
 

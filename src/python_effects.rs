@@ -940,6 +940,17 @@ fn expr_allocates_fresh(expr: &Node<'_>, fresh_locals: &HashSet<String>) -> bool
         | "list_comprehension"
         | "dictionary_comprehension"
         | "set_comprehension" => true,
+        "binary_operator"
+            if expr
+                .field("operator")
+                .is_some_and(|op| matches!(op.text().as_ref(), "*" | "+" | "|")) =>
+        {
+            expr.named_children()
+                .any(|operand| expr_allocates_fresh(&operand, fresh_locals))
+        }
+        "tuple" | "conditional_expression" => expr
+            .named_children()
+            .any(|part| expr_allocates_fresh(&part, fresh_locals)),
         "identifier" => fresh_locals.contains(expr.text().as_ref()),
         "call" => called_method_name(expr).is_some_and(|name| {
             name.starts_with(char::is_uppercase) || FRESH_ALLOCATORS.contains(&name.as_str())

@@ -8,7 +8,24 @@ constraints:
   F: { regex: ^(sum|min|max)$ }
   C: { kind: string }
 fix: $DF[$C].$F()
-metadata: { fix: unsafe }
+metadata: { fix: unsafe, frame: { DF: frame } }
+---
+id: builtin-on-column
+language: python
+severity: warning
+ignores: ["**/tests/**", "**/test_*.py", "**/*_test.py", "**/conftest.py"]
+message: A Python builtin walks the column one value at a time. Write $DF[$C].$F().
+rule: { pattern: "$F($DF[$C])" }
+constraints:
+  DF: { regex: '(?i)(^|_)(df|frame)(_|\d|$)' }
+  F: { regex: ^(sum|min|max)$ }
+  C: { kind: string }
+metadata:
+  unlessFrame: { DF: frame }
+  fixPlan:
+    kind: replaceNode
+    target: call
+    example: "column_result"
 ---
 id: builtin-on-column
 language: python
@@ -22,7 +39,26 @@ rule:
 constraints:
   C: { kind: string }
 fix: $DF[$C].nunique()
-metadata: { fix: unsafe }
+metadata: { fix: unsafe, frame: { DF: frame } }
+---
+id: builtin-on-column
+language: python
+severity: warning
+ignores: ["**/tests/**", "**/test_*.py", "**/*_test.py", "**/conftest.py"]
+message: len(set(...)) walks the column one value at a time. Write $DF[$C].nunique().
+rule:
+  any:
+    - pattern: len(set($DF[$C]))
+    - pattern: len(set($DF[$C].values))
+constraints:
+  DF: { regex: '(?i)(^|_)(df|frame)(_|\d|$)' }
+  C: { kind: string }
+metadata:
+  unlessFrame: { DF: frame }
+  fixPlan:
+    kind: replaceNode
+    target: call
+    example: "column_result"
 ---
 id: builtin-on-column
 language: python
@@ -52,7 +88,27 @@ constraints:
   C: { kind: string }
   DF: { regex: '(?i)(^|_)(df|frame)(_|\d|$)' }
 fix: set($DF[$C].unique())
-metadata: { fix: unsafe }
+metadata: { fix: unsafe, frame: { DF: frame } }
+---
+id: builtin-on-column
+language: python
+severity: warning
+ignores: ["**/tests/**", "**/test_*.py", "**/*_test.py", "**/conftest.py"]
+message: set hashes one Python value per row. Write set($DF[$C].unique()).
+rule:
+  any:
+    - pattern: set($DF[$C])
+    - pattern: set($DF[$C].values)
+  not: { inside: { kind: argument_list, inside: { kind: call, has: { field: function, regex: ^len$ } } } }
+constraints:
+  C: { kind: string }
+  DF: { regex: '(?i)(^|_)(df|frame)(_|\d|$)' }
+metadata:
+  unlessFrame: { DF: frame }
+  fixPlan:
+    kind: replaceNode
+    target: call
+    example: "column_result"
 ---
 id: builtin-on-column
 language: python
@@ -66,7 +122,26 @@ rule:
 constraints:
   C: { kind: string }
 fix: $DF[$C].value_counts()
-metadata: { fix: unsafe }
+metadata: { fix: unsafe, frame: { DF: frame } }
+---
+id: builtin-on-column
+language: python
+severity: warning
+ignores: ["**/tests/**", "**/test_*.py", "**/*_test.py", "**/conftest.py"]
+message: Counter hashes one Python value per row. Write $DF[$C].value_counts().
+rule:
+  any:
+    - pattern: Counter($DF[$C])
+    - pattern: collections.Counter($DF[$C])
+constraints:
+  DF: { regex: '(?i)(^|_)(df|frame)(_|\d|$)' }
+  C: { kind: string }
+metadata:
+  unlessFrame: { DF: frame }
+  fixPlan:
+    kind: replaceNode
+    target: call
+    example: "column_result"
 ---
 id: builtin-on-column
 language: python
@@ -78,7 +153,23 @@ constraints:
   C: { kind: string }
   DF: { regex: '(?i)(^|_)(df|frame)(_|\d|$)' }
 fix: $DF[$C].tolist()
-metadata: { fix: unsafe }
+metadata: { fix: unsafe, frame: { DF: frame } }
+---
+id: builtin-on-column
+language: python
+severity: warning
+ignores: ["**/tests/**", "**/test_*.py", "**/*_test.py", "**/conftest.py"]
+message: list walks the column one value at a time. Write $DF[$C].tolist().
+rule: { pattern: "list($DF[$C])" }
+constraints:
+  C: { kind: string }
+  DF: { regex: '(?i)(^|_)(df|frame)(_|\d|$)' }
+metadata:
+  unlessFrame: { DF: frame }
+  fixPlan:
+    kind: replaceNode
+    target: call
+    example: "column_result"
 ---
 id: builtin-on-column
 language: python
