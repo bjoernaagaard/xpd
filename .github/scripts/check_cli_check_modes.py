@@ -34,6 +34,39 @@ def check_cli_modes(binary: str, env: dict[str, str], errors: list[str]) -> None
     )
 
 
+MOVED_COMMAND_LAUNCHES = {
+    "present": "uvx xpv@latest look",
+    "charts": "uvx xpv@latest look",
+    "tables": "uvx xpv@latest look",
+    "views": "uvx xpv@latest look",
+    "data-prep": "uvx xpo@latest workflow start data-prep",
+    "time-series": "uvx xpo@latest workflow start time-series",
+    "feature-engineering": "uvx xpo@latest workflow start feature-engineering",
+    "modeling": "uvx xpo@latest workflow start modeling",
+    "math-opt": "uvx xpo@latest workflow start math-opt",
+    "dspy": "uvx xpo@latest workflow start dspy",
+    "quest": "uvx xpo@latest quest",
+}
+
+HELP_EXAMPLE_LAUNCHES = {
+    "find": "uvx xpd@latest find ",
+    "check": "uvx xpd@latest check ",
+    "equiv": "uvx xpd@latest equiv ",
+}
+
+
+def check_launch_guidance(binary: str, env: dict[str, str], errors: list[str]) -> None:
+    for old, launch in MOVED_COMMAND_LAUNCHES.items():
+        res = run_cmd([binary, old], ROOT, env)
+        if res.returncode == 0 or launch not in res.stderr or "uv tool install" in res.stderr:
+            errors.append(f"`xpd {old}` redirect must name `{launch}`: {res.stderr!r}")
+    for command, launch in HELP_EXAMPLE_LAUNCHES.items():
+        help_text = run_cmd([binary, command, "--help"], ROOT, env).stdout
+        examples = help_text.split("Examples:", 1)[-1].strip().splitlines()
+        if not examples or any(not line.strip().startswith(launch) for line in examples):
+            errors.append(f"`xpd {command} --help` examples must start with `{launch}`: {examples}")
+
+
 def check_convergence(binary: str, env: dict[str, str], errors: list[str]) -> None:
     with tempfile.TemporaryDirectory(prefix="xpd-check-gate-") as tmp:
         project = pathlib.Path(tmp)
@@ -1100,6 +1133,7 @@ def main() -> int:
     env = {**os.environ, "XPD_NO_CACHE": "1"}
     errors: list[str] = []
     check_cli_modes(binary, env, errors)
+    check_launch_guidance(binary, env, errors)
     check_convergence(binary, env, errors)
     check_workspace_modes(binary, env, errors)
     check_default_argument_nested_call(binary, env, errors)
