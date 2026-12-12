@@ -124,6 +124,13 @@ export function generateRules(xpd, exampleIds = new Set()) {
       );
     }
 
+    for (const rule of rules) {
+      const rendered = readFileSync(join(folder, `${rule.rule}.md`), 'utf8');
+      if (rule.remediation === 'plan' && !rendered.includes('| fix plan, with `xpd check --plan`')) {
+        throw new Error(`Missing plan in ${pack}/${rule.rule}`);
+      }
+    }
+
     const ids = new Map(rules.map((rule) => [rule.rule, rule]));
     const listed = new Set();
     const lines = [];

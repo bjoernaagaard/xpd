@@ -77,6 +77,34 @@ def main():
             errors.append("identical revision reported regression")
         if not run("check", "scale.py", "--rule", "sklearn/scaler-fit-before-split")["issues"]:
             errors.append("missing scaler before CV")
+        write(
+            root / "groups.py",
+            "def flatten(groups):\n    return [point for group in groups for point in group]\n",
+        )
+        write(
+            root / "pyproject.toml",
+            '[project]\nname="test"\ndependencies=["pandas","matplotlib"]\n',
+        )
+        for package in ("pandas-2.2", "matplotlib-3.10"):
+            (root / f".venv/lib/python3.13/site-packages/{package}.dist-info").mkdir(parents=True)
+        rendered = subprocess.check_output(
+            [binary, "check", ".", "--rule", "pandas/missing-plotly", "--format", "text"],
+            cwd=root,
+            text=True,
+        )
+        if "info [pandas/missing-plotly] [plan]" not in rendered:
+            errors.append("missing rendered plan")
+        run(
+            "check",
+            "groups.py",
+            "--rule",
+            "python/comprehension-two-fors",
+            "--fix",
+            "--unsafe-fixes",
+        )
+        expanded = (root / "groups.py").read_text()
+        if "points.append(point)" not in expanded:
+            errors.append(f"generic loop names {expanded}")
         rules = [
             "dspy/direct-forward-call",
             "pandas/builtin-on-column",
