@@ -57,10 +57,133 @@ for build in (buffers, collect_buffers):
 """
 
 
+RENAME_BOUNDARIES = {
+    "lambda default": "reader = lambda x, load=load: load(x)\nassert reader(2) == 3",
+    "outer iterable": "assert [load for load in [load(2)]] == [3]",
+    "class namespace": "class Reader:\n    load = staticmethod(load)\nassert Reader.load(2) == 3",
+    "conditional binding": "if True:\n    load_orders = None\nassert load(2) == 3",
+    "builtin read": "assert open is not load and load(2) == 3",
+    "plain prose": "assert load(2) == 3",
+    "config target": "assert load(2) == 3",
+    "notebook": "assert load(2) == 3",
+    "batch collision": "from pkg.orders import save\nassert (load(2), save(2)) == (3, 1)",
+}
+
+
+def check_workspace_answers(binary: Path, errors: list[str]) -> None:
+    for label, body in RENAME_BOUNDARIES.items():
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = {
+                "pyproject.toml": '[project]\nname="example"\nversion="1"\n',
+                "pkg/__init__.py": "",
+                "pkg/orders.py": "def load(x):\n    return x + 1\n",
+                "pkg/client.py": f"from pkg.orders import load\n{body}\n",
+            }
+            if label == "batch collision":
+                files["pkg/orders.py"] += "\ndef save(x):\n    return x - 1\n"
+            if label == "plain prose":
+                files["README.md"] = "Use this package to load orders.\n"
+            if label == "config target":
+                files["conf/train.yaml"] = "_target_: pkg.orders.load\n"
+            if label == "notebook":
+                files["notes/demo.ipynb"] = json.dumps(
+                    {"cells": [{"cell_type": "code", "source": ["from pkg.orders import load"]}]}
+                )
+            for path, text in files.items():
+                write(root / path, text)
+            subprocess.run([sys.executable, "-B", "-m", "pkg.client"], cwd=root, check=True)
+            rule = "python/generic-verb-name"
+            plans = json.loads(
+                subprocess.check_output(
+                    [binary, "plan", ".", "--rule", rule, "--format", "json"], cwd=root
+                )
+            )["plans"]
+            if len(plans) != (2 if label == "batch collision" else 1):
+                errors.append(f"{label}: missing rename plans")
+                continue
+            target = "open" if label == "builtin read" else "load_orders"
+            answers = [
+                {
+                    "plan_id": p["plan_id"],
+                    "file_sha256": p["file_sha256"],
+                    "params": {"new_name": target},
+                }
+                for p in plans
+            ]
+            result = subprocess.run(
+                [binary, "check", ".", "--apply-plan", "-", "--rule", rule, "--format", "json"],
+                check=False,
+                cwd=root,
+                input=json.dumps({"answers": answers}),
+                text=True,
+                capture_output=True,
+            )
+            if result.returncode:
+                if label == "plain prose" or any(
+                    (root / p).read_text() != t for p, t in files.items()
+                ):
+                    errors.append(f"{label}: unexpected refusal or partial writes: {result.stderr}")
+            elif label in {
+                "batch collision",
+                "config target",
+                "notebook",
+                "builtin read",
+                "conditional binding",
+            }:
+                errors.append(f"{label}: unsafe rename accepted")
+            elif subprocess.run(
+                [sys.executable, "-B", "-m", "pkg.client"],
+                cwd=root,
+                capture_output=True,
+                check=False,
+            ).returncode:
+                errors.append(f"{label}: caller behavior changed")
+
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        write(root / "pkg/_impl.py", "def total(): return 100\ndef price(): return 3\n")
+        write(
+            root / "pkg/__init__.py",
+            'from ._impl import total, price\n__all__ = ["total", "price"]\n',
+        )
+        write(
+            root / "app.py",
+            "from pkg._impl import total, price\nassert (total(), price()) == (100, 3)\n",
+        )
+        rule = "untangle/private-import-reexport"
+        plans = json.loads(
+            subprocess.check_output(
+                [binary, "plan", ".", "--rule", rule, "--format", "json"], cwd=root
+            )
+        )["plans"]
+        if len(plans) != 1 or not plans[0]["candidates"]:
+            errors.append("shared import: expected one executable plan for the statement")
+            return
+        plan = plans[0]
+        answer = {
+            "plan_id": plan["plan_id"],
+            "file_sha256": plan["file_sha256"],
+            "params": plan["candidates"][0],
+        }
+        subprocess.run(
+            [binary, "check", ".", "--apply-plan", "-", "--rule", rule, "--format", "json"],
+            cwd=root,
+            input=json.dumps({"answers": [answer]}),
+            text=True,
+            check=True,
+        )
+        subprocess.run([sys.executable, "-B", "app.py"], cwd=root, check=True)
+        if "pkg._impl" in (root / "app.py").read_text():
+            errors.append("shared import: private import remains")
+
+
 def main():
     drop_git_environment()
     binary = Path(sys.argv[1]).resolve()
     errors = []
+    if "--workspace-answers" in sys.argv:
+        check_workspace_answers(binary, errors)
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
 
