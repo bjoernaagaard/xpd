@@ -1,5 +1,6 @@
 """Drive real stdio and HTTP JSON-RPC against `xpd lsp` and native `xpd mcp`."""
 
+import ipaddress
 import json
 import os
 import pathlib
@@ -828,9 +829,80 @@ def check_mcp_mrtr_roots(binary: str, root: pathlib.Path, errors: list[str]) -> 
         client.close()
 
 
+def _http_post_status(
+    url: str,
+    payload: bytes,
+    headers: dict[str, str],
+) -> tuple[int, str]:
+    req = urllib.request.Request(url, data=payload, headers=headers, method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=5.0) as resp:
+            return resp.status, resp.read().decode("utf-8", errors="replace")
+    except urllib.error.HTTPError as exc:
+        body = exc.read().decode("utf-8", errors="replace")
+        return exc.code, body
+
+
+def _start_mcp_http(
+    binary: str,
+    root: pathlib.Path,
+    bind: tuple[str, int],
+    env: dict[str, str],
+    errors: list[str],
+) -> subprocess.Popen[bytes] | None:
+    host, port = bind
+    proc = subprocess.Popen(
+        [
+            binary,
+            "mcp",
+            "--root",
+            str(root),
+            "--transport",
+            "http",
+            "--host",
+            host,
+            "--port",
+            str(port),
+        ],
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        cwd=root,
+        env=env,
+    )
+    wildcard_v4 = str(ipaddress.IPv4Address(0))
+    connect_host = "127.0.0.1" if host == wildcard_v4 else host
+    deadline = time.monotonic() + 5.0
+    while time.monotonic() < deadline:
+        if proc.poll() is not None:
+            err_out = proc.stderr.read().decode("utf-8", errors="replace") if proc.stderr else ""
+            errors.append(f"MCP HTTP server ({host}) exited early ({proc.returncode}): {err_out}")
+            return None
+        try:
+            with socket.create_connection((connect_host, port), timeout=0.2):
+                return proc
+        except OSError:
+            time.sleep(0.05)
+    proc.terminate()
+    proc.wait(timeout=5.0)
+    errors.append(f"MCP HTTP server ({host}) failed to bind within 5s")
+    return None
+
+
+def _stop_proc(proc: subprocess.Popen[bytes]) -> None:
+    proc.terminate()
+    try:
+        proc.wait(timeout=5.0)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.wait(timeout=5.0)
+
+
 def check_mcp_http(binary: str, root: pathlib.Path, errors: list[str]) -> None:
     env_no_token = os.environ.copy()
     env_no_token.pop("XPD_MCP_AUTH_TOKEN", None)
+    env_no_token.pop("XPD_MCP_ALLOWED_HOSTS", None)
+    env_no_token.pop("XPD_MCP_ALLOWED_ORIGINS", None)
     denied = subprocess.run(
         [
             binary,
@@ -855,30 +927,36 @@ def check_mcp_http(binary: str, root: pathlib.Path, errors: list[str]) -> None:
             "MCP HTTP on non-loopback 198.51.100.1 without XPD_MCP_AUTH_TOKEN unexpectedly succeeded"
         )
 
-    port = find_free_port()
-    auth_value = secrets.token_hex(16)
-    env = os.environ.copy()
-    env["XPD_MCP_AUTH_TOKEN"] = auth_value
-    proc = subprocess.Popen(
-        [
-            binary,
-            "mcp",
-            "--root",
-            str(root),
-            "--transport",
-            "http",
-            "--host",
-            "127.0.0.1",
-            "--port",
-            str(port),
-        ],
-        stdin=subprocess.DEVNULL,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        cwd=root,
-        env=env,
-    )
-    url = f"http://127.0.0.1:{port}/mcp"
+    env_widened_no_token = dict(env_no_token, XPD_MCP_ALLOWED_HOSTS="remote.example")
+    try:
+        denied_widened = subprocess.run(
+            [
+                binary,
+                "mcp",
+                "--root",
+                str(root),
+                "--transport",
+                "http",
+                "--host",
+                "127.0.0.1",
+                "--port",
+                "0",
+            ],
+            capture_output=True,
+            text=True,
+            env=env_widened_no_token,
+            timeout=2.0,
+            check=False,
+        )
+        if denied_widened.returncode == 0:
+            errors.append(
+                "MCP HTTP with non-loopback XPD_MCP_ALLOWED_HOSTS without XPD_MCP_AUTH_TOKEN unexpectedly succeeded"
+            )
+    except subprocess.TimeoutExpired:
+        errors.append(
+            "MCP HTTP with non-loopback XPD_MCP_ALLOWED_HOSTS without XPD_MCP_AUTH_TOKEN bound instead of refusing"
+        )
+
     payload = json.dumps(
         {
             "jsonrpc": "2.0",
@@ -887,73 +965,99 @@ def check_mcp_http(binary: str, root: pathlib.Path, errors: list[str]) -> None:
             "params": {"_meta": META_2026},
         }
     ).encode("utf-8")
-    try:
-        ready = False
-        deadline = time.monotonic() + 5.0
-        while time.monotonic() < deadline:
-            if proc.poll() is not None:
-                err_out = (
-                    proc.stderr.read().decode("utf-8", errors="replace") if proc.stderr else ""
-                )
-                errors.append(f"MCP HTTP server exited early ({proc.returncode}): {err_out}")
-                return
-            try:
-                with socket.create_connection(("127.0.0.1", port), timeout=0.2):
-                    ready = True
-                    break
-            except OSError:
-                time.sleep(0.05)
-        if not ready:
-            errors.append("MCP HTTP server failed to bind within 5s")
-            return
+    base_headers = {
+        "Content-Type": "application/json",
+        "Accept": "application/json, text/event-stream",
+        "MCP-Protocol-Version": "2026-07-28",
+        "Mcp-Method": "server/discover",
+    }
 
-        unauth_req = urllib.request.Request(
-            url,
-            data=payload,
-            headers={
-                "Content-Type": "application/json",
-                "Accept": "application/json, text/event-stream",
-            },
-            method="POST",
-        )
+    loopback_port = find_free_port()
+    loopback_proc = _start_mcp_http(
+        binary, root, ("127.0.0.1", loopback_port), env_no_token, errors
+    )
+    if loopback_proc is not None:
+        loopback_url = f"http://127.0.0.1:{loopback_port}/mcp"
         try:
-            urllib.request.urlopen(unauth_req, timeout=5.0)
-            errors.append("MCP HTTP POST without Bearer token unexpectedly returned 200")
-        except urllib.error.HTTPError as exc:
-            if exc.code != 401:
-                errors.append(f"MCP HTTP unauthorized POST returned {exc.code}, expected 401")
+            code, body = _http_post_status(loopback_url, payload, base_headers)
+            if code != 200 or '"2026-07-28"' not in body:
+                errors.append(
+                    f"MCP HTTP loopback no-token valid request returned {code}: {body[:160]!r}"
+                )
+            code, _ = _http_post_status(
+                loopback_url, payload, dict(base_headers, Host="evil.example")
+            )
+            if code != 403:
+                errors.append(f"MCP HTTP loopback spoofed Host returned {code}, expected 403")
+            code, _ = _http_post_status(
+                loopback_url, payload, dict(base_headers, Origin="https://evil.example")
+            )
+            if code != 403:
+                errors.append(f"MCP HTTP loopback foreign Origin returned {code}, expected 403")
+            code, _ = _http_post_status(loopback_url, payload, dict(base_headers, Origin="null"))
+            if code != 403:
+                errors.append(f"MCP HTTP loopback null Origin returned {code}, expected 403")
+        except Exception as exc:
+            errors.append(f"MCP HTTP loopback matrix failed: {exc}")
+        finally:
+            _stop_proc(loopback_proc)
 
-        auth_req = urllib.request.Request(
-            url,
-            data=payload,
-            headers={
-                "Content-Type": "application/json",
-                "Accept": "application/json, text/event-stream",
-                "Authorization": f"Bearer {auth_value}",
-                "MCP-Protocol-Version": "2026-07-28",
-                "Mcp-Method": "server/discover",
-            },
-            method="POST",
+    port = find_free_port()
+    auth_value = secrets.token_hex(16)
+    env = dict(
+        env_no_token,
+        XPD_MCP_AUTH_TOKEN=auth_value,
+        XPD_MCP_ALLOWED_HOSTS="remote.example",
+        XPD_MCP_ALLOWED_ORIGINS="https://trusted.example:443",
+    )
+    wildcard_host = str(ipaddress.IPv4Address(0))
+    proc = _start_mcp_http(binary, root, (wildcard_host, port), env, errors)
+    if proc is None:
+        return
+    url = f"http://127.0.0.1:{port}/mcp"
+    auth_headers = dict(base_headers, Authorization=f"Bearer {auth_value}")
+    try:
+        code, _ = _http_post_status(url, payload, base_headers)
+        if code != 401:
+            errors.append(f"MCP HTTP unauthorized POST returned {code}, expected 401")
+
+        code, body = _http_post_status(url, payload, auth_headers)
+        if code != 200 or '"2026-07-28"' not in body or '"xpd"' not in body:
+            errors.append(f"MCP HTTP authorized loopback POST returned {code}: {body[:160]!r}")
+
+        code, body = _http_post_status(
+            url, payload, dict(auth_headers, Host=f"remote.example:{port}")
         )
-        with urllib.request.urlopen(auth_req, timeout=5.0) as resp:
-            if resp.status != 200:
-                errors.append(
-                    f"MCP HTTP authorized server/discover returned {resp.status}, expected 200"
-                )
-            body = resp.read().decode("utf-8", errors="replace")
-            if '"2026-07-28"' not in body or '"xpd"' not in body:
-                errors.append(
-                    f"MCP HTTP server/discover body missing xpd/2026-07-28: {body[:200]!r}"
-                )
+        if code != 200 or '"2026-07-28"' not in body:
+            errors.append(
+                f"MCP HTTP wildcard+token allowed non-loopback Host returned {code}, expected 200: {body[:160]!r}"
+            )
+
+        code, _ = _http_post_status(url, payload, dict(auth_headers, Host="evil.example"))
+        if code != 403:
+            errors.append(f"MCP HTTP wildcard+token spoofed Host returned {code}, expected 403")
+
+        code, _ = _http_post_status(url, payload, dict(auth_headers, Origin="https://evil.example"))
+        if code != 403:
+            errors.append(f"MCP HTTP wildcard+token foreign Origin returned {code}, expected 403")
+
+        code, body = _http_post_status(
+            url,
+            payload,
+            dict(
+                auth_headers,
+                Host=f"remote.example:{port}",
+                Origin="https://trusted.example",
+            ),
+        )
+        if code != 200 or '"2026-07-28"' not in body:
+            errors.append(
+                f"MCP HTTP wildcard+token allowed Origin returned {code}, expected 200: {body[:160]!r}"
+            )
     except Exception as exc:
         errors.append(f"MCP HTTP check failed: {exc}")
     finally:
-        proc.terminate()
-        try:
-            proc.wait(timeout=5.0)
-        except subprocess.TimeoutExpired:
-            proc.kill()
-            proc.wait(timeout=5.0)
+        _stop_proc(proc)
 
 
 def check_mcp_catalog_mtime(binary: str, errors: list[str]) -> None:
