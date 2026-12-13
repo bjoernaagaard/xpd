@@ -1,0 +1,291 @@
+amends "hk:/Config.pkl"
+import "hk:/Builtins.pkl"
+
+local py_sources = List("py/*.py", ".github/scripts/*.py", "tools/*.py")
+local rust_inputs = List("**/*.rs", "Cargo.toml", "Cargo.lock", ".cargo/config.toml")
+local conflict_inputs = List(
+  "**/*.rs",
+  "src/**",
+  "rules/**",
+  "samples/**",
+  "indexes/**",
+  "skills/**",
+  "Cargo.toml",
+  "Cargo.lock",
+  "mise.toml",
+  ".cargo/config.toml",
+  ".github/ruff-xpd-stances.json",
+  ".github/scripts/check_rule_conflicts.py",
+  ".github/scripts/check_ty_conflicts.py",
+)
+
+steps {
+  ["ci_budget"] {
+    check = new CommandSpec {
+      command = new Command { argv = List("python3", ".github/scripts/check_ci_budget.py", "--static") }
+      effect = "read"
+    }
+  }
+  ["dependency_ceiling"] {
+    check = new CommandSpec {
+      command = new Command { argv = List("python3", ".github/scripts/check_dependency_ceiling.py") }
+      effect = "read"
+    }
+  }
+  ["hook_isolation"] {
+    check = new CommandSpec {
+      command = new Command { argv = List("python3", ".github/scripts/check_hook_isolation.py") }
+      effect = "read"
+    }
+  }
+  ["comments"] {
+    check = new CommandSpec {
+      command = new Command { argv = List("uv", "run", "tools/comments.py", "lint") }
+      effect = "read"
+    }
+  }
+  ["cargo_fmt"] = Builtins.cargo_fmt
+  ["ruff_check"] = (Builtins.ruff) {
+    glob = py_sources
+  }
+  ["ruff_format"] = (Builtins.ruff_format) {
+    glob = py_sources
+    depends = "ruff_check"
+  }
+  ["jactionlint"] {
+    glob = ".github/**/*.yml"
+    check = new CommandSpec {
+      command = new Command { argv = List("jactionlint", "{{files}}") }
+      effect = "read"
+    }
+  }
+  ["cargo_clippy"] = (Builtins.cargo_clippy) {
+    profiles = List("!ci")
+    glob = rust_inputs
+    check = new CommandSpec {
+      command = "cargo clippy --all-targets --all-features -- -D warnings"
+      effect = "write"
+    }
+    fix = null
+  }
+
+  ["build"] {
+    profiles = List("ci")
+    check = new CommandSpec {
+      command = "cargo build --quiet --bin xpd --example xtask"
+      effect = "write"
+    }
+  }
+  ["ci_clippy"] = (Builtins.cargo_clippy) {
+    profiles = List("ci")
+    depends = "build"
+    glob = rust_inputs
+    check = new CommandSpec {
+      command = "cargo clippy --all-targets --all-features -- -D warnings"
+      effect = "write"
+    }
+    fix = null
+  }
+  ["cargo_deny"] {
+    profiles = List("ci")
+    check = new CommandSpec {
+      command = "cargo deny check"
+      effect = "read"
+    }
+  }
+  ["rules_load"] {
+    profiles = List("ci")
+    depends = "build"
+    check = new CommandSpec {
+      command = "\"${CARGO_TARGET_DIR:-target}/debug/xpd\" check samples/good.py --format text"
+      effect = "read"
+    }
+  }
+  ["discovery_ranking"] {
+    profiles = List("ci")
+    depends = "build"
+    check = new CommandSpec {
+      command = "\"${CARGO_TARGET_DIR:-target}/debug/xpd\" find --check indexes/questions.json"
+      effect = "read"
+    }
+  }
+  ["preprocessing_coverage"] {
+    profiles = List("ci")
+    depends = "build"
+    check = new CommandSpec {
+      command = "\"${CARGO_TARGET_DIR:-target}/debug/examples/xtask\" check-preprocessing"
+      effect = "read"
+    }
+  }
+  ["workflow_roles_coverage"] {
+    profiles = List("ci")
+    depends = "build"
+    check = new CommandSpec {
+      command = "\"${CARGO_TARGET_DIR:-target}/debug/examples/xtask\" check-workflow-roles"
+      effect = "read"
+    }
+  }
+  ["surface_parity"] {
+    profiles = List("ci")
+    depends = "build"
+    clean_git_env = true
+    check = new CommandSpec {
+      command = "python3 .github/scripts/check_surface_parity.py \"${CARGO_TARGET_DIR:-target}/debug/xpd\""
+      effect = "read"
+    }
+  }
+  ["protocol_surfaces"] {
+    profiles = List("ci")
+    depends = "build"
+    clean_git_env = true
+    check = new CommandSpec {
+      command = "python3 .github/scripts/check_protocol_surfaces.py \"${CARGO_TARGET_DIR:-target}/debug/xpd\""
+      effect = "read"
+    }
+  }
+  ["cli_check_modes"] {
+    profiles = List("ci")
+    depends = "build"
+    clean_git_env = true
+    check = new CommandSpec {
+      command = "python3 .github/scripts/check_cli_check_modes.py \"${CARGO_TARGET_DIR:-target}/debug/xpd\""
+      effect = "read"
+    }
+  }
+  ["sample_marks"] {
+    profiles = List("ci")
+    depends = "build"
+    clean_git_env = true
+    check = new CommandSpec {
+      command = "python3 .github/scripts/check_sample_marks.py \"${CARGO_TARGET_DIR:-target}/debug/xpd\""
+      effect = "read"
+    }
+  }
+  ["verify_fixes"] {
+    profiles = List("ci")
+    depends = "build"
+    clean_git_env = true
+    check = new CommandSpec {
+      command = "\"${CARGO_TARGET_DIR:-target}/debug/examples/xtask\" verify-fixes samples --unsafe-fixes --verify-plans"
+      effect = "read"
+    }
+  }
+  ["rule_admission"] {
+    profiles = List("ci")
+    depends = "build"
+    check = new CommandSpec {
+      command = "\"${CARGO_TARGET_DIR:-target}/debug/examples/xtask\" check-rule-admission"
+      effect = "read"
+    }
+  }
+  ["untangle_external"] {
+    profiles = List("ci")
+    depends = "build"
+    clean_git_env = true
+    check = new CommandSpec {
+      command = "python3 .github/scripts/check_untangle_external.py \"${CARGO_TARGET_DIR:-target}/debug/xpd\""
+      effect = "read"
+    }
+  }
+  ["field_cases"] {
+    profiles = List("ci")
+    depends = "build"
+    clean_git_env = true
+    check = new CommandSpec {
+      command = "python3 .github/scripts/check_field_cases.py \"${CARGO_TARGET_DIR:-target}/debug/xpd\" --workspace-answers"
+      effect = "read"
+    }
+  }
+  ["optimize_fixtures"] {
+    profiles = List("ci")
+    depends = "build"
+    clean_git_env = true
+    check = new CommandSpec {
+      command = "python3 .github/scripts/check_optimize_fixtures.py \"${CARGO_TARGET_DIR:-target}/debug/xpd\""
+      effect = "read"
+    }
+  }
+  ["rule_conflicts"] {
+    profiles = List("ci")
+    depends = "build"
+    clean_git_env = true
+    check = new CommandSpec {
+      command = "python3 .github/scripts/check_rule_conflicts.py --xpd \"${CARGO_TARGET_DIR:-target}/debug/xpd\""
+      effect = "read"
+    }
+  }
+  ["ty_conflicts"] {
+    profiles = List("ci")
+    depends = "build"
+    clean_git_env = true
+    check = new CommandSpec {
+      command = "python3 .github/scripts/check_ty_conflicts.py --xpd \"${CARGO_TARGET_DIR:-target}/debug/xpd\""
+      effect = "read"
+    }
+  }
+  ["perf_budget"] {
+    profiles = List("ci")
+    depends = List(
+      "rules_load",
+      "discovery_ranking",
+      "preprocessing_coverage",
+      "workflow_roles_coverage",
+      "surface_parity",
+      "protocol_surfaces",
+      "cli_check_modes",
+      "sample_marks",
+      "verify_fixes",
+      "rule_admission",
+      "untangle_external",
+      "field_cases",
+      "optimize_fixtures",
+      "rule_conflicts",
+      "ty_conflicts",
+      "ci_clippy",
+    )
+    clean_git_env = true
+    check = new CommandSpec {
+      command = "python3 .github/scripts/check_perf_budget.py \"${CARGO_TARGET_DIR:-target}/debug/xpd\""
+      effect = "read"
+    }
+  }
+}
+
+hooks {
+  ["pre-push"] {
+    steps {
+      ["cargo_deny"] {
+        glob = List("Cargo.toml", "Cargo.lock", "deny.toml")
+        check = new CommandSpec {
+          command = "cargo deny check"
+          effect = "read"
+        }
+      }
+      ["build"] {
+        glob = conflict_inputs
+        check = new CommandSpec {
+          command = "cargo build --quiet --bin xpd --example xtask"
+          effect = "write"
+        }
+      }
+      ["rule_conflicts"] {
+        glob = conflict_inputs
+        depends = "build"
+        clean_git_env = true
+        check = new CommandSpec {
+          command = "python3 .github/scripts/check_rule_conflicts.py --xpd \"${CARGO_TARGET_DIR:-target}/debug/xpd\""
+          effect = "read"
+        }
+      }
+      ["ty_conflicts"] {
+        glob = conflict_inputs
+        depends = "build"
+        clean_git_env = true
+        check = new CommandSpec {
+          command = "python3 .github/scripts/check_ty_conflicts.py --xpd \"${CARGO_TARGET_DIR:-target}/debug/xpd\""
+          effect = "read"
+        }
+      }
+    }
+  }
+}

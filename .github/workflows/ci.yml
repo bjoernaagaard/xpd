@@ -9,7 +9,7 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 jobs:
-  lefthook:
+  check:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ${{ fromJSON('["self-hosted", "homelab"]') }}
     timeout-minutes: 10
@@ -31,7 +31,7 @@ jobs:
           mise install --yes
           mise bin-paths >> "$GITHUB_PATH"
           mise env --dotenv >> "$GITHUB_ENV"
-      - run: lefthook run ci --all-files --force --no-auto-install
+      - run: hk check --all --profile ci --no-fail-fast --github-annotations
       - run: python3 .github/scripts/check_host_supervision.py
       - run: git diff --exit-code HEAD
       - name: Enforce CI performance budget

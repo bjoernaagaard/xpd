@@ -139,11 +139,11 @@ def check_cache_isolation() -> list[str]:
             errors.append(f"{rel}: hardcoded target/debug/ path bypasses CARGO_TARGET_DIR")
 
     ci_jobs = _workflow_jobs((WORKFLOWS / "ci.yml").read_text(encoding="utf-8"))
-    ci_lefthook = ci_jobs.get("lefthook", "")
-    if not re.search(r"\blefthook\s+run\s+ci\b", ci_lefthook):
-        errors.append(".github/workflows/ci.yml: lefthook job must invoke `lefthook run ci`")
-    if re.search(r"\blefthook\s+run\s+pre-push\b", ci_lefthook):
-        errors.append(".github/workflows/ci.yml: must not chain `lefthook run pre-push` serially")
+    ci_check = ci_jobs.get("check", "")
+    if not re.search(r"\bhk\s+check\b.*--profile\s+ci\b", ci_check):
+        errors.append(".github/workflows/ci.yml: check job must invoke `hk check ... --profile ci`")
+    if re.search(r"\bhk\s+run\s+pre-push\b", ci_check):
+        errors.append(".github/workflows/ci.yml: must not chain `hk run pre-push` serially")
 
     rel_text = (WORKFLOWS / "release.yml").read_text(encoding="utf-8")
     rel_jobs = _workflow_jobs(rel_text)
@@ -161,60 +161,29 @@ def check_cache_isolation() -> list[str]:
     return errors
 
 
-def _check_lefthook_hooks(hooks: dict[str, str]) -> list[str]:
-    ci_only_cmds = (
-        "cargo deny check",
-        "check_rule_conflicts.py",
-        "check_ty_conflicts.py",
-    )
-    errors = [
-        f"lefthook.yml: missing top-level `{name}:` hook"
-        for name in ("pre-commit", "ci", "pre-push")
-        if name not in hooks
-    ]
-    pre_commit = hooks.get("pre-commit", "")
-    if "check_ci_budget.py --static" not in pre_commit:
-        errors.append("lefthook.yml: pre-commit must run check_ci_budget.py --static")
+def check_hk() -> list[str]:
+    text = (ROOT / "hk.pkl").read_text(encoding="utf-8")
+    errors: list[str] = []
+    if "check_ci_budget.py" not in text:
+        errors.append("hk.pkl: missing check_ci_budget.py --static step")
+    if "check_host_supervision.py" in text:
+        errors.append("hk.pkl: host-specific check_host_supervision.py belongs in ci.yml")
     errors.extend(
-        f"lefthook.yml: pre-commit must stay local-only (move `{cmd}` to `ci:`)"
-        for cmd in (*ci_only_cmds, "check_host_supervision.py")
-        if cmd in pre_commit
-    )
-    ci_hook = hooks.get("ci", "")
-    if "check_host_supervision.py" in ci_hook:
-        errors.append("lefthook.yml: host-specific check_host_supervision.py belongs in ci.yml")
-    errors.extend(
-        f"lefthook.yml: `ci` hook missing `{cmd}`"
-        for cmd in (*ci_only_cmds, "check_perf_budget.py")
-        if cmd not in ci_hook
-    )
-    return errors
-
-
-def check_lefthook() -> list[str]:
-    text = (ROOT / "lefthook.yml").read_text(encoding="utf-8")
-    hooks = _yaml_sections(text, indent=0)
-    errors = _check_lefthook_hooks(hooks)
-    if re.search(r"(?<![/}\w-])(?:\./)?target/debug/", text):
-        errors.append("lefthook.yml: hardcoded target/debug/ path bypasses CARGO_TARGET_DIR")
-    if re.search(r"^\s*-\s*README\.md\s*$", text, re.MULTILINE):
-        errors.append("lefthook.yml: README.md is not a build input; remove from build_inputs")
-    for hook_name in ("pre-commit", "ci"):
-        cargo_runs = re.findall(r"\bcargo\s+(?:run|build)\b", hooks.get(hook_name, ""))
-        if len(cargo_runs) != 1:
-            errors.append(
-                f"lefthook.yml: `{hook_name}` has {len(cargo_runs)} cargo build/run jobs; "
-                "expected 1"
-            )
-    pre_push = hooks.get("pre-push", "")
-    if not re.search(
-        r"^\s*run:\s*cargo build --quiet --bin xpd --example xtask\s*$",
-        pre_push,
-        re.MULTILINE,
-    ):
-        errors.append(
-            "lefthook.yml: pre-push must call `cargo build --quiet --bin xpd --example xtask`"
+        f"hk.pkl: missing `{cmd}`"
+        for cmd in (
+            "cargo deny check",
+            "check_rule_conflicts.py",
+            "check_ty_conflicts.py",
+            "check_perf_budget.py",
         )
+        if cmd not in text
+    )
+    if re.search(r"(?<![/}\w-])(?:\./)?target/debug/", text):
+        errors.append("hk.pkl: hardcoded target/debug/ path bypasses CARGO_TARGET_DIR")
+    if '["pre-push"]' not in text:
+        errors.append("hk.pkl: missing `pre-push` hook")
+    if "cargo build --quiet --bin xpd --example xtask" not in text:
+        errors.append("hk.pkl: missing `cargo build --quiet --bin xpd --example xtask`")
     return errors
 
 
@@ -224,7 +193,7 @@ def run_static() -> int:
         *check_workflow_budgets(),
         *check_cache_isolation(),
         *check_cargo_profile(),
-        *check_lefthook(),
+        *check_hk(),
     ]
     if errors:
         for error in errors:

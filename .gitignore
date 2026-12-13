@@ -30,3 +30,4 @@ __pycache__/
 /website/public/data/
 /website/lib/rule-packs.json
 /website/next-env.d.ts
+hk.local.pkl
