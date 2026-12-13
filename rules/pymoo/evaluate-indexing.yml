@@ -40,7 +40,7 @@ message: A Problem gets the whole population, one row per solution, so $X[$I] is
 rule:
   kind: subscript
   all:
-    - has: { field: subscript, kind: integer, pattern: $I }
+    - has: { field: subscript, nthChild: 2, kind: integer, pattern: $I }
     - has: { field: value, kind: identifier, pattern: $X }
     - not: { inside: { kind: subscript } }
     - inside:
@@ -57,7 +57,7 @@ rule:
                   stopBy: end
                   kind: identifier
                   pattern: $X
-                  not: { inside: { kind: subscript, field: value, has: { field: subscript, kind: integer } } }
+                  not: { inside: { kind: subscript, field: value, has: { field: subscript, nthChild: 2, kind: integer } } }
           - inside:
               stopBy: end
               kind: class_definition
