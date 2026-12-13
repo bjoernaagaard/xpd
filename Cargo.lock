@@ -3181,6 +3181,7 @@ dependencies = [
  "hyper-util",
  "ignore",
  "libcst",
+ "libloading",
  "llama-cpp-2",
  "lsp-server",
  "lsp-types",

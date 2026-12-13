@@ -6,8 +6,12 @@
 //! is trained for.
 
 use std::env;
+#[cfg(any(test, all(target_os = "linux", target_env = "gnu")))]
+use std::ffi::OsStr;
 use std::fs;
 use std::num::NonZeroU32;
+#[cfg(any(test, all(target_os = "linux", target_env = "gnu")))]
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, SystemTime};
@@ -22,12 +26,26 @@ use llama_cpp_2::model::params::LlamaModelParams;
 use crate::search::DIMENSIONS;
 use crate::venv;
 
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+#[path = "embed_dynamic.rs"]
+mod embed_dynamic;
+
 const FILE: &str = "embeddinggemma-300M-Q8_0.gguf";
 /// Pinned to a revision, because `indexes/vectors.bin` holds this file's vectors.
 const URL: &str = "https://huggingface.co/ggml-org/embeddinggemma-300M-GGUF/resolve/0f741b5a6585bd53aeb15cd1372c56f2a0f65e12/embeddinggemma-300M-Q8_0.gguf";
 const SIZE: u64 = 333_590_944;
 /// Longer texts are cut. Most summaries are far shorter.
 const TOKENS: u32 = 512;
+/// Maximum CPU threads auto-selected from host parallelism when `XPD_EMBED_THREADS` is unset.
+const MAX_AUTO_CPU_THREADS: usize = 8;
+/// Hard ceiling for `XPD_EMBED_THREADS` overrides.
+const MAX_OVERRIDE_CPU_THREADS: usize = 64;
+/// Maximum sequences packed into one `encode` call when running on a GPU backend.
+#[cfg(any(test, all(target_os = "linux", target_env = "gnu")))]
+const GPU_BATCH_SEQS: usize = 16;
+/// Micro-batch token budget used with GPU sequence batching.
+#[cfg(any(test, all(target_os = "linux", target_env = "gnu")))]
+const GPU_UBATCH_TOKENS: u32 = 1024;
 /// A partial download that has not grown for this long belongs to a run that stopped.
 const STALE: Duration = Duration::from_secs(600);
 /// Writes the response body of `argv[1]` to the new file `argv[2]`.
@@ -36,10 +54,20 @@ with urllib.request.urlopen(sys.argv[1], timeout=60) as response, open(sys.argv[
     shutil.copyfileobj(response, out, 1 << 20)";
 
 #[derive(Debug)]
+enum Backend {
+    Builtin {
+        /// Declared first, because it must be freed before the backend.
+        model: LlamaModel,
+        backend: LlamaBackend,
+        threads: i32,
+    },
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    Dynamic(embed_dynamic::DynamicModel),
+}
+
+#[derive(Debug)]
 pub(crate) struct Model {
-    /// Declared first, because it must be freed before the backend.
-    model: LlamaModel,
-    backend: LlamaBackend,
+    inner: Backend,
 }
 
 impl Model {
@@ -58,11 +86,33 @@ impl Model {
     }
 
     fn load(path: &Path) -> Result<Self> {
+        let threads = configured_thread_count();
+        #[cfg(all(target_os = "linux", target_env = "gnu"))]
+        if !dynamic_backend_disabled(env::var("XPD_EMBED_BACKEND").ok().as_deref()) {
+            let dirs = candidate_backend_dirs(
+                env::var_os("XPD_LLAMA_BACKEND_DIR").as_deref(),
+                cache_folder().ok().as_deref(),
+                data_folder().ok().as_deref(),
+            );
+            for dir in dirs {
+                if let Ok(dynamic) = embed_dynamic::DynamicModel::try_load(&dir, path, threads) {
+                    return Ok(Self {
+                        inner: Backend::Dynamic(dynamic),
+                    });
+                }
+            }
+        }
         let mut backend = LlamaBackend::init()?;
         backend.void_logs();
         let model = LlamaModel::load_from_file(&backend, path, &LlamaModelParams::default())
             .with_context(|| format!("cannot load the embedding model {}", path.display()))?;
-        Ok(Self { model, backend })
+        Ok(Self {
+            inner: Backend::Builtin {
+                model,
+                backend,
+                threads,
+            },
+        })
     }
 
     pub(crate) fn queries(&self, queries: &[&str]) -> Result<Vec<Vec<f32>>> {
@@ -83,32 +133,132 @@ impl Model {
     }
 
     fn embed(&self, texts: &[String]) -> Result<Vec<Vec<f32>>> {
-        let params = LlamaContextParams::default()
-            .with_embeddings(true)
-            .with_n_ctx(NonZeroU32::new(TOKENS))
-            .with_n_batch(TOKENS)
-            .with_n_ubatch(TOKENS);
-        let mut context = self.model.new_context(&self.backend, params)?;
-        let vocab = self.model.vocab();
-        let limit = usize::try_from(TOKENS).expect("512 fits usize");
-        let mut batch = LlamaBatch::new(limit, 1);
-        texts
-            .iter()
-            .map(|text| {
-                let mut tokens = vocab.tokenize(text.as_bytes(), true, false);
-                if tokens.len() > limit {
-                    let last = tokens[tokens.len() - 1];
-                    tokens.truncate(limit - 1);
-                    tokens.push(last);
-                }
-                batch.clear();
-                batch.add_sequence(&tokens, 0, false)?;
-                context.clear_kv_cache();
-                context.encode(&mut batch)?;
-                Ok(normalised(&context.embeddings_seq_ith(0)?[..DIMENSIONS]))
-            })
-            .collect()
+        match &self.inner {
+            Backend::Builtin {
+                model,
+                backend,
+                threads,
+            } => embed_builtin(model, backend, *threads, texts),
+            #[cfg(all(target_os = "linux", target_env = "gnu"))]
+            Backend::Dynamic(dynamic) => dynamic.embed(texts),
+        }
     }
+}
+
+fn embed_builtin(
+    model: &LlamaModel,
+    backend: &LlamaBackend,
+    threads: i32,
+    texts: &[String],
+) -> Result<Vec<Vec<f32>>> {
+    let params = LlamaContextParams::default()
+        .with_embeddings(true)
+        .with_n_ctx(NonZeroU32::new(TOKENS))
+        .with_n_batch(TOKENS)
+        .with_n_ubatch(TOKENS)
+        .with_n_threads(threads)
+        .with_n_threads_batch(threads);
+    let mut context = model.new_context(backend, params)?;
+    let vocab = model.vocab();
+    let limit = usize::try_from(TOKENS).context("TOKENS fits usize")?;
+    let mut batch = LlamaBatch::new(limit, 1);
+    texts
+        .iter()
+        .map(|text| {
+            let mut tokens = vocab.tokenize(text.as_bytes(), true, false);
+            truncate_tokens(&mut tokens, limit);
+            batch.clear();
+            batch.add_sequence(&tokens, 0, false)?;
+            context.clear_kv_cache();
+            context.encode(&mut batch)?;
+            Ok(normalised(&context.embeddings_seq_ith(0)?[..DIMENSIONS]))
+        })
+        .collect()
+}
+
+fn configured_thread_count() -> i32 {
+    let available = std::thread::available_parallelism().map_or(4, std::num::NonZeroUsize::get);
+    let override_val = env::var("XPD_EMBED_THREADS").ok();
+    resolve_thread_count(available, override_val.as_deref())
+}
+
+/// Resolves the embedding CPU thread count from available parallelism and an optional env override.
+fn resolve_thread_count(available: usize, override_env: Option<&str>) -> i32 {
+    let chosen = override_env
+        .and_then(|raw| raw.trim().parse::<usize>().ok())
+        .filter(|&count| count > 0)
+        .map_or_else(
+            || available.clamp(1, MAX_AUTO_CPU_THREADS),
+            |count| count.clamp(1, MAX_OVERRIDE_CPU_THREADS),
+        );
+    i32::try_from(chosen).unwrap_or(4)
+}
+
+/// Truncates `tokens` to `limit` while keeping the final separator token intact.
+fn truncate_tokens<T: Copy>(tokens: &mut Vec<T>, limit: usize) {
+    if limit == 0 {
+        tokens.clear();
+        return;
+    }
+    if tokens.len() > limit {
+        let last = tokens[tokens.len() - 1];
+        tokens.truncate(limit - 1);
+        tokens.push(last);
+    }
+}
+
+/// Packs consecutive token sequence lengths into contiguous ranges bounded by `max_seqs` and `max_tokens`.
+#[cfg(any(test, all(target_os = "linux", target_env = "gnu")))]
+fn pack_token_batches(lengths: &[usize], max_seqs: usize, max_tokens: usize) -> Vec<Range<usize>> {
+    let seq_cap = max_seqs.max(1);
+    let mut batches = Vec::new();
+    let mut start = 0;
+    while start < lengths.len() {
+        let mut end = start;
+        let mut used_tokens = 0_usize;
+        while end < lengths.len() && (end - start) < seq_cap {
+            let next_len = lengths[end];
+            if end > start && used_tokens.saturating_add(next_len) > max_tokens {
+                break;
+            }
+            used_tokens = used_tokens.saturating_add(next_len);
+            end += 1;
+        }
+        batches.push(start..end);
+        start = end;
+    }
+    batches
+}
+
+/// Returns candidate directories searched for an optional dynamic `libllama.so.1` runtime.
+#[cfg(any(test, all(target_os = "linux", target_env = "gnu")))]
+fn candidate_backend_dirs(
+    env_dir: Option<&OsStr>,
+    cache_dir: Option<&Path>,
+    data_dir: Option<&Path>,
+) -> Vec<PathBuf> {
+    let mut dirs = Vec::new();
+    let mut push_unique = |candidate: PathBuf| {
+        if !dirs.contains(&candidate) {
+            dirs.push(candidate);
+        }
+    };
+    if let Some(raw) = env_dir.filter(|value| !value.is_empty()) {
+        push_unique(PathBuf::from(raw));
+    }
+    if let Some(cache) = cache_dir {
+        push_unique(cache.join("backends"));
+    }
+    if let Some(data) = data_dir {
+        push_unique(data.join("backends"));
+    }
+    dirs
+}
+
+/// Returns true when the user explicitly forced the built-in CPU backend via `XPD_EMBED_BACKEND=cpu`.
+#[cfg(any(test, all(target_os = "linux", target_env = "gnu")))]
+fn dynamic_backend_disabled(env_backend: Option<&str>) -> bool {
+    env_backend.is_some_and(|raw| raw.trim().eq_ignore_ascii_case("cpu"))
 }
 
 fn normalised(vector: &[f32]) -> Vec<f32> {
@@ -238,3 +388,7 @@ fn remove_stale_parts(folder: &Path) {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "../tests/unit/embed_scheduling.rs"]
+mod embed_scheduling_tests;

@@ -53,6 +53,9 @@ tower-service = "0.3"
 sha2 = "0.11.3"
 gix = { version = "0.91.0", default-features = false, features = ["sha1", "sha256"] }
 
+[target.'cfg(all(target_os = "linux", target_env = "gnu"))'.dependencies]
+libloading = "0.8.9"
+
 [build-dependencies]
 anyhow = "1.0.105"
 ast-grep-config = "0.51.4"

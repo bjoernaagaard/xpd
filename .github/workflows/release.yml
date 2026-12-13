@@ -168,6 +168,9 @@ jobs:
           uv pip install --python "$CARGO_ZIGBUILD_PYTHON_PATH" \
             maturin==1.16.0 ziglang==0.17.1 patchelf==0.19.3.0
           export PATH="$RUNNER_TEMP/maturin/bin:$PATH"
+          if [ "$RUST_TARGET" = "x86_64-unknown-linux-gnu" ] || [ "$RUST_TARGET" = "x86_64-unknown-linux-musl" ]; then
+            export GGML_SSE42=ON GGML_AVX=ON GGML_AVX2=ON GGML_FMA=ON GGML_F16C=ON
+          fi
           maturin build \
             --target "$RUST_TARGET" \
             --manylinux "$MANYLINUX" \
