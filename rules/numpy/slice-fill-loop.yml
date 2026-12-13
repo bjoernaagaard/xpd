@@ -18,5 +18,5 @@ rule:
               kind: subscript
               all:
                 - has: { field: value, pattern: $OUT }
-                - has: { field: subscript, kind: slice, regex: '^[A-Za-z_][A-Za-z_0-9]*:$' }
+                - has: { field: subscript, nthChild: 2, kind: slice, regex: '^[A-Za-z_][A-Za-z_0-9]*:$' }
 metadata: { fix: unsafe, structuralFix: numpy-slice-fill-searchsorted }

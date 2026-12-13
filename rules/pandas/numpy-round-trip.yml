@@ -9,7 +9,7 @@ rule:
     - has:
         stopBy: end
         kind: assignment
-        has: { field: left, kind: subscript, has: { field: subscript, kind: string } }
+        has: { field: left, kind: subscript, has: { field: subscript, nthChild: 2, kind: string } }
 metadata:
   fix: unsafe
   structuralFix: pandas-numpy-round-trip
