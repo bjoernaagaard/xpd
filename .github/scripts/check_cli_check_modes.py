@@ -20,6 +20,18 @@ def run_cmd(
     )
 
 
+def check_ansi_reset(binary: str, env: dict[str, str], errors: list[str]) -> None:
+    res = run_cmd(
+        [binary, "check", "samples/good.py", "--format", "text", "--color", "always"],
+        ROOT,
+        env,
+    )
+    if "\x1b[" not in res.stderr or "xpd:\x1b[0m " not in res.stderr:
+        errors.append(
+            f"`xpd check --color always` summary missing ANSI reset after `xpd:`: {res.stderr!r}"
+        )
+
+
 def check_cli_modes(binary: str, env: dict[str, str], errors: list[str]) -> None:
     help_text = run_cmd([binary, "check", "--help"], ROOT, env).stdout
     required_flags = (
@@ -2932,6 +2944,7 @@ def main() -> int:
         print(f"wayfinder-71 gate: named acceptance and hardening cases, {len(errors)} failures")
         return 1 if errors else 0
     check_cli_modes(binary, env, errors)
+    check_ansi_reset(binary, env, errors)
     check_launch_guidance(binary, env, errors)
     check_audit_next_launches(binary, env, errors)
     check_convergence(binary, env, errors)
