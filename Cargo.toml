@@ -2,7 +2,7 @@
 name = "xpd"
 version = "10.5.0"
 edition = "2024"
-rust-version = "1.99"
+rust-version = "1.100"
 description = "Fast, opinionated linter for Python library habits with pandas, NumPy, SciPy, scikit-learn and dozens more data and ML libraries, for humans and coding agents"
 license = "MIT AND Apache-2.0 AND BSD-3-Clause AND BSD-2-Clause AND NCSA AND MPL-2.0 AND ISC AND MIT-0 AND PSF-2.0"
 repository = "https://git.cafe/dynd/xpd"
@@ -18,45 +18,45 @@ path = "src/main.rs"
 
 [dependencies]
 annotate-snippets = "0.12.18"
-anstream = "1.0.0"
-anstyle = "1.0.14"
-anyhow = "1.0.104"
-ast-grep-config = "0.51.3"
-ast-grep-core = "0.51.3"
-ast-grep-language = "0.51.3"
-clap = { version = "4.6.7", features = ["derive"] }
-clap_complete = "4.6.3"
-globset = "0.4.21"
+anstream = "1.0.1"
+anstyle = "1.0.15"
+anyhow = "1.0.105"
+ast-grep-config = "0.51.4"
+ast-grep-core = "0.51.4"
+ast-grep-language = "0.51.4"
+clap = { version = "4.6.10", features = ["derive"] }
+clap_complete = "4.6.12"
+globset = "0.4.22"
 http = "1"
 http-body-util = "0.1"
 hyper = { version = "1", features = ["server", "http1"] }
 hyper-util = { version = "0.1", features = ["tokio"] }
-ignore = "0.4.34"
+ignore = "0.4.35"
 libcst = { version = "1.9.0", default-features = false }
 llama-cpp-2 = { version = "0.1.161", default-features = false }
 lsp-server = "0.10.0"
 lsp-types = "0.97.0"
 percent-encoding = "2"
 rayon = "1.12.0"
-regex = "1.13.1"
-rmcp = { version = "3.12.1", default-features = false, features = ["server", "base64", "elicitation", "transport-io", "transport-streamable-http-server"] }
+regex = "1.13.2"
+rmcp = { version = "3.13.0", default-features = false, features = ["server", "base64", "elicitation", "transport-io", "transport-streamable-http-server"] }
 schemars = "1"
-serde = { version = "1.0.229", features = ["derive"] }
-serde-saphyr = "2.1.1"
-serde_json = "1.0.154"
-similar = "3.2.1"
+serde = { version = "1.0.230", features = ["derive"] }
+serde-saphyr = "3.0.0"
+serde_json = "1.0.157"
+similar = "3.3.0"
 tempfile = { version = "3.27.0", default-features = false }
 tokio = { version = "1", features = ["rt", "rt-multi-thread", "macros", "net", "signal", "sync", "time", "io-std"] }
 tokio-util = "0.7"
-toml_edit = { version = "0.25.19", default-features = false, features = ["parse", "display"] }
+toml_edit = { version = "0.25.21", default-features = false, features = ["parse", "display"] }
 tower-service = "0.3"
-sha2 = "0.10.9"
+sha2 = "0.11.3"
 gix = { version = "0.91.0", default-features = false, features = ["revision", "blob-diff", "sha1", "sha256"] }
 
 [build-dependencies]
-anyhow = "1.0.104"
-ast-grep-config = "0.51.3"
-serde_json = "1.0.154"
+anyhow = "1.0.105"
+ast-grep-config = "0.51.4"
+serde_json = "1.0.157"
 
 [lints.rust]
 unsafe_op_in_unsafe_fn = "forbid"

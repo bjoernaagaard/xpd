@@ -417,14 +417,13 @@ impl LocalProject {
             .custom_languages
             .as_ref()
             .and_then(serde_json::Value::as_object)
-            .map(|languages| {
+            .map_or_default(|languages| {
                 languages
                     .keys()
                     .filter(|name| name.parse::<ast_grep_language::SupportLang>().is_err())
                     .cloned()
                     .collect()
-            })
-            .unwrap_or_default();
+            });
         let (manifest, entries) = load_manifest_packs(&root, boundary)?;
 
         let mut rule_dirs = folders(&root, &sg.folders.rule_dirs, "ruleDirs", &config, boundary)?;

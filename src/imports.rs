@@ -68,7 +68,7 @@ fn from_module<'p>(
     let named = module
         .children()
         .find(|child| child.kind() == "dotted_name");
-    Some((base, named.as_ref().map(parts).unwrap_or_default()))
+    Some((base, named.as_ref().map_or_default(parts)))
 }
 
 /// The files that the module at `path` loads itself: the `__init__.py` of each package it is in,

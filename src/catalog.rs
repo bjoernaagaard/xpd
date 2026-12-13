@@ -561,8 +561,7 @@ impl Entry<'_> {
         };
         let since = self
             .since
-            .map(|since| format!(" (since {since})"))
-            .unwrap_or_default();
+            .map_or_default(|since| format!(" (since {since})"));
         format!(
             "{} [{}]{fix}{since} {}",
             self.severity, self.id, self.message

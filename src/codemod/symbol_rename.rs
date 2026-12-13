@@ -341,9 +341,9 @@ fn collect_caller_domain_evidence(
         let explicit_reexport =
             static_dunder_all_names(tree).is_some_and(|all| all.contains(old_name));
         if is_init || explicit_reexport {
-            re_exports.insert(rel.clone());
+            re_exports.insert(rel);
         } else {
-            callers.insert(rel.clone());
+            callers.insert(rel);
         }
         for imp in &file_imports {
             if imp.module == def_abs

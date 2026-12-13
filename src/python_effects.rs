@@ -794,8 +794,7 @@ impl<'t> Effects<'t> {
         (facts.returns_fresh, facts.return_callees) = self.body_returns_fresh(&body);
         let ordered_params = def
             .field("parameters")
-            .map(|params| ordered_parameter_names(&params))
-            .unwrap_or_default();
+            .map_or_default(|params| ordered_parameter_names(&params));
         let param_index: HashMap<&str, usize> = ordered_params
             .iter()
             .enumerate()

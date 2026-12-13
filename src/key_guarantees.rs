@@ -1007,8 +1007,7 @@ fn changes_frame(usage: &Node<'_>, engine: Engine) -> bool {
             };
             let method = parent
                 .field("attribute")
-                .map(|attribute| attribute.text().into_owned())
-                .unwrap_or_default();
+                .map_or_default(|attribute| attribute.text().into_owned());
             passes_inplace(&call) || RECEIVER_MUTATORS.contains(&method.as_str())
         }
         "argument_list" | "keyword_argument" => {
@@ -1022,11 +1021,10 @@ fn changes_frame(usage: &Node<'_>, engine: Engine) -> bool {
             };
             let callee = call
                 .and_then(|call| call.field("function"))
-                .map(|function| match function.field("attribute") {
+                .map_or_default(|function| match function.field("attribute") {
                     Some(attribute) => attribute.text().into_owned(),
                     None => function.text().into_owned(),
-                })
-                .unwrap_or_default();
+                });
             !READ_ONLY_CALLEES.contains(&callee.as_str())
         }
         _ => false,

@@ -527,8 +527,7 @@ impl<'t> Arrays<'t> {
                 .unwrap_or_default();
             let rhs = match origin.binding {
                 Binding::Assigned(Some(value)) => names::statement_around(value.clone())
-                    .map(|binder| self.fact_of(&value, &binder, depth + 1))
-                    .unwrap_or_default(),
+                    .map_or_default(|binder| self.fact_of(&value, &binder, depth + 1)),
                 _ => ArrayFact::default(),
             };
             return merge_facts(ann, rhs);
@@ -612,12 +611,10 @@ impl<'t> Arrays<'t> {
         depth: usize,
     ) -> ArrayFact {
         if np_name == "linalg.lstsq" {
-            let a_fact = first_positional_arg(call)
-                .map(|a| self.fact_of(&a, binder, depth + 1))
-                .unwrap_or_default();
-            let b_fact = nth_positional_arg(call, 1)
-                .map(|b| self.fact_of(&b, binder, depth + 1))
-                .unwrap_or_default();
+            let a_fact =
+                first_positional_arg(call).map_or_default(|a| self.fact_of(&a, binder, depth + 1));
+            let b_fact =
+                nth_positional_arg(call, 1).map_or_default(|b| self.fact_of(&b, binder, depth + 1));
             let dtype = combine_arith_dtype(a_fact.dtype, b_fact.dtype, "*");
             return match slot {
                 0 => ArrayFact {
@@ -639,9 +636,7 @@ impl<'t> Arrays<'t> {
         }
         if np_name == "linalg.eigh" {
             let arg0 = first_positional_arg(call);
-            let arg_fact = arg0
-                .map(|a| self.fact_of(&a, binder, depth + 1))
-                .unwrap_or_default();
+            let arg_fact = arg0.map_or_default(|a| self.fact_of(&a, binder, depth + 1));
             if arg_fact.ndim == Some(2) {
                 return match slot {
                     0 => ArrayFact {
@@ -871,8 +866,7 @@ impl<'t> Arrays<'t> {
         }
         if PURE_ELEMENTWISE_NUMPY.contains(&name) {
             let arg0 = first_positional_arg(call)
-                .map(|a| self.fact_of(&a, statement, depth + 1))
-                .unwrap_or_default();
+                .map_or_default(|a| self.fact_of(&a, statement, depth + 1));
             let dtype = match arg0.dtype {
                 Some(Dtype::RealFloat | Dtype::Int | Dtype::Real) => Some(Dtype::RealFloat),
                 _ => None,
@@ -933,8 +927,7 @@ impl<'t> Arrays<'t> {
             },
             "triu" | "tril" => {
                 let base = first_positional_arg(call)
-                    .map(|a| self.fact_of(&a, statement, depth + 1))
-                    .unwrap_or_default();
+                    .map_or_default(|a| self.fact_of(&a, statement, depth + 1));
                 ArrayFact {
                     is_array: true,
                     is_sequence: false,
@@ -957,8 +950,7 @@ impl<'t> Arrays<'t> {
             "append" => {
                 let axis = syntax::keyword_arg(call, "axis");
                 let base = first_positional_arg(call)
-                    .map(|a| self.fact_of(&a, statement, depth + 1))
-                    .unwrap_or_default();
+                    .map_or_default(|a| self.fact_of(&a, statement, depth + 1));
                 ArrayFact {
                     is_array: true,
                     is_sequence: false,
@@ -979,8 +971,7 @@ impl<'t> Arrays<'t> {
                 let lit_ndim = arg0.as_ref().and_then(ndim_from_list_literal);
                 let base_fact = arg0
                     .as_ref()
-                    .map(|a| self.fact_of(a, statement, depth + 1))
-                    .unwrap_or_default();
+                    .map_or_default(|a| self.fact_of(a, statement, depth + 1));
                 ArrayFact {
                     is_array: true,
                     is_sequence: false,

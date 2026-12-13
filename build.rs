@@ -1138,9 +1138,7 @@ fn search_source(
         .iter()
         .map(|e| {
             let name = e["name"].as_str().unwrap_or_default();
-            let role_terms = entry_workflow_role(e, role_map)
-                .map(role_search_terms)
-                .unwrap_or_default();
+            let role_terms = entry_workflow_role(e, role_map).map_or_default(role_search_terms);
             let keywords = if role_terms.is_empty() {
                 e["keywords"].to_string()
             } else {

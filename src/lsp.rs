@@ -895,10 +895,9 @@ impl<'c> Server<'c> {
             let hints = self
                 .workspace
                 .get_or_load_project(root)
-                .map(|loaded| {
+                .map_or_default(|loaded| {
                     crate::workspace_rules::lsp_workspace_issues(root, &loaded.workspace.catalog)
-                })
-                .unwrap_or_default();
+                });
             self.structural_hints.insert(root.to_path_buf(), hints);
             self.structural_hints_at.insert(root.to_path_buf(), now);
         }

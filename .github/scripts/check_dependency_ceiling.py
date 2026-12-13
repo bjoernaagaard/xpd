@@ -13,8 +13,8 @@ import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-MAX_PACKAGES = 353
-MAX_DUPLICATES = 15
+MAX_PACKAGES = 348
+MAX_DUPLICATES = 12
 
 
 def main() -> int:

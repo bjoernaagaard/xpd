@@ -513,7 +513,7 @@ impl TopLevelBuilder {
                 Vec::new()
             };
             self.definitions.push(JsDefinition {
-                name: name.clone(),
+                name,
                 line: name_node.start_pos().line() + 1,
                 exported,
                 export_names,

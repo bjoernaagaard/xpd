@@ -100,15 +100,12 @@ pub(crate) fn summarize_scope(matched: &Node<'_>) -> ScopeRngSummary {
         }
     }
     let existing_params = if in_function {
-        scope
-            .field("parameters")
-            .map(|p| {
-                p.dfs()
-                    .filter(|n| n.kind() == "identifier" && crate::names::is_parameter_name(n))
-                    .map(|n| n.text().into_owned())
-                    .collect()
-            })
-            .unwrap_or_default()
+        scope.field("parameters").map_or_default(|p| {
+            p.dfs()
+                .filter(|n| n.kind() == "identifier" && crate::names::is_parameter_name(n))
+                .map(|n| n.text().into_owned())
+                .collect()
+        })
     } else {
         Vec::new()
     };
@@ -232,7 +229,7 @@ pub(crate) fn migrate_scope_rng_with_params(
             continue;
         };
         if np_alias.is_none() {
-            np_alias = Some(alias.clone());
+            np_alias = Some(alias);
         } else if np_alias.as_deref() != Some(alias.as_str()) {
             return None;
         }
