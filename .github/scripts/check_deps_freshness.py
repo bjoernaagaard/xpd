@@ -3,7 +3,7 @@
 Queries:
 - `mise outdated --bump --local --json` for all pinned tools in `mise.toml`
 - `npm outdated --prefix website --json` for website dependencies
-- crates.io sparse index for direct crates in `Cargo.toml` vs `Cargo.lock`
+- crates.io sparse index for the version `cargo metadata` resolves for each direct crate
 
 Pass `--fail-on-outdated` to exit 1 when any pin lags upstream.
 Pass `--upsert-issue` in scheduled CI to create or update one deduplicated tracking issue.
@@ -17,7 +17,6 @@ import re
 import shutil
 import subprocess
 import sys
-import tomllib
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass
@@ -176,65 +175,40 @@ def latest_crates_io_version(name: str) -> str:
 
 
 def direct_crate_versions(metadata: dict) -> dict[str, str]:
-    """Return the locked version of each direct (normal or build) crate of the root package."""
+    """Return the version the root package resolves for each direct (normal or build) crate."""
     packages = {pkg["id"]: pkg for pkg in metadata["packages"]}
     root = metadata["resolve"]["root"]
     node = next(node for node in metadata["resolve"]["nodes"] if node["id"] == root)
-    names = {
-        packages[dep["pkg"]]["name"]
+    return {
+        packages[dep["pkg"]]["name"]: packages[dep["pkg"]]["version"]
         for dep in node["deps"]
         if any(kind["kind"] in (None, "build") for kind in dep["dep_kinds"])
     }
-    versions: dict[str, str] = {}
-    for pkg in metadata["packages"]:
-        name = pkg["name"]
-        if name in names:
-            seen = versions.get(name)
-            parsed = parse_semver(pkg["version"]) or (0, 0, 0)
-            if seen is None or parsed > (parse_semver(seen) or (0, 0, 0)):
-                versions[name] = pkg["version"]
-    return versions
 
 
 def check_cargo_direct_outdated() -> list[DriftItem]:
-    """Compare direct `Cargo.toml` dependencies resolved in `Cargo.lock` against crates.io."""
-    cargo_toml = tomllib.loads((ROOT / "Cargo.toml").read_text(encoding="utf-8"))
-    direct_names: set[str] = set()
-    for section in ("dependencies", "build-dependencies"):
-        table = cargo_toml.get(section, {})
-        if isinstance(table, dict):
-            for key, spec in table.items():
-                pkg = spec.get("package", key) if isinstance(spec, dict) else key
-                direct_names.add(str(pkg))
+    """Compare the locked version of each direct crate against crates.io."""
+    proc = subprocess.run(
+        [resolve_bin("cargo"), "metadata", "--format-version", "1", "--locked"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if proc.returncode != 0:
+        abort(f"cargo metadata failed: {proc.stderr.strip() or f'exit {proc.returncode}'}")
+    current = direct_crate_versions(json.loads(proc.stdout))
 
-    cargo_lock = tomllib.loads((ROOT / "Cargo.lock").read_text(encoding="utf-8"))
-    locked: dict[str, list[str]] = {}
-    for pkg in cargo_lock.get("package", []):
-        name = str(pkg.get("name") or "")
-        vers = str(pkg.get("version") or "")
-        if name in direct_names and vers:
-            locked.setdefault(name, []).append(vers)
-
-    def current_for(name: str) -> str:
-        versions = locked.get(name, [])
-        if not versions:
-            abort(f"Cargo.lock is missing `{name}`")
-        parsed_pairs = [(parse_semver(v) or (0, 0, 0), v) for v in versions]
-        return max(parsed_pairs)[1]
-
-    sorted_names = sorted(direct_names)
+    sorted_names = sorted(current)
     with ThreadPoolExecutor(max_workers=8) as pool:
         fetched = list(pool.map(latest_crates_io_version, sorted_names))
-    latest_by_name = dict(zip(sorted_names, fetched, strict=True))
 
     items: list[DriftItem] = []
-    for name in sorted_names:
-        current = current_for(name)
-        latest = latest_by_name[name]
-        cur_t = parse_semver(current)
+    for name, latest in zip(sorted_names, fetched, strict=True):
+        cur_t = parse_semver(current[name])
         lat_t = parse_semver(latest)
         if cur_t is not None and lat_t is not None and lat_t > cur_t:
-            items.append(DriftItem("cargo", name, current, latest))
+            items.append(DriftItem("cargo", name, current[name], latest))
     return items
 
 
