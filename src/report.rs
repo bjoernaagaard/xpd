@@ -400,8 +400,7 @@ impl Report {
         } else {
             Style::new().bold().fg_color(Some(AnsiColor::Yellow.into()))
         };
-        let reset = Style::new();
-        format!("{accent}xpd:{reset} {plain}")
+        format!("{accent}xpd:{accent:#} {plain}")
     }
 
     /// For example `fixed 2, 3 issues, 1 fixable with --fix, 1 more with --fix --unsafe-fixes,
@@ -492,3 +491,7 @@ fn artifact_uri(path: &std::path::Path) -> String {
     }
     uri
 }
+
+#[cfg(test)]
+#[path = "../tests/unit/anstyle_reset.rs"]
+mod anstyle_reset_tests;
