@@ -17,6 +17,14 @@ cloudflare-cf = "1.0.0-rc.9"
 CARGO_BUILD_JOBS = "6"
 CMAKE_BUILD_PARALLEL_LEVEL = "6"
 
+[tasks.lint]
+description = "Run all hk CI checks across the repository"
+run = "hk check --all --profile ci --no-fail-fast"
+
+[tasks.fix]
+description = "Run hk auto-fixers across the repository"
+run = "hk fix --all"
+
 [tasks.docs]
 description = "Build the Fumadocs documentation site into website/out/"
 dir = "website"
