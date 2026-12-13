@@ -175,6 +175,27 @@ def latest_crates_io_version(name: str) -> str:
     return best_str
 
 
+def direct_crate_versions(metadata: dict) -> dict[str, str]:
+    """Return the locked version of each direct (normal or build) crate of the root package."""
+    packages = {pkg["id"]: pkg for pkg in metadata["packages"]}
+    root = metadata["resolve"]["root"]
+    node = next(node for node in metadata["resolve"]["nodes"] if node["id"] == root)
+    names = {
+        packages[dep["pkg"]]["name"]
+        for dep in node["deps"]
+        if any(kind["kind"] in (None, "build") for kind in dep["dep_kinds"])
+    }
+    versions: dict[str, str] = {}
+    for pkg in metadata["packages"]:
+        name = pkg["name"]
+        if name in names:
+            seen = versions.get(name)
+            parsed = parse_semver(pkg["version"]) or (0, 0, 0)
+            if seen is None or parsed > (parse_semver(seen) or (0, 0, 0)):
+                versions[name] = pkg["version"]
+    return versions
+
+
 def check_cargo_direct_outdated() -> list[DriftItem]:
     """Compare direct `Cargo.toml` dependencies resolved in `Cargo.lock` against crates.io."""
     cargo_toml = tomllib.loads((ROOT / "Cargo.toml").read_text(encoding="utf-8"))

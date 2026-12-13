@@ -32,6 +32,13 @@ steps {
       effect = "read"
     }
   }
+  ["deps_freshness_cases"] {
+    glob = List(".github/scripts/check_deps_freshness*.py")
+    check = new CommandSpec {
+      command = new Command { argv = List("python3", ".github/scripts/check_deps_freshness_cases.py") }
+      effect = "read"
+    }
+  }
   ["hook_isolation"] {
     check = new CommandSpec {
       command = new Command { argv = List("python3", ".github/scripts/check_hook_isolation.py") }
