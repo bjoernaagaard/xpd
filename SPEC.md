@@ -53,7 +53,7 @@ Ship **one** xpd release (11.4.0) that fixes every defect found after 11.3.0. Le
 | F5 | dynd-platform, mashupio, semo | Still use tach | Remove tach; ty plus the xpd untangle rules replace it |
 | F6 | scikit-power | 3 near-duplicate helpers. `cluster_score_covariance` is public (`nonparametric.__all__`) | First prove each pair equivalent with a Hypothesis property. Keep the public or module-level name, delete the private twin and update its callers (no aliases). A pair that is not equivalent is renamed so the names state the difference, not merged |
 | F8 | promptor | The python-env snapshot thread captured skill text that still advises pinning xpd | Superseded: the user had every python-env program removed from promptor (5c59194), so no snapshot remains to regenerate |
-| F7 | GitCafe (forge) | Each release gets a second `workflow_dispatch` Release run on `refs/tags/vX`. Evidence: xpd #306's publish step ended at 14:53:01 and #307 was created at 14:53, the same minute; xpo #76/#77 and xpv #82/#83 show the same pair. The suspected trigger is `cafe release publish` | First confirm by reading the forge event log for #307's dispatcher. Then file a GitCafe issue with the run IDs. No workaround in the release workflows |
+| F7 | mise `ops/gitcafe-ops` Worker | Each release gets a second `workflow_dispatch` Release run on `refs/tags/vX` (xpd #306/#307, xpo #76/#77, xpv #82/#83). Cause: the org webhook (`git.ref_created` → ops.dynd.ai) reaches a Worker deployed 2026-12-11, before the 2026-12-12 commit 807e35a that limits tag dispatch to aakb and manigo | Deploy gitcafe-ops at mise HEAD (approved); verify the `TAG_RELEASE_REPOS` binding, both secrets and a signed ping. No GitCafe issue: the forge behaves as configured |
 
 ## Non-goals
 
