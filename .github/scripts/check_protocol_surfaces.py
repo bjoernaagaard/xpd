@@ -423,9 +423,19 @@ def check_mcp_stdio(binary: str, root: pathlib.Path, errors: list[str]) -> None:
             for forbidden in ("skill://", "SKILL.md")
             if forbidden in instructions
         )
+        errors.extend(
+            f"MCP server instructions missing v11 capability {phrase!r}"
+            for phrase in ("python", "similar_to", "write_vectors")
+            if phrase not in instructions
+        )
 
         list_resp = client.call("tools/list")
-        tool_map = {t["name"]: t for t in list_resp.get("result", {}).get("tools", [])}
+        list_res = list_resp.get("result", {})
+        if list_res.get("ttlMs") != 3_600_000 or list_res.get("cacheScope") != "public":
+            errors.append(
+                f"MCP tools/list must advertise static SEP-2549 cache hints (ttlMs=3600000, cacheScope='public'): {list_res.get('ttlMs')!r}, {list_res.get('cacheScope')!r}"
+            )
+        tool_map = {t["name"]: t for t in list_res.get("tools", [])}
         tools = set(tool_map)
         if tools != EXPECTED_MCP_TOOLS:
             errors.append(
@@ -447,8 +457,35 @@ def check_mcp_stdio(binary: str, root: pathlib.Path, errors: list[str]) -> None:
                 f"CLI-to-MCP parity drift: CLI commands missing MCP tools: {missing_cli_parity}"
             )
         for name, spec in tool_map.items():
-            if not spec.get("inputSchema") or not spec.get("outputSchema"):
+            in_schema = spec.get("inputSchema")
+            if not in_schema or not spec.get("outputSchema"):
                 errors.append(f"MCP tool `{name}` missing inputSchema or outputSchema")
+            elif in_schema.get("type") != "object" or "title" in in_schema:
+                errors.append(
+                    f"MCP tool `{name}` inputSchema must come from rmcp schema_for_input (object without top-level title): {in_schema!r}"
+                )
+        find_desc = str(tool_map.get("find", {}).get("description", ""))
+        if "code" not in find_desc or "similar_to" not in find_desc:
+            errors.append(
+                f"MCP `find` description missing v11 code/similar_to guidance: {find_desc!r}"
+            )
+        index_desc = str(tool_map.get("index", {}).get("description", ""))
+        if "private" not in index_desc or "code" not in index_desc:
+            errors.append(
+                f"MCP `index` description missing v11 private/code-vector guidance: {index_desc!r}"
+            )
+
+        for list_method in (
+            "tools/list",
+            "resources/list",
+            "resources/templates/list",
+            "prompts/list",
+        ):
+            bad_cursor = client.call(list_method, {"cursor": "unexpected-cursor"})
+            if bad_cursor.get("error", {}).get("code") != -32602:
+                errors.append(
+                    f"MCP `{list_method}` with unknown cursor must return -32602 InvalidParams: {bad_cursor}"
+                )
         for edit_name in sorted(EDIT_MCP_TOOLS):
             ann = tool_map.get(edit_name, {}).get("annotations") or {}
             if (
@@ -506,10 +543,18 @@ def check_mcp_stdio(binary: str, root: pathlib.Path, errors: list[str]) -> None:
             )
 
         prompts_resp = client.call("prompts/list")
-        prompt_names = {p["name"] for p in prompts_resp.get("result", {}).get("prompts", [])}
+        prompt_list = prompts_resp.get("result", {}).get("prompts", [])
+        prompt_names = {p["name"] for p in prompt_list}
         if prompt_names != EXPECTED_MCP_PROMPTS:
             errors.append(
                 f"MCP prompts/list mismatch: {sorted(prompt_names)} != {sorted(EXPECTED_MCP_PROMPTS)}"
+            )
+        refactor_prompt = next(
+            (p for p in prompt_list if p.get("name") == "refactor_data_logic"), {}
+        )
+        if "uvx xpd@latest equiv" in str(refactor_prompt.get("description", "")):
+            errors.append(
+                f"MCP prompt `refactor_data_logic` description should reference MCP `equiv`, not CLI launch: {refactor_prompt!r}"
             )
 
         for p_name, p_args in (
@@ -566,7 +611,10 @@ def check_mcp_stdio(binary: str, root: pathlib.Path, errors: list[str]) -> None:
         )
         local_mod = root / "local_mod.py"
         local_mod.write_text(
-            "def greet(name: str = 'world') -> str:\n    return f'hi {name}'\n",
+            "def greet(name: str = 'world') -> str:\n"
+            "    return f'hi {name}'\n\n"
+            "def _helper(value: int) -> int:\n"
+            "    return value + 1\n",
             encoding="utf-8",
         )
         eq_a = root / "eq_a.py"
@@ -648,8 +696,10 @@ def check_mcp_stdio(binary: str, root: pathlib.Path, errors: list[str]) -> None:
                     errors.append(f"MCP clean audit expected strict_clean=true, next=null: {sc!r}")
             elif tool_name == "map" and sc.get("total_files", 0) < 1:
                 errors.append(f"MCP map expected >=1 Python file, got {sc!r}")
-            elif tool_name == "index" and sc.get("entries", 0) < 1:
-                errors.append(f"MCP index expected >=1 entry for local_mod.py, got {sc!r}")
+            elif tool_name == "index" and sc.get("entries", 0) != 2:
+                errors.append(
+                    f"MCP index expected 2 entries (public + local private) for local_mod.py, got {sc!r}"
+                )
             elif tool_name == "find" and arguments.get("exact"):
                 if (sc.get("entry") or {}).get("name") != "pandas.DataFrame.merge":
                     errors.append(f"MCP find exact mismatch: {sc!r}")
@@ -740,10 +790,52 @@ def check_mcp_stdio(binary: str, root: pathlib.Path, errors: list[str]) -> None:
             if not final_task or final_task.get("status") != "completed":
                 errors.append(f"MCP SEP-2663 task did not complete: {final_task!r}")
 
+        public_only_idx = client.call(
+            "tools/call",
+            {
+                "name": "index",
+                "arguments": {"target": "local_mod.py", "include_private": False},
+            },
+        )
+        public_only_sc = public_only_idx.get("result", {}).get("structuredContent") or {}
+        if is_mcp_error(public_only_idx) or public_only_sc.get("entries") != 1:
+            errors.append(
+                f"MCP index include_private=false expected 1 public entry, got {public_only_idx}"
+            )
+
+        missing_code_vecs = client.call(
+            "tools/call",
+            {"name": "find", "arguments": {"code": "def f(x): return x + 1"}},
+        )
+        missing_code_text = mcp_error_text(missing_code_vecs)
+        if not is_mcp_error(missing_code_vecs) or "uvx xpd@latest index" not in missing_code_text:
+            errors.append(
+                f"MCP find(code=...) without code vectors must guide to `uvx xpd@latest index`: {missing_code_vecs}"
+            )
+
+        find_task_resp = client.call(
+            "tools/call",
+            {"name": "find", "arguments": {"role": "splitters", "limit": 2, "background": True}},
+        )
+        find_task_res = find_task_resp.get("result", {})
+        find_task_id = find_task_res.get("taskId") or (find_task_res.get("task") or {}).get(
+            "taskId"
+        )
+        if find_task_res.get("resultType") != "task" or not find_task_id:
+            errors.append(f"MCP SEP-2663 background find did not return task: {find_task_resp}")
+
         malformed_calls: list[tuple[str, dict, str]] = [
             ("fix_plan", {"paths": 123}, "validation error"),
             ("fix_apply_plan", {"paths": ["sample.py"]}, "validation error"),
             ("discovery_gate", {"paths": ["sample.py"]}, "validation error"),
+            ("find", {"code": "def f(): return 1", "role": "splitters"}, "validation error"),
+            ("find", {"similar_to": "local_mod.greet", "kind": "symbol"}, "validation error"),
+            ("find", {"code": "def f(): return 1", "category": "data"}, "validation error"),
+            (
+                "find",
+                {"query": "pandas.DataFrame", "exact": True, "package": "pandas"},
+                "validation error",
+            ),
         ]
         for tool_name, arguments, expected_phrase in malformed_calls:
             resp = client.call("tools/call", {"name": tool_name, "arguments": arguments})
