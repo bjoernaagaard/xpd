@@ -11,7 +11,7 @@ use crate::catalog::Catalog;
 use crate::fix_spec::FixPlanKind;
 use crate::report::{Issue, Position};
 use crate::syntax::Root;
-use crate::venv::Distributions;
+use crate::venv::{Distributions, normalized};
 use crate::zones::{Zone, classify_file_zone};
 
 /// The rule name inside the `untangle` pack.
@@ -225,8 +225,4 @@ fn is_identifier(name: &str) -> bool {
         .next()
         .is_some_and(|first| first.is_ascii_alphabetic() || first == '_')
         && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
-}
-
-fn normalized(name: &str) -> String {
-    name.to_ascii_lowercase().replace(['-', '.'], "_")
 }

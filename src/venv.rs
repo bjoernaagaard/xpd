@@ -172,7 +172,7 @@ fn top_level_modules(dist_info: &Path) -> Vec<String> {
 }
 
 /// Distribution names compare without case, and `-`, `.` and `_` count as the same character.
-fn normalized(name: &str) -> String {
+pub(crate) fn normalized(name: &str) -> String {
     name.to_ascii_lowercase().replace(['-', '.'], "_")
 }
 
