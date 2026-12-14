@@ -1,6 +1,6 @@
 # SPEC: Replace tach with general-purpose xpd untangle rules
 
-Status: **Signed off 2026-12-14 (Round 2 confirmed D1–D6).** Mockup: `docs/mockups/tach-retirement.html`.
+Status: **Signed off 2026-12-14 (Round 2 confirmed D1–D6).** Mockups: `docs/mockups/tach-retirement.html` (visual) and `docs/mockups/contract.md` (CLI contract). Slices are tracked in the untracked `WORKLOG.toml` (rdi).
 Date: 2026-12-14. Owner repo for new code: `xpd`. Consumers: `skills` (`python-env`), `scikit-power`, `promptor`, `dynd-warehouse`.
 
 ## 1. Goal
@@ -57,6 +57,20 @@ We do **not** port tach's `[[tool.tach.modules]]` allow-list format into xpd.
 | Dependency declarations | Existing pyproject reading in `package_check.rs` (`nearest_pyproject`) + PEP 508 name normalisation | Anchors findings on `pyproject.toml` like package checks do |
 | Unused-dependency alternative | deptry (DEP002) | Rejected: it adds a tool while we are removing one, and it cannot see xpd's own package-check requirements (plotly) |
 | Layer-contract alternative | import-linter, scoped Ruff `TID251` via nested `ruff.toml` `extend` | Not needed (D2). Document as the escape hatch in `python-env` |
+
+### Adoption grades (rdi `adoption-grade.md`)
+
+| Axis | deptry (unused deps) | import-linter (layer contracts) |
+|---|---|---|
+| API surface | Small: DEP001–DEP004 codes plus `per_rule_ignores` | Contract DSL (layers, forbidden, independence) that must be authored per repo |
+| Type safety | Config is TOML and unchecked beyond schema | Config is unchecked. Module names are strings |
+| Verifiability | Real CLI on the real venv, no mocks | Real CLI. Contracts can drift silently |
+| Complexity | Adds one tool while we remove one. Duplicates ty `missing-direct-dependency` (DEP001) | Brings back a hand-maintained allow-list, the thing D2 drops |
+| Documentation | Good, current | Good, current |
+| Deployment impact | One more `mise.toml` pin and hk step in each repo | Same |
+
+- **deptry: reject.** It needs a new tool and a per-repo exclusion for plotly, while xpd already knows plotly is required (`pandas/missing-plotly`). Only xpd can exempt it with zero config.
+- **import-linter: defer.** It stays the documented escape hatch if a real layering need appears. Its contracts bring back the per-repo allow-list maintenance that D2 removes.
 
 ## 6. Rule specifications
 
